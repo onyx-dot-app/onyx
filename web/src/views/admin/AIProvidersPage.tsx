@@ -494,6 +494,7 @@ export default function AIProvidersPage() {
           LLMProviderName.PORTKEY,
           LLMProviderName.VERCEL_AI_GATEWAY,
           LLMProviderName.TRUEFOUNDRY,
+          LLMProviderName.REQUESTY,
           LLMProviderName.NEBIUS_TOKENFACTORY,
           LLMProviderName.BIFROST,
         ]),

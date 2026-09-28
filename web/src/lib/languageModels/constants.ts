@@ -19,6 +19,7 @@ import {
   SvgGoogle,
   SvgNebius,
   SvgPortkey,
+  SvgRequesty,
   SvgTrueFoundry,
   SvgTypeSafe,
   SvgVercel,
@@ -53,6 +54,7 @@ import NebiusTokenfactoryModal from "@/sections/modals/languageModels/NebiusToke
 import PortkeyModal from "@/sections/modals/languageModels/PortkeyModal";
 import VercelAIGatewayModal from "@/sections/modals/languageModels/VercelAIGatewayModal";
 import TrueFoundryModal from "@/sections/modals/languageModels/TrueFoundryModal";
+import RequestyModal from "@/sections/modals/languageModels/RequestyModal";
 import type { ProviderEntry } from "@/lib/languageModels/types";
 
 export const PROVIDERS: Record<string, ProviderEntry> = {
@@ -247,6 +249,12 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     companyName: "TrueFoundry",
     Modal: TrueFoundryModal,
   },
+  [LLMProviderName.REQUESTY]: {
+    icon: SvgRequesty,
+    productName: "Requesty",
+    companyName: "Requesty",
+    Modal: RequestyModal,
+  },
   [LLMProviderName.CUSTOM]: {
     icon: SvgServer,
     productName: LLMProviderName.CUSTOM,
@@ -289,6 +297,7 @@ export const AGGREGATOR_PROVIDERS = new Set([
   LLMProviderName.PORTKEY,
   LLMProviderName.VERCEL_AI_GATEWAY,
   LLMProviderName.TRUEFOUNDRY,
+  LLMProviderName.REQUESTY,
   LLMProviderName.VERTEX_AI,
 ]);
 
@@ -311,6 +320,7 @@ export const MODEL_ICON_MAP: Record<string, IconFunctionComponent> = {
   [LLMProviderName.PORTKEY]: SvgPortkey,
   [LLMProviderName.VERCEL_AI_GATEWAY]: SvgVercel,
   [LLMProviderName.TRUEFOUNDRY]: SvgTrueFoundry,
+  [LLMProviderName.REQUESTY]: SvgRequesty,
 
   amazon: SvgAWS,
   gpt: SvgOpenAI,

@@ -92,6 +92,7 @@ export enum LLMProviderName {
   PORTKEY = "portkey",
   VERCEL_AI_GATEWAY = "vercel_ai_gateway",
   TRUEFOUNDRY = "truefoundry",
+  REQUESTY = "requesty",
   CUSTOM = "custom",
 }
 

@@ -233,6 +233,7 @@ export const AGGREGATOR_PROVIDERS = new Set([
   "openai_compatible",
   "vercel_ai_gateway",
   "truefoundry",
+  "requesty",
   "vertex_ai",
 ]);
 
@@ -597,6 +598,17 @@ export const fetchTrueFoundryModels = (
     params
   );
 
+/** Fetches models from a Requesty router: managed models plus the /v1/models
+ * catalog. Both lists are public, so this works before a key is entered. */
+export const fetchRequestyModels = (
+  params: OpenAICompatibleFetchParams
+): Promise<{ models: ModelConfiguration[]; error?: string }> =>
+  fetchOpenAIShapedModels(
+    "/api/admin/llm/requesty/available-models",
+    "Requesty",
+    params
+  );
+
 const fetchOpenAIShapedModels = async (
   endpoint: string,
   sourceName: string,
@@ -808,6 +820,13 @@ export const fetchModels = async (
       });
     case LLMProviderName.TRUEFOUNDRY:
       return fetchTrueFoundryModels({
+        api_base: formValues.api_base,
+        api_key: formValues.api_key,
+        provider_id: formValues.id,
+        signal,
+      });
+    case LLMProviderName.REQUESTY:
+      return fetchRequestyModels({
         api_base: formValues.api_base,
         api_key: formValues.api_key,
         provider_id: formValues.id,
