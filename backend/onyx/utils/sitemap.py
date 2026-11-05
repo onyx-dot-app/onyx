@@ -81,11 +81,13 @@ def _extract_urls_from_sitemap(
         namespace = re.match(r"\{.*\}", root.tag)
         ns = namespace.group(0) if namespace else ""
 
+        effective_url = getattr(resp, "url", None) or sitemap_url
         if root.tag == f"{ns}sitemapindex":
             for sitemap in root.findall(f".//{ns}loc"):
-                if sitemap.text:
+                loc_text = sitemap.text.strip() if sitemap.text else ""
+                if loc_text:
                     sub_urls = _extract_urls_from_sitemap(
-                        urljoin(sitemap_url, sitemap.text.strip()),
+                        urljoin(effective_url, loc_text),
                         crawl,
                         allow_private_network,
                         depth + 1,
@@ -94,8 +96,9 @@ def _extract_urls_from_sitemap(
                     urls.update(sub_urls)
         else:
             for url in root.findall(f".//{ns}loc"):
-                if url.text:
-                    urls.add(urljoin(sitemap_url, url.text.strip()))
+                loc_text = url.text.strip() if url.text else ""
+                if loc_text:
+                    urls.add(urljoin(effective_url, loc_text))
 
     except Exception as e:
         logger.warning("Error processing sitemap %s: %s", sitemap_url, e)
