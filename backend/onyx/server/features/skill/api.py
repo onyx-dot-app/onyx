@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterable
 from typing import Annotated, NamedTuple
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from pydantic import Field, ValidationError
 from sqlalchemy.orm import Session
 
@@ -83,6 +83,8 @@ from onyx.integrations.plugin_needs import (
 )
 from onyx.integrations.service import reload_craft_sessions
 from onyx.microvm.availability import sandbox_tools_available
+from onyx.oauth_provider.config import require_oauth_provider_settings
+from onyx.server.features.onyx_plugin.export import PLUGIN_DIR, build_plugin_bundle
 from onyx.server.features.skill.models import (
     GitHubImportedSkill,
     GitHubSkillNotImported,
@@ -171,6 +173,7 @@ from onyx.skills.push import (
 plugin_router = APIRouter(prefix="/plugins")
 
 _BUNDLE_CLEANUP = "skill bundle cleanup"
+ONYX_PLUGIN_FILENAME = "onyx-plugin.zip"
 
 
 def _parse_skill_sharing(sharing: str | None) -> SkillShareRequest | None:
@@ -540,6 +543,24 @@ def list_users_over_skill_limit(
         max_bytes=SKILL_WRITE_MAX_BYTES,
         max_files=SKILL_WRITE_MAX_FILES,
         users=users_past_write_limit(db_session),
+    )
+
+
+@plugin_router.get("/onyx-plugin/export")
+def export_onyx_plugin(
+    _: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> Response:
+    settings = require_oauth_provider_settings()
+    if PLUGIN_DIR is None:
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND, "This image holds no Onyx plugin files."
+        )
+    return Response(
+        content=build_plugin_bundle(PLUGIN_DIR, settings),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{ONYX_PLUGIN_FILENAME}"'
+        },
     )
 
 

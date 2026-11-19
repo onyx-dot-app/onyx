@@ -40,6 +40,7 @@ import { ValidSources } from "@/lib/connectors/types/source";
 import useFilter from "@/hooks/useFilter";
 import { useCloudSubscription } from "@/hooks/useCloudSubscription";
 import useFederatedOAuthStatus from "@/hooks/useFederatedOAuthStatus";
+import ConnectAiTools from "@/sections/oauth-provider/ConnectAiTools";
 import OAuthProviderConnections from "@/sections/oauth-provider/OAuthProviderConnections";
 import { PATModal, usePATCreation } from "@/views/settings/PATModal";
 import LLMGatewaySection from "@/views/settings/LLMGatewaySection";
@@ -490,6 +491,7 @@ export default function ThirdPartyAccessSettings() {
   return (
     <Section gap={8}>
       <PersonalAccessTokensSection />
+      <ConnectAiTools />
       <OAuthProviderConnections />
       {federatedConnectors.length > 0 && (
         <SettingsSection title={t("connectors.title")}>

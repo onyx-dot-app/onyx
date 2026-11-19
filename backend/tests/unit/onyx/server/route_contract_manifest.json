@@ -340,6 +340,7 @@
   "GET /plugins": "basic",
   "GET /plugins/agents/{persona_id}": "basic",
   "GET /plugins/chat-skills": "basic",
+  "GET /plugins/onyx-plugin/export": "basic",
   "GET /plugins/organization-library/default-access": "manage:plugins",
   "GET /plugins/review-requests": "manage:plugins",
   "GET /plugins/users-over-limit": "manage:plugins",

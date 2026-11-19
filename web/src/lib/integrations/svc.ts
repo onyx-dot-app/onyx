@@ -1,3 +1,4 @@
+import { downloadFile } from "@/lib/download";
 import { fetchErrorDetail, fetchErrorFrom } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
@@ -17,6 +18,8 @@ import type {
   OpenApiConfigView,
   MemberIntegration,
 } from "@/lib/integrations/types";
+
+const ONYX_PLUGIN_FILENAME = "onyx-plugin.zip";
 
 type RequestBody =
   | IntegrationCreate
@@ -45,6 +48,10 @@ async function request(
       body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  return ensureOk(res);
+}
+
+async function ensureOk(res: Response): Promise<Response> {
   if (!res.ok) {
     const error = await fetchErrorFrom(res, `Request failed (${res.status})`);
     error.message = fetchErrorDetail(error) ?? error.message;
@@ -169,6 +176,11 @@ export async function setIntegrationGroupSettings(
     group_settings: groupSettings,
   });
   return res.json();
+}
+
+export async function downloadOnyxPlugin(): Promise<void> {
+  const res = await ensureOk(await fetch(SWR_KEYS.onyxPluginExport));
+  downloadFile(ONYX_PLUGIN_FILENAME, { content: await res.blob() });
 }
 
 export function startOrganizationOAuth(
