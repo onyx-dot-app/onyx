@@ -69,6 +69,7 @@ export enum ValidSources {
   Braintrust = "braintrust",
   Lumapps = "lumapps",
   YouTrack = "youtrack",
+  DealCloud = "dealcloud",
   AzureDatalake = "azure_datalake",
   Smb = "smb",
   Canvas = "canvas",
