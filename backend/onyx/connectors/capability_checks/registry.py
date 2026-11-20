@@ -27,6 +27,9 @@ from onyx.connectors.capability_checks.two_step import validate_step_links
 from onyx.connectors.confluence.capability_checks import (
     build_confluence_indexing_checks,
 )
+from onyx.connectors.dealcloud.capability_checks import (
+    build_dealcloud_indexing_checks,
+)
 from onyx.connectors.egnyte.capability_checks import build_egnyte_indexing_checks
 from onyx.connectors.factory import source_has_settings_probe
 from onyx.connectors.github.capability_checks import build_github_indexing_checks
@@ -72,6 +75,7 @@ _INDEXING_CHECKS_BY_SOURCE: dict[DocumentSource, list[CapabilityCheck]] = {
     DocumentSource.AZURE_DATALAKE: build_azure_datalake_indexing_checks(),
     DocumentSource.EGNYTE: build_egnyte_indexing_checks(),
     DocumentSource.SMB: build_smb_indexing_checks(),
+    DocumentSource.DEALCLOUD: build_dealcloud_indexing_checks(),
 }
 
 
