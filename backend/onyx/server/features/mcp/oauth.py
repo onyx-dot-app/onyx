@@ -773,7 +773,7 @@ class IntegrationTokenStorage(TokenStorage):
             if (
                 record is None
                 or not self.load_stored_tokens
-                or record.status is IntegrationConnectionStatus.NEEDS_RECONNECT
+                or record.status is not IntegrationConnectionStatus.CONNECTED
             ):
                 return None
             if self.check_destination is not None:
