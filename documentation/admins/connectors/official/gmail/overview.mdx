@@ -57,6 +57,7 @@ For each group in the list:
 - With **Sync with Gmail**, the people who can view the group's conversations in Google Groups can find the message.
   Onyx reads the group's **Who can view conversations** setting and updates the readers every 5 minutes.
   If anyone on the web can view the group, only the users of your Google Workspace can find its mail in Onyx.
+  A member of a nested group counts as a member of the group, unless that member is outside your Google Workspace.
 - Onyx uses a copy only when its mailbox belongs to the group.
 - Other mail in the same thread, such as a reply to one person, stays in the thread document of the member's mailbox.
 
@@ -68,5 +69,6 @@ Limits:
 - Onyx does not index the assignee, the resolved status, or the labels that Google Groups shows.
 - The setting applies to the threads that Onyx indexes after you add the group.
   To apply it to mail that is already indexed, run a full re-index of the connector.
-- The connector fails its check if an address in the list is not a group with Collaborative Inbox turned on.
-  Remove the address, or turn on Collaborative Inbox for the group.
+- The connector fails its check, and its indexing runs fail,
+  if an address in the list is not a group with Collaborative Inbox turned on. Remove the address,
+  or turn on Collaborative Inbox for the group.
