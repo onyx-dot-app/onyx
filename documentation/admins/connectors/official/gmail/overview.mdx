@@ -37,3 +37,36 @@ You authenticate the connector in one of two ways:
   so one account can back both connectors.
   See [Using one account for Gmail and Google Drive](./oauth#using-one-account-for-gmail-and-google-drive).
 </Note>
+
+## Collaborative Inbox groups
+
+A Google Group with [Collaborative Inbox](https://support.google.com/a/users/answer/167430) turned on has no mailbox.
+Each member receives a copy of the group's mail. By default, Onyx indexes each copy with that member's mailbox,
+and only that member can find it.
+
+To index a group's mail one time for the whole group,
+enter the group's address under **Collaborative Inbox Groups** on the Gmail connector.
+This setting needs a service account with one more scope.
+Follow [Index Collaborative Inbox groups](./service_account#index-collaborative-inbox-groups).
+An account that signs in with OAuth cannot use this setting.
+
+For each group in the list:
+
+- Each message that the group delivers becomes one document, for all the members that hold a copy.
+  The document links to a Gmail search that opens the reader's own copy of the message.
+- With **Sync with Gmail**, the people who can view the group's conversations in Google Groups can find the message.
+  Onyx reads the group's **Who can view conversations** setting and updates the readers every 5 minutes.
+  If anyone on the web can view the group, only the users of your Google Workspace can find its mail in Onyx.
+- Onyx uses a copy only when its mailbox belongs to the group.
+- Other mail in the same thread, such as a reply to one person, stays in the thread document of the member's mailbox.
+
+Limits:
+
+- Onyx indexes only the mail that a member received by email.
+  Mail from before the current members joined the group is not indexed.
+  Mail to a group whose members all turned off email delivery is not indexed.
+- Onyx does not index the assignee, the resolved status, or the labels that Google Groups shows.
+- The setting applies to the threads that Onyx indexes after you add the group.
+  To apply it to mail that is already indexed, run a full re-index of the connector.
+- The connector fails its check if an address in the list is not a group with Collaborative Inbox turned on.
+  Remove the address, or turn on Collaborative Inbox for the group.
