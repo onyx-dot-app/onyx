@@ -22,7 +22,6 @@ export type AdminNavItemId =
   | "languageModels"
   | "webSearch"
   | "voice"
-  | "decisionModels"
   | "chatPreferences"
   | "llmGateway"
   | "skills"
@@ -76,7 +75,6 @@ export const NAV_ITEM_IDS: Record<
   AdminNavItemId | null
 > = {
   LLM_MODELS: "languageModels",
-  DECISION_MODELS: "decisionModels",
   WEB_SEARCH: "webSearch",
   VOICE: "voice",
   CHAT_PREFERENCES: "chatPreferences",

@@ -18,7 +18,6 @@ export function useAdminNavLabels(): Record<AdminNavItemId, string> {
       languageModels: t("adminNav.items.languageModels.label"),
       webSearch: t("adminNav.items.webSearch.label"),
       voice: t("adminNav.items.voice.label"),
-      decisionModels: t("adminNav.items.decisionModels.label"),
       chatPreferences: t("adminNav.items.chatPreferences.label"),
       llmGateway: t("adminNav.items.llmGateway.label"),
       skills: t("adminNav.items.skills.label"),
