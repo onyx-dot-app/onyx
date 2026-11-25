@@ -573,11 +573,14 @@ export const RenderField: FC<RenderFieldProps> = ({
             id={field.name}
             placeholder={t("selectInput.emptyOption.label")}
             disabled={disabled}
+            // With a default, the select never reads as empty.
+            defaultOption={field.default}
             options={[
               {
                 options: (field.options ?? []).map(
                   (option: StringWithDescription) => ({
-                    value: option.name,
+                    // The name is translated; the config stores the value.
+                    value: option.value,
                     title: option.name,
                     disabled: option.disabled,
                     tooltip: option.tooltip,
