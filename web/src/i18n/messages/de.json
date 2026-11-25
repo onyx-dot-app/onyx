@@ -6376,7 +6376,7 @@
             "title": "Keine Modelle verfügbar."
           },
           "field": {
-            "description": "Wählen Sie die Modelle aus, die für diesen Anbieter verfügbar sein sollen.",
+            "description": "Wählen Sie die Modelle aus, die für Chats in der App erlaubt sind.",
             "title": "Chatmodelle"
           },
           "foldButton": {
@@ -6666,7 +6666,7 @@
         },
         "imageModels": {
           "title": "Bildmodelle",
-          "description": "Aktivieren Sie die Modelle, mit denen dieser Anbieter Bilder generieren kann."
+          "description": "Wählen Sie die Modelle aus, die im Chat Bilder generieren dürfen."
         }
       }
     },
