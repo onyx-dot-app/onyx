@@ -75,8 +75,8 @@ export const NAV_ITEM_IDS: Record<
   AdminNavItemId | null
 > = {
   LLM_MODELS: "languageModels",
-  WEB_SEARCH: "webSearch",
   VOICE: "voice",
+  WEB_SEARCH: "webSearch",
   CHAT_PREFERENCES: "chatPreferences",
   LLM_GATEWAY: "llmGateway",
   SKILLS: "skills",
