@@ -6521,9 +6521,7 @@
         },
         "toasts": {
           "providerEnableFailed": "제공자를 활성화하지 못했습니다: {message}",
-          "providerEnabled": "제공자를 활성화했습니다!",
           "providerUpdateFailed": "제공자를 업데이트하지 못했습니다: {message}",
-          "providerUpdated": "제공자를 업데이트했습니다!",
           "testApiKeyFailed": "API 키를 테스트하는 중 오류가 발생했습니다.",
           "testCustomProviderFailed": "사용자 지정 제공자를 테스트하는 중 오류가 발생했습니다.",
           "testProviderFailed": "제공자를 테스트하는 중 오류가 발생했습니다."

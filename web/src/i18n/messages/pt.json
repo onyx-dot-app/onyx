@@ -6521,9 +6521,7 @@
         },
         "toasts": {
           "providerEnableFailed": "Falha ao ativar o provedor: {message}",
-          "providerEnabled": "Provedor ativado com sucesso!",
           "providerUpdateFailed": "Falha ao atualizar o provedor: {message}",
-          "providerUpdated": "Provedor atualizado com sucesso!",
           "testApiKeyFailed": "Ocorreu um erro ao testar a chave de API.",
           "testCustomProviderFailed": "Ocorreu um erro ao testar o provedor personalizado.",
           "testProviderFailed": "Ocorreu um erro ao testar o provedor."
