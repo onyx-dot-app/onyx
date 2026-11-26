@@ -41,7 +41,11 @@ from onyx.microvm.models import (
 from onyx.microvm.models import ExecEvent as DaemonExecEvent
 from onyx.microvm.registry import get_sandbox_placement
 from onyx.sandbox_proxy import approval_cache
-from onyx.server.features.build.sandbox import harness_base, harness_factory
+from onyx.server.features.build.sandbox import (
+    daemon_harness,
+    harness_base,
+    harness_factory,
+)
 from onyx.server.features.build.sandbox.exec_output import (
     ExecOutputBuffer,
 )
@@ -424,7 +428,7 @@ def test_an_empty_write_polls_until_the_command_ends(
     node: RunningFakeAgent,
     new_ref: NewRef,
 ) -> None:
-    monkeypatch.setattr(harness_sandbox, "POLL_MIN_YIELD_MS", 300)
+    monkeypatch.setattr(daemon_harness, "POLL_MIN_YIELD_MS", 300)
     ref = new_ref()
     _, result = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250))
     session = result.session_id
@@ -507,7 +511,7 @@ def test_a_held_command_waits_past_its_window_and_keeps_its_command_id(
 ) -> None:
     """A request of the command that waits for approval keeps the call open,
     and a later poll of the command reports the same command ID."""
-    monkeypatch.setattr(harness_sandbox, "_HOLD_WINDOW_SECONDS", 0.2)
+    monkeypatch.setattr(daemon_harness, "_HOLD_WINDOW_SECONDS", 0.2)
     ref = new_ref()
     hold = _Hold(holds=2)
 
@@ -580,7 +584,7 @@ def test_a_character_split_between_polls_is_kept(
     node: RunningFakeAgent,
     new_ref: NewRef,
 ) -> None:
-    monkeypatch.setattr(harness_sandbox, "POLL_MIN_YIELD_MS", 250)
+    monkeypatch.setattr(daemon_harness, "POLL_MIN_YIELD_MS", 250)
     ref = new_ref()
     _, result = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250))
     session = result.session_id
@@ -1227,7 +1231,7 @@ def test_a_failed_record_lookup_still_runs_every_purge_step(
     def lookup_fails(*_args: object) -> bool:
         raise RuntimeError("cache down")
 
-    monkeypatch.setattr(harness_sandbox, "has_session_records", lookup_fails)
+    monkeypatch.setattr(daemon_harness, "has_session_records", lookup_fails)
 
     with pytest.raises(RuntimeError, match="cache down"):
         sandbox.purge_session(
@@ -1378,7 +1382,7 @@ def test_a_failed_registration_stops_the_started_command(
     def fail(*_args: object, **_kwargs: object) -> None:
         raise harness_state.StateContentionError("contention")
 
-    monkeypatch.setattr(harness_sandbox, "put_exec_session", fail)
+    monkeypatch.setattr(daemon_harness, "put_exec_session", fail)
     with pytest.raises(harness_state.StateContentionError):
         _run(sandbox.exec_command(ref, "sleep 60", yield_time_ms=250))
     [command] = [

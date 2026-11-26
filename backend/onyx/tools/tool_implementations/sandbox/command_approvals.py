@@ -1,7 +1,7 @@
 """Approval cards for the app requests of a command in the chat's VM.
 
 A command's app requests carry its command ID to the egress proxy
-(`harness_sandbox.py:command_proxy_user`). While an exec_command or
+(`daemon_harness.py:command_proxy_user`). While an exec_command or
 write_stdin call waits on the command, `CommandApprovals` marks the command
 as in the foreground, so the proxy holds an Ask request of the command
 instead of refusing it (`sandbox_proxy/addons/gate.py`). A thread shows each
