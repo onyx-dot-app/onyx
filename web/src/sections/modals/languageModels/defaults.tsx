@@ -36,8 +36,6 @@ export interface CurrentDefault {
  *  model" choice (Chat Default). */
 export interface DefaultChoice {
   id: number | null;
-  /** Search Decision only: picked from the decision-models section. */
-  fromDecision: boolean;
 }
 
 /** The chosen replacement per affected default. A role with a "no model"
@@ -255,17 +253,6 @@ export function buildDefaultChanges(
 ): Record<string, DefaultModel | null> {
   const defaultChanges: Record<string, DefaultModel | null> = {};
   for (const current of affected) {
-    const choice = choices[current.role];
-    // A decision model picked for Search Decision holds the decision role,
-    // as the Search Decision setting saves it.
-    if (current.role === "search_selection" && choice?.fromDecision) {
-      defaultChanges.decision =
-        choice.id === null
-          ? null
-          : choiceToDefault(candidates("decision"), choice.id);
-      defaultChanges.search_selection = null;
-      continue;
-    }
     const id = effectiveChoice(current.role, candidates, choices);
     defaultChanges[current.role] =
       id === null ? null : choiceToDefault(candidates(current.role), id);
@@ -352,8 +339,6 @@ interface RoleSelectProps {
   providers: LLMProviderView[];
   /** Shows the only candidate, already chosen. */
   disabled?: boolean;
-  /** Decision models, for Search Decision's decision section. */
-  decisionProviders: LLMProviderView[];
   choice: DefaultChoice | undefined;
   onChange: (choice: DefaultChoice) => void;
 }
@@ -363,7 +348,6 @@ function RoleSelect({
   role,
   providers,
   disabled,
-  decisionProviders,
   choice,
   onChange,
 }: RoleSelectProps) {
@@ -371,7 +355,7 @@ function RoleSelect({
   const settings = useSettings();
   const grouped = !settings.hide_provider_grouping;
   const value = choice?.id ?? null;
-  const pick = (id: number | null) => onChange({ id, fromDecision: false });
+  const pick = (id: number | null) => onChange({ id });
 
   switch (role) {
     case "chat_naming":
@@ -384,16 +368,6 @@ function RoleSelect({
           globalDefault={{
             label: chatPreferences("taskModels.chatDefault.label"),
           }}
-          decisionSection={
-            role === "search_selection"
-              ? {
-                  title: chatPreferences("searchDecisionModel.decisionSection"),
-                  providers: decisionProviders,
-                  selected: choice?.fromDecision ?? false,
-                  onChange: (id) => onChange({ id, fromDecision: true }),
-                }
-              : undefined
-          }
           providers={providers}
           value={value}
           grouped={grouped}
@@ -485,14 +459,10 @@ export function DefaultChoiceRows({
                 role={current.role}
                 providers={options}
                 disabled={!optional && count === 1}
-                decisionProviders={candidates("decision")}
                 choice={
                   optional
                     ? choices[current.role]
-                    : {
-                        id: effectiveChoice(current.role, candidates, choices),
-                        fromDecision: false,
-                      }
+                    : { id: effectiveChoice(current.role, candidates, choices) }
                 }
                 onChange={(choice) => onChange(current.role, choice)}
               />
