@@ -6390,9 +6390,6 @@
             },
             "renameButton": {
               "tooltip": "Renommer"
-            },
-            "setDefaultButton": {
-              "label": "Définir par défaut"
             }
           },
           "selectAllButton": {
