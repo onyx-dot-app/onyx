@@ -50,6 +50,23 @@ function ModalExitSignal() {
   return null;
 }
 
+/**
+ * How many modal cards enclose this point of the React tree. A modal opened
+ * from inside another sits one layer above it, so its overlay covers and
+ * blurs the modal below.
+ */
+const ModalDepthContext = React.createContext(0);
+
+/** The stacking data for a modal layer `depth` levels deep. */
+function nestedLayer(depth: number) {
+  return depth > 0
+    ? {
+        "data-nested": "",
+        style: { "--opal-modal-depth": depth } as React.CSSProperties,
+      }
+    : {};
+}
+
 interface ModalOverlayProps extends WithoutStyles<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
 > {
@@ -57,10 +74,12 @@ interface ModalOverlayProps extends WithoutStyles<
 }
 
 function ModalOverlay({ ref, ...props }: ModalOverlayProps) {
+  const depth = React.useContext(ModalDepthContext);
   return (
     <DialogPrimitive.Overlay
       ref={ref}
       className="opal-modal-overlay"
+      {...nestedLayer(depth)}
       {...props}
     />
   );
@@ -152,6 +171,7 @@ function ModalContent({
   ...props
 }: ModalContentProps) {
   const closeButtonRef = React.useRef<HTMLDivElement>(null);
+  const depth = React.useContext(ModalDepthContext);
   const [hasAttemptedClose, setHasAttemptedClose] = React.useState(false);
   const [hasDescription, setHasDescription] = React.useState(false);
   const hasUserTypedRef = React.useRef(false);
@@ -248,15 +268,21 @@ function ModalContent({
       } as React.CSSProperties)
     : undefined;
 
-  const positionerStyle = maxHeight
-    ? {
-        ...containerStyle,
-        maxHeight: `min(${maxHeight}, var(--opal-modal-available-height))`,
-      }
-    : containerStyle;
+  const layerStyle = nestedLayer(depth).style;
+  const positionerStyle =
+    maxHeight || layerStyle
+      ? {
+          ...containerStyle,
+          ...layerStyle,
+          ...(maxHeight && {
+            maxHeight: `min(${maxHeight}, var(--opal-modal-available-height))`,
+          }),
+        }
+      : containerStyle;
 
   const positionerData = {
     "data-width": width,
+    ...(depth > 0 && { "data-nested": "" }),
     ...(!hasContainerCenter && { "data-viewport-centered": "" }),
   };
 
@@ -318,30 +344,35 @@ function ModalContent({
         setHasDescription,
       }}
     >
-      <ModalPortalContext.Provider value={contentNode}>
-        <DialogPrimitive.Portal>
-          {!skipOverlay && <ModalOverlay />}
-          <DialogPrimitive.Content
-            ref={handleRef}
-            style={positionerStyle}
-            className="opal-modal-positioner opal-modal-stack"
-            {...positionerData}
-            {...dialogEventHandlers}
-          >
-            <div
-              className="opal-modal-card"
-              data-height={height}
-              data-background={background}
+      <ModalDepthContext.Provider value={depth + 1}>
+        <ModalPortalContext.Provider value={contentNode}>
+          <DialogPrimitive.Portal>
+            {/* The overlay sits at this modal's own depth, under its card. */}
+            <ModalDepthContext.Provider value={depth}>
+              {!skipOverlay && <ModalOverlay />}
+            </ModalDepthContext.Provider>
+            <DialogPrimitive.Content
+              ref={handleRef}
+              style={positionerStyle}
+              className="opal-modal-positioner opal-modal-stack"
+              {...positionerData}
+              {...dialogEventHandlers}
             >
-              {children}
-            </div>
-            {bottomSlot && (
-              <div className="opal-modal-bottom-slot">{bottomSlot}</div>
-            )}
-            <ModalExitSignal />
-          </DialogPrimitive.Content>
-        </DialogPrimitive.Portal>
-      </ModalPortalContext.Provider>
+              <div
+                className="opal-modal-card"
+                data-height={height}
+                data-background={background}
+              >
+                {children}
+              </div>
+              {bottomSlot && (
+                <div className="opal-modal-bottom-slot">{bottomSlot}</div>
+              )}
+              <ModalExitSignal />
+            </DialogPrimitive.Content>
+          </DialogPrimitive.Portal>
+        </ModalPortalContext.Provider>
+      </ModalDepthContext.Provider>
     </ModalContext.Provider>
   );
 }
