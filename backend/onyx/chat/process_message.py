@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from onyx.agents.compaction import is_input_context
 from onyx.agents.models import RunStatus
 from onyx.auth.permissions import has_global_permission
+from onyx.browser_extension.relay import load_grant
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.chat_processing_checker import (
@@ -576,11 +577,19 @@ def prepare_chat_turn(
                 if parked_response_id is not None
                 else sandbox_tools_available()
             )
-            # Container sandboxes have no browser yet. With both backends a
-            # sandbox that runs in a container answers its browser calls with
-            # an error.
+            # The browser tools drive the user's own Chrome while the user
+            # shares tabs with this chat (browser_extension/relay.py), else
+            # the sandbox's browser. Chrome needs no sandbox; the same owner
+            # rules hold. Container sandboxes have no browser yet.
             browser_target: BrowserTarget | None = None
             if (
+                owned_turn
+                and load_browser_enabled(chrome=True)
+                and load_grant(get_current_tenant_id(), chat_session.id, user.id)
+                is not None
+            ):
+                browser_target = BrowserTarget.CHROME
+            elif (
                 sandbox_tools
                 and browser_tools_available(resumed=parked_response_id is not None)
                 and load_browser_enabled()
