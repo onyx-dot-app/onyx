@@ -434,6 +434,9 @@
         "jira": {
           "description": "Atlassian 이슈 트래커"
         },
+        "jira_service_management": {
+          "description": "서비스 데스크 요청 및 지원 티켓"
+        },
         "productboard": {
           "description": "제품 관리"
         },
@@ -3281,6 +3284,20 @@
             "comment_email_blacklist": {
               "label": "댓글 이메일 차단 목록",
               "description": "특정 봇을 무시할 때 유용합니다. 댓글을 인덱싱하지 않을 사용자의 이메일을 추가하세요."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management 커넥터 구성",
+          "subtext": "Jira Service Management 프로젝트 하나의 요청을 요청 유형, 고객에게 표시되는 상태, 위반된 SLA와 함께 인덱싱합니다.",
+          "fields": {
+            "project_key": {
+              "label": "프로젝트 키",
+              "description": "인덱싱할 서비스 데스크 프로젝트의 키 (예: 'ITSD')."
+            },
+            "include_internal_comments": {
+              "label": "내부 메모 포함",
+              "description": "상담원이 요청에 추가한 내부 메모를 인덱싱합니다. 고객에게는 이 메모가 표시되지 않습니다."
             }
           }
         },

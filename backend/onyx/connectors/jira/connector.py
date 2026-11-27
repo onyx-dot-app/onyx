@@ -5,7 +5,7 @@ import re
 import time
 from collections.abc import Callable, Generator, Iterable, Iterator
 from datetime import timedelta
-from typing import Any
+from typing import Any, ClassVar
 
 from more_itertools import chunked
 from typing_extensions import override
@@ -352,6 +352,10 @@ def process_jira_issue(
     comment_email_blacklist: tuple[str, ...] = (),
     labels_to_skip: set[str] | None = None,
     parent_hierarchy_raw_node_id: str | None = None,
+    *,
+    source: DocumentSource = DocumentSource.JIRA,
+    include_internal_comments: bool = True,
+    mark_comment_visibility: bool = False,
 ) -> Document | None:
     issue_key: str = _issue_key(issue)
     issue_labels: list[str] = get_issue_field(issue, _FIELD_LABELS) or []
@@ -370,6 +374,8 @@ def process_jira_issue(
     comments: list[str] = get_comment_strs(
         issue=issue,
         comment_email_blacklist=comment_email_blacklist,
+        include_internal=include_internal_comments,
+        mark_visibility=mark_comment_visibility,
     )
     ticket_content = f"{description}\n" + "\n".join(
         [f"Comment: {comment}" for comment in comments if comment]
@@ -442,7 +448,7 @@ def process_jira_issue(
     return Document(
         id=page_url,
         sections=[TextSection(link=page_url, text=ticket_content)],
-        source=DocumentSource.JIRA,
+        source=source,
         semantic_identifier=f"{issue_key}: {summary}",
         title=f"{issue_key} {summary}",
         doc_updated_at=time_str_to_utc(get_issue_field(issue, _FIELD_UPDATED)),
@@ -473,6 +479,8 @@ class JiraConnector(
     Resolver,
 ):
     slim_listing_honors_indexing_start = True
+    # Subclasses for Jira products (Service Management) set their own source.
+    document_source_type: ClassVar[DocumentSource] = DocumentSource.JIRA
 
     def __init__(
         self,
@@ -633,7 +641,7 @@ class JiraConnector(
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         self._source_operations = JiraSourceOperations(
             credentials_provider=OnyxStaticCredentialsProvider(
-                None, DocumentSource.JIRA.value, credentials
+                None, self.document_source_type.value, credentials
             ),
             connector_specific_config={
                 "jira_base_url": self.jira_base,
@@ -797,19 +805,27 @@ class JiraConnector(
             else None
         )
 
-        if document := process_jira_issue(
-            jira_base_url=self.jira_base,
-            issue=issue,
-            comment_email_blacklist=self.comment_email_blacklist,
-            labels_to_skip=self.labels_to_skip,
-            parent_hierarchy_raw_node_id=parent_hierarchy_raw_node_id,
-        ):
+        if document := self._process_issue(issue, parent_hierarchy_raw_node_id):
             # Add permission information to the document if requested
             if include_permissions:
                 document.external_access = self._get_project_permissions(
                     project_key,  # ty: ignore[invalid-argument-type]
                 )
             yield document
+
+    def _process_issue(
+        self, issue: JiraIssue, parent_hierarchy_raw_node_id: str | None
+    ) -> Document | None:
+        """The document of one issue, or None when it is skipped. Subclasses
+        extend this to add product-specific text or metadata."""
+        return process_jira_issue(
+            jira_base_url=self.jira_base,
+            issue=issue,
+            comment_email_blacklist=self.comment_email_blacklist,
+            labels_to_skip=self.labels_to_skip,
+            parent_hierarchy_raw_node_id=parent_hierarchy_raw_node_id,
+            source=self.document_source_type,
+        )
 
     def _search_all_issues(self, jql: str) -> Iterator[JiraIssue]:
         """Every issue the JQL matches, without a stored checkpoint."""

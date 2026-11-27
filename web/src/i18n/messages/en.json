@@ -434,6 +434,9 @@
         "jira": {
           "description": "Atlassian issue tracker"
         },
+        "jira_service_management": {
+          "description": "Service desk requests and support tickets"
+        },
         "productboard": {
           "description": "Product management"
         },
@@ -3281,6 +3284,20 @@
             "comment_email_blacklist": {
               "label": "Comment Email Blacklist",
               "description": "This is generally useful to ignore certain bots. Add user emails which comments should NOT be indexed."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configure Jira Service Management connector",
+          "subtext": "Index the requests of one Jira Service Management project, with their request type, customer status and breached SLAs.",
+          "fields": {
+            "project_key": {
+              "label": "Project Key",
+              "description": "The key of the service desk project to index (e.g., 'ITSD')."
+            },
+            "include_internal_comments": {
+              "label": "Include Internal Notes",
+              "description": "Index the internal notes that agents add to requests. Customers do not see these notes."
             }
           }
         },

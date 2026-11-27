@@ -434,6 +434,9 @@
         "jira": {
           "description": "Atlassian-Issue-Tracker"
         },
+        "jira_service_management": {
+          "description": "Service-Desk-Anfragen und Support-Tickets"
+        },
         "productboard": {
           "description": "Produktmanagement"
         },
@@ -3281,6 +3284,20 @@
             "comment_email_blacklist": {
               "label": "Kommentar-E-Mail-Sperrliste",
               "description": "Nützlich, um bestimmte Bots zu ignorieren. Fügen Sie E-Mail-Adressen von Nutzern hinzu, deren Kommentare NICHT indexiert werden sollen."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management-Connector konfigurieren",
+          "subtext": "Indexiert die Anfragen eines Jira Service Management-Projekts mit Anfragetyp, dem für Kunden sichtbaren Status und verletzten SLAs.",
+          "fields": {
+            "project_key": {
+              "label": "Projektschlüssel",
+              "description": "Der Schlüssel des zu indexierenden Service-Desk-Projekts (z. B. 'ITSD')."
+            },
+            "include_internal_comments": {
+              "label": "Interne Notizen einbeziehen",
+              "description": "Indexiert die internen Notizen, die Agenten zu Anfragen hinzufügen. Kunden sehen diese Notizen nicht."
             }
           }
         },

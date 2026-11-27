@@ -127,9 +127,25 @@ def extract_jira_project(url: str) -> tuple[str, str]:
     return jira_base, jira_project
 
 
+INTERNAL_COMMENT_PREFIX = "[Internal note] "
+PUBLIC_COMMENT_PREFIX = "[Reply to customer] "
+
+
+def is_internal_comment(comment: dict[str, Any]) -> bool:
+    """True for a Jira Service Management internal note. JSM sets
+    ``jsdPublic`` on every comment; other Jira projects omit it."""
+    return comment.get("jsdPublic") is False
+
+
 def get_comment_strs(
-    issue: dict[str, Any], comment_email_blacklist: tuple[str, ...] = ()
+    issue: dict[str, Any],
+    comment_email_blacklist: tuple[str, ...] = (),
+    *,
+    include_internal: bool = True,
+    mark_visibility: bool = False,
 ) -> list[str]:
+    """The text of each comment. ``include_internal=False`` drops JSM internal
+    notes. ``mark_visibility`` prefixes JSM comments with who can see them."""
     comment_field: dict[str, Any] = get_issue_field(issue, "comment") or {}
     comment_strs: list[str] = []
     for comment in comment_field.get("comments", []):
@@ -138,7 +154,15 @@ def get_comment_strs(
             if author.get("emailAddress") in comment_email_blacklist:
                 continue  # Skip adding comment if author's email is in blacklist
 
-            comment_strs.append(rich_text(comment.get("body")))
+            internal: bool = is_internal_comment(comment)
+            if internal and not include_internal:
+                continue
+
+            text: str = rich_text(comment.get("body"))
+            if mark_visibility and "jsdPublic" in comment:
+                prefix = INTERNAL_COMMENT_PREFIX if internal else PUBLIC_COMMENT_PREFIX
+                text = prefix + text
+            comment_strs.append(text)
         except Exception as e:
             logger.error("Failed to process comment due to an error: %s", e)
             continue

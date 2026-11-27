@@ -434,6 +434,9 @@
         "jira": {
           "description": "Suivi des tickets Atlassian"
         },
+        "jira_service_management": {
+          "description": "Demandes et tickets de support du service desk"
+        },
         "productboard": {
           "description": "Gestion de produit"
         },
@@ -3281,6 +3284,20 @@
             "comment_email_blacklist": {
               "label": "Liste noire d'e-mails des commentaires",
               "description": "Utile en général pour ignorer certains bots. Ajoutez les e-mails des utilisateurs dont les commentaires ne doivent PAS être indexés."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configurer le connecteur Jira Service Management",
+          "subtext": "Indexe les demandes d'un projet Jira Service Management, avec leur type de demande, le statut visible par le client et les SLA non respectés.",
+          "fields": {
+            "project_key": {
+              "label": "Clé de projet",
+              "description": "La clé du projet de service desk à indexer (par ex. 'ITSD')."
+            },
+            "include_internal_comments": {
+              "label": "Inclure les notes internes",
+              "description": "Indexe les notes internes que les agents ajoutent aux demandes. Les clients ne voient pas ces notes."
             }
           }
         },
