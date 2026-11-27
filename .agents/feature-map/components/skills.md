@@ -80,8 +80,8 @@
   plugin.json (`lib/plugins/upload.ts:pluginUploadKind`) goes on to the skill
   flow. Upload New Version on a plugin page
   (`sections/plugins/MemberPluginDetailPage.tsx`) opens the same modal with
-  `pluginId`: it takes only a plugin zip, so a SKILL.md or a zip with no
-  plugin.json gets the plugin upload error, not the skill flow. A dropped folder is zipped in the browser when it has SKILL.md or a
+  `pluginId` and takes plugin zips only: the modal refuses a skill zip, and
+  the server refuses a SKILL.md or a zip with no plugin.json. A dropped folder is zipped in the browser when it has SKILL.md or a
   plugin.json at its top level (`lib/skills/bundleUpload.ts:prepareSkillBundleUpload`
   with `allowPlugin`).
 - **Admins** set the installation policy of a custom skill: available (the user
