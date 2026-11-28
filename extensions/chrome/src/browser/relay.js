@@ -246,6 +246,43 @@ function refreshStream() {
   return run;
 }
 
+// CSS px added around a covered frame
+const COVER_MARGIN = 4;
+
+/** The frame's JPEG with each frame from another site painted over; null
+ * when the frames cannot be placed on this picture. */
+async function coverForeignFrames(grant, tabId, data, metadata) {
+  const found = await driver.foreignFrameBoxes(grant, tabId);
+  if (!found) return null;
+  if (found.boxes.length === 0) return data;
+  // The boxes are read after the picture, so they only fit an unscrolled page.
+  if (
+    Math.abs(found.scrollX - metadata.scrollOffsetX) > 1 ||
+    Math.abs(found.scrollY - metadata.scrollOffsetY) > 1
+  )
+    return null;
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const context = canvas.getContext("2d");
+  context.drawImage(bitmap, 0, 0);
+  const scale = bitmap.width / metadata.deviceWidth;
+  context.fillStyle = "#d4d4d4";
+  for (const box of found.boxes)
+    context.fillRect(
+      (box.x - COVER_MARGIN) * scale,
+      (box.y - COVER_MARGIN) * scale,
+      (box.width + 2 * COVER_MARGIN) * scale,
+      (box.height + 2 * COVER_MARGIN) * scale
+    );
+  const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.6 });
+  const out = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < out.length; i += 0x8000)
+    binary += String.fromCharCode(...out.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
 driver.onFrame(async (tabId, { data, metadata }) => {
   if (Date.now() >= screencastUntil) {
     void refreshStream();
@@ -255,6 +292,9 @@ driver.onFrame(async (tabId, { data, metadata }) => {
   if (!grant || grant.current !== tabId || Date.now() - lastFrameAt < FRAME_GAP_MS) return;
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab || !driver.isShared(grant, tab.url ?? "")) return;
+  // Frames from other sites are covered before the picture leaves Chrome.
+  const covered = await coverForeignFrames(grant, tabId, data, metadata);
+  if (covered === null) return;
   lastFrameAt = Date.now();
   sendMessage({
     type: "frame",
@@ -262,7 +302,7 @@ driver.onFrame(async (tabId, { data, metadata }) => {
     tab_id: String(tabId),
     width: metadata.deviceWidth,
     height: metadata.deviceHeight,
-    data,
+    data: covered,
   });
 });
 

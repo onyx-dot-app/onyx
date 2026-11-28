@@ -389,6 +389,44 @@ async function frameUrls(tabId) {
   return urls;
 }
 
+/** The boxes, in CSS px of the viewport, of the frames in the tab that are
+ * not on a site that the chat may use, with the page's scroll position when
+ * they were read. A frame from another site runs in its own process and is
+ * missing from the frame tree, so a frame owner whose frame is missing counts
+ * as another site. Null when Chrome cannot tell. */
+export async function foreignFrameBoxes(grant, tabId) {
+  try {
+    const frames = await frameUrls(tabId);
+    const { root } = await send(tabId, "DOM.getDocument", { depth: -1, pierce: true });
+    const owners = [];
+    const pending = [root];
+    while (pending.length > 0) {
+      const node = pending.pop();
+      if (node.frameId && !isShared(grant, frames.get(node.frameId) ?? "-")) owners.push(node.nodeId);
+      pending.push(
+        ...(node.children ?? []),
+        ...(node.shadowRoots ?? []),
+        ...(node.contentDocument ? [node.contentDocument] : [])
+      );
+    }
+    const boxes = [];
+    for (const nodeId of owners) {
+      // A frame that is not laid out has no box and shows nothing.
+      const model = await send(tabId, "DOM.getBoxModel", { nodeId }).catch(() => null);
+      if (!model) continue;
+      const xs = model.model.border.filter((_, i) => i % 2 === 0);
+      const ys = model.model.border.filter((_, i) => i % 2 === 1);
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      boxes.push({ x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y });
+    }
+    const { cssVisualViewport } = await send(tabId, "Page.getLayoutMetrics");
+    return { boxes, scrollX: cssVisualViewport.pageX, scrollY: cssVisualViewport.pageY };
+  } catch {
+    return null;
+  }
+}
+
 const outsideFrame = () =>
   new OperationError(
     "failed",

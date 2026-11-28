@@ -28,6 +28,7 @@ from onyx.auth.permissions import require_permission
 from onyx.auth.users import (
     current_user_from_extension_token,
     current_user_from_websocket_cookie,
+    read_websocket_cookie_user,
 )
 from onyx.browser_extension import relay
 from onyx.browser_extension.models import Presence
@@ -68,6 +69,8 @@ _MAX_MESSAGE_BYTES = 4 << 20
 # frames this often.
 _PREVIEW_POLL_SECONDS = 0.25
 _SCREENCAST_ASK_SECONDS = 5.0
+# How often an open preview checks the viewer's session and access again
+_PREVIEW_ACCESS_CHECK_SECONDS = 5.0
 _DISABLED = "Chats cannot use your Chrome in this workspace."
 
 
@@ -144,12 +147,7 @@ async def chrome_preview_socket(
     try:
         await asyncio.to_thread(_check_preview_access, chat_session_id, user)
     except OnyxError as e:
-        code = (
-            CLOSE_NOT_FOUND
-            if e.error_code is OnyxErrorCode.NOT_FOUND
-            else CLOSE_FORBIDDEN
-        )
-        await _close(websocket, code, e.detail)
+        await _close_refused(websocket, e)
         return
     reader = asyncio.create_task(_drain(websocket))
     try:
@@ -165,6 +163,28 @@ async def chrome_preview_socket(
 def _check_preview_access(chat_session_id: UUID, user: User) -> None:
     _check_enabled(user)
     _owned_chat_title(chat_session_id, user)
+
+
+async def _close_refused(websocket: WebSocket, e: OnyxError) -> None:
+    code = (
+        CLOSE_NOT_FOUND if e.error_code is OnyxErrorCode.NOT_FOUND else CLOSE_FORBIDDEN
+    )
+    await _close(websocket, code, e.detail)
+
+
+async def _still_allowed(
+    websocket: WebSocket, user: User, chat_session_id: UUID
+) -> OnyxError | None:
+    """Check the viewer's session, the setting and the chat again; returns
+    the error that ends the preview."""
+    viewer = await read_websocket_cookie_user(websocket)
+    if viewer is None or viewer.id != user.id:
+        return OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Your session has ended.")
+    try:
+        await asyncio.to_thread(_check_preview_access, chat_session_id, viewer)
+    except OnyxError as e:
+        return e
+    return None
 
 
 async def _drain(websocket: WebSocket) -> None:
@@ -188,7 +208,14 @@ async def _preview(
     pointer_seq = 0
     size: tuple[int, int] | None = None
     next_ask = 0.0
+    next_check = time.monotonic() + _PREVIEW_ACCESS_CHECK_SECONDS
     while not reader.done():
+        if time.monotonic() >= next_check:
+            refusal = await _still_allowed(websocket, user, chat_session_id)
+            if refusal is not None:
+                await _close_refused(websocket, refusal)
+                return
+            next_check = time.monotonic() + _PREVIEW_ACCESS_CHECK_SECONDS
         await asyncio.to_thread(relay.mark_viewer, tenant_id, chat_session_id)
         if time.monotonic() >= next_ask:
             await asyncio.to_thread(
@@ -236,7 +263,12 @@ async def _preview(
         pointer = await asyncio.to_thread(
             relay.load_pointer, tenant_id, chat_session_id
         )
-        if pointer is not None and pointer.seq != pointer_seq:
+        if (
+            pointer is not None
+            and pointer.seq != pointer_seq
+            and grant is not None
+            and pointer.tab_id == grant.current
+        ):
             pointer_seq = pointer.seq
             await websocket.send_json(
                 {

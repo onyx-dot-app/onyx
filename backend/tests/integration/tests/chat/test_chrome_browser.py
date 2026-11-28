@@ -5,6 +5,7 @@ integration test client.
 
 import base64
 import json
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import cast
@@ -23,11 +24,21 @@ from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.test_models import DATestUser
 
 
-def _connect(token: str) -> WebSocketTestSession:
+@contextmanager
+def _connect(user: DATestUser, token: str) -> Iterator[WebSocketTestSession]:
     """The extension's socket, through the test client (no server port)."""
-    return cast(TestClient, client).websocket_connect(
+    with cast(TestClient, client).websocket_connect(
         f"/chat/browser/extension/ws?token={token}"
-    )
+    ) as socket:
+        yield socket
+        # The test client cancels the server's task as the block ends, so
+        # close first and let the server finish its cleanup.
+        socket.close()
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and relay.connected_installations(
+            POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, UUID(user.id)
+        ):
+            time.sleep(0.05)  # test-flakes: allow polls for the server's cleanup
 
 
 def _token(user: DATestUser) -> str:
@@ -41,7 +52,7 @@ def _token(user: DATestUser) -> str:
 @contextmanager
 def _extension(user: DATestUser) -> Iterator[WebSocketTestSession]:
     """A connected fake extension that said hello."""
-    with _connect(_token(user)) as socket:
+    with _connect(user, _token(user)) as socket:
         socket.send_text(
             json.dumps(
                 {
@@ -120,12 +131,12 @@ def test_a_token_opens_one_socket(user_factory: Callable[[], DATestUser]) -> Non
     # Its own user: another test's socket cannot take its binds.
     user = user_factory()
     token = _token(user)
-    with _connect(token) as socket:
+    with _connect(user, token) as socket:
         socket.send_text(json.dumps({"type": "hello", "installation_id": str(uuid4())}))
         assert _next(socket, "welcome")
     # Single use: the same token is refused.
     with pytest.raises(WebSocketDisconnect):
-        with _connect(token) as socket:
+        with _connect(user, token) as socket:
             socket.receive_text()
 
 
@@ -233,6 +244,27 @@ def test_another_user_cannot_read_the_chat(
     assert response.status_code == 404
 
 
+def _open_preview(user: DATestUser, chat_id: str) -> WebSocketTestSession:
+    return cast(TestClient, client).websocket_connect(
+        f"/chat/sessions/{chat_id}/browser/chrome/ws",
+        # A browser sends its page's origin; the server checks it.
+        headers={"cookie": _cookie(user), "origin": WEB_DOMAIN},
+    )
+
+
+def _frame(chat_id: str, jpeg: bytes, tab_id: str = "7") -> str:
+    return json.dumps(
+        {
+            "type": "frame",
+            "chat_session_id": chat_id,
+            "tab_id": tab_id,
+            "width": 800,
+            "height": 600,
+            "data": base64.b64encode(jpeg).decode(),
+        }
+    )
+
+
 def test_the_preview_socket_streams_the_current_tab(
     user_factory: Callable[[], DATestUser],
 ) -> None:
@@ -243,11 +275,7 @@ def test_the_preview_socket_streams_the_current_tab(
         _next(socket, "bind")
         socket.send_text(_tab_report(chat_id))
         _next(socket, "grant_saved")
-        with cast(TestClient, client).websocket_connect(
-            f"/chat/sessions/{chat_id}/browser/chrome/ws",
-            # A browser sends its page's origin; the server checks it.
-            headers={"cookie": _cookie(user), "origin": WEB_DOMAIN},
-        ) as viewer:
+        with _open_preview(user, chat_id) as viewer:
             assert json.loads(viewer.receive_text()) == {
                 "type": "control",
                 "controller": "agent",
@@ -259,21 +287,71 @@ def test_the_preview_socket_streams_the_current_tab(
             # extension's frame then reaches the viewer as bytes.
             _next(socket, "screencast")
             jpeg = b"\xff\xd8\xff\xe0 jpeg"
-            frame = json.dumps(
-                {
-                    "type": "frame",
-                    "chat_session_id": chat_id,
-                    "tab_id": "7",
-                    "width": 800,
-                    "height": 600,
-                    "data": base64.b64encode(jpeg).decode(),
-                }
-            )
-            socket.send_text(frame)
+            socket.send_text(_frame(chat_id, jpeg))
             received: bytes | None = None
             while received is None:
                 received = viewer.receive().get("bytes")
             assert received == jpeg
+
+
+def test_the_preview_shows_no_pointer_from_another_tab(
+    user_factory: Callable[[], DATestUser],
+) -> None:
+    user = user_factory()
+    chat_id = str(ChatSessionManager.create(user_performing_action=user).id)
+    with _extension(user) as socket:
+        _bind(user, chat_id)
+        _next(socket, "bind")
+        socket.send_text(_tab_report(chat_id))
+        _next(socket, "grant_saved")
+        with _open_preview(user, chat_id) as viewer:
+            _next(socket, "screencast")
+            # The agent clicked on tab 8; the viewer watches tab 7.
+            socket.send_text(
+                json.dumps(
+                    {
+                        "type": "pointer",
+                        "chat_session_id": chat_id,
+                        "tab_id": "8",
+                        "phase": "click",
+                        "x": 10,
+                        "y": 20,
+                    }
+                )
+            )
+            pointers: list[dict] = []
+            for jpeg in (b"\xff\xd8 one", b"\xff\xd8 two"):
+                socket.send_text(_frame(chat_id, jpeg))
+                while True:
+                    message = viewer.receive()
+                    if message.get("bytes") == jpeg:
+                        break
+                    text = message.get("text")
+                    if text and json.loads(text)["type"] == "pointer":
+                        pointers.append(json.loads(text))
+            assert pointers == []
+
+
+def test_the_preview_closes_when_the_session_ends(
+    user_factory: Callable[[], DATestUser],
+) -> None:
+    user = user_factory()
+    chat_id = str(ChatSessionManager.create(user_performing_action=user).id)
+    with _extension(user) as socket:
+        _bind(user, chat_id)
+        _next(socket, "bind")
+        socket.send_text(_tab_report(chat_id))
+        _next(socket, "grant_saved")
+        with _open_preview(user, chat_id) as viewer:
+            _next(socket, "screencast")
+            client.post(
+                f"{API_SERVER_URL}/auth/logout", headers=user.headers
+            ).raise_for_status()
+            # The preview checks the session again within a few seconds.
+            with pytest.raises(WebSocketDisconnect) as closed:
+                while True:
+                    viewer.receive_text()
+            assert closed.value.code == 4403
 
 
 def test_the_admin_switch_closes_the_socket(

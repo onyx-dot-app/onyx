@@ -36,7 +36,10 @@ deployments only.
 - **A chat can use the user's Chrome.** Onyx asks per site with the normal tool
   approval card in the chat. The side panel chat always uses Chrome, in the
   panel's window; the web chat uses the user's default browser. The chat's "My
-  Chrome" tab shows a live read-only preview of the agent's tab. The user stops
+  Chrome" tab shows a live read-only preview of the agent's tab; the extension
+  paints over frames from sites the chat may not use before a picture leaves
+  Chrome, and the preview socket checks the viewer's session again every few
+  seconds. The user stops
   it from the chat, the extension popup, Chrome's debugging bar, or by closing
   the side panel.
 
