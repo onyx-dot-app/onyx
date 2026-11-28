@@ -3,6 +3,7 @@
 extension's side played by a thread."""
 
 import json
+import secrets
 import threading
 import time
 from collections.abc import Callable
@@ -25,6 +26,7 @@ from onyx.browser_extension.models import (
 from onyx.browser_extension.relay import ChromeBrowser
 from onyx.cache.interface import CacheBackend
 from onyx.cache.postgres_backend import PostgresCacheBackend
+from onyx.chat.run_store import RESPONSE_OWNER_KEY_PREFIX
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.approval_request import (
     create_approval_request__no_commit,
@@ -610,6 +612,32 @@ def test_a_screencast_request_reaches_the_holder() -> None:
     message = relay.pop_message(_TENANT, user_id, presence)
     assert message is not None and message["type"] == "screencast"
     assert message["chat_session_id"] == str(chat_id)
+    assert message["origins"] == []
     # A chat without a grant sends nothing.
     relay.request_screencast(_TENANT, user_id, uuid4())
     assert relay.pop_message(_TENANT, user_id, presence) is None
+
+
+def test_a_screencast_shows_an_approve_once_site_only_while_its_response_runs(
+    cache: CacheBackend,
+) -> None:
+    user_id, chat_id, presence = _shared_chat()
+    response_id = secrets.randbelow(10**9) + 10**9
+    _browser(user_id, chat_id, response_id=response_id)._record_once(
+        "https://once.example"
+    )
+
+    def preview_origins() -> JsonValue:
+        relay.request_screencast(_TENANT, user_id, chat_id)
+        message = relay.pop_message(_TENANT, user_id, presence)
+        assert message is not None
+        return message["origins"]
+
+    owner_key = f"{RESPONSE_OWNER_KEY_PREFIX}{response_id}"
+    cache.set(owner_key, "owner", ex=60)
+    try:
+        assert preview_origins() == ["https://once.example"]
+    finally:
+        cache.delete(owner_key)
+    # The response ended: the site left the preview with it.
+    assert preview_origins() == []

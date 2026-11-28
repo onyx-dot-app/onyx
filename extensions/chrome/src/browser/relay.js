@@ -190,6 +190,7 @@ async function handleMessage(message) {
     case "screencast": {
       const grant = await getGrant();
       if (grant && grant.chat_session_id === message.chat_session_id) {
+        previewOrigins = message.origins ?? [];
         screencastUntil = Date.now() + SCREENCAST_MS;
         clearTimeout(screencastTimer);
         screencastTimer = setTimeout(refreshStream, SCREENCAST_MS + 50);
@@ -217,13 +218,25 @@ let screencastUntil = 0;
 let screencastTimer = null;
 let streamingTab = null;
 let lastFrameAt = 0;
+let heldFrame = null;
+let heldFrameTimer = null;
 let streamChanges = Promise.resolve();
+// The sites that the preview may show, from the server's last screencast
+// message. An "Approve once" site leaves it when its response ends, though
+// it stays in the grant's command origins.
+let previewOrigins = [];
+
+/** The grant as the preview sees it. */
+async function previewGrant() {
+  const grant = await getGrant();
+  return grant && { ...grant, origins: previewOrigins };
+}
 
 /** Stream the grant's current tab while a viewer watches; stop otherwise or
  * when the current tab changes. */
 function refreshStream() {
   const run = streamChanges.then(async () => {
-    const grant = await getGrant();
+    const grant = await previewGrant();
     let wanted = grant && Date.now() < screencastUntil ? (grant.current ?? null) : null;
     // Attaching shows Chrome's debugging bar, so a tab on a site that the
     // user has not allowed yet is not streamed.
@@ -283,19 +296,37 @@ async function coverForeignFrames(grant, tabId, data, metadata) {
   return btoa(binary);
 }
 
-driver.onFrame(async (tabId, { data, metadata }) => {
+driver.onFrame((tabId, frame) => {
   if (Date.now() >= screencastUntil) {
     void refreshStream();
     return;
   }
-  const grant = await getGrant();
-  if (!grant || grant.current !== tabId || Date.now() - lastFrameAt < FRAME_GAP_MS) return;
+  // Inside the gap, keep the newest frame and send it when the gap ends, so
+  // the last change of a page that then stays still is shown.
+  const wait = lastFrameAt + FRAME_GAP_MS - Date.now();
+  if (wait > 0) {
+    heldFrame = { tabId, frame };
+    heldFrameTimer ??= setTimeout(() => {
+      heldFrameTimer = null;
+      const held = heldFrame;
+      heldFrame = null;
+      if (held && Date.now() < screencastUntil) void forwardFrame(held.tabId, held.frame);
+    }, wait);
+    return;
+  }
+  heldFrame = null;
+  void forwardFrame(tabId, frame);
+});
+
+async function forwardFrame(tabId, { data, metadata }) {
+  lastFrameAt = Date.now();
+  const grant = await previewGrant();
+  if (!grant || grant.current !== tabId) return;
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab || !driver.isShared(grant, tab.url ?? "")) return;
   // Frames from other sites are covered before the picture leaves Chrome.
   const covered = await coverForeignFrames(grant, tabId, data, metadata);
   if (covered === null) return;
-  lastFrameAt = Date.now();
   sendMessage({
     type: "frame",
     chat_session_id: grant.chat_session_id,
@@ -304,7 +335,7 @@ driver.onFrame(async (tabId, { data, metadata }) => {
     height: metadata.deviceHeight,
     data: covered,
   });
-});
+}
 
 driver.onPointer(async (tabId, phase, x, y) => {
   const grant = await getGrant();
@@ -332,10 +363,12 @@ async function runCommand(message) {
       if (!stored || stored.chat_session_id !== message.chat_session_id) return null;
       const updated = { ...stored, origins: message.origins ?? [] };
       await setGrant(updated);
+      // A site allowed just now shows its tabs' titles and URLs.
+      const before = new Set(stored.origins ?? []);
+      if (updated.origins.length !== before.size || updated.origins.some((o) => !before.has(o)))
+        await sendGrant();
       return updated;
     });
-    // A site allowed just now can start the preview.
-    void refreshStream();
     if (!grant)
       throw new driver.OperationError(
         "no_grant",
@@ -573,6 +606,8 @@ function setCurrent(tabId, grantId) {
     const grant = await getGrant();
     if (grant && grant.id === grantId && grant.current !== tabId) {
       await setGrant({ ...grant, current: tabId });
+      // The server shows and streams the tab that it was told is current.
+      await sendGrant();
       void refreshStream();
     }
   });

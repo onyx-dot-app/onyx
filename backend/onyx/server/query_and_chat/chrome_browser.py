@@ -15,6 +15,7 @@ extension). The relay logic is in `onyx/browser_extension/relay.py`.
 
 import asyncio
 import base64
+import binascii
 import json
 import time
 from typing import Final
@@ -195,6 +196,15 @@ async def _drain(websocket: WebSocket) -> None:
             return
 
 
+def _decode_frame(data: str) -> bytes | None:
+    """The frame's JPEG; None for data that is not base64, which is skipped."""
+    try:
+        return base64.b64decode(data, validate=True)
+    except binascii.Error:
+        logger.warning("chrome_preview_bad_frame")
+        return None
+
+
 async def _preview(
     websocket: WebSocket,
     user: User,
@@ -225,6 +235,14 @@ async def _preview(
         grant = await asyncio.to_thread(
             relay.load_grant, tenant_id, chat_session_id, user.id
         )
+        # A Chrome that went away sends no more frames; show no tab.
+        if grant is not None and not any(
+            presence.installation_id == grant.installation_id
+            for presence in await asyncio.to_thread(
+                relay.connected_installations, tenant_id, user.id
+            )
+        ):
+            grant = None
         shown = (
             {"type": "tabs", "tabs": [], "selected": None}
             if grant is None
@@ -254,12 +272,18 @@ async def _preview(
             and frame.tab_id == grant.current
         ):
             frame_seq = frame.seq
-            if size != (frame.width, frame.height):
-                size = (frame.width, frame.height)
-                await websocket.send_json(
-                    {"type": "viewport", "width": frame.width, "height": frame.height}
-                )
-            await websocket.send_bytes(base64.b64decode(frame.data))
+            jpeg = _decode_frame(frame.data)
+            if jpeg is not None:
+                if size != (frame.width, frame.height):
+                    size = (frame.width, frame.height)
+                    await websocket.send_json(
+                        {
+                            "type": "viewport",
+                            "width": frame.width,
+                            "height": frame.height,
+                        }
+                    )
+                await websocket.send_bytes(jpeg)
         pointer = await asyncio.to_thread(
             relay.load_pointer, tenant_id, chat_session_id
         )

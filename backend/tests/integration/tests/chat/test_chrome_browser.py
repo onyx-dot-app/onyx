@@ -354,6 +354,72 @@ def test_the_preview_closes_when_the_session_ends(
             assert closed.value.code == 4403
 
 
+def test_the_preview_skips_a_bad_frame(
+    user_factory: Callable[[], DATestUser],
+) -> None:
+    user = user_factory()
+    chat_id = str(ChatSessionManager.create(user_performing_action=user).id)
+    with _extension(user) as socket:
+        _bind(user, chat_id)
+        _next(socket, "bind")
+        socket.send_text(_tab_report(chat_id))
+        _next(socket, "grant_saved")
+        with _open_preview(user, chat_id) as viewer:
+            _next(socket, "screencast")
+            socket.send_text(
+                json.dumps(
+                    {
+                        "type": "frame",
+                        "chat_session_id": chat_id,
+                        "tab_id": "7",
+                        "width": 800,
+                        "height": 600,
+                        "data": "AA",
+                    }
+                )
+            )
+            # The preview reads the frame before the pointer, so the pointer
+            # shows that the bad frame was handled.
+            socket.send_text(
+                json.dumps(
+                    {
+                        "type": "pointer",
+                        "chat_session_id": chat_id,
+                        "tab_id": "7",
+                        "phase": "move",
+                        "x": 1,
+                        "y": 2,
+                    }
+                )
+            )
+            while json.loads(viewer.receive_text())["type"] != "pointer":
+                pass
+            jpeg = b"\xff\xd8 after"
+            socket.send_text(_frame(chat_id, jpeg))
+            received: bytes | None = None
+            while received is None:
+                received = viewer.receive().get("bytes")
+            assert received == jpeg
+
+
+def test_the_preview_shows_no_tab_once_chrome_leaves(
+    user_factory: Callable[[], DATestUser],
+) -> None:
+    user = user_factory()
+    chat_id = str(ChatSessionManager.create(user_performing_action=user).id)
+    with _extension(user) as socket:
+        _bind(user, chat_id)
+        _next(socket, "bind")
+        socket.send_text(_tab_report(chat_id))
+        _next(socket, "grant_saved")
+    # Chrome went away; its grant stays until it ends.
+    assert _state(user, chat_id)["grant"] is not None
+    with _open_preview(user, chat_id) as viewer:
+        assert json.loads(viewer.receive_text())["type"] == "control"
+        tabs = json.loads(viewer.receive_text())
+        assert tabs == {"type": "tabs", "tabs": [], "selected": None}
+
+
 def test_the_admin_switch_closes_the_socket(
     admin_user: DATestUser, user_factory: Callable[[], DATestUser]
 ) -> None:

@@ -44,6 +44,7 @@ from onyx.browser_extension.models import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.chat.run_store import response_is_running
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.integration_policy import get_session_granted_actions
 from onyx.llm.cancellation import current_cancellation
@@ -494,9 +495,26 @@ def request_screencast(tenant_id: str, user_id: UUID, chat_session_id: UUID) -> 
             cache,
             user_id,
             presence,
-            {"type": "screencast", "chat_session_id": str(chat_session_id)},
+            {
+                "type": "screencast",
+                "chat_session_id": str(chat_session_id),
+                "origins": sorted(_preview_origins(cache, tenant_id, grant)),
+            },
             time.time() + _SCREENCAST_SECONDS,
         )
+
+
+def _preview_origins(
+    cache: CacheBackend, tenant_id: str, grant: ChromeGrant
+) -> set[str]:
+    """The sites that the preview may show: the chat's approvals, and the
+    "Approve once" sites while their response still runs."""
+    allowed = session_origins(tenant_id, grant.chat_session_id)
+    if grant.once_response_id is not None and response_is_running(
+        cache, grant.once_response_id
+    ):
+        allowed.update(grant.once_origins)
+    return allowed
 
 
 def _watched_by(
@@ -516,26 +534,35 @@ def save_frame(
     tenant_id: str, user_id: UUID, installation_id: UUID, frame: FrameReport
 ) -> None:
     cache = _cache(tenant_id)
-    if not _watched_by(cache, user_id, installation_id, frame.chat_session_id):
-        return
-    cache.set(
-        _frame_key(frame.chat_session_id),
-        PreviewFrame(**frame.model_dump(), seq=time.time_ns()).model_dump_json(),
-        ex=_FRAME_SECONDS,
-    )
+    # Under the grant's lock, so a Stop's cleanup is never undone.
+    with cache.lock(
+        _grant_lock_key(frame.chat_session_id), timeout=_GRANT_LOCK_SECONDS
+    ):
+        if not _watched_by(cache, user_id, installation_id, frame.chat_session_id):
+            return
+        cache.set(
+            _frame_key(frame.chat_session_id),
+            PreviewFrame(**frame.model_dump(), seq=time.time_ns()).model_dump_json(),
+            ex=_FRAME_SECONDS,
+        )
 
 
 def save_pointer(
     tenant_id: str, user_id: UUID, installation_id: UUID, pointer: PointerReport
 ) -> None:
     cache = _cache(tenant_id)
-    if not _watched_by(cache, user_id, installation_id, pointer.chat_session_id):
-        return
-    cache.set(
-        _pointer_key(pointer.chat_session_id),
-        PreviewPointer(**pointer.model_dump(), seq=time.time_ns()).model_dump_json(),
-        ex=_POINTER_SECONDS,
-    )
+    with cache.lock(
+        _grant_lock_key(pointer.chat_session_id), timeout=_GRANT_LOCK_SECONDS
+    ):
+        if not _watched_by(cache, user_id, installation_id, pointer.chat_session_id):
+            return
+        cache.set(
+            _pointer_key(pointer.chat_session_id),
+            PreviewPointer(
+                **pointer.model_dump(), seq=time.time_ns()
+            ).model_dump_json(),
+            ex=_POINTER_SECONDS,
+        )
 
 
 def load_frame(tenant_id: str, chat_session_id: UUID) -> PreviewFrame | None:
