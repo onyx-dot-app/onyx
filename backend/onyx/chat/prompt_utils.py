@@ -34,6 +34,7 @@ from onyx.file_store.models import (
     FileToolMetadata,
 )
 from onyx.llm.interfaces import LLMConfig
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     Message,
@@ -59,23 +60,24 @@ from onyx.prompts.prompt_utils import (
     get_company_context,
     substitute_user_placeholders,
 )
+from onyx.prompts.sandbox_tools import (
+    ENVIRONMENT_SECTION,
+    FILE_EDIT_GUIDANCE,
+    FILE_EDIT_SHELL_USE,
+    SHELL_SEPARATOR_GUIDANCE,
+)
 from onyx.prompts.tool_prompts import (
     CODE_MODE_GUIDANCE,
-    GENERATE_IMAGE_GUIDANCE,
-    INTERNAL_SEARCH_GUIDANCE,
-    MEMORY_GUIDANCE,
-    OPEN_URLS_GUIDANCE,
-    PYTHON_TOOL_GUIDANCE,
+    OPEN_URL_AFTER_WEB_SEARCH_GUIDANCE,
     TOOL_DESCRIPTION_SEARCH_GUIDANCE,
     TOOL_SECTION_HEADER,
-    WEB_SEARCH_GUIDANCE,
-    WEB_SEARCH_SITE_DISABLED_GUIDANCE,
 )
 from onyx.prompts.user_info import (
     BASIC_INFORMATION_PROMPT,
     ORGANIZATION_PROFILE_PROMPT,
     QUERY_LANGUAGE_PROMPT,
     TEAM_INFORMATION_PROMPT,
+    USER_FULL_NAME_PROMPT,
     USER_INFORMATION_FRAMING,
     USER_INFORMATION_HEADER,
     USER_LANGUAGE_PROMPT,
@@ -83,16 +85,32 @@ from onyx.prompts.user_info import (
     USER_PREFERENCES_PROMPT,
     USER_ROLE_PROMPT,
 )
-from onyx.tools.constants import CODE_MODE_TOOL_NAME, FILE_READER_TOOL_NAME
+from onyx.server.features.build.sandbox.models import session_workspace
+from onyx.tools.constants import (
+    FILE_READER_TOOL_NAME,
+)
 from onyx.tools.interface import Tool
-from onyx.tools.models import LlmPythonExecutionResult
+from onyx.tools.models import LlmPythonExecutionResult, ToolPreference
+from onyx.tools.ordering import ToolRank, tool_order
+from onyx.tools.tool_implementations.code_mode.sandbox import TOOLS_NAMESPACE
+from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
-from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
+from onyx.tools.tool_implementations.open_url.open_url_tool import (
+    OPEN_URL_SHAPES,
+    OpenURLTool,
+)
+from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.python.python_tool import PythonTool
+from onyx.tools.tool_implementations.sandbox.browser_tools import with_browser_tools
+from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    SANDBOX_TOOLS,
+    ExecCommandTool,
+    SandboxTool,
+)
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.utils.logger import setup_logger
@@ -122,7 +140,7 @@ def build_chat_reminder(
     # Only suggest opening URLs when this agent has the tool.
     if (
         not any(part.tool_name == ImageGenerationTool.NAME for part in parts)
-        and context.has_open_url_tool
+        and context.open_url_reminder is not None
         and not context.out_of_cycles
         and any(
             part.tool_name == WebSearchTool.NAME
@@ -132,7 +150,7 @@ def build_chat_reminder(
             for part in tool_result_parts(result)
         )
     ):
-        reminder_text = OPEN_URL_REMINDER
+        reminder_text = context.open_url_reminder
     return build_reminder_message(
         reminder_text=reminder_text,
         include_citation_reminder=any(
@@ -169,9 +187,14 @@ def build_chat_prompt(
     previous_results: Sequence[ToolResultMessage],
     is_last_step: bool,
     has_history_citations: bool = False,
-    preferred_tool_id: int | None = None,
+    preferred_tool: ToolPreference | None = None,
+    called_name: Callable[[str], str] = str,
+    code_mode_run_name: str | None = None,
 ) -> ChatPrompt:
-    """Select instructions and reminders before assembling conversation history."""
+    """Select instructions and reminders before assembling conversation history.
+    `called_name` gives the name that the model calls a tool by (in code
+    mode, its program function), and `code_mode_run_name` names the code
+    mode run tool when code mode applies."""
     values = memory.user_info.placeholder_values if memory else {}
 
     def substitute(text: str | None) -> str | None:
@@ -217,15 +240,24 @@ def build_chat_prompt(
             datetime_aware=datetime_aware,
             tools=tools,
             include_user_info=False,
+            called_name=called_name,
+            code_mode_run_name=code_mode_run_name,
         )
         user_info = build_user_information_prompt(memory).strip()
     else:
         system = render(custom_prompt, True)
         custom = None
+    open_url_tool = next(
+        (tool for tool in callable_tools(tools) if isinstance(tool, OpenURLTool)),
+        None,
+    )
     reminder = build_chat_reminder(
         ChatReminderContext(
-            has_open_url_tool=any(
-                isinstance(tool, OpenURLTool) for tool in callable_tools(tools)
+            open_url_reminder=None
+            if open_url_tool is None
+            else OPEN_URL_REMINDER.format(
+                web_search=called_name(WebSearchTool.NAME),
+                open_url=called_name(open_url_tool.name),
             ),
             out_of_cycles=is_last_step,
             persona_task_prompt=render(persona_task, citations=cite),
@@ -236,12 +268,12 @@ def build_chat_prompt(
         enabled=reminders_enabled,
         has_history_citations=has_history_citations,
     )
-    if preferred_tool_id is not None:
+    if preferred_tool is not None:
         preferred_names = [
-            name for tool in tools for name in tool.operation_names(preferred_tool_id)
+            name for tool in tools for name in tool.operation_names(preferred_tool)
         ]
         if not preferred_names:
-            raise ValueError(f"Preferred tool {preferred_tool_id} is not available")
+            raise ValueError(f"Preferred {preferred_tool} is not available")
         preference = TOOL_PREFERENCE_REMINDER.format(
             operations=", ".join(preferred_names),
             guidance=TOOL_PREFERENCE_LAST_STEP_GUIDANCE
@@ -276,6 +308,9 @@ def calculate_reserved_tokens(
     persona_system_prompt: str,
     base_system_prompt: str,
     token_counter: Callable[[str], int],
+    tool_family: ToolFamily,
+    sandbox_tools: bool,
+    browser_tools: bool,
     files: list[FileDescriptor] | None = None,
     user_memory_context: UserMemoryContext | None = None,
 ) -> int:
@@ -284,31 +319,57 @@ def calculate_reserved_tokens(
 
     This is used for token estimation purposes to reserve space for:
     - The system prompt (base + custom agent prompt + all guidance)
+    - The descriptions of the built-in tools and, with `sandbox_tools`, the
+      family's sandbox tools and, with `browser_tools`, the browser tools,
+      which carry their usage guidance
     - User files attached to the message
 
     Args:
         db_session: Database session
         persona_system_prompt: Custom agent system prompt (can be empty string)
         token_counter: Function that counts tokens in text
+        tool_family: The tool family whose tool names the estimate uses
+        sandbox_tools: Whether the turn gets the family's sandbox tools
+        browser_tools: Whether the turn also gets the browser tools
         files: List of file descriptors from the chat message (optional)
         user_memory_context: User memory context (optional)
 
     Returns:
         Total reserved token count
     """
-    # This is for token estimation purposes
     fake_system_prompt = build_system_prompt(
         base_system_prompt=base_system_prompt,
         datetime_aware=True,
         user_memory_context=user_memory_context,
         tools=None,
         should_cite_documents=True,
-        include_all_guidance=True,
+        all_guidance_family=tool_family,
+        all_guidance_sandbox=sandbox_tools,
     )
 
     custom_agent_prompt = persona_system_prompt or ""
 
-    reserved_token_count = token_counter(custom_agent_prompt + " " + fake_system_prompt)
+    # The built-in tools and the family's sandbox tools carry their usage
+    # guidance in their descriptions, so the estimate counts the longest
+    # description of each.
+    sandbox = SANDBOX_TOOLS[tool_family]
+    guided_tool_descriptions = (
+        SearchTool.DESCRIPTION,
+        WebSearchTool.DESCRIPTION_NO_SITE_FILTER,
+        OpenURLTool.DESCRIPTION_NO_WEB_FETCH,
+        PostgresTool.DESCRIPTION,
+        PythonTool.DESCRIPTION,
+        ImageGenerationTool.DESCRIPTION,
+        MemoryTool.DESCRIPTION,
+        *(
+            tool.describe_in(sandbox.shell, str)
+            for tool in with_browser_tools(sandbox.tools, browser=browser_tools)
+            if sandbox_tools
+        ),
+    )
+    reserved_token_count = token_counter(
+        " ".join([custom_agent_prompt, fake_system_prompt, *guided_tool_descriptions])
+    )
 
     # Calculate total token count for files in the last message
     file_token_count = 0
@@ -407,9 +468,16 @@ def build_user_information_prompt(user_memory_context: UserMemoryContext | None)
             )
             if role_line:
                 role_line = "\n" + role_line
+            full_name = ctx.user_info.full_name
+            full_name_line = (
+                "\n" + USER_FULL_NAME_PROMPT.format(user_full_name=full_name).strip()
+                if full_name and full_name != ctx.user_info.name
+                else ""
+            )
             sections.append(
                 BASIC_INFORMATION_PROMPT.format(
                     user_name=ctx.user_info.name or "",
+                    user_full_name=full_name_line,
                     user_email=ctx.user_info.email or "",
                     user_role=role_line,
                 )
@@ -457,14 +525,24 @@ def build_system_prompt(
     user_memory_context: UserMemoryContext | None = None,
     tools: Sequence[Tool] | None = None,
     should_cite_documents: bool = False,
-    include_all_guidance: bool = False,
     include_user_info: bool = True,
+    all_guidance_family: ToolFamily | None = None,
+    all_guidance_sandbox: bool = False,
+    called_name: Callable[[str], str] = str,
+    code_mode_run_name: str | None = None,
 ) -> str:
     """Should only be called with the default behavior system prompt.
     If the user has replaced the default behavior prompt with their custom agent prompt, do not call this function.
 
-    `tools` are the offered tools. Tools that run inside their calls, such as code
-    mode functions, get their guidance too, and the prompt names them as functions.
+    `tools` are the offered tools. The tools section has the guidance that
+    spans tools; each tool's own guidance is in its description. Tools that
+    run inside their calls, such as code mode functions, count too, and the
+    prompt names each tool as `called_name` gives it (in code mode, its
+    program function); `code_mode_run_name` names the code mode run tool when
+    code mode applies. With `all_guidance_family`, the prompt is a token
+    estimate: it has every piece of that guidance, with tools named as that
+    tool family names them, and with `all_guidance_sandbox` the family's
+    environment section and sandbox tools' lines.
 
     With include_user_info=False the per-user block is left out so the result is
     byte-identical across users; emit it separately via build_user_information_prompt.
@@ -475,7 +553,7 @@ def build_system_prompt(
         datetime_aware=datetime_aware,
         append_datetime_if_aware=True,
         should_cite_documents=should_cite_documents,
-        include_all_guidance=include_all_guidance,
+        include_all_guidance=all_guidance_family is not None,
         append_citation_if_missing=True,
     )
 
@@ -488,90 +566,110 @@ def build_system_prompt(
         system_prompt += REQUIRE_CITATION_GUIDANCE
         system_prompt += ANSWER_COVERAGE_GUIDANCE
 
-    if include_all_guidance:
-        tool_sections = [
+    # Guidance that spans tools; each tool's own guidance is in its
+    # description. The search guidance covers every search tool, so it has no
+    # heading and opens the tools section, followed by URL reading after a web
+    # search, the sandbox tools' lines and the code mode section. The
+    # environment section, the only text that names one chat, ends the prompt.
+    leading: list[str] = []
+    # The sandbox tools' names as the prompt calls them: the file tools, in
+    # the tool order, and the command tool; and the chat's working directory.
+    edit_names: list[str] = []
+    shell_name: str | None = None
+    workdir: str | None = None
+    if all_guidance_family is not None:
+        code_mode_run_name = CODE_MODE_SHAPES[all_guidance_family].run_name
+        leading = [
             TOOL_DESCRIPTION_SEARCH_GUIDANCE,
-            INTERNAL_SEARCH_GUIDANCE,
-            WEB_SEARCH_GUIDANCE.format(
-                site_colon_disabled=WEB_SEARCH_SITE_DISABLED_GUIDANCE
+            OPEN_URL_AFTER_WEB_SEARCH_GUIDANCE.format(
+                name=OPEN_URL_SHAPES[all_guidance_family].name
             ),
-            OPEN_URLS_GUIDANCE,
-            PYTHON_TOOL_GUIDANCE,
-            GENERATE_IMAGE_GUIDANCE,
-            MEMORY_GUIDANCE,
-            CODE_MODE_GUIDANCE,
         ]
-        system_prompt += TOOL_SECTION_HEADER + "\n".join(tool_sections)
-        return system_prompt
-
-    if tools:
-        code_mode = any(tool.name == CODE_MODE_TOOL_NAME for tool in tools)
+        if all_guidance_sandbox:
+            sandbox = SANDBOX_TOOLS[all_guidance_family]
+            # Program function names, the longer ones.
+            edit_names = [
+                f"`{TOOLS_NAMESPACE}.{tool.tool_name(sandbox.shell)}`"
+                for tool in sandbox.tools
+                if tool.rank is ToolRank.FILE_EDIT
+            ]
+            shell_name = f"`{TOOLS_NAMESPACE}.{sandbox.shell.name}`"
+            # A working directory as long as every chat's.
+            workdir = session_workspace(UUID(int=0))
+    elif tools:
         # Inner tools are functions of a code mode program, not direct tools.
         tools = callable_tools(tools)
-        tool_guidance_sections: list[str] = [CODE_MODE_GUIDANCE] if code_mode else []
-        has_web_search = any(isinstance(tool, WebSearchTool) for tool in tools)
-        has_internal_search = any(isinstance(tool, SearchTool) for tool in tools)
-        has_open_urls = any(isinstance(tool, OpenURLTool) for tool in tools)
-        has_python = any(isinstance(tool, PythonTool) for tool in tools)
-        has_generate_image = any(
-            isinstance(tool, ImageGenerationTool) for tool in tools
+        if any(isinstance(tool, (SearchTool, WebSearchTool)) for tool in tools):
+            leading.append(TOOL_DESCRIPTION_SEARCH_GUIDANCE)
+        open_url_tool = next((t for t in tools if isinstance(t, OpenURLTool)), None)
+        if open_url_tool is not None and any(
+            isinstance(tool, WebSearchTool) for tool in tools
+        ):
+            leading.append(
+                OPEN_URL_AFTER_WEB_SEARCH_GUIDANCE.format(
+                    name=called_name(open_url_tool.name)
+                )
+            )
+        sandbox_tools = sorted(
+            (tool for tool in tools if isinstance(tool, SandboxTool)), key=tool_order
         )
-        has_memory = any(isinstance(tool, MemoryTool) for tool in tools)
-
-        if has_web_search or has_internal_search:
-            tool_guidance_sections.append(TOOL_DESCRIPTION_SEARCH_GUIDANCE)
-
-        # These are not included at the Tool level because the ordering may matter.
-        if has_internal_search:
-            tool_guidance_sections.append(INTERNAL_SEARCH_GUIDANCE)
-
-        if has_web_search:
-            web_search_tool = next(t for t in tools if isinstance(t, WebSearchTool))
-            site_disabled_guidance = (
+        edit_names = [
+            f"`{called_name(tool.name)}`"
+            for tool in sandbox_tools
+            if tool.rank is ToolRank.FILE_EDIT
+        ]
+        shell_name = next(
+            (
+                f"`{called_name(tool.name)}`"
+                for tool in sandbox_tools
+                if isinstance(tool, ExecCommandTool)
+            ),
+            None,
+        )
+        # The sandbox tools of an agent share one turn.
+        if sandbox_tools:
+            workdir = sandbox_tools[0].turn.workdir
+    if edit_names:
+        leading.append(
+            FILE_EDIT_GUIDANCE.format(edit_tools=" and ".join(edit_names))
+            + (
                 ""
-                if web_search_tool.supports_site_filter
-                else WEB_SEARCH_SITE_DISABLED_GUIDANCE
+                if shell_name is None
+                else FILE_EDIT_SHELL_USE.format(shell=shell_name)
             )
-            tool_guidance_sections.append(
-                WEB_SEARCH_GUIDANCE.format(site_colon_disabled=site_disabled_guidance)
-            )
+            + "\n"
+        )
+    if shell_name is not None:
+        leading.append(SHELL_SEPARATOR_GUIDANCE + "\n")
+    if code_mode_run_name is not None:
+        leading.append(CODE_MODE_GUIDANCE.format(name=code_mode_run_name))
 
-        if has_open_urls:
-            tool_guidance_sections.append(OPEN_URLS_GUIDANCE)
-
-        if has_python:
-            tool_guidance_sections.append(PYTHON_TOOL_GUIDANCE)
-
-        if has_generate_image:
-            tool_guidance_sections.append(GENERATE_IMAGE_GUIDANCE)
-
-        if has_memory:
-            tool_guidance_sections.append(MEMORY_GUIDANCE)
-
-        if tool_guidance_sections:
-            system_prompt += TOOL_SECTION_HEADER + "\n".join(tool_guidance_sections)
-
+    if leading:
+        system_prompt += TOOL_SECTION_HEADER + "\n".join(leading)
+    if workdir is not None:
+        system_prompt = (
+            f"{system_prompt.rstrip()}\n\n"
+            f"{ENVIRONMENT_SECTION.format(workdir=workdir)}\n"
+        )
     return system_prompt
 
 
-def _deduplicate_search_passages(messages: list[Message]) -> None:
-    """Shorten exact repeats within a step in caller-owned prompt messages."""
+# The contents of one step's search results after deduplication, by the
+# tool call ID and content of each of those results.
+SearchPassageCache = dict[tuple[tuple[str, str], ...], tuple[str, ...]]
+
+
+def _deduplicated_contents(results: list[ToolResultMessage]) -> tuple[str, ...]:
+    """The contents of one step's search results, with exact repeats of a
+    passage replaced by a reference to its first occurrence."""
     seen: dict[tuple[str, str], str] = {}
-    for message in messages:
-        if isinstance(message, (AssistantMessage, UserMessage)):
-            seen.clear()
-            continue
-        if not isinstance(message, ToolResultMessage):
-            continue
-        if (
-            message.is_error
-            or not isinstance(message.content, str)
-            or not isinstance(message.details, SearchDocsResponse)
-            or not message.details.citation_mapping
-        ):
+    contents: list[str] = []
+    for message in results:
+        contents.append(message.content)
+        if not isinstance(message.details, SearchDocsResponse):
             continue
         try:
-            passages = SearchPassages.model_validate_json(message.text)
+            passages = SearchPassages.model_validate_json(message.content)
         except ValidationError:
             # Search metadata can accompany unstructured or historical tool output.
             logger.debug(
@@ -593,7 +691,36 @@ def _deduplicate_search_passages(messages: list[Message]) -> None:
                 f"{message.tool_call_id}; use that result's content."
             )
         if changed:
-            message.content = passages.model_dump_json()
+            contents[-1] = passages.model_dump_json()
+    return tuple(contents)
+
+
+def _deduplicate_search_passages(
+    messages: list[Message], cache: SearchPassageCache
+) -> None:
+    """Shorten exact repeats within a step in caller-owned prompt messages.
+    `cache` keeps each step's contents, so that a later request does not
+    parse the step's results again."""
+    steps: list[list[ToolResultMessage]] = [[]]
+    for message in messages:
+        if isinstance(message, (AssistantMessage, UserMessage)):
+            steps.append([])
+        elif (
+            isinstance(message, ToolResultMessage)
+            and not message.is_error
+            and isinstance(message.details, SearchDocsResponse)
+            and message.details.citation_mapping
+        ):
+            steps[-1].append(message)
+    for results in steps:
+        if not results:
+            continue
+        key = tuple((message.tool_call_id, message.content) for message in results)
+        contents = cache.get(key)
+        if contents is None:
+            contents = cache[key] = _deduplicated_contents(results)
+        for message, content in zip(results, contents, strict=True):
+            message.content = content
 
 
 def prepare_prompt(
@@ -604,6 +731,7 @@ def prepare_prompt(
     reminder_message: Message | None,
     context_files: ExtractedContextFiles | None,
     token_counter: Callable[[str], int],
+    search_passage_cache: SearchPassageCache,
     user_info_prompt: Message | None = None,
     skills_catalog_message: Message | None = None,
     request_context_message: Message | None = None,
@@ -613,10 +741,12 @@ def prepare_prompt(
     available_tool_names: set[str] | None = None,
     context_file_citations: Mapping[str, int] | None = None,
 ) -> list[Message]:
-    """Assemble detached prompt messages without modifying borrowed inputs."""
-    # Nested payloads stay read-only until output formatting detaches them.
+    """Assemble prompt messages without changing the input messages. Pass the
+    agent's `search_passage_cache` so that each step's search results are
+    deduplicated once."""
+    # Each message is a shallow copy; nested payloads stay shared and read-only.
     history = [message.model_copy() for message in messages]
-    _deduplicate_search_passages(history)
+    _deduplicate_search_passages(history, search_passage_cache)
     for message in history:
         metadata = prompt_metadata(message).model_copy()
         message.metadata = metadata
@@ -678,11 +808,11 @@ def prepare_prompt(
             )
         )
     if reminder_message is not None:
-        result.append(reminder_message)
+        result.append(reminder_message.model_copy())
     return (
         prepare_model_messages(result, llm_config, token_counter=token_counter)
         if llm_config
-        else [message.model_copy(deep=True) for message in result]
+        else result
     )
 
 
@@ -695,7 +825,7 @@ def _create_file_tool_metadata_message(
 
     Name only a tool this step actually received. FileReaderTool is attached
     only when the vector DB is disabled, and internal search can be absent even
-    when it is enabled (persona, ``allowed_tool_ids``, or a disabled search
+    when it is enabled (persona, the tool options, or a disabled search
     usage setting). Naming a tool the model was never given makes it invent
     workarounds — it searches the web for the document or guesses the contents.
 
@@ -737,23 +867,25 @@ def _create_file_tool_metadata_message(
             for meta in metas
         ]
 
+    lines = []
+    remaining = file_metadata
     if SearchTool.NAME in offered:
-        lines = [
-            "These files are attached but too large to include in full. Their "
-            "contents are indexed — use internal search to find the relevant "
-            "passages. Do not guess them or search the web for them:",
-            *_entries(file_metadata),
-        ]
-        return _finalize_file_metadata_message(lines, token_counter)
+        # Only indexed files can be found by search; the rest fall through.
+        searchable = [meta for meta in file_metadata if meta.indexed]
+        remaining = [meta for meta in file_metadata if not meta.indexed]
+        if searchable:
+            lines.append(
+                "These files are attached but too large to include in full. Their "
+                "contents are indexed — use internal search to find the relevant "
+                "passages. Do not guess them or search the web for them:"
+            )
+            lines.extend(_entries(searchable))
 
     python_offered = PythonTool.NAME in offered
-    staged = [
-        meta for meta in file_metadata if python_offered and meta.staged_for_tools
-    ]
+    staged = [meta for meta in remaining if python_offered and meta.staged_for_tools]
     unreadable = [
-        meta for meta in file_metadata if not (python_offered and meta.staged_for_tools)
+        meta for meta in remaining if not (python_offered and meta.staged_for_tools)
     ]
-    lines = []
     if staged:
         lines.append(
             "These files are attached but too large to include in full. The "

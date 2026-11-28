@@ -12,6 +12,7 @@ from onyx.agents.models import (
     PreparedStep,
     RunAction,
     RunFailureKind,
+    RunHooks,
     RunProgress,
     RunState,
     RunStatus,
@@ -39,7 +40,6 @@ from tests.unit.onyx.agents.fakes import FakeModelClient, FakeRunOwnership
 
 def test_finalized_tool_ids_serialize_in_stable_order() -> None:
     progress = RunProgress(
-        tool_configuration_digest="test-tool-configuration",
         step_limit=1,
         finalized_tool_call_ids={"z", "a"},
     )
@@ -49,7 +49,6 @@ def test_finalized_tool_ids_serialize_in_stable_order() -> None:
         RunProgress.model_validate(
             {
                 "step_limit": 1,
-                "tool_configuration_digest": "test-tool-configuration",
                 "finalized_tools": 1,
             }
         )
@@ -81,7 +80,6 @@ def test_resume_rejects_invalid_finalized_tool_ids(invalid: str) -> None:
             )
         ],
         progress=RunProgress(
-            tool_configuration_digest="test-tool-configuration",
             step_limit=2,
             action=RunAction.TOOLS,
             finalized_tool_call_ids={"search"},
@@ -171,7 +169,7 @@ def test_step_inputs_reach_the_model_and_survive_partial_generation(
                 execute=lookup,
             )
         ],
-        prepare_step=prepare,
+        feature=RunHooks(prepare_step=prepare),
     )
     run = agent.start(
         messages=[UserMessage(content="Do the work")], max_steps=3, background=False
@@ -213,8 +211,10 @@ def test_untagged_step_input_is_rejected_before_the_model_call() -> None:
     agent = Agent(
         FakeModelClient(reply),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
-        prepare_step=lambda _: PreparedStep(
-            input_messages=[UserMessage(content="Untagged instruction")]
+        feature=RunHooks(
+            prepare_step=lambda _: PreparedStep(
+                input_messages=[UserMessage(content="Untagged instruction")]
+            )
         ),
     )
     run = agent.start(

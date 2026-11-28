@@ -32,7 +32,7 @@ LOAD_FUNCTION = "load"
 STORE_FUNCTIONS: frozenset[str] = frozenset({STORE_FUNCTION, LOAD_FUNCTION})
 
 STORE_STUBS = '''def store(key: str, value: Any) -> None:
-    """Save a JSON value for later execute_code calls in this chat; None deletes the key."""
+    """Save a JSON value for later programs in this chat; None deletes the key."""
     ...
 
 
@@ -390,6 +390,11 @@ class ProgramStore:
         # Bytes of each changed value that the commit stores, and their sum.
         self._write_sizes: dict[str, int] = {}
         self._write_total = 0
+
+    @property
+    def snapshot(self) -> StoreSnapshot:
+        """The store that the program started with."""
+        return self._snapshot
 
     @property
     def writes(self) -> dict[str, JsonValue]:

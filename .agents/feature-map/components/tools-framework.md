@@ -2,7 +2,7 @@
 
 > The shared machinery for every tool the chat model can call: the `Tool`
 > interface, the built-in tool registry, per-model tool construction and gating,
-> and the research and coding sub-agents. Concrete tools live in their own
+> and research subagents. Concrete tools live in their own
 > components; this one owns the rules that they all depend on.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
@@ -21,24 +21,20 @@ The interface is `tools/interface.py:Tool`, which returns
   it to an agent. Keep [[#built-in-needs-constructor-branch]],
   [[#is-available-cheap-and-silent]], [[#run-errors-become-results]],
   [[#renderer-dispatches-by-name]], [[#durable-details-registered]],
-  [[#parallel-by-default]], [[#tool-name-is-lookup-key]] and
-  [[#child-wait-cleanup]]. Checkpoint resume is not wired ([[agent-runtime]]).
-  When it is, a change to `tool_definition()` stops saved checkpoints from
-  resuming ([[agent-runtime#restored-tools-must-match]]). The concrete tools are
+  [[#parallel-by-default]] and [[#tool-name-is-lookup-key]]. Changing a tool
+  definition can prevent a saved checkpoint from resuming ([[agent-runtime#restored-tools-must-match]]). The concrete tools are
   [[internal-search]], [[web-search]], [[image-generation]],
   [[code-execution]], [[mcp-and-custom-tools]], [[chat-preferences]]
   (`MemoryTool`) and [[file-store-and-user-files]] (`read_file`).
 - **[[core-chat-loop]]** calls `construct_tools` once per model response and
-  gives the tools to `chat/agent.py:ChatAgent` or
-  `deep_research/agent.py:DeepResearchAgent`. `ChatAgent` binds them with its
-  own `ToolContext`.
-- **The sub-agents** run on the same runtime. `DeepResearchAgent` binds
-  `skills_list` and `skills_read` in its research phase, and gets the skills
+  gives the tools to `chat/agent.py:ChatFeature` or
+  `deep_research/agent.py:DeepResearchFeature`. `ChatFeature.bind` binds them
+  with its own `ToolContext` for each run.
+- **The sub-agents** run on the same runtime. `DeepResearchFeature` binds
+  `skills_list` and the family's skill read tool in its research phase, and gets the skills
   catalog ([[skills]]). It passes the tools to each
-  `deep_research/research_agent.py:ResearchAgent` child, which binds them with
-  its own `ToolContext`. `coding_agent/agent.py:CodingAgent` calls `BashTool.run` from its own
-  `AgentTool`, so `Tool.run` error handling applies but no construction gate
-  does ([[code-execution#errors-are-results]]).
+  `deep_research/research_agent.py:ResearchFeature` child, which binds them with
+  its own `ToolContext` for each run.
 - **[[citations]]** gets a block of citation numbers per search-like call.
 
 ---
@@ -46,8 +42,7 @@ The interface is `tools/interface.py:Tool`, which returns
 ## Scope
 
 This component owns the `Tool` interface and `ToolContext`, tool construction
-and its gates, the built-in tool registry, the research-agent and coding-agent
-features, and the `CodingAgentTool` wrapper.
+and its gates, the built-in tool registry, and the research-agent features.
 
 Neighbours own the rest:
 - Each concrete tool belongs to the component listed in Callers.
@@ -72,66 +67,92 @@ Neighbours own the rest:
 ```
 chat/process_message.py:prepare_chat_turn    capture_persona_tool_configuration
                                              (db/tools.py) -> PersonaToolConfiguration
-chat/execution.py:create_chat_agent          per model response
+chat/execution.py:construct_chat_tools       per model response
   construct_tools                            -> {Tool row id: [Tool instances]}
-  ChatAgent / ResearchAgent                  Tool.bind(_tool_context) -> AgentTool
+  ChatFeature.bind / ResearchFeature.bind    per run: Tool.bind(_tool_context) -> AgentTool
 agents/runtime.py                            a model step returns tool calls
   agents/tool_execution.py:ToolBatch         merge -> run in parallel -> finalize
     Tool.run -> _invoke_tool -> Tool._run    trace, convert errors, check cancel
-  ChatAgent._finalize_tool, ChatAgent._after_step
+  ChatFeature._finalize_tool, ChatFeature._after_step
 chat/presentation.py:ResponsePresenter       tool events -> chat/renderer.py:ToolRenderer
 ```
 
 **Captured configuration.** `db/tools.py:capture_persona_tool_configuration`
-copies the agent's `Tool` rows into frozen `ToolConfiguration` models before the
-run starts. `construct_tools` opens its own short DB session, so no session
-stays open for a turn that can last minutes. MCP tool schemas come from the
-captured `mcp_input_schema`, not from a live MCP call.
+copies the agent's built-in `Tool` rows into frozen `ToolConfiguration` models,
+and its `persona__integration` rows into `IntegrationLinkConfiguration` models
+(integration id and parsed `action_settings`), before the run starts. The MCP and OpenAPI
+`Tool` rows of the agent are not copied. `construct_tools` opens its own short
+DB session, so no session stays open for a turn that can last minutes.
 
-**Construction per model.** `chat/execution.py:create_chat_agent` calls
+**Construction per model.** `chat/execution.py:construct_chat_tools` calls
 `construct_tools` for each model response, so a multi-model turn has separate
-tool instances. `tools/tool_constructor.py:_construct_tools_impl` walks the
-captured tools in order and applies these gates:
+tool instances. `construct_tools` returns a flat list. For built-in tools,
+`tools/tool_constructor.py:_construct_tools_impl` walks the captured tools in
+order and applies these gates:
 
-1. `server/features/tool/tool_visibility.py:is_tool_available_for_persona`. An
-   MCP or built-in tool with `enabled=False` is skipped for every agent. An
-   OpenAPI tool with `enabled=False` is skipped only in Default Chat.
-2. `allowed_tool_ids`, the per-message list that the web client sends.
-3. For a built-in tool, `is_available(db_session)`. An exception counts as "not
-   available" and is logged.
+1. A tool with `enabled=False` is skipped.
+2. `tool_options.allowed` (`tools/models.py:ToolOptions`), the per-message
+   choice that the client sends or the chat saved. A capability entry keeps a
+   built-in tool by its id. An integration entry keeps the integration, and
+   its optional `actions` keep only those action keys
+   (`tools/models.py:IntegrationChatRequest.allowed_integrations`). The options
+   only pick integrations and actions: the settings of the agent link of
+   an integration still apply, so a request cannot drop a Blocked link.
+   NULL keeps every tool and integration of the agent. The web composer
+   (`web/src/lib/tools/hooks.ts`) sends a saved `actions` list back unchanged,
+   and it does not rewrite the allow-list while a plugin catalog request has
+   failed.
+3. `is_available(db_session)`. An exception counts as "not available" and is
+   logged.
 4. A class-specific branch builds the instance, and some branches skip the
    tool with no error:
    - `SearchTool` is skipped when the search usage setting from
      `chat/files.py:determine_search_params` is `DISABLED`.
    - `OpenURLTool` is skipped when web search is off for the message and
      `DISABLE_VECTOR_DB` is set ([[web-search]]).
-   - An OpenAPI tool with `oauth_config_id` or `passthrough_auth` is skipped
-     for an anonymous user, with only a warning in the log.
-   - OpenAPI and MCP rows go through their own branches
-     ([[mcp-and-custom-tools]]). Both first apply the user's plugin
-     preferences ([[plugins]]), which exist only for Default Chat
-     (`DEFAULT_PERSONA_ID`). The MCP branch then applies
-     `user_can_access_mcp_server` in Default Chat only
-     ([[mcp-and-custom-tools#access-grants-default-chat-only]]), resolves
-     credentials once per server, including unavailable servers, and applies
-     the same `can_authenticate_with_headers` gate
-     as execution before building `MCPTool` instances from the captured rows.
-     Missing or rejected credentials exclude the server's tools; refreshable
-     OAuth grants and request-supplied credentials remain usable
-     ([[mcp-and-custom-tools]]).
 
-Two tools are added outside this loop. `SearchTool` is added when the request
-forces search on (`SearchToolUsage.ENABLED`), `DISABLE_VECTOR_DB` is off, and
-the loop did not build it. `MemoryTool` is added when `user.enable_memory_tool`
-is set ([[#memory-tool-bypasses-filters]]). MCP and OpenAPI tools receive stable
-qualified names at construction, independent of the other selected tools.
+Then `integrations/chat_tools.py:build_integration_chat_tools` adds the MCP and
+OpenAPI actions of the integrations that the agent can use, through the
+integration tables ([[mcp-and-custom-tools]]). It drops each action that the
+policy function (`integrations/policy.py:resolve_action_policies`) blocks, and
+each integration whose credential does not resolve.
+
+Two tools are added outside the built-in loop. `SearchTool` is added when the
+request forces search on (`SearchToolUsage.ENABLED`), `DISABLE_VECTOR_DB` is
+off, and the loop did not build it. `MemoryTool` is added when the
+user's `enable_memory_tool` preference is set ([[#memory-tool-bypasses-filters]]). MCP and
+OpenAPI actions receive stable qualified names with the integration id
+(`mcp__<integration id>__<name>__<tool>`, `custom__<integration id>__<operationId>`),
+independent of the other selected tools, and have `id = None`.
+
+**Tool order.** The construction order does not reach the model. Each concrete
+`Tool` class sets `rank` (`tools/ordering.py:ToolRank`), and
+`tools/ordering.py:tool_order` sorts by rank, then namespace and name. Both
+tool families use one ranking: code mode run and wait, `internal_search`, the
+sandbox tools (shell, shell input, file edits, published files), the other
+built-in tools, skills (list, read, and `load_skill`, which runs in the VM but is a
+skill operation), agent tools, the question tool, then MCP and OpenAPI
+tools. `ChatFeature` sorts its offered tools with it once, when it is built
+(new, restored and child agents). The code mode description lists its
+functions and deferred namespaces in this order
+(`tools/tool_implementations/code_mode/stubs.py:build_tool_stubs`), and
+`chat/prompt_utils.py:build_system_prompt` builds the `# Tools` guidance, in
+the token estimate too. The search guidance, which covers every search tool and has
+no heading, opens the tools section, followed by URL reading after a web search,
+the sandbox tools' lines and the code mode section.
+A new tool class must set `rank`;
+`backend/tests/unit/onyx/tools/test_tool_ranks.py` fails for a tool class
+without one.
 
 **Execution.** A tool implements `_run(invocation, context)` and returns a
 `ToolResult`, or a `ChildRunWait` when it delegates to a sub-agent. Call data,
 such as arguments, `call_index`, the cancellation signal and the progress
-callback, comes in `agents/tools.py:ToolInvocation`. `invocation.messages` is
-the model's view after compaction, as owned copies without result details
-(`agents/tool_execution.py:_tool_view`); `invocation.recorded_results` holds
+callback, comes in `agents/tools.py:ToolInvocation`. `invocation.arguments` is
+the tool's own copy. `invocation.messages` is the model's view after
+compaction: one tuple of the run's message objects, tool results with their
+details, that all calls of the step share (`agents/tool_execution.py:ToolBatch`).
+Tools only read it.
+`invocation.recorded_results` holds
 every recorded tool result before the call, with details and without
 compaction: earlier steps, then this step's completed results. Tools only read
 it. Use it for state derived from the whole conversation. `invocation.update`
@@ -139,18 +160,33 @@ can raise `AgentCancelled`; do not catch it. An update sent after `_run`
 returns is dropped, and a result that arrives after the run closes is
 discarded.
 Per-request data, such as chat files, memory and the next citation number,
-comes in `tools/models.py:ToolContext`. `ChatAgent._tool_context` and
-`ResearchAgent._tool_context` build it when the call starts.
+comes in `tools/models.py:ToolContext`. `ChatFeature._tool_context` and
+`ResearchFeature._tool_context` build it when the call starts.
 
 Code mode reads these `Tool` members: `code_mode_exposure` (abstract: `DIRECT`,
 `IMMEDIATE` or `DEFERRED`; a tool with `result_from_children` must be
 `DIRECT`), `code_mode_function_name` (MCP tools add their server as a
-namespace) and `code_mode_result` (the value and stub type a program
-receives); see [[code-execution]]. A tool that must not run twice sets
-`interrupted_result`: on restore, the runtime saves it as the result of a call
-that a lost execution owner left running (`agents/tools.py:AgentTool`).
+namespace and the integration's description as `namespace_description`)
+and `code_mode_result` (the value and stub type a program receives); see
+[[code-execution]]. A tool that must not run twice sets `interrupted_result`:
+on restore, the runtime saves it as the result of a call that a lost
+execution owner left running (`agents/tools.py:AgentTool`).
 `inner_tools` lists the tools that run inside a tool's calls, such as the
-functions of `execute_code`; `chat/prompt_utils.py:callable_tools` reads it.
+functions of code mode programs; `chat/prompt_utils.py:callable_tools` reads it.
+A call of a tool that the agent does not offer gets the run's
+`RunHooks.unknown_tool_hint` result, when the hook gives one
+(`agents/tool_execution.py`). Chat's hook
+(`chat/agent.py:ChatFeature._unknown_tool_hint`) says how to call a code mode
+function from a program (`CodeModeTool.inner_call_hint`), and names the
+offered tool for a name of another tool family's shapes.
+
+A tool whose calls can wait for the user's approval sets `approval`
+(`tools/models.py:ToolApprovalScope`): an integration action that its policy
+asks for, or a built-in tool's `onyx:<operation>` action with no integration.
+`approval_details(arguments)` gives each call's card (headline and payload), or
+None for a call that runs without asking; it runs before any database work and
+must not raise. The default shows the display name and the arguments. See
+[[mcp-and-custom-tools#chat-approval-durable-wait]].
 
 When the run completes normally, every call gets a result: `ToolBatch` answers
 an unknown tool name, malformed arguments or truncated arguments with an error
@@ -160,20 +196,84 @@ result that finishes after cancellation. Side effects that the tool already
 made are not undone, so check `invocation.cancellation` before irreversible
 work.
 
-**Chat skill tools.** `chat/execution.py:create_chat_agent` adds `skills_list`
-and `skills_read` (`tools/tool_implementations/skills/skill_tools.py`) to the
+**Tool shapes.** The model's tool family (`LLMConfig.tool_family`: Claude
+models, or all others) names some operations and takes their arguments in the
+shape its models are trained on. One `Tool` class serves each operation; its
+owning module maps each family to a shape (a name and an arguments model whose
+pure `request()` gives the operation's typed input):
+`tools/tool_implementations/code_mode/shapes.py:CODE_MODE_SHAPES` (`execute_code` with `poll` or `wait`),
+`tools/tool_implementations/sandbox/shapes.py:SHELL_SHAPES` (`bash(command, timeout, description,
+run_in_background)` or `exec_command(cmd, workdir, yield_time_ms,
+max_output_tokens)`, and `write_stdin` with `timeout` or `yield_time_ms` and
+`max_output_tokens`), `tools/tool_implementations/subagents/shapes.py:AGENT_SHAPES` (`agent(description,
+prompt)` or `spawn_agent(task_name, message)`; `send_message` with `to` or
+`target`; only the OpenAI shape has `wait_agent`. The web timeline keeps its
+own copy of the spawn, `send_message` and `interrupt_agent` names and
+arguments in `web/src/lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx`,
+which titles those calls with the agent's name and shows the text sent),
+`tools/tool_implementations/skills/skill_tools.py:SKILL_READ_SHAPES` (`skill(skill)` or
+`skills_read(name)`), and `tools/tool_implementations/open_url/open_url_tool.py:OPEN_URL_SHAPES`
+(`web_fetch` or `open_url`, same arguments), and
+`tools/tool_implementations/question/shapes.py:QUESTION_SHAPES`. Tool rows,
+`in_code_tool_id`, persona assignments and approval action ids do not change
+with the family. Each module also derives the names across families
+(`SHELL_TOOL_NAMES`, `SPAWN_TOOL_NAMES`, `AGENT_START_TOOL_NAMES`,
+`WAIT_AGENT_TOOL_NAMES`, `SKILLS_READ_TOOL_NAMES`, `OPEN_URL_TOOL_NAMES`,
+`QUESTION_TOOL_NAMES`), which the name-keyed sites
+use, because a chat's history holds calls of both families. A shape also
+names the arguments that other code reads by name, as fields: the shell
+card's `command_argument` and `workdir_argument`, and the spawn errors'
+`spawn_name_argument` and `spawn_task_argument`. A sandbox turn carries its
+`ShellShape` (`SandboxTurn.shell`). The agent shape tells whether the root has
+a wait tool (no `wait_name` in the Claude shape, whose root reads each result
+as its agent finishes; [[chat-persistence]]); `ChatFeature` picks the root's
+instructions from it. A call of another family's name for a tool that the agent offers gets a
+result that names the agent's own (`unknown_tool_hint`). A description
+that names another tool is a template that `Tool.describe(called_name)`
+fills: with the tool's name, or in code mode with its program function
+(`ToolStubs.called_names`); `ChatFeature.called_name` gives the prompt the
+same names.
+
+**Chat skill tools.** `chat/execution.py:construct_chat_tools` adds `skills_list`
+and the family's skill read tool, `skills_read` or `skill`
+(`tools/tool_implementations/skills/skill_tools.py`), to the
 chat agent's configured tools when the turn's user has a chat skill
-([[skills]]): the agent's tools and the request's `allowed_tool_ids` do not
+([[skills]]): the agent's tools and the request's tool options do not
 remove them. Restored and child agents receive them with the other configured
-tools. The tools hold only the user and read the user's current chat skills
-on each call; `skills_read` checks that the user can still see the skill and
+tools. The tools hold the user and `with_sandbox` (the turn's `sandbox_tools`;
+chat built-ins need the VM) and read the user's current chat skills on each
+call; the read tool checks that the user can still see the skill and
 returns its SKILL.md, frontmatter included, up to 32,000 characters per call
 (`SKILL_READ_MAX_CHARS`). A longer text ends with a note that gives the
-`start_char` offset of the next call. The Deep Research orchestrator binds
+`start_char` offset of the next call. `skills_read` copies no files; the
+sandbox tool `load_skill` copies a skill into the VM. The Deep Research orchestrator binds
 both in its research phase, its research agents bind both, and each gets the
 skills catalog. The two tools have no
-tool catalog rows, are `DIRECT` in code mode, and render as generic tool cards with
-a short JSON summary, not the SKILL.md text.
+tool catalog rows. A direct read (`skills_read` or `skill`) or `load_skill`
+call renders as a skill step with the skill icon, titled "Read skill {name}"
+or "Loaded skill {name}", with no body
+(`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`). A direct
+`skills_list` call renders as a generic tool card
+(`web/src/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer.tsx`),
+not the SKILL.md text. The card shows the arguments as fields, and hides a
+response whose fields all repeat a request field (same key and value). In code mode they are `IMMEDIATE`
+functions that return text (`tools.skills_list`, `tools.skills_read` or
+`tools.skill`), and the
+chat agent's skills catalog names them so. SKILL.md text that the program
+prints or returns goes into its `code_mode_delta` packets; the web timeline
+does not show program output ([[chat-frontend]]). Deep Research does not use
+code mode and calls them directly.
+
+**Chat sandbox tools.** `chat/execution.py:construct_chat_tools` also adds
+`exec_command`, `write_stdin` and the file tools (`apply_patch`, or `edit` and
+`write` when the turn's model is Claude) ([[code-execution]]) when
+`ChatTurnSetup.sandbox_tools` is set. `chat/process_message.py:prepare_chat_turn`
+sets it in one expression: harness sandboxes run
+(`microvm/configs.py:HARNESS_SANDBOX_ENABLED`), the user is not anonymous, the
+chat is not incognito, the turn has one response and is not Deep Research,
+and no Slack or Discord bot sent it (`SendMessageRequest.origin`). The agent's tools and
+`allowed_tool_ids` do not remove them. They have no tool catalog rows, so no
+admin switch, picker entry or forced-tool request reaches them.
 
 **Argument models.** A tool declares its arguments as one Pydantic
 `*Arguments` model. `parse_tool_arguments` validates calls with it, and
@@ -189,31 +289,32 @@ strict mode requires every object to be closed. Parsing ignores unknown argument
 sets `extra="forbid"`, because not every provider enforces the schema. A
 validation error names the argument and returns to the model as a tool error.
 The skill, subagent, memory, file reader, knowledge graph, internal search, web
-search, open URL, Python, bash, image generation, coding agent, `execute_code`
-and `wait_code` tools use it.
+search, open URL, Python, image generation, and the code mode run
+and wait tools use it.
 
-**Default subagent controls.** `ChatAgent` adds the tools in
+**Default subagent controls.** `ChatFeature` adds the tools in
 `tools/tool_implementations/subagents/subagent_tools.py` when it receives a child factory.
 `chat/agent.py:build_chat_agent` gives one when `with_subagents` is set: the turn's caller
 delivers follow-up responses, the request sets `accepts_follow_ups`, as the web chat does, and
 the turn has one model.
 Mobile, the CLI and other API clients omit the flag. Incognito chats and one-shot callers
 (`chat/process_message.py:run_chat_turn`, used by Slack, evals and the non-streaming API)
-omit these controls. In incognito, chat also excludes the coding agent from tool configuration
-(`chat/execution.py:create_chat_agent`), and preparation rejects deep research before it saves
+omit these controls. Preparation also rejects deep research in incognito before it saves
 the user message (`chat/process_message.py:prepare_chat_turn`). These controls have no
 catalog rows or persona switches. `chat/agent.py:chat_subagent_factory` builds children
 with `build_chat_agent`, the same builder that restores saved children.
 Each child builds its own controls and conversation state.
 Agents nest two levels below the root (`agents/agent_coordination.py:MAX_CHILD_DEPTH`); an agent
-at that depth gets no `spawn_agent`. A chat runs at most ten active background agents on a branch
+at that depth gets no spawn tool. A chat runs at most ten active background agents on a branch
 (`chat/run_store.py:MAX_RUNNING_AGENTS`); `chat/models.py:AgentResultState.is_active` defines them:
 unfinished runs with a result row, so foreground workers never count. A spawn beyond that
 returns a tool error, and inbox work for an idle agent waits until a run finishes. Each run checks the owner's token rate limits: root turns when they are sent
 or leave the queue, and runs that agents start in `chat/run_store.py:ChatRunStore.reserve_run_id`,
 where inbox work checks capacity first. The `stop-subagents` route takes the chat lock, drops
 pending work for agents below the root (`db/chat_inputs.py:drop_agent_work__no_commit`), and stops
-the active background agents with the reason "user". A parent's Stop refuses its later spawns.
+the active background agents with the reason "user". A body `{ "agent_id": ... }` scopes all of it
+to that agent and the agents below it (`db/chat.py:agent_subtree_ids`); an agent outside the chat is
+404. A parent's Stop refuses its later spawns.
 A stopped run records `STOPPED_BY_USER`: `list_agents` shows "stopped by the user", and its
 result wakes no agent; the root reads it at its next step.
 The controls stay direct in code mode. Each child inherits code mode but owns
@@ -234,30 +335,58 @@ Results reach the agent's spawner automatically before its next model call.
 A subagent suspends before completing until the results of children it spawned are available.
 The root can finish its response while background children continue.
 An idle agent starts a follow-up response for unread child results.
-Only the root gets `wait_agents` and the `ROOT_AGENT_INSTRUCTIONS` prompt block; the wait rule is in [[chat-persistence]]. These results
+Only the root gets the wait tool (`wait_agent`, in the OpenAI shape only) the `ROOT_AGENT_INSTRUCTIONS` prompt block, the same for both families except its last line, the agent shape's `wait_line` (call the wait tool, or end the response to wait); the wait rule is in [[chat-persistence]]. These results
 stay in model history; only the parent's response appears as a chat message.
-Tool replies use concise text. The `agent_id` from spawn/list is the control
-handle; paths are display labels and need not be unique.
+Tool replies use concise text, and models see agent paths, never IDs. `send_message` takes
+a `target` (`to` in the Claude shape), `interrupt_agent` a `target`, and `wait_agent` `targets`: a path from spawn/list, or
+`..` for the caller's parent (`tools/tool_implementations/subagents/subagent_tools.py:_find_agent`, over `discover_agents`). A path names one agent on the branch: the spawn tool refuses a name whose
+path any visible agent holds, finished agents included (`agents/agent_coordination.py:register_child`).
 
-**Sub-agents.** `DeepResearchAgent`, `ResearchAgent` and `CodingAgent` are
-runtime agents. `DeepResearchAgent` and `CodingAgentTool` spawn a child run and
-return `ChildRunWait`; the runtime calls `result_from_children` when the child
-ends ([[#child-wait-cleanup]]). A step count bounds the coding agent, not time:
-`CodingAgentTool` gives it `MAX_CODING_AGENT_CYCLES + 1` steps.
-`coding_agent/agent.py:CodingAgent._prepare_step` forces a final answer step
-with tool execution disabled on the last step, after a `generate_answer` call, or after a step
-with no tool calls. Definitions remain advertised for cache reuse where the provider permits it.
-Their control functions, such as `think_tool`, `generate_report` and
-`generate_answer`, are plain `AgentTool` objects with no `Tool` row, and
+**Question tool.** `tools/tool_implementations/question/question_tool.py:QuestionTool`
+asks the user 1-4 multiple-choice questions and waits for the answers. Only the
+root `ChatFeature` gets it (`question_tool`, a factory that the agent calls with
+the shape), after code mode wraps the configured tools, so it stays direct and
+subagents never get it. Each tool family has one shape
+(`tools/tool_implementations/question/shapes.py:QUESTION_SHAPES`, keyed by the
+agent's `tool_family`): its name, its arguments and its description, whose limits
+come from the arguments' field bounds. The name is `ask_user_question` for Claude
+models and `request_user_input` for others; a restored root gets the tool when its
+saved step declared one, in the active model's shape
+(`chat/restoration.py:restore_chat_agent`). Which turns offer it, and how its call
+parks and resumes, is [[mcp-and-custom-tools#chat-approval-needs-waiting-client]].
+The renderer parses a live call's arguments in the shape of its name
+(`QUESTION_SHAPES_BY_NAME`); a reload rebuilds the card from the request row.
+The shapes differ:
+`request_user_input` takes 1-3 questions with 2-3 options and an `id` each;
+`ask_user_question` takes the shape Claude models are trained on, 1-4 questions
+with 2-4 options, `multiSelect` and no `id`. Both are `ToolArguments` and ignore the
+extra keys that the model adds. Each shape's `request()` gives the same `ToolQuestion` list; a
+Claude question's ID is its text, which must be unique, so the model reads
+Claude's answers by question text. The card, the saved row, the answers and
+restoration use only that list. Its arguments are not
+strict: the nested question models are `$defs` references. A question sets
+`multi_select` when more than one option can apply; the answers route
+(`chat/tool_questions.py:card_answers`) takes several options only for such a
+question and keeps the chosen options in the question's order. The model reads a card
+answer as `{"answers": {"<id>": {"answers": ["<label>", ..., "user_note: <text>"]}}}`,
+with every chosen label in the question's order,
+or the text that the user typed, after the query hook and with nothing added
+(`chat/tool_questions.py:question_answer`).
+
+**Subagents.** `DeepResearchFeature` spawns a `ResearchFeature` child and returns
+`ChildRunWait`. The runtime calls `result_from_children` when the child ends.
+Research control functions, such as `generate_report`,
+are plain `AgentTool` objects with no `Tool` row, and
 `chat/renderer.py:HIDDEN_TOOLS` keeps them out of the stream.
 
 ---
 
 ## Contracts and traps
 
-1. `memory-tool-bypasses-filters` **`MemoryTool` bypasses `allowed_tool_ids`
+1. `memory-tool-bypasses-filters` **`MemoryTool` bypasses the tool options
    and the agent's tools.** `tools/tool_constructor.py:_construct_tools_impl`
-   adds it after the agent tool loop whenever `user.enable_memory_tool` is set.
+   adds it after the agent tool loop whenever its `enable_memory_tool` argument
+   (the user's preference, captured in `ChatTurnSetup`) is set.
    A user who turns every tool off for a message can still get a memory write.
    A change to per-message filtering must decide whether memory follows it.
    In an incognito turn the tool is still offered, but `MemoryTool._run`
@@ -285,10 +414,18 @@ Their control functions, such as `think_tool`, `generate_report` and
 4. `two-response-channels` **Keep the two `ToolResult` channels apart.**
    `llm/models.py:ToolResult.content` is the only text the model sees.
    `details` is a typed object that application code reads by type:
-   `chat/agent.py:ChatAgent._update_tool_context` gathers documents and files
+   `chat/agent.py:ChatFeature._update_tool_context` gathers documents and files
    from it, `ToolRenderer` draws it, and chat saves it. Put what the model needs
    in `content`. Some saved model text is itself a contract, such as the
-   `run_python` result JSON ([[code-execution#run-python-result-json]]).
+   `run_python` result JSON ([[code-execution#run-python-result-json]]). A
+   tool whose `content` cuts its value sets `full_value` too: a code mode
+   program receives it
+   (`tools/tool_implementations/code_mode/stubs.py:program_value`), and chat's
+   sandbox spill always writes it to a file ([[code-execution]]). Set it only
+   when the cut leaves something out. Only `ToolResult`, what a tool returns,
+   has the field; the recorded `ToolResultMessage` shares the other fields
+   (`llm/models.py:ToolResultFields`), so nothing saves it. Code that takes
+   any result or message checks `ToolResultFields`.
 5. `run-errors-become-results` **`Tool._run` must not let errors stop the
    turn, and must let cancellation through.** `Tool.run` is final and wraps
    `_run` in `tools/interface.py:_invoke_tool`. A `ToolCallException` becomes an
@@ -314,13 +451,24 @@ Their control functions, such as `think_tool`, `generate_report` and
    delta by the type of `details`. A tool with no branch renders as a custom
    tool: `CustomToolStart` and `CustomToolArgs`, then its `content` as text for
    a successful result only. An error shows no text unless its details are
-   `ToolExecutionError`. Return typed `details`: with `details=None`, the live
+   `ToolExecutionError`. An error result without details (a
+   `ToolCallException`) sends a `CustomToolDelta` with `response_type`
+   `"error"` (`CUSTOM_TOOL_ERROR_RESPONSE_TYPE`) and no data, so the card shows
+   that the call failed; it sends no `error` packet, which would end the
+   widget's stream. A call whose approval request ended without an approval
+   (`ToolRenderer.approval_resolved`) gets no marker: its card shows the
+   decision. Return typed `details`: with `details=None`, the live
    stream sends the text twice, because both the result update and the
-   completion emit it. Streamed argument
-   deltas go only to `run_python` and `execute_code`
-   (`chat/renderer.py:MessageRenderer.consume`). Code mode calls render with
+   completion emit it. Streamed arguments
+   show live only for some tools (`chat/renderer.py:MessageRenderer.consume`):
+   `run_python`, the code mode run tool (`execute_code`) and `generate_image` stream argument deltas, the file tools
+   (`write`, `edit`, `apply_patch`) report `file_tool_progress`. Every stream
+   is throttled
+   ([[streaming-protocol]]). Code mode calls render with
    `chat/renderer.py:CodeModeRenderer`, a `ToolRenderer` that
-   `tool_renderer` picks by tool name. A result that a run release hook sets
+   `tool_renderer` picks by tool name; question calls render only their card
+   (`chat/renderer.py:QuestionToolRenderer`: `tool_question_request` and
+   `tool_question_resolved`, then a section end). A result that a run release hook sets
    streams through `ToolRenderer.amend`. Only a code mode card renders what
    the amendment added (the cell's closing record), after the call's section
    end, live and on replay. The generic display adds nothing live; replay
@@ -340,28 +488,34 @@ Their control functions, such as `think_tool`, `generate_report` and
    details of any other type, so the nested call saves and replays without
    them. A subclass that keeps its parent's `type` literal saves as
    the parent and drops its own fields with no error.
-   `chat/agent.py:ChatAgent._finalize_tool` replaces each `SearchDocsResponse`
+   `chat/agent.py:ChatFeature._finalize_tool` replaces each `SearchDocsResponse`
    with `chat/models.py:ChatSearchResult` in this way, and its `staged_files`
    are not saved. Only the unwired checkpoint handoff path reads the registry
    ([[agent-runtime]]), so a missing registration fails only that path and its
    tests. Saved rows and checkpoints keep the `type` value, so never rename it.
 9. `parallel-by-default` **Calls in one step run in parallel and share one
    `ToolContext`.** `agents/tool_execution.py:ToolBatch` starts every call of a
-   step together. `ChatAgent._tool_context` advances only after the step, so
+   step together. `ChatFeature._tool_context` advances only after the step, so
    sibling calls read the same context; citation-producing tools offset their
    numbers by `CITATIONS_PER_TOOL_CALL * invocation.call_index`
    ([[citations#number-block-per-tool-call]]). Calls start in call order. Each
    pass of `ToolBatch.execute` finalizes the calls that have completed, in call
    order, so end events follow completion order only across passes, and tab
    placement follows call order. Each finished
-   call is finalized at once: `after_tool_call` (`ChatAgent._finalize_tool`)
+   call is finalized at once: `after_tool_call` (`ChatFeature._finalize_tool`)
    runs one call at a time on the run's thread. `Run.finish_tool` then writes
    the finalized result into the run record that chat saves, and publishes
-   `ToolEndEvent`. After a cancel between `Run.record_tool_results` and
-   `finish_tool`, the saved result is the raw result and no `ToolEndEvent` is
-   sent. A tool whose calls must not overlap
+   `ToolEndEvent`. Before `Run.record_tool_results` records and streams a
+   result, `RunHooks.prepare_tool_result` can replace it, one result at a time in
+   completion order; chat's sandbox spill uses it, and then adds the file copy
+   status line to the root agent's sandbox and code mode results
+   ([[code-execution]]). After a
+   cancel between `Run.record_tool_results` and `finish_tool`, the saved
+   result is the recorded result, before `after_tool_call`, and no
+   `ToolEndEvent` is sent. A tool whose calls must not overlap
    returns `ToolExecutionMode.SEQUENTIAL` from `execution_mode`, as
-   `MemoryTool` does. This orders only calls with the same name: each starts
+   `MemoryTool` does. This orders only calls with the same name, or with the
+   same `sequence_group` (the sandbox file tools share one): each starts
    after the previous one is finalized, and a call that waits for a child run
    or input blocks the calls after it.
 10. `tool-name-is-lookup-key` **`Tool.name` is a lookup key and must be a valid
@@ -385,8 +539,8 @@ Their control functions, such as `think_tool`, `generate_report` and
    ([[#renderer-dispatches-by-name]]). Older messages with no saved response
    replay through
    `server/query_and_chat/session_loading.py:translate_assistant_message_to_packets`,
-   which dispatches on `Tool.in_code_tool_id`, the class name. A rename of
-   either needs a migration, or old chats lose their tool blocks.
+   which dispatches on `Tool.in_code_tool_id`, the class name. Legacy replay
+   skips calls whose tool row is missing ([[chat-persistence#tool-id-not-foreign-key]]).
 12. `calls-are-merged` **Merged calls share one execution and one result.**
     `agents/tool_execution.py:ToolBatch._start_compatible_calls` merges later
     calls to the same tool when the tool sets `merge_list_argument` and all
@@ -402,14 +556,6 @@ Their control functions, such as `think_tool`, `generate_report` and
     return a `ToolResult`: a `ChildRunWait` fails the batch with `ValueError`.
     Search, web search and `open_url` merge. A tool whose calls must stay
     separate leaves `merge_list_argument` unset.
-13. `child-wait-cleanup` **A tool that returns `ChildRunWait` releases its
-    resources through the child's completion.** `_run` returns before the
-    child ends, so register cleanup with
-    `invocation.agents.add_completion_cleanup(run_id, cleanup)` during `_run`.
-    It runs on completion, cancellation or release. If `_run` fails before it
-    returns the wait, clean up in `_run`. `CodingAgentTool._run` does both for
-    its sandbox ([[code-execution]]). `result_from_children` must not depend on
-    state held from `_run`.
 
 ---
 
@@ -458,8 +604,7 @@ Their control functions, such as `think_tool`, `generate_report` and
   resolution, `Tool.enabled` and the `Tool` table helpers.
 - [[plugins]]: Default Chat tool selection and per-user preferences.
 - [[chat-persistence]]: `StoredToolResult` saves each result and its details.
-- [[code-execution]]: the coding agent runs `BashTool` in a Code Interpreter
-  session.
+- [[code-execution]]: Python, code mode, and sandbox tools.
 - [[observability]]: `Tool.run` opens one `function_span` per call.
 
 ---
@@ -476,9 +621,10 @@ Their control functions, such as `think_tool`, `generate_report` and
      `tools/interface.py:tool_definition_from_arguments` (`strict=True` for a
      built-in tool), and parse calls with
      `tools/interface.py:parse_tool_arguments`.
-  2. Add it to `BUILT_IN_TOOL_TYPES` and `BUILT_IN_TOOL_MAP`. Define `name` on
-     the class itself (a `str` or a property), or the import of
-     `tools/built_in_tools.py` fails in `_tool_llm_name`.
+  2. Add it to `BUILT_IN_TOOL_TYPES` and `BUILT_IN_TOOL_MAP`. Define its
+     name as a `NAME` class attribute, or as a `name` property that reads
+     the tool family's shape when the families name it differently
+     (**Tool shapes** above).
   3. Seed its `Tool` row in an Alembic migration with
      `in_code_tool_id=YourTool.__name__`. Copy
      `backend/alembic/versions/d3fd499c829c_add_file_reader_tool.py`.
@@ -499,8 +645,8 @@ Their control functions, such as `think_tool`, `generate_report` and
   7. Add its ID to `web/src/lib/tools/constants.ts` and
      `mobile/src/chat/tools.ts`.
   8. Deep research uses only the tools whose names are in the allowed set of
-     `deep_research/research_agent.py:ResearchAgent.__init__`, which includes
-     `skills_list` and `skills_read`. Add a search tool there if deep research must use it.
+     `deep_research/research_agent.py:ResearchFeature.__init__`, which includes
+     the skill tools (`SKILL_TOOL_NAMES`). Add a search tool there if deep research must use it.
      Nothing reports a tool that is left out.
 - `gate-a-tool` **Gate a tool.** Pick the narrowest gate that matches who decides:
 
@@ -509,14 +655,14 @@ Their control functions, such as `think_tool`, `generate_report` and
   | The deployment cannot run it (no provider, no service) | `is_available` |
   | An admin, per agent | persona attachment (`Persona__Tool`) |
   | An admin, for all agents | `Tool.enabled` ([[mcp-and-custom-tools]]); built-in and MCP tools only |
-  | A user, per message | `allowed_tool_ids`; `TOOL_VISIBILITY_CONFIG` decides whether chat offers the toggle |
+  | A user, per message | `tool_options.allowed`; `TOOL_VISIBILITY_CONFIG` decides whether chat offers the toggle |
 
   Do not inject a tool outside the agent tool loop as `MemoryTool` does, unless
   it is a user-level feature. Such a tool escapes every admin and per-message
   control.
 - `investigate-tool-not-called` **Investigate "the model never calls tool X".** Walk the gates in order.
   Check that the tool is attached to the agent and that `Tool.enabled` is true.
-  Check the `allowed_tool_ids` that the client sent. For a built-in tool, run its
+  Check the `tool_options` that the client sent or the chat saved. For a built-in tool, run its
   `is_available` in a shell, or look for "Failed checking availability" in
   `backend/log/api_server_debug.log`; the "Skipping tool" line is at debug
   level. Check the branch skips in gate 4: search usage `DISABLED`, an
@@ -525,7 +671,10 @@ Their control functions, such as `think_tool`, `generate_report` and
   look for the credential warning. Last, check for a name collision (Known
   issues).
 - `force-tool-call` **Prefer an Action for the current request.** Send
-  `preferred_tool_id` with the message. The trailing reminder names that Action's
+  `tool_options.preferred` with the message: a capability (a built-in tool id) or
+  an action (an integration id and an action key, matched by
+  `Tool.integration_action`).
+  The trailing reminder names that Action's
   operations on every model step. The model may call another tool or answer directly;
   the preference does not change tool definitions or execution permissions.
   Use a scripted model to test a required call deterministically, as in

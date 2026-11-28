@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Mapping
+from datetime import datetime, timezone
 
 import pytest
 from pydantic import BaseModel, JsonValue
@@ -33,14 +34,19 @@ from onyx.chat.models import (
     MessageRendering,
     PresentationMode,
     ResponseRecord,
+    RunDocuments,
 )
 from onyx.chat.presentation import ResponsePresenter, project_response, replay_response
-from onyx.chat.renderer import MessageRenderer, ResponseLayout, ToolRenderer
-from onyx.chat.response import response_record, tool_arguments_for_display
-from onyx.coding_agent.models import CodingAgentCallResult
-from onyx.coding_agent.tool_definitions import CODING_AGENT_TOOL_NAME
+from onyx.chat.renderer import (
+    CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
+    MessageRenderer,
+    ResponseLayout,
+    ToolRenderer,
+)
+from onyx.chat.response import response_record
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc
+from onyx.db.models import StoredToolResult
 from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
 from onyx.llm.cancellation import CancellationSignal
@@ -77,11 +83,7 @@ from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
     AgentResponseDelta,
     AgentResponseStart,
-    BashToolDelta,
-    BashToolStart,
     CitationInfo,
-    CodingAgentFinal,
-    CodingAgentThinkingDelta,
     CustomToolDelta,
     CustomToolStart,
     IntermediateReportCitedDocs,
@@ -93,16 +95,20 @@ from onyx.server.query_and_chat.streaming_models import (
     ReasoningDelta,
     SearchToolStart,
     SectionEnd,
+    ToolApprovalRequest,
+    ToolApprovalResolved,
     ToolCallArgumentDelta,
-    ToolCallDebug,
 )
 from onyx.tools.models import (
     CustomToolCallSummary,
     CustomToolErrorInfo,
-    LlmBashExecutionResult,
     ToolExecutionError,
 )
 from onyx.tools.tool_implementations.python.python_tool import PythonTool
+from onyx.tools.tool_implementations.sandbox.models import (
+    CommandApprovalRequest,
+    CommandApprovalResolved,
+)
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient, run_agent
 
@@ -198,7 +204,7 @@ def test_citation_display_keeps_raw_transcript(
     accumulator = MessageAccumulator()
     renderer = MessageRenderer(
         MessageRendering(citation_mode=CitationMode.REMOVE),
-        {},
+        RunDocuments(),
         ResponseLayout(),
     )
     packets: list[Packet] = []
@@ -296,11 +302,11 @@ def test_formatting_failure_keeps_accepted_response(
 def test_interrupted_text_is_not_duplicated_and_matches_reload() -> None:
     message = AssistantMessage(content=[TextContent(text="See [1")])
     settings = MessageRendering(citation_mode=CitationMode.HYPERLINK)
-    live = MessageRenderer(settings, {}, ResponseLayout())
+    live = MessageRenderer(settings, RunDocuments(), ResponseLayout())
     output = live.consume(TextDeltaEvent(content_index=0, text="See [1"))
     output += live.complete(message)
     output += live.finish()
-    saved = MessageRenderer(settings, {}, ResponseLayout())
+    saved = MessageRenderer(settings, RunDocuments(), ResponseLayout())
     restored = saved.complete(message)
     assert live.answer == saved.answer == "See [1"
     assert (
@@ -331,7 +337,9 @@ def test_interleaved_answer_sections_preserve_content_order(
         ]
     )
     renderer = MessageRenderer(
-        MessageRendering(citation_mode=CitationMode.HYPERLINK), {}, ResponseLayout()
+        MessageRendering(citation_mode=CitationMode.HYPERLINK),
+        RunDocuments(),
+        ResponseLayout(),
     )
     events = [
         TextDeltaEvent(content_index=0, text="Before ["),
@@ -395,7 +403,7 @@ def test_tool_tabs_do_not_cross_interleaved_content(
             content_index=4, tool_call_id="3", tool_name="internal_search"
         ),
     ]
-    renderer = MessageRenderer(MessageRendering(), {}, ResponseLayout())
+    renderer = MessageRenderer(MessageRendering(), RunDocuments(), ResponseLayout())
     output = [
         packet
         for event in events[:streamed_blocks]
@@ -442,10 +450,14 @@ def test_report_sources_include_only_observed_citations(
         document_ids=["1", "2"],
     )
     message = AssistantMessage(content=[TextContent(text=text)])
-    live = MessageRenderer(settings, documents, ResponseLayout())
+    live = MessageRenderer(
+        settings, RunDocuments().add_steps([(settings, documents)]), ResponseLayout()
+    )
     output = live.consume(TextDeltaEvent(content_index=0, text=text))
     output.extend(live.complete(message))
-    saved = MessageRenderer(settings, documents, ResponseLayout()).complete(message)
+    saved = MessageRenderer(
+        settings, RunDocuments().add_steps([(settings, documents)]), ResponseLayout()
+    ).complete(message)
     for packets in (output, saved):
         assert [
             doc.document_id
@@ -518,7 +530,9 @@ def test_parallel_child_packets_stay_in_parent_tabs() -> None:
 def test_citation_recovery_waits_for_completion_and_does_not_duplicate() -> None:
     raw = "[1234567890123456789]"
     renderer = MessageRenderer(
-        MessageRendering(citation_mode=CitationMode.HYPERLINK), {}, ResponseLayout()
+        MessageRendering(citation_mode=CitationMode.HYPERLINK),
+        RunDocuments(),
+        ResponseLayout(),
     )
     early = renderer.consume(TextDeltaEvent(content_index=0, text=raw))
     assert not any(
@@ -596,12 +610,11 @@ def test_leading_citation_keeps_metadata(live: bool) -> None:
         metadata={},
         match_highlights=[],
     )
+    settings = MessageRendering(
+        citation_mode=CitationMode.HYPERLINK, citation_documents={1: "doc"}
+    )
     renderer = MessageRenderer(
-        MessageRendering(
-            citation_mode=CitationMode.HYPERLINK, citation_documents={1: "doc"}
-        ),
-        {"doc": doc},
-        ResponseLayout(),
+        settings, RunDocuments().add_steps([(settings, {"doc": doc})]), ResponseLayout()
     )
     packets = (
         renderer.consume(TextDeltaEvent(content_index=0, text="[1] Answer"))
@@ -617,38 +630,12 @@ def test_leading_citation_keeps_metadata(live: bool) -> None:
     assert citations[0].placement == starts[0].placement
 
 
-@pytest.mark.parametrize("debug", [False, True])
-def test_bash_debug_packet_precedes_output_start(
-    debug: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("onyx.chat.renderer.INTEGRATION_TESTS_MODE", debug)
-    renderer = ToolRenderer(
-        ToolCall(id="bash", name="bash", arguments={"cmd": "pwd"}),
-        Placement(turn_index=0),
-    )
-    packets = renderer.start()
-    packets.extend(
-        renderer.complete(
-            ToolResult(
-                content="done",
-                details=LlmBashExecutionResult(
-                    stdout="/repo", stderr="", exit_code=0, timed_out=False
-                ),
-            )
-        )
-    )
-    assert sum(isinstance(p.obj, ToolCallDebug) for p in packets) == int(debug)
-    start = next(i for i, p in enumerate(packets) if isinstance(p.obj, BashToolStart))
-    assert isinstance(packets[start + 1].obj, BashToolDelta)
-
-
 @pytest.mark.parametrize(
     ("name", "arguments"),
     [
         ("run_python", {"code": []}),
         ("internal_search", {"queries": 3}),
         ("open_url", {"urls": {}}),
-        ("bash", {"cmd": None}),
     ],
 )
 def test_invalid_tool_arguments_replay_the_error_and_later_answer(
@@ -697,34 +684,6 @@ def test_invalid_tool_arguments_replay_the_error_and_later_answer(
     )
 
 
-@pytest.mark.parametrize("reasoning", ["Reasoning", []])
-def test_replay_hides_configured_thinking_tool(reasoning: str | list[str]) -> None:
-    response = ResponseRecord(
-        run_id="r",
-        status=RunStatus.COMPLETE,
-        steps=[
-            StepRecord(
-                message=AssistantMessage(
-                    id="m",
-                    content=[
-                        ToolCall(
-                            id="think",
-                            name="think",
-                            arguments={"reasoning": reasoning},
-                        )
-                    ],
-                ),
-                generation_status=ExecutionStatus.COMPLETE,
-            ),
-        ],
-    )
-    packets = replay_response(
-        response, {}, {"m": MessageRendering(think_tool="think")}, {}
-    )
-    assert not any(isinstance(p.obj, CustomToolStart) for p in packets)
-    assert any(p.obj.type == "reasoning_delta" for p in packets) == bool(reasoning)
-
-
 @pytest.mark.parametrize("status", [RunStatus.ERROR, RunStatus.CANCELLED])
 def test_interrupted_answer_citations_belong_to_the_selected_text(
     status: RunStatus,
@@ -767,160 +726,6 @@ def test_interrupted_answer_citations_belong_to_the_selected_text(
     response = project_response(snapshot, tool_ids={})
     assert response.answer == "Partial answer"
     assert response.citation_info == []
-
-
-@pytest.mark.parametrize("live", [False, True])
-@pytest.mark.parametrize("tool_thinking", [False, True])
-@pytest.mark.parametrize(
-    "mode", [PresentationMode.CODING_THINKING, PresentationMode.CODING_ANSWER]
-)
-def test_coding_thinking_uses_coding_packets(
-    live: bool, tool_thinking: bool, mode: PresentationMode
-) -> None:
-    settings = MessageRendering(mode=mode, think_tool="think")
-    message = AssistantMessage(
-        id="m",
-        content=[
-            ToolCall(id="t", name="think", arguments={"reasoning": "Inspect the code"})
-            if tool_thinking
-            else ThinkingContent(text="Inspect the code")
-        ],
-    )
-    parent = Placement(turn_index=3, tab_index=1)
-    if live:
-        renderer = MessageRenderer(settings, {}, ResponseLayout(), parent)
-        if tool_thinking:
-            call = message.tool_calls[0]
-            output = renderer.consume(
-                ToolCallStartEvent(
-                    content_index=0, tool_call_id=call.id, tool_name=call.name
-                )
-            )
-            output.extend(
-                renderer.consume(ToolCallEndEvent(content_index=0, tool_call=call))
-            )
-        else:
-            output = renderer.consume(
-                ThinkingDeltaEvent(content_index=0, text="Inspect the code")
-            )
-        output.extend(renderer.complete(message))
-    else:
-        output = replay_response(
-            ResponseRecord(
-                run_id="child",
-                parent_run_id="root",
-                status=RunStatus.COMPLETE,
-                steps=[
-                    StepRecord(
-                        message=message, generation_status=ExecutionStatus.COMPLETE
-                    )
-                ],
-            ),
-            {},
-            {"m": settings},
-            {},
-            parent=parent,
-        )
-    assert [
-        packet.obj.content
-        for packet in output
-        if isinstance(packet.obj, CodingAgentThinkingDelta)
-    ] == ["Inspect the code"]
-    assert not any(packet.obj.type.startswith("reasoning_") for packet in output)
-    assert all(
-        (packet.placement.turn_index, packet.placement.tab_index) == (3, 1)
-        for packet in output
-    )
-
-
-@pytest.mark.parametrize("live", [False, True])
-def test_parallel_coding_commands_keep_separate_output_sections(live: bool) -> None:
-    calls = [
-        ToolCall(id=str(index), name="bash", arguments={"cmd": f"command-{index}"})
-        for index in range(2)
-    ]
-    message = AssistantMessage(
-        id="coding", content=[ThinkingContent(text="Inspect both files"), *calls]
-    )
-    settings = MessageRendering(mode=PresentationMode.CODING_THINKING)
-    parent = Placement(turn_index=3, tab_index=1)
-    results = {
-        call.id: ToolResultMessage(
-            tool_call_id=call.id,
-            tool_name=call.name,
-            content=f"output-{call.id}",
-            details=LlmBashExecutionResult(
-                stdout=f"output-{call.id}",
-                stderr="",
-                exit_code=int(call.id),
-                timed_out=False,
-            ),
-        )
-        for call in calls
-    }
-    if live:
-        renderer = MessageRenderer(settings, {}, ResponseLayout(), parent)
-        output = renderer.consume(
-            ThinkingDeltaEvent(content_index=0, text="Inspect both files")
-        )
-        for index, call in enumerate(calls, 1):
-            output.extend(
-                renderer.consume(
-                    ToolCallStartEvent(
-                        content_index=index, tool_call_id=call.id, tool_name=call.name
-                    )
-                )
-            )
-        output.extend(renderer.complete(message))
-        tools = [ToolRenderer(call, renderer.tool_placement(call.id)) for call in calls]
-        for tool in tools:
-            output.extend(tool.start())
-        for tool, call in zip(reversed(tools), reversed(calls), strict=True):
-            output.extend(tool.complete(results[call.id]))
-    else:
-        output = replay_response(
-            ResponseRecord(
-                run_id="child",
-                parent_run_id="root",
-                status=RunStatus.COMPLETE,
-                steps=[
-                    StepRecord(
-                        message=message,
-                        generation_status=ExecutionStatus.COMPLETE,
-                        tools={
-                            call.id: ToolExecutionRecord(
-                                status=ExecutionStatus.COMPLETE, result=results[call.id]
-                            )
-                            for call in calls
-                        },
-                    )
-                ],
-            ),
-            {},
-            {"coding": settings},
-            {},
-            parent=parent,
-        )
-    starts = {
-        packet.obj.cmd: packet.placement
-        for packet in output
-        if isinstance(packet.obj, BashToolStart)
-    }
-    assert starts["command-0"] != starts["command-1"]
-    for index in range(2):
-        delta = next(
-            packet
-            for packet in output
-            if isinstance(packet.obj, BashToolDelta)
-            and packet.obj.stdout == f"output-{index}"
-        )
-        assert delta.placement == starts[f"command-{index}"]
-        assert isinstance(delta.obj, BashToolDelta)
-        assert delta.obj.exit_code == index
-    thinking = next(
-        packet for packet in output if isinstance(packet.obj, CodingAgentThinkingDelta)
-    )
-    assert all(thinking.placement != placement for placement in starts.values())
 
 
 @pytest.mark.parametrize("tool_first", [False, True])
@@ -1066,36 +871,127 @@ def test_tool_errors_only_display_explicit_public_details(
 
 
 @pytest.mark.parametrize("live", [False, True])
-def test_completion_batches_content_and_decodes_thinking_once(
-    live: bool, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("is_error", [False, True])
+def test_generic_card_marks_a_failed_call_without_details(
+    live: bool, is_error: bool
 ) -> None:
-    decoded_calls: list[str] = []
-
-    def decode(call: ToolCall) -> dict[str, JsonValue]:
-        decoded_calls.append(call.id)
-        return tool_arguments_for_display(call)
-
-    monkeypatch.setattr("onyx.chat.response.tool_arguments_for_display", decode)
-    think = ToolCall(
-        id="think",
-        name="think",
-        arguments={},
-        raw_arguments='{"reasoning":"' + "r" * 128,
-        arguments_complete=False,
+    """A call that raised ToolCallException has no error details. Its card
+    still says that it failed, without the text the model got and without an
+    error packet."""
+    call = ToolCall(id="call", name="skills_read", arguments={"name": "missing"})
+    result = ToolResultMessage(
+        tool_call_id=call.id,
+        tool_name=call.name,
+        content="No skill is named 'missing'.",
+        is_error=is_error,
     )
+    if live:
+        renderer = ToolRenderer(call, Placement(turn_index=0))
+        output = renderer.start() + renderer.complete(result)
+    else:
+        output = replay_response(
+            ResponseRecord(
+                run_id="r",
+                status=RunStatus.COMPLETE,
+                steps=[
+                    StepRecord(
+                        message=AssistantMessage(id="m", content=[call]),
+                        generation_status=ExecutionStatus.COMPLETE,
+                        tools={
+                            call.id: ToolExecutionRecord(
+                                status=ExecutionStatus.COMPLETE, result=result
+                            )
+                        },
+                    )
+                ],
+            ),
+            {},
+            {},
+            {},
+        )
+    failures = [
+        packet.obj
+        for packet in output
+        if isinstance(packet.obj, CustomToolDelta)
+        and packet.obj.response_type == CUSTOM_TOOL_ERROR_RESPONSE_TYPE
+    ]
+    assert len(failures) == int(is_error)
+    assert all(failure.data is None for failure in failures)
+    assert not any(isinstance(packet.obj, PacketException) for packet in output)
+    assert all(
+        "No skill is named" not in packet.model_dump_json()
+        for packet in output
+        if is_error
+    )
+    assert any(isinstance(packet.obj, SectionEnd) for packet in output)
+
+
+@pytest.mark.parametrize("live", [False, True])
+def test_app_tool_auth_error_names_its_integration(live: bool) -> None:
+    """An app tool has no tool row, so the chat opens the sign-in from the
+    delta's integration ID."""
+    call = ToolCall(id="call", name="app_7_list_issues", arguments={})
+    result = ToolResultMessage(
+        tool_call_id=call.id,
+        tool_name=call.name,
+        content="HTTP 401",
+        is_error=True,
+        details=CustomToolCallSummary(
+            tool_name=call.name,
+            integration_id=7,
+            response_type="text",
+            tool_result="",
+            error=CustomToolErrorInfo(
+                status_code=401, message="auth failed", is_auth_error=True
+            ),
+        ),
+    )
+    if live:
+        renderer = ToolRenderer(call, Placement(turn_index=0))
+        output = renderer.start() + renderer.complete(result)
+    else:
+        record = ResponseRecord(
+            run_id="r",
+            status=RunStatus.COMPLETE,
+            steps=[
+                StepRecord(
+                    message=AssistantMessage(id="m", content=[call]),
+                    generation_status=ExecutionStatus.COMPLETE,
+                    tools={
+                        call.id: ToolExecutionRecord(
+                            status=ExecutionStatus.COMPLETE,
+                            result=StoredToolResult.model_validate_json(
+                                result.model_dump_json()
+                            ),
+                        )
+                    },
+                )
+            ],
+        )
+        output = replay_response(record, {}, {}, {})
+    deltas = [
+        (packet.obj.tool_id, packet.obj.integration_id, packet.obj.error)
+        for packet in output
+        if isinstance(packet.obj, CustomToolDelta)
+    ]
+    assert len(deltas) == 1
+    tool_id, integration_id, error = deltas[0]
+    assert (tool_id, integration_id) == (None, 7)
+    assert error is not None and error.is_auth_error
+
+
+@pytest.mark.parametrize("live", [False, True])
+def test_completion_batches_content(live: bool) -> None:
     tool = ToolCall(id="lookup", name="lookup", arguments={})
     message = AssistantMessage(
         content=[
-            *[ThinkingContent(text="r") for _ in range(128)],
-            think,
+            *[ThinkingContent(text="r") for _ in range(256)],
             *[TextContent(text="a") for _ in range(128)],
             tool,
             *[TextContent(text="b") for _ in range(128)],
         ]
     )
-    renderer = MessageRenderer(
-        MessageRendering(think_tool="think"), {}, ResponseLayout()
-    )
+    renderer = MessageRenderer(MessageRendering(), RunDocuments(), ResponseLayout())
     output: list[Packet] = []
     if live:
         output.extend(
@@ -1103,7 +999,6 @@ def test_completion_batches_content_and_decodes_thinking_once(
         )
     output.extend(renderer.complete(message))
     assert renderer.complete(message) == []
-    assert decoded_calls == ["think"]
     assert renderer.reasoning == "r" * 256
     assert renderer.answer == "a" * 128 + "b" * 128
     assert [
@@ -1122,8 +1017,6 @@ def test_completion_batches_content_and_decodes_thinking_once(
     assert (
         renderer.tool_placement(tool.id).turn_index > answer_start.placement.turn_index
     )
-    assert think.arguments == {}
-    assert len(message.content) == 386
 
 
 @pytest.mark.parametrize("public_error", [False, True])
@@ -1296,15 +1189,10 @@ def test_child_completion_closes_only_its_tool_cards() -> None:
     ]
 
 
-@pytest.mark.parametrize("coding", [False, True])
-def test_completed_agent_tool_output_matches_replay(coding: bool) -> None:
-    name = CODING_AGENT_TOOL_NAME if coding else RESEARCH_AGENT_TOOL_NAME
-    details = (
-        CodingAgentCallResult(answer="Final report")
-        if coding
-        else ResearchAgentCallResult(
-            intermediate_report="Final report", citation_mapping={}
-        )
+def test_completed_agent_tool_output_matches_replay() -> None:
+    name = RESEARCH_AGENT_TOOL_NAME
+    details = ResearchAgentCallResult(
+        intermediate_report="Final report", citation_mapping={}
     )
     output: list[Packet] = []
     presenter = ResponsePresenter(_emitter(output))
@@ -1332,21 +1220,11 @@ def test_completed_agent_tool_output_matches_replay(coding: bool) -> None:
     )
     replay = replay_response(response_record(runs[0].snapshot()), {}, {}, {})
     for packets in (output, replay):
-        assert not any(
-            isinstance(packet.obj, CodingAgentThinkingDelta) for packet in packets
-        )
-        if coding:
-            assert [
-                packet.obj.answer
-                for packet in packets
-                if isinstance(packet.obj, CodingAgentFinal)
-            ] == ["Final report"]
-        else:
-            assert [
-                packet.obj.content
-                for packet in packets
-                if isinstance(packet.obj, IntermediateReportDelta)
-            ] == ["Final report"]
+        assert [
+            packet.obj.content
+            for packet in packets
+            if isinstance(packet.obj, IntermediateReportDelta)
+        ] == ["Final report"]
 
 
 def test_parallel_search_packets_complete_without_waiting_for_an_earlier_call() -> None:
@@ -1448,3 +1326,55 @@ def test_stop_reason_is_the_same_live_and_on_replay(
     for packets in (output, replay):
         stops = [p.obj for p in packets if isinstance(p.obj, OverallStop)]
         assert [stop.stop_reason for stop in stops] == [reason]
+
+
+def test_a_command_approval_card_carries_its_deadline() -> None:
+    """The card shows when the proxy stops waiting on the request."""
+    renderer = ToolRenderer(
+        ToolCall(id="call", name="exec_command", arguments={"cmd": "x"}),
+        Placement(turn_index=0),
+    )
+    expires_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    output = renderer.update(
+        CommandApprovalRequest(
+            approval_id="a1",
+            app_name="Tracker",
+            action_type="issues.create",
+            display_name="Create an issue",
+            arguments={},
+            can_approve_for_command=True,
+            expires_at=expires_at,
+        )
+    )
+
+    requests = [p.obj for p in output if isinstance(p.obj, ToolApprovalRequest)]
+    assert [r.expires_at for r in requests] == [expires_at]
+
+
+def test_a_completed_call_closes_its_open_command_approval_cards() -> None:
+    """A stopped call reports no resolution of its own, so its open cards
+    close when the call completes."""
+    renderer = ToolRenderer(
+        ToolCall(id="call", name="exec_command", arguments={"cmd": "x"}),
+        Placement(turn_index=0),
+    )
+    for approval_id in ("open", "resolved"):
+        renderer.update(
+            CommandApprovalRequest(
+                approval_id=approval_id,
+                app_name="Tracker",
+                action_type="issues.create",
+                display_name="Create an issue",
+                arguments={},
+                can_approve_for_command=True,
+                expires_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            )
+        )
+    renderer.update(CommandApprovalResolved(approval_id="resolved", outcome="approved"))
+
+    output = renderer.complete(None)
+
+    resolved = [p.obj for p in output if isinstance(p.obj, ToolApprovalResolved)]
+    assert [(r.approval_id, r.outcome) for r in resolved] == [("open", "cancelled")]
+    assert isinstance(output[-1].obj, SectionEnd)

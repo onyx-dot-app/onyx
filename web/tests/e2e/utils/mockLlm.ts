@@ -45,8 +45,10 @@ export const MOCK_LLM_MODELS = [
   { name: "mock-model-alt", displayName: "Mock Alt Model" },
 ] as const;
 export const MOCK_LLM_DEFAULT_MODEL = MOCK_LLM_MODELS[0];
+/** The code mode run tool of every tool family (backend code_mode/shapes.py). */
+const CODE_MODE_RUN_TOOL = "execute_code";
 /**
- * Whether the backend offers tools through `execute_code` programs. Set
+ * Whether the backend offers tools through code mode programs. Set
  * CODE_MODE_ENABLED for the runner to the backend's value; CI sets both.
  */
 export const CODE_MODE_ENABLED =
@@ -102,33 +104,39 @@ export interface MockLlmScript {
 /**
  * A reply that calls tools the way the backend offers them: native tool calls,
  * or with code mode on, one `execute_code` program that awaits each call in
- * order. A program names a tool with its other characters as `_`; it can call
- * a deferred (MCP or custom) function without `tool_search`. The program call
- * takes the first call's id, so a later reply can wait for
+ * order, or with `concurrent` all calls at once through `asyncio.gather`.
+ * Native tool calls in one reply always run in parallel. A program calls a
+ * tool as `tools.<name>`, with the other characters of its name as `_`; it
+ * can call a deferred (MCP or custom) function without `tool_search`. The
+ * program call takes the first call's id, so a later reply can wait for
  * `has_results_for: [calls[0].id]` in both modes.
  */
-export function mockLlmToolCallReply(calls: MockLlmToolCall[]): MockLlmReply {
+export function mockLlmToolCallReply(
+  calls: MockLlmToolCall[],
+  { concurrent = false }: { concurrent?: boolean } = {}
+): MockLlmReply {
   if (!CODE_MODE_ENABLED) {
     return {
       tool_calls: calls,
       conditions: { offers: calls.map((call) => call.name) },
     };
   }
-  const code = calls
-    .map((call) => {
-      const args = Object.entries(call.arguments ?? {}).map(
-        ([name, value]) =>
-          `${name}=json.loads(${JSON.stringify(JSON.stringify(value))})`
-      );
-      const name = call.name.replace(/[^0-9A-Za-z_]/g, "_");
-      return `await ${name}(${args.join(", ")})`;
-    })
-    .join("\n");
+  const invocations = calls.map((call) => {
+    const args = Object.entries(call.arguments ?? {}).map(
+      ([name, value]) =>
+        `${name}=json.loads(${JSON.stringify(JSON.stringify(value))})`
+    );
+    const name = call.name.replace(/[^0-9A-Za-z_]/g, "_");
+    return `tools.${name}(${args.join(", ")})`;
+  });
+  const code = concurrent
+    ? `import asyncio\nawait asyncio.gather(${invocations.join(", ")})`
+    : invocations.map((invocation) => `await ${invocation}`).join("\n");
   return {
     tool_calls: [
-      { id: calls[0]!.id, name: "execute_code", arguments: { code } },
+      { id: calls[0]!.id, name: CODE_MODE_RUN_TOOL, arguments: { code } },
     ],
-    conditions: { offers: ["execute_code"] },
+    conditions: { offers: [CODE_MODE_RUN_TOOL] },
   };
 }
 

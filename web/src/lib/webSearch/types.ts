@@ -17,7 +17,8 @@ export type WebSearchProviderType =
   | "brave"
   | "ollama"
   | "tavily"
-  | "firecrawl";
+  | "firecrawl"
+  | "parallel";
 
 export type WebContentProviderType =
   | "firecrawl"

@@ -35,7 +35,8 @@ import useUserSkills from "@/hooks/useUserSkills";
 import useUserExternalApps from "@/hooks/useUserExternalApps";
 import { useCraftMcpServers } from "@/lib/mcp/hooks";
 import type { CaretText } from "@/lib/contentEditable";
-import { useEntryPicker } from "@/lib/skills/hooks";
+import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
+import { useBuildSessionStore } from "@/app/craft/hooks/useBuildSessionStore";
 import {
   CRAFT_PICKER_TRIGGER,
   filterPickerSections,
@@ -48,6 +49,7 @@ import {
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { fetchLibraryTree } from "@/app/craft/services/apiServices";
 import type { QueuedMessage } from "@/app/app/types";
+import { customizeTabHref } from "@/lib/customize/paths";
 
 export interface CraftInputBarHandle {
   reset: () => void;
@@ -147,11 +149,27 @@ const CraftInputBar = memo(
       } = useUploadFilesContext();
 
       const { data: skillsData } = useUserSkills();
+      const { entries: chatSkills, onInputFocus: onChatSkillsFocus } =
+        useChatSkills({ builtIns: false });
       const { data: appsData } = useUserExternalApps();
       const { data: craftMcpData } = useCraftMcpServers();
+      const skillOmissions = useBuildSessionStore((state) =>
+        sessionId ? state.sessions.get(sessionId)?.skillOmissions : null
+      );
       const pickerSections = useMemo(
-        () => toPickerSections(skillsData, appsData, craftMcpData?.mcp_servers),
-        [skillsData, appsData, craftMcpData]
+        () =>
+          toPickerSections(
+            {
+              builtins: skillsData?.builtins,
+              customs: chatSkills.skills,
+              omittedPluginIds: new Set(
+                skillOmissions?.skills.map((skill) => skill.plugin_id)
+              ),
+            },
+            appsData,
+            craftMcpData
+          ),
+        [skillsData, chatSkills, skillOmissions, appsData, craftMcpData]
       );
 
       const { data: libraryTree, mutate: mutateLibrary } = useSWR(
@@ -303,7 +321,7 @@ const CraftInputBar = memo(
             {
               onAttachFiles: () => fileInputRef.current?.click(),
               onSelectEntry: addEntry,
-              onBrowseSkills: () => navigation.go("/craft/v1/skills"),
+              onBrowseSkills: () => navigation.go(customizeTabHref("skills")),
               onBrowseApps: () => navigation.go("/craft/v1/apps"),
               libraryFiles,
               // Defer the modal until the + popover finishes closing, else it paints over it.
@@ -369,6 +387,7 @@ const CraftInputBar = memo(
             onPasteText={onPasteText}
             onPasteFiles={uploadFiles}
             onInputCallback={slashPicker.onInput}
+            onFocus={onChatSkillsFocus}
           />
           <EntryPickerPopover
             open={slashPicker.open}

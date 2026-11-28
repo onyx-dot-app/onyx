@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal
@@ -11,7 +12,7 @@ from pydantic import BaseModel, Field, JsonValue
 from onyx.llm import models as app
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import model_needs_formatting_reenabled
-from onyx.llm.models import AnyThinkingBlock, ContentPart
+from onyx.llm.models import AnyThinkingBlock, ContentPart, ReasoningItemBlock
 from onyx.tools.tool_name import sanitize_tool_name
 
 if TYPE_CHECKING:
@@ -58,11 +59,28 @@ class UserMessage(CacheableMessage):
     content: str | list[ContentPart]
 
 
+class ReasoningSummaryText(BaseModel):
+    type: Literal["summary_text"] = "summary_text"
+    text: str
+
+
+class ReasoningItem(BaseModel):
+    """An OpenAI reasoning item as LiteLLM's responses bridge replays it."""
+
+    type: Literal["reasoning"] = "reasoning"
+    id: str
+    summary: list[ReasoningSummaryText]
+    encrypted_content: str
+
+
 class AssistantMessage(CacheableMessage):
     role: Literal["assistant"] = "assistant"
     content: str | None = None
     tool_calls: list[ToolCall] | None = None
+    # Anthropic signed thinking; replayed through `thinking_blocks`.
     thinking_blocks: list[AnyThinkingBlock] | None = None
+    # OpenAI reasoning items; replayed through the responses bridge.
+    reasoning_items: list[ReasoningItem] | None = None
 
 
 class ToolMessage(CacheableMessage):
@@ -160,9 +178,23 @@ def format_provider_message(message: app.Message) -> ChatCompletionMessage:
     if isinstance(message, app.UserMessage):
         return UserMessage(content=message.content)
     if isinstance(message, app.AssistantMessage):
+        blocks = message.thinking_blocks or []
+        reasoning_items = [
+            ReasoningItem(
+                id=block.id,
+                summary=[ReasoningSummaryText(text=text) for text in block.summary],
+                encrypted_content=block.encrypted_content,
+            )
+            for block in blocks
+            if isinstance(block, ReasoningItemBlock)
+        ]
+        thinking_blocks = [
+            block for block in blocks if not isinstance(block, ReasoningItemBlock)
+        ]
         return AssistantMessage(
             content=message.text or None,
-            thinking_blocks=message.thinking_blocks,
+            thinking_blocks=thinking_blocks or None,
+            reasoning_items=reasoning_items or None,
             tool_calls=[
                 ToolCall(
                     id=call.id,
@@ -182,18 +214,25 @@ def format_provider_message(message: app.Message) -> ChatCompletionMessage:
 
 
 def serialize_tools(tools: Sequence[app.ToolDefinition]) -> list[dict[str, JsonValue]]:
+    """Provider tool declarations that own their schemas: LiteLLM's Vertex AI
+    route changes a schema in place."""
     return [
         {
             "type": "function",
             "function": {
                 "name": tool.name,
                 "description": tool.description,
-                "parameters": tool.parameters,
+                "parameters": copy.deepcopy(tool.parameters),
                 "strict": tool.strict,
             },
         }
         for tool in tools
     ]
+
+
+def estimate_text_tokens(text: str) -> int:
+    """Estimate text size for prompt cache telemetry."""
+    return (len(text) + 3) // 4
 
 
 def cache_split_stats(
@@ -208,7 +247,7 @@ def cache_split_stats(
     prefix_tokens = 0
     remaining = prefix_length
     if request.system_prompt and remaining:
-        prefix_tokens += (len(request.system_prompt) + 3) // 4
+        prefix_tokens += estimate_text_tokens(request.system_prompt)
         remaining -= 1
     for message in request.messages[:remaining]:
         if message.estimated_tokens is None and (
@@ -223,7 +262,7 @@ def cache_split_stats(
         prefix_tokens += (
             message.estimated_tokens
             if message.estimated_tokens is not None
-            else (len(message.text) + 3) // 4
+            else estimate_text_tokens(message.text)
         )
     stats["cacheable_prefix_tokens"] = str(prefix_tokens)
     return stats

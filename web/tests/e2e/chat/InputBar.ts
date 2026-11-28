@@ -30,8 +30,6 @@ export class InputBar {
   readonly processingFileChips: Locator;
   readonly queuedMessages: Locator;
   readonly pendingMessageHint: Locator;
-  readonly subagentActivity: Locator;
-  readonly stopSubagentsButton: Locator;
   readonly skillPicker: Locator;
 
   readonly tile: Locator;
@@ -49,11 +47,6 @@ export class InputBar {
     this.textbox = page.locator("#onyx-chat-input-textbox");
     this.sendButton = page.locator("#onyx-chat-input-send-button");
     this.processingFileChips = this.container.getByText("Processing...");
-    this.subagentActivity = page.getByTestId("subagent-activity");
-    this.stopSubagentsButton = this.subagentActivity.getByRole("button", {
-      name: "Stop subagents",
-      exact: true,
-    });
     this.queuedMessages = page.getByTestId("queued-message-bar");
     this.pendingMessageHint = this.container.getByTestId(
       "pending-message-hint"
@@ -215,12 +208,17 @@ export class InputBar {
   // Submission
   // ---------------------------------------------------------------------------
 
-  async stopSubagents(): Promise<void> {
-    await this.stopSubagentsButton.click();
-  }
-
   async send(): Promise<void> {
     await this.page.keyboard.press("Enter");
+  }
+
+  /** Sends, and waits for the server's reply to the send. */
+  async sendAndWaitForReply(): Promise<void> {
+    const reply = this.page.waitForResponse((response) =>
+      response.url().includes("/api/chat/send-chat-message")
+    );
+    await this.send();
+    await reply;
   }
 
   async queue(): Promise<void> {
@@ -270,6 +268,14 @@ export class InputBar {
   // ---------------------------------------------------------------------------
   // Skill picker
   // ---------------------------------------------------------------------------
+
+  /** Types `@query`, then opens Customize from the menu's Manage skills row. */
+  async openManageSkills(query: string): Promise<void> {
+    await this.textbox.click();
+    await this.textbox.pressSequentially(`@${query}`);
+    await expect(this.skillPicker).toBeVisible();
+    await this.skillPicker.getByText("Manage skills", { exact: true }).click();
+  }
 
   skillPickerRow(name: string): Locator {
     return this.skillPicker.getByTestId(`skill-picker-row-${name}`);
@@ -336,10 +342,15 @@ export class InputBar {
   }
 
   /** The composer accepts a normal send, and the empty composer cannot send. */
-  async expectIdle(timeout = POLL_TIMEOUT): Promise<void> {
+  /** No turn streams, so the composer sends a normal message. */
+  async expectAcceptsSend(timeout = POLL_TIMEOUT): Promise<void> {
     await expect(this.container).toHaveAttribute("data-accepts-send", "true", {
       timeout,
     });
+  }
+
+  async expectIdle(timeout = POLL_TIMEOUT): Promise<void> {
+    await this.expectAcceptsSend(timeout);
     await expect(this.textbox).toHaveAttribute("data-empty", "");
     await expect(this.sendButton).toBeDisabled();
   }

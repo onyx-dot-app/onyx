@@ -4,7 +4,6 @@ from ee.onyx.db.external_perm import ExternalUserGroup
 from ee.onyx.external_permissions.confluence.constants import ALL_CONF_EMAILS_GROUP_NAME
 from ee.onyx.external_permissions.models import SyncEntityFailure
 from ee.onyx.external_permissions.utils import MAX_FAILED_ENTITY_FRACTION
-from onyx.background.error_logging import emit_background_error
 from onyx.configs.app_configs import CONFLUENCE_USE_ONYX_USERS_FOR_GROUP_SYNC
 from onyx.connectors.confluence.source_operations import (
     ConfluenceSourceOperations,
@@ -12,6 +11,7 @@ from onyx.connectors.confluence.source_operations import (
     user_list_variant,
 )
 from onyx.connectors.credentials_provider import OnyxDBCredentialsProvider
+from onyx.db.background_error import emit_background_error
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import SyncEntityKind
 from onyx.db.models import ConnectorCredentialPair
@@ -239,11 +239,9 @@ def confluence_group_sync(
         )
         all_found_emails.update(group_member_emails)
 
-    # This is so that when we find a public confleunce server page, we can
-    # give access to all users only in if they have an email in Confluence
-    if cc_pair.connector.connector_specific_config.get("is_cloud", False):
-        all_found_group = ExternalUserGroup(
-            id=ALL_CONF_EMAILS_GROUP_NAME,
-            user_emails=list(all_found_emails),
-        )
-        yield all_found_group
+    # Spaces with anonymous read grant this group on Cloud and Server/DC alike
+    # (see space_access.py), so every user found here can read them.
+    yield ExternalUserGroup(
+        id=ALL_CONF_EMAILS_GROUP_NAME,
+        user_emails=list(all_found_emails),
+    )
