@@ -405,6 +405,7 @@ async function iframeFrameId(tabId, backendNodeId) {
   }
 }
 
+/** Each frame's URL by frame ID, the page's own frame first. */
 async function frameUrls(tabId) {
   const urls = new Map();
   const walk = (node) => {
@@ -424,6 +425,10 @@ export async function foreignFrameBoxes(grant, tabId) {
   try {
     const frames = await frameUrls(tabId);
     const { root } = await send(tabId, "DOM.getDocument", { depth: -1, pierce: true });
+    // The page itself must be on a shared site; its URL also tells a
+    // navigation between two reads.
+    const [pageUrl = "-"] = frames.values();
+    if (!isShared(grant, pageUrl)) return null;
     const owners = [];
     const pending = [root];
     while (pending.length > 0) {
@@ -447,7 +452,12 @@ export async function foreignFrameBoxes(grant, tabId) {
       boxes.push({ x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y });
     }
     const { cssVisualViewport } = await send(tabId, "Page.getLayoutMetrics");
-    return { boxes, scrollX: cssVisualViewport.pageX, scrollY: cssVisualViewport.pageY };
+    return {
+      pageUrl,
+      boxes,
+      scrollX: cssVisualViewport.pageX,
+      scrollY: cssVisualViewport.pageY,
+    };
   } catch {
     return null;
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
 import { IllustrationContent, Section, toast } from "@opal/layouts";
@@ -8,15 +8,15 @@ import { SvgGlobe, SvgMonitor } from "@opal/icons";
 import { IconLoader } from "@opal/loaders";
 import { cn } from "@opal/utils";
 import { stopChromeShare } from "@/lib/chat/browser/api";
-import { useBrowserStream } from "@/lib/chat/browser/hooks";
+import {
+  useBrowserStream,
+  useWaitingSiteApprovals,
+  type WaitingSiteApproval,
+} from "@/lib/chat/browser/hooks";
 import { chromeBrowserStreamUrl } from "@/lib/chat/browser/stream";
 import type { ChromeBrowserState } from "@/lib/chat/browser/types";
 import { BrowserPanel } from "@/sections/chat/browser/BrowserPanel";
-import { useCurrentMessageTree } from "@/app/app/stores/useChatSessionStore";
-import {
-  readWaitingToolRequests,
-  useToolRequestUi,
-} from "@/lib/chat/toolApprovals";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
 import type { FetchError } from "@/lib/fetcher";
 import type { SWRResponse } from "swr";
@@ -217,28 +217,6 @@ function ChromePreview({ sessionId, footer }: ChromePreviewProps) {
  * The chat's pending approvals for its browser tools, over the panel's view.
  * The chat's timeline shows the same cards.
  */
-type WaitingSiteApproval = Extract<
-  ReturnType<typeof readWaitingToolRequests>[number],
-  { kind: "approval" }
->;
-
-/** The chat's approvals that wait for its browser tools. */
-function useWaitingSiteApprovals(): WaitingSiteApproval[] {
-  const tree = useCurrentMessageTree();
-  return useMemo(
-    () =>
-      tree
-        ? readWaitingToolRequests(tree).flatMap((item) =>
-            item.kind === "approval" &&
-            item.request.tool_name.startsWith("browser_")
-              ? [item]
-              : []
-          )
-        : [],
-    [tree]
-  );
-}
-
 interface SiteApprovalsProps {
   waiting: WaitingSiteApproval[];
   footer: ReactNode;

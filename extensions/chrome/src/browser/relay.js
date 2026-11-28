@@ -236,6 +236,7 @@ async function previewGrant() {
 /** End the preview of an ended or replaced grant. */
 function forgetPreview() {
   preview = { chatSessionId: null, origins: [] };
+  lastChange = null;
   screencastUntil = 0;
   void refreshStream();
 }
@@ -259,6 +260,8 @@ function refreshStream() {
     // A Stop can end the grant while the old stream stops.
     if (wanted === null || (await wantedFor()) !== wanted) return;
     try {
+      // A new stream's first frame is a change, even on an unchanged page.
+      lastChange = null;
       await driver.startScreencast(wanted);
       streamingTab = wanted;
     } catch (error) {

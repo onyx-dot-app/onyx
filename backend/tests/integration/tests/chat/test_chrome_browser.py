@@ -30,15 +30,17 @@ def _connect(user: DATestUser, token: str) -> Iterator[WebSocketTestSession]:
     with cast(TestClient, client).websocket_connect(
         f"/chat/browser/extension/ws?token={token}"
     ) as socket:
-        yield socket
-        # The test client cancels the server's task as the block ends, so
-        # close first and let the server finish its cleanup.
-        socket.close()
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline and relay.connected_installations(
-            POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, UUID(user.id)
-        ):
-            time.sleep(0.05)  # test-flakes: allow polls for the server's cleanup
+        try:
+            yield socket
+        finally:
+            # The test client cancels the server's task as the block ends, so
+            # close first and let the server finish its cleanup.
+            socket.close()
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and relay.connected_installations(
+                POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, UUID(user.id)
+            ):
+                time.sleep(0.05)  # test-flakes: allow polls for the server's cleanup
 
 
 def _token(user: DATestUser) -> str:
