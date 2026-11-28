@@ -118,11 +118,11 @@
 }
 
 .opal-sidebar-rail__tabs {
-  @apply flex flex-col flex-1 min-h-0 gap-0.5;
+  @apply flex flex-col flex-1 min-h-0 gap-2;
 }
 
 .opal-sidebar-rail__footer {
-  @apply flex flex-col shrink-0 gap-0.5;
+  @apply flex flex-col shrink-0 gap-2;
 }
 
 /* ---------------------------------------------------------------------------

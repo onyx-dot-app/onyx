@@ -5,6 +5,7 @@ import { toast } from "@opal/layouts";
 import { ChatSession } from "@/app/app/types";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
+import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 
 /** Parameters shared by move-operation helpers. */
 export interface MoveOperationParams {
@@ -69,6 +70,7 @@ export function highlightMatch(text: string, query: string): React.ReactNode {
 export type SidebarWindow =
   | "chat"
   | "agents"
+  | "scheduled"
   | "customize"
   | "settings"
   | "admin";
@@ -82,6 +84,7 @@ export function sidebarWindow(pathname: string): SidebarWindow {
   if (isUnder(pathname, "/admin") || isUnder(pathname, "/ee/admin"))
     return "admin";
   if (isUnder(pathname, "/app/agents")) return "agents";
+  if (isUnder(pathname, SCHEDULED_TASKS_PATH)) return "scheduled";
   if (isUnder(pathname, "/app/customize")) return "customize";
   if (isUnder(pathname, "/app/settings")) return "settings";
   return "chat";

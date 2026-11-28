@@ -6,27 +6,47 @@ import { SidebarTab } from "@opal/components";
 import { SidebarLayouts } from "@opal/layouts";
 import { useNavigation, usePathname } from "@opal/navigation";
 import {
-  SvgBubbleText,
+  SvgClock,
+  SvgHome,
   SvgOnyxOctagon,
   SvgSettings,
   SvgSliders,
 } from "@opal/icons";
+import type { IconProps } from "@opal/types";
 import { AccountPopover, SidebarLogoMark } from "@/lib/app/components";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
 import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
+import { useUnviewedChatScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
+import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
+import UnseenMarker from "@/refresh-components/UnseenMarker";
 import { sidebarWindow } from "@/lib/sidebar/utils";
 import { useUser } from "@/providers/UserProvider";
 import { useChatShortcutActions } from "@/lib/shortcuts/hooks";
 
 const RAIL_LOGO_SIZE_PX = 28;
 
+/** The clock with a dot for unseen results; the rail shows icons only. */
+function ScheduledUnseenIcon(props: IconProps) {
+  const t = useTranslations("scheduledTasks");
+  return (
+    <span className="relative inline-block">
+      <SvgClock {...props} />
+      <UnseenMarker
+        label={t("unviewedResults")}
+        className="absolute -top-0.5 -end-0.5"
+      />
+    </span>
+  );
+}
+
 interface AppRailProps {
   /** Opens the Craft intro from the account menu, where Craft is enabled. */
   onShowBuildIntro?: () => void;
 }
 
-/** The app's window rail: Chat, Agents, Customize, then admin and account. */
+/** The app's window rail: Home (chat), Agents, Scheduled and Customize, then
+ * admin and account. */
 export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   const t = useTranslations("sidebar");
   const navigation = useNavigation();
@@ -35,6 +55,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   const { hasAdminAccess, adminCapabilities } = useUser();
   const newSession = appPosition.linkToNewSession();
   const { resetNewSession } = useChatShortcutActions();
+  const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
 
   return (
     <SidebarLayouts.Rail
@@ -62,7 +83,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
     >
       <div data-testid="AppRail/chat">
         <SidebarTab
-          icon={SvgBubbleText}
+          icon={SvgHome}
           href={newSession.href}
           onClick={(event) => {
             const handledBefore = event.defaultPrevented;
@@ -81,6 +102,15 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
           selected={activeWindow === "agents"}
         >
           {t("appRail.agents.label")}
+        </SidebarTab>
+      </div>
+      <div data-testid="AppRail/scheduled">
+        <SidebarTab
+          icon={unviewedTaskCount > 0 ? ScheduledUnseenIcon : SvgClock}
+          {...navigation.linkTo(SCHEDULED_TASKS_PATH, { scroll: false })}
+          selected={activeWindow === "scheduled"}
+        >
+          {t("appRail.scheduled.label")}
         </SidebarTab>
       </div>
       <div data-testid="AppRail/customize">

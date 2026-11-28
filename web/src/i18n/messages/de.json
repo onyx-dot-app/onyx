@@ -17013,7 +17013,10 @@
         "label": "Agenten"
       },
       "chat": {
-        "label": "Chat"
+        "label": "Startseite"
+      },
+      "scheduled": {
+        "label": "Geplant"
       }
     },
     "appSidebar": {
@@ -17053,9 +17056,6 @@
       },
       "customize": {
         "label": "Anpassen"
-      },
-      "scheduledTasks": {
-        "label": "Geplante Aufgaben"
       }
     },
     "chatButton": {
@@ -18466,34 +18466,7 @@
       "weekly": "{days} um {time}"
     },
     "list": {
-      "title": "Geplante Aufgaben",
-      "description": "Führen Sie einen Prompt nach Zeitplan aus. Jede Ausführung öffnet sich als Chat, den Sie lesen und fortsetzen können.",
-      "search": "Aufgaben durchsuchen",
-      "new": "Neue Aufgabe",
-      "never": "Nie",
-      "notScheduled": "Nicht geplant",
-      "loadFailed": "Ihre geplanten Aufgaben konnten nicht geladen werden.",
-      "open": "{name} öffnen",
-      "columns": {
-        "name": "Name",
-        "schedule": "Zeitplan",
-        "lastRun": "Letzte Ausführung",
-        "nextRun": "Nächste Ausführung",
-        "status": "Status"
-      },
-      "empty": {
-        "title": "Noch keine geplanten Aufgaben",
-        "description": "Erstellen Sie eine Aufgabe, um einen Prompt nach Zeitplan auszuführen."
-      },
-      "noMatches": {
-        "title": "Keine passenden Aufgaben",
-        "description": "Versuchen Sie eine andere Suche oder einen anderen Filter."
-      },
-      "filter": {
-        "label": "Aufgaben filtern",
-        "all": "Alle Aufgaben",
-        "unviewed": "Neue Ergebnisse"
-      }
+      "new": "Neue Aufgabe"
     },
     "actions": {
       "runNow": "Einmal ausführen",
@@ -18607,6 +18580,44 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {Diese Ausführung wartet unten auf Ihre Genehmigung.} other {Diese Ausführung läuft.}}",
       "startedAt": "Gestartet {time}",
       "viewTask": "Aufgabe anzeigen"
+    },
+    "home": {
+      "title": "Aufgabe planen",
+      "description": "Führe einen Prompt nach Zeitplan aus. Jede Ausführung öffnet sich als Chat, den du lesen und fortsetzen kannst.",
+      "sidebarTitle": "Aufgaben",
+      "noTasks": "Keine geplanten Aufgaben"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "Branchennews",
+        "description": "Ein wöchentlicher Überblick über Neuigkeiten in deiner Branche.",
+        "prompt": "Suche im Web nach den wichtigsten Nachrichten aus [deine Branche] der letzten Woche. Fasse die fünf wichtigsten Meldungen in wenigen Sätzen zusammen, erkläre, warum sie wichtig sind, und verlinke die Quellen."
+      },
+      "competitorWatch": {
+        "title": "Wettbewerbsbeobachtung",
+        "description": "Verfolge Produktstarts, Preise und News deiner Wettbewerber.",
+        "prompt": "Suche im Web nach Neuigkeiten der letzten Woche über [Namen der Wettbewerber]: Produktstarts, Preisänderungen, Partnerschaften, Einstellungen und Finanzierungen. Liste für jeden Wettbewerber auf, was sich geändert hat, mit Links zu den Quellen."
+      },
+      "morningBriefing": {
+        "title": "Morgenbriefing",
+        "description": "Beginne jeden Arbeitstag mit dem, was deine Aufmerksamkeit braucht.",
+        "prompt": "Gib mir ein kurzes Briefing für heute. Durchsuche unsere Unternehmensdokumente nach Updates vom letzten Tag, die meine Arbeit betreffen, und liste auf, was zuerst meine Aufmerksamkeit braucht."
+      },
+      "teamUpdate": {
+        "title": "Wöchentliches Team-Update",
+        "description": "Entwirf eine Zusammenfassung dessen, was dein Team diese Woche getan hat.",
+        "prompt": "Durchsuche unsere Unternehmensdokumente danach, woran [Teamname] diese Woche gearbeitet hat. Schreibe ein kurzes Update mit Abschnitten für Erledigtes, Laufendes und Blockiertes."
+      },
+      "researchDigest": {
+        "title": "Forschungsübersicht",
+        "description": "Neue Fachartikel und Beiträge zu einem Thema, dem du folgst.",
+        "prompt": "Suche im Web nach neuen Forschungsarbeiten und Artikeln der letzten Woche zu [Thema]. Fasse die drei nützlichsten zusammen, erkläre jeweils das wichtigste Ergebnis und verlinke die Quellen."
+      },
+      "customerFeedback": {
+        "title": "Kundenfeedback",
+        "description": "Finde Themen in dem, was Kunden diese Woche gesagt haben.",
+        "prompt": "Durchsuche unsere Unternehmensdokumente nach Kundenfeedback der letzten Woche, etwa Support-Tickets, Gesprächsnotizen und Umfrageantworten. Gruppiere es nach Themen, zähle, wie oft jedes vorkommt, und zitiere jeweils ein Beispiel."
+      }
     }
   },
   "profile": {

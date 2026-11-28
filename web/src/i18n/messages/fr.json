@@ -17013,7 +17013,10 @@
         "label": "Agents"
       },
       "chat": {
-        "label": "Chat"
+        "label": "Accueil"
+      },
+      "scheduled": {
+        "label": "Planifiées"
       }
     },
     "appSidebar": {
@@ -17053,9 +17056,6 @@
       },
       "customize": {
         "label": "Personnaliser"
-      },
-      "scheduledTasks": {
-        "label": "Tâches planifiées"
       }
     },
     "chatButton": {
@@ -18466,34 +18466,7 @@
       "weekly": "{days} à {time}"
     },
     "list": {
-      "title": "Tâches planifiées",
-      "description": "Exécutez un prompt selon une planification. Chaque exécution s'ouvre comme un chat que vous pouvez lire et poursuivre.",
-      "search": "Rechercher des tâches",
-      "new": "Nouvelle tâche",
-      "never": "Jamais",
-      "notScheduled": "Non planifiée",
-      "loadFailed": "Impossible de charger vos tâches planifiées.",
-      "open": "Ouvrir {name}",
-      "columns": {
-        "name": "Nom",
-        "schedule": "Planification",
-        "lastRun": "Dernière exécution",
-        "nextRun": "Prochaine exécution",
-        "status": "Statut"
-      },
-      "empty": {
-        "title": "Aucune tâche planifiée pour le moment",
-        "description": "Créez une tâche pour exécuter un prompt selon une planification."
-      },
-      "noMatches": {
-        "title": "Aucune tâche correspondante",
-        "description": "Essayez une autre recherche ou un autre filtre."
-      },
-      "filter": {
-        "label": "Filtrer les tâches",
-        "all": "Toutes les tâches",
-        "unviewed": "Nouveaux résultats"
-      }
+      "new": "Nouvelle tâche"
     },
     "actions": {
       "runNow": "Exécuter une fois",
@@ -18607,6 +18580,44 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {Cette exécution attend votre approbation ci-dessous.} other {Cette exécution est en cours.}}",
       "startedAt": "Démarrée {time}",
       "viewTask": "Voir la tâche"
+    },
+    "home": {
+      "title": "Planifier une tâche",
+      "description": "Exécutez un prompt selon un calendrier. Chaque exécution s’ouvre dans un chat que vous pouvez lire et poursuivre.",
+      "sidebarTitle": "Tâches",
+      "noTasks": "Aucune tâche planifiée"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "Actualités du secteur",
+        "description": "Un récapitulatif hebdomadaire de ce qui a changé dans votre secteur.",
+        "prompt": "Recherchez sur le web les actualités les plus importantes de [votre secteur] de la semaine passée. Résumez les cinq principales en quelques phrases chacune, expliquez pourquoi chacune compte et indiquez les sources."
+      },
+      "competitorWatch": {
+        "title": "Veille concurrentielle",
+        "description": "Suivez les lancements, les prix et l’actualité de vos concurrents.",
+        "prompt": "Recherchez sur le web les actualités de la semaine passée concernant [noms des concurrents] : lancements de produits, changements de prix, partenariats, recrutements et financements. Indiquez ce qui a changé pour chaque concurrent, avec des liens vers les sources."
+      },
+      "morningBriefing": {
+        "title": "Point du matin",
+        "description": "Commencez chaque journée par ce qui demande votre attention.",
+        "prompt": "Fais-moi un point rapide pour aujourd’hui. Recherche dans les documents de l’entreprise les mises à jour de la veille liées à mon travail, et liste ce qui demande mon attention en premier."
+      },
+      "teamUpdate": {
+        "title": "Point hebdomadaire de l’équipe",
+        "description": "Rédigez un résumé de ce que votre équipe a fait cette semaine.",
+        "prompt": "Recherche dans les documents de l’entreprise ce sur quoi [nom de l’équipe] a travaillé cette semaine. Rédige un court point avec des sections pour ce qui est livré, en cours et bloqué."
+      },
+      "researchDigest": {
+        "title": "Veille de recherche",
+        "description": "De nouveaux articles et publications sur un sujet que vous suivez.",
+        "prompt": "Recherchez sur le web les nouveaux articles de recherche et publications de la semaine passée sur [sujet]. Résumez les trois plus utiles, expliquez le principal résultat de chacun et indiquez les sources."
+      },
+      "customerFeedback": {
+        "title": "Retours clients",
+        "description": "Repérez les thèmes de ce que les clients ont dit cette semaine.",
+        "prompt": "Recherche dans les documents de l’entreprise les retours clients de la semaine passée, comme les tickets de support, les notes d’appel et les réponses aux enquêtes. Regroupe-les par thème, compte la fréquence de chacun et cite un exemple pour chaque thème."
+      }
     }
   },
   "profile": {

@@ -60,21 +60,19 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { useCreateModal } from "@opal/components";
 import { useModalContext } from "@/components/context/ModalContext";
 import {
-  SvgClock,
   SvgDevKit,
   SvgEditBig,
   SvgFolderPlus,
+  SvgPlus,
   SvgSearchMenu,
 } from "@opal/icons";
 import BuildModeIntroBackground from "@/app/craft/components/IntroBackground";
 import BuildModeIntroContent from "@/app/craft/components/IntroContent";
 import { CRAFT_PATH } from "@/app/craft/v1/constants";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
-import {
-  useUnviewedChatScheduledTaskCount,
-  useUnviewedScheduledTaskCount,
-} from "@/lib/scheduledTasks/hooks";
-import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
+import { useUnviewedScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
+import { NEW_SCHEDULED_TASK_PATH } from "@/lib/scheduledTasks/paths";
+import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTasksSidebarContent";
 import { track, AnalyticsEvent } from "@/lib/analytics/utils";
 import { motion, AnimatePresence } from "motion/react";
 import { NotificationType } from "@/lib/notifications/types";
@@ -257,7 +255,6 @@ export default function AppSidebar() {
     isOnyxCraftEnabled && hasCraftTier
   );
   const tScheduledTasks = useTranslations("scheduledTasks");
-  const unviewedChatTaskCount = useUnviewedChatScheduledTaskCount();
   const plans = usePlans();
 
   // Fetch notifications for build mode intro
@@ -426,7 +423,8 @@ export default function AppSidebar() {
   );
 
   const { isAdmin } = useUser();
-  const activeWindow = sidebarWindow(usePathname());
+  const pathname = usePathname();
+  const activeWindow = sidebarWindow(pathname);
   const activeSidebarTab = useAppPosition();
   const craftLink = navigation.linkTo(CRAFT_PATH, { scroll: false });
   const createProjectModal = useCreateModal();
@@ -528,6 +526,23 @@ export default function AppSidebar() {
             <BrandedSidebarHeader />
             <AgentsSidebarContent sensors={sensors} />
           </>
+        ) : activeWindow === "scheduled" ? (
+          <>
+            <BrandedSidebarHeader>
+              <div data-testid="new-scheduled-task">
+                <SidebarTab
+                  icon={SvgPlus}
+                  {...navigation.linkTo(NEW_SCHEDULED_TASK_PATH, {
+                    scroll: false,
+                  })}
+                  selected={pathname === NEW_SCHEDULED_TASK_PATH}
+                >
+                  {tScheduledTasks("list.new")}
+                </SidebarTab>
+              </div>
+            </BrandedSidebarHeader>
+            <ScheduledTasksSidebarContent />
+          </>
         ) : activeWindow === "customize" ? (
           <>
             <BrandedSidebarHeader />
@@ -612,24 +627,6 @@ export default function AppSidebar() {
                   </Disabled>
                 </div>
               )}
-              <div data-testid="AppSidebar/scheduled-tasks">
-                <SidebarTab
-                  icon={SvgClock}
-                  {...navigation.linkTo(SCHEDULED_TASKS_PATH, {
-                    scroll: false,
-                  })}
-                  selected={activeSidebarTab.isScheduledTasks()}
-                  rightChildren={
-                    unviewedChatTaskCount > 0 ? (
-                      <UnseenMarker
-                        label={tScheduledTasks("unviewedResults")}
-                      />
-                    ) : undefined
-                  }
-                >
-                  {t("appSidebar.scheduledTasks.label")}
-                </SidebarTab>
-              </div>
             </BrandedSidebarHeader>
 
             <SidebarLayouts.Body scrollKey="app-sidebar">

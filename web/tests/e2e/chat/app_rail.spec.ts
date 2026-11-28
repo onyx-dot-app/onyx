@@ -19,6 +19,10 @@ test("the rail switches windows and the sidebar follows", async ({ page }) => {
     page.getByRole("link", { name: "Explore Agents", exact: true })
   ).toBeVisible();
 
+  await page.getByTestId("AppRail/scheduled").click();
+  await expect(page).toHaveURL(/\/app\/scheduled-tasks$/);
+  await expect(page.getByTestId("new-scheduled-task")).toBeVisible();
+
   await page.getByTestId("AppRail/admin").click();
   await expect(page).toHaveURL(/\/admin\//);
   await expect(page.getByPlaceholder("Search...")).toBeVisible();

@@ -14,12 +14,13 @@ export class AppScheduledTasksPage {
     this.page = page;
   }
 
-  get sidebarTab(): Locator {
-    return this.page.getByTestId("AppSidebar/scheduled-tasks");
+  /** The Scheduled tab of the app rail. */
+  get railTab(): Locator {
+    return this.page.getByTestId("AppRail/scheduled");
   }
 
-  get sidebarUnseenMarker(): Locator {
-    return this.sidebarTab.getByRole("img", { name: "New results" });
+  get railUnseenMarker(): Locator {
+    return this.railTab.getByRole("img", { name: "New results" });
   }
 
   get runBanner(): Locator {
@@ -31,6 +32,23 @@ export class AppScheduledTasksPage {
     await expect(
       this.page.getByTestId("new-scheduled-task").first()
     ).toBeVisible();
+  }
+
+  /** Open a suggestion on the list page; it fills the new-task form. */
+  async openSuggestion(templateId: string): Promise<void> {
+    await this.page
+      .getByTestId(`scheduled-task-template-${templateId}`)
+      .click();
+    await this.page.waitForURL(/\/app\/scheduled-tasks\/new\?template=/);
+  }
+
+  async expectForm(name: string, prompt: RegExp): Promise<void> {
+    await expect(this.page.getByTestId("scheduled-task-name")).toHaveValue(
+      name
+    );
+    await expect(this.page.getByTestId("scheduled-task-prompt")).toHaveValue(
+      prompt
+    );
   }
 
   async createAndRun(name: string, prompt: string): Promise<void> {
@@ -72,7 +90,7 @@ export class AppScheduledTasksPage {
     await expect(
       this.finishedRun.getByRole("img", { name: "New results" })
     ).toBeVisible();
-    await expect(this.sidebarUnseenMarker).toBeVisible();
+    await expect(this.railUnseenMarker).toBeVisible();
   }
 
   async openRun(): Promise<void> {
@@ -90,7 +108,7 @@ export class AppScheduledTasksPage {
   }
 
   async expectRunViewed(): Promise<void> {
-    await expect(this.sidebarUnseenMarker).toBeHidden();
+    await expect(this.railUnseenMarker).toBeHidden();
     await expect(
       this.finishedRun.getByRole("img", { name: "New results" })
     ).toBeHidden();

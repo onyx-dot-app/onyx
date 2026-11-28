@@ -17013,7 +17013,10 @@
         "label": "Agentes"
       },
       "chat": {
-        "label": "Chat"
+        "label": "Inicio"
+      },
+      "scheduled": {
+        "label": "Programadas"
       }
     },
     "appSidebar": {
@@ -17053,9 +17056,6 @@
       },
       "customize": {
         "label": "Personalizar"
-      },
-      "scheduledTasks": {
-        "label": "Tareas programadas"
       }
     },
     "chatButton": {
@@ -18466,34 +18466,7 @@
       "weekly": "{days} a las {time}"
     },
     "list": {
-      "title": "Tareas programadas",
-      "description": "Ejecuta un prompt según una programación. Cada ejecución se abre como un chat que puedes leer y continuar.",
-      "search": "Buscar tareas",
-      "new": "Nueva tarea",
-      "never": "Nunca",
-      "notScheduled": "Sin programar",
-      "loadFailed": "No se pudieron cargar tus tareas programadas.",
-      "open": "Abrir {name}",
-      "columns": {
-        "name": "Nombre",
-        "schedule": "Programación",
-        "lastRun": "Última ejecución",
-        "nextRun": "Próxima ejecución",
-        "status": "Estado"
-      },
-      "empty": {
-        "title": "Aún no hay tareas programadas",
-        "description": "Crea una tarea para ejecutar un prompt según una programación."
-      },
-      "noMatches": {
-        "title": "No hay tareas que coincidan",
-        "description": "Prueba con otra búsqueda u otro filtro."
-      },
-      "filter": {
-        "label": "Filtrar tareas",
-        "all": "Todas las tareas",
-        "unviewed": "Resultados nuevos"
-      }
+      "new": "Nueva tarea"
     },
     "actions": {
       "runNow": "Ejecutar una vez",
@@ -18607,6 +18580,44 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {Esta ejecución espera tu aprobación abajo.} other {Esta ejecución está en curso.}}",
       "startedAt": "Iniciada {time}",
       "viewTask": "Ver tarea"
+    },
+    "home": {
+      "title": "Programar una tarea",
+      "description": "Ejecuta un prompt según un horario. Cada ejecución se abre como un chat que puedes leer y continuar.",
+      "sidebarTitle": "Tareas",
+      "noTasks": "No hay tareas programadas"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "Noticias del sector",
+        "description": "Un resumen semanal de lo que cambió en tu sector.",
+        "prompt": "Busca en la web las noticias más importantes de [tu sector] de la última semana. Resume las cinco principales en pocas frases cada una, explica por qué importa cada una y enlaza las fuentes."
+      },
+      "competitorWatch": {
+        "title": "Seguimiento de competidores",
+        "description": "Sigue lanzamientos, precios y noticias de tus competidores.",
+        "prompt": "Busca en la web noticias de la última semana sobre [nombres de competidores]: lanzamientos de productos, cambios de precios, alianzas, contrataciones y financiación. Enumera qué cambió en cada competidor, con enlaces a las fuentes."
+      },
+      "morningBriefing": {
+        "title": "Resumen matutino",
+        "description": "Empieza cada jornada con lo que requiere tu atención.",
+        "prompt": "Dame un resumen breve para hoy. Busca en los documentos de nuestra empresa novedades del último día relacionadas con mi trabajo y enumera lo que requiere mi atención primero."
+      },
+      "teamUpdate": {
+        "title": "Novedades semanales del equipo",
+        "description": "Redacta un resumen de lo que hizo tu equipo esta semana.",
+        "prompt": "Busca en los documentos de nuestra empresa en qué trabajó [nombre del equipo] esta semana. Escribe una actualización breve con secciones para lo publicado, lo que está en curso y lo bloqueado."
+      },
+      "researchDigest": {
+        "title": "Resumen de investigación",
+        "description": "Nuevos artículos y estudios sobre un tema que sigues.",
+        "prompt": "Busca en la web nuevos artículos de investigación y publicaciones de la última semana sobre [tema]. Resume los tres más útiles, explica el hallazgo principal de cada uno y enlaza las fuentes."
+      },
+      "customerFeedback": {
+        "title": "Comentarios de clientes",
+        "description": "Encuentra temas en lo que dijeron los clientes esta semana.",
+        "prompt": "Busca en los documentos de nuestra empresa comentarios de clientes de la última semana, como tickets de soporte, notas de llamadas y respuestas de encuestas. Agrúpalos por temas, cuenta cuántas veces aparece cada uno y cita un ejemplo de cada uno."
+      }
     }
   },
   "profile": {
