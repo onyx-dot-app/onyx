@@ -353,13 +353,24 @@ async function sendPicture(tabId) {
   // Frames from other sites are covered before the picture leaves Chrome.
   const picture = await driver.capturePreview(grant, tabId);
   if (!picture) return;
+  const data = await coverFrames(picture.data, picture.width, picture.boxes);
+  // A Stop or a change of sites while the picture was taken drops it.
+  const latest = await previewGrant();
+  if (
+    !latest ||
+    latest.id !== grant.id ||
+    latest.current !== tabId ||
+    latest.origins.join(",") !== grant.origins.join(",") ||
+    Date.now() >= screencastUntil
+  )
+    return;
   sendMessage({
     type: "frame",
     chat_session_id: grant.chat_session_id,
     tab_id: String(tabId),
     width: Math.round(picture.width),
     height: Math.round(picture.height),
-    data: await coverFrames(picture.data, picture.width, picture.boxes),
+    data,
   });
 }
 
