@@ -149,45 +149,31 @@ interface UsingChromePillProps {
 /** Who drives the user's Chrome now, and the Stop that ends access. */
 function UsingChromePill({ humanControl, busy, onStop }: UsingChromePillProps) {
   const t = useTranslations("chat.chromeBrowser");
-  const dot = humanControl ? "bg-status-warning-05" : "bg-status-success-05";
   return (
     <Section
       flexDirection="row"
       width="fit"
       height="fit"
       gap={0.5}
-      padding={0.25}
-      className="rounded-full border border-border-01 bg-background-neutral-00 shadow-02"
+      className="rounded-full bg-background-neutral-00 shadow-01"
     >
-      <span aria-hidden className="relative ms-2.5 me-1 size-2 shrink-0">
-        {!humanControl && (
-          <span
-            className={cn(
-              "absolute inset-0 animate-ping rounded-full opacity-60",
-              dot
-            )}
-          />
+      <span
+        aria-hidden
+        className={cn(
+          "ms-3 me-0.5 size-1.5 shrink-0 rounded-full",
+          humanControl ? "bg-status-warning-05" : "bg-status-success-05"
         )}
-        <span className={cn("absolute inset-0 rounded-full", dot)} />
-      </span>
-      <SvgMonitor className="size-4 shrink-0 stroke-text-03" />
+      />
       <Text
         as="p"
-        font="secondary-action"
-        color="text-04"
+        font="secondary-body"
+        color="text-03"
         maxLines={1}
         role="status"
       >
         {humanControl ? t("using.humanControl") : t("using.title")}
       </Text>
-      <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border-02" />
-      <Button
-        variant="danger"
-        prominence="tertiary"
-        size="sm"
-        disabled={busy}
-        onClick={onStop}
-      >
+      <Button prominence="tertiary" size="sm" disabled={busy} onClick={onStop}>
         {t("using.stop")}
       </Button>
     </Section>
