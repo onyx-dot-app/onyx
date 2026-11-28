@@ -1,0 +1,407 @@
+"""Runs the Python tool's code in the user's harness sandbox
+(`server/features/build/sandbox/harness_base.py:HarnessSandbox`), on
+Firecracker or the container backend.
+
+Each run gets a fresh directory under the chat's tool-results directory, so a
+session purge deletes what a failed run leaves:
+- `workspace/`: the working directory, with the staged chat files.
+- `code.py`, `runner.py`, `stderr`, `manifest.json`: outside the workspace,
+  so they never come back as generated files.
+
+The run matches the Code Interpreter: the last bare expression prints its
+value, stderr is separate from stdout, `timeout_ms` ends the code, and new or
+changed workspace files come back as chat files. The run directory is deleted
+at the end.
+"""
+
+import hashlib
+import json
+import posixpath
+import shlex
+import time
+from collections.abc import Generator
+from contextlib import closing
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, ValidationError
+
+from onyx.agents.tools import ToolInvocation, ToolProgress
+from onyx.file_store.utils import (
+    build_full_frontend_file_url,
+    chat_output_file_type,
+    save_chat_output_file,
+)
+from onyx.server.features.build.sandbox.exec_output import (
+    EXEC_MAX_YIELD_MS,
+    POLL_MAX_YIELD_MS,
+)
+from onyx.server.features.build.sandbox.harness_base import (
+    INTERRUPT_CHAR,
+    HarnessSandbox,
+    collect_exec_result,
+    session_tool_results,
+)
+from onyx.server.features.build.sandbox.models import (
+    ExecCommandResult,
+    ExecEvent,
+    HarnessSandboxRef,
+)
+from onyx.tools.models import PythonExecutionDelta, PythonExecutionFile
+from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from onyx.tools.tool_implementations.utils import cut_middle
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
+
+# `timeout` sends TERM at the limit and KILL this many seconds later.
+_KILL_AFTER_SECONDS = 5
+# Exit codes of `timeout` when it ended the code.
+_TIMEOUT_EXIT_CODES = frozenset({124, 137})
+# Time past the kill for the manifest step and the daemon's answer.
+_GRACE_SECONDS = 30.0
+# Generated files that one run returns, and the size of each.
+MAX_GENERATED_FILES = 50
+MAX_GENERATED_FILE_BYTES = 100 << 20
+# Workspace entries that the manifest lists.
+_MANIFEST_MAX_ENTRIES = 1000
+_MANIFEST_MAX_BYTES = 1 << 20
+
+# Runs the code with the Code Interpreter's last-line-interactive mode, and
+# with `--manifest`, lists the workspace's regular files as JSON.
+_RUNNER = '''\
+import ast
+import hashlib
+import json
+import os
+import sys
+
+
+def run(path):
+    with open(path, encoding="utf-8") as f:
+        source = f.read()
+    tree = ast.parse(source, filename="<stdin>")
+    body = tree.body
+    last = body[-1] if body and isinstance(body[-1], ast.Expr) else None
+    if last is not None:
+        body = body[:-1]
+    sys.argv = [""]
+    scope = {"__name__": "__main__", "__builtins__": __builtins__}
+    exec(compile(ast.Module(body=body, type_ignores=[]), "<stdin>", "exec"), scope)
+    if last is not None:
+        single = ast.Interactive(body=[last])
+        ast.fix_missing_locations(single)
+        exec(compile(single, "<stdin>", "single"), scope)
+
+
+def manifest(root, max_entries):
+    entries = []
+    truncated = False
+    for directory, dirs, files in os.walk(root):
+        dirs.sort()
+        for name in sorted(files):
+            path = os.path.join(directory, name)
+            if os.path.islink(path) or not os.path.isfile(path):
+                continue
+            if len(entries) >= max_entries:
+                truncated = True
+                break
+            digest = hashlib.sha256()
+            with open(path, "rb") as f:
+                for block in iter(lambda: f.read(1 << 20), b""):
+                    digest.update(block)
+            entries.append(
+                {
+                    "path": os.path.relpath(path, root),
+                    "size": os.path.getsize(path),
+                    "sha256": digest.hexdigest(),
+                }
+            )
+        if truncated:
+            break
+    json.dump({"entries": entries, "truncated": truncated}, sys.stdout)
+
+
+if sys.argv[1] == "--manifest":
+    manifest(sys.argv[2], int(sys.argv[3]))
+else:
+    run(sys.argv[1])
+'''
+
+
+class StagedFile(BaseModel):
+    name: str
+    content: bytes
+
+
+class _ManifestEntry(BaseModel):
+    path: str
+    size: int
+    sha256: str
+
+
+class _Manifest(BaseModel):
+    entries: list[_ManifestEntry]
+    truncated: bool
+
+
+class SandboxPythonRun(BaseModel):
+    stdout: str
+    stderr: str
+    exit_code: int | None
+    timed_out: bool
+    generated_files: list[PythonExecutionFile]
+    # LLM-facing note about generated files that did not come back.
+    notice: str | None
+
+
+class _Output:
+    """The streamed stdout: the first and the last `max_chars`, and how many
+    characters fell between them."""
+
+    def __init__(self, max_chars: int) -> None:
+        self._max_chars = max_chars
+        self.head = ""
+        self.tail = ""
+        self.omitted = 0
+        self.streamed = 0
+
+    def add(self, text: str) -> None:
+        room = self._max_chars - len(self.head)
+        if room > 0:
+            self.head += text[:room]
+            text = text[room:]
+        if not text:
+            return
+        self.tail += text
+        if len(self.tail) > self._max_chars:
+            self.omitted += len(self.tail) - self._max_chars
+            self.tail = self.tail[-self._max_chars :]
+
+    def text(self) -> str:
+        return cut_middle(
+            self.head, self.tail, self._max_chars, omitted=self.omitted, label="stdout"
+        )
+
+
+def run_directory(session_id: UUID, run_id: str) -> str:
+    return f"{session_tool_results(session_id)}/python/{run_id}"
+
+
+def _command(run_dir: str, workspace: str, timeout_seconds: int) -> str:
+    q = shlex.quote
+    runner = q(f"{run_dir}/runner.py")
+    return (
+        f"cd {q(workspace)} && "
+        f"MPLBACKEND=Agg PYTHONUNBUFFERED=1 timeout --kill-after={_KILL_AFTER_SECONDS} "
+        f"{timeout_seconds} python3 {runner} {q(f'{run_dir}/code.py')} "
+        f"2> {q(f'{run_dir}/stderr')} < /dev/null; rc=$?; "
+        f"python3 {runner} --manifest {q(workspace)} {_MANIFEST_MAX_ENTRIES} "
+        f"> {q(f'{run_dir}/manifest.json')} 2> /dev/null; exit $rc"
+    )
+
+
+def _drain(
+    events: Generator[ExecEvent],
+    invocation: ToolInvocation,
+    output: _Output,
+    max_streamed: int,
+) -> ExecCommandResult:
+    result: ExecCommandResult | None = None
+    # Closed at once when the progress callback raises for a Stop, so the
+    # client kills the command before the call ends.
+    with closing(events):
+        for event in events:
+            if isinstance(event, ExecCommandResult):
+                result = event
+                continue
+            output.add(event.text)
+            text = event.text[: max(max_streamed - output.streamed, 0)]
+            output.streamed += len(text)
+            if text:
+                invocation.update(
+                    ToolProgress(details=PythonExecutionDelta(stdout=text, stderr=""))
+                )
+    if result is None:
+        raise RuntimeError("The exec stream ended without a result")
+    return result
+
+
+def _read_text(
+    sandbox: HarnessSandbox, ref: HarnessSandboxRef, path: str, max_bytes: int
+) -> str:
+    try:
+        data = sandbox.read_file(ref, path, max_bytes=max_bytes)
+    except Exception:
+        logger.warning("python_sandbox_read_failed path=%s", path, exc_info=True)
+        return ""
+    return data.decode("utf-8", errors="replace")
+
+
+def _read_manifest(
+    sandbox: HarnessSandbox, ref: HarnessSandboxRef, run_dir: str
+) -> _Manifest | None:
+    raw = _read_text(sandbox, ref, f"{run_dir}/manifest.json", _MANIFEST_MAX_BYTES)
+    if not raw:
+        return None
+    try:
+        return _Manifest.model_validate(json.loads(raw))
+    except (ValueError, ValidationError):
+        logger.warning("python_sandbox_manifest_invalid")
+        return None
+
+
+def _collect_generated_files(
+    sandbox: HarnessSandbox,
+    ref: HarnessSandboxRef,
+    workspace: str,
+    staged_hashes: dict[str, str],
+    chat_session_id: UUID,
+) -> tuple[list[PythonExecutionFile], str | None]:
+    """Save the new and changed workspace files as chat files."""
+    manifest = _read_manifest(sandbox, ref, posixpath.dirname(workspace))
+    if manifest is None:
+        return [], None
+    changed = [
+        entry
+        for entry in manifest.entries
+        if staged_hashes.get(entry.path) != entry.sha256
+    ]
+    files: list[PythonExecutionFile] = []
+    skipped = 0
+    for entry in changed:
+        if len(files) >= MAX_GENERATED_FILES or entry.size > MAX_GENERATED_FILE_BYTES:
+            skipped += 1
+            continue
+        try:
+            content = sandbox.read_file(
+                ref,
+                f"{workspace}/{entry.path}",
+                max_bytes=MAX_GENERATED_FILE_BYTES,
+            )
+            filename = posixpath.basename(entry.path)
+            file_id = save_chat_output_file(
+                content,
+                display_name=filename,
+                file_type=chat_output_file_type(filename),
+                chat_session_id=chat_session_id,
+            )
+        except Exception as e:
+            skipped += 1
+            logger.error(
+                "Failed to handle generated file %s: %s",
+                entry.path,
+                type(e).__name__,
+            )
+            continue
+        files.append(
+            PythonExecutionFile(
+                filename=filename, file_link=build_full_frontend_file_url(file_id)
+            )
+        )
+    notice = None
+    if skipped or manifest.truncated:
+        notice = (
+            f"Some generated files were not returned: at most "
+            f"{MAX_GENERATED_FILES} files of up to {MAX_GENERATED_FILE_BYTES} "
+            f"bytes each come back from one execution."
+        )
+    return files, notice
+
+
+def _remove(sandbox: HarnessSandbox, ref: HarnessSandboxRef, run_dir: str) -> None:
+    try:
+        collect_exec_result(
+            sandbox.exec_command(
+                ref, f"rm -rf {shlex.quote(run_dir)}", yield_time_ms=EXEC_MAX_YIELD_MS
+            )
+        )
+    except Exception:
+        # The session purge, or the sandbox stop, deletes it later.
+        logger.warning("python_sandbox_cleanup_failed dir=%s", run_dir, exc_info=True)
+
+
+def run_python_in_sandbox(
+    turn: SandboxTurn,
+    *,
+    code: str,
+    files: list[StagedFile],
+    invocation: ToolInvocation,
+    timeout_ms: int,
+    max_output_chars: int,
+) -> SandboxPythonRun:
+    """Run `code` with `files` in its working directory. Sandbox errors
+    raise; a Stop raises AgentCancelled and kills the code."""
+    ref = turn.start_call()
+    sandbox = turn.sandbox
+    run_dir = run_directory(ref.session_id, uuid4().hex)
+    workspace = f"{run_dir}/workspace"
+    try:
+        sandbox.write_file(ref, f"{run_dir}/runner.py", _RUNNER.encode())
+        sandbox.write_file(ref, f"{run_dir}/code.py", code.encode())
+        staged_hashes: dict[str, str] = {}
+        for staged in files:
+            sandbox.write_file(ref, f"{workspace}/{staged.name}", staged.content)
+            staged_hashes[staged.name] = hashlib.sha256(staged.content).hexdigest()
+        if not files:
+            # The working directory must exist before `cd`.
+            sandbox.write_file(ref, f"{workspace}/.keep", b"")
+            staged_hashes[".keep"] = hashlib.sha256(b"").hexdigest()
+
+        timeout_seconds = max(1, -(-timeout_ms // 1000))
+        until = (
+            time.monotonic() + timeout_seconds + _KILL_AFTER_SECONDS + _GRACE_SECONDS
+        )
+        output = _Output(max_output_chars)
+        result = _drain(
+            sandbox.exec_command(
+                ref,
+                _command(run_dir, workspace, timeout_seconds),
+                yield_time_ms=EXEC_MAX_YIELD_MS,
+            ),
+            invocation,
+            output,
+            max_output_chars,
+        )
+        killed = False
+        while result.session_id is not None:
+            remaining_ms = int((until - time.monotonic()) * 1000)
+            if remaining_ms <= 0:
+                # `timeout` did not end it (for example a stuck manifest).
+                result = _drain(
+                    sandbox.write_stdin(ref, result.session_id, INTERRUPT_CHAR),
+                    invocation,
+                    output,
+                    max_output_chars,
+                )
+                killed = True
+                break
+            result = _drain(
+                sandbox.write_stdin(
+                    ref,
+                    result.session_id,
+                    yield_time_ms=min(remaining_ms, POLL_MAX_YIELD_MS),
+                ),
+                invocation,
+                output,
+                max_output_chars,
+            )
+
+        stderr = _read_text(
+            sandbox, ref, f"{run_dir}/stderr", max_output_chars * 4 + 1024
+        )
+        generated, notice = _collect_generated_files(
+            sandbox, ref, workspace, staged_hashes, turn.chat_session_id
+        )
+        timed_out = killed or result.exit_code in _TIMEOUT_EXIT_CODES
+        if timed_out:
+            stderr += f"\nExecution timed out after {timeout_seconds} seconds."
+        return SandboxPythonRun(
+            stdout=output.text(),
+            stderr=cut_middle(stderr, "", max_output_chars, label="stderr"),
+            exit_code=result.exit_code,
+            timed_out=timed_out,
+            generated_files=generated,
+            notice=notice,
+        )
+    finally:
+        _remove(sandbox, ref, run_dir)

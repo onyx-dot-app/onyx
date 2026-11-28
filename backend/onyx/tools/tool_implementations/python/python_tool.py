@@ -17,6 +17,7 @@ from onyx.configs.app_configs import (
     CODE_INTERPRETER_STAGING_CONCURRENCY,
 )
 from onyx.db.code_interpreter import fetch_code_interpreter_server
+from onyx.microvm.availability import sandbox_tools_configured
 from onyx.file_store.utils import (
     build_full_frontend_file_url,
     chat_output_file_type,
@@ -48,6 +49,11 @@ from onyx.tools.tool_implementations.python.code_interpreter_client import (
     StreamOutputEvent,
     StreamResultEvent,
 )
+from onyx.tools.tool_implementations.python.sandbox_runner import (
+    StagedFile,
+    run_python_in_sandbox,
+)
+from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.tools.tool_implementations.utils import truncate_output as _truncate_output
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
@@ -234,11 +240,12 @@ def _build_staging_notice(
 
 
 class PythonTool(Tool):
-    """
-    Python code execution tool using an external Code Interpreter service.
+    """Runs Python code with the chat's files and returns the files it writes.
 
-    This tool allows executing Python code in a secure, isolated sandbox environment.
-    It supports uploading files from the chat session and downloading generated files.
+    A turn that offers the sandbox tools runs the code in the user's harness
+    sandbox (`use_sandbox`). Any other turn (anonymous, incognito,
+    multi-model, bots, deep research) uses the Code Interpreter service, and
+    gets no Python tool without one (`chat/execution.py:construct_chat_tools`).
     """
 
     rank = ToolRank.PYTHON
@@ -261,6 +268,15 @@ class PythonTool(Tool):
         # exceed the lifetime of a single agent session (at most MAX_LLM_CYCLES
         # iterations, typically a few minutes), so stale-ID eviction is not needed.
         self._uploaded_file_cache: dict[tuple[str, str], str] = {}
+        self._sandbox_turn: SandboxTurn | None = None
+
+    def use_sandbox(self, turn: SandboxTurn) -> None:
+        """Run the code in the turn's harness sandbox."""
+        self._sandbox_turn = turn
+
+    @property
+    def runs_in_sandbox(self) -> bool:
+        return self._sandbox_turn is not None
 
     @property
     def id(self) -> int:
@@ -291,12 +307,22 @@ class PythonTool(Tool):
     @override
     @classmethod
     def is_available(cls, db_session: Session) -> bool:
-        if not CODE_INTERPRETER_BASE_URL:
+        """Whether the deployment can run the tool: harness sandboxes are
+        configured, or the Code Interpreter is healthy. The admin's Code
+        Interpreter switch turns both off."""
+        if not sandbox_tools_configured() and not CODE_INTERPRETER_BASE_URL:
             return False
         server = fetch_code_interpreter_server(db_session)
         if not server.server_enabled:
             return False
+        return sandbox_tools_configured() or cls.code_interpreter_available()
 
+    @staticmethod
+    def code_interpreter_available() -> bool:
+        """Whether the Code Interpreter service serves turns without a
+        harness sandbox."""
+        if not CODE_INTERPRETER_BASE_URL:
+            return False
         with CodeInterpreterClient() as client:
             return client.health(use_cache=True).healthy
 
@@ -359,9 +385,83 @@ class PythonTool(Tool):
             files_to_stage.append({"path": plan.file_name, "file_id": ci_file_id})
         return files_to_stage, failed_uploads
 
+    def _run_in_sandbox(
+        self,
+        turn: SandboxTurn,
+        invocation: ToolInvocation,
+        code: str,
+        chat_files: list[ChatFile],
+    ) -> ToolResult:
+        selection = _select_files_for_staging(
+            chat_files,
+            code,
+            max_files=CODE_INTERPRETER_MAX_STAGED_FILES,
+            max_bytes=CODE_INTERPRETER_MAX_STAGED_BYTES,
+            read_concurrency=CODE_INTERPRETER_STAGING_CONCURRENCY,
+        )
+        seen_filenames: set[str] = set()
+        staged = [
+            StagedFile(
+                name=_dedupe_code_interpreter_filename(
+                    chat_file.filename, seen_filenames, str(ind)
+                ),
+                content=content,
+            )
+            for ind, (chat_file, content) in enumerate(selection.files)
+        ]
+        staging_notice = _build_staging_notice(
+            selection.dropped_by_caps, len(chat_files), selection.read_failures
+        )
+        try:
+            run = run_python_in_sandbox(
+                turn,
+                code=code,
+                files=staged,
+                invocation=invocation,
+                timeout_ms=CODE_INTERPRETER_DEFAULT_TIMEOUT_MS,
+                max_output_chars=CODE_INTERPRETER_MAX_OUTPUT_LENGTH,
+            )
+        except Exception as e:
+            logger.error("Python execution in the sandbox failed: %s", type(e).__name__)
+            result = LlmPythonExecutionResult(
+                stdout="",
+                stderr=str(e),
+                exit_code=-1,
+                timed_out=False,
+                generated_files=[],
+                error=str(e),
+                staging_notice=staging_notice,
+            )
+            return ToolResult(
+                content=TypeAdapter(LlmPythonExecutionResult)
+                .dump_json(result)
+                .decode(),
+                details=result,
+                is_error=True,
+            )
+        notices = [n for n in (staging_notice, run.notice) if n]
+        result = LlmPythonExecutionResult(
+            stdout=run.stdout,
+            stderr=run.stderr,
+            exit_code=run.exit_code,
+            timed_out=run.timed_out,
+            generated_files=run.generated_files,
+            error=None if run.exit_code == 0 else run.stderr,
+            staging_notice=" ".join(notices) if notices else None,
+        )
+        return ToolResult(
+            details=result,
+            content=TypeAdapter(LlmPythonExecutionResult).dump_json(result).decode(),
+            is_error=result.exit_code != 0,
+        )
+
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
         code = parse_tool_arguments(PythonArguments, invocation.arguments).code
         chat_files = context.chat_files
+        if self._sandbox_turn is not None:
+            return self._run_in_sandbox(
+                self._sandbox_turn, invocation, code, chat_files
+            )
 
         # Create Code Interpreter client — context manager ensures
         # session.close() is called on every exit path.
