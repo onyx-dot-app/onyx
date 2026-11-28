@@ -327,3 +327,43 @@ def test_the_anonymous_probe_reads_the_localized_article() -> None:
     ) as get:
         _gateway().is_article_public(article_id=7, locale="en-us")
     assert get.call_args.args[0].endswith("/help_center/en-us/articles/7")
+
+
+def test_a_listing_page_without_its_items_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connector = ZendeskConnector()
+    set_request_function(
+        monkeypatch, connector, MagicMock(return_value={"meta": {"has_more": False}})
+    )
+    with pytest.raises(ZendeskRequestError):
+        next(connector.ops.iterate_group_memberships())
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        InsufficientPermissionsError("plan has no custom roles"),
+        ZendeskRequestError(404, "not found"),
+    ],
+)
+def test_custom_roles_are_none_on_plans_without_them(
+    monkeypatch: pytest.MonkeyPatch, answer: Exception
+) -> None:
+    connector = ZendeskConnector()
+    set_request_function(monkeypatch, connector, MagicMock(side_effect=answer))
+    assert connector.ops.list_custom_roles() is None
+
+
+def test_a_custom_role_without_configuration_grants_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connector = ZendeskConnector()
+    set_request_function(
+        monkeypatch,
+        connector,
+        MagicMock(return_value={"custom_roles": [{"id": 1, "configuration": None}]}),
+    )
+    roles = connector.ops.list_custom_roles()
+    assert roles is not None
+    assert roles[0].ticket_access is None
