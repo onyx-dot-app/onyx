@@ -2065,8 +2065,10 @@ describe("the user's Chrome", () => {
 
     expect(await screen.findByText("https://wiki.example/")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Take control" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
+    // The same strip as the sandbox browser, with nothing the viewer can use
+    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Forward" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reload" })).toBeDisabled();
     expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
     expect(screen.getByText("Using your Chrome")).toBeVisible();
     // The view sends nothing: it only listens

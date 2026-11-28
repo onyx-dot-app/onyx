@@ -131,43 +131,38 @@ export function BrowserPanel({
       data-chat-browser
     >
       <PanelUrlBar
+        // The same strip for every browser; only the controller uses it
         leading={
-          readOnly ? undefined : (
-            <>
-              <Button
-                icon={SvgArrowLeft}
-                prominence="tertiary"
-                size="md"
-                disabled={!controlling || !selectedTab}
-                onClick={() => send({ type: "history", delta: -1 })}
-                tooltip={t("urlBar.back")}
-                aria-label={t("urlBar.back")}
-              />
-              <Button
-                icon={SvgArrowRight}
-                prominence="tertiary"
-                size="md"
-                disabled={!controlling || !selectedTab}
-                onClick={() => send({ type: "history", delta: 1 })}
-                tooltip={t("urlBar.forward")}
-                aria-label={t("urlBar.forward")}
-              />
-            </>
-          )
+          <>
+            <Button
+              icon={SvgArrowLeft}
+              prominence="tertiary"
+              size="md"
+              disabled={!controlling || !selectedTab}
+              onClick={() => send({ type: "history", delta: -1 })}
+              tooltip={t("urlBar.back")}
+              aria-label={t("urlBar.back")}
+            />
+            <Button
+              icon={SvgArrowRight}
+              prominence="tertiary"
+              size="md"
+              disabled={!controlling || !selectedTab}
+              onClick={() => send({ type: "history", delta: 1 })}
+              tooltip={t("urlBar.forward")}
+              aria-label={t("urlBar.forward")}
+            />
+          </>
         }
-        refresh={
-          readOnly
-            ? undefined
-            : {
-                label: t("urlBar.reload"),
-                onRefresh:
-                  controlling && selectedTab
-                    ? () => send({ type: "reload" })
-                    : undefined,
-                isRefreshing: selectedTab?.loading ?? false,
-                isUserRefreshing: false,
-              }
-        }
+        refresh={{
+          label: t("urlBar.reload"),
+          onRefresh:
+            controlling && selectedTab
+              ? () => send({ type: "reload" })
+              : undefined,
+          isRefreshing: selectedTab?.loading ?? false,
+          isUserRefreshing: false,
+        }}
         // Only the controller navigates; others see the tab's URL
         displayUrl={selectedTab?.url}
         searchValue={editedUrl ?? selectedTab?.url ?? ""}

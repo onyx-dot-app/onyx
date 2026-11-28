@@ -6,6 +6,7 @@ import { Button, Text } from "@opal/components";
 import { IllustrationContent, Section, toast } from "@opal/layouts";
 import { SvgGlobe, SvgMonitor } from "@opal/icons";
 import { IconLoader } from "@opal/loaders";
+import { cn } from "@opal/utils";
 import { stopChromeShare } from "@/lib/chat/browser/api";
 import { useBrowserStream } from "@/lib/chat/browser/hooks";
 import { chromeBrowserStreamUrl } from "@/lib/chat/browser/stream";
@@ -35,7 +36,8 @@ interface ChromeBrowserPanelProps {
 /**
  * The user's own Chrome as the chat's browser (the Onyx extension). Onyx asks
  * for each site in the chat, so the panel shows a step to connect Chrome, an
- * idle note, or the Stop bar over a view of the agent's tab. A site that waits
+ * idle note, or a view of the agent's tab with a
+ * floating Stop pill. A site that waits
  * for approval shows its card over the view.
  */
 export function ChromeBrowserPanel({
@@ -111,14 +113,46 @@ export function ChromeBrowserPanel({
   const humanControl =
     grant?.tabs.find((tab) => tab.id === grant.current)?.controller === "human";
   return (
-    <Section height="full" gap={0} alignItems="stretch" justifyContent="start">
+    <div className="relative h-full min-h-0">
+      {grant ? (
+        <ChromePreview sessionId={sessionId} />
+      ) : (
+        <Section gap={2} padding={4}>
+          <IllustrationContent
+            illustration={SvgGlobe}
+            title={t("idle.title")}
+            description={t("idle.description")}
+            size="sm"
+          />
+        </Section>
+      )}
       {grant && (
-        <div className="shrink-0 border-b px-3 py-1">
-          <Section flexDirection="row" justifyContent="between" gap={2}>
+        <Section
+          height="auto"
+          padding={0.75}
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-30"
+        >
+          <Section
+            flexDirection="row"
+            width="fit"
+            height="fit"
+            gap={0.5}
+            padding={0.25}
+            className="pointer-events-auto rounded-full border border-border-01 bg-background-neutral-00 shadow-02"
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "ms-2 size-2 shrink-0 rounded-full",
+                humanControl
+                  ? "bg-status-warning-05"
+                  : "animate-pulse bg-status-success-05"
+              )}
+            />
             <Text
               as="p"
               font="secondary-body"
-              color="text-03"
+              color="text-04"
               maxLines={1}
               role="status"
             >
@@ -126,7 +160,7 @@ export function ChromeBrowserPanel({
             </Text>
             <Button
               variant="danger"
-              prominence="secondary"
+              prominence="tertiary"
               size="sm"
               disabled={busy}
               onClick={() => void stop()}
@@ -134,24 +168,10 @@ export function ChromeBrowserPanel({
               {t("using.stop")}
             </Button>
           </Section>
-        </div>
+        </Section>
       )}
-      <div className="relative min-h-0 flex-1">
-        {grant ? (
-          <ChromePreview sessionId={sessionId} />
-        ) : (
-          <Section gap={2} padding={4}>
-            <IllustrationContent
-              illustration={SvgGlobe}
-              title={t("idle.title")}
-              description={t("idle.description")}
-              size="sm"
-            />
-          </Section>
-        )}
-        <SiteApprovals />
-      </div>
-    </Section>
+      <SiteApprovals />
+    </div>
   );
 }
 
