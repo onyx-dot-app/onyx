@@ -324,7 +324,7 @@ export interface PagePoint {
 }
 
 /** Where the frame sits in its `object-contain` box. */
-function containedFrame(box: Size, frame: Size): Box | null {
+export function containedFrame(box: Size, frame: Size): Box | null {
   if (!(frame.width > 0 && frame.height > 0)) return null;
   const fit = Math.min(box.width / frame.width, box.height / frame.height);
   const width = frame.width * fit;

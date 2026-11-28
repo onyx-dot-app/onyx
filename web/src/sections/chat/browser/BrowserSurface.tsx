@@ -12,6 +12,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -22,8 +23,10 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
+import { Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
 import {
+  containedFrame,
   agentCursorPosition,
   browserModifiers,
   historyDeltaOf,
@@ -70,6 +73,9 @@ interface TouchGesture {
   panning: boolean;
 }
 
+// A footer pill and the padding around it, in CSS px
+const FOOTER_PX = 64;
+
 interface BrowserSurfaceProps {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   control: BrowserViewerControl | null;
@@ -81,6 +87,8 @@ interface BrowserSurfaceProps {
   inputRef: RefObject<HTMLTextAreaElement | null>;
   // Set to the drop of the queued input, for a page switch to call
   dropInputRef: RefObject<(() => void) | null>;
+  // Shown just under the page's frame, or over its foot when no room is left
+  footer?: ReactNode;
 }
 
 export function BrowserSurface({
@@ -92,6 +100,7 @@ export function BrowserSurface({
   send,
   inputRef,
   dropInputRef,
+  footer,
 }: BrowserSurfaceProps) {
   const t = useTranslations("chat.browser");
   const controlling = control === "you";
@@ -567,6 +576,19 @@ export function BrowserSurface({
         )
       : null;
 
+  // The footer's room under the frame: a pill and its padding
+  const shownFrame =
+    hasFrame && canvasBox && viewport
+      ? containedFrame(canvasBox, viewport)
+      : null;
+  const footerTop =
+    shownFrame && canvasBox
+      ? Math.min(
+          shownFrame.top + shownFrame.height,
+          canvasBox.height - FOOTER_PX
+        )
+      : null;
+
   return (
     <div
       ref={surfaceRef}
@@ -587,6 +609,16 @@ export function BrowserSurface({
         onMouseDown={(event) => event.preventDefault()}
         onContextMenu={(event) => event.preventDefault()}
       />
+      {footer && (
+        <div
+          className="pointer-events-none absolute inset-x-0 z-30 p-3"
+          style={footerTop === null ? { bottom: 0 } : { top: footerTop }}
+        >
+          <Section height="auto" className="*:pointer-events-auto">
+            {footer}
+          </Section>
+        </div>
+      )}
       {cursor && agentPointer && (
         <AgentBrowserCursor
           phase={agentPointer.phase}

@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -47,6 +53,8 @@ interface BrowserPanelProps {
   stream: BrowserStream;
   // A view only: no control, navigation, prompt answers or input
   readOnly?: boolean;
+  // Shown just under the page's frame
+  footer?: ReactNode;
 }
 
 /**
@@ -59,6 +67,7 @@ export function BrowserPanel({
   sessionId,
   stream,
   readOnly = false,
+  footer,
 }: BrowserPanelProps) {
   const t = useTranslations("chat.browser");
   const { state, send } = stream;
@@ -220,6 +229,7 @@ export function BrowserPanel({
           send={send}
           inputRef={surfaceInputRef}
           dropInputRef={stream.dropInputRef}
+          footer={footer}
         />
         {!live ||
         selectedTab === null ||
