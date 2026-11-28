@@ -611,7 +611,7 @@ export function BrowserSurface({
       />
       {footer && (
         <div
-          className="pointer-events-none absolute inset-x-0 z-30 p-3"
+          className="pointer-events-none absolute inset-x-0 z-50 p-3"
           style={footerTop === null ? { bottom: 0 } : { top: footerTop }}
         >
           <Section height="auto" className="*:pointer-events-auto">

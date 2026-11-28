@@ -2093,6 +2093,9 @@ describe("the user's Chrome", () => {
         name: "Approval requested: web_search",
       })
     ).toBeNull();
+    // The overlay covers the view, so Stop shows inside it.
+    expect(within(overlay).getByRole("button", { name: "Stop" })).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(1);
   });
 
   test("Stop ends the chat's use of Chrome", async () => {

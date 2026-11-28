@@ -47,6 +47,7 @@ export function ChromeBrowserPanel({
   const t = useTranslations("chat.chromeBrowser");
   const { data, error, mutate } = chrome;
   const [busy, setBusy] = useState(false);
+  const waiting = useWaitingSiteApprovals();
   const disconnected = !data || data.installations.length === 0;
 
   useEffect(() => {
@@ -112,18 +113,20 @@ export function ChromeBrowserPanel({
 
   const humanControl =
     grant?.tabs.find((tab) => tab.id === grant.current)?.controller === "human";
+  const pill = grant ? (
+    <UsingChromePill
+      humanControl={humanControl}
+      busy={busy}
+      onStop={() => void stop()}
+    />
+  ) : null;
+  // A waiting approval covers the view, so Stop moves under its cards.
   return (
     <div className="relative h-full min-h-0">
       {grant ? (
         <ChromePreview
           sessionId={sessionId}
-          footer={
-            <UsingChromePill
-              humanControl={humanControl}
-              busy={busy}
-              onStop={() => void stop()}
-            />
-          }
+          footer={waiting.length > 0 ? null : pill}
         />
       ) : (
         <Section gap={2} padding={4}>
@@ -135,7 +138,7 @@ export function ChromeBrowserPanel({
           />
         </Section>
       )}
-      <SiteApprovals />
+      <SiteApprovals waiting={waiting} footer={pill} />
     </div>
   );
 }
@@ -214,10 +217,15 @@ function ChromePreview({ sessionId, footer }: ChromePreviewProps) {
  * The chat's pending approvals for its browser tools, over the panel's view.
  * The chat's timeline shows the same cards.
  */
-function SiteApprovals() {
+type WaitingSiteApproval = Extract<
+  ReturnType<typeof readWaitingToolRequests>[number],
+  { kind: "approval" }
+>;
+
+/** The chat's approvals that wait for its browser tools. */
+function useWaitingSiteApprovals(): WaitingSiteApproval[] {
   const tree = useCurrentMessageTree();
-  const localStatuses = useToolRequestUi((state) => state.localStatuses);
-  const waiting = useMemo(
+  return useMemo(
     () =>
       tree
         ? readWaitingToolRequests(tree).flatMap((item) =>
@@ -229,6 +237,15 @@ function SiteApprovals() {
         : [],
     [tree]
   );
+}
+
+interface SiteApprovalsProps {
+  waiting: WaitingSiteApproval[];
+  footer: ReactNode;
+}
+
+function SiteApprovals({ waiting, footer }: SiteApprovalsProps) {
+  const localStatuses = useToolRequestUi((state) => state.localStatuses);
   if (waiting.length === 0) return null;
   return (
     <div className="absolute inset-0 z-40" data-testid="chrome-site-approvals">
@@ -237,10 +254,11 @@ function SiteApprovals() {
         height="full"
         justifyContent="end"
         alignItems="center"
+        gap={0.75}
         padding={1}
         className="relative"
       >
-        <div className="max-h-full w-full max-w-[28rem] overflow-y-auto">
+        <div className="min-h-0 w-full max-w-[28rem] overflow-y-auto">
           <Section gap={0.75} alignItems="stretch" height="auto">
             {waiting.map(({ turnIndex, request }) => (
               <ToolApprovalCard
@@ -254,6 +272,7 @@ function SiteApprovals() {
             ))}
           </Section>
         </div>
+        {footer}
       </Section>
     </div>
   );
