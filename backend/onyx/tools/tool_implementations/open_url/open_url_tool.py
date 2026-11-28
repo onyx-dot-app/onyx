@@ -298,6 +298,37 @@ def _pick_readable_document_ids(
     return picked
 
 
+def _drop_unselected_candidates(
+    result: IndexedRetrievalResult,
+    requests: list[IndexedDocumentRequest],
+    picked_ids: dict[str, str],
+    readable_ids: set[str],
+) -> None:
+    """Remove fallback candidates of a URL whose picked id is readable.
+
+    Drops them from both the sections and the missing ids of `result`.
+    """
+    unused_alternates = {
+        r.document_id
+        for r in requests
+        if r.original_url in picked_ids
+        and picked_ids[r.original_url] in readable_ids
+        and r.document_id != picked_ids[r.original_url]
+    } - set(picked_ids.values())
+    if not unused_alternates:
+        return
+    result.missing_document_ids = [
+        doc_id
+        for doc_id in result.missing_document_ids
+        if doc_id not in unused_alternates
+    ]
+    result.sections = [
+        s
+        for s in result.sections
+        if s.center_chunk.document_id not in unused_alternates
+    ]
+
+
 def _estimate_result_chars(result: SearchResult) -> int:
     """Estimate character count from the document fields of a result."""
     return sum(
@@ -607,20 +638,9 @@ class OpenURLTool(Tool):
                 }
                 picked_ids = _pick_readable_document_ids(url_requests, readable_ids)
                 url_to_doc_id.update(picked_ids)
-                # Drop alternates that were only fallback candidates for a readable URL.
-                unused_alternates = {
-                    r.document_id
-                    for r in url_requests
-                    if r.original_url in picked_ids
-                    and picked_ids[r.original_url] in readable_ids
-                    and r.document_id != picked_ids[r.original_url]
-                } - set(picked_ids.values())
-                if unused_alternates:
-                    indexed_result.missing_document_ids = [
-                        doc_id
-                        for doc_id in indexed_result.missing_document_ids
-                        if doc_id not in unused_alternates
-                    ]
+                _drop_unselected_candidates(
+                    indexed_result, url_requests, picked_ids, readable_ids
+                )
 
                 # Before link-based fallback (retries index retrieval with no timeout).
                 if (
