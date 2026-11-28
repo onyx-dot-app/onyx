@@ -190,7 +190,7 @@ async function handleMessage(message) {
     case "screencast": {
       const grant = await getGrant();
       if (grant && grant.chat_session_id === message.chat_session_id) {
-        previewOrigins = message.origins ?? [];
+        preview = { chatSessionId: grant.chat_session_id, origins: message.origins ?? [] };
         screencastUntil = Date.now() + SCREENCAST_MS;
         clearTimeout(screencastTimer);
         screencastTimer = setTimeout(refreshStream, SCREENCAST_MS + 50);
@@ -218,41 +218,58 @@ let screencastUntil = 0;
 let screencastTimer = null;
 let streamingTab = null;
 let lastFrameAt = 0;
-let heldFrame = null;
-let heldFrameTimer = null;
 let streamChanges = Promise.resolve();
-// The sites that the preview may show, from the server's last screencast
-// message. An "Approve once" site leaves it when its response ends, though
-// it stays in the grant's command origins.
-let previewOrigins = [];
+// The chat and sites of the server's last screencast message. An "Approve
+// once" site leaves the list when its response ends, though it stays in the
+// grant's command origins.
+let preview = { chatSessionId: null, origins: [] };
 
-/** The grant as the preview sees it. */
+/** The grant as the preview sees it: the sites that the server allows for
+ * the preview of this chat, none for another chat. */
 async function previewGrant() {
   const grant = await getGrant();
-  return grant && { ...grant, origins: previewOrigins };
+  if (!grant) return null;
+  const origins = preview.chatSessionId === grant.chat_session_id ? preview.origins : [];
+  return { ...grant, origins };
+}
+
+/** End the preview of an ended or replaced grant. */
+function forgetPreview() {
+  preview = { chatSessionId: null, origins: [] };
+  screencastUntil = 0;
+  void refreshStream();
 }
 
 /** Stream the grant's current tab while a viewer watches; stop otherwise or
  * when the current tab changes. */
 function refreshStream() {
   const run = streamChanges.then(async () => {
-    const grant = await previewGrant();
-    let wanted = grant && Date.now() < screencastUntil ? (grant.current ?? null) : null;
-    // Attaching shows Chrome's debugging bar, so a tab on a site that the
-    // user has not allowed yet is not streamed.
-    if (wanted !== null) {
-      const tab = await chrome.tabs.get(wanted).catch(() => null);
-      if (!tab || !driver.isShared(grant, tab.url ?? "")) wanted = null;
-    }
+    const wantedFor = async () => {
+      const grant = await previewGrant();
+      if (!grant || Date.now() >= screencastUntil || grant.current == null) return null;
+      // Attaching shows Chrome's debugging bar, so a tab on a site that the
+      // user has not allowed yet is not streamed.
+      const tab = await chrome.tabs.get(grant.current).catch(() => null);
+      return tab && driver.isShared(grant, tab.url ?? "") ? grant.current : null;
+    };
+    const wanted = await wantedFor();
     if (wanted === streamingTab) return;
     if (streamingTab !== null) await driver.stopScreencast(streamingTab);
     streamingTab = null;
-    if (wanted === null) return;
+    // A Stop can end the grant while the old stream stops.
+    if (wanted === null || (await wantedFor()) !== wanted) return;
     try {
       await driver.startScreencast(wanted);
       streamingTab = wanted;
     } catch (error) {
       console.warn("[Onyx browser] Could not start the preview", error);
+      return;
+    }
+    // Ended while it started: leave no attachment behind.
+    if ((await wantedFor()) !== wanted) {
+      await driver.stopScreencast(wanted);
+      streamingTab = null;
+      if (!(await getGrant())?.tabs.includes(wanted)) await driver.detach(wanted);
     }
   });
   streamChanges = run.catch(() => {});
@@ -262,26 +279,17 @@ function refreshStream() {
 // CSS px added around a covered frame
 const COVER_MARGIN = 4;
 
-/** The frame's JPEG with each frame from another site painted over; null
- * when the frames cannot be placed on this picture. */
-async function coverForeignFrames(grant, tabId, data, metadata) {
-  const found = await driver.foreignFrameBoxes(grant, tabId);
-  if (!found) return null;
-  if (found.boxes.length === 0) return data;
-  // The boxes are read after the picture, so they only fit an unscrolled page.
-  if (
-    Math.abs(found.scrollX - metadata.scrollOffsetX) > 1 ||
-    Math.abs(found.scrollY - metadata.scrollOffsetY) > 1
-  )
-    return null;
+/** The picture's JPEG with each frame from another site painted over. */
+async function coverFrames(data, width, boxes) {
+  if (boxes.length === 0) return data;
   const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
   const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const context = canvas.getContext("2d");
   context.drawImage(bitmap, 0, 0);
-  const scale = bitmap.width / metadata.deviceWidth;
+  const scale = bitmap.width / width;
   context.fillStyle = "#d4d4d4";
-  for (const box of found.boxes)
+  for (const box of boxes)
     context.fillRect(
       (box.x - COVER_MARGIN) * scale,
       (box.y - COVER_MARGIN) * scale,
@@ -296,44 +304,59 @@ async function coverForeignFrames(grant, tabId, data, metadata) {
   return btoa(binary);
 }
 
-driver.onFrame((tabId, frame) => {
+// The screencast only tells that the page changed; each change takes one
+// picture, at most one per FRAME_GAP_MS, the last one after the gap.
+let changedTab = null;
+let capturing = false;
+// The last screencast frame. A picture makes Chrome send the same frame
+// again, which is no change.
+let lastChange = null;
+
+driver.onFrame((tabId, { data }) => {
   if (Date.now() >= screencastUntil) {
     void refreshStream();
     return;
   }
-  // Inside the gap, keep the newest frame and send it when the gap ends, so
-  // the last change of a page that then stays still is shown.
-  const wait = lastFrameAt + FRAME_GAP_MS - Date.now();
-  if (wait > 0) {
-    heldFrame = { tabId, frame };
-    heldFrameTimer ??= setTimeout(() => {
-      heldFrameTimer = null;
-      const held = heldFrame;
-      heldFrame = null;
-      if (held && Date.now() < screencastUntil) void forwardFrame(held.tabId, held.frame);
-    }, wait);
-    return;
-  }
-  heldFrame = null;
-  void forwardFrame(tabId, frame);
+  const change = `${tabId}:${data}`;
+  if (change === lastChange) return;
+  lastChange = change;
+  changedTab = tabId;
+  if (!capturing) void captureChanges();
 });
 
-async function forwardFrame(tabId, { data, metadata }) {
-  lastFrameAt = Date.now();
+async function captureChanges() {
+  capturing = true;
+  try {
+    while (changedTab !== null && Date.now() < screencastUntil) {
+      const wait = lastFrameAt + FRAME_GAP_MS - Date.now();
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      const tabId = changedTab;
+      changedTab = null;
+      lastFrameAt = Date.now();
+      await sendPicture(tabId).catch((error) =>
+        console.warn("[Onyx browser] Could not take the preview picture", error)
+      );
+    }
+  } finally {
+    capturing = false;
+  }
+}
+
+async function sendPicture(tabId) {
   const grant = await previewGrant();
   if (!grant || grant.current !== tabId) return;
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab || !driver.isShared(grant, tab.url ?? "")) return;
   // Frames from other sites are covered before the picture leaves Chrome.
-  const covered = await coverForeignFrames(grant, tabId, data, metadata);
-  if (covered === null) return;
+  const picture = await driver.capturePreview(grant, tabId);
+  if (!picture) return;
   sendMessage({
     type: "frame",
     chat_session_id: grant.chat_session_id,
     tab_id: String(tabId),
-    width: metadata.deviceWidth,
-    height: metadata.deviceHeight,
-    data: covered,
+    width: Math.round(picture.width),
+    height: Math.round(picture.height),
+    data: await coverFrames(picture.data, picture.width, picture.boxes),
   });
 }
 
@@ -554,7 +577,7 @@ async function endGrantNow(notify) {
     if (tab && grant.group_id != null && tab.groupId === grant.group_id)
       await chrome.tabs.ungroup(tabId).catch(() => {});
   }
-  void refreshStream();
+  forgetPreview();
   if (notify) await notifyEnd(grant.chat_session_id);
 }
 

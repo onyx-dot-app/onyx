@@ -113,15 +113,41 @@ export function onPointer(listener) {
   pointerListener = listener;
 }
 
-/** Start JPEG frames of a tab; Chrome sends the next one after an ack. */
+/** Start small JPEG frames of a tab, one each time the page changes; Chrome
+ * sends the next one after an ack. The preview takes its own picture. */
 export async function startScreencast(tabId) {
   await attach(tabId);
   await send(tabId, "Page.startScreencast", {
     format: "jpeg",
-    quality: 60,
-    maxWidth: 1280,
-    maxHeight: 1280,
+    quality: 30,
+    maxWidth: 480,
+    maxHeight: 480,
   });
+}
+
+const PREVIEW_MAX_PX = 1280;
+
+/** A JPEG of the tab's viewport, with the boxes of the frames on it from
+ * other sites. The boxes are read before and after the picture; a page that
+ * changed between the two gives null, so the boxes always fit the picture. */
+export async function capturePreview(grant, tabId) {
+  const before = await foreignFrameBoxes(grant, tabId);
+  if (!before) return null;
+  const { cssVisualViewport: view } = await send(tabId, "Page.getLayoutMetrics");
+  const { data } = await send(tabId, "Page.captureScreenshot", {
+    format: "jpeg",
+    quality: 60,
+    clip: {
+      x: view.pageX,
+      y: view.pageY,
+      width: view.clientWidth,
+      height: view.clientHeight,
+      scale: Math.min(1, PREVIEW_MAX_PX / Math.max(view.clientWidth, view.clientHeight)),
+    },
+  });
+  const after = await foreignFrameBoxes(grant, tabId);
+  if (!after || JSON.stringify(after) !== JSON.stringify(before)) return null;
+  return { data, width: view.clientWidth, height: view.clientHeight, boxes: after.boxes };
 }
 
 export async function stopScreencast(tabId) {

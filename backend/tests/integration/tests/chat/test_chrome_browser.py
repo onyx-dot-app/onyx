@@ -374,7 +374,7 @@ def test_the_preview_skips_a_bad_frame(
                         "tab_id": "7",
                         "width": 800,
                         "height": 600,
-                        "data": "AA",
+                        "data": "é",
                     }
                 )
             )

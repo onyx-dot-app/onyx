@@ -15,7 +15,6 @@ extension). The relay logic is in `onyx/browser_extension/relay.py`.
 
 import asyncio
 import base64
-import binascii
 import json
 import time
 from typing import Final
@@ -200,7 +199,8 @@ def _decode_frame(data: str) -> bytes | None:
     """The frame's JPEG; None for data that is not base64, which is skipped."""
     try:
         return base64.b64decode(data, validate=True)
-    except binascii.Error:
+    # binascii.Error is a ValueError; non-ASCII text raises ValueError itself.
+    except ValueError:
         logger.warning("chrome_preview_bad_frame")
         return None
 
