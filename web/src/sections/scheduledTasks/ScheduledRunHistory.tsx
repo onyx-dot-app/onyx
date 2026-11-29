@@ -39,14 +39,16 @@ const RUNS_PAGE_SIZE = 50;
 const RUNS_MAX_PAGE_SIZE = 100;
 const REFRESH_INTERVAL_MS = 5000;
 
-type ClosedReason = "queued" | "skipped" | "noChat";
+type ClosedReason = "queued" | "skipped" | "noChat" | "retired";
 
 /** Why a run has no chat to open, or null when it has one. */
 function closedReason(run: ScheduledRunSummary): ClosedReason | null {
   if (run.chat_session_id) return null;
   if (run.status === "QUEUED" || run.status === "RUNNING") return "queued";
   if (run.status === "SKIPPED") return "skipped";
-  return "noChat";
+  // A chat run can end before its chat starts, but it never succeeds without
+  // one: a succeeded run with no chat ran before scheduled tasks moved to chat.
+  return run.status === "SUCCEEDED" ? "retired" : "noChat";
 }
 
 interface ClosedCellProps {
@@ -178,6 +180,7 @@ export default function ScheduledRunHistory({
   }
 
   function runDetail(run: ScheduledRunSummary): string {
+    if (closedReason(run) === "retired") return t("retiredDetail");
     // The summary is the answer's markdown; one line of it reads as text.
     // One of only images or citations has none, so the rest still apply.
     const summary = run.summary ? answerPlainText(run.summary) : "";

@@ -114,6 +114,38 @@ it("opens a run's chat and leaves a run without a chat closed", async () => {
   );
 });
 
+it.each([
+  [
+    "SUCCEEDED",
+    "This run is no longer available. Runs from before scheduled tasks moved to chat cannot be opened.",
+  ],
+  [
+    "FAILED",
+    "This run has no chat to open. It ended before its chat started, or it is from before scheduled tasks moved to chat.",
+  ],
+] as const)(
+  "explains why a %s run with no chat cannot open",
+  async (status, reason) => {
+    const user = setupUser();
+    serverRuns = [
+      run("closed", { status, chat_session_id: null, summary: "Old result" }),
+    ];
+    render(<ScheduledRunHistory taskId="task" />);
+
+    expect(
+      await screen.findByText(
+        status === "SUCCEEDED" ? "No longer available" : "Old result"
+      )
+    ).toBeInTheDocument();
+
+    await waitFor(() =>
+      expect(document.querySelector("[data-run-closed]")).not.toBeNull()
+    );
+    await user.hover(document.querySelector("[data-run-closed]")!);
+    expect((await screen.findAllByText(reason)).length).toBeGreaterThan(0);
+  }
+);
+
 it("marks every unviewed run viewed", async () => {
   const user = setupUser();
   const unviewed = run("new", { revision: 2, viewed_revision: 1 });
