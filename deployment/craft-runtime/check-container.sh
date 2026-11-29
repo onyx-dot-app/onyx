@@ -7,7 +7,8 @@
 #      proxy address, then drops to uid 1000 and starts the daemon.
 # Needs docker, openssl and Go (microvm/go.mod).
 # CHECK_CONTAINER_RUNTIME (for example runsc) runs the sandbox containers on
-# that OCI runtime.
+# that OCI runtime. CHECK_CONTAINER_EXTRA_CAPS (space-separated) adds
+# capabilities to the Docker case.
 #
 # Usage: deployment/craft-runtime/check-container.sh <image>
 set -euo pipefail
@@ -50,6 +51,8 @@ egress_url="http://${target_ip}:8080/"
 log "egress target ${egress_url}"
 
 runtime_args=()
+extra_caps=()
+for cap in ${CHECK_CONTAINER_EXTRA_CAPS:-}; do extra_caps+=(--cap-add "${cap}"); done
 if [[ -n "${CHECK_CONTAINER_RUNTIME:-}" ]]; then
   runtime_args=(--runtime "${CHECK_CONTAINER_RUNTIME}")
 fi
@@ -90,7 +93,7 @@ check pod 0 --user 1000:1000 "${image}" "${daemon_args[@]}"
 
 # 192.0.2.1 (TEST-NET-1) stands in for the sandbox proxy: nothing answers.
 check docker 1 --user 0:0 --cap-add NET_ADMIN --cap-add SETPCAP --cap-add SETUID \
-  --cap-add SETGID --cap-add CHOWN \
+  --cap-add SETGID --cap-add CHOWN "${extra_caps[@]}" \
   --env SANDBOX_PROXY_HOST=192.0.2.1 --env SANDBOX_PROXY_PORT=3128 \
   --env SANDBOX_PROXY_BOOTSTRAP_MODE=entrypoint \
   --volume "${work}/ca:/sandbox-ca:ro" \

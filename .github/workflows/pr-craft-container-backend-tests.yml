@@ -303,12 +303,14 @@ jobs:
           set -o pipefail
           bash deployment/craft-runtime/check-container.sh "${SANDBOX_HARNESS_TEST_IMAGE}" 2>&1 | tee "${RUNNER_TEMP}/check-runsc-net-raw.log"
       # The image's iptables is iptables-nft, and gVisor has no nftables
-      # netlink. This checks the lockdown with the legacy (xtables) backend.
+      # netlink. This checks the lockdown with the legacy (xtables) backend,
+      # which gVisor serves only with --net-raw and CAP_NET_RAW.
       - name: Image check with iptables-legacy under runsc --net-raw
         id: check_legacy
         continue-on-error: true
         env:
           CHECK_CONTAINER_RUNTIME: runsc-net-raw
+          CHECK_CONTAINER_EXTRA_CAPS: NET_RAW
         run: |
           set -o pipefail
           printf '%s\n' "FROM ${SANDBOX_HARNESS_TEST_IMAGE}" "USER 0" \
