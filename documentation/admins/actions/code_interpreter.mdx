@@ -67,13 +67,14 @@ To use a Code Interpreter service you run yourself, point `CODE_INTERPRETER_BASE
 
 ### Code runs in the user's sandbox
 
-When a deployment has sandboxes (Firecracker nodes or the container sandbox backend), a chat that gets the
-sandbox tools runs the code in the user's sandbox, not in the `code-interpreter` container.
-The files, the limits, and the results stay the same.
-The sandbox also has `scipy`, `scikit-learn`, `seaborn`, `pypdf`, `reportlab`, and `fpdf2`.
+When a deployment has sandboxes (Firecracker nodes or the container sandbox backend),
+a chat that gets the sandbox tools runs the code in the user's sandbox, not in the `code-interpreter` container.
+The files, the limits, and the results stay the same. The sandbox also has `scipy`, `scikit-learn`, `seaborn`, `pypdf`,
+`reportlab`, and `fpdf2`.
 
-Other chats still use the `code-interpreter` container: anonymous users, incognito chats, chats with more than one
-model, Slack and Discord bots, and deep research. Without a Code Interpreter service, these chats do not get the action.
+Other chats still use the `code-interpreter` container: anonymous users, incognito chats,
+chats with more than one model, Slack and Discord bots, and deep research. Without a Code Interpreter service,
+these chats do not get the action.
 
 ## Connect or disconnect the Code Interpreter
 
