@@ -28,7 +28,7 @@ from onyx.llm.playground_models import (
     playground_default_model,
 )
 from onyx.llm.well_known_providers.auto_update_models import LLMRecommendations
-from onyx.server.usage_limits import is_onyx_managed_api_key
+from onyx.server.usage_limits import is_onyx_managed_provider
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import IS_PLAYGROUND, ONYX_AIRGAPPED
 
@@ -202,7 +202,7 @@ def _offered_on_playground(
     on the tenant's own key: the rule, like the playground's model check, only
     bounds what runs on Onyx's keys."""
     api_key = provider.api_key.get_value(apply_mask=False) if provider.api_key else None
-    if not is_onyx_managed_api_key(api_key):
+    if not is_onyx_managed_provider(provider.provider, api_key, provider.custom_config):
         return None
     available = set(catalog)
     return {
