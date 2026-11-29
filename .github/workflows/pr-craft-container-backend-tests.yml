@@ -315,6 +315,23 @@ jobs:
             "RUN update-alternatives --set iptables /usr/sbin/iptables-legacy && update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy" \
             "USER 1000:1000" | docker buildx build --builder default -t "${SANDBOX_HARNESS_TEST_IMAGE}-legacy" -
           bash deployment/craft-runtime/check-container.sh "${SANDBOX_HARNESS_TEST_IMAGE}-legacy" 2>&1 | tee "${RUNNER_TEMP}/check-legacy.log"
+      - name: iptables probe under runsc
+        continue-on-error: true
+        run: |
+          sudo cat /etc/docker/daemon.json
+          for rt in runsc runsc-net-raw; do
+            for caps in "NET_ADMIN" "NET_ADMIN NET_RAW"; do
+              for bin in iptables-nft iptables-legacy; do
+                args=()
+                for c in ${caps}; do args+=(--cap-add "${c}"); done
+                echo "== ${rt} caps=[${caps}] ${bin}" | tee -a "${RUNNER_TEMP}/iptables-probe.log"
+                docker run --rm --runtime "${rt}" --user 0:0 --cap-drop ALL "${args[@]}" \
+                  --entrypoint sh "${SANDBOX_HARNESS_TEST_IMAGE}" -c \
+                  "${bin} -A OUTPUT -d 192.0.2.1 -j ACCEPT && ${bin} -S OUTPUT" 2>&1 | tail -n 3 \
+                  | tee -a "${RUNNER_TEMP}/iptables-probe.log" || true
+              done
+            done
+          done
       - name: Docker harness tests under runsc
         id: runsc
         continue-on-error: true
@@ -377,7 +394,7 @@ jobs:
             echo "| Docker harness tests, runsc --net-raw | ${RUNSC_NET_RAW} |"
             echo "| Headless Chrome --no-sandbox | ${CHROME} |"
             echo "| cgroup view | ${CGROUPS} |"
-            for log in check-runsc check-runsc-net-raw check-legacy; do
+            for log in iptables-probe check-runsc check-runsc-net-raw check-legacy; do
               if [ -f "${RUNNER_TEMP}/${log}.log" ]; then
                 echo "### ${log}"
                 echo '```'
