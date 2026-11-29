@@ -1215,6 +1215,7 @@ class UsageType(str, PyEnum):
     NON_STREAMING_API_CALLS = "non_streaming_api_calls"
     # Images the chat image tool generated for one user.
     IMAGE_GENERATIONS = "image_generations"
+    MESSAGES = "messages"
 
 
 class WindowAnchor(str, PyEnum):

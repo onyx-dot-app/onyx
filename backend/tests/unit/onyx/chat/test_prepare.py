@@ -581,6 +581,75 @@ def test_invalid_deep_research_is_rejected_before_the_question_is_saved(
     accept_picks.assert_not_called()
 
 
+def test_a_question_over_the_message_allowance_is_refused_before_it_is_saved(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """The playground's per-user message limit, checked with the question
+    pending, so the refused question leaves no row."""
+    user = User(id=uuid4(), email="reader@example.com")
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "You've reached the limit.")
+    with (
+        patch(
+            "onyx.chat.process_message.check_usage_and_raise", side_effect=refusal
+        ) as check,
+        patch("onyx.chat.process_message.create_new_chat_message") as create_message,
+        patch("onyx.chat.process_message.execute_hook") as query_hook,
+        pytest.raises(OnyxError) as raised,
+    ):
+        prepare_chat_turn(
+            SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+            user,
+            llm_overrides=None,
+        )
+    assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    assert check.call_args.kwargs["pending_amount"] == 1
+    assert check.call_args.kwargs["user_id"] == user.id
+    create_message.assert_not_called()
+    query_hook.assert_not_called()
+
+
+def test_a_queued_question_is_checked_after_it_is_saved(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """A queued question is saved before its checks, so the check counts it
+    with nothing pending, and a refusal answers it."""
+    user = User(id=uuid4(), email="reader@example.com")
+    # One parent mock records the save and the check in the order they run.
+    order = MagicMock()
+    order.save.return_value = ChatMessage(id=5, message_type=MessageType.USER)
+    check = order.check
+    with (
+        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
+        patch("onyx.chat.process_message.create_new_chat_message", new=order.save),
+        patch("onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]),
+        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch("onyx.chat.process_message.check_usage_and_raise", new=check),
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(message="Queued", chat_session_id=chat_session.id),
+            user,
+            llm_overrides=None,
+            queued_turn=QueuedChatTurn(
+                parent_response_id=1,
+                message=PendingChatMessage(
+                    mentions=[],
+                    id="queued",
+                    message="Queued",
+                    delivery=MessageDelivery.QUEUE,
+                    target_response_id=None,
+                ),
+            ),
+        )
+    assert [name for name, _, _ in order.mock_calls] == ["save", "check"]
+    assert "pending_amount" not in check.call_args.kwargs
+    assert check.call_args.kwargs["user_id"] == user.id
+    setup.admission.release()
+
+
 def test_a_queued_turn_uses_the_saved_tools_and_search_filters(
     chat_session: ChatSession,
     _mock_chat_preparation: None,
@@ -837,6 +906,7 @@ def test_regeneration_reuses_user_message_without_writing(
         patch("onyx.chat.process_message.execute_hook") as query_hook,
         patch("onyx.chat.process_message.get_tokenizer") as tokenizer,
         patch("onyx.chat.process_message.create_new_chat_message") as create_message,
+        patch("onyx.chat.process_message.check_usage_and_raise") as message_check,
     ):
         setup = prepare_chat_turn(
             SendMessageRequest(message="Question", chat_session_id=chat_session.id),
@@ -850,6 +920,8 @@ def test_regeneration_reuses_user_message_without_writing(
     query_hook.assert_not_called()
     tokenizer.assert_not_called()
     create_message.assert_not_called()
+    # No new message, so the message allowance is not checked either.
+    message_check.assert_not_called()
     setup.admission.release()
 
 
