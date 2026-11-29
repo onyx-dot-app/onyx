@@ -179,10 +179,14 @@ or set `serviceAccount.name`.
 
 - With [Craft](/deployment/local/craft_kubernetes), the API server and the Scheduled Task worker use their
   ServiceAccount token to manage sandbox pods. Keep `serviceAccount.automount: true`.
-- Without Craft, Onyx pods do not call the Kubernetes API. You can create a dedicated ServiceAccount without a token:
+- With [chat sandbox pods](/deployment/local/kubernetes#chat-sandboxes) (on by default in Onyx v6 and later),
+  the API server and the Celery workers use their ServiceAccount token to manage the pods.
+  Keep `serviceAccount.automount: true`.
+- Without Craft and without chat sandbox pods (`harnessSandbox.enabled: false`, or `craft.sandboxRuntime: off`),
+  Onyx pods do not call the Kubernetes API. You can create a dedicated ServiceAccount without a token:
 
 ```yaml values.yaml
-# Only when Craft is off
+# Only when Craft and chat sandbox pods are off
 serviceAccount:
   create: true
   automount: false
@@ -201,7 +205,8 @@ Code Interpreter has its own ServiceAccount. It needs its token to create execut
 The chart does not create NetworkPolicies for Onyx pods. It creates policies only for sandboxes:
 
 - Code Interpreter executor pods get a policy that denies all egress.
-- Craft sandbox pods can reach only DNS and the sandbox proxy.
+- Craft sandbox pods and chat sandbox pods can reach only DNS and the sandbox proxy.
+- Only the API server and the Celery workers that manage sandboxes can reach the daemon port of chat sandbox pods.
 
 The example below applies default deny to the Onyx namespace and then allows the traffic that Onyx needs.
 
@@ -211,7 +216,7 @@ The example below applies default deny to the Onyx namespace and then allows the
   - Your CNI must enforce NetworkPolicies.
   - Change namespace names, the ingress controller namespace, and the Kubernetes API address.
   - If you use external services, allow their ports (for example, `5432` and `6379`).
-  - The example does not cover Craft. Craft needs more rules.
+  - The example does not cover Craft or chat sandbox pods. They need more rules.
 </Warning>
 
 Each allow policy excludes Code Interpreter executor pods with the `component` selector. NetworkPolicies add together,

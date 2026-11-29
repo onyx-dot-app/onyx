@@ -72,6 +72,8 @@ Re-running `deploy install` on an existing deployment asks a single question:
 |------|-------------|
 | `--lite` | Deploy Onyx Lite (no OpenSearch, Redis, or model servers) |
 | `--include-craft` | Enable [Onyx Craft](/deployment/local/craft_docker_compose) — Craft is opt-in via this flag only and is not offered by the interactive prompt. Craft requires a Business or Enterprise license |
+| `--include-sandbox` | Run [chat sandboxes](/deployment/local/docker#chat-sandboxes) as Docker containers (Onyx v6 or later). This mounts the Docker socket on `api_server` and `background`, so use it only on a host that you control. The CLI keeps the choice for later runs. Not with `--lite` |
+| `--sandbox-docker-runtime <runtime>` | OCI runtime of the chat sandbox containers, for example `runsc` (gVisor, not supported yet). Needs `--include-sandbox` |
 | `--tag <version>` | Image tag to deploy (default: the latest Onyx release) |
 | `--dir <path>` | Deployment directory (default: `~/.config/onyx`, or an existing `./onyx_data`) |
 | `--project <name>` | Docker Compose project name (default: the name recorded by the CLI, else `onyx`) |
