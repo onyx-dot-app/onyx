@@ -282,6 +282,26 @@ jobs:
         working-directory: backend
         run: alembic upgrade head
 
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+      - name: Image check under runsc
+        id: check_runsc
+        continue-on-error: true
+        env:
+          CHECK_CONTAINER_RUNTIME: runsc
+        run: |
+          set -o pipefail
+          bash deployment/craft-runtime/check-container.sh "${SANDBOX_HARNESS_TEST_IMAGE}" 2>&1 | tee "${RUNNER_TEMP}/check-runsc.log"
+      - name: Image check under runsc --net-raw
+        id: check_runsc_net_raw
+        continue-on-error: true
+        env:
+          CHECK_CONTAINER_RUNTIME: runsc-net-raw
+        run: |
+          set -o pipefail
+          bash deployment/craft-runtime/check-container.sh "${SANDBOX_HARNESS_TEST_IMAGE}" 2>&1 | tee "${RUNNER_TEMP}/check-runsc-net-raw.log"
       - name: Docker harness tests under runsc
         id: runsc
         continue-on-error: true
@@ -289,7 +309,8 @@ jobs:
           SANDBOX_DOCKER_RUNTIME: runsc
         run: |
           set -o pipefail
-          py.test -o junit_family=xunit2 -v -rs \
+          # Each failed start waits for the full start timeout: stop early.
+          py.test -o junit_family=xunit2 -v -rs --maxfail=2 \
             backend/tests/external_dependency_unit/sandbox_container/test_docker_harness_sandbox.py \
             | tee "${RUNNER_TEMP}/runsc.log"
       - name: Docker harness tests under runsc --net-raw
@@ -299,7 +320,7 @@ jobs:
           SANDBOX_DOCKER_RUNTIME: runsc-net-raw
         run: |
           set -o pipefail
-          py.test -o junit_family=xunit2 -v -rs \
+          py.test -o junit_family=xunit2 -v -rs --maxfail=2 \
             backend/tests/external_dependency_unit/sandbox_container/test_docker_harness_sandbox.py \
             | tee "${RUNNER_TEMP}/runsc-net-raw.log"
       - name: Headless Chrome under runsc
@@ -324,6 +345,8 @@ jobs:
       - name: Summary
         if: always()
         env:
+          CHECK_RUNSC: ${{ steps.check_runsc.outcome }}
+          CHECK_RUNSC_NET_RAW: ${{ steps.check_runsc_net_raw.outcome }}
           RUNSC: ${{ steps.runsc.outcome }}
           RUNSC_NET_RAW: ${{ steps.runsc_net_raw.outcome }}
           CHROME: ${{ steps.chrome.outcome }}
@@ -333,10 +356,20 @@ jobs:
             echo "## gVisor (runsc ${GVISOR_RELEASE})"
             echo "| Check | Outcome |"
             echo "|---|---|"
+            echo "| Image check (check-container.sh), runsc | ${CHECK_RUNSC} |"
+            echo "| Image check (check-container.sh), runsc --net-raw | ${CHECK_RUNSC_NET_RAW} |"
             echo "| Docker harness tests, runsc | ${RUNSC} |"
             echo "| Docker harness tests, runsc --net-raw | ${RUNSC_NET_RAW} |"
             echo "| Headless Chrome --no-sandbox | ${CHROME} |"
             echo "| cgroup view | ${CGROUPS} |"
+            for log in check-runsc check-runsc-net-raw; do
+              if [ -f "${RUNNER_TEMP}/${log}.log" ]; then
+                echo "### ${log}"
+                echo '```'
+                tail -n 40 "${RUNNER_TEMP}/${log}.log"
+                echo '```'
+              fi
+            done
             for log in runsc runsc-net-raw; do
               if [ -f "${RUNNER_TEMP}/${log}.log" ]; then
                 echo "### ${log}"

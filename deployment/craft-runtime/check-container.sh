@@ -6,6 +6,8 @@
 #   2. Docker shape: firewall-init in entrypoint mode locks egress down to a
 #      proxy address, then drops to uid 1000 and starts the daemon.
 # Needs docker, openssl and Go (microvm/go.mod).
+# CHECK_CONTAINER_RUNTIME (for example runsc) runs the sandbox containers on
+# that OCI runtime.
 #
 # Usage: deployment/craft-runtime/check-container.sh <image>
 set -euo pipefail
@@ -47,7 +49,11 @@ target_ip=$(docker inspect -f "{{(index .NetworkSettings.Networks \"${network}\"
 egress_url="http://${target_ip}:8080/"
 log "egress target ${egress_url}"
 
-common=(--detach --network "${network}" --publish 127.0.0.1::8052 --cap-drop ALL --security-opt no-new-privileges
+runtime_args=()
+if [[ -n "${CHECK_CONTAINER_RUNTIME:-}" ]]; then
+  runtime_args=(--runtime "${CHECK_CONTAINER_RUNTIME}")
+fi
+common=("${runtime_args[@]}" --detach --network "${network}" --publish 127.0.0.1::8052 --cap-drop ALL --security-opt no-new-privileges
   --shm-size 256m --tmpfs "/tmp:rw,nosuid,nodev,mode=1777"
   --volume "${work}/daemon:/run/craft-fc/daemon:ro")
 
@@ -71,7 +77,7 @@ check() {
 log "the entrypoint refuses root"
 # A bad --listen makes a daemon that the guard lets through exit at once;
 # only the guard prints the diagnostic.
-if out=$(docker run --rm --user 0:0 "${image}" --listen none 2>&1); then
+if out=$(docker run --rm "${runtime_args[@]}" --user 0:0 "${image}" --listen none 2>&1); then
   log "FAIL: the entrypoint started as root"
   exit 1
 fi
