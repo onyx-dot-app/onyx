@@ -414,7 +414,8 @@ class PythonTool(Tool):
         )
         try:
             run = run_python_in_sandbox(
-                turn,
+                turn.sandbox,
+                turn.start_call(),
                 code=code,
                 files=staged,
                 invocation=invocation,

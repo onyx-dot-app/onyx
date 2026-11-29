@@ -1,0 +1,223 @@
+"""The Python tool in the container harness sandbox, against real Docker
+containers of the craft-runtime `container` image. The setup and the skip
+rule are those of `test_docker_harness_sandbox.py`."""
+
+import json
+import posixpath
+from uuid import UUID
+
+import pytest
+from sqlalchemy.orm import Session
+
+from onyx.agents.tools import ToolInvocation
+from onyx.file_store.file_store import get_default_file_store
+from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.models import ToolResult
+from onyx.server.features.build.sandbox.container.harness_sandbox import (
+    ContainerHarnessSandbox,
+)
+from onyx.server.features.build.sandbox.harness_base import (
+    HarnessSandbox,
+    collect_exec_result,
+)
+from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.tools.models import ChatFile, LlmPythonExecutionResult, ToolContext
+from onyx.tools.tool_implementations.python import sandbox_runner
+from onyx.tools.tool_implementations.python.python_tool import PythonTool
+from onyx.tools.tool_implementations.python.sandbox_runner import (
+    StagedFile,
+    run_directory,
+    run_python_in_sandbox,
+)
+from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from tests.external_dependency_unit.sandbox_container.test_docker_harness_sandbox import (  # noqa: F401 - pytest fixtures
+    NewRef,
+    docker_client,
+    network,
+    new_ref,
+    proxy_ca_volume,
+    pytestmark,
+    runtime,
+    sandbox,
+)
+
+
+class _Turn(SandboxTurn):
+    """A turn on a given sandbox, without the Sandbox row."""
+
+    def __init__(self, sandbox: HarnessSandbox, ref: HarnessSandboxRef) -> None:
+        self._test_sandbox = sandbox
+        self._test_ref = ref
+
+    @property
+    def sandbox(self) -> HarnessSandbox:
+        return self._test_sandbox
+
+    def start_call(self) -> HarnessSandboxRef:
+        return self._test_ref
+
+
+def _invocation(code: str, progress: list[str] | None = None) -> ToolInvocation:
+    def update(event: object) -> None:
+        if progress is not None:
+            details = event.details  # type: ignore[attr-defined]
+            progress.append(details.stdout)
+
+    return ToolInvocation(
+        call_id="call-1",
+        arguments={"code": code},
+        cancellation=CancellationSignal(),
+        update=update,
+    )
+
+
+def _run_tool(
+    sandbox: ContainerHarnessSandbox,
+    ref: HarnessSandboxRef,
+    code: str,
+    files: list[ChatFile] | None = None,
+) -> LlmPythonExecutionResult:
+    tool = PythonTool(tool_id=1, chat_session_id=ref.session_id)
+    tool.use_sandbox(_Turn(sandbox, ref))
+    outcome = tool.run(_invocation(code), ToolContext(chat_files=files or []))
+    assert isinstance(outcome, ToolResult)
+    assert isinstance(outcome.details, LlmPythonExecutionResult)
+    return outcome.details
+
+
+def _file_id(link: str) -> str:
+    return link.rstrip("/").split("/")[-1]
+
+
+def test_runs_code_with_files_in_and_out(
+    sandbox: ContainerHarnessSandbox,
+    new_ref: NewRef,
+    db_session: Session,  # noqa: ARG001 - saved chat files have Postgres rows.
+) -> None:
+    ref = new_ref()
+    code = (
+        "import pandas as pd, scipy, sklearn, seaborn\n"
+        "df = pd.read_csv('data.csv')\n"
+        "df.assign(total=df.a + df.b).to_csv('out.csv', index=False)\n"
+        "import matplotlib.pyplot as plt\n"
+        "plt.plot(df.a); plt.savefig('chart.png')\n"
+        "print('rows', len(df))\n"
+        "int(df.a.sum())"
+    )
+    result = _run_tool(
+        sandbox,
+        ref,
+        code,
+        [ChatFile(filename="data.csv", content=b"a,b\n1,2\n3,4\n")],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert result.timed_out is False
+    # The last bare expression prints its value, as in the Code Interpreter.
+    assert result.stdout == "rows 2\n4\n"
+    # The unchanged input does not come back; the new files do.
+    names = sorted(f.filename for f in result.generated_files)
+    assert names == ["chart.png", "out.csv"]
+    out = next(f for f in result.generated_files if f.filename == "out.csv")
+    saved = get_default_file_store().read_file(_file_id(out.file_link)).read()
+    assert saved == b"a,b,total\n1,2,3\n3,4,7\n"
+    # The run directory is gone.
+    runs = posixpath.dirname(run_directory(ref.session_id, "x"))
+    listing = collect_exec_result(sandbox.exec_command(ref, f"ls -A {runs}"))
+    assert listing.exit_code == 0
+    assert listing.head + listing.tail == ""
+
+
+def test_error_goes_to_stderr(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    result = _run_tool(sandbox, new_ref(), "print('before')\n1 / 0")
+
+    assert result.exit_code == 1
+    assert result.stdout == "before\n"
+    assert "ZeroDivisionError" in result.stderr
+    assert result.error == result.stderr
+    assert result.generated_files == []
+
+
+def test_timeout_ends_the_code(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    progress: list[str] = []
+    run = run_python_in_sandbox(
+        sandbox,
+        ref,
+        code="import time\nprint('start', flush=True)\ntime.sleep(60)",
+        files=[],
+        invocation=_invocation("", progress),
+        timeout_ms=2_000,
+        max_output_chars=1_000,
+    )
+
+    assert run.timed_out is True
+    assert run.stdout == "start\n"
+    assert "".join(progress) == "start\n"
+    assert "timed out after 2 seconds" in run.stderr
+
+
+def test_output_cap_keeps_head_and_tail(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    progress: list[str] = []
+    run = run_python_in_sandbox(
+        sandbox,
+        ref,
+        code="print('HEAD' + 'x' * 5000 + 'TAIL')",
+        files=[StagedFile(name="in.txt", content=b"same")],
+        invocation=_invocation("", progress),
+        timeout_ms=30_000,
+        max_output_chars=100,
+    )
+
+    assert run.exit_code == 0
+    assert run.stdout.startswith("HEAD")
+    assert run.stdout.rstrip().endswith("TAIL")
+    assert len(run.stdout) < 300
+    # Live output stops at the cap.
+    assert len("".join(progress)) == 100
+    assert run.generated_files == []
+
+
+def test_generated_file_cap(
+    sandbox: ContainerHarnessSandbox,
+    new_ref: NewRef,
+    db_session: Session,  # noqa: ARG001 - saved chat files have Postgres rows.
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sandbox_runner, "MAX_GENERATED_FILES", 2)
+    result = _run_tool(
+        sandbox,
+        new_ref(),
+        "for i in range(4):\n    open(f'f{i}.txt', 'w').write(str(i))",
+    )
+
+    assert result.exit_code == 0
+    assert len(result.generated_files) == 2
+    assert result.staging_notice is not None
+    assert "not returned" in result.staging_notice
+
+
+def test_sandbox_failure_is_a_tool_error(
+    sandbox: ContainerHarnessSandbox,
+    new_ref: NewRef,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("sandbox is down")
+
+    monkeypatch.setattr(sandbox, "write_file", fail)
+    ref = new_ref()
+    tool = PythonTool(tool_id=1, chat_session_id=UUID(int=0))
+    tool.use_sandbox(_Turn(sandbox, ref))
+    outcome = tool.run(_invocation("print(1)"), ToolContext())
+
+    assert isinstance(outcome, ToolResult)
+    assert outcome.is_error is True
+    assert json.loads(outcome.content)["error"] == "sandbox is down"

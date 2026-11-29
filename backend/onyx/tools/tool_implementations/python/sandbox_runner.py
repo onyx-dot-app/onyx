@@ -47,7 +47,6 @@ from onyx.server.features.build.sandbox.models import (
     HarnessSandboxRef,
 )
 from onyx.tools.models import PythonExecutionDelta, PythonExecutionFile
-from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.tools.tool_implementations.utils import cut_middle
 from onyx.utils.logger import setup_logger
 
@@ -321,7 +320,8 @@ def _remove(sandbox: HarnessSandbox, ref: HarnessSandboxRef, run_dir: str) -> No
 
 
 def run_python_in_sandbox(
-    turn: SandboxTurn,
+    sandbox: HarnessSandbox,
+    ref: HarnessSandboxRef,
     *,
     code: str,
     files: list[StagedFile],
@@ -329,10 +329,9 @@ def run_python_in_sandbox(
     timeout_ms: int,
     max_output_chars: int,
 ) -> SandboxPythonRun:
-    """Run `code` with `files` in its working directory. Sandbox errors
-    raise; a Stop raises AgentCancelled and kills the code."""
-    ref = turn.start_call()
-    sandbox = turn.sandbox
+    """Run `code` with `files` in its working directory, in the session
+    `ref` names. Sandbox errors raise; a Stop raises AgentCancelled and kills
+    the code."""
     run_dir = run_directory(ref.session_id, uuid4().hex)
     workspace = f"{run_dir}/workspace"
     try:
@@ -390,7 +389,7 @@ def run_python_in_sandbox(
             sandbox, ref, f"{run_dir}/stderr", max_output_chars * 4 + 1024
         )
         generated, notice = _collect_generated_files(
-            sandbox, ref, workspace, staged_hashes, turn.chat_session_id
+            sandbox, ref, workspace, staged_hashes, ref.session_id
         )
         timed_out = killed or result.exit_code in _TIMEOUT_EXIT_CODES
         if timed_out:

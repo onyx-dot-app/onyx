@@ -8,6 +8,7 @@ Verifies that PythonTool reports itself as unavailable when either:
 Also verifies that the health check result is cached with a TTL.
 """
 
+from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -23,6 +24,13 @@ def _clear_health_cache() -> None:
     import onyx.tools.tool_implementations.python.code_interpreter_client as mod
 
     mod._health_cache = {}
+
+
+@pytest.fixture(autouse=True)
+def _no_harness_sandbox() -> Iterator[None]:
+    """Without harness sandboxes, the Code Interpreter decides."""
+    with patch(f"{TOOL_MODULE}.sandbox_tools_configured", return_value=False):
+        yield
 
 
 # ------------------------------------------------------------------
@@ -211,3 +219,39 @@ def test_health_check_no_cache_by_default() -> None:
         assert client.health().healthy is True
         # Both calls hit the network when use_cache=False (default)
         assert mock_get.call_count == 2
+
+
+# ------------------------------------------------------------------
+# Harness sandboxes serve the tool without the Code Interpreter
+# ------------------------------------------------------------------
+
+
+@patch(f"{TOOL_MODULE}.CODE_INTERPRETER_BASE_URL", None)
+@patch(f"{TOOL_MODULE}.sandbox_tools_configured", return_value=True)
+@patch(f"{TOOL_MODULE}.fetch_code_interpreter_server")
+@patch(f"{TOOL_MODULE}.CodeInterpreterClient")
+def test_python_tool_available_with_harness_sandbox(
+    mock_client_cls: MagicMock,
+    mock_fetch: MagicMock,
+    _mock_configured: MagicMock,
+) -> None:
+    from onyx.tools.tool_implementations.python.python_tool import PythonTool
+
+    mock_fetch.return_value = MagicMock(server_enabled=True)
+
+    assert PythonTool.is_available(MagicMock(spec=Session)) is True
+    mock_client_cls.assert_not_called()
+
+
+@patch(f"{TOOL_MODULE}.CODE_INTERPRETER_BASE_URL", None)
+@patch(f"{TOOL_MODULE}.sandbox_tools_configured", return_value=True)
+@patch(f"{TOOL_MODULE}.fetch_code_interpreter_server")
+def test_admin_switch_turns_off_the_harness_python_tool(
+    mock_fetch: MagicMock,
+    _mock_configured: MagicMock,
+) -> None:
+    from onyx.tools.tool_implementations.python.python_tool import PythonTool
+
+    mock_fetch.return_value = MagicMock(server_enabled=False)
+
+    assert PythonTool.is_available(MagicMock(spec=Session)) is False
