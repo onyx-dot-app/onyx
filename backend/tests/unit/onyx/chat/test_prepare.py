@@ -920,9 +920,37 @@ def test_regeneration_reuses_user_message_without_writing(
     query_hook.assert_not_called()
     tokenizer.assert_not_called()
     create_message.assert_not_called()
-    # No new message, so the message allowance is not checked either.
-    message_check.assert_not_called()
+    # No new message, so nothing is pending; the user must still be within
+    # the allowance to get another answer.
+    message_check.assert_called_once()
+    assert "pending_amount" not in message_check.call_args.kwargs
     setup.admission.release()
+
+
+def test_regeneration_over_the_message_allowance_is_refused(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """A refused queued question stays saved, so regenerating from it would
+    answer it; over the allowance, no answer is made."""
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "You've reached the limit.")
+    with (
+        patch(
+            "onyx.chat.process_message.load_message_branch",
+            return_value=([parent], parent),
+        ),
+        patch("onyx.chat.process_message.check_usage_and_raise", side_effect=refusal),
+        patch("onyx.chat.process_message.reserve_chat_response_ids") as reserve,
+        pytest.raises(OnyxError) as raised,
+    ):
+        prepare_chat_turn(
+            SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+        )
+    assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    reserve.assert_not_called()
 
 
 @pytest.mark.parametrize("expiry_stage", ["files", "conversion", "history_load"])
