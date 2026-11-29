@@ -85,7 +85,7 @@ COMPONENT_MAP = [
     ("admins/agents", ["agents-personas", "chat-preferences"]),
     (
         "admins/plugins",
-        ["plugins", "mcp-and-custom-tools", "craft-external-apps", "craft-admin"],
+        ["plugins", "mcp-and-custom-tools", "craft-external-apps"],
     ),
     (
         "admins/user_management",
@@ -141,8 +141,6 @@ COMPONENT_MAP = [
     (
         "agent-wiki",
         [
-            "craft-admin",
-            "craft-sessions",
             "craft-sandboxes",
             "craft-scheduled-tasks",
             "skills",

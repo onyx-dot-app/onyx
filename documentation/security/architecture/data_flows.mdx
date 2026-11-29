@@ -61,9 +61,9 @@ Chats get the sandbox tools only where the deployment runs chat sandboxes.
 **Plugins**: OpenAPI Actions and MCP Actions call the external APIs that your admins configure.
 Each action has a policy of **Allow**, **Ask**, or **Blocked**.
 
-**Craft**: runs agent-generated code in a per-user sandbox.
+**Chat sandboxes**: run agent-generated code in a per-user sandbox.
 All sandbox traffic passes through a proxy that injects credentials and enforces app policies.
-See [Craft Architecture](/security/architecture/craft).
+See [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker).
 
 **Tracing** (optional): when an admin sets `BRAINTRUST_API_KEY` or the `LANGFUSE_*` variables,
 Onyx sends LLM call traces to Braintrust or Langfuse. See [Tracing](/admins/advanced_configs/tracing).

@@ -200,13 +200,12 @@ To run sandbox pods on gVisor:
   </Step>
 </Steps>
 
-## Enabling Onyx Craft
+## Chat sandboxes
 
-Craft adds per-user sandbox pods, scoped RBAC, NetworkPolicies, an egress proxy,
-and a Scheduled Task worker to the Helm release. Craft requires a Business or Enterprise license.
+Chat sandboxes run as Firecracker microVMs on nodes with KVM.
 
-<Card title="Deploy Craft on Kubernetes" icon="dharmachakra" href="/deployment/local/craft_kubernetes">
-  Prepare sandbox nodes and authentication, configure Helm, plan capacity, and verify the runtime.
+<Card title="Firecracker sandboxes" icon="microchip" href="/deployment/kubernetes/craft-firecracker">
+  Prepare KVM nodes, configure Helm, and verify the runtime.
 </Card>
 
 <DeploymentNextSteps />

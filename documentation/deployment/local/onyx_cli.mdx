@@ -71,9 +71,9 @@ Re-running `deploy install` on an existing deployment asks a single question:
 | Flag | Description |
 |------|-------------|
 | `--lite` | Deploy Onyx Lite (no OpenSearch, Redis, or model servers) |
-| `--include-craft` | Enable [Onyx Craft](/deployment/local/craft_docker_compose) — Craft is opt-in via this flag only and is not offered by the interactive prompt. Craft requires a Business or Enterprise license |
 | `--include-sandbox` | Run [chat sandboxes](/deployment/local/docker#chat-sandboxes) as Docker containers (Onyx v6 or later). This mounts the Docker socket on `api_server` and `background`, so use it only on a host that you control. The CLI keeps the choice for later runs. Not with `--lite` |
 | `--sandbox-docker-runtime <runtime>` | OCI runtime of the chat sandbox containers, for example `runsc` (gVisor, not supported yet). Needs `--include-sandbox` |
+| `--standard` | Deploy standard Onyx (full search, connectors, and RAG). On a Lite deployment, switches it to standard. You cannot use it with `--lite` |
 | `--tag <version>` | Image tag to deploy (default: the latest Onyx release) |
 | `--dir <path>` | Deployment directory (default: `~/.config/onyx`, or an existing `./onyx_data`) |
 | `--project <name>` | Docker Compose project name (default: the name recorded by the CLI, else `onyx`) |
@@ -152,13 +152,16 @@ onyx-cli deploy upgrade --tag v5.0.0
 
 The upgrade is designed to preserve your customizations:
 
-- Only the `IMAGE_TAG` line in `.env` is rewritten (plus `SANDBOX_BACKEND` when Craft is enabled, and the
+- Only the `IMAGE_TAG` line in `.env` is rewritten (plus the
   object-store endpoint lines when you move to the bundled object store) — every other setting, including your edits,
   is kept.
 - Managed files (compose files, overlays, nginx config) are refreshed to match the target version.
   Files you hand-edited are detected via the manifest, backed up,
   and only overwritten after you confirm (or with `--force`).
 - Downgrades to an older version warn and require confirmation or `--allow-downgrade`.
+- On a deployment that used the old Craft overlay (`docker-compose.craft.yml`), the upgrade removes the overlay.
+  List the sandbox containers that it left with `docker ps -a --filter name=sandbox-`,
+  then remove them with `docker rm -f`.
 
 <Warning>
   A release can ship a newer OpenSearch. After the upgrade, an older OpenSearch cannot open the data,

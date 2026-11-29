@@ -1,15 +1,15 @@
 ---
 title: "Firecracker Monitoring"
-description: "Set up the metrics, Grafana dashboard, and Prometheus alerts for Craft Firecracker sandboxes"
+description: "Set up the metrics, Grafana dashboard, and Prometheus alerts for Firecracker sandboxes"
 icon: "chart-line"
 ---
 
-This page is for operators who run [Craft on Firecracker](/deployment/kubernetes/craft-firecracker).
+This page is for operators who run [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker).
 It shows how to turn on the host agent metrics, the Grafana dashboard, and the Prometheus alert rules,
 and how to verify them.
 
-The Onyx Helm chart includes the dashboard and the alert rules for the Craft Firecracker host agent.
-They are off by default. They need the Prometheus Operator, for example kube-prometheus-stack.
+The Onyx Helm chart includes the dashboard and the alert rules for the Firecracker host agent. They are off by default.
+They need the Prometheus Operator, for example kube-prometheus-stack.
 
 ## Requirements
 
@@ -136,7 +136,7 @@ They are off by default. They need the Prometheus Operator, for example kube-pro
 
   <Step title="Check the dashboard">
     In Grafana, open **Onyx → Onyx Craft Firecracker Host Agent**. "Agents up" must equal the number of KVM nodes.
-    Most panels show data only after the first Craft sandboxes start.
+    Most panels show data only after the first sandboxes start.
   </Step>
 </Steps>
 
