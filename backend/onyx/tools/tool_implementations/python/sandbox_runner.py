@@ -186,14 +186,22 @@ def run_directory(session_id: UUID, run_id: str) -> str:
     return f"{session_tool_results(session_id)}/python/{run_id}"
 
 
-def _command(run_dir: str, workspace: str, timeout_seconds: int) -> str:
+def _command(
+    run_dir: str, workspace: str, timeout_seconds: int, stderr_max_bytes: int
+) -> str:
     q = shlex.quote
     runner = q(f"{run_dir}/runner.py")
+    stderr = q(f"{run_dir}/stderr")
+    half = stderr_max_bytes // 2
     return (
-        f"cd {q(workspace)} && "
+        f"mkdir -p {q(workspace)} && cd {q(workspace)} && "
         f"MPLBACKEND=Agg PYTHONUNBUFFERED=1 timeout --kill-after={_KILL_AFTER_SECONDS} "
         f"{timeout_seconds} python3 {runner} {q(f'{run_dir}/code.py')} "
-        f"2> {q(f'{run_dir}/stderr')} < /dev/null; rc=$?; "
+        f"2> {stderr} < /dev/null; rc=$?; "
+        # A long stderr keeps its head and its tail (the traceback).
+        f'if [ "$(stat -c %s {stderr})" -gt {stderr_max_bytes} ]; then '
+        f"{{ head -c {half} {stderr}; printf '\\n[stderr cut]\\n'; "
+        f"tail -c {half} {stderr}; }} > {stderr}.cut && mv {stderr}.cut {stderr}; fi; "
         f"python3 {runner} --manifest {q(workspace)} {_MANIFEST_MAX_ENTRIES} "
         f"> {q(f'{run_dir}/manifest.json')} 2> /dev/null; exit $rc"
     )
@@ -341,20 +349,17 @@ def run_python_in_sandbox(
         for staged in files:
             sandbox.write_file(ref, f"{workspace}/{staged.name}", staged.content)
             staged_hashes[staged.name] = hashlib.sha256(staged.content).hexdigest()
-        if not files:
-            # The working directory must exist before `cd`.
-            sandbox.write_file(ref, f"{workspace}/.keep", b"")
-            staged_hashes[".keep"] = hashlib.sha256(b"").hexdigest()
 
         timeout_seconds = max(1, -(-timeout_ms // 1000))
         until = (
             time.monotonic() + timeout_seconds + _KILL_AFTER_SECONDS + _GRACE_SECONDS
         )
+        stderr_max_bytes = max_output_chars * 4
         output = _Output(max_output_chars)
         result = _drain(
             sandbox.exec_command(
                 ref,
-                _command(run_dir, workspace, timeout_seconds),
+                _command(run_dir, workspace, timeout_seconds, stderr_max_bytes),
                 yield_time_ms=EXEC_MAX_YIELD_MS,
             ),
             invocation,
@@ -385,9 +390,7 @@ def run_python_in_sandbox(
                 max_output_chars,
             )
 
-        stderr = _read_text(
-            sandbox, ref, f"{run_dir}/stderr", max_output_chars * 4 + 1024
-        )
+        stderr = _read_text(sandbox, ref, f"{run_dir}/stderr", stderr_max_bytes + 1024)
         generated, notice = _collect_generated_files(
             sandbox, ref, workspace, staged_hashes, ref.session_id
         )

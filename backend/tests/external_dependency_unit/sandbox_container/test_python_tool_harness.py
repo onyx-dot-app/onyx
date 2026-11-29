@@ -223,3 +223,21 @@ def test_sandbox_failure_is_a_tool_error(
     assert isinstance(outcome, ToolResult)
     assert outcome.is_error is True
     assert json.loads(outcome.content)["error"] == "sandbox is down"
+
+
+def test_long_stderr_keeps_the_traceback(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    run = run_python_in_sandbox(
+        sandbox,
+        new_ref(),
+        code="import sys\nsys.stderr.write('E' * 100_000)\n1 / 0",
+        files=[],
+        invocation=_invocation(""),
+        timeout_ms=30_000,
+        max_output_chars=100,
+    )
+
+    assert run.exit_code == 1
+    assert run.stderr.rstrip().endswith("ZeroDivisionError: division by zero")
+    assert len(run.stderr) < 300
