@@ -67,7 +67,7 @@ _MANIFEST_MAX_BYTES = 1 << 20
 
 # Runs the code with the Code Interpreter's last-line-interactive mode, and
 # with `--manifest`, lists the workspace's regular files as JSON.
-_RUNNER = '''\
+_RUNNER = """\
 import ast
 import hashlib
 import json
@@ -124,7 +124,7 @@ if sys.argv[1] == "--manifest":
     manifest(sys.argv[2], int(sys.argv[3]))
 else:
     run(sys.argv[1])
-'''
+"""
 
 
 class StagedFile(BaseModel):

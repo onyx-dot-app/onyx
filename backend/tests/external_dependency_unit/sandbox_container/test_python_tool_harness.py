@@ -9,7 +9,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy.orm import Session
 
-from onyx.agents.tools import ToolInvocation
+from onyx.agents.tools import ToolInvocation, ToolProgress
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
@@ -21,7 +21,12 @@ from onyx.server.features.build.sandbox.harness_base import (
     collect_exec_result,
 )
 from onyx.server.features.build.sandbox.models import HarnessSandboxRef
-from onyx.tools.models import ChatFile, LlmPythonExecutionResult, ToolContext
+from onyx.tools.models import (
+    ChatFile,
+    LlmPythonExecutionResult,
+    PythonExecutionDelta,
+    ToolContext,
+)
 from onyx.tools.tool_implementations.python import sandbox_runner
 from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.python.sandbox_runner import (
@@ -30,16 +35,14 @@ from onyx.tools.tool_implementations.python.sandbox_runner import (
     run_python_in_sandbox,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
-from tests.external_dependency_unit.sandbox_container.test_docker_harness_sandbox import (  # noqa: F401 - pytest fixtures
+from tests.external_dependency_unit.sandbox_container.test_docker_harness_sandbox import (
     NewRef,
-    docker_client,
-    network,
-    new_ref,
-    proxy_ca_volume,
-    pytestmark,
-    runtime,
-    sandbox,
 )
+from tests.external_dependency_unit.sandbox_container.test_docker_harness_sandbox import (
+    pytestmark as docker_and_image,
+)
+
+pytestmark = docker_and_image
 
 
 class _Turn(SandboxTurn):
@@ -58,10 +61,9 @@ class _Turn(SandboxTurn):
 
 
 def _invocation(code: str, progress: list[str] | None = None) -> ToolInvocation:
-    def update(event: object) -> None:
-        if progress is not None:
-            details = event.details  # type: ignore[attr-defined]
-            progress.append(details.stdout)
+    def update(event: ToolProgress) -> None:
+        if progress is not None and isinstance(event.details, PythonExecutionDelta):
+            progress.append(event.details.stdout)
 
     return ToolInvocation(
         call_id="call-1",
