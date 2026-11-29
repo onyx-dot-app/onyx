@@ -60,10 +60,18 @@ class _Turn(SandboxTurn):
         return self._test_ref
 
 
-def _invocation(code: str, progress: list[str] | None = None) -> ToolInvocation:
+def _invocation(
+    code: str,
+    progress: list[str] | None = None,
+    stderr_progress: list[str] | None = None,
+) -> ToolInvocation:
     def update(event: ToolProgress) -> None:
-        if progress is not None and isinstance(event.details, PythonExecutionDelta):
+        if not isinstance(event.details, PythonExecutionDelta):
+            return
+        if progress is not None:
             progress.append(event.details.stdout)
+        if stderr_progress is not None:
+            stderr_progress.append(event.details.stderr)
 
     return ToolInvocation(
         call_id="call-1",
@@ -147,12 +155,13 @@ def test_timeout_ends_the_code(
 ) -> None:
     ref = new_ref()
     progress: list[str] = []
+    stderr_progress: list[str] = []
     run = run_python_in_sandbox(
         sandbox,
         ref,
         code="import time\nprint('start', flush=True)\ntime.sleep(60)",
         files=[],
-        invocation=_invocation("", progress),
+        invocation=_invocation("", progress, stderr_progress),
         timeout_ms=2_000,
         max_output_chars=1_000,
     )
@@ -161,6 +170,8 @@ def test_timeout_ends_the_code(
     assert run.stdout == "start\n"
     assert "".join(progress) == "start\n"
     assert "timed out after 2 seconds" in run.stderr
+    # stderr streams once, after stdout, so the live view shows it.
+    assert "".join(stderr_progress) == run.stderr
 
 
 def test_output_cap_keeps_head_and_tail(

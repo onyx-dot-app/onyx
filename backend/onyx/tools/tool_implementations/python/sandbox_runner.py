@@ -397,9 +397,16 @@ def run_python_in_sandbox(
         timed_out = killed or result.exit_code in _TIMEOUT_EXIT_CODES
         if timed_out:
             stderr += f"\nExecution timed out after {timeout_seconds} seconds."
+        stderr = cut_middle(stderr, "", max_output_chars, label="stderr")
+        if stderr:
+            # stderr goes to a file, so it streams once, at the end: the
+            # renderer keeps only live output once stdout streamed.
+            invocation.update(
+                ToolProgress(details=PythonExecutionDelta(stdout="", stderr=stderr))
+            )
         return SandboxPythonRun(
             stdout=output.text(),
-            stderr=cut_middle(stderr, "", max_output_chars, label="stderr"),
+            stderr=stderr,
             exit_code=result.exit_code,
             timed_out=timed_out,
             generated_files=generated,
