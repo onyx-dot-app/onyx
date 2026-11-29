@@ -598,6 +598,9 @@
         },
         "federatedSlack": {
           "description": "查询时搜索 Slack"
+        },
+        "jiraServiceManagement": {
+          "description": "Atlassian service desk"
         }
       }
     },
@@ -3984,6 +3987,28 @@
               "none": "此应用注册上没有其他连接器设置每分钟 RU。",
               "hidden": "{count, plural, other {# 个您无法查看的连接器}}",
               "unavailable": "无法加载此应用注册上其他连接器的每分钟 RU。"
+            }
+          }
+        },
+        "jiraServiceManagement": {
+          "description": "Configure Jira Service Management connector",
+          "subtext": "Configure which Jira Service Management service desks and customer requests to index.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Site URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "service_desk_project_key": {
+              "label": "Service Desk Project Key",
+              "description": "Optional. Project key of a specific Service Desk to index (e.g., 'ITSM'). Leave empty to index all accessible Service Desks."
+            },
+            "include_internal_comments": {
+              "label": "Include Internal Comments",
+              "description": "When enabled, internal agent-only notes are indexed alongside public customer portal comments. Disabled by default."
+            },
+            "comment_email_blacklist": {
+              "label": "Comment Email Blacklist",
+              "description": "Optional list of email addresses whose comments should be excluded from indexing (useful for automated bots)."
             }
           }
         }

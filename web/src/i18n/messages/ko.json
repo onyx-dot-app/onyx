@@ -598,6 +598,9 @@
         },
         "federatedSlack": {
           "description": "질의 시 Slack 검색"
+        },
+        "jiraServiceManagement": {
+          "description": "Atlassian service desk"
         }
       }
     },
@@ -3984,6 +3987,28 @@
               "none": "이 앱 등록에서 분당 RU를 설정한 다른 커넥터가 없습니다.",
               "hidden": "{count, plural, other {볼 수 없는 커넥터 #개}}",
               "unavailable": "이 앱 등록을 사용하는 다른 커넥터의 분당 RU를 불러올 수 없습니다."
+            }
+          }
+        },
+        "jiraServiceManagement": {
+          "description": "Configure Jira Service Management connector",
+          "subtext": "Configure which Jira Service Management service desks and customer requests to index.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Site URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "service_desk_project_key": {
+              "label": "Service Desk Project Key",
+              "description": "Optional. Project key of a specific Service Desk to index (e.g., 'ITSM'). Leave empty to index all accessible Service Desks."
+            },
+            "include_internal_comments": {
+              "label": "Include Internal Comments",
+              "description": "When enabled, internal agent-only notes are indexed alongside public customer portal comments. Disabled by default."
+            },
+            "comment_email_blacklist": {
+              "label": "Comment Email Blacklist",
+              "description": "Optional list of email addresses whose comments should be excluded from indexing (useful for automated bots)."
             }
           }
         }

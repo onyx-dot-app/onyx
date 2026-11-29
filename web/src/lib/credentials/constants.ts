@@ -338,6 +338,16 @@ export const CREDENTIAL_SPECS = {
       jira_api_token: secret("apiToken"),
     },
   }),
+  jira_service_management: defineCredentialSpec({
+    brandName: "Jira Service Management",
+    fields: {
+      jsm_user_email: email("accountEmail", {
+        optional: true,
+        hint: { key: "jiraUserEmail" },
+      }),
+      jsm_api_token: secret("apiToken"),
+    },
+  }),
   productboard: defineCredentialSpec({
     brandName: "Productboard",
     fields: { productboard_access_token: secret("apiToken") },
