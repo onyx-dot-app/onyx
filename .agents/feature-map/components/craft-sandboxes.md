@@ -797,6 +797,11 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 - Container image: `deployment/craft-runtime/check-container.sh` runs the
   daemon in the `container` target (as uid 1000, and through `firewall-init`)
   and calls it over TLS (`microvm/internal/guestd/containertest`).
+  `CHECK_CONTAINER_RUNTIME` runs it on another OCI runtime, such as `runsc`.
+- Container harness backend: `.github/workflows/pr-craft-container-backend-tests.yml`
+  builds that image and runs `backend/tests/external_dependency_unit/sandbox_container`
+  against Docker and kind. Its `gvisor` job does not block; the results are in
+  `deployment/craft-runtime/README.md`.
 - Unit: `backend/tests/unit/onyx/server/features/craft/sandbox/`.
 - Lifecycle, sweep and snapshots with real Postgres and Redis:
   `backend/tests/external_dependency_unit/craft/`.
