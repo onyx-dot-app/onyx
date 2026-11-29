@@ -34,13 +34,20 @@ from pathlib import Path
 
 import cryptography
 import defusedxml
+import fpdf
 import lxml.etree
 import matplotlib
+import matplotlib_venn
 import numpy as np
 import pandas as pd
 import pdfplumber
 import power_pptx
+import pypdf
+import reportlab
 import requests
+import scipy
+import seaborn
+import sklearn
 from docx import Document
 from PIL import Image
 from pptx import Presentation
