@@ -781,6 +781,16 @@ def prepare_chat_turn(
                             mentions,
                         )
                     )
+            elif queued_turn is None and not agent_host and resumed_response_id is None:
+                # Regeneration saves no question but answers one. A refused
+                # queued question stays saved, so the user may be over the
+                # allowance; then no answer is made.
+                check_usage_and_raise(
+                    db_session=db_session,
+                    usage_type=UsageType.MESSAGES,
+                    tenant_id=get_current_tenant_id(),
+                    user_id=limited_user_id(user),
+                )
             persona = chat_session.persona
             response_parent_id = chat_history[-1].id
             # Clients render no question for a follow-up response.

@@ -198,7 +198,8 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   counted by `backend/onyx/db/usage.py:count_user_messages` (the USER rows of
   the user's own chats; agent chats left out) and checked in
   `prepare_chat_turn` before the question is saved. A queued question is saved
-  first, then checked with nothing pending.
+  first, then checked with nothing pending; so is a regeneration, which saves
+  no question but answers one.
   Images: `USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND` per user for the
   trial, counted from the image files the chat image tool saved in the user's
   chat sessions (`backend/onyx/db/usage.py:count_generated_images`). The tool
