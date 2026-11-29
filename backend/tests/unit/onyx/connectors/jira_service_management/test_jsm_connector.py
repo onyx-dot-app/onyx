@@ -10,7 +10,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from onyx.configs.constants import DocumentSource
 from onyx.connectors.connector_runner import CheckpointOutputWrapper
+from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
 from onyx.connectors.jira_service_management.config import (
     JiraServiceManagementConnectorConfig,
 )
@@ -367,6 +369,161 @@ def test_unfinished_comments_are_not_indexed(monkeypatch: pytest.MonkeyPatch) ->
         and item.failure_message.startswith("Jira did not finish")
         for item in items
     )
+
+
+def _index_one(
+    connector: JiraServiceManagementConnector, ops: MagicMock, request: CustomerRequest
+) -> Document:
+    ops.search_issues.return_value = IssueSearchPage(
+        issues=[IssueRef(key=request.issue_key)], is_last=True
+    )
+    ops.get_request.return_value = request
+    items, _checkpoint = _run(connector)
+    return next(item for item in items if isinstance(item, Document))
+
+
+def test_custom_fields_go_in_the_body_and_empty_values_are_skipped() -> None:
+    connector, ops = _connector()
+    document = _index_one(
+        connector,
+        ops,
+        _request(
+            "100",
+            "IT-1",
+            requestFieldValues=[
+                {"fieldId": "summary", "label": "Summary", "value": "VPN is down"},
+                {
+                    "fieldId": "description",
+                    "label": "Description",
+                    "value": "Since Monday",
+                },
+                {"fieldId": "customfield_1", "label": "Impact", "value": "High"},
+                {
+                    "fieldId": "customfield_2",
+                    "label": "Steps",
+                    "value": "Open VPN\nConnect",
+                },
+                {"fieldId": "customfield_3", "label": "Blank", "value": "  "},
+                {"fieldId": "customfield_4", "label": "Missing", "value": None},
+                {"fieldId": "customfield_5", "value": {"value": "Laptop"}},
+            ],
+        ),
+    )
+
+    texts = [section.text for section in document.sections]
+    assert texts[0] == "Since Monday"
+    assert (
+        texts[1] == "Impact: High\n\nSteps:\nOpen VPN\nConnect\n\ncustomfield_5: Laptop"
+    )
+    assert "Blank" not in texts[1]
+    assert "Missing" not in texts[1]
+    assert "Summary" not in texts[1]
+    assert "VPN is down" not in texts[1]
+
+
+def test_comment_email_blacklist_skips_the_matching_author() -> None:
+    connector, ops = _connector(comment_email_blacklist=[" bot@example.com "])
+    ops.list_comments.return_value = CommentPage.model_validate(
+        {
+            "isLastPage": True,
+            "values": [
+                {
+                    "id": "1",
+                    "body": "from bot",
+                    "public": True,
+                    "author": {"emailAddress": "bot@example.com"},
+                },
+                {
+                    "id": "2",
+                    "body": "from ada",
+                    "public": True,
+                    "author": {"emailAddress": "ada@example.com"},
+                },
+                {
+                    "id": "3",
+                    "body": "different case",
+                    "public": True,
+                    "author": {"emailAddress": "Bot@example.com"},
+                },
+                {
+                    "id": "4",
+                    "body": "no email",
+                    "public": True,
+                    "author": {"displayName": "Guest"},
+                },
+            ],
+        }
+    )
+
+    document = _index_one(connector, ops, _request("100", "IT-1"))
+
+    texts = [section.text for section in document.sections]
+    assert "from bot" not in texts
+    assert "from ada" in texts
+    # The Jira connector matches the email exactly, so a different case stays.
+    assert "different case" in texts
+    assert "no email" in texts
+
+
+def test_participants_are_secondary_owners() -> None:
+    connector, ops = _connector()
+    document = _index_one(
+        connector,
+        ops,
+        _request(
+            "100",
+            "IT-1",
+            reporter={
+                "accountId": "ada",
+                "displayName": "Ada",
+                "emailAddress": "ada@example.com",
+            },
+            participants={
+                "values": [
+                    {
+                        "accountId": "ada",
+                        "displayName": "Ada",
+                        "emailAddress": "ada@example.com",
+                    },
+                    {
+                        "accountId": "bob",
+                        "displayName": "Bob",
+                        "emailAddress": "bob@example.com",
+                    },
+                    {"accountId": "nameless"},
+                ]
+            },
+        ),
+    )
+
+    assert document.primary_owners is not None
+    assert [owner.email for owner in document.primary_owners] == ["ada@example.com"]
+    assert document.secondary_owners is not None
+    assert [owner.email for owner in document.secondary_owners] == ["bob@example.com"]
+    assert document.secondary_owners[0].display_name == "Bob"
+    assert document.metadata["participants"] == ["Ada", "Bob"]
+
+
+def test_scoped_token_is_passed_to_the_gateway_and_ids_stay_on_the_site() -> None:
+    connector = JiraServiceManagementConnector(
+        jira_base_url=f"{_BASE}/",
+        project_key="IT",
+        scoped_token=True,
+    )
+    connector.set_credentials_provider(
+        OnyxStaticCredentialsProvider(
+            None,
+            DocumentSource.JIRA_SERVICE_MANAGEMENT.value,
+            {"jira_user_email": "ada@example.com", "jira_api_token": "token"},
+        )
+    )
+
+    assert connector.jira_base_url == _BASE
+    assert connector.ops.connector_specific_config == {
+        "jira_base_url": _BASE,
+        "scoped_token": True,
+    }
+    assert connector.doc_id("100") == f"{_BASE}/servicedesk/request/100"
 
 
 def _run_allowing_failures(

@@ -58,6 +58,8 @@ _PAGE_SIZE: int = 50
 _MAX_SECTION_CHARS: int = 100_000
 _MAX_COMMENT_PAGES: int = 200
 _MAX_PARTICIPANTS: int = 50
+# Summary is the title. Description is the first section.
+_TITLE_AND_DESCRIPTION_FIELDS: frozenset[str] = frozenset({"summary", "description"})
 
 
 class _CommentsTruncated(Exception):
@@ -108,6 +110,27 @@ def project_jql(
     if end is not None:
         clause += f" AND updated <= {int(end * 1000)}"
     return clause
+
+
+def custom_field_text(request: CustomerRequest) -> str:
+    """Request form fields other than summary and description.
+
+    Empty values are left out. A one-line value stays on the label's line.
+    A longer value starts on the next line.
+    """
+    blocks: list[str] = []
+    for field in request.request_field_values:
+        if field.field_id.lower() in _TITLE_AND_DESCRIPTION_FIELDS:
+            continue
+        value = plain_text(field.value)
+        if not value:
+            continue
+        label = (field.label or "").strip() or field.field_id
+        if "\n" in value:
+            blocks.append(f"{label}:\n{value}")
+        else:
+            blocks.append(f"{label}: {value}")
+    return "\n\n".join(blocks)
 
 
 def plain_text(value: Any, depth: int = 0) -> str:
@@ -177,10 +200,18 @@ class JiraServiceManagementConnector(
         jira_base_url: str,
         project_key: str,
         include_internal_comments: bool = True,
+        comment_email_blacklist: list[str] | None = None,
+        scoped_token: bool = False,
     ) -> None:
         self.jira_base_url = jira_base_url.rstrip("/")
         self.project_key = project_key.strip().upper()
         self.include_internal_comments = include_internal_comments
+        # Same rule as the Jira connector: strip each address, then match it
+        # to the comment author's email.
+        self._comment_email_blacklist = tuple(
+            email.strip() for email in (comment_email_blacklist or [])
+        )
+        self.scoped_token = scoped_token
         self._ops: JiraServiceManagementSourceOperations | None = None
         self._desk: ServiceDesk | None = None
 
@@ -198,7 +229,10 @@ class JiraServiceManagementConnector(
     ) -> None:
         self._ops = JiraServiceManagementSourceOperations(
             credentials_provider=credentials_provider,
-            connector_specific_config={"jira_base_url": self.jira_base_url},
+            connector_specific_config={
+                "jira_base_url": self.jira_base_url,
+                "scoped_token": self.scoped_token,
+            },
         )
         self._desk = None
 
@@ -260,8 +294,11 @@ class JiraServiceManagementConnector(
         sections: list[TextSection | ImageSection | TabularSection] = [
             TextSection(link=link, text=_clip(description))
         ]
+        fields = custom_field_text(request)
+        if fields:
+            sections.append(TextSection(link=link, text=_clip(fields)))
         for comment in self._comments(request.issue_key):
-            if not self.include_internal_comments and not comment.public:
+            if not self._comment_kept(comment):
                 continue
             body = plain_text(comment.body)
             if not body:
@@ -301,9 +338,16 @@ class JiraServiceManagementConnector(
             doc_updated_at=updated,
             doc_created_at=created,
             primary_owners=[reporter] if reporter is not None else None,
+            secondary_owners=_secondary_owners(request),
             metadata=metadata,
             parent_hierarchy_raw_node_id=self.project_node_id(),
         )
+
+    def _comment_kept(self, comment: CustomerComment) -> bool:
+        if not self.include_internal_comments and not comment.public:
+            return False
+        email = comment.author.email_address if comment.author is not None else None
+        return email not in self._comment_email_blacklist
 
     def _emit(self, request: CustomerRequest) -> Document | ConnectorFailure | None:
         try:
@@ -575,3 +619,27 @@ def _expert(user: JsmUser | None) -> BasicExpertInfo | None:
     if user is None or (user.label() is None and user.email_address is None):
         return None
     return BasicExpertInfo(display_name=user.label(), email=user.email_address)
+
+
+def _same_person(left: JsmUser | None, right: JsmUser) -> bool:
+    """True when both users are the reporter, so the reporter stays primary."""
+    if left is None:
+        return False
+    if left.account_id and right.account_id:
+        return left.account_id == right.account_id
+    if left.email_address and right.email_address:
+        return left.email_address.casefold() == right.email_address.casefold()
+    return left.label() is not None and left.label() == right.label()
+
+
+def _secondary_owners(request: CustomerRequest) -> list[BasicExpertInfo] | None:
+    if request.participants is None:
+        return None
+    owners: list[BasicExpertInfo] = []
+    for user in request.participants.values[:_MAX_PARTICIPANTS]:
+        if _same_person(request.reporter, user):
+            continue
+        expert = _expert(user)
+        if expert is not None:
+            owners.append(expert)
+    return owners or None

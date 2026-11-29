@@ -3303,6 +3303,10 @@
             "include_internal_comments": {
               "label": "Incluir comentarios internos",
               "description": "Indexa los comentarios solo para agentes. Desactívelo para conservar solo los comentarios visibles para el cliente. Un cambio reindexa el proyecto."
+            },
+            "comment_email_blacklist": {
+              "label": "Lista de exclusión de correos de comentarios",
+              "description": "Omite los comentarios de estas direcciones. Útil para bots. La comparación usa el correo del autor. Un cambio reindexa el proyecto."
             }
           }
         },

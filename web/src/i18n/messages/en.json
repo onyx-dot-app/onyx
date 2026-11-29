@@ -3303,6 +3303,10 @@
             "include_internal_comments": {
               "label": "Include Internal Comments",
               "description": "Index agent-only comments. Turn this off to keep customer-visible comments only. Changing it reindexes the project."
+            },
+            "comment_email_blacklist": {
+              "label": "Comment Email Blacklist",
+              "description": "Skip comments from these email addresses. Use this for bots. The match is the author's email. Changing it reindexes the project."
             }
           }
         },

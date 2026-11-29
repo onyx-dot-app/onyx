@@ -16,6 +16,8 @@ class JiraServiceManagementCredentialBinding(CredentialBinding):
 
     # Document ids are request URLs on this site. A change reindexes.
     jira_base_url: Annotated[str, FieldPolicy(FieldClass.IDENTITY)]
+    # Selects the API gateway. Document ids keep jira_base_url.
+    scoped_token: Annotated[bool, FieldPolicy(FieldClass.COSMETIC)] = False
 
 
 class JiraServiceManagementConnectorConfig(
@@ -29,6 +31,10 @@ class JiraServiceManagementConnectorConfig(
     # Agent-only comments are part of the request text when this is on.
     # Turning it off removes them on the next full index.
     include_internal_comments: Annotated[bool, FieldPolicy(FieldClass.BEHAVIOR)] = True
+    # Drops these authors' comments from the request text.
+    comment_email_blacklist: Annotated[
+        list[str] | None, FieldPolicy(FieldClass.BEHAVIOR)
+    ] = None
 
     @field_validator("project_key")
     @classmethod

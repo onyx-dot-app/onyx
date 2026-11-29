@@ -520,7 +520,12 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
         {
             "jira_base_url": "https://example.atlassian.net",
             "project_key": "IT",
-        }
+        },
+        {
+            "jira_base_url": "https://example.atlassian.net",
+            "project_key": "IT",
+            "scoped_token": True,
+        },
     ],
     # The root page check reads a page only when a root page is set.
     DocumentSource.NOTION: [{"root_page_id": "17ab3186873d418fb899c3f6a43f68de"}],

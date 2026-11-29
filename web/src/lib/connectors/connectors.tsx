@@ -478,6 +478,7 @@ export const connectorConfigs: Record<
           "connectors.jiraServiceManagement.fields.jira_base_url.description",
         subDescription: "siteUrl",
       },
+      ATLASSIAN_SCOPED_TOKEN_FIELD,
       {
         type: "text",
         label: "connectors.jiraServiceManagement.fields.project_key.label",
@@ -497,6 +498,15 @@ export const connectorConfigs: Record<
         default: true,
         description:
           "connectors.jiraServiceManagement.fields.include_internal_comments.description",
+      },
+      {
+        type: "list",
+        label:
+          "connectors.jiraServiceManagement.fields.comment_email_blacklist.label",
+        name: "comment_email_blacklist",
+        description:
+          "connectors.jiraServiceManagement.fields.comment_email_blacklist.description",
+        optional: true,
       },
     ],
     advanced_values: [],

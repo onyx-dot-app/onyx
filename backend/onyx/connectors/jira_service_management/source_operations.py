@@ -21,6 +21,7 @@ from urllib3.util.retry import Retry
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.capabilities import CredentialCapability
+from onyx.connectors.cross_connector_utils.miscellaneous_utils import scoped_url
 from onyx.connectors.cross_connector_utils.server_wait import bound_server_wait
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
@@ -121,6 +122,60 @@ def is_cloud_credential(credentials: Mapping[str, Any]) -> bool:
     return isinstance(email, str) and bool(email.strip())
 
 
+def api_root(site: str, *, scoped_token: bool) -> str:
+    """The host the session calls.
+
+    A scoped Cloud token uses ``api.atlassian.com/ex/jira/<cloudId>``. The
+    site URL stays on document links. Resolving the cloud id calls the site's
+    ``/_edge/tenant_info``.
+    """
+    root = site.rstrip("/")
+    if not scoped_token:
+        return root
+    try:
+        return scoped_url(root, "jira").rstrip("/")
+    except KeyError as error:
+        raise ConnectorValidationError(
+            f"Onyx cannot get the Atlassian cloud id of {root} "
+            "(`/_edge/tenant_info`). Scoped API tokens work only with "
+            "Jira Cloud. Check the site URL."
+        ) from error
+    except requests.HTTPError as error:
+        response = error.response
+        status = response.status_code if response is not None else None
+        if (
+            response is not None
+            and "/_edge/tenant_info" in (response.url or "")
+            and status is not None
+            and 400 <= status < 500
+            and status != 429
+        ):
+            raise ConnectorValidationError(
+                f"Onyx cannot get the Atlassian cloud id of {root} "
+                "(`/_edge/tenant_info`). Scoped API tokens work only with "
+                "Jira Cloud. Check the site URL."
+            ) from error
+        raise JsmApiError(
+            "Jira did not return an Atlassian cloud id.",
+            status_code=status,
+            method="GET",
+            url=response.url if response is not None else None,
+        ) from error
+    except requests.Timeout as error:
+        raise TimedOutValidationError(
+            "Jira did not answer the cloud id lookup in time."
+        ) from error
+    except requests.ConnectionError as error:
+        raise UnreachableValidationError(
+            "Onyx could not reach the Jira site. Check the site URL."
+        ) from error
+    except ValueError as error:
+        raise ConnectorValidationError(
+            f"{root} did not answer like Jira Cloud. Scoped API tokens work "
+            "only with Jira Cloud. Check the site URL."
+        ) from error
+
+
 def _error_detail(response: requests.Response) -> str:
     try:
         body: Any = response.json()
@@ -165,12 +220,17 @@ class JiraServiceManagementSourceOperations(SourceOperations):
     config_keys = frozenset(JiraServiceManagementCredentialBinding.model_fields)
 
     _client_cache: tuple[requests.Session, str, bool] | None = None
+    _scoped_token: bool = False
 
     def _lock(self) -> threading.Lock:
         return vars(self).setdefault("_build_lock", threading.Lock())
 
     def _client(self) -> tuple[requests.Session, str, bool]:
-        """The session, the site root, and whether the site is Cloud."""
+        """The session, the API root, and whether the credential is Cloud.
+
+        A scoped token's API root is ``api.atlassian.com``. Document links
+        stay on the site URL the admin entered.
+        """
         if self._client_cache is not None:
             return self._client_cache
         with self._lock():
@@ -185,6 +245,7 @@ class JiraServiceManagementSourceOperations(SourceOperations):
             if not isinstance(token, str) or not token:
                 raise ConnectorMissingCredentialError("Jira Service Management")
             cloud = is_cloud_credential(credentials)
+            self._scoped_token = binding.scoped_token
             if cloud:
                 email = str(credentials[JIRA_USER_EMAIL_KEY]).strip()
                 auth: tuple[str, str] | None = (email, token)
@@ -200,7 +261,7 @@ class JiraServiceManagementSourceOperations(SourceOperations):
                     "Authorization": f"Bearer {token}",
                     "X-ExperimentalApi": "true",
                 }
-            root = binding.jira_base_url.rstrip("/")
+            root = api_root(binding.jira_base_url, scoped_token=binding.scoped_token)
             session = requests.Session()
             session.auth = auth
             session.headers.update(headers)
@@ -258,6 +319,12 @@ class JiraServiceManagementSourceOperations(SourceOperations):
                 "Onyx could not reach the Jira site. Check the site URL."
             ) from e
         if response.status_code == 401:
+            if self._scoped_token:
+                raise CredentialInvalidError(
+                    "Jira rejected the scoped API token. Check the account "
+                    "email, the token, and that it can read the account and "
+                    "the service desk."
+                )
             raise CredentialInvalidError(
                 "Jira rejected the account. Check the email and API token, "
                 "or the personal access token on Data Center."

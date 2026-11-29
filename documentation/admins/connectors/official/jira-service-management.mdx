@@ -12,18 +12,26 @@ Onyx checks Jira for new and changed requests every **30** minutes.
 | Content | Notes |
 | --- | --- |
 | Requests | Summary, description, request type, and status. |
-| Comments | Public comments and, by default, agent-only comments. |
+| Form fields | Other fields on the request form. Empty fields are left out. |
+| Comments | Public comments and, by default, agent-only comments. Comments from addresses on the blacklist are left out. |
+| Owners | The reporter is the owner. Request participants are additional owners. |
 | Scope | One service project, set by its project key. |
 | Attachments | Files on a request are not indexed. |
 
 The connector reads the same Jira account a Jira connector uses. On Jira Cloud, sign in with an email and an API token.
-On Jira Data Center, sign in with a personal access token and leave the email empty.
+A classic token leaves **Scoped API Token** off. A scoped token turns it on.
+Onyx then calls Jira through `api.atlassian.com`. On Jira Data Center,
+sign in with a personal access token and leave the email empty. A scoped token is a Cloud token.
+Data Center does not use it.
 
 The account must be an agent on the service desk. A customer account only returns the requests that customer can open.
 
 **Include Internal Comments** is on by default. Those comments are part of the request text.
 Anyone who can read the request in Onyx can read them. Turn the option off to index customer-visible comments only.
 Onyx then reindexes the project.
+
+**Comment Email Blacklist** is optional. Onyx drops a comment when the author's email is on the list.
+The match is the email Jira sends, after spaces are removed. A change reindexes the project. Use it for bots.
 
 This connector does not copy Jira Service Management permissions.
 Set who can read the requests under **Document Access**.
@@ -43,8 +51,10 @@ and **Browse Projects** for that project.
     Copy it. Atlassian shows it only once.
   </Step>
 
-  <Step title="Use a classic token">
-    Create a classic API token. A scoped token is not used by this connector.
+  <Step title="Choose the token type">
+    A classic token leaves **Scoped API Token** off. A scoped token turns it on.
+    The token must be able to read the account, the service desk, and the project's requests.
+    Create the token with those read permissions.
   </Step>
 </Steps>
 
@@ -66,7 +76,7 @@ and Jira issues in the project.
 
   <Step title="Connect the account">
     Select **Create New** and enter the account. Cloud uses the email and the API token.
-    Data Center uses the personal access token only.
+    Data Center uses the personal access token only. Turn on **Scoped API Token** only for a scoped Cloud token.
   </Step>
 
   <Step title="Enter the project key">
@@ -75,6 +85,7 @@ and Jira issues in the project.
 
   <Step title="Choose the comments">
     Leave **Include Internal Comments** on to index agent notes. Turn it off to index customer-visible comments only.
+    To skip comments from a bot, add its email under **Comment Email Blacklist**.
   </Step>
 
   <Step title="Review the checks">

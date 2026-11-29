@@ -3303,6 +3303,10 @@
             "include_internal_comments": {
               "label": "包含内部评论",
               "description": "索引仅客服可见的评论。关闭后只保留客户可见的评论。更改后会重新索引该项目。"
+            },
+            "comment_email_blacklist": {
+              "label": "评论邮箱黑名单",
+              "description": "跳过这些邮箱地址的评论。用于机器人。匹配使用作者的邮箱。更改后会重新索引该项目。"
             }
           }
         },

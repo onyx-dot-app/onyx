@@ -3303,6 +3303,10 @@
             "include_internal_comments": {
               "label": "Interne Kommentare einschließen",
               "description": "Agentenkommentare indexieren. Ausschalten, um nur für Kunden sichtbare Kommentare zu behalten. Eine Änderung indexiert das Projekt neu."
+            },
+            "comment_email_blacklist": {
+              "label": "Kommentar-E-Mail-Ausschlussliste",
+              "description": "Kommentare dieser E-Mail-Adressen überspringen. Nützlich für Bots. Der Vergleich nutzt die E-Mail des Autors. Eine Änderung indexiert das Projekt neu."
             }
           }
         },

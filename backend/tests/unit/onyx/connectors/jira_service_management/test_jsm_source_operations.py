@@ -87,6 +87,66 @@ def test_cloud_lists_every_request_with_basic_auth(
     assert params["requestStatus"] == "ALL_REQUESTS"
 
 
+def test_scoped_token_calls_the_atlassian_gateway(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway_root = "https://api.atlassian.com/ex/jira/cloud-1"
+    calls: list[tuple[str, str]] = []
+
+    def fake_scoped(url: str, product: str) -> str:
+        calls.append((url, product))
+        return gateway_root
+
+    monkeypatch.setattr(source_operations, "scoped_url", fake_scoped)
+    with patch.object(source_operations, "validate_base_url"):
+        gateway = JiraServiceManagementSourceOperations(
+            credentials_provider=OnyxStaticCredentialsProvider(
+                None,
+                DocumentSource.JIRA_SERVICE_MANAGEMENT.value,
+                {"jira_user_email": "ada@example.com", "jira_api_token": "token"},
+            ),
+            connector_specific_config={
+                "jira_base_url": _BASE,
+                "scoped_token": True,
+            },
+        )
+    get = MagicMock(return_value=_response(200, {"displayName": "Ada"}))
+    with patch.object(requests.Session, "get", get):
+        assert gateway.get_myself().display_name == "Ada"
+
+    assert calls == [(_BASE, "jira")]
+    assert get.call_args.args[0] == f"{gateway_root}/rest/api/3/myself"
+    session, root, is_cloud = gateway._client()
+    assert root == gateway_root
+    assert is_cloud is True
+    assert session.auth == ("ada@example.com", "token")
+    assert "X-ExperimentalApi" not in session.headers
+
+
+def test_scoped_token_without_a_cloud_id_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(_url: str, _product: str) -> str:
+        raise KeyError("cloudId")
+
+    monkeypatch.setattr(source_operations, "scoped_url", fail)
+    with patch.object(source_operations, "validate_base_url"):
+        gateway = JiraServiceManagementSourceOperations(
+            credentials_provider=OnyxStaticCredentialsProvider(
+                None,
+                DocumentSource.JIRA_SERVICE_MANAGEMENT.value,
+                {"jira_user_email": "ada@example.com", "jira_api_token": "token"},
+            ),
+            connector_specific_config={
+                "jira_base_url": _BASE,
+                "scoped_token": True,
+            },
+        )
+
+    with pytest.raises(ConnectorValidationError, match="cloud id"):
+        gateway.get_myself()
+
+
 def test_cloud_session_uses_basic_auth_and_server_uses_bearer(
     cloud: JiraServiceManagementSourceOperations,
     server: JiraServiceManagementSourceOperations,
