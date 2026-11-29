@@ -371,7 +371,9 @@ class JsmSourceOperations(SourceOperations):
                 yield unseen
             if is_last:
                 break
-            step = max(1, raw_count - 1) if page_size > 1 and raw_count > 1 else raw_count
+            step = (
+                max(1, raw_count - 1) if page_size > 1 and raw_count > 1 else raw_count
+            )
             start += step
         else:
             raise RuntimeError(f"JSM /request kept paging past {_MAX_PAGES} pages")

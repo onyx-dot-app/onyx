@@ -5,7 +5,8 @@ description: "Access customer requests, service desks, and comments from Jira Se
 
 ## How it works
 
-The **Jira Service Management (JSM)** connector pulls customer requests, request types, statuses, and portal comments directly from Atlassian's Service Desk REST API (`/rest/servicedeskapi`).
+The **Jira Service Management (JSM)** connector pulls customer requests, request types, statuses,
+and portal comments directly from Atlassian's Service Desk REST API (`/rest/servicedeskapi`).
 
 | Content | Notes |
 | --- | --- |
@@ -13,20 +14,24 @@ The **Jira Service Management (JSM)** connector pulls customer requests, request
 | Comments | Indexes public customer portal comments by default. Internal agent notes can optionally be included via **Include Internal Comments**. |
 | Scope | Optional **Service Desk Project Key** filter. Leave blank to index all Service Desks visible to the credential. |
 
-Onyx supports both **Jira Service Management Cloud** (Email + API Token, including scoped tokens) and **Jira Service Management Data Center / Server** (Personal Access Token).
+Onyx supports both **Jira Service Management Cloud** (Email + API Token, including scoped tokens)
+and **Jira Service Management Data Center / Server** (Personal Access Token).
 
 ## Setting up
 
 ### Authorization
 
-1. **JSM Cloud:** Create an Atlassian API Token from **Atlassian Account Settings → Security → API tokens** and pair it with your Atlassian account email.
-2. **JSM Data Center / Server:** Create a Personal Access Token (PAT) in your JSM user profile and leave the account email blank.
+- **JSM Cloud:** Create an Atlassian API Token from **Atlassian Account Settings → Security → API tokens** and pair it
+  with your Atlassian account email.
+- **JSM Data Center / Server:** Create a Personal Access Token (PAT)
+  in your JSM user profile and leave the account email blank.
 
 ### Indexing
 
 <Steps>
   <Step title="Enter your Jira Service Management Site URL">
-    In the Onyx Admin Panel, go to **Connectors → Jira Service Management** and enter your site URL (for example, `https://your-domain.atlassian.net`).
+    In the Onyx Admin Panel, go to **Connectors → Jira Service Management** and enter your site URL (for example,
+    `https://your-domain.atlassian.net`).
   </Step>
 
   <Step title="Connect your Atlassian credential">
@@ -34,11 +39,15 @@ Onyx supports both **Jira Service Management Cloud** (Email + API Token, includi
   </Step>
 
   <Step title="Configure optional filters">
-    Optionally specify a **Service Desk Project Key** (e.g. `ITSM`), toggle **Include Internal Comments** (disabled by default to keep internal agent notes private), or exclude automated bot emails via **Comment Email Blacklist**.
+    Optionally specify a **Service Desk Project Key** (e.g. `ITSM`),
+    toggle **Include Internal Comments** (disabled by default to keep internal agent notes private),
+    or exclude automated bot emails via **Comment Email Blacklist**.
   </Step>
 
   <Step title="Choose document access">
-    Under **Document Access**, choose **Everyone in Your Organization** or restrict indexed requests to **Specific Groups** (Business / Enterprise).
+    Under **Document Access**,
+    choose **Everyone in Your Organization** or restrict indexed requests to **Specific Groups** (Business /
+    Enterprise).
   </Step>
 
   <Step title="Create the connector">
@@ -46,6 +55,8 @@ Onyx supports both **Jira Service Management Cloud** (Email + API Token, includi
   </Step>
 
   <Step title="Verify indexed requests">
-    Open the connector page and switch to the **Indexing** tab (or check **Admin Panel → Indexing Status**). Confirm the indexing run finishes with status **Indexed** and a positive document count matching your customer requests.
+    Open the connector page and switch to the **Indexing** tab (or check **Admin Panel → Indexing Status**).
+    Confirm the indexing run finishes with status **Indexed** and a positive document count matching your customer
+    requests.
   </Step>
 </Steps>
