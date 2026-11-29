@@ -36,8 +36,9 @@ env:
   KIND_VERSION: "v0.31.0"
   KUBECTL_VERSION: "v1.35.0"
   KIND_CLUSTER: "harness"
-  # A pinned gVisor release. The job checks the published sha512 of each binary.
-  GVISOR_RELEASE: "20261012.0"
+  # A pinned gVisor release and the sha512 of its x86_64 gvisor.tar.bz2.
+  GVISOR_RELEASE: "20261116.0"
+  GVISOR_SHA512: "c87d792d5842efb70c38ee822124cfe0821a547715e7abcf3f2b14997cd02784edaa0b91e238ec5c27a25a1b9e00bf98113398eb62a0778d8d20d4e222f8b0e0"
 
 jobs:
   changes:
@@ -226,17 +227,18 @@ jobs:
       - name: Install gVisor
         run: |
           set -euo pipefail
-          url="https://storage.googleapis.com/gvisor/releases/release/${GVISOR_RELEASE}/x86_64"
           dir="${RUNNER_TEMP}/gvisor"
           mkdir -p "${dir}"
-          cd "${dir}"
-          for bin in runsc containerd-shim-runsc-v1; do
-            curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
-              -O "${url}/${bin}" -O "${url}/${bin}.sha512"
-          done
-          sha512sum -c runsc.sha512 -c containerd-shim-runsc-v1.sha512
-          chmod a+rx runsc containerd-shim-runsc-v1
-          sudo mv runsc containerd-shim-runsc-v1 /usr/local/bin/
+          curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
+            --output "${dir}/gvisor.tar.bz2" \
+            "https://storage.googleapis.com/gvisor/releases/release/${GVISOR_RELEASE}/x86_64/gvisor.tar.bz2"
+          echo "${GVISOR_SHA512}  ${dir}/gvisor.tar.bz2" | sha512sum --check -
+          # runsc runs the sentry and helpers from gvisor-bin/ next to its own
+          # (resolved) path, so keep the tree together.
+          sudo mkdir -p /usr/local/lib/gvisor
+          sudo tar -xjf "${dir}/gvisor.tar.bz2" -C /usr/local/lib/gvisor
+          sudo ln -sf /usr/local/lib/gvisor/runsc /usr/local/bin/runsc
+          sudo ln -sf /usr/local/lib/gvisor/containerd-shim-runsc-v1 /usr/local/bin/containerd-shim-runsc-v1
           # Two runtimes: gVisor defaults, and --net-raw (raw sockets, which
           # iptables in gVisor's netstack needs).
           sudo /usr/local/bin/runsc install --runtime runsc
