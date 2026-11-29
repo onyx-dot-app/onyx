@@ -225,8 +225,8 @@ integration change reloads running Craft sessions through
 `server/features/build/configs.py:SANDBOX_PROXY_INJECTED_PLACEHOLDER`. The
 resolvers claim a request by host or by the gate's attribution, never by the
 placeholder value. `sandbox_proxy/server.py:build_resolvers` registers the
-resolvers. `backend/onyx/sandbox_proxy/resolvers/onyx_pat.py:OnyxPatResolver` claims the Onyx API host
-and injects the Craft PAT. `backend/onyx/sandbox_proxy/resolvers/integration.py:IntegrationResolver`
+resolvers. `sandbox_proxy/resolvers/onyx_pat.py:OnyxPatResolver` claims the Onyx API host
+and injects the Craft PAT. `sandbox_proxy/resolvers/integration.py:IntegrationResolver`
 injects the credential of the matched integration through
 `integrations/call_credentials.py:resolve_call_credentials`: `resolve_connection`
 (which refreshes a token that expires soon) and `render_headers`; an OAuth
@@ -292,8 +292,8 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    the request, as for a request that matches only `unspecified`. The command ID is a same-user hint like
    the session tag: a process of the VM can send another command's ID. The initial IP listing fails loudly when
    two sandboxes share an IP
-   (`backend/onyx/sandbox_proxy/sandbox_identity/kubernetes.py:K8sInformerLookup._initial_list`,
-   `backend/onyx/sandbox_proxy/sandbox_identity/docker.py:DockerEventsLookup._initial_sync`).
+   (`sandbox_proxy/sandbox_identity/kubernetes.py:K8sInformerLookup._initial_list`,
+   `sandbox_proxy/sandbox_identity/docker.py:DockerEventsLookup._initial_sync`).
    A frozen cache rejects every sandbox created after it froze. The Kubernetes
    watch has a read deadline, and `K8sInformerLookup.is_synced` turns false
    when the last relist is stale, so `/healthz` fails and the liveness probe
@@ -338,14 +338,14 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    `_inflight_tasks`, or a shutdown leaves its row pending until the orphan
    window.
 9. `pinned-upstream-addresses` **Pinned addresses only.**
-   `GateAddon.server_connect` calls `backend/onyx/sandbox_proxy/destination_policy.py:resolve_destination`
+   `GateAddon.server_connect` calls `sandbox_proxy/destination_policy.py:resolve_destination`
    and pins the TCP connection to those addresses through
    `UpstreamEventLoop`. The hostname stays for SNI and certificate checks.
    Keep the real TLS tests when you upgrade mitmproxy.
 10. `ca-key-stays-in-proxy` **The CA key stays in the proxy.** Kubernetes
     stores it in a Secret in the proxy namespace and projects only the
     certificate to sandboxes
-    (`backend/onyx/sandbox_proxy/certificate_authority/kubernetes.py:K8sSecretCAStore`). Never mount the
+    (`sandbox_proxy/certificate_authority/kubernetes.py:K8sSecretCAStore`). Never mount the
     key or the Secret into the sandbox namespace. A CA rotation breaks TLS in
     every running sandbox, because sandboxes install the CA only at boot.
 11. `url-patterns-on-app-row` **URL patterns live on the app row, not the
@@ -511,7 +511,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
   `backend/onyx/integrations/craft.py:craft_service_urls` leaves that pattern
   out of the app's service URLs, with no error.
 - `credential-resolver` **A credential resolver.** Copy `OnyxPatResolver`; list the resolvers with
-  `git ls-files backend/onyx/sandbox_proxy/resolvers/`. Register it in
+  `git ls-files sandbox_proxy/resolvers/`. Register it in
   `build_resolvers`. Claim requests by a disjoint host set. Raise
   `CredentialUnavailableError` when a credential is required but missing;
   return empty headers only when the request may go out without one.
@@ -521,7 +521,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
   approval row, so the session grant in `submit_decision` can cover it.
 - `investigate-app-call-failed` **Investigate "the agent's call to an app failed".** Read the
   response the agent got first: a proxy 403 carries the error code from
-  `backend/onyx/sandbox_proxy/errors.py`. A Blocked action returns
+  `sandbox_proxy/errors.py`. A Blocked action returns
   `policy_denied` and writes no log line (`sandbox_proxy/addons/gate.py:GateAddon._resolve_and_match`).
   Then find the request in the `sandbox-proxy` log. An `egress_block` line
   carries the `reason`, and an `egress_allow` line carries the credential

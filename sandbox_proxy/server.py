@@ -16,37 +16,12 @@ from mitmproxy.tools.dump import DumpMaster
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.db.engine.sql_engine import SqlEngine
-from onyx.sandbox_proxy.addons.gate import GateAddon
-from onyx.sandbox_proxy.certificate_authority.bootstrap import (
-    CABootstrap,
-    MaterializedCA,
-    build_ca_store,
-)
-from onyx.sandbox_proxy.credential_injection import (
-    CredentialInjectionDispatcher,
-    CredentialResolver,
-)
-from onyx.sandbox_proxy.destination_policy import (
-    UpstreamEventLoop,
-    parse_destination_policy,
-)
-from onyx.sandbox_proxy.models import DestinationPolicyConfig
-from onyx.sandbox_proxy.relay_tls import RelayTLSConfig, RelayTLSListener, loopback_for
-from onyx.sandbox_proxy.request_evaluator import IntegrationRequestEvaluator
-from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
-from onyx.sandbox_proxy.resolvers.onyx_pat import OnyxPatResolver
-from onyx.sandbox_proxy.sandbox_identity.resolution import (
-    IdentityResolver,
-    SandboxIPLookup,
-    build_ip_lookup,
-)
-from onyx.sandbox_proxy.sandbox_identity.signed import SignedIdentityVerifier
-from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
+from onyx.egress.signed_identity import SignedIdentityVerifier
+from onyx.egress.signed_lookups import (
     CachedNodeSigningKeyLookup,
     CacheReplayGuard,
     CacheSandboxPlacementLookup,
 )
-from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
 from onyx.server.features.build.configs import (
     ONYX_SERVER_URL,
     SANDBOX_FIRECRACKER_ENABLED,
@@ -66,6 +41,31 @@ from onyx.server.features.build.configs import (
 from onyx.utils.encryption import validate_encryption_configuration
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import set_is_ee_if_available
+from sandbox_proxy.addons.gate import GateAddon
+from sandbox_proxy.certificate_authority.bootstrap import (
+    CABootstrap,
+    MaterializedCA,
+    build_ca_store,
+)
+from sandbox_proxy.credential_injection import (
+    CredentialInjectionDispatcher,
+    CredentialResolver,
+)
+from sandbox_proxy.destination_policy import (
+    UpstreamEventLoop,
+    parse_destination_policy,
+)
+from sandbox_proxy.models import DestinationPolicyConfig
+from sandbox_proxy.relay_tls import RelayTLSConfig, RelayTLSListener, loopback_for
+from sandbox_proxy.request_evaluator import IntegrationRequestEvaluator
+from sandbox_proxy.resolvers.integration import IntegrationResolver
+from sandbox_proxy.resolvers.onyx_pat import OnyxPatResolver
+from sandbox_proxy.sandbox_identity.resolution import (
+    IdentityResolver,
+    SandboxIPLookup,
+    build_ip_lookup,
+)
+from sandbox_proxy.usable_integrations import UsableIntegrations
 
 _DB_POOL_SIZE = 4
 _DB_MAX_OVERFLOW = 4

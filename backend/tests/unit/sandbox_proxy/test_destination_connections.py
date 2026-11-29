@@ -17,18 +17,18 @@ import pytest
 from mitmproxy.proxy import server_hooks
 from mitmproxy.tools.dump import DumpMaster
 
-from onyx.sandbox_proxy import server
-from onyx.sandbox_proxy.addons import gate
-from onyx.sandbox_proxy.addons.gate import GateAddon
-from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
-from onyx.sandbox_proxy.destination_policy import (
+from onyx.egress.mcp_matching import CraftMCPTarget
+from onyx.server.security.models import SSRFProtectionLevel
+from sandbox_proxy import server
+from sandbox_proxy.addons import gate
+from sandbox_proxy.addons.gate import GateAddon
+from sandbox_proxy.credential_injection import CredentialInjectionDispatcher
+from sandbox_proxy.destination_policy import (
     UpstreamEventLoop,
     parse_destination_policy,
 )
-from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
-from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
-from onyx.sandbox_proxy.resolvers.mcp_matching import CraftMCPTarget
-from onyx.server.security.models import SSRFProtectionLevel
+from sandbox_proxy.request_evaluator import RequestEvaluator
+from sandbox_proxy.resolvers.integration import IntegrationResolver
 from tests.unit.sandbox_proxy.conftest import (
     NoMatchedRequest,
     StubResolver,
@@ -437,9 +437,9 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
     from onyx.db.models import Integration, User
     from onyx.integrations.call_credentials import CallCredentials
     from onyx.integrations.kinds import mcp_server as mcp_kind
-    from onyx.sandbox_proxy import request_evaluator
-    from onyx.sandbox_proxy import usable_integrations as usable
-    from onyx.sandbox_proxy.resolvers import integration as integration_resolver
+    from sandbox_proxy import request_evaluator
+    from sandbox_proxy import usable_integrations as usable
+    from sandbox_proxy.resolvers import integration as integration_resolver
 
     async def exercise() -> None:
         async with _upstream(address) as (port, requests):

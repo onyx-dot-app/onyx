@@ -28,21 +28,21 @@ from mitmproxy.tools.dump import DumpMaster
 
 from onyx.cache.interface import CacheBackend
 from onyx.db.enums import ActionPolicy, IntegrationKind
+from onyx.egress.mcp_matching import (
+    CraftMCPTarget,
+    IntegrationMatchTarget,
+)
 from onyx.external_apps.matching.engine import (
     AllMatchedActions,
     GatedTarget,
     MatchedAction,
 )
 from onyx.integrations.models import ApiShape, UsableIntegrationIds
-from onyx.sandbox_proxy.credential_injection import CredentialResolver
-from onyx.sandbox_proxy.models import InjectionContext
-from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
-from onyx.sandbox_proxy.resolvers.mcp_matching import (
-    CraftMCPTarget,
-    IntegrationMatchTarget,
-)
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SandboxIdentity
-from onyx.sandbox_proxy.sandbox_identity.resolution import (
+from sandbox_proxy.credential_injection import CredentialResolver
+from sandbox_proxy.models import InjectionContext
+from sandbox_proxy.request_evaluator import RequestEvaluator
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SandboxIdentity
+from sandbox_proxy.sandbox_identity.resolution import (
     SandboxIdentityResolver,
     SandboxIPLookup,
 )
@@ -315,7 +315,7 @@ def mcp_ssrf_settings(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         return settings
 
     monkeypatch.setattr(
-        "onyx.sandbox_proxy.destination_policy.get_security_settings", read_settings
+        "sandbox_proxy.destination_policy.get_security_settings", read_settings
     )
     return settings
 

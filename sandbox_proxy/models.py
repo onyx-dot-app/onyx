@@ -6,7 +6,7 @@ from enum import Enum
 from pydantic import BaseModel, ConfigDict
 
 from onyx.external_apps.matching.engine import AllMatchedActions, GatedTarget
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox
 
 IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -56,20 +56,6 @@ class InjectionResult(BaseModel):
 
     outcome: InjectionOutcome
     block_detail: str | None = None
-
-
-class McpRpcKind(str, Enum):
-    PLUMBING = "PLUMBING"  # forward ungated (creds injected)
-    TOOL_CALL = "TOOL_CALL"  # gate per tool name
-    UNCLASSIFIABLE = "UNCLASSIFIABLE"  # fail closed — deny
-
-
-class McpRpcClassification(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    kind: McpRpcKind
-    # Tool names of every `tools/call` in the (possibly batched) body, in order.
-    tool_names: tuple[str, ...] = ()
 
 
 class McpProtocolRequest(BaseModel):

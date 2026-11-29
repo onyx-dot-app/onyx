@@ -188,6 +188,8 @@ jobs:
         with:
           context: ./backend
           file: ./backend/Dockerfile
+          # backend/Dockerfile copies the sandbox proxy from this named context.
+          build-contexts: sandbox_proxy=./sandbox_proxy
           # The production image; the Dockerfile's default (last) stage is the
           # dev variant.
           target: runtime

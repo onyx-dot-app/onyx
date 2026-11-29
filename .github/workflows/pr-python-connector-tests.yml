@@ -39,6 +39,7 @@ on:
       - main
     paths:
       - "backend/**"
+      - "sandbox_proxy/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/pr-python-connector-tests.yml"
@@ -117,6 +118,7 @@ jobs:
           filters: |
             backend:
               - 'backend/**'
+              - 'sandbox_proxy/**'
               - '!backend/tests/unit/**'
               - '!backend/tests/external_dependency_unit/**'
       - uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706

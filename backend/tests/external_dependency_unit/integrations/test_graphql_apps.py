@@ -21,7 +21,6 @@ from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.models import ActionSettings, ApprovalMode
-from onyx.sandbox_proxy.usable_integrations import load_match_targets
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
     ConnectionFieldsRequest,
@@ -36,6 +35,7 @@ from onyx.tools.models import (
     ToolCallException,
 )
 from onyx.tools.tool_implementations.api_app.graphql_tool import GraphQLTool
+from sandbox_proxy.usable_integrations import load_match_targets
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import give_access
 

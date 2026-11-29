@@ -25,28 +25,28 @@ from mitmproxy.tools.dump import DumpMaster
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
-from onyx.microvm.registry import (
-    get_sandbox_placement,
-)
-from onyx.sandbox_proxy.addons.gate import GateAddon
-from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
-from onyx.sandbox_proxy.destination_policy import (
-    UpstreamEventLoop,
-    parse_destination_policy,
-)
-from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
-from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIdentityResolver
-from onyx.sandbox_proxy.sandbox_identity.signed import (
+from onyx.egress.signed_identity import (
     SandboxClaims,
     SandboxPlacementLookup,
     SignedIdentityVerifier,
 )
-from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
+from onyx.egress.signed_lookups import (
     CachedNodeSigningKeyLookup,
     CacheReplayGuard,
 )
-from onyx.sandbox_proxy.server import build_relay_tls_listener
+from onyx.microvm.registry import (
+    get_sandbox_placement,
+)
+from sandbox_proxy.addons.gate import GateAddon
+from sandbox_proxy.credential_injection import CredentialInjectionDispatcher
+from sandbox_proxy.destination_policy import (
+    UpstreamEventLoop,
+    parse_destination_policy,
+)
+from sandbox_proxy.request_evaluator import RequestEvaluator
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox
+from sandbox_proxy.sandbox_identity.resolution import SandboxIdentityResolver
+from sandbox_proxy.server import build_relay_tls_listener
 
 OWNER = UUID("7c9e6679-7425-40de-944b-e07fc1f90ae7")
 log = logging.getLogger("harness")

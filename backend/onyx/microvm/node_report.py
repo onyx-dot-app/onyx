@@ -44,7 +44,7 @@ from onyx.microvm.registry import (
     record_node_report,
     set_node_draining,
 )
-from onyx.sandbox_proxy.sandbox_identity.signed import (
+from onyx.egress.signed_identity import (
     CLOCK_SKEW_SECONDS,
     NodeSigningKey,
     NodeSigningKeyLookup,

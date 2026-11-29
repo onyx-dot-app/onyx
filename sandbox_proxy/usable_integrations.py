@@ -17,12 +17,12 @@ from onyx.db.integration import (
     list_enabled_mcp_server_urls,
 )
 from onyx.db.models import ApiApp, ExternalApp
-from onyx.integrations.craft import load_usable_integration_ids
-from onyx.integrations.models import UsableIntegrationIds
-from onyx.sandbox_proxy.resolvers.mcp_matching import (
+from onyx.egress.mcp_matching import (
     IntegrationMatchTarget,
     parse_target,
 )
+from onyx.integrations.craft import load_usable_integration_ids
+from onyx.integrations.models import UsableIntegrationIds
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     openapi_to_url,
     parse_openapi_document,

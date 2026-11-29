@@ -4,6 +4,8 @@ x-backend: &backend
   image: ${ONYX_BACKEND_IMAGE:-onyx-mcp-ci-backend:local}
   build:
     context: ../../backend
+    additional_contexts:
+      sandbox_proxy: ../../sandbox_proxy
     dockerfile: Dockerfile
     target: runtime
   environment:

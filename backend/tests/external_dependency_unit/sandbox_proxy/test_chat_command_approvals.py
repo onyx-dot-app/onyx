@@ -46,6 +46,7 @@ from onyx.db.models import (
     Integration,
     User,
 )
+from onyx.egress import approval_cache
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import (
@@ -54,11 +55,6 @@ from onyx.external_apps.matching.engine import (
     MatchedAction,
 )
 from onyx.integrations.models import ApiShape, EffectivePolicy
-from onyx.sandbox_proxy import approval_cache
-from onyx.sandbox_proxy.addons.gate import GateAddon
-from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
-from onyx.sandbox_proxy.destination_policy import parse_destination_policy
-from onyx.sandbox_proxy.sandbox_identity.models import SessionContext
 from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.features.build.configs import SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS
 from onyx.server.query_and_chat import command_approvals
@@ -74,6 +70,10 @@ from onyx.tools.tool_implementations.sandbox.models import (
     CommandApprovalRequest,
     CommandApprovalResolved,
 )
+from sandbox_proxy.addons.gate import GateAddon
+from sandbox_proxy.credential_injection import CredentialInjectionDispatcher
+from sandbox_proxy.destination_policy import parse_destination_policy
+from sandbox_proxy.sandbox_identity.models import SessionContext
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.craft.db_helpers import (

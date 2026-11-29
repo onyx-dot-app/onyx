@@ -17,6 +17,7 @@ from onyx.db.enums import (
     IntegrationKind,
 )
 from onyx.db.models import ApiApp, ExternalApp, Integration, IntegrationAction
+from onyx.egress.mcp_matching import IntegrationMatchTarget
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.request import ProxiedRequest
@@ -26,17 +27,16 @@ from onyx.integrations.kinds import api as api_kind
 from onyx.integrations.kinds.api import ApiKindHandler, chat_tool_name
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import BUILTIN_ACTION_PREFIX, ApiShape
-from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget
-from onyx.sandbox_proxy.usable_integrations import (
-    app_match_target,
-    openapi_match_target,
-)
 from onyx.tools.models import IntegrationActionRef, ToolApprovalScope
 from onyx.tools.tool_implementations.api_app import openapi_parsing
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     openapi_to_method_specs,
 )
 from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
+from sandbox_proxy.usable_integrations import (
+    app_match_target,
+    openapi_match_target,
+)
 
 DB = MagicMock(spec=Session)
 HANDLER = ApiKindHandler()

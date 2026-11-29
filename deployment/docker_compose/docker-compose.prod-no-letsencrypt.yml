@@ -11,6 +11,8 @@ services:
     image: ${ONYX_BACKEND_IMAGE:-onyxdotapp/onyx-backend:${IMAGE_TAG:-latest}}
     build:
       context: ../../backend
+      additional_contexts:
+        sandbox_proxy: ../../sandbox_proxy
       dockerfile: Dockerfile
       # The shipped image; the Dockerfile's default (last) stage is the dev variant
       # with debugging tools (published with a -dev tag suffix).
@@ -95,6 +97,8 @@ services:
     image: ${ONYX_BACKEND_IMAGE:-onyxdotapp/onyx-backend:${IMAGE_TAG:-latest}}
     build:
       context: ../../backend
+      additional_contexts:
+        sandbox_proxy: ../../sandbox_proxy
       dockerfile: Dockerfile
       # The shipped image; the Dockerfile's default (last) stage is the dev variant
       # with debugging tools (published with a -dev tag suffix).
@@ -217,6 +221,8 @@ services:
     image: ${ONYX_BACKEND_IMAGE:-onyxdotapp/onyx-backend:${IMAGE_TAG:-latest}}
     build:
       context: ../../backend
+      additional_contexts:
+        sandbox_proxy: ../../sandbox_proxy
       dockerfile: Dockerfile
       target: runtime
     command: >
@@ -261,6 +267,8 @@ services:
     image: ${ONYX_BACKEND_IMAGE:-onyxdotapp/onyx-backend:${IMAGE_TAG:-latest}}
     build:
       context: ../../backend
+      additional_contexts:
+        sandbox_proxy: ../../sandbox_proxy
       dockerfile: Dockerfile
       target: runtime
     command: python -m onyx.webhook_server_main
@@ -288,6 +296,8 @@ services:
     image: ${ONYX_MODEL_SERVER_IMAGE:-onyxdotapp/onyx-model-server:${IMAGE_TAG:-latest}}
     build:
       context: ../../backend
+      additional_contexts:
+        sandbox_proxy: ../../sandbox_proxy
       dockerfile: Dockerfile.model_server
     # GPU Support: Uncomment the following lines to enable GPU support
     # Requires nvidia-container-toolkit to be installed on the host
@@ -332,6 +342,8 @@ services:
     image: ${ONYX_MODEL_SERVER_IMAGE:-onyxdotapp/onyx-model-server:${IMAGE_TAG:-latest}}
     build:
       context: ../../backend
+      additional_contexts:
+        sandbox_proxy: ../../sandbox_proxy
       dockerfile: Dockerfile.model_server
     # GPU Support: Uncomment the following lines to enable GPU support
     # Requires nvidia-container-toolkit to be installed on the host

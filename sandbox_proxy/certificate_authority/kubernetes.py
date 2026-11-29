@@ -13,10 +13,6 @@ import time
 from kubernetes import client
 from kubernetes.client.rest import ApiException
 
-from onyx.sandbox_proxy.certificate_authority.bootstrap import (
-    CAStore,
-    CAStoreConflictError,
-)
 from onyx.server.features.build.configs import (
     SANDBOX_NAMESPACE,
     SANDBOX_PROXY_CA_CONFIGMAP,
@@ -30,6 +26,10 @@ from onyx.server.features.build.sandbox.labels import (
     LABEL_K8S_MANAGED_BY_ONYX,
 )
 from onyx.utils.logger import setup_logger
+from sandbox_proxy.certificate_authority.bootstrap import (
+    CAStore,
+    CAStoreConflictError,
+)
 
 logger = setup_logger()
 

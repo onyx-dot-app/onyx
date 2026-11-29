@@ -36,6 +36,10 @@ variable "BASE_IMAGE_REGISTRY" {
 target "backend" {
   context    = "backend"
   dockerfile = "Dockerfile"
+  # The sandbox egress proxy lives at the repository root (backend/Dockerfile).
+  contexts = {
+    sandbox_proxy = "sandbox_proxy"
+  }
 
   cache-from = [
     "type=registry,ref=${BACKEND_REPOSITORY}:latest",

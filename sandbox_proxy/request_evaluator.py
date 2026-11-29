@@ -21,6 +21,7 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import list_enabled_integrations_by_id
 from onyx.db.models import Integration
+from onyx.egress.mcp_matching import IntegrationMatchTarget, may_match
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import (
@@ -32,10 +33,9 @@ from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.integrations.models import RequestMatch
 from onyx.integrations.policy import chat_session_integrations
 from onyx.integrations.registry import get_kind_handler
-from onyx.sandbox_proxy.models import McpProtocolRequest
-from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget, may_match
-from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
 from onyx.utils.logger import setup_logger
+from sandbox_proxy.models import McpProtocolRequest
+from sandbox_proxy.usable_integrations import UsableIntegrations
 
 logger = setup_logger()
 

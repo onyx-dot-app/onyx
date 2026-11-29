@@ -97,7 +97,7 @@ jobs:
           filters: |
             craft_compose:
               - 'backend/Dockerfile'
-              - 'backend/onyx/sandbox_proxy/**'
+              - 'sandbox_proxy/**'
               - 'backend/onyx/server/features/build/**'
               - 'backend/onyx/skills/**'
               - 'deployment/docker_compose/docker-compose.yml'

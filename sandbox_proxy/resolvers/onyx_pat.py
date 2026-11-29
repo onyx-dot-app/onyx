@@ -19,14 +19,14 @@ from onyx.auth.constants import (
 )
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.sandbox import get_sandbox_by_id
-from onyx.sandbox_proxy.credential_injection import (
+from onyx.server.features.build.configs import ONYX_SERVER_URL
+from onyx.utils.logger import setup_logger
+from sandbox_proxy.credential_injection import (
     CredentialResolver,
     CredentialUnavailableError,
 )
-from onyx.sandbox_proxy.logging_utils import full_log_id, short_log_id
-from onyx.sandbox_proxy.models import InjectionContext
-from onyx.server.features.build.configs import ONYX_SERVER_URL
-from onyx.utils.logger import setup_logger
+from sandbox_proxy.logging_utils import full_log_id, short_log_id
+from sandbox_proxy.models import InjectionContext
 
 logger = setup_logger()
 

@@ -6,7 +6,7 @@ import pytest
 
 from onyx.cache.interface import CacheBackend, CacheLock
 from onyx.db.enums import ApprovalDecision
-from onyx.sandbox_proxy.approval_cache import (
+from onyx.egress.approval_cache import (
     _wake_key,
     cache_session_grant_actions,
     cached_session_grants_cover,

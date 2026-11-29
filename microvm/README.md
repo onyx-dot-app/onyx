@@ -234,7 +234,7 @@ image behind each slot, and `pending` while a swap runs (see Managed drive). A r
 
 A VM has no network card. Its egress goes guest → vsock port 3128 → the agent relay
 (`<chroot>/root/v.sock_3128`) → sandbox-proxy (`--egress-proxy`). Design: `plans/craft-fc-d1-egress-identity.md`
-(D1-A). The proxy side is PR #17174 (`backend/onyx/sandbox_proxy/sandbox_identity/signed.py`).
+(D1-A). The proxy side is PR #17174 (`backend/onyx/egress/signed_identity.py`).
 
 - With `--egress-proxy-tls-ca`, `--egress-proxy-tls-cert` and `--egress-proxy-tls-key`, every proxy
   connection uses mTLS (TLS 1.3): the relay checks the proxy certificate against the CA and

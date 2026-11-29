@@ -14,12 +14,12 @@ from typing import Protocol
 
 from mitmproxy import http
 
-from onyx.sandbox_proxy.models import (
+from onyx.utils.logger import setup_logger
+from sandbox_proxy.models import (
     InjectionContext,
     InjectionOutcome,
     InjectionResult,
 )
-from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 

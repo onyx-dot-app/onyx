@@ -9,7 +9,7 @@ concurrency:
 on:
   pull_request:
     paths:
-      - "backend/onyx/sandbox_proxy/**"
+      - "sandbox_proxy/**"
       - "backend/onyx/server/features/build/configs.py"
       - "backend/onyx/server/features/build/sandbox/docker/**"
       - "backend/onyx/server/features/build/sandbox/image/Dockerfile"

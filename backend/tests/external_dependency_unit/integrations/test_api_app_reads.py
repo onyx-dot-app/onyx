@@ -16,7 +16,6 @@ from onyx.db.models import ApiApp, Integration, Tool, User
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.kinds.api import sync_integration_actions__no_commit
 from onyx.integrations.models import ActionSettings, ApprovalMode
-from onyx.sandbox_proxy.usable_integrations import load_match_targets
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
     IntegrationCreate,
@@ -29,6 +28,7 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     parse_openapi_document,
 )
 from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
+from sandbox_proxy.usable_integrations import load_match_targets
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import give_access
 

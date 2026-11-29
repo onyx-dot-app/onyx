@@ -25,6 +25,9 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from onyx.auth.constants import BEARER_PREFIX
 from onyx.cache.factory import get_shared_cache_backend
+from onyx.egress.signed_lookups import (
+    CachedNodeSigningKeyLookup,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.microvm.agent_client import MtlsHostAgentClientFactory
@@ -47,9 +50,6 @@ from onyx.microvm.registry import (
     deregister_node,
     register_node_signing_key,
     set_node_agent_address,
-)
-from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
-    CachedNodeSigningKeyLookup,
 )
 from onyx.server.features.build.configs import (
     SANDBOX_NODE_REGISTRATION_SECRET,

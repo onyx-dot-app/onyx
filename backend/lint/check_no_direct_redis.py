@@ -38,6 +38,7 @@ SCANNED_DIRS = (
     "backend/ee",
     "backend/model_server",
     "backend/shared_configs",
+    "sandbox_proxy",
 )
 
 # Path prefixes where Redis code is correct, each with its reason.

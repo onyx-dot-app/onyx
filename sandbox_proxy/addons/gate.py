@@ -29,6 +29,14 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import get_integration_by_id
 from onyx.db.notification import create_notification
+from onyx.egress import approval_cache
+from onyx.egress.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
+from onyx.egress.signed_identity import (
+    SESSION_HINT_HEADER,
+    SignedIdentityError,
+    SignedIdentityVerifier,
+    parse_signed_identity_header,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import (
@@ -42,16 +50,21 @@ from onyx.integrations.craft import resolve_craft_action_policies
 from onyx.integrations.kinds.api import chat_tool_name
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import always_asks, resolve_chat_action_policies
-from onyx.sandbox_proxy import approval_cache
-from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
-from onyx.sandbox_proxy.destination_policy import (
+from onyx.server.features.build.configs import (
+    MCP_SESSION_TAG_HEADER,
+    SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
+)
+from onyx.tools.tool_name import connect_tool_name
+from onyx.utils.logger import setup_logger
+from sandbox_proxy.credential_injection import CredentialInjectionDispatcher
+from sandbox_proxy.destination_policy import (
     clear_destination,
     is_node_only_api_path,
     pin_destination,
     resolve_destination,
 )
-from onyx.sandbox_proxy.errors import SandboxProxyError, http_403
-from onyx.sandbox_proxy.logging_utils import (
+from sandbox_proxy.errors import SandboxProxyError, http_403
+from sandbox_proxy.logging_utils import (
     APPROVAL_DECIDED_FIELDS,
     EGRESS_APPROVAL_MATCHED_FIELDS,
     EGRESS_SESSION_MATCHED_FIELDS,
@@ -65,32 +78,19 @@ from onyx.sandbox_proxy.logging_utils import (
     sandbox_log_label,
     short_log_id,
 )
-from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
-from onyx.sandbox_proxy.models import (
+from sandbox_proxy.models import (
     DestinationPolicyConfig,
     InjectionContext,
     InjectionOutcome,
     McpProtocolRequest,
 )
-from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
-from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
-from onyx.sandbox_proxy.sandbox_identity.resolution import (
+from sandbox_proxy.request_evaluator import RequestEvaluator
+from sandbox_proxy.resolvers.integration import IntegrationResolver
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
+from sandbox_proxy.sandbox_identity.resolution import (
     SandboxIdentityResolver,
     source_ip,
 )
-from onyx.sandbox_proxy.sandbox_identity.signed import (
-    SESSION_HINT_HEADER,
-    SignedIdentityError,
-    SignedIdentityVerifier,
-    parse_signed_identity_header,
-)
-from onyx.server.features.build.configs import (
-    MCP_SESSION_TAG_HEADER,
-    SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
-)
-from onyx.tools.tool_name import connect_tool_name
-from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 

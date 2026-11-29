@@ -18,6 +18,11 @@ from onyx.db.enums import (
     MCPOAuthProviderMode,
 )
 from onyx.db.models import Integration, IntegrationAction, MCPServer
+from onyx.egress.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
+from onyx.egress.mcp_matching import (
+    IntegrationMatchTarget,
+    parse_target,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.request import ProxiedRequest
@@ -26,11 +31,6 @@ from onyx.integrations.kinds import mcp_server as mcp_kind
 from onyx.integrations.kinds.mcp_server import McpServerKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import BUILTIN_ACTION_PREFIX
-from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
-from onyx.sandbox_proxy.resolvers.mcp_matching import (
-    IntegrationMatchTarget,
-    parse_target,
-)
 from onyx.tools.models import ToolApprovalScope
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 

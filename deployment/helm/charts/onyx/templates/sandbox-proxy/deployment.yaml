@@ -105,7 +105,7 @@ spec:
         - name: sandbox-proxy
           image: "{{ .Values.celery_shared.image.repository }}:{{ .Values.celery_shared.image.tag | default .Values.global.version }}"
           imagePullPolicy: {{ .Values.global.pullPolicy }}
-          command: ["python", "-m", "onyx.sandbox_proxy.server"]
+          command: ["python", "-m", "sandbox_proxy.server"]
           ports:
             - name: proxy
               containerPort: {{ $proxyPort }}

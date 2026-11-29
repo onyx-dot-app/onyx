@@ -6,15 +6,15 @@ import pytest
 from mitmproxy import connection
 from mitmproxy.proxy import server_hooks
 
-from onyx.sandbox_proxy.addons.gate import GateAddon
-from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
-from onyx.sandbox_proxy.destination_policy import (
+from onyx.egress.mcp_matching import CraftMCPTarget
+from onyx.server.security.models import SSRFProtectionLevel
+from sandbox_proxy.addons.gate import GateAddon
+from sandbox_proxy.credential_injection import CredentialInjectionDispatcher
+from sandbox_proxy.destination_policy import (
     parse_destination_policy,
     resolve_destination,
 )
-from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
-from onyx.sandbox_proxy.resolvers.mcp_matching import CraftMCPTarget
-from onyx.server.security.models import SSRFProtectionLevel
+from sandbox_proxy.resolvers.integration import IntegrationResolver
 from tests.unit.sandbox_proxy.conftest import (
     NoMatchedRequest,
     StubResolver,
@@ -76,7 +76,7 @@ async def test_private_mcp_origin(
     monkeypatch.setattr(resolver._usable, "_load_targets", load_targets)
     monkeypatch.setattr(resolver._usable, "_load", load_access)
     pin = MagicMock()
-    monkeypatch.setattr("onyx.sandbox_proxy.addons.gate.pin_destination", pin)
+    monkeypatch.setattr("sandbox_proxy.addons.gate.pin_destination", pin)
     addon = GateAddon(
         identity=StubResolver(sandbox=None if case == "unknown" else sandbox),
         request_evaluator=NoMatchedRequest(),
@@ -142,7 +142,7 @@ def test_mcp_validates_resolved_addresses(
 ) -> None:
     import socket
 
-    from onyx.sandbox_proxy.destination_policy import resolve_destination
+    from sandbox_proxy.destination_policy import resolve_destination
 
     dns = MagicMock(
         return_value=[
@@ -222,7 +222,7 @@ def test_mcp_rechecks_tenant_ssrf_settings(
         return mcp_ssrf_settings
 
     monkeypatch.setattr(
-        "onyx.sandbox_proxy.destination_policy.get_security_settings", settings
+        "sandbox_proxy.destination_policy.get_security_settings", settings
     )
     policy = parse_destination_policy("https://onyx.test")
     identity = StubResolver(sandbox=sandbox)
@@ -247,7 +247,7 @@ def test_mcp_rechecks_tenant_ssrf_settings(
         )
         assert CURRENT_TENANT_ID_CONTEXTVAR.get() == previous
     monkeypatch.setattr(
-        "onyx.sandbox_proxy.destination_policy.get_security_settings",
+        "sandbox_proxy.destination_policy.get_security_settings",
         MagicMock(side_effect=RuntimeError("settings unavailable")),
     )
     assert (
@@ -384,9 +384,9 @@ def test_disabled_ssrf_matches_backend_mcp_hostname_policy(
 ) -> None:
     import socket
 
-    from onyx.sandbox_proxy.destination_policy import resolve_destination
     from onyx.server.features.mcp.ssrf import validate_mcp_outbound_url
     from onyx.utils.url import SSRFException
+    from sandbox_proxy.destination_policy import resolve_destination
 
     settings = mcp_ssrf_settings
     monkeypatch.setattr(
@@ -528,7 +528,7 @@ async def test_request_checks_pending_and_connected_addresses(
     resolver = IntegrationResolver()
     monkeypatch.setattr(resolver, "allows_destination", lambda *_args: True)
     pin = MagicMock()
-    monkeypatch.setattr("onyx.sandbox_proxy.addons.gate.pin_destination", pin)
+    monkeypatch.setattr("sandbox_proxy.addons.gate.pin_destination", pin)
     dns = MagicMock(
         return_value=[
             (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (ip, port))

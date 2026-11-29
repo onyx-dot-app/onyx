@@ -9,7 +9,7 @@ import pytest
 
 from onyx.cache.factory import get_cache_backend
 from onyx.db.enums import ApprovalDecision
-from onyx.sandbox_proxy.approval_cache import (
+from onyx.egress.approval_cache import (
     _wake_key,
     announce_approval,
     announce_key,

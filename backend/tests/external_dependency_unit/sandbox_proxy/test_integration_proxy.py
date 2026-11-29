@@ -45,21 +45,21 @@ from onyx.external_apps.matching.engine import (
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.craft import list_task_integration_views
 from onyx.integrations.models import ApiShape, EffectivePolicy, LinkValue
-from onyx.sandbox_proxy.addons.gate import GateAddon
-from onyx.sandbox_proxy.credential_injection import (
-    CredentialInjectionDispatcher,
-    CredentialUnavailableError,
-)
-from onyx.sandbox_proxy.destination_policy import parse_destination_policy
-from onyx.sandbox_proxy.models import InjectionContext, McpProtocolRequest
-from onyx.sandbox_proxy.request_evaluator import IntegrationRequestEvaluator
-from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
-from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIdentityResolver
-from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
 from onyx.server.features.build.sandbox.util.mcp_config import (
     resolve_craft_mcp_servers,
 )
+from sandbox_proxy.addons.gate import GateAddon
+from sandbox_proxy.credential_injection import (
+    CredentialInjectionDispatcher,
+    CredentialUnavailableError,
+)
+from sandbox_proxy.destination_policy import parse_destination_policy
+from sandbox_proxy.models import InjectionContext, McpProtocolRequest
+from sandbox_proxy.request_evaluator import IntegrationRequestEvaluator
+from sandbox_proxy.resolvers.integration import IntegrationResolver
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
+from sandbox_proxy.sandbox_identity.resolution import SandboxIdentityResolver
+from sandbox_proxy.usable_integrations import UsableIntegrations
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.agent_sharing_helpers import (

@@ -9,20 +9,20 @@ import pytest
 from mitmproxy import http
 
 from onyx.cache.interface import CacheBackend
-from onyx.sandbox_proxy.addons import gate
-from onyx.sandbox_proxy.addons.gate import GateAddon
-from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
-from onyx.sandbox_proxy.destination_policy import parse_destination_policy
-from onyx.sandbox_proxy.errors import SandboxProxyError
-from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
-from onyx.sandbox_proxy.sandbox_identity.signed import (
+from onyx.egress.signed_identity import (
     SESSION_HINT_HEADER,
     SandboxClaims,
     SignedIdentityError,
     SignedIdentityRejection,
     SignedIdentityVerifier,
 )
+from sandbox_proxy.addons import gate
+from sandbox_proxy.addons.gate import GateAddon
+from sandbox_proxy.credential_injection import CredentialInjectionDispatcher
+from sandbox_proxy.destination_policy import parse_destination_policy
+from sandbox_proxy.errors import SandboxProxyError
+from sandbox_proxy.request_evaluator import RequestEvaluator
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox
 from tests.unit.sandbox_proxy.conftest import (
     StubResolver,
     make_flow,

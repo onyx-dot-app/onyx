@@ -55,7 +55,7 @@ from onyx.microvm.models import (
     PathStat,
     StatError,
 )
-from onyx.sandbox_proxy import approval_cache
+from onyx.egress import approval_cache
 from onyx.server.features.build.sandbox.exec_output import (
     EXEC_DEFAULT_YIELD_MS,
     EXEC_MAX_YIELD_MS,

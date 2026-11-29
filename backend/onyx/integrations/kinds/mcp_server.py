@@ -17,6 +17,15 @@ from onyx.db.integration import (
     list_integration_actions,
 )
 from onyx.db.models import Integration, IntegrationAction, MCPServer, User
+from onyx.egress.mcp_jsonrpc import (
+    MCP_UNCLASSIFIABLE_ACTION_TYPE,
+    McpRpcKind,
+    classify_mcp_request,
+)
+from onyx.egress.mcp_matching import (
+    IntegrationMatchTarget,
+    match_request,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.request import ProxiedRequest
@@ -39,15 +48,6 @@ from onyx.integrations.models import (
     MatchedIntegrationAction,
     McpServerConfig,
     RequestMatch,
-)
-from onyx.sandbox_proxy.mcp_jsonrpc import (
-    MCP_UNCLASSIFIABLE_ACTION_TYPE,
-    classify_mcp_request,
-)
-from onyx.sandbox_proxy.models import McpRpcKind
-from onyx.sandbox_proxy.resolvers.mcp_matching import (
-    IntegrationMatchTarget,
-    match_request,
 )
 from onyx.server.features.mcp.client import (
     discover_mcp_tools,

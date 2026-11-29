@@ -1,7 +1,7 @@
 # Craft Docker sandbox backend: local development
 
 Use this guide when you change the Docker sandbox path (`SANDBOX_BACKEND=docker`),
-the sandbox egress proxy (`backend/onyx/sandbox_proxy/`), or
+the sandbox egress proxy (`sandbox_proxy/`), or
 `deployment/docker_compose/docker-compose.craft.yml`.
 For other Craft work, use the kind workflow in
 [`deployment/helm/dev/README.md`](../../../../../../../deployment/helm/dev/README.md).
@@ -47,7 +47,7 @@ empty value reaches that check instead of the default.
 
 Run the proxy in Compose, not on the host. The proxy identifies each sandbox by
 the request source IP, which must be the container IP on `onyx_craft_sandbox`
-(`backend/onyx/sandbox_proxy/sandbox_identity/docker.py`). A proxy on the host
+(`sandbox_proxy/sandbox_identity/docker.py`). A proxy on the host
 gets the Docker gateway address instead, so every request fails with
 `403 unidentified_sandbox`.
 
@@ -58,7 +58,7 @@ web server and other images. Add `--no-build`, because Compose otherwise
 rebuilds the services that have a `build` section.
 
 ```bash
-docker build -t onyxdotapp/onyx-backend:dev backend
+docker build --build-context sandbox_proxy=sandbox_proxy -t onyxdotapp/onyx-backend:dev backend
 cd deployment/docker_compose
 ONYX_BACKEND_IMAGE=onyxdotapp/onyx-backend:dev ENABLE_CRAFT=true \
 SANDBOX_CONTAINER_IMAGE=onyxdotapp/sandbox:dev \
@@ -67,7 +67,7 @@ docker compose -f docker-compose.yml -f docker-compose.craft.yml --env-file env.
 
 A recreated proxy can get a new bridge IP, so provision sandboxes again after
 each restart. The gate logs each identity failure as `identity_unknown_sandbox`
-or `identity_missing_src_ip` (`backend/onyx/sandbox_proxy/addons/gate.py`).
+or `identity_missing_src_ip` (`sandbox_proxy/addons/gate.py`).
 
 ## Smoke checks inside a sandbox
 

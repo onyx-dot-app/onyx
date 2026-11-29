@@ -21,6 +21,12 @@ from onyx.db.integration import (
     replace_integration_actions__no_commit,
 )
 from onyx.db.models import ApiApp, ExternalApp, Integration, IntegrationAction
+from onyx.egress.mcp_matching import (
+    CraftMCPTarget,
+    IntegrationMatchTarget,
+    match_request,
+    normalized_request_path,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import (
@@ -42,12 +48,6 @@ from onyx.integrations.models import (
     IntegrationActionSpec,
     MatchedIntegrationAction,
     RequestMatch,
-)
-from onyx.sandbox_proxy.resolvers.mcp_matching import (
-    CraftMCPTarget,
-    IntegrationMatchTarget,
-    match_request,
-    normalized_request_path,
 )
 from onyx.tools.interface import Tool
 from onyx.tools.models import DynamicSchemaInfo

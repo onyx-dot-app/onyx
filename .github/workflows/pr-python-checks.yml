@@ -44,6 +44,7 @@ jobs:
           filters: |
             python:
               - 'backend/**'
+              - 'sandbox_proxy/**'
               - 'pyproject.toml'
               - '.github/workflows/pr-python-checks.yml'
               - '.github/actions/setup-python-and-install-dependencies/**'

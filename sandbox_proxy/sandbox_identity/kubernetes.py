@@ -16,8 +16,6 @@ from kubernetes import client, watch
 from kubernetes.client.rest import ApiException
 from urllib3.exceptions import ProtocolError, ReadTimeoutError
 
-from onyx.sandbox_proxy.sandbox_identity.models import SandboxIdentity
-from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIPLookup
 from onyx.server.features.build.configs import SANDBOX_NAMESPACE
 from onyx.server.features.build.sandbox.kubernetes.k8s_client import build_core_v1_api
 from onyx.server.features.build.sandbox.labels import (
@@ -29,6 +27,8 @@ from onyx.server.features.build.sandbox.labels import (
     LABEL_TENANT_ID,
 )
 from onyx.utils.logger import setup_logger
+from sandbox_proxy.sandbox_identity.models import SandboxIdentity
+from sandbox_proxy.sandbox_identity.resolution import SandboxIPLookup
 
 _RECONNECT_INITIAL_SECONDS = 1.0
 _RECONNECT_MAX_SECONDS = 30.0

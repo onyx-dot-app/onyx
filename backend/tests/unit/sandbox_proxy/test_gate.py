@@ -36,6 +36,7 @@ from onyx.db.enums import (
     ApprovalDecision,
     IntegrationKind,
 )
+from onyx.egress import approval_cache
 from onyx.external_apps.matching.engine import (
     AllMatchedActions,
     GatedTarget,
@@ -43,23 +44,23 @@ from onyx.external_apps.matching.engine import (
 )
 from onyx.external_apps.providers.gmail import GmailAction
 from onyx.integrations.models import ApiShape
-from onyx.sandbox_proxy import approval_cache, destination_policy
-from onyx.sandbox_proxy.addons import gate
-from onyx.sandbox_proxy.addons.gate import GateAddon, ParkedApprovals
-from onyx.sandbox_proxy.credential_injection import (
+from sandbox_proxy import destination_policy
+from sandbox_proxy.addons import gate
+from sandbox_proxy.addons.gate import GateAddon, ParkedApprovals
+from sandbox_proxy.credential_injection import (
     CredentialInjectionDispatcher,
     CredentialResolver,
     CredentialUnavailableError,
 )
-from onyx.sandbox_proxy.destination_policy import parse_destination_policy
-from onyx.sandbox_proxy.errors import SandboxProxyError
-from onyx.sandbox_proxy.models import (
+from sandbox_proxy.destination_policy import parse_destination_policy
+from sandbox_proxy.errors import SandboxProxyError
+from sandbox_proxy.models import (
     DestinationPolicyConfig,
     InjectionOutcome,
     McpProtocolRequest,
 )
-from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
+from sandbox_proxy.request_evaluator import RequestEvaluator
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
 from tests.unit.fakes import FakeCache
 from tests.unit.sandbox_proxy.conftest import (
     RecordingCredentialResolver,

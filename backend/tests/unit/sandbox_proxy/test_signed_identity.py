@@ -17,8 +17,8 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from onyx.sandbox_proxy.sandbox_identity import signed
-from onyx.sandbox_proxy.sandbox_identity.signed import (
+from onyx.egress import signed_identity as signed
+from onyx.egress.signed_identity import (
     NodeSigningKey,
     NodeSigningKeyLookup,
     ReplayGuard,

@@ -1346,6 +1346,8 @@ jobs:
         with:
           context: ./backend
           file: ./backend/Dockerfile
+          # backend/Dockerfile copies the sandbox proxy from this named context.
+          build-contexts: sandbox_proxy=./sandbox_proxy
           target: runtime
           platforms: linux/amd64
           labels: ${{ steps.meta.outputs.labels }}
@@ -1370,6 +1372,8 @@ jobs:
         with:
           context: ./backend
           file: ./backend/Dockerfile
+          # backend/Dockerfile copies the sandbox proxy from this named context.
+          build-contexts: sandbox_proxy=./sandbox_proxy
           target: dev
           platforms: linux/amd64
           labels: ${{ steps.meta.outputs.labels }}
@@ -1448,6 +1452,8 @@ jobs:
         with:
           context: ./backend
           file: ./backend/Dockerfile
+          # backend/Dockerfile copies the sandbox proxy from this named context.
+          build-contexts: sandbox_proxy=./sandbox_proxy
           target: runtime
           platforms: linux/arm64
           labels: ${{ steps.meta.outputs.labels }}
@@ -1472,6 +1478,8 @@ jobs:
         with:
           context: ./backend
           file: ./backend/Dockerfile
+          # backend/Dockerfile copies the sandbox proxy from this named context.
+          build-contexts: sandbox_proxy=./sandbox_proxy
           target: dev
           platforms: linux/arm64
           labels: ${{ steps.meta.outputs.labels }}

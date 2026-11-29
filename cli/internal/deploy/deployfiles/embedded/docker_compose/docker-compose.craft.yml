@@ -67,7 +67,7 @@ services:
   # Egress proxy: MITMs sandbox HTTPS traffic and gates action approvals.
   sandbox-proxy:
     image: ${ONYX_BACKEND_IMAGE:-onyxdotapp/onyx-backend:${IMAGE_TAG:-latest}}
-    command: ["python", "-m", "onyx.sandbox_proxy.server"]
+    command: ["python", "-m", "sandbox_proxy.server"]
     env_file:
       - path: .env
         required: false

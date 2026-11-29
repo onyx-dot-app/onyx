@@ -51,6 +51,7 @@ from pydantic import BaseModel, ConfigDict, SecretStr
 
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.egress.signed_identity import is_allowed_tenant_id
 from onyx.microvm.agent_client import (
     GuestKeyRejectedError,
     HostAgentClientFactory,
@@ -94,7 +95,6 @@ from onyx.microvm.registry import (
     release_sandbox_reservation,
     unindex_sandbox_placement,
 )
-from onyx.sandbox_proxy.sandbox_identity.signed import is_allowed_tenant_id
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()

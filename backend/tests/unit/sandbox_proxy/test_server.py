@@ -10,10 +10,10 @@ from mitmproxy import http
 from mitmproxy.options import Options
 from mitmproxy.tools.dump import DumpMaster
 
-from onyx.sandbox_proxy import server
-from onyx.sandbox_proxy.destination_policy import resolve_destination
-from onyx.sandbox_proxy.models import DestinationPolicyConfig
 from onyx.server.features.build import configs
+from sandbox_proxy import server
+from sandbox_proxy.destination_policy import resolve_destination
+from sandbox_proxy.models import DestinationPolicyConfig
 from tests.unit.sandbox_proxy.conftest import wait_for_proxy_listener
 
 

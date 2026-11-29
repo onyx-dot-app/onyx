@@ -16,8 +16,8 @@ from sqlalchemy.orm import Session
 from onyx.db.chat import create_chat_session, delete_chat_session
 from onyx.db.enums import BuildSessionStatus
 from onyx.db.models import BuildSession, Sandbox, User
-from onyx.sandbox_proxy.sandbox_identity.models import SandboxIdentity
-from onyx.sandbox_proxy.sandbox_identity.resolution import IdentityResolver
+from sandbox_proxy.sandbox_identity.models import SandboxIdentity
+from sandbox_proxy.sandbox_identity.resolution import IdentityResolver
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import MakeTestUser, create_test_user
 from tests.unit.sandbox_proxy.conftest import StaticLookup

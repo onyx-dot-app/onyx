@@ -107,7 +107,7 @@ runs three threads: the event iterator, an approval announce poller, and a
 connect-app poller. The connect-app poller first restores the session's
 pending requests, then pops new announces, and skips request ids it has sent.
 The proxy announces an approval with an RPUSH to a per-session cache key
-(`sandbox_proxy/approval_cache.py:announce_approval`). If the stream misses
+(`backend/onyx/egress/approval_cache.py:announce_approval`). If the stream misses
 it, the frontend still finds the approval through
 `GET /build/approvals/sessions/{id}/status`.
 

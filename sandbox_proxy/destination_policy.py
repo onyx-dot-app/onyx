@@ -10,18 +10,18 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING
 from urllib.parse import SplitResult, urlsplit
 
-from onyx.sandbox_proxy.models import DestinationPolicyConfig, IPNetwork
-from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
-from onyx.sandbox_proxy.sandbox_identity.resolution import (
-    PeerAddress,
-    SandboxIdentityResolver,
-    source_ip,
-)
 from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import SSRFException, validate_outbound_http_url
+from sandbox_proxy.models import DestinationPolicyConfig, IPNetwork
+from sandbox_proxy.resolvers.integration import IntegrationResolver
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox
+from sandbox_proxy.sandbox_identity.resolution import (
+    PeerAddress,
+    SandboxIdentityResolver,
+    source_ip,
+)
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 if TYPE_CHECKING:

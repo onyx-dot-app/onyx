@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from kubernetes import client
 
-from onyx.sandbox_proxy.sandbox_identity.kubernetes import K8sInformerLookup
+from sandbox_proxy.sandbox_identity.kubernetes import K8sInformerLookup
 
 
 class _SilentWatchApiServer:
@@ -76,7 +76,7 @@ def test_silent_watch_hits_read_deadline_and_relists(
 ) -> None:
     """A watch connection that never sends data or closes must not freeze the
     cache: the read deadline fails it into the reconnect loop, which relists."""
-    module = "onyx.sandbox_proxy.sandbox_identity.kubernetes"
+    module = "sandbox_proxy.sandbox_identity.kubernetes"
     monkeypatch.setattr(f"{module}._WATCH_READ_TIMEOUT_S", 0.5)
     monkeypatch.setattr(f"{module}._RECONNECT_INITIAL_SECONDS", 0.05)
     server = _SilentWatchApiServer()

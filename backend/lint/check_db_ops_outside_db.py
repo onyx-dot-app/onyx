@@ -46,7 +46,7 @@ _BASELINE_HEADER = """\
 """
 
 # Application code. Migrations, tests and operational scripts are out of scope.
-_CHECKED_DIRS = ("backend/onyx/", "backend/ee/onyx/")
+_CHECKED_DIRS = ("backend/onyx/", "backend/ee/onyx/", "sandbox_proxy/")
 _DB_DIRS = ("backend/onyx/db/", "backend/ee/onyx/db/")
 # The PostgreSQL implementation of CacheBackend. Its queries belong there.
 _EXEMPT_FILES = frozenset({"backend/onyx/cache/postgres_backend.py"})

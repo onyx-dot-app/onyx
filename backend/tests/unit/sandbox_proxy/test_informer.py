@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from kubernetes import client
 
-from onyx.sandbox_proxy.sandbox_identity.kubernetes import (
+from sandbox_proxy.sandbox_identity.kubernetes import (
     _SYNC_STALE_AFTER_S,
     K8sInformerLookup,
     _identity_from_pod,
@@ -152,9 +152,7 @@ def test_synced_clears_after_watch_loop_returns_cleanly() -> None:
         def stop(self) -> None:
             pass
 
-    with patch(
-        "onyx.sandbox_proxy.sandbox_identity.kubernetes.watch.Watch", _StubWatch
-    ):
+    with patch("sandbox_proxy.sandbox_identity.kubernetes.watch.Watch", _StubWatch):
         lookup._run()
 
     assert lookup._initial_sync_done.is_set()
@@ -166,7 +164,7 @@ def test_is_synced_goes_stale_without_a_recent_relist(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Health reflects cache freshness, not only whether a watch is open."""
-    module = "onyx.sandbox_proxy.sandbox_identity.kubernetes"
+    module = "sandbox_proxy.sandbox_identity.kubernetes"
     core_api = MagicMock(spec=client.CoreV1Api)
     core_api.list_namespaced_pod.return_value = client.V1PodList(
         metadata=client.V1ListMeta(resource_version="1"), items=[]

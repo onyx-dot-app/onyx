@@ -17,6 +17,16 @@ from starlette.requests import Request
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.db.models import Sandbox
+from onyx.egress.signed_identity import (
+    SignedIdentityError,
+    SignedIdentityRejection,
+    SignedIdentityVerifier,
+)
+from onyx.egress.signed_lookups import (
+    CachedNodeSigningKeyLookup,
+    CacheReplayGuard,
+    CacheSandboxPlacementLookup,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.microvm import registry
@@ -30,25 +40,15 @@ from onyx.microvm.registry import (
     set_node_agent_address,
     write_sandbox_placement,
 )
-from onyx.sandbox_proxy.addons.gate import GateAddon
-from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
-from onyx.sandbox_proxy.destination_policy import parse_destination_policy
-from onyx.sandbox_proxy.sandbox_identity.signed import (
-    SignedIdentityError,
-    SignedIdentityRejection,
-    SignedIdentityVerifier,
-)
-from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
-    CachedNodeSigningKeyLookup,
-    CacheReplayGuard,
-    CacheSandboxPlacementLookup,
-)
 from onyx.server.features.microvm import api as microvm_api
 from onyx.server.features.microvm.api import (
     SandboxNodeSigningKeyRegistration,
     register_sandbox_node_signing_key,
     verify_sandbox_node_registration,
 )
+from sandbox_proxy.addons.gate import GateAddon
+from sandbox_proxy.credential_injection import CredentialInjectionDispatcher
+from sandbox_proxy.destination_policy import parse_destination_policy
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.unit.sandbox_proxy.conftest import (
@@ -257,7 +257,7 @@ async def test_gate_binds_signed_connect_with_real_verifier(
 ) -> None:
     sandbox_id, user_id, node_id, key_id, private_key = placed_vm
     monkeypatch.setattr(
-        "onyx.sandbox_proxy.addons.gate.resolve_destination",
+        "sandbox_proxy.addons.gate.resolve_destination",
         lambda *_args, **_kwargs: ("8.8.8.8",),
     )
     ip_resolver = StubResolver(sandbox=None)

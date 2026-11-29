@@ -38,11 +38,6 @@ from onyx.integrations.connections import (
     preset_organization_values,
 )
 from onyx.integrations.models import ActionSettings, ApprovalMode, LinkValue
-from onyx.sandbox_proxy.credential_injection import CredentialUnavailableError
-from onyx.sandbox_proxy.models import InjectionContext
-from onyx.sandbox_proxy.request_evaluator import IntegrationRequestEvaluator
-from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
     IntegrationCreate,
@@ -51,6 +46,11 @@ from onyx.server.features.integrations.models import (
     PresetConfigInput,
 )
 from onyx.tools.models import IntegrationChatRequest, IntegrationLinkConfiguration
+from sandbox_proxy.credential_injection import CredentialUnavailableError
+from sandbox_proxy.models import InjectionContext
+from sandbox_proxy.request_evaluator import IntegrationRequestEvaluator
+from sandbox_proxy.resolvers.integration import IntegrationResolver
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (

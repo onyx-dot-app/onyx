@@ -40,7 +40,7 @@ from onyx.db.sandbox import (
     get_sandbox_by_user_id,
     update_sandbox_heartbeat,
 )
-from onyx.sandbox_proxy import approval_cache
+from onyx.egress import approval_cache
 from onyx.server.features.build import connect_app
 from onyx.server.features.build.configs import (
     SANDBOX_HEARTBEAT_REFRESH_INTERVAL_SECONDS,

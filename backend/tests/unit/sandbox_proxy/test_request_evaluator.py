@@ -15,17 +15,17 @@ from sqlalchemy.orm import Session
 
 from onyx.db.enums import ApiAppType, ExternalAppType, IntegrationKind
 from onyx.db.models import ApiApp, ExternalApp, Integration
-from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import url_matches_patterns
-from onyx.external_apps.matching.request import ProxiedRequest
-from onyx.integrations.models import RequestMatch
-from onyx.sandbox_proxy.request_evaluator import _matches, _pick, _request_payload
-from onyx.sandbox_proxy.resolvers.mcp_matching import (
+from onyx.egress.mcp_matching import (
     IntegrationMatchTarget,
     may_match,
     parse_target,
 )
-from onyx.sandbox_proxy.usable_integrations import (
+from onyx.error_handling.exceptions import OnyxError
+from onyx.external_apps.matching.engine import url_matches_patterns
+from onyx.external_apps.matching.request import ProxiedRequest
+from onyx.integrations.models import RequestMatch
+from sandbox_proxy.request_evaluator import _matches, _pick, _request_payload
+from sandbox_proxy.usable_integrations import (
     load_match_targets,
     openapi_match_target,
 )
@@ -105,7 +105,7 @@ def test_a_target_that_did_not_load_blocks_the_request() -> None:
     handler = MagicMock()
     with (
         patch(
-            "onyx.sandbox_proxy.request_evaluator.get_kind_handler",
+            "sandbox_proxy.request_evaluator.get_kind_handler",
             return_value=handler,
         ),
         pytest.raises(OnyxError),
@@ -139,7 +139,7 @@ def test_a_failed_integration_match_blocks_the_request() -> None:
     request = ProxiedRequest(method="POST", path="/mcp/x")
     with (
         patch(
-            "onyx.sandbox_proxy.request_evaluator.get_kind_handler",
+            "sandbox_proxy.request_evaluator.get_kind_handler",
             return_value=handler,
         ),
         pytest.raises(ValueError),
@@ -207,7 +207,7 @@ def test_an_openapi_spec_that_does_not_parse_gives_a_load_error() -> None:
 
 
 def test_a_malformed_url_gives_a_load_error_and_keeps_the_valid_targets() -> None:
-    module = "onyx.sandbox_proxy.usable_integrations"
+    module = "sandbox_proxy.usable_integrations"
     with (
         patch(
             f"{module}.list_enabled_mcp_server_urls",

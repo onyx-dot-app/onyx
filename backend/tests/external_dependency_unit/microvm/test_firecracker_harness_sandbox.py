@@ -40,7 +40,7 @@ from onyx.microvm.models import (
 )
 from onyx.microvm.models import ExecEvent as DaemonExecEvent
 from onyx.microvm.registry import get_sandbox_placement
-from onyx.sandbox_proxy import approval_cache
+from onyx.egress import approval_cache
 from onyx.server.features.build.sandbox import (
     daemon_harness,
     harness_base,

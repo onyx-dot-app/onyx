@@ -44,6 +44,7 @@ jobs:
           filters: |
             python:
               - 'backend/**'
+              - 'sandbox_proxy/**'
               - 'web/src/lib/searchSettings/constants.ts'
               - 'pyproject.toml'
               - '.github/workflows/pr-python-tests.yml'

@@ -10,30 +10,30 @@ from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import IntegrationKind
 from onyx.db.integration import get_integration_by_id
 from onyx.db.users import fetch_user_by_id
-from onyx.external_apps.matching.engine import GatedTarget
-from onyx.integrations.call_credentials import resolve_call_credentials
-from onyx.integrations.connections import ConnectionProblem
-from onyx.sandbox_proxy.credential_injection import (
-    CredentialResolver,
-    CredentialUnavailableError,
-)
-from onyx.sandbox_proxy.logging_utils import short_log_id
-from onyx.sandbox_proxy.mcp_jsonrpc import classify_mcp_request
-from onyx.sandbox_proxy.models import InjectionContext, McpRpcKind
-from onyx.sandbox_proxy.resolvers.mcp_matching import (
+from onyx.egress.mcp_jsonrpc import McpRpcKind, classify_mcp_request
+from onyx.egress.mcp_matching import (
     CraftMCPTarget,
     host_targets,
     may_match,
     normalized_request_path,
     path_within_prefix,
 )
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
-from onyx.sandbox_proxy.usable_integrations import (
+from onyx.external_apps.matching.engine import GatedTarget
+from onyx.integrations.call_credentials import resolve_call_credentials
+from onyx.integrations.connections import ConnectionProblem
+from onyx.utils.credential_audit import emit_credential_access
+from onyx.utils.logger import setup_logger
+from sandbox_proxy.credential_injection import (
+    CredentialResolver,
+    CredentialUnavailableError,
+)
+from sandbox_proxy.logging_utils import short_log_id
+from sandbox_proxy.models import InjectionContext
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox
+from sandbox_proxy.usable_integrations import (
     UsableIntegrations,
     load_match_targets,
 )
-from onyx.utils.credential_audit import emit_credential_access
-from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 logger = setup_logger()

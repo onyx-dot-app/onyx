@@ -4,7 +4,7 @@ import socket
 
 import pytest
 
-from onyx.sandbox_proxy.destination_policy import (
+from sandbox_proxy.destination_policy import (
     parse_destination_policy,
     resolve_destination,
 )

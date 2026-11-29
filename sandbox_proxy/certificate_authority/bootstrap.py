@@ -209,11 +209,11 @@ class CABootstrap:
 def build_ca_store() -> CAStore:
     """Build the configured backend without importing the other backend SDK."""
     if SANDBOX_BACKEND is SandboxBackend.KUBERNETES:
-        from onyx.sandbox_proxy.certificate_authority.kubernetes import K8sSecretCAStore
+        from sandbox_proxy.certificate_authority.kubernetes import K8sSecretCAStore
 
         return K8sSecretCAStore()
     if SANDBOX_BACKEND is SandboxBackend.DOCKER:
-        from onyx.sandbox_proxy.certificate_authority.docker import FileCAStore
+        from sandbox_proxy.certificate_authority.docker import FileCAStore
 
         return FileCAStore()
     raise RuntimeError(f"Unsupported SANDBOX_BACKEND={SANDBOX_BACKEND!r}.")

@@ -17,8 +17,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from onyx.sandbox_proxy import server
-from onyx.sandbox_proxy.relay_tls import (
+from onyx.server.features.build.configs import SandboxRuntime
+from sandbox_proxy import server
+from sandbox_proxy.relay_tls import (
     RelayTLSConfig,
     RelayTLSListener,
     loopback_for,

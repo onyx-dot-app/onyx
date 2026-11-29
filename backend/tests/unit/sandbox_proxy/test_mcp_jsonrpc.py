@@ -13,8 +13,7 @@ from typing import Any
 import pytest
 from mitmproxy import http
 
-from onyx.sandbox_proxy.mcp_jsonrpc import classify_mcp_request
-from onyx.sandbox_proxy.models import McpRpcKind
+from onyx.egress.mcp_jsonrpc import McpRpcKind, classify_mcp_request
 
 
 def _request(method: str, body: bytes | None) -> http.Request:

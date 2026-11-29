@@ -133,13 +133,13 @@ repos:
         args: ["ty", "check"]
         pass_filenames: true
         types_or: [python]
-        # Scope to backend/, matching `[tool.ty.src] include = ["backend"]` in
-        # pyproject. The full ty run only discovers backend/, but pre-commit
+        # Scope to backend/ and sandbox_proxy/, matching `[tool.ty.src] include`
+        # in pyproject. The full ty run only discovers backend/, but pre-commit
         # passes explicit filenames, which bypass that discovery-time include —
         # without this, a touched file outside backend/ (examples/, tools/loadtest/,
         # tools/, …) would get type-checked against the backend venv it was
         # never meant to run in.
-        files: ^backend/
+        files: ^(backend|sandbox_proxy)/
         # sandbox_daemon ships in the sandbox image (own runtime); skills/builtin
         # are sandbox-only scripts importing deps absent from the backend venv
         # (lxml, PIL, office.*). Both are excluded from the full ty run via

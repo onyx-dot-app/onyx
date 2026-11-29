@@ -10,11 +10,11 @@ from uuid import uuid4
 from onyx.db.enums import IntegrationKind
 from onyx.external_apps.matching.engine import GatedTarget
 from onyx.integrations.models import CallCredentials
-from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
+from sandbox_proxy.resolvers.integration import IntegrationResolver
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
-MODULE = "onyx.sandbox_proxy.resolvers.integration"
+MODULE = "sandbox_proxy.resolvers.integration"
 
 
 @contextmanager

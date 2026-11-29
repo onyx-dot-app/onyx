@@ -5,6 +5,8 @@ services:
     image: onyxdotapp/onyx-backend:${IMAGE_TAG:-latest}
     build:
       context: ../../backend
+      additional_contexts:
+        sandbox_proxy: ../../sandbox_proxy
       dockerfile: Dockerfile
       # The shipped image; the Dockerfile's default (last) stage is the dev variant
       # with debugging tools (published with a -dev tag suffix).
@@ -49,6 +51,8 @@ services:
     image: onyxdotapp/onyx-backend:${IMAGE_TAG:-latest}
     build:
       context: ../../backend
+      additional_contexts:
+        sandbox_proxy: ../../sandbox_proxy
       dockerfile: Dockerfile
       # The shipped image; the Dockerfile's default (last) stage is the dev variant
       # with debugging tools (published with a -dev tag suffix).
@@ -107,6 +111,8 @@ services:
     image: onyxdotapp/onyx-model-server:${IMAGE_TAG:-latest}
     build:
       context: ../../backend
+      additional_contexts:
+        sandbox_proxy: ../../sandbox_proxy
       dockerfile: Dockerfile.model_server
     restart: on-failure
     environment:
@@ -124,6 +130,8 @@ services:
     image: onyxdotapp/onyx-model-server:${IMAGE_TAG:-latest}
     build:
       context: ../../backend
+      additional_contexts:
+        sandbox_proxy: ../../sandbox_proxy
       dockerfile: Dockerfile.model_server
     restart: on-failure
     environment:

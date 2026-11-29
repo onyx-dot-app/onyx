@@ -2,7 +2,7 @@
 //
 // The relay reads one request head per connection, strips the VM's
 // Proxy-Authorization and X-Onyx-Session-Hint, stamps a token signed with the
-// node key (D1-A, verified by backend/onyx/sandbox_proxy/sandbox_identity/
+// node key (D1-A, verified by sandbox_proxy/sandbox_identity/
 // signed.py) and then streams both ways without buffering.
 package relay
 

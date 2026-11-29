@@ -6,8 +6,8 @@ from mitmproxy import http
 
 from onyx.db.enums import ActionPolicy
 from onyx.external_apps.matching.engine import AllMatchedActions
-from onyx.sandbox_proxy.models import InjectionOutcome
-from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
+from sandbox_proxy.models import InjectionOutcome
+from sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
 
 _EGRESS_CONTEXT_FIELDS = "tenant=%s sandbox=%s"
 _EGRESS_SESSION_FIELDS = f"{_EGRESS_CONTEXT_FIELDS} session=%s"

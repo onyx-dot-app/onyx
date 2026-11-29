@@ -28,10 +28,10 @@ from onyx.db.enums import (
     ApprovalDecision,
 )
 from onyx.db.models import ActionApproval, BuildSession
+from onyx.egress import approval_cache
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import MatchedAction
-from onyx.sandbox_proxy import approval_cache
 from onyx.server.features.build.approvals.api import (
     ApprovalChoice,
     DecisionBody,

@@ -195,6 +195,10 @@ COPY --chown=onyx:onyx ./alembic.ini /app/alembic.ini
 COPY supervisord.conf /usr/etc/supervisord.conf
 COPY --chown=onyx:onyx ./static /app/static
 COPY --chown=onyx:onyx ./keys /app/keys
+# The sandbox egress proxy lives at the repository root, outside this build
+# context. Builds pass it as the named context `sandbox_proxy`:
+#   --build-context sandbox_proxy=./sandbox_proxy
+COPY --from=sandbox_proxy --chown=onyx:onyx . /app/sandbox_proxy
 
 # Escape hatch scripts
 COPY --chown=onyx:onyx ./scripts/debugging /app/scripts/debugging

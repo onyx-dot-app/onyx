@@ -19,6 +19,7 @@ from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
 from onyx.db import action_approval
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.models import ActionApproval
+from onyx.egress import approval_cache
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import actions_requiring_approval
@@ -28,7 +29,6 @@ from onyx.integrations.policy import (
     current_chat_action_policies,
     recheck_approval,
 )
-from onyx.sandbox_proxy import approval_cache
 from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.query_and_chat.models import ApprovalDecisionResponse
 from onyx.utils.logger import setup_logger

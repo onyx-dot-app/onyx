@@ -29,6 +29,10 @@ IMAGES = {
         "backend/onyx/server/features/build/sandbox/image",
     ),
 }
+# Named build contexts that an image's Dockerfile copies from, by image.
+BUILD_CONTEXTS: dict[str, dict[str, str]] = {
+    "backend": {"sandbox_proxy": "sandbox_proxy"},
+}
 
 
 class ImageConfig(TypedDict):
@@ -57,7 +61,7 @@ def run(
     return result.stdout.strip() if capture else ""
 
 
-def source_hash(context: str) -> str:
+def source_hash(*contexts: str) -> str:
     """Fingerprint tracked and unignored source contents, paths, and file modes."""
     paths = subprocess.check_output(
         [
@@ -68,7 +72,7 @@ def source_hash(context: str) -> str:
             "--others",
             "--exclude-standard",
             "--",
-            context,
+            *contexts,
         ],
         cwd=ROOT,
         timeout=120,
@@ -143,7 +147,8 @@ def images(args: argparse.Namespace) -> int:
     stale = False
     for name in selected:
         image, context = IMAGES[name]
-        fingerprint = source_hash(context)
+        extra_contexts = BUILD_CONTEXTS.get(name, {})
+        fingerprint = source_hash(context, *extra_contexts.values())
         info = inspect_image(image)
         matches = info is not None and labels(info).get(SOURCE_LABEL) == fingerprint
         if args.check:
@@ -159,6 +164,8 @@ def images(args: argparse.Namespace) -> int:
             if ca_bundle := os.environ.get("CRAFT_BUILD_CA_BUNDLE"):
                 bundle_path = Path(ca_bundle).expanduser().resolve(strict=True)
                 build_options = ["--secret", f"id=build_ca_bundle,src={bundle_path}"]
+            for context_name, path in extra_contexts.items():
+                build_options += ["--build-context", f"{context_name}={ROOT / path}"]
             run(
                 "docker",
                 "build",

@@ -95,6 +95,7 @@ jobs:
               - '**'
             relevant:
               - 'backend/**'
+              - 'sandbox_proxy/**'
               - 'pyproject.toml'
               - 'uv.lock'
               - '.github/workflows/pr-external-dependency-unit-tests.yml'

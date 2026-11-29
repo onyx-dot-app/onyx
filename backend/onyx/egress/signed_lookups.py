@@ -10,17 +10,17 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from onyx.cache.interface import CacheBackend
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.sandbox import get_sandbox_by_id
-from onyx.microvm.registry import (
-    get_node_signing_key,
-    get_sandbox_placement,
-)
-from onyx.sandbox_proxy.sandbox_identity.signed import (
+from onyx.egress.signed_identity import (
     CLOCK_SKEW_SECONDS,
     NodeSigningKey,
     NodeSigningKeyLookup,
     ReplayGuard,
     SandboxClaims,
     SandboxPlacementLookup,
+)
+from onyx.microvm.registry import (
+    get_node_signing_key,
+    get_sandbox_placement,
 )
 
 # Bounds how long a rotated or expired key keeps verifying.
