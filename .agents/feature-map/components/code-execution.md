@@ -1,6 +1,7 @@
 # Code Execution
 
-> `run_python` sends Python code to an external Code Interpreter service.
+> `run_python` runs Python code in the user's harness sandbox when the turn
+> has the sandbox tools, else in an external Code Interpreter service.
 > Code mode's run tool (`execute_code`) runs
 > a Python program that calls the other chat tools in local Monty sandbox
 > workers, and the sandbox tools run commands, edit files and publish files
@@ -122,6 +123,18 @@ It does not own:
 ## Architecture
 
 ```
+run_python in a sandbox turn (construct_chat_tools -> PythonTool.use_sandbox)
+  PythonTool._run_in_sandbox         same staging selection and caps, no upload cache
+    sandbox_runner.run_python_in_sandbox
+      run dir                        session_tool_results(<session>)/python/<run>/ (purged with the session)
+      write runner.py, code.py,      workspace/ = cwd; code outside it never comes back
+        staged files into workspace/
+      exec_command + write_stdin polls   `timeout` ends the code; stdout streams, stderr -> file
+      manifest (sha256 per file)     new or changed files -> file store (session stamp)
+      rm -rf run dir
+  A turn without the sandbox keeps the Code Interpreter path below; without a
+  healthy service construct_chat_tools drops the tool.
+
 run_python (stateless, one call = one execution)
   PythonTool._run
     _select_files_for_staging        referenced files first, then recent, inside caps
@@ -1128,8 +1141,9 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
 
 ## Contracts and traps
 
-1. `isolation-is-service-job` **The Code Interpreter service isolates Python execution.**
+1. `isolation-is-service-job` **The Code Interpreter service, or the user's harness sandbox, isolates Python execution.**
    Onyx trusts the service at `CODE_INTERPRETER_BASE_URL`. Changing this URL changes where user code runs.
+   A sandbox turn runs the code in the user's sandbox (`chat/execution.py:construct_chat_tools`).
    Code mode runs programs in its own sandbox ([[#code-mode-sandbox-is-language-level]]).
 2. `default-url-not-empty` **The default URL is not empty.**
    `CODE_INTERPRETER_BASE_URL` defaults to `http://localhost:8000` in
