@@ -302,6 +302,19 @@ jobs:
         run: |
           set -o pipefail
           bash deployment/craft-runtime/check-container.sh "${SANDBOX_HARNESS_TEST_IMAGE}" 2>&1 | tee "${RUNNER_TEMP}/check-runsc-net-raw.log"
+      # The image's iptables is iptables-nft, and gVisor has no nftables
+      # netlink. This checks the lockdown with the legacy (xtables) backend.
+      - name: Image check with iptables-legacy under runsc --net-raw
+        id: check_legacy
+        continue-on-error: true
+        env:
+          CHECK_CONTAINER_RUNTIME: runsc-net-raw
+        run: |
+          set -o pipefail
+          printf '%s\n' "FROM ${SANDBOX_HARNESS_TEST_IMAGE}" "USER 0" \
+            "RUN update-alternatives --set iptables /usr/sbin/iptables-legacy && update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy" \
+            "USER 1000:1000" | docker buildx build --builder default -t "${SANDBOX_HARNESS_TEST_IMAGE}-legacy" -
+          bash deployment/craft-runtime/check-container.sh "${SANDBOX_HARNESS_TEST_IMAGE}-legacy" 2>&1 | tee "${RUNNER_TEMP}/check-legacy.log"
       - name: Docker harness tests under runsc
         id: runsc
         continue-on-error: true
@@ -347,6 +360,7 @@ jobs:
         env:
           CHECK_RUNSC: ${{ steps.check_runsc.outcome }}
           CHECK_RUNSC_NET_RAW: ${{ steps.check_runsc_net_raw.outcome }}
+          CHECK_LEGACY: ${{ steps.check_legacy.outcome }}
           RUNSC: ${{ steps.runsc.outcome }}
           RUNSC_NET_RAW: ${{ steps.runsc_net_raw.outcome }}
           CHROME: ${{ steps.chrome.outcome }}
@@ -358,11 +372,12 @@ jobs:
             echo "|---|---|"
             echo "| Image check (check-container.sh), runsc | ${CHECK_RUNSC} |"
             echo "| Image check (check-container.sh), runsc --net-raw | ${CHECK_RUNSC_NET_RAW} |"
+            echo "| Image check, iptables-legacy, runsc --net-raw | ${CHECK_LEGACY} |"
             echo "| Docker harness tests, runsc | ${RUNSC} |"
             echo "| Docker harness tests, runsc --net-raw | ${RUNSC_NET_RAW} |"
             echo "| Headless Chrome --no-sandbox | ${CHROME} |"
             echo "| cgroup view | ${CGROUPS} |"
-            for log in check-runsc check-runsc-net-raw; do
+            for log in check-runsc check-runsc-net-raw check-legacy; do
               if [ -f "${RUNNER_TEMP}/${log}.log" ]; then
                 echo "### ${log}"
                 echo '```'
