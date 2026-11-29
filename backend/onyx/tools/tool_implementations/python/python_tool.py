@@ -25,6 +25,7 @@ from onyx.file_store.utils import (
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.microvm.availability import sandbox_tools_configured
 from onyx.prompts.tool_prompts import PYTHON_TOOL_DESCRIPTION
+from onyx.server.features.build.sandbox.harness_base import CHAT_FILES_DIR
 from onyx.tools.interface import (
     Tool,
     parse_tool_arguments,
@@ -399,7 +400,8 @@ class PythonTool(Tool):
             max_bytes=CODE_INTERPRETER_MAX_STAGED_BYTES,
             read_concurrency=CODE_INTERPRETER_STAGING_CONCURRENCY,
         )
-        seen_filenames: set[str] = set()
+        # The workspace's link to the chat's file copies keeps its name.
+        seen_filenames: set[str] = {CHAT_FILES_DIR}
         staged = [
             StagedFile(
                 name=_dedupe_code_interpreter_filename(

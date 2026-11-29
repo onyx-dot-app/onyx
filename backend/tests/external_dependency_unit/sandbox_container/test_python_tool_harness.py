@@ -341,6 +341,23 @@ def test_chat_file_copies_open_at_their_sandbox_path(
     assert result.generated_files == []
 
 
+def test_a_chat_file_named_attachments_keeps_the_link(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    sandbox.write_file(ref, "attachments/a.txt", b"copy")
+
+    result = _run_tool(
+        sandbox,
+        ref,
+        "print(open('attachments/a.txt').read(), open('attachments_0').read())",
+        [ChatFile(filename="attachments", content=b"upload")],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == "copy upload\n"
+
+
 def test_code_classes_pickle(sandbox: ContainerHarnessSandbox, new_ref: NewRef) -> None:
     result = _run_tool(
         sandbox,
