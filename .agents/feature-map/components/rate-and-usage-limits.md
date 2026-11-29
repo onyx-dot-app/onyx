@@ -28,7 +28,9 @@ limits are CE.
   gets a 429 that names the metric and asks it to upgrade or wait. A trial has
   lower limits than a paid tenant. Its own admin cannot raise the limit.
 - **A playground user** may send 100 messages in the trial, over all their
-  chats and whichever way they send them. The 101st is refused and not saved.
+  chats and whichever way they send them. The 101st is refused: sent directly
+  it is not saved; queued behind a running answer, it is saved and the
+  refusal is its answer.
   Anyone who hits a limit sees one sentence: what ran out, when
   it opens again, and "talk to sales". The chat banner adds that it is a
   playground limit, that their own Onyx has none, and a "Talk to sales" link.
@@ -382,12 +384,15 @@ rejected signup attempt still counts.
   off an uncounted path. The playground now recognises those credentials and
   provisions Vertex; cloud's Vertex default provider stays uncounted, as it
   has been, so paying tenants see no change.
-- **The playground's per-user image limit is soft.** The check reserves
-  nothing, image calls in one model step keep running in parallel, and a user
-  can run two turns at once, so calls that start together all pass and a user
-  can end a few images over the limit. That is accepted: a trial user should
-  see the tool make several images at once, and the extra images cost cents.
-  Making the calls sequential or reserving images first is not wanted.
+- **The playground's per-user limits are soft.** A per-user check reads a
+  count and reserves nothing, and the chat lock is per chat, not per user, so
+  two of a user's turns that start together in different chats both pass with
+  one message left and the user ends one over (101). The planned cap of two
+  turns in flight per user bounds it there. Images go a few over: image calls
+  in one model step keep running in parallel. That is accepted: a trial user
+  should see the tool make several images at once, the extra messages and
+  images cost cents, and serialising a user's turns or reserving allowance
+  first is not wanted.
 - **Only EE can create a budget.** The admin router lives in the EE server code
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE
   has no supported way to create one. The Community downgrade deletes every
