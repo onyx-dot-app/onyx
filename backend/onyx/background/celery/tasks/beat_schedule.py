@@ -20,11 +20,7 @@ from onyx.configs.constants import (
 from onyx.document_index.opensearch.constants import (
     RESOURCE_CHECK_INTERVAL_SECONDS,
 )
-from onyx.server.features.build.configs import (
-    CONTAINER_HARNESS_ENABLED,
-    ENABLE_CRAFT,
-    SANDBOX_IDLE_CLEANUP_INTERVAL_SECONDS,
-)
+from onyx.server.features.build.configs import CONTAINER_HARNESS_ENABLED
 from onyx.utils.fleet_telemetry import COLLECTION_INTERVAL_SECONDS
 from onyx.utils.variable_functionality import is_ee_available
 from shared_configs.configs import AUTO_LLM_UPDATE_INTERVAL_SECONDS, MULTI_TENANT
@@ -273,7 +269,7 @@ beat_task_templates: list[dict] = [
             "expires": BEAT_EXPIRES_DEFAULT,
         },
     },
-    # Craft scheduled tasks (per-tenant dispatcher + stuck-run sweeper).
+    # Scheduled tasks (per-tenant dispatcher + stuck-run sweeper).
     # Both are lightweight DB-only coordination tasks and run on the
     # primary queue. The dedicated `scheduled_tasks` worker is reserved
     # for the long-running executor (`run_scheduled_task`); routing the
@@ -301,22 +297,6 @@ beat_task_templates: list[dict] = [
             "priority": OnyxCeleryPriority.LOW,
             "expires": 60 * 60,
             "queue": OnyxCeleryQueues.PRIMARY,
-        },
-    },
-    # Sandbox sweep: background-snapshot changed sessions, sleep idle sandboxes.
-    {
-        "name": "cleanup-idle-sandboxes",
-        "task": OnyxCeleryTask.CLEANUP_IDLE_SANDBOXES,
-        # Ticks are cheap (DB-only when nothing is stale); snapshot pacing is
-        # gated inside the task at idle_timeout/4. With the cloud x8 multiplier
-        # the effective interval is SANDBOX_IDLE_CLEANUP_INTERVAL_SECONDS * 8;
-        # keep that product under ~15 min to stay within the data-loss bound.
-        "schedule": timedelta(seconds=SANDBOX_IDLE_CLEANUP_INTERVAL_SECONDS),
-        "options": {
-            "priority": OnyxCeleryPriority.LOW,
-            "expires": BEAT_EXPIRES_DEFAULT,
-            "queue": OnyxCeleryQueues.SANDBOX,
-            "work_gated": True,
         },
     },
 ]
@@ -588,28 +568,6 @@ if not MULTI_TENANT:
         _self_hosted_template["options"].pop("skip_gated", None)
         _self_hosted_template["options"].pop("work_gated", None)
         tasks_to_schedule.append(_self_hosted_template)
-
-
-if ENABLE_CRAFT:
-    # Cluster-wide in cloud, so it reaches every tenant that owns a live sandbox
-    # runtime, including tenants the per-tenant fanout skips.
-    _sandbox_reconcile_interval = timedelta(minutes=15)
-    _sandbox_reconcile_task: dict[str, Any] = {
-        "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_reconcile-sandbox-runtimes"
-        if MULTI_TENANT
-        else "reconcile-sandbox-runtimes",
-        "task": OnyxCeleryTask.RECONCILE_SANDBOX_RUNTIMES,
-        "schedule": _sandbox_reconcile_interval,
-        "options": {
-            "queue": OnyxCeleryQueues.SANDBOX,
-            "priority": OnyxCeleryPriority.LOW,
-            "expires": int(_sandbox_reconcile_interval.total_seconds()),
-        },
-    }
-    if MULTI_TENANT:
-        beat_cloud_tasks.append(_sandbox_reconcile_task)
-    else:
-        tasks_to_schedule.append(_sandbox_reconcile_task)
 
 
 if CONTAINER_HARNESS_ENABLED:

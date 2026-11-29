@@ -43,7 +43,6 @@ chain — a bulk transfer legitimately outlasts a provision deadline.
 import os
 
 from onyx.server.features.build.configs import (
-    PROMPT_SLOT_LEASE_SECONDS,
     SSE_KEEPALIVE_INTERVAL,
 )
 
@@ -64,10 +63,6 @@ PROVISION_DEADLINE_SECONDS = 180.0
 # distinguishes success from truncation.
 WORKSPACE_SETUP_DEADLINE_SECONDS = PROVISION_DEADLINE_SECONDS
 
-# Best-effort opencode-history capture before terminating an unhealthy
-# sandbox. Small: recovery latency is user-facing and the history snapshot is
-# a nice-to-have, not a gate.
-RECOVERY_HISTORY_SNAPSHOT_SECONDS = 30.0
 
 # Teardown of a dead runtime (Kubernetes deletes are async; this bounds the
 # wait for resources to actually disappear).
@@ -76,22 +71,6 @@ RUNTIME_TEARDOWN_SECONDS = 30.0
 # Application-enforced fleet sweep budget. Celery thread pools ignore time limits.
 SANDBOX_CLEANUP_DEADLINE_SECONDS = 6000
 
-# Everything a provisioning attempt spends outside provision() itself.
-ATTEMPT_OVERHEAD_SECONDS = RECOVERY_HISTORY_SNAPSHOT_SECONDS + RUNTIME_TEARDOWN_SECONDS
-
-# Self-enforced deadline of one provisioning attempt AND the observer-side
-# staleness threshold: reconcile aborts (finalizing FAILED) at the same age at
-# which reserve_sandbox declares a committed PROVISIONING row dead and takes
-# it over, so a crashed attempt blocks its sandbox for at most this long. The
-# check runs between external phases, so an in-flight phase can overrun it —
-# takeover safety comes from the provisioning lock and the attempt-number
-# condition on status writes, never from this number.
-ATTEMPT_DEADLINE_SECONDS = PROVISION_DEADLINE_SECONDS + ATTEMPT_OVERHEAD_SECONDS
-
-# How long POLL-policy callers wait out a concurrent live attempt before
-# giving up. Sized to cover a typical full provision: failing earlier just
-# fails a turn the concurrent attempt was about to satisfy.
-PROVISION_WAIT_SECONDS = 120.0
 
 # =============================================================================
 # Turn family (roots: the per-origin hard caps)
@@ -105,29 +84,11 @@ INTERACTIVE_TURN_HARD_CAP_SECONDS = 30 * 60
 # (image/opencode-plugins/turn-budget.ts); the remainder is the wrap-up
 # window, so the hard cap only fires on a stuck or steer-ignoring turn.
 TURN_SOFT_BUDGET_FRACTION = 0.4
-INTERACTIVE_TURN_SOFT_BUDGET_SECONDS = int(
-    TURN_SOFT_BUDGET_FRACTION * INTERACTIVE_TURN_HARD_CAP_SECONDS
-)
 
 # This close to the hard cap the plugin's converge steer escalates to
 # finish-now (stop and reply immediately).
 TURN_FINAL_NOTICE_MARGIN_SECONDS = 10 * 60
 
-# Margin past the hard cap before out-of-band cleanup (stuck-run sweeper, turn
-# TTL expiry) treats a run/turn as abandoned: a well-behaved turn that hits
-# its own cap must always finalize itself first.
-TURN_RECLAIM_SLACK_SECONDS = 15 * 60
-
-# Redis TTL of the turn record + active-turn pointer. Refreshed on every
-# heartbeat; floor is cap + slack so a live turn's admission block never
-# evaporates under it.
-ACTIVE_TURN_TTL_SECONDS = INTERACTIVE_TURN_HARD_CAP_SECONDS + TURN_RECLAIM_SLACK_SECONDS
-
-# Post-terminal retention of the turn record and the client_request_id →
-# turn_id dedupe key: an idempotent send-message retry (or the attach stream
-# reading a FAILED turn's error) must still resolve after the turn finishes.
-TURN_RETENTION_SECONDS = 15 * 60
-REQUEST_ID_TTL_SECONDS = ACTIVE_TURN_TTL_SECONDS + TURN_RETENTION_SECONDS
 
 # Ceiling for background prompt-slot renewal by holders whose progress is
 # client-paced or opaque (session delete, subagent turns) — all interactive-
@@ -185,22 +146,11 @@ BULK_TRANSFER_TIMEOUT_SECONDS = 300.0
 # Fixed kit — mutexes (critical-section leases, never budget-derived)
 # =============================================================================
 
-# Session create/restore flow lock (one per-user lock shared by create,
-# restore, and the reaper): held across one full session-flow operation —
-# sandbox attempt + snapshot restore + workspace materialization — so the
-# lease is the sum of those bounds. Deletable once the flows are crash-safe
-# end-to-end without it.
-SESSION_FLOW_LOCK_LEASE_SECONDS = (
-    ATTEMPT_DEADLINE_SECONDS
-    + BULK_TRANSFER_TIMEOUT_SECONDS
-    + WORKSPACE_SETUP_DEADLINE_SECONDS
-)
 
 # Prompt-slot acquire policy: a second turn racing a live one bounces fast
 # ("concurrent turn in flight") instead of queueing; a reclaimed turn must
 # instead wait out a dead holder's full lease before taking the slot.
 PROMPT_SLOT_FAST_FAIL_ACQUIRE_SECONDS = 10.0
-PROMPT_SLOT_WAIT_OUT_ORPHAN_SECONDS = PROMPT_SLOT_LEASE_SECONDS + 10.0
 
 # =============================================================================
 # Cadences

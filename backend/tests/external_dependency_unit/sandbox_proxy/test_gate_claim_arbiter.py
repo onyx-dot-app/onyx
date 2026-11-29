@@ -251,22 +251,15 @@ def test_save_parked_approval_commits_before_announce_and_notifies(
     assert persisted.payload == matched_actions.payload
     assert persisted.integration_id == app_integration_id(db_session, external_app)
 
-    notification = db_session.scalar(
-        select(Notification).where(
-            Notification.user_id == user_id,
-            Notification.notif_type == NotificationType.APPROVAL_REQUESTED,
+    assert (
+        db_session.scalar(
+            select(Notification).where(
+                Notification.user_id == user_id,
+                Notification.notif_type == NotificationType.APPROVAL_REQUESTED,
+            )
         )
+        is None
     )
-    assert notification is not None
-    assert notification.title == "Craft is requesting approval"
-    assert notification.additional_data == {
-        "approval_id": str(approval_id),
-        "session_id": str(session_id),
-        "action_type": matched_actions.governing_action.action_type,
-        "action_count": len(matched_actions.actions),
-        "app_name": external_app.name,
-        "link": f"/craft/v1?sessionId={session_id}",
-    }
 
 
 def test_claim_succeeds_when_pending(

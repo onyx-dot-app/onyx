@@ -2,7 +2,7 @@
 
 > Turns a prompt, and optional reference images, into an image through one
 > admin-chosen provider. It serves the `generate_image` chat tool and a
-> standalone endpoint that the CLI and Craft use.
+> standalone endpoint that the CLI uses.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
 **Edition:** CE. EE tenant provisioning creates a default config from the

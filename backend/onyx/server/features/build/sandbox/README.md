@@ -4,7 +4,7 @@ This directory contains the implementation of Onyx's sandbox system for running 
 
 ## Local Development
 
-Craft development uses a local kind cluster. See [Craft local Kubernetes development](../../../../../../deployment/helm/dev/README.md). One-shot setup: `make craft-up`.
+Sandbox development uses a local kind cluster. See [Sandbox local Kubernetes development](../../../../../../deployment/helm/dev/README.md). One-shot setup: `make craft-up`.
 For the Docker backend, see [docker/README.md](docker/README.md).
 
 ## Overview
@@ -36,7 +36,7 @@ The sandbox system provides isolated execution environments where OpenCode agent
    - api_server mounts `/var/run/docker.sock` and talks to the Docker Engine API for container lifecycle and `docker exec`
    - Snapshots tar-streamed through api_server-owned `FileStore` — agent containers never receive S3/MinIO credentials
    - Auto-cleanup of idle sandboxes (background worker uses the same Docker socket)
-   - For self-hosted `docker compose` deployments enabled by `install.sh --include-craft`
+   - For `docker compose` deployments that add the `docker-compose.craft.yml` overlay
    - Sandboxes join only the dedicated `onyx_craft_sandbox` bridge — `postgres` / `redis` / `object-store` / model servers are not reachable by compose DNS
 
 #### Kubernetes → Docker mapping
@@ -58,7 +58,7 @@ The Docker backend is intentionally the closest single-VM analogue of the Kubern
 `api_server` and `background` mount the host Docker socket so they can drive sandbox containers. Anything that can talk to that socket is effectively root on the host — only enable Craft on hosts you fully control. Sandbox containers themselves run unprivileged: `--security-opt no-new-privileges`, `--cap-drop ALL`, `user=1000:1000`, no Docker socket, and a fixed env allowlist (`ONYX_PAT` + `ONYX_SERVER_URL` + `ONYX_API_PREFIX`).
 
 `ONYX_SERVER_URL` is the complete API base URL used by both the host-side
-manager and the sandbox client. The Craft Compose overlay defaults it to
+manager and the sandbox client. The sandbox Compose overlay defaults it to
 `http://onyx-craft-api:8080`, a private alias on the sandbox bridge. Public
 reverse-proxy overrides must include their API path prefix, for example
 `https://onyx.your-org.example/api`.
@@ -87,7 +87,7 @@ On EC2 the Docker bridge by default routes to `169.254.169.254` (IMDS), which ca
 
 ### Running via Docker/Kubernetes
 
-Deploy the normal Onyx application images with Craft enabled. The sandbox image
+Deploy the normal Onyx application images with sandboxes enabled. The sandbox image
 is selected from the same application version by default, so app tag `vX.Y.Z`
 uses `onyxdotapp/sandbox:vX.Y.Z`.
 
@@ -158,9 +158,9 @@ OPENCODE_DISABLED_TOOLS=question           # Comma-separated list, default: ques
 
 ### Kubernetes Settings
 
-Kubernetes Craft sandboxes require Kubernetes `>= 1.33` because sandbox pods
+Kubernetes sandboxes require Kubernetes `>= 1.33` because sandbox pods
 use native restartable init sidecar containers (`initContainers[*].restartPolicy:
-Always`). Helm installs with `ENABLE_CRAFT=true` and `SANDBOX_BACKEND=kubernetes`
+Always`). Helm installs with `ENABLE_SANDBOX=true` and `SANDBOX_BACKEND=kubernetes`
 fail during render/install on older clusters.
 
 ```bash
@@ -182,7 +182,7 @@ SANDBOX_SERVICE_ACCOUNT_NAME=sandbox      # No storage credentials required
 
 ```bash
 
-# Complete API base URL. The Craft Compose overlay defaults to its private
+# Complete API base URL. The sandbox Compose overlay defaults to its private
 # http://onyx-craft-api:8080 alias; override only to route through a public
 # reverse proxy.
 ONYX_SERVER_URL=https://onyx.your-org.example/api
@@ -190,8 +190,8 @@ ONYX_SERVER_URL=https://onyx.your-org.example/api
 # Host path of the Docker socket mounted into api_server/background
 SANDBOX_DOCKER_SOCKET=/var/run/docker.sock      # Default: /var/run/docker.sock
 
-# Dedicated bridge network. Pre-created by install.sh --include-craft (or run
-# `docker network create onyx_craft_sandbox` manually). Sandboxes join *only*
+# Dedicated bridge network. Create it with
+# `docker network create onyx_craft_sandbox`. Sandboxes join *only*
 # this network — compose services are not reachable by DNS from inside.
 SANDBOX_DOCKER_NETWORK=onyx_craft_sandbox       # Default: onyx_craft_sandbox
 
@@ -215,13 +215,6 @@ SANDBOX_IDLE_TIMEOUT_SECONDS=3600         # Default: 3600 (1 hour)
 
 ## Testing
 
-### Integration Tests
-
-```bash
-# Test Kubernetes sandbox provisioning (requires kind cluster — see make craft-up)
-uv run pytest backend/tests/integration/tests/craft/k8s/test_kubernetes_sandbox.py
-```
-
 ## Troubleshooting
 
 ### Sandbox Stuck in PROVISIONING (Docker)
@@ -231,7 +224,7 @@ uv run pytest backend/tests/integration/tests/craft/k8s/test_kubernetes_sandbox.
 **Solutions**:
 
 - Confirm `api_server` actually has the Docker socket: `docker compose exec api_server ls -l /var/run/docker.sock`
-- Confirm the dedicated bridge exists: `docker network inspect onyx_craft_sandbox` (created by `install.sh --include-craft`, or run `docker network create onyx_craft_sandbox` manually)
+- Confirm the dedicated bridge exists: `docker network inspect onyx_craft_sandbox` (create it with `docker network create onyx_craft_sandbox`)
 - Check sandbox logs: `docker logs sandbox-<id8>`
 - Confirm `ONYX_SERVER_URL` resolves from the sandbox bridge and includes any
   API path prefix. The Compose default is `http://onyx-craft-api:8080`.
@@ -326,7 +319,7 @@ The Python venv (built into the sandbox image at `/workspace/.venv`) includes pa
 
 ## IPv6-only clusters
 
-Craft keeps IPv4 listeners by default. Use these Helm values for an IPv6-only cluster:
+Sandboxes keep IPv4 listeners by default. Use these Helm values for an IPv6-only cluster:
 
 ```yaml
 sandboxProxy:
@@ -378,12 +371,12 @@ These notes explain choices in `image/Dockerfile` that the diff alone does not s
 
 ### Image and tag coupling
 
-- Craft uses the standard Onyx application images. `ENABLE_CRAFT=true` turns Craft
-  on at runtime. The API server is only an HTTP client of `opencode serve`; the
-  agent runs in the sandbox. `onyxdotapp/sandbox` is the only Craft-specific image.
+- Sandboxes use the standard Onyx application images. The API server is only an
+  HTTP client of `opencode serve`; the agent runs in the sandbox.
+  `onyxdotapp/sandbox` is the only sandbox-specific image.
 - The sandbox image uses the application tag: `onyxdotapp/sandbox:${global.version}`
   in Helm and `onyxdotapp/sandbox:${IMAGE_TAG}` in Compose. For an application tag
-  `X`, `onyxdotapp/sandbox:X` must exist before Craft deploys `X`. Mismatched
+  `X`, `onyxdotapp/sandbox:X` must exist before you deploy `X`. Mismatched
   application and sandbox versions can stop `opencode serve` from becoming ready.
 - The sidecar daemon ships in the sandbox image, and the API server calls it.
   Change both sides of the sidecar contract in the same release.
@@ -477,7 +470,7 @@ workspace, so snapshots do not capture cookies or logins. This is intentional.
 
 ### Image prepull and private registries
 
-Both backends prepull the sandbox image when Craft is enabled. A cold pull of
+Both backends prepull the sandbox image when sandboxes are enabled. A cold pull of
 the image can take about 30 seconds and runs inside the provisioning timeout.
 
 - Kubernetes: the `sandbox-image-prepuller.yaml` DaemonSet. Its comment block
@@ -517,7 +510,7 @@ in the PR. The script header lists its options and limits.
 ### IPv6-only Docker sandboxes
 
 IPv4 remains the default. Use Docker Engine 28 or later for an IPv6-only sandbox bridge.
-Before the first Craft install, create the external bridge:
+Before the first sandbox install, create the external bridge:
 
 ```sh
 docker network create --ipv4=false --ipv6 --subnet fd42:6f6e:7978::/64 onyx_craft_sandbox
@@ -533,7 +526,7 @@ SANDBOX_PROXY_INTERNAL_CIDRS=fd42:6f6e:7978::/64
 
 Add all your internal VPC, host, and Docker ranges to `SANDBOX_PROXY_INTERNAL_CIDRS`.
 The example covers only the new sandbox bridge. The proxy requires a CIDR list for IPv6 listeners.
-Use the normal Craft Compose overlay and installer. They reuse the external bridge.
+Use the normal sandbox Compose overlay. It reuses the external bridge.
 Docker networks are immutable; migrate an existing deployment only after draining its sandboxes.
 
 The manager derives the sandbox listener from the bridge. IPv6-only bridges use `::`;

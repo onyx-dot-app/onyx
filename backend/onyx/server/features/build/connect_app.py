@@ -11,7 +11,6 @@ record expires with the permission wait, so old cards cannot be restored.
 
 import math
 import time
-from enum import Enum
 
 from pydantic import BaseModel, ValidationError
 
@@ -23,11 +22,6 @@ logger = setup_logger()
 # Each record only needs to outlive the user's connect/decline interaction.
 _ANNOUNCE_TTL_S = 60
 _PENDING_TTL_S = 60 * 30
-
-
-class ConnectAppDecision(str, Enum):
-    CONNECTED = "connected"
-    DECLINED = "declined"
 
 
 class ConnectAppRequest(BaseModel):

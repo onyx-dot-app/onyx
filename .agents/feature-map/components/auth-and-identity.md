@@ -287,16 +287,16 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
     writes the user, and `_invalidate_license_cache_after_seat_change` after a
     seat change ([[billing#seat-lock-before-write]],
     [[billing#two-seat-counts]]).
-13. `logout-clears-craft-storage` **Logout clears Craft and chat panel
+13. `logout-clears-craft-storage` **Logout clears chat panel and old Craft
     browser storage by prefix.** `web/src/lib/users/svc.ts:logout` removes
     every `sessionStorage` key that starts with `onyx:craft:`,
     `onyx:draft:craft:` or `onyx:chat:output-panel:v1:` (the chat's right panel
     width, `web/src/lib/chat/rightPanel.ts:CHAT_PANEL_STORAGE_PREFIX`),
     every `localStorage` key that starts with `onyx:draft:chat:` (the chat
     composer's drafts) and the tab's `onyx:unseen-runs:v1` (the sidebar's unseen runs,
-    `web/src/lib/chat/runStatus.ts`), and clears the Craft thumbnail cache. New Craft browser storage must use the
-    `onyx:craft:` prefix, or it survives logout ([[craft-frontend]],
-    [[chat-frontend]]).
+    `web/src/lib/chat/runStatus.ts`). The Craft prefixes clear data that older
+    versions saved. New per-user browser storage needs a prefix in that list, or
+    it survives logout ([[chat-frontend]]).
 
 ---
 

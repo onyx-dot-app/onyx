@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from onyx.skills import push
+from onyx.server.features.build.sandbox.models import CHAT_SKILLS_PATH
+from onyx.skills import chat_files
 from onyx.skills.rendering import resolve_skill_dir_placeholder
 
 _SANDBOX_DOCKERFILE = (
@@ -19,7 +20,7 @@ _OPENCODE_PIN = re.compile(r"^ARG OPENCODE_VERSION=(?P<version>\S+)$", re.MULTIL
 # ${CLAUDE_SKILL_DIR}.
 _VERIFIED_OPENCODE_VERSION = "1.18.19"
 
-_SKILL_DIR = "/workspace/managed/skills/report"
+_SKILL_DIR = "/var/lib/onyx/skills/report"
 
 
 def test_sandbox_opencode_pin_matches_verified_skill_tool() -> None:
@@ -50,10 +51,10 @@ def test_expansion_limit_skips_the_whole_skill_only_above_the_limit(
     files = {path: "${CLAUDE_SKILL_DIR}/café\n".encode(), "report/data.txt": b"data"}
     expected = f"{_SKILL_DIR}/café\n".encode()
     monkeypatch.setattr(
-        push, "DEFAULT_PER_FILE_MAX_BYTES", len(expected) - excess, raising=False
+        chat_files, "DEFAULT_PER_FILE_MAX_BYTES", len(expected) - excess, raising=False
     )
 
-    assert push._resolve_skill_dir(files, "report", push.SKILLS_MOUNT_PATH) is not bool(
+    assert chat_files._resolve_skill_dir(files, "report", CHAT_SKILLS_PATH) is not bool(
         excess
     )
     if not excess:
@@ -64,9 +65,9 @@ def test_skill_without_placeholder_keeps_files_over_the_file_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     files = {"first/SKILL.md": b"old instructions" * 100}
-    monkeypatch.setattr(push, "DEFAULT_PER_FILE_MAX_BYTES", 100, raising=True)
+    monkeypatch.setattr(chat_files, "DEFAULT_PER_FILE_MAX_BYTES", 100, raising=True)
 
-    assert push._resolve_skill_dir(files, "first", push.SKILLS_MOUNT_PATH)
+    assert chat_files._resolve_skill_dir(files, "first", CHAT_SKILLS_PATH)
     assert files == {"first/SKILL.md": b"old instructions" * 100}
 
 
@@ -75,7 +76,7 @@ def test_expansion_respects_receiver_file_limit_when_upload_limit_is_higher(
 ) -> None:
     files = {"report/SKILL.md": b"${CLAUDE_SKILL_DIR}/run.py"}
     expected = f"{_SKILL_DIR}/run.py".encode()
-    monkeypatch.setattr(push, "DEFAULT_PER_FILE_MAX_BYTES", 1000)
-    monkeypatch.setattr(push, "MAX_FILE_BYTES", len(expected) - 1, raising=False)
+    monkeypatch.setattr(chat_files, "DEFAULT_PER_FILE_MAX_BYTES", 1000)
+    monkeypatch.setattr(chat_files, "MAX_FILE_BYTES", len(expected) - 1, raising=False)
 
-    assert not push._resolve_skill_dir(files, "report", push.SKILLS_MOUNT_PATH)
+    assert not chat_files._resolve_skill_dir(files, "report", CHAT_SKILLS_PATH)

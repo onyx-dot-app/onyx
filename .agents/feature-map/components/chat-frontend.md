@@ -493,8 +493,7 @@ This component owns:
   of [[llm-providers]];
 - the development `/api` proxy route.
 
-It owns the chat file previews; [[craft-frontend]] has its own previewers
-for sandbox files.
+It owns the chat file previews.
 
 Neighbours own the rest. [[streaming-protocol]] owns the packet vocabulary,
 the enum mirrors, line framing and heartbeats. [[citations]] owns marker
@@ -645,8 +644,7 @@ is built from the output-panel parts that it shares with Craft's panel
 (`sections/output-panel/` and `lib/outputPanel/`): the presentational parts,
 the tab rules, and `sections/output-panel/PanelResize.tsx:useOutputPanelWorkspace`, which measures
 the workspace, resizes the panel, makes the covered page inert after it moves
-focus out, and restores a full panel on Escape. [[craft-frontend]] lists the
-parts, and a change to them changes Craft's panel too. A file tab and
+focus out, and restores a full panel on Escape. A file tab and
 `PreviewModal` show a file through `sections/file-preview/FilePreview.tsx:FilePreviewBody`,
 with one renderer per format in `sections/file-preview/`. Each loads the file
 with `lib/filePreview/hooks.ts:useChatFilePreview`, an SWR read that
@@ -891,7 +889,7 @@ so pacing still knows restored steps. The expanded timeline renders one list
 keyed by step (a parallel group by its first step), not by position, because a
 cell's new call can move later steps into another turn group. The rail
 primitives, `RunStep` and that list (`TimelineSteps`) live in
-`web/src/lib/timeline/`, which Craft shares ([[craft-frontend]]).
+`web/src/lib/timeline/`.
 `web/src/lib/timeline/chat/transformers.ts:groupStepsByTurn` gives every
 step its own group, in turn order. Concurrent calls of one program show as
 sequential steps, not parallel tabs: on replay the backend emits each call's
@@ -1397,9 +1395,6 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     in `lib/chatScroll/scrollMemory.ts`; the opening layout effect restores
     them from loaded rows only, so a switch never waits on the network. Rows
     use `lib/chat/rowIds.ts:messageRowId`.
-    Craft's transcript (`app/craft/components/ChatPanel.tsx`) uses the same
-    `ChatScrollContainer`, with its composer in the `footer` slot. Its rows are
-    not turn groups, so Craft has no space below its latest turn.
 
 ---
 

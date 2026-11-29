@@ -235,7 +235,6 @@ _REGISTRY: Final = BuiltInSkillRegistry(
             ),
         ),
         SeededBuiltInProvider(skill_id="company-search"),
-        SeededBuiltInProvider(skill_id="craft-documentation"),
         SeededBuiltInProvider(
             skill_id="browser",
             is_available=lambda _: ENABLE_BROWSER,
@@ -292,6 +291,10 @@ def built_in_skills_usage() -> SkillUsage:
     )
 
 
+# Built-ins that left the registry. Their skill rows stay stored and are hidden.
+RETIRED_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"craft-documentation"})
+
+
 # Each must run in the chat VM without Onyx API access and have no template:
 # every chat VM gets the same files. Chats browse with the browser tools
 # (browser_tools.py), not the browser skill.
@@ -299,5 +302,4 @@ CHAT_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"pptx"})
 
 
 # Named handles so callers avoid bare identity literals.
-COMPANY_SEARCH: Final[BuiltInSkillDefinition] = BUILT_IN_SKILLS["company-search"]
 SLACK: Final[BuiltInSkillDefinition] = BUILT_IN_SKILLS["slack"]

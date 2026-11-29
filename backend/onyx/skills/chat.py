@@ -228,7 +228,7 @@ class SkillLoadError(Exception):
 def load_chat_skill_files(user_id: UUID, name: str) -> ChatSkillFiles:
     """The files of the user's chat skill `name`, at the version the user
     runs now. Raises SkillLoadError for an unknown or unreadable skill."""
-    from onyx.skills.push import build_chat_skill_files
+    from onyx.skills.chat_files import build_chat_skill_files
 
     with get_session_with_current_tenant() as db_session:
         user = fetch_user_by_id(db_session, user_id)

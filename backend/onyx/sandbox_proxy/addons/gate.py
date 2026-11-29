@@ -19,7 +19,6 @@ from mitmproxy.proxy import server_hooks
 from sqlalchemy.orm import Session
 
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
-from onyx.configs.constants import NotificationType
 from onyx.db import action_approval
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import (
@@ -28,7 +27,14 @@ from onyx.db.enums import (
     ApprovalDecision,
 )
 from onyx.db.integration import get_integration_by_id
-from onyx.db.notification import create_notification
+from onyx.sandbox_proxy import approval_cache
+from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
+from onyx.sandbox_proxy.sandbox_identity.signed import (
+    SESSION_HINT_HEADER,
+    SignedIdentityError,
+    SignedIdentityVerifier,
+    parse_signed_identity_header,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import (
@@ -144,11 +150,6 @@ def resolve_gate_policies(
             user_id=user_id,
         )
     return {key: _GATE_POLICY[policy] for key, policy in resolved.items()}
-
-
-# Relative deep link routed through the Next router by NotificationsPopover.tsx;
-# must mirror the frontend's CRAFT_PATH + sessionId search param.
-_CRAFT_SESSION_LINK_TEMPLATE = "/craft/v1?sessionId={session_id}"
 
 
 class ParkedApprovals:
@@ -1101,19 +1102,6 @@ class GateAddon:
             full_log_id(ctx.session_id),
             full_log_id(approval_id),
         )
-
-        try:
-            # The chat already shows the card on the call that waits.
-            if ctx.chat_command_id is None:
-                self._notify_approval_requested(approval_id, ctx, matched_actions)
-        except Exception as e:
-            logger.warning(
-                "approval_notify_error approval=%s error=%r approval_id=%s",
-                short_log_id(approval_id),
-                str(e),
-                full_log_id(approval_id),
-            )
-
         return approval_id
 
     async def _await_decision(
@@ -1318,37 +1306,6 @@ class GateAddon:
         if pending:
             logger.info("drain_wait requests=%s", len(pending))
             await asyncio.wait(pending)
-
-    # --------------------------------------------------------------------------
-    # Notification dispatch
-    # --------------------------------------------------------------------------
-
-    def _notify_approval_requested(
-        self, approval_id: UUID, ctx: SessionContext, matched_actions: AllMatchedActions
-    ) -> None:
-        """Best-effort APPROVAL_REQUESTED notification dispatch.
-
-        Body carries no PII; the full payload lives on the action_approval row,
-        which the popover fetches when the chat loads.
-        """
-        with get_session_with_tenant(tenant_id=ctx.tenant_id) as db:
-            create_notification(
-                user_id=ctx.user_id,
-                notif_type=NotificationType.APPROVAL_REQUESTED,
-                db_session=db,
-                title="Craft is requesting approval",
-                additional_data={
-                    "approval_id": str(approval_id),
-                    "session_id": str(ctx.session_id),
-                    "action_type": matched_actions.governing_action.action_type,
-                    "action_count": len(matched_actions.actions),
-                    "app_name": matched_actions.app_name,
-                    "link": _CRAFT_SESSION_LINK_TEMPLATE.format(
-                        session_id=ctx.session_id
-                    ),
-                },
-                autocommit=True,
-            )
 
     # --------------------------------------------------------------------------
     # internal helpers

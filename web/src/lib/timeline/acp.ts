@@ -14,7 +14,7 @@ export interface OnyxSearchResult {
   snippet: string;
 }
 
-/** A web search's queries and results (Craft's `web_search` tool). */
+/** A web search's queries and results. */
 export interface OnyxSearch {
   queries: string[];
   results: OnyxSearchResult[];

@@ -54,6 +54,6 @@ def test_gateway_call_writes_one_event(caplog: pytest.LogCaptureFixture) -> None
 
 @pytest.mark.usefixtures("gateway_events_on")
 def test_other_flows_write_nothing(caplog: pytest.LogCaptureFixture) -> None:
-    GatewayAuditTracingProcessor().on_span_end(_span(LLMFlow.CRAFT_LLM_GENERATION))
+    GatewayAuditTracingProcessor().on_span_end(_span(LLMFlow.MEMORY_UPDATE))
 
     assert audit_events(caplog) == []

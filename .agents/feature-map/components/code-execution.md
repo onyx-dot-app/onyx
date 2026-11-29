@@ -111,7 +111,7 @@ the shared reader of result documents belongs to [[citations]].
 It does not own:
 - Access to generated and published files. They use the chat-session stamp
   and the `chat_artifact` versions that [[file-store-and-user-files]] defines.
-- The Craft sandboxes ([[craft-sandboxes]]). They are a separate system. The sandbox tools call their
+- The sandbox runtimes ([[craft-sandboxes]]). They are a separate system. The sandbox tools call their
   `HarnessSandbox` client, which [[craft-sandboxes]] owns.
 
 ---

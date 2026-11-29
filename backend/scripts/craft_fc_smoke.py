@@ -408,7 +408,7 @@ def delete_smoke_user(tenant_id: str, user_id: UUID) -> None:
         if user is not None:
             cleanup = delete_user_from_db__no_commit(user, db)
             db.commit()
-            finish_user_delete(cleanup, db)
+            finish_user_delete(cleanup)
 
 
 def cleanup_leaked(tenant_id: str) -> str:

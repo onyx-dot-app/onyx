@@ -100,7 +100,7 @@ def parse_target(server_id: int, server_url: str) -> CraftMCPTarget | None:
     if not scheme or not parsed.hostname or port is None:
         logger.warning(
             "craft MCP server %s has an unusable server_url; "
-            "it will not be reachable from Craft",
+            "it will not be reachable from sandboxes",
             server_id,
         )
         return None

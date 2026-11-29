@@ -371,7 +371,7 @@ def test_prepuller_can_be_disabled() -> None:
 
 
 def test_prepuller_absent_when_craft_disabled() -> None:
-    assert _renders_nothing(["--set-string", "configMap.ENABLE_CRAFT=false"])
+    assert _renders_nothing(["--set-string", "configMap.ENABLE_SANDBOX=false"])
 
 
 @pytest.mark.parametrize("runtime_class", ["", "gvisor", "kata"])

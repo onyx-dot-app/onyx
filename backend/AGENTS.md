@@ -113,7 +113,7 @@ Onyx uses Celery for asynchronous task processing. Worker apps live in
 | `heavy` | Resource-intensive ops: pruning, document permissions sync, external group sync, CSV generation |
 | `monitoring` | System health monitoring & metrics collection |
 | `user_file_processing` | User-uploaded file indexing & project synchronization |
-| `scheduled_tasks` | Executes user-scheduled (Craft) task runs |
+| `scheduled_tasks` | Executes user-scheduled task runs |
 | `beat` | Scheduler for periodic tasks; uses `DynamicTenantScheduler` for multi-tenant support |
 
 Key facts:

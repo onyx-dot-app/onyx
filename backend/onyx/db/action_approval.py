@@ -7,8 +7,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select, update
-from sqlalchemy.orm import Session, load_only, selectinload
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
     POLICY_SEVERITY,
@@ -16,7 +16,7 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
 )
-from onyx.db.models import ActionApproval, BuildSession, ChatSession
+from onyx.db.models import ActionApproval, ChatSession
 from onyx.server.features.build.configs import SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS
 from onyx.utils.logger import setup_logger
 
@@ -129,96 +129,6 @@ def get_action_approval(
     db_session: Session, approval_id: UUID
 ) -> ActionApproval | None:
     return db_session.get(ActionApproval, approval_id)
-
-
-def get_action_approval_for_user(
-    db_session: Session, approval_id: UUID, user_id: UUID, *, lock_session: bool = False
-) -> ActionApproval | None:
-    """Row only if the caller owns the parent build_session.
-
-    `None` for both missing-row and wrong-owner so existence isn't leaked.
-    """
-    stmt = (
-        select(ActionApproval)
-        .join(BuildSession, BuildSession.id == ActionApproval.session_id)
-        .where(ActionApproval.approval_id == approval_id)
-        .where(BuildSession.user_id == user_id)
-    )
-    if lock_session:
-        # Serialize grants before either request locks its own approval row.
-        stmt = stmt.with_for_update(of=BuildSession)
-    return db_session.scalar(stmt)
-
-
-def list_session_action_approvals(
-    db_session: Session,
-    session_id: UUID,
-    *,
-    created_after: datetime,
-    status_only: bool = False,
-) -> list[ActionApproval]:
-    """All live requests and the 50 most recent completed or expired requests."""
-    is_live = and_(
-        ActionApproval.decision.is_(None),
-        ActionApproval.created_at >= created_after,
-    )
-    recent_outcomes = (
-        select(ActionApproval.approval_id)
-        .where(ActionApproval.session_id == session_id, ~is_live)
-        .order_by(ActionApproval.created_at.desc(), ActionApproval.approval_id.desc())
-        .limit(50)
-    )
-    return list(
-        db_session.scalars(
-            select(ActionApproval)
-            .where(
-                ActionApproval.session_id == session_id,
-                or_(is_live, ActionApproval.approval_id.in_(recent_outcomes)),
-            )
-            .options(
-                load_only(
-                    ActionApproval.approval_id,
-                    ActionApproval.created_at,
-                    ActionApproval.decision,
-                    raiseload=True,
-                )
-                if status_only
-                else selectinload(ActionApproval.integration)
-            )
-            .order_by(
-                ActionApproval.created_at.desc(), ActionApproval.approval_id.desc()
-            )
-        )
-    )
-
-
-def list_session_pending_action_approvals(
-    db_session: Session,
-    session_id: UUID,
-    *,
-    created_after: datetime | None = None,
-    load_target: bool = False,
-) -> list[ActionApproval]:
-    """Undecided rows for the session.
-
-    `created_after` excludes rows older than the proxy's wait window
-    (likely orphaned by a crashed proxy that couldn't write EXPIRED).
-
-    `load_target` eager-loads each row's ``integration`` in one batched SELECT —
-    set it when the caller inspects the target per row (else it stays lazy and a
-    caller that never touches it pays nothing).
-    """
-    stmt = (
-        select(ActionApproval)
-        .where(ActionApproval.session_id == session_id)
-        .where(ActionApproval.decision.is_(None))
-    )
-    if load_target:
-        stmt = stmt.options(selectinload(ActionApproval.integration))
-    if created_after is not None:
-        stmt = stmt.where(ActionApproval.created_at >= created_after)
-    stmt = stmt.order_by(ActionApproval.created_at.desc())
-    return list(db_session.scalars(stmt))
 
 
 def list_session_grant_action_approvals(

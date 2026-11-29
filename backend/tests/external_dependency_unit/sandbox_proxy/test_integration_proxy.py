@@ -609,42 +609,6 @@ def test_a_session_grant_approves_the_same_actions_of_the_integration(
     )
 
 
-def test_the_craft_mcp_config_lists_only_connected_integrations_that_are_on(
-    db_session: Session, created: list[int], user: User
-) -> None:
-    open_mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
-    unconnected = _mcp(
-        db_session,
-        created,
-        f"https://{_host()}/mcp",
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.API_KEY,
-        header_template={"Authorization": "Bearer {api_key}"},
-    )
-    connected = _mcp(
-        db_session,
-        created,
-        f"https://{_host()}/mcp",
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.API_KEY,
-        header_template={"Authorization": "Bearer {api_key}"},
-    )
-    turned_off = _mcp(db_session, created, f"https://{_host()}/mcp")
-    _run(db_session, [open_mcp, unconnected, connected])
-    _run(db_session, [turned_off])
-    turn_off_integrations(db_session, user.id, [turned_off])
-    add_connection(
-        db_session, connected, user.id, ConnectionSecret(fields={"api_key": "k"})
-    )
-
-    listed = {
-        config.integration_id for config in resolve_craft_mcp_servers(db_session, user)
-    }
-    assert {open_mcp.id, connected.id} <= listed
-    assert unconnected.id not in listed
-    assert turned_off.id not in listed
-
-
 def test_the_task_catalog_locks_a_task_allow_that_the_policy_ignores(
     db_session: Session, created: list[int], user: User
 ) -> None:

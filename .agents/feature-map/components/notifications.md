@@ -12,7 +12,7 @@
 ## User experience
 
 - **A user** sees a feed of notifications: a new release, a shared agent,
-  files ready, a Craft task that failed or waits for approval, an
+  files ready, a scheduled task that failed or waits for approval, an
   announcement. The user dismisses one or all of them. A dismissed
   notification stays dismissed after a reload.
 - **A WARNING or ERROR notification** also stays in view until the user
@@ -44,8 +44,9 @@ Producers own the decision to notify. [[cc-pairs-and-creds]] and
 [[indexing-pipeline]] raise and clear connector alerts. [[agents-personas]]
 notifies on sharing. [[file-store-and-user-files]] notifies when files are
 ready. [[craft-scheduled-tasks]] notifies when a run fails or waits for approval.
-[[craft-external-apps]] notifies on a pending approval (`APPROVAL_REQUESTED`,
-from the egress proxy). [[document-index]] notifies full admins of critical
+Stored `APPROVAL_REQUESTED` rows and Craft feature announcements stay in the
+table but never show (`db/notification.py:_RETIRED_NOTIFICATION_FILTERS`).
+[[document-index]] notifies full admins of critical
 OpenSearch cluster issues (`OPENSEARCH_CLUSTER_ISSUE`). [[billing]] owns the
 license state that the expiry warning reads. The admin banner editor sits on the theme page
 ([[whitelabelling-and-theme]]).

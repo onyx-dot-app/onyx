@@ -67,7 +67,7 @@ class SandboxPodOps:
                 raise RuntimeError(
                     f"Sandbox PodTemplate '{template_name}' not found in "
                     f"namespace '{self._namespace}'. It must be applied to the "
-                    f"cluster (by the deploy tooling when Craft is enabled) "
+                    f"cluster (by the Helm chart) "
                     f"before sandboxes can be provisioned."
                 ) from e
             raise

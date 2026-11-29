@@ -74,7 +74,7 @@ changes go to the banner API in the same submit.
 **Read path.** `useSettings` fetches `/api/enterprise-settings` through SWR. It
 derives `appName` (blank means "Onyx") and `logoUrl`, which is set only when
 `use_custom_logo` is true. `Logo` renders the stock mark when `logoUrl` is
-null, or when a caller passes `onyxBranded`, as Craft does. Layouts that need
+null. Layouts that need
 branding in the first HTML call `web/src/lib/settings/svcSS.ts:fetchSettingsSS`.
 Backend email and usage-report code reads `load_runtime_settings`, which fills
 in the default application name.

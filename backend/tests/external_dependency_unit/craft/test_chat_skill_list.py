@@ -37,10 +37,10 @@ from onyx.server.features.build.sandbox.models import CHAT_SKILLS_PATH
 from onyx.server.features.skill.api import replace_current_user_skill_bundle
 from onyx.server.features.skill.response_helpers import skill_response_for_user
 from onyx.skills.built_in import CHAT_BUILT_IN_SKILL_IDS
+from onyx.skills.chat_files import build_chat_skill_files
 from onyx.skills.content import read_chat_skills_md, read_versions_skill_md
 from onyx.skills.ingest import delete_bundle_blob, ingest_skill_bundle
 from onyx.skills.models import ChatSkill, ChatSkillFiles
-from onyx.skills.push import build_chat_skill_files, build_skills_fileset_for_user
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
@@ -116,7 +116,7 @@ def test_chat_skills_use_the_version_each_user_runs(
         _bundle(name, "one"), f"{name}.zip", file_store, expected_name=name
     )
     bundle_ids.append(first.bundle_file_id)
-    skill, _ = create_custom_skill__no_commit(
+    skill = create_custom_skill__no_commit(
         first,
         author,
         db_session,
@@ -436,14 +436,6 @@ def test_a_renamed_skill_takes_its_plugin_name_everywhere(
     assert (
         chat_files[f"{renamed}/SKILL.md"].decode().startswith(f"---\nname: {renamed}\n")
     )
-
-    sandbox_files = build_skills_fileset_for_user(heir, db_session)
-    assert (
-        sandbox_files[f"{renamed}/SKILL.md"]
-        .decode()
-        .startswith(f"---\nname: {renamed}\n")
-    )
-    assert sandbox_files[f"{name}/SKILL.md"].decode().startswith(f"---\nname: {name}\n")
 
     # A replacement bundle may use the new name or the former one.
     for bundle_name in (renamed, name):

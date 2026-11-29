@@ -25,7 +25,7 @@ export const RIGHT_PANEL_FILES_TAB = "files";
 export const RIGHT_PANEL_SOURCES_TAB = "sources";
 export const RIGHT_PANEL_BROWSER_TAB = "browser";
 const FILE_TAB_PREFIX = "file:";
-// Session storage of each chat's panel width, as Craft keeps its panel's
+// Session storage of each chat's panel width.
 export const CHAT_PANEL_STORAGE_PREFIX = "onyx:chat:output-panel:v1:";
 
 /** The tab ID of a published file's artifact. */

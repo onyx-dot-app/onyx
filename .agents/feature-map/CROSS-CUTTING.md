@@ -208,5 +208,5 @@ Notes:
   ([[desktop-widget-extensions#widget-passthrough-single-tenant]]).
 - **Discord.** No Discord member maps to an Onyx user, so a private channel does
   not make answers private ([[discord-bot#no-member-identity]]).
-- **Craft** model calls go through the gateway with the `CRAFT_SANDBOX` scope
-  and the `CRAFT_LLM_GENERATION` flow ([[llm-gateway#craft-token-stays-craft]]).
+- **Craft** (retired) sandbox tokens carry the `CRAFT_SANDBOX` scope. Neither
+  PAT resolution nor the gateway accepts them ([[llm-gateway#craft-token-stays-craft]]).

@@ -1,15 +1,15 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-// The redirect URI of preset sign-ins (backend presets.py). Its page must
-// render with Craft off, so it cannot sit under the gated /craft layout.
+// The redirect URI of preset sign-ins (backend presets.py). OAuth apps are
+// registered with it, so it stays; a rewrite serves it from another page.
 const PRESET_CALLBACK = "/craft/v1/apps/oauth/callback";
 const APP_DIR = path.join(__dirname, "../../app");
 
 const hasPage = (route: string): boolean =>
   existsSync(path.join(APP_DIR, route, "page.tsx"));
 
-test("the preset OAuth callback renders outside the Craft layout", async () => {
+test("the preset OAuth callback renders outside /craft", async () => {
   const loadConfig = require("../../../next.config.js");
   const config = await loadConfig("phase-production-build", {
     defaultConfig: {},

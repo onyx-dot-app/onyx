@@ -242,8 +242,8 @@ def kwargs() -> ContainerCreateKwargs:
 @pytest.fixture
 def proxy_kwargs() -> ContainerCreateKwargs:
     """
-    Proxy-enabled posture. Mirrors what production self-host compose deployments
-    with ``--include-craft`` produce.
+    Proxy-enabled posture. Mirrors what self-hosted compose deployments with the
+    sandbox overlay produce.
 
     Note: ``onyx_pat`` is the proxy-injected placeholder because in proxy mode
     the manager's provision flow scrubs the real PAT before reaching this

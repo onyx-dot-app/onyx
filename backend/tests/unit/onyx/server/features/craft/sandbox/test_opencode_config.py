@@ -10,12 +10,10 @@ from onyx.server.features.build.sandbox.models import (
     CraftLLMProviderConfig,
     CraftMCPServerConfig,
 )
-from onyx.server.features.build.sandbox.util.mcp_config import craft_mcp_fingerprint
 from onyx.server.features.build.sandbox.util.opencode_config import (
     build_opencode_base_config,
     build_provider_opencode_config,
 )
-from onyx.server.gateway.configs import CRAFT_SESSION_HEADER
 from onyx.server.gateway.models import (
     GatewayModelCapabilities,
     GatewayModelDescriptor,
@@ -237,16 +235,7 @@ def test_pod_global_base_config_never_carries_mcp() -> None:
     assert "mcp" not in build_opencode_base_config()
 
 
-def test_session_config_sends_session_header_to_gateway() -> None:
-    config = build_provider_opencode_config(_gateway(), session_id="sess-abc")
-    # opencode-serve is one process for many sessions, so this header is the
-    # gateway's only way to attribute an LLM call to its session.
-    assert config["provider"]["onyx"]["options"]["headers"] == {
-        CRAFT_SESSION_HEADER: "sess-abc"
-    }
-
-
-def test_base_config_sends_no_session_header() -> None:
+def test_provider_config_sends_no_session_header() -> None:
     assert (
         "headers"
         not in build_provider_opencode_config(_gateway())["provider"]["onyx"]["options"]
@@ -301,36 +290,3 @@ def test_uncurated_mcp_server_still_gets_wildcard_allow() -> None:
         _gateway(), mcp_servers=[_mcp("linear-7")], session_id="sess-1"
     )
     assert config["permission"]["linear-7_*"] == "allow"
-
-
-def _srv(
-    server_id: int,
-    url: str = "https://mcp.example.com/mcp",
-    disabled_tools: tuple[str, ...] = (),
-) -> CraftMCPServerConfig:
-    return CraftMCPServerConfig(
-        key=f"s-{server_id}",
-        url=url,
-        disabled_tools=disabled_tools,
-        integration_id=server_id,
-    )
-
-
-def test_craft_mcp_fingerprint_is_order_independent() -> None:
-    a, b = _srv(1, url="u1"), _srv(2, url="u2")
-    assert craft_mcp_fingerprint([a, b]) == craft_mcp_fingerprint([b, a])
-
-
-def test_craft_mcp_fingerprint_reacts_to_each_input() -> None:
-    base = [_srv(1, url="u1", disabled_tools=("x",))]
-    baseline = craft_mcp_fingerprint(base)
-    # server set — also how credential state reaches the digest
-    assert craft_mcp_fingerprint(base + [_srv(2)]) != baseline
-    assert craft_mcp_fingerprint([]) != baseline
-    # url
-    assert craft_mcp_fingerprint([_srv(1, url="u2", disabled_tools=("x",))]) != baseline
-    # disabled-tool set
-    assert (
-        craft_mcp_fingerprint([_srv(1, url="u1", disabled_tools=("x", "y"))])
-        != baseline
-    )

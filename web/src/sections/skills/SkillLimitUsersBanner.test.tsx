@@ -24,20 +24,18 @@ function response(
 describe("SkillLimitUsersBanner", () => {
   beforeEach(() => mockFetch.mockReset());
 
-  it("lists each user past the limit with size, files and skills not loaded", async () => {
+  it("lists each user past the limit with size and files", async () => {
     mockFetch.mockResolvedValue(
       response([
         {
           user_id: "u1",
           email: "big@example.com",
           usage: { bytes: 950 * MB, files: 1200 },
-          skills_not_loaded: 2,
         },
         {
           user_id: "u2",
           email: "files@example.com",
           usage: { bytes: 20 * MB, files: 5001 },
-          skills_not_loaded: 0,
         },
       ])
     );
@@ -54,14 +52,10 @@ describe("SkillLimitUsersBanner", () => {
       )
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "big@example.com: 950 MB, 1,200 files, 2 skills did not load"
-      )
+      screen.getByText("big@example.com: 950 MB, 1,200 files")
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "files@example.com: 20 MB, 5,001 files, 0 skills did not load"
-      )
+      screen.getByText("files@example.com: 20 MB, 5,001 files")
     ).toBeInTheDocument();
   });
 
@@ -72,7 +66,6 @@ describe("SkillLimitUsersBanner", () => {
           user_id: `u${index}`,
           email: `user${index}@example.com`,
           usage: { bytes: 600 * MB, files: 10 },
-          skills_not_loaded: 0,
         }))
       )
     );

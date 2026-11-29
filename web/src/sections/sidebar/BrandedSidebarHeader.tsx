@@ -13,8 +13,8 @@ interface BrandedSidebarHeaderProps {
 
 /**
  * The sidebar header with the workspace's branding: the logo mark, the
- * wordmark, and whether the folded sidebar keeps the logo. The app, admin and
- * Craft sidebars all render it, so their headers cannot drift apart.
+ * wordmark, and whether the folded sidebar keeps the logo. The app and admin
+ * sidebars both render it, so their headers cannot drift apart.
  */
 export default function BrandedSidebarHeader({
   children,

@@ -197,7 +197,6 @@ from onyx.server.features.build.timeouts import (
     PROVISION_DEADLINE_SECONDS,
 )
 from onyx.server.features.build.utils import get_opencode_disabled_tools
-from onyx.server.settings.store import load_settings
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -437,8 +436,8 @@ def build_container_create_kwargs(
       network; the dedicated API alias is supported there, while postgres,
       redis, and object-store remain unreachable by service name.
 
-    Proxy-enabled (``sandbox_proxy_host`` set; production self-host compose with
-    ``--include-craft``):
+    Proxy-enabled (``sandbox_proxy_host`` set; self-hosted compose with the
+    sandbox overlay):
 
     - Env layered with ``HTTPS_PROXY`` / SDK CA vars + the ``firewall-init.sh``
       contract vars (``SANDBOX_PROXY_HOST``, ``SANDBOX_PROXY_PORT``,
@@ -1002,7 +1001,6 @@ class DockerSandboxManager(DockerSandboxOps, SandboxManager):
             model_name=agent_model,
             disabled_tools=get_opencode_disabled_tools(),
             user_name=user_name,
-            organization_instructions=load_settings().craft_instructions,
         )
 
     def setup_session_workspace(

@@ -29,7 +29,6 @@ const user: UserRow = {
   status: UserStatus.ACTIVE,
   is_active: true,
   is_scim_synced: false,
-  craft_enabled: null,
   personal_name: null,
   profile_image_file_id: null,
   created_at: null,

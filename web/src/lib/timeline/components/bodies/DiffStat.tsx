@@ -14,7 +14,7 @@ interface DiffStatProps {
 
 /** The `+N -M` line counts of a change; a zero count is left out. */
 export function DiffStat({ added, removed }: DiffStatProps) {
-  const t = useTranslations("craft.toolCards.diff");
+  const t = useTranslations("chat.toolCards.diff");
   const format = useFormatter();
   const compact = (value: number) =>
     format.number(value, { notation: "compact", maximumFractionDigits: 1 });

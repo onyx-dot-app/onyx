@@ -1,11 +1,11 @@
-# Craft Docker sandbox backend: local development
+# Docker sandbox backend: local development
 
 Use this guide when you change the Docker sandbox path (`SANDBOX_BACKEND=docker`),
 the sandbox egress proxy (`backend/onyx/sandbox_proxy/`), or
 `deployment/docker_compose/docker-compose.craft.yml`.
-For other Craft work, use the kind workflow in
+For other sandbox work, use the kind workflow in
 [`deployment/helm/dev/README.md`](../../../../../../../deployment/helm/dev/README.md).
-It is faster for general Craft iteration.
+It is faster for general sandbox iteration.
 
 ## Prerequisites
 
@@ -18,7 +18,7 @@ It is faster for general Craft iteration.
   docker build -t onyxdotapp/sandbox:dev backend/onyx/server/features/build/sandbox/image
   ```
 
-Create the external resources that the Craft overlay expects:
+Create the external resources that the sandbox overlay expects:
 
 ```bash
 docker network create onyx_craft_sandbox
@@ -27,12 +27,11 @@ docker volume create sandbox_proxy_ca
 
 ## Full stack in Compose
 
-This is closest to a self-hosted Craft install. Use it for end-to-end smoke tests.
-Craft requires a Business or Enterprise license.
+This is closest to a self-hosted install. Use it for end-to-end smoke tests.
 
 ```bash
 cd deployment/docker_compose
-ENABLE_CRAFT=true SANDBOX_CONTAINER_IMAGE=onyxdotapp/sandbox:dev \
+SANDBOX_CONTAINER_IMAGE=onyxdotapp/sandbox:dev \
 docker compose -f docker-compose.yml -f docker-compose.craft.yml --env-file env.template up -d --wait
 docker compose -f docker-compose.yml -f docker-compose.craft.yml logs -f sandbox-proxy
 ```
@@ -60,7 +59,7 @@ rebuilds the services that have a `build` section.
 ```bash
 docker build -t onyxdotapp/onyx-backend:dev backend
 cd deployment/docker_compose
-ONYX_BACKEND_IMAGE=onyxdotapp/onyx-backend:dev ENABLE_CRAFT=true \
+ONYX_BACKEND_IMAGE=onyxdotapp/onyx-backend:dev \
 SANDBOX_CONTAINER_IMAGE=onyxdotapp/sandbox:dev \
 docker compose -f docker-compose.yml -f docker-compose.craft.yml --env-file env.template up -d --no-build --wait
 ```

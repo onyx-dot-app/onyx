@@ -6,7 +6,6 @@ refresh-after-UPDATE, filter inclusivity) actually fail.
 
 from __future__ import annotations
 
-import datetime as dt
 from collections.abc import Callable
 from typing import Any
 from uuid import UUID, uuid4
@@ -17,9 +16,7 @@ from sqlalchemy.orm import Session
 
 from onyx.db.action_approval import (
     get_action_approval,
-    get_action_approval_for_user,
     insert_action_approval,
-    list_session_pending_action_approvals,
     try_record_decision,
 )
 from onyx.db.enums import (
@@ -38,7 +35,6 @@ from onyx.db.models import (
 )
 from tests.common.craft.payloads import action_entry, default_action_entries
 from tests.external_dependency_unit.craft.db_helpers import (
-    force_approval_created_at,
     make_user,
 )
 
@@ -158,52 +154,6 @@ def test_get_action_approval(
         assert fetched.approval_id == row.approval_id
     else:
         assert get_action_approval(db_session, uuid4()) is None
-
-
-@pytest.mark.parametrize("case", ["owner", "non_owner"])
-def test_get_action_approval_for_user(
-    case: str,
-    db_session: Session,
-    tenant_context: None,  # noqa: ARG001
-    build_session_with_user: Callable[..., BuildSession],
-) -> None:
-    """Owner gets the row; non-owner gets ``None`` (not_found, no leak)."""
-    owner = make_user(db_session, email_prefix="approval_owner")
-    bs = build_session_with_user(user=owner)
-    row = _seed_pending(db_session, bs.id)
-
-    if case == "owner":
-        fetched = get_action_approval_for_user(db_session, row.approval_id, owner.id)
-        assert fetched is not None
-        assert fetched.approval_id == row.approval_id
-    else:
-        other = make_user(db_session, email_prefix="approval_intruder")
-        fetched = get_action_approval_for_user(db_session, row.approval_id, other.id)
-        assert fetched is None
-
-
-def test_list_session_pending_action_approvals_filters_by_created_after(
-    db_session: Session,
-    tenant_context: None,  # noqa: ARG001
-    build_session_with_user: Callable[..., BuildSession],
-) -> None:
-    """``created_after`` is an inclusive lower bound; cutoff between the two rows."""
-    user = make_user(db_session)
-    bs = build_session_with_user(user=user)
-
-    old_row = _seed_pending(db_session, bs.id, payload={"cmd": "old"})
-    new_row = _seed_pending(db_session, bs.id, payload={"cmd": "new"})
-
-    one_hour_ago = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)
-    force_approval_created_at(db_session, old_row.approval_id, one_hour_ago)
-
-    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=5)
-    rows = list_session_pending_action_approvals(
-        db_session, bs.id, created_after=cutoff
-    )
-    returned_ids = {r.approval_id for r in rows}
-    assert new_row.approval_id in returned_ids
-    assert old_row.approval_id not in returned_ids
 
 
 @pytest.mark.parametrize("pre_decided", [False, True])

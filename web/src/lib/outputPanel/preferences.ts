@@ -1,5 +1,5 @@
 /**
- * An output panel's preferences per chat or Craft session, in session
+ * An output panel's preferences per chat, in session
  * storage: they last through a reload of the browser tab, and logout clears
  * them. Each panel parses its own values; these only read and write them.
  */

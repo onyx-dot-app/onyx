@@ -4,8 +4,8 @@ import pytest
 
 from onyx.db.skill import _built_in_skill_folders
 from onyx.skills.built_in import BuiltInSkillDefinition
+from onyx.skills.chat_files import _add_static_builtin
 from onyx.skills.content import read_builtin_skill_instructions
-from onyx.skills.push import _add_static_builtin
 
 
 def test_a_built_in_plugin_gives_each_skill_its_own_folder(

@@ -109,9 +109,6 @@ OPENCODE_DISABLED_TOOLS: list[str] = [
 ]
 
 
-SANDBOX_IDLE_TIMEOUT_SECONDS = int(
-    os.environ.get("SANDBOX_IDLE_TIMEOUT_SECONDS", "3600")
-)
 SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS = int(
     os.environ.get("SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS", "180")
 )
@@ -119,25 +116,14 @@ SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS = int(
 # landing at the wire never races the client's own timeout. Shared by the
 # AGENTS.md guidance and the inactivity-backstop default below.
 SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS = 20
-SANDBOX_IDLE_CLEANUP_INTERVAL_SECONDS = int(
-    os.environ.get("SANDBOX_IDLE_CLEANUP_INTERVAL_SECONDS", "60")
-)
 # Cleanup leaves runtime resources younger than this alone.
 SANDBOX_RESOURCE_GRACE_SECONDS = int(
     os.environ.get("SANDBOX_RESOURCE_GRACE_SECONDS", str(15 * 60))
 )
-SANDBOX_HEARTBEAT_REFRESH_INTERVAL_SECONDS = 60
 
 SANDBOX_NEXTJS_PORT_START = int(os.environ.get("SANDBOX_NEXTJS_PORT_START", "3010"))
 SANDBOX_NEXTJS_PORT_END = int(os.environ.get("SANDBOX_NEXTJS_PORT_END", "3100"))
 
-MAX_UPLOAD_FILE_SIZE_MB = int(os.environ.get("BUILD_MAX_UPLOAD_FILE_SIZE_MB", "50"))
-MAX_UPLOAD_FILE_SIZE_BYTES = MAX_UPLOAD_FILE_SIZE_MB * 1024 * 1024
-MAX_UPLOAD_FILES_PER_SESSION = int(
-    os.environ.get("BUILD_MAX_UPLOAD_FILES_PER_SESSION", "20")
-)
-MAX_TOTAL_UPLOAD_SIZE_MB = int(os.environ.get("BUILD_MAX_TOTAL_UPLOAD_SIZE_MB", "200"))
-MAX_TOTAL_UPLOAD_SIZE_BYTES = MAX_TOTAL_UPLOAD_SIZE_MB * 1024 * 1024
 ATTACHMENTS_DIRECTORY = "attachments"
 
 # ==============================================================================
@@ -156,7 +142,6 @@ SANDBOX_IMAGE_PULL_POLICY = os.environ.get("SANDBOX_IMAGE_PULL_POLICY", "IfNotPr
 
 SANDBOX_SERVICE_ACCOUNT_NAME = os.environ.get("SANDBOX_SERVICE_ACCOUNT_NAME", "sandbox")
 
-ENABLE_CRAFT = os.environ.get("ENABLE_CRAFT", "false").lower() == "true"
 
 # Gates the built-in `browser` skill. Defaults on to match the sandbox image's
 # build-time ENABLE_BROWSER ARG (also on); a browserless sandbox build must set
@@ -165,8 +150,6 @@ ENABLE_BROWSER = os.environ.get("ENABLE_BROWSER", "true").lower() == "true"
 
 SANDBOX_PUSH_PRIVATE_KEY = os.environ.get("ONYX_SANDBOX_PUSH_PRIVATE_KEY", "")
 
-
-ONYX_GATEWAY_PROVIDER_ID = "onyx"
 
 # Dev/debug-only: exposes an SSE endpoint that tails the sandbox pod's
 # opencode-serve container logs. Never enable in prod — the logs include LLM I/O
@@ -423,25 +406,3 @@ OPENCODE_SERVE_SESSION_INIT_TIMEOUT = 90.0
 OPENCODE_SERVE_EVENT_READ_TIMEOUT = float(
     os.environ.get("OPENCODE_SERVE_EVENT_READ_TIMEOUT", "60.0")
 )
-
-# ==============================================================================
-# User Library (user-uploaded raw files: xlsx, pptx, docx, etc.)
-# ==============================================================================
-
-USER_LIBRARY_MAX_FILE_SIZE_MB = int(
-    os.environ.get("USER_LIBRARY_MAX_FILE_SIZE_MB", "500")
-)
-USER_LIBRARY_MAX_FILE_SIZE_BYTES = USER_LIBRARY_MAX_FILE_SIZE_MB * 1024 * 1024
-
-USER_LIBRARY_MAX_TOTAL_SIZE_GB = int(
-    os.environ.get("USER_LIBRARY_MAX_TOTAL_SIZE_GB", "10")
-)
-USER_LIBRARY_MAX_TOTAL_SIZE_BYTES = USER_LIBRARY_MAX_TOTAL_SIZE_GB * 1024 * 1024 * 1024
-
-USER_LIBRARY_MAX_FILES_PER_UPLOAD = int(
-    os.environ.get("USER_LIBRARY_MAX_FILES_PER_UPLOAD", "100")
-)
-
-USER_LIBRARY_CONNECTOR_NAME = "User Library"
-USER_LIBRARY_CREDENTIAL_NAME = "User Library Credential"
-USER_LIBRARY_SOURCE_DIR = "user_library"

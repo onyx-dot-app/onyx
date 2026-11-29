@@ -583,7 +583,7 @@ def make_chat_custom_skill(
     ingested = ingest_skill_bundle(
         output.getvalue(), f"{name}.zip", get_default_file_store(), expected_name=name
     )
-    created, _ = create_custom_skill__no_commit(ingested, author, db_session)
+    created = create_custom_skill__no_commit(ingested, author, db_session)
     set_skill_installation_policy(created, PluginInstallationPolicy.DEFAULT, db_session)
     db_session.commit()
     skill = next(

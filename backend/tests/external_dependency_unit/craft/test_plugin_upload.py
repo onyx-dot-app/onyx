@@ -63,12 +63,9 @@ from onyx.server.features.skill.models import (
     SkillVersionRestoreRequest,
 )
 from onyx.server.features.skill.response_helpers import skill_response_for_user
+from onyx.skills.chat_files import build_chat_skill_files
 from onyx.skills.ingest import delete_bundle_blob
 from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER
-from onyx.skills.push import (
-    build_chat_skill_files,
-    build_user_skills_payload,
-)
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
@@ -170,12 +167,6 @@ def bundle_cleanup(
             delete_bundle_blob(file_store, file_id)
 
 
-@pytest.fixture(autouse=True)
-def no_craft_reload() -> Iterator[None]:
-    with patch("onyx.server.features.skill.api.reload_craft_sessions"):
-        yield
-
-
 def _save(
     user: User,
     upload: UploadFile,
@@ -251,20 +242,6 @@ def test_three_skills_load_as_three_run_time_and_chat_skills(
         ("beta", "skills/beta"),
         ("gamma", "skills/gamma"),
     ]
-    files = build_user_skills_payload(author, db_session).files
-    assert sorted(
-        path for path in files if path.split("/")[0] in {"alpha", "beta", "gamma"}
-    ) == [
-        "alpha/SKILL.md",
-        "alpha/notes.md",
-        "beta/SKILL.md",
-        "beta/notes.md",
-        "gamma/SKILL.md",
-        "gamma/notes.md",
-    ]
-    assert files["beta/notes.md"] == b"beta notes"
-    assert not any(path.startswith((".claude-plugin", "skills/")) for path in files)
-
     beta = next(
         skill
         for skill in list_chat_skills(db_session, author, with_sandbox=True)
@@ -273,6 +250,7 @@ def test_three_skills_load_as_three_run_time_and_chat_skills(
     copied = build_chat_skill_files(beta, author, db_session)
     assert copied is not None
     assert sorted(copied.files) == ["beta/SKILL.md", "beta/notes.md"]
+    assert copied.files["beta/notes.md"] == b"beta notes"
 
 
 def test_same_name_adds_a_version_and_a_non_editor_gets_a_new_plugin(
@@ -700,39 +678,6 @@ def test_a_shown_version_gives_the_detail_and_counts_of_that_version(
     assert current.needed_count == 0
 
 
-def test_a_failed_push_state_commit_keeps_the_saved_version(
-    db_session: Session,
-    tenant_context: None,  # noqa: ARG001
-    users: tuple[User, User, User],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    author, _, _ = users
-    real_commit = db_session.commit
-
-    def fail_the_next_commit(*_args: object) -> None:
-        def failing_commit() -> None:
-            monkeypatch.setattr(db_session, "commit", real_commit)
-            raise RuntimeError("connection lost")
-
-        monkeypatch.setattr(db_session, "commit", failing_commit)
-
-    monkeypatch.setattr(api, "push_skill_to_affected_sandboxes", fail_the_next_commit)
-
-    first = _save(author, _plugin_zip("commit-kit", ["one"]), db_session)
-    second = _save(author, _plugin_zip("commit-kit", ["one", "two"]), db_session)
-    versions = api.list_custom_skill_versions(first.plugin.id, author, db_session)
-    restored = api.restore_custom_skill_version(
-        first.plugin.id,
-        versions[1].id,
-        SkillVersionRestoreRequest(base_version_id=versions[0].id),
-        author,
-        db_session,
-    )
-
-    assert second.target.version_number == 2
-    assert restored.current_version_number == 3
-
-
 def test_bulk_enable_turns_on_the_integrations_of_a_plugin(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -760,17 +705,15 @@ def test_bulk_enable_turns_on_the_integrations_of_a_plugin(
     )
     db_session.commit()
 
-    with patch("onyx.server.features.skill.api.reload_craft_sessions") as reload:
-        result = api.bulk_update_skills(
-            SkillBulkActionRequest(skill_ids=[plugin_id], action="enable"),
-            author,
-            db_session,
-        )
+    result = api.bulk_update_skills(
+        SkillBulkActionRequest(skill_ids=[plugin_id], action="enable"),
+        author,
+        db_session,
+    )
 
     assert (result.succeeded, result.failed) == ([plugin_id], [])
     on = api.fetch_skill_for_current_user(plugin_id, author, db_session)
     assert (on.enabled, on.available_count, on.needed_count) == (True, 1, 1)
-    reload.assert_called_once_with({author.id}, db_session)
 
 
 def test_bulk_enable_turns_on_the_needs_of_all_plugins_in_one_pass(
@@ -810,7 +753,6 @@ def test_bulk_enable_turns_on_the_needs_of_all_plugins_in_one_pass(
     db_session.commit()
 
     with (
-        patch("onyx.server.features.skill.api.reload_craft_sessions") as reload,
         patch(
             "onyx.integrations.plugin_needs.integrations_for_needs",
             wraps=plugin_needs.integrations_for_needs,
@@ -829,7 +771,6 @@ def test_bulk_enable_turns_on_the_needs_of_all_plugins_in_one_pass(
     assert (sorted(result.succeeded), result.failed) == (sorted(plugin_ids), [])
     assert load_needs.call_count == 1
     assert load_integrations.call_count == 1
-    reload.assert_called_once_with({author.id}, db_session)
     assert (
         set(
             db_session.scalars(
@@ -889,7 +830,6 @@ def test_bulk_enable_skips_an_integration_the_user_lost_mid_request(
         return loaded
 
     with (
-        patch("onyx.server.features.skill.api.reload_craft_sessions"),
         patch(
             "onyx.integrations.plugin_needs.integrations_for_needs",
             side_effect=load_then_revoke,

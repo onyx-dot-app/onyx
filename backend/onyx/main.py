@@ -87,16 +87,10 @@ from onyx.server.documents.index_monitoring import router as index_monitoring_ro
 from onyx.server.documents.standard_oauth import router as standard_oauth_router
 from onyx.server.documents.targeted_reindex import router as targeted_reindex_router
 from onyx.server.features.admin_banner.api import admin_router as admin_banner_router
-from onyx.server.features.build.api import admin_router as build_admin_router
-from onyx.server.features.build.api import router as build_router
 from onyx.server.features.build.configs import SANDBOX_FIRECRACKER_ENABLED
 from onyx.server.features.build.scheduled_tasks.api import (
     router as scheduled_tasks_router,
 )
-from onyx.server.features.build.static_preview import (
-    public_router as static_preview_router,
-)
-from onyx.server.features.build.webapp_proxy import public_build_router
 from onyx.server.features.default_assistant.api import (
     router as default_assistant_router,
 )
@@ -343,7 +337,7 @@ def validate_cache_backend_settings() -> None:
 def validate_no_vector_db_settings() -> None:
     """Validate that DISABLE_VECTOR_DB is not combined with incompatible settings.
 
-    Raises RuntimeError if DISABLE_VECTOR_DB is set alongside MULTI_TENANT or ENABLE_CRAFT,
+    Raises RuntimeError if DISABLE_VECTOR_DB is set alongside MULTI_TENANT,
     since these modes require infrastructure that is removed in no-vector-DB deployments.
     """
     if not DISABLE_VECTOR_DB:
@@ -355,16 +349,6 @@ def validate_no_vector_db_settings() -> None:
             "Multi-tenant deployments require the vector database for "
             "per-tenant document indexing and search. Run in single-tenant "
             "mode when disabling the vector database."
-        )
-
-    from onyx.server.features.build.configs import ENABLE_CRAFT
-
-    if ENABLE_CRAFT:
-        raise RuntimeError(
-            "DISABLE_VECTOR_DB cannot be used with ENABLE_CRAFT. "
-            "Onyx Craft requires background workers for sandbox lifecycle "
-            "management, which are removed in no-vector-DB deployments. "
-            "Disable Craft (ENABLE_CRAFT=false) when disabling the vector database."
         )
 
 
@@ -638,13 +622,9 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
         include_router_with_global_prefix_prepended(
             application, suggested_questions_router
         )
-    include_router_with_global_prefix_prepended(application, public_build_router)
     if SANDBOX_FIRECRACKER_ENABLED:
         include_router_with_global_prefix_prepended(application, microvm_router)
     include_router_with_global_prefix_prepended(application, sandbox_admin_router)
-    include_router_with_global_prefix_prepended(application, static_preview_router)
-    include_router_with_global_prefix_prepended(application, build_router)
-    include_router_with_global_prefix_prepended(application, build_admin_router)
     include_router_with_global_prefix_prepended(application, image_generation_router)
     include_router_with_global_prefix_prepended(application, document_set_router)
     include_router_with_global_prefix_prepended(application, hierarchy_router)

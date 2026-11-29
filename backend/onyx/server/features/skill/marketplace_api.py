@@ -59,7 +59,6 @@ from onyx.skills.marketplace.sync import (
     read_marketplace_repository,
     request_marketplace_sync,
 )
-from onyx.skills.push import push_skills_and_commit
 from onyx.utils.github import (
     GitHubRevision,
     GitHubSource,
@@ -383,11 +382,10 @@ def set_marketplace_default_access(
             OnyxErrorCode.INVALID_INPUT,
             "A personal marketplace has no default install setting.",
         )
-    affected = set_marketplace_default__no_commit(
+    set_marketplace_default__no_commit(
         marketplace_id, request.installation_policy, db_session
     )
     db_session.commit()
-    push_skills_and_commit(affected, db_session)
     return _detail(
         _authorized_marketplace(marketplace_id, user, manager, db_session),
         manager,
@@ -423,9 +421,6 @@ def delete_marketplace(
 ) -> None:
     manager = _is_manager(user, http_request)
     _authorized_marketplace(marketplace_id, user, manager, db_session)
-    affected, file_ids = delete_github_marketplace__no_commit(
-        marketplace_id, db_session
-    )
+    file_ids = delete_github_marketplace__no_commit(marketplace_id, db_session)
     db_session.commit()
-    push_skills_and_commit(affected, db_session)
     delete_files_best_effort(file_ids, _MARKETPLACE_CLEANUP)

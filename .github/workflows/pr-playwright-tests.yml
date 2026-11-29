@@ -152,8 +152,6 @@ jobs:
           filters: |
             playwright:
               - 'web/**'
-              # Read by web/tests/e2e/craft/document_previews.spec.ts.
-              - 'backend/tests/unit/onyx/file_processing/fixtures/**'
               - 'deployment/docker_compose/**'
               - 'docker-bake.hcl'
               - 'pyproject.toml'

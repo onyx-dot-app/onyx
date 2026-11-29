@@ -1,6 +1,5 @@
 /**
- * The tab rules that Craft's workspace panel and the chat's right panel
- * share: a tab opens at the end and becomes active, a closed tab hands the
+ * The tab rules of the chat's right panel: a tab opens at the end and becomes active, a closed tab hands the
  * active state to the most recently used open tab, tabs move by index, and a
  * few file viewers stay mounted.
  */

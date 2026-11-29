@@ -8,9 +8,6 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 from onyx.db.enums import SandboxStatus
-from onyx.server.features.build.sandbox.image.sandbox_daemon.models import (
-    FilesystemEntry,
-)
 from onyx.server.gateway.models import GatewayModelDescriptor
 
 FileSet: TypeAlias = dict[str, bytes]
@@ -109,19 +106,6 @@ class SnapshotResult(BaseModel):
 
     storage_path: str
     size_bytes: int
-
-
-class SandboxCleanupCheckpoint(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    provisioning_attempt_number: int
-    storage_identity: str
-    last_heartbeat: datetime | None
-
-
-class DirectoryListing(BaseModel):
-    path: str  # Current directory path
-    entries: list[FilesystemEntry]  # Contents
 
 
 class PushFailure(BaseModel):

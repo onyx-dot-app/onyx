@@ -143,7 +143,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_tenant,
     is_valid_schema_name,
 )
-from onyx.db.enums import AccountType, PatType, Permission
+from onyx.db.enums import AccountType, Permission
 from onyx.db.models import AccessToken, OAuthAccount, User
 from onyx.db.pat import resolve_pat, revoke_all_pats_for_user__no_commit
 from onyx.db.pinned_personas import seed_pinned_personas_from_featured
@@ -153,7 +153,6 @@ from onyx.db.sandbox import (
 )
 from onyx.db.sso_provider import lock_sso_provider_for_share
 from onyx.db.users import (
-    UserDeleteCleanup,
     assign_user_to_default_groups__no_commit,
     delete_user_from_db__no_commit,
     fetch_user_by_id,
@@ -633,12 +632,6 @@ async def resolve_tenant_for_user(email: str, request: Request | None = None) ->
     )(email=email, request=request)
 
 
-def finish_user_delete_in_own_session(cleanup: UserDeleteCleanup) -> None:
-    """File store and sandbox calls block, so they run off the event loop."""
-    with get_session_with_current_tenant() as db_session:
-        finish_user_delete(cleanup, db_session)
-
-
 class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
     reset_password_token_secret = USER_AUTH_SECRET
     verification_token_secret = USER_AUTH_SECRET
@@ -661,7 +654,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             partial(delete_user_from_db__no_commit, user)
         )
         await self.user_db.session.commit()
-        await asyncio.to_thread(finish_user_delete_in_own_session, cleanup)
+        await asyncio.to_thread(finish_user_delete, cleanup)
         await asyncio.to_thread(delete_sandbox_blobs_best_effort, sandbox_blob_paths)
         await asyncio.to_thread(purge_harness_sandboxes, purge_targets)
         await self.on_after_delete(user, request)
@@ -2621,11 +2614,7 @@ async def _resolve_optional_user(
                 # request to them.
                 request.state.token_scopes = pat.scopes
                 request.state.usage_credential = UsageCredentialIdentity(
-                    (
-                        UsageCredentialType.CRAFT_PAT
-                        if pat.pat_type == PatType.CRAFT
-                        else UsageCredentialType.PAT
-                    ),
+                    UsageCredentialType.PAT,
                     str(pat.pat_id),
                     pat.pat_name,
                     pat.pat_display,

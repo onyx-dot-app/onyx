@@ -53,7 +53,6 @@ from onyx.skills.marketplace.reader import (
     read_marketplace,
 )
 from onyx.skills.models import PluginVersionContent
-from onyx.skills.push import push_skills_and_commit
 from onyx.utils.github import GITHUB_REPOSITORY_NOT_FOUND
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import (
@@ -293,9 +292,6 @@ def sync_marketplace(
             delete_bundle_blob(file_store, content.bundle_file_id)
         raise
     delete_files_best_effort(result.cleanup_file_ids, _BUNDLE_CLEANUP)
-    if result.affected_user_ids:
-        with get_session_with_current_tenant() as db_session:
-            push_skills_and_commit(result.affected_user_ids, db_session)
     return result
 
 

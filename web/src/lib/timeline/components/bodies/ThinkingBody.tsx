@@ -74,7 +74,7 @@ interface ThinkingBodyProps {
 /**
  * The body of a thinking step: a leading bold heading the model wrote, then
  * the reasoning (markdown, `secondary-body` in `text-03`). Both are generated
- * text, so both are plain `Text`. Shared by chat and Craft.
+ * text, so both are plain `Text`.
  */
 export function ThinkingBody({ displayContent }: ThinkingBodyProps) {
   const { heading, rest } = splitBoldHeading(displayContent);

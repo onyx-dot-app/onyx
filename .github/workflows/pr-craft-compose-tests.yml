@@ -1,6 +1,5 @@
 # Validates the compose merge + exercises DockerEventsLookup against a real
-# docker socket. Full compose-flavored Craft integration lives in
-# pr-craft-compose-integration.yml; this lane stays narrow and fast.
+# docker socket. This lane stays narrow and fast.
 name: Craft Docker-Compose Sandbox Tests
 concurrency:
   group: Craft-Compose-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
@@ -68,9 +67,8 @@ jobs:
             backend/requirements/dev.txt
             backend/requirements/ee.txt
 
-      # The compose merge is what install.sh --include-craft renders for
-      # self-hosters. If this fails, the operator's first `compose up` silently
-      # breaks.
+      # The compose merge of the base file and the sandbox overlay. If this
+      # fails, the operator's first `compose up` silently breaks.
       - name: Validate compose merge
         working-directory: deployment/docker_compose
         run: |
@@ -101,11 +99,7 @@ jobs:
             echo "$sandbox" | grep -q "image: onyxdotapp/craft-runtime:.*-container"
           done
 
-      # Pins the contract install.sh --include-craft's `inspect`-guarded block
-      # relies on: after `create`, `inspect` exits 0 for both network and
-      # volume. The earlier shape grepped docker's error string on re-create;
-      # that wording varies across docker versions and isn't what install.sh
-      # uses (install.sh checks `inspect` first, then creates if missing).
+      # After `create`, `inspect` exits 0 for both network and volume.
       - name: Pre-create compose-external resources
         run: |
           docker network create onyx_craft_sandbox
