@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class _JsmEntity(BaseModel):
@@ -84,3 +84,10 @@ class JsmCustomerRequest(_JsmEntity):
     )
     request_type: JsmRequestType | None = Field(default=None, alias="requestType")
     links: JsmLinks | None = Field(default=None, alias="_links")
+
+    @field_validator("participants", mode="before")
+    @classmethod
+    def _unwrap_participants(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            return value.get("values") or []
+        return value
