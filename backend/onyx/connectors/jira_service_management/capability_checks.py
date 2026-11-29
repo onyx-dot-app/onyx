@@ -75,8 +75,8 @@ class _JsmAuthCheck(CapabilityCheck[JiraServiceManagementConnectorConfig]):
     def run(self, context: CapabilityCheckContext) -> None:
         gateway = _gateway(context)
         _probe(
-            lambda: gateway.get_servicedesk_info(fast=True),
-            "Jira Service Management did not answer.",
+            lambda: gateway.verify_auth(fast=True),
+            "Jira Service Management rejected the credentials or did not answer.",
         )
 
 
@@ -107,8 +107,8 @@ class _JsmScopedTokenAuthCheck(CapabilityCheck[JiraServiceManagementConnectorCon
     def run(self, context: CapabilityCheckContext) -> None:
         gateway = _gateway(context)
         _probe(
-            lambda: gateway.get_servicedesk_info(fast=True),
-            "Jira Service Management did not answer via scoped gateway.",
+            lambda: gateway.verify_auth(fast=True),
+            "Jira Service Management rejected the scoped credential or did not answer.",
         )
 
 
@@ -203,8 +203,8 @@ class _JsmRequestsCheck(CapabilityCheck[JiraServiceManagementConnectorConfig]):
             advisories=[
                 CheckAdvisory(
                     message=(
-                        "No customer requests found in scope, so comment reading "
-                        "was not exercised."
+                        "No customer requests found in the sampled service desk, "
+                        "so comment reading was not exercised."
                     )
                 )
             ]

@@ -36,4 +36,16 @@ Onyx supports both **Jira Service Management Cloud** (Email + API Token, includi
   <Step title="Configure optional filters">
     Optionally specify a **Service Desk Project Key** (e.g. `ITSM`), toggle **Include Internal Comments** (disabled by default to keep internal agent notes private), or exclude automated bot emails via **Comment Email Blacklist**.
   </Step>
+
+  <Step title="Choose document access">
+    Under **Document Access**, choose **Everyone in Your Organization** or restrict indexed requests to **Specific Groups** (Business / Enterprise).
+  </Step>
+
+  <Step title="Create the connector">
+    Wait for the required Connector Checks to pass, then select **Create Connector**.
+  </Step>
+
+  <Step title="Verify indexed requests">
+    Open the connector page and switch to the **Indexing** tab (or check **Admin Panel → Indexing Status**). Confirm the indexing run finishes with status **Indexed** and a positive document count matching your customer requests.
+  </Step>
 </Steps>

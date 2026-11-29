@@ -7,7 +7,10 @@ from typing_extensions import override
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
-from onyx.connectors.cross_connector_utils.miscellaneous_utils import time_str_to_utc
+from onyx.connectors.cross_connector_utils.miscellaneous_utils import (
+    rich_text,
+    time_str_to_utc,
+)
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.interfaces import (
     CheckpointedConnector,
@@ -18,7 +21,6 @@ from onyx.connectors.interfaces import (
     SecondsSinceUnixEpoch,
     SlimConnector,
 )
-from onyx.connectors.jira.utils import rich_text
 from onyx.connectors.jira_service_management.models import (
     JsmComment,
     JsmCustomerRequest,
@@ -203,7 +205,7 @@ class JiraServiceManagementConnector(
 
     @override
     def validate_connector_settings(self) -> None:
-        self.ops.get_servicedesk_info(fast=True)
+        self.ops.verify_auth(fast=True)
         resolve_service_desks(self.ops, self.service_desk_project_key, fast=True)
 
     def _request_url(self, request: JsmCustomerRequest) -> str:
@@ -259,6 +261,7 @@ class JiraServiceManagementConnector(
             TextSection(link=link, text=main_text)
         ]
 
+        comment_dates: list[datetime] = []
         comments = self.ops.list_request_comments(
             issue_id_or_key=request.issue_key,
             include_internal=self.include_internal_comments,
@@ -266,6 +269,9 @@ class JiraServiceManagementConnector(
         for comment in comments:
             if not self._should_keep_comment(comment):
                 continue
+            comment_dt = _parse_jsm_date(comment.created)
+            if comment_dt is not None:
+                comment_dates.append(comment_dt)
             comment_text = rich_text(comment.body).strip()
             if comment_text:
                 author_name = (
@@ -310,7 +316,10 @@ class JiraServiceManagementConnector(
             if request.current_status
             else None
         )
-        updated_dt = status_dt or created_dt
+        activity_dates = [
+            dt for dt in (created_dt, status_dt, *comment_dates) if dt is not None
+        ]
+        updated_dt = max(activity_dates) if activity_dates else None
 
         return Document(
             id=self._doc_id(request),
@@ -340,20 +349,8 @@ class JiraServiceManagementConnector(
             page_size=min(self.batch_size, 50) if self.batch_size > 0 else 50,
         ):
             for request in page:
-                created_dt = _parse_jsm_date(request.created_date)
-                status_dt = (
-                    _parse_jsm_date(request.current_status.status_date)
-                    if request.current_status
-                    else None
-                )
-                updated_dt = status_dt or created_dt
-                if updated_dt is not None:
-                    if start_dt is not None and updated_dt < start_dt:
-                        continue
-                    if updated_dt > end_dt:
-                        continue
                 try:
-                    yield self._to_document(request, desk)
+                    doc = self._to_document(request, desk)
                 except Exception as e:
                     logger.warning(
                         "Failed to process JSM request %s: %s", request.issue_key, e
@@ -366,6 +363,14 @@ class JiraServiceManagementConnector(
                         failure_message=str(e),
                         exception=e,
                     )
+                    continue
+
+                if doc.doc_updated_at is not None:
+                    if start_dt is not None and doc.doc_updated_at < start_dt:
+                        continue
+                    if doc.doc_updated_at > end_dt:
+                        continue
+                yield doc
 
     @override
     def load_from_checkpoint(

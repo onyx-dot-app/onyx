@@ -16,7 +16,6 @@ from onyx.connectors.jira_service_management.capability_checks import (
 from onyx.connectors.jira_service_management.models import (
     JsmComment,
     JsmCustomerRequest,
-    JsmInfo,
     JsmServiceDesk,
 )
 from onyx.connectors.jira_service_management.source_operations import (
@@ -30,17 +29,16 @@ _CREDS = {"jsm_user_email": "agent@acme.com", "jsm_api_token": "token"}
 
 def _gateway() -> MagicMock:
     gw = create_autospec(JsmSourceOperations, instance=True)
-    gw.get_servicedesk_info.return_value = JsmInfo(version="5.12.0")
-    gw.list_service_desks.return_value = [
-        JsmServiceDesk.model_validate(
-            {
-                "id": "1",
-                "projectId": "1001",
-                "projectKey": "ITSM",
-                "projectName": "IT Service Desk",
-            }
-        )
-    ]
+    desk = JsmServiceDesk.model_validate(
+        {
+            "id": "1",
+            "projectId": "1001",
+            "projectKey": "ITSM",
+            "projectName": "IT Service Desk",
+        }
+    )
+    gw.verify_auth.return_value = [desk]
+    gw.list_service_desks.return_value = [desk]
     gw.iterate_requests.side_effect = lambda **_kwargs: iter(
         [
             [
@@ -116,14 +114,15 @@ def test_jsm_requests_check_passes_and_handles_empty_desk() -> None:
     res = _run("jsm_requests", gw)
     assert res.status == CapabilityCheckStatus.PASSED
     assert res.advisories
+    assert "sampled service desk" in res.advisories[0].message
 
 
 def test_jsm_auth_check_fails_on_api_error() -> None:
     gw = _gateway()
-    gw.get_servicedesk_info.side_effect = CredentialExpiredError("Invalid credentials")
+    gw.verify_auth.side_effect = CredentialExpiredError("Invalid credentials")
     res = _run("jsm_auth", gw)
     assert res.status == CapabilityCheckStatus.FAILED
 
-    gw.get_servicedesk_info.side_effect = JsmApiError("HTTP 500", status_code=500)
+    gw.verify_auth.side_effect = JsmApiError("HTTP 500", status_code=500)
     res_500 = _run("jsm_auth", gw)
     assert res_500.status == CapabilityCheckStatus.INCOMPLETE

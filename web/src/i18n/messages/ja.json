@@ -600,7 +600,7 @@
           "description": "クエリ時に Slack を検索"
         },
         "jiraServiceManagement": {
-          "description": "Atlassian service desk"
+          "description": "Atlassian サービスデスク"
         }
       }
     },
@@ -3991,24 +3991,24 @@
           }
         },
         "jiraServiceManagement": {
-          "description": "Configure Jira Service Management connector",
-          "subtext": "Configure which Jira Service Management service desks and customer requests to index.",
+          "description": "Jira Service Management コネクターを設定",
+          "subtext": "インデックスを作成する Jira Service Management のサービスデスクとカスタマーリクエストを設定します。",
           "fields": {
             "jsm_base_url": {
-              "label": "Site URL",
+              "label": "サイト URL",
               "placeholder": "https://your-domain.atlassian.net"
             },
             "service_desk_project_key": {
-              "label": "Service Desk Project Key",
-              "description": "Optional. Project key of a specific Service Desk to index (e.g., 'ITSM'). Leave empty to index all accessible Service Desks."
+              "label": "サービスデスク プロジェクトキー",
+              "description": "任意。インデックスを作成する特定のサービスデスクのプロジェクトキー（例: 'ITSM'）。空欄にすると、アクセス可能なすべてのサービスデスクがインデックスされます。"
             },
             "include_internal_comments": {
-              "label": "Include Internal Comments",
-              "description": "When enabled, internal agent-only notes are indexed alongside public customer portal comments. Disabled by default."
+              "label": "内部コメントを含める",
+              "description": "有効にすると、エージェント専用の内部メモが公開カスタマーポータルのコメントと一緒にインデックスされます。デフォルトでは無効です。"
             },
             "comment_email_blacklist": {
-              "label": "Comment Email Blacklist",
-              "description": "Optional list of email addresses whose comments should be excluded from indexing (useful for automated bots)."
+              "label": "コメントのメール除外リスト",
+              "description": "インデックス作成からコメントを除外するメールアドレスの任意リスト（自動ボットの除外に便利です）。"
             }
           }
         }

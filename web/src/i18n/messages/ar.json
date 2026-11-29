@@ -600,7 +600,7 @@
           "description": "البحث في Slack عند الاستعلام"
         },
         "jiraServiceManagement": {
-          "description": "Atlassian service desk"
+          "description": "مكتب خدمة Atlassian"
         }
       }
     },
@@ -3991,24 +3991,24 @@
           }
         },
         "jiraServiceManagement": {
-          "description": "Configure Jira Service Management connector",
-          "subtext": "Configure which Jira Service Management service desks and customer requests to index.",
+          "description": "تهيئة موصل Jira Service Management",
+          "subtext": "حدّد مكاتب خدمة Jira Service Management وطلبات العملاء المراد فهرستها.",
           "fields": {
             "jsm_base_url": {
-              "label": "Site URL",
+              "label": "عنوان URL للموقع",
               "placeholder": "https://your-domain.atlassian.net"
             },
             "service_desk_project_key": {
-              "label": "Service Desk Project Key",
-              "description": "Optional. Project key of a specific Service Desk to index (e.g., 'ITSM'). Leave empty to index all accessible Service Desks."
+              "label": "مفتاح مشروع مكتب الخدمة",
+              "description": "اختياري. مفتاح مشروع مكتب خدمة محدد للفهرسة (مثل 'ITSM'). اتركه فارغًا لفهرسة جميع مكاتب الخدمة المتاحة."
             },
             "include_internal_comments": {
-              "label": "Include Internal Comments",
-              "description": "When enabled, internal agent-only notes are indexed alongside public customer portal comments. Disabled by default."
+              "label": "تضمين التعليقات الداخلية",
+              "description": "عند التمكين، تتم فهرسة الملاحظات الداخلية الخاصة بالوكلاء إلى جانب تعليقات بوابة العملاء العامة. معطّل افتراضيًا."
             },
             "comment_email_blacklist": {
-              "label": "Comment Email Blacklist",
-              "description": "Optional list of email addresses whose comments should be excluded from indexing (useful for automated bots)."
+              "label": "قائمة حظر البريد الإلكتروني للتعليقات",
+              "description": "قائمة اختيارية بعناوين البريد الإلكتروني التي ينبغي استبعاد تعليقاتها من الفهرسة (مفيدة للروبوتات الآلية)."
             }
           }
         }

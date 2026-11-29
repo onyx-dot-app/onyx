@@ -26,10 +26,10 @@ from onyx.connectors.jira_service_management.connector import (
 from onyx.connectors.jira_service_management.models import (
     JsmComment,
     JsmCustomerRequest,
-    JsmInfo,
     JsmServiceDesk,
 )
 from onyx.connectors.jira_service_management.source_operations import (
+    JsmApiError,
     JsmSourceOperations,
     JsmTimeoutError,
 )
@@ -355,12 +355,54 @@ def test_connector_missing_project_key_raises_validation_error() -> None:
     connector.load_credentials(_CLOUD_CREDS)
 
     ops = create_autospec(JsmSourceOperations, instance=True)
-    ops.get_servicedesk_info.return_value = JsmInfo(version="5.0")
+    ops.verify_auth.return_value = [_desk("1", "ITSM", "IT")]
     ops.list_service_desks.return_value = [_desk("1", "ITSM", "IT")]
     connector._ops = ops
 
     with pytest.raises(ConnectorValidationError, match="MISSING"):
         connector.validate_connector_settings()
+
+
+def test_connector_catches_comment_activity_when_status_date_is_stale() -> None:
+    connector = JiraServiceManagementConnector(jsm_base_url=_BASE_URL)
+    connector.load_credentials(_CLOUD_CREDS)
+
+    ops = create_autospec(JsmSourceOperations, instance=True)
+    ops.list_service_desks.return_value = [_desk()]
+    ops.iterate_requests.return_value = iter(
+        [
+            [
+                _request(
+                    "ITSM-COMMENTED",
+                    created_ms=1_600_000_000_000,
+                    status_ms=1_600_000_000_000,
+                )
+            ]
+        ]
+    )
+    ops.list_request_comments.return_value = [
+        JsmComment.model_validate(
+            {
+                "id": "c-new",
+                "body": "Fresh update without status change",
+                "public": True,
+                "created": {"epochMillis": 1_700_000_000_000},
+            }
+        )
+    ]
+    connector._ops = ops
+
+    docs = [
+        item
+        for item in connector.load_from_checkpoint(
+            1_650_000_000, 1_750_000_000, JsmCheckpoint(has_more=True)
+        )
+        if isinstance(item, Document)
+    ]
+    assert len(docs) == 1
+    assert docs[0].id == f"{_BASE_URL}/browse/ITSM-COMMENTED"
+    assert docs[0].doc_updated_at is not None
+    assert int(docs[0].doc_updated_at.timestamp()) == 1_700_000_000
 
 
 def test_connector_yields_connector_failure_on_ticket_error() -> None:
@@ -418,7 +460,17 @@ def test_source_operations_cloud_auth_and_error_translation() -> None:
 
     mock_session = MagicMock()
     resp_ok = MagicMock(ok=True, is_redirect=False, status_code=200)
-    resp_ok.json.return_value = {"version": "1001.0.0", "isLicensedForUse": True}
+    resp_ok.json.return_value = {
+        "values": [
+            {
+                "id": "1",
+                "projectId": "1001",
+                "projectKey": "ITSM",
+                "projectName": "IT Help Desk",
+            }
+        ],
+        "isLastPage": True,
+    }
     mock_session.get.return_value = resp_ok
 
     with (
@@ -430,21 +482,83 @@ def test_source_operations_cloud_auth_and_error_translation() -> None:
             return_value=mock_session,
         ),
     ):
-        info = ops.get_servicedesk_info(fast=True)
-        assert info.version == "1001.0.0"
+        desks = ops.verify_auth(fast=True)
+        assert [d.project_key for d in desks] == ["ITSM"]
         assert mock_session.auth == ("agent@acme.com", "secret-token")
 
         resp_401 = MagicMock(ok=False, is_redirect=False, status_code=401)
         mock_session.get.return_value = resp_401
         with pytest.raises(CredentialExpiredError):
-            ops.get_servicedesk_info(fast=True)
+            ops.verify_auth(fast=True)
 
         resp_403 = MagicMock(ok=False, is_redirect=False, status_code=403)
         resp_403.json.return_value = {"errorMessage": "Forbidden"}
         mock_session.get.return_value = resp_403
         with pytest.raises(InsufficientPermissionsError):
-            ops.get_servicedesk_info(fast=True)
+            ops.verify_auth(fast=True)
 
         mock_session.get.side_effect = requests.Timeout("timed out")
         with pytest.raises(JsmTimeoutError):
-            ops.get_servicedesk_info(fast=True)
+            ops.verify_auth(fast=True)
+
+
+def test_source_operations_iterate_requests_handles_reordering_and_desk_cap() -> None:
+    provider = OnyxStaticCredentialsProvider(
+        None, DocumentSource.JIRA_SERVICE_MANAGEMENT.value, _CLOUD_CREDS
+    )
+    ops = JsmSourceOperations(
+        credentials_provider=provider,
+        connector_specific_config={"jsm_base_url": _BASE_URL, "scoped_token": False},
+    )
+
+    # Simulate CodeRabbit's activity-reordering scenario at page_size=1:
+    # start=0 -> [A] (list: A, B), then B gets a comment (list becomes: B, A),
+    # start=1 -> [A], then head-sweep at start=0 -> [B], start=1 -> [A].
+    calls: list[int] = []
+
+    def fake_get(
+        path: str, params: dict[str, Any] | None = None, *, fast: bool = False
+    ) -> dict[str, Any]:
+        del path, fast
+        start = (params or {})["start"]
+        calls.append(start)
+        if len(calls) == 1:
+            return {
+                "values": [{"issueId": "1", "issueKey": "A", "serviceDeskId": "1"}],
+                "isLastPage": False,
+            }
+        if start == 1:
+            return {
+                "values": [{"issueId": "1", "issueKey": "A", "serviceDeskId": "1"}],
+                "isLastPage": True,
+            }
+        return {
+            "values": [{"issueId": "2", "issueKey": "B", "serviceDeskId": "1"}],
+            "isLastPage": False,
+        }
+
+    with patch.object(ops, "_get", side_effect=fake_get):
+        keys = [
+            req.issue_key
+            for page in ops.iterate_requests(service_desk_id="1", page_size=1)
+            for req in page
+        ]
+    assert keys == ["A", "B"]
+
+    # Truncation cap should raise when isLastPage is False.
+    truncated_payload = {
+        "values": [
+            {"id": str(i), "projectKey": f"P{i}", "projectName": f"Desk {i}"}
+            for i in range(50)
+        ],
+        "isLastPage": False,
+    }
+    with (
+        patch.object(ops, "_get", return_value=truncated_payload),
+        patch(
+            "onyx.connectors.jira_service_management.source_operations._MAX_SERVICE_DESKS",
+            50,
+        ),
+        pytest.raises(JsmApiError, match="exceeded limit"),
+    ):
+        ops.list_service_desks()

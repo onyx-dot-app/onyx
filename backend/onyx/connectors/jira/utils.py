@@ -2,6 +2,7 @@ import os
 from typing import Any
 from urllib.parse import urlparse
 
+from onyx.connectors.cross_connector_utils.miscellaneous_utils import rich_text
 from onyx.connectors.models import BasicExpertInfo
 from onyx.utils.logger import setup_logger
 
@@ -73,33 +74,6 @@ def get_named_field(issue: dict[str, Any], field: str) -> str | None:
         name: Any = value.get("name")
         return name if isinstance(name, str) else None
     return None
-
-
-def extract_text_from_adf(adf: dict | None) -> str:
-    """Extracts plain text from Atlassian Document Format:
-    https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/
-    """
-    texts: list[str] = []
-
-    def _extract(node: dict) -> None:
-        if node.get("type") == "text":
-            text = node.get("text", "")
-            if text:
-                texts.append(text)
-        for child in node.get("content", []):
-            _extract(child)
-
-    if adf is not None:
-        _extract(adf)
-    return " ".join(texts)
-
-
-def rich_text(value: Any) -> str:
-    """Plain text of a Jira rich-text value: a string on REST v2, Atlassian
-    Document Format on REST v3."""
-    if isinstance(value, str):
-        return value
-    return extract_text_from_adf(value if isinstance(value, dict) else None)
 
 
 def build_jira_url(jira_base_url: str, issue_key: str) -> str:

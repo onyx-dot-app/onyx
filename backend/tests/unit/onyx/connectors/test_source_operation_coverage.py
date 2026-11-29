@@ -60,7 +60,6 @@ from onyx.connectors.jira.models import JiraGroupPage
 from onyx.connectors.jira_service_management.models import (
     JsmComment,
     JsmCustomerRequest,
-    JsmInfo,
     JsmServiceDesk,
 )
 from onyx.connectors.microsoft_utils.drive_delta import (
@@ -364,17 +363,16 @@ def _configure_youtrack_spy(spy: MagicMock) -> None:
 
 
 def _configure_jsm_spy(spy: MagicMock) -> None:
-    spy.get_servicedesk_info.return_value = JsmInfo(version="5.12.0")
-    spy.list_service_desks.return_value = [
-        JsmServiceDesk.model_validate(
-            {
-                "id": "10",
-                "projectId": "10010",
-                "projectName": "IT Help",
-                "projectKey": "IT",
-            }
-        )
-    ]
+    desk = JsmServiceDesk.model_validate(
+        {
+            "id": "10",
+            "projectId": "10010",
+            "projectName": "IT Help",
+            "projectKey": "IT",
+        }
+    )
+    spy.verify_auth.return_value = [desk]
+    spy.list_service_desks.return_value = [desk]
     spy.iterate_requests.side_effect = lambda **_kwargs: iter(
         [
             [

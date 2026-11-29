@@ -29,7 +29,6 @@ from onyx.connectors.jira_service_management.config import JsmCredentialBinding
 from onyx.connectors.jira_service_management.models import (
     JsmComment,
     JsmCustomerRequest,
-    JsmInfo,
     JsmServiceDesk,
 )
 from onyx.connectors.models import ConnectorMissingCredentialError
@@ -241,10 +240,15 @@ class JsmSourceOperations(SourceOperations):
         capabilities={CredentialCapability.INDEXING},
         consumes=OperationConsumes.BOTH,
     )
-    def get_servicedesk_info(self, *, fast: bool = False) -> JsmInfo:
-        """Verifies JSM REST API reachability and authentication."""
-        data = self._get("/info", fast=fast)
-        return JsmInfo.model_validate(data)
+    def verify_auth(self, *, fast: bool = False) -> list[JsmServiceDesk]:
+        """Verifies authentication against /servicedesk (rejects anonymous/bad auth)."""
+        payload = self._get(
+            "/servicedesk",
+            params={"start": 0, "limit": 1},
+            fast=fast,
+        )
+        values = payload.get("values") or []
+        return [JsmServiceDesk.model_validate(item) for item in values]
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
@@ -262,12 +266,48 @@ class JsmSourceOperations(SourceOperations):
             )
             values = payload.get("values") or []
             desks.extend(JsmServiceDesk.model_validate(item) for item in values)
-            if len(desks) >= _MAX_SERVICE_DESKS or payload.get("isLastPage", True):
+            if payload.get("isLastPage", True) or not values:
                 return desks
-            if not values:
-                return desks
+            if len(desks) >= _MAX_SERVICE_DESKS:
+                raise JsmApiError(
+                    f"JSM /servicedesk exceeded limit of {_MAX_SERVICE_DESKS} desks "
+                    "before reaching the last page.",
+                    status_code=None,
+                    method="GET",
+                    url="/servicedesk",
+                )
             start += len(values)
-        return desks
+        raise JsmApiError(
+            f"JSM /servicedesk kept paging past {_MAX_PAGES} pages.",
+            status_code=None,
+            method="GET",
+            url="/servicedesk",
+        )
+
+    def _fetch_requests_page(
+        self,
+        *,
+        start: int,
+        limit: int,
+        service_desk_id: str | None,
+        request_status: str,
+        fast: bool,
+    ) -> tuple[list[JsmCustomerRequest], bool, int]:
+        params: dict[str, Any] = {
+            "start": start,
+            "limit": limit,
+            "requestOwnership": "ALL_REQUESTS",
+            "requestStatus": request_status,
+            "expand": "status,requestType,participant",
+        }
+        if service_desk_id is not None:
+            params["serviceDeskId"] = service_desk_id
+
+        payload = self._get("/request", params=params, fast=fast)
+        values = payload.get("values") or []
+        page = [JsmCustomerRequest.model_validate(item) for item in values]
+        is_last = bool(payload.get("isLastPage", True)) or not values
+        return page, is_last, len(values)
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
@@ -281,28 +321,93 @@ class JsmSourceOperations(SourceOperations):
         request_status: str = "ALL_REQUESTS",
         fast: bool = False,
     ) -> Iterator[list[JsmCustomerRequest]]:
-        """Iterates paginated customer requests from JSM."""
-        start = 0
-        for _ in range(_MAX_PAGES):
-            params: dict[str, Any] = {
-                "start": start,
-                "limit": page_size,
-                "requestOwnership": "ALL_REQUESTS",
-                "requestStatus": request_status,
-                "expand": "status,requestType,participant",
-            }
-            if service_desk_id is not None:
-                params["serviceDeskId"] = service_desk_id
+        """Iterates customer requests cleanly even under activity-driven reordering.
 
-            payload = self._get("/request", params=params, fast=fast)
-            values = payload.get("values") or []
-            page = [JsmCustomerRequest.model_validate(item) for item in values]
-            if page:
-                yield page
-            if payload.get("isLastPage", True) or not values:
+        JSM ``GET /request`` orders by latest activity DESC without a cursor or
+        snapshot parameter. We use 1-row boundary overlap (with backtracking when
+        deletions shift the boundary) followed by bounded head-sweeps from
+        ``start=0`` whenever multi-page reads occur so any request promoted to
+        the front by concurrent activity is still yielded exactly once.
+        """
+        seen_keys: set[str] = set()
+        pages_fetched = 0
+
+        def _take_unseen(items: list[JsmCustomerRequest]) -> list[JsmCustomerRequest]:
+            unseen: list[JsmCustomerRequest] = []
+            for req in items:
+                if req.issue_key not in seen_keys:
+                    seen_keys.add(req.issue_key)
+                    unseen.append(req)
+            return unseen
+
+        start = 0
+        backtracks = 0
+        for _ in range(_MAX_PAGES):
+            page, is_last, raw_count = self._fetch_requests_page(
+                start=start,
+                limit=page_size,
+                service_desk_id=service_desk_id,
+                request_status=request_status,
+                fast=fast,
+            )
+            pages_fetched += 1
+
+            # If we stepped with overlap (page_size > 1) after already seeing items
+            # and none of the returned keys overlap, items before `start` were
+            # deleted or moved; backtrack before yielding so nothing is skipped.
+            if (
+                start > 0
+                and page_size > 1
+                and page
+                and not any(req.issue_key in seen_keys for req in page)
+                and backtracks < _MAX_PAGES
+            ):
+                backtracks += 1
+                start = max(0, start - max(1, page_size - 1))
+                continue
+
+            unseen = _take_unseen(page)
+            if unseen:
+                yield unseen
+            if is_last:
+                break
+            step = max(1, raw_count - 1) if page_size > 1 and raw_count > 1 else raw_count
+            start += step
+        else:
+            raise RuntimeError(f"JSM /request kept paging past {_MAX_PAGES} pages")
+
+        # Concurrent comments/edits promote older tickets to start=0. Re-sweep
+        # from offset 0 until an entire pass sees no new keys.
+        if pages_fetched <= 1:
+            return
+
+        max_sweep_passes = 5
+        for _ in range(max_sweep_passes):
+            found_new_in_pass = False
+            sweep_start = 0
+            for _ in range(_MAX_PAGES):
+                page, is_last, raw_count = self._fetch_requests_page(
+                    start=sweep_start,
+                    limit=page_size,
+                    service_desk_id=service_desk_id,
+                    request_status=request_status,
+                    fast=fast,
+                )
+                unseen = _take_unseen(page)
+                if not unseen:
+                    break
+                found_new_in_pass = True
+                yield unseen
+                if is_last:
+                    break
+                step = (
+                    max(1, raw_count - 1)
+                    if page_size > 1 and raw_count > 1
+                    else raw_count
+                )
+                sweep_start += step
+            if not found_new_in_pass:
                 return
-            start += len(values)
-        raise RuntimeError(f"JSM /request kept paging past {_MAX_PAGES} pages")
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},

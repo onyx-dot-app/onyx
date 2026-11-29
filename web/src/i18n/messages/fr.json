@@ -600,7 +600,7 @@
           "description": "Rechercher dans Slack à la requête"
         },
         "jiraServiceManagement": {
-          "description": "Atlassian service desk"
+          "description": "Centre de services Atlassian"
         }
       }
     },
@@ -3991,24 +3991,24 @@
           }
         },
         "jiraServiceManagement": {
-          "description": "Configure Jira Service Management connector",
-          "subtext": "Configure which Jira Service Management service desks and customer requests to index.",
+          "description": "Configurer le connecteur Jira Service Management",
+          "subtext": "Configurez les centres de services Jira Service Management et les demandes clients à indexer.",
           "fields": {
             "jsm_base_url": {
-              "label": "Site URL",
+              "label": "URL du site",
               "placeholder": "https://your-domain.atlassian.net"
             },
             "service_desk_project_key": {
-              "label": "Service Desk Project Key",
-              "description": "Optional. Project key of a specific Service Desk to index (e.g., 'ITSM'). Leave empty to index all accessible Service Desks."
+              "label": "Clé de projet Service Desk",
+              "description": "Facultatif. Clé de projet d'un Service Desk spécifique à indexer (par exemple, 'ITSM'). Laissez vide pour indexer tous les Service Desks accessibles."
             },
             "include_internal_comments": {
-              "label": "Include Internal Comments",
-              "description": "When enabled, internal agent-only notes are indexed alongside public customer portal comments. Disabled by default."
+              "label": "Inclure les commentaires internes",
+              "description": "Lorsqu'elle est activée, les notes internes réservées aux agents sont indexées avec les commentaires publics du portail client. Désactivée par défaut."
             },
             "comment_email_blacklist": {
-              "label": "Comment Email Blacklist",
-              "description": "Optional list of email addresses whose comments should be excluded from indexing (useful for automated bots)."
+              "label": "Liste noire des e-mails de commentaires",
+              "description": "Liste facultative d'adresses e-mail dont les commentaires doivent être exclus de l'indexation (utile pour les bots automatisés)."
             }
           }
         }
