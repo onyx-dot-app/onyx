@@ -1,6 +1,6 @@
 """Usage reads and adds against a real Postgres: which tenant_usage_counter
 periods share a row, exact sums, adds from many sessions at once, and the
-per-user count of images the chat image tool saved."""
+per-user counts of images the chat image tool saved and of messages sent."""
 
 import base64
 from collections.abc import Generator
@@ -9,19 +9,25 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from onyx.db.chat import create_chat_session__no_commit
+from onyx.configs.constants import MessageType
+from onyx.db.chat import (
+    create_chat_session__no_commit,
+    create_new_chat_message,
+    get_or_create_root_message,
+)
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import WindowAnchor
-from onyx.db.models import ChatSession, TenantUsageCounter, User
+from onyx.db.models import ChatMessage, ChatSession, TenantUsageCounter, User
 from onyx.db.usage import (
     UsageLimitExceededError,
     UsagePeriod,
     UsageType,
     check_usage_limit,
     count_generated_images,
+    count_user_messages,
     get_usage,
     increment_usage,
 )
@@ -207,9 +213,32 @@ def users(
     db_session.rollback()
     for file_id in file_ids:
         get_default_file_store().delete_file(file_id, error_on_missing=False)
-    for user in (owner, other):
-        for session in db_session.query(ChatSession).filter_by(user_id=user.id):
-            db_session.delete(session)
+    session_ids = select(ChatSession.id).where(
+        ChatSession.user_id.in_([owner.id, other.id])
+    )
+    # Sessions and messages point at messages (spawning message, parent,
+    # latest child), so unlink everything before deleting messages, then
+    # the sessions.
+    db_session.execute(
+        update(ChatSession)
+        .where(ChatSession.id.in_(session_ids))
+        .values(spawned_by_message_id=None)
+    )
+    db_session.execute(
+        update(ChatMessage)
+        .where(ChatMessage.chat_session_id.in_(session_ids))
+        .values(
+            parent_message_id=None,
+            latest_child_message_id=None,
+            preferred_response_id=None,
+        )
+    )
+    db_session.execute(
+        delete(ChatMessage).where(ChatMessage.chat_session_id.in_(session_ids))
+    )
+    db_session.execute(
+        delete(ChatSession).where(ChatSession.user_id.in_([owner.id, other.id]))
+    )
     db_session.commit()
     delete_test_user(db_session, owner, other)
 
@@ -262,3 +291,57 @@ def test_a_user_without_images_counts_zero(
 ) -> None:
     owner, _, _ = users
     assert count_generated_images(db_session, owner.id) == 0
+
+
+def _send(db_session: Session, session: ChatSession, text: str) -> None:
+    """Save a question and its answer the way a chat turn does."""
+    parent = get_or_create_root_message(session.id, db_session)
+    question = create_new_chat_message(
+        session.id, parent, text, 1, MessageType.USER, db_session, commit=False
+    )
+    create_new_chat_message(
+        session.id, question, f"re: {text}", 1, MessageType.ASSISTANT, db_session
+    )
+
+
+def test_counts_the_questions_in_the_users_own_chats(
+    db_session: Session, users: tuple[User, User, list[str]]
+) -> None:
+    owner, other, _ = users
+    first = create_chat_session__no_commit(db_session, None, owner.id, None)
+    second = create_chat_session__no_commit(db_session, None, owner.id, None)
+    others = create_chat_session__no_commit(db_session, None, other.id, None)
+    db_session.commit()
+    _send(db_session, first, "one")
+    _send(db_session, first, "two")
+    _send(db_session, second, "three")
+    _send(db_session, others, "theirs")
+
+    assert count_user_messages(db_session, owner.id) == 3
+    assert count_user_messages(db_session, other.id) == 1
+
+
+def test_an_agents_chat_does_not_count(
+    db_session: Session, users: tuple[User, User, list[str]]
+) -> None:
+    """A turn spawns chats for its agents; their questions are the agents'
+    tasks, not the user's messages."""
+    owner, _, _ = users
+    session = create_chat_session__no_commit(db_session, None, owner.id, None)
+    db_session.commit()
+    _send(db_session, session, "research this")
+    question = get_or_create_root_message(session.id, db_session).latest_child_message
+    assert question is not None
+    agents = create_chat_session__no_commit(db_session, None, owner.id, None)
+    agents.spawned_by_message_id = question.id
+    db_session.commit()
+    _send(db_session, agents, "agent task")
+
+    assert count_user_messages(db_session, owner.id) == 1
+
+
+def test_a_user_without_messages_counts_zero(
+    db_session: Session, users: tuple[User, User, list[str]]
+) -> None:
+    owner, _, _ = users
+    assert count_user_messages(db_session, owner.id) == 0

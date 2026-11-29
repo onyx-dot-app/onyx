@@ -27,7 +27,9 @@ limits are CE.
 - **A cloud tenant** that passes its weekly LLM cost, indexed chunks or API calls
   gets a 429 that names the metric and asks it to upgrade or wait. A trial has
   lower limits than a paid tenant. Its own admin cannot raise the limit.
-- **A playground user** who hits a limit sees one sentence: what ran out, when
+- **A playground user** may send 100 messages in the trial, over all their
+  chats and whichever way they send them. The 101st is refused and not saved.
+  Anyone who hits a limit sees one sentence: what ran out, when
   it opens again, and "talk to sales". The chat banner adds that it is a
   playground limit, that their own Onyx has none, and a "Talk to sales" link.
   It shows no countdown and no count or amount: the only countdown on the
@@ -188,8 +190,16 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   must use the same windows. This is checked when the module loads.
 - **Per-user counts.** A `DERIVED` allowance counts rows that already exist
   instead of a counter, and a `USER` scope counts one user; the check then needs
-  `user_id`. The playground allows each user
-  `USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND` chat images for the whole
+  `user_id`. `limited_user_id` says whose: the signed-in user, and nobody for a
+  service account (an API key, the Discord bot) or the shared anonymous row the
+  Slack bot uses for a Slack user with no Onyx account. Those fall under the
+  tenant's limits only.
+  Messages: `USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND` per user for the trial,
+  counted by `backend/onyx/db/usage.py:count_user_messages` (the USER rows of
+  the user's own chats; agent chats left out) and checked in
+  `prepare_chat_turn` before the question is saved. A queued question is saved
+  first, then checked with nothing pending.
+  Images: `USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND` per user for the
   trial, counted from the image files the chat image tool saved in the user's
   chat sessions (`backend/onyx/db/usage.py:count_generated_images`). The tool
   saves them during the call, only once the images are made, so a later check
@@ -363,6 +373,12 @@ rejected signup attempt still counts.
   being tuned; the playground's are (ENG-4756), and the `usage_limit_entered`
   event is what decides whether a credit system is ever needed (plan decision
   L8).
+- **Per-user limits skip service accounts and the anonymous user.** The
+  Discord bot acts as one service account, and the Slack bot files a Slack
+  user with no Onyx account under the one anonymous row, so counting those per
+  user would stop a whole channel after one allowance. Their messages fall
+  under the tenant's spend limit only, as the plan intends for sessions with no
+  Onyx user. Anonymous access itself is off on the playground.
 - **Vertex is metered on the playground only.** Onyx's Vertex credentials sit
   in `custom_config`, not `api_key`, so the key comparison never saw them, and
   tenant provisioning used to skip Vertex on the playground to keep its spend

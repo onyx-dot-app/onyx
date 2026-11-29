@@ -18,10 +18,12 @@ from onyx.configs.constants import (
     CHAT_SESSION_ID_FILE_METADATA_KEY,
     GENERATED_IMAGE_DISPLAY_NAME,
     FileOrigin,
+    MessageType,
 )
 from onyx.db.enums import UsageType, WindowAnchor
 from onyx.db.models import (
     TENANT_USAGE_COUNTER_PERIOD_END_KEY,
+    ChatMessage,
     ChatSession,
     FileRecord,
     TenantUsageCounter,
@@ -195,6 +197,25 @@ def check_usage_limit(
             limit=float(limit),
             period=period,
         )
+
+
+def count_user_messages(db_session: Session, user_id: UUID) -> int:
+    """How many messages this user has sent, across all of the user's own
+    chats: every USER row, from the chat UI, a personal token, a bot or a
+    scheduled task. Editing a question adds a row; regenerating an answer does
+    not. The chats a turn spawns for its agents (``spawned_by_message_id``)
+    hold the agents' tasks, not the user's messages, so they are left out. A
+    deleted chat still counts while chats are only marked deleted."""
+    total = db_session.scalar(
+        select(func.count(ChatMessage.id))
+        .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+        .where(
+            ChatSession.user_id == user_id,
+            ChatSession.spawned_by_message_id.is_(None),
+            ChatMessage.message_type == MessageType.USER,
+        )
+    )
+    return int(total or 0)
 
 
 def count_generated_images(db_session: Session, user_id: UUID) -> int:

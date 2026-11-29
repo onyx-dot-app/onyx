@@ -1219,6 +1219,7 @@ class UsageType(str, PyEnum):
     IMAGE_GENERATIONS = "image_generations"
     # Wall-clock seconds the tenant's chat sandboxes (VMs or containers) ran.
     SANDBOX_SECONDS = "sandbox_seconds"
+    MESSAGES = "messages"
 
 
 class WindowAnchor(str, PyEnum):

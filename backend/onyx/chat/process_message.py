@@ -98,7 +98,12 @@ from onyx.db.chat_inputs import (
 )
 from onyx.db.document_set import require_document_set_access
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import HookPoint, Permission, record_mode_persists_content
+from onyx.db.enums import (
+    HookPoint,
+    Permission,
+    UsageType,
+    record_mode_persists_content,
+)
 from onyx.db.memory import get_memories
 from onyx.db.models import ChatSession, User
 from onyx.db.scheduled_task import get_run_of_chat_session
@@ -158,7 +163,11 @@ from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
 from onyx.server.settings.store import load_browser_enabled
-from onyx.server.usage_limits import check_llm_cost_limit_for_provider
+from onyx.server.usage_limits import (
+    check_llm_cost_limit_for_provider,
+    check_usage_and_raise,
+    limited_user_id,
+)
 from onyx.skills.chat import accept_picked_skills, render_skills_catalog
 from onyx.tools.constants import (
     FILE_READER_TOOL_ID,
@@ -675,6 +684,15 @@ def prepare_chat_turn(
                     },
                 )
                 db_session.commit()
+                if chat_history[-1].message_type == MessageType.USER:
+                    # The saved question is counted already, so nothing is
+                    # pending. Over the limit, the error answers it.
+                    check_usage_and_raise(
+                        db_session=db_session,
+                        usage_type=UsageType.MESSAGES,
+                        tenant_id=get_current_tenant_id(),
+                        user_id=limited_user_id(user),
+                    )
             token_counter = get_llm_token_counter(selected_models[0][0])
             # Regeneration reuses the user message and its accepted query.
             if (
@@ -683,6 +701,15 @@ def prepare_chat_turn(
                 and resumed_response_id is None
                 and parent_message.message_type != MessageType.USER
             ):
+                # The playground's message allowance, checked before the
+                # question is saved so a refused question leaves no row.
+                check_usage_and_raise(
+                    db_session=db_session,
+                    usage_type=UsageType.MESSAGES,
+                    tenant_id=get_current_tenant_id(),
+                    pending_amount=1,
+                    user_id=limited_user_id(user),
+                )
                 accepted_text = process_chat_query(
                     new_msg_req.message, chat_session, user, db_session
                 )
