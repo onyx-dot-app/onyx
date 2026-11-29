@@ -4,7 +4,8 @@ Firecracker or the container backend.
 
 Each run gets a fresh directory under the chat's tool-results directory, so a
 session purge deletes what a failed run leaves:
-- `workspace/`: the working directory, with the staged chat files.
+- `workspace/`: the working directory, with the staged chat files, and a
+  link to the chat's file copies (`attachments/`) in its session directory.
 - `code.py`, `runner.py`, `stderr`, `manifest.json`: outside the workspace,
   so they never come back as generated files.
 
@@ -36,6 +37,7 @@ from onyx.server.features.build.sandbox.exec_output import (
     POLL_MAX_YIELD_MS,
 )
 from onyx.server.features.build.sandbox.harness_base import (
+    CHAT_FILES_DIR,
     INTERRUPT_CHAR,
     HarnessSandbox,
     collect_exec_result,
@@ -45,6 +47,7 @@ from onyx.server.features.build.sandbox.models import (
     ExecCommandResult,
     ExecEvent,
     HarnessSandboxRef,
+    session_workspace,
 )
 from onyx.tools.models import PythonExecutionDelta, PythonExecutionFile
 from onyx.tools.tool_implementations.utils import cut_middle
@@ -211,14 +214,22 @@ def run_directory(session_id: UUID, run_id: str) -> str:
 
 
 def _command(
-    run_dir: str, workspace: str, timeout_seconds: int, stderr_max_bytes: int
+    run_dir: str,
+    workspace: str,
+    attachments: str,
+    timeout_seconds: int,
+    stderr_max_bytes: int,
 ) -> str:
     q = shlex.quote
     runner = q(f"{run_dir}/runner.py")
     stderr = q(f"{run_dir}/stderr")
+    link = q(f"{workspace}/{CHAT_FILES_DIR}")
     half = stderr_max_bytes // 2
     return (
         f"mkdir -p {q(workspace)} && cd {q(workspace)} && "
+        # The chat's file copies, at the relative path that the sandbox tools
+        # name. The manifest does not follow the link.
+        f"{{ [ -e {link} ] || ln -s {q(attachments)} {link}; }} && "
         f"MPLBACKEND=Agg PYTHONUNBUFFERED=1 timeout --kill-after={_KILL_AFTER_SECONDS} "
         f"{timeout_seconds} python3 {runner} {q(f'{run_dir}/code.py')} "
         f"2> {stderr} < /dev/null; rc=$?; "
@@ -384,7 +395,13 @@ def run_python_in_sandbox(
         result = _drain(
             sandbox.exec_command(
                 ref,
-                _command(run_dir, workspace, timeout_seconds, stderr_max_bytes),
+                _command(
+                    run_dir,
+                    workspace,
+                    f"{session_workspace(ref.session_id)}/{CHAT_FILES_DIR}",
+                    timeout_seconds,
+                    stderr_max_bytes,
+                ),
                 yield_time_ms=EXEC_MAX_YIELD_MS,
             ),
             invocation,

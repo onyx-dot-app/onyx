@@ -303,3 +303,19 @@ def test_unreadable_file_skips_only_itself(
     assert [f.filename for f in result.generated_files] == ["report.txt"]
     assert result.staging_notice is not None
     assert "could not be read" in result.staging_notice
+
+
+def test_chat_file_copies_open_at_their_sandbox_path(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    sandbox.write_file(ref, "attachments/search/abcd1234-notes.txt", b"from search")
+
+    result = _run_tool(
+        sandbox, ref, "print(open('attachments/search/abcd1234-notes.txt').read())"
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == "from search\n"
+    # The link is not a generated file.
+    assert result.generated_files == []
