@@ -31,8 +31,8 @@ limits are CE.
   chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
   refusal is its answer.
-  Anyone who hits a limit sees one sentence: what ran out, when
-  it opens again, and "talk to sales". The chat banner adds that it is a
+  Anyone who hits a limit sees one sentence: what ran out, when it opens
+  again if it does, and "talk to sales". The chat banner adds that it is a
   playground limit, that their own Onyx has none, and a "Talk to sales" link.
   It shows no countdown and no count or amount: the only countdown on the
   playground is the trial's days left. A connector run stopped by the chunk
@@ -388,7 +388,9 @@ rejected signup attempt still counts.
   count and reserves nothing, and the chat lock is per chat, not per user, so
   two of a user's turns that start together in different chats both pass with
   one message left and the user ends one over (101). The planned cap of two
-  turns in flight per user bounds it there. Images go a few over: image calls
+  turns in flight per user bounds the answered messages there; refused queued
+  questions add saved rows past it, but no answers. Images go a few over:
+  image calls
   in one model step keep running in parallel. That is accepted: a trial user
   should see the tool make several images at once, the extra messages and
   images cost cents, and serialising a user's turns or reserving allowance
