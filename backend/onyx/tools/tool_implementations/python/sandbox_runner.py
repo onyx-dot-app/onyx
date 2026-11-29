@@ -24,7 +24,7 @@ from collections.abc import Generator
 from contextlib import closing
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 from onyx.agents.tools import ToolInvocation, ToolProgress
 from onyx.file_store.utils import (
@@ -50,6 +50,11 @@ from onyx.server.features.build.sandbox.models import (
     session_workspace,
 )
 from onyx.tools.models import PythonExecutionDelta, PythonExecutionFile
+from onyx.tools.tool_implementations.python.models import (
+    SandboxManifest,
+    SandboxPythonRun,
+    StagedFile,
+)
 from onyx.tools.tool_implementations.utils import cut_middle
 from onyx.utils.logger import setup_logger
 
@@ -76,6 +81,7 @@ import hashlib
 import json
 import os
 import sys
+import types
 
 
 def run(path):
@@ -89,7 +95,11 @@ def run(path):
     sys.argv = [""]
     # As `python -c`: the working directory comes first, so staged modules import.
     sys.path[0] = os.getcwd()
-    scope = {"__name__": "__main__", "__builtins__": __builtins__}
+    # The code's own module is __main__, so pickle finds its classes.
+    module = types.ModuleType("__main__")
+    module.__builtins__ = __builtins__
+    sys.modules["__main__"] = module
+    scope = module.__dict__
     exec(compile(ast.Module(body=body, type_ignores=[]), "<stdin>", "exec"), scope)
     if last is not None:
         single = ast.Interactive(body=[last])
@@ -101,7 +111,12 @@ def manifest(root, max_entries):
     entries = []
     truncated = False
     skipped = 0
-    for directory, dirs, files in os.walk(root):
+
+    def unreadable(_error):
+        nonlocal skipped
+        skipped += 1
+
+    for directory, dirs, files in os.walk(root, onerror=unreadable):
         dirs.sort()
         for name in sorted(files):
             path = os.path.join(directory, name)
@@ -138,34 +153,6 @@ if sys.argv[1] == "--manifest":
 else:
     run(sys.argv[1])
 """
-
-
-class StagedFile(BaseModel):
-    name: str
-    content: bytes
-
-
-class _ManifestEntry(BaseModel):
-    path: str
-    size: int
-    sha256: str
-
-
-class _Manifest(BaseModel):
-    entries: list[_ManifestEntry]
-    truncated: bool
-    # Files that the scan could not read.
-    skipped: int = 0
-
-
-class SandboxPythonRun(BaseModel):
-    stdout: str
-    stderr: str
-    exit_code: int | None
-    timed_out: bool
-    generated_files: list[PythonExecutionFile]
-    # LLM-facing note about generated files that did not come back.
-    notice: str | None
 
 
 class _Output:
@@ -282,12 +269,12 @@ def _read_text(
 
 def _read_manifest(
     sandbox: HarnessSandbox, ref: HarnessSandboxRef, run_dir: str
-) -> _Manifest | None:
+) -> SandboxManifest | None:
     raw = _read_text(sandbox, ref, f"{run_dir}/manifest.json", _MANIFEST_MAX_BYTES)
     if not raw:
         return None
     try:
-        return _Manifest.model_validate(json.loads(raw))
+        return SandboxManifest.model_validate(json.loads(raw))
     except (ValueError, ValidationError):
         logger.warning("python_sandbox_manifest_invalid")
         return None

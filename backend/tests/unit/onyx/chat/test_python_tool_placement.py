@@ -44,6 +44,7 @@ def _tools(*, sandbox_tools: bool, code_interpreter: bool) -> list[Tool]:
             PythonTool, "code_interpreter_available", return_value=code_interpreter
         ),
         patch("onyx.chat.execution.get_current_tenant_id", return_value="public"),
+        patch("onyx.tools.tool_implementations.sandbox.turn.get_cache_backend"),
     ):
         tools, _ = construct_chat_tools(
             _setup(sandbox_tools=sandbox_tools),

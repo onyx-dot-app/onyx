@@ -4,6 +4,7 @@ rule are those of `test_docker_harness_sandbox.py`."""
 
 import json
 import posixpath
+from collections.abc import Iterator
 from uuid import UUID
 
 import pytest
@@ -28,9 +29,9 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.tool_implementations.python import sandbox_runner
+from onyx.tools.tool_implementations.python.models import StagedFile
 from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.python.sandbox_runner import (
-    StagedFile,
     run_directory,
     run_python_in_sandbox,
 )
@@ -81,28 +82,42 @@ def _invocation(
     )
 
 
+def _file_id(link: str) -> str:
+    return link.rstrip("/").split("/")[-1]
+
+
+@pytest.fixture
+def saved_outputs() -> Iterator[list[str]]:
+    """The chat files that a test's runs save; deleted after the test."""
+    file_ids: list[str] = []
+    yield file_ids
+    store = get_default_file_store()
+    for file_id in file_ids:
+        store.delete_file(file_id, error_on_missing=False)
+
+
 def _run_tool(
     sandbox: ContainerHarnessSandbox,
     ref: HarnessSandboxRef,
     code: str,
     files: list[ChatFile] | None = None,
+    saved: list[str] | None = None,
 ) -> LlmPythonExecutionResult:
     tool = PythonTool(tool_id=1, chat_session_id=ref.session_id)
     tool.use_sandbox(_Turn(sandbox, ref))
     outcome = tool.run(_invocation(code), ToolContext(chat_files=files or []))
     assert isinstance(outcome, ToolResult)
     assert isinstance(outcome.details, LlmPythonExecutionResult)
+    if saved is not None:
+        saved += [_file_id(f.file_link) for f in outcome.details.generated_files]
     return outcome.details
-
-
-def _file_id(link: str) -> str:
-    return link.rstrip("/").split("/")[-1]
 
 
 def test_runs_code_with_files_in_and_out(
     sandbox: ContainerHarnessSandbox,
     new_ref: NewRef,
     db_session: Session,  # noqa: ARG001 - saved chat files have Postgres rows.
+    saved_outputs: list[str],
 ) -> None:
     ref = new_ref()
     code = (
@@ -119,6 +134,7 @@ def test_runs_code_with_files_in_and_out(
         ref,
         code,
         [ChatFile(filename="data.csv", content=b"a,b\n1,2\n3,4\n")],
+        saved=saved_outputs,
     )
 
     assert result.exit_code == 0, result.stderr
@@ -203,12 +219,14 @@ def test_generated_file_cap(
     new_ref: NewRef,
     db_session: Session,  # noqa: ARG001 - saved chat files have Postgres rows.
     monkeypatch: pytest.MonkeyPatch,
+    saved_outputs: list[str],
 ) -> None:
     monkeypatch.setattr(sandbox_runner, "MAX_GENERATED_FILES", 2)
     result = _run_tool(
         sandbox,
         new_ref(),
         "for i in range(4):\n    open(f'f{i}.txt', 'w').write(str(i))",
+        saved=saved_outputs,
     )
 
     assert result.exit_code == 0
@@ -289,6 +307,7 @@ def test_unreadable_file_skips_only_itself(
     sandbox: ContainerHarnessSandbox,
     new_ref: NewRef,
     db_session: Session,  # noqa: ARG001 - saved chat files have Postgres rows.
+    saved_outputs: list[str],
 ) -> None:
     result = _run_tool(
         sandbox,
@@ -297,6 +316,7 @@ def test_unreadable_file_skips_only_itself(
         "open('report.txt', 'w').write('ok')\n"
         "open('secret.txt', 'w').write('no')\n"
         "os.chmod('secret.txt', 0)",
+        saved=saved_outputs,
     )
 
     assert result.exit_code == 0, result.stderr
@@ -319,3 +339,18 @@ def test_chat_file_copies_open_at_their_sandbox_path(
     assert result.stdout == "from search\n"
     # The link is not a generated file.
     assert result.generated_files == []
+
+
+def test_code_classes_pickle(sandbox: ContainerHarnessSandbox, new_ref: NewRef) -> None:
+    result = _run_tool(
+        sandbox,
+        new_ref(),
+        "import pickle\n"
+        "class Point:\n"
+        "    def __init__(self, x):\n"
+        "        self.x = x\n"
+        "pickle.loads(pickle.dumps(Point(3))).x",
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == "3\n"

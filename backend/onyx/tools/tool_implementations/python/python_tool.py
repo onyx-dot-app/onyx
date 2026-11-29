@@ -49,8 +49,8 @@ from onyx.tools.tool_implementations.python.code_interpreter_client import (
     StreamOutputEvent,
     StreamResultEvent,
 )
+from onyx.tools.tool_implementations.python.models import StagedFile
 from onyx.tools.tool_implementations.python.sandbox_runner import (
-    StagedFile,
     run_python_in_sandbox,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
