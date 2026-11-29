@@ -2,7 +2,6 @@ defusedxml
 fpdf2
 lxml
 matplotlib
-matplotlib-venn
 numpy
 openpyxl
 pandas

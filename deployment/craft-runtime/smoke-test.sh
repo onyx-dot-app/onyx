@@ -37,7 +37,6 @@ import defusedxml
 import fpdf
 import lxml.etree
 import matplotlib
-import matplotlib_venn
 import numpy as np
 import pandas as pd
 import pdfplumber
