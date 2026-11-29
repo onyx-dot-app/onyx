@@ -252,3 +252,54 @@ def test_long_stderr_keeps_the_traceback(
     assert run.exit_code == 1
     assert run.stderr.rstrip().endswith("ZeroDivisionError: division by zero")
     assert len(run.stderr) < 300
+
+
+def test_staged_modules_import(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    result = _run_tool(
+        sandbox,
+        new_ref(),
+        "import helpers\nhelpers.answer()",
+        [ChatFile(filename="helpers.py", content=b"def answer():\n    return 42\n")],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == "42\n"
+
+
+def test_stdout_over_the_call_cap_keeps_its_end(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    run = run_python_in_sandbox(
+        sandbox,
+        new_ref(),
+        code="print('x' * (3 << 20))\nprint('THE END')",
+        files=[],
+        invocation=_invocation(""),
+        timeout_ms=30_000,
+        max_output_chars=1_000,
+    )
+
+    assert run.exit_code == 0
+    assert run.stdout.rstrip().endswith("THE END")
+
+
+def test_unreadable_file_skips_only_itself(
+    sandbox: ContainerHarnessSandbox,
+    new_ref: NewRef,
+    db_session: Session,  # noqa: ARG001 - saved chat files have Postgres rows.
+) -> None:
+    result = _run_tool(
+        sandbox,
+        new_ref(),
+        "import os\n"
+        "open('report.txt', 'w').write('ok')\n"
+        "open('secret.txt', 'w').write('no')\n"
+        "os.chmod('secret.txt', 0)",
+    )
+
+    assert result.exit_code == 0, result.stderr
+    assert [f.filename for f in result.generated_files] == ["report.txt"]
+    assert result.staging_notice is not None
+    assert "could not be read" in result.staging_notice

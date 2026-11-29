@@ -43,9 +43,11 @@
 - **An admin** opens the Code Interpreter admin page. It shows whether the
   service is reachable and healthy, and has a switch that turns code execution
   off for the whole deployment.
-- **When the admin switch is off, the service is unreachable, or the URL is
-  set to an empty value**, the model cannot call `run_python`. When code fails or
-  times out, the user sees the error output and the turn continues.
+- **When the admin switch is off**, the model cannot call `run_python`. A turn
+  with the sandbox tools runs it in the user's sandbox. Another turn needs the
+  service: when it is unreachable or the URL is empty, that turn has no
+  `run_python`. When code fails or times out, the user sees the error output
+  and the turn continues.
 - **With harness sandboxes** (the container backend,
   `SANDBOX_CONTAINER_HARNESS=true` with `auto` or `pod`; or Firecracker,
   `SANDBOX_RUNTIME=firecracker` and `SANDBOX_FC_TEMPLATE`, with `auto` only
@@ -1097,9 +1099,12 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         run's later end or the lease does
 ```
 
-**Availability.** `PythonTool.is_available` needs three things: a non-empty
-`CODE_INTERPRETER_BASE_URL`, `CodeInterpreterServer.server_enabled`, and a
-healthy service. The process caches the health result for 30 seconds per base
+**Availability.** `PythonTool.is_available` needs
+`CodeInterpreterServer.server_enabled`, and either configured harness
+sandboxes (`sandbox_tools_configured`) or a non-empty
+`CODE_INTERPRETER_BASE_URL` with a healthy service. Per turn,
+`construct_chat_tools` binds the tool to the sandbox turn, or keeps the
+service (`PythonTool.code_interpreter_available`), or drops the tool. The process caches the health result for 30 seconds per base
 URL in the process (`_HEALTH_CACHE_TTL_SECONDS`). The admin health endpoint
 makes a live check, and every live check refreshes that cache.
 
@@ -1147,8 +1152,8 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
    Code mode runs programs in its own sandbox ([[#code-mode-sandbox-is-language-level]]).
 2. `default-url-not-empty` **The default URL is not empty.**
    `CODE_INTERPRETER_BASE_URL` defaults to `http://localhost:8000` in
-   `configs/app_configs.py`. Only an explicit empty value turns the tool off
-   without a network call. An unset value makes every turn depend on the health
+   `configs/app_configs.py`. Only an explicit empty value turns the service path
+   off without a network call (sandbox turns do not use it). An unset value makes every turn depend on the health
    check, which fails when nothing listens.
 3. `truncate-before-model` **Truncate output before it reaches the model.**
    `run_python` passes stdout and stderr through

@@ -84,6 +84,8 @@ def run(path):
     if last is not None:
         body = body[:-1]
     sys.argv = [""]
+    # As `python -c`: the working directory comes first, so staged modules import.
+    sys.path[0] = os.getcwd()
     scope = {"__name__": "__main__", "__builtins__": __builtins__}
     exec(compile(ast.Module(body=body, type_ignores=[]), "<stdin>", "exec"), scope)
     if last is not None:
@@ -95,6 +97,7 @@ def run(path):
 def manifest(root, max_entries):
     entries = []
     truncated = False
+    skipped = 0
     for directory, dirs, files in os.walk(root):
         dirs.sort()
         for name in sorted(files):
@@ -105,19 +108,26 @@ def manifest(root, max_entries):
                 truncated = True
                 break
             digest = hashlib.sha256()
-            with open(path, "rb") as f:
-                for block in iter(lambda: f.read(1 << 20), b""):
-                    digest.update(block)
+            try:
+                with open(path, "rb") as f:
+                    for block in iter(lambda: f.read(1 << 20), b""):
+                        digest.update(block)
+                size = os.path.getsize(path)
+            except OSError:
+                skipped += 1
+                continue
             entries.append(
                 {
                     "path": os.path.relpath(path, root),
-                    "size": os.path.getsize(path),
+                    "size": size,
                     "sha256": digest.hexdigest(),
                 }
             )
         if truncated:
             break
-    json.dump({"entries": entries, "truncated": truncated}, sys.stdout)
+    json.dump(
+        {"entries": entries, "truncated": truncated, "skipped": skipped}, sys.stdout
+    )
 
 
 if sys.argv[1] == "--manifest":
@@ -141,6 +151,8 @@ class _ManifestEntry(BaseModel):
 class _Manifest(BaseModel):
     entries: list[_ManifestEntry]
     truncated: bool
+    # Files that the scan could not read.
+    skipped: int = 0
 
 
 class SandboxPythonRun(BaseModel):
@@ -154,8 +166,9 @@ class SandboxPythonRun(BaseModel):
 
 
 class _Output:
-    """The streamed stdout: the first and the last `max_chars`, and how many
-    characters fell between them."""
+    """The stdout of the run's exec calls: the first and the last
+    `max_chars`, and how many characters fell between them. `streamed`
+    counts the live output."""
 
     def __init__(self, max_chars: int) -> None:
         self._max_chars = max_chars
@@ -163,9 +176,20 @@ class _Output:
         self.tail = ""
         self.omitted = 0
         self.streamed = 0
+        # Output was left out: later text goes to the tail.
+        self._gap = False
+
+    def add_call(self, result: ExecCommandResult) -> None:
+        """The output that one exec call kept: its head, the characters its
+        byte cap left out, and its tail."""
+        self.add(result.head)
+        if result.omitted_chars:
+            self.omitted += result.omitted_chars
+            self._gap = True
+        self.add(result.tail)
 
     def add(self, text: str) -> None:
-        room = self._max_chars - len(self.head)
+        room = 0 if self._gap else self._max_chars - len(self.head)
         if room > 0:
             self.head += text[:room]
             text = text[room:]
@@ -221,7 +245,6 @@ def _drain(
             if isinstance(event, ExecCommandResult):
                 result = event
                 continue
-            output.add(event.text)
             text = event.text[: max(max_streamed - output.streamed, 0)]
             output.streamed += len(text)
             if text:
@@ -230,6 +253,8 @@ def _drain(
                 )
     if result is None:
         raise RuntimeError("The exec stream ended without a result")
+    # The result keeps the call's output, also what live output skipped.
+    output.add_call(result)
     return result
 
 
@@ -267,7 +292,7 @@ def _collect_generated_files(
     """Save the new and changed workspace files as chat files."""
     manifest = _read_manifest(sandbox, ref, posixpath.dirname(workspace))
     if manifest is None:
-        return [], None
+        return [], "The files that the code wrote could not be listed or returned."
     changed = [
         entry
         for entry in manifest.entries
@@ -306,11 +331,11 @@ def _collect_generated_files(
             )
         )
     notice = None
-    if skipped or manifest.truncated:
+    if skipped or manifest.truncated or manifest.skipped:
         notice = (
-            f"Some generated files were not returned: at most "
-            f"{MAX_GENERATED_FILES} files of up to {MAX_GENERATED_FILE_BYTES} "
-            f"bytes each come back from one execution."
+            f"Some generated files were not returned: they could not be read, "
+            f"or they are over the limit of {MAX_GENERATED_FILES} files of up to "
+            f"{MAX_GENERATED_FILE_BYTES} bytes each per execution."
         )
     return files, notice
 

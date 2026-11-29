@@ -92,12 +92,15 @@ No data is removed from the runtime.
 - **Default Chat**: Go to **Admin Panel > Chat Preferences > Actions & Tools** and turn on **Code Interpreter**.
 - **Custom Agents**: In the [Agent editor](/admins/agents/overview), open **Actions** and turn on **Code Interpreter**.
 
-If the Code Interpreter service is disconnected or unhealthy, the action does not appear in chat,
+If you click **Disconnect** on the Code Interpreter page, the action does not appear in chat,
 even when an Agent has it turned on.
+A chat that runs the code in the user's sandbox does not need the Code Interpreter service.
+Other chats do not show the action when the service is unhealthy.
 
 ## Configuration
 
-The following environment variables control the self-hosted Code Interpreter. All of them are optional.
+The following environment variables control the self-hosted Code Interpreter. All of them are optional. The time limit,
+output, and file limits also apply when the code runs in the user's sandbox.
 
 | Variable | Default | Effect |
 | -------- | ------- | ------ |
