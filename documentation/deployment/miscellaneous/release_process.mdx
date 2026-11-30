@@ -138,7 +138,9 @@ These are tagged with a version number like `v5.0.0`.
       <Accordion title="Docker Pull Images">
         Check out the Compose files of the same version, then specify the version tag in the environment.
         New images need the services that their own Compose files define.
-        See [Upgrading](/deployment/local/docker#upgrading) to keep local edits to the Compose files.
+        See [Upgrading](/deployment/local/docker#upgrading)
+        to keep local edits to the Compose files and to back up OpenSearch before a release that ships a newer
+        OpenSearch.
 
         ```bash
         git fetch origin tag v<MAJOR>.<MINOR>.<HOTFIX>
