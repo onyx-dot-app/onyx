@@ -13,12 +13,27 @@ Use this page to find your setup before you install Onyx.
 | Platform | KVM on the nodes | Sandbox runtime | Chat sandbox tools | Next step |
 | --- | --- | --- | --- | --- |
 | Kubernetes | Yes | Firecracker microVMs. On by default in Onyx v6 and later. | Yes | [Firecracker on Kubernetes](#kubernetes-with-kvm) |
-| Kubernetes | No | Container sandboxes (coming in a later release) | No | [Kubernetes without KVM](#kubernetes-without-kvm) |
-| Docker Compose | Yes or no | Container sandboxes (coming in a later release) | No | [Docker Compose](#docker-compose) |
+| Kubernetes | No | Sandbox pods. On by default in Onyx v6 and later. | Yes | [Kubernetes without KVM](#kubernetes-without-kvm) |
+| Docker Compose | Yes or no | Docker containers. Off by default: you turn them on. | Yes, when on | [Docker Compose](#docker-compose) |
 
-Until container sandboxes are available, a deployment without Firecracker has no chat sandbox tools.
-Onyx hides these tools in chat. It does not show tools that cannot run. The Python tool does not use these sandboxes.
-It runs in the [Code Interpreter](/deployment/production/code_interpreter) on every platform.
+Onyx hides chat sandbox tools only when no sandbox runtime is available. For example, Docker Compose with sandboxes off,
+or Kubernetes with no KVM nodes and with sandbox pods off (`harnessSandbox.enabled: false`).
+The Python tool does not use these sandboxes. It runs in the [Code Interpreter](/deployment/production/code_interpreter)
+on every platform.
+
+## Sandbox isolation
+
+| Runtime | Isolation | Where |
+| --- | --- | --- |
+| Firecracker | A microVM with its own kernel. The strongest isolation. | Kubernetes nodes with KVM |
+| gVisor | A container on the gVisor user-space kernel. Stronger than runc. | Kubernetes with a gVisor RuntimeClass. Docker Compose: not supported yet |
+| runc | A container. The sandbox shares the host kernel. | Kubernetes and Docker Compose (default without KVM) |
+
+All three runtimes send sandbox egress through the sandbox proxy,
+which applies the same policies and credential injection.
+Sandbox commands run as UID 1000 with no capabilities and the `RuntimeDefault` seccomp profile.
+Onyx Lite has no chat sandbox pods (the chart renders them only with `vectorDB.enabled: true`). On Kubernetes,
+put sandbox pods on a dedicated node pool (`harnessSandbox.nodeSelector`) for more separation.
 
 ## Check for KVM
 
@@ -48,8 +63,9 @@ You do not set a runtime, pin an image version, or make a registration value. Th
 - runs a preflight check on the same nodes;
 - makes the node registration value and the certificates.
 
-Chat sandbox tools appear when at least one host agent registers its node with a ready template. While no node is ready,
-Onyx hides the tools.
+New sandboxes start on Firecracker when at least one host agent registers its node with a ready template.
+While no node is ready, new sandboxes start as sandbox pods, as in [Kubernetes without KVM](#kubernetes-without-kvm).
+Sandbox pods are on by default, so chat keeps its sandbox tools during this time.
 
 The KVM nodes need the `onyx.app/kvm=true` label and taint.
 The Onyx Terraform modules make a KVM sandbox node pool by default and set them. To use the modules,
@@ -78,16 +94,26 @@ see [Firecracker on Kubernetes](/deployment/kubernetes/craft-firecracker).
 
 Install Onyx with the [Helm chart](/deployment/local/kubernetes). You set no sandbox values.
 With the default `craft.sandboxRuntime: auto`,
-the chart starts no host agent pods on a cluster without `onyx.app/kvm=true` nodes, and chat has no sandbox tools.
+the chart starts no host agent pods on a cluster without `onyx.app/kvm=true` nodes.
+Each user sandbox runs as a pod in the `onyx-sandboxes` namespace instead, and chat has sandbox tools.
+Your CNI must enforce NetworkPolicies to limit sandbox traffic.
 
-Craft can run its sandboxes as pods on this cluster. See [Craft on Kubernetes](/deployment/local/craft_kubernetes).
+To run the sandbox pods on gVisor, set `harnessSandbox.runtimeClassName` and `sandboxPod.netAdminLockdown: false`.
+See [Chat sandboxes](/deployment/local/kubernetes#chat-sandboxes).
+
+Craft can also run its sandboxes as pods on this cluster. See [Craft on Kubernetes](/deployment/local/craft_kubernetes).
 To add KVM nodes later, add a node pool from the table in [Check for KVM](#check-for-kvm).
-Firecracker then starts on the new nodes with no other change.
+New sandboxes then start on Firecracker. Running sandbox pods keep running until they stop.
 
 ## Docker Compose
 
-Onyx does not run Firecracker on Docker Compose, also on a host with KVM. Chat has no sandbox tools on Docker Compose.
-Craft can run its sandboxes as Docker containers.
+Onyx does not run Firecracker on Docker Compose, also on a host with KVM.
+Chat sandboxes on Docker Compose are Docker containers, and they are off by default. To turn them on,
+run `onyx-cli deploy install --include-sandbox`, or add the `docker-compose.sandbox.yml` overlay.
+This mounts the Docker socket on the API server, the background worker, and the sandbox proxy.
+Use it only on a host that you control. See [Chat sandboxes](/deployment/local/docker#chat-sandboxes).
+
+Craft can also run its sandboxes as Docker containers.
 See [Craft with Docker Compose](/deployment/local/craft_docker_compose).
 
 To use Firecracker on one Linux host with KVM, install single-node Kubernetes (for example k3s)
