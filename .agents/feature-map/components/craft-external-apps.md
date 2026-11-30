@@ -279,7 +279,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    `GateAddon._extract_session_tag` explains why signing the MCP session header
    adds nothing. Keep the user check. A tag with a command ID is a chat's,
    and a tag without one is a build session's: each chat VM command sends
-   `<chat session>.<command ID>` as the proxy URL user (`server/features/build/sandbox/firecracker/harness_sandbox.py:command_proxy_user`,
+   `<chat session>.<command ID>` as the proxy URL user (`server/features/build/sandbox/daemon_harness.py:command_proxy_user`,
    parsed by `sandbox_proxy/addons/gate.py:parse_session_tag`), and `IdentityResolver.resolve_chat_session`
    accepts a chat of the owner that is not deleted. Such a request takes the
    agent policies of that chat (`integrations/policy.py:resolve_chat_action_policies`)
@@ -413,7 +413,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
     saved before the call stopped waiting),
     and never covers an action that always asks. The harness drops the
     command's grants when a call sees the command end
-    (`server/features/build/sandbox/firecracker/harness_sandbox.py:_end_exec_session`,
+    (`server/features/build/sandbox/daemon_harness.py:_end_exec_session`,
     `sandbox_proxy/approval_cache.py:drop_command_grants`), so a process that the command left
     running gets none; the 4 h TTL (the VM command deadline) covers an end
     that no call reads. The drop first sets an `ended` mark with the grant TTL,
