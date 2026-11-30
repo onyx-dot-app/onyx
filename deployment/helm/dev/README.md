@@ -95,8 +95,7 @@ Service entries in an old env file override chart settings. Remove them to follo
 the chart. Restart the launch process after a Helm configuration change.
 Keep `.env.k8s` and `.env.web` untracked.
 
-Craft API operations need a model provider and a valid Business or Enterprise
-license. A development license works. `ENABLE_CRAFT=true` alone does not grant access.
+Chat sandbox tools need a model provider.
 
 ### Sandbox callbacks
 
