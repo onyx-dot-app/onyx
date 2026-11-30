@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 
 import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
+import { fetchWebSocketToken } from "@/lib/websocketToken";
 
 // Target format for OpenAI Realtime API
 const TARGET_SAMPLE_RATE = 24000;
@@ -260,16 +261,7 @@ class VoiceRecorderSession {
   }
 
   private async getWebSocketUrl(signal: AbortSignal): Promise<string> {
-    // Fetch short-lived WS token
-    const tokenResponse = await fetch("/api/voice/ws-token", {
-      method: "POST",
-      credentials: "include",
-      signal,
-    });
-    if (!tokenResponse.ok) {
-      throw new Error("Failed to get WebSocket authentication token");
-    }
-    const { token }: { token: string } = await tokenResponse.json();
+    const token = await fetchWebSocketToken(signal);
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const host = IS_DEV ? new URL(INTERNAL_URL).host : window.location.host;

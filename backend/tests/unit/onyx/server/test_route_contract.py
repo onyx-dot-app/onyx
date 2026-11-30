@@ -103,6 +103,7 @@ _AUTH_DEPENDENCY_NAMES: frozenset[str] = frozenset(
         "current_user_dependency",
         "current_user_from_websocket",
         "current_user_from_websocket_cookie",
+        "current_user_from_websocket_cookie_or_token",
         "current_user_with_expired_token",
         "get_license_payload",
         "get_license_payload_allow_expired",

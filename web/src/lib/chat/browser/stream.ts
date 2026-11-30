@@ -15,6 +15,7 @@ import type {
   BrowserPointer,
   BrowserServerMessage,
   BrowserTab,
+  BrowserTabController,
   BrowserViewerControl,
   BrowserViewerMessage,
   BrowserViewport,
@@ -92,15 +93,25 @@ const MULTI_CLICK_MS = 500;
 const MULTI_CLICK_SLOP_PX = 4;
 const WHEEL_LINE_PX = 16;
 
-/** The websocket URL of a chat's browser view, on the page's own origin. */
+/**
+ * The websocket URL of a chat's browser view, on the page's own origin. A
+ * one-use auth `token` stands in for the session cookie. With `resume`, the
+ * view connects only to a browser that already runs.
+ */
 export function browserStreamUrl(
   sessionId: string,
-  location: Pick<Location, "protocol" | "host">
+  location: Pick<Location, "protocol" | "host">,
+  token: string | null,
+  resume = false
 ): string {
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  const query = new URLSearchParams();
+  if (token !== null) query.set("token", token);
+  if (resume) query.set("resume", "true");
+  const search = query.size > 0 ? `?${query}` : "";
   return `${protocol}//${location.host}/api/chat/sessions/${encodeURIComponent(
     sessionId
-  )}/browser/ws`;
+  )}/browser/ws${search}`;
 }
 
 // The service's limit on one `text` message, in UTF-16 units
@@ -188,6 +199,10 @@ function isBrowserPage(
   );
 }
 
+function tabControllerOf(value: JsonValue | undefined): BrowserTabController {
+  return value === "human" || value === "agent" ? value : "none";
+}
+
 function isViewerControl(
   value: JsonValue | undefined
 ): value is BrowserViewerControl {
@@ -222,6 +237,7 @@ export function parseBrowserServerMessage(
           url: tab.url,
           title: tab.title,
           loading: tab.loading,
+          controller: tabControllerOf(tab.controller),
           dialog: dialogOf(tab.dialog),
         })
       );
@@ -441,7 +457,8 @@ export interface BrowserStreamClient {
 }
 
 interface BrowserStreamOptions {
-  url: string;
+  // Each connect's URL, as a one-use token in it is good for one connect
+  url: () => Promise<string>;
   events: BrowserStreamEvents;
   createSocket?: (url: string) => WebSocket;
 }
@@ -474,16 +491,21 @@ export function createBrowserStreamClient({
     return true;
   };
 
-  const connect = () => {
+  const connect = async () => {
     retryTimer = null;
     if (stopped) return;
     events.onState("connecting");
     let ws: WebSocket;
     try {
-      ws = createSocket(url);
+      const target = await url();
+      if (stopped) return;
+      ws = createSocket(target);
     } catch {
-      if (refused()) return;
-      retryTimer = setTimeout(connect, reconnectDelayMs(failures++));
+      if (stopped || refused()) return;
+      retryTimer = setTimeout(
+        () => void connect(),
+        reconnectDelayMs(failures++)
+      );
       events.onState("disconnected");
       return;
     }
@@ -526,12 +548,15 @@ export function createBrowserStreamClient({
       }
       if (!opened && refused()) return;
       events.onState("disconnected");
-      retryTimer = setTimeout(connect, reconnectDelayMs(failures++));
+      retryTimer = setTimeout(
+        () => void connect(),
+        reconnectDelayMs(failures++)
+      );
     });
     ws.addEventListener("error", () => ws.close());
   };
 
-  connect();
+  void connect();
 
   return {
     send: (message) => {
@@ -547,6 +572,56 @@ export function createBrowserStreamClient({
       ws?.close();
     },
   };
+}
+
+// A resumed view lists its pages soon after it connects
+const RESUME_TIMEOUT_MS = 15_000;
+
+/**
+ * How many pages the chat has in its running browser; 0 when the browser
+ * does not run, the check fails or `signal` aborts. Starts nothing: `url`
+ * gives a resume view's URL.
+ */
+export async function countRunningBrowserPages(
+  url: () => Promise<string>,
+  signal: AbortSignal,
+  createSocket: (url: string) => WebSocket = (target) => new WebSocket(target)
+): Promise<number> {
+  let target: string;
+  try {
+    target = await url();
+  } catch {
+    return 0;
+  }
+  if (signal.aborted) return 0;
+  return new Promise((resolve) => {
+    let ws: WebSocket;
+    try {
+      ws = createSocket(target);
+    } catch {
+      resolve(0);
+      return;
+    }
+    let settled = false;
+    const settle = (count: number) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      ws.close();
+      resolve(count);
+    };
+    const abort = () => settle(0);
+    const timer = setTimeout(abort, RESUME_TIMEOUT_MS);
+    signal.addEventListener("abort", abort);
+    ws.addEventListener("message", (event: MessageEvent<unknown>) => {
+      if (typeof event.data !== "string") return;
+      const message = parseBrowserServerMessage(event.data);
+      if (message?.type === "tabs") settle(message.tabs.length);
+    });
+    ws.addEventListener("close", abort);
+    ws.addEventListener("error", abort);
+  });
 }
 
 // ---------------------------------------------------------------------------

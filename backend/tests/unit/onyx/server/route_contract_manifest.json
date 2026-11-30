@@ -817,7 +817,7 @@
   "PUT /search-settings/cc-pair-access-mode": "admin",
   "PUT /search-settings/upsert-unstructured-api-key": "admin",
   "WS /build/sessions/{session_id}/webapp/_next/{hmr_endpoint}": "current_user_from_websocket_cookie",
-  "WS /chat/sessions/{chat_session_id}/browser/ws": "current_user_from_websocket_cookie",
+  "WS /chat/sessions/{chat_session_id}/browser/ws": "current_user_from_websocket_cookie_or_token",
   "WS /voice/synthesize/stream": "current_user_from_websocket",
   "WS /voice/transcribe/stream": "current_user_from_websocket"
 }

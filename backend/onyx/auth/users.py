@@ -2995,6 +2995,20 @@ async def read_websocket_cookie_user(websocket: WebSocket) -> User | None:
                     token, user_manager
                 )
 
+    return await _websocket_user_with_access(user)
+
+
+async def read_websocket_user_by_id(user_id: uuid.UUID) -> User | None:
+    """The active user with basic access, read again from the database; None
+    when the user no longer qualifies. Call it in the tenant's scope. For a
+    websocket opened with a token and no cookie, where no session can be
+    read again."""
+    async with get_async_session_context_manager() as db_session:
+        user = await get_user_from_async_session(db_session, user_id)
+    return await _websocket_user_with_access(user)
+
+
+async def _websocket_user_with_access(user: User | None) -> User | None:
     if user is None or not user.is_active:
         return None
 
@@ -3058,6 +3072,29 @@ async def current_user_from_websocket_cookie(
 
 
 current_user_from_websocket_cookie._is_websocket_auth_dependency = True  # ty: ignore[unresolved-attribute]
+
+
+async def current_user_from_websocket_cookie_or_token(
+    websocket: WebSocket,
+    token: str | None = Query(None, description="WebSocket authentication token"),
+) -> AsyncGenerator[User, None]:
+    """WebSocket authentication by a one-use `token` from POST /voice/ws-token
+    when given, else by the session cookie. A page in a frame that sends no
+    cookie on a websocket, such as the Chrome extension's side panel, sends a
+    token."""
+    users = (
+        current_user_from_websocket_cookie(websocket)
+        if token is None
+        else current_user_from_websocket(websocket, token)
+    )
+    try:
+        yield await anext(users)
+    finally:
+        # Runs the chosen dependency's cleanup, which resets the contextvars
+        await users.aclose()
+
+
+current_user_from_websocket_cookie_or_token._is_websocket_auth_dependency = True  # ty: ignore[unresolved-attribute]
 
 
 def get_default_admin_user_emails_() -> list[str]:
