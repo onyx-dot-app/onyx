@@ -192,4 +192,23 @@ Firecracker microVMs give the strongest isolation, but only on Kubernetes nodes 
 gVisor on Docker Compose is not supported yet. The sandbox firewall cannot install its rules on gVisor,
 so the sandbox does not start. Keep `SANDBOX_DOCKER_RUNTIME` empty.
 
+### Remove old Craft sandbox containers
+
+Onyx no longer ships the Craft overlay (`docker-compose.craft.yml`). If your deployment used it,
+remove the overlay from your `docker compose` command. To keep chat sandboxes, use the sandbox overlay instead.
+Without the sandbox overlay, also remove the leftover `sandbox-proxy` container.
+The [Onyx CLI](/deployment/local/onyx_cli#upgrade) does these steps for you.
+
+The old Craft sandbox containers stay after the upgrade, and no Onyx service removes them. List them with this command.
+Replace `onyx` with your Compose project name if it is different:
+
+```bash
+docker ps -a --filter label=onyx.app/component=craft-sandbox \
+  --filter label=onyx.app/user-id \
+  --filter label=com.docker.compose.project=onyx
+```
+
+The `onyx.app/user-id` filter skips chat sandbox containers: only Craft containers have this label.
+Make sure that the list shows only containers of this deployment. Then remove them with `docker rm -f`.
+
 <DeploymentNextSteps />

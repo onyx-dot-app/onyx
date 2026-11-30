@@ -79,7 +79,8 @@ README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modu
   </Step>
 
   <Step title="Add the pod sandbox pool">
-    Do this step only if you use Craft pod sandboxes. Add the pod sandbox pool variables to the module block.
+    Do this step only if you want sandbox pods on their own nodes.
+    Sandbox pods run when no KVM node can serve a new sandbox. Add the pod sandbox pool variables to the module block.
     The pool needs `enable_sandbox_node_pool = true` and a runtime other than `"pod"`:
 
     ```hcl

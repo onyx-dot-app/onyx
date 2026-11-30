@@ -159,15 +159,19 @@ The upgrade is designed to preserve your customizations:
   Files you hand-edited are detected via the manifest, backed up,
   and only overwritten after you confirm (or with `--force`).
 - Downgrades to an older version warn and require confirmation or `--allow-downgrade`.
-- On a deployment that used the old Craft overlay (`docker-compose.craft.yml`), the upgrade removes the overlay.
-  The sandbox containers of the deployment stay. List them with this command.
-  Replace `onyx` with your Compose project name if it is different:
+- On a deployment that used the old Craft overlay (`docker-compose.craft.yml`), install and upgrade remove the overlay
+  and its leftover `sandbox-proxy` container. If you edited the overlay, the CLI keeps a backup copy.
+  The CLI no longer accepts `--include-craft`. Use `--include-sandbox` to keep chat sandboxes.
+- The old Craft sandbox containers stay after the upgrade, and no Onyx service removes them.
+  List them with this command. Replace `onyx` with your Compose project name if it is different:
 
   ```shell
   docker ps -a --filter label=onyx.app/component=craft-sandbox \
+    --filter label=onyx.app/user-id \
     --filter label=com.docker.compose.project=onyx
   ```
 
+  The `onyx.app/user-id` filter skips chat sandbox containers: only Craft containers have this label.
   Make sure that the list shows only containers of this deployment. Then remove them with `docker rm -f`.
 
 <Warning>

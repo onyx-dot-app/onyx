@@ -131,7 +131,7 @@ In Onyx v6 and later, the chart default `craft.sandboxRuntime: auto` gives each 
 
 - A Firecracker microVM, when at least one node with KVM serves the sandbox template.
   See [Firecracker on Kubernetes](/deployment/kubernetes/craft-firecracker).
-- Else a sandbox pod in the `onyx-sandboxes` namespace. This needs no KVM and no Craft.
+- Else a sandbox pod in the `onyx-sandboxes` namespace. This needs no KVM.
 
 Onyx Lite has no sandbox pods: the chart renders them only with `vectorDB.enabled: true`.
 
