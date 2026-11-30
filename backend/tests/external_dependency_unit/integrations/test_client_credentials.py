@@ -11,6 +11,7 @@ from urllib.parse import parse_qs
 from uuid import uuid4
 
 import pytest
+from httpx import HTTPStatusError, Request, Response
 from mcp.types import Tool as MCPLibTool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -391,3 +392,102 @@ def test_a_rejected_token_is_replaced_on_the_next_call(
     assert isinstance(fresh, CallCredentials)
     assert fresh.headers["Authorization"] == "Bearer minted-2"
     assert len(cc_token_endpoint.requests) == 2
+
+
+def _unauthorized() -> HTTPStatusError:
+    request = Request("POST", SERVER_URL)
+    return HTTPStatusError(
+        "refused", request=request, response=Response(401, request=request)
+    )
+
+
+def test_a_server_that_rejects_the_new_token_does_not_block_the_save(
+    db_session: Session,
+    admin: User,
+    cc_token_endpoint: FakeTokenEndpoint,  # noqa: ARG001
+) -> None:
+    """The save writes the token in its open transaction, then loads the
+    tools. A 401 there must not wait on that row from another session."""
+    with patch(_DISCOVER, return_value=[]):
+        detail = admin_api.create_integration(_create_request(), admin, db_session)
+    tenant_id = CURRENT_TENANT_ID_CONTEXTVAR.get()
+    errors: list[BaseException] = []
+
+    def save() -> None:
+        token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
+        try:
+            with get_session_with_current_tenant() as session:
+                own_admin = session.get(User, admin.id)
+                assert own_admin is not None
+                admin_api.update_integration(
+                    detail.id,
+                    IntegrationUpdate(
+                        config=McpServerConfigInput(
+                            server_url="https://other.example.test/mcp"
+                        )
+                    ),
+                    own_admin,
+                    session,
+                )
+        except BaseException as error:
+            errors.append(error)
+        finally:
+            CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+
+    with patch(_DISCOVER, side_effect=_unauthorized()):
+        thread = threading.Thread(target=save, daemon=True)
+        thread.start()
+        thread.join(timeout=30)
+
+    assert not thread.is_alive(), "the save waited on its own token row"
+    assert errors == []
+    assert list_integration_actions(detail.id, db_session) == []
+
+
+def test_switching_to_client_credentials_loads_the_tools(
+    db_session: Session,
+    admin: User,
+    cc_token_endpoint: FakeTokenEndpoint,  # noqa: ARG001
+) -> None:
+    with patch("onyx.integrations.service.discover_mcp_tools", return_value=[]):
+        detail = admin_api.create_integration(
+            _create_request(
+                auth_mode=IntegrationAuthMode.NONE,
+                auth_method=None,
+                oauth_client=None,
+            ),
+            admin,
+            db_session,
+        )
+
+    with patch(
+        _DISCOVER, return_value=[MCPLibTool(name="getSessionActivity", inputSchema={})]
+    ):
+        admin_api.update_integration(
+            detail.id,
+            IntegrationUpdate(
+                auth_mode=IntegrationAuthMode.SHARED,
+                auth_method=IntegrationAuthMethod.CLIENT_CREDENTIALS,
+                oauth_client=_client_input(),
+            ),
+            admin,
+            db_session,
+        )
+
+    assert [a.key for a in list_integration_actions(detail.id, db_session)] == [
+        "getSessionActivity"
+    ]
+    assert _organization_secret(db_session, detail.id).access_token == "minted-1"
+
+
+def test_a_token_error_that_is_not_a_string_is_temporary(
+    db_session: Session, cc_token_endpoint: FakeTokenEndpoint
+) -> None:
+    integration = _stored_integration(db_session)
+    cc_token_endpoint.status_code = 400
+    cc_token_endpoint.body = {"error": {"code": "invalid_client"}}
+
+    problem = expect_problem(resolve_connection(integration, None, db_session))
+
+    assert problem.code is ConnectionState.NOT_SET_UP
+    assert get_connection(db_session, integration.id, None) is None

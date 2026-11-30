@@ -230,9 +230,18 @@ def mark_credential_rejected(
         or credentials.connection_id is None
     ):
         return
+    client_credentials = (
+        credentials.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS
+    )
     with get_session_with_current_tenant() as db_session:
+        # A client credentials save writes the token in its own open
+        # transaction and then loads the tools; waiting for that row here
+        # would block the save forever. The save replaces the token anyway.
         connection = get_connection_by_id(
-            db_session, credentials.connection_id, for_update=True
+            db_session,
+            credentials.connection_id,
+            for_update=True,
+            skip_locked=client_credentials,
         )
         if connection is None:
             return
@@ -247,7 +256,7 @@ def mark_credential_rejected(
             still_current = secret_fingerprint(secret) == credentials.secret_fingerprint
         if not still_current:
             return
-        if credentials.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
+        if client_credentials:
             delete_connection__no_commit(
                 db_session, credentials.integration_id, connection.user_id
             )

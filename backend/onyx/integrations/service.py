@@ -1388,14 +1388,16 @@ def update_integration__no_commit(
         )
     db_session.flush()
 
-    _apply_sign_in_change(
+    new_token = _apply_sign_in_change(
         integration,
         before,
         fields_before,
         new_client="oauth_client" in fields,
+        reload_actions=needs_sync,
         db_session=db_session,
     )
-    if needs_sync:
+    # New client settings can reach other tools.
+    if needs_sync or new_token:
         if integration.kind is IntegrationKind.MCP:
             _reload_mcp_actions(integration, user, db_session)
         else:
@@ -1409,8 +1411,10 @@ def _apply_sign_in_change(
     fields_before: set[str],
     *,
     new_client: bool,
+    reload_actions: bool,
     db_session: Session,
-) -> None:
+) -> bool:
+    """Returns whether a client credentials sign-in got a new token."""
     after = sign_in_settings_for(
         integration,
         get_oauth_client(db_session, integration.id),
@@ -1419,12 +1423,16 @@ def _apply_sign_in_change(
     # A new field leaves each saved connection without a value for it.
     if before != after or not set(credential_field_keys(integration)) <= fields_before:
         mark_sign_in_settings_changed(integration.id, db_session)
-    if integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS and (
-        before != after or new_client
+    if integration.auth_method is not IntegrationAuthMethod.CLIENT_CREDENTIALS or not (
+        before != after or new_client or reload_actions
     ):
-        # A new token from the new settings, and a refused client fails the
-        # save. A new secret alone also gets a new token.
-        connect_client_credentials__no_commit(integration, db_session)
+        return False
+    # A new token from the new settings, and a refused client fails the save.
+    # A new secret alone also gets a new token. The token is written in this
+    # transaction before the tools load, so loading them never waits on a
+    # token request in another session that this transaction blocks.
+    connect_client_credentials__no_commit(integration, db_session)
+    return True
 
 
 def _reload_mcp_actions(

@@ -779,7 +779,10 @@ def _grant_from_token_response(
     )
     # With client credentials, the client settings are the whole sign-in.
     if client_credentials and (
-        oauth_error in _CLIENT_CREDENTIALS_PERMANENT_ERRORS
+        (
+            isinstance(oauth_error, str)
+            and oauth_error in _CLIENT_CREDENTIALS_PERMANENT_ERRORS
+        )
         or (response.status_code in _PERMANENT_REFRESH_STATUSES and oauth_error is None)
     ):
         detail = f" ({oauth_error})" if oauth_error else ""
@@ -903,8 +906,10 @@ def connect_client_credentials__no_commit(
 ) -> IntegrationConnection:
     """Get a token for the organization connection in the caller's session,
     so a create or a settings change checks the client settings before it
-    commits. Raises when the token endpoint refuses them."""
-    oauth_client = get_oauth_client(db_session, integration.id)
+    commits. Raises when the token endpoint refuses them. Holds the client
+    row until the caller commits, so a concurrent settings save cannot be
+    overwritten with a token from the old settings."""
+    oauth_client = get_oauth_client(db_session, integration.id, for_update=True)
     if oauth_client is None:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
