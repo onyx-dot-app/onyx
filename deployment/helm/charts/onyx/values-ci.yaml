@@ -20,7 +20,7 @@ opensearch:
   persistence:
     enabled: true
     size: 1Gi
-  opensearchJavaOpts: "-Xmx512m -Xms512m -XX:-UseBASE64Intrinsics"
+  opensearchJavaOpts: "-Xmx512m -Xms512m"
 
 nginx:
   enabled: false

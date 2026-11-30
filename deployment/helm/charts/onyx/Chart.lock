@@ -7,7 +7,7 @@ dependencies:
   version: 0.1.0
 - name: opensearch
   repository: https://opensearch-project.github.io/helm-charts
-  version: 3.6.0
+  version: 3.11.0
 - name: ingress-nginx
   repository: https://kubernetes.github.io/ingress-nginx
   version: 4.13.3
@@ -23,5 +23,5 @@ dependencies:
 - name: code-interpreter
   repository: https://onyx-dot-app.github.io/python-sandbox/
   version: 0.4.10
-digest: sha256:94f8454f3390123b5a4886abf65c9ccccdae09b36b1d1bb667729c9b158ed1d2
-generated: "2026-10-27T11:32:38.48739-07:00"
+digest: sha256:cb9243bfcd3c430b16aa74d0d775df4100ede2ad0d744fdf840639454a54e867
+generated: "2026-11-30T12:31:08.748528-08:00"
