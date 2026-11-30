@@ -214,7 +214,7 @@ from onyx.server.federated.models import FederatedConnectorStatus
 from onyx.server.models import CapUsage, PlaygroundCaps, StatusResponse
 from onyx.server.security.store import get_security_settings
 from onyx.server.usage_limits import (
-    check_usage_and_raise,
+    check_connector_cap,
     playground_cap,
     refuse_usage,
 )
@@ -1642,17 +1642,6 @@ def _apply_federated_connector_status_filters(
     return filtered_statuses
 
 
-def _check_connector_cap(db_session: Session) -> None:
-    """On the playground, refuse a connector past the tenant's cap, before any
-    row is written. Nothing is counted elsewhere."""
-    check_usage_and_raise(
-        db_session=db_session,
-        usage_type=UsageType.CONNECTORS,
-        tenant_id=get_current_tenant_id(),
-        pending_amount=1,
-    )
-
-
 @router.get("/admin/playground-caps")
 def get_playground_caps(
     _: User = Depends(require_permission(Permission.MANAGE_CONNECTORS)),
@@ -1708,7 +1697,11 @@ def create_connector_from_model(
     # No GATE 2: creates only the Connector row (no cc_pair, no group/access
     # binding yet). Scope is enforced at credential association.
     tenant_id = get_current_tenant_id()
-    _check_connector_cap(db_session)
+    # The pair that follows is the connector that counts; refused here, the
+    # File and Google Sites flows stop before their connector row exists.
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, ProcessingMode.REGULAR
+    )
 
     try:
         _validate_connector_request(connector_data)
@@ -1779,7 +1772,9 @@ def create_connector_with_mock_credential(
 
     connector_id: int | None = None
     credential_id: int | None = None
-    _check_connector_cap(db_session)
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, ProcessingMode.REGULAR
+    )
     try:
         _validate_connector_request(connector_data)
         connector_response = create_connector(
@@ -1890,6 +1885,10 @@ def create_connector_with_credential(
         access_type=request.pairing.access_type,
         data_access_group_ids=request.pairing.data_access,
     )
+    # Before the form's credential is saved, so a refusal writes nothing.
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, request.pairing.processing_mode
+    )
 
     # GATE 2 on the credential: validation builds and probes the connector.
     credential = resolve_form_credential(
@@ -1915,7 +1914,6 @@ def create_connector_with_credential(
     connector_id: int | None = None
     # Only a draft promoted here is restored on failure.
     promoted_draft_id: int | None = None
-    _check_connector_cap(db_session)
     try:
         _validate_connector_request(connector_data)
         connector_id = create_connector(

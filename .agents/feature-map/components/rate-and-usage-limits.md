@@ -233,7 +233,8 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `backend/onyx/db/usage.py:count_connectors` (connector pairs, without the
   built-in ingestion pair, Craft's per-user file pairs and pairs being deleted)
   and checked twice: with one pending in every route that creates a pair or
-  the connector before it (`backend/onyx/server/documents/connector.py:_check_connector_cap`,
+  the connector before it (`backend/onyx/server/usage_limits.py:check_connector_cap`,
+  called from `backend/onyx/server/documents/connector.py` and
   `backend/onyx/server/documents/cc_pair.py:associate_credential_to_connector`), before any
   row is written, so a sixth is refused with nothing to clean up; and again
   inside `backend/onyx/db/connector_credential_pair.py:add_credential_to_connector`,
@@ -241,7 +242,10 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   counts, and raises `UsageLimitExceededError` for the pair that would be one
   too many. The routes turn that into the same 429 through
   `usage_limits.refuse_usage` and discard the rows they made. Which pairs
-  count is one rule, `counts_as_connector`, used by the count and the routes.
+  count is one rule, `counts_as_connector`, used by the count and the routes;
+  on the playground an admin cannot create a kind it leaves out (the
+  ingestion API's source, a processing mode other than REGULAR), since the
+  exclusions are for the pairs Onyx creates itself, such as Craft's.
   `GET /manage/admin/playground-caps` returns each cap with
   what is used (`playground_cap`, overrides included) for the admin pages;
   empty off the playground.

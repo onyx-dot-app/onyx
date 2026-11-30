@@ -33,9 +33,11 @@ from onyx.configs.app_configs import (
 )
 from onyx.configs.constants import (
     DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN,
+    DocumentSource,
     MilestoneRecordType,
 )
 from onyx.db import usage as tenant_usage_db
+from onyx.db.enums import ProcessingMode
 from onyx.db.models import User
 from onyx.db.usage import (
     UsageLimitExceededError,
@@ -379,6 +381,32 @@ def record_usage(
 """
 Enforcement
 """
+
+
+def check_connector_cap(
+    db_session: Session,
+    tenant_id: str,
+    source: DocumentSource,
+    processing_mode: ProcessingMode,
+) -> None:
+    """On the playground, refuse a connector an admin is about to create when
+    the tenant is at its cap, before any row is written. A kind the count
+    leaves out (the ingestion API's source, a processing mode other than
+    REGULAR) is not an admin's to create there and is refused outright: the
+    count excludes them for the pairs Onyx creates itself, such as Craft's."""
+    if not IS_PLAYGROUND:
+        return
+    if not tenant_usage_db.counts_as_connector(source, processing_mode):
+        raise OnyxError(
+            OnyxErrorCode.PLAYGROUND_RESTRICTED,
+            "This kind of connector is not available on the playground.",
+        )
+    check_usage_and_raise(
+        db_session=db_session,
+        usage_type=UsageType.CONNECTORS,
+        tenant_id=tenant_id,
+        pending_amount=1,
+    )
 
 
 def playground_cap(usage_type: UsageType, tenant_id: str) -> int | None:

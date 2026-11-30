@@ -112,7 +112,7 @@ from onyx.db.permission_sync_attempt import (
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.sync_record import fetch_latest_sync_record
-from onyx.db.usage import UsageLimitExceededError, counts_as_connector
+from onyx.db.usage import UsageLimitExceededError
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.redis.redis_connector import RedisConnector
@@ -162,7 +162,7 @@ from onyx.server.documents.models import (
 )
 from onyx.server.models import StatusResponse
 from onyx.server.usage_limits import (
-    check_usage_and_raise,
+    check_connector_cap,
     playground_cap,
     refuse_usage,
 )
@@ -1431,17 +1431,11 @@ def associate_credential_to_connector(
         )
 
     # On the playground, the pair is the connector that counts, so the cap
-    # applies here too, before anything is written. A pair the count leaves
-    # out, such as Craft's, is not refused.
+    # applies here too, before anything is written.
     connector = fetch_connector_by_id(connector_id, db_session)
-    if connector is not None and counts_as_connector(
-        connector.source, metadata.processing_mode
-    ):
-        check_usage_and_raise(
-            db_session=db_session,
-            usage_type=UsageType.CONNECTORS,
-            tenant_id=tenant_id,
-            pending_amount=1,
+    if connector is not None:
+        check_connector_cap(
+            db_session, tenant_id, connector.source, metadata.processing_mode
         )
     try:
         validate_ccpair_for_user(
