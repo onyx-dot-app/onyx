@@ -360,6 +360,8 @@ jobs:
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
             ${{ matrix.extra_build_args }}
+          # The backend Dockerfile copies the sandbox proxy from this named context.
+          build-contexts: sandbox_proxy=./sandbox_proxy
           tags: ${{ env.RUNS_ON_ECR_CACHE }}:craft-k8s-${{ matrix.image }}-${{ github.run_id }}
           # Reproducible builds would otherwise retag one digest every run and hit ECR's 1000-tags-per-image cap.
           labels: ci.run-id=${{ github.run_id }}
