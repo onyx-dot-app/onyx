@@ -10332,7 +10332,8 @@
           "oauth2": "OAuth",
           "apiKey": "مفتاح API",
           "onyxLogin": "تسجيل الدخول إلى Onyx",
-          "managed": "يديره Onyx"
+          "managed": "يديره Onyx",
+          "clientCredentials": "بيانات اعتماد العميل (من جهاز إلى جهاز)"
         },
         "header": {
           "name": {
@@ -10367,11 +10368,15 @@
           "clientSecret": "سر العميل",
           "clientSecretPlaceholder": "أدخل سر العميل",
           "clientSecretSaved": "تم الحفظ. أدخل سرًا جديدًا لاستبداله.",
+          "clientSecretError": "أضف سرّ العميل.",
           "scopes": {
             "title": "النطاقات",
             "description": "افصل بين النطاقات بمسافات.",
             "placeholder": "مثال: read write"
           }
+        },
+        "clientCredentials": {
+          "description": "يحصل Onyx على رمز الوصول الخاص به من عنوان URL للرمز باستخدام معرّف العميل وسرّه، ويجدّده قبل انتهاء صلاحيته. لا يسجّل أحد الدخول."
         }
       },
       "detail": {
@@ -10449,7 +10454,8 @@
             "disconnect": "قطع الاتصال",
             "connected": "تم ربط حساب المؤسسة.",
             "disconnected": "تم قطع اتصال حساب المؤسسة.",
-            "failed": "تعذّر تغيير اتصال المؤسسة."
+            "failed": "تعذّر تغيير اتصال المؤسسة.",
+            "newToken": "الحصول على رمز جديد"
           },
           "preset": {
             "title": "إعدادات الحساب",

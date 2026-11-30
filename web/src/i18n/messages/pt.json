@@ -10332,7 +10332,8 @@
           "oauth2": "OAuth",
           "apiKey": "Chave de API",
           "onyxLogin": "Login do Onyx",
-          "managed": "Gerenciado pelo Onyx"
+          "managed": "Gerenciado pelo Onyx",
+          "clientCredentials": "Credenciais do cliente (máquina a máquina)"
         },
         "header": {
           "name": {
@@ -10367,11 +10368,15 @@
           "clientSecret": "Segredo do cliente",
           "clientSecretPlaceholder": "Adicione o segredo do cliente",
           "clientSecretSaved": "Salvo. Insira um novo segredo para substituí-lo.",
+          "clientSecretError": "Adicione o segredo do cliente.",
           "scopes": {
             "title": "Escopos",
             "description": "Separe os escopos com espaços.",
             "placeholder": "Por exemplo: read write"
           }
+        },
+        "clientCredentials": {
+          "description": "O Onyx obtém o próprio token de acesso na URL do token com o ID e o segredo do cliente, e o renova antes que expire. Ninguém faz login."
         }
       },
       "detail": {
@@ -10449,7 +10454,8 @@
             "disconnect": "Desconectar",
             "connected": "A conta da organização foi conectada.",
             "disconnected": "A conta da organização foi desconectada.",
-            "failed": "Não foi possível alterar a conexão da organização."
+            "failed": "Não foi possível alterar a conexão da organização.",
+            "newToken": "Obter novo token"
           },
           "preset": {
             "title": "Configurações da conta",

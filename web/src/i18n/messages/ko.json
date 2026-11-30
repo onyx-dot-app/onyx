@@ -10332,7 +10332,8 @@
           "oauth2": "OAuth",
           "apiKey": "API 키",
           "onyxLogin": "Onyx 로그인",
-          "managed": "Onyx에서 관리"
+          "managed": "Onyx에서 관리",
+          "clientCredentials": "클라이언트 자격 증명(머신 간)"
         },
         "header": {
           "name": {
@@ -10367,11 +10368,15 @@
           "clientSecret": "클라이언트 시크릿",
           "clientSecretPlaceholder": "클라이언트 시크릿 입력",
           "clientSecretSaved": "저장되었습니다. 바꾸려면 새 시크릿을 입력하세요.",
+          "clientSecretError": "클라이언트 시크릿을 입력하세요.",
           "scopes": {
             "title": "범위",
             "description": "범위는 공백으로 구분하세요.",
             "placeholder": "예: read write"
           }
+        },
+        "clientCredentials": {
+          "description": "Onyx가 클라이언트 ID와 시크릿으로 토큰 URL에서 자체 액세스 토큰을 받고, 만료 전에 갱신합니다. 아무도 로그인하지 않습니다."
         }
       },
       "detail": {
@@ -10449,7 +10454,8 @@
             "disconnect": "연결 해제",
             "connected": "조직 계정을 연결했습니다.",
             "disconnected": "조직 계정의 연결을 해제했습니다.",
-            "failed": "조직 연결을 변경할 수 없습니다."
+            "failed": "조직 연결을 변경할 수 없습니다.",
+            "newToken": "새 토큰 받기"
           },
           "preset": {
             "title": "계정 설정",
