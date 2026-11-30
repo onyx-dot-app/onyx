@@ -518,7 +518,7 @@ the app from the same rule
 3. `shared-read-predicates` **Every new read path must use the shared
    predicates.** Reads use `db/skill.py:fetch_skill` and `list_skills`
    (`_visible_custom_skill_select`). Edits use `db/skill.py:fetch_editable_skill`
-   (`_editable_by_user`). A query on `Plugin` without them skips sharing. The
+   (`db/plugin_access.py:plugin_editable_by_user`). A query on `Plugin` without them skips sharing. The
    reads list every plugin; `SkillResponse.kind` is `plugin` when the version
    the user runs is not a skill (`db/plugin_access.py:holds_one_root_skill`).
    An edit of the files (`server/features/skill/api.py:_editable_skill`)
@@ -527,7 +527,9 @@ the app from the same rule
    the plugin tables through `db/plugin_access.py`: visibility and the install
    setting come only from `db/plugin_access.py:_user_plugin_pairs` (through
    `visible_plugin_ids`, `load_user_plugin_states` and
-   `affected_user_ids_for_plugins`); edits use `plugin_editable_by_user`. There is no organization-wide edit. A `plugin__user_group`
+   `affected_user_ids_for_plugins`); edits and Upload New Version use
+   `plugin_editable_by_user`: the author, an EDITOR share, a group manager in
+   scope, or an organization-wide MANAGE_PLUGINS holder. A `plugin__user_group`
    row with no permission holds only a group install setting and grants
    nothing. Only such a row can be `NOT_AVAILABLE`: a row with a share and
    `NOT_AVAILABLE` is refused (400, "Remove the group's share first"). The
@@ -943,9 +945,10 @@ the app from the same rule
     URL. One match gives that integration's member state; two give
     `more_than_one`. The save
     (`server/features/skill/api.py:save_plugin_upload`) adds a version to a
-    plugin with the same name that the user edits and that is not a skill:
-    the user's uploads first, then another user's uploads shared as EDITOR,
-    then the Organization library (`db/plugin.py:find_upload_target`);
+    plugin with the same name that the user authored and that is not a skill:
+    the user's uploads first, then the Organization library
+    (`db/plugin.py:find_upload_target`). A new version of another user's
+    plugin needs Upload New Version (`plugin_id`);
     `save_as_new` makes a new plugin. A new plugin takes the optional `name`
     form field, else the manifest name; the preview sets
     `target.name_taken` when "My uploads" already has it. A `plugin_id`
@@ -1099,7 +1102,7 @@ the app from the same rule
     plugin takes no user or group share and no install setting
     (`db/skill.py:_check_skill_access_change`), and a global plugin manager
     does not see or edit another user's personal plugins
-    (`db/skill.py:_not_others_personal_marketplace`). `db/skill.py:may_delete_skill` takes
+    (`db/plugin_access.py:not_others_personal_marketplace`). `db/skill.py:may_delete_skill` takes
     `synced`, so `SkillResponse.can_delete` is false for a synced plugin. A user delete removes the user's personal
     marketplaces and their plugins (`db/users.py:delete_user_from_db__no_commit`
     returns a `UserDeleteCleanup`; after the commit, `finish_user_delete`
