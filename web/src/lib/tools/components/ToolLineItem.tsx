@@ -17,7 +17,6 @@ import { useProjectsContext } from "@/lib/projects/providers";
 import { useSettings } from "@/lib/settings/hooks";
 import {
   IMAGE_GENERATION_TOOL_ID,
-  PYTHON_TOOL_ID,
   SEARCH_TOOL_ID,
   WEB_SEARCH_TOOL_ID,
 } from "@/lib/tools/constants";
@@ -77,7 +76,6 @@ export default function ToolLineItem({ tool }: ToolLineItemProps) {
           "toolsPopover.tooltips.imageGeneration.description"
         ),
         [WEB_SEARCH_TOOL_ID]: t("toolsPopover.tooltips.webSearch.description"),
-        [PYTHON_TOOL_ID]: t("toolsPopover.tooltips.python.description"),
       },
       defaultDescription: t("toolsPopover.tooltips.default.description"),
       configure: t("toolsPopover.tooltips.configureSuffix.text"),
@@ -91,9 +89,6 @@ export default function ToolLineItem({ tool }: ToolLineItemProps) {
         "toolsPopover.configureLinks.imageGeneration.tooltip"
       ),
       [WEB_SEARCH_TOOL_ID]: t("toolsPopover.configureLinks.webSearch.tooltip"),
-      [PYTHON_TOOL_ID]: t(
-        "toolsPopover.configureLinks.codeInterpreter.tooltip"
-      ),
       openapi: t("toolsPopover.configureLinks.openapi.tooltip"),
     }),
     [t]

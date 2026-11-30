@@ -715,7 +715,6 @@
         "src/sections/input/AppInputBar.test.tsx",
         "src/sections/input/__tests__/dropzonePaste.test.tsx",
         "src/views/admin/connectors/ConnectorDetailPage/ActivityPanel.test.tsx",
-        "tests/e2e/admin/code-interpreter/code_interpreter.spec.ts",
         "tests/e2e/admin/default-agent.spec.ts",
         "tests/e2e/admin/discord-bot/guilds-list.spec.ts",
         "tests/e2e/admin/theme/appearance_theme_settings.spec.ts",

@@ -33,7 +33,6 @@ import {
   SEARCH_TOOL_ID,
   IMAGE_GENERATION_TOOL_ID,
   WEB_SEARCH_TOOL_ID,
-  PYTHON_TOOL_ID,
   OPEN_URL_TOOL_ID,
 } from "@/lib/tools/constants";
 import {
@@ -296,9 +295,6 @@ export default function ChatPreferencesPage() {
   );
   const openURLTool = availableTools.find(
     (t) => t.in_code_tool_id === OPEN_URL_TOOL_ID
-  );
-  const codeInterpreterTool = availableTools.find(
-    (t) => t.in_code_tool_id === PYTHON_TOOL_ID
   );
 
   // Connectors
@@ -683,27 +679,6 @@ export default function ChatPreferencesPage() {
                             onCheckedChange={(checked) =>
                               openURLTool &&
                               void toggleTool(openURLTool.id, checked)
-                            }
-                          />
-                        </InputHorizontal>
-                      </Card>
-
-                      <Card border="solid" rounding={4}>
-                        <InputHorizontal
-                          title={t("tools.codeInterpreter.title")}
-                          description={t("tools.codeInterpreter.description")}
-                          disabled={!codeInterpreterTool}
-                          withLabel
-                        >
-                          <InputSwitch
-                            checked={
-                              codeInterpreterTool
-                                ? isToolEnabled(codeInterpreterTool.id)
-                                : false
-                            }
-                            onCheckedChange={(checked) =>
-                              codeInterpreterTool &&
-                              void toggleTool(codeInterpreterTool.id, checked)
                             }
                           />
                         </InputHorizontal>

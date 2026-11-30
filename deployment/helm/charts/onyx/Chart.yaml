@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.10.3
+version: 0.11.0
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,12 +20,10 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: added
-      description: harnessSandbox renders the container backend of chat
-        sandbox tools (the harness-sandbox-pod PodTemplate, a daemon-port
-        ingress NetworkPolicy, sandbox-proxy and the sandbox RBAC) with
-        craft.sandboxRuntime auto or pod, without ENABLE_CRAFT. On by
-        default. harnessSandbox.runtimeClassName opts in to gVisor.
+    - kind: removed
+      description: The code-interpreter subchart, codeInterpreter.* and
+        code-interpreter.* values, and CODE_INTERPRETER_BASE_URL. Chats run
+        Python through the sandbox tools (harnessSandbox or Firecracker).
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it
@@ -70,7 +68,3 @@ dependencies:
     version: 5.4.0
     repository: https://charts.min.io/
     condition: minio.enabled
-  - name: code-interpreter
-    version: 0.4.10
-    repository: https://onyx-dot-app.github.io/python-sandbox/
-    condition: codeInterpreter.enabled

@@ -217,9 +217,6 @@
       "openUrl": {
         "label": "URL öffnen"
       },
-      "codeInterpreter": {
-        "label": "Code-Interpreter"
-      },
       "fileReader": {
         "label": "Dateileser"
       },
@@ -229,9 +226,6 @@
     },
     "toolsPopover": {
       "configureLinks": {
-        "codeInterpreter": {
-          "tooltip": "Code-Interpreter konfigurieren"
-        },
         "imageGeneration": {
           "tooltip": "Bilderzeugung konfigurieren"
         },
@@ -288,9 +282,6 @@
         },
         "imageGeneration": {
           "description": "Erzeugt Bilder auf Basis eines Prompts."
-        },
-        "python": {
-          "description": "Führt Code für komplexe Analysen aus."
         },
         "search": {
           "description": "Durchsucht das verbundene Wissen, um die Antwort zu stützen."
@@ -1457,10 +1448,6 @@
         "unknownError": "Ein unbekannter Fehler ist aufgetreten"
       },
       "tools": {
-        "codeInterpreter": {
-          "description": "Code erzeugen und ausführen.",
-          "title": "Code-Interpreter"
-        },
         "description": "Tools und Funktionen, die der Chat verwenden kann. Dies gilt nicht für Agenten.",
         "pluginsNote": "Verwalten Sie MCP-Server und OpenAPI-Apps unter [Integrationen]({url}).",
         "imageGeneration": {
@@ -1485,67 +1472,6 @@
       "browser": {
         "title": "Browser",
         "description": "Erlauben Sie dem Agenten, in seiner Sandbox einen Webbrowser zu verwenden. Benutzer können ihn im Chatbereich beobachten und die Steuerung übernehmen."
-      }
-    },
-    "codeInterpreter": {
-      "card": {
-        "description": "Integrierte Python-Laufzeitumgebung",
-        "disconnectButton": {
-          "tooltip": "Trennen"
-        },
-        "disconnectedTitle": "Code-Interpreter (getrennt)",
-        "reconnectButton": {
-          "label": "Erneut verbinden"
-        },
-        "refreshButton": {
-          "tooltip": "Aktualisieren"
-        },
-        "title": "Code-Interpreter"
-      },
-      "disconnectModal": {
-        "body": {
-          "description": "Alle laufenden Sitzungen, die mit dem <emphasis>Code-Interpreter</emphasis> verbunden sind, funktionieren nicht mehr. Beachten Sie, dass dabei keine Daten aus Ihrer Laufzeitumgebung entfernt werden. Sie können sich später bei Bedarf erneut mit dieser Laufzeitumgebung verbinden."
-        },
-        "header": {
-          "title": "Code-Interpreter trennen"
-        },
-        "submitButton": {
-          "label": "Trennen"
-        }
-      },
-      "errorCard": {
-        "connectionLost": {
-          "title": "Fehler: Verbindung verloren"
-        },
-        "generic": {
-          "title": "Code-Interpreter-Fehler"
-        }
-      },
-      "header": {
-        "description": "Sichere und isolierte Python-Laufzeitumgebung für Ihr LLM. Weitere Details finden Sie in der Dokumentation.",
-        "title": "Code-Interpreter"
-      },
-      "status": {
-        "checking": {
-          "label": "Wird geprüft..."
-        },
-        "connectionLost": {
-          "label": "Verbindung verloren"
-        },
-        "healthy": {
-          "label": "Verbunden"
-        },
-        "unhealthy": {
-          "label": "Nicht funktionsfähig"
-        }
-      },
-      "toggleError": {
-        "disconnect": {
-          "message": "Der Code-Interpreter konnte nicht getrennt werden"
-        },
-        "reconnect": {
-          "message": "Der Code-Interpreter konnte nicht erneut verbunden werden"
-        }
       }
     },
     "connector": {
@@ -10996,10 +10922,6 @@
     },
     "editor": {
       "actions": {
-        "codeInterpreter": {
-          "description": "Generieren und führen Sie Code aus.",
-          "title": "Code-Interpreter"
-        },
         "description": "Tools und Fähigkeiten, die dieser Agent nutzen kann.",
         "imageGeneration": {
           "description": "Erstellen und bearbeiten Sie Bilder mit KI-gestützten Tools.",
@@ -16883,9 +16805,6 @@
         },
         "chatPreferences": {
           "label": "Chat-Einstellungen"
-        },
-        "codeInterpreter": {
-          "label": "Code-Interpreter"
         },
         "craftAccess": {
           "label": "Zugriff"

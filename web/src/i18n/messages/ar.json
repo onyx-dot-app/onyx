@@ -217,9 +217,6 @@
       "openUrl": {
         "label": "فتح رابط"
       },
-      "codeInterpreter": {
-        "label": "مفسر الأكواد"
-      },
       "fileReader": {
         "label": "قارئ الملفات"
       },
@@ -229,9 +226,6 @@
     },
     "toolsPopover": {
       "configureLinks": {
-        "codeInterpreter": {
-          "tooltip": "تهيئة مفسر الأكواد"
-        },
         "imageGeneration": {
           "tooltip": "تهيئة توليد الصور"
         },
@@ -288,9 +282,6 @@
         },
         "imageGeneration": {
           "description": "ولّد صورًا بناءً على مطالبة."
-        },
-        "python": {
-          "description": "نفّذ الأكواد لإجراء تحليلات معقدة."
         },
         "search": {
           "description": "ابحث في المعرفة المتصلة لدعم الإجابة."
@@ -1457,10 +1448,6 @@
         "unknownError": "حدث خطأ غير معروف"
       },
       "tools": {
-        "codeInterpreter": {
-          "description": "توليد الأكواد وتشغيلها.",
-          "title": "مفسر الأكواد"
-        },
         "description": "الأدوات والقدرات المتاحة للمحادثة. لا ينطبق هذا على الوكلاء.",
         "pluginsNote": "أدِر خوادم MCP وتطبيقات OpenAPI من [التكاملات]({url}).",
         "imageGeneration": {
@@ -1485,67 +1472,6 @@
       "browser": {
         "title": "المتصفح",
         "description": "اسمح للوكيل باستخدام متصفح ويب في بيئة الحماية الخاصة به. يمكن للمستخدمين مشاهدته وتولي التحكم من لوحة المحادثة."
-      }
-    },
-    "codeInterpreter": {
-      "card": {
-        "description": "بيئة تشغيل Python مدمجة",
-        "disconnectButton": {
-          "tooltip": "قطع الاتصال"
-        },
-        "disconnectedTitle": "مفسر الأكواد (غير متصل)",
-        "reconnectButton": {
-          "label": "إعادة الاتصال"
-        },
-        "refreshButton": {
-          "tooltip": "تحديث"
-        },
-        "title": "مفسر الأكواد"
-      },
-      "disconnectModal": {
-        "body": {
-          "description": "ستتوقف جميع الجلسات الجارية المتصلة بـ <emphasis>مفسر الأكواد</emphasis> عن العمل. لاحظ أن هذا لن يزيل أي بيانات من بيئة التشغيل. يمكنك إعادة الاتصال بها لاحقًا عند الحاجة."
-        },
-        "header": {
-          "title": "قطع الاتصال بمفسر الأكواد"
-        },
-        "submitButton": {
-          "label": "قطع الاتصال"
-        }
-      },
-      "errorCard": {
-        "connectionLost": {
-          "title": "خطأ فقدان الاتصال"
-        },
-        "generic": {
-          "title": "خطأ في مفسر الأكواد"
-        }
-      },
-      "header": {
-        "description": "بيئة تشغيل Python آمنة ومعزولة متاحة لنموذج LLM الخاص بك. راجع الوثائق لمزيد من التفاصيل.",
-        "title": "مفسر الأكواد"
-      },
-      "status": {
-        "checking": {
-          "label": "جارٍ التحقق..."
-        },
-        "connectionLost": {
-          "label": "فُقد الاتصال"
-        },
-        "healthy": {
-          "label": "متصل"
-        },
-        "unhealthy": {
-          "label": "غير سليم"
-        }
-      },
-      "toggleError": {
-        "disconnect": {
-          "message": "فشل قطع الاتصال بمفسر الأكواد"
-        },
-        "reconnect": {
-          "message": "فشلت إعادة الاتصال بمفسر الأكواد"
-        }
       }
     },
     "connector": {
@@ -10996,10 +10922,6 @@
     },
     "editor": {
       "actions": {
-        "codeInterpreter": {
-          "description": "أنشئ التعليمات البرمجية وشغّلها.",
-          "title": "مفسر التعليمات البرمجية"
-        },
         "description": "الأدوات والقدرات المتاحة لهذا الوكيل لاستخدامها.",
         "imageGeneration": {
           "description": "أنشئ الصور وعالجها باستخدام أدوات مدعومة بالذكاء الاصطناعي.",
@@ -16883,9 +16805,6 @@
         },
         "chatPreferences": {
           "label": "تفضيلات المحادثة"
-        },
-        "codeInterpreter": {
-          "label": "مفسر الأكواد"
         },
         "craftAccess": {
           "label": "الوصول"

@@ -24,7 +24,6 @@ export type AdminNavItemId =
   | "imageGeneration"
   | "voice"
   | "decisionModels"
-  | "codeInterpreter"
   | "chatPreferences"
   | "llmGateway"
   | "craftAccess"
@@ -86,7 +85,6 @@ export const NAV_ITEM_IDS: Record<
   WEB_SEARCH: "webSearch",
   IMAGE_GENERATION: "imageGeneration",
   VOICE: "voice",
-  CODE_INTERPRETER: "codeInterpreter",
   CHAT_PREFERENCES: "chatPreferences",
   LLM_GATEWAY: "llmGateway",
   CRAFT_ACCESS: "craftAccess",

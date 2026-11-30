@@ -48,7 +48,6 @@ services:
       - OPENSEARCH_ADMIN_PASSWORD=${OPENSEARCH_ADMIN_PASSWORD:-StrongPassword123!}
       - REDIS_HOST=${REDIS_HOST:-cache}
       - MODEL_SERVER_HOST=${MODEL_SERVER_HOST:-inference_model_server}
-      - CODE_INTERPRETER_BASE_URL=${CODE_INTERPRETER_BASE_URL:-http://code-interpreter:8000}
       - USE_IAM_AUTH=${USE_IAM_AUTH}
       - AWS_REGION_NAME=${AWS_REGION_NAME-}
       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID-}
@@ -619,45 +618,6 @@ services:
           sleep 300
         done
         exec sleep infinity
-
-  code-interpreter:
-    # The sandbox ships on its own release line, so IMAGE_TAG does not cover it.
-    # Pinned so an upgrade cannot move it to an untested build. Bump with the
-    # release that has been tested against it.
-    image: onyxdotapp/code-interpreter:${CODE_INTERPRETER_IMAGE_TAG:-0.4.10}
-    command: ["bash", "./entrypoint.sh", "code-interpreter-api"]
-    restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
-    healthcheck:
-      # /health probes the executor backend, not just the API process: it needs
-      # the Docker daemon reachable and the executor image present on the host.
-      # That image is pulled only during startup and `docker run --pull never`
-      # is used per request, so a host that loses it (e.g. `docker system prune
-      # --all`) stays broken until this container restarts. The service answers
-      # 200 with status != ok in that state, so the body has to be read.
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import json,urllib.request; r = json.load(urllib.request.urlopen('http://localhost:8000/health', timeout=5)); raise SystemExit(0 if r['status'] == 'ok' else 1)",
-        ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      # First run pulls the executor image and does not serve until it lands.
-      start_period: 120s
-
-    # Below is needed for the `docker-out-of-docker` execution mode
-    # For Linux rootless Docker, set DOCKER_SOCK_PATH=${XDG_RUNTIME_DIR}/docker.sock
-    user: root
-    volumes:
-      - ${DOCKER_SOCK_PATH:-/var/run/docker.sock}:/var/run/docker.sock
-
-    # uncomment below + comment out the above to use the `docker-in-docker` execution mode
-    # privileged: true
 
 volumes:
   # Necessary for persisting data for use

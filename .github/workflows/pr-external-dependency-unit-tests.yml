@@ -47,10 +47,6 @@ env:
   VERTEX_CREDENTIALS: ${{ secrets.VERTEX_CREDENTIALS }}
   VERTEX_LOCATION: ${{ vars.VERTEX_LOCATION }}
 
-  # Code Interpreter
-  # TODO: debug why this is failing and enable
-  CODE_INTERPRETER_BASE_URL: http://localhost:8000
-
 jobs:
   cancel-superseded:
     # Keeps only the newest run for a same-repo PR (see the called workflow).
@@ -241,8 +237,7 @@ jobs:
             minio \
             relational_db \
             cache \
-            opensearch \
-            code-interpreter
+            opensearch
 
       - name: Run migrations
         working-directory: backend

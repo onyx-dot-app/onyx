@@ -2,8 +2,6 @@
 
 from typing import Any
 
-import pytest
-
 from onyx.server.query_and_chat.acp_stream import ChatAcpTranslator
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
@@ -12,7 +10,6 @@ from onyx.server.query_and_chat.streaming_models import (
     FileToolProgress,
     Packet,
     PacketObj,
-    PythonToolStart,
     SectionEnd,
     ToolCallArgumentDelta,
 )
@@ -47,16 +44,12 @@ def test_file_tool_progress_opens_the_call_that_its_start_continues() -> None:
     assert (ended["toolCallId"], ended["status"]) == (call_id, "completed")
 
 
-@pytest.mark.parametrize(
-    "tool_type,start,title",
-    [
-        ("run_python", PythonToolStart(code="print(1)"), "Running Python"),
-        ("execute_code", CodeModeStart(code="print(1)"), "Running code"),
-    ],
-)
-def test_streamed_code_opens_a_call_that_its_start_renames(
-    tool_type: str, start: PacketObj, title: str
-) -> None:
+def test_streamed_code_opens_a_call_that_its_start_renames() -> None:
+    tool_type, start, title = (
+        "execute_code",
+        CodeModeStart(code="print(1)"),
+        "Running code",
+    )
     translator = ChatAcpTranslator()
 
     def translate(obj: PacketObj) -> list[dict[str, Any]]:

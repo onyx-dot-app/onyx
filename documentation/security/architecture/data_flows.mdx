@@ -54,8 +54,9 @@ or Tavily.
 **Image Generation** (**Admin Panel > Image Generation**): sends prompts to an OpenAI, Azure OpenAI,
 or Vertex AI image model.
 
-**Code Interpreter** (**Admin Panel > Code Interpreter**): runs Python that the LLM writes.
-The code runs in a separate container inside your deployment. Admins can turn it off for the whole deployment.
+**Chat sandbox**: runs commands and Python that the LLM writes.
+The code runs in the user's sandbox inside your deployment, and its network traffic goes through the sandbox proxy.
+Chats get the sandbox tools only where the deployment runs chat sandboxes.
 
 **Plugins**: OpenAPI Actions and MCP Actions call the external APIs that your admins configure.
 Each action has a policy of **Allow**, **Ask**, or **Blocked**.

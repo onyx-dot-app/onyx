@@ -9057,7 +9057,8 @@ class ScimGroupMapping(Base):
 
 
 class CodeInterpreterServer(Base):
-    """Details about the code interpreter server"""
+    """The removed Code Interpreter service's on/off switch. Nothing reads it;
+    the table stays so that old pods of a rolling deploy keep working."""
 
     __tablename__ = "code_interpreter_server"
 

@@ -12,7 +12,6 @@ from collections.abc import Callable, Generator, Iterator
 from copy import copy
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -65,10 +64,9 @@ from onyx.server.features.build.sandbox.harness_base import (
 from onyx.server.features.build.sandbox.models import HarnessSandboxRef
 from onyx.server.query_and_chat.chat_backend import delete_chat_session_by_id
 from onyx.server.query_and_chat.models import SendMessageRequest
-from onyx.tools.constants import PYTHON_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
+from onyx.tools.constants import SPAWN_AGENT_TOOL_NAME
 from onyx.tools.models import CapabilityEntry, SearchResult, SearchResults, ToolOptions
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.sandbox import file_copies
 from onyx.tools.tool_implementations.sandbox.models import (
     SearchResultFile,
@@ -567,41 +565,6 @@ def test_files_over_a_limit_get_no_path(
     ref = chat.ref(db_session)
     _wait_until(idle)
     assert _search_files(node, ref) == {within.file_name: small.data}
-
-
-def test_a_sandbox_chat_stages_no_search_files_for_python(
-    monkeypatch: pytest.MonkeyPatch,
-    db_session: Session,
-    chat: SandboxChat,
-    make_file: MakeFile,
-    internal: SearchPipelineController,
-    idle: Idle,
-) -> None:
-    file = make_file(b"a\n")
-    internal.add_search_results(QUERY, [file.result()])
-    monkeypatch.setattr(PythonTool, "is_available", classmethod(lambda _cls, _db: True))
-    staged: list[Any] = []
-    monkeypatch.setattr(
-        "onyx.chat.agent.build_python_chat_files_from_search_docs",
-        lambda docs: staged.append(docs) or [],
-    )
-    llm = ChatLLM([_search("found"), Delta(content="Done.")])
-    chat.send(
-        llm,
-        tool_ids=[
-            _search_tool_id(db_session),
-            get_builtin_tool(db_session, PythonTool).id,
-        ],
-    )
-
-    assert PYTHON_TOOL_NAME in {
-        tool["function"]["name"] for tool in llm.requests[0]["tools"]
-    }
-    [result] = _results(llm, "found")
-    assert result.file_name is not None
-    assert result.file_name == _path(file)
-    assert staged == []
-    _wait_until(idle)
 
 
 def test_the_cap_evicts_the_oldest_search_files_but_not_this_turns(

@@ -73,7 +73,7 @@ chat/execution.py:construct_chat_tools       per model response
 agents/runtime.py                            a model step returns tool calls
   agents/tool_execution.py:ToolBatch         merge -> run in parallel -> finalize
     Tool.run -> _invoke_tool -> Tool._run    trace, convert errors, check cancel
-  ChatFeature._finalize_tool, ChatFeature._after_step
+  ChatFeature._after_step
 chat/presentation.py:ResponsePresenter       tool events -> chat/renderer.py:ToolRenderer
 ```
 
@@ -410,9 +410,8 @@ are plain `AgentTool` objects with no `Tool` row, and
    `is_available`.
 3. `is-available-cheap-and-silent` **`is_available` runs on every turn and must
    be cheap.** It runs once per attached built-in tool per model response. Cache
-   remote checks, as
-   `tools/tool_implementations/python/code_interpreter_client.py:CodeInterpreterClient.health`
-   does with `use_cache=True`. An
+   remote checks, as `microvm/availability.py` does for the sandbox node
+   registry. An
    exception hides the tool and only logs, so a bug here looks like "the model
    never uses the tool".
 4. `two-response-channels` **Keep the two `ToolResult` channels apart.**
@@ -421,7 +420,7 @@ are plain `AgentTool` objects with no `Tool` row, and
    `chat/agent.py:ChatFeature._update_tool_context` gathers documents and files
    from it, `ToolRenderer` draws it, and chat saves it. Put what the model needs
    in `content`. Some saved model text is itself a contract, such as the
-   `run_python` result JSON ([[code-execution#run-python-result-json]]). A
+   saved `run_python` result JSON of older chats ([[code-execution#run-python-result-json]]). A
    tool whose `content` cuts its value sets `full_value` too: a code mode
    program receives it
    (`tools/tool_implementations/code_mode/stubs.py:program_value`), and chat's
@@ -465,7 +464,7 @@ are plain `AgentTool` objects with no `Tool` row, and
    stream sends the text twice, because both the result update and the
    completion emit it. Streamed arguments
    show live only for some tools (`chat/renderer.py:MessageRenderer.consume`):
-   `run_python`, the code mode run tool (`execute_code`) and `generate_image` stream argument deltas, the file tools
+   the code mode run tool (`execute_code`) and `generate_image` stream argument deltas, the file tools
    (`write`, `edit`, `apply_patch`) report `file_tool_progress`. Every stream
    is throttled
    ([[streaming-protocol]]). Code mode calls render with
@@ -492,9 +491,8 @@ are plain `AgentTool` objects with no `Tool` row, and
    details of any other type, so the nested call saves and replays without
    them. A subclass that keeps its parent's `type` literal saves as
    the parent and drops its own fields with no error.
-   `chat/agent.py:ChatFeature._finalize_tool` replaces each `SearchDocsResponse`
-   with `chat/models.py:ChatSearchResult` in this way, and its `staged_files`
-   are not saved. Only the unwired checkpoint handoff path reads the registry
+   Older results saved as `chat/models.py:ChatSearchResult` restore this way;
+   their `staged_files` are not saved. Only the unwired checkpoint handoff path reads the registry
    ([[agent-runtime]]), so a missing registration fails only that path and its
    tests. Saved rows and checkpoints keep the `type` value, so never rename it.
 9. `parallel-by-default` **Calls in one step run in parallel and share one
@@ -506,8 +504,8 @@ are plain `AgentTool` objects with no `Tool` row, and
    pass of `ToolBatch.execute` finalizes the calls that have completed, in call
    order, so end events follow completion order only across passes, and tab
    placement follows call order. Each finished
-   call is finalized at once: `after_tool_call` (`ChatFeature._finalize_tool`)
-   runs one call at a time on the run's thread. `Run.finish_tool` then writes
+   call is finalized at once: `after_tool_call`, when a run sets it,
+   runs one call at a time on the run's thread (chat sets none). `Run.finish_tool` then writes
    the finalized result into the run record that chat saves, and publishes
    `ToolEndEvent`. Before `Run.record_tool_results` records and streams a
    result, `RunHooks.prepare_tool_result` can replace it, one result at a time in
@@ -544,7 +542,8 @@ are plain `AgentTool` objects with no `Tool` row, and
    replay through
    `server/query_and_chat/session_loading.py:translate_assistant_message_to_packets`,
    which dispatches on `Tool.in_code_tool_id`, the class name. Legacy replay
-   skips calls whose tool row is missing ([[chat-persistence#tool-id-not-foreign-key]]).
+   skips calls whose tool row is missing, except saved calls of the removed
+   Python tool ([[chat-persistence#tool-id-not-foreign-key]]).
 12. `calls-are-merged` **Merged calls share one execution and one result.**
     `agents/tool_execution.py:ToolBatch._start_compatible_calls` merges later
     calls to the same tool when the tool sets `merge_list_argument` and all

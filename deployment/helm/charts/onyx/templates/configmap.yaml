@@ -82,9 +82,6 @@ data:
   {{- else if .Values.minio.enabled }}
   S3_ENDPOINT_URL: {{ $minioEndpoint | quote }}
   {{- end }}
-  {{- if .Values.codeInterpreter.enabled }}
-  CODE_INTERPRETER_BASE_URL: "http://{{ .Release.Name }}-code-interpreter:{{ .Values.codeInterpreter.service.port }}"
-  {{- end }}
   {{- if $sandboxProxy }}
   SANDBOX_PROXY_HOST: "{{ include "onyx.sandboxProxyHost" . }}"
   SANDBOX_PROXY_PORT: "{{ include "onyx.sandboxProxyPort" . }}"

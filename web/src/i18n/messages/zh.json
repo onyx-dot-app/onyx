@@ -217,9 +217,6 @@
       "openUrl": {
         "label": "打开 URL"
       },
-      "codeInterpreter": {
-        "label": "代码解释器"
-      },
       "fileReader": {
         "label": "文件读取器"
       },
@@ -229,9 +226,6 @@
     },
     "toolsPopover": {
       "configureLinks": {
-        "codeInterpreter": {
-          "tooltip": "配置代码解释器"
-        },
         "imageGeneration": {
           "tooltip": "配置图像生成"
         },
@@ -288,9 +282,6 @@
         },
         "imageGeneration": {
           "description": "根据提示生成图像。"
-        },
-        "python": {
-          "description": "执行代码进行复杂分析。"
         },
         "search": {
           "description": "搜索已连接的知识以支持回答。"
@@ -1457,10 +1448,6 @@
         "unknownError": "发生未知错误"
       },
       "tools": {
-        "codeInterpreter": {
-          "description": "生成并运行代码。",
-          "title": "代码解释器"
-        },
         "description": "对话可以使用的工具和能力。此项不适用于智能体。",
         "pluginsNote": "在[集成]({url})中管理 MCP 服务器和 OpenAPI 应用。",
         "imageGeneration": {
@@ -1485,67 +1472,6 @@
       "browser": {
         "title": "浏览器",
         "description": "允许智能体在其沙盒中使用网页浏览器。用户可以在聊天面板中观看并接管控制。"
-      }
-    },
-    "codeInterpreter": {
-      "card": {
-        "description": "内置 Python 运行时",
-        "disconnectButton": {
-          "tooltip": "断开连接"
-        },
-        "disconnectedTitle": "代码解释器（已断开连接）",
-        "reconnectButton": {
-          "label": "重新连接"
-        },
-        "refreshButton": {
-          "tooltip": "刷新"
-        },
-        "title": "代码解释器"
-      },
-      "disconnectModal": {
-        "body": {
-          "description": "所有连接到 <emphasis>代码解释器</emphasis> 的运行中会话都将停止工作。请注意，这不会删除运行时中的任何数据。如有需要，您稍后可以重新连接到此运行时。"
-        },
-        "header": {
-          "title": "断开代码解释器连接"
-        },
-        "submitButton": {
-          "label": "断开连接"
-        }
-      },
-      "errorCard": {
-        "connectionLost": {
-          "title": "连接丢失错误"
-        },
-        "generic": {
-          "title": "代码解释器错误"
-        }
-      },
-      "header": {
-        "description": "供您的 LLM 使用的安全沙箱化 Python 运行时。详情请参阅文档。",
-        "title": "代码解释器"
-      },
-      "status": {
-        "checking": {
-          "label": "检查中..."
-        },
-        "connectionLost": {
-          "label": "连接已丢失"
-        },
-        "healthy": {
-          "label": "已连接"
-        },
-        "unhealthy": {
-          "label": "状态异常"
-        }
-      },
-      "toggleError": {
-        "disconnect": {
-          "message": "断开代码解释器连接失败"
-        },
-        "reconnect": {
-          "message": "重新连接代码解释器失败"
-        }
       }
     },
     "connector": {
@@ -10996,10 +10922,6 @@
     },
     "editor": {
       "actions": {
-        "codeInterpreter": {
-          "description": "生成并运行代码。",
-          "title": "代码解释器"
-        },
         "description": "此智能体可使用的工具和能力。",
         "imageGeneration": {
           "description": "使用 AI 驱动的工具生成和处理图像。",
@@ -16883,9 +16805,6 @@
         },
         "chatPreferences": {
           "label": "对话偏好设置"
-        },
-        "codeInterpreter": {
-          "label": "代码解释器"
         },
         "craftAccess": {
           "label": "访问权限"

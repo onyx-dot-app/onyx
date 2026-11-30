@@ -127,7 +127,7 @@ webserver:
   replicaCount: 3
 
 api:
-  # Generous CPU limit: bursty agent work (deep research, code interpreter)
+  # Generous CPU limit: bursty agent work (deep research, file staging)
   # exhausting the CFS quota stalls /health and causes liveness kills.
   resources:
     requests: {cpu: 1000m, memory: 2Gi}

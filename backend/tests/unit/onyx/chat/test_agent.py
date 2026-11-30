@@ -2,7 +2,6 @@
 
 import json
 import queue
-import threading
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from functools import partial
@@ -49,7 +48,7 @@ from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
 from onyx.file_store.models import ContextFileMetadata, ExtractedContextFiles
-from onyx.llm.cancellation import AgentCancelled, CancellationSignal
+from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM, LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.model_response import (
@@ -71,7 +70,6 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.prompts.chat_prompts import (
-    FILE_REMINDER,
     IMAGE_GEN_REMINDER,
     OPEN_URL_REMINDER,
     REQUIRE_CITATION_GUIDANCE,
@@ -85,9 +83,8 @@ from onyx.server.query_and_chat.streaming_models import (
     OverallStop,
     Packet,
 )
-from onyx.tools.constants import PYTHON_TOOL_NAME
 from onyx.tools.interface import Tool
-from onyx.tools.models import CapabilityEntry, ChatFile, ToolContext
+from onyx.tools.models import CapabilityEntry, ToolContext
 from onyx.tools.tool_implementations.api_app.openapi_parsing import MethodSpec
 from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
@@ -480,123 +477,6 @@ def test_last_step_xml_without_a_tool_call_is_the_answer(
     assert result.output.text == text
 
 
-class _PythonTool(EchoTool):
-    @property
-    def id(self) -> int:
-        return 2
-
-    @property
-    def name(self) -> str:
-        return PYTHON_TOOL_NAME
-
-
-@pytest.mark.parametrize("python_enabled", [False, True])
-@pytest.mark.parametrize("already_available", [False, True])
-def test_search_stages_files_only_when_python_needs_them(
-    python_enabled: bool,
-    already_available: bool,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    document = SearchDoc(
-        document_id="reference",
-        chunk_ind=0,
-        semantic_identifier="Reference",
-        link="https://example.com/reference",
-        blurb="Evidence",
-        source_type=DocumentSource.WEB,
-        boost=0,
-        hidden=False,
-        metadata={},
-        match_highlights=[],
-        file_id="source-file",
-    )
-    search = SearchDocsResponse(
-        search_docs=[document],
-        citation_mapping={1: "reference"},
-        openable_file_names={"source-file": "reference.txt"},
-    )
-    staged = ChatFile(
-        filename="reference.txt", content=b"Evidence", file_id="source-file"
-    )
-    loaded: dict[str, str] = {}
-
-    def stage(file_names: Mapping[str, str]) -> list[ChatFile]:
-        loaded.update(file_names)
-        return [staged] if file_names else []
-
-    monkeypatch.setattr(
-        "onyx.chat.agent.build_python_chat_files_from_search_docs", stage
-    )
-    contexts: list[ToolContext] = []
-
-    def run(
-        _tool: EchoTool, _invocation: ToolInvocation, context: ToolContext
-    ) -> ToolResult:
-        contexts.append(context)
-        return ToolResult(details=search, content="Evidence [1]")
-
-    monkeypatch.setattr("tests.unit.onyx.agents.fakes.EchoTool.run", run)
-    llm = ScriptedLLM(
-        [
-            *(
-                Delta(
-                    tool_calls=[
-                        ChatCompletionDeltaToolCall(
-                            id=f"search-{index}",
-                            index=0,
-                            function=ResponseFunctionCall(
-                                name="echo", arguments='{"value":"query"}'
-                            ),
-                        )
-                    ]
-                )
-                for index in range(2)
-            ),
-            Delta(content="Evidence [1]"),
-        ]
-    )
-    feature = ChatFeature(
-        messages=[],
-        tools=[EchoTool(), _PythonTool()] if python_enabled else [EchoTool()],
-        custom_agent_prompt=None,
-        base_system_prompt="",
-        context_files=ExtractedContextFiles(
-            file_texts=[],
-            image_files=[],
-            use_as_search_filter=False,
-            total_token_count=0,
-            file_metadata=[],
-            uncapped_token_count=None,
-        ),
-        persona=None,
-        user_memory_context=None,
-        llm=llm,
-        chat_files=[staged] if already_available else [],
-    )
-    agent = feature.agent(AgentState())
-    run_agent(agent, messages=[UserMessage(content="Find evidence twice")], max_steps=3)
-    # The search tool names staged files only when the chat stages them.
-    assert [context.python_stages_search_files for context in contexts] == [
-        python_enabled
-    ] * 2
-    assert loaded == (
-        {"source-file": "reference.txt"}
-        if python_enabled and not already_available
-        else {}
-    )
-    assert feature.chat_files == (
-        [staged] if python_enabled or already_available else []
-    )
-    results = [
-        item for item in agent.state.messages if isinstance(item, ToolResultMessage)
-    ]
-    assert len(results) == 2
-    for result in results:
-        assert isinstance(result.details, SearchDocsResponse)
-        assert result.details.search_docs == [document]
-        assert result.details.citation_mapping == {1: "reference"}
-
-
 def test_chat_preserves_search_filters_in_accepted_result_and_projection(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -658,105 +538,13 @@ def test_chat_preserves_search_filters_in_accepted_result_and_projection(
         if isinstance(message, ToolResultMessage)
     )
     assert isinstance(accepted.details, SearchDocsResponse)
-    assert accepted.details.model_dump(exclude={"staged_files"}) == search.model_dump()
+    assert accepted.details == search
     projected = project_response(runs[-1].snapshot(), tool_ids={"echo": 1})
     assert projected.response is not None
     saved_result = projected.response.steps[0].tools["search"].result
     assert saved_result is not None
     assert type(saved_result.details) is SearchDocsResponse
     assert saved_result.details == search
-
-
-def test_cancelled_source_file_staging_drains_before_completion(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    entered = threading.Event()
-    release = threading.Event()
-
-    stage_calls = 0
-
-    def stage(_file_names: Mapping[str, str]) -> list[ChatFile]:
-        nonlocal stage_calls
-        stage_calls += 1
-        entered.set()
-        assert release.wait(2)
-        return []
-
-    monkeypatch.setattr(
-        "onyx.chat.agent.build_python_chat_files_from_search_docs", stage
-    )
-    monkeypatch.setattr(
-        "tests.unit.onyx.agents.fakes.EchoTool.run",
-        lambda *_args, **_kwargs: ToolResult(
-            details=SearchDocsResponse(search_docs=[], citation_mapping={}),
-            content="Found documents",
-        ),
-    )
-    llm = ScriptedLLM(
-        [
-            Delta(
-                tool_calls=[
-                    ChatCompletionDeltaToolCall(
-                        id="search",
-                        index=0,
-                        function=ResponseFunctionCall(
-                            name="echo", arguments='{"value":"query"}'
-                        ),
-                    )
-                ]
-            )
-        ]
-    )
-    # Files of found documents are staged only for the Python tool.
-    feature = ChatFeature(
-        [],
-        [EchoTool(), _PythonTool()],
-        None,
-        "",
-        ExtractedContextFiles(
-            file_texts=[],
-            image_files=[],
-            use_as_search_filter=False,
-            total_token_count=0,
-            file_metadata=[],
-            uncapped_token_count=None,
-        ),
-        None,
-        None,
-        llm,
-    )
-    agent = feature.agent(AgentState())
-    project = partial(
-        project_response,
-        tool_ids={tool.name: tool.id for tool in feature.application_tools},
-        initial_citations=feature.initial_citations,
-    )
-    signal = CancellationSignal()
-
-    def exercise() -> None:
-        run = agent.start(
-            messages=[UserMessage(content="Find documents")],
-            max_steps=2,
-            cancellation=signal,
-        )
-        try:
-            assert entered.wait(2)
-            signal.cancel()
-            with pytest.raises(TimeoutError):
-                run.result(timeout=0.05)
-            assert not run.wait_for_idle(timeout=0)
-            assert not run._reusable.done()
-        finally:
-            release.set()
-        with pytest.raises(AgentCancelled):
-            run.result(timeout=2)
-        assert run.wait_for_idle(timeout=2)
-        snapshot = project(run.snapshot())
-        assert snapshot.response is not None
-        assert snapshot.response.status == "cancelled"
-
-    exercise()
-    assert stage_calls == 1
 
 
 @pytest.mark.parametrize(
@@ -842,7 +630,6 @@ def test_chat_reuses_completed_source_artifacts_without_duplicate_documents(
         reminder = llm.requests[-1]["prompt"][-1].content
         assert isinstance(reminder, str)
         assert REQUIRE_CITATION_GUIDANCE.strip() in reminder
-        assert FILE_REMINDER.strip() not in reminder
         assert IMAGE_GEN_REMINDER.strip() not in reminder
         assert OPEN_URL_REMINDER.strip() not in reminder
         assert feature.citation_mapping == {4: "reference"}

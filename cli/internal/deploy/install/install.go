@@ -1166,9 +1166,8 @@ func (in *installer) pullImages(ctx context.Context, tag string, hostPort int) e
 // checkLocalImages replaces the pull when --offline forbids one. It asks
 // compose what the deployment resolves to and names every image this host
 // doesn't have, because `up` would otherwise stop at the first one it misses
-// and report it as a registry error rather than a missing copy. Note that not
-// every image follows IMAGE_TAG: code-interpreter carries its own version
-// line, so it is pinned separately and is the one most often absent.
+// and report it as a registry error rather than a missing copy. Not every
+// image follows IMAGE_TAG: the infrastructure images are pinned separately.
 func (in *installer) checkLocalImages(ctx context.Context, tag string, hostPort int) error {
 	in.phase("Checking images")
 	cmd := in.compose.Command(in.deploymentDir(), in.composeRunEnv(tag, hostPort),

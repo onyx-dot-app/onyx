@@ -308,7 +308,9 @@ counts what is sent, not the stored token counts.
    has this step.** `chat/prompt_utils.py:_create_file_tool_metadata_message`
    prefers `read_file`, then internal search (only for files with
    `FileToolMetadata.indexed`; `SKIPPED` uploads such as code files are not),
-   then the Python tool (only for files staged for it). A notice that names a
+   then the sandbox shell (`exec_command` or `bash`, in `SHELL_TOOL_NAMES`):
+   a sandbox chat has the rest of the files in its VM under `attachments/`.
+   Other files go under a header that says no tool can read them. A notice that names a
    missing tool, or search for an unindexed file, makes the model guess or
    search the web.
 8. `history-builder-callers` **`chat/prompt_utils.py:prepare_prompt` has

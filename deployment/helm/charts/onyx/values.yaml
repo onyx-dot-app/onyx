@@ -622,7 +622,7 @@ api:
   limitConcurrency: ""
 
   # Size of the anyio threadpool serving sync endpoints, including the streaming
-  # chat generator (each long-running request — deep research, code interpreter —
+  # chat generator (each long-running request — deep research, sandbox commands —
   # holds one thread for its whole duration). 0 keeps the anyio default (40).
   # Raise for workloads with many concurrent long agent requests; each thread is
   # real, so size against CPU/memory.
@@ -803,7 +803,7 @@ celery_shared:
     # `privileged` is not needed by this workload and is intentionally omitted.
     # root is kept only so the optional customCACerts feature can run
     # update-ca-certificates; to run non-root, override this and
-    # podSecurityContext (see codeInterpreter below for the pattern).
+    # podSecurityContext.
     runAsUser: 0
     allowPrivilegeEscalation: false
 
@@ -1559,38 +1559,6 @@ minio:
   nodeSelector: {}
   tolerations: []
   affinity: {}
-
-# Code Interpreter - Python code execution service (beta feature)
-# The code-interpreter subchart's enable condition lives at
-# codeInterpreter.enabled, but the subchart itself is configured under the
-# hyphenated `code-interpreter:` key below — the dependency has no alias, so
-# Helm only passes values nested under the dependency's name. Any other key
-# placed in THIS block is silently ignored.
-codeInterpreter:
-  enabled: true
-
-  # Used by the parent chart to compose CODE_INTERPRETER_BASE_URL; must match
-  # the subchart's service port.
-  service:
-    port: 8000
-
-# Values passed through to the code-interpreter subchart. Notable options:
-# code-interpreter.codeInterpreter.kubernetesExecutor.{securityContext.mode,pod,podResources},
-# code-interpreter.capacity.* and code-interpreter.fileStorage.shared (required for
-# replicaCount > 1). The top-level codeInterpreter.enabled only turns the subchart on. See
-# https://github.com/onyx-dot-app/python-sandbox/tree/main/kubernetes/code-interpreter
-code-interpreter:
-  # API container resources. Workspace archives staged into sandboxes are
-  # routinely tens of MB and the base64-encoded snapshot path roughly doubles
-  # in-flight memory; the subchart's default 512Mi limit repeatedly OOMKilled
-  # this pod in production (and parent OOMs leak spawned code-exec pods).
-  resources:
-    requests:
-      cpu: 100m
-      memory: 512Mi
-    limits:
-      cpu: 1000m
-      memory: 2Gi
 
 ingress:
   enabled: false
