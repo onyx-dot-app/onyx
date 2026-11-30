@@ -27,6 +27,14 @@ from onyx.cache.interface import (
     CacheLockAcquisitionError,
     CacheLockLostError,
 )
+from onyx.egress.signed_identity import (
+    CLOCK_SKEW_SECONDS,
+    NodeSigningKey,
+    NodeSigningKeyLookup,
+    SignedIdentityError,
+    check_token_times,
+    decode_node_token,
+)
 from onyx.microvm.agent_client import (
     HostAgentClientFactory,
     HostAgentConfigError,
@@ -43,14 +51,6 @@ from onyx.microvm.registry import (
     record_node_info,
     record_node_report,
     set_node_draining,
-)
-from onyx.egress.signed_identity import (
-    CLOCK_SKEW_SECONDS,
-    NodeSigningKey,
-    NodeSigningKeyLookup,
-    SignedIdentityError,
-    check_token_times,
-    decode_node_token,
 )
 from onyx.utils.logger import setup_logger
 

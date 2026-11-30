@@ -27,6 +27,7 @@ import grpc
 
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend, CacheLock
+from onyx.egress import approval_cache
 from onyx.llm.cancellation import (
     CancellationSignal,
     check_cancelled,
@@ -55,7 +56,6 @@ from onyx.microvm.models import (
     PathStat,
     StatError,
 )
-from onyx.egress import approval_cache
 from onyx.server.features.build.sandbox.exec_output import (
     EXEC_DEFAULT_YIELD_MS,
     EXEC_MAX_YIELD_MS,

@@ -17,6 +17,7 @@ import pytest
 
 from onyx.cache.interface import CacheBackend
 from onyx.configs.constants import FileOrigin
+from onyx.egress import approval_cache
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -40,7 +41,6 @@ from onyx.microvm.models import (
 )
 from onyx.microvm.models import ExecEvent as DaemonExecEvent
 from onyx.microvm.registry import get_sandbox_placement
-from onyx.egress import approval_cache
 from onyx.server.features.build.sandbox import (
     daemon_harness,
     harness_base,

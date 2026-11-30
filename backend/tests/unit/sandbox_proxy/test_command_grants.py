@@ -8,8 +8,8 @@ from redis.exceptions import RedisError
 
 from onyx.cache.interface import CacheBackend
 from onyx.db.enums import ActionPolicy
-from onyx.external_apps.matching.engine import MatchedAction
 from onyx.egress import approval_cache
+from onyx.external_apps.matching.engine import MatchedAction
 from onyx.server.features.build.sandbox import daemon_harness
 from onyx.server.features.build.sandbox.firecracker.models import ExecSessionRecord
 from tests.unit.fakes import FakeCache
