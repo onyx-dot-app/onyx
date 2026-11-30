@@ -65,6 +65,18 @@ Each action has a policy of **Allow**, **Ask**, or **Blocked**.
 All sandbox traffic passes through a proxy that injects credentials and enforces app policies.
 See [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker).
 
+| Destination | Proxy behavior |
+| --- | --- |
+| **Onyx API** | Allows the configured API host and adds the sandbox's scoped Onyx credential. |
+| **Connected App or MCP server** | Matches the request to the integration, applies its policy, then adds the organization or user credential. |
+| **Other public destination** | Forwards the request without credentials and without an App policy or approval. |
+| **Private or internal destination** | Blocks the request: loopback, private networks, link-local addresses and cloud metadata. |
+
+<Info>
+  The proxy is an egress control and a credential boundary. It is not an allowlist of approved websites.
+  Sandbox code can reach public websites and package registries without an App connection or approval.
+</Info>
+
 **Tracing** (optional): when an admin sets `BRAINTRUST_API_KEY` or the `LANGFUSE_*` variables,
 Onyx sends LLM call traces to Braintrust or Langfuse. See [Tracing](/admins/advanced_configs/tracing).
 
