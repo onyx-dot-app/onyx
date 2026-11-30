@@ -36,6 +36,7 @@ task DOCUMENT_BY_CC_PAIR_CLEANUP_TASK: Runs messages queued before the batch cle
 task CHECK_FOR_PORT: Beat check that fails stalled port attempts and sends new ones after a model change.
 task RUN_PORT_ATTEMPT: Long copy of one cc-pair's documents into the new index, resumable from a cursor.
 task RUN_USER_FILE_PORT_ATTEMPT: Long copy of user files into the new index after a model change.
+task WARM_INDEX_BEFORE_SWAP: Minutes of vector queries that load the new index into memory before the swap, too long for the swap check.
 task CHECK_FOR_OLD_INDEX_RECLAIM: Beat check that sends one reclaim task for each old index after a reindex.
 task RUN_OLD_INDEX_RECLAIM: Steps one old index through its deletion state machine, off the beat worker.
 

@@ -786,6 +786,7 @@ class OnyxCeleryTask:
     RUN_PORT_ATTEMPT = "run_port_attempt"
     RUN_USER_FILE_PORT_ATTEMPT = "run_user_file_port_attempt"
     CHECK_FOR_PORT = "check_for_port"
+    WARM_INDEX_BEFORE_SWAP = "warm_index_before_swap"
 
     # Connector checkpoint cleanup
     CHECK_FOR_CHECKPOINT_CLEANUP = "check_for_checkpoint_cleanup"

@@ -1133,6 +1133,22 @@ PORT_SWAP_VERIFY_DOCS_PER_UNIT = _non_negative_int_env(
 PORT_SWAP_VERIFY_RETRY_DELAY_S = _non_negative_int_env(
     "PORT_SWAP_VERIFY_RETRY_DELAY_S", 300
 )
+# Pre-swap warm-up on single-tenant deployments: vector queries on the new index load
+# its vectors into memory before the swap. A run stops at the first limit it reaches,
+# or when a batch's median latency is at or under the target. 0 queries turns it off,
+# and so does a value that is not an integer.
+_pre_swap_warmup_max_queries = _int_env("PRE_SWAP_WARMUP_MAX_QUERIES", 500)
+_pre_swap_warmup_max_seconds = _int_env("PRE_SWAP_WARMUP_MAX_SECONDS", 900)
+_pre_swap_warmup_target_ms = _int_env("PRE_SWAP_WARMUP_TARGET_MS", 500)
+PRE_SWAP_WARMUP_MAX_QUERIES = (
+    0
+    if _pre_swap_warmup_max_queries is None
+    or _pre_swap_warmup_max_seconds is None
+    or _pre_swap_warmup_target_ms is None
+    else max(0, _pre_swap_warmup_max_queries)
+)
+PRE_SWAP_WARMUP_MAX_SECONDS = max(0, _pre_swap_warmup_max_seconds or 0)
+PRE_SWAP_WARMUP_TARGET_MS = max(0, _pre_swap_warmup_target_ms or 0)
 
 # Old-index reclamation (post-reindex deletion of the now-PAST index).
 # Master switch: when False the reclaim beat task and every dispatched task no-op.
