@@ -2205,7 +2205,8 @@
         "context": 77
       },
       "mode": "embedding",
-      "name": "eu.twelvelabs.marengo-embed-2-7-v1:0"
+      "name": "eu.twelvelabs.marengo-embed-2-7-v1:0",
+      "status": "deprecated"
     },
     "eu.twelvelabs.marengo-embed-3-0-v1:0": {
       "cost": {
@@ -5946,7 +5947,8 @@
         "context": 77
       },
       "mode": "embedding",
-      "name": "twelvelabs.marengo-embed-2-7-v1:0"
+      "name": "twelvelabs.marengo-embed-2-7-v1:0",
+      "status": "deprecated"
     },
     "twelvelabs.marengo-embed-3-0-v1:0": {
       "cost": {
@@ -7703,7 +7705,8 @@
         "context": 77
       },
       "mode": "embedding",
-      "name": "us.twelvelabs.marengo-embed-2-7-v1:0"
+      "name": "us.twelvelabs.marengo-embed-2-7-v1:0",
+      "status": "deprecated"
     },
     "us.twelvelabs.marengo-embed-3-0-v1:0": {
       "cost": {

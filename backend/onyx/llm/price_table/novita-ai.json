@@ -2295,9 +2295,9 @@
     "tencent/hy4-flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0015,
-        "input": 0.035,
-        "output": 0.1405
+        "cache_read": 0.003,
+        "input": 0.07,
+        "output": 0.281
       },
       "family": "hy-flash",
       "limit": {
