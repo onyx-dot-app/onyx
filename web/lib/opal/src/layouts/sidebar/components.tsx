@@ -53,6 +53,9 @@ const PEEK_SWITCH_DELAY_MS = 80;
 /** How long a peek takes to settle into the open sidebar; a little over the
  * fold duration, so the column has finished widening. */
 const PEEK_DOCK_MS = 260;
+/** How long a closing peek fades out before its content goes; the CSS
+ * animation (opal-sidebar-peek-out) takes the same time. */
+const PEEK_FADE_MS = 150;
 
 // ---------------------------------------------------------------------------
 // Rail peek — a folded sidebar shown over the page from a hovered rail tab
@@ -70,6 +73,8 @@ interface RailPeek {
   peeking: boolean;
   /** The peek is settling into the sidebar that just unfolded. */
   docking: boolean;
+  /** The peek is fading out; it keeps its content until it is gone. */
+  closing: boolean;
   handlersFor: (key: string) => RailPeekHandlers;
   onColumnLeave: (() => void) | undefined;
 }
@@ -78,6 +83,7 @@ const RailPeekContext = createContext<RailPeek>({
   enabled: false,
   peeking: false,
   docking: false,
+  closing: false,
   handlersFor: () => ({}),
   onColumnLeave: undefined,
 });
@@ -104,10 +110,32 @@ function useRailPeek({
   const openTimer = useRef<number | undefined>(undefined);
   const closeTimer = useRef<number | undefined>(undefined);
 
+  // Closing fades the card out, then ends the peek, so its content stays
+  // until the card is gone. A hover back onto the peek cancels the fade.
+  const fadeTimer = useRef<number | undefined>(undefined);
+  const [closing, setClosing] = useState(false);
+  const fadeOut = useCallback(() => {
+    window.clearTimeout(openTimer.current);
+    if (fadeTimer.current !== undefined) return;
+    setClosing(true);
+    fadeTimer.current = window.setTimeout(() => {
+      fadeTimer.current = undefined;
+      setClosing(false);
+      onPeekChange?.(null);
+    }, PEEK_FADE_MS);
+  }, [onPeekChange]);
+  const cancelFade = useCallback(() => {
+    if (fadeTimer.current === undefined) return;
+    window.clearTimeout(fadeTimer.current);
+    fadeTimer.current = undefined;
+    setClosing(false);
+  }, []);
+
   const keepPeek = useCallback(() => {
     window.clearTimeout(closeTimer.current);
     closeTimer.current = undefined;
-  }, []);
+    cancelFade();
+  }, [cancelFade]);
 
   const closePeekLater = useCallback(() => {
     window.clearTimeout(closeTimer.current);
@@ -126,16 +154,10 @@ function useRailPeek({
         return;
       }
       closeTimer.current = undefined;
-      onPeekChange?.(null);
+      fadeOut();
     };
     closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
-  }, [onPeekChange, panelRef]);
-
-  // Ends the peek now, with any pending open, which would reopen it.
-  const endPeek = useCallback(() => {
-    window.clearTimeout(openTimer.current);
-    onPeekChange?.(null);
-  }, [onPeekChange]);
+  }, [fadeOut, panelRef]);
 
   // While peeking, the document's pointer moves decide when the peek closes:
   // it stays over a peeking tab or the card, and the rest of the rail and the
@@ -152,7 +174,10 @@ function useRailPeek({
           panelRef.current?.contains(target))
       ) {
         keepPeek();
-      } else if (closeTimer.current === undefined) {
+      } else if (
+        closeTimer.current === undefined &&
+        fadeTimer.current === undefined
+      ) {
         closePeekLater();
       }
     };
@@ -191,14 +216,16 @@ function useRailPeek({
   const wasPeekingRef = useRef(false);
   useLayoutEffect(() => {
     if (wasPeekingRef.current && !folded) {
-      // A close scheduled just before the unfold would end the peek mid-dock.
+      // A close scheduled or fading just before the unfold would end the
+      // peek mid-dock.
       window.clearTimeout(closeTimer.current);
       closeTimer.current = undefined;
+      cancelFade();
       dockingRef.current = true;
       setDocking(true);
     }
     wasPeekingRef.current = peeking;
-  }, [peeking, folded]);
+  }, [peeking, folded, cancelFade]);
   useEffect(() => {
     if (!docking) return;
     const timer = window.setTimeout(() => {
@@ -214,23 +241,28 @@ function useRailPeek({
     // A pending open or switch would change the peek without a new hover,
     // even mid-dock.
     window.clearTimeout(openTimer.current);
-    if (peek !== null && !dockingRef.current) onPeekChange?.(null);
-  }, [enabled, peek, docking, onPeekChange]);
+    if (peek !== null && !dockingRef.current) {
+      cancelFade();
+      onPeekChange?.(null);
+    }
+  }, [enabled, peek, docking, onPeekChange, cancelFade]);
 
   useEffect(
     () => () => {
       window.clearTimeout(openTimer.current);
       window.clearTimeout(closeTimer.current);
+      window.clearTimeout(fadeTimer.current);
     },
     []
   );
 
-  useHotkey("escape", endPeek, { enabled: peeking, whileTyping: true });
+  useHotkey("escape", fadeOut, { enabled: peeking, whileTyping: true });
 
   return {
     enabled,
     peeking,
     docking,
+    closing,
     handlersFor,
     // Leaving the window from the rail or the card fires no pointer move.
     onColumnLeave: enabled ? closePeekLater : undefined,
@@ -453,6 +485,7 @@ function SidebarRoot({
         data-railed={railedAttr}
         data-peek={peeking || undefined}
         data-docking={docking || undefined}
+        data-peek-closing={railPeek.closing || undefined}
         onPointerLeave={railPeek.onColumnLeave}
       >
         {inner}
