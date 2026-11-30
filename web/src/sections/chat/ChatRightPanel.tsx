@@ -743,7 +743,8 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   {sources}
                 </div>
               )}
-              {chromeShown && sessionId !== null && (
+              {/* Mounted only while open: its socket keeps Chrome streaming */}
+              {open && chromeShown && sessionId !== null && (
                 <div
                   id={panelContentDomId(RIGHT_PANEL_CHROME_TAB)}
                   role="tabpanel"
