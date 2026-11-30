@@ -144,17 +144,23 @@ function SidebarRoot({
     closeTimer.current = undefined;
   }, []);
 
-  // React counts a portaled menu or dialog as inside the column, so a pointer
-  // that leaves through one never fires the column's leave. While peeking,
-  // the document's pointer moves decide: inside the column's DOM keeps the
-  // peek, anywhere else closes it later.
+  // While peeking, the document's pointer moves decide when the peek closes.
+  // React counts a portaled menu or dialog as inside the column, so the
+  // column's own leave misses a pointer that leaves through one.
   const columnRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!peeking) return;
     const onPointerMove = (event: PointerEvent) => {
       const column = columnRef.current;
       if (!column || event.pointerType === "touch") return;
-      if (event.target instanceof Node && column.contains(event.target)) {
+      // The peek stays over its tab, another peeking tab, or the card; the
+      // rest of the rail and the page close it.
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        (target.closest("[data-rail-peek]") ||
+          panelRef.current?.contains(target))
+      ) {
         keepPeek();
       } else if (closeTimer.current === undefined) {
         closePeekLater();
@@ -177,10 +183,13 @@ function SidebarRoot({
                 peek !== null ? PEEK_SWITCH_DELAY_MS : PEEK_OPEN_DELAY_MS
               );
             },
-            onPointerLeave: () => window.clearTimeout(openTimer.current),
+            onPointerLeave: () => {
+              window.clearTimeout(openTimer.current);
+              if (peek !== null) closePeekLater();
+            },
           }
         : {},
-    [peekEnabled, peek, onPeekChange, keepPeek]
+    [peekEnabled, peek, onPeekChange, keepPeek, closePeekLater]
   );
 
   // Unfolding while peeking docks the peek: the card stays on screen and
@@ -675,7 +684,7 @@ function SidebarRailPeek({
   const peekEnabled = useContext(SidebarPeekEnabledContext);
   return (
     <SidebarLabelTooltipOffContext.Provider value={peekEnabled}>
-      <div {...props} {...peekHandlers(peekKey)}>
+      <div {...props} data-rail-peek="" {...peekHandlers(peekKey)}>
         {children}
       </div>
     </SidebarLabelTooltipOffContext.Provider>
