@@ -69,13 +69,14 @@ class FileStoreSessionTransfer(SessionTransfer):
         *,
         session_id: UUID,
         roots: list[str],
+        exclude_names: list[str] | None = None,
         cancelled: Callable[[], bool] | None,
     ) -> CapturedArchive:
         digest = hashlib.sha256()
         summary: DaemonCaptureSummary | None = None
         with tempfile.SpooledTemporaryFile(max_size=_SPOOL_MEMORY_BYTES) as spool:
             stream = self._daemon.capture_session(
-                session_id=str(session_id), roots=roots
+                session_id=str(session_id), roots=roots, exclude_names=exclude_names
             )
             try:
                 while True:
