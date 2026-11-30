@@ -570,11 +570,7 @@ def run_user_file_port_attempt_task(
     name=OnyxCeleryTask.WARM_INDEX_BEFORE_SWAP,
     soft_time_limit=PRE_SWAP_WARMUP_MAX_SECONDS + 120,
 )
-def warm_index_before_swap_task(
-    *,
-    search_settings_id: int,
-    tenant_id: str,  # noqa: ARG001  # consumed by TenantAwareTask wrapper
-) -> None:
+def warm_index_before_swap_task(*, search_settings_id: int) -> None:
     with get_session_with_current_tenant() as db_session:
         search_settings = get_search_settings_by_id(db_session, search_settings_id)
         if search_settings is None:

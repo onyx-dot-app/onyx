@@ -34,7 +34,6 @@ from onyx.document_index.opensearch.constants import (
 from onyx.document_index.opensearch.search import DocumentQuery
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
-from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -81,10 +80,9 @@ def pre_swap_warmup_finished(search_settings: SearchSettings) -> bool:
         # The port queue: its worker is free once every port has finished.
         client_app.send_task(
             OnyxCeleryTask.WARM_INDEX_BEFORE_SWAP,
-            kwargs={
-                "search_settings_id": search_settings.id,
-                "tenant_id": get_current_tenant_id(),
-            },
+            # No tenant_id: the warm-up runs only on single-tenant deployments,
+            # where the task wrapper's default tenant is the only one.
+            kwargs={"search_settings_id": search_settings.id},
             queue=OnyxCeleryQueues.PORT,
             priority=OnyxCeleryPriority.HIGHEST,
             expires=_TASK_EXPIRES_S,
