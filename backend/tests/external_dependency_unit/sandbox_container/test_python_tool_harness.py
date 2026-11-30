@@ -20,6 +20,7 @@ from onyx.server.features.build.sandbox.container.harness_sandbox import (
 from onyx.server.features.build.sandbox.harness_base import (
     HarnessSandbox,
     collect_exec_result,
+    session_tool_results,
 )
 from onyx.server.features.build.sandbox.models import HarnessSandboxRef
 from onyx.tools.models import (
@@ -272,6 +273,31 @@ def test_long_stderr_keeps_the_traceback(
     assert len(run.stderr) < 300
 
 
+def test_stderr_is_capped_while_the_code_runs(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    run = run_python_in_sandbox(
+        sandbox,
+        ref,
+        code=(
+            "import os, sys, glob\n"
+            "sys.stderr.write('E' * 1_000_000)\n"
+            "sys.stderr.flush()\n"
+            f"paths = glob.glob('{session_tool_results(ref.session_id)}/python/*/stderr')\n"
+            "print(max([os.path.getsize(p) for p in paths], default=0))"
+        ),
+        files=[],
+        invocation=_invocation(""),
+        timeout_ms=30_000,
+        max_output_chars=100,
+    )
+
+    assert run.exit_code == 0, run.stderr
+    # The stderr file never held the whole megabyte.
+    assert int(run.stdout.strip()) <= 400
+
+
 def test_staged_modules_import(
     sandbox: ContainerHarnessSandbox, new_ref: NewRef
 ) -> None:
@@ -284,6 +310,8 @@ def test_staged_modules_import(
 
     assert result.exit_code == 0, result.stderr
     assert result.stdout == "42\n"
+    # The import writes no __pycache__ that would come back as an output.
+    assert result.generated_files == []
 
 
 def test_stdout_over_the_call_cap_keeps_its_end(

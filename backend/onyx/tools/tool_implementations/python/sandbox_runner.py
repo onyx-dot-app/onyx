@@ -148,8 +148,34 @@ def manifest(root, max_entries):
     )
 
 
+def cap(path, max_bytes):
+    # Keeps the head and the tail (the traceback) of stdin while the code
+    # runs, so a noisy script cannot fill the sandbox's /tmp.
+    half = max_bytes // 2
+    head = b""
+    tail = bytearray()
+    total = 0
+    source = sys.stdin.buffer
+    for block in iter(lambda: source.read1(1 << 16), b""):
+        total += len(block)
+        if len(head) < half:
+            room = half - len(head)
+            head += block[:room]
+            block = block[room:]
+        tail += block
+        if len(tail) > half:
+            del tail[: len(tail) - half]
+    with open(path, "wb") as f:
+        f.write(head)
+        if total > len(head) + len(tail):
+            f.write(b"\\n[stderr cut]\\n")
+        f.write(bytes(tail))
+
+
 if sys.argv[1] == "--manifest":
     manifest(sys.argv[2], int(sys.argv[3]))
+elif sys.argv[1] == "--cap":
+    cap(sys.argv[2], int(sys.argv[3]))
 else:
     run(sys.argv[1])
 """
@@ -211,19 +237,19 @@ def _command(
     runner = q(f"{run_dir}/runner.py")
     stderr = q(f"{run_dir}/stderr")
     link = q(f"{workspace}/{CHAT_FILES_DIR}")
-    half = stderr_max_bytes // 2
     return (
         f"mkdir -p {q(workspace)} && cd {q(workspace)} && "
         # The chat's file copies, at the relative path that the sandbox tools
         # name. The manifest does not follow the link.
         f"{{ [ -e {link} ] || ln -s {q(attachments)} {link}; }} && "
-        f"MPLBACKEND=Agg PYTHONUNBUFFERED=1 timeout --kill-after={_KILL_AFTER_SECONDS} "
+        # No bytecode: an imported attachment leaves no __pycache__ output.
+        # Stderr goes through the cap while the code runs; stdout stays on fd 1.
+        f"{{ MPLBACKEND=Agg PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 "
+        f"timeout --kill-after={_KILL_AFTER_SECONDS} "
         f"{timeout_seconds} python3 {runner} {q(f'{run_dir}/code.py')} "
-        f"2> {stderr} < /dev/null; rc=$?; "
-        # A long stderr keeps its head and its tail (the traceback).
-        f'if [ "$(stat -c %s {stderr})" -gt {stderr_max_bytes} ]; then '
-        f"{{ head -c {half} {stderr}; printf '\\n[stderr cut]\\n'; "
-        f"tail -c {half} {stderr}; }} > {stderr}.cut && mv {stderr}.cut {stderr}; fi; "
+        f"2>&1 1>&3 3>&- < /dev/null | "
+        f"python3 {runner} --cap {stderr} {stderr_max_bytes}; "
+        f"rc=${{PIPESTATUS[0]}}; }} 3>&1; "
         f"python3 {runner} --manifest {q(workspace)} {_MANIFEST_MAX_ENTRIES} "
         f"> {q(f'{run_dir}/manifest.json')} 2> /dev/null; exit $rc"
     )

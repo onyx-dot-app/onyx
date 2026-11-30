@@ -1153,7 +1153,7 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
 2. `default-url-not-empty` **The default URL is not empty.**
    `CODE_INTERPRETER_BASE_URL` defaults to `http://localhost:8000` in
    `configs/app_configs.py`. Only an explicit empty value turns the service path
-   off without a network call (sandbox turns do not use it). An unset value makes every turn depend on the health
+   off without a network call (sandbox turns do not use it). An unset value makes every turn without a sandbox depend on the health
    check, which fails when nothing listens.
 3. `truncate-before-model` **Truncate output before it reaches the model.**
    `run_python` passes stdout and stderr through
