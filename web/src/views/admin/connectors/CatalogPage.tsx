@@ -26,6 +26,8 @@ import { useGridNavigation, useHotkey } from "@opal/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import { FederatedConnectorDetail } from "@/lib/types";
 import { useSettings } from "@/lib/settings/hooks";
+import { capReached, usePlaygroundCaps } from "@/lib/playground/caps";
+import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { ConnectorSourceCard } from "@/lib/connectors/components";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
@@ -48,9 +50,13 @@ const SOURCE_CARD_GRID =
 function SourceTile({
   sourceMetadata,
   federatedConnectors,
+  disabled,
+  disabledReason,
 }: {
   sourceMetadata: SourceMetadata;
   federatedConnectors?: FederatedConnectorDetail[];
+  disabled?: boolean;
+  disabledReason?: string;
 }) {
   const t = useTranslations("admin.addConnector");
   const description = t(SOURCE_DESCRIPTION_KEYS[sourceMetadata.internalName]);
@@ -76,6 +82,8 @@ function SourceTile({
       sourceMetadata={sourceMetadata}
       description={description}
       navigationUrl={navigationUrl}
+      disabled={disabled}
+      disabledReason={disabledReason}
     />
   );
 }
@@ -90,6 +98,10 @@ export default function ConnectorsPage() {
 
   const { data: federatedConnectors } = useFederatedConnectors();
   const settings = useSettings();
+  const { caps } = usePlaygroundCaps();
+  const capsT = useTranslations("common.playground.caps");
+  // At the playground's cap, the cards lead nowhere; the notice says why.
+  const connectorCapReached = capReached(caps.connectors);
   const { appName } = settings;
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -221,6 +233,7 @@ export default function ConnectorsPage() {
           onChange={(event) => setSearchTerm(event.target.value)}
           onKeyDown={handleSearchKeyDown}
         />
+        <PlaygroundCapsNotice caps={caps} />
       </SettingsLayouts.Header>
       <SettingsLayouts.Body>
         <div
@@ -257,6 +270,8 @@ export default function ConnectorsPage() {
                         key={source.internalName}
                         sourceMetadata={source}
                         federatedConnectors={federatedConnectors}
+                        disabled={connectorCapReached}
+                        disabledReason={capsT("connectorsTooltip")}
                       />
                     ))}
                   </div>
@@ -284,6 +299,8 @@ export default function ConnectorsPage() {
                           key={source.internalName}
                           sourceMetadata={source}
                           federatedConnectors={federatedConnectors}
+                          disabled={connectorCapReached}
+                          disabledReason={capsT("connectorsTooltip")}
                         />
                       ))}
                     </div>

@@ -125,6 +125,7 @@ from onyx.db.enums import (
     IndexingMode,
     Permission,
     ProcessingMode,
+    UsageType,
 )
 from onyx.db.federated import fetch_all_federated_connectors_parallel
 from onyx.db.file_record import (
@@ -146,6 +147,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.search_settings import raise_if_port_reindex_in_progress
+from onyx.db.usage import count_connectors
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.zip_limits import (
@@ -208,8 +210,9 @@ from onyx.server.documents.models import (
     SourceSummary,
 )
 from onyx.server.federated.models import FederatedConnectorStatus
-from onyx.server.models import StatusResponse
+from onyx.server.models import CapUsage, PlaygroundCaps, StatusResponse
 from onyx.server.security.store import get_security_settings
+from onyx.server.usage_limits import check_usage_and_raise, playground_cap
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.utils.audit import (
     AuditAction,
@@ -1634,6 +1637,33 @@ def _apply_federated_connector_status_filters(
     return filtered_statuses
 
 
+def _check_connector_cap(db_session: Session) -> None:
+    """On the playground, refuse a connector past the tenant's cap, before any
+    row is written. Nothing is counted elsewhere."""
+    check_usage_and_raise(
+        db_session=db_session,
+        usage_type=UsageType.CONNECTORS,
+        tenant_id=get_current_tenant_id(),
+        pending_amount=1,
+    )
+
+
+@router.get("/admin/playground-caps")
+def get_playground_caps(
+    _: User = Depends(require_permission(Permission.MANAGE_CONNECTORS)),
+    db_session: Session = Depends(get_session),
+) -> PlaygroundCaps:
+    """The playground's caps as they apply to this tenant, with what is used,
+    for the admin pages that show them before they are hit. Empty off the
+    playground."""
+    limit = playground_cap(UsageType.CONNECTORS, get_current_tenant_id())
+    if limit is None:
+        return PlaygroundCaps()
+    return PlaygroundCaps(
+        connectors=CapUsage(used=count_connectors(db_session), limit=limit)
+    )
+
+
 def _validate_connector_allowed(source: DocumentSource) -> None:
     valid_connectors = [
         x for x in ENABLED_CONNECTOR_TYPES.replace("_", "").split(",") if x
@@ -1669,6 +1699,7 @@ def create_connector_from_model(
     # No GATE 2: creates only the Connector row (no cc_pair, no group/access
     # binding yet). Scope is enforced at credential association.
     tenant_id = get_current_tenant_id()
+    _check_connector_cap(db_session)
 
     try:
         _validate_connector_request(connector_data)
@@ -1739,6 +1770,7 @@ def create_connector_with_mock_credential(
 
     connector_id: int | None = None
     credential_id: int | None = None
+    _check_connector_cap(db_session)
     try:
         _validate_connector_request(connector_data)
         connector_response = create_connector(
@@ -1869,6 +1901,7 @@ def create_connector_with_credential(
     connector_id: int | None = None
     # Only a draft promoted here is restored on failure.
     promoted_draft_id: int | None = None
+    _check_connector_cap(db_session)
     try:
         _validate_connector_request(connector_data)
         connector_id = create_connector(

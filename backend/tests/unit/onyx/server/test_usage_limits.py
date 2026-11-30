@@ -1084,6 +1084,85 @@ class TestDeepResearchRunsPerUser:
         count.assert_called_once_with(ANY, _USER)
 
 
+class TestConnectorsPerTenant:
+    @pytest.mark.parametrize("playground", [True, False])
+    def test_only_the_playground_caps_connectors(self, playground: bool) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", playground),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        ):
+            assert (
+                usage_limits.is_usage_type_limited(UsageType.CONNECTORS) is playground
+            )
+
+    @pytest.mark.parametrize("refused", [False, True])
+    def test_refuses_the_connector_past_the_cap(self, refused: bool) -> None:
+        """A tenant count: no user is needed, and the sentence names the cap."""
+        limit = PLAYGROUND.allowances[UsageType.CONNECTORS].limit
+        existing = limit if refused else limit - 1
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=None),
+            patch.object(usage_limits, "mt_cloud_telemetry"),
+            patch.object(usage_limits, "get_cache_backend"),
+            patch.object(
+                usage_limits.tenant_usage_db, "count_connectors", return_value=existing
+            ) as count,
+        ):
+            call = partial(
+                check_usage_and_raise,
+                MagicMock(),
+                UsageType.CONNECTORS,
+                "t",
+                pending_amount=1,
+            )
+            if refused:
+                with pytest.raises(OnyxError) as exc_info:
+                    call()
+                assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+                assert exc_info.value.detail == (
+                    f"Your team has reached the playground's limit of {limit} "
+                    "connectors. Remove one, or talk to sales to raise it."
+                )
+                assert exc_info.value.extra is not None
+                assert exc_info.value.extra["scope"] == LimitScope.TENANT.value
+            else:
+                call()
+        count.assert_called_once()
+
+
+class TestPlaygroundCap:
+    def test_the_tenants_limit_with_its_override(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=8),
+        ):
+            assert usage_limits.playground_cap(UsageType.CONNECTORS, "t") == 8
+
+    def test_none_off_the_playground_or_when_unlimited(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", False),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        ):
+            assert usage_limits.playground_cap(UsageType.CONNECTORS, "t") is None
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(
+                usage_limits, "tenant_limit_override_fn", return_value=NO_LIMIT
+            ),
+        ):
+            assert usage_limits.playground_cap(UsageType.CONNECTORS, "t") is None
+        # A type the playground does not cap.
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        ):
+            assert usage_limits.playground_cap(UsageType.API_CALLS, "t") is None
+
+
 class TestLimitedUserId:
     def test_a_person_is_counted(self) -> None:
         user = MagicMock(id=_USER, email="ana@example.com", is_anonymous=False)

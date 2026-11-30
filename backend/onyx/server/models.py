@@ -178,3 +178,17 @@ class LimitPolicy(BaseModel):
 
     name: LimitPolicyName
     allowances: dict[UsageType, Allowance]
+
+
+class CapUsage(BaseModel):
+    """One playground cap as it applies to the tenant, with what is used."""
+
+    used: int
+    limit: int
+
+
+class PlaygroundCaps(BaseModel):
+    """The playground's caps for the admin pages that show them before they
+    are hit. Every field is None off the playground."""
+
+    connectors: CapUsage | None = None
