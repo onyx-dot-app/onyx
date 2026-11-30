@@ -13948,6 +13948,10 @@
         "title": "你的 Chrome 已就绪",
         "description": "智能体使用你的 Chrome 时，你可以在这里观看。Onyx 在使用每个网站前会先询问你。"
       },
+      "background": {
+        "title": "正在后台标签页中工作",
+        "description": "Chrome 不会显示其他标签页后面的标签页的预览。在 Chrome 中打开智能体的标签页即可观看。"
+      },
       "using": {
         "title": "正在使用你的 Chrome",
         "humanControl": "你正在使用此标签页",

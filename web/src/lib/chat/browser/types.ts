@@ -147,6 +147,8 @@ export interface ChromeBrowserState {
       origin: string;
       // "human" while the user's own input holds the tab
       controller: "agent" | "human";
+      // True while another tab is in front of it, so it has no preview
+      background: boolean;
     }[];
     // The id of the tab that the agent uses now
     current: string | null;

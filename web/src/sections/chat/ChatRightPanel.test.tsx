@@ -1912,12 +1912,15 @@ describe("the user's Chrome", () => {
   const originalWebSocket = globalThis.WebSocket;
   // The chat's Chrome state that the panel fetches
   let grant: { expires_at: number } | null = null;
+  // True while the agent's tab is behind another tab in Chrome
+  let background = false;
   // The DELETE calls that stop the chat's use of Chrome
   let stopCalls = 0;
 
   beforeEach(() => {
     mockChromeAvailable = true;
     grant = null;
+    background = false;
     FakeSocket.instances = [];
     Object.defineProperty(globalThis, "WebSocket", {
       configurable: true,
@@ -1944,6 +1947,7 @@ describe("the user's Chrome", () => {
                     url: "https://wiki.example/",
                     origin: "https://wiki.example",
                     controller: "agent",
+                    background,
                   },
                 ],
                 current: "1",
@@ -2073,6 +2077,32 @@ describe("the user's Chrome", () => {
     expect(screen.getByText("Using your Chrome")).toBeVisible();
     // The view sends nothing: it only listens
     expect(socket.sent.filter((m) => !isAck(m))).toEqual([]);
+  });
+
+  test("a closed panel ends the preview's socket, so Chrome stops streaming", async () => {
+    grant = { expires_at: Date.now() / 1000 + 600 };
+    renderChat([[REPORT]]);
+    await openChrome();
+    await waitFor(() => expect(chromeSockets()).toHaveLength(1));
+    const [socket] = chromeSockets();
+    if (!socket) throw new Error("The panel opened no Chrome websocket");
+    act(() => socket.open());
+
+    update({ type: "closePanel" });
+    expect(socket.readyState).toBe(3);
+  });
+
+  test("a tab behind other tabs shows a note and Stop, not a blank preview", async () => {
+    grant = { expires_at: Date.now() / 1000 + 600 };
+    background = true;
+    renderChat([[REPORT]]);
+    await openChrome();
+
+    expect(
+      await screen.findByText("Working in a background tab")
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeVisible();
+    expect(chromeSockets()).toHaveLength(0);
   });
 
   test("a pending site approval shows over the preview", async () => {

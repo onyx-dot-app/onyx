@@ -13948,6 +13948,10 @@
         "title": "Votre Chrome est prêt",
         "description": "Quand l'agent utilise votre Chrome, vous le regardez ici. Onyx vous demande avant d'utiliser chaque site."
       },
+      "background": {
+        "title": "Travail dans un onglet en arrière-plan",
+        "description": "Chrome n'affiche pas d'aperçu d'un onglet derrière d'autres onglets. Ouvrez l'onglet de l'agent dans Chrome pour le regarder."
+      },
       "using": {
         "title": "Utilisation de votre Chrome",
         "humanControl": "Vous utilisez cet onglet",

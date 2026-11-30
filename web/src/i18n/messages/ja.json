@@ -13948,6 +13948,10 @@
         "title": "Chrome の準備ができました",
         "description": "エージェントがあなたの Chrome を使うと、ここで様子を見られます。Onyx は各サイトを使う前に確認します。"
       },
+      "background": {
+        "title": "バックグラウンドのタブで作業中",
+        "description": "Chrome は他のタブの後ろにあるタブのプレビューを表示しません。様子を見るには、Chrome でエージェントのタブを開いてください。"
+      },
       "using": {
         "title": "Chrome を使用中",
         "humanControl": "このタブを操作中です",

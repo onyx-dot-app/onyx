@@ -13948,6 +13948,10 @@
         "title": "Chrome이 준비되었습니다",
         "description": "에이전트가 내 Chrome을 사용하면 여기에서 지켜볼 수 있습니다. Onyx는 각 사이트를 사용하기 전에 먼저 묻습니다."
       },
+      "background": {
+        "title": "백그라운드 탭에서 작업 중",
+        "description": "Chrome은 다른 탭 뒤에 있는 탭의 미리보기를 표시하지 않습니다. 지켜보려면 Chrome에서 에이전트의 탭을 여세요."
+      },
       "using": {
         "title": "Chrome 사용 중",
         "humanControl": "이 탭을 사용 중입니다",

@@ -13948,6 +13948,10 @@
         "title": "Your Chrome is ready",
         "description": "When the agent uses your Chrome, you watch it here. Onyx asks you before it uses each site."
       },
+      "background": {
+        "title": "Working in a background tab",
+        "description": "Chrome shows no preview of a tab behind other tabs. Open the agent's tab in Chrome to watch it."
+      },
       "using": {
         "title": "Using your Chrome",
         "humanControl": "You are using this tab",

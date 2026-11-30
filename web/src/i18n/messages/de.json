@@ -13948,6 +13948,10 @@
         "title": "Ihr Chrome ist bereit",
         "description": "Wenn der Agent Ihr Chrome verwendet, sehen Sie ihm hier zu. Onyx fragt Sie, bevor es eine Website verwendet."
       },
+      "background": {
+        "title": "Arbeitet in einem Hintergrund-Tab",
+        "description": "Chrome zeigt keine Vorschau für einen Tab hinter anderen Tabs. Öffnen Sie den Tab des Agenten in Chrome, um ihm zuzusehen."
+      },
       "using": {
         "title": "Ihr Chrome wird verwendet",
         "humanControl": "Sie verwenden diesen Tab",

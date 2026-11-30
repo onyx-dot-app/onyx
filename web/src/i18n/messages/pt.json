@@ -13948,6 +13948,10 @@
         "title": "Seu Chrome está pronto",
         "description": "Quando o agente usar o seu Chrome, você o acompanha aqui. O Onyx pergunta antes de usar cada site."
       },
+      "background": {
+        "title": "Trabalhando em uma aba em segundo plano",
+        "description": "O Chrome não mostra uma prévia de uma aba atrás de outras abas. Abra a aba do agente no Chrome para acompanhá-la."
+      },
       "using": {
         "title": "Usando o seu Chrome",
         "humanControl": "Você está usando esta aba",

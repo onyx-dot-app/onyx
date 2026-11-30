@@ -13948,6 +13948,10 @@
         "title": "Tu Chrome está listo",
         "description": "Cuando el agente use tu Chrome, lo verás aquí. Onyx te pregunta antes de usar cada sitio."
       },
+      "background": {
+        "title": "Trabajando en una pestaña en segundo plano",
+        "description": "Chrome no muestra una vista previa de una pestaña detrás de otras. Abre la pestaña del agente en Chrome para verla."
+      },
       "using": {
         "title": "Usando tu Chrome",
         "humanControl": "Estás usando esta pestaña",

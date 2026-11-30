@@ -36,8 +36,8 @@ interface ChromeBrowserPanelProps {
 /**
  * The user's own Chrome as the chat's browser (the Onyx extension). Onyx asks
  * for each site in the chat, so the panel shows a step to connect Chrome, an
- * idle note, or a view of the agent's tab with a
- * Stop pill under the page. A site that waits
+ * idle note, a view of the agent's tab with a Stop pill under the page, or
+ * a note while that tab is behind another tab. A site that waits
  * for approval shows its card over the view.
  */
 export function ChromeBrowserPanel({
@@ -111,8 +111,8 @@ export function ChromeBrowserPanel({
       </Section>
     );
 
-  const humanControl =
-    grant?.tabs.find((tab) => tab.id === grant.current)?.controller === "human";
+  const currentTab = grant?.tabs.find((tab) => tab.id === grant.current);
+  const humanControl = currentTab?.controller === "human";
   const pill = grant ? (
     <UsingChromePill
       humanControl={humanControl}
@@ -121,21 +121,22 @@ export function ChromeBrowserPanel({
     />
   ) : null;
   // A waiting approval covers the view, so Stop moves under its cards.
+  const footer = waiting.length > 0 ? null : pill;
+  // Chrome does not paint a background tab, so it has no preview.
+  const note = grant ? "background" : "idle";
   return (
     <div className="relative h-full min-h-0">
-      {grant ? (
-        <ChromePreview
-          sessionId={sessionId}
-          footer={waiting.length > 0 ? null : pill}
-        />
+      {grant && !currentTab?.background ? (
+        <ChromePreview sessionId={sessionId} footer={footer} />
       ) : (
         <Section gap={2} padding={4}>
           <IllustrationContent
             illustration={SvgGlobe}
-            title={t("idle.title")}
-            description={t("idle.description")}
+            title={t(`${note}.title`)}
+            description={t(`${note}.description`)}
             size="sm"
           />
+          {footer}
         </Section>
       )}
       <SiteApprovals waiting={waiting} footer={pill} />

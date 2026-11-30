@@ -345,6 +345,9 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   void browserRelay.onTabUpdated(tabId, changeInfo);
 });
+chrome.tabs.onActivated.addListener((activeInfo) => {
+  void browserRelay.onTabActivated(activeInfo);
+});
 // A side panel holds a port with its window ID. When its last port closes,
 // the panel is gone and its chat loses access.
 const sidePanelPorts = new Map();

@@ -249,9 +249,10 @@ function refreshStream() {
       const grant = await previewGrant();
       if (!grant || Date.now() >= screencastUntil || grant.current == null) return null;
       // Attaching shows Chrome's debugging bar, so a tab on a site that the
-      // user has not allowed yet is not streamed.
+      // user has not allowed yet is not streamed. Chrome does not paint a
+      // background tab, so it is not streamed either.
       const tab = await chrome.tabs.get(grant.current).catch(() => null);
-      return tab && driver.isShared(grant, tab.url ?? "") ? grant.current : null;
+      return tab?.active && driver.isShared(grant, tab.url ?? "") ? grant.current : null;
     };
     const wanted = await wantedFor();
     if (wanted === streamingTab) return;
@@ -477,6 +478,7 @@ async function tabsFor(grant) {
       title: shared ? (tab.title ?? "").slice(0, MAX_TITLE_CHARS) : "",
       url: shared ? (tab.url ?? "").slice(0, MAX_URL_CHARS) : "",
       controller: driver.isHumanControlled(tab.id) ? "human" : "agent",
+      background: !tab.active,
     });
   }
   return tabs;
@@ -678,6 +680,19 @@ export async function onTabUpdated(tabId, changeInfo) {
   const grant = await getGrant();
   if (!grant?.tabs.includes(tabId)) return;
   if (changeInfo.url && tabId === grant.current) void refreshStream();
+  await reportGrant();
+}
+
+/** A tab came to the front: a chat tab that moved to or from the back
+ * changes the preview. */
+export async function onTabActivated({ windowId }) {
+  const grant = await getGrant();
+  if (!grant) return;
+  const inWindow = await Promise.all(
+    grant.tabs.map((id) => chrome.tabs.get(id).catch(() => null))
+  );
+  if (!inWindow.some((tab) => tab?.windowId === windowId)) return;
+  void refreshStream();
   await reportGrant();
 }
 

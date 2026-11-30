@@ -33,6 +33,8 @@ class GrantTab(BaseModel):
     origin: str = Field(default="", max_length=300)
     # "human" while the user's own input holds the tab
     controller: Literal["agent", "human"] = "agent"
+    # True while another tab is in front of it; Chrome does not paint it
+    background: bool = False
 
 
 class ChromeGrant(BaseModel):
