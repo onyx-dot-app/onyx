@@ -158,6 +158,12 @@ The upgrade is designed to preserve your customizations:
   and only overwritten after you confirm (or with `--force`).
 - Downgrades to an older version warn and require confirmation or `--allow-downgrade`.
 
+<Warning>
+  A release can ship a newer OpenSearch. After the upgrade, an older OpenSearch cannot open the data,
+  so a downgrade does not bring search back. Back up the `opensearch-data` volume first if you may need to roll back.
+  Without a backup, a rollback means a full re-index.
+</Warning>
+
 The running services keep serving while the new images download and are then recreated on the new version.
 `upgrade` accepts the same `--dir`, `--project`, `--prod`, `--no-prompt`, `--local`, `--offline`, `--no-wait`,
 `--dry-run`, and `--verbose` flags as `install`.
