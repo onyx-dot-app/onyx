@@ -2,10 +2,10 @@ import { FetchError } from "@/lib/fetcher";
 import {
   bulkUpdateSkills,
   createCustomSkillFromEditor,
-  deleteUserSkill,
+  deletePlugin,
   isSkillNameConflict,
   isSkillVersionStale,
-  patchUserSkill,
+  patchPlugin,
   setSkillEnabled,
   skillNameConflictNames,
 } from "@/lib/skills/api";
@@ -48,7 +48,7 @@ describe("skills API", () => {
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]![0]).toBe("/api/skills/custom/editor");
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/plugins/editor");
     expect(
       (fetchMock.mock.calls[0]![1]!.body as FormData).get("auto_enable")
     ).toBe("false");
@@ -65,7 +65,7 @@ describe("skills API", () => {
 
     const error = await rejection(setSkillEnabled("skill-1", true));
 
-    expect(fetchMock).toHaveBeenCalledWith("/api/skills/skill-1/enabled", {
+    expect(fetchMock).toHaveBeenCalledWith("/api/plugins/skill-1/enabled", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: true, replace_conflict: false }),
@@ -88,10 +88,10 @@ describe("skills API", () => {
     );
 
     const error = await rejection(
-      patchUserSkill("skill-1", { description: "New", base_version_id: "v1" })
+      patchPlugin("skill-1", { description: "New", base_version_id: "v1" })
     );
 
-    expect(fetchMock.mock.calls[0]![0]).toBe("/api/skills/custom/skill-1");
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/plugins/skill-1");
     expect(isSkillVersionStale(error)).toBe(true);
     expect(isSkillNameConflict(error)).toBe(false);
     expect(skillNameConflictNames(error)).toEqual([]);
@@ -113,9 +113,9 @@ describe("skills API", () => {
       new Response("<html>Bad Gateway</html>", { status: 502 })
     );
 
-    const error = await rejection(deleteUserSkill("skill-1"));
+    const error = await rejection(deletePlugin("skill-1"));
 
-    expect(fetchMock).toHaveBeenCalledWith("/api/skills/custom/skill-1", {
+    expect(fetchMock).toHaveBeenCalledWith("/api/plugins/skill-1", {
       method: "DELETE",
     });
     expect(error).toBeInstanceOf(FetchError);
@@ -146,7 +146,7 @@ describe("skills API", () => {
   it("accepts an empty response to a delete", async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
 
-    await expect(deleteUserSkill("skill-1")).resolves.toBeUndefined();
+    await expect(deletePlugin("skill-1")).resolves.toBeUndefined();
   });
 
   it("keeps successful changes when a later batch fails", async () => {
@@ -173,7 +173,7 @@ describe("skills API", () => {
       failed: [{ skill_id: "skill-500", detail: "Connection lost" }],
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/skills/bulk", {
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/plugins/bulk", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
