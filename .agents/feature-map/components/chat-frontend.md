@@ -115,11 +115,18 @@
   `ChatUI`), oldest response first and in packet order, from the replies and
   from their background subagents alike. A multi-model card names its model;
   a subagent's card (`agent_name` set) names the subagent. The request has no
-  deadline. The user approves once, approves for the chat, or rejects; the
-  card then becomes a record of the outcome, or of "No longer
-  waiting" when the server returns 409 or 404. The record is a closed
-  timeline step (`RunStep`) titled with the outcome; it opens onto the
-  request details. The record shows in the region
+  deadline. The user approves once, approves for the chat, or rejects. A card
+  with `can_approve_for_command` (an app request of a VM command,
+  [[craft-external-apps#chat-command-approvals]]) offers "Approve for this
+  command" (`ApprovalCard` `sessionScope="command"`, which sends
+  `approve_command`) in place of the chat choice. Any card of a VM command's
+  app request, also one that offers only approve once and reject, shows its
+  `expires_at` deadline; it waits only while its call runs. A reconnect to the live stream
+  buffer can send the card and its outcome again; a saved session does not
+  rebuild it. The card then becomes a record of the
+  outcome, or of "No longer waiting" when the server returns 409 or 404. The
+  record is a closed timeline step (`RunStep`) titled with the outcome; it
+  opens onto the request details. The record shows in the region
   until the resolution packet arrives; from then on the reply's timeline
   shows it next to its tool call (`AgentMessage:buildSectionSegments`), and
   a reload replays it there. While the turn waits, its stream ends with
@@ -131,7 +138,8 @@
   outcome arrives (`lib/chat/toolApprovals.ts:toolApprovalStatus`). A
   continuation sends a resolution again live after its replay sent it; the
   read keeps one entry per `approval_id`. The decision response names the
-  resume stream of a suspended answer in `continuation` (`ToolApprovalCard`);
+  resume stream of a suspended answer in `continuation`
+  (`lib/chat/hooks.ts:useToolApprovalDecision`, which `ToolApprovalCard` uses);
   for an answer that still runs it is null and the current reader keeps
   reading. The client does not decide which decision was the last: "Approve
   for this chat" can also approve sibling requests on the server. When
@@ -172,7 +180,9 @@
   open request of the reply, and the record reads "Not approved". A reload
   replays the request and the stop the same way.
   While a reply's own card waits, the timeline header reads "Waiting for your
-  approval", also after a preamble and for parallel tool calls. The server
+  approval", also after a preamble and for parallel tool calls. The shared
+  chat view sets `ToolRequestDeciderContext` to false and shows no cards, so
+  its header reads "Waiting for the owner's approval" (or answer) instead. The server
   refuses new input with a 409 `APPROVAL_PENDING`; the client does not check
   first. On that 409 the composer keeps the draft, scrolls to the reply's
   first waiting card in the region, approval or question, shakes it and
@@ -193,9 +203,8 @@
   with `multi_select` reads "Choose all that apply." and shows its options
   as checkboxes; the user toggles any of them and can also write in Other.
   The record joins several chosen options as a list. The record is a closed
-  timeline step titled with each "Header: answer", joined by " · ", or with
-  the outcome when the card has no answers; it opens onto each question and
-  its answer. The user submits on the last page,
+  timeline step titled "Answered N questions", or with the outcome when the
+  card has no answers; it opens onto each question and its answer. The user submits on the last page,
   where Submit replaces Next. Submit stays disabled, with a hint that
   names the unanswered questions, until each question has an answer.
   Waiting cards show in their own region after the approval
@@ -203,7 +212,8 @@
   label, since only a single-model reply's root agent asks. The packets,
   the answers route and the replay are in [[streaming-protocol]] and
   [[mcp-and-custom-tools]]. Questions share the approval reads and UI
-  state in `lib/chat/toolApprovals.ts`: `readToolQuestions` reads them
+  state in `lib/chat/toolApprovals.ts`: `readToolQuestions`
+  (`lib/chat/toolQuestions.ts`, with `toolQuestionStatus`) reads them
   with the same cache as `readToolApprovals`, `readWaitingToolRequests`
   lists both kinds on the selected branch, and `useToolRequestUi` holds
   the local statuses of both and the nudge. The card's answered status
@@ -273,6 +283,33 @@
   and digits. The timeline step lists the
   files that the call asked for and how it ended. Shared chats show the same
   cards.
+- **Each page of the chat's sandbox browser is a tab of the right panel.**
+  The page tabs sit in the strip with Files, Sources and the file tabs
+  (display ID `browser:<page id>`; `RIGHT_PANEL_BROWSER_TAB` stands for the
+  browser until the stream lists its pages). The browser service owns the
+  page list and each viewer's selection: the `tabs` message's `selected`
+  marks the active page tab, and a tab click sends `selectTab`, close sends
+  `closeTab` (without a connection, close shuts the whole browser in the
+  panel). The browser opens by itself when a live stream starts the
+  agent's `browser_open` tool in the open chat, also on a followed
+  continuation (`followChatSession`), but not on reload or replay,
+  and from the strip's "+" menu (shown when
+  `settings.chat_browser_available`), which sends `newTab`. It closes when
+  the last page of a live browser closes. `ChatRightPanel` gets the stream
+  and the page tabs from `useChatBrowserTabs`, which owns the stream
+  (`useBrowserStream`) and the download and error toasts: its websocket
+  (`/api/chat/sessions/{id}/browser/ws`, cookie auth, owner only) is open
+  while the panel and the chat's browser are open. One view
+  (`sections/chat/browser/`, ported from T3 Code) serves all page tabs; only
+  the viewer that controls the tab can send input or navigate, and the
+  service adds a missing URL scheme. Page dialogs and file choosers name
+  the asking frame's origin when the service knows it. Close code 4403 shows the browser as
+  off, 4404 and 4503 as unavailable with a retry; other drops reconnect,
+  and six connects in a row that do not open stop with a retry. A
+  page's download goes to the sandbox's `downloads/`, not to Files: its toast
+  downloads it from `/api/chat/sessions/{id}/browser/downloads/{name}`. The
+  admin switch is "Browser" on the chat preferences page
+  (`browser_enabled`).
 - **A chat has a right panel, with a toggle at the far end of its header**
   (the shared view's header for a shared chat), with or without published
   files. The toggle sits over the workspace's top end, so it stays at the
@@ -308,7 +345,8 @@
   the chat and the panel shows the panel over the page, without the size
   button. A panel over the page covers only the page column,
   not the sidebar, and the page under it cannot be focused. Files and Sources
-  lead the tab strip when they have content, or while they are active. A citation's Sources control opens the panel on Sources. The
+  lead the tab strip while they are open. Each has at most one tab, which
+  stays while other tabs show; opening it again shows that tab. A citation's Sources control opens the panel on Sources. The
   Files tab shows Craft's output tiles for the files published in the chat,
   on every branch, also by answers that are not loaded and by subagents: one
   tile per artifact, its newest version, newest artifact first (a new
@@ -329,8 +367,10 @@
   with a click or the arrow keys, reorder by drag or Alt+arrow among the
   file tabs (on a touch screen, a swipe scrolls the strip and a press and
   hold starts the drag), and closing
-  the active tab returns to the tab used before it, else to Files. Files and
-  Sources cannot close or move, and a file tab cannot move before them. File
+  the active tab returns to the tab used before it, else to Sources, else to
+  the browser; with no tab left, the panel closes. Files and Sources close
+  with their close buttons but cannot move, and a file tab cannot move
+  before them. File
   tabs of one shown name show their paths. An artifact has one tab, which
   follows its newest version: a reload's list or a live publish of a newer
   version updates an open tab. A card of an older version, or an artifact
@@ -699,12 +739,25 @@ packet, stripped where it renders.
 
 The panel's state and its transitions are one pure module,
 `lib/chat/rightPanel.ts:rightPanelReducer`, which owns the tabs: the mode
-(closed, medium or full, as Craft's), the open files (Files and Sources
-are fixed tabs, so only the active tab and the history name them), width,
+(closed, medium or full, as Craft's), the open files (`filesOpen` and
+`sourcesOpen` say whether Files and Sources have tabs; only the active tab
+and the history name them), width,
 search and seen files. The Files list and the file tabs follow the shared
 tab rules (`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`), with
-the Files list first, so closing the last file tab shows the Files list;
-Sources stands apart. A file that the panel shows counts as seen
+the open Files list first;
+Sources and the browser stand apart: `browserOpen` says whether the
+browser's pages show as tabs (`openBrowser`; `closeTab` of
+`RIGHT_PANEL_BROWSER_TAB` closes it), and `RIGHT_PANEL_BROWSER_TAB` is the
+active tab while the browser shows. The page list and the selected page come
+from the stream, not from this state; `useChatBrowserTabs` gives each page a
+display tab ID `browser:<page id>`. `isFilesTab` excludes Sources and the
+browser. The browser protocol
+(`lib/chat/browser/types.ts`), the stream client and pure input mapping
+(`lib/chat/browser/stream.ts`), and the view's state
+(`lib/chat/browser/hooks.ts:useBrowserStream`, `useChatBrowserTabs`) match the
+api_server's browser route. In dev, `next.config.js` rewrites the
+websocket to the backend, as Craft's HMR route. A file that the panel shows
+counts as seen
 (`markSeen`); the first time the panel shows files, the panel marks the
 listed files seen once (`initializeSeen`). The store keeps one state per
 session and applies the reducer (`updateCurrentRightPanel`); the shared view
@@ -922,7 +975,9 @@ Resume).
 **Pending input.** `lib/chat/hooks.ts:useChatSessionQueue` holds the pending
 list and session status in SWR. `useChatSessionController` mounts it once per
 chat page and passes it to `AppInputBar`, which only renders it. The hook
-subscribes to primitives and memoizes its result, so streamed frames do not
+and `useChatSessionStatus` subscribe to primitives: the status hook reads the
+message tree only to know whether a shown request waits
+(`readWaitingToolRequests`). The result is memoized, so streamed frames do not
 re-render the memoized `AppInputBar`; submit reads its target response from
 the store when it runs. Incognito chats and anonymous users get a disabled
 queue. One pending-message request runs at a time, and its cache writes use
@@ -935,8 +990,12 @@ Input that joins a running response arrives as a `user_message` packet;
 `app/app/services/lib.tsx` removes that ID from the cached list on either
 reader, with no request. Saved replay emits the same packets from each step's
 human inputs, so both paths render user bubbles between response sections.
-Status polls every 2 seconds while `has_startable_input` or
-`has_active_subagents` is true.
+Every status reader loads it through `lib/chat/hooks.ts:useChatSessionStatus`,
+which polls every 2 seconds while a reply streams, while the chat shows a
+waiting approval or question, or while `has_startable_input` or
+`has_active_subagents` is true. Another tab or client can decide that request
+and continue the response there; the poll sees `is_processing`, a new
+`latest_response_id` or a new `approvals_version` and refreshes the chat.
 The header's activity button (`sections/chat/ChatActivity.tsx`) shows once a
 chat has a waiting request, a background agent or a published file. It sits
 after the share menu. The extension page (`app/nrf/NRFPage.tsx`) has no app
@@ -1033,8 +1092,8 @@ foreground): `id`, `path`, `status`, `stopped_by_user`, and the latest run's
 reserved) and `duration_seconds` (`processing_duration_seconds`, saved with
 a finished child's reply). The list loads again when the status changes
 `has_active_subagents` or `latest_response_id`, and polls while agents are
-active. The status it reads also polls while a reply streams, so agents that
-the reply starts show. An idle chat that sees a running or unknown
+active. The status it reads (`useChatSessionStatus`) also polls while a reply
+streams, so agents that the reply starts show. An idle chat that sees a running or unknown
 response refreshes history and attaches to the stream.
 `app/app/stores/useChatSessionStore.ts:useCurrentResponseStopped` is true once
 the latest response's last packet is a turn-level stop. `AppInputBar` then
