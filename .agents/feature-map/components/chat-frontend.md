@@ -45,7 +45,7 @@
   and for anonymous users. Craft keeps its own queue; only the queue display and
   keyboard navigation are shared.
 - **A user drives the chat from the keyboard.** Cmd/Ctrl+Shift+O starts a
-  new session, Cmd/Ctrl+Shift+S folds the sidebar, Cmd/Ctrl+Shift+E opens or closes the open chat's right panel, Cmd/Ctrl+/ opens or closes the
+  new session, Cmd/Ctrl+Shift+S folds the sidebar, Cmd/Ctrl+Shift+E opens or closes the shown chat's right panel (only while a chat is shown: the store keeps the last chat on other windows), Cmd/Ctrl+/ opens or closes the
   model picker, Alt+Up and Alt+Down open the previous or next Recents chat,
   and Cmd+Option on Mac or Ctrl+Alt with 1–9 opens the Nth Recents chat.
   Holding those modifiers shows the shortcut at the end of each chat row. All but
@@ -1166,13 +1166,13 @@ and hovering the rail (or a peek) shows the open button in its place. Folded on 
 window's rail tab peeks its sidebar as a card over the page (`AppSidebar`
 holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
 `peek`/`onPeekChange` and `SidebarLayouts.RailPeek` do the timing). Folded,
-a window tab shows its peek and no name tooltip; open, it shows the tooltip. The admin sidebar
+a window tab under the pointer shows its peek and no name tooltip; keyboard focus and an open sidebar show the tooltip. The admin sidebar
 does not peek. Clicking a window's rail tab, or the admin gear, opens the
 sidebar; a click while peeking docks the card in place. In Chat, a plain click
 on Home keeps the open chat (an incognito chat would end); New Session starts
 over. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
-and a traffic-light row wherever its style tag is present. On a phone both open as one overlay.
+and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 
 Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;
