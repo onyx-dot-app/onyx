@@ -8,7 +8,7 @@
 # works and does not block the PR (gVisor on Compose is not supported yet).
 name: Craft Container Backend Tests
 concurrency:
-  group: Craft-Container-Backend-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: Craft-Container-Backend-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
   cancel-in-progress: true
 
 on:
@@ -41,6 +41,14 @@ env:
   GVISOR_SHA512: "c87d792d5842efb70c38ee822124cfe0821a547715e7abcf3f2b14997cd02784edaa0b91e238ec5c27a25a1b9e00bf98113398eb62a0778d8d20d4e222f8b0e0"
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
