@@ -3,7 +3,7 @@
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
-import { SidebarLayouts } from "@opal/layouts";
+import { SidebarLayouts, useSidebarPeek } from "@opal/layouts";
 import { useNavigation, usePathname } from "@opal/navigation";
 import {
   SvgClock,
@@ -56,6 +56,8 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   const newSession = appPosition.linkToNewSession();
   const { resetNewSession } = useChatShortcutActions();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
+  // Folded, hovering a window's tab shows its sidebar.
+  const peek = useSidebarPeek();
 
   return (
     <SidebarLayouts.Rail
@@ -81,7 +83,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
         </>
       }
     >
-      <div data-testid="AppRail/chat">
+      <div data-testid="AppRail/chat" {...peek("chat")}>
         <SidebarTab
           icon={SvgHome}
           href={newSession.href}
@@ -95,7 +97,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
           {t("appRail.chat.label")}
         </SidebarTab>
       </div>
-      <div data-testid="AppRail/agents">
+      <div data-testid="AppRail/agents" {...peek("agents")}>
         <SidebarTab
           icon={SvgOnyxOctagon}
           {...navigation.linkTo("/app/agents", { scroll: false })}
@@ -104,7 +106,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
           {t("appRail.agents.label")}
         </SidebarTab>
       </div>
-      <div data-testid="AppRail/scheduled">
+      <div data-testid="AppRail/scheduled" {...peek("scheduled")}>
         <SidebarTab
           icon={unviewedTaskCount > 0 ? ScheduledUnseenIcon : SvgClock}
           {...navigation.linkTo(SCHEDULED_TASKS_PATH, { scroll: false })}
@@ -113,7 +115,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
           {t("appRail.scheduled.label")}
         </SidebarTab>
       </div>
-      <div data-testid="AppRail/customize">
+      <div data-testid="AppRail/customize" {...peek("customize")}>
         <SidebarTab
           icon={SvgSliders}
           {...navigation.linkTo(CUSTOMIZE_PATH, { scroll: false })}

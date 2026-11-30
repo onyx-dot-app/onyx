@@ -425,6 +425,9 @@ export default function AppSidebar() {
   const { isAdmin } = useUser();
   const pathname = usePathname();
   const activeWindow = sidebarWindow(pathname);
+  // The rail tab whose sidebar peeks while the sidebar is folded.
+  const [peekWindow, setPeekWindow] = useState<string | null>(null);
+  const shownWindow = peekWindow ?? activeWindow;
   const activeSidebarTab = useAppPosition();
   const craftLink = navigation.linkTo(CRAFT_PATH, { scroll: false });
   const createProjectModal = useCreateModal();
@@ -449,9 +452,7 @@ export default function AppSidebar() {
       <ChatShortcuts />
       {/* The Chat sidebar renders the menu with its trigger. Elsewhere it
           stays mounted for its ⌘K hotkey. */}
-      {activeWindow !== "chat" && (
-        <ChatSearchCommandMenu trigger={() => null} />
-      )}
+      {shownWindow !== "chat" && <ChatSearchCommandMenu trigger={() => null} />}
       <createProjectModal.Provider>
         <CreateProjectModal />
       </createProjectModal.Provider>
@@ -513,6 +514,8 @@ export default function AppSidebar() {
       </AnimatePresence>
 
       <SidebarLayouts.Root
+        peek={peekWindow}
+        onPeekChange={setPeekWindow}
         rail={
           <AppRail
             onShowBuildIntro={
@@ -521,12 +524,12 @@ export default function AppSidebar() {
           />
         }
       >
-        {activeWindow === "agents" ? (
+        {shownWindow === "agents" ? (
           <>
             <BrandedSidebarHeader />
             <AgentsSidebarContent sensors={sensors} />
           </>
-        ) : activeWindow === "scheduled" ? (
+        ) : shownWindow === "scheduled" ? (
           <>
             <BrandedSidebarHeader>
               <div data-testid="new-scheduled-task">
@@ -543,12 +546,12 @@ export default function AppSidebar() {
             </BrandedSidebarHeader>
             <ScheduledTasksSidebarContent />
           </>
-        ) : activeWindow === "customize" ? (
+        ) : shownWindow === "customize" ? (
           <>
             <BrandedSidebarHeader />
             <CustomizeSidebarContent />
           </>
-        ) : activeWindow === "settings" ? (
+        ) : shownWindow === "settings" ? (
           <>
             <BrandedSidebarHeader />
             <SettingsSidebarContent />

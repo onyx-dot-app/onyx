@@ -72,6 +72,33 @@
   transition: visibility 0s linear var(--duration-sidebar-fold);
 }
 
+/* Peek: folded, a hovered rail tab shows its sidebar as a card beside the
+   rail, over the page. The column keeps the folded width. */
+.opal-sidebar-root__column[data-railed][data-peek] {
+  @apply relative z-40 overflow-visible;
+}
+.opal-sidebar-root__column[data-railed][data-peek]
+  > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
+  @apply absolute h-auto pb-2 border border-border-01 rounded-12 shadow-box-01 bg-background-tint-02;
+  inset-block: 0.5rem;
+  inset-inline-start: calc(var(--sidebar-width-folded) + 0.25rem);
+  visibility: visible;
+  transition: none;
+  animation: opal-sidebar-peek-in 120ms ease-out;
+}
+@keyframes opal-sidebar-peek-in {
+  from {
+    opacity: 0;
+    transform: translateX(-0.25rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .opal-sidebar-root__column[data-railed][data-peek]
+    > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
+    animation: none;
+  }
+}
+
 /* ---------------------------------------------------------------------------
    SidebarRail
    --------------------------------------------------------------------------- */

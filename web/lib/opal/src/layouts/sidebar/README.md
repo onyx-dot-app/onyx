@@ -36,11 +36,13 @@ Sidebar entry point. Handles three viewport sizes:
 - **Mobile** (`< 724 px`) — full-height fixed overlay with a tinted and
   blurred backdrop that closes on click.
 
-| Prop       | Type        | Default | Description                                      |
-| ---------- | ----------- | ------- | ------------------------------------------------ |
-| `foldable` | `boolean`   | `false` | Enable fold/unfold (and ⌘E / Ctrl+E) on desktop  |
-| `rail`     | `ReactNode` | —       | A `SidebarLayouts.Rail` shown before the sidebar |
-| `children` | `ReactNode` | —       | `Header`, `Body`, `Footer`, `Section`, `Divider` |
+| Prop           | Type                             | Default | Description                                      |
+| -------------- | -------------------------------- | ------- | ------------------------------------------------ |
+| `foldable`     | `boolean`                        | `false` | Enable fold/unfold (and ⌘E / Ctrl+E) on desktop  |
+| `rail`         | `ReactNode`                      | —       | A `SidebarLayouts.Rail` shown before the sidebar |
+| `peek`         | `string \| null`                 | `null`  | The rail tab whose sidebar peeks                 |
+| `onPeekChange` | `(peek: string \| null) => void` | —       | Turns peeking on; called with the tab, or `null` |
+| `children`     | `ReactNode`                      | —       | `Header`, `Body`, `Footer`, `Section`, `Divider` |
 
 With a `rail`, the sidebar always folds, and folding hides it fully while the
 rail stays. Folded: the desktop column and the small-screen spacer are as wide
@@ -48,6 +50,30 @@ as the rail (`--sidebar-width-folded`); on mobile the rail and the sidebar
 slide out together. Tabs in the rail are always folded: icons with label
 tooltips. Under a rail, `Header` shows the `logo` and the `wordmark` together
 with no fold button: the rail holds it.
+
+**Peek.** With `onPeekChange`, a folded desktop sidebar peeks: hovering a rail
+tab that spreads `useSidebarPeek()(key)` calls `onPeekChange(key)`, and the
+panel shows as a floating card beside the rail, over the page. Render that
+tab's content in the panel while `peek` is set. The peek opens after a short
+hover, switches when the pointer rests on another tab, and closes when the
+pointer leaves the rail and the card, on Escape, or when the sidebar unfolds.
+It stays open while a menu opened from the card is open. Touch and the
+small-screen and mobile overlays do not peek.
+
+```tsx
+const [peek, setPeek] = useState<string | null>(null);
+<SidebarLayouts.Root rail={<MyRail />} peek={peek} onPeekChange={setPeek}>
+  {(peek ?? currentWindow) === "agents" ? <AgentsContent /> : <ChatContent />}
+</SidebarLayouts.Root>;
+
+// In the rail:
+const peekHandlers = useSidebarPeek();
+<div {...peekHandlers("agents")}>
+  <SidebarTab icon={SvgBot} href="/agents">
+    Agents
+  </SidebarTab>
+</div>;
+```
 
 ### `SidebarLayouts.Rail`
 
@@ -72,13 +98,13 @@ moves with the column's edge as the sidebar folds, while the wordmark fades in
 place. Folded, the button takes the mark's place when the row is hovered or
 focused from the keyboard.
 
-| Prop                 | Type                                                      | Default | Description                                                                                                                     |
-| -------------------- | --------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `renderAppLogo`      | `(folded: boolean) => IconFunctionComponent`             | —       | Logo factory; receives the effective fold state (`false` when non-foldable) and returns a component rendered at `size={28}` |
-| `logo`               | `ReactNode`                                               | —       | The logo mark, shown in both fold states. With `wordmark`, replaces `renderAppLogo`                                             |
-| `wordmark`           | `ReactNode`                                               | —       | The name beside the mark. Fades in place on fold (`--duration-sidebar-wordmark-fade`)                                           |
-| `showLogoWhenFolded` | `boolean`                                                 | `true`  | When `false`, hides the logo and shows only the fold button when collapsed                                                      |
-| `children`           | `ReactNode`                                               | —       | Pinned content below the topbar                                                                                                 |
+| Prop                 | Type                                         | Default | Description                                                                                                                 |
+| -------------------- | -------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `renderAppLogo`      | `(folded: boolean) => IconFunctionComponent` | —       | Logo factory; receives the effective fold state (`false` when non-foldable) and returns a component rendered at `size={28}` |
+| `logo`               | `ReactNode`                                  | —       | The logo mark, shown in both fold states. With `wordmark`, replaces `renderAppLogo`                                         |
+| `wordmark`           | `ReactNode`                                  | —       | The name beside the mark. Fades in place on fold (`--duration-sidebar-wordmark-fade`)                                       |
+| `showLogoWhenFolded` | `boolean`                                    | `true`  | When `false`, hides the logo and shows only the fold button when collapsed                                                  |
+| `children`           | `ReactNode`                                  | —       | Pinned content below the topbar                                                                                             |
 
 ### `SidebarLayouts.Body`
 

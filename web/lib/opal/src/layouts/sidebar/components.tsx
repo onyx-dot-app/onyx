@@ -27,7 +27,11 @@ import { Disabled, Hoverable, Interactive } from "@opal/core";
 import { SvgSidebar } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { useSidebarState } from "@opal/layouts/root/components";
-import { SidebarFoldedContext } from "@opal/layouts/sidebar/context";
+import {
+  SidebarFoldedContext,
+  SidebarPeekContext,
+  type SidebarPeekHandlers,
+} from "@opal/layouts/sidebar/context";
 import useScreenSize from "@opal/hooks/useScreenSize";
 import { useOpalStrings } from "@opal/strings";
 
@@ -37,6 +41,15 @@ import { useOpalStrings } from "@opal/strings";
 
 const SCROLL_POSITION_PREFIX = "opal-sidebar-scroll-";
 const SIDEBAR_LOGO_HEIGHT_PX = 28;
+/** Hover time on a rail tab before its sidebar peeks, so a pointer passing
+ * over the rail opens nothing. */
+const PEEK_OPEN_DELAY_MS = 120;
+/** Time off the rail and the peek before the peek closes, so a pointer can
+ * cross the gap between them. */
+const PEEK_CLOSE_DELAY_MS = 250;
+/** Hover time on another rail tab before an open peek switches to it, so a
+ * pointer crossing tabs on its way into the peek keeps it. */
+const PEEK_SWITCH_DELAY_MS = 80;
 
 // ---------------------------------------------------------------------------
 // Root
@@ -58,16 +71,103 @@ interface SidebarRootProps {
    * always folds, and folding hides the sidebar fully while the rail stays.
    */
   rail?: React.ReactNode;
+  /**
+   * The rail tab whose sidebar peeks, set through `onPeekChange`. While a
+   * railed desktop sidebar is folded, hovering a rail tab that spreads
+   * `useSidebarPeek()(key)` shows the panel as a floating card beside the
+   * rail; the caller renders that tab's content in it.
+   */
+  peek?: string | null;
+  /** Called with the tab to peek, or `null` when the peek closes. */
+  onPeekChange?: (peek: string | null) => void;
   children: React.ReactNode;
 }
 
-function SidebarRoot({ foldable = false, rail, children }: SidebarRootProps) {
+function SidebarRoot({
+  foldable = false,
+  rail,
+  peek = null,
+  onPeekChange,
+  children,
+}: SidebarRootProps) {
   const { isMobile, isSmallScreen, isMounted } = useScreenSize();
   const { folded, setFolded } = useSidebarState();
   const railed = rail !== undefined;
   const canFold = foldable || railed;
 
   const closeSidebar = useCallback(() => setFolded(true), [setFolded]);
+
+  // Peeking: only a folded, railed sidebar on desktop, where there is a
+  // pointer to hover with and room beside the rail.
+  const peekEnabled =
+    railed &&
+    folded &&
+    isMounted &&
+    !isMobile &&
+    !isSmallScreen &&
+    onPeekChange !== undefined;
+  const peeking = peekEnabled && peek !== null;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const openTimer = useRef<number | undefined>(undefined);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const closePeekLater = useCallback(() => {
+    window.clearTimeout(closeTimer.current);
+    const tryClose = () => {
+      // A menu opened from the peek renders outside it. Keep the peek open
+      // while a popup trigger in it is expanded; a disclosure does not count.
+      if (
+        panelRef.current?.querySelector(
+          '[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]'
+        )
+      ) {
+        closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
+        return;
+      }
+      onPeekChange?.(null);
+    };
+    closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
+  }, [onPeekChange]);
+
+  const keepPeek = useCallback(() => {
+    window.clearTimeout(closeTimer.current);
+  }, []);
+
+  const peekContextValue = useCallback(
+    (key: string): SidebarPeekHandlers =>
+      peekEnabled
+        ? {
+            onPointerEnter: (event) => {
+              if (event.pointerType === "touch") return;
+              window.clearTimeout(closeTimer.current);
+              window.clearTimeout(openTimer.current);
+              openTimer.current = window.setTimeout(
+                () => onPeekChange?.(key),
+                peek !== null ? PEEK_SWITCH_DELAY_MS : PEEK_OPEN_DELAY_MS
+              );
+            },
+            onPointerLeave: () => window.clearTimeout(openTimer.current),
+          }
+        : {},
+    [peekEnabled, peek, onPeekChange]
+  );
+
+  // Unfolding, or leaving the desktop layout, ends a peek.
+  useEffect(() => {
+    if (!peekEnabled && peek !== null) onPeekChange?.(null);
+  }, [peekEnabled, peek, onPeekChange]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(openTimer.current);
+      window.clearTimeout(closeTimer.current);
+    },
+    []
+  );
+
+  useHotkey("escape", () => onPeekChange?.(null), {
+    enabled: peeking,
+    whileTyping: true,
+  });
 
   // ⌘E / Ctrl+E folds the sidebar wherever it can fold: a foldable column,
   // or the overlay that small screens force on every sidebar. Only a
@@ -99,15 +199,18 @@ function SidebarRoot({ foldable = false, rail, children }: SidebarRootProps) {
   // Tabs read this derived value, not the app-wide raw state, so tabs outside
   // a sidebar (and inside a non-foldable one) never collapse.
   const effectiveFolded = (isMobile || isSmallScreen || canFold) && folded;
+  // A peek shows the panel open, over the page, while the sidebar stays folded.
+  const panelFolded = effectiveFolded && !peeking;
 
   // The same value in two forms: context for the parts that need JS (the
   // folded-only tooltip), and `data-folded` for the parts CSS can do on its
   // own. The attribute lets descendants restyle without re-rendering.
   const panel = (
-    <SidebarFoldedContext.Provider value={effectiveFolded}>
+    <SidebarFoldedContext.Provider value={panelFolded}>
       <div
+        ref={panelRef}
         className="opal-sidebar-root__inner"
-        data-folded={String(effectiveFolded)}
+        data-folded={String(panelFolded)}
       >
         {children}
       </div>
@@ -118,14 +221,16 @@ function SidebarRoot({ foldable = false, rail, children }: SidebarRootProps) {
   // tabs show icons with label tooltips.
   const inner = railed ? (
     <SidebarRailedContext.Provider value={true}>
-      <SidebarFoldedContext.Provider value={true}>
-        <div
-          className="opal-sidebar-root__inner opal-sidebar-root__rail"
-          data-folded="true"
-        >
-          {rail}
-        </div>
-      </SidebarFoldedContext.Provider>
+      <SidebarPeekContext.Provider value={peekContextValue}>
+        <SidebarFoldedContext.Provider value={true}>
+          <div
+            className="opal-sidebar-root__inner opal-sidebar-root__rail"
+            data-folded="true"
+          >
+            {rail}
+          </div>
+        </SidebarFoldedContext.Provider>
+      </SidebarPeekContext.Provider>
       {panel}
     </SidebarRailedContext.Provider>
   ) : (
@@ -186,6 +291,9 @@ function SidebarRoot({ foldable = false, rail, children }: SidebarRootProps) {
         className="opal-sidebar-root__column"
         data-folded={canFold ? foldedAttr : undefined}
         data-railed={railedAttr}
+        data-peek={peeking || undefined}
+        onPointerEnter={peekEnabled ? keepPeek : undefined}
+        onPointerLeave={peekEnabled ? closePeekLater : undefined}
       >
         {inner}
       </div>

@@ -1162,7 +1162,11 @@ and admin pages. Open, the rail's top corner is the close button, and the
 sidebar's header shows the full logo: the mark and the wordmark together, so a
 whitelabel logo and name stay side by side. Fold (⌘E or the button) hides the
 sidebar fully and keeps the rail; the corner then shows the square logo mark,
-and hover shows the open button in its place. On a phone both open as one overlay.
+and hover shows the open button in its place. Folded on desktop, hovering a
+window's rail tab peeks its sidebar as a card over the page (`AppSidebar`
+holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
+`peek`/`onPeekChange` and `useSidebarPeek` do the timing). The admin sidebar
+does not peek. On a phone both open as one overlay.
 
 Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;

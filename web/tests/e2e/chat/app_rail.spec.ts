@@ -44,3 +44,31 @@ test("folding hides the sidebar and keeps the rail", async ({ page }) => {
   await page.getByRole("button", { name: "Open Sidebar" }).click();
   await expect(newSession).toBeVisible();
 });
+
+test("folded, hovering a rail tab shows its sidebar", async ({ page }) => {
+  await page.goto("/app/customize/skills");
+  const exploreAgents = page.getByRole("link", {
+    name: "Explore Agents",
+    exact: true,
+  });
+  await page.getByRole("button", { name: "Close Sidebar" }).click();
+  await expect(
+    page.getByRole("link", { name: "Integrations", exact: true })
+  ).toBeHidden();
+
+  await page.getByTestId("AppRail/agents").hover();
+  await expect(exploreAgents).toBeVisible();
+  // The peek does not navigate.
+  await expect(page).toHaveURL(/\/app\/customize\/skills$/);
+
+  await exploreAgents.hover();
+  await expect(exploreAgents).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "Search" }).hover();
+  await expect(exploreAgents).toBeHidden();
+
+  await page.getByRole("button", { name: "Open Sidebar" }).click();
+  await expect(
+    page.getByRole("link", { name: "Integrations", exact: true })
+  ).toBeVisible();
+});
