@@ -240,7 +240,10 @@ shares or approval settings of the old App. To replace the App:
    See [Access and install setting](/admins/plugins/overview#access-and-install-setting).
 4. Add it to the same agents and scheduled tasks.
 5. Review its action policies. See [Approvals](/admins/plugins/overview#approvals).
-6. Delete the URL-pattern App.
+6. Turn off the URL-pattern App with the switch in its page header. Turning it off keeps its credentials.
+7. As an affected user, send a request in Chat that uses the new API, and make sure that it works.
+   If it fails, turn the URL-pattern App on again and fix the new API.
+8. Delete the URL-pattern App only after the test succeeds. Deleting it also deletes its saved credentials.
 
 ## Manage Apps
 
