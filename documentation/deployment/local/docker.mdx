@@ -145,9 +145,20 @@ Chat sandboxes need Onyx v6 or later. They are off by default.
 <Warning>
   The sandbox overlay mounts the Docker socket on `api_server`, `background`, and `sandbox-proxy`.
   A process that controls the Docker socket controls the host. Turn on chat sandboxes only on a host that you control.
-  On Amazon EC2, also set the instance metadata to `HttpTokens=required` and `HttpPutResponseHopLimit=1`,
-  or drop bridge traffic to `169.254.169.254` in the `DOCKER-USER` chain.
 </Warning>
+
+On Amazon EC2, block the instance metadata address for the sandbox network only.
+Run this after the sandbox network exists:
+
+```bash
+bridge="br-$(docker network inspect -f '{{.Id}}' onyx_craft_sandbox | cut -c1-12)"
+sudo iptables -I DOCKER-USER -i "${bridge}" -d 169.254.169.254 -j DROP
+```
+
+Make the rule persistent with your host's firewall tools.
+You can also set the instance metadata to `HttpTokens=required` and `HttpPutResponseHopLimit=1`.
+That blocks the instance role for all containers, so Onyx services that use it (for example,
+an S3 connector with the instance role) then need explicit credentials.
 
 To turn on chat sandboxes with the [Onyx CLI](/deployment/local/onyx_cli), add `--include-sandbox`:
 
