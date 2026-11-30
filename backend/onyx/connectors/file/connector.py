@@ -1,6 +1,7 @@
 import os
 from datetime import datetime, timezone
 from io import BytesIO
+from itertools import batched
 from pathlib import Path
 from typing import IO, Any
 
@@ -19,14 +20,23 @@ from onyx.connectors.file.metadata import (
     zip_metadata_entry,
     zip_metadata_uploaded_at,
 )
-from onyx.connectors.interfaces import GenerateDocumentsOutput, LoadConnector
+from onyx.connectors.interfaces import (
+    GenerateDocumentsOutput,
+    GenerateSlimDocumentOutput,
+    LoadConnector,
+    SecondsSinceUnixEpoch,
+    SlimConnector,
+)
 from onyx.connectors.models import (
     Document,
     HierarchyNode,
     ImageSection,
+    SlimDocument,
     TabularSection,
     TextSection,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.file_record import FileRecordNotFoundError, get_filerecords_by_file_ids
 from onyx.file_processing.extract_file_text import (
     ExtractionResult,
     extract_text_and_images,
@@ -36,6 +46,7 @@ from onyx.file_processing.file_types import OnyxFileExtensions, is_indexable_fil
 from onyx.file_processing.image_utils import store_image_and_create_section
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.staging import RawFileCallback
+from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -308,7 +319,7 @@ def _process_file(
     ]
 
 
-class LocalFileConnector(LoadConnector):
+class LocalFileConnector(LoadConnector, SlimConnector):
     """
     Connector that reads files from Postgres and yields Documents, including
     embedded image extraction without summarization.
@@ -341,6 +352,40 @@ class LocalFileConnector(LoadConnector):
         self.pdf_pass = credentials.get("pdf_password")
 
         return None
+
+    def retrieve_all_slim_docs(
+        self,
+        start: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
+        end: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
+        callback: IndexingHeartbeatInterface | None = None,  # noqa: ARG002
+    ) -> GenerateSlimDocumentOutput:
+        """List the IDs assigned before content extraction, without opening the files."""
+        if not self.file_locations:
+            return
+        metadata = load_zip_metadata(
+            self._zip_metadata_file_id, self._zip_metadata_deprecated, strict=True
+        )
+        for file_ids in batched(dict.fromkeys(self.file_locations), 500, strict=False):
+            with get_session_with_current_tenant() as db_session:
+                records = get_filerecords_by_file_ids(list(file_ids), db_session)
+                if len(records) != len(file_ids):
+                    raise FileRecordNotFoundError("A configured file record is missing")
+                documents: list[SlimDocument | HierarchyNode] = []
+                for record in records:
+                    name = record.display_name
+                    if not is_indexable_file_type(name, None, allow_images=True):
+                        continue
+                    if (
+                        record.file_size == 0
+                        and get_file_ext(name) in OnyxFileExtensions.IMAGE_EXTENSIONS
+                    ):
+                        continue
+                    entry = zip_metadata_entry(metadata, name)
+                    document_id = process_onyx_metadata(entry)[0].document_id
+                    documents.append(
+                        SlimDocument(id=file_document_id(record.file_id, document_id))
+                    )
+            yield documents
 
     def load_from_state(self) -> GenerateDocumentsOutput:
         """
