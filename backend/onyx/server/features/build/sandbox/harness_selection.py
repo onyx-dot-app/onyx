@@ -294,6 +294,9 @@ class SelectingHarnessSandbox(HarnessSandbox):
             tenant_id=tenant_id, sandbox_id=sandbox_id
         )
 
+    def browser_running(self, ref: HarnessSandboxRef) -> bool:
+        return self._running(ref.tenant_id, ref.sandbox_id).browser_running(ref)
+
     def renew_browser_view(self, ref: HarnessSandboxRef) -> None:
         self._running(ref.tenant_id, ref.sandbox_id).renew_browser_view(ref)
 
