@@ -83,6 +83,7 @@ function preview(over: Partial<PluginUploadPreview> = {}): PluginUploadPreview {
     },
     will_enable: true,
     name_conflicts: [],
+    unchanged: false,
     ...over,
   };
 }
@@ -118,7 +119,7 @@ async function choose(file: File) {
 test("a plugin zip shows the preview and Save as a new plugin asks for a free name", async () => {
   const fetchMock = mockFetch({
     "/api/integrations": [],
-    "POST /api/skills/plugins/inspect": (init?: RequestInit) =>
+    "POST /api/plugins/upload/inspect": (init?: RequestInit) =>
       formValue(init, "save_as_new") === "true"
         ? preview({
             target: {
@@ -130,7 +131,7 @@ test("a plugin zip shows the preview and Save as a new plugin asks for a free na
             },
           })
         : preview(),
-    "POST /api/skills/plugins": {
+    "POST /api/plugins/upload": {
       target: {
         kind: "new_plugin",
         plugin_id: null,
@@ -162,7 +163,7 @@ test("a plugin zip shows the preview and Save as a new plugin asks for a free na
     )
   ).toBeInTheDocument();
   const saveAsNew = fetchMock.mock.calls
-    .filter(([url]) => String(url) === "/api/skills/plugins/inspect")
+    .filter(([url]) => String(url) === "/api/plugins/upload/inspect")
     .map(([, init]) => formValue(init, "save_as_new"));
   expect(saveAsNew).toEqual(["false", "true"]);
 
@@ -178,12 +179,12 @@ test("a plugin zip shows the preview and Save as a new plugin asks for a free na
   await waitFor(() =>
     expect(
       fetchMock.mock.calls.some(
-        ([url]) => String(url) === "/api/skills/plugins"
+        ([url]) => String(url) === "/api/plugins/upload"
       )
     ).toBe(true)
   );
   const [, saveInit] = fetchMock.mock.calls.find(
-    ([url]) => String(url) === "/api/skills/plugins"
+    ([url]) => String(url) === "/api/plugins/upload"
   ) ?? [undefined, undefined];
   expect(formValue(saveInit, "name")).toBe("review-kit-copy");
 });
@@ -191,7 +192,7 @@ test("a plugin zip shows the preview and Save as a new plugin asks for a free na
 test("a save refused for a taken name asks for another name", async () => {
   const fetchMock = mockFetch({
     "/api/integrations": [],
-    "POST /api/skills/plugins/inspect": () =>
+    "POST /api/plugins/upload/inspect": () =>
       preview({
         target: {
           kind: "new_plugin",
@@ -201,7 +202,7 @@ test("a save refused for a taken name asks for another name", async () => {
           name_taken: false,
         },
       }),
-    "POST /api/skills/plugins": () =>
+    "POST /api/plugins/upload": () =>
       new Response(
         JSON.stringify({
           error_code: "CONFLICT",
@@ -230,14 +231,14 @@ test("a save refused for a taken name asks for another name", async () => {
   expect(onSaved).not.toHaveBeenCalled();
   expect(
     fetchMock.mock.calls.filter(
-      ([url]) => String(url) === "/api/skills/plugins"
+      ([url]) => String(url) === "/api/plugins/upload"
     )
   ).toHaveLength(1);
 });
 
 test("a bad zip shows the reason from the server", async () => {
   mockFetch({
-    "POST /api/skills/plugins/inspect": new Response(
+    "POST /api/plugins/upload/inspect": new Response(
       JSON.stringify({
         error_code: "INVALID_INPUT",
         detail: "plugin.json needs a 'name'.",
@@ -255,7 +256,7 @@ test("a bad zip shows the reason from the server", async () => {
 
 test("a zip with a skill and no plugin.json continues as a skill", async () => {
   const fetchMock = mockFetch({
-    "POST /api/skills/custom/bundle/inspect": {
+    "POST /api/plugins/skill-bundle/inspect": {
       name: "notes",
       description: "Take notes.",
       instructions_markdown: "Take notes.",
@@ -270,43 +271,9 @@ test("a zip with a skill and no plugin.json continues as a skill", async () => {
   expect(onContinueSkill.mock.calls[0][0].contents.name).toBe("notes");
   expect(
     fetchMock.mock.calls.some(
-      ([url]) => String(url) === "/api/skills/plugins/inspect"
+      ([url]) => String(url) === "/api/plugins/upload/inspect"
     )
   ).toBe(false);
-});
-
-test("a bound upload sends a skill zip to the plugin check, not the skill flow", async () => {
-  const fetchMock = mockFetch({
-    "POST /api/skills/plugins/inspect": new Response(
-      JSON.stringify({
-        error_code: "INVALID_INPUT",
-        detail: "The plugin has no plugin.json.",
-      }),
-      { status: 400 }
-    ),
-  });
-  const pluginId = "11111111-1111-4111-8111-111111111111";
-  render(
-    <UploadPluginModal
-      open
-      pluginId={pluginId}
-      onClose={jest.fn()}
-      onSaved={jest.fn()}
-      onContinueSkill={jest.fn()}
-    />
-  );
-  await choose(zip("skill-notes.zip"));
-
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "The plugin has no plugin.json."
-  );
-  expect(screen.queryByText("This upload is a skill")).not.toBeInTheDocument();
-  const inspect = fetchMock.mock.calls.filter(
-    ([url]) => String(url) === "/api/skills/plugins/inspect"
-  );
-  expect(inspect.map(([, init]) => formValue(init, "plugin_id"))).toEqual([
-    pluginId,
-  ]);
 });
 
 test("a file that finishes preparing after the modal closes is not read", async () => {
@@ -333,7 +300,7 @@ test("a file that finishes preparing after the modal closes is not read", async 
 test("a skill name clash says the plugin is saved off", async () => {
   mockFetch({
     "/api/integrations": [],
-    "POST /api/skills/plugins/inspect": () =>
+    "POST /api/plugins/upload/inspect": () =>
       preview({
         target: {
           kind: "new_plugin",
@@ -359,4 +326,50 @@ test("a skill name clash says the plugin is saved off", async () => {
       "The plugin is off after the save, so the save turns on no integrations."
     )
   ).toBeInTheDocument();
+});
+
+test("a zip with the files of the current version says it changes nothing", async () => {
+  mockFetch({
+    "/api/integrations": [],
+    "POST /api/plugins/upload/inspect": preview({
+      unchanged: true,
+      target: {
+        kind: "new_version",
+        plugin_id: "11111111-1111-4111-8111-111111111111",
+        plugin_name: "review-kit",
+        version_number: 2,
+        name_taken: false,
+      },
+    }),
+  });
+  renderModal();
+  await choose(zip("review-kit.zip"));
+
+  expect(
+    await screen.findByText(
+      "No changes. review-kit is already at Onyx version 2."
+    )
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Updates review-kit/)).not.toBeInTheDocument();
+});
+
+test("a skill zip for a new version of a plugin says it needs a plugin zip", async () => {
+  const fetchMock = mockFetch({});
+  render(
+    <UploadPluginModal
+      open
+      pluginId="11111111-1111-4111-8111-111111111111"
+      onClose={jest.fn()}
+      onSaved={jest.fn()}
+      onContinueSkill={jest.fn()}
+    />
+  );
+  await choose(zip("skill-notes.zip"));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "This file is a skill and has no plugin.json. Upload a plugin .zip to add a new version."
+  );
+  expect(screen.queryByText("This upload is a skill")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(fetchMock).not.toHaveBeenCalled();
 });

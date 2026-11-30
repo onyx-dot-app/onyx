@@ -51,7 +51,6 @@ from onyx.db.models import (
 from onyx.db.plugin_access import (
     affected_user_ids_for_plugins,
     holds_one_root_skill,
-    plugin_editable_by_user,
     seen_by_organization,
     visible_plugin_ids,
 )
@@ -332,18 +331,40 @@ def lock_plugin(plugin_id: UUID, db_session: Session) -> Plugin | None:
 
 def _manifest_matches(
     current: PluginVersion,
-    content: PluginVersionContent,
+    file_manifest: list[PluginFileEntry] | None,
+    bundle_sha256: str | None,
     previous_manifest: Callable[[], list[PluginFileEntry]] | None,
 ) -> bool:
-    if content.file_manifest is None:
-        return current.bundle_sha256 == content.bundle_sha256
-    new_manifest = [entry.model_dump() for entry in content.file_manifest]
+    if file_manifest is None:
+        return current.bundle_sha256 == bundle_sha256
+    new_manifest = [entry.model_dump() for entry in file_manifest]
     if current.file_manifest is not None:
         return current.file_manifest == new_manifest
     # A version from before file lists were written has none.
     if previous_manifest is not None:
         return [entry.model_dump() for entry in previous_manifest()] == new_manifest
-    return current.bundle_sha256 == content.bundle_sha256
+    return current.bundle_sha256 == bundle_sha256
+
+
+def unchanged_current_version(
+    plugin_id: UUID,
+    file_manifest: list[PluginFileEntry],
+    bundle_sha256: str,
+    db_session: Session,
+) -> PluginVersion | None:
+    """The current version of the plugin when it has these files, so that
+    ``add_plugin_version__no_commit`` with ``skip_if_unchanged`` adds no
+    version for them."""
+    current = db_session.scalars(
+        select(PluginVersion)
+        .join(Plugin, Plugin.current_version_id == PluginVersion.id)
+        .where(Plugin.id == plugin_id)
+    ).one_or_none()
+    if current is None or not _manifest_matches(
+        current, file_manifest, bundle_sha256, None
+    ):
+        return None
+    return current
 
 
 def check_base_version(plugin: Plugin, base_version_id: UUID | None) -> None:
@@ -407,7 +428,9 @@ def add_plugin_version__no_commit(
                 f"'{current_names[0]}'",
             )
 
-    if skip_if_unchanged and _manifest_matches(current, content, previous_manifest):
+    if skip_if_unchanged and _manifest_matches(
+        current, content.file_manifest, content.bundle_sha256, previous_manifest
+    ):
         return None
 
     version = _add_version_rows(
@@ -721,10 +744,10 @@ def create_synced_plugin__no_commit(
     return plugin
 
 
-def find_upload_target(name: str, user_id: UUID, db_session: Session) -> Plugin | None:
-    """The plugin an upload of ``name`` adds a version to: one the user can
-    edit, in the user's uploads, then in another user's uploads (an EDITOR
-    share), then in the organization library."""
+def find_upload_target(name: str, user: User, db_session: Session) -> Plugin | None:
+    """The plugin an upload of ``name`` adds a version to: one the user
+    authored, in the user's uploads, then in the organization library. A new
+    version of another user's plugin is a bound upload (``plugin_id``)."""
     return db_session.scalars(
         select(Plugin)
         .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
@@ -733,15 +756,11 @@ def find_upload_target(name: str, user_id: UUID, db_session: Session) -> Plugin 
             Marketplace.kind.in_(
                 (MarketplaceKind.USER_UPLOADS, MarketplaceKind.ORGANIZATION_LIBRARY)
             ),
-            plugin_editable_by_user(Plugin, user_id),
+            Plugin.author_user_id == user.id,
             ~holds_one_root_skill(Plugin.current_version_id.expression),
         )
         .order_by(
-            case(
-                (Marketplace.owner_user_id == user_id, 0),
-                (Marketplace.kind == MarketplaceKind.USER_UPLOADS, 1),
-                else_=2,
-            ),
+            case((Marketplace.owner_user_id == user.id, 0), else_=1),
             Plugin.id,
         )
         .limit(1)
