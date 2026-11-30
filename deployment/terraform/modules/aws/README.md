@@ -267,9 +267,9 @@ Inputs (common):
 - `manage_core_addons` (default false): set true for a new cluster. See "Core addons on new clusters" under `eks`
 - Optional extras: `enable_upload_bucket`, `enable_gpu_node`, `enable_network_policy`
 - `enable_craft` (default true): the sandbox node group. With the default
-  `craft_sandbox_runtime = "auto"` it is a Firecracker group. See "Craft
+  `craft_sandbox_runtime = "auto"` it is a Firecracker group. See "Chat
   sandboxes on Firecracker" below
-- `enable_sandbox_archive_bucket` (default false): a bucket for Craft sandbox
+- `enable_sandbox_archive_bucket` (default false): a bucket for chat sandbox
   session archives. See "Sandbox archive bucket" below
 
 ### `vpc`
@@ -347,7 +347,7 @@ Terraform resource, and Terraform would replace the running CNI.
 #### Sandbox archive bucket
 
 `onyx` creates a second `s3` instance when `enable_sandbox_archive_bucket` is
-true. The bucket holds Craft sandbox session archives:
+true. The bucket holds chat sandbox session archives:
 
 - Its own KMS key (`create_kms_key = true`), with rotation
 - Public access blocked, TLS required, versioning on
@@ -452,7 +452,7 @@ to the renamed upstream inputs:
 **The `eks` module keeps the v20 node group defaults.** Upstream v21 changed
 them, which would roll every node. The module pins the v20 values: IMDS hop
 limit 2, detailed monitoring on, no automatic move to the latest AMI release,
-and no EFA-only network interfaces. The Craft sandbox group keeps hop limit 1.
+and no EFA-only network interfaces. The sandbox group keeps hop limit 1.
 
 **Expected plan changes:**
 - One move: the cluster role's `AmazonEKSVPCResourceController` attachment.
@@ -490,11 +490,12 @@ Notes:
 - The EKS module can create an IRSA role plus a Kubernetes `ServiceAccount` named `onyx-s3-access` (by default in namespace `onyx`) when `s3_bucket_names` is provided. Use that service account in the Helm chart to avoid static S3 credentials.
 - If you prefer MinIO inside the cluster, leave `minio.enabled=true` (default) and skip IRSA.
 
-### Onyx Craft on EKS
+### Chat sandboxes on EKS
 
-Terraform creates the AWS resources for Craft. Helm creates the Craft Kubernetes
-objects. With `ENABLE_CRAFT=true`, the chart creates the `onyx-sandboxes` namespace, the `sandbox`
-ServiceAccount, the sandbox RBAC, the sandbox proxy, and the sandbox NetworkPolicies.
+Terraform creates the AWS resources for chat sandboxes. Helm creates the Kubernetes
+objects. With `craft.sandboxRuntime` `auto` (the default), `firecracker` or `pod`, the chart
+creates the `onyx-sandboxes` namespace, the `sandbox` ServiceAccount, the sandbox RBAC,
+the sandbox proxy, and the sandbox NetworkPolicies.
 
 - **Sandbox nodes.** `enable_craft` (default true) adds a node group labeled
   `onyx.app/workload=sandbox` and tainted `workload=sandbox:NoSchedule`, with IMDSv2
@@ -502,17 +503,14 @@ ServiceAccount, the sandbox RBAC, the sandbox proxy, and the sandbox NetworkPoli
   Other nodes with the same label, taint, and IMDS settings also work.
   Do not attach the EKS primary cluster security group to these nodes. Nodes must
   have exactly one security group tagged `kubernetes.io/cluster/<name>`.
-- **Snapshots.** The API server and Celery workers store sandbox snapshots through
-  the normal Onyx file store. Craft needs no extra bucket or IAM role. The `sandbox`
+- **Session saves.** The API server and Celery workers store sandbox session saves through
+  the normal Onyx file store. Sandboxes need no extra bucket or IAM role. The `sandbox`
   ServiceAccount has no IRSA annotation and does not mount a token.
 - **Sandbox proxy.** The proxy reads Postgres and Redis on each request, so it
   needs the same endpoints and network access as the API server. With RDS IAM
   auth, add the rendered proxy ServiceAccount name (`onyx-sandbox-proxy` for
   release `onyx`) to `irsa_additional_service_account_names`, and annotate it
   through `sandboxProxy.serviceAccount.annotations` with `workload_irsa_role_arn`.
-- **Push key.** Set `auth.sandboxPushSecret.enabled=true` and give it an Ed25519
-  private key. The comment above `sandboxPushSecret` in the chart's `values.yaml`
-  shows how to generate one.
 - **Manually created objects.** Helm does not install over sandbox RBAC or
   ServiceAccounts that lack Helm ownership metadata. With no sandboxes running,
   delete those objects, then run `helm upgrade`.
@@ -530,9 +528,9 @@ To tear down a cluster, run `helm uninstall` before `terraform destroy`. If dest
 fails with `DependencyViolation`, delete orphaned `aws-K8S-*` network interfaces
 that the VPC CNI left, then run destroy again.
 
-### Craft sandboxes on Firecracker
+### Chat sandboxes on Firecracker
 
-Chat sandbox tools and Craft run each sandbox as a Firecracker microVM. This
+Chat sandbox tools run each sandbox as a Firecracker microVM. This
 needs `/dev/kvm` on the sandbox nodes. The defaults make a Firecracker group:
 
 ```hcl

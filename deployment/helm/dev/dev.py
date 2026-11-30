@@ -523,7 +523,7 @@ sys.path.insert(0, sys.argv[1])
 from runtime import Cluster
 cluster = Cluster(Path(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5])
 env = cluster.environment()
-required = ('POSTGRES_HOST', 'SANDBOX_PROXY_HOST', 'SANDBOX_CONTAINER_IMAGE', 'ONYX_SERVER_URL', 'ONYX_SANDBOX_PUSH_PRIVATE_KEY')
+required = ('POSTGRES_HOST', 'SANDBOX_PROXY_HOST', 'SANDBOX_CONTAINER_IMAGE', 'ONYX_SERVER_URL')
 print(json.dumps({
     'missing': [key for key in required if not env.get(key) or env[key].startswith('<')],
     'model_key': bool(env.get('GEN_AI_API_KEY')),

@@ -22,7 +22,6 @@ from tests.external_dependency_unit.craft_helm.rendering import (
     skip_or_fail,
 )
 
-_NO_CRAFT = ["--set-string", "configMap.ENABLE_CRAFT="]
 _TEMPLATE = "harness-sandbox-pod"
 _POLICY = "onyx-harness-sandbox-daemon"
 _CA_BUNDLE = "/etc/ssl/sandbox/ca-bundle.crt"
@@ -80,7 +79,7 @@ def _containers(spec: dict[str, Any]) -> dict[str, dict[str, Any]]:
 @pytest.mark.parametrize("runtime", ["auto", "pod"])
 def test_auto_and_pod_render_harness_pods_without_craft(runtime: str) -> None:
     docs = _render(
-        [*_NO_CRAFT, "--set-string", f"craft.sandboxRuntime={runtime}"]
+        ["--set-string", f"craft.sandboxRuntime={runtime}"]
         + ["--set-string", "global.version=v6.0.0"]
     )
     assert all(_harness_parts(docs).values()), _harness_parts(docs)
@@ -116,7 +115,7 @@ def test_auto_and_pod_render_harness_pods_without_craft(runtime: str) -> None:
     ids=["firecracker", "off", "disabled", "pre-v6", "lite"],
 )
 def test_no_harness_pods(args: list[str]) -> None:
-    docs = _render([*_NO_CRAFT, *args])
+    docs = _render(args)
     parts = _harness_parts(docs)
     assert not parts["pod template"]
     assert not parts["daemon policy"]
@@ -125,16 +124,15 @@ def test_no_harness_pods(args: list[str]) -> None:
     assert not parts["sandbox rbac"]
 
 
-def test_craft_and_harness_pods_render_together() -> None:
+def test_only_the_harness_pod_template_renders() -> None:
     docs = _render([])
-    assert _find(docs, "PodTemplate", "sandbox-pod") is not None
+    assert _find(docs, "PodTemplate", "sandbox-pod") is None
     assert _find(docs, "PodTemplate", _TEMPLATE) is not None
 
 
 def test_runtime_class_and_scheduling() -> None:
     docs = _render(
         [
-            *_NO_CRAFT,
             "--set-string",
             "harnessSandbox.runtimeClassName=gvisor",
             "--set-string",
@@ -144,7 +142,7 @@ def test_runtime_class_and_scheduling() -> None:
     spec = _template(docs)["template"]["spec"]
     assert spec["runtimeClassName"] == "gvisor"
     assert spec["nodeSelector"] == {"pool": "sandbox"}
-    default = _template(_render(_NO_CRAFT))["template"]["spec"]
+    default = _template(_render([]))["template"]["spec"]
     assert "runtimeClassName" not in default
     # Any node by default; a sandbox pool is preferred and tolerated.
     assert "nodeSelector" not in default
@@ -157,7 +155,7 @@ def test_runtime_class_and_scheduling() -> None:
 
 
 def test_pod_shape_shares_the_proxy_ca() -> None:
-    spec = _template(_render(_NO_CRAFT))["template"]["spec"]
+    spec = _template(_render([]))["template"]["spec"]
     containers = _containers(spec)
     init = containers["sandbox-init"]
     sandbox = containers[DAEMON_CONTAINER_NAME]
@@ -188,15 +186,15 @@ def test_pod_shape_shares_the_proxy_ca() -> None:
 
 
 def test_lockdown_off_drops_net_admin() -> None:
-    spec = _template(
-        _render([*_NO_CRAFT, "--set", "sandboxPod.netAdminLockdown=false"])
-    )["template"]["spec"]
+    spec = _template(_render(["--set", "sandboxPod.netAdminLockdown=false"]))[
+        "template"
+    ]["spec"]
     init = _containers(spec)["sandbox-init"]
     assert "add" not in init["securityContext"]["capabilities"]
 
 
 def test_daemon_policy_admits_only_the_callers() -> None:
-    docs = _render([*_NO_CRAFT, "--set", "harnessSandbox.daemonPort=9443"])
+    docs = _render(["--set", "harnessSandbox.daemonPort=9443"])
     policy = _find(docs, "NetworkPolicy", _POLICY)
     assert policy is not None
     assert policy["metadata"]["namespace"] == "onyx-sandboxes"
@@ -222,9 +220,7 @@ def test_daemon_policy_admits_only_the_callers() -> None:
 
 
 def test_configmap_values_do_not_duplicate_the_chart_keys() -> None:
-    docs = _render(
-        [*_NO_CRAFT, "--set-string", "configMap.SANDBOX_CONTAINER_HARNESS=false"]
-    )
+    docs = _render(["--set-string", "configMap.SANDBOX_CONTAINER_HARNESS=false"])
     assert _configmap(docs)["SANDBOX_CONTAINER_HARNESS"] == "true"
 
 
@@ -240,7 +236,7 @@ class _FakeCoreApi:
 
 
 def test_pod_runtime_builds_a_pod_from_the_rendered_template() -> None:
-    rendered = _template(_render(_NO_CRAFT))
+    rendered = _template(_render([]))
 
     class _Resp:
         data = json.dumps(rendered)
@@ -288,7 +284,6 @@ def test_harness_pods_never_tolerate_the_kvm_nodes(field: str) -> None:
     they take sandboxPod.tolerations without Craft."""
     result = render_chart(
         [
-            *_NO_CRAFT,
             "--set-string",
             "craft.sandboxRuntime=auto",
             "--set-string",
@@ -302,7 +297,7 @@ def test_harness_pods_never_tolerate_the_kvm_nodes(field: str) -> None:
 
 
 def test_the_pods_can_own_their_secret_and_the_namespace_is_a_string() -> None:
-    docs = _render([*_NO_CRAFT, "--set-string", "configMap.SANDBOX_NAMESPACE=true"])
+    docs = _render(["--set-string", "configMap.SANDBOX_NAMESPACE=true"])
     namespace = next(d for d in docs if d["kind"] == "Namespace")
     assert namespace["metadata"]["name"] == "true"
     assert _template(docs)["metadata"]["namespace"] == "true"
@@ -318,7 +313,7 @@ def test_the_pods_can_own_their_secret_and_the_namespace_is_a_string() -> None:
 
 
 def test_daemon_policy_follows_custom_workload_labels() -> None:
-    docs = _render([*_NO_CRAFT, "--set-string", "api.deploymentLabels.app=my-api"])
+    docs = _render(["--set-string", "api.deploymentLabels.app=my-api"])
     policy = _find(docs, "NetworkPolicy", _POLICY)
     assert policy is not None
     (rule,) = policy["spec"]["ingress"]
@@ -330,7 +325,6 @@ def test_daemon_policy_follows_custom_workload_labels() -> None:
 def test_daemon_policy_takes_labels_without_an_app_key() -> None:
     docs = _render(
         [
-            *_NO_CRAFT,
             "--set",
             "api.deploymentLabels.app=null",
             "--set-string",

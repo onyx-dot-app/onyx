@@ -294,7 +294,7 @@ deletes live objects after that many days.
 #### Sandbox archive bucket
 
 `onyx` creates a second `gcs` bucket when `enable_sandbox_archive_bucket` is
-true. It holds Craft sandbox session archives:
+true. It holds chat sandbox session archives:
 
 - Its own Cloud KMS key (`create_kms_key = true`). The composition enables the
   Cloud KMS API when `enable_project_apis` is on
@@ -384,8 +384,8 @@ Federation lets IAM name a Kubernetes service account directly. The bucket
 grant goes to the `workload_identity_principal` output. There is no Google
 service account to impersonate and no annotation on the Kubernetes service
 account. Use the same output to grant access to other resources. The exception
-is the Firecracker runtime, which is the default; see [Craft sandboxes on
-Firecracker](#craft-sandboxes-on-firecracker).
+is the Firecracker runtime, which is the default; see [Chat sandboxes on
+Firecracker](#chat-sandboxes-on-firecracker).
 
 **Cloud Armor attaches only to an L7 load balancer.** The chart's
 ingress-nginx controller sits behind a Service of type `LoadBalancer`, which is
@@ -637,9 +637,9 @@ model server only, or use the `gke` module with `gpu_accelerator_count = 2`.
 Helm merges `resources` with the chart defaults, so the CPU and memory requests
 and limits stay.
 
-## Craft sandboxes on Firecracker
+## Chat sandboxes on Firecracker
 
-Chat sandbox tools and Craft run each sandbox as a Firecracker microVM, which
+Chat sandbox tools run each sandbox as a Firecracker microVM, which
 needs `/dev/kvm`. The defaults make a Firecracker sandbox pool:
 
 ```hcl
@@ -651,8 +651,8 @@ craft_sandbox_runtime    = "auto" # default
 `sandbox_node_machine_type` (default `n2-standard-8`) without gVisor, and
 `"pod"` on other pools. Set `"firecracker"` to make the plan fail on a pool
 that cannot run it. Set `"pod"` to keep a pod sandbox pool. Set
-`enable_sandbox_node_pool = false` for no sandbox nodes. Opencode Craft
-sessions still run as pods, so add a pod sandbox pool if you use them:
+`enable_sandbox_node_pool = false` for no sandbox nodes. With `auto`, a sandbox runs as a pod when no KVM node can serve it.
+To keep those pods on their own nodes, add a pod sandbox pool:
 
 ```hcl
 enable_craft_pod_sandbox_node_pool = true
@@ -729,7 +729,7 @@ gcloud container clusters resize <cluster> --node-pool <sandbox pool> \
 
 ### Signed GCS URLs
 
-Craft Firecracker gives sandboxes signed GCS URLs. Without a key file, a signed
+Firecracker gives sandboxes signed GCS URLs. Without a key file, a signed
 URL is signed through the IAM `signBlob` API, which needs a Google service
 account. The direct Workload Identity principal has none, so with the Firecracker
 runtime the `gke` module:

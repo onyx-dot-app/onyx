@@ -72,7 +72,7 @@ output "opensearch_domain_arn" {
 }
 
 output "sandbox_archive_bucket_name" {
-  description = "Name of the Craft sandbox archive bucket. Null unless enable_sandbox_archive_bucket is true."
+  description = "Name of the sandbox archive bucket. Null unless enable_sandbox_archive_bucket is true."
   value       = var.enable_sandbox_archive_bucket ? module.s3_sandbox_archive[0].bucket_name : null
 }
 
