@@ -158,9 +158,11 @@ test.describe("Onboarding Flow @exclusive", () => {
       const sessionId = await client.createChatSession("Onboarding return");
       try {
         // The user arrives after the first render
-        await namePromptPage.gotoBeforeUserLoads();
+        const loaderTop = await namePromptPage.gotoBeforeUserLoads();
         await expect(namePromptPage.namePrompt).toBeVisible();
         const freshTop = await namePromptPage.settledChatInputTop();
+        // The input replaces its placeholder in place
+        expect(Math.abs(freshTop - loaderTop)).toBeLessThanOrEqual(2);
 
         await namePromptPage.gotoChat(sessionId);
         // From the chat's layout, where the bottom row is empty

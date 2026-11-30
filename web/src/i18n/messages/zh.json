@@ -14363,11 +14363,6 @@
         "alt": "徽标"
       }
     },
-    "initializingLoader": {
-      "initializing": {
-        "text": "正在初始化 {appName}"
-      }
-    },
     "inputElement": {
       "removeButton": {
         "tooltip": "移除"

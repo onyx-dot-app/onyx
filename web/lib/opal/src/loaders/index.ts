@@ -4,6 +4,9 @@ export {
   type CardLoaderProps,
 } from "@opal/loaders/card-loader/components";
 
+/* ChatInputLoader */
+export { ChatInputLoader } from "@opal/loaders/chat-input-loader/components";
+
 /* ChatMessageLoader */
 export {
   ChatMessageLoader,

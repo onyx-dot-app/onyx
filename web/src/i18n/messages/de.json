@@ -14363,11 +14363,6 @@
         "alt": "Logo"
       }
     },
-    "initializingLoader": {
-      "initializing": {
-        "text": "{appName} wird initialisiert"
-      }
-    },
     "inputElement": {
       "removeButton": {
         "tooltip": "Entfernen"

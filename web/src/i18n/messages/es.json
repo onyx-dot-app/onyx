@@ -14363,11 +14363,6 @@
         "alt": "Logotipo"
       }
     },
-    "initializingLoader": {
-      "initializing": {
-        "text": "Inicializando {appName}"
-      }
-    },
     "inputElement": {
       "removeButton": {
         "tooltip": "Eliminar"

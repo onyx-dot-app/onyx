@@ -15,7 +15,7 @@ export class OnboardingNamePromptPage {
   readonly onboardingHeader: Locator;
   readonly nameStep: Locator;
   readonly noAgentModal: Locator;
-  readonly initializingLoader: Locator;
+  readonly composerLoader: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -25,7 +25,9 @@ export class OnboardingNamePromptPage {
     this.onboardingHeader = page.locator('[data-label="onboarding-header"]');
     this.nameStep = page.locator('[aria-label="onboarding-name-step"]');
     this.noAgentModal = page.getByText("No Agent Available");
-    this.initializingLoader = page.getByText(/^Initializing /);
+    this.composerLoader = page
+      .getByTestId("app-composer-row")
+      .getByRole("status");
   }
 
   /** The signed-in user's saved personalization, read from `/api/me`. */
@@ -46,8 +48,9 @@ export class OnboardingNamePromptPage {
 
   /** Open /app and hold the user's `/api/me` response. The welcome screen
    *  must not show the chat input before it knows the user, so it cannot
-   *  render in one layout and then move into the onboarding layout. */
-  async gotoBeforeUserLoads(): Promise<void> {
+   *  render in one layout and then move into the onboarding layout. Returns
+   *  the top edge of the placeholder that holds the input's place. */
+  async gotoBeforeUserLoads(): Promise<number> {
     let release = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -63,9 +66,12 @@ export class OnboardingNamePromptPage {
     });
     await this.page.goto("/app");
     await requested;
-    await expect(this.initializingLoader).toBeVisible({ timeout: 15000 });
+    await expect(this.composerLoader).toBeVisible({ timeout: 15000 });
     await expect(this.chatInput).toBeHidden();
+    const loaderTop =
+      (await this.composerLoader.boundingBox())?.y ?? Number.NaN;
     release();
+    return loaderTop;
   }
 
   /** Open /app with the agents request failing and the user's `/api/me`
