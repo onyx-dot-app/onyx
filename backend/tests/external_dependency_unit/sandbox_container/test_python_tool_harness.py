@@ -220,6 +220,8 @@ def test_a_timeout_ends_the_processes_that_the_code_started(
     sandbox: ContainerHarnessSandbox, new_ref: NewRef
 ) -> None:
     ref = new_ref()
+    # The sandbox starts first: its start time is not the run's.
+    sandbox.ensure_running(ref)
     begun = time.monotonic()
     run = run_python_in_sandbox(
         sandbox,
