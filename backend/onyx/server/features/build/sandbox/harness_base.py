@@ -575,6 +575,11 @@ class HarnessSandbox(abc.ABC):
         connection. Raises when the browser cannot be reached."""
 
     @abc.abstractmethod
+    def browser_running(self, ref: HarnessSandboxRef) -> bool:
+        """Whether the sandbox runs with its browser started. Never starts
+        the sandbox."""
+
+    @abc.abstractmethod
     def renew_browser_view(self, ref: HarnessSandboxRef) -> None:
         """Keep the sandbox busy for BROWSER_VIEW_LEASE_SECONDS more: a live
         view of the chat is open. Never starts the sandbox."""

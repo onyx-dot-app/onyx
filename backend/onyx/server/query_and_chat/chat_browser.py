@@ -28,6 +28,7 @@ from uuid import UUID, uuid4
 from fastapi import (
     APIRouter,
     Depends,
+    Query,
     UploadFile,
     WebSocket,
     WebSocketDisconnect,
@@ -38,9 +39,11 @@ from starlette.websockets import WebSocketState
 
 from onyx.auth.permissions import require_permission
 from onyx.auth.users import (
-    current_user_from_websocket_cookie,
+    current_user_from_websocket_cookie_or_token,
     read_websocket_cookie_user,
+    read_websocket_user_by_id,
 )
+from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME
 from onyx.db.chat import get_owned_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
@@ -290,17 +293,43 @@ async def _pump(
         await _close(websocket, CLOSE_RECONNECT, "The browser connection ended.")
 
 
+def _resumable_browser_ref(chat_session_id: UUID, user: User) -> HarnessSandboxRef:
+    """Like _existing_browser_ref, and raises NOT_FOUND unless the browser
+    already runs: a sleeping sandbox lost its tabs, so it stays asleep."""
+    ref = _existing_browser_ref(chat_session_id, user)
+    if not get_harness_sandbox().browser_running(ref):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "The chat has no open browser.")
+    return ref
+
+
+def _websocket_user_reader(
+    websocket: WebSocket, user_id: UUID
+) -> Callable[[], Awaitable[User | None]]:
+    """How the view checks its user again. The session cookie also notices a
+    logout; a view without one, such as in the Chrome extension's side panel,
+    checks the user only."""
+    if websocket.cookies.get(FASTAPI_USERS_AUTH_COOKIE_NAME):
+        return lambda: read_websocket_cookie_user(websocket)
+    return lambda: read_websocket_user_by_id(user_id)
+
+
 @router.websocket("/sessions/{chat_session_id}/browser/ws")
 async def chat_browser_live_view(
     websocket: WebSocket,
     chat_session_id: UUID,
-    user: User = Depends(current_user_from_websocket_cookie),
+    user: User = Depends(current_user_from_websocket_cookie_or_token),
+    resume: bool = Query(False),
 ) -> None:
-    """The live view of the chat's tabs."""
+    """The live view of the chat's tabs. With `resume`, connects only to a
+    browser that already runs, and closes with CLOSE_NOT_FOUND otherwise."""
     # Accepted first, so that a refusal reaches the viewer with its code.
     await websocket.accept()
     try:
-        ref = await asyncio.to_thread(_browser_ref, chat_session_id, user)
+        ref = await asyncio.to_thread(
+            _resumable_browser_ref if resume else _browser_ref,
+            chat_session_id,
+            user,
+        )
     except OnyxError as e:
         await _close_refused(websocket, e)
         return
@@ -312,7 +341,7 @@ async def chat_browser_live_view(
         return
     sandbox = get_harness_sandbox()
     lease = asyncio.create_task(
-        _hold_browser_view(sandbox, ref, lambda: read_websocket_cookie_user(websocket))
+        _hold_browser_view(sandbox, ref, _websocket_user_reader(websocket, user.id))
     )
     try:
         await websocket.send_json({"type": "starting"})

@@ -75,6 +75,8 @@ from onyx.server.features.build.sandbox.firecracker.harness_state import (
     SANDBOX_STATE_PREFIXES,
     SAVED_SESSIONS_PREFIX,
     SESSION_INSTANCES_PREFIX,
+    browser_started_on,
+    forget_browser_started,
     forget_session_on_instances,
     get_exec_session,
     get_ids,
@@ -83,6 +85,7 @@ from onyx.server.features.build.sandbox.firecracker.harness_state import (
     has_session_records,
     is_purged,
     mark_purged,
+    note_browser_started,
     note_wanted,
     put_exec_session,
     remove_exec_session,
@@ -471,7 +474,26 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             raise HarnessSandboxError(f"The browser did not start: {e}") from e
         if service_protocol != BROWSER_SERVICE_PROTOCOL:
             raise HarnessSandboxError(_OLDER_BROWSER_IMAGE)
+        note_browser_started(
+            get_cache_backend(tenant_id=ref.tenant_id),
+            ref.sandbox_id,
+            instance.identity,
+        )
         return instance
+
+    def browser_running(self, ref: HarnessSandboxRef) -> bool:
+        """Also requires the chat's session on the instance: a chat that has
+        pages in the browser set it up there, so a view of it restores
+        nothing."""
+        tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
+        instance = self._instance_if_running(tenant_cache, ref.sandbox_id)
+        if instance is None:
+            return False
+        return browser_started_on(
+            tenant_cache, ref.sandbox_id, instance.identity
+        ) and ref.session_id in sessions_on_instance(
+            tenant_cache, ref.sandbox_id, instance.identity
+        )
 
     def renew_browser_view(self, ref: HarnessSandboxRef) -> None:
         set_mark(
@@ -519,6 +541,7 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 # A daemon without a browser has no profile to close.
                 if e.code is not grpc.StatusCode.UNIMPLEMENTED:
                     raise
+            forget_browser_started(tenant_cache, ref.sandbox_id)
             daemon.delete_file(
                 session_id="", path=session_workspace(profile_id), recursive=True
             )

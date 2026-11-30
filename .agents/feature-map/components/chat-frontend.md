@@ -294,12 +294,23 @@
   agent's `browser_open` tool in the open chat, also on a followed
   continuation (`followChatSession`), but not on reload or replay,
   and from the strip's "+" menu (shown when
-  `settings.chat_browser_available`), which sends `newTab`. It closes when
-  the last page of a live browser closes. `ChatRightPanel` gets the stream
+  `settings.chat_browser_available`), which sends `newTab`. Each time the
+  panel opens on a chat whose browser is closed in the panel, a `resume`
+  connect (`countRunningBrowserPages`) asks for the chat's pages without
+  waking the VM or starting Chrome: if the running browser has pages, `resumeBrowser` opens
+  the browser, and shows it unless the user changed the tab meanwhile. It
+  closes when the last page of a live browser closes. A page tab shows
+  `SvgAgent` while the agent drives it (the `tabs` message's
+  `controller`), else the globe. `ChatRightPanel` gets the stream
   and the page tabs from `useChatBrowserTabs`, which owns the stream
   (`useBrowserStream`) and the download and error toasts: its websocket
-  (`/api/chat/sessions/{id}/browser/ws`, cookie auth, owner only) is open
-  while the panel and the chat's browser are open. One view
+  (`/api/chat/sessions/{id}/browser/ws`, owner only) is open
+  while the panel and the chat's browser are open. It authenticates with
+  the session cookie. A page in a frame (`pageIsFramed`), such as the Chrome
+  extension's side panel, may send no cookie on a websocket, so each of its
+  connects sends a one-use token from `POST /api/voice/ws-token`
+  (`fetchWebSocketToken`) instead. The api_server checks the viewer again
+  by its session cookie when it has one, else by user ID. One view
   (`sections/chat/browser/`, ported from T3 Code) serves all page tabs; only
   the viewer that controls the tab can send input or navigate, and the
   service adds a missing URL scheme. Page dialogs and file choosers name

@@ -53,6 +53,7 @@ const TAB = {
   url: "https://example.com/",
   title: "Example Domain",
   loading: false,
+  controller: "agent",
   dialog: null,
 };
 
@@ -77,8 +78,11 @@ function Viewer({ active }: ViewerProps) {
   return <BrowserPanel sessionId="chat-1" stream={stream} />;
 }
 
-function renderPanel(active = true) {
-  return render(<Viewer active={active} />);
+/** Renders the panel, then lets its first connect fetch its token. */
+async function renderPanel(active = true) {
+  const view = render(<Viewer active={active} />);
+  await act(async () => undefined);
+  return view;
 }
 
 const originalWebSocket = globalThis.WebSocket;
@@ -109,49 +113,53 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test("an inactive stream opens no connection", () => {
-  renderPanel(false);
+test("an inactive stream opens no connection", async () => {
+  await renderPanel(false);
   expect(FakeSocket.instances).toHaveLength(0);
 });
 
-test("without a backend it shows the disconnected state with a retry", () => {
+test("without a backend it shows the disconnected state with a retry", async () => {
   jest.useFakeTimers();
   try {
-    renderPanel();
+    await renderPanel();
     act(() => socket().closeWith(1006));
     expect(screen.getByText("The browser disconnected")).toBeInTheDocument();
-    act(() => screen.getByRole("button", { name: "Retry" }).click());
+    await act(async () =>
+      screen.getByRole("button", { name: "Retry" }).click()
+    );
     expect(FakeSocket.instances).toHaveLength(2);
   } finally {
     jest.useRealTimers();
   }
 });
 
-test("connects that never open stop with a retry", () => {
+test("connects that never open stop with a retry", async () => {
   jest.useFakeTimers();
   try {
-    renderPanel();
+    await renderPanel();
     for (let i = 0; i < 6; i++) {
       act(() => socket().closeWith(1006));
-      act(() => jest.advanceTimersByTime(10_000));
+      await act(() => jest.advanceTimersByTimeAsync(10_000));
     }
     expect(screen.getByText("Could not reach the browser")).toBeInTheDocument();
     expect(FakeSocket.instances).toHaveLength(6);
-    act(() => screen.getByRole("button", { name: "Retry" }).click());
+    await act(async () =>
+      screen.getByRole("button", { name: "Retry" }).click()
+    );
     expect(FakeSocket.instances).toHaveLength(7);
   } finally {
     jest.useRealTimers();
   }
 });
 
-test("a forbidden close shows that the browser is off", () => {
-  renderPanel();
+test("a forbidden close shows that the browser is off", async () => {
+  await renderPanel();
   act(() => socket().closeWith(4403));
   expect(screen.getByText("The browser is off")).toBeInTheDocument();
 });
 
-test("shows the chat's tabs and hands control over", () => {
-  renderPanel();
+test("shows the chat's tabs and hands control over", async () => {
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({ type: "tabs", tabs: [TAB], selected: "t1" });
@@ -177,8 +185,8 @@ test("shows the chat's tabs and hands control over", () => {
   expect(socket().sent.at(-1)).toEqual({ type: "releaseControl" });
 });
 
-test("a page without a URL says to type one, and a page with none open offers a new tab", () => {
-  renderPanel();
+test("a page without a URL says to type one, and a page with none open offers a new tab", async () => {
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({
@@ -198,8 +206,8 @@ test("a page without a URL says to type one, and a page with none open offers a 
   expect(socket().sent.at(-1)).toEqual({ type: "newTab" });
 });
 
-test("an edited URL stays with its tab", () => {
-  renderPanel();
+test("an edited URL stays with its tab", async () => {
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({
@@ -229,7 +237,7 @@ test("the agent's cursor waits for a frame and shows only on the tab that it mov
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
   jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
   mockFrames();
-  const { container } = renderPanel();
+  const { container } = await renderPanel();
   const tabs = [TAB, { ...TAB, id: "t2" }];
   const cursor = () => container.querySelector("[data-agent-browser-cursor]");
   act(() => {
@@ -255,8 +263,8 @@ test("the agent's cursor waits for a frame and shows only on the tab that it mov
   expect(cursor()).not.toBeNull();
 });
 
-test("a page dialog asks the controller to answer it", () => {
-  renderPanel();
+test("a page dialog asks the controller to answer it", async () => {
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({
@@ -274,8 +282,8 @@ test("a page dialog asks the controller to answer it", () => {
   expect(socket().sent.at(-1)).toEqual({ type: "dialog", accept: true });
 });
 
-test("a file chooser can be cancelled", () => {
-  renderPanel();
+test("a file chooser can be cancelled", async () => {
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({ type: "tabs", tabs: [TAB], selected: "t1" });
@@ -305,7 +313,7 @@ test("an upload that ends after its file chooser closed does not answer", async 
       finishUpload = resolve;
     })
   );
-  renderPanel();
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({ type: "tabs", tabs: [TAB], selected: "t1" });
@@ -334,7 +342,7 @@ test("a late answer for a replaced file chooser keeps the new one", async () => 
       finishUpload = resolve;
     })
   );
-  renderPanel();
+  await renderPanel();
   openControlled();
   act(() =>
     socket().receive({ type: "fileChooser", id: "f1", multiple: false })
@@ -352,8 +360,8 @@ test("a late answer for a replaced file chooser keeps the new one", async () => 
   expect(screen.getByText("The page asks for files.")).toBeInTheDocument();
 });
 
-test("Shift+Escape leaves the page and lets go of the keys held on it", () => {
-  renderPanel();
+test("Shift+Escape leaves the page and lets go of the keys held on it", async () => {
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({ type: "tabs", tabs: [TAB], selected: "t1" });
@@ -384,8 +392,8 @@ test("Shift+Escape leaves the page and lets go of the keys held on it", () => {
   ]);
 });
 
-test("the file chooser goes when the selected tab changes", () => {
-  renderPanel();
+test("the file chooser goes when the selected tab changes", async () => {
+  await renderPanel();
   const tabs = [TAB, { ...TAB, id: "t2" }];
   act(() => {
     socket().open();
@@ -400,8 +408,8 @@ test("the file chooser goes when the selected tab changes", () => {
   ).not.toBeInTheDocument();
 });
 
-test("the prompt overlay shows only while the page asks something", () => {
-  const { container } = renderPanel();
+test("the prompt overlay shows only while the page asks something", async () => {
+  const { container } = await renderPanel();
   const overlay = () => container.querySelector("[data-browser-prompts]");
   act(() => {
     socket().open();
@@ -415,8 +423,8 @@ test("the prompt overlay shows only while the page asks something", () => {
   expect(overlay()).not.toBeNull();
 });
 
-test("a long paste goes to the page in chunks, in order", () => {
-  renderPanel();
+test("a long paste goes to the page in chunks, in order", async () => {
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({ type: "tabs", tabs: [TAB], selected: "t1" });
@@ -433,8 +441,8 @@ test("a long paste goes to the page in chunks, in order", () => {
   ]);
 });
 
-test("each tab keeps its URL draft until its navigate is sent", () => {
-  renderPanel();
+test("each tab keeps its URL draft until its navigate is sent", async () => {
+  await renderPanel();
   const tabs = [TAB, { ...TAB, id: "t2", url: "https://second.example/" }];
   act(() => {
     socket().open();
@@ -462,9 +470,9 @@ test("each tab keeps its URL draft until its navigate is sent", () => {
   expect(address()).toHaveValue("two.example");
 });
 
-test("a file chooser answer that is not sent keeps the prompt", () => {
+test("a file chooser answer that is not sent keeps the prompt", async () => {
   const toastError = jest.spyOn(toast, "error");
-  renderPanel();
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({ type: "tabs", tabs: [TAB], selected: "t1" });
@@ -479,8 +487,8 @@ test("a file chooser answer that is not sent keeps the prompt", () => {
   );
 });
 
-test("a page dialog takes focus and gives it back to the page", () => {
-  renderPanel();
+test("a page dialog takes focus and gives it back to the page", async () => {
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({ type: "tabs", tabs: [TAB], selected: "t1" });
@@ -498,8 +506,8 @@ test("a page dialog takes focus and gives it back to the page", () => {
   expect(screen.getByRole("textbox", { name: "Browser page" })).toHaveFocus();
 });
 
-test("a shortcut sent to the page does not run in the app", () => {
-  renderPanel();
+test("a shortcut sent to the page does not run in the app", async () => {
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({ type: "tabs", tabs: [TAB], selected: "t1" });
@@ -516,8 +524,8 @@ test("a shortcut sent to the page does not run in the app", () => {
   ).toBe(true);
 });
 
-test("an AltGr key types its character on the page", () => {
-  renderPanel();
+test("an AltGr key types its character on the page", async () => {
+  await renderPanel();
   act(() => {
     socket().open();
     socket().receive({ type: "tabs", tabs: [TAB], selected: "t1" });
@@ -552,7 +560,7 @@ test("another selected tab hides the old page until its own frame comes", async 
     writable: true,
     value: async () => ({ width: 2, height: 2, close: () => undefined }),
   });
-  const { container } = renderPanel();
+  const { container } = await renderPanel();
   const canvas = () => container.querySelector("canvas");
   const frame = () =>
     socket().dispatchEvent(
@@ -634,8 +642,8 @@ const mouseSent = () =>
     (message) => (message as { type: string }).type === "mouse"
   );
 
-test("a dialog and a file chooser name the origin that asks, when known", () => {
-  renderPanel();
+test("a dialog and a file chooser name the origin that asks, when known", async () => {
+  await renderPanel();
   const dialog = { type: "alert", message: "Hello" };
   openControlled([
     { ...TAB, dialog: { ...dialog, origin: "https://example.com" } },
@@ -665,8 +673,8 @@ test("a dialog and a file chooser name the origin that asks, when known", () => 
   expect(screen.getByText("The page asks for a file.")).toBeInTheDocument();
 });
 
-test("a blank page shows its dialog", () => {
-  renderPanel();
+test("a blank page shows its dialog", async () => {
+  await renderPanel();
   openControlled([
     {
       ...TAB,
@@ -679,9 +687,9 @@ test("a blank page shows its dialog", () => {
   expect(screen.queryByText("No page yet")).not.toBeInTheDocument();
 });
 
-test("a dialog answer that is not sent says so", () => {
+test("a dialog answer that is not sent says so", async () => {
   const toastError = jest.spyOn(toast, "error");
-  renderPanel();
+  await renderPanel();
   openControlled([{ ...TAB, dialog: { type: "confirm", message: "Sure?" } }]);
   socket().readyState = 0;
   act(() => screen.getByRole("button", { name: "Accept" }).click());
@@ -691,8 +699,8 @@ test("a dialog answer that is not sent says so", () => {
   expect(screen.getByText("Sure?")).toBeInTheDocument();
 });
 
-test("a file chooser takes focus and gives it back to the page", () => {
-  renderPanel();
+test("a file chooser takes focus and gives it back to the page", async () => {
+  await renderPanel();
   openControlled();
   const page = screen.getByRole("textbox", { name: "Browser page" });
   act(() => page.focus());
@@ -704,8 +712,8 @@ test("a file chooser takes focus and gives it back to the page", () => {
   expect(page).toHaveFocus();
 });
 
-test("a closed dialog leaves the focus where the user moved it", () => {
-  renderPanel();
+test("a closed dialog leaves the focus where the user moved it", async () => {
+  await renderPanel();
   openControlled([{ ...TAB, dialog: { type: "confirm", message: "Sure?" } }]);
   const address = screen.getByRole("textbox", { name: "Address" });
   act(() => address.focus());
@@ -722,7 +730,7 @@ test("an upload that fails after its file chooser closed shows no error", async 
       failUpload = reject;
     })
   );
-  renderPanel();
+  await renderPanel();
   openControlled();
   act(() =>
     socket().receive({ type: "fileChooser", id: "f1", multiple: false })
@@ -737,8 +745,8 @@ test("an upload that fails after its file chooser closed shows no error", async 
   expect(toastError).not.toHaveBeenCalled();
 });
 
-test("a key released after a modifier went down still goes up on the page", () => {
-  renderPanel();
+test("a key released after a modifier went down still goes up on the page", async () => {
+  await renderPanel();
   openControlled();
   const input = screen.getByRole("textbox", { name: "Browser page" });
   fireEvent.keyDown(input, { key: "v", code: "KeyV" });
@@ -760,8 +768,8 @@ test("a key released after a modifier went down still goes up on the page", () =
   expect(socket().sent).toHaveLength(sent);
 });
 
-test("a key pressed before composition began goes up on the page", () => {
-  renderPanel();
+test("a key pressed before composition began goes up on the page", async () => {
+  await renderPanel();
   openControlled();
   const input = screen.getByRole("textbox", { name: "Browser page" });
   fireEvent.keyDown(input, { key: "a", code: "KeyA", keyCode: 65 });
@@ -785,7 +793,7 @@ test("a key pressed before composition began goes up on the page", () => {
 
 test("a page switch forgets the old page's clicks, held buttons, keys and touch", async () => {
   mockFrames();
-  const { container } = renderPanel();
+  const { container } = await renderPanel();
   const tabs = [TAB, { ...TAB, id: "t2" }];
   openControlled(tabs);
   act(() => socket().receive({ type: "viewport", width: 400, height: 300 }));
@@ -817,7 +825,7 @@ test("a page switch forgets the old page's clicks, held buttons, keys and touch"
 
 test("a touch that starts outside the page clicks nothing", async () => {
   mockFrames(400, 200);
-  const { container } = renderPanel();
+  const { container } = await renderPanel();
   openControlled();
   act(() => socket().receive({ type: "viewport", width: 400, height: 200 }));
   // A 400x200 frame in a 400x300 canvas leaves 50px bands above and below
@@ -841,7 +849,7 @@ test("the agent's cursor follows the canvas's size", async () => {
     return observer;
   });
   mockFrames();
-  const { container } = renderPanel();
+  const { container } = await renderPanel();
   const cursor = () =>
     container.querySelector<HTMLElement>("[data-agent-browser-cursor]");
   act(() => {
