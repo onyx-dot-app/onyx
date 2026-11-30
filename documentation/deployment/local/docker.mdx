@@ -77,9 +77,9 @@ the new images run on the old Compose files and miss new services and settings.
 The [Onyx CLI](/deployment/local/onyx_cli#upgrade) does these steps for you.
 
 <Warning>
-  A release can ship a newer OpenSearch, for example 3.10.1 in place of 3.6.0. After the upgrade,
-  an older OpenSearch cannot open the data. Back up the `opensearch-data` volume first if you may need to roll back.
-  Without a backup, a rollback means a full re-index.
+  A release can ship a newer OpenSearch. After the upgrade, an older OpenSearch cannot open the data.
+  Back up the `opensearch-data` volume first if you may need to roll back. Without a backup,
+  a rollback means a full re-index.
 </Warning>
 
 <Steps>

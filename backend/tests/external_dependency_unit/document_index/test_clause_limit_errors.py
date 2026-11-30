@@ -95,8 +95,7 @@ def _keyword(index: OpenSearchDocumentIndex, query: str) -> None:
 
 @pytest.mark.parametrize("search", [_hybrid, _keyword])
 # Nested clauses overflow first. A larger query fails while the query is built.
-# The bundled OpenSearch answers both with HTTP 400. Clusters on 3.6 answer the
-# first with HTTP 500, which the search tool unit tests cover.
+# Both return HTTP 400.
 @pytest.mark.parametrize("word_count", [600, 1_200])
 def test_oversized_queries_are_clause_limit_errors(
     document_index: OpenSearchDocumentIndex,
