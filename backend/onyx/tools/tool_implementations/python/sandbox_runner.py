@@ -108,7 +108,7 @@ def run(path):
         exec(compile(single, "<stdin>", "single"), scope)
 
 
-def manifest(root, max_entries):
+def manifest(root, max_entries, max_hash_bytes):
     entries = []
     truncated = False
     skipped = 0
@@ -128,10 +128,12 @@ def manifest(root, max_entries):
                 break
             digest = hashlib.sha256()
             try:
-                with open(path, "rb") as f:
-                    for block in iter(lambda: f.read(1 << 20), b""):
-                        digest.update(block)
                 size = os.path.getsize(path)
+                # A file over the limit is never returned: no hash.
+                if size <= max_hash_bytes:
+                    with open(path, "rb") as f:
+                        for block in iter(lambda: f.read(1 << 20), b""):
+                            digest.update(block)
             except OSError:
                 skipped += 1
                 continue
@@ -139,7 +141,7 @@ def manifest(root, max_entries):
                 {
                     "path": os.path.relpath(path, root),
                     "size": size,
-                    "sha256": digest.hexdigest(),
+                    "sha256": digest.hexdigest() if size <= max_hash_bytes else "",
                 }
             )
         if truncated:
@@ -147,6 +149,21 @@ def manifest(root, max_entries):
     json.dump(
         {"entries": entries, "truncated": truncated, "skipped": skipped}, sys.stdout
     )
+
+
+def reap(run_id):
+    # Ends the processes that the code left (they carry its run ID), so they
+    # release the stderr pipe and stop writing.
+    marker = f"ONYX_PYTHON_RUN={run_id}".encode()
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit() or int(pid) == os.getpid():
+            continue
+        try:
+            with open(f"/proc/{pid}/environ", "rb") as f:
+                if marker in f.read().split(b"\\0"):
+                    os.kill(int(pid), 9)
+        except OSError:
+            pass
 
 
 def cap(path, max_bytes):
@@ -174,7 +191,9 @@ def cap(path, max_bytes):
 
 
 if sys.argv[1] == "--manifest":
-    manifest(sys.argv[2], int(sys.argv[3]))
+    manifest(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
+elif sys.argv[1] == "--reap":
+    reap(sys.argv[2])
 elif sys.argv[1] == "--cap":
     cap(sys.argv[2], int(sys.argv[3]))
 else:
@@ -238,23 +257,33 @@ def _command(
     runner = q(f"{run_dir}/runner.py")
     stderr = q(f"{run_dir}/stderr")
     link = q(f"{workspace}/{CHAT_FILES_DIR}")
+    run_id = q(posixpath.basename(run_dir))
     return (
         f"mkdir -p {q(workspace)} && cd {q(workspace)} && "
         # The chat's file copies, at the relative path that the sandbox tools
         # name. The manifest does not follow the link.
         f"{{ [ -e {link} ] || ln -s {q(attachments)} {link}; }} && "
-        # No bytecode: an imported attachment leaves no __pycache__ output.
-        # Stderr goes through the cap while the code runs; stdout stays on fd 1.
-        f"{{ MPLBACKEND=Agg PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 "
-        # --foreground keeps Python in the command's process group, which a
-        # Stop kills.
+        # stdout stays on fd 1; stderr goes through the cap while the code
+        # runs. --foreground keeps Python in the command's process group,
+        # which a Stop kills. No bytecode: an imported attachment leaves no
+        # __pycache__ output.
+        f"{{ {{ s=$SECONDS; "
+        f"MPLBACKEND=Agg PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 "
+        f"ONYX_PYTHON_RUN={run_id} "
         f"timeout --foreground --kill-after={_KILL_AFTER_SECONDS} "
         f"{timeout_seconds} python3 {runner} {q(f'{run_dir}/code.py')} "
-        f"2>&1 1>&3 3>&- < /dev/null | "
-        f"python3 {runner} --cap {stderr} {stderr_max_bytes}; "
-        f"rc=${{PIPESTATUS[0]}}; }} 3>&1; "
+        f"2>&1 1>&3 3>&- < /dev/null; rc=$?; "
+        # A timeout, not the code's own exit code: the run lasted the limit.
+        f"if [ $((SECONDS - s)) -ge {timeout_seconds} ]; then "
+        f"case $rc in {'|'.join(map(str, sorted(_TIMEOUT_EXIT_CODES)))}) echo 1 > {q(f'{run_dir}/timed_out')};; esac; fi; "
+        f"echo $rc > {q(f'{run_dir}/rc')}; "
+        # Processes that the code left end with it.
+        f"python3 {runner} --reap {run_id} > /dev/null 2>&1 3>&-; }} | "
+        f"python3 {runner} --cap {stderr} {stderr_max_bytes}; }} 3>&1; "
+        f"rc=$(cat {q(f'{run_dir}/rc')} 2> /dev/null || echo 1); "
         f"timeout --foreground --kill-after={_KILL_AFTER_SECONDS} {int(_GRACE_SECONDS)} "
         f"python3 {runner} --manifest {q(workspace)} {_MANIFEST_MAX_ENTRIES} "
+        f"{MAX_GENERATED_FILE_BYTES} "
         f"> {q(f'{run_dir}/manifest.json')} 2> /dev/null; exit $rc"
     )
 
@@ -315,6 +344,7 @@ def _collect_generated_files(
     ref: HarnessSandboxRef,
     workspace: str,
     staged_hashes: dict[str, str],
+    staged_sizes: dict[str, int],
     chat_session_id: UUID,
 ) -> tuple[list[PythonExecutionFile], str | None]:
     """Save the new and changed workspace files as chat files."""
@@ -325,6 +355,8 @@ def _collect_generated_files(
         entry
         for entry in manifest.entries
         if staged_hashes.get(entry.path) != entry.sha256
+        # An input over the hash limit counts as unchanged at its size.
+        and not (entry.sha256 == "" and staged_sizes.get(entry.path) == entry.size)
     ]
     files: list[PythonExecutionFile] = []
     skipped = 0
@@ -399,9 +431,11 @@ def run_python_in_sandbox(
         sandbox.write_file(ref, f"{run_dir}/runner.py", _RUNNER.encode())
         sandbox.write_file(ref, f"{run_dir}/code.py", code.encode())
         staged_hashes: dict[str, str] = {}
+        staged_sizes: dict[str, int] = {}
         for staged in files:
             sandbox.write_file(ref, f"{workspace}/{staged.name}", staged.content)
             staged_hashes[staged.name] = hashlib.sha256(staged.content).hexdigest()
+            staged_sizes[staged.name] = len(staged.content)
 
         timeout_seconds = max(1, -(-timeout_ms // 1000))
         until = (
@@ -412,7 +446,6 @@ def run_python_in_sandbox(
         )
         stderr_max_bytes = max_output_chars * 4
         output = _Output(max_output_chars)
-        started = time.monotonic()
         result = _drain(
             sandbox.exec_command(
                 ref,
@@ -458,16 +491,13 @@ def run_python_in_sandbox(
             raise HarnessSandboxError(
                 "The Python run did not stop after its time limit."
             )
-        # Code can exit with 124 or 137 itself: only a run that lasted the
-        # limit timed out.
-        ran_seconds = time.monotonic() - started
 
         stderr = _read_text(sandbox, ref, f"{run_dir}/stderr", stderr_max_bytes + 1024)
         generated, notice = _collect_generated_files(
-            sandbox, ref, workspace, staged_hashes, ref.session_id
+            sandbox, ref, workspace, staged_hashes, staged_sizes, ref.session_id
         )
         timed_out = killed or (
-            result.exit_code in _TIMEOUT_EXIT_CODES and ran_seconds >= timeout_seconds
+            _read_text(sandbox, ref, f"{run_dir}/timed_out", 16).strip() == "1"
         )
         if timed_out:
             stderr += f"\nExecution timed out after {timeout_seconds} seconds."

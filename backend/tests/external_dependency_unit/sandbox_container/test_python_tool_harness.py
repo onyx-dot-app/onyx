@@ -5,6 +5,7 @@ rule are those of `test_docker_harness_sandbox.py`."""
 import json
 import posixpath
 import threading
+import time
 from collections.abc import Iterator
 from uuid import UUID
 
@@ -212,6 +213,31 @@ def test_a_stop_kills_the_python_process(
     stop.join()
     left = collect_exec_result(sandbox.exec_command(ref, "pgrep -f code.py"))
     # pgrep exits 1 when no process matches.
+    assert left.exit_code == 1, left.head
+
+
+def test_a_timeout_ends_the_processes_that_the_code_started(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    begun = time.monotonic()
+    run = run_python_in_sandbox(
+        sandbox,
+        ref,
+        code=(
+            "import subprocess, time\n"
+            "subprocess.Popen(['sleep', '300'])\n"
+            "time.sleep(300)"
+        ),
+        files=[],
+        invocation=_invocation(""),
+        timeout_ms=2_000,
+        max_output_chars=100,
+    )
+
+    assert run.timed_out
+    assert time.monotonic() - begun < 30
+    left = collect_exec_result(sandbox.exec_command(ref, "pgrep -x sleep"))
     assert left.exit_code == 1, left.head
 
 
