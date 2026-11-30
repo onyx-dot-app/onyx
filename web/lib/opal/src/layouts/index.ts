@@ -108,11 +108,7 @@ export {
   type SidebarRootProps,
   type SidebarRailProps,
 } from "@opal/layouts/sidebar/components";
-export {
-  useSidebarFolded,
-  useSidebarPeek,
-  type SidebarPeekHandlers,
-} from "@opal/layouts/sidebar/context";
+export { useSidebarFolded } from "@opal/layouts/sidebar/context";
 
 /* AuthLayouts */
 export * as AuthLayouts from "@opal/layouts/auth/components";

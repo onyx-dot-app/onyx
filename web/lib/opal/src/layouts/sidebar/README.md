@@ -52,8 +52,7 @@ tooltips. Under a rail, `Header` shows the `logo` and the `wordmark` together
 with no fold button: the rail holds it.
 
 **Peek.** With `onPeekChange`, a folded desktop sidebar peeks: hovering a rail
-tab wrapped in `SidebarLayouts.RailPeek` (or one that spreads
-`useSidebarPeek()(key)`) calls `onPeekChange(key)`, and the
+tab wrapped in `SidebarLayouts.RailPeek` calls `onPeekChange(key)`, and the
 panel shows as a floating card beside the rail, over the page. Render that
 tab's content in the panel while `peek` is set. The peek opens after a short
 hover, switches when the pointer rests on another tab, and closes when the

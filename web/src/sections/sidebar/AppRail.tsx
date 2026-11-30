@@ -22,7 +22,6 @@ import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
 import { useUser } from "@/providers/UserProvider";
-import { useChatShortcutActions } from "@/lib/shortcuts/hooks";
 
 const RAIL_LOGO_SIZE_PX = 28;
 
@@ -54,14 +53,15 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   const activeWindow = sidebarWindow(usePathname());
   const { hasAdminAccess, adminCapabilities } = useUser();
   const newSession = appPosition.linkToNewSession();
-  const { resetNewSession } = useChatShortcutActions();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
   // Folded, hovering a window's tab shows its sidebar, and clicking it opens
   // the sidebar.
   const { folded, setFolded } = useSidebarState();
   // A plain click opens the sidebar; a modified click is the browser's (a
-  // new tab) and leaves this tab as it is. Folded, a plain click on the
-  // window already shown only opens its sidebar, so the page stays.
+  // new tab) and leaves this tab as it is. A plain click on the window
+  // already shown keeps its page: while folded it only opens the sidebar,
+  // and in Chat always, as Home would start a new session and end an
+  // incognito chat (New Session in the sidebar does that).
   const opening = <
     T extends {
       onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
@@ -74,7 +74,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
     onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
       if (!isPlainClick(event)) return;
       setFolded(false);
-      if (folded && activeWindow === window) {
+      if (activeWindow === window && (folded || window === "chat")) {
         event.preventDefault();
         return;
       }
@@ -112,21 +112,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
       <SidebarLayouts.RailPeek peekKey="chat" data-testid="AppRail/chat">
         <SidebarTab
           icon={SvgHome}
-          href={newSession.href}
-          onClick={(event) => {
-            if (!isPlainClick(event)) return;
-            setFolded(false);
-            // Already in Chat, a plain click keeps the current chat (an
-            // incognito chat would end). New Session in the sidebar starts
-            // over.
-            if (activeWindow === "chat") {
-              event.preventDefault();
-              return;
-            }
-            const handledBefore = event.defaultPrevented;
-            newSession.onClick(event);
-            if (!handledBefore && event.defaultPrevented) resetNewSession();
-          }}
+          {...opening(newSession, "chat")}
           selected={activeWindow === "chat"}
         >
           {t("appRail.chat.label")}

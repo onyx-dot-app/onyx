@@ -31,8 +31,6 @@ import { useSidebarState } from "@opal/layouts/root/components";
 import {
   SidebarFoldedContext,
   SidebarLabelTooltipOffContext,
-  SidebarPeekContext,
-  type SidebarPeekHandlers,
 } from "@opal/layouts/sidebar/context";
 import useScreenSize from "@opal/hooks/useScreenSize";
 import { useOpalStrings } from "@opal/strings";
@@ -57,12 +55,188 @@ const PEEK_SWITCH_DELAY_MS = 80;
 const PEEK_DOCK_MS = 260;
 
 // ---------------------------------------------------------------------------
+// Rail peek — a folded sidebar shown over the page from a hovered rail tab
+// ---------------------------------------------------------------------------
+
+/** Pointer handlers a rail tab spreads to peek its sidebar. */
+interface RailPeekHandlers {
+  onPointerEnter?: (event: React.PointerEvent<HTMLElement>) => void;
+  onPointerLeave?: () => void;
+}
+
+interface RailPeek {
+  /** Hovering a rail tab peeks: folded, on desktop, with `onPeekChange`. */
+  enabled: boolean;
+  peeking: boolean;
+  /** The peek is settling into the sidebar that just unfolded. */
+  docking: boolean;
+  handlersFor: (key: string) => RailPeekHandlers;
+  onColumnLeave: (() => void) | undefined;
+}
+
+const RailPeekContext = createContext<RailPeek>({
+  enabled: false,
+  peeking: false,
+  docking: false,
+  handlersFor: () => ({}),
+  onColumnLeave: undefined,
+});
+
+interface UseRailPeekOptions {
+  enabled: boolean;
+  folded: boolean;
+  peek: string | null;
+  onPeekChange: ((peek: string | null) => void) | undefined;
+  /** The panel, which the peek shows as a card. */
+  panelRef: React.RefObject<HTMLDivElement | null>;
+}
+
+/** Owns the peek's timing: when hovering a rail tab opens, switches, keeps,
+ * docks and closes it. `peek` itself stays with the caller. */
+function useRailPeek({
+  enabled,
+  folded,
+  peek,
+  onPeekChange,
+  panelRef,
+}: UseRailPeekOptions): RailPeek {
+  const peeking = enabled && peek !== null;
+  const openTimer = useRef<number | undefined>(undefined);
+  const closeTimer = useRef<number | undefined>(undefined);
+
+  const keepPeek = useCallback(() => {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = undefined;
+  }, []);
+
+  const closePeekLater = useCallback(() => {
+    window.clearTimeout(closeTimer.current);
+    const tryClose = () => {
+      // A menu or a dialog opened from the peek renders outside it (a
+      // confirmation, the chat search). Keep the peek, and the content that
+      // owns them, while a popup trigger in it is expanded (a disclosure does
+      // not count) or a dialog is open.
+      if (
+        panelRef.current?.querySelector(
+          '[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]'
+        ) ||
+        document.querySelector('[role="dialog"], [role="alertdialog"]')
+      ) {
+        closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
+        return;
+      }
+      closeTimer.current = undefined;
+      onPeekChange?.(null);
+    };
+    closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
+  }, [onPeekChange, panelRef]);
+
+  // Ends the peek now, with any pending open, which would reopen it.
+  const endPeek = useCallback(() => {
+    window.clearTimeout(openTimer.current);
+    onPeekChange?.(null);
+  }, [onPeekChange]);
+
+  // While peeking, the document's pointer moves decide when the peek closes:
+  // it stays over a peeking tab or the card, and the rest of the rail and the
+  // page close it. React counts a portaled menu or dialog as inside the
+  // column, so the column's own events cannot decide this.
+  useEffect(() => {
+    if (!peeking) return;
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        (target.closest("[data-rail-peek]") ||
+          panelRef.current?.contains(target))
+      ) {
+        keepPeek();
+      } else if (closeTimer.current === undefined) {
+        closePeekLater();
+      }
+    };
+    document.addEventListener("pointermove", onPointerMove);
+    return () => document.removeEventListener("pointermove", onPointerMove);
+  }, [peeking, keepPeek, closePeekLater, panelRef]);
+
+  const handlersFor = useCallback(
+    (key: string): RailPeekHandlers =>
+      enabled
+        ? {
+            onPointerEnter: (event) => {
+              if (event.pointerType === "touch") return;
+              keepPeek();
+              window.clearTimeout(openTimer.current);
+              openTimer.current = window.setTimeout(
+                () => onPeekChange?.(key),
+                // Moving between tabs while peeking switches sooner.
+                peek !== null ? PEEK_SWITCH_DELAY_MS : PEEK_OPEN_DELAY_MS
+              );
+            },
+            onPointerLeave: () => {
+              window.clearTimeout(openTimer.current);
+              if (peek !== null) closePeekLater();
+            },
+          }
+        : {},
+    [enabled, peek, onPeekChange, keepPeek, closePeekLater]
+  );
+
+  // Unfolding while peeking docks the peek: the card stays on screen and
+  // settles into the open sidebar as the column widens, keeping the peeked
+  // content until it is done. A ref too, so the effect below sees it at once.
+  const [docking, setDocking] = useState(false);
+  const dockingRef = useRef(false);
+  const wasPeekingRef = useRef(false);
+  useLayoutEffect(() => {
+    if (wasPeekingRef.current && !folded) {
+      dockingRef.current = true;
+      setDocking(true);
+    }
+    wasPeekingRef.current = peeking;
+  }, [peeking, folded]);
+  useEffect(() => {
+    if (!docking) return;
+    const timer = window.setTimeout(() => {
+      dockingRef.current = false;
+      setDocking(false);
+    }, PEEK_DOCK_MS);
+    return () => window.clearTimeout(timer);
+  }, [docking]);
+
+  // Unfolding (once docked), or leaving the desktop layout, ends a peek.
+  useEffect(() => {
+    if (enabled || dockingRef.current) return;
+    window.clearTimeout(openTimer.current);
+    if (peek !== null) onPeekChange?.(null);
+  }, [enabled, peek, docking, onPeekChange]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(openTimer.current);
+      window.clearTimeout(closeTimer.current);
+    },
+    []
+  );
+
+  useHotkey("escape", endPeek, { enabled: peeking, whileTyping: true });
+
+  return {
+    enabled,
+    peeking,
+    docking,
+    handlersFor,
+    // Leaving the window from the rail or the card fires no pointer move.
+    onColumnLeave: enabled ? closePeekLater : undefined,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Root
 // ---------------------------------------------------------------------------
 
 const SidebarFoldableContext = createContext(false);
-/** Whether hovering a rail tab peeks: folded, on desktop, with a peek. */
-const SidebarPeekEnabledContext = createContext(false);
 const SidebarRailedContext = createContext(false);
 
 interface SidebarRootProps {
@@ -80,8 +254,8 @@ interface SidebarRootProps {
   rail?: React.ReactNode;
   /**
    * The rail tab whose sidebar peeks, set through `onPeekChange`. While a
-   * railed desktop sidebar is folded, hovering a rail tab that spreads
-   * `useSidebarPeek()(key)` shows the panel as a floating card beside the
+   * railed desktop sidebar is folded, hovering a rail tab wrapped in
+   * `SidebarLayouts.RailPeek` shows the panel as a floating card beside the
    * rail; the caller renders that tab's content in it.
    */
   peek?: string | null;
@@ -106,129 +280,21 @@ function SidebarRoot({
 
   // Peeking: only a folded, railed sidebar on desktop, where there is a
   // pointer to hover with and room beside the rail.
-  const peekEnabled =
-    railed &&
-    folded &&
-    isMounted &&
-    !isMobile &&
-    !isSmallScreen &&
-    onPeekChange !== undefined;
-  const peeking = peekEnabled && peek !== null;
   const panelRef = useRef<HTMLDivElement>(null);
-  const openTimer = useRef<number | undefined>(undefined);
-  const closeTimer = useRef<number | undefined>(undefined);
-  const closePeekLater = useCallback(() => {
-    window.clearTimeout(closeTimer.current);
-    const tryClose = () => {
-      // A menu or a dialog opened from the peek renders outside it (a
-      // confirmation, the chat search). Keep the peek, and the content that
-      // owns them, while a popup trigger in it is expanded (a disclosure does
-      // not count) or a dialog is open.
-      if (
-        panelRef.current?.querySelector(
-          '[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]'
-        ) ||
-        document.querySelector('[role="dialog"], [role="alertdialog"]')
-      ) {
-        closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
-        return;
-      }
-      closeTimer.current = undefined;
-      onPeekChange?.(null);
-    };
-    closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
-  }, [onPeekChange]);
-
-  const keepPeek = useCallback(() => {
-    window.clearTimeout(closeTimer.current);
-    closeTimer.current = undefined;
-  }, []);
-
-  // While peeking, the document's pointer moves decide when the peek closes.
-  // React counts a portaled menu or dialog as inside the column, so the
-  // column's own leave misses a pointer that leaves through one.
-  const columnRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!peeking) return;
-    const onPointerMove = (event: PointerEvent) => {
-      const column = columnRef.current;
-      if (!column || event.pointerType === "touch") return;
-      // The peek stays over its tab, another peeking tab, or the card; the
-      // rest of the rail and the page close it.
-      const target = event.target;
-      if (
-        target instanceof Element &&
-        (target.closest("[data-rail-peek]") ||
-          panelRef.current?.contains(target))
-      ) {
-        keepPeek();
-      } else if (closeTimer.current === undefined) {
-        closePeekLater();
-      }
-    };
-    document.addEventListener("pointermove", onPointerMove);
-    return () => document.removeEventListener("pointermove", onPointerMove);
-  }, [peeking, keepPeek, closePeekLater]);
-
-  const peekContextValue = useCallback(
-    (key: string): SidebarPeekHandlers =>
-      peekEnabled
-        ? {
-            onPointerEnter: (event) => {
-              if (event.pointerType === "touch") return;
-              keepPeek();
-              window.clearTimeout(openTimer.current);
-              openTimer.current = window.setTimeout(
-                () => onPeekChange?.(key),
-                peek !== null ? PEEK_SWITCH_DELAY_MS : PEEK_OPEN_DELAY_MS
-              );
-            },
-            onPointerLeave: () => {
-              window.clearTimeout(openTimer.current);
-              if (peek !== null) closePeekLater();
-            },
-          }
-        : {},
-    [peekEnabled, peek, onPeekChange, keepPeek, closePeekLater]
-  );
-
-  // Unfolding while peeking docks the peek: the card stays on screen and
-  // settles into the open sidebar as the column widens, keeping the peeked
-  // content until it is done. A ref, so the effect below sees it at once.
-  const [docking, setDocking] = useState(false);
-  const dockingRef = useRef(false);
-  const wasPeekingRef = useRef(false);
-  useLayoutEffect(() => {
-    if (wasPeekingRef.current && !folded) {
-      dockingRef.current = true;
-      setDocking(true);
-    }
-    wasPeekingRef.current = peeking;
-  }, [peeking, folded]);
-  useEffect(() => {
-    if (!docking) return;
-    const timer = window.setTimeout(() => {
-      dockingRef.current = false;
-      setDocking(false);
-    }, PEEK_DOCK_MS);
-    return () => window.clearTimeout(timer);
-  }, [docking]);
-
-  // Unfolding (once docked), or leaving the desktop layout, ends a peek.
-  useEffect(() => {
-    if (peekEnabled) return;
-    // A pending open would peek without a new hover once peeking is back.
-    window.clearTimeout(openTimer.current);
-    if (peek !== null && !dockingRef.current) onPeekChange?.(null);
-  }, [peekEnabled, peek, docking, onPeekChange]);
-
-  useEffect(
-    () => () => {
-      window.clearTimeout(openTimer.current);
-      window.clearTimeout(closeTimer.current);
-    },
-    []
-  );
+  const railPeek = useRailPeek({
+    enabled:
+      railed &&
+      folded &&
+      isMounted &&
+      !isMobile &&
+      !isSmallScreen &&
+      onPeekChange !== undefined,
+    folded,
+    peek,
+    onPeekChange,
+    panelRef,
+  });
+  const { peeking, docking } = railPeek;
 
   // On the overlays, picking a page in the panel closes the sidebar, so the
   // page is not left under the backdrop. A rail tab only switches the panel.
@@ -255,19 +321,6 @@ function SidebarRoot({
     return () => panelElement.removeEventListener("click", onClick);
     // The phone and small-screen overlays mount their own panel element.
   }, [overlaid, isMobile, isSmallScreen, setFolded]);
-
-  useHotkey(
-    "escape",
-    () => {
-      // A pending switch would reopen the peek.
-      window.clearTimeout(openTimer.current);
-      onPeekChange?.(null);
-    },
-    {
-      enabled: peeking,
-      whileTyping: true,
-    }
-  );
 
   // ⌘⇧S / Ctrl+Shift+S folds the sidebar wherever it can fold: a foldable column,
   // or the overlay that small screens force on every sidebar. Only a
@@ -321,18 +374,16 @@ function SidebarRoot({
   // tabs show icons with label tooltips.
   const inner = railed ? (
     <SidebarRailedContext.Provider value={true}>
-      <SidebarPeekContext.Provider value={peekContextValue}>
-        <SidebarPeekEnabledContext.Provider value={peekEnabled}>
-          <SidebarFoldedContext.Provider value={true}>
-            <div
-              className="opal-sidebar-root__inner opal-sidebar-root__rail"
-              data-folded="true"
-            >
-              {rail}
-            </div>
-          </SidebarFoldedContext.Provider>
-        </SidebarPeekEnabledContext.Provider>
-      </SidebarPeekContext.Provider>
+      <RailPeekContext.Provider value={railPeek}>
+        <SidebarFoldedContext.Provider value={true}>
+          <div
+            className="opal-sidebar-root__inner opal-sidebar-root__rail"
+            data-folded="true"
+          >
+            {rail}
+          </div>
+        </SidebarFoldedContext.Provider>
+      </RailPeekContext.Provider>
       {panel}
     </SidebarRailedContext.Provider>
   ) : (
@@ -392,14 +443,12 @@ function SidebarRoot({
   return (
     <SidebarFoldableContext.Provider value={canFold}>
       <div
-        ref={columnRef}
         className="opal-sidebar-root__column"
         data-folded={canFold ? foldedAttr : undefined}
         data-railed={railedAttr}
         data-peek={peeking || undefined}
         data-docking={docking || undefined}
-        onPointerEnter={peekEnabled ? keepPeek : undefined}
-        onPointerLeave={peekEnabled ? closePeekLater : undefined}
+        onPointerLeave={railPeek.onColumnLeave}
       >
         {inner}
       </div>
@@ -681,11 +730,10 @@ function SidebarRailPeek({
   children,
   ...props
 }: SidebarRailPeekProps) {
-  const peekHandlers = useContext(SidebarPeekContext);
-  const peekEnabled = useContext(SidebarPeekEnabledContext);
+  const railPeek = useContext(RailPeekContext);
   return (
-    <SidebarLabelTooltipOffContext.Provider value={peekEnabled}>
-      <div {...props} data-rail-peek="" {...peekHandlers(peekKey)}>
+    <SidebarLabelTooltipOffContext.Provider value={railPeek.enabled}>
+      <div {...props} data-rail-peek="" {...railPeek.handlersFor(peekKey)}>
         {children}
       </div>
     </SidebarLabelTooltipOffContext.Provider>
