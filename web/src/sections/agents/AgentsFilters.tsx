@@ -352,7 +352,8 @@ export function useAgentsFilters<T extends MinimalAgent>(
         <Button
           prominence="tertiary"
           icon={SvgFilter}
-          interaction={filterActive ? "hover" : "rest"}
+          // Unset at rest, so an open list still shows on the button.
+          interaction={filterActive ? "hover" : undefined}
           aria-label={t("filters.label")}
           tooltip={t("filters.label")}
         />

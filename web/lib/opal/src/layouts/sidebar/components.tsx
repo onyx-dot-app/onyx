@@ -110,24 +110,36 @@ function useRailPeek({
   const openTimer = useRef<number | undefined>(undefined);
   const closeTimer = useRef<number | undefined>(undefined);
 
+  // Whether the peek must stay although the pointer left: a menu or a dialog
+  // opened from it renders outside it (a confirmation, the chat search), and
+  // a text field in it may hold what the user is typing. A disclosure's
+  // aria-expanded does not count.
+  const holdsOpen = useCallback((): boolean => {
+    const panel = panelRef.current;
+    const focused = document.activeElement;
+    return Boolean(
+      panel?.querySelector(
+        '[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]'
+      ) ||
+      document.querySelector('[role="dialog"], [role="alertdialog"]') ||
+      (focused &&
+        panel?.contains(focused) &&
+        focused.matches("input, textarea, [contenteditable='true']"))
+    );
+  }, [panelRef]);
+
   // Closing fades the card out, then ends the peek, so its content stays
-  // until the card is gone. A hover back onto the peek cancels the fade.
+  // until the card is gone. A hover back onto the peek cancels the fade,
+  // unless the user dismissed it (Escape).
   const fadeTimer = useRef<number | undefined>(undefined);
+  const dismissedRef = useRef(false);
   const [closing, setClosing] = useState(false);
-  const fadeOut = useCallback(() => {
-    window.clearTimeout(openTimer.current);
-    if (fadeTimer.current !== undefined) return;
-    setClosing(true);
-    fadeTimer.current = window.setTimeout(() => {
-      fadeTimer.current = undefined;
-      setClosing(false);
-      onPeekChange?.(null);
-    }, PEEK_FADE_MS);
-  }, [onPeekChange]);
-  const cancelFade = useCallback(() => {
+  const cancelFade = useCallback((force = false) => {
     if (fadeTimer.current === undefined) return;
+    if (dismissedRef.current && !force) return;
     window.clearTimeout(fadeTimer.current);
     fadeTimer.current = undefined;
+    dismissedRef.current = false;
     setClosing(false);
   }, []);
 
@@ -137,19 +149,35 @@ function useRailPeek({
     cancelFade();
   }, [cancelFade]);
 
+  // Set below; the fade's end hands back to it while something holds the
+  // peek open.
+  const closePeekLaterRef = useRef<() => void>(() => {});
+  const fadeOut = useCallback(
+    (dismissed = false) => {
+      window.clearTimeout(openTimer.current);
+      if (dismissed) dismissedRef.current = true;
+      if (fadeTimer.current !== undefined) return;
+      setClosing(true);
+      fadeTimer.current = window.setTimeout(() => {
+        fadeTimer.current = undefined;
+        setClosing(false);
+        // Something opened during the fade (a search dialog): keep the
+        // peek and close it once that is gone.
+        if (!dismissedRef.current && holdsOpen()) {
+          closePeekLaterRef.current();
+          return;
+        }
+        dismissedRef.current = false;
+        onPeekChange?.(null);
+      }, PEEK_FADE_MS);
+    },
+    [onPeekChange, holdsOpen]
+  );
+
   const closePeekLater = useCallback(() => {
     window.clearTimeout(closeTimer.current);
     const tryClose = () => {
-      // A menu or a dialog opened from the peek renders outside it (a
-      // confirmation, the chat search). Keep the peek, and the content that
-      // owns them, while a popup trigger in it is expanded (a disclosure does
-      // not count) or a dialog is open.
-      if (
-        panelRef.current?.querySelector(
-          '[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]'
-        ) ||
-        document.querySelector('[role="dialog"], [role="alertdialog"]')
-      ) {
+      if (holdsOpen()) {
         closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
         return;
       }
@@ -157,7 +185,10 @@ function useRailPeek({
       fadeOut();
     };
     closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
-  }, [fadeOut, panelRef]);
+  }, [fadeOut, holdsOpen]);
+  useLayoutEffect(() => {
+    closePeekLaterRef.current = closePeekLater;
+  }, [closePeekLater]);
 
   // While peeking, the document's pointer moves decide when the peek closes:
   // it stays over a peeking tab or the card, and the rest of the rail and the
@@ -211,7 +242,9 @@ function useRailPeek({
   // Unfolding while peeking docks the peek: the card stays on screen and
   // settles into the open sidebar as the column widens, keeping the peeked
   // content until it is done. A ref too, so the effect below sees it at once.
-  const [docking, setDocking] = useState(false);
+  // A count, not a flag: each unfold restarts the timer below, even when an
+  // earlier dock had not settled.
+  const [docking, setDocking] = useState(0);
   const dockingRef = useRef(false);
   const wasPeekingRef = useRef(false);
   useLayoutEffect(() => {
@@ -220,9 +253,9 @@ function useRailPeek({
       // peek mid-dock.
       window.clearTimeout(closeTimer.current);
       closeTimer.current = undefined;
-      cancelFade();
+      cancelFade(true);
       dockingRef.current = true;
-      setDocking(true);
+      setDocking((count) => count + 1);
     }
     wasPeekingRef.current = peeking;
   }, [peeking, folded, cancelFade]);
@@ -230,7 +263,7 @@ function useRailPeek({
     if (!docking) return;
     const timer = window.setTimeout(() => {
       dockingRef.current = false;
-      setDocking(false);
+      setDocking(0);
     }, PEEK_DOCK_MS);
     return () => window.clearTimeout(timer);
   }, [docking]);
@@ -242,7 +275,7 @@ function useRailPeek({
     // even mid-dock.
     window.clearTimeout(openTimer.current);
     if (peek !== null && !dockingRef.current) {
-      cancelFade();
+      cancelFade(true);
       onPeekChange?.(null);
     }
   }, [enabled, peek, docking, onPeekChange, cancelFade]);
@@ -256,12 +289,15 @@ function useRailPeek({
     []
   );
 
-  useHotkey("escape", fadeOut, { enabled: peeking, whileTyping: true });
+  useHotkey("escape", () => fadeOut(true), {
+    enabled: peeking,
+    whileTyping: true,
+  });
 
   return {
     enabled,
     peeking,
-    docking,
+    docking: docking > 0,
     closing,
     handlersFor,
     // Leaving the window from the rail or the card fires no pointer move.
@@ -578,7 +614,8 @@ function SidebarHeader(props: SidebarHeaderProps) {
             </div>
           </div>
         )}
-        {props.wordmark && (
+        {/* Either part alone still makes a branding row. */}
+        {(props.logo || props.wordmark) && (
           <div className="opal-sidebar-header__topbar">
             <div
               className="opal-sidebar-header__railed-brand"

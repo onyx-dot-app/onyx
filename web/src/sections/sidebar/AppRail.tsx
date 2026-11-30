@@ -61,8 +61,8 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   // A plain click opens the sidebar; a modified click is the browser's (a
   // new tab) and leaves this tab as it is. A plain click on the window
   // already shown keeps its page: while folded it only opens the sidebar,
-  // and in Chat always, as Chats would start a new session and end an
-  // incognito chat (New Session in the sidebar does that).
+  // and in the user's own Chat always, as Chats would start a new session
+  // and end an incognito chat (New Session in the sidebar does that).
   const opening = <
     T extends {
       onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
@@ -75,7 +75,10 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
     onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
       if (!isPlainClick(event)) return;
       setFolded(false);
-      if (activeWindow === window && (folded || window === "chat")) {
+      // A shared chat is not the user's own; Chats there starts a new
+      // session.
+      const keepsChat = window === "chat" && !appPosition.isSharedChat();
+      if (activeWindow === window && (folded || keepsChat)) {
         event.preventDefault();
         return;
       }
