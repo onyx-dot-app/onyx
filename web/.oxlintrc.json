@@ -577,7 +577,6 @@
         "src/sections/plugins/PluginRow.tsx",
         "src/sections/plugins/PluginsPage.tsx",
         "src/sections/settings/Memories.tsx",
-        "src/lib/app/components/AccountPopover.tsx",
         "src/sections/sidebar/ChatSearchCommandMenu.tsx",
         "src/lib/app/components/NotificationsPopover.tsx",
         "src/sections/skills/InstructionsDisplayModeToggle.tsx",

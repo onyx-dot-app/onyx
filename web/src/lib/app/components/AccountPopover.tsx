@@ -359,7 +359,7 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
         <div id="onyx-user-dropdown">
           <SidebarTab
             icon={(props) => (
-              <div className="relative w-[16px] flex flex-col justify-center items-center">
+              <Section width={1} height="auto" className="relative">
                 <UserAvatar
                   {...props}
                   name={getUserAddressedName(user)}
@@ -370,11 +370,15 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
                 {/* Folded, the label and its count are hidden; a dot on the
                     avatar keeps unread notifications visible. */}
                 {folded && undismissedCount > 0 && (
-                  <span className="absolute -top-0.5 -end-0.5 flex">
+                  <Section
+                    width="auto"
+                    height="auto"
+                    className="absolute -top-0.5 -end-0.5"
+                  >
                     <SvgNotificationBubble size={6} />
-                  </span>
+                  </Section>
                 )}
-              </div>
+              </Section>
             )}
             rightChildren={
               undismissedCount ? (

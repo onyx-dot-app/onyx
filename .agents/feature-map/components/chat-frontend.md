@@ -1167,7 +1167,11 @@ window's rail tab peeks its sidebar as a card over the page (`AppSidebar`
 holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
 `peek`/`onPeekChange` and `useSidebarPeek` do the timing). The admin sidebar
 does not peek. Clicking a window's rail tab, or the admin gear, opens the
-sidebar. On a phone both open as one overlay.
+sidebar; a click while peeking docks the card in place. In Chat, a plain click
+on Home keeps the open chat (an incognito chat would end); New Session starts
+over. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
+sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
+and a traffic-light row wherever its style tag is present. On a phone both open as one overlay.
 
 Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;

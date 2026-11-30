@@ -4,7 +4,7 @@ import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
 import { SidebarLayouts, useSidebarPeek, useSidebarState } from "@opal/layouts";
-import { useNavigation, usePathname } from "@opal/navigation";
+import { isPlainClick, useNavigation, usePathname } from "@opal/navigation";
 import {
   SvgClock,
   SvgHome,
@@ -105,10 +105,17 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
           icon={SvgHome}
           href={newSession.href}
           onClick={(event) => {
+            setFolded(false);
+            // Already in Chat, a plain click keeps the current chat (an
+            // incognito chat would end). New Session in the sidebar starts
+            // over.
+            if (activeWindow === "chat" && isPlainClick(event)) {
+              event.preventDefault();
+              return;
+            }
             const handledBefore = event.defaultPrevented;
             newSession.onClick(event);
             if (!handledBefore && event.defaultPrevented) resetNewSession();
-            setFolded(false);
           }}
           selected={activeWindow === "chat"}
         >

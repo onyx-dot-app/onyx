@@ -1,80 +1,87 @@
-import { expect, test } from "@playwright/test";
+import { test } from "@playwright/test";
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
+import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 
 test.use({ storageState: "admin_auth.json" });
 
 test("the rail switches windows and the sidebar follows", async ({ page }) => {
-  await page.goto("/app");
-  await expect(page.getByTestId("AppSidebar/new-session")).toBeVisible();
+  const shell = new AppShellPage(page);
+  await shell.goto("/app");
+  await shell.expectChatSidebar();
 
-  await page.getByTestId("AppRail/customize").click();
-  await expect(page).toHaveURL(/\/app\/customize\/skills$/);
-  await expect(
-    page.getByRole("link", { name: "Integrations", exact: true })
-  ).toBeVisible();
-  await expect(page.getByTestId("AppSidebar/new-session")).toBeHidden();
+  await shell.clickRailTab("customize");
+  await shell.expectUrl(/\/app\/customize\/skills$/);
+  await shell.expectCustomizeSidebar();
+  await shell.expectChatSidebar(false);
 
-  await page.getByTestId("AppRail/agents").click();
-  await expect(page).toHaveURL(/\/app\/agents$/);
-  await expect(
-    page.getByRole("link", { name: "Explore Agents", exact: true })
-  ).toBeVisible();
+  await shell.clickRailTab("agents");
+  await shell.expectUrl(/\/app\/agents$/);
+  await shell.expectAgentsSidebar();
 
-  await page.getByTestId("AppRail/scheduled").click();
-  await expect(page).toHaveURL(/\/app\/scheduled-tasks$/);
-  await expect(page.getByTestId("new-scheduled-task")).toBeVisible();
+  await shell.clickRailTab("scheduled");
+  await shell.expectUrl(/\/app\/scheduled-tasks$/);
+  await shell.expectScheduledSidebar();
 
-  await page.getByTestId("AppRail/admin").click();
-  await expect(page).toHaveURL(/\/admin\//);
-  await expect(page.getByPlaceholder("Search...")).toBeVisible();
+  await shell.clickRailTab("admin");
+  await shell.expectUrl(/\/admin\//);
+  await shell.expectAdminSidebar();
 
-  await page.getByTestId("AppRail/chat").click();
-  await expect(page).toHaveURL(/\/app$/);
-  await expect(page.getByTestId("AppSidebar/new-session")).toBeVisible();
+  await shell.clickRailTab("chat");
+  await shell.expectUrl(/\/app$/);
+  await shell.expectChatSidebar();
 });
 
 test("folding hides the sidebar and keeps the rail", async ({ page }) => {
-  await page.goto("/app");
-  const newSession = page.getByTestId("AppSidebar/new-session");
-  await expect(newSession).toBeVisible();
+  const shell = new AppShellPage(page);
+  await shell.goto("/app");
+  await shell.expectChatSidebar();
 
-  await page.getByRole("button", { name: "Close Sidebar" }).click();
-  await expect(newSession).toBeHidden();
-  await expect(page.getByTestId("AppRail/customize")).toBeVisible();
+  await shell.foldSidebar();
+  await shell.expectChatSidebar(false);
+  await shell.expectRailTabVisible("customize");
 
-  await page.getByRole("button", { name: "Open Sidebar" }).click();
-  await expect(newSession).toBeVisible();
+  await shell.unfoldSidebar();
+  await shell.expectChatSidebar();
 });
 
 test("folded, hovering a rail tab shows its sidebar and clicking opens it", async ({
   page,
 }) => {
-  await page.goto("/app/customize/skills");
-  const exploreAgents = page.getByRole("link", {
-    name: "Explore Agents",
-    exact: true,
-  });
-  await page.getByRole("button", { name: "Close Sidebar" }).click();
-  await expect(
-    page.getByRole("link", { name: "Integrations", exact: true })
-  ).toBeHidden();
+  const shell = new AppShellPage(page);
+  await shell.goto("/app/customize/skills");
+  await shell.foldSidebar();
+  await shell.expectCustomizeSidebar(false);
 
-  await page.getByTestId("AppRail/agents").hover();
-  await expect(exploreAgents).toBeVisible();
+  await shell.hoverRailTab("agents");
+  await shell.expectAgentsSidebar();
   // The peek does not navigate.
-  await expect(page).toHaveURL(/\/app\/customize\/skills$/);
+  await shell.expectUrl(/\/app\/customize\/skills$/);
 
-  await exploreAgents.hover();
-  await expect(exploreAgents).toBeVisible();
+  await shell.hoverExploreAgents();
+  await shell.expectAgentsSidebar();
 
-  await page.getByRole("searchbox", { name: "Search" }).hover();
-  await expect(exploreAgents).toBeHidden();
+  await shell.hoverPage("Search");
+  await shell.expectAgentsSidebar(false);
 
   // Clicking a rail tab opens its window with the sidebar in place.
-  await page.getByTestId("AppRail/agents").click();
-  await expect(page).toHaveURL(/\/app\/agents$/);
-  await page.getByRole("searchbox", { name: "Search agents" }).hover();
-  await expect(exploreAgents).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Close Sidebar" })
-  ).toBeVisible();
+  await shell.clickRailTab("agents");
+  await shell.expectUrl(/\/app\/agents$/);
+  await shell.hoverPage("Search agents");
+  await shell.expectAgentsSidebar();
+  await shell.expectSidebarOpen();
+});
+
+test("in Chat, the Home tab keeps the open chat", async ({ page }) => {
+  const api = new OnyxApiClient(page.request);
+  const chatId = await api.createChatSession("Rail home keeps chat");
+  const shell = new AppShellPage(page);
+  try {
+    await shell.goto(`/app?chatId=${chatId}`);
+    await shell.expectUrl(new RegExp(`chatId=${chatId}`));
+
+    await shell.clickRailTab("chat");
+    await shell.expectUrl(new RegExp(`chatId=${chatId}`));
+  } finally {
+    await api.deleteChatSession(chatId);
+  }
 });

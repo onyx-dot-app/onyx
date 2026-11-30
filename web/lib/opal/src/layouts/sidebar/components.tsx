@@ -10,6 +10,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { usePathname } from "@opal/navigation/next";
 import {
@@ -50,6 +51,9 @@ const PEEK_CLOSE_DELAY_MS = 250;
 /** Hover time on another rail tab before an open peek switches to it, so a
  * pointer crossing tabs on its way into the peek keeps it. */
 const PEEK_SWITCH_DELAY_MS = 80;
+/** How long a peek takes to settle into the open sidebar; a little over the
+ * fold duration, so the column has finished widening. */
+const PEEK_DOCK_MS = 260;
 
 // ---------------------------------------------------------------------------
 // Root
@@ -151,10 +155,33 @@ function SidebarRoot({
     [peekEnabled, peek, onPeekChange]
   );
 
-  // Unfolding, or leaving the desktop layout, ends a peek.
+  // Unfolding while peeking docks the peek: the card stays on screen and
+  // settles into the open sidebar as the column widens, keeping the peeked
+  // content until it is done. A ref, so the effect below sees it at once.
+  const [docking, setDocking] = useState(false);
+  const dockingRef = useRef(false);
+  const wasPeekingRef = useRef(false);
+  useLayoutEffect(() => {
+    if (wasPeekingRef.current && !folded) {
+      dockingRef.current = true;
+      setDocking(true);
+    }
+    wasPeekingRef.current = peeking;
+  }, [peeking, folded]);
   useEffect(() => {
-    if (!peekEnabled && peek !== null) onPeekChange?.(null);
-  }, [peekEnabled, peek, onPeekChange]);
+    if (!docking) return;
+    const timer = window.setTimeout(() => {
+      dockingRef.current = false;
+      setDocking(false);
+    }, PEEK_DOCK_MS);
+    return () => window.clearTimeout(timer);
+  }, [docking]);
+
+  // Unfolding (once docked), or leaving the desktop layout, ends a peek.
+  useEffect(() => {
+    if (!peekEnabled && peek !== null && !dockingRef.current)
+      onPeekChange?.(null);
+  }, [peekEnabled, peek, docking, onPeekChange]);
 
   useEffect(
     () => () => {
@@ -164,10 +191,43 @@ function SidebarRoot({
     []
   );
 
-  useHotkey("escape", () => onPeekChange?.(null), {
-    enabled: peeking,
-    whileTyping: true,
-  });
+  // On the overlays, picking a page in the panel closes the sidebar, so the
+  // page is not left under the backdrop. A rail tab only switches the panel.
+  const overlaid = isMobile || isSmallScreen;
+  useEffect(() => {
+    const panelElement = panelRef.current;
+    if (!overlaid || !panelElement) return;
+    const onClick = (event: MouseEvent) => {
+      if (
+        !(event.target instanceof Element) ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const link = event.target.closest("a[href]");
+      if (!link || !panelElement.contains(link)) return;
+      if (link.getAttribute("target") === "_blank") return;
+      setFolded(true);
+    };
+    panelElement.addEventListener("click", onClick);
+    return () => panelElement.removeEventListener("click", onClick);
+  }, [overlaid, setFolded]);
+
+  useHotkey(
+    "escape",
+    () => {
+      // A pending switch would reopen the peek.
+      window.clearTimeout(openTimer.current);
+      onPeekChange?.(null);
+    },
+    {
+      enabled: peeking,
+      whileTyping: true,
+    }
+  );
 
   // ⌘E / Ctrl+E folds the sidebar wherever it can fold: a foldable column,
   // or the overlay that small screens force on every sidebar. Only a
@@ -246,6 +306,8 @@ function SidebarRoot({
           data-variant="mobile"
           data-folded={foldedAttr}
           data-railed={railedAttr}
+          // Closed, the overlay is off screen; it leaves the tab order too.
+          inert={folded || undefined}
         >
           {inner}
         </div>
@@ -292,6 +354,7 @@ function SidebarRoot({
         data-folded={canFold ? foldedAttr : undefined}
         data-railed={railedAttr}
         data-peek={peeking || undefined}
+        data-docking={docking || undefined}
         onPointerEnter={peekEnabled ? keepPeek : undefined}
         onPointerLeave={peekEnabled ? closePeekLater : undefined}
       >
@@ -372,8 +435,19 @@ function SidebarHeader(props: SidebarHeaderProps) {
   // Under a rail, the header shows the full logo: the mark and the name
   // together. The rail holds the fold control.
   if (railed) {
+    const RailedLogo = props.renderAppLogo?.(false);
     return (
       <div className="opal-sidebar-header">
+        {RailedLogo && (
+          <div className="opal-sidebar-header__topbar">
+            <div
+              className="opal-sidebar-header__railed-brand"
+              style={{ minHeight: SIDEBAR_LOGO_HEIGHT_PX }}
+            >
+              <RailedLogo size={SIDEBAR_LOGO_HEIGHT_PX} />
+            </div>
+          </div>
+        )}
         {props.wordmark && (
           <div className="opal-sidebar-header__topbar">
             <div

@@ -58,7 +58,13 @@ tab's content in the panel while `peek` is set. The peek opens after a short
 hover, switches when the pointer rests on another tab, and closes when the
 pointer leaves the rail and the card, on Escape, or when the sidebar unfolds.
 It stays open while a menu opened from the card is open. Touch and the
-small-screen and mobile overlays do not peek.
+small-screen and mobile overlays do not peek. Unfolding while peeking docks
+the card: it stays on screen and settles into the column as it widens, and
+`peek` stays set until it has settled, so the content does not remount.
+
+On the small-screen and mobile overlays, a plain click on a link in the panel
+closes the sidebar; the rail's tabs only switch the panel. Closed, the mobile
+overlay is `inert`.
 
 ```tsx
 const [peek, setPeek] = useState<string | null>(null);

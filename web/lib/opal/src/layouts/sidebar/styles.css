@@ -86,6 +86,29 @@
   transition: none;
   animation: opal-sidebar-peek-in 120ms ease-out;
 }
+/* Docking: clicking a rail tab while peeking opens the sidebar. The card
+   keeps its place over the page and settles into the column (edges, corners
+   and shadow) while the column widens, so the panel never closes and opens
+   again. Then it returns to the column's flow at the same spot. */
+.opal-sidebar-root__column[data-railed][data-docking] {
+  @apply relative z-40 overflow-visible;
+}
+.opal-sidebar-root__column[data-railed][data-docking]
+  > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
+  @apply absolute h-auto bg-background-tint-02 border-border-01;
+  inset-block: 0 0.5rem;
+  inset-inline-start: var(--sidebar-width-folded);
+  border-width: 0;
+  border-style: solid;
+  border-radius: 0;
+  box-shadow: none;
+  padding-bottom: 0;
+  visibility: visible;
+  transition-property: inset, border-width, border-radius, box-shadow, padding;
+  transition-duration: var(--duration-sidebar-fold);
+  transition-timing-function: ease-in-out;
+}
+
 @keyframes opal-sidebar-peek-in {
   from {
     opacity: 0;
@@ -96,6 +119,10 @@
   .opal-sidebar-root__column[data-railed][data-peek]
     > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
     animation: none;
+  }
+  .opal-sidebar-root__column[data-railed][data-docking]
+    > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
+    transition: none;
   }
 }
 

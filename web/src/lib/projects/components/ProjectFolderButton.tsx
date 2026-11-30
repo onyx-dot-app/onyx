@@ -2,6 +2,7 @@
 
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -139,6 +140,10 @@ export function FolderIconProvider({
  * A project's sidebar row: the folder tab itself plus, when unfolded, the
  * project's chats. Doubles as a drop target for dragging a chat into it.
  */
+// Each project's expansion, kept while its row unmounts: switching the rail's
+// window away from Chat and back remounts the rows.
+const expandedProjects = new Map<number, boolean>();
+
 export interface ProjectFolderButtonProps {
   project: Project;
 }
@@ -151,7 +156,18 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   const urlProjectId = appPosition.project();
   const isOpenProject =
     urlProjectId !== null ? urlProjectId === project.id : isActiveProject;
-  const [open, setOpen] = useState(isActiveProject);
+  const [open, setOpenState] = useState(
+    () => expandedProjects.get(project.id) ?? isActiveProject
+  );
+  const setOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) =>
+      setOpenState((prev) => {
+        const value = typeof next === "function" ? next(prev) : next;
+        expandedProjects.set(project.id, value);
+        return value;
+      }),
+    [project.id]
+  );
   const deleteConfirmationModal = useCreateModal();
   const { renameProject, deleteProject } = useProjectsContext();
   const [isEditing, setIsEditing] = useState(false);
@@ -162,7 +178,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   // sticks, because the effect does not re-run until the active project changes.
   useEffect(() => {
     if (isActiveProject) setOpen(true);
-  }, [isActiveProject]);
+  }, [isActiveProject, setOpen]);
 
   // Make project droppable
   const dropId = `project-${project.id}`;
