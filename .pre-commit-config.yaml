@@ -459,6 +459,7 @@ repos:
         files: >-
           (?x)^(
             backend/(onyx|ee|shared_configs|model_server)/.*\.py
+            |sandbox_proxy/.*\.py
             |backend/scripts/env_inventory(\.py|_baseline\.txt)
             |deployment/docker_compose/env\.(template|prod\.template)
             |deployment/helm/charts/onyx/(values\.yaml|templates/configmap\.yaml)
