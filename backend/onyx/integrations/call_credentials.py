@@ -24,7 +24,9 @@ from onyx.db.users import fetch_user_by_id
 from onyx.integrations.connection_models import (
     SIGN_IN_REJECTED_REASON,
     ConnectionState,
-    connection_secret_fingerprint,
+    access_token_fingerprint,
+    read_connection_secret,
+    secret_fingerprint,
 )
 from onyx.integrations.connections import (
     REFRESH_SKEW,
@@ -33,11 +35,13 @@ from onyx.integrations.connections import (
     has_placeholder,
     render_headers,
     resolve_connection,
+    sign_in_host,
 )
 from onyx.integrations.models import CallCredentials
 from onyx.server.features.mcp.models import MCPServerConnection, merge_mcp_headers
 from onyx.server.features.mcp.oauth import (
     IntegrationTokenStorage,
+    MCPReauthenticationRequired,
     integration_mcp_server_connection,
     make_integration_oauth_provider,
 )
@@ -110,6 +114,11 @@ def resolve_call_credentials(
         headers=headers,
         secret_fingerprint=resolved.secret_fingerprint,
         expires_at=resolved.expires_at,
+        sign_in_host=(
+            sign_in_host(integration, db_session)
+            if integration.auth_method in _TOKEN_METHODS
+            else None
+        ),
     )
 
 
@@ -124,12 +133,13 @@ def credentials_near_expiry(credentials: CallCredentials) -> bool:
 
 
 def resolve_fresh_call_credentials(
-    integration_id: int, acting_user_id: UUID | None
+    credentials: CallCredentials, acting_user_id: UUID | None
 ) -> CallCredentials | ConnectionProblem:
     """``resolve_call_credentials`` in a session of its own, for a call that
-    runs after construction with a token near expiry."""
+    runs after construction. A problem when the endpoint changed since
+    ``credentials``: the call still sends to the old one."""
     with get_session_with_current_tenant() as db_session:
-        integration = get_integration_by_id(integration_id, db_session)
+        integration = get_integration_by_id(credentials.integration_id, db_session)
         if integration is None or not integration.enabled:
             return ConnectionProblem(
                 code=ConnectionState.NOT_SET_UP,
@@ -140,7 +150,17 @@ def resolve_fresh_call_credentials(
             if acting_user_id is not None
             else None
         )
-        return resolve_call_credentials(integration, acting_user, db_session)
+        fresh = resolve_call_credentials(integration, acting_user, db_session)
+    if (
+        not isinstance(fresh, ConnectionProblem)
+        and fresh.sign_in_host != credentials.sign_in_host
+    ):
+        return ConnectionProblem(
+            code=ConnectionState.NOT_SET_UP,
+            reason="The integration settings changed during this chat. "
+            "Send the message again.",
+        )
+    return fresh
 
 
 def mcp_oauth_server(
@@ -167,20 +187,36 @@ def mcp_oauth_server(
 def mcp_oauth_provider(
     server: MCPServerConnection, credentials: CallCredentials
 ) -> OAuthClientProvider:
+    def check_destination(db_session: Session) -> None:
+        # The token was read first: a reconnect to a new endpoint commits
+        # after the endpoint change, so this read sees that change.
+        integration = get_integration_by_id(credentials.integration_id, db_session)
+        if (
+            integration is None
+            or sign_in_host(integration, db_session) != credentials.sign_in_host
+        ):
+            raise MCPReauthenticationRequired()
+
     return make_integration_oauth_provider(
         server,
         IntegrationTokenStorage(
-            credentials.integration_id, credentials.connection_user_id
+            credentials.integration_id,
+            credentials.connection_user_id,
+            check_destination=check_destination,
         ),
     )
 
 
-def mark_api_key_rejected(credentials: CallCredentials) -> None:
-    """Set Needs reconnect on an API key connection that the service
-    rejected, when the row still holds the key the call sent. OAuth2
-    connections are left to the refresh."""
+def mark_credential_rejected(
+    credentials: CallCredentials, *, rejected_token_fingerprint: str | None = None
+) -> None:
+    """Set Needs reconnect on an API key or OAuth2 connection that the
+    service rejected, when the row still holds the secret the call sent.
+    ``rejected_token_fingerprint``: the access token that the server rejected,
+    which can be a token that the call renewed."""
     if (
-        credentials.auth_method is not IntegrationAuthMethod.API_KEY
+        credentials.auth_method
+        not in (IntegrationAuthMethod.API_KEY, IntegrationAuthMethod.OAUTH2)
         or credentials.connection_id is None
     ):
         return
@@ -188,11 +224,18 @@ def mark_api_key_rejected(credentials: CallCredentials) -> None:
         connection = get_connection_by_id(
             db_session, credentials.connection_id, for_update=True
         )
-        if (
-            connection is None
-            or connection_secret_fingerprint(connection)
-            != credentials.secret_fingerprint
-        ):
+        if connection is None:
+            return
+        secret = read_connection_secret(connection)
+        if rejected_token_fingerprint is not None:
+            still_current = (
+                secret.access_token is not None
+                and access_token_fingerprint(secret.access_token)
+                == rejected_token_fingerprint
+            )
+        else:
+            still_current = secret_fingerprint(secret) == credentials.secret_fingerprint
+        if not still_current:
             return
         mark_connection_needs_reconnect__no_commit(
             db_session, connection, SIGN_IN_REJECTED_REASON

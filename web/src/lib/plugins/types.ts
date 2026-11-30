@@ -68,6 +68,8 @@ export interface PluginUploadSkill extends PluginSkillSummary {
 interface PluginUploadTargetBase {
   plugin_name: string;
   version_number: number;
+  /** A new plugin whose name the user's "My uploads" already holds. */
+  name_taken: boolean;
 }
 
 export type PluginUploadTarget =
@@ -82,4 +84,6 @@ export interface PluginUploadPreview {
   target: PluginUploadTarget;
   will_enable: boolean;
   name_conflicts: string[];
+  /** The files equal the current version's files, so a save adds no version. */
+  unchanged: boolean;
 }

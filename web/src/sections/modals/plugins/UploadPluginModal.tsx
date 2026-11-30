@@ -20,12 +20,15 @@ import {
   inspectPluginUpload,
   inspectSkillBundle,
   savePluginUpload,
+  takenPluginName,
   type PluginUploadResult,
 } from "@/lib/skills/api";
 import type { PreparedSkillBundle } from "@/lib/skills/bundleUpload";
 import type { SkillCreationDraft } from "@/lib/skills/creationDraft";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import SkillBundlePicker from "@/sections/skills/SkillBundlePicker";
+import TakenNameField, { canUseName } from "@/sections/skills/TakenNameField";
+import { FetchError, fetchErrorDetail } from "@/lib/fetcher";
 
 type UploadStep =
   | { step: "pick"; bundle: PreparedSkillBundle | null }
@@ -35,10 +38,16 @@ type UploadStep =
       bundle: PreparedSkillBundle;
       preview: PluginUploadPreview;
       saveAsNew: boolean;
+      /** The new plugin name. Asked for once a name is taken. */
+      name: string;
+      takenNames: string[];
     };
 
 interface UploadPluginModalProps {
   open: boolean;
+  /** Upload a new version of this plugin instead of the plugin that the
+   * manifest name picks. */
+  pluginId?: string;
   onClose: () => void;
   onContinueSkill: (draft: SkillCreationDraft) => void;
   onSaved: (result: PluginUploadResult, needsAttention: boolean) => void;
@@ -63,15 +72,21 @@ function PreviewSection({ title, children }: PreviewSectionProps) {
 interface PluginPreviewProps {
   preview: PluginUploadPreview;
   saveAsNew: boolean;
+  name: string;
+  takenNames: string[];
   busy: boolean;
   onSaveAsNewChange: (saveAsNew: boolean) => void;
+  onNameChange: (name: string) => void;
 }
 
 function PluginPreview({
   preview,
   saveAsNew,
+  name,
+  takenNames,
   busy,
   onSaveAsNewChange,
+  onNameChange,
 }: PluginPreviewProps) {
   const t = useTranslations("plugins.upload");
   const { target, manifest } = preview;
@@ -94,12 +109,12 @@ function PluginPreview({
         outerPadding={1}
         innerPadding={1}
         title={
-          target.kind === "new_version"
-            ? t("target.newVersion", {
+          target.kind === "new_plugin"
+            ? t("target.newPlugin", { name: name || target.plugin_name })
+            : t(preview.unchanged ? "target.unchanged" : "target.newVersion", {
                 name: target.plugin_name,
                 version: target.version_number,
               })
-            : t("target.newPlugin", { name: target.plugin_name })
         }
         bottomChildren={
           showSaveAsNew ? (
@@ -118,12 +133,23 @@ function PluginPreview({
           ) : undefined
         }
       />
+      {target.kind === "new_plugin" && takenNames.length > 0 && (
+        <TakenNameField
+          value={name}
+          takenNames={takenNames}
+          disabled={busy}
+          onChange={onNameChange}
+        />
+      )}
       {preview.name_conflicts.length > 0 && (
         <MessageCard
           variant="warning"
           outerPadding={1}
           innerPadding={1}
-          title={t("willBeOff", { names: preview.name_conflicts.join(", ") })}
+          title={t(
+            preview.target.kind === "new_version" ? "willClash" : "willBeOff",
+            { names: preview.name_conflicts.join(", ") }
+          )}
         />
       )}
       {preview.skills.length > 0 && (
@@ -197,6 +223,7 @@ function UploadPluginModalContent({
   onClose,
   onContinueSkill,
   onSaved,
+  pluginId,
   onBusyChange,
 }: Omit<UploadPluginModalProps, "open"> & {
   onBusyChange: (busy: boolean) => void;
@@ -224,6 +251,8 @@ function UploadPluginModalContent({
   }
 
   function failure(caught: Error | null, fallback: string): string {
+    if (caught instanceof FetchError)
+      return fetchErrorDetail(caught) ?? fallback;
     return caught?.message || fallback;
   }
 
@@ -232,11 +261,29 @@ function UploadPluginModalContent({
     setError(null);
     try {
       if ((await pluginUploadKind(bundle)) === "skill") {
+        if (pluginId) {
+          setState({ step: "pick", bundle });
+          setError(t("skillOnly.notAVersion"));
+          return;
+        }
         setState({ step: "skill", bundle });
         return;
       }
-      const preview = await inspectPluginUpload(bundle.file, saveAsNew);
-      setState({ step: "plugin", bundle, preview, saveAsNew });
+      const preview = await inspectPluginUpload(bundle.file, saveAsNew, {
+        pluginId,
+      });
+      const { target } = preview;
+      setState({
+        step: "plugin",
+        bundle,
+        preview,
+        saveAsNew,
+        name: target.plugin_name,
+        takenNames:
+          target.kind === "new_plugin" && target.name_taken
+            ? [target.plugin_name]
+            : [],
+      });
     } catch (caught) {
       setState({ step: "pick", bundle });
       setError(
@@ -270,16 +317,30 @@ function UploadPluginModalContent({
     }
   }
 
-  async function save(bundle: PreparedSkillBundle, saveAsNew: boolean) {
+  async function save(
+    step: Extract<UploadStep, { step: "plugin" }>
+  ): Promise<void> {
     setBusy("save");
     setError(null);
     try {
-      const result = await savePluginUpload(bundle.file, saveAsNew);
+      const result = await savePluginUpload(step.bundle.file, step.saveAsNew, {
+        pluginId,
+        name: step.takenNames.length > 0 ? step.name : undefined,
+      });
       onSaved(
         result,
         result.enabled && needsAttention(result.plugin.plugin?.needs ?? [])
       );
     } catch (caught) {
+      const taken = takenPluginName(caught);
+      if (taken !== null && step.preview.target.kind === "new_plugin") {
+        setState({
+          ...step,
+          name: taken,
+          takenNames: [...step.takenNames, taken],
+        });
+        return;
+      }
       setError(
         failure(caught instanceof Error ? caught : null, t("saveFailed"))
       );
@@ -290,6 +351,10 @@ function UploadPluginModalContent({
 
   const bundle = state.bundle;
   const disabled = busy !== null || preparing;
+  const nameBlocked =
+    state.step === "plugin" &&
+    state.takenNames.length > 0 &&
+    !canUseName(state.name, state.takenNames);
 
   return (
     <>
@@ -344,11 +409,14 @@ function UploadPluginModalContent({
           <PluginPreview
             preview={state.preview}
             saveAsNew={state.saveAsNew}
+            name={state.name}
+            takenNames={state.takenNames}
             busy={disabled}
             onSaveAsNewChange={(saveAsNew) => {
               setState({ ...state, saveAsNew });
               void read(state.bundle, saveAsNew);
             }}
+            onNameChange={(name) => setState({ ...state, name })}
           />
         )}
         {error && (
@@ -373,11 +441,8 @@ function UploadPluginModalContent({
         ) : (
           <Button
             icon={SvgUploadCloud}
-            disabled={disabled || state.step !== "plugin"}
-            onClick={() =>
-              state.step === "plugin" &&
-              void save(state.bundle, state.saveAsNew)
-            }
+            disabled={disabled || state.step !== "plugin" || nameBlocked}
+            onClick={() => state.step === "plugin" && void save(state)}
           >
             {busy === "save" ? t("saving") : t("save")}
           </Button>
@@ -389,6 +454,7 @@ function UploadPluginModalContent({
 
 export default function UploadPluginModal({
   open,
+  pluginId,
   onClose,
   onContinueSkill,
   onSaved,
@@ -399,6 +465,7 @@ export default function UploadPluginModal({
       <Modal.Content width="md" maxHeight="85dvh">
         {open && (
           <UploadPluginModalContent
+            pluginId={pluginId}
             onClose={onClose}
             onContinueSkill={onContinueSkill}
             onSaved={onSaved}

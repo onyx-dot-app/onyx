@@ -522,7 +522,10 @@ export class ChatPage {
 
   /** The tiles of the right panel's Files list, from the top. */
   publishedFilesPanelCards(): Locator {
-    return this.publishedFilesPanel.getByRole("button", { name: /^Open / });
+    // The Files tab's own panel: the "+" button ("Open a tab") sits outside it
+    return this.publishedFilesPanel
+      .getByRole("tabpanel", { name: "Files" })
+      .getByRole("button", { name: /^Open / });
   }
 
   /** Checks a tile of the Files list: the name it shows. */
@@ -1144,6 +1147,19 @@ export class ChatPage {
     await this.openModelSettings(modelName);
     await this.modelPopover.getByRole("slider").first().press("End");
     await this.page.keyboard.press("Escape");
+  }
+
+  /** The first message version switcher on the page. */
+  messageSwitcher(): Locator {
+    return this.page.getByTestId("MessageSwitcher/container").first();
+  }
+
+  async selectPreviousVersion(): Promise<void> {
+    await this.messageSwitcher().getByRole("button").first().click();
+  }
+
+  async selectNextVersion(): Promise<void> {
+    await this.messageSwitcher().getByRole("button").last().click();
   }
 
   async selectPreviousHumanMessage(index = 0): Promise<void> {

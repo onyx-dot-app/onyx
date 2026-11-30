@@ -65,9 +65,11 @@ from onyx.chat.tool_results import (
 )
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.deep_research.models import ResearchMessageMetadata, ResearchPhase
+from onyx.integrations.policy import always_asks
 from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage, UserMessage
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
+    APPROVAL_EXPIRED,
     AWAITING_USER,
     OverallStop,
     Packet,
@@ -550,6 +552,8 @@ def overall_stop(status: RunStatus, failure: RunFailure | None) -> OverallStop:
         return OverallStop(stop_reason="finished")
     if failure is not None and failure.kind == RunFailureKind.DEADLINE:
         return OverallStop(stop_reason="timed_out")
+    if failure is not None and failure.kind == RunFailureKind.APPROVAL_EXPIRED:
+        return OverallStop(stop_reason=APPROVAL_EXPIRED)
     return OverallStop(stop_reason="user_cancelled")
 
 
@@ -655,7 +659,12 @@ def replay_response(
                             tool_name=approval.tool_name,
                             display_name=approval.display_name,
                             arguments=approval.arguments,
+                            can_approve_for_chat=approval.integration_kind is None
+                            or not always_asks(
+                                approval.integration_kind, approval.action_id
+                            ),
                             agent_name=agent_name,
+                            app_name=approval.app_name,
                         ),
                     )
                 )

@@ -81,6 +81,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.sandbox import artifact_operations
+from onyx.tools.tool_implementations.sandbox.command_approvals import CommandApprovals
 from onyx.tools.tool_implementations.sandbox.errors import (
     sandbox_errors_as_tool_errors,
     tool_error,
@@ -197,6 +198,29 @@ def _exec_tool_result(
     if result is None:
         raise RuntimeError("The exec stream ended without a result")
     return _exec_result(result, max_chars)
+
+
+def _held_exec_result(
+    ref: HarnessSandboxRef,
+    invocation: ToolInvocation,
+    context: ToolContext,
+    max_chars: int,
+    start: Callable[[CommandApprovals | None], Generator[ExecEvent]],
+) -> ToolResult:
+    """`_exec_tool_result` of a call that shows the approvals of its
+    command's app requests (command_approvals.py). A call that no client
+    shows holds nothing, so the proxy refuses those requests."""
+    if not context.shows_command_approvals:
+        return _exec_tool_result(start(None), invocation, max_chars)
+    approvals = CommandApprovals(
+        tenant_id=ref.tenant_id,
+        chat_session_id=ref.session_id,
+        update=invocation.update,
+    )
+    try:
+        return _exec_tool_result(start(approvals), invocation, max_chars)
+    finally:
+        approvals.end(cancelled=invocation.cancellation.cancelled)
 
 
 def _exec_result(result: ExecCommandResult, max_chars: int) -> ToolResult:
@@ -350,19 +374,23 @@ class ExecCommandTool(SandboxTool):
     def code_mode_result(self) -> CodeModeResultSpec:
         return _EXEC_RESULT
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
         request = parse_tool_arguments(
             self._turn.shell.arguments, invocation.arguments
         ).request()
-        return _exec_tool_result(
-            self._turn.sandbox.exec_command(
-                self._turn.start_call(),
+        ref = self._turn.start_call()
+        return _held_exec_result(
+            ref,
+            invocation,
+            context,
+            request.max_chars,
+            lambda hold: self._turn.sandbox.exec_command(
+                ref,
                 request.cmd,
                 workdir=request.workdir,
                 yield_time_ms=request.yield_time_ms,
+                hold=hold,
             ),
-            invocation,
-            request.max_chars,
         )
 
 
@@ -381,19 +409,23 @@ class WriteStdinTool(SandboxTool):
     def code_mode_result(self) -> CodeModeResultSpec:
         return _EXEC_RESULT
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
         request = parse_tool_arguments(
             self._turn.shell.write_stdin_arguments, invocation.arguments
         ).request()
-        return _exec_tool_result(
-            self._turn.sandbox.write_stdin(
-                self._turn.start_call(),
+        ref = self._turn.start_call()
+        return _held_exec_result(
+            ref,
+            invocation,
+            context,
+            request.max_chars,
+            lambda hold: self._turn.sandbox.write_stdin(
+                ref,
                 request.session_id,
                 request.chars,
                 yield_time_ms=request.yield_time_ms,
+                hold=hold,
             ),
-            invocation,
-            request.max_chars,
         )
 
 
@@ -706,7 +738,7 @@ class ApplyPatchTool(_FileTool):
                         if changed
                         else "No file changed."
                     )
-                    raise ToolCallException(message, message) from error
+                    raise tool_error(message) from error
                 changed.append(path)
         changes = [
             ApplyPatchFileChange(
@@ -1047,7 +1079,7 @@ class LoadSkillTool(SandboxTool):
         try:
             skill = load_chat_skill_files(self._turn.user_id, arguments.name)
         except SkillLoadError as e:
-            raise ToolCallException(message=str(e), llm_facing_message=str(e)) from e
+            raise tool_error(str(e)) from e
         self._turn.sandbox.install_skill(
             self._turn.start_call(), arguments.name, skill.version, skill.files
         )
