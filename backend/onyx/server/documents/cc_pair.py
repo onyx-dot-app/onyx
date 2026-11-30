@@ -112,6 +112,7 @@ from onyx.db.permission_sync_attempt import (
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.sync_record import fetch_latest_sync_record
+from onyx.db.usage import UsageLimitExceededError, counts_as_connector
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.redis.redis_connector import RedisConnector
@@ -160,7 +161,11 @@ from onyx.server.documents.models import (
     synthesize_unaccounted,
 )
 from onyx.server.models import StatusResponse
-from onyx.server.usage_limits import check_usage_and_raise
+from onyx.server.usage_limits import (
+    check_usage_and_raise,
+    playground_cap,
+    refuse_usage,
+)
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -1426,13 +1431,18 @@ def associate_credential_to_connector(
         )
 
     # On the playground, the pair is the connector that counts, so the cap
-    # applies here too, before anything is written.
-    check_usage_and_raise(
-        db_session=db_session,
-        usage_type=UsageType.CONNECTORS,
-        tenant_id=tenant_id,
-        pending_amount=1,
-    )
+    # applies here too, before anything is written. A pair the count leaves
+    # out, such as Craft's, is not refused.
+    connector = fetch_connector_by_id(connector_id, db_session)
+    if connector is not None and counts_as_connector(
+        connector.source, metadata.processing_mode
+    ):
+        check_usage_and_raise(
+            db_session=db_session,
+            usage_type=UsageType.CONNECTORS,
+            tenant_id=tenant_id,
+            pending_amount=1,
+        )
     try:
         validate_ccpair_for_user(
             connector_id,
@@ -1453,6 +1463,7 @@ def associate_credential_to_connector(
             manage_access=manage_access,
             data_access_group_ids=metadata.data_access,
             processing_mode=metadata.processing_mode,
+            connector_cap=playground_cap(UsageType.CONNECTORS, tenant_id),
         )
 
         if not response.success:
@@ -1487,6 +1498,8 @@ def associate_credential_to_connector(
             extra={"connector_id": connector_id, "credential_id": credential_id},
         )
         return response
+    except UsageLimitExceededError as e:
+        refuse_usage(UsageType.CONNECTORS, e, tenant_id)
     except ValidationError as e:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,

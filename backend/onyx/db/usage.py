@@ -233,10 +233,21 @@ def count_deep_research_runs(db_session: Session, user_id: UUID) -> int:
     return int(total or 0)
 
 
+def counts_as_connector(
+    source: DocumentSource, processing_mode: ProcessingMode
+) -> bool:
+    """Whether a connector pair of this kind is one the tenant's admins set
+    up. The ingestion API's pairs (the built-in pair among them) and Craft's
+    per-user file pairs (raw binary, not indexed) are not."""
+    return (
+        source != DocumentSource.INGESTION_API
+        and processing_mode == ProcessingMode.REGULAR
+    )
+
+
 def count_connectors(db_session: Session) -> int:
-    """How many connectors the tenant's admins have set up: the connector
-    pairs, without the ingestion API's (the built-in pair among them), Craft's
-    per-user file pairs (raw binary, not indexed) and pairs being deleted."""
+    """How many connectors the tenant's admins have set up: the pairs that
+    count (``counts_as_connector``), minus pairs being deleted."""
     total = db_session.scalar(
         select(func.count(ConnectorCredentialPair.id))
         .join(Connector, Connector.id == ConnectorCredentialPair.connector_id)

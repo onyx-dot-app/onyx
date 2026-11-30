@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from math import ceil
-from typing import Any
+from typing import Any, NoReturn
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -862,15 +862,43 @@ def check_usage_and_raise(
             user_id,
         )
     except UsageLimitExceededError as e:
-        reset_at = e.period.end if e.period is not None else None
-        _record_refusal(usage_type, allowance, policy, tenant_id, user_id, e, reset_at)
-        raise OnyxError(
-            OnyxErrorCode.RATE_LIMITED,
-            _refusal_detail(usage_type, policy, e),
-            extra=_refusal_fields(usage_type, allowance, policy, reset_at),
-            headers=(
-                {"Retry-After": str(_seconds_until(reset_at))}
-                if reset_at is not None
-                else None
-            ),
-        )
+        _raise_refusal(usage_type, allowance, policy, tenant_id, user_id, e)
+
+
+def _raise_refusal(
+    usage_type: UsageType,
+    allowance: Allowance,
+    policy: LimitPolicy,
+    tenant_id: str,
+    user_id: UUID | None,
+    e: UsageLimitExceededError,
+) -> NoReturn:
+    reset_at = e.period.end if e.period is not None else None
+    _record_refusal(usage_type, allowance, policy, tenant_id, user_id, e, reset_at)
+    raise OnyxError(
+        OnyxErrorCode.RATE_LIMITED,
+        _refusal_detail(usage_type, policy, e),
+        extra=_refusal_fields(usage_type, allowance, policy, reset_at),
+        headers=(
+            {"Retry-After": str(_seconds_until(reset_at))}
+            if reset_at is not None
+            else None
+        ),
+    )
+
+
+def refuse_usage(
+    usage_type: UsageType,
+    e: UsageLimitExceededError,
+    tenant_id: str,
+    user_id: UUID | None = None,
+) -> NoReturn:
+    """Turn a limit error raised inside a write into the same 429 that
+    ``check_usage_and_raise`` gives, with the plan's sentence, the body
+    fields and the playground's events."""
+    is_trial = True if IS_PLAYGROUND else is_tenant_on_trial_fn(tenant_id)
+    policy = policy_for_plan(is_trial)
+    allowance = policy.allowances.get(usage_type)
+    if allowance is None:
+        raise RuntimeError(f"{policy.name.value} does not limit {usage_type.value}")
+    _raise_refusal(usage_type, allowance, policy, tenant_id, user_id, e)

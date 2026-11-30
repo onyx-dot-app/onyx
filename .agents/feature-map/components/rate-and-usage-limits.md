@@ -231,10 +231,17 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `USAGE_LIMIT_CONNECTORS_PLAYGROUND` (5), counted by
   `backend/onyx/db/usage.py:count_connectors` (connector pairs, without the
   built-in ingestion pair, Craft's per-user file pairs and pairs being deleted)
-  and checked with one pending in every route that creates a pair or the
-  connector before it (`backend/onyx/server/documents/connector.py:_check_connector_cap`,
+  and checked twice: with one pending in every route that creates a pair or
+  the connector before it (`backend/onyx/server/documents/connector.py:_check_connector_cap`,
   `backend/onyx/server/documents/cc_pair.py:associate_credential_to_connector`), before any
-  row is written. `GET /manage/admin/playground-caps` returns each cap with
+  row is written, so a sixth is refused with nothing to clean up; and again
+  inside `backend/onyx/db/connector_credential_pair.py:add_credential_to_connector`,
+  which takes the cap, serialises on `pg_advisory_xact_lock` for the tenant,
+  counts, and raises `UsageLimitExceededError` for the pair that would be one
+  too many. The routes turn that into the same 429 through
+  `usage_limits.refuse_usage` and discard the rows they made. Which pairs
+  count is one rule, `counts_as_connector`, used by the count and the routes.
+  `GET /manage/admin/playground-caps` returns each cap with
   what is used (`playground_cap`, overrides included) for the admin pages;
   empty off the playground.
 - **Refusals.** Every refusal is one `OnyxError` `RATE_LIMITED` from
@@ -414,10 +421,13 @@ rejected signup attempt still counts.
   invisible spend ceiling. ENG-4480 makes the data caps the one kind an admin
   sees before hitting them, on the pages where things are added, so their
   notices and refusal sentences carry the number.
-- **The playground's per-user limits are soft.** A per-user check reads a
-  count and reserves nothing, and the chat lock is per chat, not per user, so
-  two of a user's turns that start together in different chats both pass with
-  one message left and the user ends one over (101). The planned cap of two
+- **The playground's per-user limits are soft; the tenant inventory caps are
+  strict.** A per-user check reads a count and reserves nothing, and the chat
+  lock is per chat, not per user, so two of a user's turns that start together
+  in different chats both pass with one message left and the user ends one
+  over (101). A connector, by contrast, is created rarely and the sixth must
+  never exist, so its cap is also enforced inside the pair's insert
+  transaction, under a per-tenant advisory lock. The planned cap of two
   turns in flight per user bounds the answered messages there; refused queued
   questions add saved rows past it, but no answers. Images go a few over:
   image calls

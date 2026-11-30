@@ -147,7 +147,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.search_settings import raise_if_port_reindex_in_progress
-from onyx.db.usage import count_connectors
+from onyx.db.usage import UsageLimitExceededError, count_connectors
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.zip_limits import (
@@ -212,7 +212,11 @@ from onyx.server.documents.models import (
 from onyx.server.federated.models import FederatedConnectorStatus
 from onyx.server.models import CapUsage, PlaygroundCaps, StatusResponse
 from onyx.server.security.store import get_security_settings
-from onyx.server.usage_limits import check_usage_and_raise, playground_cap
+from onyx.server.usage_limits import (
+    check_usage_and_raise,
+    playground_cap,
+    refuse_usage,
+)
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.utils.audit import (
     AuditAction,
@@ -1814,6 +1818,7 @@ def create_connector_with_mock_credential(
                 if paused
                 else ConnectorCredentialPairStatus.SCHEDULED
             ),
+            connector_cap=playground_cap(UsageType.CONNECTORS, tenant_id),
         )
 
         if not paused:
@@ -1841,6 +1846,10 @@ def create_connector_with_mock_credential(
         )
         return response
 
+    except UsageLimitExceededError as e:
+        # The cap was reached while this request validated; nothing is kept.
+        _discard_unpaired_creation(db_session, connector_id, credential_id)
+        refuse_usage(UsageType.CONNECTORS, e, tenant_id)
     except ValidationError as e:
         # The base class: a transient source failure raises the unexpected
         # variant, and it must free the name the same way.
@@ -1939,9 +1948,16 @@ def create_connector_with_credential(
             manage_access=manage_access,
             data_access_group_ids=request.pairing.data_access,
             processing_mode=request.pairing.processing_mode,
+            connector_cap=playground_cap(UsageType.CONNECTORS, tenant_id),
         )
         if not response.success:
             raise OnyxError(OnyxErrorCode.CONFLICT, response.message)
+    except UsageLimitExceededError as e:
+        # The cap was reached while this request validated; nothing is kept.
+        _discard_unpaired_creation(
+            db_session, connector_id, None, promoted_draft_id=promoted_draft_id
+        )
+        refuse_usage(UsageType.CONNECTORS, e, tenant_id)
     except ValidationError as e:
         # The base class: a transient source failure raises the unexpected
         # variant, and it must free the name the same way.

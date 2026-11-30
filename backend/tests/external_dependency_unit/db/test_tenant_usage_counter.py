@@ -472,6 +472,7 @@ def _add_connector(
     admin: User,
     name: str,
     processing_mode: ProcessingMode = ProcessingMode.REGULAR,
+    connector_cap: int | None = None,
 ) -> None:
     """Set up a connector the way the admin routes do."""
     connector_id = create_connector(
@@ -499,6 +500,7 @@ def _add_connector(
         access_type=AccessType.PUBLIC,
         manage_access={},
         processing_mode=processing_mode,
+        connector_cap=connector_cap,
     )
     assert response.success, response.message
 
@@ -523,3 +525,30 @@ def test_counts_the_connectors_the_admins_set_up(
     db_session.commit()
 
     assert count_connectors(db_session) == before + 2
+
+
+def test_the_cap_holds_when_two_admins_create_at_once(
+    db_session: Session, admin: User
+) -> None:
+    """Two inserts racing for the last place: the pair insert serialises on
+    the tenant and counts inside its transaction, so exactly one succeeds."""
+    cap = count_connectors(db_session) + 1
+    outcomes: list[str] = []
+
+    def add(name: str) -> str:
+        with get_session_with_tenant(
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+        ) as session:
+            user = session.get_one(User, admin.id)
+            try:
+                _add_connector(session, user, name, connector_cap=cap)
+            except UsageLimitExceededError:
+                return "refused"
+            return "created"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(add, "race one"), pool.submit(add, "race two")]
+        outcomes = [future.result() for future in futures]
+
+    assert sorted(outcomes) == ["created", "refused"]
+    assert count_connectors(db_session) == cap
