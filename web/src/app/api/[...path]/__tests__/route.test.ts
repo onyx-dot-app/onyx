@@ -42,7 +42,7 @@ beforeEach(() => {
 });
 
 function upload(headers: Record<string, string>): NextRequest {
-  return new NextRequest("http://localhost:3000/api/skills/plugins/inspect", {
+  return new NextRequest("http://localhost:3000/api/plugins/upload/inspect", {
     method: "POST",
     headers: { "content-type": "text/plain", ...headers },
     body: "bundle bytes",
