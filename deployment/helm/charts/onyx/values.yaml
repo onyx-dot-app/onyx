@@ -2148,7 +2148,8 @@ craft:
   #   craft.hostAgent.image.tag and a root drive tag.
   #   Then the chart deploys the host agent below, sandbox-proxy and the
   #   egress certificates, with or without ENABLE_CRAFT. Without KVM nodes
-  #   the agent has no pods, and the backend offers no sandbox tools. Without
+  #   the agent has no pods and Firecracker serves no sandbox; the sandbox
+  #   tools then run in harness sandbox pods (harnessSandbox.enabled). Without
   #   the inputs, the chart renders no Firecracker parts. With a
   #   global.version, api.image.tag or celery_shared.image.tag before
   #   v6.0.0, "auto" acts as "pod".
