@@ -215,19 +215,35 @@ def zendesk_sync_env(
 
 
 def _delete_pairs(admin_user: DATestUser, pairs: list[DATestCCPair]) -> None:
+    """Deletes every pair, even when one fails, so no pair's documents stay in
+    the index. Failures are raised together at the end."""
+    errors: list[Exception] = []
+    started: list[DATestCCPair] = []
     for cc_pair in pairs:
-        CCPairManager.pause_cc_pair(cc_pair=cc_pair, user_performing_action=admin_user)
-        CCPairManager.delete(cc_pair, user_performing_action=admin_user)
-    for cc_pair in pairs:
-        CCPairManager.wait_for_deletion_completion(
-            user_performing_action=admin_user, cc_pair_id=cc_pair.id
-        )
+        try:
+            CCPairManager.pause_cc_pair(
+                cc_pair=cc_pair, user_performing_action=admin_user
+            )
+            CCPairManager.delete(cc_pair, user_performing_action=admin_user)
+            started.append(cc_pair)
+        except Exception as e:
+            errors.append(e)
+    for cc_pair in started:
+        try:
+            CCPairManager.wait_for_deletion_completion(
+                user_performing_action=admin_user, cc_pair_id=cc_pair.id
+            )
+        except Exception as e:
+            errors.append(e)
+    if errors:
+        raise ExceptionGroup("Zendesk test pairs were not all deleted", errors)
 
 
 def _clear_stored_access(doc_ids: list[str]) -> None:
     """Indexing already stores each document's access, so the doc sync is
     tested only once that access is gone."""
     with get_session_with_current_tenant() as db_session:
+        # db-ops-outside-db: allow the test clears stored ACLs to check doc sync
         db_session.execute(
             update(Document)
             .where(Document.id.in_(doc_ids))
