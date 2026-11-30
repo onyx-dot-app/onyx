@@ -1216,6 +1216,7 @@ class UsageType(str, PyEnum):
     # Images the chat image tool generated for one user.
     IMAGE_GENERATIONS = "image_generations"
     MESSAGES = "messages"
+    DEEP_RESEARCH_RUNS = "deep_research_runs"
 
 
 class WindowAnchor(str, PyEnum):

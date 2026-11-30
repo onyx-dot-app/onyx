@@ -493,9 +493,9 @@ termination grace period is much shorter, so it ends running turns first
 - [[hooks]]: the Query Processing hook in setup.
 - [[rate-and-usage-limits]]: `check_token_rate_limits` and `check_api_key_usage`
   at the endpoint, and the LLM cost check, the per-model spending limits
-  (`check_model_spend_limits`) and the playground's per-user message allowance
-  in setup, the last checked before a direct question is saved and after a
-  queued one.
+  (`check_model_spend_limits`) and the playground's per-user message and deep
+  research allowances in setup, checked before a direct question is saved and
+  after a queued one.
 - [[multi-tenancy]]: tenant context in threads.
 
 ---

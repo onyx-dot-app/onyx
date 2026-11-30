@@ -1035,6 +1035,55 @@ class TestMessagesPerUser:
         count.assert_not_called()
 
 
+class TestDeepResearchRunsPerUser:
+    @pytest.mark.parametrize("playground", [True, False])
+    def test_only_the_playground_limits_runs(self, playground: bool) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", playground),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        ):
+            assert (
+                usage_limits.is_usage_type_limited(UsageType.DEEP_RESEARCH_RUNS)
+                is playground
+            )
+
+    @pytest.mark.parametrize("refused", [False, True])
+    def test_refuses_the_run_past_the_limit(self, refused: bool) -> None:
+        limit = PLAYGROUND.allowances[UsageType.DEEP_RESEARCH_RUNS].limit
+        started = limit if refused else limit - 1
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=None),
+            patch.object(usage_limits, "mt_cloud_telemetry"),
+            patch.object(usage_limits, "get_cache_backend"),
+            patch.object(
+                usage_limits.tenant_usage_db,
+                "count_deep_research_runs",
+                return_value=started,
+            ) as count,
+        ):
+            call = partial(
+                check_usage_and_raise,
+                MagicMock(),
+                UsageType.DEEP_RESEARCH_RUNS,
+                "t",
+                pending_amount=1,
+                user_id=_USER,
+            )
+            if refused:
+                with pytest.raises(OnyxError) as exc_info:
+                    call()
+                assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+                assert exc_info.value.detail == (
+                    "You've reached the playground's deep research limit for this "
+                    "trial. Talk to sales to raise it."
+                )
+            else:
+                call()
+        count.assert_called_once_with(ANY, _USER)
+
+
 class TestLimitedUserId:
     def test_a_person_is_counted(self) -> None:
         user = MagicMock(id=_USER, email="ana@example.com", is_anonymous=False)

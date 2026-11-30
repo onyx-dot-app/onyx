@@ -73,6 +73,7 @@ from shared_configs.configs import (
     USAGE_LIMIT_CHUNKS_INDEXED_PAID,
     USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND,
     USAGE_LIMIT_CHUNKS_INDEXED_TRIAL,
+    USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND,
     USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND,
     USAGE_LIMIT_LLM_COST_CENTS_PAID,
     USAGE_LIMIT_LLM_COST_CENTS_PLAYGROUND,
@@ -194,6 +195,11 @@ PLAYGROUND = LimitPolicy(
         # Every chat message a user sends, for the whole trial (plan, L10).
         UsageType.MESSAGES: Allowance(
             limit=USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND,
+            scope=LimitScope.USER,
+            measure=LimitMeasure.DERIVED,
+        ),
+        UsageType.DEEP_RESEARCH_RUNS: Allowance(
+            limit=USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND,
             scope=LimitScope.USER,
             measure=LimitMeasure.DERIVED,
         ),
@@ -590,6 +596,10 @@ def _derived_usage(
         if user_id is None:
             raise RuntimeError("A per-user message count needs the user")
         return tenant_usage_db.count_user_messages(db_session, user_id)
+    if usage_type == UsageType.DEEP_RESEARCH_RUNS:
+        if user_id is None:
+            raise RuntimeError("A per-user deep research count needs the user")
+        return tenant_usage_db.count_deep_research_runs(db_session, user_id)
     raise NotImplementedError(f"No derived count for {usage_type.value}")
 
 
@@ -657,6 +667,11 @@ def _playground_refusal_detail(usage_type: UsageType) -> str:
         return (
             "You've reached the playground's message limit for this trial. "
             "Talk to sales to raise it."
+        )
+    if usage_type == UsageType.DEEP_RESEARCH_RUNS:
+        return (
+            "You've reached the playground's deep research limit for this "
+            "trial. Talk to sales to raise it."
         )
     return (
         f"You have reached the playground's {usage_type.value.replace('_', ' ')} "
