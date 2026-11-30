@@ -210,9 +210,11 @@ function useRailPeek({
 
   // Unfolding (once docked), or leaving the desktop layout, ends a peek.
   useEffect(() => {
-    if (enabled || dockingRef.current) return;
+    if (enabled) return;
+    // A pending open or switch would change the peek without a new hover,
+    // even mid-dock.
     window.clearTimeout(openTimer.current);
-    if (peek !== null) onPeekChange?.(null);
+    if (peek !== null && !dockingRef.current) onPeekChange?.(null);
   }, [enabled, peek, docking, onPeekChange]);
 
   useEffect(
