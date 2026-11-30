@@ -14403,11 +14403,6 @@
         "alt": "Logo"
       }
     },
-    "initializingLoader": {
-      "initializing": {
-        "text": "Initializing {appName}"
-      }
-    },
     "inputElement": {
       "removeButton": {
         "tooltip": "Remove"

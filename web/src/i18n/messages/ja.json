@@ -14403,11 +14403,6 @@
         "alt": "ロゴ"
       }
     },
-    "initializingLoader": {
-      "initializing": {
-        "text": "{appName}を初期化中"
-      }
-    },
     "inputElement": {
       "removeButton": {
         "tooltip": "削除"

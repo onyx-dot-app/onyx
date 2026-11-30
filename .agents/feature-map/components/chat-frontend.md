@@ -294,12 +294,23 @@
   agent's `browser_open` tool in the open chat, also on a followed
   continuation (`followChatSession`), but not on reload or replay,
   and from the strip's "+" menu (shown when
-  `settings.chat_browser_available`), which sends `newTab`. It closes when
-  the last page of a live browser closes. `ChatRightPanel` gets the stream
+  `settings.chat_browser_available`), which sends `newTab`. Each time the
+  panel opens on a chat whose browser is closed in the panel, a `resume`
+  connect (`countRunningBrowserPages`) asks for the chat's pages without
+  waking the VM or starting Chrome: if the running browser has pages, `resumeBrowser` opens
+  the browser, and shows it unless the user changed the tab meanwhile. It
+  closes when the last page of a live browser closes. A page tab shows
+  `SvgAgent` while the agent drives it (the `tabs` message's
+  `controller`), else the globe. `ChatRightPanel` gets the stream
   and the page tabs from `useChatBrowserTabs`, which owns the stream
   (`useBrowserStream`) and the download and error toasts: its websocket
-  (`/api/chat/sessions/{id}/browser/ws`, cookie auth, owner only) is open
-  while the panel and the chat's browser are open. One view
+  (`/api/chat/sessions/{id}/browser/ws`, owner only) is open
+  while the panel and the chat's browser are open. It authenticates with
+  the session cookie. A page in a frame (`pageIsFramed`), such as the Chrome
+  extension's side panel, may send no cookie on a websocket, so each of its
+  connects sends a one-use token from `POST /api/voice/ws-token`
+  (`fetchWebSocketToken`) instead. The api_server checks the viewer again
+  by its session cookie when it has one, else by user ID. One view
   (`sections/chat/browser/`, ported from T3 Code) serves all page tabs; only
   the viewer that controls the tab can send input or navigate, and the
   service adds a missing URL scheme. Page dialogs and file choosers name
@@ -1106,12 +1117,14 @@ ignores keys during IME composition.
 **First-run onboarding.** `AppPage` renders
 `web/src/lib/onboarding/components/OnboardingFlow.tsx`, and
 `web/src/lib/onboarding/hooks.ts:useShowOnboarding` decides whether it shows.
-The welcome screen shows a loader until `isOnboardingResolved` is true, so it
-mounts once in its final layout. A saved dismissal resolves the decision at
+Until `isOnboardingResolved` is true, the welcome screen shows Opal's
+`ChatInputLoader` in the composer row and hides the greeting and suggestions,
+so they mount once in their final layout. A saved dismissal resolves the decision at
 once. Otherwise the hook waits until the provider and chat session requests
 stop loading; a failed request also stops loading. While onboarding shows,
-the grid's bottom row is a fixed 30% of the page, so steps grow upward and the
-input's place does not depend on the previous layout or the load order.
+the grid's bottom row is half the page less half the resting input bar's
+height, so the input is centered as on the plain welcome screen, steps grow upward, and the input's
+place does not depend on the previous layout or the load order.
 The step order is in `web/src/lib/onboarding/constants.ts:STEP_CONFIG`.
 Dismissal and an admin's saved step live in `localStorage`, keyed by user id,
 so another browser starts again. The input lock is a comparison against

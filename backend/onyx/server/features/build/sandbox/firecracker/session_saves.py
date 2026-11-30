@@ -136,8 +136,8 @@ BROWSER_PROFILE_EXCLUDED_NAMES: tuple[str, ...] = (
 # One session's save (capture and upload, 15 min each at most) ends within
 # this time. A stop renews its sandbox lock for each session.
 SESSION_SAVE_MAX_SECONDS = 35 * 60.0
-_ARCHIVE_FILE_TYPE = "application/zstd"
-_ARCHIVE_DISPLAY_NAME = "craft-session-save.tar.zst"
+ARCHIVE_FILE_TYPE = "application/zstd"
+ARCHIVE_DISPLAY_NAME = "craft-session-save.tar.zst"
 
 _IDLE_STOP_LOCKED_RETRIES = 5
 _IDLE_STOP_LOCKED_PAUSE_SECONDS = 0.2
@@ -220,9 +220,9 @@ class FileStoreArchiveStore(SessionArchiveStore):
 
     def presign_upload(self, *, size: int, sha256: str) -> tuple[str, PresignedRequest]:
         upload = self._store.presign_upload(
-            display_name=_ARCHIVE_DISPLAY_NAME,
+            display_name=ARCHIVE_DISPLAY_NAME,
             file_origin=FileOrigin.SANDBOX_SNAPSHOT,
-            file_type=_ARCHIVE_FILE_TYPE,
+            file_type=ARCHIVE_FILE_TYPE,
             size=size,
             sha256=sha256,
         )
@@ -553,6 +553,60 @@ def _restart_browser(
         )
 
 
+def save_instance_sessions(
+    tenant_id: str,
+    tenant_cache: CacheBackend,
+    daemon: SandboxDaemonClient,
+    transfer: SessionTransfer,
+    store: ArchiveStorage,
+    sandbox_id: UUID,
+    sessions: list[UUID],
+    *,
+    cancelled: Callable[[], bool],
+    renew_lease: Callable[[], None],
+) -> bool:
+    """Save every session of a stop, one at a time. False, and the sandbox
+    keeps running, when a save of a session already runs, a call cancels
+    the stop, or a save fails. `renew_lease` raises when the stop lost its
+    lock: no later commit."""
+    with tenant_scope(tenant_id):
+        for session_id in sessions:
+            renew_lease()
+            try:
+                with session_save_lock(tenant_cache, session_id) as held:
+                    if not held:
+                        # A turn-end save runs: the next stop tries again.
+                        return False
+                    save_session(
+                        tenant_cache,
+                        daemon,
+                        transfer,
+                        store,
+                        sandbox_id,
+                        session_id,
+                        cancelled,
+                    )
+            except SessionPurgedError:
+                continue
+            except SessionSaveCancelledError:
+                logger.info(
+                    "sandbox_fc_stop_save_cancelled sandbox=%s session=%s",
+                    sandbox_id,
+                    session_id,
+                )
+                return False
+            except Exception:
+                # A stop needs every session saved.
+                logger.warning(
+                    "sandbox_fc_session_save_failed sandbox=%s session=%s",
+                    sandbox_id,
+                    session_id,
+                    exc_info=True,
+                )
+                return False
+    return True
+
+
 class SessionSaveCheckpointer(SandboxCheckpointer):
     """Saves every session set up on the VM, the browser profile session
     after Chrome closed. Keeps the VM (False) when the sandbox is busy
@@ -617,73 +671,28 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
             _stop_browser(daemon, sandbox_id)
         saved = False
         try:
-            saved = self._save_sessions(
-                tenant_cache,
-                daemon,
-                transfer,
-                tenant_id=tenant_id,
-                sandbox_id=sandbox_id,
-                sessions=sessions,
-                cancelled=cancelled,
-                renew_lease=renew_lease,
+            saved = (
+                save_instance_sessions(
+                    tenant_id,
+                    tenant_cache,
+                    daemon,
+                    transfer,
+                    self._store,
+                    sandbox_id,
+                    sessions,
+                    cancelled=cancelled,
+                    renew_lease=renew_lease,
+                )
+                # A call, turn, approval or command that began during the saves.
+                and not cancelled()
+                and not self._activity.is_busy(
+                    tenant_id=tenant_id, sandbox_id=sandbox_id
+                )
             )
         finally:
             if browser_stopped and not saved:
                 _restart_browser(tenant_cache, daemon, sandbox_id)
         return saved
-
-    def _save_sessions(
-        self,
-        tenant_cache: CacheBackend,
-        daemon: SandboxDaemonClient,
-        transfer: SessionTransfer,
-        *,
-        tenant_id: str,
-        sandbox_id: UUID,
-        sessions: list[UUID],
-        cancelled: Callable[[], bool],
-        renew_lease: Callable[[], None],
-    ) -> bool:
-        with tenant_scope(tenant_id):
-            for session_id in sessions:
-                # Raises when the stop lost the lock: no later commit.
-                renew_lease()
-                try:
-                    with session_save_lock(tenant_cache, session_id) as held:
-                        if not held:
-                            # A turn-end save runs: the next report tries again.
-                            return False
-                        save_session(
-                            tenant_cache,
-                            daemon,
-                            transfer,
-                            self._store,
-                            sandbox_id,
-                            session_id,
-                            cancelled,
-                        )
-                except SessionPurgedError:
-                    continue
-                except SessionSaveCancelledError:
-                    logger.info(
-                        "sandbox_fc_stop_save_cancelled sandbox=%s session=%s",
-                        sandbox_id,
-                        session_id,
-                    )
-                    return False
-                except Exception:
-                    # A stop needs every session saved.
-                    logger.warning(
-                        "sandbox_fc_session_save_failed sandbox=%s session=%s",
-                        sandbox_id,
-                        session_id,
-                        exc_info=True,
-                    )
-                    return False
-        # A call, turn, approval or command that began during the saves.
-        return not cancelled() and not self._activity.is_busy(
-            tenant_id=tenant_id, sandbox_id=sandbox_id
-        )
 
 
 class BackgroundIdleStop(SandboxCheckpointer):

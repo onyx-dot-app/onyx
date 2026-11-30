@@ -11,6 +11,7 @@ from onyx.auth import users
 from onyx.auth.users import (
     current_chat_accessible_user,
     current_user_from_websocket,
+    current_user_from_websocket_cookie_or_token,
     get_user_manager,
     optional_fastapi_current_user,
     optional_user,
@@ -207,3 +208,32 @@ async def test_websocket_user_context_is_set_and_reset(
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(outer_tenant_token)
         CURRENT_USER_ID_CONTEXTVAR.reset(outer_user_token)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("token", "path"), [(None, "cookie"), ("t", "token")])
+async def test_websocket_cookie_or_token_auth_runs_one_path_to_its_cleanup(
+    monkeypatch: pytest.MonkeyPatch, token: str | None, path: str
+) -> None:
+    """A token picks token auth, else the cookie; closing the dependency
+    runs the chosen path's cleanup."""
+    events: list[str] = []
+    user = object()
+
+    def fake(name: str) -> Any:
+        async def dependency(*_: object) -> Any:
+            events.append(f"{name} start")
+            try:
+                yield user
+            finally:
+                events.append(f"{name} cleanup")
+
+        return dependency
+
+    monkeypatch.setattr(users, "current_user_from_websocket_cookie", fake("cookie"))
+    monkeypatch.setattr(users, "current_user_from_websocket", fake("token"))
+    websocket = cast(WebSocket, object())
+    dependency = current_user_from_websocket_cookie_or_token(websocket, token)
+    assert await anext(dependency) is user
+    await dependency.aclose()
+    assert events == [f"{path} start", f"{path} cleanup"]

@@ -32,16 +32,22 @@ An operator deploys sandboxes on Kubernetes (the default) or Docker Compose.
 When the pod template, RBAC or network setup is wrong, provisioning fails and
 the user sees Craft fail to start.
 
-A third runtime is in development: Firecracker micro-VMs on KVM nodes, with
-`SANDBOX_RUNTIME=firecracker` or `auto` (backend default `pod`; `off` acts as
-`pod`). It serves chat sandbox tools, not Craft build sessions. With `auto`,
-chats get the tools only while a live registered node reports the template
+A third runtime is in development: Firecracker micro-VMs on KVM nodes. The
+Helm value `craft.sandboxRuntime` (`auto` default, `firecracker`, `pod`, `off`)
+sets `SANDBOX_RUNTIME` (backend default `pod`; `off` acts as `pod`). It serves
+chat sandbox tools, not Craft build sessions. With `auto`, the chart renders the
+host agent, sandbox-proxy and their certificates (without `ENABLE_CRAFT`) only
+when it has a stable, beta or nightly-latest release tag, or explicit image tags
+(`onyx.craftFcEnabled`); the chart makes the node registration value when none
+is set and keeps it on upgrade, but not in renders without cluster access
+(`onyx.sandboxNodeRegistrationValue`); with a pre-v6 global.version or backend
+image tag `auto` acts as `pod` (`onyx.craftPreV6App`). With `auto`, chats get
+the tools only while a live registered node reports the template
 (`backend/onyx/microvm/availability.py`). Admins see the runtime, the nodes and
 why tools are off at `GET /admin/sandbox/status`
 (`backend/onyx/server/features/microvm/admin_api.py`, single tenant only) and
 on the admin page `/admin/sandbox` (`web/src/views/admin/SandboxStatusPage/`,
-hidden on cloud). The
-Kubernetes and Docker paths do not change.
+hidden on cloud). The Kubernetes and Docker paths do not change.
 
 In this document "session workspace" is the directory of one session under
 `/workspace/sessions`. "Workspace" alone, as in "workspace policy", means the
@@ -135,10 +141,11 @@ Rootfs delivery (Firecracker only): `.github/workflows/craft-fc-rootfs.yml` conv
 `onyxdotapp/craft-fc-artifacts:rootfs-<version>`. The host agent DaemonSet copies
 it into `<dataDir>/rootfs` with an init container (`craft.hostAgent.rootfs`).
 The chart takes `<version>` from `craft.hostAgent.rootfs.version` (default: the
-`global.version` release tag) and sets `SANDBOX_FC_TEMPLATE` to it, so the drive
+pinned `global.version`, else, with `global.version` latest, the chart `appVersion` from v6.0.0 on; `.github/workflows/helm-chart-releases.yml` stamps the newest stable
+Onyx tag there with `.github/scripts/chart-app-version.sh`) and sets `SANDBOX_FC_TEMPLATE` to it, so the drive
 and the template tag move together (`onyx.craftFcRootfsVersion`). An explicit
 `craft.hostAgent.rootfs.image.tag` needs an explicit `configMap.SANDBOX_FC_TEMPLATE`
-(the chart fails without it); the operator keeps those two aligned. Without
+(without it, `firecracker` fails the render and `auto` renders no Firecracker parts); the operator keeps those two aligned. Without
 `existingSecret` values, the chart makes the agent mTLS CA and certificates and
 keeps them on upgrade with `lookup` (`deployment/helm/charts/onyx/templates/craft-fc-host-agent.yaml`).
 The agent reads the sandbox-proxy CA ConfigMap at each Create and sends it with
@@ -469,6 +476,27 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   execution table (`EXECUTION_CAP_REACHED`) raises `ExecCapReachedError`.
   Each command has a client label; when Start gets no answer, the harness
   finds the command by that label and adopts it.
+- `.../sandbox/container/harness_sandbox.py:ContainerHarnessSandbox`
+  implements the hooks for one container per sandbox, without KVM:
+  `.../container/pod_runtime.py:PodRuntime` (a pod from the PodTemplate
+  `SANDBOX_HARNESS_POD_TEMPLATE` plus an overlay, a daemon Secret owned by
+  the pod) or `.../container/docker_runtime.py:DockerRuntime` (Compose,
+  `firewall-init` entrypoint, `pids_limit`, optional `SANDBOX_DOCKER_RUNTIME`).
+  The image is the craft-runtime `container` target; the guest daemon
+  listens on TCP with TLS, and the client pins a self-signed certificate
+  made per container (`.../container/tls.py`). The container record
+  (`.../container/state.py`) holds the name, address, `(attempt,
+  generation)` and the certificate; the daemon key uses the per-sandbox key
+  record of `onyx/microvm/registry.py`. A daemon restart is a new
+  generation (Init again; old exec records end); session files follow the
+  attempt (`RunningInstance.files_identity`), so they outlive the restart.
+  An unusable container is replaced by the next attempt. Saves stream CaptureSession into the file store and back
+  (`.../container/transfer.py:FileStoreSessionTransfer`). The Celery sweep
+  (`SWEEP_HARNESS_CONTAINERS`, beat only with `SANDBOX_CONTAINER_HARNESS`)
+  deletes containers without a record after the resource grace time and
+  sends `STOP_IDLE_HARNESS_CONTAINER`, which saves every session and deletes
+  the container. `.../sandbox/harness_factory.py:get_container_harness_sandbox` builds
+  it; no harness call selects it yet.
 - `.../sandbox/harness_factory.py:get_harness_sandbox` returns it with
   `SANDBOX_RUNTIME=firecracker` or `auto`, and `SANDBOX_FC_TEMPLATE`
   (`backend/onyx/microvm/configs.py:HARNESS_SANDBOX_ENABLED`), the source image

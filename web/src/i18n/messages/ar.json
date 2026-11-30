@@ -14403,11 +14403,6 @@
         "alt": "الشعار"
       }
     },
-    "initializingLoader": {
-      "initializing": {
-        "text": "جارٍ تهيئة {appName}"
-      }
-    },
     "inputElement": {
       "removeButton": {
         "tooltip": "إزالة"

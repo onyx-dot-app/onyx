@@ -160,6 +160,33 @@ def test_without_a_transfer_a_session_is_set_up_without_a_restore(
     ]
 
 
+def test_a_resumed_view_finds_a_browser_only_where_it_started_for_the_chat(
+    monkeypatch: pytest.MonkeyPatch,
+    cache: FakeCache,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    """A resumed live view checks this without starting anything."""
+    backend = _Backend(None)
+    backend.daemon.browser_start.return_value = daemon_harness.BROWSER_SERVICE_PROTOCOL
+    assert not backend.browser_running(ref)
+    backend._browser_instance(ref)
+    assert backend.browser_running(ref)
+    # Another chat of the user has not set its session up on the instance
+    other_chat = ref.model_copy(update={"session_id": uuid4()})
+    assert not backend.browser_running(other_chat)
+    # A new instance has not started the browser
+    backend.generation = 2
+    assert not backend.browser_running(ref)
+    backend.generation = 1
+    # Clearing the browser data stops Chrome
+    monkeypatch.setattr(daemon_harness, "delete_session_archives", MagicMock())
+    backend.clear_browser_data(ref)
+    assert not backend.browser_running(ref)
+    backend._browser_instance(ref)
+    backend.running = False
+    assert not backend.browser_running(ref)
+
+
 def test_an_exec_session_ends_with_its_instance(
     cache: FakeCache, ref: HarnessSandboxRef
 ) -> None:
