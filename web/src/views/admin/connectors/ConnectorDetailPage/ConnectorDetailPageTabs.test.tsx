@@ -47,9 +47,11 @@ jest.mock("next/navigation", () => ({
   usePathname: () => "/admin/connector/7",
 }));
 
+const NOW = Date.now();
+const MINUTE_MS = 60_000;
 const SPAN: SliceRange = {
-  since: "2026-11-02T10:00:00.000Z",
-  until: "2026-11-02T11:00:00.000Z",
+  since: isoAgo(23 * 60 * MINUTE_MS),
+  until: isoAgo(22 * 60 * MINUTE_MS),
 };
 
 // A button beside the real chart stands in for a drag across the bars.
@@ -74,8 +76,6 @@ jest.mock(
 );
 
 const CC_PAIR_ID = 7;
-const NOW = Date.now();
-const MINUTE_MS = 60_000;
 
 /** The English message at `path`. A missing key fails the test. */
 function copy(path: string): string {
@@ -1151,6 +1151,81 @@ describe("connector page layout edges", () => {
         .slice(before)
         .some((query) => query.includes(spanSince))
     ).toBe(false);
+  });
+
+  it("clears the span from Indexing Runs and Activities when the rolling chart passes it", async () => {
+    jest.useFakeTimers({ now: NOW, advanceTimers: true });
+    try {
+      const user = setupUser();
+      await renderPage({ query: "tab=indexing" });
+      await user.click(
+        await within(panelOf(indexingTab())).findByRole("button", {
+          name: "pick span",
+        })
+      );
+      const spanUntil = `until=${encodeURIComponent(SPAN.until)}`;
+      await waitFor(() =>
+        expect(runsQueries().some((query) => query.includes(spanUntil))).toBe(
+          true
+        )
+      );
+
+      const timeAfterExpiry =
+        new Date(SPAN.until).getTime() + 24 * 60 * MINUTE_MS;
+      const fetchMock = jest.mocked(global.fetch);
+      const serve = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((input) =>
+        String(input).includes("/throughput")
+          ? Promise.resolve(
+              jsonResponse({
+                ...throughput(true),
+                window_start: SPAN.until,
+                window_end: new Date(timeAfterExpiry).toISOString(),
+              })
+            )
+          : serve(input)
+      );
+      const before = runsQueries().length;
+      jest.setSystemTime(timeAfterExpiry);
+      await act(async () => {
+        jest.advanceTimersByTime(THROUGHPUT_POLL_MS);
+      });
+
+      await waitFor(() => {
+        const refreshed = runsQueries()
+          .slice(before)
+          .map((query) => new URLSearchParams(query));
+        expect(
+          refreshed.some(
+            (query) =>
+              query.get("page_size") === "20" &&
+              !query.has("since") &&
+              !query.has("until")
+          )
+        ).toBe(true);
+        expect(
+          refreshed.some(
+            (query) =>
+              query.get("page_size") === "10" &&
+              query.has("since") &&
+              !query.has("until")
+          )
+        ).toBe(true);
+        expect(
+          refreshed.some((query) => {
+            const since = query.get("since");
+            const until = query.get("until");
+            return (
+              since !== null &&
+              until !== null &&
+              Date.parse(since) >= Date.parse(until)
+            );
+          })
+        ).toBe(false);
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("treats a pair with documents but no attempt under the current model as indexed", async () => {

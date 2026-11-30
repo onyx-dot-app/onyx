@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Card, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -17,6 +17,7 @@ import {
   ThroughputChartView,
   ThroughputWindowPicker,
   isEmptyThroughput,
+  rangeWithin,
   type PickedWindow,
   type PickerWindow,
   type SliceRange,
@@ -69,6 +70,16 @@ function DocumentIndexingCard({
   // The chart's own request: hidden, the card keeps its last bar count and polls on, so data brings it back.
   const throughput = useCCPairThroughput(ccPairId, timeWindow.window);
   const { data: latestIndexAttempts } = useLatestIndexAttempt(ccPairId);
+  const chartStart = throughput.data?.window_start;
+  const spanExpired =
+    timeWindow.window !== "all" &&
+    !throughput.stale &&
+    chartStart !== undefined &&
+    range !== null &&
+    rangeWithin(chartStart, range).until === null;
+  useEffect(() => {
+    if (spanExpired) onRangeChange(null);
+  }, [spanExpired, onRangeChange]);
   // keepPreviousData holds the last empty response through a failed poll or a new key's load, so an error or a pending request keeps the card up.
   if (
     throughput.error === undefined &&
