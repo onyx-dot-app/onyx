@@ -41,6 +41,7 @@ from onyx.integrations.models import CallCredentials
 from onyx.server.features.mcp.models import MCPServerConnection, merge_mcp_headers
 from onyx.server.features.mcp.oauth import (
     IntegrationTokenStorage,
+    MCPReauthenticationRequired,
     integration_mcp_server_connection,
     make_integration_oauth_provider,
 )
@@ -186,10 +187,22 @@ def mcp_oauth_server(
 def mcp_oauth_provider(
     server: MCPServerConnection, credentials: CallCredentials
 ) -> OAuthClientProvider:
+    def check_destination(db_session: Session) -> None:
+        # The token was read first: a reconnect to a new endpoint commits
+        # after the endpoint change, so this read sees that change.
+        integration = get_integration_by_id(credentials.integration_id, db_session)
+        if (
+            integration is None
+            or sign_in_host(integration, db_session) != credentials.sign_in_host
+        ):
+            raise MCPReauthenticationRequired()
+
     return make_integration_oauth_provider(
         server,
         IntegrationTokenStorage(
-            credentials.integration_id, credentials.connection_user_id
+            credentials.integration_id,
+            credentials.connection_user_id,
+            check_destination=check_destination,
         ),
     )
 

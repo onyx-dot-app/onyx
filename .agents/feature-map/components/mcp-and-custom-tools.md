@@ -300,7 +300,9 @@ login token that expires within `REFRESH_SKEW` resolves again
 each call with an OAuth provider, because the provider sends the stored token.
 A credential resolved again whose `sign_in_host` differs from construction's is
 a problem: the call still holds the old endpoint. The REST and preset tools use
-the same check.
+the same check. `mcp_oauth_provider` also checks `sign_in_host` after each
+stored-token read (`IntegrationTokenStorage.check_destination`), because the SDK
+reads the token again later in the call.
 For OAuth2 on a non-SSE transport, construction reads the server settings
 (`mcp_oauth_server`), and each call passes `make_integration_oauth_provider` with
 `IntegrationTokenStorage`, so the MCP SDK can refresh during the call. A 401, or an
