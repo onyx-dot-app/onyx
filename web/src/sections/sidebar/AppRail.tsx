@@ -7,7 +7,7 @@ import { SidebarLayouts, useSidebarState } from "@opal/layouts";
 import { isPlainClick, useNavigation, usePathname } from "@opal/navigation";
 import {
   SvgClock,
-  SvgHome,
+  SvgMessages,
   SvgOnyxOctagon,
   SvgSettings,
   SvgSliders,
@@ -44,7 +44,7 @@ interface AppRailProps {
   onShowBuildIntro?: () => void;
 }
 
-/** The app's window rail: Home (chat), Agents, Scheduled and Customize, then
+/** The app's window rail: Chats, Agents, Scheduled and Customize, then
  * admin and account. */
 export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   const t = useTranslations("sidebar");
@@ -60,7 +60,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   // A plain click opens the sidebar; a modified click is the browser's (a
   // new tab) and leaves this tab as it is. A plain click on the window
   // already shown keeps its page: while folded it only opens the sidebar,
-  // and in Chat always, as Home would start a new session and end an
+  // and in Chat always, as Chats would start a new session and end an
   // incognito chat (New Session in the sidebar does that).
   const opening = <
     T extends {
@@ -111,7 +111,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
     >
       <SidebarLayouts.RailPeek peekKey="chat" data-testid="AppRail/chat">
         <SidebarTab
-          icon={SvgHome}
+          icon={SvgMessages}
           {...opening(newSession, "chat")}
           selected={activeWindow === "chat"}
         >

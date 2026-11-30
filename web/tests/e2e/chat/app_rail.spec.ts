@@ -71,7 +71,7 @@ test("folded, hovering a rail tab shows its sidebar and clicking opens it", asyn
   await shell.expectSidebarOpen();
 });
 
-test("in Chat, the Home tab keeps the open chat", async ({ page }) => {
+test("in Chat, the Chats tab keeps the open chat", async ({ page }) => {
   const api = new OnyxApiClient(page.request);
   const chatId = await api.createChatSession("Rail home keeps chat");
   const shell = new AppShellPage(page);
