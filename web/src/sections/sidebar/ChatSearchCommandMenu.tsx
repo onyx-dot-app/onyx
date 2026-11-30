@@ -18,7 +18,9 @@ import CommandMenu, {
 import { Text } from "@opal/components";
 import { timeAgo } from "@opal/time";
 import { highlightMatch } from "@/lib/sidebar/utils";
-import useChatSearchOptimistic, { useSidebarWindow } from "@/lib/sidebar/hooks";
+import useChatSearchOptimistic, {
+  useChatPanelShown,
+} from "@/lib/sidebar/hooks";
 import {
   SvgEditBig,
   SvgBubbleText,
@@ -199,7 +201,7 @@ export default function ChatSearchCommandMenu({
 
   // Only a chat whose find bar has mounted can open it.
   const findAvailable = useChatFindStore((state) => state.mounted > 0);
-  const chatShown = useSidebarWindow() === "chat";
+  const chatShown = useChatPanelShown();
   const shortcutItems: ShortcutAction[] = [
     {
       value: "new-session",

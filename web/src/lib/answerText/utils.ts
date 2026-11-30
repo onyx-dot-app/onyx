@@ -149,15 +149,18 @@ export function prepareAnswerMarkdown(content: string): string {
  * speak it: no headings, emphasis, code markers or link targets.
  */
 export function stripMarkdown(text: string): string {
-  return text
-    .replace(/\*\*/g, "")
-    .replace(/\*/g, "")
-    .replace(/__/g, "")
-    .replace(/_/g, "")
-    .replace(/`{1,3}/g, "")
-    .replace(/^#{1,6}\s*/gm, "")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/\n+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    text
+      // Emphasis pairs only, so `5 * 3` and `snake_case` keep their marks.
+      .replace(/\*\*(.+?)\*\*/g, "$1")
+      .replace(/__(.+?)__/g, "$1")
+      .replace(/(^|[^\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])/g, "$1$2")
+      .replace(/(^|[^\w])_(?!\s)(.+?)(?<!\s)_(?!\w)/g, "$1$2")
+      .replace(/`{1,3}/g, "")
+      .replace(/^#{1,6}\s*/gm, "")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/\n+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }

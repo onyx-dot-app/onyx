@@ -18602,7 +18602,7 @@
       "industryNews": {
         "title": "Actualités du secteur",
         "description": "Un récapitulatif hebdomadaire de ce qui a changé dans votre secteur.",
-        "prompt": "Recherchez sur le web les actualités les plus importantes de [votre secteur] de la semaine passée. Résumez les cinq principales en quelques phrases chacune, expliquez pourquoi chacune compte et indiquez les sources."
+        "prompt": "Recherchez sur le web les actualités les plus importantes de [votre secteur] de la semaine passée. Résumez les cinq principales en quelques phrases chacune, expliquez pourquoi chacune compte et donnez les liens vers les sources."
       },
       "competitorWatch": {
         "title": "Veille concurrentielle",
@@ -18622,7 +18622,7 @@
       "researchDigest": {
         "title": "Veille de recherche",
         "description": "De nouveaux articles et publications sur un sujet que vous suivez.",
-        "prompt": "Recherchez sur le web les nouveaux articles de recherche et publications de la semaine passée sur [sujet]. Résumez les trois plus utiles, expliquez le principal résultat de chacun et indiquez les sources."
+        "prompt": "Recherchez sur le web les nouveaux articles de recherche et publications de la semaine passée sur [sujet]. Résumez les trois plus utiles, expliquez le principal résultat de chacun et donnez les liens vers les sources."
       },
       "customerFeedback": {
         "title": "Retours clients",
