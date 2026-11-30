@@ -55,8 +55,8 @@ _CLOUD_DESCRIPTION_RE = re.compile(
 )
 _DESCRIPTION_RE = re.compile(r"^description:[^\n]*\n", re.MULTILINE)
 
-# Claude Code replaces this in a skill's text with the skill's folder. OpenCode
-# does not, so bash expands it to an empty string.
+# Claude Code replaces this in a skill's text with the skill's folder. Chat
+# replaces it in the files that it sends to a sandbox.
 CLAUDE_SKILL_DIR_PLACEHOLDER = "${CLAUDE_SKILL_DIR}"
 
 

@@ -237,21 +237,15 @@ covers new files that match it.
 | Path | Component(s) |
 |---|---|
 | `backend/onyx/server/features/build/` | craft-sandboxes |
-| `backend/onyx/server/features/build/utils.py` | craft-external-apps, craft-sandboxes |
-| `backend/onyx/server/features/build/packets.py` | craft-sandboxes |
-| `backend/onyx/server/features/build/connect_app.py`, `backend/onyx/server/features/build/sandbox/image/opencode-plugins/connect-app.ts` | craft-external-apps |
 | `backend/onyx/db/action_approval.py` | craft-external-apps |
 | `web/src/sections/actions/PolicyEditor.tsx` | craft-external-apps |
 | `web/src/sections/approvals/`, `web/src/lib/approvals/` | chat-frontend |
 | `backend/onyx/server/features/build/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
 | `backend/onyx/server/features/build/sandbox/` | craft-sandboxes |
 | `deployment/craft-runtime/`, `deployment/craft-fc/rootfs/` | craft-sandboxes |
-| `backend/onyx/server/features/build/sandbox/opencode/`, `backend/onyx/server/features/build/sandbox/event_schema.py`, `backend/onyx/server/features/build/sandbox/sse.py` | craft-sandboxes |
-| `backend/onyx/server/features/build/sandbox/serve_transport.py` | craft-sandboxes |
 | `backend/onyx/server/features/build/sandbox/file_copy_state.py` | craft-sandboxes, code-execution |
 | `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/models.py` | craft-sandboxes |
 | `backend/onyx/db/sandbox.py`, `backend/onyx/background/celery/tasks/build/tasks.py` | craft-sandboxes |
-| `backend/onyx/server/features/build/sandbox/nextjs_dev.py` | craft-sandboxes |
 | `backend/onyx/server/features/build/sandbox/image/opencode-plugins/webapp.ts`, `backend/onyx/server/features/build/sandbox/image/templates/outputs/web/` | craft-sandboxes |
 | `backend/onyx/db/build_session.py`, `backend/onyx/db/artifact.py`, `backend/onyx/db/receipt.py` | craft-sandboxes |
 | `sandbox_proxy/`, `deployment/helm/charts/onyx/templates/sandbox-proxy/` | craft-external-apps |

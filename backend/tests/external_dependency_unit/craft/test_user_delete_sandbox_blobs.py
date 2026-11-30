@@ -38,13 +38,22 @@ def _seed_user_blobs(
     db_session.add(session_row)
     db_session.commit()
 
-    snapshot_manager = SnapshotManager(file_store)
-    _, snapshot_path, _ = snapshot_manager.persist_snapshot_from_stream(
-        io.BytesIO(b"snapshot-bytes"), str(sandbox.id), get_current_tenant_id()
+    tenant_id = get_current_tenant_id()
+    snapshot_path = f"sandbox-snapshots/{tenant_id}/{sandbox.id}/{uuid4()}.tar.gz"
+    history_path = SnapshotManager.opencode_history_storage_path(
+        tenant_id, str(sandbox.id)
     )
-    history_path, _ = snapshot_manager.persist_opencode_snapshot_from_stream(
-        io.BytesIO(b"history-bytes"), str(sandbox.id), get_current_tenant_id()
-    )
+    for path, content in (
+        (snapshot_path, b"snapshot-bytes"),
+        (history_path, b"history-bytes"),
+    ):
+        file_store.save_file(
+            content=io.BytesIO(content),
+            display_name=path,
+            file_origin=FileOrigin.SANDBOX_SNAPSHOT,
+            file_type=SNAPSHOT_FILE_TYPE,
+            file_id=path,
+        )
     db_session.add(
         Snapshot(
             id=uuid4(),

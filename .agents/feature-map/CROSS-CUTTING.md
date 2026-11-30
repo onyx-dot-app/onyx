@@ -189,7 +189,6 @@ cloud (`USAGE_LIMITS_ENABLED`).
 | API key | The key's service account, if active | The service account's | GLOBAL and the API-call cap | `API` |
 | PAT | The owner, capped by the token's scopes | The owner's | USER, USER_GROUP, GLOBAL, and the API-call cap | `API` |
 | MCP server | The bearer's user (PAT, API key or OAuth grant) | That user's, applied by `/search` or `/search/raw` | The checks of the route it calls | none |
-| Craft sandbox | The session owner, through a Craft PAT | The owner's | Gateway budgets. No API-call count. | none |
 
 Notes:
 - **Federated Slack search ignores the document ACL.** On every surface, the

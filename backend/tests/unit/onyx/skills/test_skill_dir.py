@@ -1,7 +1,4 @@
-"""Skill folder paths in the sandbox and the OpenCode version they rely on."""
-
-import re
-from pathlib import Path
+"""Skill folder paths in the sandbox."""
 
 import pytest
 
@@ -9,30 +6,7 @@ from onyx.server.features.build.sandbox.models import CHAT_SKILLS_PATH
 from onyx.skills import chat_files
 from onyx.skills.rendering import resolve_skill_dir_placeholder
 
-_SANDBOX_DOCKERFILE = (
-    Path(__file__).resolve().parents[4]
-    / "onyx/server/features/build/sandbox/image/Dockerfile"
-)
-_OPENCODE_PIN = re.compile(r"^ARG OPENCODE_VERSION=(?P<version>\S+)$", re.MULTILINE)
-
-# The version whose skill tool was checked: it ends a loaded skill with the
-# base folder line and the relative-path rule, and it does not replace
-# ${CLAUDE_SKILL_DIR}.
-_VERIFIED_OPENCODE_VERSION = "1.18.19"
-
 _SKILL_DIR = "/var/lib/onyx/skills/report"
-
-
-def test_sandbox_opencode_pin_matches_verified_skill_tool() -> None:
-    match = _OPENCODE_PIN.search(_SANDBOX_DOCKERFILE.read_text())
-
-    assert match is not None
-    assert match.group("version") == _VERIFIED_OPENCODE_VERSION, (
-        "The sandbox OpenCode pin changed. Read packages/opencode/src/tool/skill.ts "
-        "at the new version. Confirm it still adds the base folder line and the "
-        "relative-path rule, and that it does not replace ${CLAUDE_SKILL_DIR}. "
-        "Then update _VERIFIED_OPENCODE_VERSION."
-    )
 
 
 def test_resolve_replaces_every_placeholder() -> None:

@@ -1,7 +1,6 @@
-"""Picks the sandbox for sessions on the new agent harness.
+"""Picks the sandbox for sessions on the agent harness.
 
-Only the new harness calls this; opencode sessions keep `get_sandbox_manager`
-(pod or Docker, chosen by `SANDBOX_BACKEND`). The harness gets:
+The harness gets:
 - Firecracker with `SANDBOX_RUNTIME=firecracker`, or with `auto` and no
   container backend.
 - The container backend (`SANDBOX_CONTAINER_HARNESS=true`) with `pod`, or

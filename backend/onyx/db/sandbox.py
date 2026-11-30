@@ -1,4 +1,4 @@
-"""Database operations for CLI agent sandbox management."""
+"""Database operations for user sandboxes."""
 
 import datetime
 from uuid import UUID
@@ -19,8 +19,6 @@ from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
-
-_PAT_EXPIRATION_DAYS = 30
 
 
 def create_sandbox__no_commit(
@@ -59,9 +57,8 @@ def get_sandbox_id_by_user_id(db_session: Session, user_id: UUID) -> UUID | None
 
 def get_or_create_sandbox(db_session: Session, user_id: UUID) -> Sandbox:
     """The user's sandbox row, created when missing. A new row is TERMINATED,
-    with no runtime: a harness sandbox starts its VM on use, and Craft
-    provisions its own runtime when it needs one. Creation holds the user-row
-    lock that Craft's reservation holds, so the two never insert at once."""
+    with no runtime: a harness sandbox starts its VM on use. Creation holds
+    the user-row lock, so two callers never insert at once."""
     sandbox = get_sandbox_by_user_id(db_session, user_id)
     if sandbox is not None:
         return sandbox
@@ -89,21 +86,9 @@ def get_sandbox_by_id(db_session: Session, sandbox_id: UUID) -> Sandbox | None:
     return db_session.execute(stmt).scalar_one_or_none()
 
 
-def delete_snapshot(db_session: Session, snapshot_id: UUID) -> bool:
-    """Delete a specific snapshot by ID. Returns True if deleted, False if not found."""
-    stmt = select(Snapshot).where(Snapshot.id == snapshot_id)
-    snapshot = db_session.execute(stmt).scalar_one_or_none()
-
-    if not snapshot:
-        return False
-
-    db_session.delete(snapshot)
-    db_session.commit()
-    return True
-
-
 def get_user_sandbox_blob_paths(db_session: Session, user_id: UUID) -> list[str]:
-    """File store paths of a user's session snapshots and opencode history."""
+    """File store paths of the session snapshots and opencode history that
+    Craft stored for a user."""
     paths = list(
         db_session.scalars(
             select(Snapshot.storage_path)

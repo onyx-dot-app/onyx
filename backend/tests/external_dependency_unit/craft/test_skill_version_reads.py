@@ -12,7 +12,6 @@ import io
 import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -189,18 +188,6 @@ def published_skill(
 
 def _notes(files: dict[str, bytes], name: str) -> bytes:
     return files[f"{name}/notes.md"]
-
-
-class _RecordingSandboxManager:
-    def __init__(self) -> None:
-        self.pushes: list[dict[UUID, dict[str, bytes]]] = []
-
-    def push_to_sandboxes(
-        self, mount_path: str, sandbox_files: dict[UUID, dict[str, bytes]]
-    ) -> SimpleNamespace:
-        del mount_path
-        self.pushes.append(dict(sandbox_files))
-        return SimpleNamespace(failures=[])
 
 
 def test_editor_and_preview_make_no_file_store_read_for_stored_content(

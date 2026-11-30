@@ -85,7 +85,6 @@ jobs:
               - 'backend/onyx/server/features/build/sandbox/daemon_harness.py'
               - 'backend/onyx/server/features/build/sandbox/harness_*.py'
               - 'backend/onyx/server/features/build/sandbox/labels.py'
-              - 'backend/onyx/server/features/build/sandbox/locks.py'
               - 'backend/onyx/server/features/build/sandbox/models.py'
               - 'backend/onyx/server/features/build/sandbox/firecracker/harness_state.py'
               - 'backend/onyx/server/features/build/sandbox/firecracker/session_saves.py'

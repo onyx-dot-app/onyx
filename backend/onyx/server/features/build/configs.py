@@ -29,16 +29,6 @@ def _env_number[N: (int, float)](
     return value
 
 
-# In-sandbox paths shared by every backend implementation. Kept in sync with
-# the SESSIONS_ROOT constants the individual managers define (those exist
-# separately because the K8s manager emits exec scripts and the Docker
-# manager mounts via the named volume — both happen to land at the same
-# in-container path). The daemon's sandbox_daemon/snapshot.py also has its
-# own copy because it can't import from this package at runtime.
-BUN_CACHE_DIR = "/workspace/sessions/.bun-cache"
-BUN_IMAGE_CACHE_DIR = "/home/sandbox/.bun/install/cache"
-
-
 class SandboxBackend(str, Enum):
     KUBERNETES = "kubernetes"
     DOCKER = "docker"
@@ -103,28 +93,17 @@ SANDBOX_FIRECRACKER_ENABLED = (
     SANDBOX_RUNTIME.uses_firecracker and SANDBOX_BACKEND is SandboxBackend.KUBERNETES
 )
 
-_disabled_tools_str = os.environ.get("OPENCODE_DISABLED_TOOLS", "question")
-OPENCODE_DISABLED_TOOLS: list[str] = [
-    t.strip() for t in _disabled_tools_str.split(",") if t.strip()
-]
-
-
 SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS = int(
     os.environ.get("SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS", "180")
 )
 # Margin a client-side wait must add over the approval window so a decision
-# landing at the wire never races the client's own timeout. Shared by the
-# AGENTS.md guidance and the inactivity-backstop default below.
+# landing at the wire never races the client's own timeout. The skill
+# guidance adds it to the approval window.
 SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS = 20
 # Cleanup leaves runtime resources younger than this alone.
 SANDBOX_RESOURCE_GRACE_SECONDS = int(
     os.environ.get("SANDBOX_RESOURCE_GRACE_SECONDS", str(15 * 60))
 )
-
-SANDBOX_NEXTJS_PORT_START = int(os.environ.get("SANDBOX_NEXTJS_PORT_START", "3010"))
-SANDBOX_NEXTJS_PORT_END = int(os.environ.get("SANDBOX_NEXTJS_PORT_END", "3100"))
-
-ATTACHMENTS_DIRECTORY = "attachments"
 
 # ==============================================================================
 # Kubernetes sandbox (SANDBOX_BACKEND=kubernetes)
@@ -147,17 +126,6 @@ SANDBOX_SERVICE_ACCOUNT_NAME = os.environ.get("SANDBOX_SERVICE_ACCOUNT_NAME", "s
 # build-time ENABLE_BROWSER ARG (also on); a browserless sandbox build must set
 # this false too, else the skill is advertised without its runtime.
 ENABLE_BROWSER = os.environ.get("ENABLE_BROWSER", "true").lower() == "true"
-
-SANDBOX_PUSH_PRIVATE_KEY = os.environ.get("ONYX_SANDBOX_PUSH_PRIVATE_KEY", "")
-
-
-# Dev/debug-only: exposes an SSE endpoint that tails the sandbox pod's
-# opencode-serve container logs. Never enable in prod — the logs include LLM I/O
-# and tool invocations that may contain sensitive data. When false, the endpoint
-# 404s so the surface is gone, not just hidden.
-ENABLE_OPENCODE_DEBUGGING = (
-    os.environ.get("ENABLE_OPENCODE_DEBUGGING", "false").lower() == "true"
-)
 
 # Complete Onyx API base URL reachable from the sandbox, including any path
 # prefix. Must be set when SANDBOX_BACKEND=kubernetes.
@@ -233,9 +201,8 @@ SANDBOX_PROXY_CA_VOLUME_PATH = "/var/lib/sandbox-proxy/ca"
 # Docker named-volume for the proxy CA. Hardcoded for the same reason as above.
 SANDBOX_PROXY_CA_VOLUME_NAME = "sandbox_proxy_ca"
 
-# Non-empty sentinel for every proxy-injected credential (ONYX_PAT + each
-# opencode apiKey); the proxy overwrites the real value on the wire. Sandboxes
-# never see the raw values.
+# Non-empty sentinel for every proxy-injected credential; the proxy overwrites
+# the real value on the wire. Sandboxes never see the raw values.
 SANDBOX_PROXY_INJECTED_PLACEHOLDER = "replaced_by_egress_proxy"
 
 # Header carrying the originating BuildSession id on opencode's in-process MCP
@@ -266,10 +233,6 @@ SANDBOX_DOCKER_SOCKET = os.environ.get("SANDBOX_DOCKER_SOCKET", "/var/run/docker
 # Sandbox containers join only this network and never compose's default network,
 # isolating them from api_server, postgres, redis, etc.
 SANDBOX_DOCKER_NETWORK = os.environ.get("SANDBOX_DOCKER_NETWORK", "onyx_craft_sandbox")
-
-SANDBOX_DOCKER_VOLUME_PREFIX = os.environ.get(
-    "SANDBOX_DOCKER_VOLUME_PREFIX", "onyx-craft-sandbox-"
-)
 
 # Defaults match the Kubernetes sandbox pod's *requests* (1 CPU / 2Gi), not its
 # limits (2 CPU / 10Gi). Single-VM docker-compose deployments rarely have the
@@ -341,68 +304,4 @@ SANDBOX_POD_EPHEMERAL_STORAGE_REQUEST = os.environ.get(
 )
 SANDBOX_POD_EPHEMERAL_STORAGE_LIMIT = os.environ.get(
     "SANDBOX_POD_EPHEMERAL_STORAGE_LIMIT", "20Gi"
-)
-
-# ==============================================================================
-# SSE / opencode-serve
-# ==============================================================================
-
-SSE_KEEPALIVE_INTERVAL = float(os.environ.get("SSE_KEEPALIVE_INTERVAL", "15.0"))
-
-# Maximum time opencode-serve may go without emitting a turn event. Coarse
-# liveness backstop only: it must stay above every in-tool wait so it never
-# pre-empts a healthy long-running tool — opencode's bash tool defaults to
-# 180s, and a proxy-parked approval inside a tool call holds the stream
-# silent for the full approval window, hence the derivation. It exists to
-# catch stalls opencode does not bound itself (LLM-stream hangs, non-bash/MCP
-# tool hangs). The turn budget is the hard ceiling.
-OPENCODE_PROMPT_INACTIVITY_TIMEOUT_SECONDS = float(
-    os.environ.get(
-        "OPENCODE_PROMPT_INACTIVITY_TIMEOUT_SECONDS",
-        str(
-            SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS + SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS
-        ),
-    )
-)
-
-# Per-turn deadline stamp for the turn-budget plugin; name is an internal
-# contract with turn-budget.ts.
-TURN_BUDGET_FILE_NAME = ".onyx-turn-budget.json"
-
-# Prompt-slot lock lease; renewed on every sandbox event/keepalive, so a dead
-# holder strands the slot for at most this long.
-PROMPT_SLOT_LEASE_SECONDS = float(os.environ.get("PROMPT_SLOT_LEASE_SECONDS", "120.0"))
-
-# Match against the EXPOSE directive in the sandbox Dockerfile.
-OPENCODE_SERVE_PORT = int(os.environ.get("OPENCODE_SERVE_PORT", "4096"))
-
-# Env var inside the sandbox container that holds the per-pod HTTP Basic
-# password for opencode serve. Internal contract — api_server writes this name
-# and opencode-serve reads it, so both ends must agree.
-OPENCODE_SERVER_PASSWORD = "OPENCODE_SERVER_PASSWORD"
-
-# Opencode's serve implementation hard-codes the username to "opencode" when
-# only OPENCODE_SERVER_PASSWORD is set; any other value yields a 401 (verified
-# against opencode 1.15.7).
-OPENCODE_SERVER_USERNAME = "opencode"
-
-OPENCODE_SERVE_CONNECT_TIMEOUT = float(
-    os.environ.get("OPENCODE_SERVE_CONNECT_TIMEOUT", "5.0")
-)
-# Ordinary requests default to 30 seconds. Session initialization gets 90 seconds
-# because session lookup and creation can initialize a cold directory.
-# Stop uses a short request while it holds the interactive admission lock.
-OPENCODE_SERVE_ABORT_TIMEOUT = 2.0
-
-OPENCODE_SERVE_REQUEST_TIMEOUT = float(
-    os.environ.get("OPENCODE_SERVE_REQUEST_TIMEOUT", "30.0")
-)
-OPENCODE_SERVE_SESSION_INIT_TIMEOUT = 90.0
-# Idle timeout for the raw /event SSE connection to opencode-serve. The
-# reader reconnects (with backoff) if no bytes arrive for this long. Its
-# floor is opencode-serve's own emission cadence on /event — NOT our
-# downstream UI keepalive, which is synthesized after the bus and never
-# reaches this connection.
-OPENCODE_SERVE_EVENT_READ_TIMEOUT = float(
-    os.environ.get("OPENCODE_SERVE_EVENT_READ_TIMEOUT", "60.0")
 )

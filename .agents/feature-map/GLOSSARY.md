@@ -115,15 +115,14 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
   The root agent's questions (`QuestionRequest`, "tool question") wait the
   same way.
 
-**"Sandbox"** means four things.
+**"Sandbox"** means three things.
 - Code mode's sandbox: Monty worker processes that run code mode programs
   programs, with no files or network. See [[code-execution]].
-- A pod sandbox: the pod or Docker container of opencode sessions, kept
-  from Craft but started by no product path. See [[craft-sandboxes]].
-- A harness sandbox: the user's Firecracker VM behind `HarnessSandbox`, which
+- A harness sandbox: the user's Firecracker VM, or a pod or Docker container
+  where there is no KVM, behind `HarnessSandbox`, which
   the chat sandbox tools (`tools/tool_implementations/sandbox/sandbox_tools.py:SANDBOX_TOOLS`) use. See [[craft-sandboxes]] and [[code-execution]].
-- The `sandbox` table: one row per user, which pod and harness sandboxes
-  share.
+- The `sandbox` table: one row per user. Craft's pod sandboxes also used it;
+  their stored columns stay.
 
 **MCP** goes both ways. Onyx is an MCP client of servers that an admin connects
 ([[mcp-and-custom-tools]]), and an MCP server for external clients

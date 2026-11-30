@@ -1,8 +1,8 @@
-"""Docker steps shared by the sandbox container backends.
+"""Docker steps of the harness Docker runtime.
 
-The Craft ``DockerSandboxManager`` and the harness Docker runtime both label,
-harden, and clean up sandbox containers through these helpers. The mixin
-methods dispatch through ``self`` so a backend can override one step.
+The runtime labels, hardens, and cleans up sandbox containers through these
+helpers. The mixin methods dispatch through ``self`` so the runtime can
+override one step.
 """
 
 from __future__ import annotations
@@ -53,40 +53,6 @@ PROXY_CA_BUNDLE_FILE = f"{_PROXY_CA_BUNDLE_DIR}/ca-bundle.crt"
 
 _MUTABLE_SANDBOX_IMAGE_TAGS = {"latest", "beta", "edge"}
 
-_COMPOSE_INTERNAL_HOSTNAMES = {
-    "api_server",
-    "background",
-    "relational_db",
-    "cache",
-    "minio",
-    "object-store",
-    "model_server",
-    "indexing_model_server",
-    "inference_model_server",
-    "web_server",
-    "opensearch",
-}
-
-
-def looks_like_internal_compose_host(url: str) -> bool:
-    """Heuristic: Does ``url`` reference a compose-internal service hostname?
-
-    Used to warn deployers that pointed ONYX_SERVER_URL at a service available
-    only on Compose's default network. Sandboxes can resolve the dedicated
-    ``onyx-craft-api`` alias, but not these unrelated service names.
-    """
-    if not url:
-        return False
-    lowered = url.lower()
-    for host in _COMPOSE_INTERNAL_HOSTNAMES:
-        if (
-            f"//{host}:" in lowered
-            or f"//{host}/" in lowered
-            or lowered.endswith(f"//{host}")
-        ):
-            return True
-    return False
-
 
 def detect_compose_project(docker_client: DockerClient) -> str | None:
     """Best-effort lookup of the calling container's compose project name.
@@ -94,7 +60,7 @@ def detect_compose_project(docker_client: DockerClient) -> str | None:
     We inspect the container we're currently running in (matched by hostname,
     which Docker sets to the container short-ID) and pull
     ``com.docker.compose.project`` off its labels. Returns None when running
-    outside compose (e.g. local tests) so the manager falls back to "ungrouped"
+    outside compose (e.g. local tests) so the runtime falls back to "ungrouped"
     sandbox containers.
     """
     import socket as _socket
@@ -118,8 +84,8 @@ def build_sandbox_labels(
 
     ``compose_project`` is added as ``com.docker.compose.project`` so Docker
     Desktop groups sandbox containers under the same "onyx" stack header as
-    api_server/postgres/redis/etc. Auto-detected by ``DockerSandboxManager``
-    from its own container's labels.
+    api_server/postgres/redis/etc. Auto-detected by the runtime from its own
+    container's labels.
 
     ``provisioning_attempt_number`` is stamped on containers (not the per-sandbox
     volume, which persists across generations) for attribution.
@@ -141,9 +107,7 @@ def build_sandbox_labels(
 
 
 # Sandbox should reach loopback directly; everything else (api server included)
-# goes through the proxy.
-IPV4_LISTEN_HOST = "0.0.0.0"  # noqa: S104 — isolated sandbox bridge listener
-# Node needs the bracketed "[::1]" form to bypass the proxy for IPv6 loopback.
+# goes through the proxy. Node needs the bracketed "[::1]" form to bypass the proxy for IPv6 loopback.
 _NO_PROXY_LIST = "127.0.0.1,localhost,::1,[::1]"
 
 

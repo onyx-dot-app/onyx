@@ -159,8 +159,8 @@ A document that needs a blocked enrichment becomes a per-document failure.
 
 **Credential attribution.**
 `backend/onyx/auth/users.py:_resolve_optional_user` records which credential
-authenticated the request (session, PAT, Craft PAT, API key or the OAuth
-provider) in `request.state.usage_credential`. `optional_user` copies it into
+authenticated the request (session, JWT, PAT, API key or the OAuth
+provider; stored usage rows of retired Craft PATs keep `CRAFT_PAT`) in `request.state.usage_credential`. `optional_user` copies it into
 `CURRENT_USAGE_CREDENTIAL_CONTEXTVAR` for the usage recorder.
 
 **Signup and invite limits.** These run only on cloud, and invite limits only for

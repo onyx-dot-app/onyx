@@ -217,10 +217,10 @@
   Deep Research chat the picker leaves built-ins out (`useChatSkills({ builtIns })`).
   A row shows the skill's short
   description when it has one, else its description. A skill change in the
-  library, the skill editor, a plugin's Skills tab or a Craft app connection
+  library, the skill editor, a plugin's Skills tab or an app connection
   fetches the list again (`lib/skills/cache.ts:refreshSkillLists`). Other
   changes, such as one from another tab or user, show after the chat input,
-  the Craft input or a scheduled task prompt gains focus, unless a fetch of the list started in the last minute; a
+  or a scheduled task prompt gains focus, unless a fetch of the list started in the last minute; a
   window focus does not fetch the list. A message mentions at most 20 skills: at that
   limit, the picker offers only the skills already picked, and each request
   sends only the first 20 (`lib/chat/mentions.ts:requestMentions`). The query
@@ -228,12 +228,8 @@
   Only typing or deleting opens the picker or changes its query. A paste, a
   drop and any other caret move, such as a click or an arrow key, close it,
   and a word that matches no skill closes it. Esc hides it until the user deletes the
-  `@`. A pick replaces the whole word with a mention tile that reads `@name`.
-  Craft's `/` pickers, in the input bar and in the scheduled task prompt,
-  follow the same rules and match a substring
-  (`lib/skills/hooks.ts:useEntryPicker`). They offer the built-ins from
-  `GET /plugins` and the custom skills from `GET /plugins/chat-skills`, one per skill of
-  a plugin by its own name (`lib/skills/hooks.ts:useEntryPicker`). The tiles are the mentions: only a pick
+  `@`. A pick replaces the whole word with a mention tile that reads `@name`
+  (`lib/skills/hooks.ts:useEntryPicker`). The tiles are the mentions: only a pick
   mentions a skill, so typed or pasted `@name` text does not. Removing a tile
   by delete or cut removes its mention, and undo brings it back. A draft,
   a failed send's restore and voice input keep each tile where it was, also
@@ -247,10 +243,7 @@
   the picks and then from the recorded mentions. A message accepted during a
   response shows the mentions of its `user_message` packet, live and after
   reload. A shared view of the chat
-  gets no mentions, and Craft shows plain text.
-- **In a running Craft session**, a skill change does not reach the agent at
-  once. The session shows a stale-skills notice with a reload action. The
-  reload restarts the agent's runtime with the current skills.
+  gets no mentions.
 
 When it fails:
 - A bundle with bad frontmatter, an unsafe path, a reserved name, or a
@@ -266,11 +259,8 @@ When it fails:
   blocks the switch nor changes.
 - When two enabled skills still share a name, for example after a share or a
   publish, the sandbox gets one of them by the name order. The other shows as
-  off. The push does not fail.
+  off.
 - A required skill rejects a toggle.
-- If a push to a sandbox fails, the change still saves. The sandbox keeps its
-  old skills until the next push, session start or reload.
-- A reload while a turn runs is refused with a message to wait.
 
 ---
 
@@ -294,12 +284,9 @@ Neighbours own the rest:
 ## Architecture
 
 ```
-skill mutation (server/features/skill/api.py)   compute affected users BEFORE the change
-  -> db write, commit
-  -> push_skills_for_users       skills/push.py
-       lock_sandbox_skills_states        SELECT ... FOR UPDATE on Sandbox rows
-       per sandbox, in id order, built one at a time:
-       build_user_skills_payload         -> UserSkillsPayload (files, omissions)
+chat turn: load_skill            tools/tool_implementations/sandbox/sandbox_tools.py
+  -> load_chat_skill_files       skills/chat.py: the user's chat skill by name
+       build_chat_skill_files    skills/chat_files.py
          list_runtime_skills_for_user    db/skill.py: the one runtime gate, in keep
                                          order; each custom skill comes with the plugin
                                          version the user runs and its recorded size
@@ -310,15 +297,7 @@ skill mutation (server/features/skill/api.py)   compute affected users BEFORE th
                                          to its SKILL.md frontmatter name (each
                                          skill folder of a plugin version in its own
                                          folder); resolves ${CLAUDE_SKILL_DIR}
-         build_connectable_apps_list     guidance for unconnected apps
-       compute_skill_runtime_hash        skip a sandbox whose hash matches
-       push_to_sandboxes(SKILLS_MOUNT_PATH)   parallel batches of 10 sandboxes, or
-                                         fewer when a batch reaches 256 MB of files
-       set_sandbox_skills_states__no_commit   hash + skill_omissions, only for
-                                         successful pushes (omissions also on a hash skip)
-  -> commit
-session start: sandbox_lifecycle.py:build_managed_content_payload
-  uses the same payload and hash, before the sandbox is RUNNING
+  -> HarnessSandbox.install_skill   one skill into /var/lib/onyx/skills/<name>
 ```
 
 **One data model.** A custom skill is a plugin (`db/plugin.py`,
@@ -673,18 +652,11 @@ the app from the same rule
     `db/skill.py:create_skill_from_bundle__no_commit`, one savepoint per skill,
     so a bad bundle or a name conflict under a DEFAULT or REQUIRED policy lands
     in `not_imported` and the other skills still import.
-10. `pptx-scripts-serve-previews` **The `pptx` skill's preview scripts also
-    render Craft output previews.**
-    `server/features/build/sandbox/base.py:document_preview_command` runs
-    `skills/builtin/pptx/scripts/preview.py` and its LibreOffice helper,
-    mounted under a versioned path apart from the managed skills. A change to
-    those scripts changes PDF and PowerPoint thumbnails in the output panel
-    ([[craft-sandboxes]]).
-11. `built-in-removal-needs-migration` **Removing a built-in needs a
+10. `built-in-removal-needs-migration` **Removing a built-in needs a
     migration that deletes its rows.** `_assemble_fileset` skips, with a
     warning, a `skill` row whose `built_in_skill_id` is not in
     `skills/built_in.py:_REGISTRY`, so the rows otherwise stay.
-12. `skill-dir-placeholder` **Skill paths resolve to the sandbox folder.**
+11. `skill-dir-placeholder` **Skill paths resolve to the sandbox folder.**
     `skills/chat_files.py:_resolve_skill_dir` replaces each `${CLAUDE_SKILL_DIR}` in
     a skill's root SKILL.md with `<root>/<name>`: `/var/lib/onyx/skills`
     (`CHAT_SKILLS_PATH`) for a chat VM copy. In a turn
@@ -695,12 +667,7 @@ the app from the same rule
     Skill with a warning. The resolved bytes count in the run-time total
     ([[#runtime-skill-limit]]). Files without placeholders keep their previous
     delivery behavior.
-    OpenCode adds the base
-    folder line and the relative-path rule itself, so the push adds neither.
-    `backend/tests/unit/onyx/skills/test_skill_dir.py` fails when the sandbox
-    `OPENCODE_VERSION` pin changes, so the next pin bump checks that OpenCode
-    still does this.
-14. `bundle-size-limits` **Upload limits do not apply to saved bundles.**
+12. `bundle-size-limits` **Upload limits do not apply to saved bundles.**
     `skills/bundle.py` limits are constants, not env vars: 25 MiB per file and
     100 MiB expanded for every bundle, plus a 25 MiB ZIP and 500 files for new
     uploads. Stored reads
@@ -722,7 +689,7 @@ the app from the same rule
     `skills/ingest.py:ingest_skill_bundle` and the GitHub preview call
     it. Only direct uploads return 413. Batch uploads report
     `not_imported` and GitHub previews mark the Skill unavailable.
-15. `bundle-file-list-memory` **ZIP metadata memory has a fixed bound.**
+13. `bundle-file-list-memory` **ZIP metadata memory has a fixed bound.**
     Every Skill ZIP opens through `skills/bundle.py:open_bundle_zip`, which uses
     `file_processing/zip_limits.py:open_zip_within_directory_limit`. `zipfile`
     keeps one `ZipInfo` (about 550 bytes) for each file-list record, so a small
@@ -735,7 +702,7 @@ the app from the same rule
     path. The chat load checks a Skill's recorded size, or its zip directory, against
     the transport cap (`skills/limits.py:SKILL_RUNTIME_MAX_BYTES`, 900 MiB)
     before it reads the files ([[#runtime-skill-limit]]).
-16. `plugin-tables` **A custom skill lives only in the plugin tables.**
+14. `plugin-tables` **A custom skill lives only in the plugin tables.**
     Migration `cdec9dd9ca3d` adds `plugin_marketplace`,
     `plugin`, `plugin_version`, `plugin_skill`, `plugin__user`,
     `plugin__user_group` and `user_plugin_preference` (`db/models.py:Plugin`
@@ -797,7 +764,7 @@ the app from the same rule
     `skills/content.py:read_version_contents`: `plugin_version.file_manifest`
     and `plugin_skill.skill_md` from the database, and the bundle only when
     they are NULL (a version copied from an old skill row).
-17. `bundle-change-adds-version` **A file change adds a plugin version and
+15. `bundle-change-adds-version` **A file change adds a plugin version and
     keeps the old bundle.** Each create and each change to a custom skill's
     files goes through `db/skill.py:create_custom_skill__no_commit` or
     `db/skill.py:replace_skill_bundle`, which call `db/plugin.py`. In one
@@ -824,12 +791,12 @@ the app from the same rule
     ([[#bundle-size-limits]]). `skills/metadata.py:frontmatter_for_jsonb`
     drops a frontmatter value that JSONB cannot hold and keeps every other
     key; name and description are always the validated strings.
-18. `bundle-retention` **Every version keeps its bundle while the skill exists.**
+16. `bundle-retention` **Every version keeps its bundle while the skill exists.**
     Routes never delete a bundle on save, because the version still points at
     it. A skill delete, single or bulk, returns every version bundle and the
     route deletes them after the commit
     (`file_store/staging.py:delete_files_best_effort`).
-19. `version-history-api` **Version history uses the EDIT policy.** The
+17. `version-history-api` **Version history uses the EDIT policy.** The
     owner, editors and global `MANAGE_PLUGINS` list every version
     (`GET /plugins/{id}/versions`), preview one
     (`GET .../versions/{version_id}`) and restore one
@@ -841,7 +808,7 @@ the app from the same rule
     plugin.json version (`manifest_version`) of a plugin version. UI:
     `web/src/sections/modals/skills/SkillVersionsTab.tsx`; a plugin version
     preview shows its skills and needs.
-20. `publishing-review` **The Publishing setting governs every publish by
+18. `publishing-review` **The Publishing setting governs every publish by
     authors.** Only the author or global `MANAGE_PLUGINS` publishes
     (`db/skill.py:ensure_can_edit_org_visibility`); an editor saves versions
     only. `db/plugin.py:publish_or_request_review__no_commit` is the one place
@@ -865,7 +832,7 @@ the app from the same rule
     holds **Default Access**, saved with
     `PUT /plugins/organization-library/default-access`, and **Sharing**, saved
     as `plugin_sharing`.
-21. `chat-skills-one-definition` **Chat's skills have one definition and
+19. `chat-skills-one-definition` **Chat's skills have one definition and
     mentions are records.** Change which skills chat gets only in
     `db/skill.py:list_chat_skills`; the turn, the tools and the `@` picker all
     read it, and the web client does not decide which skills chat gets (the
@@ -886,7 +853,7 @@ the app from the same rule
     (`db/chat.py:load_message_branch`). A content-free incognito row keeps the
     record and no skill message
     ([[chat-persistence#incognito-decision-per-field]]).
-22. `plugin-upload` **An uploaded plugin never gives access to an
+20. `plugin-upload` **An uploaded plugin never gives access to an
     integration.** `skills/plugin_bundle.py:read_plugin_bundle` reads the zip
     with the skill upload limits: `.claude-plugin/plugin.json`,
     `.codex-plugin/plugin.json` or `plugin.json`, at the root or in one
@@ -951,7 +918,7 @@ the app from the same rule
     access to after the read is skipped, so the enable does not fail.
     The on/off switch and the name order stay per plugin: a plugin that
     loses any skill name does not load.
-23. `write-skill-limit` **A user's own write, other than a turn-off, never
+21. `write-skill-limit` **A user's own write, other than a turn-off, never
     moves that user past 500 MB or 5,000 files of skills.** Limits are `skills/limits.py` constants. A
     user's total is the recorded size (`plugin_version.unpacked_size_bytes`,
     `file_count`) of the version the user runs, for each plugin on for the user
@@ -972,7 +939,7 @@ the app from the same rule
     same-name plugin win the name and moves the user past the limit
     (`db/skill.py:set_skill_enabled_for_user`). Usage counts only plugins
     that win their skill names, so `check_skill_limit` compares whole totals.
-24. `runtime-skill-limit` **A chat VM loads a skill only when it fits in 900 MB
+22. `runtime-skill-limit` **A chat VM loads a skill only when it fits in 900 MB
     and 10,000 files.** `skills/chat_files.py:build_chat_skill_files` builds
     the files of one skill through `skills/chat_files.py:_assemble_skills`,
     which leaves out a skill past `SKILL_RUNTIME_MAX_BYTES` or
@@ -983,7 +950,7 @@ the app from the same rule
     write limit with their usage. An SQL sum of enabled, not invalid plugins
     (`db/plugin_access.py:users_with_usage_past`) picks the candidates, and
     the per-user read then runs for those users only.
-25. `github-marketplaces` **A GitHub marketplace sync writes one read or
+23. `github-marketplaces` **A GitHub marketplace sync writes one read or
     nothing.** A `plugin_marketplace` row of kind `github` keeps its
     `repository`, `folder` and `ref` ('' for none; one unique index for
     personal and one for company sources), its login user and its last sync.
@@ -1080,16 +1047,6 @@ the app from the same rule
 
 ## Decisions
 
-- **Rendered files, not a manifest, go into the hash.** Any change in rendered
-  output, such as a new app connection or a denied action, marks sessions
-  stale with no list of inputs to maintain.
-- **A stale notice, not an automatic reload.** Reload disposes the live
-  runtime, so the user chooses when. It refuses while a turn runs.
-- **A push can change files during a turn (R30).** "A new version applies at
-  the next message" holds only for the harness. The OpenCode push swaps the
-  `/workspace/managed/skills` link at once, so a turn that is running can read
-  the new files of a Skill. The previous tree stays readable until the next
-  push to that mount or for 60 seconds.
 - **App lifecycle keeps skill settings.** Disconnecting an app deletes only
   the user's connection
   (`backend/onyx/server/features/integrations/api.py:delete_member_connection`).
