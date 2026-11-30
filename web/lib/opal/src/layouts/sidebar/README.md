@@ -52,7 +52,8 @@ tooltips. Under a rail, `Header` shows the `logo` and the `wordmark` together
 with no fold button: the rail holds it.
 
 **Peek.** With `onPeekChange`, a folded desktop sidebar peeks: hovering a rail
-tab that spreads `useSidebarPeek()(key)` calls `onPeekChange(key)`, and the
+tab wrapped in `SidebarLayouts.RailPeek` (or one that spreads
+`useSidebarPeek()(key)`) calls `onPeekChange(key)`, and the
 panel shows as a floating card beside the rail, over the page. Render that
 tab's content in the panel while `peek` is set. The peek opens after a short
 hover, switches when the pointer rests on another tab, and closes when the
@@ -72,13 +73,13 @@ const [peek, setPeek] = useState<string | null>(null);
   {(peek ?? currentWindow) === "agents" ? <AgentsContent /> : <ChatContent />}
 </SidebarLayouts.Root>;
 
-// In the rail:
-const peekHandlers = useSidebarPeek();
-<div {...peekHandlers("agents")}>
+// In the rail: while peeking is on, the tab shows the peek and no name
+// tooltip; open, it keeps the tooltip.
+<SidebarLayouts.RailPeek peekKey="agents">
   <SidebarTab icon={SvgBot} href="/agents">
     Agents
   </SidebarTab>
-</div>;
+</SidebarLayouts.RailPeek>;
 ```
 
 ### `SidebarLayouts.Rail`

@@ -40,3 +40,9 @@ export const SidebarPeekContext = createContext<
 export function useSidebarPeek(): (key: string) => SidebarPeekHandlers {
   return useContext(SidebarPeekContext);
 }
+
+/**
+ * Whether a tab's label tooltip is off: a rail tab that peeks shows its
+ * sidebar instead of its name. Provided by `SidebarLayouts.RailPeek`.
+ */
+export const SidebarLabelTooltipOffContext = createContext(false);

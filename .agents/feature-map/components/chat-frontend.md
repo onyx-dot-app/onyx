@@ -1165,7 +1165,8 @@ sidebar fully and keeps the rail; the corner then shows the square logo mark,
 and hovering the rail (or a peek) shows the open button in its place. Folded on desktop, hovering a
 window's rail tab peeks its sidebar as a card over the page (`AppSidebar`
 holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
-`peek`/`onPeekChange` and `useSidebarPeek` do the timing). The admin sidebar
+`peek`/`onPeekChange` and `SidebarLayouts.RailPeek` do the timing). Folded,
+a window tab shows its peek and no name tooltip; open, it shows the tooltip. The admin sidebar
 does not peek. Clicking a window's rail tab, or the admin gear, opens the
 sidebar; a click while peeking docks the card in place. In Chat, a plain click
 on Home keeps the open chat (an incognito chat would end); New Session starts

@@ -30,6 +30,7 @@ import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { useSidebarState } from "@opal/layouts/root/components";
 import {
   SidebarFoldedContext,
+  SidebarLabelTooltipOffContext,
   SidebarPeekContext,
   type SidebarPeekHandlers,
 } from "@opal/layouts/sidebar/context";
@@ -60,6 +61,8 @@ const PEEK_DOCK_MS = 260;
 // ---------------------------------------------------------------------------
 
 const SidebarFoldableContext = createContext(false);
+/** Whether hovering a rail tab peeks: folded, on desktop, with a peek. */
+const SidebarPeekEnabledContext = createContext(false);
 const SidebarRailedContext = createContext(false);
 
 interface SidebarRootProps {
@@ -309,14 +312,16 @@ function SidebarRoot({
   const inner = railed ? (
     <SidebarRailedContext.Provider value={true}>
       <SidebarPeekContext.Provider value={peekContextValue}>
-        <SidebarFoldedContext.Provider value={true}>
-          <div
-            className="opal-sidebar-root__inner opal-sidebar-root__rail"
-            data-folded="true"
-          >
-            {rail}
-          </div>
-        </SidebarFoldedContext.Provider>
+        <SidebarPeekEnabledContext.Provider value={peekEnabled}>
+          <SidebarFoldedContext.Provider value={true}>
+            <div
+              className="opal-sidebar-root__inner opal-sidebar-root__rail"
+              data-folded="true"
+            >
+              {rail}
+            </div>
+          </SidebarFoldedContext.Provider>
+        </SidebarPeekEnabledContext.Provider>
       </SidebarPeekContext.Provider>
       {panel}
     </SidebarRailedContext.Provider>
@@ -644,6 +649,40 @@ function SidebarRail({ logo, footer, children }: SidebarRailProps) {
 }
 
 // ---------------------------------------------------------------------------
+// RailPeek — a rail tab that peeks its sidebar
+// ---------------------------------------------------------------------------
+
+interface SidebarRailPeekProps extends Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "onPointerEnter" | "onPointerLeave"
+> {
+  /** The tab, passed back to `Root`'s `onPeekChange` while it peeks. */
+  peekKey: string;
+  children: React.ReactNode;
+}
+
+/**
+ * Wraps a rail tab so that, while the sidebar is folded, hovering it peeks
+ * its sidebar. A peeking tab shows the peek in place of its name tooltip;
+ * open, the tab keeps the tooltip.
+ */
+function SidebarRailPeek({
+  peekKey,
+  children,
+  ...props
+}: SidebarRailPeekProps) {
+  const peekHandlers = useContext(SidebarPeekContext);
+  const peekEnabled = useContext(SidebarPeekEnabledContext);
+  return (
+    <SidebarLabelTooltipOffContext.Provider value={peekEnabled}>
+      <div {...props} {...peekHandlers(peekKey)}>
+        {children}
+      </div>
+    </SidebarLabelTooltipOffContext.Provider>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Body — scrollable content area with scroll-position persistence
 // ---------------------------------------------------------------------------
 
@@ -790,10 +829,11 @@ function SidebarDivider() {
 export {
   SidebarRoot as Root,
   SidebarRail as Rail,
+  SidebarRailPeek as RailPeek,
   SidebarHeader as Header,
   SidebarBody as Body,
   SidebarFooter as Footer,
   SidebarSection as Section,
   SidebarDivider as Divider,
 };
-export type { SidebarRootProps, SidebarRailProps };
+export type { SidebarRootProps, SidebarRailProps, SidebarRailPeekProps };

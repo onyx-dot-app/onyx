@@ -3,7 +3,7 @@
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
-import { SidebarLayouts, useSidebarPeek, useSidebarState } from "@opal/layouts";
+import { SidebarLayouts, useSidebarState } from "@opal/layouts";
 import { isPlainClick, useNavigation, usePathname } from "@opal/navigation";
 import {
   SvgClock,
@@ -58,7 +58,6 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
   // Folded, hovering a window's tab shows its sidebar, and clicking it opens
   // the sidebar.
-  const peek = useSidebarPeek();
   const { setFolded } = useSidebarState();
   const opening = <
     T extends {
@@ -100,7 +99,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
         </>
       }
     >
-      <div data-testid="AppRail/chat" {...peek("chat")}>
+      <SidebarLayouts.RailPeek peekKey="chat" data-testid="AppRail/chat">
         <SidebarTab
           icon={SvgHome}
           href={newSession.href}
@@ -121,8 +120,8 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
         >
           {t("appRail.chat.label")}
         </SidebarTab>
-      </div>
-      <div data-testid="AppRail/agents" {...peek("agents")}>
+      </SidebarLayouts.RailPeek>
+      <SidebarLayouts.RailPeek peekKey="agents" data-testid="AppRail/agents">
         <SidebarTab
           icon={SvgOnyxOctagon}
           {...opening(navigation.linkTo("/app/agents", { scroll: false }))}
@@ -130,8 +129,11 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
         >
           {t("appRail.agents.label")}
         </SidebarTab>
-      </div>
-      <div data-testid="AppRail/scheduled" {...peek("scheduled")}>
+      </SidebarLayouts.RailPeek>
+      <SidebarLayouts.RailPeek
+        peekKey="scheduled"
+        data-testid="AppRail/scheduled"
+      >
         <SidebarTab
           icon={unviewedTaskCount > 0 ? ScheduledUnseenIcon : SvgClock}
           {...opening(
@@ -141,8 +143,11 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
         >
           {t("appRail.scheduled.label")}
         </SidebarTab>
-      </div>
-      <div data-testid="AppRail/customize" {...peek("customize")}>
+      </SidebarLayouts.RailPeek>
+      <SidebarLayouts.RailPeek
+        peekKey="customize"
+        data-testid="AppRail/customize"
+      >
         <SidebarTab
           icon={SvgSliders}
           {...opening(navigation.linkTo(CUSTOMIZE_PATH, { scroll: false }))}
@@ -150,7 +155,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
         >
           {t("appSidebar.customize.label")}
         </SidebarTab>
-      </div>
+      </SidebarLayouts.RailPeek>
     </SidebarLayouts.Rail>
   );
 }
