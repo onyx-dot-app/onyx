@@ -135,15 +135,52 @@ def test_a_call_that_resolves_again_reads_the_current_rows(
         db_session, integration, user.id, ConnectionSecret(fields={"api_key": "a"})
     )
 
-    fresh = resolve_fresh_call_credentials(integration.id, user.id)
+    call = _credentials(db_session, integration, user)
+
+    fresh = resolve_fresh_call_credentials(call, user.id)
     integration.enabled = False
     db_session.commit()
-    disabled = resolve_fresh_call_credentials(integration.id, user.id)
+    disabled = resolve_fresh_call_credentials(call, user.id)
 
     assert not isinstance(fresh, ConnectionProblem)
     assert fresh.headers == {"Authorization": "Bearer a"}
     assert isinstance(disabled, ConnectionProblem)
     assert disabled.code is ConnectionState.NOT_SET_UP
+
+
+def test_a_token_resolved_again_after_an_endpoint_change_is_not_sent(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    integration, server = make_mcp_integration(
+        db_session,
+        server_url=SERVER_URL,
+        name="moved",
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+        header_template={"Authorization": "Bearer {access_token}"},
+    )
+    try:
+        user = make_test_user("moved_endpoint")
+        add_connection(
+            db_session, integration, user.id, ConnectionSecret(access_token="old")
+        )
+        call = _credentials(db_session, integration, user)
+        add_connection(
+            db_session, integration, user.id, ConnectionSecret(access_token="renewed")
+        )
+        renewed = resolve_fresh_call_credentials(call, user.id)
+
+        server.server_url = "https://other.example.com/mcp"
+        add_connection(
+            db_session, integration, user.id, ConnectionSecret(access_token="new")
+        )
+        moved = resolve_fresh_call_credentials(call, user.id)
+
+        assert not isinstance(renewed, ConnectionProblem)
+        assert renewed.headers == {"Authorization": "Bearer renewed"}
+        assert isinstance(moved, ConnectionProblem)
+    finally:
+        delete_integrations(db_session, [integration.id])
 
 
 def test_a_rejected_renewed_token_needs_reconnect_but_a_new_grant_stays(
