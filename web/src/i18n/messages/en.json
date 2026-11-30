@@ -217,9 +217,6 @@
       "openUrl": {
         "label": "Open URL"
       },
-      "codeInterpreter": {
-        "label": "Code Interpreter"
-      },
       "fileReader": {
         "label": "File Reader"
       },
@@ -229,9 +226,6 @@
     },
     "toolsPopover": {
       "configureLinks": {
-        "codeInterpreter": {
-          "tooltip": "Configure Code Interpreter"
-        },
         "imageGeneration": {
           "tooltip": "Configure Image Generation"
         },
@@ -288,9 +282,6 @@
         },
         "imageGeneration": {
           "description": "Generate images based on a prompt."
-        },
-        "python": {
-          "description": "Execute code for complex analysis."
         },
         "search": {
           "description": "Search through connected knowledge to inform the answer."
@@ -1457,10 +1448,6 @@
         "unknownError": "An unknown error occurred"
       },
       "tools": {
-        "codeInterpreter": {
-          "description": "Generate and run code.",
-          "title": "Code Interpreter"
-        },
         "description": "Tools and capabilities available for chat to use. This does not apply to agents.",
         "pluginsNote": "Manage MCP servers and OpenAPI apps in [Integrations]({url}).",
         "imageGeneration": {
@@ -1485,67 +1472,6 @@
       "browser": {
         "title": "Browser",
         "description": "Let the agent use a web browser in its sandbox. Users can watch it and take control in the chat panel."
-      }
-    },
-    "codeInterpreter": {
-      "card": {
-        "description": "Built-in Python runtime",
-        "disconnectButton": {
-          "tooltip": "Disconnect"
-        },
-        "disconnectedTitle": "Code Interpreter (Disconnected)",
-        "reconnectButton": {
-          "label": "Reconnect"
-        },
-        "refreshButton": {
-          "tooltip": "Refresh"
-        },
-        "title": "Code Interpreter"
-      },
-      "disconnectModal": {
-        "body": {
-          "description": "All running sessions connected to <emphasis>Code Interpreter</emphasis> will stop working. Note that this will not remove any data from your runtime. You can reconnect to this runtime later if needed."
-        },
-        "header": {
-          "title": "Disconnect Code Interpreter"
-        },
-        "submitButton": {
-          "label": "Disconnect"
-        }
-      },
-      "errorCard": {
-        "connectionLost": {
-          "title": "Connection Lost Error"
-        },
-        "generic": {
-          "title": "Code Interpreter Error"
-        }
-      },
-      "header": {
-        "description": "Safe and sandboxed Python runtime available to your LLM. See docs for more details.",
-        "title": "Code Interpreter"
-      },
-      "status": {
-        "checking": {
-          "label": "Checking..."
-        },
-        "connectionLost": {
-          "label": "Connection Lost"
-        },
-        "healthy": {
-          "label": "Connected"
-        },
-        "unhealthy": {
-          "label": "Unhealthy"
-        }
-      },
-      "toggleError": {
-        "disconnect": {
-          "message": "Failed to disconnect Code Interpreter"
-        },
-        "reconnect": {
-          "message": "Failed to reconnect Code Interpreter"
-        }
       }
     },
     "connector": {
@@ -10996,10 +10922,6 @@
     },
     "editor": {
       "actions": {
-        "codeInterpreter": {
-          "description": "Generate and run code.",
-          "title": "Code Interpreter"
-        },
         "description": "Tools and capabilities available for this agent to use.",
         "imageGeneration": {
           "description": "Generate and manipulate images using AI-powered tools.",
@@ -16883,9 +16805,6 @@
         },
         "chatPreferences": {
           "label": "Chat Preferences"
-        },
-        "codeInterpreter": {
-          "label": "Code Interpreter"
         },
         "craftAccess": {
           "label": "Access"

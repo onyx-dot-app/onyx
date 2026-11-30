@@ -79,8 +79,8 @@ interface ProviderCardProps {
   /** When true, keeps the edit button visible (as if hovered). */
   setupModalOpen?: boolean;
   /**
-   * A status for a connected card with no "Set as Default" action, shown as
-   * Code Interpreter shows its connection (e.g. "Connected").
+   * A status for a connected card with no "Set as Default" action
+   * (e.g. "Connected").
    */
   connectedLabel?: string | RichStr;
   /** Defaults to the shared "Current Default" label. */

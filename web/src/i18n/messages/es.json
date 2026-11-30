@@ -217,9 +217,6 @@
       "openUrl": {
         "label": "Abrir URL"
       },
-      "codeInterpreter": {
-        "label": "Intérprete de código"
-      },
       "fileReader": {
         "label": "Lector de archivos"
       },
@@ -229,9 +226,6 @@
     },
     "toolsPopover": {
       "configureLinks": {
-        "codeInterpreter": {
-          "tooltip": "Configurar el intérprete de código"
-        },
         "imageGeneration": {
           "tooltip": "Configurar la generación de imágenes"
         },
@@ -288,9 +282,6 @@
         },
         "imageGeneration": {
           "description": "Genera imágenes a partir de una instrucción."
-        },
-        "python": {
-          "description": "Ejecuta código para análisis complejos."
         },
         "search": {
           "description": "Busca en el conocimiento conectado para fundamentar la respuesta."
@@ -1457,10 +1448,6 @@
         "unknownError": "Ocurrió un error desconocido"
       },
       "tools": {
-        "codeInterpreter": {
-          "description": "Genera y ejecuta código.",
-          "title": "Intérprete de código"
-        },
         "description": "Herramientas y capacidades que el chat puede usar. Esto no se aplica a los agentes.",
         "pluginsNote": "Administra los servidores MCP y las apps OpenAPI en [Integraciones]({url}).",
         "imageGeneration": {
@@ -1485,67 +1472,6 @@
       "browser": {
         "title": "Navegador",
         "description": "Permite que el agente use un navegador web en su sandbox. Los usuarios pueden verlo y tomar el control en el panel del chat."
-      }
-    },
-    "codeInterpreter": {
-      "card": {
-        "description": "Entorno de ejecución de Python integrado",
-        "disconnectButton": {
-          "tooltip": "Desconectar"
-        },
-        "disconnectedTitle": "Intérprete de código (desconectado)",
-        "reconnectButton": {
-          "label": "Volver a conectar"
-        },
-        "refreshButton": {
-          "tooltip": "Actualizar"
-        },
-        "title": "Intérprete de código"
-      },
-      "disconnectModal": {
-        "body": {
-          "description": "Todas las sesiones activas conectadas al <emphasis>intérprete de código</emphasis> dejarán de funcionar. Ten en cuenta que esto no elimina ningún dato de tu entorno de ejecución. Puedes volver a conectarte a este entorno más tarde si lo necesitas."
-        },
-        "header": {
-          "title": "Desconectar el intérprete de código"
-        },
-        "submitButton": {
-          "label": "Desconectar"
-        }
-      },
-      "errorCard": {
-        "connectionLost": {
-          "title": "Error de conexión perdida"
-        },
-        "generic": {
-          "title": "Error del intérprete de código"
-        }
-      },
-      "header": {
-        "description": "Entorno de ejecución de Python seguro y aislado disponible para tu LLM. Consulta la documentación para ver más detalles.",
-        "title": "Intérprete de código"
-      },
-      "status": {
-        "checking": {
-          "label": "Comprobando..."
-        },
-        "connectionLost": {
-          "label": "Conexión perdida"
-        },
-        "healthy": {
-          "label": "Conectado"
-        },
-        "unhealthy": {
-          "label": "Con problemas"
-        }
-      },
-      "toggleError": {
-        "disconnect": {
-          "message": "No se pudo desconectar el intérprete de código"
-        },
-        "reconnect": {
-          "message": "No se pudo volver a conectar el intérprete de código"
-        }
       }
     },
     "connector": {
@@ -10996,10 +10922,6 @@
     },
     "editor": {
       "actions": {
-        "codeInterpreter": {
-          "description": "Genera y ejecuta código.",
-          "title": "Intérprete de código"
-        },
         "description": "Herramientas y capacidades disponibles para que este agente las use.",
         "imageGeneration": {
           "description": "Genera y manipula imágenes con herramientas impulsadas por IA.",
@@ -16883,9 +16805,6 @@
         },
         "chatPreferences": {
           "label": "Preferencias del chat"
-        },
-        "codeInterpreter": {
-          "label": "Intérprete de código"
         },
         "craftAccess": {
           "label": "Acceso"

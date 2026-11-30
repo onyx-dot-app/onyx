@@ -217,9 +217,6 @@
       "openUrl": {
         "label": "URLを開く"
       },
-      "codeInterpreter": {
-        "label": "コードインタープリター"
-      },
       "fileReader": {
         "label": "ファイルリーダー"
       },
@@ -229,9 +226,6 @@
     },
     "toolsPopover": {
       "configureLinks": {
-        "codeInterpreter": {
-          "tooltip": "コードインタープリターを設定"
-        },
         "imageGeneration": {
           "tooltip": "画像生成を設定"
         },
@@ -288,9 +282,6 @@
         },
         "imageGeneration": {
           "description": "プロンプトに基づいて画像を生成します。"
-        },
-        "python": {
-          "description": "複雑な分析のためにコードを実行します。"
         },
         "search": {
           "description": "接続されたナレッジを検索して回答に役立てます。"
@@ -1457,10 +1448,6 @@
         "unknownError": "不明なエラーが発生しました"
       },
       "tools": {
-        "codeInterpreter": {
-          "description": "コードを生成して実行します。",
-          "title": "コードインタープリター"
-        },
         "description": "チャットで使用できるツールと機能です。エージェントには適用されません。",
         "pluginsNote": "MCP サーバーと OpenAPI アプリは[連携]({url})で管理します。",
         "imageGeneration": {
@@ -1485,67 +1472,6 @@
       "browser": {
         "title": "ブラウザー",
         "description": "エージェントがサンドボックス内でウェブブラウザーを使えるようにします。ユーザーはチャットパネルでその様子を見たり、操作を引き継いだりできます。"
-      }
-    },
-    "codeInterpreter": {
-      "card": {
-        "description": "組み込みの Python ランタイム",
-        "disconnectButton": {
-          "tooltip": "接続を解除"
-        },
-        "disconnectedTitle": "コードインタープリター (接続解除済み)",
-        "reconnectButton": {
-          "label": "再接続"
-        },
-        "refreshButton": {
-          "tooltip": "更新"
-        },
-        "title": "コードインタープリター"
-      },
-      "disconnectModal": {
-        "body": {
-          "description": "<emphasis>コードインタープリター</emphasis> に接続している実行中のセッションは、すべて停止します。ランタイムからデータが削除されることはありません。必要に応じて、後でこのランタイムに再接続できます。"
-        },
-        "header": {
-          "title": "コードインタープリターの接続解除"
-        },
-        "submitButton": {
-          "label": "接続を解除"
-        }
-      },
-      "errorCard": {
-        "connectionLost": {
-          "title": "接続切断エラー"
-        },
-        "generic": {
-          "title": "コードインタープリターのエラー"
-        }
-      },
-      "header": {
-        "description": "LLM が利用できる、安全でサンドボックス化された Python ランタイムです。詳細はドキュメントを参照してください。",
-        "title": "コードインタープリター"
-      },
-      "status": {
-        "checking": {
-          "label": "確認しています..."
-        },
-        "connectionLost": {
-          "label": "接続が切断されました"
-        },
-        "healthy": {
-          "label": "接続済み"
-        },
-        "unhealthy": {
-          "label": "異常"
-        }
-      },
-      "toggleError": {
-        "disconnect": {
-          "message": "コードインタープリターの接続解除に失敗しました"
-        },
-        "reconnect": {
-          "message": "コードインタープリターの再接続に失敗しました"
-        }
       }
     },
     "connector": {
@@ -10996,10 +10922,6 @@
     },
     "editor": {
       "actions": {
-        "codeInterpreter": {
-          "description": "コードを生成して実行します。",
-          "title": "コードインタープリター"
-        },
         "description": "このエージェントが使用できるツールと機能です。",
         "imageGeneration": {
           "description": "AI搭載ツールで画像を生成・加工します。",
@@ -16883,9 +16805,6 @@
         },
         "chatPreferences": {
           "label": "チャット設定"
-        },
-        "codeInterpreter": {
-          "label": "コードインタープリター"
         },
         "craftAccess": {
           "label": "アクセス"
