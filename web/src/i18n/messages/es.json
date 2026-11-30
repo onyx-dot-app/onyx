@@ -11449,7 +11449,8 @@
         "onyx": "por Onyx"
       },
       "subtitle": "{source} · {description}",
-      "menu": "Más para {name}"
+      "menu": "Más para {name}",
+      "viewDetails": "Ver detalles"
     }
   },
   "auth": {

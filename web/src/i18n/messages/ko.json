@@ -11449,7 +11449,8 @@
         "onyx": "작성자: Onyx"
       },
       "subtitle": "{source} · {description}",
-      "menu": "{name} 더보기"
+      "menu": "{name} 더보기",
+      "viewDetails": "세부 정보 보기"
     }
   },
   "auth": {

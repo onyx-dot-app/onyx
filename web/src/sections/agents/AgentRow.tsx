@@ -12,7 +12,7 @@ import { Hoverable } from "@opal/core";
 import { Section, toast } from "@opal/layouts";
 import {
   SvgBarChart,
-  SvgBubbleText,
+  SvgInfo,
   SvgEdit,
   SvgPinned,
   SvgShare,
@@ -38,7 +38,7 @@ export interface AgentRowProps {
   agent: MinimalAgent;
   /** The agent's owner is the signed-in user. */
   mine: boolean;
-  /** Opens this agent's viewer, which the listing renders. */
+  /** Opens this agent's details, which the listing renders. */
   onView: () => void;
   /** This agent's viewer is open: the row keeps its hover look under it. */
   viewing?: boolean;
@@ -109,10 +109,10 @@ export function AgentRow({
   const menu: DropdownMenuItem[] = [
     {
       kind: "action",
-      id: "chat",
-      icon: SvgBubbleText,
-      title: t("card.startChat.label"),
-      onSelect: startChat,
+      id: "details",
+      icon: SvgInfo,
+      title: t("row.viewDetails"),
+      onSelect: onView,
     },
     ...(can(agent, "edit")
       ? [
@@ -167,7 +167,8 @@ export function AgentRow({
           }
           descriptionMaxLines={1}
           interaction={viewing ? "hover" : undefined}
-          onClick={openOnSingleClick(onView)}
+          // Opening an agent starts a chat with it; its details are in the menu.
+          onClick={openOnSingleClick(startChat)}
           rightChildren={
             <Section
               flexDirection="row"

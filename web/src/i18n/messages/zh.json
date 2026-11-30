@@ -11449,7 +11449,8 @@
         "onyx": "由 Onyx 创建"
       },
       "subtitle": "{source} · {description}",
-      "menu": "{name} 的更多操作"
+      "menu": "{name} 的更多操作",
+      "viewDetails": "查看详情"
     }
   },
   "auth": {

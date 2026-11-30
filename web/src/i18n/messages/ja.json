@@ -11449,7 +11449,8 @@
         "onyx": "作成者: Onyx"
       },
       "subtitle": "{source} · {description}",
-      "menu": "{name} のその他の操作"
+      "menu": "{name} のその他の操作",
+      "viewDetails": "詳細を表示"
     }
   },
   "auth": {
