@@ -125,6 +125,82 @@ Before you run Onyx in production, read these guides:
   policies.
 - [Code Interpreter](/deployment/production/code_interpreter): restricted clusters, OpenShift, and capacity.
 
+## Chat sandboxes
+
+Chat sandbox tools (run commands, read and write files, built-in skills) need a sandbox for each user.
+In Onyx v6 and later, the chart default `craft.sandboxRuntime: auto` gives each new sandbox one of these runtimes:
+
+- A Firecracker microVM, when at least one node with KVM serves the sandbox template.
+  See [Firecracker on Kubernetes](/deployment/kubernetes/craft-firecracker).
+- Else a sandbox pod in the `onyx-sandboxes` namespace. This needs no KVM and no Craft.
+
+Onyx Lite has no sandbox pods: the chart renders them only with `vectorDB.enabled: true`.
+
+A running sandbox keeps its runtime until it stops. Its sessions come back from their saves on either runtime.
+Set `craft.sandboxRuntime: pod` to use only sandbox pods. Set `harnessSandbox.enabled: false` to turn off sandbox pods.
+Without them and without KVM nodes, chat shows no sandbox tools.
+
+Sandbox pods use the `onyxdotapp/craft-runtime:<version>-container` image. Each pod:
+
+- runs the `sandbox` container as UID 1000 with no capabilities, no privilege escalation,
+  and the `RuntimeDefault` seccomp profile;
+- has no ServiceAccount token;
+- sends all egress through the sandbox proxy. The chart adds NetworkPolicies for this;
+- has a `sandbox-init` init container that installs the proxy CA and the firewall rules, then exits. It runs as root
+  with only the `NET_ADMIN` capability (no capabilities with `sandboxPod.netAdminLockdown: false`);
+- accepts connections on the daemon port (`harnessSandbox.daemonPort`, default `8052`) only from the API server and the Celery workers that manage sandboxes.
+
+The API server and the Celery workers use their ServiceAccount token to manage the sandbox pods.
+The NetworkPolicies work only on a CNI that enforces them.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `harnessSandbox.nodeSelector` | `{}` | Pods prefer nodes with the label `onyx.app/workload=sandbox`. Set a selector to keep them on a dedicated pool. |
+| `harnessSandbox.tolerations` | `sandboxPod.tolerations` | Tolerations for the sandbox pool taint. |
+| `harnessSandbox.runtimeClassName` | empty | A RuntimeClass for the pods, for example `gvisor`. |
+| `configMap.SANDBOX_POD_CPU_LIMIT` | `2000m` | CPU limit of each pod. Requests and the memory and ephemeral storage values use the same `SANDBOX_POD_*` pattern. |
+| `configMap.SANDBOX_POD_MEMORY_LIMIT` | `10Gi` | Memory limit of each pod. |
+| `configMap.SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS` | `900` | Idle time before Onyx saves the sessions and deletes the pod. |
+
+The first sandbox pod on a node pulls the image. A cold pull can take more than one minute.
+
+### Sandbox isolation
+
+| Runtime | Isolation | Needs |
+| --- | --- | --- |
+| Firecracker | A microVM with its own kernel. The strongest isolation. | Intel nodes with KVM |
+| gVisor | A pod on the gVisor user-space kernel. Stronger than runc. | A gVisor RuntimeClass, for example GKE Sandbox |
+| runc (default) | A pod. The sandbox shares the node kernel. | None |
+
+To run sandbox pods on gVisor:
+
+<Steps>
+  <Step title="Add gVisor nodes">
+    On GKE Standard, add a node pool with GKE Sandbox (`--sandbox type=gvisor`). GKE makes the `gvisor` RuntimeClass.
+    On other clusters, install gVisor on the nodes and make a RuntimeClass for it.
+  </Step>
+
+  <Step title="Set the Helm values">
+    The sandbox firewall cannot install its iptables rules on gVisor.
+    Turn off the firewall rules and use the NetworkPolicies:
+
+    ```yaml values.yaml
+    harnessSandbox:
+      runtimeClassName: gvisor
+    sandboxPod:
+      netAdminLockdown: false
+    ```
+
+    Without `netAdminLockdown`, only the NetworkPolicies limit sandbox egress. Your CNI must enforce them (for example,
+    GKE Dataplane V2).
+  </Step>
+
+  <Step title="Plan memory">
+    Add the RuntimeClass `overhead` to the memory of each sandbox node. File-heavy work,
+    such as `pip install` or document conversion, can run slower on gVisor.
+  </Step>
+</Steps>
+
 ## Enabling Onyx Craft
 
 Craft adds per-user sandbox pods, scoped RBAC, NetworkPolicies, an egress proxy,

@@ -136,6 +136,62 @@ docker compose -f docker-compose.yml -f docker-compose.onyx-lite.yml up -d
 The overlay moves the removed services to Compose profiles. For example, `--profile opensearch` brings OpenSearch back.
 The header of `docker-compose.onyx-lite.yml` lists the profiles.
 
+## Chat sandboxes
+
+Chat sandbox tools (run commands, read and write files, built-in skills) need a sandbox for each user.
+On Docker Compose, each sandbox is a Docker container. Onyx does not run Firecracker on Docker Compose.
+Chat sandboxes need Onyx v6 or later. They are off by default.
+
+<Warning>
+  The sandbox overlay mounts the Docker socket on `api_server`, `background`, and `sandbox-proxy`.
+  A process that controls the Docker socket controls the host. Turn on chat sandboxes only on a host that you control.
+</Warning>
+
+On Amazon EC2, block the instance metadata address for the sandbox network only.
+Run this after the sandbox network exists:
+
+```bash
+bridge="br-$(docker network inspect -f '{{.Id}}' onyx_craft_sandbox | cut -c1-12)"
+sudo iptables -I DOCKER-USER -i "${bridge}" -d 169.254.169.254 -j DROP
+```
+
+Make the rule persistent with your host's firewall tools.
+You can also set the instance metadata to `HttpTokens=required` and `HttpPutResponseHopLimit=1`.
+That blocks the instance role for all containers, so Onyx services that use it (for example,
+an S3 connector with the instance role) then need explicit credentials.
+
+To turn on chat sandboxes with the [Onyx CLI](/deployment/local/onyx_cli), add `--include-sandbox`:
+
+```bash
+onyx-cli deploy install --include-sandbox
+```
+
+To turn them on by hand, make the sandbox network and the proxy CA volume, then add the overlay:
+
+```bash
+docker network create onyx_craft_sandbox
+docker volume create sandbox_proxy_ca
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d
+```
+
+Each sandbox container sends all egress through the sandbox proxy. Its firewall blocks other traffic,
+also to other sandboxes. The `.env` settings `SANDBOX_DOCKER_MEMORY_LIMIT` (default `2g`),
+`SANDBOX_DOCKER_CPU_LIMIT` (default `1.0`), and `SANDBOX_DOCKER_PIDS_LIMIT` (default `2048`)
+set the limits of each sandbox. A sandbox stops after `SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS` (default `900`)
+without use. Onyx saves its sessions first.
+
+### Sandbox isolation
+
+| Runtime | Isolation | Setting |
+| --- | --- | --- |
+| runc (Docker default) | A container. The sandbox shares the host kernel. | None |
+| gVisor (`runsc`) | A container on the gVisor user-space kernel. The sandbox does not call the host kernel directly. | `SANDBOX_DOCKER_RUNTIME=runsc` |
+
+Firecracker microVMs give the strongest isolation, but only on Kubernetes nodes with KVM.
+
+gVisor on Docker Compose is not supported yet. The sandbox firewall cannot install its rules on gVisor,
+so the sandbox does not start. Keep `SANDBOX_DOCKER_RUNTIME` empty.
+
 ## Enabling Onyx Craft
 
 Craft adds isolated sandbox containers and an egress proxy to the Docker Compose deployment.

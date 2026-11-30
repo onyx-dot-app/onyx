@@ -80,6 +80,30 @@ as UID 1000 with no capabilities (the pod shape), and through `firewall-init` in
 (the Docker shape). Each case checks Init, a command, a file write, a skill install, the root-owned
 programs, and that PID 1 reaps orphaned children. A server next to the sandboxes checks egress: the pod
 case reaches it, and the lockdown in the Docker case rejects it. The image workflows run this check before they publish.
+Set `CHECK_CONTAINER_RUNTIME` (for example `runsc`) to run the sandbox containers on another OCI runtime.
+
+`.github/workflows/pr-craft-container-backend-tests.yml` runs the harness tests on this image:
+`backend/tests/external_dependency_unit/sandbox_container` with real Docker containers and with pods on kind.
+It runs on pull requests that change the container backend, and every night.
+
+### gVisor (runsc)
+
+The `gvisor` job of that workflow runs the image on gVisor (`runsc`, release 20261116.0). It does not block
+pull requests. Results:
+
+| Check | runsc | Notes |
+|---|---|---|
+| Daemon as UID 1000, no capabilities (pod shape) | Works | TLS listener, Init, commands, files, skills, and PID 1 reaping |
+| `firewall-init` in entrypoint mode (Docker shape) | Fails | `iptables: Failed to initialize nft: Protocol not supported`. The image's `iptables` is `iptables-nft`, and gVisor has no nftables. The daemon does not start. Same with `--net-raw` |
+| `iptables-legacy` rules | Partly | gVisor serves `iptables-legacy` only with `runsc --net-raw` and `CAP_NET_RAW`. Then the IPv4 rules apply, but an `ip6tables` rule fails (`ip6tables: Invalid argument`), so `firewall-init` stops |
+| Harness tests (`test_docker_harness_sandbox.py`) | Fail | The daemon does not start, because `firewall-init` fails |
+| Headless Chrome with `--no-sandbox` | Works | |
+| cgroups | No cgroup root | `/sys/fs/cgroup` is a read-only tmpfs. The daemon uses process groups, as on runc |
+
+So on Kubernetes, use gVisor with `sandboxPod.netAdminLockdown=false` (then `firewall-init` installs only the CA)
+and a CNI that enforces NetworkPolicy. The job checks the pod shape on Docker, not on a gVisor node pool (for
+example GKE Sandbox). On Docker Compose there is no NetworkPolicy, and the in-container lockdown is the only
+egress control, so `SANDBOX_DOCKER_RUNTIME=runsc` is not supported.
 
 ## Convert the image with the existing rootfs builder
 
