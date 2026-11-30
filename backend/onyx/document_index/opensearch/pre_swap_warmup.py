@@ -1,10 +1,10 @@
-"""Loads the new index into memory before the swap on AWS managed, single-tenant
-OpenSearch.
+"""Loads the new index into memory before the swap on single-tenant deployments.
 
-AWS managed domains drop `index.store.preload`, and the port's writes leave the page
-cache holding whatever was written last. Until searches read the vector and graph
-files, vector search on the new index reads them from disk and takes seconds. The
-swap gate sends WARM_INDEX_BEFORE_SWAP once and holds the swap until it finishes.
+The port's writes leave the page cache holding whatever was written last, and
+`index.store.preload` does not help: it runs only when shards open, and AWS managed
+domains drop it. Until searches read the vector and graph files, vector search on the
+new index reads them from disk and takes seconds. The swap gate sends
+WARM_INDEX_BEFORE_SWAP once and holds the swap until it finishes.
 """
 
 import math
@@ -17,7 +17,6 @@ from onyx.configs.app_configs import (
     PRE_SWAP_WARMUP_MAX_QUERIES,
     PRE_SWAP_WARMUP_MAX_SECONDS,
     PRE_SWAP_WARMUP_TARGET_MS,
-    USING_AWS_MANAGED_OPENSEARCH,
 )
 from onyx.configs.constants import (
     OnyxCeleryPriority,
@@ -53,17 +52,20 @@ def pre_swap_warmup_key(search_settings_id: int) -> str:
     return f"pre_swap_warmup:{search_settings_id}"
 
 
+def mark_pre_swap_warmup_done(search_settings_id: int) -> None:
+    """Releases the swap gate for these search settings."""
+    get_cache_backend().set(
+        pre_swap_warmup_key(search_settings_id), _DONE, ex=_DONE_TTL_S
+    )
+
+
 def pre_swap_warmup_finished(search_settings: SearchSettings) -> bool:
     """The swap gate's warm-up step.
 
     Returns True when the warm-up does not apply or has finished. Otherwise sends
     the warm-up task, unless one is already in flight, and returns False.
     """
-    if (
-        not USING_AWS_MANAGED_OPENSEARCH
-        or MULTI_TENANT
-        or PRE_SWAP_WARMUP_MAX_QUERIES == 0
-    ):
+    if MULTI_TENANT or PRE_SWAP_WARMUP_MAX_QUERIES == 0:
         return True
 
     cache = get_cache_backend()
@@ -160,9 +162,7 @@ def warm_index_before_swap(
             "Pre-swap warm-up of %s failed; releasing the swap.", index_name
         )
     finally:
-        get_cache_backend().set(
-            pre_swap_warmup_key(search_settings_id), _DONE, ex=_DONE_TTL_S
-        )
+        mark_pre_swap_warmup_done(search_settings_id)
         logger.info(
             "Pre-swap warm-up of %s finished: %d queries in %.0f s, last batch median %s ms.",
             index_name,

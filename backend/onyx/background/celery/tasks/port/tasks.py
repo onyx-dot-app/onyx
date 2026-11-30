@@ -92,7 +92,10 @@ from onyx.db.user_file import (
     user_file_port_scope_active,
 )
 from onyx.document_index.opensearch.port_copy import PortCopier
-from onyx.document_index.opensearch.pre_swap_warmup import warm_index_before_swap
+from onyx.document_index.opensearch.pre_swap_warmup import (
+    mark_pre_swap_warmup_done,
+    warm_index_before_swap,
+)
 from onyx.redis.redis_pool import get_redis_client
 
 _PORT_SOFT_TIME_LIMIT = 60 * 30  # 30 minutes
@@ -571,17 +574,26 @@ def run_user_file_port_attempt_task(
     soft_time_limit=PRE_SWAP_WARMUP_MAX_SECONDS + 120,
 )
 def warm_index_before_swap_task(*, search_settings_id: int) -> None:
-    with get_session_with_current_tenant() as db_session:
-        search_settings = get_search_settings_by_id(db_session, search_settings_id)
-        if search_settings is None:
-            task_logger.warning(
-                "Pre-swap warm-up skipped: search settings %s no longer exist.",
-                search_settings_id,
-            )
-            return
-        index_name = search_settings.index_name
-        embedding_dim = search_settings.final_embedding_dim
-        vector_quantization = search_settings.vector_quantization
+    try:
+        with get_session_with_current_tenant() as db_session:
+            search_settings = get_search_settings_by_id(db_session, search_settings_id)
+            if search_settings is None:
+                task_logger.warning(
+                    "Pre-swap warm-up skipped: search settings %s no longer exist.",
+                    search_settings_id,
+                )
+                return
+            index_name = search_settings.index_name
+            embedding_dim = search_settings.final_embedding_dim
+            vector_quantization = search_settings.vector_quantization
+    except Exception:
+        # Every failure releases the swap, as warm_index_before_swap does.
+        task_logger.exception(
+            "Pre-swap warm-up could not load search settings %s; releasing the swap.",
+            search_settings_id,
+        )
+        mark_pre_swap_warmup_done(search_settings_id)
+        return
     warm_index_before_swap(
         search_settings_id, index_name, embedding_dim, vector_quantization
     )

@@ -46,6 +46,7 @@ from onyx.db.models import (
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.users import assign_user_to_default_groups__no_commit
+from onyx.document_index.opensearch import pre_swap_warmup
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.constants import LlmProviderNames
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
@@ -100,6 +101,14 @@ def no_leaked_db_session_settings() -> Generator[None, None, None]:
             f"{leaks}. Use SET LOCAL, reset the setting, or run on the "
             "`isolated_engine` fixture."
         )
+
+
+@pytest.fixture(autouse=True)
+def no_pre_swap_warmup() -> Generator[None, None, None]:
+    """Turns off the pre-swap warm-up, so swap gate tests do not wait on a warm-up
+    task that no worker runs. Warm-up tests turn it on with their own patch."""
+    with patch.object(pre_swap_warmup, "PRE_SWAP_WARMUP_MAX_QUERIES", 0):
+        yield
 
 
 @pytest.fixture(scope="function")
