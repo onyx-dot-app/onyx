@@ -33,6 +33,7 @@ import type {
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 import { RunStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
+import { stripMarkdown } from "@/lib/answerText/utils";
 
 const RUNS_PAGE_SIZE = 50;
 const RUNS_MAX_PAGE_SIZE = 100;
@@ -58,8 +59,10 @@ function ClosedCell({ run, children }: ClosedCellProps) {
   const reason = closedReason(run);
   if (!reason) return <>{children}</>;
   return (
+    // Not dimmed: a run without a chat is still a finished run. The tooltip
+    // says why it does not open.
     <Tooltip tooltip={t(reason)} side="top">
-      <div data-run-closed className="w-full cursor-not-allowed opacity-60">
+      <div data-run-closed className="w-full cursor-default">
         {children}
       </div>
     </Tooltip>
@@ -184,7 +187,8 @@ export default function ScheduledRunHistory({
   }
 
   function runDetail(run: ScheduledRunSummary): string {
-    if (run.summary) return run.summary;
+    // The summary is the answer's markdown; one line of it reads as text.
+    if (run.summary) return stripMarkdown(run.summary);
     // A generic failure says more with the reason the server saved.
     if (run.error_class === "agent_exception" && run.error_detail)
       return t("errorDetail", { detail: run.error_detail });
@@ -259,9 +263,14 @@ export default function ScheduledRunHistory({
       weight: 18,
       cell: (status, row) => (
         <ClosedCell run={row}>
-          <div data-run-status={status}>
+          <Section
+            width="fit"
+            height="auto"
+            alignItems="start"
+            data-run-status={status}
+          >
             <RunStatusBadge status={status} />
-          </div>
+          </Section>
         </ClosedCell>
       ),
     },

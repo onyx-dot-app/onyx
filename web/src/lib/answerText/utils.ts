@@ -143,3 +143,21 @@ export function prepareAnswerMarkdown(content: string): string {
   }
   return text;
 }
+
+/**
+ * Plain text from markdown, for places that show an answer as one line or
+ * speak it: no headings, emphasis, code markers or link targets.
+ */
+export function stripMarkdown(text: string): string {
+  return text
+    .replace(/\*\*/g, "")
+    .replace(/\*/g, "")
+    .replace(/__/g, "")
+    .replace(/_/g, "")
+    .replace(/`{1,3}/g, "")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\n+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}

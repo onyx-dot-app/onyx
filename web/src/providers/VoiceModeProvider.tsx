@@ -11,7 +11,7 @@ import React, {
 import { useUser } from "@/providers/UserProvider";
 import { useVoiceStatus } from "@/hooks/useVoiceStatus";
 import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
-import { stripMarkdownForTTS as cleanTextForTTS } from "@/lib/voice/utils";
+import { stripMarkdown as cleanTextForTTS } from "@/lib/answerText/utils";
 import { fetchWebSocketToken } from "@/lib/websocketToken";
 
 // --- TTS Configuration Constants ---
