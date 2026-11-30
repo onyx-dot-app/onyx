@@ -145,7 +145,7 @@ Chat sandboxes need Onyx v6 or later. They are off by default.
 <Warning>
   The sandbox overlay mounts the Docker socket on `api_server`, `background`, and `sandbox-proxy`.
   A process that controls the Docker socket controls the host. Turn on chat sandboxes only on a host that you control.
-  On Amazon EC2, also set the instance metadata `HttpPutResponseHopLimit` to `1`,
+  On Amazon EC2, also set the instance metadata to `HttpTokens=required` and `HttpPutResponseHopLimit=1`,
   or drop bridge traffic to `169.254.169.254` in the `DOCKER-USER` chain.
 </Warning>
 

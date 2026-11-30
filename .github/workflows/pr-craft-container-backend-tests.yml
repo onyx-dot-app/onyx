@@ -345,6 +345,10 @@ jobs:
           py.test -o junit_family=xunit2 -v -rs --maxfail=2 \
             backend/tests/external_dependency_unit/sandbox_container/test_docker_harness_sandbox.py \
             | tee "${RUNNER_TEMP}/runsc.log"
+          if grep -q "SKIPPED" "${RUNNER_TEMP}/runsc.log"; then
+            echo "::error::Docker harness tests were skipped"
+            exit 1
+          fi
       - name: Docker harness tests under runsc --net-raw
         id: runsc_net_raw
         continue-on-error: true
@@ -355,6 +359,10 @@ jobs:
           py.test -o junit_family=xunit2 -v -rs --maxfail=2 \
             backend/tests/external_dependency_unit/sandbox_container/test_docker_harness_sandbox.py \
             | tee "${RUNNER_TEMP}/runsc-net-raw.log"
+          if grep -q "SKIPPED" "${RUNNER_TEMP}/runsc-net-raw.log"; then
+            echo "::error::Docker harness tests were skipped"
+            exit 1
+          fi
       - name: Headless Chrome under runsc
         id: chrome
         continue-on-error: true
@@ -370,6 +378,7 @@ jobs:
         id: cgroups
         continue-on-error: true
         run: |
+          set -o pipefail
           docker run --rm --runtime=runsc --user 1000:1000 --entrypoint sh \
             "${SANDBOX_HARNESS_TEST_IMAGE}" -c \
             'cat /proc/self/cgroup; stat -fc %T /sys/fs/cgroup; touch /sys/fs/cgroup/x 2>&1 || true' \
