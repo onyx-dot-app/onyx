@@ -7,7 +7,7 @@ import { SidebarLayouts, useSidebarState } from "@opal/layouts";
 import { isPlainClick, useNavigation, usePathname } from "@opal/navigation";
 import {
   SvgClock,
-  SvgMessages,
+  SvgBubbleText,
   SvgOnyxOctagon,
   SvgSettings,
   SvgSliders,
@@ -111,7 +111,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
     >
       <SidebarLayouts.RailPeek peekKey="chat" data-testid="AppRail/chat">
         <SidebarTab
-          icon={SvgMessages}
+          icon={SvgBubbleText}
           {...opening(newSession, "chat")}
           selected={activeWindow === "chat"}
         >
