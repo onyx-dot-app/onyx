@@ -253,7 +253,8 @@ function SidebarRoot({
     };
     panelElement.addEventListener("click", onClick);
     return () => panelElement.removeEventListener("click", onClick);
-  }, [overlaid, setFolded]);
+    // The phone and small-screen overlays mount their own panel element.
+  }, [overlaid, isMobile, isSmallScreen, setFolded]);
 
   useHotkey(
     "escape",

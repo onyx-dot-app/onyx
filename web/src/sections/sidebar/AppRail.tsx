@@ -20,7 +20,7 @@ import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
 import { useUnviewedChatScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
-import { sidebarWindow } from "@/lib/sidebar/utils";
+import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
 import { useUser } from "@/providers/UserProvider";
 import { useChatShortcutActions } from "@/lib/shortcuts/hooks";
 
@@ -58,18 +58,27 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
   // Folded, hovering a window's tab shows its sidebar, and clicking it opens
   // the sidebar.
-  const { setFolded } = useSidebarState();
+  const { folded, setFolded } = useSidebarState();
+  // A plain click opens the sidebar; a modified click is the browser's (a
+  // new tab) and leaves this tab as it is. Folded, a plain click on the
+  // window already shown only opens its sidebar, so the page stays.
   const opening = <
     T extends {
       onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
     },
   >(
-    link: T
+    link: T,
+    window: SidebarWindow
   ): T => ({
     ...link,
     onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
-      link.onClick?.(event);
+      if (!isPlainClick(event)) return;
       setFolded(false);
+      if (folded && activeWindow === window) {
+        event.preventDefault();
+        return;
+      }
+      link.onClick?.(event);
     },
   });
 
@@ -87,7 +96,8 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
                     // SAFETY: the first permitted admin route is a page of this app.
                     getFirstPermittedAdminRoute(adminCapabilities) as Route,
                     { scroll: false }
-                  )
+                  ),
+                  "admin"
                 )}
                 selected={activeWindow === "admin"}
               >
@@ -104,11 +114,12 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
           icon={SvgHome}
           href={newSession.href}
           onClick={(event) => {
+            if (!isPlainClick(event)) return;
             setFolded(false);
             // Already in Chat, a plain click keeps the current chat (an
             // incognito chat would end). New Session in the sidebar starts
             // over.
-            if (activeWindow === "chat" && isPlainClick(event)) {
+            if (activeWindow === "chat") {
               event.preventDefault();
               return;
             }
@@ -124,7 +135,10 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
       <SidebarLayouts.RailPeek peekKey="agents" data-testid="AppRail/agents">
         <SidebarTab
           icon={SvgOnyxOctagon}
-          {...opening(navigation.linkTo("/app/agents", { scroll: false }))}
+          {...opening(
+            navigation.linkTo("/app/agents", { scroll: false }),
+            "agents"
+          )}
           selected={activeWindow === "agents"}
         >
           {t("appRail.agents.label")}
@@ -137,7 +151,8 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
         <SidebarTab
           icon={unviewedTaskCount > 0 ? ScheduledUnseenIcon : SvgClock}
           {...opening(
-            navigation.linkTo(SCHEDULED_TASKS_PATH, { scroll: false })
+            navigation.linkTo(SCHEDULED_TASKS_PATH, { scroll: false }),
+            "scheduled"
           )}
           selected={activeWindow === "scheduled"}
         >
@@ -150,7 +165,10 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
       >
         <SidebarTab
           icon={SvgSliders}
-          {...opening(navigation.linkTo(CUSTOMIZE_PATH, { scroll: false }))}
+          {...opening(
+            navigation.linkTo(CUSTOMIZE_PATH, { scroll: false }),
+            "customize"
+          )}
           selected={activeWindow === "customize"}
         >
           {t("appSidebar.customize.label")}

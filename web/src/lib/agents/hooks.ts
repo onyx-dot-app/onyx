@@ -107,13 +107,14 @@ export function useAdminAgents(
     Agent[] | PaginatedAgentsResponse
   >(url, errorHandlingFetcher);
 
-  const agents = usePagination
-    ? (data as PaginatedAgentsResponse)?.items || []
-    : (data as Agent[]) || [];
+  // The paginated route answers with a page, the other with a plain list.
+  const agents =
+    data === undefined ? [] : Array.isArray(data) ? data : data.items;
 
-  const totalItems = usePagination
-    ? (data as PaginatedAgentsResponse)?.total_items || 0
-    : agents.length;
+  const totalItems =
+    data !== undefined && !Array.isArray(data)
+      ? data.total_items
+      : agents.length;
 
   return { agents, totalItems, error, isLoading, refresh: mutate };
 }

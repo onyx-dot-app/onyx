@@ -59,7 +59,7 @@ packages:
   src/layouts/chromes: 99.7
   src/layouts/craft: 96.1
   src/lib: 99.3
-  src/lib/agents: 99.4
+  src/lib/agents: 99.5
   src/lib/analytics: 99.6
   src/lib/answerText: 100
   src/lib/app: 99.9

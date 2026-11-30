@@ -14,7 +14,14 @@
  * return (
  *   <>
  *     <div className="flex flex-row gap-2">{filterBar}</div>
- *     {filtered.map(agent => <AgentRow agent={agent} />)}
+ *     {filtered.map((agent) => (
+ *       <AgentRow
+ *         key={agent.id}
+ *         agent={agent}
+ *         mine={checkUserOwnsAgent(user, agent)}
+ *         onView={() => openViewer(agent.id)}
+ *       />
+ *     ))}
  *   </>
  * );
  * ```

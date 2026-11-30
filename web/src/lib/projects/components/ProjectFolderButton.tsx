@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useTranslations } from "next-intl";
@@ -176,7 +177,14 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   // Unfold whichever project the user moves into, so its chats are visible on
   // arrival. Only ever opens — folding it again while still inside the project
   // sticks, because the effect does not re-run until the active project changes.
+  // A remounted row keeps its saved expansion, even when it is the active
+  // project; only becoming active opens it.
+  const restoredRef = useRef(expandedProjects.has(project.id));
   useEffect(() => {
+    if (restoredRef.current) {
+      restoredRef.current = false;
+      return;
+    }
     if (isActiveProject) setOpen(true);
   }, [isActiveProject, setOpen]);
 
