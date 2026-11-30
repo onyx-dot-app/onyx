@@ -19,7 +19,8 @@ import { useGridNavigation, useHotkey } from "@opal/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import { FederatedConnectorDetail } from "@/lib/types";
 import { useSettings } from "@/lib/settings/hooks";
-import { capReached, usePlaygroundCaps } from "@/lib/playground/caps";
+import { capReached } from "@/lib/playground/caps";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { ConnectorSourceCard } from "@/lib/connectors/components";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
@@ -72,7 +73,8 @@ function SourceTile({
       sourceMetadata={sourceMetadata}
       description={description}
       navigationUrl={navigationUrl}
-      disabled={disabled}
+      // Opening an existing federated connector adds no pair.
+      disabled={disabled && !existingFederatedConnector}
       disabledReason={disabledReason}
     />
   );
@@ -88,7 +90,7 @@ export default function ConnectorsPage() {
 
   const { data: federatedConnectors } = useFederatedConnectors();
   const settings = useSettings();
-  const { caps } = usePlaygroundCaps();
+  const { caps, isLoading: capsLoading } = usePlaygroundCaps();
   const capsT = useTranslations("common.playground.caps");
   // At the playground's cap, the cards lead nowhere; the notice says why.
   const connectorCapReached = capReached(caps.connectors);
@@ -204,7 +206,7 @@ export default function ConnectorsPage() {
   }
 
   return (
-    <SettingsLayouts.Root width="lg">
+    <SettingsLayouts.Root width="lg" loading={capsLoading}>
       <SettingsLayouts.Header icon={route.icon} title={adminRouteTitle(route)}>
         <InputTypeIn
           icon="search"

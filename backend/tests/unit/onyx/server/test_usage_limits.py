@@ -1132,6 +1132,32 @@ class TestConnectorsPerTenant:
         count.assert_called_once()
 
 
+class TestRefuseUsage:
+    def test_a_limit_error_from_a_write_becomes_the_same_429(self) -> None:
+        """A route that caught the db error gets the plan's sentence, the body
+        fields and the events, as the check would have given."""
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "mt_cloud_telemetry") as telemetry,
+            patch.object(usage_limits, "get_cache_backend"),
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            usage_limits.refuse_usage(
+                UsageType.CONNECTORS,
+                UsageLimitExceededError(UsageType.CONNECTORS, 6, 5),
+                "t",
+            )
+        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert exc_info.value.detail == (
+            "Your team has reached the playground's limit of 5 connectors. "
+            "Remove one, or talk to sales to raise it."
+        )
+        assert exc_info.value.extra is not None
+        assert exc_info.value.extra["limit_type"] == UsageType.CONNECTORS.value
+        telemetry.assert_called()
+
+
 class TestPlaygroundCap:
     def test_the_tenants_limit_with_its_override(self) -> None:
         with (

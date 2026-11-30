@@ -17,7 +17,8 @@ import type {
 } from "@/lib/connectors/types";
 import { buildCCPairInfoUrl } from "@/lib/connectors/utils";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import { capReached, usePlaygroundCaps } from "@/lib/playground/caps";
+import { capReached } from "@/lib/playground/caps";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { can } from "@/lib/permissions/resource-actions";
 import {
@@ -117,7 +118,7 @@ export default function IndexingStatusPage() {
   const navigation = useNavigation();
   // The catalog's route needs global connector management, which a scoped manager does not hold.
   const capsT = useTranslations("common.playground.caps");
-  const { caps } = usePlaygroundCaps();
+  const { caps, isLoading: capsLoading } = usePlaygroundCaps();
   const connectorCapReached = capReached(caps.connectors);
   const { isGlobalHolder: canAddConnector } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
@@ -189,7 +190,7 @@ export default function IndexingStatusPage() {
   }, [subject]);
 
   return (
-    <SettingsLayouts.Root width="xl" narrowGutters>
+    <SettingsLayouts.Root width="xl" narrowGutters loading={capsLoading}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={t("title")}

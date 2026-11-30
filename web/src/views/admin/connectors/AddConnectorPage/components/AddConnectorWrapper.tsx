@@ -37,10 +37,11 @@ import {
 import { SvgPlugBroken } from "@opal/illustrations";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import { Button, Divider, MessageCard, useCreateModal } from "@opal/components";
+import { capReached as capReachedFor } from "@/lib/playground/caps";
 import {
-  capReached as capReachedFor,
+  refreshPlaygroundCaps,
   usePlaygroundCaps,
-} from "@/lib/playground/caps";
+} from "@/lib/playground/hooks";
 import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { SvgAlertCircle, SvgArrowExchange } from "@opal/icons";
 import { Disabled } from "@opal/core";
@@ -279,7 +280,7 @@ export interface AddConnectorFormProps {
 export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
   const t = useTranslations("admin.connectorsList");
   const capsT = useTranslations("common.playground.caps");
-  const { caps } = usePlaygroundCaps();
+  const { caps, isLoading: capsLoading } = usePlaygroundCaps();
   // The server refuses a connector past the playground's cap; the form says
   // so before the attempt.
   const capReached = !edit && capReachedFor(caps.connectors);
@@ -501,6 +502,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
   // the pair's id, the status page lists it.
   const onSuccess = (ccPairId: number | null) => {
     toast.success(indexingT("connectorCreated.toast"));
+    void refreshPlaygroundCaps();
     navigation.go(
       ccPairId === null
         ? "/admin/indexing-status"
@@ -900,7 +902,10 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
               const createDisabled: boolean =
                 !formikProps.isValid || !createReady || busy || capReached;
               return (
-                <SettingsLayouts.Root loading={credentialsLoading} width="sm">
+                <SettingsLayouts.Root
+                  loading={credentialsLoading || capsLoading}
+                  width="sm"
+                >
                   <SettingsLayouts.Header
                     icon={sourceMetadata.icon}
                     moreIcon1={SvgArrowExchange}
