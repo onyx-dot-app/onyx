@@ -17068,6 +17068,7 @@
         "queued": "This run has not started yet, so there is no chat to open.",
         "skipped": "This run was skipped, so there is no chat to open.",
         "noChat": "This run has no chat to open. It ended before its chat started, or it is from before scheduled tasks moved to chat.",
+        "deleted": "This run's chat was deleted, so there is no chat to open.",
         "retired": "This run is no longer available. Runs from before scheduled tasks moved to chat cannot be opened."
       },
       "empty": {

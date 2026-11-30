@@ -114,29 +114,39 @@ it("opens a run's chat and leaves a run without a chat closed", async () => {
   );
 });
 
+const RETIRED =
+  "This run is no longer available. Runs from before scheduled tasks moved to chat cannot be opened.";
+const NO_CHAT =
+  "This run has no chat to open. It ended before its chat started, or it is from before scheduled tasks moved to chat.";
+const DELETED = "This run's chat was deleted, so there is no chat to open.";
+
 it.each([
   [
+    "retired with a summary",
     "SUCCEEDED",
-    "This run is no longer available. Runs from before scheduled tasks moved to chat cannot be opened.",
+    null,
+    "Old result",
+    "Old result",
+    RETIRED,
   ],
-  [
-    "FAILED",
-    "This run has no chat to open. It ended before its chat started, or it is from before scheduled tasks moved to chat.",
-  ],
+  ["retired", "SUCCEEDED", null, null, "No longer available", RETIRED],
+  ["failed", "FAILED", null, "Old result", "Old result", NO_CHAT],
+  ["deleted", "CANCELLED", "chat_deleted", "Old result", "Old result", DELETED],
 ] as const)(
   "explains why a %s run with no chat cannot open",
-  async (status, reason) => {
+  async (_name, status, errorClass, summary, detail, reason) => {
     const user = setupUser();
     serverRuns = [
-      run("closed", { status, chat_session_id: null, summary: "Old result" }),
+      run("closed", {
+        status,
+        chat_session_id: null,
+        error_class: errorClass,
+        summary,
+      }),
     ];
     render(<ScheduledRunHistory taskId="task" />);
 
-    expect(
-      await screen.findByText(
-        status === "SUCCEEDED" ? "No longer available" : "Old result"
-      )
-    ).toBeInTheDocument();
+    expect(await screen.findByText(detail)).toBeInTheDocument();
 
     await waitFor(() =>
       expect(document.querySelector("[data-run-closed]")).not.toBeNull()

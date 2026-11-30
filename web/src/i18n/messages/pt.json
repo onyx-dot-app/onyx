@@ -17068,6 +17068,7 @@
         "queued": "Esta execução ainda não começou, então não há chat para abrir.",
         "skipped": "Esta execução foi ignorada, então não há chat para abrir.",
         "noChat": "Esta execução não tem um chat para abrir. Ela terminou antes de seu chat começar ou é anterior à mudança das tarefas agendadas para o chat.",
+        "deleted": "O chat desta execução foi excluído, então não há chat para abrir.",
         "retired": "Esta execução não está mais disponível. Execuções anteriores à mudança das tarefas agendadas para o chat não podem ser abertas."
       },
       "empty": {
