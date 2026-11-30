@@ -3,7 +3,7 @@
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
-import { SidebarLayouts, useSidebarPeek } from "@opal/layouts";
+import { SidebarLayouts, useSidebarPeek, useSidebarState } from "@opal/layouts";
 import { useNavigation, usePathname } from "@opal/navigation";
 import {
   SvgClock,
@@ -56,8 +56,23 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   const newSession = appPosition.linkToNewSession();
   const { resetNewSession } = useChatShortcutActions();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
-  // Folded, hovering a window's tab shows its sidebar.
+  // Folded, hovering a window's tab shows its sidebar, and clicking it opens
+  // the sidebar.
   const peek = useSidebarPeek();
+  const { setFolded } = useSidebarState();
+  const opening = <
+    T extends {
+      onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+    },
+  >(
+    link: T
+  ): T => ({
+    ...link,
+    onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
+      link.onClick?.(event);
+      setFolded(false);
+    },
+  });
 
   return (
     <SidebarLayouts.Rail
@@ -68,10 +83,12 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
             <div data-testid="AppRail/admin">
               <SidebarTab
                 icon={SvgSettings}
-                {...navigation.linkTo(
-                  // SAFETY: the first permitted admin route is a page of this app.
-                  getFirstPermittedAdminRoute(adminCapabilities) as Route,
-                  { scroll: false }
+                {...opening(
+                  navigation.linkTo(
+                    // SAFETY: the first permitted admin route is a page of this app.
+                    getFirstPermittedAdminRoute(adminCapabilities) as Route,
+                    { scroll: false }
+                  )
                 )}
                 selected={activeWindow === "admin"}
               >
@@ -91,6 +108,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
             const handledBefore = event.defaultPrevented;
             newSession.onClick(event);
             if (!handledBefore && event.defaultPrevented) resetNewSession();
+            setFolded(false);
           }}
           selected={activeWindow === "chat"}
         >
@@ -100,7 +118,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
       <div data-testid="AppRail/agents" {...peek("agents")}>
         <SidebarTab
           icon={SvgOnyxOctagon}
-          {...navigation.linkTo("/app/agents", { scroll: false })}
+          {...opening(navigation.linkTo("/app/agents", { scroll: false }))}
           selected={activeWindow === "agents"}
         >
           {t("appRail.agents.label")}
@@ -109,7 +127,9 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
       <div data-testid="AppRail/scheduled" {...peek("scheduled")}>
         <SidebarTab
           icon={unviewedTaskCount > 0 ? ScheduledUnseenIcon : SvgClock}
-          {...navigation.linkTo(SCHEDULED_TASKS_PATH, { scroll: false })}
+          {...opening(
+            navigation.linkTo(SCHEDULED_TASKS_PATH, { scroll: false })
+          )}
           selected={activeWindow === "scheduled"}
         >
           {t("appRail.scheduled.label")}
@@ -118,7 +138,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
       <div data-testid="AppRail/customize" {...peek("customize")}>
         <SidebarTab
           icon={SvgSliders}
-          {...navigation.linkTo(CUSTOMIZE_PATH, { scroll: false })}
+          {...opening(navigation.linkTo(CUSTOMIZE_PATH, { scroll: false }))}
           selected={activeWindow === "customize"}
         >
           {t("appSidebar.customize.label")}

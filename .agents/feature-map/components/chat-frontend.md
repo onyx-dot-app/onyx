@@ -1166,7 +1166,8 @@ and hover shows the open button in its place. Folded on desktop, hovering a
 window's rail tab peeks its sidebar as a card over the page (`AppSidebar`
 holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
 `peek`/`onPeekChange` and `useSidebarPeek` do the timing). The admin sidebar
-does not peek. On a phone both open as one overlay.
+does not peek. Clicking a window's rail tab, or the admin gear, opens the
+sidebar. On a phone both open as one overlay.
 
 Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;
