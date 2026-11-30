@@ -350,7 +350,10 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   (`harnessSandbox` values; daemon port ingress in
   `deployment/helm/charts/onyx/templates/network-policy-harness-sandbox-daemon.yaml`);
   on Compose the `deployment/docker_compose/docker-compose.sandbox.yml` overlay (`onyx-cli deploy install
-  --include-sandbox`) turns it on.
+  --include-sandbox`) turns it on. Harness containers carry the
+  `com.docker.compose.project` label but not the labels that Compose sets
+  on the containers it creates, so `docker compose up --remove-orphans` (which
+  the CLI runs to stop the proxy of the removed Craft overlay) leaves them.
 - `.../sandbox/harness_factory.py:get_harness_sandbox` picks the backend.
   `CONTAINER_HARNESS_ENABLED` is `SANDBOX_CONTAINER_HARNESS=true` with
   `SANDBOX_RUNTIME` `auto` or `pod`. Firecracker
