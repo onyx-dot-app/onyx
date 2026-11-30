@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.10.2
+version: 0.10.3
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,12 +20,12 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: changed
-      description: The bundled OpenSearch moves from 3.6.0 to 3.10.1 (subchart
-        3.11.0), whose JDK has the fix for Java4Shell (CVE-2026-114938).
-        OpenSearch restarts once and cannot be downgraded afterwards, so take
-        a snapshot before upgrading. The default opensearchJavaOpts no longer
-        sets -XX:-UseBASE64Intrinsics.
+    - kind: added
+      description: harnessSandbox renders the container backend of chat
+        sandbox tools (the harness-sandbox-pod PodTemplate, a daemon-port
+        ingress NetworkPolicy, sandbox-proxy and the sandbox RBAC) with
+        craft.sandboxRuntime auto or pod, without ENABLE_CRAFT. On by
+        default. harnessSandbox.runtimeClassName opts in to gVisor.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

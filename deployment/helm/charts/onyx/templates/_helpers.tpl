@@ -404,9 +404,39 @@ in .Values, so every template of one render uses the same value.
 {{- end -}}
 {{- end }}
 
-{{/* "true" when sandbox-proxy and the sandbox namespace render: for Craft pod sandboxes or for Firecracker. */}}
+{{/* "true" when sandbox-proxy and the sandbox namespace render: for Craft pod sandboxes, for Firecracker or for harness sandbox pods. */}}
 {{- define "onyx.sandboxProxyEnabled" -}}
-{{- if or (include "onyx.craftEnabled" .) (include "onyx.craftFcEnabled" .) -}}true{{- end -}}
+{{- if or (include "onyx.craftEnabled" .) (include "onyx.craftFcEnabled" .) (include "onyx.harnessSandboxEnabled" .) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+"true" when the container backend of harness sandboxes renders (one pod per
+user sandbox, chat sandbox tools without KVM): craft.sandboxRuntime auto or
+pod, harnessSandbox.enabled, an Onyx release from v6 on, and the Celery
+workers (not Lite, vectorDB.enabled=false): beat and the heavy worker stop
+idle pods and delete orphans. Does not need ENABLE_CRAFT. With auto, the
+backend uses Firecracker while a node serves the template, and these pods
+otherwise.
+*/}}
+{{- define "onyx.harnessSandboxEnabled" -}}
+{{- $runtime := include "onyx.craftSandboxRuntime" . -}}
+{{- $harness := .Values.harnessSandbox | default dict -}}
+{{- if and (has $runtime (list "auto" "pod")) (ne (toString $harness.enabled) "false") (not (include "onyx.craftPreV6App" .)) .Values.vectorDB.enabled -}}true{{- end -}}
+{{- end }}
+
+{{/* "true" when the sandbox namespace gets the sandbox-manager RBAC: for Craft pod sandboxes or for harness sandbox pods. */}}
+{{- define "onyx.sandboxPodsEnabled" -}}
+{{- if or (include "onyx.craftEnabled" .) (include "onyx.harnessSandboxEnabled" .) -}}true{{- end -}}
+{{- end }}
+
+{{/* The craft-runtime container image of harness sandbox pods. Releases publish it as <Onyx tag>-container. */}}
+{{- define "onyx.harnessSandboxImage" -}}
+{{- $image := (.Values.harnessSandbox | default dict).image | default dict -}}
+{{- printf "%s:%s" ($image.repository | default "onyxdotapp/craft-runtime") ($image.tag | default (printf "%s-container" (toString (.Values.global.version | default .Chart.AppVersion)))) -}}
+{{- end }}
+
+{{- define "onyx.harnessSandboxDaemonPort" -}}
+{{- (.Values.harnessSandbox | default dict).daemonPort | default 8052 | int -}}
 {{- end }}
 
 {{/* Tolerations (default: the sandbox tolerations) plus the onyx.app/kvm taint
@@ -432,16 +462,32 @@ prepuller must not. Call with (dict "ctx" $ "tolerations" $list). */}}
 {{- end }}
 
 {{/* Fails when sandboxPod.tolerations would let pod sandboxes onto the
-onyx.app/kvm nodes: that key, or an Exists toleration without a key. */}}
+onyx.app/kvm nodes. */}}
 {{- define "onyx.craftCheckSandboxTolerations" -}}
-{{- if include "onyx.craftFcEnabled" . -}}
-{{- range (index (.Values.sandboxPod | default dict) "tolerations" | default list) -}}
+{{- include "onyx.craftCheckNoKvmTolerations" (dict "ctx" . "field" "sandboxPod.tolerations" "tolerations" (index (.Values.sandboxPod | default dict) "tolerations" | default list)) -}}
+{{- end }}
+
+{{/* Fails when a sandbox pod toleration list would let the pods onto the
+onyx.app/kvm nodes while Firecracker renders: that key, or an Exists
+toleration without a key. Call with (dict "ctx" $ "field" <values path>
+"tolerations" $list). */}}
+{{- define "onyx.craftCheckNoKvmTolerations" -}}
+{{- if include "onyx.craftFcEnabled" .ctx -}}
+{{- $field := .field -}}
+{{- range .tolerations -}}
 {{- $effectMatches := has (toString (.effect | default "")) (list "" "NoSchedule") -}}
 {{- if and $effectMatches (or (eq (toString .key) "onyx.app/kvm") (and (not .key) (eq (toString .operator) "Exists"))) -}}
-{{- fail "sandboxPod.tolerations must not tolerate the onyx.app/kvm taint (key onyx.app/kvm, or operator Exists without a key) while the chart renders Firecracker (craft.sandboxRuntime auto or firecracker): pod sandboxes must stay off the Firecracker nodes" -}}
+{{- fail (printf "%s must not tolerate the onyx.app/kvm taint (key onyx.app/kvm, or operator Exists without a key) while the chart renders Firecracker (craft.sandboxRuntime auto or firecracker): pod sandboxes must stay off the Firecracker nodes" $field) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- end }}
+
+{{/* The tolerations of harness sandbox pods: harnessSandbox.tolerations,
+else sandboxPod.tolerations, else the sandbox node pool taint. */}}
+{{- define "onyx.harnessSandboxTolerations" -}}
+{{- $harness := .Values.harnessSandbox | default dict -}}
+{{- toYaml ($harness.tolerations | default (index (.Values.sandboxPod | default dict) "tolerations") | default (list (dict "key" "workload" "operator" "Equal" "value" "sandbox" "effect" "NoSchedule"))) -}}
 {{- end }}
 
 {{/* Prometheus job label of the host agent series (alert rules, dashboard).
