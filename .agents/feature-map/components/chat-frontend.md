@@ -1083,7 +1083,7 @@ The card portals into the page column's
 `activitySlot` (`layouts/chromes/AppWorkspace.tsx`) and pins under the header
 at the chat region's top end, so the header keeps its width and buttons. With
 no output panel open it sets `data-activity-docked`, and in a workspace at
-least 64rem wide (`@container/workspace`) the chat's scrolled content, the
+least 60rem wide (`@container/workspace`) the chat's scrolled content, the
 input row (`data-activity-room` in `views/AppPage.tsx`) and the footer make
 room for it: at least its 1rem end gutter, plus what the gutter of the
 centered chat column

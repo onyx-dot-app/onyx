@@ -195,9 +195,9 @@ const NO_FILES: PublishedFile[] = [];
  * closes it, and shows only once the chat has any of them. A waiting request
  * scrolls to its card; files open in the right panel. The card pins to the
  * chat region's top end, under its header, so the header's buttons stay in
- * place. With no output panel open and a workspace at
- * least 64rem wide, the chat's content narrows for it; otherwise it floats
- * over the chat's end.
+ * place. With no output panel open and a workspace at least 60rem wide (a
+ * 1280px screen beside the rail and sidebar), the chat's content narrows for
+ * it; otherwise it floats over the chat's end.
  */
 export default function ChatActivity({
   sessionId,
