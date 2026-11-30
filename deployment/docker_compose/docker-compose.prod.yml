@@ -417,8 +417,8 @@ services:
       # Xms is the starting size, Xmx is the maximum size. These should be the
       # same.
       # -XX:-UseBASE64Intrinsics turns off the JVM's native Base64 decoder
-      # (Java4Shell, CVE-2026-114938). Keep it until the OpenSearch image ships
-      # a fixed JDK.
+      # (Java4Shell, CVE-2026-114938). OpenSearch 3.10.1 ships a fixed JDK. The
+      # flag still protects a deployment that runs an older image.
       - "OPENSEARCH_JAVA_OPTS=-Xms2g -Xmx2g -XX:-UseBASE64Intrinsics"
     volumes:
       - opensearch-data:/usr/share/opensearch/data

@@ -188,8 +188,8 @@ opensearch:
   # See https://opster.com/guides/opensearch/opensearch-basics/opensearch-heap-size-usage-and-jvm-garbage-collection/
   # Xms is the starting size, Xmx is the maximum size. These should be the same.
   # -XX:-UseBASE64Intrinsics turns off the JVM's native Base64 decoder
-  # (Java4Shell, CVE-2026-114938). Keep it when you change the heap, until the
-  # OpenSearch image ships a fixed JDK.
+  # (Java4Shell, CVE-2026-114938). OpenSearch 3.10.1 ships a fixed JDK. Keep
+  # the flag when you change the heap, it still protects an older image.tag.
   opensearchJavaOpts: "-Xmx4g -Xms4g -XX:-UseBASE64Intrinsics"
 
 persistent:

@@ -142,7 +142,7 @@ For self-managed OpenSearch, set the heap with `OPENSEARCH_JAVA_OPTS` (Docker Co
   and 4 GB (Helm).
 - Keep `-XX:-UseBASE64Intrinsics` in the setting, for example `-Xms8g -Xmx8g -XX:-UseBASE64Intrinsics`.
   The default includes it. It turns off the JVM's native Base64 decoder,
-  which is affected by Java4Shell (CVE-2026-114938), until the OpenSearch image ships a fixed JDK.
+  which is affected by Java4Shell (CVE-2026-114938) in OpenSearch images older than 3.10.1.
 
 Amazon OpenSearch Service sets the heap for you.
 
