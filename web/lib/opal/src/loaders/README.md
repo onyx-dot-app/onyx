@@ -29,10 +29,11 @@ Props: `descriptionLines` (default `1`), plus the plain-mode `Card` props it for
 ## ChatInputLoader
 
 ```tsx
-<ChatInputLoader />
+<ChatInputLoader />                  // the chat input: text row and controls row
+<ChatInputLoader controls={false} /> // the search input: text row only
 ```
 
-No props. One shimmering block as tall (88px) and as round as the chat input bar at rest, so the input replaces it without a shift. It fills its column.
+Props: `controls` (default `true`). One shimmering block as tall and as round as the input bar at rest: 88px with the controls row, 44px without it. The input replaces it without a shift. It fills its column.
 
 ## ChatMessageLoader
 

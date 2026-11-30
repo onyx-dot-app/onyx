@@ -880,11 +880,12 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     gridTemplateColumns: "minmax(0, 1fr)",
     // Onboarding: welcome floored at content height, form row compressible
     // (scrolls). The bottom row, below the input bar, is half the page less
-    // half the bar's resting 5.5rem (`ChatInputLoader`'s height), so the bar
-    // is centered as on the plain welcome screen: no onboarding step, earlier
-    // layout or load order can move it.
+    // half the bar's resting height (5.5rem, or 2.75rem without the controls
+    // row in search mode, as `ChatInputLoader`), so the bar is centered as on
+    // the plain welcome screen: no onboarding step, earlier layout or load
+    // order can move it.
     gridTemplateRows: onboardingVisible
-      ? "minmax(min-content, 1fr) minmax(0, max-content) calc(50% - 2.75rem)"
+      ? `minmax(min-content, 1fr) minmax(0, max-content) calc(50% - ${isSearchMode ? "1.375rem" : "2.75rem"})`
       : isSearch
         ? "0fr auto 1fr"
         : appPosition.isChat()
@@ -1259,7 +1260,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                         )}
                       />
                       {onboardingPending ? (
-                        <ChatInputLoader />
+                        <ChatInputLoader controls={!isSearchMode} />
                       ) : currentChatSessionId && shownSubagentId ? (
                         <SubagentBar
                           sessionId={currentChatSessionId}
