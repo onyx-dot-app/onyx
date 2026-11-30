@@ -28,8 +28,7 @@ Directory Structure (inside pod):
             └── ...
 
 IMPORTANT: This manager does NOT interface with the database directly. All
-database operations should be handled by the caller (SessionManager, Celery
-tasks, etc.).
+database operations should be handled by the caller.
 
 Use get_sandbox_manager() from base.py to get the appropriate implementation.
 """

@@ -31,7 +31,11 @@ _RETIRED_NOTIFICATION_FILTERS: tuple[ColumnElement[bool], ...] = (
     Notification.notif_type != NotificationType.APPROVAL_REQUESTED,
     ~(
         (Notification.notif_type == NotificationType.FEATURE_ANNOUNCEMENT)
-        & (_notification_additional_data_key()["feature"].astext == "build_mode")
+        # Null-safe: a missing "feature" key gives SQL NULL, which a plain
+        # comparison would turn into a hidden row.
+        & _notification_additional_data_key()["feature"].astext.is_not_distinct_from(
+            "build_mode"
+        )
     ),
 )
 

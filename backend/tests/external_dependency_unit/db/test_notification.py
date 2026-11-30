@@ -51,14 +51,19 @@ def test_stored_craft_notifications_are_hidden(
     tenant_context: None,  # noqa: ARG001
 ) -> None:
     """Craft was removed: its stored intro announcement and approval requests
-    stay in the table but no longer list or count."""
+    stay in the table but no longer list or count. Other announcements stay
+    visible, also when their metadata has no feature key or is empty."""
     user = create_test_user(db_session, "notification_retired_craft")
     shown = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    for notif_type, data in (
+    rows: tuple[tuple[NotificationType, dict | None], ...] = (
         (NotificationType.FEATURE_ANNOUNCEMENT, {"feature": "build_mode"}),
         (NotificationType.APPROVAL_REQUESTED, {"approval_id": "a"}),
         (NotificationType.FEATURE_ANNOUNCEMENT, {"feature": "other"}),
-    ):
+        (NotificationType.FEATURE_ANNOUNCEMENT, {"link": "/x"}),
+        (NotificationType.FEATURE_ANNOUNCEMENT, {}),
+        (NotificationType.FEATURE_ANNOUNCEMENT, None),
+    )
+    for notif_type, data in rows:
         db_session.add(
             Notification(
                 user_id=user.id,
@@ -73,8 +78,10 @@ def test_stored_craft_notifications_are_hidden(
     db_session.commit()
 
     listed = get_notifications(user=user, db_session=db_session)
-    assert [n.additional_data for n in listed] == [{"feature": "other"}]
-    assert count_notifications(user=user, db_session=db_session) == (1, 1)
+    assert sorted(str(n.additional_data) for n in listed) == sorted(
+        str(data) for data in ({"feature": "other"}, {"link": "/x"}, {}, None)
+    )
+    assert count_notifications(user=user, db_session=db_session) == (4, 4)
 
 
 def test_notification_pagination_counts_and_bulk_dismissal(

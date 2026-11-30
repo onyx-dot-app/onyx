@@ -4,7 +4,7 @@ SandboxManager is the abstract interface for sandbox lifecycle management.
 Use sandbox.factory.get_sandbox_manager() to get the implementation for SANDBOX_BACKEND.
 
 IMPORTANT: SandboxManager implementations must NOT interface with the database directly.
-All database operations should be handled by the caller (SessionManager, Celery tasks, etc.).
+All database operations should be handled by the caller.
 
 Architecture Note (User-Shared Sandbox Model):
 - One sandbox (container/pod) is shared across all of a user's sessions
