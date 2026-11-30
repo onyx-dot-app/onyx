@@ -5,29 +5,26 @@
 
 import { type Page, type Locator, expect } from "@playwright/test";
 import type { UserPersonalization } from "@/lib/types";
+import { AppComposerPage } from "@tests/e2e/pages/AppComposerPage";
 import { AppSidebarPage } from "@tests/e2e/pages/AppSidebarPage";
 
 export class OnboardingNamePromptPage {
   readonly page: Page;
   readonly namePrompt: Locator;
   readonly confirmation: Locator;
-  readonly chatInput: Locator;
+  readonly composer: AppComposerPage;
   readonly onboardingHeader: Locator;
   readonly nameStep: Locator;
   readonly noAgentModal: Locator;
-  readonly composerLoader: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
     this.confirmation = page.locator('[aria-label="non-admin-confirmation"]');
-    this.chatInput = page.locator("#onyx-chat-input");
+    this.composer = new AppComposerPage(page);
     this.onboardingHeader = page.locator('[data-label="onboarding-header"]');
     this.nameStep = page.locator('[aria-label="onboarding-name-step"]');
     this.noAgentModal = page.getByText("No Agent Available");
-    this.composerLoader = page
-      .getByTestId("app-composer-row")
-      .getByRole("status");
   }
 
   /** The signed-in user's saved personalization, read from `/api/me`. */
@@ -43,7 +40,7 @@ export class OnboardingNamePromptPage {
   /** Open a chat session and wait for the chat input. */
   async gotoChat(chatSessionId: string): Promise<void> {
     await this.page.goto(`/app?chatId=${chatSessionId}`);
-    await expect(this.chatInput).toBeVisible({ timeout: 15000 });
+    await expect(this.composer.input).toBeVisible({ timeout: 15000 });
   }
 
   /** Open /app and hold the user's `/api/me` response. The welcome screen
@@ -66,10 +63,9 @@ export class OnboardingNamePromptPage {
     });
     await this.page.goto("/app");
     await requested;
-    await expect(this.composerLoader).toBeVisible({ timeout: 15000 });
-    await expect(this.chatInput).toBeHidden();
-    const loaderTop =
-      (await this.composerLoader.boundingBox())?.y ?? Number.NaN;
+    await expect(this.composer.loader).toBeVisible({ timeout: 15000 });
+    await expect(this.composer.input).toBeHidden();
+    const loaderTop = (await this.composer.loaderBox()).top;
     release();
     return loaderTop;
   }
@@ -95,7 +91,7 @@ export class OnboardingNamePromptPage {
     releaseUser();
     await expect(new AppSidebarPage(this.page).accountMenu).toBeAttached();
     failing = false;
-    await expect(this.chatInput).toBeVisible({ timeout: 30000 });
+    await expect(this.composer.input).toBeVisible({ timeout: 30000 });
   }
 
   /** Go to the next onboarding step. */
@@ -103,28 +99,9 @@ export class OnboardingNamePromptPage {
     await this.onboardingHeader.getByRole("button", { name: "Next" }).click();
   }
 
-  /** The chat input's top edge, or NaN while it has no box. */
-  async chatInputTop(): Promise<number> {
-    return (await this.chatInput.boundingBox())?.y ?? Number.NaN;
-  }
-
-  /** The chat input's top edge once two readings in a row match. */
-  async settledChatInputTop(): Promise<number> {
-    let top = Number.NaN;
-    await expect
-      .poll(async () => {
-        const next = await this.chatInputTop();
-        const settled = next === top;
-        top = next;
-        return settled;
-      })
-      .toBe(true);
-    return top;
-  }
-
   /** Reload /app and wait for the chat input. */
   async reload(): Promise<void> {
     await this.page.reload();
-    await expect(this.chatInput).toBeVisible({ timeout: 15000 });
+    await expect(this.composer.input).toBeVisible({ timeout: 15000 });
   }
 }

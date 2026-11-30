@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
+import { AppComposerPage } from "@tests/e2e/pages/AppComposerPage";
 
 test.describe("Default App Mode", () => {
   test("loads persisted Search mode after refresh", async ({ page }) => {
@@ -54,24 +55,19 @@ test.describe("Default App Mode", () => {
       });
       await page.goto("/app");
 
-      const placeholder = page
-        .getByTestId("app-composer-row")
-        .getByRole("status");
+      const composer = new AppComposerPage(page);
+      // The placeholder takes the search input's one-row height once the
+      // saved mode loads
       await expect
-        .poll(async () => (await placeholder.boundingBox())?.height)
+        .poll(async () => (await composer.loaderBox()).height)
         .toBe(44);
-      const placeholderTop = (await placeholder.boundingBox())?.y ?? Number.NaN;
+      const placeholderTop = (await composer.loaderBox()).top;
       release();
 
-      const input = page.locator("#onyx-chat-input");
-      await expect(input).toBeVisible({ timeout: 15000 });
-      await expect
-        .poll(async () =>
-          Math.abs(
-            ((await input.boundingBox())?.y ?? Number.NaN) - placeholderTop
-          )
-        )
-        .toBeLessThanOrEqual(2);
+      await expect(composer.input).toBeVisible({ timeout: 15000 });
+      expect(
+        Math.abs((await composer.settledInputTop()) - placeholderTop)
+      ).toBeLessThanOrEqual(2);
     } finally {
       await apiClient.setDefaultAppMode("CHAT");
       await apiClient.deleteCCPair(ccPairId);

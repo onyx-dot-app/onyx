@@ -160,7 +160,7 @@ test.describe("Onboarding Flow @exclusive", () => {
         // The user arrives after the first render
         const loaderTop = await namePromptPage.gotoBeforeUserLoads();
         await expect(namePromptPage.namePrompt).toBeVisible();
-        const freshTop = await namePromptPage.settledChatInputTop();
+        const freshTop = await namePromptPage.composer.settledInputTop();
         // The input replaces its placeholder in place
         expect(Math.abs(freshTop - loaderTop)).toBeLessThanOrEqual(2);
 
@@ -170,12 +170,12 @@ test.describe("Onboarding Flow @exclusive", () => {
         await expect(namePromptPage.namePrompt).toBeVisible();
         await expect
           .poll(async () =>
-            Math.abs((await namePromptPage.chatInputTop()) - freshTop)
+            Math.abs((await namePromptPage.composer.inputTop()) - freshTop)
           )
           .toBeLessThanOrEqual(2);
         // Stops there instead of sliding through
         expect(
-          Math.abs((await namePromptPage.settledChatInputTop()) - freshTop)
+          Math.abs((await namePromptPage.composer.settledInputTop()) - freshTop)
         ).toBeLessThanOrEqual(2);
       } finally {
         await client.deleteChatSession(sessionId);
@@ -189,12 +189,12 @@ test.describe("Onboarding Flow @exclusive", () => {
       // The page mounts only after a retry of the agents request
       await namePromptPage.gotoAfterAgentsFail();
       await expect(namePromptPage.onboardingHeader).toBeVisible();
-      const welcomeTop = await namePromptPage.settledChatInputTop();
+      const welcomeTop = await namePromptPage.composer.settledInputTop();
 
       await namePromptPage.advanceOnboarding();
       await expect(namePromptPage.nameStep).toBeVisible();
       expect(
-        Math.abs((await namePromptPage.settledChatInputTop()) - welcomeTop)
+        Math.abs((await namePromptPage.composer.settledInputTop()) - welcomeTop)
       ).toBeLessThanOrEqual(2);
     });
   });
