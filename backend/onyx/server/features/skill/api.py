@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Annotated, NamedTuple
 from uuid import UUID
 
@@ -22,7 +22,7 @@ from onyx.db.plugin import (
     get_plugin_version,
     get_stored_version_content,
     get_user_uploads_id,
-    get_version_manifest,
+    get_versions_manifests,
     get_versions_needs,
     list_plugin_versions,
     lock_plugin,
@@ -32,7 +32,11 @@ from onyx.db.plugin import (
     set_marketplace_default__no_commit,
     version_is_skill,
 )
-from onyx.db.plugin_access import affected_user_ids_for_plugins, get_version_user_runs
+from onyx.db.plugin_access import (
+    affected_user_ids_for_plugins,
+    get_version_user_runs,
+    get_versions_user_runs,
+)
 from onyx.db.skill import (
     SkillSharingChange,
     StoredSkill,
@@ -426,17 +430,15 @@ def bulk_update_skills(
                     item_affected, item_file_ids = bulk_update_skill__no_commit(
                         skill_id, request.action, user, db_session
                     )
-                    turned_on = (
-                        request.action == "enable"
-                        and _turn_on_needs__no_commit(skill_id, user, db_session)
-                    )
             except OnyxError as exc:
                 failed.append(SkillBulkFailure(skill_id=skill_id, detail=exc.detail))
                 continue
             succeeded.append(skill_id)
             affected |= item_affected
             deleted_file_ids.extend(item_file_ids)
-            integrations_changed |= turned_on
+        integrations_changed = request.action == "enable" and _turn_on_needs__no_commit(
+            succeeded, user, db_session
+        )
     db_session.commit()
     push_skills_and_commit(affected, db_session)
     if integrations_changed:
@@ -460,7 +462,7 @@ def set_skill_enabled_for_current_user(
         db_session=db_session,
     )
     integrations_changed = request.enabled and _turn_on_needs__no_commit(
-        skill.id, user, db_session
+        [skill.id], user, db_session
     )
     db_session.commit()
     push_skills_and_commit({user.id}, db_session)
@@ -471,13 +473,19 @@ def set_skill_enabled_for_current_user(
     )
 
 
-def _turn_on_needs__no_commit(skill_id: UUID, user: User, db_session: Session) -> bool:
-    version_id = get_version_user_runs(skill_id, user.id, db_session)
-    if version_id is None:
-        return False
+def _turn_on_needs__no_commit(
+    skill_ids: Iterable[UUID], user: User, db_session: Session
+) -> bool:
+    """Turn on the connected integrations that the plugin versions the user
+    runs need."""
+    version_ids = get_versions_user_runs(skill_ids, user.id, db_session)
     return turn_on_needed_integrations__no_commit(
         user,
-        get_versions_needs([version_id], db_session).get(version_id, []),
+        [
+            need
+            for needs in get_versions_needs(version_ids, db_session).values()
+            for need in needs
+        ],
         db_session,
     )
 
@@ -660,9 +668,10 @@ def _bound_upload_target(
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Plugin not found.")
     refuse_if_synced(plugin)
     # Save as new and ownership transfer rename the plugin, not its plugin.json.
+    version_id = plugin.current_version_id
     manifest = (
-        get_version_manifest(plugin.current_version_id, db_session)
-        if plugin.current_version_id is not None
+        get_versions_manifests([version_id], db_session).get(version_id)
+        if version_id is not None
         else None
     )
     if name not in {plugin.name, manifest.name if manifest is not None else None}:
@@ -818,9 +827,7 @@ def save_plugin_upload(
         integrations_changed = (
             added
             and enabled
-            and turn_on_needed_integrations__no_commit(
-                user, content.needs or [], db_session
-            )
+            and _turn_on_needs__no_commit([plugin.id], user, db_session)
         )
         db_session.commit()
     if not added:
@@ -974,15 +981,21 @@ def _editable_skill(
     lock_for_update: bool = False,
     any_plugin: bool = False,
 ) -> Plugin:
+    """``any_plugin`` as in ``fetch_editable_skill``. Without it, a plugin
+    synced from GitHub is refused with 400 instead of 404."""
     skill = fetch_editable_skill(
         skill_id,
         user=user,
         db_session=db_session,
         lock_for_update=lock_for_update,
-        any_plugin=any_plugin,
+        any_plugin=True,
     )
     if skill is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    if not any_plugin:
+        refuse_if_synced(skill)
+        if not version_is_skill(skill.current_version_id, db_session):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
     return skill
 
 
