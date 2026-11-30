@@ -432,9 +432,9 @@ func TestStatusExplainsEveryContainerItCounted(t *testing.T) {
 
 	psOut := "onyx-nginx-1\tnginx:1.25.5-alpine\tCreated\t\tnginx\n" +
 		"onyx-api_server-1\tonyxdotapp/onyx-backend:v4.2.0\tUp 2 hours (healthy)\t\tapi_server\n" +
-		"onyx-code-interpreter-1\tonyxdotapp/onyx-backend:v4.2.0\tExited (0) 6 seconds ago\t\tcode-interpreter\n"
+		"onyx-background-1\tonyxdotapp/onyx-backend:v4.2.0\tExited (0) 6 seconds ago\t\tbackground\n"
 	inspectOut := `{"name":"/onyx-nginx-1","restarts":0,"exit":0,"oom":false,"error":"","health":null}` + "\n" +
-		`{"name":"/onyx-code-interpreter-1","restarts":0,"exit":0,"oom":false,"error":"","health":null}`
+		`{"name":"/onyx-background-1","restarts":0,"exit":0,"oom":false,"error":"","health":null}`
 	statusRunner := &fakeRunner{handler: func(c dockercmd.Command) (dockercmd.Result, error) {
 		switch {
 		case strings.Contains(argv(c), "ps -a"):
@@ -454,8 +454,8 @@ func TestStatusExplainsEveryContainerItCounted(t *testing.T) {
 	for _, want := range []string{
 		"2 of 3 services are not up",
 		"nginx was created but never started",
-		"code-interpreter is not running (exit 0",
-		"logs --dir " + strconv.Quote(root) + " nginx code-interpreter\n",
+		"background is not running (exit 0",
+		"logs --dir " + strconv.Quote(root) + " nginx background\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
@@ -514,7 +514,7 @@ func TestStatusCatchesCrashLoopBetweenRestarts(t *testing.T) {
 }
 
 // Half the deployment has no health check at all (background, cache,
-// opensearch, code-interpreter), so between two crashes those containers read
+// opensearch), so between two crashes those containers read
 // as a plain "Up 2 seconds" — indistinguishable from a service that has just
 // come up, except for the restart count. A container that young has to be
 // inspected for it, or the crash loop stays invisible for exactly as long as

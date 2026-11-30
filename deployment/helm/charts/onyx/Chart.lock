@@ -20,8 +20,5 @@ dependencies:
 - name: minio
   repository: https://charts.min.io/
   version: 5.4.0
-- name: code-interpreter
-  repository: https://onyx-dot-app.github.io/python-sandbox/
-  version: 0.4.10
-digest: sha256:cb9243bfcd3c430b16aa74d0d775df4100ede2ad0d744fdf840639454a54e867
-generated: "2026-11-30T12:31:08.748528-08:00"
+digest: sha256:c3284593b47622c462d629cad10174331ae5c62f63eabebbdc44848400a13ddf
+generated: "2026-11-30T15:52:32.046854-06:00"
