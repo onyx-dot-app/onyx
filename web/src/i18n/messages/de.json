@@ -17068,6 +17068,7 @@
         "queued": "Diese Ausführung hat noch nicht begonnen, daher gibt es keinen Chat zum Öffnen.",
         "skipped": "Diese Ausführung wurde übersprungen, daher gibt es keinen Chat zum Öffnen.",
         "noChat": "Diese Ausführung hat keinen Chat zum Öffnen. Sie endete, bevor ihr Chat begann, oder sie stammt aus der Zeit vor dem Wechsel geplanter Aufgaben in den Chat.",
+        "deleted": "Der Chat dieser Ausführung wurde gelöscht, daher gibt es keinen Chat zum Öffnen.",
         "retired": "Diese Ausführung ist nicht mehr verfügbar. Ausführungen aus der Zeit vor dem Wechsel geplanter Aufgaben in den Chat lassen sich nicht öffnen."
       },
       "empty": {

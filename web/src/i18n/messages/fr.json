@@ -17068,6 +17068,7 @@
         "queued": "Cette exécution n'a pas encore démarré, il n'y a donc aucun chat à ouvrir.",
         "skipped": "Cette exécution a été ignorée, il n'y a donc aucun chat à ouvrir.",
         "noChat": "Cette exécution n’a pas de chat à ouvrir. Elle s’est terminée avant le début de son chat, ou elle date d’avant le passage des tâches planifiées dans le chat.",
+        "deleted": "Le chat de cette exécution a été supprimé, il n’y a donc pas de chat à ouvrir.",
         "retired": "Cette exécution n’est plus disponible. Les exécutions antérieures au passage des tâches planifiées dans le chat ne peuvent pas être ouvertes."
       },
       "empty": {
