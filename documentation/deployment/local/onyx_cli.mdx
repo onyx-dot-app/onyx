@@ -160,8 +160,15 @@ The upgrade is designed to preserve your customizations:
   and only overwritten after you confirm (or with `--force`).
 - Downgrades to an older version warn and require confirmation or `--allow-downgrade`.
 - On a deployment that used the old Craft overlay (`docker-compose.craft.yml`), the upgrade removes the overlay.
-  List the sandbox containers that it left with `docker ps -a --filter name=sandbox-`,
-  then remove them with `docker rm -f`.
+  The sandbox containers of the deployment stay. List them with this command.
+  Replace `onyx` with your Compose project name if it is different:
+
+  ```shell
+  docker ps -a --filter label=onyx.app/component=craft-sandbox \
+    --filter label=com.docker.compose.project=onyx
+  ```
+
+  Make sure that the list shows only containers of this deployment. Then remove them with `docker rm -f`.
 
 <Warning>
   A release can ship a newer OpenSearch. After the upgrade, an older OpenSearch cannot open the data,

@@ -224,6 +224,11 @@ A URL-pattern App gives credentials for an HTTP API, but it has no action catalo
 and Chat does not use them.
 An existing URL-pattern App shows a note on its **Overview** tab that asks you to replace it.
 
+The upgrade to this release turns a URL-pattern App with one URL pattern of the form `https://host/path/*` into a custom
+REST API with the base URL `https://host/path`. The App keeps its agents, sign-ins and approval settings,
+but starts with no endpoints. Add endpoints on the **Configuration** tab before Chat or Scheduled Tasks can use the App.
+A URL-pattern App with other URL patterns stays as it is.
+
 To connect an API that no built-in App covers, add a custom REST API with one action for each endpoint.
 See [OpenAPI](/admins/plugins/openapi). The new API does not get the connections,
 shares or approval settings of the old App. To replace the App:
