@@ -614,7 +614,7 @@ if ENABLE_CRAFT:
 
 if SANDBOX_CONTAINER_HARNESS:
     # Cluster-wide: one runtime listing covers every tenant's containers.
-    _harness_sweep_interval = timedelta(minutes=1)
+    _harness_sweep_interval = timedelta(minutes=10)
     _harness_sweep_task: dict[str, Any] = {
         "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_sweep-harness-containers"
         if MULTI_TENANT
