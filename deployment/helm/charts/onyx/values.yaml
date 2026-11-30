@@ -2145,7 +2145,8 @@ craft:
   #   craft.hostAgent.image.tag and a root drive tag.
   #   Then the chart deploys the host agent below, sandbox-proxy and the
   #   egress certificates, with or without ENABLE_CRAFT. Without KVM nodes
-  #   the agent has no pods, and the backend offers no sandbox tools. Without
+  #   the agent has no pods and Firecracker serves no sandbox; the sandbox
+  #   tools then run in harness sandbox pods (harnessSandbox.enabled). Without
   #   the inputs, the chart renders no Firecracker parts. With Onyx images
   #   before v6.0.0 (global.version, or the chart appVersion when
   #   global.version is "latest", or api.image.tag or

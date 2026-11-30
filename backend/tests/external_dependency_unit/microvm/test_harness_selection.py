@@ -246,6 +246,10 @@ def test_calls_that_see_different_node_states_agree(
     ref = new_ref()
     _placement(tenant_cache, ref.sandbox_id, node_id)
     registry.record_node_report(shared_cache, node_id, int(time.time()) - 3600)
+    # An earlier start chose Firecracker before the placement existed.
+    tenant_cache.set(
+        harness_selection._CHOICE_PREFIX + str(ref.sandbox_id), "firecracker"
+    )
     cached_no = SelectingHarnessSandbox(
         firecracker=_fake(), container=_fake(), firecracker_available=lambda: False
     )
