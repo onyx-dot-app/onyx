@@ -352,6 +352,8 @@ def test_prompt_output_shares_history_without_changing_it(
     [
         ({"read_file", "internal_search"}, "read_file"),
         ({"internal_search"}, "internal search"),
+        ({"exec_command"}, "read them with shell commands"),
+        ({"bash"}, "read them with shell commands"),
         ({"web_search"}, "no tool here can read them"),
         (set(), "no tool here can read them"),
     ],
@@ -379,6 +381,7 @@ def test_omitted_file_notice_uses_only_available_readers(
     assert expected in notice
     if "read_file" not in tools:
         assert "read_file" not in notice
+        assert ("attachments/" in notice) == bool(tools & {"exec_command", "bash"})
         assert metadata.file_id not in notice
         assert "Do not guess" in notice
         assert "search the web" in notice

@@ -215,7 +215,7 @@ def _process_file(
     # Only tabular uploads stamp `Document.file_id`. Other uploads keep
     # `Document.file_id=NULL`, which forces `_user_can_access_connector_file`
     # into a JSONB scan (see TODO there).
-    # TODO: stamp `Document.file_id` unconditionally here. Combined with a
+    # TODO(auth-perf): stamp `Document.file_id` unconditionally here. With a
     # backfill, that lets us drop the JSONB fallback entirely.
     doc_file_id = None
     if is_tabular_file(file_name):

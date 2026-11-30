@@ -84,6 +84,7 @@ from onyx.prompts.user_info import (
     USER_PREFERENCES_PROMPT,
     USER_ROLE_PROMPT,
 )
+from onyx.server.features.build.sandbox.harness_base import CHAT_FILES_DIR
 from onyx.server.features.build.sandbox.models import session_workspace
 from onyx.tools.constants import (
     FILE_READER_TOOL_NAME,
@@ -109,6 +110,7 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     ExecCommandTool,
     SandboxTool,
 )
+from onyx.tools.tool_implementations.sandbox.shapes import SHELL_TOOL_NAMES
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.utils.logger import setup_logger
@@ -817,9 +819,10 @@ def _create_file_tool_metadata_message(
     usage setting). Naming a tool the model was never given makes it invent
     workarounds — it searches the web for the document or guesses the contents.
 
-    Preference order is read_file, then internal search. read_file pages
-    through a file directly; search retrieves from the indexed copy. Other
-    files go under the no-reader header.
+    Preference order is read_file, then internal search, then the sandbox
+    shell. read_file pages through a file directly; search retrieves from the
+    indexed copy; a sandbox chat has the files in its VM. Other files go
+    under the no-reader header.
 
     An unreported tool set names no tool. Steps that offer none are common (a
     deep-research final report runs with no tools), and under-promising is the
@@ -859,6 +862,16 @@ def _create_file_tool_metadata_message(
             )
             lines.extend(_entries(searchable))
 
+    if remaining and offered & SHELL_TOOL_NAMES:
+        # A sandbox chat copies its uploads, project and agent files into the VM.
+        lines.append(
+            "These files are attached but too large to include in full. They "
+            f"are in the sandbox under {CHAT_FILES_DIR}/ (the file name has a "
+            "short prefix); find them there and read them with shell commands. "
+            "Do not guess their contents or search the web for them:"
+        )
+        lines.extend(_entries(remaining))
+        remaining = []
     unreadable = remaining
     if unreadable:
         lines.append(

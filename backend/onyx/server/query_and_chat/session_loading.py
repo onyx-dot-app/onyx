@@ -17,7 +17,7 @@ from onyx.db.chat import (
     translate_db_search_doc_to_saved_search_doc,
 )
 from onyx.db.chat_response import read_chat_execution, read_response_replay_data
-from onyx.db.models import ChatMessage, Tool
+from onyx.db.models import ChatMessage, Tool, ToolCall
 from onyx.db.tools import get_tools_by_ids
 from onyx.deep_research.tool_definitions import (
     RESEARCH_AGENT_IN_CODE_ID,
@@ -44,6 +44,8 @@ from onyx.server.query_and_chat.streaming_models import (
     OpenUrlUrls,
     OverallStop,
     Packet,
+    PythonToolDelta,
+    PythonToolStart,
     ReasoningDelta,
     ReasoningStart,
     ResearchAgentStart,
@@ -400,6 +402,42 @@ def create_memory_packets(
     return packets
 
 
+def create_python_tool_packets(
+    tool_call: ToolCall, turn_index: int, tab_index: int = 0
+) -> list[Packet] | None:
+    """The packets of a saved call of the removed Python tool, whose tool row
+    is gone; None when the call is not one. Its saved response is
+    `{stdout, stderr, generated_files}`."""
+    try:
+        response = json.loads(tool_call.tool_call_response)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(response, dict) or not {"stdout", "stderr"} <= response.keys():
+        return None
+    code = tool_call.tool_call_arguments.get("code")
+    if not isinstance(code, str):
+        return None
+    generated_files = response.get("generated_files")
+    file_ids = [
+        str(file["file_link"]).rsplit("/", 1)[-1]
+        for file in (generated_files if isinstance(generated_files, list) else [])
+        if isinstance(file, dict) and file.get("file_link")
+    ]
+    placement = Placement(turn_index=turn_index, tab_index=tab_index)
+    return [
+        Packet(placement=placement, obj=PythonToolStart(code=code)),
+        Packet(
+            placement=placement,
+            obj=PythonToolDelta(
+                stdout=str(response["stdout"]),
+                stderr=str(response["stderr"]),
+                file_ids=file_ids,
+            ),
+        ),
+        Packet(placement=placement, obj=SectionEnd()),
+    ]
+
+
 def create_search_packets(
     search_queries: list[str],
     search_docs: list[SavedSearchDoc],
@@ -550,6 +588,11 @@ def translate_assistant_message_to_packets(
                         else None
                     )
                     if tool is None:
+                        python_packets = create_python_tool_packets(
+                            tool_call, turn_num, tool_call.tab_index
+                        )
+                        if python_packets is not None:
+                            turn_tool_packets.extend(python_packets)
                         continue
 
                     # Handle different tool types

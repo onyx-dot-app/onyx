@@ -84,6 +84,6 @@ def test_cold_startup_default_assistant() -> None:
         )
 
         # Should have exactly 6 tools
-        assert len(tool_associations) == 6, (
-            f"Default assistant should have exactly 6 tools attached, got {len(tool_associations)}"
+        assert len(tool_associations) == 5, (
+            f"Default assistant should have exactly 5 tools attached, got {len(tool_associations)}"
         )
