@@ -700,14 +700,23 @@ class SandboxDaemonClient:
         return WrittenFile(info=_file_entry(r.info), sha256=r.sha256)
 
     def capture_session(
-        self, *, session_id: str, roots: list[str]
+        self,
+        *,
+        session_id: str,
+        roots: list[str],
+        exclude_names: list[str] | None = None,
     ) -> Generator[bytes, None, DaemonCaptureSummary]:
-        """Yield the tar + zstd archive of the session's `roots` (default
-        excludes); the generator returns the summary, with the SHA-256 of the
-        bytes. Closing the generator early cancels the stream."""
+        """Yield the tar + zstd archive of the session's `roots` (empty
+        `exclude_names`: the default excludes); the generator returns the
+        summary, with the SHA-256 of the bytes. Closing the generator early
+        cancels the stream."""
         call: _ResponseStream[sandboxd_pb2.CaptureSessionResponse] = (
             self._stub.CaptureSession(
-                sandboxd_pb2.CaptureSessionRequest(session_id=session_id, roots=roots),
+                sandboxd_pb2.CaptureSessionRequest(
+                    session_id=session_id,
+                    roots=roots,
+                    exclude_names=exclude_names or [],
+                ),
                 metadata=self._authed(),
                 timeout=_TRANSFER_TIMEOUT_SECONDS,
             )

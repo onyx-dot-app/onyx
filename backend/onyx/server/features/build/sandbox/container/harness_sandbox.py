@@ -18,6 +18,8 @@ from datetime import UTC, datetime
 from enum import Enum
 from uuid import UUID
 
+from pydantic import JsonValue
+
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend, CacheLock, CacheLockLostError
 from onyx.microvm.agent_client import HostAgentError
@@ -78,6 +80,7 @@ from onyx.server.features.build.sandbox.firecracker.session_saves import (
 )
 from onyx.server.features.build.sandbox.harness_base import (
     EXEC_DEFAULT_ENV,
+    BrowserStream,
     HarnessSandboxError,
 )
 from onyx.server.features.build.sandbox.models import (
@@ -96,6 +99,7 @@ _HEALTH_POLL_SECONDS = 0.25
 # The container lock's lease: longer than a start (with an image pull). A stop
 # renews it for each session save.
 _LOCK_LEASE_SECONDS = 10 * 60.0
+_NO_BROWSER = "The browser is not available in container sandboxes yet."
 
 
 class IdleStopOutcome(str, Enum):
@@ -471,6 +475,22 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                 else None
             ),
         )
+
+    # Browser: the browser service is reachable only through the Firecracker
+    # agent's Dial.
+
+    def browser_call(
+        self,
+        ref: HarnessSandboxRef,  # noqa: ARG002
+        method: str,  # noqa: ARG002
+        params: dict[str, JsonValue],  # noqa: ARG002
+        *,
+        timeout_seconds: float,  # noqa: ARG002
+    ) -> dict[str, JsonValue]:
+        raise HarnessSandboxError(_NO_BROWSER)
+
+    async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:  # noqa: ARG002
+        raise HarnessSandboxError(_NO_BROWSER)
 
     # Idle stop and orphans (Celery: tasks/build/harness_containers.py)
 
