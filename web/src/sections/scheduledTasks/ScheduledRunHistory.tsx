@@ -177,15 +177,6 @@ export default function ScheduledRunHistory({
     }
   }
 
-  async function markRunViewed(run: ScheduledRunSummary) {
-    try {
-      await markScheduledRunsViewed(taskId, [run]);
-      await Promise.all([revalidateScheduledRunViews(taskId), refreshRuns()]);
-    } catch {
-      toast.error(t("markAllViewedFailed"));
-    }
-  }
-
   function runDetail(run: ScheduledRunSummary): string {
     // The summary is the answer's markdown; one line of it reads as text.
     if (run.summary) return stripMarkdown(run.summary);
@@ -341,9 +332,8 @@ export default function ScheduledRunHistory({
         pageSize={false}
         onRowClick={(row) => {
           if (row.chat_session_id) appPosition.openChat(row.chat_session_id);
-          // A run with no chat clears its unread marker when clicked.
-          else if (isRunUnviewed(row)) void markRunViewed(row);
         }}
+        isRowClickable={(row) => Boolean(row.chat_session_id)}
         getRowLabel={(row) =>
           t("open", { time: timeFormat.absolute(row.started_at) })
         }
