@@ -224,6 +224,9 @@ function useRailPeek({
               if (event.pointerType === "touch") return;
               keepPeek();
               window.clearTimeout(openTimer.current);
+              // A switch would unmount what holds this peek open, such as a
+              // field the user is typing in.
+              if (peek !== null && peek !== key && holdsOpen()) return;
               openTimer.current = window.setTimeout(
                 () => onPeekChange?.(key),
                 // Moving between tabs while peeking switches sooner.
@@ -236,7 +239,7 @@ function useRailPeek({
             },
           }
         : {},
-    [enabled, peek, onPeekChange, keepPeek, closePeekLater]
+    [enabled, peek, onPeekChange, keepPeek, closePeekLater, holdsOpen]
   );
 
   // Unfolding while peeking docks the peek: the card stays on screen and
