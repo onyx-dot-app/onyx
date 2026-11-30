@@ -191,6 +191,24 @@ def test_timeout_ends_the_code(
     assert "".join(stderr_progress) == run.stderr
 
 
+def test_an_exit_code_of_124_is_not_a_timeout(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    run = run_python_in_sandbox(
+        sandbox,
+        new_ref(),
+        code="import sys\nsys.exit(124)",
+        files=[],
+        invocation=_invocation(""),
+        timeout_ms=30_000,
+        max_output_chars=100,
+    )
+
+    assert run.exit_code == 124
+    assert not run.timed_out
+    assert "timed out" not in run.stderr
+
+
 def test_output_cap_keeps_head_and_tail(
     sandbox: ContainerHarnessSandbox, new_ref: NewRef
 ) -> None:

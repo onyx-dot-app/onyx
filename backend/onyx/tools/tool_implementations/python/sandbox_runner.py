@@ -40,6 +40,7 @@ from onyx.server.features.build.sandbox.harness_base import (
     CHAT_FILES_DIR,
     INTERRUPT_CHAR,
     HarnessSandbox,
+    HarnessSandboxError,
     collect_exec_result,
     session_tool_results,
 )
@@ -250,6 +251,7 @@ def _command(
         f"2>&1 1>&3 3>&- < /dev/null | "
         f"python3 {runner} --cap {stderr} {stderr_max_bytes}; "
         f"rc=${{PIPESTATUS[0]}}; }} 3>&1; "
+        f"timeout --kill-after={_KILL_AFTER_SECONDS} {int(_GRACE_SECONDS)} "
         f"python3 {runner} --manifest {q(workspace)} {_MANIFEST_MAX_ENTRIES} "
         f"> {q(f'{run_dir}/manifest.json')} 2> /dev/null; exit $rc"
     )
@@ -401,10 +403,14 @@ def run_python_in_sandbox(
 
         timeout_seconds = max(1, -(-timeout_ms // 1000))
         until = (
-            time.monotonic() + timeout_seconds + _KILL_AFTER_SECONDS + _GRACE_SECONDS
+            # The code's limit, then the manifest's, each with its kill delay.
+            time.monotonic()
+            + timeout_seconds
+            + 2 * (_KILL_AFTER_SECONDS + _GRACE_SECONDS)
         )
         stderr_max_bytes = max_output_chars * 4
         output = _Output(max_output_chars)
+        started = time.monotonic()
         result = _drain(
             sandbox.exec_command(
                 ref,
@@ -445,11 +451,22 @@ def run_python_in_sandbox(
                 max_output_chars,
             )
 
+        if result.session_id is not None:
+            # Never report a run as ended while its command can still write.
+            raise HarnessSandboxError(
+                "The Python run did not stop after its time limit."
+            )
+        # Code can exit with 124 or 137 itself: only a run that lasted the
+        # limit timed out.
+        ran_seconds = time.monotonic() - started
+
         stderr = _read_text(sandbox, ref, f"{run_dir}/stderr", stderr_max_bytes + 1024)
         generated, notice = _collect_generated_files(
             sandbox, ref, workspace, staged_hashes, ref.session_id
         )
-        timed_out = killed or result.exit_code in _TIMEOUT_EXIT_CODES
+        timed_out = killed or (
+            result.exit_code in _TIMEOUT_EXIT_CODES and ran_seconds >= timeout_seconds
+        )
         if timed_out:
             stderr += f"\nExecution timed out after {timeout_seconds} seconds."
         stderr = cut_middle(stderr, "", max_output_chars, label="stderr")
