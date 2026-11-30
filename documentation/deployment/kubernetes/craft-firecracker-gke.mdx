@@ -116,7 +116,8 @@ for the full module.
   </Step>
 
   <Step title="Add the pod sandbox pool">
-    Do this step only if you use Craft pod sandboxes.
+    Do this step only if you want sandbox pods on their own nodes.
+    Sandbox pods run when no KVM node can serve a new sandbox.
     Add `enable_craft_pod_sandbox_node_pool = true` to the module block.
     It needs `enable_sandbox_node_pool = true` and a runtime other than `"pod"`.
     The module then adds the pool `sandboxpod` (`n2-standard-4`, 1 to 2 nodes, boot disk `sandbox_node_disk_size_gb`).
@@ -124,8 +125,7 @@ for the full module.
     and no KVM label or taint. The chart default `sandboxPod` values select this pool,
     so you need no chart change for it.
 
-    A tainted pool starts with 0 nodes. The cluster autoscaler adds a node when the first pod sandbox needs one.
-    The image prepuller is a DaemonSet, and DaemonSet pods do not make the autoscaler add a node.
+    A tainted pool starts with 0 nodes. The cluster autoscaler adds a node when the first sandbox pod needs one.
     The `gcp/onyx` module uses the default size for this pool.
   </Step>
 
@@ -146,10 +146,9 @@ for the full module.
   </Step>
 
   <Step title="Add the first Firecracker node">
-    {/* depends: GKE pool PR #17823 (Firecracker and pod sandbox pools start with one node) */} The host agent,
-    the preflight check, and the image prepuller are DaemonSets.
-    DaemonSet pods never make the cluster autoscaler add a node, so an empty tainted pool stays empty.
-    Do this step only for a pool that has no nodes:
+    {/* depends: GKE pool PR #17823 (Firecracker and pod sandbox pools start with one node) */}
+    The host agent and the preflight check are DaemonSets. DaemonSet pods never make the cluster autoscaler add a node,
+    so an empty tainted pool stays empty. Do this step only for a pool that has no nodes:
 
     ```bash
     kubectl get nodes -l onyx.app/kvm=true          # Firecracker pool

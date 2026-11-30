@@ -277,8 +277,8 @@ The composed `onyx` module exposes the inputs you'll most often want to tune.
 </ParamField>
 
 <ParamField path="enable_craft_pod_sandbox_node_group" type="bool" default="false">
-  With the Firecracker runtime, also create a small node group for Craft pod sandboxes,
-  without the `onyx.app/kvm` taint. Size it with the `craft_pod_sandbox_node_*` variables.
+  With the Firecracker runtime, also create a small node group for sandbox pods, without the `onyx.app/kvm` taint.
+  Sandbox pods run only when no KVM node can serve a new sandbox. Size it with the `craft_pod_sandbox_node_*` variables.
 </ParamField>
 
 <Warning>
