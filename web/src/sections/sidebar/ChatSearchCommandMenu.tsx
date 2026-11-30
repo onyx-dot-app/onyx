@@ -10,8 +10,6 @@ import { Section, useSidebarState } from "@opal/layouts";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
 import { toggleRightPanelInChat } from "@/app/app/stores/useChatSessionStore";
 import { CHAT_SHORTCUTS } from "@/lib/shortcuts/constants";
-import { sidebarWindow } from "@/lib/sidebar/utils";
-import { usePathname } from "@opal/navigation";
 import { useChatShortcutActions } from "@/lib/shortcuts/hooks";
 import { formatHotkey, isModalOpen } from "@/lib/shortcuts/utils";
 import CommandMenu, {
@@ -20,7 +18,7 @@ import CommandMenu, {
 import { Text } from "@opal/components";
 import { timeAgo } from "@opal/time";
 import { highlightMatch } from "@/lib/sidebar/utils";
-import useChatSearchOptimistic from "@/lib/sidebar/hooks";
+import useChatSearchOptimistic, { useSidebarWindow } from "@/lib/sidebar/hooks";
 import {
   SvgEditBig,
   SvgBubbleText,
@@ -201,7 +199,7 @@ export default function ChatSearchCommandMenu({
 
   // Only a chat whose find bar has mounted can open it.
   const findAvailable = useChatFindStore((state) => state.mounted > 0);
-  const chatShown = sidebarWindow(usePathname()) === "chat";
+  const chatShown = useSidebarWindow() === "chat";
   const shortcutItems: ShortcutAction[] = [
     {
       value: "new-session",

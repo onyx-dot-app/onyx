@@ -4,7 +4,7 @@ import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
 import { SidebarLayouts, useSidebarState } from "@opal/layouts";
-import { isPlainClick, useNavigation, usePathname } from "@opal/navigation";
+import { isPlainClick, useNavigation } from "@opal/navigation";
 import {
   SvgClock,
   SvgBubbleText,
@@ -20,7 +20,8 @@ import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
 import { useUnviewedChatScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
-import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
+import { type SidebarWindow } from "@/lib/sidebar/utils";
+import { useSidebarWindow } from "@/lib/sidebar/hooks";
 import { useUser } from "@/providers/UserProvider";
 
 const RAIL_LOGO_SIZE_PX = 28;
@@ -50,7 +51,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   const t = useTranslations("sidebar");
   const navigation = useNavigation();
   const appPosition = useAppPosition();
-  const activeWindow = sidebarWindow(usePathname());
+  const activeWindow = useSidebarWindow();
   const { hasAdminAccess, adminCapabilities } = useUser();
   const newSession = appPosition.linkToNewSession();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();

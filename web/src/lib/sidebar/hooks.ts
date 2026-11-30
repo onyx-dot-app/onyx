@@ -9,6 +9,25 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { ChatSearchResponse } from "@/app/app/types";
 import { UNNAMED_CHAT } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { usePathname } from "@opal/navigation";
+import { useAppPosition } from "@/lib/navigation/hooks";
+import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
+
+// ---------------------------------------------------------------------------
+// useSidebarWindow
+// ---------------------------------------------------------------------------
+
+/**
+ * The rail window shown now. An agent's welcome screen (`/app?agentId=…`,
+ * before its first message) is that agent's page in the Agents window; once
+ * the first message makes a chat, the chat is in Chats.
+ */
+export function useSidebarWindow(): SidebarWindow {
+  const pathname = usePathname();
+  const appPosition = useAppPosition();
+  if (pathname === "/app" && appPosition.isAgent()) return "agents";
+  return sidebarWindow(pathname);
+}
 
 // ---------------------------------------------------------------------------
 // useShowLogoWhenFolded

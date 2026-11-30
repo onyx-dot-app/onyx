@@ -85,3 +85,16 @@ test("in Chat, the Chats tab keeps the open chat", async ({ page }) => {
     await api.deleteChatSession(chatId);
   }
 });
+
+test("an agent's page stays in the Agents window", async ({ page }) => {
+  const api = new OnyxApiClient(page.request);
+  const agentId = await api.createAgent("Rail agent page", "Stays in Agents");
+  const shell = new AppShellPage(page);
+  try {
+    await shell.goto(`/app?agentId=${agentId}`);
+    await shell.expectAgentsSidebar();
+    await shell.expectChatSidebar(false);
+  } finally {
+    await api.deleteAgent(agentId);
+  }
+});
