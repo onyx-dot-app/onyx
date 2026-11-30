@@ -29,6 +29,7 @@ from onyx.configs.app_configs import (
     MAX_CONCURRENT_PORT_ATTEMPTS,
     MAX_CONCURRENT_USER_FILE_PORT_ATTEMPTS,
     MAX_CONSECUTIVE_PORT_FAILURES_BEFORE_PAUSE,
+    PRE_SWAP_WARMUP_MAX_SECONDS,
 )
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
@@ -91,6 +92,7 @@ from onyx.db.user_file import (
     user_file_port_scope_active,
 )
 from onyx.document_index.opensearch.port_copy import PortCopier
+from onyx.document_index.opensearch.pre_swap_warmup import warm_index_before_swap
 from onyx.redis.redis_pool import get_redis_client
 
 _PORT_SOFT_TIME_LIMIT = 60 * 30  # 30 minutes
@@ -561,6 +563,31 @@ def run_user_file_port_attempt_task(
     run_port_attempt(
         port_attempt_id=port_attempt_id,
         celery_task_id=self.request.id,
+    )
+
+
+@shared_task(
+    name=OnyxCeleryTask.WARM_INDEX_BEFORE_SWAP,
+    soft_time_limit=PRE_SWAP_WARMUP_MAX_SECONDS + 120,
+)
+def warm_index_before_swap_task(
+    *,
+    search_settings_id: int,
+    tenant_id: str,  # noqa: ARG001  # consumed by TenantAwareTask wrapper
+) -> None:
+    with get_session_with_current_tenant() as db_session:
+        search_settings = get_search_settings_by_id(db_session, search_settings_id)
+        if search_settings is None:
+            task_logger.warning(
+                "Pre-swap warm-up skipped: search settings %s no longer exist.",
+                search_settings_id,
+            )
+            return
+        index_name = search_settings.index_name
+        embedding_dim = search_settings.final_embedding_dim
+        vector_quantization = search_settings.vector_quantization
+    warm_index_before_swap(
+        search_settings_id, index_name, embedding_dim, vector_quantization
     )
 
 

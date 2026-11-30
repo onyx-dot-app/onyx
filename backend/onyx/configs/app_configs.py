@@ -1133,6 +1133,13 @@ PORT_SWAP_VERIFY_DOCS_PER_UNIT = _non_negative_int_env(
 PORT_SWAP_VERIFY_RETRY_DELAY_S = _non_negative_int_env(
     "PORT_SWAP_VERIFY_RETRY_DELAY_S", 300
 )
+# Pre-swap warm-up on AWS managed, single-tenant OpenSearch: vector queries on the new
+# index load its vectors into memory before the swap. A run stops at the first limit it
+# reaches, or when a batch's median latency is at or under the target. 0 queries turns
+# it off.
+PRE_SWAP_WARMUP_MAX_QUERIES = _non_negative_int_env("PRE_SWAP_WARMUP_MAX_QUERIES", 500)
+PRE_SWAP_WARMUP_MAX_SECONDS = _non_negative_int_env("PRE_SWAP_WARMUP_MAX_SECONDS", 900)
+PRE_SWAP_WARMUP_TARGET_MS = _non_negative_int_env("PRE_SWAP_WARMUP_TARGET_MS", 500)
 
 # Old-index reclamation (post-reindex deletion of the now-PAST index).
 # Master switch: when False the reclaim beat task and every dispatched task no-op.

@@ -76,7 +76,9 @@ The preload makes startup longer. The extra time is the preloaded file size divi
 
 - The setting applies to indexes that Onyx creates. An existing index keeps its settings until a reindex
   creates a new index.
-- Onyx does not set it when `USING_AWS_MANAGED_OPENSEARCH` is `true`.
+- Onyx does not set it when `USING_AWS_MANAGED_OPENSEARCH` is `true`, because Amazon OpenSearch Service ignores it.
+  Instead, before a reindex switches search to the new index,
+  Onyx runs vector queries on the new index to load it into memory. This step takes up to 15 minutes.
 - Give OpenSearch enough memory to hold the preloaded files. If memory is too small, OpenSearch removes them
   from memory again during search. See [Resourcing](/deployment/getting_started/resourcing).
 
