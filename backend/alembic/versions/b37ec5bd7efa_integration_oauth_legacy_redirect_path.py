@@ -1,7 +1,7 @@
 """integration oauth legacy redirect path
 
 Revision ID: b37ec5bd7efa
-Revises: 00a73eb4dccf
+Revises: 651681a57efa
 Create Date: 2026-11-28 00:18:39.824283
 
 A new OAuth client of an API integration uses /integrations/oauth/callback.
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 
 
 revision = "b37ec5bd7efa"
-down_revision = "00a73eb4dccf"
+down_revision = "651681a57efa"
 branch_labels = None
 depends_on = None
 
