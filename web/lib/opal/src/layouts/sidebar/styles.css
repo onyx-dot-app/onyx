@@ -79,7 +79,9 @@
 }
 .opal-sidebar-root__column[data-railed][data-peek]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
-  @apply absolute h-auto pb-2 border border-border-01 rounded-12 shadow-box-01 bg-background-tint-02;
+  /* The floating surface colour of menus and dialogs, so the card stands
+     out from the page; it fades to the sidebar's colour as it docks. */
+  @apply absolute h-auto pb-2 border border-border-01 rounded-12 shadow-box-01 bg-background-tint-00;
   inset-block: 0.5rem;
   inset-inline-start: calc(var(--sidebar-width-folded) + 0.25rem);
   visibility: visible;
@@ -113,7 +115,8 @@
   box-shadow: none;
   padding-bottom: 0;
   visibility: visible;
-  transition-property: inset, border-width, border-radius, box-shadow, padding;
+  transition-property:
+    inset, border-width, border-radius, box-shadow, padding, background-color;
   transition-duration: var(--sidebar-dock-duration);
   transition-timing-function: var(--sidebar-dock-ease);
   will-change: inset, border-radius;
