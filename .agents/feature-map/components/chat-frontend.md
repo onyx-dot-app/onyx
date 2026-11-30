@@ -45,7 +45,7 @@
   and for anonymous users. Craft keeps its own queue; only the queue display and
   keyboard navigation are shared.
 - **A user drives the chat from the keyboard.** Cmd/Ctrl+Shift+O starts a
-  new session, Cmd/Ctrl+E folds the sidebar, Cmd/Ctrl+/ opens or closes the
+  new session, Cmd/Ctrl+Shift+S folds the sidebar, Cmd/Ctrl+Shift+E opens or closes the open chat's right panel, Cmd/Ctrl+/ opens or closes the
   model picker, Alt+Up and Alt+Down open the previous or next Recents chat,
   and Cmd+Option on Mac or Ctrl+Alt with 1–9 opens the Nth Recents chat.
   Holding those modifiers shows the shortcut at the end of each chat row. All but
@@ -1160,9 +1160,9 @@ Admin (`/admin/**`, `AdminSidebar`). `AppSidebar` and `AdminSidebar` both pass
 `AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
 and admin pages. Open, the rail's top corner is the close button, and the
 sidebar's header shows the full logo: the mark and the wordmark together, so a
-whitelabel logo and name stay side by side. Fold (⌘E or the button) hides the
+whitelabel logo and name stay side by side. Fold (⌘⇧S or the button) hides the
 sidebar fully and keeps the rail; the corner then shows the square logo mark,
-and hover shows the open button in its place. Folded on desktop, hovering a
+and hovering the rail (or a peek) shows the open button in its place. Folded on desktop, hovering a
 window's rail tab peeks its sidebar as a card over the page (`AppSidebar`
 holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
 `peek`/`onPeekChange` and `useSidebarPeek` do the timing). The admin sidebar

@@ -70,7 +70,7 @@ export const TASK_REFRESH_INTERVAL_MS = 30_000;
 /** The user's scheduled tasks that run in chat. A run in flight changes
  * within seconds, so the list refetches faster while one is. */
 export function useScheduledTasks() {
-  return useSWR<ScheduledTaskListResponse>(
+  return useSWR<ScheduledTaskListResponse, Error>(
     SWR_KEYS.chatScheduledTasks,
     errorHandlingFetcher,
     {

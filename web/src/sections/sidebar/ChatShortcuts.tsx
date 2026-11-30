@@ -7,6 +7,7 @@ import {
   CHAT_SHORTCUTS,
   JUMP_TO_CHAT_SHORTCUTS,
 } from "@/lib/shortcuts/constants";
+import { toggleRightPanelInChat } from "@/app/app/stores/useChatSessionStore";
 import { useChatShortcutActions } from "@/lib/shortcuts/hooks";
 import { isModalOpen } from "@/lib/shortcuts/utils";
 
@@ -78,6 +79,10 @@ export default function ChatShortcuts() {
       <ShortcutBinding
         hotkey={CHAT_SHORTCUTS.newChat}
         onPress={actions.newChat}
+      />
+      <ShortcutBinding
+        hotkey={CHAT_SHORTCUTS.toggleOutputPanel}
+        onPress={toggleRightPanelInChat}
       />
       <ShortcutBinding
         hotkey={CHAT_SHORTCUTS.openModelPicker}

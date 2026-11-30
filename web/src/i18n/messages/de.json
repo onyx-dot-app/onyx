@@ -17190,6 +17190,9 @@
         "title": "Tastenkürzel",
         "toggleSidebar": {
           "label": "Seitenleiste umschalten"
+        },
+        "toggleOutputPanel": {
+          "label": "Ausgabebereich ein-/ausblenden"
         }
       }
     },
@@ -18590,7 +18593,9 @@
       "title": "Aufgabe planen",
       "description": "Führe einen Prompt nach Zeitplan aus. Jede Ausführung öffnet sich als Chat, den du lesen und fortsetzen kannst.",
       "sidebarTitle": "Aufgaben",
-      "noTasks": "Keine geplanten Aufgaben"
+      "noTasks": "Keine geplanten Aufgaben",
+      "loadFailed": "Deine Aufgaben konnten nicht geladen werden.",
+      "retry": "Erneut versuchen"
     },
     "templates": {
       "industryNews": {

@@ -17190,6 +17190,9 @@
         "title": "快捷键",
         "toggleSidebar": {
           "label": "切换侧边栏"
+        },
+        "toggleOutputPanel": {
+          "label": "切换输出面板"
         }
       }
     },
@@ -18590,7 +18593,9 @@
       "title": "安排任务",
       "description": "按计划运行提示词。每次运行都会以聊天的形式打开，你可以阅读并继续。",
       "sidebarTitle": "任务",
-      "noTasks": "没有定时任务"
+      "noTasks": "没有定时任务",
+      "loadFailed": "无法加载你的任务。",
+      "retry": "重试"
     },
     "templates": {
       "industryNews": {

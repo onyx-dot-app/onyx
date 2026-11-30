@@ -17190,6 +17190,9 @@
         "title": "단축키",
         "toggleSidebar": {
           "label": "사이드바 전환"
+        },
+        "toggleOutputPanel": {
+          "label": "출력 패널 전환"
         }
       }
     },
@@ -18590,7 +18593,9 @@
       "title": "작업 예약",
       "description": "일정에 따라 프롬프트를 실행합니다. 각 실행은 읽고 이어 갈 수 있는 채팅으로 열립니다.",
       "sidebarTitle": "작업",
-      "noTasks": "예약된 작업이 없습니다"
+      "noTasks": "예약된 작업이 없습니다",
+      "loadFailed": "작업을 불러올 수 없습니다.",
+      "retry": "다시 시도"
     },
     "templates": {
       "industryNews": {

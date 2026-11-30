@@ -8,6 +8,7 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { useHotkey } from "@opal/hooks";
 import { Section, useSidebarState } from "@opal/layouts";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
+import { toggleRightPanelInChat } from "@/app/app/stores/useChatSessionStore";
 import { CHAT_SHORTCUTS } from "@/lib/shortcuts/constants";
 import { useChatShortcutActions } from "@/lib/shortcuts/hooks";
 import { formatHotkey, isModalOpen } from "@/lib/shortcuts/utils";
@@ -212,6 +213,13 @@ export default function ChatSearchCommandMenu({
       label: t("chatSearch.shortcuts.toggleSidebar.label"),
       hotkey: CHAT_SHORTCUTS.toggleSidebar,
       run: () => setFolded((folded) => !folded),
+    },
+    {
+      value: "toggle-output-panel",
+      icon: SvgSidebar,
+      label: t("chatSearch.shortcuts.toggleOutputPanel.label"),
+      hotkey: CHAT_SHORTCUTS.toggleOutputPanel,
+      run: toggleRightPanelInChat,
     },
     {
       value: "change-model",

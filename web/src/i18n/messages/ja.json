@@ -17190,6 +17190,9 @@
         "title": "ショートカット",
         "toggleSidebar": {
           "label": "サイドバーの切り替え"
+        },
+        "toggleOutputPanel": {
+          "label": "出力パネルの表示を切り替え"
         }
       }
     },
@@ -18590,7 +18593,9 @@
       "title": "タスクをスケジュール",
       "description": "プロンプトをスケジュールに沿って実行します。各実行はチャットとして開き、内容を読んで続けられます。",
       "sidebarTitle": "タスク",
-      "noTasks": "スケジュール済みのタスクはありません"
+      "noTasks": "スケジュール済みのタスクはありません",
+      "loadFailed": "タスクを読み込めませんでした。",
+      "retry": "再試行"
     },
     "templates": {
       "industryNews": {

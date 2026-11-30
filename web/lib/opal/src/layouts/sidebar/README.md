@@ -36,13 +36,13 @@ Sidebar entry point. Handles three viewport sizes:
 - **Mobile** (`< 724 px`) — full-height fixed overlay with a tinted and
   blurred backdrop that closes on click.
 
-| Prop           | Type                             | Default | Description                                      |
-| -------------- | -------------------------------- | ------- | ------------------------------------------------ |
-| `foldable`     | `boolean`                        | `false` | Enable fold/unfold (and ⌘E / Ctrl+E) on desktop  |
-| `rail`         | `ReactNode`                      | —       | A `SidebarLayouts.Rail` shown before the sidebar |
-| `peek`         | `string \| null`                 | `null`  | The rail tab whose sidebar peeks                 |
-| `onPeekChange` | `(peek: string \| null) => void` | —       | Turns peeking on; called with the tab, or `null` |
-| `children`     | `ReactNode`                      | —       | `Header`, `Body`, `Footer`, `Section`, `Divider` |
+| Prop           | Type                             | Default | Description                                            |
+| -------------- | -------------------------------- | ------- | ------------------------------------------------------ |
+| `foldable`     | `boolean`                        | `false` | Enable fold/unfold (and ⌘⇧S / Ctrl+Shift+S) on desktop |
+| `rail`         | `ReactNode`                      | —       | A `SidebarLayouts.Rail` shown before the sidebar       |
+| `peek`         | `string \| null`                 | `null`  | The rail tab whose sidebar peeks                       |
+| `onPeekChange` | `(peek: string \| null) => void` | —       | Turns peeking on; called with the tab, or `null`       |
+| `children`     | `ReactNode`                      | —       | `Header`, `Body`, `Footer`, `Section`, `Divider`       |
 
 With a `rail`, the sidebar always folds, and folding hides it fully while the
 rail stays. Folded: the desktop column and the small-screen spacer are as wide
@@ -85,7 +85,7 @@ const peekHandlers = useSidebarPeek();
 
 A thin column of window tabs, passed to `Root` as `rail`. Its top corner is
 the fold button while the sidebar is open. Folded, the corner shows the `logo`
-mark, and hover or keyboard focus shows the open button in its place. The rail's
+mark, and hovering or focusing anywhere on the rail (or a peek) shows the open button in its place. The rail's
 tabs keep their own spacing and do not line up with the sidebar's rows.
 
 | Prop       | Type        | Default | Description                                       |

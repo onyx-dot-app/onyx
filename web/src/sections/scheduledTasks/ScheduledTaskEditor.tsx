@@ -132,9 +132,10 @@ function TaskForm({ task, draft }: TaskFormProps) {
           ? { mode: draft.mode, payload: draft.payload }
           : { mode: "interval", payload: { unit: "hours", every: 1 } }
   );
-  // The values a save would change; a suggestion's are not edits yet.
-  const baseName = task?.name ?? draft?.name ?? "";
-  const basePrompt = task?.prompt ?? draft?.prompt ?? "";
+  // The values a save would change, as the form mounted; a suggestion's
+  // are not edits yet.
+  const [baseName] = useState(() => task?.name ?? draft?.name ?? "");
+  const [basePrompt] = useState(() => task?.prompt ?? draft?.prompt ?? "");
   const [name, setName] = useState(baseName);
   const [prompt, setPrompt] = useState(basePrompt);
   const [mode, setMode] = useState<EditorMode>(initial.mode);

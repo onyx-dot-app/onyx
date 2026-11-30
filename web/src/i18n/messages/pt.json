@@ -17190,6 +17190,9 @@
         "title": "Atalhos",
         "toggleSidebar": {
           "label": "Alternar barra lateral"
+        },
+        "toggleOutputPanel": {
+          "label": "Mostrar ou ocultar o painel de saída"
         }
       }
     },
@@ -18590,7 +18593,9 @@
       "title": "Agendar uma tarefa",
       "description": "Execute um prompt de acordo com uma programação. Cada execução abre como um chat que você pode ler e continuar.",
       "sidebarTitle": "Tarefas",
-      "noTasks": "Nenhuma tarefa agendada"
+      "noTasks": "Nenhuma tarefa agendada",
+      "loadFailed": "Não foi possível carregar suas tarefas.",
+      "retry": "Tentar novamente"
     },
     "templates": {
       "industryNews": {

@@ -17190,6 +17190,9 @@
         "title": "Raccourcis",
         "toggleSidebar": {
           "label": "Afficher/masquer la barre latérale"
+        },
+        "toggleOutputPanel": {
+          "label": "Afficher ou masquer le panneau de sortie"
         }
       }
     },
@@ -18590,7 +18593,9 @@
       "title": "Planifier une tâche",
       "description": "Exécutez un prompt selon un calendrier. Chaque exécution s’ouvre dans un chat que vous pouvez lire et poursuivre.",
       "sidebarTitle": "Tâches",
-      "noTasks": "Aucune tâche planifiée"
+      "noTasks": "Aucune tâche planifiée",
+      "loadFailed": "Impossible de charger vos tâches.",
+      "retry": "Réessayer"
     },
     "templates": {
       "industryNews": {

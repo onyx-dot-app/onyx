@@ -23,7 +23,6 @@ import type { MinimalAgent } from "@/lib/agents/types";
 import { AgentButton } from "@/lib/agents/components";
 import { useAgents, useActiveAgent, usePinnedAgents } from "@/lib/agents/hooks";
 import { useAppPosition } from "@/lib/navigation/hooks";
-import { DEFAULT_AGENT_ID } from "@/lib/constants";
 
 // Visible-agents = pinned-agents + current-agent (if current-agent not in pinned-agents)
 // OR Visible-agents = pinned-agents (if current-agent in pinned-agents)
@@ -87,37 +86,24 @@ export default function AgentsSidebarContent({
         (agentId) => agentId === over.id
       );
 
-      let newPinnedAgents: MinimalAgent[];
+      if (activeIndex === -1 || overIndex === -1) return;
 
-      // The Assistant is excluded: it is the active agent in plain chat but is
-      // never in `visibleAgents`, so pinning it here would persist an agent the
-      // sidebar cannot show.
-      if (
-        activeAgent &&
-        activeAgent.id !== DEFAULT_AGENT_ID &&
-        !currentAgentIsPinned
-      ) {
-        // Dragging the unpinned current agent into the list pins it.
-        if (activeIndex === visibleAgentIds.length - 1) {
-          const pinnedWithCurrent = [...pinnedAgents, activeAgent];
-          newPinnedAgents = arrayMove(
-            pinnedWithCurrent,
-            activeIndex,
-            overIndex
-          );
-        } else {
-          newPinnedAgents = arrayMove(visibleAgents, activeIndex, overIndex);
-        }
-      } else {
-        newPinnedAgents = arrayMove(visibleAgents, activeIndex, overIndex);
-      }
+      // `visibleAgents` ends with the current agent while it is unpinned.
+      // Dragging that agent pins it; dragging a pinned one only reorders the
+      // pins.
+      const reordered = arrayMove(visibleAgents, activeIndex, overIndex);
+      const unpinnedCurrentId =
+        activeAgent && !currentAgentIsPinned ? activeAgent.id : null;
+      const newPinnedAgents =
+        unpinnedCurrentId === null || active.id === unpinnedCurrentId
+          ? reordered
+          : reordered.filter((agent) => agent.id !== unpinnedCurrentId);
 
       updatePinnedAgents(newPinnedAgents);
     },
     [
       visibleAgentIds,
       visibleAgents,
-      pinnedAgents,
       updatePinnedAgents,
       activeAgent,
       currentAgentIsPinned,

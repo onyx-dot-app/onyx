@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { SidebarTab, Text } from "@opal/components";
+import { Button, SidebarTab, Text } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { Section, SidebarLayouts } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
@@ -57,13 +57,27 @@ function TaskRow({ task, selected }: TaskRowProps) {
 export default function ScheduledTasksSidebarContent() {
   const t = useTranslations("scheduledTasks.home");
   const pathname = usePathname();
-  const { data, isLoading } = useScheduledTasks();
+  const { data, error, isLoading, mutate } = useScheduledTasks();
   const tasks = data?.items ?? [];
   return (
     <SidebarLayouts.Body scrollKey="scheduled-sidebar">
       <SidebarLayouts.Section title={t("sidebarTitle")}>
         {isLoading ? (
           <SidebarLoader count={3} />
+        ) : !data && error ? (
+          // A failed refresh keeps the tasks already shown.
+          <Section height="auto" alignItems="start" gap={0.5} className="ms-2">
+            <Text as="p" font="main-ui-muted" color="text-03">
+              {t("loadFailed")}
+            </Text>
+            <Button
+              size="sm"
+              prominence="secondary"
+              onClick={() => void mutate()}
+            >
+              {t("retry")}
+            </Button>
+          </Section>
         ) : tasks.length === 0 ? (
           <Section height="auto" alignItems="start" className="ms-2">
             <Text as="p" font="main-ui-muted" color="text-03">

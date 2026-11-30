@@ -17190,6 +17190,9 @@
         "title": "Atajos",
         "toggleSidebar": {
           "label": "Alternar barra lateral"
+        },
+        "toggleOutputPanel": {
+          "label": "Mostrar u ocultar el panel de resultados"
         }
       }
     },
@@ -18590,7 +18593,9 @@
       "title": "Programar una tarea",
       "description": "Ejecuta un prompt según un horario. Cada ejecución se abre como un chat que puedes leer y continuar.",
       "sidebarTitle": "Tareas",
-      "noTasks": "No hay tareas programadas"
+      "noTasks": "No hay tareas programadas",
+      "loadFailed": "No se pudieron cargar tus tareas.",
+      "retry": "Intentar de nuevo"
     },
     "templates": {
       "industryNews": {

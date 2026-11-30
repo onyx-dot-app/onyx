@@ -149,17 +149,18 @@
 }
 
 /* Unfolded, the rail shows the fold button alone. Folded, hover or keyboard
-   focus shows it in place of the mark. So does a mark that renders nothing (a
+   focus anywhere on the rail, or a peek, shows it in place of the mark. So does a mark that renders nothing (a
    name-only brand), and a device without hover. */
 .opal-sidebar-rail__logo[data-folded="false"] .opal-sidebar-rail__fold-button,
-.opal-sidebar-rail__logo:is(:hover, :has(:focus-visible))
+.opal-sidebar-rail:is(:hover, :has(:focus-visible))
   .opal-sidebar-rail__fold-button,
+[data-peek] .opal-sidebar-rail__fold-button,
 .opal-sidebar-rail__logo:has(.opal-sidebar-rail__mark:empty)
   .opal-sidebar-rail__fold-button {
   @apply opacity-100;
 }
-.opal-sidebar-rail__logo:is(:hover, :has(:focus-visible))
-  .opal-sidebar-rail__mark {
+.opal-sidebar-rail:is(:hover, :has(:focus-visible)) .opal-sidebar-rail__mark,
+[data-peek] .opal-sidebar-rail__mark {
   @apply opacity-0;
 }
 @media (hover: none) {

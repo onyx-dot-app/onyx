@@ -117,16 +117,20 @@ function SidebarRoot({
   const closePeekLater = useCallback(() => {
     window.clearTimeout(closeTimer.current);
     const tryClose = () => {
-      // A menu opened from the peek renders outside it. Keep the peek open
-      // while a popup trigger in it is expanded; a disclosure does not count.
+      // A menu or a dialog opened from the peek renders outside it (a
+      // confirmation, the chat search). Keep the peek, and the content that
+      // owns them, while a popup trigger in it is expanded (a disclosure does
+      // not count) or a dialog is open.
       if (
         panelRef.current?.querySelector(
           '[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]'
-        )
+        ) ||
+        document.querySelector('[role="dialog"], [role="alertdialog"]')
       ) {
         closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
         return;
       }
+      closeTimer.current = undefined;
       onPeekChange?.(null);
     };
     closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
@@ -134,7 +138,28 @@ function SidebarRoot({
 
   const keepPeek = useCallback(() => {
     window.clearTimeout(closeTimer.current);
+    closeTimer.current = undefined;
   }, []);
+
+  // React counts a portaled menu or dialog as inside the column, so a pointer
+  // that leaves through one never fires the column's leave. While peeking,
+  // the document's pointer moves decide: inside the column's DOM keeps the
+  // peek, anywhere else closes it later.
+  const columnRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!peeking) return;
+    const onPointerMove = (event: PointerEvent) => {
+      const column = columnRef.current;
+      if (!column || event.pointerType === "touch") return;
+      if (event.target instanceof Node && column.contains(event.target)) {
+        keepPeek();
+      } else if (closeTimer.current === undefined) {
+        closePeekLater();
+      }
+    };
+    document.addEventListener("pointermove", onPointerMove);
+    return () => document.removeEventListener("pointermove", onPointerMove);
+  }, [peeking, keepPeek, closePeekLater]);
 
   const peekContextValue = useCallback(
     (key: string): SidebarPeekHandlers =>
@@ -142,7 +167,7 @@ function SidebarRoot({
         ? {
             onPointerEnter: (event) => {
               if (event.pointerType === "touch") return;
-              window.clearTimeout(closeTimer.current);
+              keepPeek();
               window.clearTimeout(openTimer.current);
               openTimer.current = window.setTimeout(
                 () => onPeekChange?.(key),
@@ -152,7 +177,7 @@ function SidebarRoot({
             onPointerLeave: () => window.clearTimeout(openTimer.current),
           }
         : {},
-    [peekEnabled, peek, onPeekChange]
+    [peekEnabled, peek, onPeekChange, keepPeek]
   );
 
   // Unfolding while peeking docks the peek: the card stays on screen and
@@ -179,8 +204,10 @@ function SidebarRoot({
 
   // Unfolding (once docked), or leaving the desktop layout, ends a peek.
   useEffect(() => {
-    if (!peekEnabled && peek !== null && !dockingRef.current)
-      onPeekChange?.(null);
+    if (peekEnabled) return;
+    // A pending open would peek without a new hover once peeking is back.
+    window.clearTimeout(openTimer.current);
+    if (peek !== null && !dockingRef.current) onPeekChange?.(null);
   }, [peekEnabled, peek, docking, onPeekChange]);
 
   useEffect(
@@ -229,12 +256,12 @@ function SidebarRoot({
     }
   );
 
-  // ⌘E / Ctrl+E folds the sidebar wherever it can fold: a foldable column,
+  // ⌘⇧S / Ctrl+Shift+S folds the sidebar wherever it can fold: a foldable column,
   // or the overlay that small screens force on every sidebar. Only a
   // non-foldable sidebar at full width ignores it. It works while the user
   // types too: no text field uses the shortcut, so it always means the
   // sidebar.
-  useHotkey("mod+e", () => setFolded((prev) => !prev), {
+  useHotkey("mod+shift+s", () => setFolded((prev) => !prev), {
     enabled: canFold || isMobile || isSmallScreen,
     whileTyping: true,
   });
@@ -350,6 +377,7 @@ function SidebarRoot({
   return (
     <SidebarFoldableContext.Provider value={canFold}>
       <div
+        ref={columnRef}
         className="opal-sidebar-root__column"
         data-folded={canFold ? foldedAttr : undefined}
         data-railed={railedAttr}
