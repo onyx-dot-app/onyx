@@ -489,17 +489,25 @@ def _add_connector(
         admin,
         db_session,
     )
-    response = add_credential_to_connector(
-        db_session=db_session,
-        user=admin,
-        connector_id=connector_id,
-        credential_id=credential.id,
-        cc_pair_name=name,
-        access_type=AccessType.PUBLIC,
-        manage_access={},
-        processing_mode=processing_mode,
-        connector_cap=connector_cap,
-    )
+    try:
+        response = add_credential_to_connector(
+            db_session=db_session,
+            user=admin,
+            connector_id=connector_id,
+            credential_id=credential.id,
+            cc_pair_name=name,
+            access_type=AccessType.PUBLIC,
+            manage_access={},
+            processing_mode=processing_mode,
+            connector_cap=connector_cap,
+        )
+    except UsageLimitExceededError:
+        # As the routes do: a refused pair leaves no connector or credential.
+        db_session.rollback()
+        db_session.execute(delete(Connector).where(Connector.id == connector_id))
+        db_session.execute(delete(Credential).where(Credential.id == credential.id))
+        db_session.commit()
+        raise
     assert response.success, response.message
 
 
