@@ -377,23 +377,31 @@ export const RenderField: FC<RenderFieldProps> = ({
   const isConnectorMessageKey = (
     value: string,
   ): value is Parameters<typeof t>[0] => value.startsWith("connectors.");
-  const translateIfKey = (
-    value: string | undefined,
-  ): string | undefined =>
-    typeof value === "string" && isConnectorMessageKey(value)
+  function translateIfKey(value: string): string;
+  function translateIfKey(value: undefined): undefined;
+  function translateIfKey(value: string | undefined): string | undefined {
+    return typeof value === "string" && isConnectorMessageKey(value)
       ? t(value)
       : value;
+  }
 
   const label = translateIfKey(
     typeof field.label === "function"
       ? field.label(currentCredential)
       : field.label
   );
-  const description = translateIfKey(
-    typeof field.description === "function"
-      ? field.description(currentCredential)
-      : field.description
-  );
+  // A `string_tab` description with arguments (e.g. the GitHub owner key) is
+  // formatted in the branch below; translating it eagerly here would call `t`
+  // without those arguments and error on every render, and the result is
+  // discarded anyway. Fields without `descriptionValues` translate as before.
+  const description =
+    field.type === "string_tab" && field.descriptionValues !== undefined
+      ? undefined
+      : translateIfKey(
+          typeof field.description === "function"
+            ? field.description(currentCredential)
+            : field.description
+        );
   const disabled =
     typeof field.disabled === "function"
       ? field.disabled(currentCredential)
