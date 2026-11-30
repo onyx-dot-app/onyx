@@ -233,7 +233,7 @@
   follow the same rules and match a substring
   (`lib/skills/hooks.ts:useEntryPicker`). They offer the built-ins from
   `GET /plugins` and the custom skills from `GET /plugins/chat-skills`, one per skill of
-  a plugin by its own name (`lib/skills/picker.ts:toPickerSections`). The tiles are the mentions: only a pick
+  a plugin by its own name (`lib/skills/hooks.ts:useEntryPicker`). The tiles are the mentions: only a pick
   mentions a skill, so typed or pasted `@name` text does not. Removing a tile
   by delete or cut removes its mention, and undo brings it back. A draft,
   a failed send's restore and voice input keep each tile where it was, also

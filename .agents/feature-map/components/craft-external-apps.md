@@ -126,7 +126,7 @@ Required ones kept. These can include a linked integration that the user
 turned off. A chat on a custom agent that the user can no longer access
 (`onyx/db/persona.py:user_can_access_persona`) reads no integrations, and the
 default agent's integrations do not take their place. `UsableIntegrations` also caches, for 30 seconds per tenant, one
-`IntegrationMatchTarget` (`sandbox_proxy/resolvers/mcp_matching.py`) for each
+`IntegrationMatchTarget` (`backend/onyx/egress/mcp_matching.py`) for each
 enabled integration: the MCP server URL, the OpenAPI base URL or the app URL
 patterns. `load_match_targets` reads them with one query for each kind table.
 `may_match` keeps the targets on the request host or URL, so a request to an
@@ -146,10 +146,10 @@ app matches the same way under its endpoint URL
 (`integrations/kinds/api.py:ApiKindHandler._match_graphql`): each root field
 in the body maps to `query.<field>` or `mutation.<field>`, and a body with no
 root field, or with one that is no action, adds `unspecified`. An MCP server attributes by host and path
-prefix (`sandbox_proxy/resolvers/mcp_matching.py:match_request`) and returns
+prefix (`backend/onyx/egress/mcp_matching.py:match_request`) and returns
 the prefix length in `RequestMatch`; the evaluator picks the longest prefix
 across servers, and a tie matches nothing. The kind then parses the JSON-RPC
-body (`sandbox_proxy/mcp_jsonrpc.py:classify_mcp_request`). Protocol messages
+body (`backend/onyx/egress/mcp_jsonrpc.py:classify_mcp_request`). Protocol messages
 need a session and task access but no approval. `tools/call` gives one action
 per tool. Its default is the default of the `integration_action` row. Grants,
 policies and approvals key off `GatedTarget.integration_id`, never a display
@@ -241,7 +241,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    identity boundary; the session tag is not.** The signed path exists only with
    `SANDBOX_RUNTIME=firecracker` or `auto`; with the default `pod` the proxy ignores
    `Bearer` headers. Firecracker VMs share the host relay's IP, so the relay
-   stamps an EdDSA token per connection (`sandbox_proxy/sandbox_identity/signed.py`).
+   stamps an EdDSA token per connection (`backend/onyx/egress/signed_identity.py`).
    The proxy holds node public keys only and checks the cache placement record
    (`microvm/registry.py`; no schema change).
    A bad token is a 403, never an IP fallback; a signed plain-HTTP connection
@@ -345,7 +345,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
 13. `chat-command-approvals` **A chat command's Ask waits only on a call that
     shows its card.** The `exec_command` or `write_stdin` call that waits on a
     command marks it in the foreground
-    (`sandbox_proxy/approval_cache.py:mark_command_foreground`, renewed each
+    (`backend/onyx/egress/approval_cache.py:mark_command_foreground`, renewed each
     second, 60 s TTL) through
     `tools/tool_implementations/sandbox/command_approvals.py:CommandApprovals`,
     which the harness calls before the start or the write
@@ -389,7 +389,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
     and never covers an action that always asks. The harness drops the
     command's grants when a call sees the command end
     (`server/features/build/sandbox/daemon_harness.py:_end_exec_session`,
-    `sandbox_proxy/approval_cache.py:drop_command_grants`), so a process that the command left
+    `backend/onyx/egress/approval_cache.py:drop_command_grants`), so a process that the command left
     running gets none; the 4 h TTL (the VM command deadline) covers an end
     that no call reads. The drop first sets an `ended` mark with the grant TTL,
     and a grant save checks it after its write and removes the grant, so a
