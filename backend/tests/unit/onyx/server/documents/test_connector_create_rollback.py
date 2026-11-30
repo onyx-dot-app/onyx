@@ -131,7 +131,7 @@ def test_a_connector_past_the_playground_cap_writes_nothing(
     """The cap is checked before the connector and credential rows exist."""
     refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "Your team has reached the cap.")
     with (
-        patch.object(connector_server, "check_usage_and_raise", side_effect=refusal),
+        patch.object(connector_server, "check_connector_cap", side_effect=refusal),
         pytest.raises(OnyxError) as raised,
     ):
         connector_server.create_connector_with_mock_credential(
@@ -169,7 +169,7 @@ def test_a_cap_reached_during_creation_removes_both_rows(
     refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "Your team has reached the cap.")
     db_session = MagicMock()
     with (
-        patch.object(connector_server, "check_usage_and_raise"),
+        patch.object(connector_server, "check_connector_cap"),
         patch.object(connector_server, "playground_cap", return_value=5),
         patch.object(
             connector_server,

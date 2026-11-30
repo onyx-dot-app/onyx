@@ -8,7 +8,8 @@ from uuid import UUID
 
 import pytest
 
-from onyx.configs.constants import MilestoneRecordType
+from onyx.configs.constants import DocumentSource, MilestoneRecordType
+from onyx.db.enums import ProcessingMode
 from onyx.db.usage import UsageLimitExceededError, UsagePeriod, UsageType
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -1156,6 +1157,43 @@ class TestRefuseUsage:
         assert exc_info.value.extra is not None
         assert exc_info.value.extra["limit_type"] == UsageType.CONNECTORS.value
         telemetry.assert_called()
+
+
+class TestCheckConnectorCap:
+    def test_a_kind_the_count_leaves_out_is_refused_on_the_playground(self) -> None:
+        """The exclusions are for pairs Onyx creates itself; an admin picking
+        one of those kinds would get round the cap."""
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "check_usage_and_raise") as check,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            usage_limits.check_connector_cap(
+                MagicMock(), "t", DocumentSource.FILE, ProcessingMode.RAW_BINARY
+            )
+        assert exc_info.value.error_code == OnyxErrorCode.PLAYGROUND_RESTRICTED
+        check.assert_not_called()
+
+    def test_a_counted_kind_is_checked_against_the_cap(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "check_usage_and_raise") as check,
+        ):
+            usage_limits.check_connector_cap(
+                MagicMock(), "t", DocumentSource.FILE, ProcessingMode.REGULAR
+            )
+        assert check.call_args.kwargs["usage_type"] == UsageType.CONNECTORS
+        assert check.call_args.kwargs["pending_amount"] == 1
+
+    def test_off_the_playground_nothing_is_checked(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", False),
+            patch.object(usage_limits, "check_usage_and_raise") as check,
+        ):
+            usage_limits.check_connector_cap(
+                MagicMock(), "t", DocumentSource.FILE, ProcessingMode.RAW_BINARY
+            )
+        check.assert_not_called()
 
 
 class TestPlaygroundCap:
