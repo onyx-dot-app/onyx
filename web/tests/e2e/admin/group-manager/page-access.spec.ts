@@ -104,7 +104,11 @@ test.describe("scoped manager admin surface", () => {
       // the loading state — a denied sub-fetch shows up as a permanent spinner
       await expect(page).toHaveURL(new RegExp(`${path}(\\?.*)?$`));
       await expect(
-        page.getByText(PAGE_HEADINGS[path]!, { exact: true }).first()
+        // The rail's hidden tab labels share some of these names.
+        page
+          .getByText(PAGE_HEADINGS[path]!, { exact: true })
+          .filter({ visible: true })
+          .first()
       ).toBeVisible({ timeout: 30000 });
       // a denied sub-fetch leaves the page on its loader rather than erroring
       await expect(page.getByText("Loading …")).toHaveCount(0);
