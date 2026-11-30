@@ -27,7 +27,6 @@
               "overview/core_features/agents",
               "overview/core_features/plugins",
               "overview/core_features/web_search",
-              "overview/core_features/code_interpreter",
               "overview/core_features/image_generation",
               "overview/core_features/voice_mode",
               "overview/core_features/scheduled_tasks",
@@ -109,8 +108,7 @@
               "deployment/production/high_availability",
               "deployment/production/conversion_stage",
               "deployment/production/monitoring",
-              "deployment/production/security",
-              "deployment/production/code_interpreter"
+              "deployment/production/security"
             ]
           },
           {
@@ -364,7 +362,6 @@
                 "group": "Built-in Actions",
                 "pages": [
                   "admins/actions/web_search",
-                  "admins/actions/code_interpreter",
                   "admins/actions/image_generation",
                   "admins/actions/voice_mode"
                 ]
@@ -803,6 +800,18 @@
     }
   },
   "redirects": [
+    {
+      "source": "/deployment/production/code_interpreter",
+      "destination": "/admins/managing_features/chat"
+    },
+    {
+      "source": "/admins/actions/code_interpreter",
+      "destination": "/admins/managing_features/chat"
+    },
+    {
+      "source": "/overview/core_features/code_interpreter",
+      "destination": "/overview/core_features/chat"
+    },
     {
       "source": "/overview/core_features/coding_agent",
       "destination": "/overview/core_features/chat"
