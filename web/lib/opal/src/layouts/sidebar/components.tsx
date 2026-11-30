@@ -228,7 +228,12 @@ function useRailPeek({
               // field the user is typing in.
               if (peek !== null && peek !== key && holdsOpen()) return;
               openTimer.current = window.setTimeout(
-                () => onPeekChange?.(key),
+                () => {
+                  // Something may hold the peek by now (a rename begun
+                  // during the delay).
+                  if (peek !== null && peek !== key && holdsOpen()) return;
+                  onPeekChange?.(key);
+                },
                 // Moving between tabs while peeking switches sooner.
                 peek !== null ? PEEK_SWITCH_DELAY_MS : PEEK_OPEN_DELAY_MS
               );
