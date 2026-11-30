@@ -1591,7 +1591,7 @@ class GateAddon:
 def parse_session_tag(tag: str) -> tuple[UUID, UUID | None]:
     """The session of a tag, and the chat VM command that it names. A chat
     command sends `<chat session>.<command hex>`
-    (`harness_sandbox.py:command_proxy_user`); a Craft tag is the session
+    (`daemon_harness.py:command_proxy_user`); a Craft tag is the session
     alone. Raises ValueError for a malformed tag."""
     session, separator, command = tag.partition(".")
     return UUID(session), UUID(command) if separator else None

@@ -43,14 +43,12 @@ from onyx.microvm.lifecycle import (
     VmStopOutcome,
     evict_idle_sandbox_vm,
 )
-from onyx.microvm.models import PlacedVm
 from onyx.microvm.registry import get_sandbox_placement
-from onyx.server.features.build.sandbox.firecracker import (
-    harness_sandbox,
-    harness_state,
-)
+from onyx.server.features.build.sandbox import daemon_harness
+from onyx.server.features.build.sandbox.firecracker import harness_state
 from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
+    PlacedInstance,
 )
 from onyx.server.features.build.sandbox.firecracker.session_saves import (
     session_save_lock,
@@ -314,12 +312,13 @@ def test_a_call_fails_when_the_vm_instance_changes_during_setup(
 
     def next_instance_for_the_profile(
         r: HarnessSandboxRef,
-    ) -> tuple[PlacedVm, SandboxDaemonClient]:
-        placed, daemon = session_vm(r)
+    ) -> tuple[PlacedInstance, SandboxDaemonClient]:
+        instance, daemon = session_vm(r)
         if r.session_id != ref.sandbox_id:
-            return placed, daemon
+            return instance, daemon
+        placed = instance.placed
         vm = placed.vm.model_copy(update={"generation": placed.vm.generation + 1})
-        return placed.model_copy(update={"vm": vm}), daemon
+        return PlacedInstance(placed.model_copy(update={"vm": vm}), daemon), daemon
 
     monkeypatch.setattr(sandbox, "_session_vm", next_instance_for_the_profile)
 
@@ -598,7 +597,7 @@ def test_clear_browser_data_stops_chrome_and_deletes_the_profile_and_its_save(
     racers: list[threading.Thread] = []
     outcomes: list[dict[str, JsonValue] | BaseException] = []
     at_profile_lock = threading.Event()
-    setup_lock = harness_sandbox._session_setup_lock
+    setup_lock = daemon_harness._session_setup_lock
 
     def signalling_setup_lock(
         cache: CacheBackend, sandbox_id: UUID, session_id: UUID
@@ -607,7 +606,7 @@ def test_clear_browser_data_stops_chrome_and_deletes_the_profile_and_its_save(
             at_profile_lock.set()
         return setup_lock(cache, sandbox_id, session_id)
 
-    monkeypatch.setattr(harness_sandbox, "_session_setup_lock", signalling_setup_lock)
+    monkeypatch.setattr(daemon_harness, "_session_setup_lock", signalling_setup_lock)
 
     def call() -> None:
         try:
