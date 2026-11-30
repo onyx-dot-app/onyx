@@ -1,4 +1,4 @@
-# The Craft sandbox node group's map key was `craft_sandbox`; it is now
+# The sandbox node group's map key was `craft_sandbox`; it is now
 # `sandbox`. The key is part of the upstream module's instance address, so
 # without this the group is destroyed and recreated, evicting its workloads.
 moved {
@@ -225,7 +225,7 @@ locals {
     "k8s.io/cluster-autoscaler/${var.cluster_name}" = "owned"
   }
 
-  # Optional dedicated Craft sandbox node group. Sandbox pods pin here
+  # Optional dedicated sandbox node group. Sandbox pods pin here
   # via nodeSelector onyx.app/workload=sandbox + toleration of the workload taint.
   # IMDSv2 hop-limit 1 blocks sandboxed containers from the node metadata service.
   # The root disk is sized via craft_sandbox_node_disk_size_gb so ephemeral-storage
