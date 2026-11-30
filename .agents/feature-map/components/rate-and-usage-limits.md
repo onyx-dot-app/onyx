@@ -27,6 +27,11 @@ limits are CE.
 - **A cloud tenant** that passes its weekly LLM cost, indexed chunks or API calls
   gets a 429 that names the metric and asks it to upgrade or wait. A trial has
   lower limits than a paid tenant. Its own admin cannot raise the limit.
+- **A playground admin** sees the data caps before hitting them: the catalog,
+  the connectors list and the add-connector form carry a "Playground limits"
+  notice with what is used of the 5 connectors and a "Talk to sales" link. At
+  the cap the notice turns to a warning and the create button is disabled; the
+  server refuses a sixth either way, with a sentence that names the cap.
 - **A playground user** may send 100 messages and start 3 deep research runs
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
@@ -222,6 +227,17 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   deleted and its images stay. A usage
   type no plan in force limits returns before any lookup
   (`is_usage_type_limited`), so cloud does no work for it.
+- **Tenant inventory counts.** A `DERIVED` allowance with the default `TENANT`
+  scope counts what the tenant has set up. Connectors:
+  `USAGE_LIMIT_CONNECTORS_PLAYGROUND` (5), counted by
+  `backend/onyx/db/usage.py:count_connectors` (connector pairs, without the
+  built-in ingestion pair, Craft's per-user file pairs and pairs being deleted)
+  and checked with one pending in every route that creates a pair or the
+  connector before it (`backend/onyx/server/documents/connector.py:_check_connector_cap`,
+  `backend/onyx/server/documents/cc_pair.py:associate_credential_to_connector`), before any
+  row is written. `GET /manage/admin/playground-caps` returns each cap with
+  what is used (`playground_cap`, overrides included) for the admin pages;
+  empty off the playground.
 - **Refusals.** Every refusal is one `OnyxError` `RATE_LIMITED` from
   `check_usage_and_raise`. Its body carries `detail`, the sentence written
   once in `_refusal_detail` for all surfaces (chat, Craft, the failed connector
@@ -397,6 +413,11 @@ rejected signup attempt still counts.
   off an uncounted path. The playground now recognises those credentials and
   provisions Vertex; cloud's Vertex default provider stays uncounted, as it
   has been, so paying tenants see no change.
+- **The data caps show their numbers; the chat limits do not.** Plan decision
+  L4 keeps counts out of the chat so a visible count never contradicts the
+  invisible spend ceiling. ENG-4480 makes the data caps the one kind an admin
+  sees before hitting them, on the pages where things are added, so their
+  notices and refusal sentences carry the number.
 - **The playground's per-user limits are soft.** A per-user check reads a
   count and reserves nothing, and the chat lock is per chat, not per user, so
   two of a user's turns that start together in different chats both pass with

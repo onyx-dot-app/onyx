@@ -346,6 +346,10 @@ USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND = int(
 USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND = int(
     os.environ.get("USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND", "3")
 )
+# Connectors a playground tenant may set up, for the whole trial.
+USAGE_LIMIT_CONNECTORS_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_CONNECTORS_PLAYGROUND", "5")
+)
 
 # Playground model price limits, in USD per million output tokens (used only
 # when IS_PLAYGROUND). The playground offers a recommended model only if it costs

@@ -73,6 +73,7 @@ from shared_configs.configs import (
     USAGE_LIMIT_CHUNKS_INDEXED_PAID,
     USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND,
     USAGE_LIMIT_CHUNKS_INDEXED_TRIAL,
+    USAGE_LIMIT_CONNECTORS_PLAYGROUND,
     USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND,
     USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND,
     USAGE_LIMIT_LLM_COST_CENTS_PAID,
@@ -202,6 +203,10 @@ PLAYGROUND = LimitPolicy(
             limit=USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND,
             scope=LimitScope.USER,
             measure=LimitMeasure.DERIVED,
+        ),
+        # What the tenant has set up, counted from the rows that exist.
+        UsageType.CONNECTORS: Allowance(
+            limit=USAGE_LIMIT_CONNECTORS_PLAYGROUND, measure=LimitMeasure.DERIVED
         ),
     },
 )
@@ -374,6 +379,18 @@ def record_usage(
 """
 Enforcement
 """
+
+
+def playground_cap(usage_type: UsageType, tenant_id: str) -> int | None:
+    """The playground's limit for a usage type as it applies to this tenant,
+    overrides included, so an admin page can show it. None off the playground,
+    for a type the playground does not limit, or when the tenant is unlimited."""
+    if not IS_PLAYGROUND or not is_usage_limits_enabled():
+        return None
+    if usage_type not in PLAYGROUND.allowances:
+        return None
+    limit = get_limit_for_usage_type(usage_type, True, tenant_id)
+    return None if limit == NO_LIMIT else limit
 
 
 def limited_user_id(user: User) -> UUID | None:
@@ -600,6 +617,8 @@ def _derived_usage(
         if user_id is None:
             raise RuntimeError("A per-user deep research count needs the user")
         return tenant_usage_db.count_deep_research_runs(db_session, user_id)
+    if usage_type == UsageType.CONNECTORS:
+        return tenant_usage_db.count_connectors(db_session)
     raise NotImplementedError(f"No derived count for {usage_type.value}")
 
 
@@ -611,7 +630,7 @@ def _refusal_detail(
     thread and API clients. It names no date and shows no number: it says in
     words when the limit opens again."""
     if policy.name is LimitPolicyName.PLAYGROUND:
-        return _playground_refusal_detail(usage_type)
+        return _playground_refusal_detail(usage_type, e)
     user_type = "trial" if policy.name is LimitPolicyName.CLOUD_TRIAL else "paid"
     if usage_type == UsageType.LLM_COST:
         return (
@@ -642,10 +661,14 @@ def _refusal_detail(
     )
 
 
-def _playground_refusal_detail(usage_type: UsageType) -> str:
+def _playground_refusal_detail(
+    usage_type: UsageType, e: UsageLimitExceededError
+) -> str:
     """Playground plan, section 13, "The messages when a limit fires". Each
-    carries "talk to sales"; the banner adds that it is a playground limit and
-    that the user's own Onyx has none. No numbers: the plan shows none."""
+    carries "talk to sales"; the chat banner adds that it is a playground limit
+    and that the user's own Onyx has none. The chat limits show no numbers;
+    the data caps do, since those are shown before they are hit and their
+    refusals appear as plain toasts."""
     if usage_type == UsageType.LLM_COST:
         return (
             "Your team has used this trial week's allowance. Your messages are "
@@ -672,6 +695,11 @@ def _playground_refusal_detail(usage_type: UsageType) -> str:
         return (
             "You've reached the playground's deep research limit for this "
             "trial. Talk to sales to raise it."
+        )
+    if usage_type == UsageType.CONNECTORS:
+        return (
+            f"Your team has reached the playground's limit of {int(e.limit)} "
+            "connectors. Remove one, or talk to sales to raise it."
         )
     return (
         f"You have reached the playground's {usage_type.value.replace('_', ' ')} "

@@ -1,7 +1,7 @@
 """A failed validation in the mock-credential create flow must remove the
 connector and credential rows it already committed, or the name stays taken."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -123,3 +123,36 @@ def test_transient_validation_failure_also_frees_the_name(
     stubbed_creation["discard_connector_if_unpaired"].assert_called_once_with(
         db_session, 7
     )
+
+
+def test_a_connector_past_the_playground_cap_writes_nothing(
+    request_data: ConnectorUpdateRequest, stubbed_creation: dict[str, MagicMock]
+) -> None:
+    """The cap is checked before the connector and credential rows exist."""
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "Your team has reached the cap.")
+    with (
+        patch.object(connector_server, "check_usage_and_raise", side_effect=refusal),
+        pytest.raises(OnyxError) as raised,
+    ):
+        connector_server.create_connector_with_mock_credential(
+            connector_data=request_data, user=MagicMock(), db_session=MagicMock()
+        )
+    assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    stubbed_creation["create_connector"].assert_not_called()
+    stubbed_creation["create_credential"].assert_not_called()
+
+
+def test_the_caps_endpoint_reports_what_is_used() -> None:
+    with (
+        patch.object(connector_server, "playground_cap", return_value=5),
+        patch.object(connector_server, "count_connectors", return_value=2),
+    ):
+        caps = connector_server.get_playground_caps(MagicMock(), MagicMock())
+    assert caps.connectors is not None
+    assert (caps.connectors.used, caps.connectors.limit) == (2, 5)
+
+
+def test_the_caps_endpoint_is_empty_off_the_playground() -> None:
+    with patch.object(connector_server, "playground_cap", return_value=None):
+        caps = connector_server.get_playground_caps(MagicMock(), MagicMock())
+    assert caps.connectors is None

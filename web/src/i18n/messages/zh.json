@@ -14408,6 +14408,12 @@
       "availableFor": "{plan}可用"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "已达到 playground 的连接器上限。请删除一个，或联系销售。",
+        "title": "Playground 限制",
+        "connectors": "连接器：已设置 {used} 个，上限 {limit} 个。您自己的 Onyx 没有此限制。[联系销售]({salesUrl})",
+        "connectorsReached": "您的团队已达到 playground 的连接器上限（{limit} 个）。请删除一个，或[联系销售]({salesUrl})提高上限。"
+      },
       "restricted": {
         "enterprise": {
           "description": "这是企业版功能，在 Playground 中不可用。您自己的 Onyx 包含此功能。[联系销售]({salesUrl})"

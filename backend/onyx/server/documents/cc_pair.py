@@ -78,6 +78,7 @@ from onyx.db.enums import (
     Permission,
     PermissionSyncStatus,
     SyncType,
+    UsageType,
 )
 from onyx.db.index_attempt import (
     OpenErrorCounts,
@@ -159,6 +160,7 @@ from onyx.server.documents.models import (
     synthesize_unaccounted,
 )
 from onyx.server.models import StatusResponse
+from onyx.server.usage_limits import check_usage_and_raise
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -1423,6 +1425,14 @@ def associate_credential_to_connector(
             f"{credential_id}.",
         )
 
+    # On the playground, the pair is the connector that counts, so the cap
+    # applies here too, before anything is written.
+    check_usage_and_raise(
+        db_session=db_session,
+        usage_type=UsageType.CONNECTORS,
+        tenant_id=tenant_id,
+        pending_amount=1,
+    )
     try:
         validate_ccpair_for_user(
             connector_id,
