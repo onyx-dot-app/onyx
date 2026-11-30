@@ -109,18 +109,18 @@ These are tagged with a version number like `v5.0.0`.
       "stable":{
         "onyx":"v5.0.0",
         "relational_db":"postgres:15.2-alpine",
-        "index":"opensearchproject/opensearch:3.6.0",
+        "index":"opensearchproject/opensearch:3.10.1",
         "nginx":"nginx:1.30.7-alpine"},
         "dev":{
           "onyx":"v5.1.0-beta.0",
           "relational_db":"postgres:15.2-alpine",
-          "index":"opensearchproject/opensearch:3.6.0",
+          "index":"opensearchproject/opensearch:3.10.1",
           "nginx":"nginx:1.30.7-alpine"
         },
         "migration":{
           "onyx":"airgapped-intfloat-nomic-migration",
           "relational_db":"postgres:15.2-alpine",
-          "index":"opensearchproject/opensearch:3.6.0",
+          "index":"opensearchproject/opensearch:3.10.1",
           "nginx":"nginx:1.30.7-alpine"
         }
       }
@@ -136,6 +136,8 @@ These are tagged with a version number like `v5.0.0`.
     <AccordionGroup>
       <Accordion title="Docker Pull Images">
         Specify the version tag in the environment.
+        Back up the `opensearch-data` volume first when the release ships a newer OpenSearch.
+        An older OpenSearch cannot open the data afterwards.
 
         ```bash
         IMAGE_TAG=v<MAJOR>.<MINOR>.<HOTFIX> docker compose -f docker-compose.prod.yml up -d --pull always --force-recreate
