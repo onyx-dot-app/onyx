@@ -286,6 +286,17 @@ def _litellm_bridges_tool_turn_to_responses(
     )
 
 
+def _litellm_reasoning_active(reasoning_effort: JsonValue | None) -> bool:
+    """How `responses_api_bridge_check` reads reasoning_effort: on unless it is
+    an explicit "none", and a dict that asks for a summary is on regardless."""
+    if isinstance(reasoning_effort, dict):
+        return (
+            reasoning_effort.get("effort") != _OPENAI_REASONING_NONE
+            or reasoning_effort.get("summary") is not None
+        )
+    return reasoning_effort != _OPENAI_REASONING_NONE
+
+
 def _retry_attempts(
     kwargs: dict[str, JsonValue], required_keys: frozenset[str]
 ) -> list[dict[str, JsonValue]]:
@@ -1149,9 +1160,15 @@ class LitellmLLM(LLM):
             maximum=self.config.reasoning_effort_max,
         )
 
-        litellm_bridges_tool_turn = bool(
-            tools
-        ) and _litellm_bridges_tool_turn_to_responses(model, self._custom_llm_provider)
+        # Only function tools take a chat call over the bridge; custom (grammar)
+        # tools are served natively by chat completions with reasoning on.
+        has_function_tool = any(tool.get("type") == "function" for tool in tools or [])
+        litellm_bridges_tool_turn = (
+            has_function_tool
+            and _litellm_bridges_tool_turn_to_responses(
+                model, self._custom_llm_provider
+            )
+        )
         # Every route LiteLLM sends to the Responses API, which returns and
         # replays reasoning items.
         uses_responses_api = (
@@ -1160,10 +1177,11 @@ class LitellmLLM(LLM):
             or litellm_bridges_tool_turn
         )
 
-        # Tool turns over chat completions for GPT-5.4+ trade reasoning for a
-        # working call. Responses routes, registry bridge included, are exempt.
+        # Function-tool turns over chat completions for GPT-5.4+ trade reasoning
+        # for a working call. Responses routes, registry bridge included, are
+        # exempt, and so are custom-only tool turns, which chat serves as is.
         if (
-            tools
+            has_function_tool
             and not is_openai_model
             and not litellm_bridges_tool_turn
             and (
@@ -1338,22 +1356,32 @@ class LitellmLLM(LLM):
         # clouds with reasoning summaries intact. Admin-configured v1 versions
         # ("preview"/"latest"/"v1") pass through, and the dated version still
         # applies to every non-bridge call (e.g. Azure chat completions).
-        # LiteLLM bridges a tool turn only when its effort is not "none".
-        bridged_effort = optional_kwargs.get("reasoning_effort")
-        if isinstance(bridged_effort, dict):
-            bridged_effort = bridged_effort.get("effort")
-        litellm_takes_tool_turn_bridge = (
-            litellm_bridges_tool_turn and bridged_effort != _OPENAI_REASONING_NONE
+        # LiteLLM bridges a tool turn only while its effort is not "none", and a
+        # provider 400 can turn the effort off part-way down the retry ladder,
+        # so the version is chosen per attempt from the kwargs it sends.
+        configured_api_version = self._api_version or None
+        dated_azure_api_version = (
+            configured_api_version
+            if self._model_provider == LlmProviderNames.AZURE
+            and configured_api_version is not None
+            and configured_api_version not in _AZURE_V1_API_VERSIONS
+            else None
         )
-        api_version = self._api_version or None
-        if (
-            (is_openai_model or litellm_takes_tool_turn_bridge)
-            and self._model_provider == LlmProviderNames.AZURE
-            and api_version is not None
-            and api_version not in _AZURE_V1_API_VERSIONS
-        ):
-            _log_azure_responses_api_version_override(self._api_base, api_version)
-            api_version = None
+
+        def _attempt_api_version(
+            attempt_kwargs: Mapping[str, JsonValue],
+        ) -> str | None:
+            if dated_azure_api_version is None:
+                return configured_api_version
+            if is_openai_model or (
+                litellm_bridges_tool_turn
+                and _litellm_reasoning_active(attempt_kwargs.get("reasoning_effort"))
+            ):
+                _log_azure_responses_api_version_override(
+                    self._api_base, dated_azure_api_version
+                )
+                return None
+            return configured_api_version
 
         # Every reasoning style can land on the Responses API, and replaying a
         # reasoning item by id alone needs server storage; the encrypted content
@@ -1677,7 +1705,7 @@ class LitellmLLM(LLM):
                             litellm.completion(
                                 model=model,
                                 base_url=base_url,
-                                api_version=api_version,
+                                api_version=_attempt_api_version(opts),
                                 custom_llm_provider=self._custom_llm_provider or None,
                                 messages=attempt_messages,
                                 # None (omitted) rather than [] — some OpenAI-compatible

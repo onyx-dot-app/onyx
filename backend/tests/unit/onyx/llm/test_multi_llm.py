@@ -1209,6 +1209,54 @@ def test_azure_alias_tool_turn_bridge_drops_dated_api_version(
     assert kwargs["api_version"] == expected_api_version
 
 
+def test_azure_custom_only_tool_turn_keeps_dated_api_version() -> None:
+    """LiteLLM bridges only function tools; a custom (grammar) tool turn stays
+    on chat completions, where the configured dated api-version still applies."""
+    llm = _azure_llm("gpt-5.6-sol-01-ptu", api_version="2025-03-01-preview")
+    with patch("litellm.completion") as mock_completion:
+        mock_completion.return_value = []
+        list(
+            llm.stream_raw(
+                [UserMessage(content="Hi")],
+                tools=[{"type": "custom", "custom": {"name": "grammar"}}],
+                reasoning_effort=ReasoningEffort.HIGH,
+            )
+        )
+        kwargs = mock_completion.call_args.kwargs
+    assert kwargs["model"] == "azure/gpt-5.6-sol-01-ptu"
+    assert kwargs["api_version"] == "2025-03-01-preview"
+    assert kwargs["reasoning_effort"] == "high"
+
+
+def test_azure_alias_tool_turn_none_retry_restores_dated_api_version() -> None:
+    """A 400 that demands reasoning_effort "none" takes the retry off the
+    bridge, so that attempt must carry the configured api-version again."""
+    sent: list[dict[str, Any]] = []
+
+    def demand_none(**kwargs: Any) -> Any:
+        sent.append(kwargs)
+        if len(sent) == 1:
+            raise litellm.exceptions.BadRequestError(
+                "Function tools with reasoning_effort are not supported on this "
+                "endpoint; use /v1/responses or set reasoning_effort to 'none'.",
+                "gpt-5.6-sol-01-ptu",
+                "azure",
+            )
+        return []
+
+    llm = _azure_llm("gpt-5.6-sol-01-ptu", api_version="2025-03-01-preview")
+    with patch("litellm.completion", side_effect=demand_none):
+        list(
+            llm.stream_raw(
+                [UserMessage(content="Hi")],
+                tools=[{"type": "function", "function": {"name": "search"}}],
+                reasoning_effort=ReasoningEffort.HIGH,
+            )
+        )
+    assert [k["reasoning_effort"] for k in sent] == ["high", "none"]
+    assert [k["api_version"] for k in sent] == [None, "2025-03-01-preview"]
+
+
 def test_non_azure_responses_bridge_keeps_api_version() -> None:
     """The upgrade is Azure-only: a LiteLLM proxy fronting Azure manages its
     own upstream routing, so its configured api-version passes through."""
