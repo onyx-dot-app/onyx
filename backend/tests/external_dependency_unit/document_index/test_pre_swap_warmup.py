@@ -4,7 +4,7 @@ import random
 import uuid
 from collections.abc import Iterator
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -20,6 +20,7 @@ from onyx.document_index.opensearch.opensearch_document_index import (
     OpenSearchDocumentIndex,
 )
 from onyx.document_index.opensearch.pre_swap_warmup import (
+    mark_pre_swap_warmup_done,
     pre_swap_warmup_key,
     warm_index_before_swap,
 )
@@ -136,3 +137,13 @@ def test_warmup_stops_after_a_batch_under_the_target(
         assert _warmup_marked_done()
     finally:
         get_cache_backend().delete(pre_swap_warmup_key(_SEARCH_SETTINGS_ID))
+
+
+def test_a_failed_done_write_is_retried() -> None:
+    """A transient cache error must not leave the gate held until the in-flight key
+    expires."""
+    cache = MagicMock()
+    cache.set.side_effect = [RuntimeError("cache unavailable"), None]
+    with patch.object(pre_swap_warmup, "get_cache_backend", return_value=cache):
+        mark_pre_swap_warmup_done(_SEARCH_SETTINGS_ID)
+    assert cache.set.call_count == 2

@@ -32,6 +32,7 @@ from onyx.document_index.opensearch.constants import (
 )
 from onyx.document_index.opensearch.search import DocumentQuery
 from onyx.utils.logger import setup_logger
+from onyx.utils.retry_wrapper import retry_builder
 from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
@@ -52,11 +53,22 @@ def pre_swap_warmup_key(search_settings_id: int) -> str:
     return f"pre_swap_warmup:{search_settings_id}"
 
 
+# The writes that release the gate retry, because a failed one holds the swap
+# until the in-flight key expires.
+_retry_gate_write = retry_builder(tries=5, delay=1, backoff=2)
+
+
+@_retry_gate_write
 def mark_pre_swap_warmup_done(search_settings_id: int) -> None:
     """Releases the swap gate for these search settings."""
     get_cache_backend().set(
         pre_swap_warmup_key(search_settings_id), _DONE, ex=_DONE_TTL_S
     )
+
+
+@_retry_gate_write
+def _release_claim(search_settings_id: int) -> None:
+    get_cache_backend().delete(pre_swap_warmup_key(search_settings_id))
 
 
 def pre_swap_warmup_finished(search_settings: SearchSettings) -> bool:
@@ -94,7 +106,7 @@ def pre_swap_warmup_finished(search_settings: SearchSettings) -> bool:
             "Could not send the pre-swap warm-up for index %s; retrying next tick.",
             search_settings.index_name,
         )
-        cache.delete(key)
+        _release_claim(search_settings.id)
         return False
 
     logger.info(
