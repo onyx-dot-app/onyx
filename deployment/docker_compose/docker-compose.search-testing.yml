@@ -160,10 +160,7 @@ services:
       - discovery.type=single-node
       - OPENSEARCH_INITIAL_ADMIN_PASSWORD=${OPENSEARCH_ADMIN_PASSWORD:-StrongPassword123!}
       - bootstrap.memory_lock=true
-      # -XX:-UseBASE64Intrinsics turns off the JVM's native Base64 decoder
-      # (Java4Shell, CVE-2026-114938). OpenSearch 3.10.1 ships a fixed JDK. The
-      # flag still protects a deployment that runs an older image.
-      - "OPENSEARCH_JAVA_OPTS=-Xms2g -Xmx2g -XX:-UseBASE64Intrinsics"
+      - "OPENSEARCH_JAVA_OPTS=-Xms2g -Xmx2g"
     volumes:
       - opensearch-data:/usr/share/opensearch/data
     ulimits:

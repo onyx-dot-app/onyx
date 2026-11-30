@@ -24,8 +24,8 @@ annotations:
       description: The bundled OpenSearch moves from 3.6.0 to 3.10.1 (subchart
         3.11.0), whose JDK has the fix for Java4Shell (CVE-2026-114938).
         OpenSearch restarts once and cannot be downgraded afterwards, so take
-        a snapshot before upgrading. The -XX:-UseBASE64Intrinsics default is
-        unchanged.
+        a snapshot before upgrading. The default opensearchJavaOpts no longer
+        sets -XX:-UseBASE64Intrinsics.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it
