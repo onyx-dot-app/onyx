@@ -72,7 +72,7 @@ type service struct {
 // prPythonPath holds the backend and the repository root above it, where the
 // sandbox_proxy package lives.
 func prPythonPath() string {
-	backend := getenv("KVM_PR_BACKEND", "/opt/pr/backend")
+	backend := filepath.Clean(getenv("KVM_PR_BACKEND", "/opt/pr/backend"))
 	return backend + string(os.PathListSeparator) + filepath.Dir(backend)
 }
 

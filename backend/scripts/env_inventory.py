@@ -48,12 +48,14 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "backend"
 
-# Directories under backend/ to scan for env reads. We skip vendored/build dirs.
+# Directories to scan for env reads. We skip vendored/build dirs. The sandbox
+# proxy ships in the backend image from the repository root.
 SCAN_ROOTS = [
     BACKEND_DIR / "onyx",
     BACKEND_DIR / "ee",
     BACKEND_DIR / "shared_configs",
     BACKEND_DIR / "model_server",
+    REPO_ROOT / "sandbox_proxy",
 ]
 SKIP_DIR_NAMES = {
     "__pycache__",
