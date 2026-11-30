@@ -112,6 +112,14 @@ Connect your account in [Customize → Integrations](/overview/core_features/plu
 The **Actions** tab also sets the approval policy for each tool. The policy applies in Chat and in custom agents.
 
 <Warning>
+  **Upgrade note.** Before this release, Chat ran MCP tools without approval.
+  The upgrade sets **Allow** for the tools that exist at upgrade time, so they keep running without a prompt.
+  On a deployment where users used the earlier Craft feature,
+  servers that were available in Craft keep their Craft policies,
+  so their tools with the **Ask** policy now need approval in Chat.
+  The upgrade keeps the policies that an administrator already set. New tools, new servers,
+  and new installations use the default policy of each tool, described below.
+
   Older clients cannot answer approval requests: mobile app builds, [Onyx CLI](/overview/onyx_anywhere/cli) versions,
   and pinned widget versions from before this release, and API scripts that do not handle them. In these clients,
   the answer stops at a call that needs approval. The request has no time limit. The call does not run,
