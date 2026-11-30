@@ -43,9 +43,9 @@ import {
   type MemberPluginEntry,
 } from "@/lib/plugins/directory";
 import {
-  useSkillEnablement,
-  type SkillEnablement,
-  useRefreshSkillLists,
+  usePluginEnablement,
+  type PluginEnablement,
+  useRefreshPluginLists,
 } from "@/lib/skills/hooks";
 import { useMarketplaceAdded, useMarketplaces } from "@/lib/marketplaces/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
@@ -58,6 +58,7 @@ import {
   CustomizeEmpty,
   CustomizeGroup,
   CustomizeRowActions,
+  openOnSingleClick,
   StatusFilter,
 } from "@/sections/customize/CustomizeList";
 import { skillIcon } from "@/sections/customize/skillIcon";
@@ -68,7 +69,7 @@ import SkillSwitchModal from "@/sections/modals/skills/SkillSwitchModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import UploadPluginFlow from "@/sections/modals/plugins/UploadPluginFlow";
 import AdminSkillsTable from "@/sections/skills/AdminSkillsTable";
-import { useSkillBulkActions } from "@/sections/skills/useSkillBulkActions";
+import { usePluginBulkActions } from "@/sections/skills/usePluginBulkActions";
 
 /** Where a plugin comes from, as its row or the admin Source column says. */
 function usePluginSource(): (
@@ -99,7 +100,7 @@ function usePluginSource(): (
 interface PluginRowProps {
   entry: MemberPluginEntry;
   group: PluginGroup;
-  enablement: SkillEnablement;
+  enablement: PluginEnablement;
   onSwitch: (entry: MemberPluginEntry, enabled: boolean) => void;
   onShare: (skill: CustomSkill) => void;
 }
@@ -115,17 +116,17 @@ function PluginRow({
   const navigation = useNavigation();
   const panel = usePanel();
   const sourceOf = usePluginSource();
-  const [skill] = entry.skills;
+  const { skill } = entry;
   const { blocked } = pluginSwitch(entry);
-  const enabled = skill ? enablement.enabledOf(skill) : false;
-  const busy = skill ? enablement.isPending(skill.id) : false;
+  const enabled = enablement.enabledOf(skill);
+  const busy = enablement.isPending(skill.id);
   const canToggle = blocked === null;
   const source = sourceOf(entry, group);
-  const heldBy = skill?.name_held_by ?? [];
+  const heldBy = skill.name_held_by;
   const contents =
     !enabled && heldBy.length > 0
       ? t("plugins.nameHeld", { names: heldBy.join(", ") })
-      : skill && skill.needed_count > 0
+      : skill.needed_count > 0
         ? t("plugins.integrations", {
             available: skill.available_count,
             needed: skill.needed_count,
@@ -144,7 +145,7 @@ function PluginRow({
           },
         ]
       : []),
-    ...(skill && canShareSkill(skill)
+    ...(canShareSkill(skill)
       ? [
           {
             kind: "action" as const,
@@ -158,7 +159,7 @@ function PluginRow({
   ];
   return (
     <LineItemButton
-      icon={skill ? skillIcon(skill) : undefined}
+      icon={skillIcon(skill)}
       title={entry.name}
       titleMaxLines={1}
       description={
@@ -175,11 +176,13 @@ function PluginRow({
             : undefined
       }
       aria-label={t("skills.open", { name: entry.name })}
-      onClick={() => navigation.go(pluginHref(entry.id, undefined, panel))}
+      onClick={openOnSingleClick(() =>
+        navigation.go(pluginHref(entry.id, undefined, panel))
+      )}
       rightChildren={
         <CustomizeRowActions
           turnOn={
-            !enabled && canToggle
+            (!enabled || busy) && canToggle
               ? {
                   label: t("skills.menu.turnOn"),
                   disabled: busy,
@@ -218,7 +221,7 @@ export default function CustomizePluginsPage() {
     marketplaceList.error !== undefined;
   const locale = useLocale();
   const { user } = useUser();
-  const revalidate = useRefreshSkillLists();
+  const revalidate = useRefreshPluginLists();
   const skills = useUserSkills();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<SkillStatusFilter>("all");
@@ -235,7 +238,7 @@ export default function CustomizePluginsPage() {
     userEmail,
     locale
   );
-  const enablement = useSkillEnablement(
+  const enablement = usePluginEnablement(
     skills.data?.customs ?? [],
     skills.refresh,
     (skill) => {
@@ -258,8 +261,8 @@ export default function CustomizePluginsPage() {
   );
   const adminRows = entries
     .filter((entry) => shownGroups.has(entry.id))
-    .flatMap((entry) => entry.skills);
-  const bulk = useSkillBulkActions({
+    .map((entry) => entry.skill);
+  const bulk = usePluginBulkActions({
     items: adminRows,
     enablement,
     noun: "plugin",
@@ -421,8 +424,7 @@ export default function CustomizePluginsPage() {
                 group={group}
                 enablement={enablement}
                 onSwitch={(target, enabled) => {
-                  const [skill] = target.skills;
-                  if (skill) void enablement.setEnabled(skill, enabled);
+                  void enablement.setEnabled(target.skill, enabled);
                 }}
                 onShare={setSharing}
               />

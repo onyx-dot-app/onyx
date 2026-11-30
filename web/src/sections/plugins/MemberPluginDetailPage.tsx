@@ -27,6 +27,7 @@ import {
 } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
+import { skillIcon } from "@/sections/customize/skillIcon";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import {
   memberPluginEntries,
@@ -48,11 +49,11 @@ import { usePluginDetail } from "@/lib/plugins/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
 import type { PluginDetail, PluginSkillSummary } from "@/lib/plugins/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import { deleteUserSkill } from "@/lib/skills/api";
 import {
-  useRefreshSkillLists,
-  useSkillEnablement,
-  type SkillEnablement,
+  useRefreshPluginLists,
+  usePluginDelete,
+  usePluginEnablement,
+  type PluginEnablement,
 } from "@/lib/skills/hooks";
 import type { Skill } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -81,13 +82,13 @@ interface PluginTabProps {
 }
 
 interface PluginSwitchProps extends PluginTabProps {
-  enablement: SkillEnablement;
+  enablement: PluginEnablement;
 }
 
 function PluginSwitch({ entry, enablement }: PluginSwitchProps) {
   const t = useTranslations("plugins.member.detail.switch");
   const { blocked } = pluginSwitch(entry);
-  const skill = entry.skills[0];
+  const { skill } = entry;
 
   return (
     <Section flexDirection="row" width="auto" height="auto" gap={1} padding={1}>
@@ -96,10 +97,10 @@ function PluginSwitch({ entry, enablement }: PluginSwitchProps) {
       </Text>
       <InputSwitch
         aria-label={t("label", { name: entry.name })}
-        checked={skill ? enablement.enabledOf(skill) : false}
-        disabled={!skill || enablement.isPending(skill.id) || blocked !== null}
+        checked={enablement.enabledOf(skill)}
+        disabled={enablement.isPending(skill.id) || blocked !== null}
         onCheckedChange={(checked) => {
-          if (skill) void enablement.setEnabled(skill, checked);
+          void enablement.setEnabled(skill, checked);
         }}
       />
     </Section>
@@ -149,7 +150,7 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const switchCopy = useTranslations("plugins.member.detail.switch");
   const customizeCopy = useTranslations("customize");
   const { blocked } = pluginSwitch(entry);
-  const heldBy = entry.skills[0]?.name_held_by ?? [];
+  const heldBy = entry.skill.name_held_by;
   const sections = useTranslations("plugins.member.sections");
   const unusedCopy = useTranslations("plugins.upload.unusedParts");
   const manifest = plugin?.manifest ?? null;
@@ -280,23 +281,22 @@ function SkillsTab({ entry, plugin }: OverviewTabProps) {
         )}
       </Section>
     );
+  const { skill } = entry;
   return (
     <Section gap={2} alignItems="stretch" height="auto">
-      {entry.skills.map((skill) => (
-        <Card key={skill.id} padding={4}>
-          <Content
-            title={skill.name}
-            description={skill.description}
-            badge={
-              skill.is_valid === false
-                ? { title: t("invalid"), color: "error" }
-                : !skill.enabled
-                  ? { title: t("off") }
-                  : undefined
-            }
-          />
-        </Card>
-      ))}
+      <Card padding={4}>
+        <Content
+          title={skill.name}
+          description={skill.description}
+          badge={
+            skill.is_valid === false
+              ? { title: t("invalid"), color: "error" }
+              : !skill.enabled
+                ? { title: t("off") }
+                : undefined
+          }
+        />
+      </Card>
     </Section>
   );
 }
@@ -343,18 +343,18 @@ export default function MemberPluginDetailPage({
     user?.email ?? null,
     locale
   ).find((candidate) => candidate.id === pluginId);
-  const isPlugin = entry?.skills[0]?.kind === "plugin";
+  const isPlugin = entry?.skill.kind === "plugin";
   const detail = usePluginDetail(isPlugin ? pluginId : null);
   const plugin = isPlugin ? (detail.data?.plugin ?? null) : null;
-  const refreshLists = useRefreshSkillLists();
+  const refreshLists = useRefreshPluginLists();
   const { mutate } = useSWRConfig();
   const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
   const [sharing, setSharing] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const deletion = usePluginDelete({ noun: "plugin" });
   const removeModal = useCreateModal();
   const removeCopy = useTranslations("plugins.member.detail.remove");
-  const enablement = useSkillEnablement(
+  const enablement = usePluginEnablement(
     skills.data?.customs ?? [],
     skills.refresh,
     (updated) => {
@@ -368,8 +368,8 @@ export default function MemberPluginDetailPage({
   const loading =
     skills.isLoading || (isPlugin && plugin === null && !detail.error);
   const skillOnlyId =
-    skills.data && entry !== undefined && !isPlugin && entry.skills.length === 1
-      ? entry.skills[0]?.id
+    skills.data && entry !== undefined && !isPlugin
+      ? entry.skill.id
       : undefined;
   const listHref = pluginsHref(panel);
   useEffect(() => {
@@ -381,11 +381,9 @@ export default function MemberPluginDetailPage({
         { replace: true }
       );
   }, [panel, navigation, skillOnlyId]);
-  const skill = entry?.skills.length === 1 ? entry.skills[0] : undefined;
+  const skill = entry?.skill;
   const canEdit = skill !== undefined && canManageSkill(skill);
-  const skillCount = plugin
-    ? plugin.skills.length
-    : (entry?.skills.length ?? 0);
+  const skillCount = plugin ? plugin.skills.length : entry ? 1 : 0;
   const needCount = plugin?.needs.length ?? 0;
   async function refresh(): Promise<void> {
     await Promise.all([skills.refresh(), isPlugin ? detail.refresh() : null]);
@@ -445,22 +443,8 @@ export default function MemberPluginDetailPage({
       ]
     : null;
   async function remove(): Promise<void> {
-    if (!skill || removing) return;
-    setRemoving(true);
-    try {
-      await deleteUserSkill(skill.id);
-      refreshLists();
-      toast.success(removeCopy("done", { name: skill.name }));
+    if (skill && (await deletion.remove(skill)))
       navigation.go(listHref, { replace: true });
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error && failure.message
-          ? failure.message
-          : removeCopy("failed")
-      );
-    } finally {
-      setRemoving(false);
-    }
   }
 
   const menu: DropdownMenuItem[] = [
@@ -503,7 +487,7 @@ export default function MemberPluginDetailPage({
   return (
     <CustomizeDetailLayout
       back={<BackLink to={listHref} label={tabCopy("plugins")} />}
-      icon={SvgBlocks}
+      icon={entry ? skillIcon(entry.skill) : SvgBlocks}
       title={entry?.name ?? t("title")}
       description={entry?.description ?? undefined}
       loading={loading || skillOnlyId !== undefined}
@@ -586,9 +570,11 @@ export default function MemberPluginDetailPage({
             entityType={removeCopy("entityType")}
             entityName={skill.name}
             additionalDetails={removeCopy("description")}
-            actionButtonText={removeCopy(removing ? "pending" : "submit")}
+            actionButtonText={removeCopy(
+              deletion.deleting ? "pending" : "submit"
+            )}
             onClose={() => {
-              if (!removing) removeModal.toggle(false);
+              if (!deletion.deleting) removeModal.toggle(false);
             }}
             onSubmit={() => void remove()}
           />

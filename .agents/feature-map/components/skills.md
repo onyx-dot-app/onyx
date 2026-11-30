@@ -19,7 +19,9 @@
   tag Off, Required, Pending review or Unpublished changes, the date, Turn
   on, and a menu (Turn on/off, Share, Remove). Add has Upload skill and Create a
   skill (`/app/customize/skills/new`); GitHub skills come in through a
-  marketplace ([[#github-marketplaces]]). A custom skill
+  marketplace ([[#github-marketplaces]]). A row opens on
+  a single click only, so the second click of a double-click on Turn on does
+  not open it (`sections/customize/CustomizeList.tsx:openOnSingleClick`). A custom skill
   opens at `/app/customize/skills/[id]`; a built-in opens a preview. A custom
   skill's icon is a themed glyph picked from its name and description
   (`sections/customize/skillIcon.tsx`). The Admin Panel lists custom skills
@@ -110,7 +112,7 @@
   Installed by default or Not available; never Required) and **Sharing** (off:
   only organization-wide managers add user or group shares).
 - **Bulk management.** **Admin Panel → Skills** and **Admin Panel → Plugins**
-  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.ts:useSkillBulkSelection`, UI in `sections/skills/useSkillBulkActions.tsx`), bulk access and installation changes,
+  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.ts:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`), bulk access and installation changes,
   personal enable/disable, and confirmed deletion. Admins see all manageable
   custom skills. Bulk sharing adds or updates supplied individual grants;
   omitted visibility and installation settings remain unchanged. Failed items
@@ -306,7 +308,8 @@ skill mutation (server/features/skill/api.py)   compute affected users BEFORE th
          _assemble_skills                one fit loop: whole plugins within 900 MB and
                                          10,000 files; built-ins from disk, custom from
                                          the FileStore bundle of that version, in a
-                                         folder named by its frontmatter (each
+                                         folder named by plugin.name, also written
+                                         to its SKILL.md frontmatter name (each
                                          skills/<name>/ of a plugin version in its own
                                          folder); resolves ${CLAUDE_SKILL_DIR}
          build_connectable_apps_list     guidance for unconnected apps
@@ -516,7 +519,8 @@ the app from the same rule
    (`db/plugin_access.py:plugin_editable_by_user`). A query on `Plugin` without them skips sharing. The
    reads list every plugin; `SkillResponse.kind` is `plugin` when the version
    the user runs is not a skill (`db/plugin_access.py:holds_one_root_skill`).
-   An edit of the files finds only a skill; the access routes (share,
+   An edit of the files (`server/features/skill/api.py:_editable_skill`)
+   finds only a skill, after it refuses a synced plugin with 400; the access routes (share,
    publish, review, versions, delete, bulk) pass `any_plugin=True`. Both read
    the plugin tables through `db/plugin_access.py`: visibility and the install
    setting come only from `db/plugin_access.py:_user_plugin_pairs` (through
@@ -546,11 +550,14 @@ the app from the same rule
    not delete the row. A required policy overrides an opt-out without deleting
    it, so the opt-out returns when the policy goes back to default.
 5. `name-uniqueness-in-db` **Only plugin.name is unique, per marketplace.**
-   `uq_plugin_marketplace_name`: a new plugin with a used name takes the next
-   free name (`db/plugin.py:free_plugin_name`); a concurrent create that takes
-   it first fails and the user tries again. Publish and transfer
-   refuse a clash with `CONFLICT`. Skill names repeat across plugins; never
-   compare one with `plugin.name`. Two skills with one name can both be
+   `uq_plugin_marketplace_name`: a user create, upload, publish or transfer
+   with a used name is refused with `CONFLICT` and `taken_name` in the body
+   (`db/plugin.py:plugin_name_taken_error`), also when a concurrent create
+   takes the name first. The UI asks for another name
+   (`web/src/sections/skills/TakenNameField.tsx`) and blocks a taken one. The
+   inner skill names of a multi-skill plugin repeat across plugins; never
+   compare one with `plugin.name`. A single-skill plugin's skill name is
+   `plugin.name`. Two skills with one name can both be
    Default or Required; the run-time name order picks one. A toggle conflicts only with skills the user can see. Every write that
    enables a preference first takes `db/skill_limit.py:lock_user_skill_preferences`,
    a `FOR NO KEY UPDATE` lock on the user row. The lock orders concurrent
@@ -560,18 +567,22 @@ the app from the same rule
    writer, such as an auto-enable, must take the same lock.
    The run-time name order (Architecture, Name order) keeps one skill for each name,
    because the name is the sandbox directory, so a duplicate never fails a
-   push. For a custom skill that name is
-   `frontmatter->>'name'` of the version the user runs.
+   push. For a custom skill that name is `plugin.name`; for each skill of a
+   plugin version it is `frontmatter->>'name'` of the version the user runs.
 6. `name-immutable` **A skill name never changes.** The frontmatter `name`,
    `Skill.name` and the bundle's wrapper directory, when there is one, must
    match (`skills/metadata.py:parse_skill_document`). Storage removes the
-   wrapper. A rename is a delete and a new skill. Custom names cannot match a
-   built-in.
+   wrapper. A user cannot rename a skill. Onyx owns a custom skill's name:
+   `plugin.name`. The SKILL.md name only pre-fills it, so a `-N` rename on
+   publish or transfer changes the name in every response, the name order,
+   chat and the sandbox (`db/plugin_access.py:load_user_plugin_states`,
+   `load_plugin_access`), and the stored frontmatter keeps the old name.
+   Custom names cannot match a built-in.
 7. `validate-before-sandbox` **Validate before content reaches a sandbox.**
    `_assemble_fileset` unzips the bundle of the version a user runs only when
    that version's `is_valid` is true, or after
    `skills/validation.py:validate_stored_custom_skill` passes for an
-   unclassified version (it checks the name in the version's frontmatter).
+   unclassified version (it checks the skill's name and the SKILL.md).
    `db/skill.py:persist_skill_validity` writes the result to the plugin
    versions that hold that bundle and are still unclassified.
    Writes check four limits in `skills/bundle.py:normalize_custom_bundle`.
@@ -771,14 +782,17 @@ the app from the same rule
     ([[mcp-and-custom-tools#access-grants-default-chat-only]]). A publish or
     a transfer to a marketplace that has the plugin name is refused, or
     takes a free name on request (`db/plugin.py:_move_plugin__no_commit`).
+    A transfer can set a new `name` (`TransferSkillOwnershipRequest.name`);
+    the API refuses a built-in skill name there and in an upload `name`
+    (`server/features/skill/api.py:_requested_name`).
     No foreign key checks the
     version pointers (`current_version_id`, `published_version_id`,
     `pending_version_id`); write them only through `db/plugin.py`, which sets
     them to a version of the same plugin.
     Public and author-less skills go to the Organization library, published.
-    Other skills go to the author's "My uploads". A duplicate name in one
-    marketplace gets the first free `-N` suffix on `plugin.name` only
-    (`db/plugin.py:free_plugin_name` in app code). The skill name lives only
+    Other skills go to the author's "My uploads". Only the admin user-delete
+    transfer gives a duplicate name the first free `-N` suffix on
+    `plugin.name` (`db/plugin.py:free_plugin_name` in app code). The stored SKILL.md name lives
     in `plugin_skill.frontmatter` (NOT NULL, a check requires a string
     `name`); the backfill seeds it with the name and description of the
     old skill row. No column stores the kind (skill or plugin):
@@ -787,7 +801,7 @@ the app from the same rule
     ([[#bundle-change-adds-version]]); the skill responses read
     `db/plugin_access.py:load_plugin_access`. The list and
     runtime names and descriptions come from the frontmatter of the version
-    the user runs. Migration `2d7510746863` adds `plugin_version.manifest`
+    the user runs; a skill version takes `plugin.name` as its name. Migration `2d7510746863` adds `plugin_version.manifest`
     and `plugin_version.needs` (nullable JSONB, NULL for a skill version).
     An old custom skill row with no plugin is ignored. Migration
     `65f8d8cd1bf3` drops `ck_private_skill_has_owner`: old rows go stale, and
@@ -875,8 +889,8 @@ the app from the same rule
     approve. A save never moves `published_version_id`. Review state is two
     pointers on `plugin`: a request sets `pending_version_id` (a newer request
     replaces it), and a publish or a deny clears it. There is no denied state.
-    A new skill created published takes the next free name on a clash
-    (`on_name_clash="rename"`); other publishes return CONFLICT. Requests
+    A new skill created published and other publishes return CONFLICT on a
+    clash. Requests
     (`GET /skills/review-requests`, approve, deny) need global
     `MANAGE_PLUGINS`; the list shows the plugin author and the version's
     `created_at`, and the admin approves or denies from a view of the version
@@ -931,12 +945,14 @@ the app from the same rule
     (`server/features/skill/api.py:save_plugin_upload`) adds a version to a
     plugin with the same name that the user authored and that is not a skill:
     the user's uploads first, then the Organization library
-    (`db/plugin.py:find_upload_target`);
-    `save_as_new` makes a new plugin with the next free name. A `plugin_id`
+    (`db/plugin.py:find_upload_target`). A new version of another user's
+    plugin needs Upload New Version (`plugin_id`);
+    `save_as_new` makes a new plugin. A new plugin takes the optional `name`
+    form field, else the manifest name; the preview sets
+    `target.name_taken` when "My uploads" already has it. A `plugin_id`
     form field (Upload New Version) binds the upload to that plugin
     (`_bound_upload_target`): the user must edit it
-    (`fetch_editable_skill(..., any_plugin=True)`), so a new version of another
-    user's plugin needs it. A synced plugin is refused
+    (`fetch_editable_skill(..., any_plugin=True)`), a synced plugin is refused
     (`refuse_if_synced`), and the manifest name must be the plugin name or the
     plugin.json name of its current version (Save as New and ownership
     transfer rename only the plugin); another name is `INVALID_INPUT`. The save stores
@@ -962,8 +978,10 @@ the app from the same rule
     plugin on (`PUT /skills/{id}/enabled`, bulk enable, a new upload, and a
     new version of a plugin the user has on) turns
     on each needed integration in `turn_on` with a connected status, through
-    `integrations/access.py:set_integration_enabled__no_commit`, and reloads
-    the user's Craft sessions when one changed.
+    `integrations/plugin_needs.py:turn_on_needed_integrations__no_commit`, and
+    reloads the user's Craft sessions when one changed. Bulk enable does this
+    one time for all the enabled plugins. An integration that the user lost
+    access to after the read is skipped, so the enable does not fail.
     The on/off switch and the name order stay per plugin: a plugin that
     loses any skill name does not load.
 26. `write-skill-limit` **A user's own write, other than a turn-off, never
@@ -1061,7 +1079,12 @@ the app from the same rule
     error (`reset_at`), and a 422 for a ref that names no commit counts as
     not found. The preview says when the caller or the company already has
     the source (`db/marketplace.py:source_added_for`). `GitHubMarketplaceConfig` lowercases owner and repo, so the
-    unique indexes catch a duplicate that differs only in case. Every JSON
+    unique indexes catch a duplicate that differs only in case. Preview and
+    create read the default branch first
+    (`server/features/skill/marketplace_api.py:_source_config`) and fail when
+    GitHub does not give it. A ref that names the default branch is stored as
+    no ref, and `db/marketplace.py:_same_source` also matches a row saved with
+    the default branch as its ref. Every JSON
     read in `skills/marketplace/reader.py` turns a `RecursionError` into a
     blocked entry or a failed read. Replace login needs no GitHub
     connection: the new login reads a public repository without one. The Celery task
@@ -1071,7 +1094,7 @@ the app from the same rule
     `db/plugin_access.py:seen_by_organization` makes the organization see
     them. A personal plugin belongs to the marketplace owner and starts off, as
     in Claude; the owner turns plugins on one at a time. `db/plugin.py:refuse_if_synced`
-    refuses content edits, uploads, restores, publishing, ownership transfer
+    refuses the edit view, content edits, uploads, restores, publishing, ownership transfer
     and delete of a synced plugin with "Change this plugin in GitHub.". A
     company plugin's shares and install settings still change. A personal
     plugin takes no user or group share and no install setting

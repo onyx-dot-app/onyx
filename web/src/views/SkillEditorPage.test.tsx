@@ -1,3 +1,4 @@
+import { FetchError } from "@/lib/fetcher";
 import type { ComponentProps } from "react";
 import type ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import type SkillFilesPicker from "@/sections/skills/SkillFilesPicker";
@@ -417,8 +418,8 @@ describe("SkillEditorPage", () => {
 
   it("requires confirmation before retrying a same-name creation disabled", async () => {
     const user = setupUser();
-    const conflict = Object.assign(new Error("Name conflict"), {
-      errorCode: "SKILL_NAME_CONFLICT",
+    const conflict = new FetchError("Name conflict", 409, {
+      error_code: "SKILL_NAME_CONFLICT",
     });
     const created = {
       id: "created-id",
@@ -466,11 +467,66 @@ describe("SkillEditorPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("blocks Create for a name that a create refused as taken", async () => {
+    const user = setupUser();
+    const mockToastError = jest.spyOn(toast, "error");
+    const taken = new FetchError(
+      "You already have a skill or plugin named 'report-writer'. Pick a different name.",
+      409,
+      { error_code: "CONFLICT", taken_name: "report-writer" }
+    );
+    mockCreateCustomSkillFromEditor.mockRejectedValueOnce(taken);
+
+    render(<SkillEditorPage />);
+    await fillRequiredFields(user);
+    await user.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        "report-writer is already in use. Pick a different name."
+      )
+    );
+    expect(
+      screen.queryByText("Create another “report-writer” skill?")
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(mockCreateCustomSkillFromEditor).toHaveBeenCalledTimes(1);
+    expect(mockRouterReplace).not.toHaveBeenCalled();
+    mockToastError.mockRestore();
+  });
+
+  it("checks a refused name again after the sharing changes", async () => {
+    const user = setupUser();
+    const mockToastError = jest.spyOn(toast, "error");
+    mockCreateCustomSkillFromEditor.mockRejectedValueOnce(
+      new FetchError("Taken", 409, {
+        error_code: "CONFLICT",
+        taken_name: "report-writer",
+      })
+    );
+
+    render(<SkillEditorPage />);
+    await fillRequiredFields(user);
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Create" })).toBeDisabled()
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit sharing" }));
+    await user.click(
+      screen.getByRole("button", { name: "Choose organization access" })
+    );
+
+    expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
+    mockToastError.mockRestore();
+  });
+
   it("keeps the confirmation open when disabled creation fails", async () => {
     const user = setupUser();
     const consoleError = jest.spyOn(console, "error").mockImplementation();
-    const conflict = Object.assign(new Error("Name conflict"), {
-      errorCode: "SKILL_NAME_CONFLICT",
+    const conflict = new FetchError("Name conflict", 409, {
+      error_code: "SKILL_NAME_CONFLICT",
     });
     const retry = deferred<SkillEditableDetail>();
     mockCreateCustomSkillFromEditor

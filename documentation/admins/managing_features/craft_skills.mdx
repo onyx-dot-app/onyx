@@ -149,8 +149,9 @@ A plugin with no Skill and no MCP server is refused, with the reason in the uplo
 
 A plugin keeps the name in its `plugin.json`.
 When a user uploads a plugin with the name of a plugin that they own or can edit, the upload becomes its next version.
-The user can select **Save as a New Plugin** to keep the old plugin and get a new one with the next free name.
-You publish, share and set the installation policy of an uploaded plugin as of any other Skill.
+The user can select **Save as a New Plugin** to keep the old plugin and get a new one. If the name is already in use,
+Onyx asks the user for a different name. You publish,
+share and set the installation policy of an uploaded plugin as of any other Skill.
 
 A plugin never gives access to an integration. Onyx matches each MCP server of the plugin to an integration by its URL,
 and each user sees their own state of that integration. The row of the plugin shows **N of M integrations available**.
@@ -230,7 +231,8 @@ Publishing means reviewing that Skill and then sharing it with the intended audi
 
 <Note>
   Publishing a Skill to the whole organization requires being its author or an Admin. Publishing cannot be undone:
-  a published Skill cannot become private again. Only Admins can delete a published Skill.
+  a published Skill cannot become private again.
+  Only a user with the organization-wide `manage:plugins` permission can delete a published Skill.
   You can delete a private Skill that you own or can edit.
 </Note>
 
@@ -330,7 +332,8 @@ A Skill has at most one pending request. A newer request replaces the older one.
 | **Organization**    | Everyone can use and preview the Skill.                   | Not available. Give **Can edit** to specific people or groups.                           |
 
 Users with **Can edit** can change instructions and files, update sharing within their permissions,
-and enable or disable the Skill. They can delete a private Skill. Only Admins can delete a published Skill.
+and enable or disable the Skill. They can delete a private Skill.
+Only a user with the organization-wide `manage:plugins` permission can delete a published Skill.
 
 A save on a published Skill does not reach the organization at once.
 The organization keeps the published version until the author or an Admin selects **Publish update** in the Skill's
@@ -346,6 +349,7 @@ A published Skill shows **Organization** in the sharing dialog. It has no option
 
 If another published Skill has the same name, Onyx refuses the publish.
 Transferring a private Skill to a person who has a Skill with the same name is also refused.
+The **Share** dialog then asks for a different name for the Skill of the new owner.
 A transfer of all private Skills during a user delete is not refused.
 It gives the moved Skill the next free plugin name.
 
@@ -357,7 +361,7 @@ and choose a value under **Installation**:
 | Policy | Effect |
 | --- | --- |
 | **Default access** | The Skill has no policy of its own and uses the **Default Access** setting. The option shows the current value. |
-| **Required** | Installed and always on. Members cannot turn it off. Only Admins can delete it. |
+| **Required** | Installed and always on. Members cannot turn it off. Only a user with the organization-wide `manage:plugins` permission can delete it. |
 | **Installed** | Installed for every member. Members can turn it off. |
 | **Available** | Members find it and turn it on if they want it. |
 | **Not available** | Hidden. Members cannot find it or turn it on, unless a share or a more open group setting gives them access. |
@@ -510,9 +514,8 @@ Do not transfer ownership to bots, service accounts, limited accounts, or inacti
 **Enable for me** and **Disable for me** change your personal library only.
 Use **Installed** or **Required** under **Installation** to deploy Skills to people with access.
 Open **More actions** for personal enablement and deletion. **Delete** removes selected Skills for everyone with access.
-Only an admin can delete a Skill that is published to the organization.
-This needs the organization-wide `manage:plugins` permission.
-The confirmation lists each selected Skill before deletion.
+Only a user with the organization-wide `manage:plugins` permission can delete a Skill that is published to the
+organization. The confirmation lists each selected Skill before deletion.
 
 ### Set access during upload
 

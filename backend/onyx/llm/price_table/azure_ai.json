@@ -3795,7 +3795,7 @@
       "name": "Phi-4",
       "open_weights": true,
       "reasoning": false,
-      "release_date": "2024-12-11",
+      "release_date": "2024-12-12",
       "temperature": true,
       "tool_call": false
     },
@@ -3821,9 +3821,9 @@
       "name": "Phi-4-mini",
       "open_weights": true,
       "reasoning": false,
-      "release_date": "2024-12-11",
+      "release_date": "2025-02-26",
       "temperature": true,
-      "tool_call": true
+      "tool_call": false
     },
     "phi-4-mini-reasoning": {
       "attachment": false,
@@ -3847,9 +3847,9 @@
       "name": "Phi-4-mini-reasoning",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2024-12-11",
+      "release_date": "2025-04-30",
       "temperature": true,
-      "tool_call": true
+      "tool_call": false
     },
     "phi-4-multimodal": {
       "attachment": true,
@@ -3873,10 +3873,10 @@
           "text"
         ]
       },
-      "name": "Phi-4-multimodal",
+      "name": "Phi-4-multimodal-instruct",
       "open_weights": true,
       "reasoning": false,
-      "release_date": "2024-12-11",
+      "release_date": "2025-02-26",
       "temperature": true,
       "tool_call": false
     },
@@ -3902,7 +3902,7 @@
       "name": "Phi-4-reasoning",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2024-12-11",
+      "release_date": "2025-04-30",
       "temperature": true,
       "tool_call": false
     },

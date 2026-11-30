@@ -214,6 +214,62 @@
       "temperature": true,
       "tool_call": true
     },
+    "Qwen/Qwen2.5-72B-Instruct": {
+      "attachment": false,
+      "cost": {
+        "input": 0.36,
+        "output": 0.4
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 32768,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Qwen2.5 72B Instruct",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2024-09-19",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "Qwen/Qwen3-14B": {
+      "attachment": false,
+      "cost": {
+        "input": 0.12,
+        "output": 0.24
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 40960,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Qwen3 14B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2025-04-28",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "Qwen/Qwen3-235B-A22B-Instruct-2507": {
       "attachment": false,
       "cost": {
@@ -1969,6 +2025,34 @@
       "structured_output": true,
       "temperature": true,
       "tool_call": true
+    },
+    "microsoft/phi-4": {
+      "attachment": false,
+      "cost": {
+        "input": 0.07,
+        "output": 0.14
+      },
+      "family": "phi",
+      "limit": {
+        "context": 16384,
+        "output": 16384
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Phi-4",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2024-12-12",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": false
     },
     "mistralai/Mistral-Nemo-Instruct-2407": {
       "attachment": false,

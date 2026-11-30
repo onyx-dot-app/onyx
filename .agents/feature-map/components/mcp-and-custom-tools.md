@@ -294,9 +294,15 @@ header of a migrated OpenAPI tool) loses to the token. A problem means
 no action of the integration is offered. The migration copies stored MCP actions.
 For an API integration with no stored actions, chat derives them from its
 OpenAPI spec or app settings in the current session.
-`MCPTool._run` sends the credential that construction resolved and opens no
-database session for it. Only an OAuth2 or Onyx login token that expires within
-`REFRESH_SKEW` resolves again (`integrations/call_credentials.py:resolve_fresh_call_credentials`).
+`MCPTool._run` sends the credential that construction resolved. An OAuth2 or Onyx
+login token that expires within `REFRESH_SKEW` resolves again
+(`integrations/call_credentials.py:resolve_fresh_call_credentials`), and so does
+each call with an OAuth provider, because the provider sends the stored token.
+A credential resolved again whose `sign_in_host` differs from construction's is
+a problem: the call still holds the old endpoint. The REST and preset tools use
+the same check. `mcp_oauth_provider` also checks `sign_in_host` after each
+stored-token read (`IntegrationTokenStorage.check_destination`), because the SDK
+reads the token again later in the call.
 For OAuth2 on a non-SSE transport, construction reads the server settings
 (`mcp_oauth_server`), and each call passes `make_integration_oauth_provider` with
 `IntegrationTokenStorage`, so the MCP SDK can refresh during the call. A 401, or an
@@ -478,8 +484,9 @@ cannot save Always allow on an action whose admin value is not Ask.
   choice on the integration. A
   save of an OAuth integration keeps its sign-in when the headers and
   `passthrough_auth` are the values the read returned, and refuses others.
-- The four admin MCP server routes of the public API, which the Terraform
-  provider calls (`POST /admin/mcp/servers/create`,
+- The four admin MCP server routes of the public API, which the deprecated
+  Terraform `onyx_mcp_server` resource calls (they are `deprecated` in OpenAPI;
+  the `onyx_integration` resource uses `/admin/integrations`) (`POST /admin/mcp/servers/create`,
   `GET /admin/mcp/servers/{id}`, `PATCH` and `DELETE /admin/mcp/server/{id}`,
   in `server/features/mcp/api.py`), are aliases on `mcp` integrations and take
   and return the `mcp_server` row id. `API_TOKEN` maps to `api_key`: `ADMIN` is
