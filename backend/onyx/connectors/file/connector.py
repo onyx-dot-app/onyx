@@ -36,7 +36,7 @@ from onyx.connectors.models import (
     TextSection,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.file_record import FileRecordNotFoundError, get_filerecords_by_file_ids
+from onyx.db.file_record import get_filerecords_by_file_ids
 from onyx.file_processing.extract_file_text import (
     ExtractionResult,
     extract_text_and_images,
@@ -365,12 +365,17 @@ class LocalFileConnector(LoadConnector, SlimConnector):
         metadata = load_zip_metadata(
             self._zip_metadata_file_id, self._zip_metadata_deprecated, strict=True
         )
-        for file_ids in batched(dict.fromkeys(self.file_locations), 500, strict=False):
+        has_missing_records = False
+        for batch in batched(self.file_locations, 500, strict=False):
+            file_ids = set(batch)
             with get_session_with_current_tenant() as db_session:
                 records = get_filerecords_by_file_ids(list(file_ids), db_session)
-                if len(records) != len(file_ids):
-                    raise FileRecordNotFoundError("A configured file record is missing")
-                documents: list[SlimDocument | HierarchyNode] = []
+                missing = file_ids.difference(record.file_id for record in records)
+                has_missing_records = has_missing_records or bool(missing)
+                documents: list[SlimDocument | HierarchyNode] = [
+                    SlimDocument(id=file_document_id(file_id, None))
+                    for file_id in missing
+                ]
                 for record in records:
                     name = record.display_name
                     if not is_indexable_file_type(name, None, allow_images=True):
@@ -386,6 +391,23 @@ class LocalFileConnector(LoadConnector, SlimConnector):
                         SlimDocument(id=file_document_id(record.file_id, document_id))
                     )
             yield documents
+
+        if has_missing_records:
+            # Indexing looks up custom IDs by the stored display name. Without
+            # that row any ID in the current manifest could belong to the upload.
+            logger.warning(
+                "Some configured uploads have no file record. Pruning keeps their "
+                "default IDs and the custom IDs still in the manifest."
+            )
+            custom_ids = (
+                entry["id"]
+                for entry in metadata.values()
+                if isinstance(entry, dict)
+                and isinstance(entry.get("id"), str)
+                and entry["id"]
+            )
+            for ids in batched(custom_ids, 500, strict=False):
+                yield [SlimDocument(id=doc_id) for doc_id in ids]
 
     def load_from_state(self) -> GenerateDocumentsOutput:
         """

@@ -8,7 +8,6 @@ from onyx.background.celery.celery_utils import extract_ids_from_runnable_connec
 from onyx.connectors.file.connector import LocalFileConnector
 from onyx.connectors.file.metadata import ZipMetadataError
 from onyx.connectors.models import Document, SlimDocument
-from onyx.db.file_record import FileRecordNotFoundError
 from onyx.db.models import FileRecord
 
 MODULE = "onyx.connectors.file.connector"
@@ -26,33 +25,36 @@ def test_file_slim_lists_the_indexed_ids_without_reading_file_contents() -> None
         ]
     ]
     connector = LocalFileConnector(
-        [r.file_id for r in records] + ["one"],
+        ["one"] * 500 + [r.file_id for r in records],
         zip_metadata_file_id="manifest",
     )
     with (
         patch(f"{MODULE}.get_session_with_current_tenant", return_value=nullcontext()),
         patch(
-            f"{MODULE}.get_filerecords_by_file_ids", return_value=records
+            f"{MODULE}.get_filerecords_by_file_ids", side_effect=[[records[0]], records]
         ) as read_records,
         patch("onyx.connectors.file.metadata.get_default_file_store") as store,
         patch(f"{MODULE}.get_default_file_store") as originals,
     ):
         store.return_value.read_file.return_value = BytesIO(
-            b'{"first.txt":{"id":"shared"},"other.pdf":{"id":"shared"}}'
+            b'{"first.txt":{"id":"shared"},"other.pdf":{"id":"shared"},"unused.txt":{"id":"stale"}}'
         )
         result = extract_ids_from_runnable_connector(connector, connector_type="file")
         assert result.raw_id_to_parent == {
             "FILE_CONNECTOR__three": None,
             "shared": None,
         }
-        read_records.assert_called_once()
+        assert [set(call.args[0]) for call in read_records.call_args_list] == [
+            {"one"},
+            {r.file_id for r in records},
+        ]
         originals.assert_not_called()
         store.return_value.read_file.assert_called_once_with(
             file_id="manifest", mode="b"
         )
 
 
-def test_unknown_membership_aborts_file_pruning() -> None:
+def test_unreadable_manifest_aborts_file_pruning() -> None:
     connector = LocalFileConnector(["one"], zip_metadata_file_id="manifest")
     with patch("onyx.connectors.file.metadata.get_default_file_store") as store:
         store.return_value.read_file.side_effect = OSError("unavailable")
@@ -61,12 +63,33 @@ def test_unknown_membership_aborts_file_pruning() -> None:
         store.assert_not_called()
         with pytest.raises(ZipMetadataError):
             list(connector.retrieve_all_slim_docs())
+
+
+def test_removed_uploads_are_pruned_with_other_file_records_missing() -> None:
+    # Legacy configs need not have file_names. Custom IDs are keyed by filename.
+    indexed = {
+        "FILE_CONNECTOR__kept",
+        "FILE_CONNECTOR__missing",
+        "custom-still-configured",
+        "FILE_CONNECTOR__removed",
+        "custom-removed",
+    }
+    connector = LocalFileConnector(
+        ["kept", "missing", "missing-custom"],
+        zip_metadata={"still-configured.txt": {"id": "custom-still-configured"}},
+    )
+    kept = FileRecord(file_id="kept", display_name="kept.txt", file_size=5)
     with (
         patch(f"{MODULE}.get_session_with_current_tenant", return_value=nullcontext()),
-        patch(f"{MODULE}.get_filerecords_by_file_ids", return_value=[]),
-        pytest.raises(FileRecordNotFoundError),
+        patch(f"{MODULE}.get_filerecords_by_file_ids", return_value=[kept]),
+        patch(f"{MODULE}.get_default_file_store") as originals,
     ):
-        list(LocalFileConnector(["one"]).retrieve_all_slim_docs())
+        listing = extract_ids_from_runnable_connector(connector, connector_type="file")
+        assert indexed - listing.raw_id_to_parent.keys() == {
+            "FILE_CONNECTOR__removed",
+            "custom-removed",
+        }
+        originals.assert_not_called()
 
 
 @pytest.mark.parametrize("metadata", [{}, {"sample.txt": {"id": "custom"}}])
