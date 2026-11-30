@@ -14403,11 +14403,6 @@
         "alt": "로고"
       }
     },
-    "initializingLoader": {
-      "initializing": {
-        "text": "{appName} 초기화 중"
-      }
-    },
     "inputElement": {
       "removeButton": {
         "tooltip": "제거"

@@ -1106,12 +1106,14 @@ ignores keys during IME composition.
 **First-run onboarding.** `AppPage` renders
 `web/src/lib/onboarding/components/OnboardingFlow.tsx`, and
 `web/src/lib/onboarding/hooks.ts:useShowOnboarding` decides whether it shows.
-The welcome screen shows a loader until `isOnboardingResolved` is true, so it
-mounts once in its final layout. A saved dismissal resolves the decision at
+Until `isOnboardingResolved` is true, the welcome screen shows Opal's
+`ChatInputLoader` in the composer row and hides the greeting and suggestions,
+so they mount once in their final layout. A saved dismissal resolves the decision at
 once. Otherwise the hook waits until the provider and chat session requests
 stop loading; a failed request also stops loading. While onboarding shows,
-the grid's bottom row is a fixed 30% of the page, so steps grow upward and the
-input's place does not depend on the previous layout or the load order.
+the grid's bottom row is half the page less half the resting input bar's
+height, so the input is centered as on the plain welcome screen, steps grow upward, and the input's
+place does not depend on the previous layout or the load order.
 The step order is in `web/src/lib/onboarding/constants.ts:STEP_CONFIG`.
 Dismissal and an admin's saved step live in `localStorage`, keyed by user id,
 so another browser starts again. The input lock is a comparison against
