@@ -333,7 +333,7 @@ export default function ScheduledRunHistory({
         onRowClick={(row) => {
           if (row.chat_session_id) appPosition.openChat(row.chat_session_id);
         }}
-        isRowClickable={(row) => Boolean(row.chat_session_id)}
+        canClickRow={(row) => Boolean(row.chat_session_id)}
         getRowLabel={(row) =>
           t("open", { time: timeFormat.absolute(row.started_at) })
         }

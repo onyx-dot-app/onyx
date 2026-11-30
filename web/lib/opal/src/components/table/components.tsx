@@ -159,7 +159,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
     selectionBehavior = "no-select",
     onSelectionChange,
     onRowClick,
-    isRowClickable,
+    canClickRow,
     getRowLabel,
     query,
     height,
@@ -545,7 +545,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
               {table.getRowModel().rows.map((row) => {
                 const rowId = hasDraggable ? getRowId(row.original) : undefined;
                 const rowClick =
-                  onRowClick && (isRowClickable?.(row.original) ?? true)
+                  onRowClick && (canClickRow?.(row.original) ?? true)
                     ? onRowClick
                     : undefined;
 
