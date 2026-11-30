@@ -27,8 +27,8 @@ limits are CE.
 - **A cloud tenant** that passes its weekly LLM cost, indexed chunks or API calls
   gets a 429 that names the metric and asks it to upgrade or wait. A trial has
   lower limits than a paid tenant. Its own admin cannot raise the limit.
-- **A playground user** may send 100 messages in the trial, over all their
-  chats and whichever way they send them. The 101st is refused: sent directly
+- **A playground user** may send 100 messages and start 3 deep research runs
+  in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
   refusal is its answer.
   Anyone who hits a limit sees one sentence: what ran out, when it opens
@@ -202,6 +202,15 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `prepare_chat_turn` before the question is saved. A queued question is saved
   first, then checked with nothing pending; so is a regeneration, which saves
   no question but answers one.
+  Deep research: `USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND` runs per
+  user for the trial. A run is an answer reserved for a deep research turn
+  (`chat_message.is_deep_research`, set in `reserve_chat_response_ids`), with the
+  clarifying questions left out (`is_clarification`); a regeneration reserves
+  its own answer, so it is a run. Counted by
+  `backend/onyx/db/usage.py:count_deep_research_runs` and checked beside the
+  other deep research validation in `prepare_chat_turn`: a direct question or
+  a regeneration with the run pending, a queued question with nothing pending
+  since its answer is reserved already.
   Images: `USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND` per user for the
   trial, counted from the image files the chat image tool saved in the user's
   chat sessions (`backend/onyx/db/usage.py:count_generated_images`). The tool

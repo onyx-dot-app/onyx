@@ -1220,6 +1220,7 @@ class UsageType(str, PyEnum):
     # Wall-clock seconds the tenant's chat sandboxes (VMs or containers) ran.
     SANDBOX_SECONDS = "sandbox_seconds"
     MESSAGES = "messages"
+    DEEP_RESEARCH_RUNS = "deep_research_runs"
 
 
 class WindowAnchor(str, PyEnum):
