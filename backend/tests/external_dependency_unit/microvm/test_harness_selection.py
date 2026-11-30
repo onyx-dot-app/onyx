@@ -250,6 +250,9 @@ def test_calls_that_see_different_node_states_agree(
         firecracker=_fake(), container=_fake(), firecracker_available=lambda: False
     )
     assert _backend(cached_no, ref) == "container"
+    # The VM on the down node is no longer this sandbox's: when the node
+    # comes back, its report stops the VM as an orphan.
+    assert registry.get_sandbox_placement(tenant_cache, ref.sandbox_id) is None
     # Another call also sees the node down, with a different cached answer:
     # it keeps the first choice, it does not replace it.
     cached_yes = SelectingHarnessSandbox(
@@ -415,6 +418,8 @@ def test_the_container_backend_offers_tools_without_a_kvm_node(
 
     monkeypatch.setattr(availability, "CONTAINER_HARNESS_ENABLED", True)
     assert availability.sandbox_tools_available()
+    # Only Firecracker reaches the browser service.
+    assert not availability.browser_tools_available(resumed=False)
     status = availability.get_sandbox_status()
     assert status.tools_offered
     assert status.tools_off_reason is None
@@ -428,6 +433,7 @@ def test_a_live_node_takes_new_sandboxes_in_the_status(
 ) -> None:
     monkeypatch.setattr(availability, "CONTAINER_HARNESS_ENABLED", True)
     report_node()
+    assert availability.browser_tools_available(resumed=False)
     status = availability.get_sandbox_status()
     assert status.new_sandbox_backend is HarnessBackend.FIRECRACKER
     assert status.firecracker_off_reason is None

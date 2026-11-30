@@ -84,7 +84,9 @@
   each version as
   `{WEB_DOMAIN}/app/artifacts/<artifact_id>/v<N>`, which opens the file in
   the output panel.
-  While the admin setting `browser_enabled` is on, the model also gets the
+  While the admin setting `browser_enabled` is on and Firecracker can serve
+  (`microvm/availability.py:browser_tools_available`; container sandboxes
+  have no browser yet and refuse browser calls), the model also gets the
   browser tools (`browser_open`, `browser_navigate`, `browser_snapshot`,
   `browser_act`, `browser_wait_for`, `browser_evaluate`, `browser_status`,
   `browser_dialog`), which drive the chat's own tabs in the VM's one Chrome;
@@ -342,7 +344,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         browser_tools.with_browser_tools appends
                                         BROWSER_TOOLS (rank BROWSER, after the family's
                                         sandbox tools) with ChatTurnSetup.browser_tools (the
-                                        browser_enabled setting, read once in
+                                        browser_enabled setting and
+                                        browser_tools_available, read once in
                                         prepare_chat_turn, off when the settings
                                         cannot be read); the token estimate counts
                                         their descriptions too

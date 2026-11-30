@@ -228,6 +228,13 @@ def sandbox_tools_configured() -> bool:
     return CONTAINER_HARNESS_ENABLED or STATIC_OFF_REASON is None
 
 
+def browser_tools_available(*, resumed: bool) -> bool:
+    """Whether chat sandboxes can have the browser: only Firecracker reaches
+    the browser service. A resumed run skips the node check, like
+    `sandbox_tools_configured`."""
+    return STATIC_OFF_REASON is None if resumed else firecracker_available()
+
+
 def sandbox_tools_available() -> bool:
     """Whether this deployment offers chat sandbox tools now, on either
     backend."""
