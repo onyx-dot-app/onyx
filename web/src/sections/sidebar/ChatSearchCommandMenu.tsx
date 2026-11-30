@@ -10,6 +10,8 @@ import { Section, useSidebarState } from "@opal/layouts";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
 import { toggleRightPanelInChat } from "@/app/app/stores/useChatSessionStore";
 import { CHAT_SHORTCUTS } from "@/lib/shortcuts/constants";
+import { sidebarWindow } from "@/lib/sidebar/utils";
+import { usePathname } from "@opal/navigation";
 import { useChatShortcutActions } from "@/lib/shortcuts/hooks";
 import { formatHotkey, isModalOpen } from "@/lib/shortcuts/utils";
 import CommandMenu, {
@@ -199,6 +201,7 @@ export default function ChatSearchCommandMenu({
 
   // Only a chat whose find bar has mounted can open it.
   const findAvailable = useChatFindStore((state) => state.mounted > 0);
+  const chatShown = sidebarWindow(usePathname()) === "chat";
   const shortcutItems: ShortcutAction[] = [
     {
       value: "new-session",
@@ -214,13 +217,18 @@ export default function ChatSearchCommandMenu({
       hotkey: CHAT_SHORTCUTS.toggleSidebar,
       run: () => setFolded((folded) => !folded),
     },
-    {
-      value: "toggle-output-panel",
-      icon: SvgSidebar,
-      label: t("chatSearch.shortcuts.toggleOutputPanel.label"),
-      hotkey: CHAT_SHORTCUTS.toggleOutputPanel,
-      run: toggleRightPanelInChat,
-    },
+    // Only over a shown chat, as the shortcut.
+    ...(chatShown
+      ? [
+          {
+            value: "toggle-output-panel",
+            icon: SvgSidebar,
+            label: t("chatSearch.shortcuts.toggleOutputPanel.label"),
+            hotkey: CHAT_SHORTCUTS.toggleOutputPanel,
+            run: toggleRightPanelInChat,
+          },
+        ]
+      : []),
     {
       value: "change-model",
       icon: SvgCpu,

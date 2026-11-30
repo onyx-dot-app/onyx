@@ -191,6 +191,9 @@ function useRailPeek({
   const wasPeekingRef = useRef(false);
   useLayoutEffect(() => {
     if (wasPeekingRef.current && !folded) {
+      // A close scheduled just before the unfold would end the peek mid-dock.
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = undefined;
       dockingRef.current = true;
       setDocking(true);
     }
@@ -711,14 +714,14 @@ function SidebarRail({ logo, footer, children }: SidebarRailProps) {
 // RailPeek — a rail tab that peeks its sidebar
 // ---------------------------------------------------------------------------
 
-interface SidebarRailPeekProps extends Omit<
+type SidebarRailPeekProps = Omit<
   React.HTMLAttributes<HTMLDivElement>,
   "onPointerEnter" | "onPointerLeave"
-> {
+> & {
   /** The tab, passed back to `Root`'s `onPeekChange` while it peeks. */
   peekKey: string;
   children: React.ReactNode;
-}
+};
 
 /**
  * Wraps a rail tab so that, while the sidebar is folded, hovering it peeks
@@ -731,9 +734,24 @@ function SidebarRailPeek({
   ...props
 }: SidebarRailPeekProps) {
   const railPeek = useContext(RailPeekContext);
+  // The peek replaces the name only under a pointer: keyboard focus, which
+  // opens no peek, keeps the tooltip.
+  const [hovered, setHovered] = useState(false);
+  const handlers = railPeek.handlersFor(peekKey);
   return (
-    <SidebarLabelTooltipOffContext.Provider value={railPeek.enabled}>
-      <div {...props} data-rail-peek="" {...railPeek.handlersFor(peekKey)}>
+    <SidebarLabelTooltipOffContext.Provider value={railPeek.enabled && hovered}>
+      <div
+        {...props}
+        data-rail-peek=""
+        onPointerEnter={(event) => {
+          setHovered(event.pointerType !== "touch");
+          handlers.onPointerEnter?.(event);
+        }}
+        onPointerLeave={() => {
+          setHovered(false);
+          handlers.onPointerLeave?.();
+        }}
+      >
         {children}
       </div>
     </SidebarLabelTooltipOffContext.Provider>

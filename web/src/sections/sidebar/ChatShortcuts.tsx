@@ -9,6 +9,8 @@ import {
 } from "@/lib/shortcuts/constants";
 import { toggleRightPanelInChat } from "@/app/app/stores/useChatSessionStore";
 import { useChatShortcutActions } from "@/lib/shortcuts/hooks";
+import { sidebarWindow } from "@/lib/sidebar/utils";
+import { usePathname } from "@opal/navigation";
 import { isModalOpen } from "@/lib/shortcuts/utils";
 
 export function useChatJumpHint() {
@@ -72,6 +74,7 @@ function ShortcutBinding({
 /** Binds the chat shortcuts in `CHAT_SHORTCUTS` while the app sidebar is mounted. */
 export default function ChatShortcuts() {
   const actions = useChatShortcutActions();
+  const chatShown = sidebarWindow(usePathname()) === "chat";
   const { isMac } = useBrowserInfo();
 
   return (
@@ -80,10 +83,14 @@ export default function ChatShortcuts() {
         hotkey={CHAT_SHORTCUTS.newChat}
         onPress={actions.newChat}
       />
-      <ShortcutBinding
-        hotkey={CHAT_SHORTCUTS.toggleOutputPanel}
-        onPress={toggleRightPanelInChat}
-      />
+      {/* Only over a shown chat: the store keeps the last chat current on
+          other windows, whose panel the user cannot see. */}
+      {chatShown && (
+        <ShortcutBinding
+          hotkey={CHAT_SHORTCUTS.toggleOutputPanel}
+          onPress={toggleRightPanelInChat}
+        />
+      )}
       <ShortcutBinding
         hotkey={CHAT_SHORTCUTS.openModelPicker}
         onPress={actions.toggleModelPicker}
