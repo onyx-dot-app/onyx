@@ -1597,7 +1597,7 @@
       "cost": {
         "cache_read": 0.01,
         "input": 0.1,
-        "output": 0.4
+        "output": 0.3
       },
       "family": "voxtral-small",
       "limit": {
@@ -1628,7 +1628,7 @@
       "cost": {
         "cache_read": 0.01,
         "input": 0.1,
-        "output": 0.4
+        "output": 0.3
       },
       "family": "voxtral-small",
       "limit": {
