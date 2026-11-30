@@ -829,8 +829,9 @@ GOOS=linux GOARCH=amd64 go test -c -tags kvm -o hostagent-kvm.test ./internal/kv
 # --pid=host --cgroupns=host container (KVM_AGENT_IMAGE, default debian:trixie-slim) and restarts it.
 ./hostagent-kvm.test -test.v -test.run TestRestartKVM
 # Egress: needs the proxy harness internal/kvmtest/testdata/harness (KVM_HARNESS_DIR, default
-# /opt/harness), the backend directory (KVM_PR_BACKEND, default /opt/pr/backend), a Python with
-# backend/requirements/default.txt (KVM_PYTHON) and Docker for Redis.
+# /opt/harness), the backend directory (KVM_PR_BACKEND, default /opt/pr/backend) inside a checkout
+# whose root holds sandbox_proxy, a Python with backend/requirements/default.txt (KVM_PYTHON) and
+# Docker for Redis.
 ./hostagent-kvm.test -test.v -test.run TestEgressKVM
 # mTLS listener and Dial (test CAs from internal/testcerts).
 ./hostagent-kvm.test -test.v -test.run TestDialKVM

@@ -69,6 +69,13 @@ type service struct {
 	log  string
 }
 
+// prPythonPath holds the backend and the repository root above it, where the
+// sandbox_proxy package lives.
+func prPythonPath() string {
+	backend := getenv("KVM_PR_BACKEND", "/opt/pr/backend")
+	return backend + string(os.PathListSeparator) + filepath.Dir(backend)
+}
+
 func startService(t *testing.T, name, logPath string, env []string, argv ...string) *service {
 	t.Helper()
 	f, err := os.Create(logPath)
@@ -175,7 +182,7 @@ func TestEgressKVM(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", "kvm-redis").Run() })
 	env := []string{"SANDBOX_RUNTIME=firecracker", "CACHE_BACKEND=redis", "REDIS_HOST=127.0.0.1", "REDIS_PORT=6379",
-		"MULTI_TENANT=false", "LOG_LEVEL=debug", "SANDBOX_NODE_REGISTRATION_SECRET=" + secret, "PYTHONPATH=" + getenv("KVM_PR_BACKEND", "/opt/pr/backend")}
+		"MULTI_TENANT=false", "LOG_LEVEL=debug", "SANDBOX_NODE_REGISTRATION_SECRET=" + secret, "PYTHONPATH=" + prPythonPath()}
 	confdir := filepath.Join(t.TempDir(), "confdir")
 	// The relay reaches the proxy only through its mTLS port, as in the chart.
 	upTLS, proxyTLSEnv := relayTLSFiles(t)

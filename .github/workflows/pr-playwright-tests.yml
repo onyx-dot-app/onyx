@@ -138,8 +138,8 @@ jobs:
           predicate-quantifier: every
           filters: |
             backend:
-              - 'backend/**'
-              - 'sandbox_proxy/**'
+              # One pattern: with `every`, a file must match each positive pattern.
+              - '{backend,sandbox_proxy}/**'
               - '!backend/tests/unit/**'
               - '!backend/tests/external_dependency_unit/**'
       - uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706

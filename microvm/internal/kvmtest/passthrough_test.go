@@ -259,7 +259,7 @@ func TestPassthroughKVM(t *testing.T) {
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", "kvm-redis").Run() })
 	penv := []string{"SANDBOX_RUNTIME=firecracker", "CACHE_BACKEND=redis", "REDIS_HOST=127.0.0.1", "REDIS_PORT=6379",
 		"MULTI_TENANT=false", "LOG_LEVEL=debug", "SANDBOX_NODE_REGISTRATION_SECRET=" + ptSecret,
-		"PYTHONPATH=" + getenv("KVM_PR_BACKEND", "/opt/pr/backend"), "HARNESS_CONFDIR=" + confdir}
+		"PYTHONPATH=" + prPythonPath(), "HARNESS_CONFDIR=" + confdir}
 	reg := startService(t, "reg_server", filepath.Join(logDir, "pt-reg.log"), penv, py, filepath.Join(harness, "reg_server.py"))
 	proxy := startService(t, "gate_proxy", filepath.Join(logDir, "pt-proxy.log"), penv, py, filepath.Join(harness, "gate_proxy.py"))
 	waitTCP(t, ctx, "127.0.0.1:8095", reg)

@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - "sandbox_proxy/**"
+      - "backend/onyx/egress/**"
       - "backend/onyx/server/features/build/configs.py"
       - "backend/onyx/server/features/build/sandbox/docker/**"
       - "backend/onyx/server/features/build/sandbox/image/Dockerfile"

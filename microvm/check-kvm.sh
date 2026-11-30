@@ -194,7 +194,7 @@ export KVM_ARTIFACTS_DIR="${artifacts}" KVM_IMG_DIR="${img}" KVM_VMS="${vms}" \
 
 if [ "${lane}" = full ]; then
   pull_as library/redis:7-alpine redis:7-alpine
-  (cd "${repo}/backend" && SANDBOX_RUNTIME=firecracker CACHE_BACKEND=redis MULTI_TENANT=false "${KVM_PYTHON}" -c \
+  (cd "${repo}/backend" && PYTHONPATH="${repo}/backend:${repo}" SANDBOX_RUNTIME=firecracker CACHE_BACKEND=redis MULTI_TENANT=false "${KVM_PYTHON}" -c \
     'import sandbox_proxy.addons.gate, onyx.server.features.microvm.api, onyx.microvm.registry')
 
   # The pass-through proxy CA. mitmproxy writes it at its first start.
