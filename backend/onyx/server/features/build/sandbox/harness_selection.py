@@ -23,6 +23,7 @@ from pydantic import JsonValue
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.microvm.models import FileListing, HarnessBackend
+from onyx.microvm.placement import forget_placement
 from onyx.microvm.registry import (
     SandboxPlacement,
     get_registered_node,
@@ -85,9 +86,26 @@ def choose_backend(
         if firecracker_available()
         else HarnessBackend.CONTAINER
     )
-    if tenant_cache.set_if_absent(key, pick.value, ex=CHOICE_SECONDS):
-        return pick
-    return _read_choice(tenant_cache, key) or pick
+    if not tenant_cache.set_if_absent(key, pick.value, ex=CHOICE_SECONDS):
+        pick = _read_choice(tenant_cache, key) or pick
+    if placement is not None and pick is HarnessBackend.CONTAINER:
+        # The VM on the down node must not come back as this sandbox's: with
+        # no placement the node report stops it as an orphan, and it never
+        # saves its sessions over the container's.
+        forget_placement(
+            get_shared_cache_backend(),
+            tenant_cache,
+            tenant_id=tenant_id,
+            sandbox_id=sandbox_id,
+            node_id=placement.node_id,
+            attempt=placement.attempt,
+            generation=placement.generation,
+        )
+        # Calls that no longer find the placement read the choice here.
+        tenant_cache.set_if_absent(
+            _CHOICE_PREFIX + str(sandbox_id), pick.value, ex=CHOICE_SECONDS
+        )
+    return pick
 
 
 def _read_choice(tenant_cache: CacheBackend, key: str) -> HarnessBackend | None:

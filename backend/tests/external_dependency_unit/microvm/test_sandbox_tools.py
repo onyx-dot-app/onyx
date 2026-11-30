@@ -360,6 +360,7 @@ def sandbox(
     monkeypatch.setattr(harness_factory, "_instance", instance)
     monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: True)
     monkeypatch.setattr(process_message, "sandbox_tools_configured", lambda: True)
+    monkeypatch.setattr(process_message, "browser_tools_available", lambda **_: True)
     return instance
 
 

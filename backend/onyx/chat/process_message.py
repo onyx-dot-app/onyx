@@ -127,6 +127,7 @@ from onyx.llm.interfaces import LLM, LLMUserIdentity
 from onyx.llm.models import ReasoningEffort, UserChatDefaults
 from onyx.llm.override_models import LLMOverride
 from onyx.microvm.availability import (
+    browser_tools_available,
     sandbox_tools_available,
     sandbox_tools_configured,
 )
@@ -575,7 +576,14 @@ def prepare_chat_turn(
                     else sandbox_tools_available()
                 )
             )
-            browser_tools = sandbox_tools and load_browser_enabled()
+            # Container sandboxes have no browser yet. With both backends a
+            # sandbox that runs in a container answers its browser calls with
+            # an error.
+            browser_tools = (
+                sandbox_tools
+                and browser_tools_available(resumed=parked_response_id is not None)
+                and load_browser_enabled()
+            )
             # The root agent can ask the user questions where approval
             # requests can wait: a signed-in user's saved, single-model turn
             # that is not deep research. Its run parks while it waits. An
