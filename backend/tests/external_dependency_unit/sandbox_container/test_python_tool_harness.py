@@ -4,6 +4,7 @@ rule are those of `test_docker_harness_sandbox.py`."""
 
 import json
 import posixpath
+import threading
 from collections.abc import Iterator
 from uuid import UUID
 
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation, ToolProgress
 from onyx.file_store.file_store import get_default_file_store
-from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.llm.models import ToolResult
 from onyx.server.features.build.sandbox.container.harness_sandbox import (
     ContainerHarnessSandbox,
@@ -189,6 +190,29 @@ def test_timeout_ends_the_code(
     assert "timed out after 2 seconds" in run.stderr
     # stderr streams once, after stdout, so the live view shows it.
     assert "".join(stderr_progress) == run.stderr
+
+
+def test_a_stop_kills_the_python_process(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    signal = CancellationSignal()
+    stop = threading.Timer(3.0, signal.cancel)
+    stop.start()
+    with cancellation_scope(signal), pytest.raises(AgentCancelled):
+        run_python_in_sandbox(
+            sandbox,
+            ref,
+            code="import time\ntime.sleep(120)",
+            files=[],
+            invocation=_invocation(""),
+            timeout_ms=120_000,
+            max_output_chars=100,
+        )
+    stop.join()
+    left = collect_exec_result(sandbox.exec_command(ref, "pgrep -f code.py"))
+    # pgrep exits 1 when no process matches.
+    assert left.exit_code == 1, left.head
 
 
 def test_an_exit_code_of_124_is_not_a_timeout(

@@ -246,12 +246,14 @@ def _command(
         # No bytecode: an imported attachment leaves no __pycache__ output.
         # Stderr goes through the cap while the code runs; stdout stays on fd 1.
         f"{{ MPLBACKEND=Agg PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 "
-        f"timeout --kill-after={_KILL_AFTER_SECONDS} "
+        # --foreground keeps Python in the command's process group, which a
+        # Stop kills.
+        f"timeout --foreground --kill-after={_KILL_AFTER_SECONDS} "
         f"{timeout_seconds} python3 {runner} {q(f'{run_dir}/code.py')} "
         f"2>&1 1>&3 3>&- < /dev/null | "
         f"python3 {runner} --cap {stderr} {stderr_max_bytes}; "
         f"rc=${{PIPESTATUS[0]}}; }} 3>&1; "
-        f"timeout --kill-after={_KILL_AFTER_SECONDS} {int(_GRACE_SECONDS)} "
+        f"timeout --foreground --kill-after={_KILL_AFTER_SECONDS} {int(_GRACE_SECONDS)} "
         f"python3 {runner} --manifest {q(workspace)} {_MANIFEST_MAX_ENTRIES} "
         f"> {q(f'{run_dir}/manifest.json')} 2> /dev/null; exit $rc"
     )
