@@ -10969,9 +10969,6 @@
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {액션 없음} one {액션 #개} other {액션 #개}}"
-      },
       "edit": {
         "tooltip": "에이전트 편집"
       },
@@ -11232,7 +11229,8 @@
         },
         "search": {
           "placeholder": "액션 필터링..."
-        }
+        },
+        "title": "작업"
       },
       "creator": {
         "all": {
@@ -11249,7 +11247,12 @@
         },
         "single": {
           "label": "작성자: {email}"
-        }
+        },
+        "title": "작성자"
+      },
+      "label": "필터",
+      "search": {
+        "placeholder": "사용자 및 작업 검색"
       }
     },
     "modals": {
@@ -11402,16 +11405,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {# 에이전트} other {# 에이전트}}"
-      },
       "empty": {
         "description": "직접 만든 에이전트와 공유받은 에이전트가 여기에 표시됩니다.",
-        "filteredDescription": "선택한 탭과 필터에 맞는 에이전트가 없습니다.",
+        "filteredDescription": "선택한 필터와 일치하는 에이전트가 없습니다.",
         "item": "에이전트"
       },
       "header": {
-        "description": "나와 팀의 사용 사례에 맞게 AI의 동작과 지식을 맞춤 설정하세요.",
         "title": "에이전트"
       },
       "newAgent": {
@@ -11424,27 +11423,33 @@
         "ariaLabel": "에이전트 페이지"
       },
       "sections": {
-        "all": {
-          "title": "모든 에이전트"
-        },
         "featured": {
-          "description": "팀에서 선별함",
-          "title": "추천 에이전트"
+          "title": "추천"
+        },
+        "mine": {
+          "title": "내가 만든 항목"
+        },
+        "others": {
+          "title": "다른 사용자가 만든 항목"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "모든 에이전트"
-        },
-        "your": {
-          "label": "내 에이전트"
-        }
+      "search": {
+        "placeholder": "에이전트 검색"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "사용자 변수 삽입"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "작성자: 나",
+        "owner": "작성자: {email}",
+        "onyx": "작성자: Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "{name} 더보기"
     }
   },
   "auth": {

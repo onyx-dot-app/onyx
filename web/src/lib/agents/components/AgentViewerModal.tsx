@@ -112,7 +112,7 @@ function AgentChatInput({ agent, onSubmit }: AgentChatInputProps) {
  * - Modal presentation instead of full page
  * - Read-only display (no form inputs, switches, or editable fields)
  * - Static text/badges instead of form controls
- * - Designed to be opened from AgentCard when clicking on the card body
+ * - Designed to be opened from an agent's row in the Agents list
  *
  * Sections displayed (mirroring AgentEditorPage):
  * - Agent info: name, description, avatar

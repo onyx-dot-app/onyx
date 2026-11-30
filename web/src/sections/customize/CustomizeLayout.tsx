@@ -28,17 +28,11 @@ export default function CustomizeLayout({
   const t = useTranslations("customize");
   return (
     <SettingsLayouts.Root width="lg" loading={loading} error={error}>
-      <SettingsLayouts.Header title={t(`tabs.${tab}`)}>
-        <Section
-          flexDirection="row"
-          justifyContent="end"
-          alignItems="center"
-          width="auto"
-          height="auto"
-          gap={0.5}
-          grow={1}
-        >
-          <Section height="auto" basis={16}>
+      <SettingsLayouts.Header
+        title={t(`tabs.${tab}`)}
+        stackActionsOnMobile
+        actions={[
+          <Section key="search" height="auto" basis={16}>
             <InputTypeIn
               icon="search"
               value={query}
@@ -46,10 +40,19 @@ export default function CustomizeLayout({
               aria-label={t("search")}
               onChange={(event) => onQueryChange(event.target.value)}
             />
-          </Section>
-          {controls}
-        </Section>
-      </SettingsLayouts.Header>
+          </Section>,
+          <Section
+            key="controls"
+            flexDirection="row"
+            alignItems="center"
+            width="auto"
+            height="auto"
+            gap={0.5}
+          >
+            {controls}
+          </Section>,
+        ]}
+      />
       <SettingsLayouts.Body>{children}</SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );

@@ -10969,9 +10969,6 @@
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {无操作} one {# 个操作} other {# 个操作}}"
-      },
       "edit": {
         "tooltip": "编辑智能体"
       },
@@ -11232,7 +11229,8 @@
         },
         "search": {
           "placeholder": "筛选操作..."
-        }
+        },
+        "title": "操作"
       },
       "creator": {
         "all": {
@@ -11249,7 +11247,12 @@
         },
         "single": {
           "label": "由 {email} 创建"
-        }
+        },
+        "title": "创建者"
+      },
+      "label": "筛选",
+      "search": {
+        "placeholder": "搜索人员和操作"
       }
     },
     "modals": {
@@ -11402,16 +11405,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {#智能体} other {#智能体}}"
-      },
       "empty": {
         "description": "你创建的智能体以及与你共享的智能体会显示在这里。",
-        "filteredDescription": "没有智能体符合所选标签页和筛选条件。",
+        "filteredDescription": "没有符合所选筛选条件的智能体。",
         "item": "智能体"
       },
       "header": {
-        "description": "为您和团队的使用场景定制 AI 的行为和知识。",
         "title": "智能体"
       },
       "newAgent": {
@@ -11424,27 +11423,33 @@
         "ariaLabel": "智能体页面"
       },
       "sections": {
-        "all": {
-          "title": "全部智能体"
-        },
         "featured": {
-          "description": "由您的团队精选",
-          "title": "精选智能体"
+          "title": "精选"
+        },
+        "mine": {
+          "title": "由你创建"
+        },
+        "others": {
+          "title": "由他人创建"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "全部智能体"
-        },
-        "your": {
-          "label": "您的智能体"
-        }
+      "search": {
+        "placeholder": "搜索智能体"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "插入用户变量"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "由你创建",
+        "owner": "由 {email} 创建",
+        "onyx": "由 Onyx 创建"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "{name} 的更多操作"
     }
   },
   "auth": {

@@ -10969,9 +10969,6 @@
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {Sin acciones} one {# acción} other {# acciones}}"
-      },
       "edit": {
         "tooltip": "Editar el agente"
       },
@@ -11232,7 +11229,8 @@
         },
         "search": {
           "placeholder": "Filtrar acciones..."
-        }
+        },
+        "title": "Acciones"
       },
       "creator": {
         "all": {
@@ -11249,7 +11247,12 @@
         },
         "single": {
           "label": "Por {email}"
-        }
+        },
+        "title": "Creado por"
+      },
+      "label": "Filtrar",
+      "search": {
+        "placeholder": "Buscar personas y acciones"
       }
     },
     "modals": {
@@ -11402,16 +11405,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {# Agente} other {# Agentes}}"
-      },
       "empty": {
         "description": "Aquí aparecen los agentes que creas y los que se comparten contigo.",
-        "filteredDescription": "Ningún agente coincide con la pestaña y los filtros seleccionados.",
+        "filteredDescription": "Ningún agente coincide con los filtros seleccionados.",
         "item": "agentes"
       },
       "header": {
-        "description": "Personaliza el comportamiento y el conocimiento de la IA para tus casos de uso y los de tu equipo.",
         "title": "Agentes"
       },
       "newAgent": {
@@ -11424,27 +11423,33 @@
         "ariaLabel": "Página de agentes"
       },
       "sections": {
-        "all": {
-          "title": "Todos los agentes"
-        },
         "featured": {
-          "description": "Seleccionados por tu equipo",
-          "title": "Agentes destacados"
+          "title": "Destacados"
+        },
+        "mine": {
+          "title": "Creados por ti"
+        },
+        "others": {
+          "title": "Creados por otros"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "Todos los agentes"
-        },
-        "your": {
-          "label": "Tus agentes"
-        }
+      "search": {
+        "placeholder": "Buscar agentes"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "Insertar una variable de usuario"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "por ti",
+        "owner": "por {email}",
+        "onyx": "por Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "Más para {name}"
     }
   },
   "auth": {

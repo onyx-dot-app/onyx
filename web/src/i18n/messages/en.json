@@ -10969,9 +10969,6 @@
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {No Actions} one {# Action} other {# Actions}}"
-      },
       "edit": {
         "tooltip": "Edit Agent"
       },
@@ -11232,7 +11229,8 @@
         },
         "search": {
           "placeholder": "Filter actions..."
-        }
+        },
+        "title": "Actions"
       },
       "creator": {
         "all": {
@@ -11249,7 +11247,12 @@
         },
         "single": {
           "label": "By {email}"
-        }
+        },
+        "title": "Created by"
+      },
+      "label": "Filter",
+      "search": {
+        "placeholder": "Search people and actions"
       }
     },
     "modals": {
@@ -11402,16 +11405,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {# Agent} other {# Agents}}"
-      },
       "empty": {
         "description": "Agents you create, and agents shared with you, appear here.",
-        "filteredDescription": "No agents match the selected tab and filters.",
+        "filteredDescription": "No agents match the selected filters.",
         "item": "agents"
       },
       "header": {
-        "description": "Customize AI behavior and knowledge for you and your team's use cases.",
         "title": "Agents"
       },
       "newAgent": {
@@ -11424,27 +11423,33 @@
         "ariaLabel": "Agents Page"
       },
       "sections": {
-        "all": {
-          "title": "All Agents"
-        },
         "featured": {
-          "description": "Curated by your team",
-          "title": "Featured Agents"
+          "title": "Featured"
+        },
+        "mine": {
+          "title": "Created by you"
+        },
+        "others": {
+          "title": "Created by others"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "All Agents"
-        },
-        "your": {
-          "label": "Your Agents"
-        }
+      "search": {
+        "placeholder": "Search agents"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "Insert user variable"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "by you",
+        "owner": "by {email}",
+        "onyx": "by Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "More for {name}"
     }
   },
   "auth": {

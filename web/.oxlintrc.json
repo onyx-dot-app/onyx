@@ -588,7 +588,6 @@
         "src/sections/usage/SpendByUserTable.tsx",
         "src/sections/usage/UserUsageDetailModal.tsx",
         "src/views/AgentEditorPage/page.tsx",
-        "src/views/AgentsCatalogPage/page.tsx",
         "src/views/AppPage.tsx",
         "src/views/admin/AgentsPage/AgentRowActions.tsx",
         "src/views/admin/AgentsPage/AgentsTable.tsx",

@@ -10969,9 +10969,6 @@
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {بدون إجراءات} one {# إجراء} other {# إجراءات}}"
-      },
       "edit": {
         "tooltip": "تعديل الوكيل"
       },
@@ -11232,7 +11229,8 @@
         },
         "search": {
           "placeholder": "تصفية الإجراءات..."
-        }
+        },
+        "title": "الإجراءات"
       },
       "creator": {
         "all": {
@@ -11249,7 +11247,12 @@
         },
         "single": {
           "label": "بواسطة {email}"
-        }
+        },
+        "title": "أنشأه"
+      },
+      "label": "تصفية",
+      "search": {
+        "placeholder": "البحث عن الأشخاص والإجراءات"
       }
     },
     "modals": {
@@ -11402,16 +11405,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, zero {# وكيل} one {وكيل واحد} two {وكيلان} few {# وكلاء} many {# وكيلًا} other {# وكيل}}"
-      },
       "empty": {
         "description": "تظهر هنا الوكلاء التي تنشئها والوكلاء التي تمت مشاركتها معك.",
-        "filteredDescription": "لا يطابق أي وكيل علامة التبويب وعوامل التصفية المحددة.",
+        "filteredDescription": "لا يوجد وكلاء يطابقون عوامل التصفية المحددة.",
         "item": "وكلاء"
       },
       "header": {
-        "description": "خصص سلوك الذكاء الاصطناعي ومعرفته لحالات الاستخدام الخاصة بك وبفريقك.",
         "title": "الوكلاء"
       },
       "newAgent": {
@@ -11424,27 +11423,33 @@
         "ariaLabel": "صفحة الوكلاء"
       },
       "sections": {
-        "all": {
-          "title": "جميع الوكلاء"
-        },
         "featured": {
-          "description": "مختارة من فريقك",
-          "title": "الوكلاء المميزون"
+          "title": "مميزة"
+        },
+        "mine": {
+          "title": "أنشأتها أنت"
+        },
+        "others": {
+          "title": "أنشأها آخرون"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "جميع الوكلاء"
-        },
-        "your": {
-          "label": "وكلاؤك"
-        }
+      "search": {
+        "placeholder": "البحث عن الوكلاء"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "إدراج متغير مستخدم"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "بواسطتك",
+        "owner": "بواسطة {email}",
+        "onyx": "بواسطة Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "المزيد لـ {name}"
     }
   },
   "auth": {
