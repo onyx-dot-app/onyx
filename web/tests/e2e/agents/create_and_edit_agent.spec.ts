@@ -7,6 +7,7 @@ import {
   grantWorkerPermissions,
   cleanupPermissionGroup,
 } from "@tests/e2e/utils/permissions";
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 
 // --- Locator Helper Functions ---
 const getNameInput = (page: Page) => page.locator('input[name="name"]');
@@ -328,7 +329,7 @@ test.describe("Assistant Creation and Edit Verification", () => {
       // `data-hover-group="sidebar-section"`, and we filter to the one whose
       // section title is exactly "Agents".
       // The Agents section lives in the Agents window of the rail.
-      await page.getByTestId("AppRail/agents").click();
+      await new AppShellPage(page).clickRailTab("agents");
       const agentsSidebarSection = page
         .locator('[data-hover-group="sidebar-section"]')
         .filter({ has: page.getByText("Agents", { exact: true }) });

@@ -1,6 +1,11 @@
 "use client";
 
-import { Children, type MouseEventHandler, type ReactNode } from "react";
+import {
+  Children,
+  isValidElement,
+  type MouseEventHandler,
+  type ReactNode,
+} from "react";
 import { useTranslations } from "next-intl";
 import {
   Badge,
@@ -44,8 +49,14 @@ export function CustomizeGroup({ title, children }: CustomizeGroupProps) {
         <Badge title={String(rows.length)} />
       </Section>
       <Section gap={0} alignItems="stretch" height="auto">
+        {/* Each wrapper takes its row's key, so filtering does not remount
+            the rows that stay. */}
         {rows.map((row, index) => (
-          <Section key={index} gap={0} height="auto">
+          <Section
+            key={isValidElement(row) && row.key !== null ? row.key : index}
+            gap={0}
+            height="auto"
+          >
             {index > 0 && (
               <Divider paddingParallel={0} paddingPerpendicular={0} />
             )}
