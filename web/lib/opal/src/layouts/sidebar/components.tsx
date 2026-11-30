@@ -51,8 +51,8 @@ const PEEK_CLOSE_DELAY_MS = 250;
  * pointer crossing tabs on its way into the peek keeps it. */
 const PEEK_SWITCH_DELAY_MS = 80;
 /** How long a peek takes to settle into the open sidebar; a little over the
- * fold duration, so the column has finished widening. */
-const PEEK_DOCK_MS = 260;
+ * dock transition in styles.css (320ms), so the column has finished widening. */
+const PEEK_DOCK_MS = 340;
 /** How long a closing peek fades out before its content goes; the CSS
  * animation (opal-sidebar-peek-out) takes the same time. */
 const PEEK_FADE_MS = 150;

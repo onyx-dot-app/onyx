@@ -92,6 +92,15 @@
    again. Then it returns to the column's flow at the same spot. */
 .opal-sidebar-root__column[data-railed][data-docking] {
   @apply relative z-40 overflow-visible;
+  /* A decelerating curve, a little slower than a plain fold: the card and
+     the column settle together. PEEK_DOCK_MS in components.tsx waits for it. */
+  --sidebar-dock-duration: 320ms;
+  --sidebar-dock-ease: cubic-bezier(0.2, 0, 0, 1);
+  transition: width var(--sidebar-dock-duration) var(--sidebar-dock-ease);
+}
+.opal-sidebar-root__column[data-railed][data-docking]
+  > .opal-sidebar-root__rail {
+  transition: border-color var(--sidebar-dock-duration) var(--sidebar-dock-ease);
 }
 .opal-sidebar-root__column[data-railed][data-docking]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
@@ -105,8 +114,9 @@
   padding-bottom: 0;
   visibility: visible;
   transition-property: inset, border-width, border-radius, box-shadow, padding;
-  transition-duration: var(--duration-sidebar-fold);
-  transition-timing-function: ease-in-out;
+  transition-duration: var(--sidebar-dock-duration);
+  transition-timing-function: var(--sidebar-dock-ease);
+  will-change: inset, border-radius;
 }
 
 /* Closing, the card fades out before its content goes. */
@@ -137,8 +147,9 @@
     animation: none;
     opacity: 0;
   }
+  .opal-sidebar-root__column[data-railed][data-docking],
   .opal-sidebar-root__column[data-railed][data-docking]
-    > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
+    > .opal-sidebar-root__inner {
     transition: none;
   }
 }
