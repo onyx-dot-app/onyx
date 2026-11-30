@@ -94,12 +94,6 @@ Do not link or embed the generated image(s). Continue the task if needed; otherw
 """.strip()
 
 
-FILE_REMINDER = """
-Your code execution generated file(s) with download links.
-If you reference or share these files, use the exact markdown format [filename](file_link) with the file_link from the execution result.
-""".strip()
-
-
 # Wrapped in <system-reminder> tags by prepare_model_messages when
 # the per-request image cap drops images from the outgoing request.
 IMAGE_DROP_REMINDER = """

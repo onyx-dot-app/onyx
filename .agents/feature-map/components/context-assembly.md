@@ -307,8 +307,8 @@ counts what is sent, not the stored token counts.
 7. `file-notice-names-offered-tools` **A file notice names only tools the model
    has this step.** `chat/prompt_utils.py:_create_file_tool_metadata_message`
    prefers `read_file`, then internal search (only for files with
-   `FileToolMetadata.indexed`; `SKIPPED` uploads such as code files are not),
-   then the Python tool (only for files staged for it). A notice that names a
+   `FileToolMetadata.indexed`; `SKIPPED` uploads such as code files are not).
+   Other files go under a header that says no tool can read them. A notice that names a
    missing tool, or search for an unindexed file, makes the model guess or
    search the web.
 8. `history-builder-callers` **`chat/prompt_utils.py:prepare_prompt` has

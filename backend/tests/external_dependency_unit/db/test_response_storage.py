@@ -185,6 +185,7 @@ from onyx.server.query_and_chat.streaming_models import (
     SearchToolDocumentsDelta,
     SearchToolQueriesDelta,
 )
+from onyx.tools.constants import PYTHON_TOOL_NAME
 from onyx.tools.models import (
     CustomToolCallSummary,
     CustomToolUserFileSnapshot,
@@ -193,7 +194,6 @@ from onyx.tools.models import (
     LlmPythonExecutionResult,
     MemoryOperation,
     MemoryUpdated,
-    PythonExecutionDelta,
     PythonExecutionFile,
     ToolCallInfo,
     ToolExecutionError,
@@ -203,7 +203,6 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.sandbox.models import PublishedFile, PublishedFiles
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LibraryCreateLibraryFileTool,
@@ -2543,8 +2542,9 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
     db_session: Session, conversation: ChatSession, tool_record: Tool, tool_kind: str
 ) -> None:
     if tool_kind == "python":
+        # Saved chats still hold calls of the removed Python tool.
         call = ToolCall(
-            id="call", name=PythonTool.NAME, arguments={"code": "print('hello')"}
+            id="call", name=PYTHON_TOOL_NAME, arguments={"code": "print('hello')"}
         )
         output = LlmPythonExecutionResult(
             stdout="hello world",
@@ -2558,10 +2558,8 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
             ],
         )
         result = ToolResult(content=output.model_dump_json(), details=output)
-        progress = ToolProgress(
-            details=PythonExecutionDelta(stdout="hello world", stderr="warning")
-        )
-        implementation = PythonTool.__name__
+        progress = ToolProgress(details=result.details)
+        implementation = "PythonTool"
     elif tool_kind == "image":
         call = ToolCall(
             id="call", name=ImageGenerationTool.NAME, arguments={"prompt": "a tree"}

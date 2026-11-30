@@ -574,8 +574,10 @@ Community downgrade clears it ([[billing]]).
    runtime replay; `USAGE_ONLY` sessions still take the legacy path.
    The legacy marker is what
    `db/chat_response.py:save_chat_response_to_db` appends. Legacy dispatch is
-   on the class name ([[tools-framework#replay-by-class-name]]), and its
-   `run_python` builder parses the saved result JSON
+   on the class name ([[tools-framework#replay-by-class-name]]). It has no
+   branch for the removed Python tool: the tool row is gone
+   (migration `78c400af5cba`), so legacy replay skips those calls. Runtime
+   replay still draws saved `run_python` results
    ([[code-execution#run-python-result-json]]).
 9. `tool-id-not-foreign-key` **`ToolCall.tool_id` is not a foreign key.**
    Runtime replay skips a call and its child steps when the stored result type

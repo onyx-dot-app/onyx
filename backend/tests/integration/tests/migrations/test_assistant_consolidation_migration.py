@@ -67,9 +67,7 @@ def test_cold_startup_default_assistant() -> None:
         assert "read_file" in tool_names, (
             "Default assistant should have FileReaderTool attached"
         )
-        assert "run_python" in tool_names, (
-            "Default assistant should have PythonTool attached"
-        )
+        assert "run_python" not in tool_names, "The Python tool is retired"
 
         # Also verify by display names for clarity
         assert "Internal Search" in tool_display_names, (
@@ -83,9 +81,6 @@ def test_cold_startup_default_assistant() -> None:
         )
         assert "File Reader" in tool_display_names, (
             "Default assistant should have File Reader tool"
-        )
-        assert "Code Interpreter" in tool_display_names, (
-            "Default assistant should have Code Interpreter tool"
         )
 
         # Should have exactly 6 tools

@@ -120,7 +120,7 @@ get tool metadata.
    `chat/files.py:resolve_context_user_files` once. It returns the
    project's files and the custom agent's files apart (a file in both is the
    agent's), and the result feeds prompt loading, the `read_file` id list,
-   the Python tool's file staging and, in a turn with the sandbox, the
+   and, in a turn with the sandbox, the
    background copy into the chat's VM (`chat/files.py:place_chat_files`:
    the chat's attachments/project/ and attachments/agent/, [[code-execution]]). A
    path that collects project or agent files on its own can drop a source or

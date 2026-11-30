@@ -82,12 +82,11 @@ ARTIFACT_FILES_DIR = f"{CHAT_FILES_DIR}/artifacts"
 SEARCH_FILES_DIR = f"{CHAT_FILES_DIR}/search"
 # The longest file name, in UTF-8 bytes, of the VM's file system.
 _MAX_NAME_BYTES = 255
-# The longest file name, in characters, that the Python tool stages
-# (CODE_INTERPRETER_FILENAME_MAX_LENGTH).
+# The longest file name, in characters.
 _MAX_NAME_CHARS = 200
 # Characters that chat file names never keep: the ones that a shell reads,
 # also inside double quotes (the tools tell the model to use the paths in
-# commands), and ":", which the Python tool replaces when it stages a file.
+# commands), and ":".
 _REPLACED_CHARACTERS = frozenset("$`'\"\\;&|()<>!*?[]{}~#:")
 
 # Parent of the files that Onyx writes outside every session directory (for
@@ -156,9 +155,7 @@ BROWSER_VIEW_LEASE_SECONDS = 60.0
 
 
 def _strip_trailing_spaces_and_dots(text: str) -> str:
-    """`text` without the whitespace and dots at its end, which the Python
-    tool strips when it stages a file. A chat file name starts with a hex
-    digit or `-`, so the Python tool's strip of the start changes nothing."""
+    """`text` without the whitespace and dots at its end."""
     end = len(text)
     while end and (text[end - 1].isspace() or text[end - 1] == "."):
         end -= 1
@@ -172,8 +169,7 @@ def safe_file_name(names: Sequence[str], *, prefix: str = "", suffix: str = "") 
     dots, with `suffix` after its stem. Its stem is cut so that the whole
     name fits _MAX_NAME_CHARS and _MAX_NAME_BYTES; it keeps its extension
     unless the extension takes more than half of either. `prefix` + "file"
-    when none keeps a name. The Python tool stages each such name
-    unchanged."""
+    when none keeps a name."""
     for raw in names:
         base = _strip_trailing_spaces_and_dots(
             "".join(

@@ -46,7 +46,6 @@ from onyx.prompts.chat_prompts import (
     ANSWER_COMPLETENESS_REMINDER,
     ANSWER_COVERAGE_GUIDANCE,
     DEFAULT_SYSTEM_PROMPT,
-    FILE_REMINDER,
     IMAGE_GEN_REMINDER,
     LAST_CYCLE_CITATION_REMINDER,
     OPEN_URL_REMINDER,
@@ -90,7 +89,7 @@ from onyx.tools.constants import (
     FILE_READER_TOOL_NAME,
 )
 from onyx.tools.interface import Tool
-from onyx.tools.models import LlmPythonExecutionResult, ToolPreference
+from onyx.tools.models import ToolPreference
 from onyx.tools.ordering import ToolRank, tool_order
 from onyx.tools.tool_implementations.code_mode.sandbox import TOOLS_NAMESPACE
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
@@ -104,7 +103,6 @@ from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OpenURLTool,
 )
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import with_browser_tools
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     SANDBOX_TOOLS,
@@ -158,12 +156,6 @@ def build_chat_reminder(
         )
         or context.has_context_documents
         or has_history_citations,
-        include_file_reminder=any(
-            part.tool_name == PythonTool.NAME
-            and isinstance(part.details, LlmPythonExecutionResult)
-            and part.details.generated_files
-            for part in parts
-        ),
         include_image_reminder=any(
             isinstance(part.details, FinalImageGenerationResponse)
             and part.details.generated_images
@@ -358,7 +350,6 @@ def calculate_reserved_tokens(
         WebSearchTool.DESCRIPTION_NO_SITE_FILTER,
         OpenURLTool.DESCRIPTION_NO_WEB_FETCH,
         PostgresTool.DESCRIPTION,
-        PythonTool.DESCRIPTION,
         ImageGenerationTool.DESCRIPTION,
         MemoryTool.DESCRIPTION,
         *(
@@ -398,7 +389,6 @@ def calculate_reserved_tokens(
 def build_reminder_message(
     reminder_text: str | None,
     include_citation_reminder: bool,
-    include_file_reminder: bool,
     include_image_reminder: bool,
     is_last_cycle: bool,
 ) -> str | None:
@@ -415,8 +405,6 @@ def build_reminder_message(
             reminder += "\n\n" + REQUIRE_CITATION_GUIDANCE
         reminder += "\n\n" + ANSWER_COVERAGE_GUIDANCE
         reminder += "\n\n" + ANSWER_COMPLETENESS_REMINDER
-    if include_file_reminder:
-        reminder += "\n\n" + FILE_REMINDER
     if include_image_reminder:
         reminder += "\n\n" + IMAGE_GEN_REMINDER
     reminder = reminder.strip()
@@ -829,19 +817,9 @@ def _create_file_tool_metadata_message(
     usage setting). Naming a tool the model was never given makes it invent
     workarounds — it searches the web for the document or guesses the contents.
 
-    Preference order is read_file, then internal search, then the python tool.
-    read_file pages through a file directly; search retrieves from the indexed
-    copy; the python tool is handed the files themselves, so prompt truncation
-    does not take them away from it.
-
-    The python tier lists only files that actually reached
-    ``chat_files_for_tools`` (see ``FileToolMetadata.staged_for_tools``) —
-    summary-truncated files are listed for the LLM but never staged, so naming
-    python for them would send the model after bytes it does not have. Other
-    files in the same notice go under the no-reader header. The
-    notice also stops short of promising a path, because PythonTool normalizes
-    and de-duplicates filenames at staging time and applies its own count and
-    byte caps.
+    Preference order is read_file, then internal search. read_file pages
+    through a file directly; search retrieves from the indexed copy. Other
+    files go under the no-reader header.
 
     An unreported tool set names no tool. Steps that offer none are common (a
     deep-research final report runs with no tools), and under-promising is the
@@ -881,19 +859,7 @@ def _create_file_tool_metadata_message(
             )
             lines.extend(_entries(searchable))
 
-    python_offered = PythonTool.NAME in offered
-    staged = [meta for meta in remaining if python_offered and meta.staged_for_tools]
-    unreadable = [
-        meta for meta in remaining if not (python_offered and meta.staged_for_tools)
-    ]
-    if staged:
-        lines.append(
-            "These files are attached but too large to include in full. The "
-            "python tool receives them — read them there, listing the working "
-            "directory if a name does not resolve. Do not guess their contents "
-            "or search the web for them:"
-        )
-        lines.extend(_entries(staged))
+    unreadable = remaining
     if unreadable:
         lines.append(
             "These files are attached but too large to include in full, and no "

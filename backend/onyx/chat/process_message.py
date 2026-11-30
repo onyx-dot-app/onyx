@@ -35,7 +35,6 @@ from onyx.chat.files import (
     determine_search_params,
     extract_context_files,
     load_chat_files,
-    load_context_user_files_for_tools,
     place_chat_files,
     resolve_context_user_files,
 )
@@ -883,11 +882,6 @@ def prepare_chat_turn(
             )
         loaded_files = load_chat_files(file_inputs, text_file_ids=text_file_ids)
         chat_files_for_tools = convert_loaded_files_to_chat_files(loaded_files)
-        chat_files_for_tools.extend(
-            load_context_user_files_for_tools(
-                context_user_files, {file.filename for file in chat_files_for_tools}
-            )
-        )
         history = convert_chat_history(
             chat_history=captured_history,
             files=loaded_files,

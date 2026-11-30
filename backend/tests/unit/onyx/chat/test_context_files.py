@@ -6,7 +6,6 @@ Covers:
 - Search filter / search_usage determination in the caller
 """
 
-from io import BytesIO
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -17,7 +16,6 @@ from onyx.chat.files import (
     determine_search_params,
     extract_context_files,
     load_chat_files,
-    load_context_user_files_for_tools,
     resolve_context_user_files,
 )
 from onyx.chat.models import AvailableFiles, ContextUserFiles, SearchParams
@@ -26,10 +24,6 @@ from onyx.db.enums import UserFileStatus
 from onyx.db.models import ChatMessage, UserFile
 from onyx.db.user_file import capture_user_file_metadata
 from onyx.file_processing.file_types import (
-    PDF_MIME_TYPE,
-    PLAIN_TEXT_MIME_TYPE,
-    PRESENTATION_MIME_TYPE,
-    SPREADSHEET_MIME_TYPE,
     WORD_PROCESSING_MIME_TYPE,
 )
 from onyx.file_store.models import (
@@ -42,7 +36,7 @@ from onyx.file_store.models import (
 from onyx.tools.models import SearchToolUsage
 
 
-def test_overflow_metadata_only_stages_tabular_files_for_tools() -> None:
+def test_overflow_metadata_lists_files_by_user_file_id() -> None:
     files = [
         UserFileMetadata(
             id=uuid4(),
@@ -66,45 +60,10 @@ def test_overflow_metadata_only_stages_tabular_files_for_tools() -> None:
         )
     load.assert_not_called()
     assert not result.file_texts
-    assert {
-        item.filename: (item.file_id, item.staged_for_tools)
-        for item in result.file_metadata_for_tool
-    } == {
-        "data.csv": (str(files[0].id), True),
-        "report.pdf": (str(files[1].id), False),
-        "brief.docx": (str(files[2].id), True),
-    }
-
-
-def test_office_and_tabular_context_files_are_staged_for_code_interpreter() -> None:
-    files = [
-        UserFileMetadata(
-            id=uuid4(),
-            file_id=str(uuid4()),
-            name=name,
-            file_type=mime,
-            token_count=10,
-        )
-        for name, mime in (
-            ("template.docx", WORD_PROCESSING_MIME_TYPE),
-            ("deck.pptx", PRESENTATION_MIME_TYPE),
-            ("data.xlsx", SPREADSHEET_MIME_TYPE),
-            ("report.pdf", PDF_MIME_TYPE),
-            ("notes.txt", PLAIN_TEXT_MIME_TYPE),
-        )
-    ]
-    file_store = MagicMock()
-    file_store.read_file.side_effect = lambda file_id, **_: BytesIO(file_id.encode())
-
-    with patch("onyx.chat.files.get_default_file_store", return_value=file_store):
-        staged = load_context_user_files_for_tools(files, set())
-        file_store.read_file.assert_not_called()
-        contents = {chat_file.filename: chat_file.content for chat_file in staged}
-
-    assert contents == {
-        "template.docx": files[0].file_id.encode(),
-        "deck.pptx": files[1].file_id.encode(),
-        "data.xlsx": files[2].file_id.encode(),
+    assert {item.filename: item.file_id for item in result.file_metadata_for_tool} == {
+        "data.csv": str(files[0].id),
+        "report.pdf": str(files[1].id),
+        "brief.docx": str(files[2].id),
     }
 
 
@@ -600,7 +559,6 @@ class TestExtractContextFiles:
 
         assert result.use_as_search_filter is True
         assert [m.filename for m in result.file_metadata_for_tool] == ["analyze.py"]
-        assert result.file_metadata_for_tool[0].staged_for_tools is True
         assert result.file_metadata_for_tool[0].indexed is False
 
     @patch("onyx.chat.files.DISABLE_VECTOR_DB", True)
