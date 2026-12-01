@@ -3,6 +3,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
 const LIST_PATH = "/app/scheduled-tasks";
 const DETAIL_PATH = /\/app\/scheduled-tasks\/(?!new(?:$|\?))[^/?]+(?:\?.*)?$/;
 const RUN_TIMEOUT_MS = 120_000;
+/** The rail's unviewed count refresh (`UNVIEWED_COUNT_REFRESH_INTERVAL_MS`). */
+const RAIL_COUNT_REFRESH_MS = 30_000;
 
 /** The scheduled tasks pages under /app and the run banner in chat. */
 export class AppScheduledTasksPage {
@@ -90,7 +92,10 @@ export class AppScheduledTasksPage {
     await expect(
       this.finishedRun.getByRole("img", { name: "New results" })
     ).toBeVisible();
-    await expect(this.railUnseenMarker).toBeVisible();
+    // The rail polls the unviewed count every 30 seconds.
+    await expect(this.railUnseenMarker).toBeVisible({
+      timeout: RAIL_COUNT_REFRESH_MS + 10_000,
+    });
   }
 
   async openRun(): Promise<void> {

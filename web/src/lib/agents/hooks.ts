@@ -158,16 +158,17 @@ export function usePinnedAgents() {
   );
   // Whose pins the list holds, so a user switch never writes another's list.
   const [pinsCopiedFor, setPinsCopiedFor] = useState<string | null>(null);
-  // The same, for a write that settles later: its rollback must not put back
-  // a list once the list belongs to another user.
-  const pinsCopiedForRef = useRef<string | null>(null);
+  // Bumped by every write and every copy. A failed write rolls back only if
+  // nothing replaced the list since it started: not a later write, and not a
+  // copy (a refresh, or another user's pins).
+  const listGenerationRef = useRef(0);
 
   useEffect(() => {
     if (agents.length > 0) {
       setLocalPinnedAgents(serverPinnedAgents);
       setPinsCopiedFrom(userResolution);
       setPinsCopiedFor(user?.id ?? null);
-      pinsCopiedForRef.current = user?.id ?? null;
+      listGenerationRef.current += 1;
     }
   }, [serverPinnedAgents, agents.length, userResolution, user?.id]);
   const hasSyncedPins = pinsCopiedFrom !== null && pinsCopiedFrom !== "loading";
@@ -201,17 +202,18 @@ export function usePinnedAgents() {
         ? [...localPinnedAgents, agent]
         : localPinnedAgents.filter((a) => a.id !== agent.id);
       setLocalPinnedAgents(newPinned);
-      const writer = pinsCopiedFor;
+      const generation = ++listGenerationRef.current;
 
       try {
         await pinAgents(newPinned.map((a) => a.id));
         refreshUser();
       } catch (error) {
-        if (pinsCopiedForRef.current === writer) setLocalPinnedAgents(previous);
+        if (listGenerationRef.current === generation)
+          setLocalPinnedAgents(previous);
         throw error;
       }
     },
-    [canWritePins, localPinnedAgents, pinsCopiedFor, refreshUser]
+    [canWritePins, localPinnedAgents, refreshUser]
   );
 
   const updatePinnedAgents = useCallback(
@@ -220,17 +222,18 @@ export function usePinnedAgents() {
       if (!canWritePins) throw new Error("Pins are not loaded yet");
       const previous = localPinnedAgents;
       setLocalPinnedAgents(newPinnedAgents);
-      const writer = pinsCopiedFor;
+      const generation = ++listGenerationRef.current;
 
       try {
         await pinAgents(newPinnedAgents.map((a) => a.id));
         refreshUser();
       } catch (error) {
-        if (pinsCopiedForRef.current === writer) setLocalPinnedAgents(previous);
+        if (listGenerationRef.current === generation)
+          setLocalPinnedAgents(previous);
         throw error;
       }
     },
-    [canWritePins, localPinnedAgents, pinsCopiedFor, refreshUser]
+    [canWritePins, localPinnedAgents, refreshUser]
   );
 
   return {
