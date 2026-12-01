@@ -1372,8 +1372,10 @@ def search_artifacts(
     top_k = min(max(arguments.top_k, 1), LIBRARY_SEARCH_MAX_TOP_K)
     filters = arguments.filters or LibraryListFilters()
     queries = arguments.search_query
-    content = [
-        not DISABLE_VECTOR_DB and not query.search_title_only for query in queries
+    content_query_indices = [
+        index
+        for index, query in enumerate(queries)
+        if not DISABLE_VECTOR_DB and not query.search_title_only
     ]
     # The words of each query that a name, a title and a snippet match.
     # Stopwords go after the split, so "What's" leaves no stray "s". An
@@ -1410,7 +1412,7 @@ def search_artifacts(
                 raise tool_error(f"No chat {arguments.chat_id} of yours")
             document_index: DocumentIndex | None = None
             embedding_model: EmbeddingModel | None = None
-            if any(content) and candidates:
+            if content_query_indices and candidates:
                 search_settings = get_current_search_settings(db_session)
                 document_index = get_default_document_index(search_settings, None)
                 # The other sorts search by keyword only and embed no query.
@@ -1426,8 +1428,9 @@ def search_artifacts(
             str(artifact_id): artifact_id for artifact_id, _ in candidates
         }
 
-        chunk_sets: list[list[InferenceChunk]] = (
-            run_functions_tuples_in_parallel(
+        chunks_by_query: dict[int, list[InferenceChunk]] = {}
+        if document_index is not None:
+            chunk_sets: list[list[InferenceChunk]] = run_functions_tuples_in_parallel(
                 [
                     (
                         _search_file_chunks,
@@ -1436,35 +1439,29 @@ def search_artifacts(
                             cancellation,
                             document_index,
                             embedding_model,
-                            query.q,
+                            queries[index].q,
                             list(by_document_id),
                         ),
                     )
-                    for query, is_content in zip(queries, content, strict=True)
-                    if is_content
+                    for index in content_query_indices
                 ]
             )
-            if document_index is not None
-            else []
-        )
+            chunks_by_query = dict(zip(content_query_indices, chunk_sets, strict=True))
     # Each file's chunks by the index of the query that found them, best
     # first, with that query's words.
     chunks_of: dict[UUID, dict[int, list[tuple[InferenceChunk, list[str]]]]] = (
         defaultdict(dict)
     )
     rankings: list[list[UUID]] = []
-    found_chunks = iter(chunk_sets)
-    for index, is_content in enumerate(content):
-        if document_index is not None and is_content:
+    for index, terms in enumerate(term_sets):
+        if index in chunks_by_query:
             # The files that the query's chunks found, by their best chunk.
             found: dict[UUID, None] = {}
-            for chunk in next(found_chunks):
+            for chunk in chunks_by_query[index]:
                 artifact_id = by_document_id.get(chunk.document_id)
                 if artifact_id is not None:
                     found[artifact_id] = None
-                    chunks_of[artifact_id].setdefault(index, []).append(
-                        (chunk, term_sets[index])
-                    )
+                    chunks_of[artifact_id].setdefault(index, []).append((chunk, terms))
             rankings.append(list(found))
         rankings.append(
             [artifact_id for artifact_id, matched in candidates if matched[index]]
