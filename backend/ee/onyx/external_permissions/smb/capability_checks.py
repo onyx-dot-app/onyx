@@ -30,7 +30,7 @@ from onyx.connectors.smb.capability_checks import (
     probe_folders,
 )
 from onyx.connectors.smb.config import SmbConnectorConfig
-from onyx.connectors.smb.connector import join_path
+from onyx.connectors.smb.connector import join_path, path_prefix_crosses_link
 from onyx.connectors.smb.models import (
     DirectoryGroup,
     DirectoryInfo,
@@ -296,12 +296,23 @@ class _SharePermissionsCheck(_DirectoryCheck):
             ),
             requires_fields=SHARE_REQUIRED_FIELDS,
             config_fields=SHARE_FIELDS
-            | {"share_permissions_confirmed", "email_attribute"},
+            | {"path_prefix", "share_permissions_confirmed", "email_attribute"},
         )
 
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         gateway = gateway_from_context(context)
         config: SmbConnectorConfig = self.config(context)
+        if probe(
+            lambda: path_prefix_crosses_link(gateway, config.path_prefix),
+            "The path prefix could not be read.",
+        ):
+            raise ConnectorValidationError(
+                f"The path prefix '{config.path_prefix}' passes through a link "
+                "(a junction, a symbolic link or a DFS link). Its files can come "
+                "from another share, whose permissions Onyx cannot check. Set "
+                "the file server, share and path prefix to where the files are. "
+                f"{_PRIVATE_UNTIL_FIXED}"
+            )
         descriptor: SecurityDescriptor | None = probe(
             gateway.read_share_security_descriptor,
             "The share permissions could not be read.",

@@ -204,17 +204,25 @@ and the NTFS permissions decide who can read a file. A new share gives **Read** 
 Before each permission sync, Onyx makes sure that the share lets in every domain user:
 
 - **Onyx can read the share permissions.** Windows shows them only to an administrator of the file server.
-  Onyx accepts them when they give **Read** to **Everyone**, **Authenticated Users** or **Domain Users**,
-  with no deny entry. **Share Permissions Confirmed** has no effect then.
+  Onyx accepts them when they give **Read** to **Everyone** or **Authenticated Users**, with no deny entry.
+  **Read** for **Domain Users** counts only while each enabled domain user is a member of Domain Users.
+  **Share Permissions Confirmed** has no effect then.
 - **Onyx cannot read the share permissions.** Examine them yourself, then turn on **Share Permissions Confirmed**.
 
 If Onyx cannot show that the share lets in every domain user, the check fails. When Onyx read the share permissions,
 the message names the users and groups that the share lets in.
 The permission sync then gives no user access to the files of the share, also files that an earlier sync gave access to.
+This applies when Onyx read share permissions that let in fewer users,
+and when Onyx cannot read them and the confirmation is off. If the file server fails on the request in another way,
+the permission sync stops with an error and keeps the access it stored before.
+
+The check also fails when a folder on the way to the **Path Prefix** is a junction, a symbolic link or a DFS link.
+The files below such a folder can come from another share, whose permissions Onyx does not check. Set **File Server**,
+**Share Name** and **Path Prefix** to the place where the files are.
 
 | Share permissions                                                                        | What to do                                                                                                                                         |
 | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Everyone**, **Authenticated Users** or **Domain Users** have **Read**, with no deny entry | If Onyx cannot read the share permissions, turn on **Share Permissions Confirmed**. Otherwise, do nothing.                                         |
+| **Everyone** or **Authenticated Users** have **Read** (or **Domain Users**, when each enabled domain user is a member), with no deny entry | If Onyx cannot read the share permissions, turn on **Share Permissions Confirmed**. Otherwise, do nothing. |
 | Fewer users, for example only an HR group                                                | Do not turn it on. Give the share **Read** for **Everyone** and restrict access with NTFS permissions, or index the share without permission sync. |
 
 <Warning>
