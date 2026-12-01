@@ -42,7 +42,7 @@ def sid_from_bytes(data: bytes, offset: int = 0) -> str:
 
 
 def normalize_sid(sid: str) -> str:
-    """One spelling per SID: stored group ids are in lower case."""
+    """One spelling per SID: upper case, as Windows writes SIDs."""
     return sid.strip().upper()
 
 

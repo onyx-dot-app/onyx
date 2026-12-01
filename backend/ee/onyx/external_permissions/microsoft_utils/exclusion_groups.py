@@ -65,8 +65,9 @@ class ExclusionGroupCodec(BaseModel):
         ).lower()
 
     def parse(self, group_id: str, directory_id: str) -> PrincipalTerm | None:
-        """The term of an exclusion group id. None for an id of another form
-        or of another directory."""
+        """The term of an exclusion group id. None for an id of another
+        form, or for a whole-directory id of another directory. A group-based
+        id parses for any directory."""
         fields: list[str] = group_id.split(_FIELD_SEPARATOR)
         if len(fields) != _FIELD_COUNT or fields[0] != self.prefix:
             return None

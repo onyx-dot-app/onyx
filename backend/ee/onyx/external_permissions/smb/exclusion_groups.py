@@ -23,7 +23,7 @@ def exclusion_group_id(term: PrincipalTerm, domain_sid: str) -> str:
 
 def parse_exclusion_group_id(group_id: str, domain_sid: str) -> PrincipalTerm | None:
     """The term of an exclusion group id, with its SIDs in upper case. None
-    for an id of another form or of another domain."""
+    for an id of another form, or for a whole-domain id of another domain."""
     term: PrincipalTerm | None = _CODEC.parse(group_id.lower(), domain_sid.lower())
     if term is None:
         return None
