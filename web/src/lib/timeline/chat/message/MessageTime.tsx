@@ -7,7 +7,7 @@ import { Text } from "@opal/components";
 /** Hides a message's footer row until the message (a `group/message`) is
  * hovered for 100ms. After the pointer leaves, the row stays for 300ms and
  * then fades out, so a short exit does not hide it. Open menus, keyboard
- * focus anywhere in the message (shown at once) and touch screens keep it
+ * focus anywhere in the message (with no delay) and touch screens keep it
  * shown. */
 export const MESSAGE_FOOTER_REVEAL =
   "opacity-0 transition-opacity delay-300 duration-200 ease-out group-hover/message:opacity-100 group-hover/message:delay-100 group-hover/message:duration-150 group-has-[:focus-visible]/message:opacity-100 group-has-[:focus-visible]/message:delay-0 has-[[aria-expanded=true]]:opacity-100 no-hover:opacity-100";
