@@ -803,6 +803,29 @@ def _warn_dropped_env_only_keys(
     )
 
 
+def prepare_request_messages(
+    request: GenerationRequest, config: LLMConfig
+) -> tuple[list[ChatCompletionMessage], dict[str, str]]:
+    messages, request_prefix = serialize_request(request, config)
+    # request_prefix counts the request's messages, which cache_split_stats
+    # walks. cacheable_prefix counts the provider messages; it is smaller
+    # when the leading system messages are merged into one.
+    cacheable_prefix = request_prefix
+    if not get_provider_adapter(config).caches_leading_system_messages_separately():
+        messages, cacheable_prefix = merge_leading_system_messages(
+            messages, cacheable_prefix
+        )
+    if cacheable_prefix:
+        messages, _ = process_with_prompt_cache(
+            llm_config=config,
+            cacheable_prefix=messages[:cacheable_prefix],
+            suffix=messages[cacheable_prefix:],
+            continuation=False,
+            with_metadata=False,
+        )
+    return messages, cache_split_stats(request, request_prefix)
+
+
 class LitellmLLM(LLM):
     """Generate assistant messages and expose provider responses for gateways."""
 
@@ -2158,34 +2181,11 @@ class LitellmLLM(LLM):
             choice = ToolChoiceOptions.AUTO
         return tools, choice
 
-    def _prepare_request(
-        self, request: GenerationRequest
-    ) -> tuple[list[ChatCompletionMessage], dict[str, str]]:
-        config = self.config
-        messages, request_prefix = serialize_request(request, config)
-        # request_prefix counts the request's messages, which cache_split_stats
-        # walks. cacheable_prefix counts the provider messages; it is smaller
-        # when the leading system messages are merged into one.
-        cacheable_prefix = request_prefix
-        if not get_provider_adapter(config).caches_leading_system_messages_separately():
-            messages, cacheable_prefix = merge_leading_system_messages(
-                messages, cacheable_prefix
-            )
-        if cacheable_prefix:
-            messages, _ = process_with_prompt_cache(
-                llm_config=config,
-                cacheable_prefix=messages[:cacheable_prefix],
-                suffix=messages[cacheable_prefix:],
-                continuation=False,
-                with_metadata=False,
-            )
-        return messages, cache_split_stats(request, request_prefix)
-
     def invoke(
         self, request: GenerationRequest, context: GenerationContext | None = None
     ) -> AssistantMessage:
         context = context or GenerationContext()
-        messages, cache_stats = self._prepare_request(request)
+        messages, cache_stats = prepare_request_messages(request, self.config)
         definitions, tool_choice = self._prepare_tools(request)
         tools = serialize_tools(definitions) or None
         with (
@@ -2238,7 +2238,7 @@ class LitellmLLM(LLM):
         context = context or GenerationContext()
         operation = ProviderOperation()
         accumulator = MessageAccumulator(request.tools)
-        messages, cache_stats = self._prepare_request(request)
+        messages, cache_stats = prepare_request_messages(request, self.config)
         definitions, tool_choice = self._prepare_tools(request)
         tools = serialize_tools(definitions) or None
         with (
