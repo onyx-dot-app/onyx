@@ -198,6 +198,10 @@ class FirecrackerHarnessSandbox(
         clear_sandbox_reservation(tenant_cache, sandbox_id)
         clear_sandbox_daemon_key(tenant_cache, sandbox_id)
 
+    def _egress_proxy_address(self) -> str:
+        # The guest relay to the host's vsock egress port.
+        return "127.0.0.1:3128"
+
     def _place(self, sandbox: HarnessSandboxKey) -> PlacedVm:
         """The running, initialized VM. Init runs only when the daemon is not
         initialized: a new boot, a VM adopted from a reservation, or a VM that
