@@ -370,3 +370,15 @@ def test_a_share_not_shown_to_let_in_every_user_makes_every_path_private(
     else:
         assert access["plan.txt"].external_user_emails == {"alice@example.com"}
     assert ops.read_share_security_descriptor.call_count == 1
+
+
+def test_a_path_prefix_through_a_link_makes_every_path_private() -> None:
+    """The open share permissions Onyx reads belong to another share."""
+    ops = directory_ops()
+    ops.read_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True, aces=[allow(ALICE)]
+    )
+    resolver = SmbAccessResolver(ops, EmailAttribute.MAIL, True, True)
+
+    assert resolver.paths_access(["plan.txt"]) == {"plan.txt": ExternalAccess.empty()}
+    ops.read_share_security_descriptor.assert_not_called()

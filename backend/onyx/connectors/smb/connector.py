@@ -125,6 +125,31 @@ def is_indexable_file(
     return True
 
 
+def path_prefix_crosses_link(ops: SmbSourceOperations, path_prefix: str) -> bool:
+    """Whether a folder on the way to the path prefix is a junction, a symlink
+    or a DFS link. Its files can then come from another share than the one
+    whose share permissions Onyx checks. The parent's listing shows a DFS
+    link as a reparse point; a folder whose parent the account may not list
+    is checked on its own."""
+    folder: str = ""
+    for name in path_prefix.split("/") if path_prefix else []:
+        try:
+            entries: list[SmbEntry] = ops.list_folder(path=folder)
+            entry: SmbEntry | None = next(
+                (item for item in entries if item.name.casefold() == name.casefold()),
+                None,
+            )
+        except SmbAccessDeniedError:
+            entry = None
+        path: str = join_path(folder, name)
+        if entry is None:
+            entry = ops.stat(path=path)
+        if entry.is_reparse_point:
+            return True
+        folder = path
+    return False
+
+
 def moved_since(
     folder: SmbEntry, parent_last_write_time: datetime | None, start: datetime
 ) -> bool:
@@ -524,7 +549,10 @@ class SmbConnector(
         may list it. The doc sync makes any indexed file this does not list
         private, so the window is ignored."""
         walker: SmbAccessWalker | None = build_access_walker(
-            self.ops, self.email_attribute, self.share_permissions_confirmed
+            self.ops,
+            self.email_attribute,
+            self.share_permissions_confirmed,
+            path_prefix_crosses_link(self.ops, self.path_prefix),
         )
         if walker is None:
             raise RuntimeError(

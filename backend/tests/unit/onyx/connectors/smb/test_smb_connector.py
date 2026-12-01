@@ -535,6 +535,7 @@ class _RecordingWalker(SmbAccessWalker):
 def test_perm_sync_walk_gives_every_file_and_folder_its_access() -> None:
     connector, _ = _connector(
         {
+            "": [_folder("Projects")],
             "Projects": [_folder("Alpha"), _file("old.txt", written=OLD)],
             "Projects/Alpha": [_file("plan.txt")],
         },
@@ -610,3 +611,18 @@ def test_a_file_the_service_account_may_not_read_is_out_of_scope() -> None:
 
     assert not [item for item in items if isinstance(item, ConnectorFailure)]
     assert _document_ids(items) == {f"{ROOT_ID}/b.txt"}
+
+
+@pytest.mark.parametrize(
+    "attributes, crosses", [(0, False), (FILE_ATTRIBUTE_REPARSE_POINT, True)]
+)
+def test_a_path_prefix_through_a_link_is_reported(
+    attributes: int, crosses: bool
+) -> None:
+    """The files below a link can come from another share."""
+    connector, ops = _connector(
+        {"": [_folder("Dept", attributes=attributes)], "Dept": []},
+        path_prefix="Dept/Plans",
+    )
+
+    assert smb_connector.path_prefix_crosses_link(ops, "Dept/Plans") is crosses

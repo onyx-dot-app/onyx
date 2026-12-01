@@ -45,11 +45,18 @@ class SmbAccessResolver(SmbAccessWalker):
         ops: SmbSourceOperations,
         email_attribute: EmailAttribute,
         share_permissions_confirmed: bool,
+        prefix_crosses_link: bool = False,
     ) -> None:
         self._ops = ops
         self._directory = ActiveDirectory(ops, email_attribute)
         self._share_permissions_confirmed = share_permissions_confirmed
-        self._share_open: bool | None = None
+        # The files then come from another share than the one checked.
+        self._share_open: bool | None = False if prefix_crosses_link else None
+        if prefix_crosses_link:
+            logger.warning(
+                "The path prefix passes through a link, so the share "
+                "permissions cannot be checked and every file gets no access"
+            )
 
     def _share_lets_in_every_user(self) -> bool:
         """Read once per walk. A read error raises, so the sync fails rather
@@ -136,5 +143,8 @@ def build_access_walker(
     ops: SmbSourceOperations,
     email_attribute: EmailAttribute,
     share_permissions_confirmed: bool,
+    prefix_crosses_link: bool,
 ) -> SmbAccessWalker:
-    return SmbAccessResolver(ops, email_attribute, share_permissions_confirmed)
+    return SmbAccessResolver(
+        ops, email_attribute, share_permissions_confirmed, prefix_crosses_link
+    )
