@@ -11,6 +11,7 @@ Permission sync also asks the domain's Active Directory about users and
 groups, over LDAP with TLS and the same service account.
 """
 
+import functools
 import importlib
 import os
 import socket
@@ -230,10 +231,12 @@ _GROUP_ATTRIBUTES = ["objectSid", "cn"]
 T = TypeVar("T")
 
 
-def _load_kerberos_errors() -> tuple[type[Exception], ...]:
+@functools.cache
+def _kerberos_errors() -> tuple[type[Exception], ...]:
     """The error types of the Kerberos libraries. They are in the backend
     image and not in each development setup, since they compile against
-    system headers. Without them only NTLM works."""
+    system headers. Without them only NTLM works. Loaded on first use, so an
+    import of this module loads no native Kerberos library."""
     errors: list[type[Exception]] = [SpnegoError]
     try:
         errors.append(importlib.import_module("gssapi.exceptions").GSSError)
@@ -241,9 +244,6 @@ def _load_kerberos_errors() -> tuple[type[Exception], ...]:
     except ImportError:
         logger.debug("The Kerberos libraries are not installed")
     return tuple(errors)
-
-
-_KERBEROS_ERRORS: tuple[type[Exception], ...] = _load_kerberos_errors()
 
 
 def _kerberos_library(name: str) -> ModuleType:
@@ -490,6 +490,8 @@ class SmbSourceOperations(SourceOperations):
     _lock_guard: ClassVar[threading.Lock] = threading.Lock()
     _connection_cache: dict[str, Connection] | None = None
     _validated_host: str | None = None
+    # The values _prepare_kerberos last registered.
+    _kerberos_key: tuple[str, ...] | None = None
     _ldap_connection: LdapConnection | None = None
 
     @property
@@ -542,6 +544,9 @@ class SmbSourceOperations(SourceOperations):
                 "The credential is not a Windows file share credential."
             ) from e
 
+    def _uses_kerberos(self) -> bool:
+        return self._credentials().authentication_method is SmbAuthMethod.KERBEROS
+
     def _checked_host(self) -> str:
         host: str = self._host()
         if self._validated_host != host:
@@ -582,33 +587,53 @@ class SmbSourceOperations(SourceOperations):
     def _prepare_kerberos(self, credentials: SmbCredentials) -> None:
         """Makes the realm known to the Kerberos library. Onyx gets a ticket
         with the account's password, so the password proof goes to the KDC,
-        which follows the network policy like each other server."""
-        _kerberos_library("gssapi")
-        principal_realm: str = credentials.kerberos_principal.rsplit("@", 1)[-1]
-        if principal_realm.upper() != credentials.kerberos_realm:
-            raise CredentialInvalidError(
-                f"The username names the realm {principal_realm}, and the "
-                f"credential names the realm {credentials.kerberos_realm}."
-            )
-        kdc_addresses: list[str] = []
-        if credentials.kerberos_kdc:
-            validate_network_host(credentials.kerberos_kdc, "Kerberos KDC")
-            kdc_addresses = _resolve_addresses(credentials.kerberos_kdc)
-            # The Kerberos library connects to these addresses, not to the
-            # name, so a name that resolves differently later changes nothing.
-            for address in kdc_addresses:
-                validate_network_host(address, "Kerberos KDC address")
-        try:
-            register_realm(
-                credentials.kerberos_realm,
-                credentials.kerberos_kdc or None,
-                kdc_addresses,
-                [self._host(), credentials.ldap_host],
-            )
-        except ValueError as e:
-            raise CredentialInvalidError(
-                f"The Kerberos settings are not valid: {e}"
-            ) from e
+        which follows the network policy like each other server. Done once
+        for each set of values: each SMB request calls it."""
+        # A directory check runs with no connector, so with no file server.
+        service_hosts: list[str] = (
+            [self._host(), credentials.ldap_host]
+            if self.connector_specific_config
+            else [credentials.ldap_host]
+        )
+        key: tuple[str, ...] = (
+            credentials.kerberos_principal,
+            credentials.kerberos_realm,
+            credentials.kerberos_kdc,
+            *service_hosts,
+        )
+        if self._kerberos_key == key:
+            return
+        with self._session_lock:
+            if self._kerberos_key == key:
+                return
+            _kerberos_library("gssapi")
+            principal_realm: str = credentials.kerberos_principal.rsplit("@", 1)[-1]
+            if principal_realm != credentials.kerberos_realm:
+                raise CredentialInvalidError(
+                    f"The username names the realm {principal_realm}, and the "
+                    f"credential names the realm {credentials.kerberos_realm}."
+                )
+            kdc_addresses: list[str] = []
+            if credentials.kerberos_kdc:
+                validate_network_host(credentials.kerberos_kdc, "Kerberos KDC")
+                kdc_addresses = _resolve_addresses(credentials.kerberos_kdc)
+                # The Kerberos library connects to these addresses, not to
+                # the name, so a name that resolves differently later changes
+                # nothing.
+                for address in kdc_addresses:
+                    validate_network_host(address, "Kerberos KDC address")
+            try:
+                register_realm(
+                    credentials.kerberos_realm,
+                    credentials.kerberos_kdc or None,
+                    kdc_addresses,
+                    service_hosts,
+                )
+            except ValueError as e:
+                raise CredentialInvalidError(
+                    f"The Kerberos settings are not valid: {e}"
+                ) from e
+            self._kerberos_key = key
 
     def _session(self) -> Session:
         """The signed-in session, made once. smbclient reuses it for every
@@ -640,9 +665,15 @@ class SmbSourceOperations(SourceOperations):
     def _map_error(self, error: Exception, target: str) -> Exception:
         host: str = self._host()
         status: int | None = _status(error)
-        kerberos_error: Exception | None = _kerberos_error(error, host)
-        if kerberos_error is not None:
-            return kerberos_error
+        if self._uses_kerberos():
+            kerberos_error: Exception | None = _kerberos_error(error, host)
+            if kerberos_error is not None:
+                return kerberos_error
+        elif isinstance(error, SpnegoError):
+            return CredentialInvalidError(
+                f"The NTLM sign-in of the service account to the file server "
+                f"'{host}' failed: {error}"
+            )
         if isinstance(error, SMBAuthenticationError) or status in _LOGON_STATUSES:
             return CredentialInvalidError(
                 f"The file server '{host}' rejected the service account: {error}"
@@ -692,7 +723,7 @@ class SmbSourceOperations(SourceOperations):
             except (ConnectorValidationError, SourceApiError):
                 raise
             # smbprotocol raises ValueError for a failed TCP connection.
-            except (SMBException, OSError, ValueError, *_KERBEROS_ERRORS) as e:
+            except (SMBException, OSError, ValueError, *_kerberos_errors()) as e:
                 if not isinstance(e, SMBOSError | SMBResponseException):
                     # Not a file's error: a failed session, e.g. at a DFS
                     # referral target, must not stay in the cache.
@@ -869,7 +900,7 @@ class SmbSourceOperations(SourceOperations):
                 krb5.get_init_creds_opt_alloc(context),
                 password=credentials.smb_password.encode(),
             )
-        except _KERBEROS_ERRORS as e:
+        except _kerberos_errors() as e:
             raise (
                 _kerberos_error(e, self._host())
                 or CredentialInvalidError(f"The KDC issued no ticket: {e}")
@@ -1041,9 +1072,10 @@ class SmbSourceOperations(SourceOperations):
 
     def _map_ldap_error(self, error: Exception, target: str) -> Exception:
         host: str = self._credentials().ldap_host
-        kerberos_error: Exception | None = _kerberos_error(error, host)
-        if kerberos_error is not None:
-            return kerberos_error
+        if self._uses_kerberos():
+            kerberos_error: Exception | None = _kerberos_error(error, host)
+            if kerberos_error is not None:
+                return kerberos_error
         if isinstance(error, LDAPInvalidCredentialsResult | LDAPBindError):
             return CredentialInvalidError(
                 f"The domain controller '{host}' rejected the service account."
@@ -1105,7 +1137,7 @@ class SmbSourceOperations(SourceOperations):
                 continue
             except (ConnectorValidationError, SourceApiError):
                 raise
-            except (LDAPException, OSError, *_KERBEROS_ERRORS) as e:
+            except (LDAPException, OSError, *_kerberos_errors()) as e:
                 self._drop_ldap()
                 raise self._map_ldap_error(e, target) from e
             code: int | None = result.get("result")
@@ -1322,7 +1354,7 @@ def _kerberos_error(error: Exception, host: str) -> Exception | None:
     """A Kerberos failure as the error an admin can act on. None for an error
     that is not from Kerberos. The libraries give no error codes that are the
     same on each platform, so the message decides."""
-    if not isinstance(error, _KERBEROS_ERRORS):
+    if not isinstance(error, _kerberos_errors()):
         return None
     message: str = str(error)
     lowered: str = message.lower()

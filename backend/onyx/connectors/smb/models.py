@@ -63,7 +63,8 @@ class SmbCredentials(BaseModel):
     ldap_ca_cert: str = ""
     # The Active Directory domain's DNS name in upper case. For Kerberos only.
     kerberos_realm: str = ""
-    # A domain controller that issues tickets. Empty finds one through DNS.
+    # A domain controller that issues tickets. Onyx turns off the KDC lookup
+    # through DNS, so empty works only if /etc/krb5.conf of the host names one.
     kerberos_kdc: str = ""
 
     @field_validator("kerberos_realm", mode="before")
@@ -88,9 +89,11 @@ class SmbCredentials(BaseModel):
     @property
     def kerberos_principal(self) -> str:
         """``user@REALM``. A domain prefix on the username is dropped: the
-        realm names the domain."""
+        realm names the domain. Realm names are case sensitive and in upper
+        case, also when a UPN gives one in lower case."""
         if "@" in self.smb_username:
-            return self.smb_username
+            name, _, realm = self.smb_username.rpartition("@")
+            return f"{name}@{realm.upper()}"
         return f"{self.smb_username.rsplit('\\', 1)[-1]}@{self.kerberos_realm}"
 
     @field_validator("ldap_tls", mode="before")

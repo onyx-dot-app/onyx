@@ -12,10 +12,12 @@ with a different KDC host or a different realm for the server is refused: it
 could otherwise send another credential's sign-in to a KDC of its choice.
 
 The library never looks for a KDC or a realm through DNS, because the network
-policy cannot check a host that DNS names. A realm without a KDC host gets no
+policy cannot check a host that DNS names. Each realm entry is final, so the
+system's file cannot add a KDC to it. A realm without a KDC host gets no
 entry, and then works only if the system's own file names its KDC.
 """
 
+import ipaddress
 import os
 import re
 import tempfile
@@ -52,7 +54,29 @@ def is_valid_host(host: str) -> bool:
     return bool(_HOST_PATTERN.fullmatch(host))
 
 
-def _render() -> str:
+def _ip_version(host: str) -> int | None:
+    """4 or 6 for an IP address, None for a name."""
+    try:
+        return ipaddress.ip_address(host).version
+    except ValueError:
+        return None
+
+
+def _is_valid_address_or_host(host: str) -> bool:
+    """A DNS name, or an IP address without a scope. A scope (``%eth0``)
+    names an interface of this host, which the network policy cannot check."""
+    if "%" in host:
+        return False
+    return _ip_version(host) is not None or is_valid_host(host)
+
+
+def _kdc_entry(address: str) -> str:
+    # The settings file writes an IPv6 address in brackets, because a colon
+    # also comes before a port.
+    return f"[{address}]" if _ip_version(address) == 6 else address
+
+
+def _render(kdcs: dict[str, set[str]], host_realms: dict[str, str]) -> str:
     lines: list[str] = [
         "[libdefaults]",
         # The name an admin entered is the name in the service ticket.
@@ -66,14 +90,14 @@ def _render() -> str:
         "",
         "[realms]",
     ]
-    for realm in sorted(_kdcs):
+    for realm in sorted(kdcs):
         lines.append(f"    {realm} = {{")
-        lines.extend(f"        kdc = {kdc}" for kdc in sorted(_kdcs[realm]))
-        lines.append("    }")
+        lines.extend(f"        kdc = {_kdc_entry(kdc)}" for kdc in sorted(kdcs[realm]))
+        # The '*' makes the realm final: a later file, such as the system's,
+        # cannot add a KDC that then gets the password-derived sign-in.
+        lines.append("    }*")
     lines.extend(["", "[domain_realm]"])
-    lines.extend(
-        f"    {host} = {realm}" for host, realm in sorted(_host_realms.items())
-    )
+    lines.extend(f"    {host} = {realm}" for host, realm in sorted(host_realms.items()))
     return "\n".join(lines) + "\n"
 
 
@@ -97,7 +121,7 @@ def register_realm(
         raise ValueError("The Kerberos realm holds a character that is not allowed.")
     hosts: list[str] = [host.lower() for host in service_hosts if host]
     for host in [*hosts, *kdc_addresses, *([kdc_host] if kdc_host else [])]:
-        if not is_valid_host(host.replace(":", ".")):
+        if not _is_valid_address_or_host(host):
             raise ValueError(
                 "A Kerberos host name holds a character that is not allowed."
             )
@@ -122,24 +146,30 @@ def register_realm(
                     f"server '{host}'. Use the same realm, or restart Onyx to "
                     "change it."
                 )
-        changed: bool = _config_path is None
-        _kdc_hosts.setdefault(realm, requested_kdc)
+        # The new state is kept only after the file holds it. A failed write
+        # then leaves nothing that would skip the write on the next call.
+        kdcs: dict[str, set[str]] = {
+            name: set(addresses) for name, addresses in _kdcs.items()
+        }
+        host_realms: dict[str, str] = dict(_host_realms)
         if kdc_host:
-            if not set(kdc_addresses) <= _kdcs.setdefault(realm, set()):
-                _kdcs[realm].update(kdc_addresses)
-                changed = True
+            kdcs.setdefault(realm, set()).update(kdc_addresses)
         for host in hosts:
-            if host not in _host_realms:
-                _host_realms[host] = realm
-                changed = True
-        if not changed:
-            return
-        if _config_path is None:
-            _config_path = Path(tempfile.mkdtemp(prefix="onyx-krb5-")) / _FILE_NAME
-        # A reader never sees half a file.
-        temporary: Path = _config_path.with_suffix(".tmp")
-        temporary.write_text(_render())
-        temporary.replace(_config_path)
+            host_realms.setdefault(host, realm)
+        if _config_path is None or kdcs != _kdcs or host_realms != _host_realms:
+            path: Path = _config_path or (
+                Path(tempfile.mkdtemp(prefix="onyx-krb5-")) / _FILE_NAME
+            )
+            # A reader never sees half a file.
+            temporary: Path = path.with_suffix(".tmp")
+            temporary.write_text(_render(kdcs, host_realms))
+            temporary.replace(path)
+            _kdcs.clear()
+            _kdcs.update(kdcs)
+            _host_realms.clear()
+            _host_realms.update(host_realms)
+            _config_path = path
+        _kdc_hosts.setdefault(realm, requested_kdc)
         own: str = str(_config_path)
         current: str = os.environ.get(_ENV_VAR, "")
         if own not in current.split(":"):

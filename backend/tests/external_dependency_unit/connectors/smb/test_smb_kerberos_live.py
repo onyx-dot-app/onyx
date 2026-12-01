@@ -5,12 +5,18 @@ These tests need the Kerberos libraries (``uv sync --group kerberos``) and
 port 88 of the test server: see README.md.
 """
 
+import os
+from pathlib import Path
+
+import pytest
+
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.capability_checks.models import (
     CapabilityCheckContext,
     CheckOutput,
 )
 from onyx.connectors.models import SlimDocument
+from onyx.connectors.smb import kerberos_config
 from onyx.connectors.smb.capability_checks import (
     KERBEROS_TICKET_CHECK_ID,
     SIGN_IN_CHECK_ID,
@@ -25,6 +31,22 @@ from tests.external_dependency_unit.connectors.smb.conftest import (
 from tests.external_dependency_unit.connectors.smb.smb_share_admin import ShareAdmin
 
 REALM = "ONYX.TEST"
+
+
+@pytest.fixture(autouse=True)
+def _kerberos_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The process-wide Kerberos settings of one test, put back after it. The
+    settings file goes into the test's own directory."""
+    monkeypatch.setattr(kerberos_config, "_kdcs", {})
+    monkeypatch.setattr(kerberos_config, "_kdc_hosts", {})
+    monkeypatch.setattr(kerberos_config, "_host_realms", {})
+    monkeypatch.setattr(kerberos_config, "_config_path", None)
+    monkeypatch.setattr(
+        kerberos_config.tempfile,
+        "mkdtemp",
+        lambda prefix: str(tmp_path),  # noqa: ARG005
+    )
+    monkeypatch.setenv("KRB5_CONFIG", os.environ.get("KRB5_CONFIG", "/etc/krb5.conf"))
 
 
 def _kerberos_credentials() -> dict[str, object]:

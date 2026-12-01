@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import ValidationError
+from spnego.exceptions import ErrorCode, SpnegoError
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
@@ -49,6 +50,11 @@ def test_a_kerberos_credential_needs_a_realm_and_signs_in_as_user_at_realm() -> 
     assert credentials.kerberos_realm == "CORP.EXAMPLE.COM"
     # The realm names the domain, so the domain prefix is dropped.
     assert credentials.kerberos_principal == "svc-onyx@CORP.EXAMPLE.COM"
+    # Realm names are case sensitive, so a lower-case UPN realm is raised.
+    upn = SmbCredentials.model_validate(
+        {**KERBEROS_CREDENTIAL, "smb_username": "svc-onyx@corp.example.com"}
+    )
+    assert upn.kerberos_principal == "svc-onyx@CORP.EXAMPLE.COM"
     with pytest.raises(ValidationError):
         SmbCredentials.model_validate({**KERBEROS_CREDENTIAL, "kerberos_realm": ""})
 
@@ -66,7 +72,8 @@ def test_a_realm_is_written_ahead_of_the_system_settings(
 
     text = kerberos_settings.read_text()
     # The checked address, not the name that could resolve differently later.
-    assert "CORP.EXAMPLE.COM = {\n        kdc = 10.0.0.5\n    }" in text
+    # The '*' makes the realm final, so the system's file adds no KDC to it.
+    assert "CORP.EXAMPLE.COM = {\n        kdc = 10.0.0.5\n    }*\n" in text
     # The server's DNS domain differs from the realm's name.
     assert "fs01.files.example.net = CORP.EXAMPLE.COM" in text
     assert "OTHER.EXAMPLE.COM" not in text
@@ -106,6 +113,47 @@ def test_a_second_credential_cannot_move_a_realm_or_a_server(
     kerberos_config.register_realm(
         "CORP.EXAMPLE.COM", "DC1.corp.example.com", ["10.0.0.5"], ["fs01"]
     )
+
+
+def test_an_ipv6_kdc_address_is_written_in_brackets(kerberos_settings: Path) -> None:
+    kerberos_config.register_realm(
+        "CORP.EXAMPLE.COM",
+        "dc1.corp.example.com",
+        ["2001:db8::5", "10.0.0.5"],
+        ["fs01.corp.example.com"],
+    )
+
+    text = kerberos_settings.read_text()
+    assert "        kdc = 10.0.0.5\n        kdc = [2001:db8::5]\n    }*\n" in text
+
+
+def test_a_scoped_ipv6_address_is_refused(kerberos_settings: Path) -> None:
+    """A scope names an interface of this host, which the policy cannot check."""
+    with pytest.raises(ValueError, match="not allowed"):
+        kerberos_config.register_realm(
+            "CORP.EXAMPLE.COM", "dc1.corp.example.com", ["fe80::1%eth0"], []
+        )
+
+    assert not kerberos_settings.exists()
+
+
+def test_a_failed_write_keeps_no_state_so_the_next_call_writes_again(
+    kerberos_settings: Path,
+) -> None:
+    with (
+        patch.object(Path, "write_text", side_effect=OSError("disk full")),
+        pytest.raises(OSError),
+    ):
+        kerberos_config.register_realm(
+            "CORP.EXAMPLE.COM", "dc1.corp.example.com", ["10.0.0.5"], ["fs01"]
+        )
+
+    kerberos_config.register_realm(
+        "CORP.EXAMPLE.COM", "dc1.corp.example.com", ["10.0.0.5"], ["fs01"]
+    )
+
+    assert "kdc = 10.0.0.5" in kerberos_settings.read_text()
+    assert os.environ["KRB5_CONFIG"] == f"{kerberos_settings}:/etc/krb5.conf"
 
 
 @pytest.mark.parametrize(
@@ -189,3 +237,63 @@ def test_a_bad_kdc_host_is_a_credential_error(kerberos_settings: Path) -> None: 
         pytest.raises(CredentialInvalidError, match="Kerberos settings"),
     ):
         _gateway(credential).get_kerberos_ticket()
+
+
+def test_kerberos_is_prepared_once_for_each_gateway(kerberos_settings: Path) -> None:  # noqa: ARG001
+    """Each SMB request asks for the session arguments, so the DNS lookup and
+    the policy checks run only for the first one."""
+    session = MagicMock()
+    session.connection.dialect = 0x311
+    session.connection.transport._sock = None
+    gateway = _gateway(KERBEROS_CREDENTIAL)
+    with (
+        patch.object(source_operations, "validate_network_host"),
+        patch.object(source_operations, "_kerberos_library"),
+        patch.object(
+            source_operations, "_resolve_addresses", return_value=["10.0.0.5"]
+        ) as resolve,
+        patch.object(
+            source_operations.smbclient, "register_session", return_value=session
+        ),
+    ):
+        gateway.connect()
+        gateway.connect()
+
+    assert resolve.call_count == 1
+
+
+def test_a_directory_check_without_a_connector_prepares_the_ldap_host(
+    kerberos_settings: Path,
+) -> None:
+    credential = {**KERBEROS_CREDENTIAL, "ldap_host": "DC1.corp.example.com"}
+    gateway = SmbSourceOperations(
+        credentials_provider=OnyxStaticCredentialsProvider(
+            None, DocumentSource.SMB.value, credential
+        ),
+        connector_specific_config=None,
+    )
+    with (
+        patch.object(source_operations, "validate_network_host"),
+        patch.object(source_operations, "_kerberos_library"),
+        patch.object(
+            source_operations, "_resolve_addresses", return_value=["10.0.0.5"]
+        ),
+    ):
+        gateway._prepare_kerberos(SmbCredentials.model_validate(credential))
+
+    assert "dc1.corp.example.com = CORP.EXAMPLE.COM" in kerberos_settings.read_text()
+
+
+def test_an_ntlm_spnego_failure_is_not_reported_as_kerberos() -> None:
+    ntlm = {"smb_domain": "CORP", "smb_username": "svc", "smb_password": "secret"}
+    failure = SpnegoError(ErrorCode.failure, context_msg="NTLM sign-in failed")
+    with (
+        patch.object(source_operations, "validate_network_host"),
+        patch.object(
+            source_operations.smbclient, "register_session", side_effect=failure
+        ),
+        pytest.raises(CredentialInvalidError, match="NTLM") as raised,
+    ):
+        _gateway(ntlm).connect()
+
+    assert "Kerberos" not in str(raised.value)
