@@ -1002,9 +1002,10 @@ def test_a_snippet_finds_its_match_where_lowercase_changes_the_length() -> None:
 def test_mixed_searches_keep_snippets_with_their_content_query(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An empty content search and a title hit precede the query that finds a chunk."""
+    """Title matches follow query order, and the third query supplies the snippet."""
     file = _entry(0)[0]
-    title_hit = _entry(1)[0]
+    beaver_title = _entry(1)[0]
+    heron_title = _entry(2)[0]
     filler = " ".join(f"word{index}" for index in range(80))
 
     @contextmanager
@@ -1027,7 +1028,8 @@ def test_mixed_searches_keep_snippets_with_their_content_query(
         "get_user_artifact_search_candidates",
         lambda *_args, **_kwargs: [
             (file.library_file_id, (False, False, False)),
-            (title_hit.library_file_id, (False, True, False)),
+            (heron_title.library_file_id, (False, True, False)),
+            (beaver_title.library_file_id, (True, False, False)),
         ],
     )
     for name in ("get_current_search_settings", "get_default_document_index"):
@@ -1039,7 +1041,8 @@ def test_mixed_searches_keep_snippets_with_their_content_query(
         "get_user_published_files_by_id",
         lambda *_args, **_kwargs: {
             file.library_file_id: (file, True),
-            title_hit.library_file_id: (title_hit, False),
+            beaver_title.library_file_id: (beaver_title, False),
+            heron_title.library_file_id: (heron_title, False),
         },
     )
 
@@ -1057,9 +1060,15 @@ def test_mixed_searches_keep_snippets_with_their_content_query(
         ),
     )
 
-    snippets = {hit.file.library_file_id: hit.snippets for hit in found.results}
-    assert not snippets[title_hit.library_file_id]
-    (snippet,) = snippets[file.library_file_id] or []
+    assert [hit.file.library_file_id for hit in found.results] == [
+        beaver_title.library_file_id,
+        heron_title.library_file_id,
+        file.library_file_id,
+    ]
+    beaver, heron, otter = found.results
+    assert not beaver.snippets
+    assert not heron.snippets
+    (snippet,) = otter.snippets or []
     assert snippet.endswith("the otter swims")
 
 
