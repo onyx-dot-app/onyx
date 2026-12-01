@@ -18,19 +18,14 @@
   `WEB_DOMAIN` is HTTPS, or HTTP on localhost), the client can instead sign the
   user in through the browser and get a token scoped to `read:search` and `read:chat`. `backend/onyx/mcp_server/mcp.json.template` shows the client
   configuration.
-- **The client's model** can then call `search` to find documents (one
-  `{id, title, url}` per document) and `fetch` to read one document's indexed
-  text by that `id`, the standard search/fetch pair that ChatGPT company
-  knowledge expects. `search_indexed_documents` gives ranked sections with
-  source, document set, tag, date and agent filters, `query_metadata` gives
-  exact counts and listings, and `search_web` and `open_urls` cover the
-  web. A `url` is the source link when it is an absolute http(s) URL, else
-  the Onyx page `/app/document?id=<id>`, which shows the indexed text to a
-  signed-in user who can access the document. It can read resources that list the indexed sources, the document sets
+- **The client's model** can then call `search_indexed_documents` for ranked
+  results from the knowledge base, and `search_web` and `open_urls` for the
+  web. It can read resources that list the indexed sources, the document sets
   and the agents that the user can use, so it can narrow a search before it
   runs one. Results contain only documents the user can see in Onyx. The
-  server's connect-time instructions tell the model to search Onyx before any
-  other retrieval tool for questions about the user's organization.
+  server's connect-time instructions tell the model to call
+  `search_indexed_documents` before any other retrieval tool for questions
+  about the user's organization.
 - **A Claude Code or Codex user** installs the plugin in `extensions/agent-plugin/`
   (one directory with a Claude Code manifest in `.claude-plugin/` and a
   Codex manifest in `.codex-plugin/`, listed for Codex by the repo
@@ -53,9 +48,7 @@
   to sign in again. A failed tool call returns `isError: true` with a JSON
   `{"error": ...}` body. A tool call with an unknown source, document set or
   agent, or a malformed `time_cutoff`, fails with a message that names the
-  valid values when the list is short. `fetch` of a missing or inaccessible
-  document fails with the same message, and a document over the read limit
-  fails instead of returning cut text. A deployment with no indexed sources
+  valid values when the list is short. A deployment with no indexed sources
   returns a successful empty result with a note from
   `search_indexed_documents`; one with no vector database fails the search. The source list comes from
   `GET /manage/indexed-sources?include_ingestion_api=true`, which adds
@@ -106,8 +99,6 @@ MCP client --bearer--> /mcp  (nginx or ingress)  --> mcp_server process (port 80
     POST /search  (same bearer)  -> require_permission(READ_SEARCH)
                                  -> SearchTool(user=caller, emitter=NullEmitter())
     POST /search/raw  (retrieval_only, same bearer and permission)
-  search  -> POST /search (or /search/raw), one result per SearchResult.document_id
-  fetch   -> GET /document/content?document_id=  (ACL-filtered id retrieval)
 ```
 
 **No state of its own.** Nothing in `backend/onyx/mcp_server/` opens a
@@ -186,13 +177,7 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
    `search_indexed_documents` returns a `ToolResult` with one JSON text block
    (`mcp_server/tools/search.py:_as_tool_result`), so it has no output schema and no
    `structuredContent` copy of the results. `_to_mcp_dict` omits empty
-   `metadata` to keep results small. `search` and `fetch` follow OpenAI's
-   search/fetch contract: they return Pydantic models, so FastMCP declares an
-   output schema and sends `structuredContent` plus the same JSON as text.
-   Their `id` is the Onyx document id and must stay stable across searches.
-   `search` sends `skip_federated_search`, because federated Slack results
-   ([[federated-search]]) have ids that are not in the index, so `fetch`
-   could not read them. `search_indexed_documents` keeps them.
+   `metadata` to keep results small.
 5. `errors-are-tool-errors` **A failed call raises `ToolError`; an empty result
    does not.** `mcp_server/tools/search.py:_tool_error` wraps the
    `{"error": ..., "results": []}` body in a `ToolError`, which the client
@@ -240,11 +225,6 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
 
 ## Known issues
 
-- `fetch` reads at most `DOCUMENT_CONTENT_MAX_CHARS` (100,000) characters or
-  `DOCUMENT_CONTENT_MAX_CHUNKS` chunks (`server/documents/models.py`). A larger
-  document fails with no continuation; the client must use search sections.
-- Claude Cowork and ChatGPT Work installs are not tested in CI. The MCP
-  Compatibility workflow covers Claude Code and Codex only.
 - `backend/tests/integration/tests/mcp/` is excluded from the PR integration
   job (`.github/workflows/pr-integration-tests.yml`). Run it by hand against a
   stack with an MCP server.
@@ -286,8 +266,7 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
   `_ACCESS_ROUTES` if OAuth clients may use it
   ([[#oauth-token-route-allowlist]]). Give it a `title` and the read-only
   annotations, and raise `_tool_error` for a failure
-  ([[#errors-are-tool-errors]]). Put an output model in
-  `mcp_server/models.py`. Add a
+  ([[#errors-are-tool-errors]]). Add a
   `server/metrics/mcp_server.py:MCPServerToolName` value for a tool, and update
   `backend/onyx/mcp_server/README.md`.
 - `run-mcp-server-locally` **Run and probe the server locally.** Run `python -m onyx.mcp_server_main`

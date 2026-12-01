@@ -125,28 +125,12 @@ Most MCP clients support HTTP transport with custom headers. Refer to your clien
 
 ### Tools
 
-The server provides six read-only tools. Each has a title and MCP annotations
+The server provides four read-only tools. Each has a title and MCP annotations
 (`readOnlyHint`; `openWorldHint` only on the web tools). A failed call returns
 `isError: true` with a JSON `{"error": ...}` body as its text. A call that finds
 nothing is a successful, empty result.
 
-1. `search` and `fetch`
-The standard search/fetch pair that ChatGPT company knowledge and other hosts
-expect. `search(query)` runs the same Onyx search as `search_indexed_documents`,
-without live federated results such as Slack, whose ids `fetch` cannot read,
-and returns `{"results": [{"id", "title", "url"}]}`, one entry per document in
-ranked order. `fetch(id)` returns `{"id", "title", "text", "url", "metadata"}`
-with the document's full indexed text, through `GET /api/document/content`.
-Both declare an output schema and send `structuredContent` plus the same JSON as
-text. The `id` is the Onyx document id and stays the same across searches.
-`url` is the source link when it is an absolute http(s) URL, otherwise
-`WEB_DOMAIN/app/document?id=<id>`, an Onyx page that shows the indexed text to a
-signed-in user with access. `fetch` checks the caller's access on every call. A
-missing document and one the caller cannot access fail with the same message. A
-document over 100,000 characters fails with an error; the text is never cut.
-The text is Onyx's indexed copy, not a live read of the source.
-
-2. `search_indexed_documents`
+1. `search_indexed_documents`
 Search the user's private knowledge base indexed in Onyx. Returns ranked documents with content and, when the source supplies it, `metadata` such as a Jira reporter or assignee. The result is one JSON text block, with no `structuredContent` copy.
 
 Pass `tags` (a list of `{"tag_key", "tag_value"}` pairs) to keep documents that match at least one pair.
@@ -159,13 +143,13 @@ Pass `retrieval_only` to skip every LLM step (query expansion, filter detection,
 
 Filter values resolve on the search call, so clients do not need a lookup call first. `agent`, `source_types`, `document_set_names` and `time_cutoff` are all validated: a value that does not resolve returns an error naming close matches, or the available values when there are few of them, rather than being dropped. A dropped filter would return a wider result set that looks correctly scoped, so these fail instead.
 
-3. `search_web`
+2. `search_web`
 Search the public internet for current events and general knowledge. Returns web search results with titles, URLs, and snippets.
 
-4. `query_metadata`
+3. `query_metadata`
 Exact counts and listings over the metadata of the user's accessible documents and over the user's own Onyx chat history (the chat `postgres_query` tool, through `POST /search/postgres-query`). Takes the same filters as that tool, plus `agent` to stay inside an agent's knowledge scope.
 
-5. `open_urls`
+4. `open_urls`
 Retrieve the complete text content from specific web URLs. Useful for fetching full page content after finding relevant URLs via `search_web`.
 
 ### Resources

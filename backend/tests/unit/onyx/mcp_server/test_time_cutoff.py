@@ -16,7 +16,6 @@ import onyx.mcp_server.utils as utils_module
 from tests.unit.onyx.mcp_server.tool_result import error_payload
 
 _TOKEN = AccessToken(token="test-token", client_id="test", scopes=[])
-_WEB_DOMAIN = "https://onyx.example"
 
 
 @dataclass
@@ -50,18 +49,16 @@ async def stub(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[_Stub, None]:
     client = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
     monkeypatch.setattr(utils_module, "_http_client", client)
     monkeypatch.setattr(search_module, "require_access_token", lambda: _TOKEN)
-    monkeypatch.setattr(search_module, "WEB_DOMAIN", _WEB_DOMAIN)
     yield state
     await client.aclose()
 
 
-def _result(document_id: str | None, link: str | None = None) -> dict[str, Any]:
+def _result() -> dict[str, Any]:
     return {
         "citation_id": 1,
-        "document_id": document_id,
-        "title": f"Title of {document_id}",
+        "title": "Title",
         "content": "text",
-        "link": link,
+        "link": None,
         "source_type": "jira",
         "updated_at": None,
     }
@@ -83,56 +80,10 @@ async def test_malformed_time_cutoff_fails_before_any_api_call(stub: _Stub) -> N
 @pytest.mark.asyncio
 @pytest.mark.parametrize("time_cutoff", ["", "  "])
 async def test_blank_time_cutoff_means_no_filter(stub: _Stub, time_cutoff: str) -> None:
-    stub.search_results = [_result("doc")]
+    stub.search_results = [_result()]
 
     await search_module.search_indexed_documents(
         query="anything", time_cutoff=time_cutoff
     )
 
     assert any(path.endswith("/search") for path in stub.paths)
-
-
-@pytest.mark.asyncio
-async def test_search_dedupes_by_document_and_builds_urls(stub: _Stub) -> None:
-    stub.search_results = [
-        _result("a/b?c d"),
-        _result("a/b?c d"),
-        _result(None),
-        _result("with-link", "https://jira.example/PROJ-1"),
-        _result("bare", "test-doc-123"),
-        _result("ftp", "ftp://files.example/x"),
-        _result("rel", "/relative/path"),
-        _result("malformed", "http://[not-a-host"),
-        _result("badport", "https://example.com:bad/doc"),
-    ]
-
-    output = await search_module.search("anything")
-
-    assert [(hit.id, hit.url) for hit in output.results] == [
-        ("a/b?c d", f"{_WEB_DOMAIN}/app/document?id=a%2Fb%3Fc%20d"),
-        ("with-link", "https://jira.example/PROJ-1"),
-        ("bare", f"{_WEB_DOMAIN}/app/document?id=bare"),
-        ("ftp", f"{_WEB_DOMAIN}/app/document?id=ftp"),
-        ("rel", f"{_WEB_DOMAIN}/app/document?id=rel"),
-        ("malformed", f"{_WEB_DOMAIN}/app/document?id=malformed"),
-        ("badport", f"{_WEB_DOMAIN}/app/document?id=badport"),
-    ]
-    assert stub.bodies[-1]["skip_federated_search"] is True
-
-
-@pytest.mark.asyncio
-async def test_fetch_maps_not_found_and_backend_failures(stub: _Stub) -> None:
-    stub.content_status = 404
-    stub.content_body = {"error_code": "DOCUMENT_NOT_FOUND", "detail": "gone"}
-    with pytest.raises(ToolError) as missing:
-        await search_module.fetch("doc-1")
-    assert "not found or is not accessible" in error_payload(missing.value)["error"]
-
-    stub.content_status = 413
-    stub.content_body = {"detail": "Document is larger than the read limit."}
-    with pytest.raises(ToolError) as too_large:
-        await search_module.fetch("doc-1")
-    assert (
-        error_payload(too_large.value)["error"]
-        == "Document is larger than the read limit."
-    )
