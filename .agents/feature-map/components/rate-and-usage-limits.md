@@ -34,7 +34,9 @@ limits are CE.
   server refuses a sixth either way, with a sentence that names the cap. The
   web connector's form shows the recursive crawl disabled, with the
   playground tooltip; single page and sitemap stay, and the server refuses a
-  recursive crawl with a sentence that says so.
+  recursive crawl with a sentence that says so. The form's notice adds that a
+  sitemap may list up to 200 pages; a larger one is refused when the
+  connector is created, with a sentence that gives both numbers.
 - **A playground user** may send 100 messages and start 3 deep research runs
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
@@ -265,6 +267,17 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   the default so a config without the key is refused, and
   `WebConnector.__init__`, so a stored recursive config does not run. Not a
   usage type: no count, no override.
+- **Sitemap page limit.** On the playground a web connector's sitemap may
+  list up to `PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR` (200) distinct pages,
+  the constant `backend/onyx/connectors/web/config.py:SITEMAP_PAGE_LIMIT`
+  (None off the playground). `WebConnector.__init__` reads the sitemap and
+  raises `ConnectorValidationError` past it. The create routes build the
+  connector to validate the pairing, so a larger sitemap is refused before
+  the pair exists; a sitemap that grows past it later fails each index and
+  pruning run, so nothing is deleted. The caps endpoint returns it as
+  `sitemap_pages` on the playground, also when sales lifts the connector cap,
+  and `PlaygroundCapsNotice` shows it on the web connector's form (`source`
+  prop). Not a usage type: no count, no override.
 - **Refusals.** Every refusal is one `OnyxError` `RATE_LIMITED` from
   `check_usage_and_raise`. Its body carries `detail`, the sentence written
   once in `_refusal_detail` for all surfaces (chat, Craft, the failed connector
@@ -462,7 +475,9 @@ rejected signup attempt still counts.
   scrolling finds links the pruning crawl does not, a failed fetch loses a
   page's links. A pruning list that misses indexed pages deletes them. The
   restriction removes the unbounded mode; a sitemap lists its pages, a single
-  page is one, and the chunk allowance bounds the rest.
+  page is one, and the sitemap page limit bounds a sitemap. The limit refuses
+  a larger sitemap instead of indexing its first pages: a refusal says what
+  happened, and cutting the list would index a part the admin did not pick.
 - **Only EE can create a budget.** The admin router lives in the EE server code
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE
   has no supported way to create one. The Community downgrade deletes every

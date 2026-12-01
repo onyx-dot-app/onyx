@@ -350,6 +350,10 @@ USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND = int(
 USAGE_LIMIT_CONNECTORS_PLAYGROUND = int(
     os.environ.get("USAGE_LIMIT_CONNECTORS_PLAYGROUND", "5")
 )
+# Pages a web connector's sitemap may list on the playground.
+PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR = int(
+    os.environ.get("PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR", "200")
+)
 
 # Playground model price limits, in USD per million output tokens (used only
 # when IS_PLAYGROUND). The playground offers a recommended model only if it costs

@@ -192,3 +192,5 @@ class PlaygroundCaps(BaseModel):
     are hit. Every field is None off the playground."""
 
     connectors: CapUsage | None = None
+    # Pages a web connector's sitemap may list.
+    sitemap_pages: int | None = None
