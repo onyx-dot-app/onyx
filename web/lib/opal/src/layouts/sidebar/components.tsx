@@ -338,10 +338,22 @@ function useRailPeek({
     []
   );
 
-  useHotkey("escape", () => fadeOut(true), {
-    enabled: peeking,
-    whileTyping: true,
-  });
+  useHotkey(
+    "escape",
+    () => {
+      // Focus in the card would go with it; return it to the peek's tab.
+      const focused = document.activeElement;
+      if (peek !== null && focused && panelRef.current?.contains(focused)) {
+        document
+          .querySelector<HTMLElement>(
+            `[data-rail-peek="${CSS.escape(peek)}"] :is(a, button)`
+          )
+          ?.focus();
+      }
+      fadeOut(true);
+    },
+    { enabled: peeking, whileTyping: true }
+  );
 
   return {
     enabled,
@@ -863,7 +875,7 @@ function SidebarRailPeek({
     <SidebarLabelTooltipOffContext.Provider value={railPeek.enabled && hovered}>
       <div
         {...props}
-        data-rail-peek=""
+        data-rail-peek={peekKey}
         onPointerEnter={(event) => {
           setHovered(event.pointerType !== "touch");
           handlers.onPointerEnter?.(event);
