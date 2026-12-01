@@ -31,8 +31,10 @@ def login(base_url: str, email: str, password: str) -> dict[str, str]:
         timeout=REQUEST_TIMEOUT_S,
     )
     resp.raise_for_status()
-    # The cookie name follows the server's AUTH_COOKIE_NAME.
-    cookie = "; ".join(f"{name}={value}" for name, value in resp.cookies.items())
+    auth_type = requests.get(f"{base_url}/api/auth/type", timeout=REQUEST_TIMEOUT_S)
+    auth_type.raise_for_status()
+    cookie_name = auth_type.json()["auth_cookie_name"]
+    cookie = resp.cookies.get(cookie_name)
     if not cookie:
-        raise RuntimeError("Login succeeded but set no session cookie")
-    return {"Content-Type": "application/json", "Cookie": cookie}
+        raise RuntimeError(f"Login succeeded but no {cookie_name} cookie")
+    return {"Content-Type": "application/json", "Cookie": f"{cookie_name}={cookie}"}
