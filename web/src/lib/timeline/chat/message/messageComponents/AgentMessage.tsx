@@ -58,6 +58,7 @@ import {
   ResponseCursorScope,
   type ResponseItem,
 } from "@/lib/timeline/components/Response";
+import { ResponseInset } from "@/lib/timeline/components/ResponseInset";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { getTextContent } from "@/app/app/services/packetUtils";
 import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
@@ -578,11 +579,7 @@ const AgentMessage = React.memo(function AgentMessage({
   let nextAnswerRef = 0;
 
   return (
-    <div
-      className="group/message w-full"
-      data-testid={isComplete ? "onyx-ai-message" : undefined}
-      {...{ [GALLERY_ROOT_ATTR]: "" }}
-    >
+    <div className="group/message w-full" {...{ [GALLERY_ROOT_ATTR]: "" }}>
       {/* One cursor for the whole turn, across its sections. It stays until
           the answer has finished, and hides while the turn waits for the user
           to approve a tool call or answer a question. */}
@@ -590,7 +587,10 @@ const AgentMessage = React.memo(function AgentMessage({
         working={!isComplete}
         hidden={toolRequests.awaiting !== null}
       >
-        <div className="flex flex-col gap-3">
+        <div
+          className="flex flex-col gap-3"
+          data-testid={isComplete ? "onyx-ai-message" : undefined}
+        >
           {sections.map((section, sectionIndex) => {
             const isLastSection = sectionIndex === sections.length - 1;
             const ended = !isLastSection || isComplete;
@@ -831,50 +831,57 @@ const AgentMessage = React.memo(function AgentMessage({
               </React.Fragment>
             );
           })}
+
+          {/* Time and actions, once the answer has finished rendering */}
+          {isComplete && (!hideFooter || timeSent) && (
+            <ResponseInset>
+              {/* Icons sit 4px inside their buttons and answer text 2px inside
+                  its paragraph, so the row moves back 2px to line them up. */}
+              <Section
+                flexDirection="row"
+                justifyContent="start"
+                alignItems="center"
+                height="fit"
+                width="fit"
+                gap={0.5}
+                wrap
+                className={cn(
+                  "-ms-0.5",
+                  !alwaysShowFooter && MESSAGE_FOOTER_REVEAL
+                )}
+              >
+                {!hideFooter && (
+                  <MessageToolbar
+                    nodeId={nodeId}
+                    messageId={messageId}
+                    includeMessageSwitcher={includeMessageSwitcher}
+                    currentMessageInd={currentMessageInd}
+                    otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
+                    getPreviousMessage={getPreviousMessage}
+                    getNextMessage={getNextMessage}
+                    onMessageSelection={onMessageSelection}
+                    rawPackets={rawPackets}
+                    answerRefs={answerRefs}
+                    currentFeedback={currentFeedback}
+                    onRegenerate={onRegenerate}
+                    parentMessage={parentMessage}
+                    llmManager={llmManager}
+                    currentModelName={chatState.overriddenModel}
+                    currentModelProvider={chatState.overriddenModelProvider}
+                    citations={citations}
+                    documentMap={documentMap}
+                  />
+                )}
+                {timeSent && (
+                  <div className="shrink-0 px-1">
+                    <MessageTime timeSent={timeSent} />
+                  </div>
+                )}
+              </Section>
+            </ResponseInset>
+          )}
         </div>
       </ResponseCursorScope>
-
-      {/* Time and actions, once the answer has finished rendering */}
-      {isComplete && (!hideFooter || timeSent) && (
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          alignItems="center"
-          height="fit"
-          width="fit"
-          gap={0.5}
-          wrap
-          className={cn("mt-1", !alwaysShowFooter && MESSAGE_FOOTER_REVEAL)}
-        >
-          {timeSent && (
-            <div className="shrink-0 px-1">
-              <MessageTime timeSent={timeSent} />
-            </div>
-          )}
-          {!hideFooter && (
-            <MessageToolbar
-              nodeId={nodeId}
-              messageId={messageId}
-              includeMessageSwitcher={includeMessageSwitcher}
-              currentMessageInd={currentMessageInd}
-              otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
-              getPreviousMessage={getPreviousMessage}
-              getNextMessage={getNextMessage}
-              onMessageSelection={onMessageSelection}
-              rawPackets={rawPackets}
-              answerRefs={answerRefs}
-              currentFeedback={currentFeedback}
-              onRegenerate={onRegenerate}
-              parentMessage={parentMessage}
-              llmManager={llmManager}
-              currentModelName={chatState.overriddenModel}
-              currentModelProvider={chatState.overriddenModelProvider}
-              citations={citations}
-              documentMap={documentMap}
-            />
-          )}
-        </Section>
-      )}
     </div>
   );
 }, arePropsEqual);
