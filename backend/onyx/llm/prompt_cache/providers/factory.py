@@ -11,7 +11,6 @@ from onyx.llm.prompt_cache.providers.anthropic import AnthropicPromptCacheProvid
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.providers.noop import NoOpPromptCacheProvider
 from onyx.llm.prompt_cache.providers.openai import OpenAIPromptCacheProvider
-from onyx.llm.prompt_cache.providers.vertex import VertexAIPromptCacheProvider
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +123,7 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
             model_identity_names(llm_config.model_name, llm_config.deployment_name)
         ):
             return AnthropicPromptCacheProvider()
-        return VertexAIPromptCacheProvider()
+        return NoOpPromptCacheProvider()
     elif llm_config.model_provider == LlmProviderNames.OPENROUTER:
         model_name = llm_config.model_name or ""
         if model_name.startswith(OPENROUTER_ANTHROPIC_PREFIX):
@@ -137,13 +136,8 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
                 "Prompt caching enabled for OpenRouter Google/Gemini model: %s",
                 model_name,
             )
-            # NOTE: Reusing VertexAIPromptCacheProvider is safe today because it
-            # only does implicit caching (no message mutation). These requests go
-            # through OpenRouter, not the Vertex SDK.
-            # TODO: once Vertex explicit caching (context-cache block IDs) lands,
-            # split this out into a dedicated OpenRouter Google provider so the
-            # Vertex-specific behavior doesn't leak into OpenRouter requests.
-            return VertexAIPromptCacheProvider()
+            # Gemini caches implicitly with unchanged messages.
+            return NoOpPromptCacheProvider()
         elif model_name.startswith(OPENROUTER_OPENAI_PREFIX):
             logger.debug(
                 "Prompt caching enabled for OpenRouter OpenAI model: %s", model_name

@@ -78,10 +78,6 @@ class AnthropicPromptCacheProvider(PromptCacheProvider):
     https://platform.claude.com/docs/en/build-with-claude/prompt-caching
     """
 
-    def supports_caching(self) -> bool:
-        """Anthropic supports explicit prompt caching."""
-        return True
-
     def caches_leading_system_messages_separately(self) -> bool:
         """The head breakpoint ends after the first system message, so the
         shared system prompt caches across users."""

@@ -32,14 +32,8 @@ def process_with_prompt_cache(
     if cacheable_prefix is None:
         return suffix
 
-    provider_adapter = get_provider_adapter(llm_config)
-    if not provider_adapter.supports_caching():
-        logger.debug(
-            "Provider %s does not support caching, combining messages without caching",
-            llm_config.model_provider,
-        )
     try:
-        return provider_adapter.prepare_messages_for_caching(
+        return get_provider_adapter(llm_config).prepare_messages_for_caching(
             cacheable_prefix=cacheable_prefix,
             suffix=suffix,
             continuation=continuation,
@@ -59,7 +53,7 @@ def process_with_prompt_cache(
 
 
 def cached_user_message(llm_config: LLMConfig, prefix: str, suffix: str) -> UserMessage:
-    """Prepare one continued user prompt with provider-specific cache metadata."""
+    """Prepare one continued user prompt with provider-specific cache markers."""
     message = process_with_prompt_cache(
         llm_config,
         cacheable_prefix=[ProviderUserMessage(content=prefix)],

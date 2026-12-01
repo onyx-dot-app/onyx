@@ -148,10 +148,6 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
     endpoint accepts them.
     """
 
-    def supports_caching(self) -> bool:
-        """OpenAI supports automatic prompt caching."""
-        return True
-
     def prepare_messages_for_caching(
         self,
         cacheable_prefix: list[ChatCompletionMessage] | None,

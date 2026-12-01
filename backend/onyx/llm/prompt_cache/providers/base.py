@@ -8,15 +8,6 @@ from onyx.llm.model_request import ChatCompletionMessage
 class PromptCacheProvider(ABC):
     """Abstract base class for provider-specific prompt caching logic."""
 
-    @abstractmethod
-    def supports_caching(self) -> bool:
-        """Whether this provider supports prompt caching.
-
-        Returns:
-            True if caching is supported, False otherwise
-        """
-        raise NotImplementedError
-
     def caches_leading_system_messages_separately(self) -> bool:
         """Whether a cache breakpoint can end between leading system messages.
 
@@ -39,8 +30,6 @@ class PromptCacheProvider(ABC):
             suffix: Non-cacheable suffix as a message list
             continuation: If True, suffix should be appended to the last message
                 of cacheable_prefix rather than being separate messages.
-                Note: When cacheable_prefix is a string, it should remain in its own
-                content block even if continuation=True.
 
         Returns:
             Combined and transformed messages ready for LLM API call

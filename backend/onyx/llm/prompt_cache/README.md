@@ -8,7 +8,7 @@ The prompt caching framework provides a unified interface for enabling prompt ca
 
 ## Features
 
-- **Provider Support**: Provider-specific adapters for OpenAI, Anthropic, Vertex AI, and compatible gateways
+- **Provider Support**: Provider-specific adapters for OpenAI and Azure, and Anthropic-style markers for Anthropic, Claude on Vertex AI, Bedrock, and compatible gateways
 - **Message Input**: Accepts `list[ChatCompletionMessage]` for the prefix and suffix
 - **Continuation Handling**: Smart merging of cacheable prefix and suffix messages
 - **Best-Effort**: Gracefully degrades if caching fails
@@ -162,9 +162,9 @@ processed_prompt = process_with_prompt_cache(
 - **Cache Lifetime**: 5 minutes by default, refreshed on each hit
 - **Limitations**: Supports up to 4 cache breakpoints
 
-### Gemini on Vertex AI
+### Gemini on Vertex AI and OpenRouter
 - **Caching Type**: Implicit
-- **Behavior**: The adapter leaves messages unchanged. Gemini reuses repeated prefixes on a best-effort basis, for up to 24 hours.
+- **Behavior**: The no-op adapter leaves messages unchanged. Gemini reuses repeated prefixes on a best-effort basis, for up to 24 hours.
 - **Limitations**: Explicit Gemini context-cache creation is not implemented.
 
 ## Architecture
@@ -184,12 +184,9 @@ Each provider has its own adapter in `providers/`:
 | `base.py` | `PromptCacheProvider` | Abstract base class for all providers |
 | `openai.py` | `OpenAIPromptCacheProvider` | Flags every user message of the cacheable prefix for explicit breakpoints |
 | `anthropic.py` | `AnthropicPromptCacheProvider` | Explicit caching at shared-context and history boundaries |
-| `vertex.py` | `VertexAIPromptCacheProvider` | Implicit Gemini caching without message changes (Claude on Vertex AI uses the Anthropic adapter) |
-| `noop.py` | `NoOpPromptCacheProvider` | Fallback for unsupported providers |
+| `noop.py` | `NoOpPromptCacheProvider` | Adds no cache markers, for implicit caching (Gemini) and unsupported providers |
 
-Each adapter implements:
-- `supports_caching()`: Whether caching is supported
-- `prepare_messages_for_caching()`: Transform messages for caching
+Each adapter implements `prepare_messages_for_caching()`, which combines the prefix and suffix and adds the provider's cache markers.
 
 ## Best Practices
 

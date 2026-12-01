@@ -1,4 +1,4 @@
-"""No-op provider adapter for providers without caching support."""
+"""Prompt cache adapter that adds no cache markers."""
 
 from onyx.llm.model_request import ChatCompletionMessage
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
@@ -6,11 +6,8 @@ from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transfor
 
 
 class NoOpPromptCacheProvider(PromptCacheProvider):
-    """No-op adapter for providers that don't support prompt caching."""
-
-    def supports_caching(self) -> bool:
-        """No-op providers don't support caching."""
-        return False
+    """Adds no cache markers: for providers without prompt caching and for
+    providers that cache repeated prefixes implicitly, such as Gemini."""
 
     def prepare_messages_for_caching(
         self,
@@ -18,13 +15,12 @@ class NoOpPromptCacheProvider(PromptCacheProvider):
         suffix: list[ChatCompletionMessage],
         continuation: bool,
     ) -> list[ChatCompletionMessage]:
-        """Return messages unchanged (no caching support).
+        """Combine the messages without cache markers.
 
         Args:
             cacheable_prefix: Optional cacheable prefix as a message list
             suffix: Non-cacheable suffix as a message list
-            continuation: Whether to append suffix to last prefix message.
-                Note: When cacheable_prefix is a string, it remains in its own content block.
+            continuation: Whether to append suffix to last prefix message
 
         Returns:
             Combined messages (prefix + suffix)

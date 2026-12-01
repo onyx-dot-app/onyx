@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_request import ChatCompletionMessage, SystemMessage, UserMessage
 from onyx.llm.prompt_cache.processor import process_with_prompt_cache
@@ -8,7 +10,6 @@ from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
 from onyx.llm.prompt_cache.providers.noop import NoOpPromptCacheProvider
 from onyx.llm.prompt_cache.providers.openai import OpenAIPromptCacheProvider
-from onyx.llm.prompt_cache.providers.vertex import VertexAIPromptCacheProvider
 
 
 def _config(
@@ -125,23 +126,52 @@ def test_vertex_claude_models_get_anthropic_adapter() -> None:
         assert isinstance(adapter, AnthropicPromptCacheProvider), config
 
 
-def test_vertex_gemini_models_keep_vertex_adapter() -> None:
+def test_vertex_gemini_models_add_no_cache_markers() -> None:
     adapter: PromptCacheProvider = get_provider_adapter(
         _config("vertex_ai", "gemini-3-pro")
     )
-    assert isinstance(adapter, VertexAIPromptCacheProvider)
+    assert isinstance(adapter, NoOpPromptCacheProvider)
 
 
-def test_vertex_claude_messages_get_cache_control() -> None:
-    processed = process_with_prompt_cache(
-        llm_config=_config("vertex_ai", "claude-sonnet-5"),
-        cacheable_prefix=[SystemMessage(content="system prompt")],
-        suffix=[UserMessage(content="new request")],
-        continuation=False,
+def test_vertex_claude_request_body_carries_cache_control() -> None:
+    from litellm.llms.vertex_ai.vertex_ai_partner_models.anthropic.transformation import (
+        VertexAIAnthropicConfig,
     )
 
-    assert processed[0].cache_control == {"type": "ephemeral"}
-    assert processed[1].cache_control is None
+    from onyx.llm import models as app
+    from onyx.llm.multi_llm import prepare_request_messages
+
+    request = app.GenerationRequest(
+        system_prompt="shared head",
+        messages=[
+            app.SystemMessage(content="user info", cacheable=True),
+            app.UserMessage(content="earlier question", cacheable=True),
+            app.AssistantMessage(
+                content=[app.TextContent(text="earlier answer")], cacheable=True
+            ),
+            app.UserMessage(content="new question"),
+        ],
+    )
+    messages, _ = prepare_request_messages(
+        request, _config("vertex_ai", "claude-sonnet-5")
+    )
+    body: dict[str, Any] = VertexAIAnthropicConfig().transform_request(
+        model="claude-sonnet-5",
+        messages=[message.model_dump(exclude_none=True) for message in messages],
+        optional_params={"max_tokens": 32},
+        litellm_params={},
+        headers={},
+    )
+
+    ephemeral = {"type": "ephemeral"}
+    assert [block["text"] for block in body["system"]] == ["shared head", "user info"]
+    assert body["system"][0]["cache_control"] == ephemeral
+    # The context breakpoint ends before the newest question in the prefix.
+    assert body["system"][1]["cache_control"] == ephemeral
+    earlier_question, earlier_answer, new_question = body["messages"]
+    assert "cache_control" not in earlier_question["content"][-1]
+    assert earlier_answer["content"][-1]["cache_control"] == ephemeral
+    assert all("cache_control" not in block for block in new_question["content"])
 
 
 def test_direct_providers_unchanged() -> None:

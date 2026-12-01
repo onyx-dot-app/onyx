@@ -222,9 +222,6 @@ def test_openai_prompt_caching_reduces_costs(
             suffix=question1,
             continuation=False,
         )
-        # print(f"Processed messages 1: {processed_messages1}")
-        # print(f"Metadata 1: {metadata1}")
-        # print(f"Cache key 1: {metadata1.cache_key if metadata1 else None}")
 
         # Call litellm directly so we can get the raw response
         response1 = llm.invoke_raw(prompt=processed_messages1)
