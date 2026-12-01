@@ -1,10 +1,15 @@
 from collections.abc import Generator
 
 from ee.onyx.db.external_perm import ExternalUserGroup
+from ee.onyx.external_permissions.microsoft_utils.stored_entra_groups import (
+    stored_entra_group_names,
+)
 from ee.onyx.external_permissions.sharepoint.permission_utils import (
+    get_entra_external_groups,
     get_sharepoint_external_groups,
 )
 from ee.onyx.external_permissions.utils import credential_json
+from onyx.configs.constants import DocumentSource
 from onyx.connectors.factory import build_connector_kwargs
 from onyx.connectors.sharepoint.connector import SharepointConnector
 from onyx.db.models import ConnectorCredentialPair
@@ -39,6 +44,7 @@ def sharepoint_group_sync(
     # The gateway refuses a site host outside the tenant the REST token is
     # minted for.
     reader = connector.ops
+    yielded: set[str] = set()
     for site_descriptor in site_descriptors:
         logger.debug("Processing site: %s", site_descriptor.url)
 
@@ -53,4 +59,24 @@ def sharepoint_group_sync(
             logger.debug(
                 "Found group: %s with %s members", group.id, len(group.user_emails)
             )
+            yielded.add(group.id.lower())
+            yield group
+
+    # A file or folder with permissions of its own can grant an Entra group
+    # that no site role assignment names. This also runs with exhaustive
+    # enumeration, which stops at a group limit.
+    item_only_groups = {
+        name: group_id
+        for name, group_id in stored_entra_group_names(
+            cc_pair, DocumentSource.SHAREPOINT
+        ).items()
+        if name.lower() not in yielded
+    }
+    logger.info(
+        "Files and folders name %s Entra groups no site grants",
+        len(item_only_groups),
+    )
+    for group in get_entra_external_groups(reader, item_only_groups):
+        if group.id.lower() not in yielded:
+            yielded.add(group.id.lower())
             yield group

@@ -15829,6 +15829,9 @@
       "loadingMore": {
         "description": "Chargement..."
       },
+      "parentHidden": {
+        "description": "Affiché ici, car vous ne pouvez pas ouvrir le dossier qui le contient."
+      },
       "selectedCount": {
         "label": "{count, plural, one {# élément sélectionné} other {# éléments sélectionnés}}"
       },

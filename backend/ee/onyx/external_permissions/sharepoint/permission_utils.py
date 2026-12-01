@@ -445,3 +445,27 @@ def get_sharepoint_external_groups(
     external_user_groups.extend(enumerate_entra_groups(reader, already_resolved))
 
     return external_user_groups
+
+
+def get_entra_external_groups(
+    reader: SharepointPermissionReader, group_ids_by_name: dict[str, str]
+) -> list[ExternalUserGroup]:
+    """The given Entra groups, keyed by their stored name, and each group
+    inside them, with their member emails. A group that Entra no longer has
+    yields nothing."""
+    groups = {
+        SharepointGroup(
+            login_name=group_id,
+            principal_type=SharepointPrincipalType.ENTRA_GROUP,
+            name=name,
+        )
+        for name, group_id in group_ids_by_name.items()
+    }
+    # Entra groups never read the site, so no site URL is needed.
+    groups_and_members = _get_groups_and_members_recursively(
+        reader, "", groups, is_group_sync=True
+    )
+    return [
+        ExternalUserGroup(id=name, user_emails=list(emails))
+        for name, emails in groups_and_members.groups_to_emails.items()
+    ]
