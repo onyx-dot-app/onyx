@@ -68,7 +68,7 @@ describe("usePinnedAgents", () => {
     await act(() => result.current.togglePinnedAgent(agents[2]!, true));
     await act(async () => {
       first.reject(new Error("failed"));
-      await firstWrite.catch(() => undefined);
+      await expect(firstWrite).rejects.toThrow("failed");
     });
 
     expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([
@@ -96,7 +96,11 @@ describe("usePinnedAgents", () => {
     await act(async () => {
       first.reject(new Error("failed"));
       second.reject(new Error("failed"));
-      await Promise.allSettled(writes);
+      const settled = await Promise.allSettled(writes);
+      expect(settled.map((write) => write.status)).toEqual([
+        "rejected",
+        "rejected",
+      ]);
     });
 
     expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([1]);
@@ -111,9 +115,11 @@ describe("usePinnedAgents", () => {
     const { result } = renderHook(() => usePinnedAgents());
 
     await act(() => result.current.togglePinnedAgent(agents[1]!, true));
-    await act(() =>
-      result.current.togglePinnedAgent(agents[2]!, true).catch(() => undefined)
-    );
+    await act(async () => {
+      await expect(
+        result.current.togglePinnedAgent(agents[2]!, true)
+      ).rejects.toThrow("failed");
+    });
 
     expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([
       1, 2,
