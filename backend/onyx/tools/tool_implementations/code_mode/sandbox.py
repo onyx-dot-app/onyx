@@ -1460,7 +1460,7 @@ def execute_program(
     handler: ExternalCallHandler,
     cancellation: CancellationSignal,
     limits: SandboxLimits,
-    global_values: Mapping[str, object] | None = None,
+    global_values: Mapping[str, object],
     on_print: Callable[[str], None],
     on_yield: Callable[[], None],
     on_call_started: Callable[[Future[object]], None] | None = None,
@@ -1472,6 +1472,8 @@ def execute_program(
     worker. Raises the handler's BaseException.
 
     `stubs` types the program's functions and includes PRELUDE_STUBS.
+    `global_values` holds the data globals, such as `ALL_TOOLS`, that `stubs`
+    declares.
     `cancellation` stops the program at once, also while it computes or waits.
     `on_print` receives the printed text and `on_yield` each yield_control() call,
     both on the driver thread. `on_call_started` receives the future of each

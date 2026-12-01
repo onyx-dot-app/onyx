@@ -1215,15 +1215,15 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     model does not read the functions as tools that it can call directly.
     `store`, `load`, `yield_control`, the `ToolMatch` type and the shape's
     search and describe functions (`tool_search` in the OpenAI shape;
-    `search_tools` and `describe_tool` in the Claude shape) stay globals. The
-    OpenAI shape copies Codex (`CodeModeShape.codex_discovery`): `tool_search`
-    returns `{"tools": [{name, description}]}`, each description ending with
-    the function's stub, and programs also get `ALL_TOOLS`, every function's
-    name and description (`ToolStubs.global_values`, which the sandbox gives
-    at the name lookup). The Claude shape returns a list of `{name,
-    description, stub}`. A
+    `search_tools` and `describe_tool` in the Claude shape) stay globals; a
     function can take one of their names, and only the result types that the
-    stubs declare avoid them (`tools/tool_implementations/code_mode/shapes.py:PROGRAM_SEARCH_NAMES`, every shape's). An explicit `import tools` or
+    stubs declare avoid them (`tools/tool_implementations/code_mode/shapes.py:PROGRAM_SEARCH_NAMES`, every shape's).
+    The OpenAI shape copies Codex (`CodeModeShape.codex_discovery`):
+    `tool_search` returns `{"tools": [{name, description}]}`, each description
+    ending with the function's stub, and programs also get the global
+    `ALL_TOOLS`, every function's name and description
+    (`ToolStubs.global_values`, which the sandbox gives at the name lookup).
+    The Claude shape returns a list of `{name, description, stub}`. An explicit `import tools` or
     `from tools import f` stops the program before it runs
     (`TOOLS_IMPORT_MESSAGE`). The system prompt's tool sections name each
     tool as the model calls it (`CodeModeTool.called_name`). A

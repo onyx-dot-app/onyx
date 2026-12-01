@@ -23,7 +23,7 @@ from onyx.server.features.integrations.models import (
     McpServerConfigInput,
     OpenApiConfigInput,
 )
-from onyx.server.features.mcp.client import MCPToolListing
+from onyx.server.features.mcp.models import MCPToolListing
 from onyx.server.features.persona.api import get_persona
 from onyx.server.features.tool import api as tool_api
 from tests.external_dependency_unit.conftest import MakeTestUser

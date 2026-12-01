@@ -168,6 +168,7 @@ def run(
         function_names=FUNCTIONS,
         plain_functions=program_store.functions,
         async_functions={"lookup": _lookup},
+        global_values={},
         handler=counted,
         limits=limits,
         cancellation=cancellation or CancellationSignal(),

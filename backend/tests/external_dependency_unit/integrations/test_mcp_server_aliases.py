@@ -44,11 +44,11 @@ from onyx.server.features.integrations.models import (
     IntegrationGroupSettingsUpdate,
 )
 from onyx.server.features.mcp import api as mcp_api
-from onyx.server.features.mcp.client import MCPToolListing
 from onyx.server.features.mcp.models import (
     MCPAuthTemplate,
     MCPServerSimpleUpdateRequest,
     MCPToolCreateRequest,
+    MCPToolListing,
 )
 from onyx.server.features.persona import api as persona_api
 from onyx.server.features.persona.models import PersonaUpsertRequest

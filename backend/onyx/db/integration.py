@@ -395,8 +395,9 @@ def replace_integration_actions__no_commit(
     removed actions go too, unless ``keep_policies``: the specs are not the
     server's list because the server did not answer. With ``keep_missing``,
     the specs may not be the server's whole list: actions that they leave out
-    stay, and no policy goes, also not one that a failed sync kept without
-    its action."""
+    stay, no policy goes, also not one that a failed sync kept without its
+    action, and existing actions keep their read-only mark and default
+    policy."""
     db_session.execute(
         select(Integration.id).where(Integration.id == integration_id).with_for_update()
     )
@@ -412,7 +413,19 @@ def replace_integration_actions__no_commit(
         kept_keys.add(spec.key)
         existing = existing_by_key.get(spec.key)
         if existing is not None:
-            _apply_spec(existing, spec)
+            # The read-only mark sets the default policy, which only an
+            # authoritative listing may change.
+            _apply_spec(
+                existing,
+                spec.model_copy(
+                    update={
+                        "read_only": existing.read_only,
+                        "default_policy": existing.default_policy,
+                    }
+                )
+                if keep_missing
+                else spec,
+            )
             continue
         db_session.add(integration_action_from_spec(integration_id, spec))
     if keep_missing:

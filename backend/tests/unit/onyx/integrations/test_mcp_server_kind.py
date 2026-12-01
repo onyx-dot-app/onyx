@@ -32,7 +32,7 @@ from onyx.sandbox_proxy.resolvers.mcp_matching import (
     IntegrationMatchTarget,
     parse_target,
 )
-from onyx.server.features.mcp.client import MCPToolListing
+from onyx.server.features.mcp.models import MCPToolListing
 from onyx.tools.models import ToolApprovalScope
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 

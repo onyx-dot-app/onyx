@@ -43,7 +43,7 @@ from onyx.server.features.integrations.models import (
     OpenApiConfigInput,
     OpenApiConfigView,
 )
-from onyx.server.features.mcp.client import MCPToolListing
+from onyx.server.features.mcp.models import MCPToolListing
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     give_access,

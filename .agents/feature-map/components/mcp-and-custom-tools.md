@@ -700,11 +700,14 @@ default agent, is Blocked.
    (`mcp_actions_refresh:<id>`, `MCP_ACTIONS_REFRESH_INTERVAL_S`, one hour)
    allows one refresh for each integration in that time, in a thread, with
    the chatting user's credential. That refresh passes `keep_missing=True` to
-   `replace_integration_actions__no_commit`: it adds and updates actions and
-   removes no action and no policy, also not a policy that a failed sync kept
-   without its action, because one user's credential can see fewer tools than
-   the server has, and a dropped Blocked row falls back to the default. Only the admin
-   refresh removes tools. A refusal in that refresh does not mark the
+   `replace_integration_actions__no_commit`: it adds actions and updates the
+   descriptions and schemas of existing ones. It removes no action and no
+   policy, also not a policy that a failed sync kept without its action, and
+   it keeps each existing action's read-only mark and default policy: one
+   user's credential can see fewer tools than the server has, a dropped
+   Blocked row falls back to the default, and a server must not raise a
+   tool's default to Allow without an admin refresh. The chat refresh never
+   removes tools; an admin refresh or a server change does. A refusal in that refresh does not mark the
    credential rejected (`fetch_mcp_actions(reject_credentials=False)`): it
    lacks the MCP headers that a chat request can add. New tools from the automatic refresh run under the
    admin default row ("Default for New Actions") or their own default, with no
@@ -712,10 +715,11 @@ default agent, is Blocked.
    call opens its own short session, so the server has no session to send it
    on. OpenAPI tools need no refresh. The refresh saves
    the declared `outputSchema` and `annotations.readOnlyHint`, which sets the
-   default policy of the action. The refresh uses the organization connection
-   of a shared server and the acting admin's own connection of an individual
-   server. No usable connection, or a 401 or 403 from the server, gives a 400.
-   Other failures give a 502.
+   default policy of the action. The admin refresh uses the organization
+   connection of a shared server and the acting admin's own connection of an
+   individual server. There, no usable connection, or a 401 or 403 from the
+   server, gives a 400, and other failures give a 502; the chat refresh only
+   logs them.
 6. `sync-matches-by-name` **Sync matches actions by key.**
    `db/integration.py:replace_integration_actions__no_commit` treats a tool
    that the remote server renames as a new action, and the policy rows and

@@ -88,7 +88,7 @@ from onyx.server.features.integrations.models import (
     OpenApiConfigInput,
     PresetConfigInput,
 )
-from onyx.server.features.mcp.client import MCPToolListing
+from onyx.server.features.mcp.models import MCPToolListing
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.server.features.persona import api as persona_api
 from onyx.server.features.tool import api as tool_api

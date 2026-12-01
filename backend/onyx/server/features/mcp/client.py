@@ -24,7 +24,6 @@ from mcp.types import (
     ListResourcesResult,
     TextResourceContents,
 )
-from mcp.types import Tool as MCPLibTool
 from pydantic import BaseModel
 
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
@@ -32,6 +31,7 @@ from onyx.db.enums import MCPTransport
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
+from onyx.server.features.mcp.models import MCPToolListing
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure, error_category
 from onyx.utils.logger import setup_logger
@@ -352,12 +352,6 @@ async def initialize_mcp_client(
 # Code mode shows the first line, so a longer text is cut here, before it is
 # stored.
 MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
-
-
-class MCPToolListing(BaseModel):
-    tools: list[MCPLibTool]
-    # The server's `initialize` instructions.
-    instructions: str | None
 
 
 async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:

@@ -1911,8 +1911,12 @@ def _refresh_mcp_actions(integration_id: int, user_id: UUID) -> None:
                 return
             _discover_and_sync(integration, user, db_session, keep_missing=True)
             db_session.commit()
-    except Exception as error:
-        logger.info("Integration %s: action refresh failed: %s", integration_id, error)
+    except OnyxError as error:
+        logger.info(
+            "Integration %s: action refresh failed: %s", integration_id, error.detail
+        )
+    except Exception:
+        logger.exception("Integration %s: action refresh failed", integration_id)
 
 
 def _integration_states(

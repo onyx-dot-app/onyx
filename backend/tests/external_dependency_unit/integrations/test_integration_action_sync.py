@@ -395,6 +395,8 @@ def test_replace_keep_missing_adds_and_updates_but_removes_nothing(
                 source=IntegrationActionSource.MCP,
                 display_name=key,
                 description="old",
+                read_only=False,
+                default_policy=IntegrationActionPolicyValue.ASK,
             )
         )
     # The second policy has no action: a failed sync kept it.
@@ -408,8 +410,13 @@ def test_replace_keep_missing_adds_and_updates_but_removes_nothing(
         )
     db_session.commit()
 
+    # The server now marks `search` read-only, which would default to Allow.
     mcp_spec = _spec("search", "new").model_copy(
-        update={"source": IntegrationActionSource.MCP}
+        update={
+            "source": IntegrationActionSource.MCP,
+            "read_only": True,
+            "default_policy": IntegrationActionPolicyValue.ALLOW,
+        }
     )
     added_spec = _spec("create", "new").model_copy(
         update={"source": IntegrationActionSource.MCP}
@@ -426,6 +433,8 @@ def test_replace_keep_missing_adds_and_updates_but_removes_nothing(
     actions = {a.key: a for a in list_integration_actions(integration.id, db_session)}
     assert set(actions) == {"search", "delete_all", "create"}
     assert actions["search"].description == "new"
+    assert actions["search"].read_only is False
+    assert actions["search"].default_policy is IntegrationActionPolicyValue.ASK
     policies = db_session.scalars(
         select(IntegrationActionPolicy.action).where(
             IntegrationActionPolicy.integration_id == integration.id

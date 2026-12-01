@@ -111,10 +111,13 @@ Onyx lists the tools with your own connection.
 Connect your account in [Customize → Integrations](/overview/core_features/plugins) first.
 
 Onyx also loads the tools again by itself, at most one time each hour, when a user chats with the server's tools.
-It uses that user's connection. This refresh adds new tools and updates changed tools, but it removes no tools.
-To remove the tools that the server no longer has, click **Refresh**. A new tool uses **Default for New Actions**,
-or its own default if that is not set. To examine new tools before anyone can run them,
-set **Default for New Actions** to **Blocked**. With **Ask**, each user approves each call of a new tool.
+It uses the connection of that chat: the organization account, or the user's own account.
+This refresh adds new tools and updates the descriptions and arguments of the other tools.
+It removes no tools and changes no policy: a tool that the server marks read-only later keeps its old default.
+To remove the tools that the server no longer has, or to read new read-only marks, click **Refresh**.
+A new tool uses **Default for New Actions**, or its own default if that is not set.
+To examine new tools before anyone can run them, set **Default for New Actions** to **Blocked**. With **Ask**,
+each user approves each call of a new tool.
 
 The **Actions** tab also sets the approval policy for each tool. The policy applies in Chat, in custom agents,
 and in Craft.
