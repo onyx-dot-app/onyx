@@ -24,6 +24,9 @@ _SHARE_PATTERN = re.compile(r"[^\\/:*?\"<>|\x00-\x1f]{1,80}")
 # The pipe share holds no files.
 _IPC_SHARE = "ipc$"
 _MAX_PORT = 65535
+# Windows paths hold at most 32,767 UTF-16 characters. Stored as UTF-8.
+MAX_PATH_BYTES = 32_767 * 3
+MAX_EXCLUDED_PATHS = 1_000
 
 
 def normalize_path(value: str) -> str:
@@ -100,6 +103,8 @@ class SmbConnectorConfig(SmbCredentialBinding, ConnectorConfig):
     def _valid_path_prefix(cls, value: str) -> str:
         if _has_relative_part(value):
             raise field_format_error("Enter a folder path without . or .. parts.")
+        if len(value.encode()) > MAX_PATH_BYTES:
+            raise field_format_error("The folder path is longer than Windows allows.")
         return value
 
     @field_validator("excluded_paths", mode="before")
@@ -117,6 +122,14 @@ class SmbConnectorConfig(SmbCredentialBinding, ConnectorConfig):
     @field_validator("excluded_paths")
     @classmethod
     def _valid_excluded_paths(cls, value: list[str] | None) -> list[str] | None:
-        if value and any(_has_relative_part(path) for path in value):
+        if not value:
+            return value
+        if len(value) > MAX_EXCLUDED_PATHS:
+            raise field_format_error(
+                f"Enter at most {MAX_EXCLUDED_PATHS} excluded folders."
+            )
+        if any(_has_relative_part(path) for path in value):
             raise field_format_error("Enter folder paths without . or .. parts.")
+        if any(len(path.encode()) > MAX_PATH_BYTES for path in value):
+            raise field_format_error("A folder path is longer than Windows allows.")
         return value

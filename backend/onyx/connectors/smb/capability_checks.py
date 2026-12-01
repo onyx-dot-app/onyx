@@ -32,6 +32,7 @@ from onyx.connectors.smb.connector import (
 )
 from onyx.connectors.smb.models import SmbCredentials, SmbEntry, SmbSessionInfo
 from onyx.connectors.smb.source_operations import (
+    SmbAccessDeniedError,
     SmbRequestError,
     SmbSourceOperations,
 )
@@ -54,6 +55,8 @@ SHARE_FIELDS = SESSION_FIELDS | {"share"}
 SCOPE_FIELDS = SHARE_FIELDS | {"path_prefix", "excluded_paths", "index_offline_files"}
 # The file check looks for a file in this many folders, widest first.
 FILE_PROBE_MAX_FOLDERS = 20
+# The file check tries this many files before it reports no read access.
+FILE_READ_SAMPLE_SIZE = 5
 _READ_REMEDIATION = (
     "Give the service account read access in the share permissions and in the "
     "NTFS permissions of the folder."
@@ -85,7 +88,10 @@ def probe_folders(
     folders: list[tuple[str, list[SmbEntry]]] = []
     pending: list[str] = [config.path_prefix]
     excluded: list[str] = [path.casefold() for path in config.excluded_paths or []]
-    while pending and len(folders) < FILE_PROBE_MAX_FOLDERS:
+    # A folder the account may not list counts too, so the probe stays bounded.
+    for _ in range(FILE_PROBE_MAX_FOLDERS):
+        if not pending:
+            break
         folder: str = pending.pop(0)
         try:
             listing: list[SmbEntry] = gateway.list_folder(path=folder)
@@ -112,24 +118,31 @@ def probe_folders(
     return folders
 
 
-def _smallest_file(
+def _smallest_files(
     gateway: SmbSourceOperations, config: SmbConnectorConfig
-) -> str | None:
-    """The path of the smallest non-empty file that indexing admits, in the
-    first probed folder that holds one. Images are left out: the check cannot
-    read the image setting."""
+) -> list[str]:
+    """The paths of the smallest non-empty files that indexing admits, up to
+    ``FILE_READ_SAMPLE_SIZE``, from the first probed folders that hold them.
+    Images are left out: the check cannot read the image setting."""
+    candidates: list[str] = []
     for folder, entries in probe_folders(gateway, config):
-        files: list[SmbEntry] = [
-            entry
-            for entry in entries
-            if entry.size > 0
-            and is_indexable_file(
-                entry, allow_images=False, size_threshold=BLOB_STORAGE_SIZE_THRESHOLD
-            )
-        ]
-        if files:
-            return join_path(folder, min(files, key=lambda entry: entry.size).name)
-    return None
+        files: list[SmbEntry] = sorted(
+            (
+                entry
+                for entry in entries
+                if entry.size > 0
+                and is_indexable_file(
+                    entry,
+                    allow_images=False,
+                    size_threshold=BLOB_STORAGE_SIZE_THRESHOLD,
+                )
+            ),
+            key=lambda entry: entry.size,
+        )
+        candidates.extend(join_path(folder, entry.name) for entry in files)
+        if len(candidates) >= FILE_READ_SAMPLE_SIZE:
+            break
+    return candidates[:FILE_READ_SAMPLE_SIZE]
 
 
 class _SmbCheck(CapabilityCheck[SmbConnectorConfig]):
@@ -330,10 +343,10 @@ class _FileReadCheck(_SmbCheck):
     def run(self, context: CapabilityCheckContext) -> CheckOutput | None:
         gateway = gateway_from_context(context)
         config: SmbConnectorConfig = self.config(context)
-        path: str | None = probe(
-            lambda: _smallest_file(gateway, config), "The files could not be listed."
+        paths: list[str] = probe(
+            lambda: _smallest_files(gateway, config), "The files could not be listed."
         )
-        if path is None:
+        if not paths:
             return CheckOutput(
                 advisories=[
                     CheckAdvisory(
@@ -344,11 +357,21 @@ class _FileReadCheck(_SmbCheck):
                     )
                 ]
             )
-        probe(
-            lambda: gateway.read_file(path=path, max_bytes=0),
-            f"The file {path} could not be read.",
+        # One file with its own restriction must not fail the check.
+        denied: list[str] = []
+        for path in paths:
+            try:
+                probe(
+                    lambda path=path: gateway.read_file(path=path, max_bytes=0),
+                    f"The file {path} could not be read.",
+                )
+                return None
+            except SmbAccessDeniedError:
+                denied.append(path)
+        raise SmbAccessDeniedError(
+            f"The service account may not read any of the {len(denied)} sampled "
+            f"files, e.g. {denied[0]}. {_READ_REMEDIATION}"
         )
-        return None
 
 
 def build_smb_indexing_checks() -> list[CapabilityCheck]:
