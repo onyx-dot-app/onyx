@@ -57,9 +57,6 @@ from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
 from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIdentityResolver
 from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
-from onyx.server.features.build.sandbox.util.mcp_config import (
-    resolve_craft_mcp_servers,
-)
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.agent_sharing_helpers import (

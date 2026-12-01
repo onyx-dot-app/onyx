@@ -27,14 +27,6 @@ from onyx.db.enums import (
     ApprovalDecision,
 )
 from onyx.db.integration import get_integration_by_id
-from onyx.sandbox_proxy import approval_cache
-from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
-from onyx.sandbox_proxy.sandbox_identity.signed import (
-    SESSION_HINT_HEADER,
-    SignedIdentityError,
-    SignedIdentityVerifier,
-    parse_signed_identity_header,
-)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import (
