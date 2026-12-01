@@ -14,9 +14,7 @@ resource "onyx_mcp_server" "weather" {
   auth_performer = "ADMIN"
   api_token      = var.weather_api_token
 
-  # Only the Craft agent may reach this one.
-  available_in_craft = true
-  is_public          = false
+  is_public = false
 }
 
 # A server where every user supplies their own key. The template names the

@@ -18,6 +18,11 @@ import (
 
 var _ provider.Provider = (*onyxProvider)(nil)
 
+// craftRemovedDeprecation marks the attributes left over from Onyx Craft. The
+// provider keeps them so existing configurations still plan, but sends and
+// reads nothing for them.
+const craftRemovedDeprecation = "Onyx Craft was removed; this attribute has no effect and will be removed in a future release."
+
 type onyxProvider struct {
 	version string
 }
