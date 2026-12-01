@@ -865,7 +865,7 @@ function SidebarRail({ logo, footer, children }: SidebarRailProps) {
 
 type SidebarRailPeekProps = Omit<
   React.HTMLAttributes<HTMLDivElement>,
-  "onPointerEnter" | "onPointerLeave"
+  "onPointerEnter" | "onPointerLeave" | "onClickCapture"
 > & {
   /** The tab, passed back to `Root`'s `onPeekChange` while it peeks. */
   peekKey: string;
