@@ -160,7 +160,7 @@ processed_prompt = process_with_prompt_cache(
 - **Behavior**: Adds breakpoints at the head, before the newest user message, and at the tail. List-valued messages carry the marker on their final content block.
   Claude on Vertex AI uses the Anthropic Messages API, so it gets the same markers. Bedrock gets them for models that LiteLLM marks cache-capable, as Converse `cachePoint` blocks.
 - **Cache Lifetime**: 5 minutes by default, refreshed on each hit
-- **Limitations**: Supports up to 4 cache breakpoints
+- **Limitations**: Supports up to 4 cache breakpoints. Added breakpoints go only after the last caller breakpoint with a 1-hour TTL, because Anthropic rejects a 5-minute breakpoint ahead of a 1-hour one.
 
 ### Gemini on Vertex AI and OpenRouter
 - **Caching Type**: Implicit
@@ -186,7 +186,7 @@ Each provider has its own adapter in `providers/`:
 | `anthropic.py` | `AnthropicPromptCacheProvider` | Explicit caching at shared-context and history boundaries |
 | `noop.py` | `NoOpPromptCacheProvider` | Adds no cache markers, for implicit caching (Gemini) and unsupported providers |
 
-Each adapter implements `prepare_messages_for_caching()`, which combines the prefix and suffix and adds the provider's cache markers.
+Each adapter implements `prepare_messages_for_caching()`, which combines the prefix and suffix and adds cache markers where the provider supports them.
 
 ## Best Practices
 
