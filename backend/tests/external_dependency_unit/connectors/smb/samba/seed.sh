@@ -47,6 +47,10 @@ ensure_group Restricted
 ensure_members Backend alice
 ensure_members Engineering Backend bob
 ensure_members Restricted carol dave
+# Each user's primary group is Domain Users, which is not in memberOf. Staff
+# holds Domain Users, so every user is a member of Staff only through it.
+ensure_group Staff
+ensure_members Staff "Domain Users"
 
 # Tests make their own folders here as the administrator.
 mkdir -p "${SHARE_PATH}/Fixtures/NoAccess" "${SHARE_PATH}/Fixtures/Loop"

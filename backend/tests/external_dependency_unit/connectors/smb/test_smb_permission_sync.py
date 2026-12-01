@@ -1,6 +1,8 @@
 """Permission sync against a live share and its Active Directory domain: the
 NTFS access list of each file, as the readers Onyx stores for it."""
 
+import time
+
 import pytest
 
 from ee.onyx.connectors.perm_sync_valid import smb_check_context
@@ -36,6 +38,8 @@ from tests.external_dependency_unit.connectors.smb.smb_share_admin import (
 )
 
 pytestmark = pytest.mark.usefixtures("enable_ee")
+
+_GROUP_SYNC_SECONDS = 300
 
 ROOT_ID = f"smb://{HOST.lower()}/{SHARE}"
 EVERYONE = "S-1-1-0"
@@ -211,13 +215,18 @@ def test_group_sync_resolves_nested_groups_and_exclusion_groups(
     domain_without_restricted = exclusion_group_id(
         everyone_term(excluded_groups=[restricted]), domain.sid
     )
+    # Users are in Staff only through their primary group, Domain Users.
+    domain_without_staff = exclusion_group_id(
+        everyone_term(excluded_groups=[domain.groups["Staff"]]), domain.sid
+    )
 
     groups = {
         group.id: set(group.user_emails)
         for group in domain_groups(
             ops,
             EmailAttribute.MAIL,
-            {engineering_without_bob, domain_without_restricted},
+            {engineering_without_bob, domain_without_restricted, domain_without_staff},
+            deadline=time.monotonic() + _GROUP_SYNC_SECONDS,
         )
     }
 
@@ -226,6 +235,8 @@ def test_group_sync_resolves_nested_groups_and_exclusion_groups(
     # dave is disabled.
     assert groups[restricted] == {_email("carol")}
     assert groups[engineering_without_bob] == {_email("alice")}
+    assert groups[domain.groups["Staff"]] >= {_email("alice"), _email("carol")}
+    assert not groups[domain_without_staff]
     everyone = groups[domain.everyone_group]
     assert {_email("alice"), _email("bob"), _email("carol")} <= everyone
     assert _email("dave") not in everyone
