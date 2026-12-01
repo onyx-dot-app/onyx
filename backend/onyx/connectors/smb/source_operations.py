@@ -15,10 +15,11 @@ import threading
 import weakref
 from collections.abc import Callable
 from datetime import datetime, timezone
-from typing import Any, ClassVar, TypeVar
+from typing import Any, ClassVar, TypeVar, cast
 
 import smbclient
 from pydantic import ValidationError
+from smbclient._io import SMBRawIO
 from smbprotocol.connection import Connection
 from smbprotocol.exceptions import (
     SMBAuthenticationError,
@@ -28,6 +29,7 @@ from smbprotocol.exceptions import (
     SMBResponseException,
 )
 from smbprotocol.header import Commands, NtStatus, Smb2Flags
+from smbprotocol.open import CreateOptions
 from smbprotocol.session import Session
 
 from onyx.configs.constants import DocumentSource
@@ -45,6 +47,7 @@ from onyx.connectors.smb.config import (
     SmbCredentialBinding,
 )
 from onyx.connectors.smb.models import (
+    FILE_ATTRIBUTE_REPARSE_POINT,
     SmbCredentials,
     SmbEntry,
     SmbFile,
@@ -615,8 +618,21 @@ class SmbSourceOperations(SourceOperations):
 
         def download() -> SmbFile:
             with smbclient.open_file(
-                unc, mode="rb", share_access=_SHARE_ALL, **self._session_kwargs()
+                unc,
+                mode="rb",
+                share_access=_SHARE_ALL,
+                # The walk listed a file. A link put in its place since then
+                # is opened itself, not followed, and then refused.
+                create_options=CreateOptions.FILE_OPEN_REPARSE_POINT,
+                **self._session_kwargs(),
             ) as file:
+                raw: SMBRawIO = cast(SMBRawIO, file.raw)
+                # Set by the open's response.
+                attributes: int = raw.fd.file_attributes or 0
+                if attributes & FILE_ATTRIBUTE_REPARSE_POINT:
+                    raise SmbNotFoundError(
+                        f"'{unc}' is now a link, which the walk does not follow."
+                    )
                 size: int = file.seek(0, os.SEEK_END)
                 if size > max_bytes:
                     return SmbFile(size=size, content=None)

@@ -1,5 +1,6 @@
 import socket
 from collections.abc import Generator
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -175,9 +176,10 @@ def test_a_session_that_is_not_encrypted_is_refused_when_encryption_is_required(
 
 def test_each_gateway_has_its_own_session_lock() -> None:
     first, second = _gateway(), _gateway()
+    lock = first._session_lock
 
-    assert first._session_lock is first._session_lock
-    assert first._session_lock is not second._session_lock
+    assert first._session_lock is lock
+    assert second._session_lock is not lock
 
 
 @pytest.mark.parametrize(
@@ -316,8 +318,14 @@ def test_cloud_metadata_is_never_reachable() -> None:
 
 
 def test_a_folder_over_the_entry_limit_names_the_folder(register: MagicMock) -> None:  # noqa: ARG001
+    changed = datetime(2026, 1, 1, tzinfo=timezone.utc)
     entry = MagicMock()
     entry.name = "x.txt"
+    entry.smb_info.file_attributes = 0
+    entry.smb_info.creation_time = changed
+    entry.smb_info.last_write_time = changed
+    entry.smb_info.change_time = changed
+    entry.smb_info.end_of_file = 1
     with (
         patch.object(source_operations, "MAX_FOLDER_ENTRIES", 2),
         patch.object(
@@ -339,3 +347,19 @@ def test_the_socket_accessor_reads_smbprotocols_transport() -> None:
             assert source_operations._peer_address(connection) == "127.0.0.1"
         finally:
             transport.close()
+
+
+def test_a_file_replaced_by_a_link_after_the_listing_is_not_read(
+    register: MagicMock,  # noqa: ARG001
+) -> None:
+    opened = MagicMock()
+    opened.__enter__.return_value.raw.fd.file_attributes = 0x400
+    with (
+        patch.object(
+            source_operations.smbclient, "open_file", return_value=opened
+        ) as open_file,
+        pytest.raises(SmbNotFoundError, match="now a link"),
+    ):
+        _gateway().read_file(path="plan.txt", max_bytes=100)
+
+    assert open_file.call_args.kwargs["create_options"] & 0x00200000

@@ -139,7 +139,10 @@ def _smallest_files(
             ),
             key=lambda entry: entry.size,
         )
-        candidates.extend(join_path(folder, entry.name) for entry in files)
+        candidates.extend(
+            join_path(folder, entry.name)
+            for entry in files[: FILE_READ_SAMPLE_SIZE - len(candidates)]
+        )
         if len(candidates) >= FILE_READ_SAMPLE_SIZE:
             break
     return candidates[:FILE_READ_SAMPLE_SIZE]

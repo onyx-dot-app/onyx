@@ -283,6 +283,22 @@ def test_a_path_prefix_folder_renamed_into_place_indexes_its_old_files() -> None
     assert _document_ids(_run(connector)) == {f"{ROOT_ID}/Docs/plan.txt"}
 
 
+def test_a_path_prefix_below_an_unreadable_parent_still_indexes() -> None:
+    connector, ops = _connector(
+        {"Docs": [_file("plan.txt", written=OLD)]}, path_prefix="Docs"
+    )
+    moved = _folder("Docs", changed=UPDATED)
+
+    def stat(*, path: str) -> SmbEntry:
+        if path == "":
+            raise SmbAccessDeniedError("denied")
+        return moved
+
+    ops.stat.side_effect = stat
+
+    assert _document_ids(_run(connector)) == {f"{ROOT_ID}/Docs/plan.txt"}
+
+
 def test_a_folder_renamed_and_then_written_to_still_indexes_its_files() -> None:
     """A new entry in the folder sets its change time and last write time to
     one instant, which hides the rename. The parent's last write time shows
