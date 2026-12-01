@@ -16,7 +16,7 @@ For ordinary development without Kubernetes sandboxes, use the `onyx-dev-stack` 
 
 Run `make craft-doctor` for read-only setup checks. It exits nonzero when required checks fail.
 It checks the pinned backend, dev, and EE dependencies, and resolves effective settings without printing secret values.
-It also checks the sandbox PodTemplate image and pull policy against the selected local image.
+It also checks that the chat sandbox PodTemplate (`harness-sandbox-pod`) is rendered.
 Unset model credentials produce a warning. Doctor does not verify application login or license status.
 
 Check Docker access and the required tools: `kind`, `kubectl`, `helm`, and Telepresence v2.
@@ -31,7 +31,7 @@ telepresence status --output json
 make craft-up
 ```
 
-`craft-up` installs the Helm release and loads the sandbox image. It builds only when that image is missing.
+`craft-up` installs the Helm release. Chat sandbox pods use the chart's harness image, so it builds no sandbox image.
 It creates absent environment files and preserves existing files.
 Keep `.vscode/.env.k8s` and `.vscode/.env.web` private and untracked.
 The shared launcher resolves ConfigMaps, Secret references, and inline settings from the deployed API container.
@@ -86,22 +86,17 @@ If the Alembic head differs, do not bypass the check. Read the
 | Change or task | Command |
 | --- | --- |
 | Compare local images with this checkout | `make craft-check-images` |
-| Refresh the sandbox image and PodTemplate | `make craft-sandbox-image` |
 | Refresh the in-cluster API and sandbox proxy | `make craft-backend-image` |
-| Refresh both images | `make craft-refresh-images` |
-| Force a sandbox build during startup | `deployment/helm/dev/craft-up.sh --rebuild-sandbox-image` |
+| Refresh all local images (now only the backend image) | `make craft-refresh-images` |
 
 Image checks include tracked and non-ignored source files, including uncommitted edits.
 Refresh commands reuse matching images and build changed source.
 Local API and web edits use the existing development processes; they usually need no image build.
 
-A sandbox image refresh updates the PodTemplate for future pods. Existing sandbox pods retain their image.
-Do not claim that loading an image replaces live sandboxes.
 Backend refreshes restart the API and proxy deployments; check their rollout results and reported image IDs.
 
-Worktrees share the default mutable image tags. Do not run concurrent builds against those same tags.
-For separate environments, use distinct clusters and `BACKEND_IMAGE` / `SANDBOX_IMAGE` tags.
-Keep the chart image values and `.env.k8s` sandbox image configuration consistent with those tags.
+Worktrees share the default mutable backend image tag. Do not run concurrent builds against that tag.
+For separate environments, use distinct clusters and `BACKEND_IMAGE` tags.
 
 ## Migrate and verify
 
