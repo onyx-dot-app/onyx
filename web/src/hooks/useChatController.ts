@@ -19,6 +19,7 @@ import type { Route } from "next";
 import { getNewSessionNavigation } from "@/lib/navigation/hooks";
 import {
   getLatestMessageChain,
+  messageTreeAfterRejectedSend,
   MessageTreeState,
   upsertMessages,
   SYSTEM_NODE_ID,
@@ -768,25 +769,13 @@ export default function useChatController({
         const live =
           store.sessions.get(frozenSessionId)?.messageTree ??
           currentMessageTreeLocal;
-        const restored = new Map(
-          [...live].filter(([nodeId]) => historyBeforeSend.has(nodeId))
+        const restored = messageTreeAfterRejectedSend(
+          historyBeforeSend,
+          live,
+          regenerationRequest
+            ? initialUserNode.nodeId
+            : initialUserNode.parentNodeId
         );
-        const anchorNodeId = regenerationRequest
-          ? initialUserNode.nodeId
-          : initialUserNode.parentNodeId;
-        const anchorBefore =
-          anchorNodeId == null
-            ? undefined
-            : historyBeforeSend.get(anchorNodeId);
-        const anchorLive =
-          anchorNodeId == null ? undefined : restored.get(anchorNodeId);
-        if (anchorBefore && anchorLive) {
-          restored.set(anchorBefore.nodeId, {
-            ...anchorLive,
-            childrenNodeIds: anchorBefore.childrenNodeIds,
-            latestChildNodeId: anchorBefore.latestChildNodeId,
-          });
-        }
         currentMessageTreeLocal = restored;
         store.updateSessionMessageTree(frozenSessionId, restored);
         if (
