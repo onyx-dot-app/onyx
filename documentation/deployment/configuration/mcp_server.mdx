@@ -239,7 +239,7 @@ the client must obtain a new user authorization to reconnect.
 | `WEB_DOMAIN` | Deployment-specific | Public web address used to derive OAuth issuer and MCP resource URLs. |
 | `MCP_SERVER_HOST` | `0.0.0.0` | MCP service bind address. |
 | `MCP_SERVER_PORT` | `8090` | MCP service listening port. |
-| `MCP_SERVER_CORS_ORIGINS` | Empty | Comma-separated browser origins that can call the MCP server, in addition to `WEB_DOMAIN`. A browser request with any other `Origin` header gets `403`. MCP host apps send no `Origin` header and are not affected. |
+| `MCP_SERVER_CORS_ORIGINS` | Empty | Comma-separated browser origins that can call the MCP server, in addition to `WEB_DOMAIN`. A browser request with any other `Origin` header gets `403`. A request with no `Origin` header, which MCP host apps usually send, is not checked. |
 | `MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS` | `300` | Read timeout for MCP requests to the API service. |
 | `MCP_SERVER_SEARCH_RETRIEVAL_ONLY` | `false` | Run every `search_indexed_documents` call with `retrieval_only`, so MCP searches make no LLM calls. |
 | `API_SERVER_PROTOCOL` | `http` | Protocol used by MCP to reach the API service. |

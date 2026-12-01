@@ -16,8 +16,8 @@ from tests.integration.common_utils.managers.document import DocumentManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.tests.mcp.test_mcp_server_search import (
-    _auth_headers,
-    _run_with_mcp_session,
+    auth_headers,
+    run_with_mcp_session,
 )
 
 READ_ONLY_TOOLS = {
@@ -35,7 +35,7 @@ def _call(
         await session.initialize()
         return await session.call_tool(tool, arguments)
 
-    return _run_with_mcp_session(headers, _action)
+    return run_with_mcp_session(headers, _action)
 
 
 def _text_payload(result: CallToolResult) -> dict[str, Any]:
@@ -53,7 +53,7 @@ def test_mcp_failures_set_is_error_and_empty_results_do_not(
     api_key = APIKeyManager.create(user_performing_action=admin_user)
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
     DocumentManager.seed_doc_with_content(cc_pair, "MCP error test document", api_key)
-    headers = _auth_headers(admin_user, "mcp-errors")
+    headers = auth_headers(admin_user, "mcp-errors")
 
     bad_date = _call(
         headers,
@@ -77,19 +77,20 @@ def test_mcp_failures_set_is_error_and_empty_results_do_not(
 
 
 def test_mcp_tools_are_annotated_read_only(admin_user: DATestUser) -> None:
-    headers = _auth_headers(admin_user, "mcp-annotations")
+    headers = auth_headers(admin_user, "mcp-annotations")
 
     async def _action(session: ClientSession) -> Any:
         await session.initialize()
         return await session.list_tools()
 
-    tools = {tool.name: tool for tool in _run_with_mcp_session(headers, _action).tools}
+    tools = {tool.name: tool for tool in run_with_mcp_session(headers, _action).tools}
     assert READ_ONLY_TOOLS <= set(tools)
     for name in READ_ONLY_TOOLS:
         annotations = tools[name].annotations
         assert annotations is not None and annotations.readOnlyHint, name
         assert tools[name].title, name
     assert tools["search_web"].annotations.openWorldHint  # type: ignore[union-attr]
+    assert tools["open_urls"].annotations.openWorldHint  # type: ignore[union-attr]
     assert not tools["search_indexed_documents"].annotations.openWorldHint  # type: ignore[union-attr]
 
 
@@ -99,7 +100,7 @@ def _rpc(method: str, request_id: int, params: dict[str, Any]) -> dict[str, Any]
 
 def test_mcp_server_is_stateless_and_checks_origin(admin_user: DATestUser) -> None:
     headers = {
-        **_auth_headers(admin_user, "mcp-stateless"),
+        **auth_headers(admin_user, "mcp-stateless"),
         "Accept": "application/json, text/event-stream",
         "Content-Type": "application/json",
         "MCP-Protocol-Version": "2025-06-18",

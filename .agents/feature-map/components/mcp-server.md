@@ -45,8 +45,9 @@
   the API server refuses for scope gets a 403 `insufficient_scope`
   challenge. For any token, an inactive subscription gets a 402 and an API
   server outage gets a 503, so the client retries instead of asking the user
-  to sign in again. A failed tool call returns `isError: true` with a JSON
-  `{"error": ...}` body. A tool call with an unknown source, document set or
+  to sign in again. A tool call that reaches its handler and fails returns
+  `isError: true` with a JSON `{"error": ...}` body; auth and transport
+  failures are HTTP errors. A tool call with an unknown source, document set or
   agent, or a malformed `time_cutoff`, fails with a message that names the
   valid values when the list is short. A deployment with no indexed sources
   returns a successful empty result with a note from

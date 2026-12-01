@@ -11,7 +11,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.auth import AccessToken
 from fastmcp.tools import ToolResult
 from mcp.types import ToolAnnotations
-from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict
 
 from onyx.configs.app_configs import (
     MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS,
@@ -135,8 +135,6 @@ def _as_tool_result(payload: dict[str, Any]) -> ToolResult:
     """Send the payload once, as text, instead of text plus structuredContent."""
     return ToolResult(content=pydantic_core.to_json(payload, fallback=str).decode())
 
-
-_TIME_CUTOFF_ADAPTER: TypeAdapter[datetime | None] = TypeAdapter(datetime | None)
 
 # Listing the whole inventory duplicates the matching resource and costs tokens
 # on every failed call, so only name the alternatives while that is cheap.
@@ -412,8 +410,12 @@ async def search_indexed_documents(
 
     try:
         try:
-            parsed_cutoff = _TIME_CUTOFF_ADAPTER.validate_python(time_cutoff)
-        except ValidationError as err:
+            # fromisoformat, not a pydantic datetime: pydantic also reads a
+            # number such as "2026" as a Unix timestamp.
+            parsed_cutoff = (
+                datetime.fromisoformat(time_cutoff) if time_cutoff is not None else None
+            )
+        except ValueError as err:
             raise _tool_error(
                 _error_payload(
                     f"Invalid time_cutoff '{time_cutoff}'. Pass an ISO 8601 "
