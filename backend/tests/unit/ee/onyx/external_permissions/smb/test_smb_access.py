@@ -51,6 +51,9 @@ GENERIC_ALL = 0x10000000
 EVERYONE = "S-1-1-0"
 AUTHENTICATED_USERS = "S-1-5-11"
 SYSTEM = "S-1-5-18"
+CREATOR_OWNER = "S-1-3-0"
+CREATOR_GROUP = "S-1-3-1"
+OWNER_RIGHTS = "S-1-3-4"
 ADMINISTRATORS = "S-1-5-32-544"
 BUILTIN_USERS = "S-1-5-32-545"
 LOCAL_ACCOUNT = "S-1-5-21-7-7-7-1001"
@@ -176,6 +179,45 @@ def test_a_deny_for_a_principal_onyx_cannot_name_makes_the_file_private(
 
 def test_a_deny_for_a_service_principal_is_ignored() -> None:
     assert _readers(_access(deny(SYSTEM), allow(ALICE))) == (
+        {"alice@example.com"},
+        set(),
+    )
+
+
+def test_a_deny_for_owner_rights_makes_the_file_private() -> None:
+    """OWNER RIGHTS is the file's current owner, which Onyx does not read, so
+    a later allow for Everyone could include a user whom Windows denies."""
+    assert _access(deny(OWNER_RIGHTS), allow(EVERYONE)) == ExternalAccess.empty()
+    with pytest.raises(UnresolvableDenyError):
+        dacl_readers(
+            SecurityDescriptor(
+                dacl_present=True, aces=[deny(OWNER_RIGHTS), allow(EVERYONE)]
+            ),
+            ActiveDirectory(directory_ops(), EmailAttribute.MAIL),
+        )
+
+
+def test_an_allow_for_owner_rights_grants_nothing_and_is_not_a_local_principal() -> (
+    None
+):
+    readers = dacl_readers(
+        SecurityDescriptor(
+            dacl_present=True, aces=[allow(OWNER_RIGHTS, FULL), allow(ALICE)]
+        ),
+        ActiveDirectory(directory_ops(), EmailAttribute.MAIL),
+    )
+
+    assert readers.unknown_allow_sids == frozenset()
+    assert _readers(_access(allow(OWNER_RIGHTS, FULL), allow(ALICE))) == (
+        {"alice@example.com"},
+        set(),
+    )
+
+
+@pytest.mark.parametrize("sid", [CREATOR_OWNER, CREATOR_GROUP])
+def test_a_deny_for_a_creator_placeholder_is_ignored(sid: str) -> None:
+    """CREATOR OWNER and CREATOR GROUP apply only through inheritance."""
+    assert _readers(_access(deny(sid), allow(ALICE))) == (
         {"alice@example.com"},
         set(),
     )
