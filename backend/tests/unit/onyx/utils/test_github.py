@@ -371,6 +371,23 @@ class TestRetries:
             "Bearer token"
         )
 
+    def test_interrupted_download_starts_again(self, waits: list[float]) -> None:
+        interrupted = _mock_response([], status_code=200)
+        interrupted.iter_content.side_effect = (
+            requests.exceptions.ChunkedEncodingError()
+        )
+        complete = _mock_response([b"archive"], status_code=200)
+        with patch(
+            "onyx.utils.github.ssrf_safe_get", side_effect=[interrupted, complete]
+        ) as get:
+            assert (
+                download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
+                == b"archive"
+            )
+
+        assert get.call_count == 2
+        assert len(waits) == 1
+
     def test_server_errors_stop_after_the_last_retry(self, waits: list[float]) -> None:
         with (
             patch(
@@ -407,9 +424,27 @@ class TestRetryWait:
                 "X-RateLimit-Reset": str(int(time.time()) - 60),
             }
         )
-        assert 1.0 <= github_retry_wait(0, headers, rate_limited=True) < 2.0
+        wait = github_retry_wait(0, headers, rate_limited=True)
+        assert wait is not None
+        assert 1.0 <= wait < 2.0
+
+    def test_rate_limit_reset_is_used_without_remaining_zero(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(github.random, "random", lambda: 0.0)
+        headers = CaseInsensitiveDict({"X-RateLimit-Reset": str(int(time.time()) + 10)})
+        wait = github_retry_wait(0, headers, rate_limited=True)
+        assert wait is not None
+        assert 8.0 <= wait <= 10.0
+
+    def test_rate_limit_without_a_wait_header_is_not_retried(self) -> None:
+        empty: CaseInsensitiveDict[str] = CaseInsensitiveDict()
+        assert github_retry_wait(0, empty, rate_limited=True) is None
 
     def test_backoff_grows_with_jitter(self) -> None:
         empty: CaseInsensitiveDict[str] = CaseInsensitiveDict()
-        assert 1.0 <= github_retry_wait(0, empty, rate_limited=False) < 2.0
-        assert 4.0 <= github_retry_wait(2, empty, rate_limited=False) < 5.0
+        first = github_retry_wait(0, empty, rate_limited=False)
+        third = github_retry_wait(2, empty, rate_limited=False)
+        assert first is not None and third is not None
+        assert 1.0 <= first < 2.0
+        assert 4.0 <= third < 5.0

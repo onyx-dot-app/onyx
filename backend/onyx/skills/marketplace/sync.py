@@ -165,8 +165,10 @@ def _resolve_remote_entries(
             else MarketplaceReasonCode.EXTERNAL_REPOSITORY_LIMIT_WITHOUT_LOGIN
         ),
     )
-    # Only a repository without a pinned commit costs a GitHub API call;
-    # archive downloads do not count against the API limit.
+    # The cap covers commit lookups: only a repository without a pinned commit
+    # needs one. Codeload archive downloads do not count against the API
+    # limit; only the logged-in /tarball fallback, used when codeload refuses a
+    # private repository, does.
     to_fetch: list[list[tuple[int, RemotePlugin]]] = []
     unpinned_count = 0
     for repository, remote_entries in by_repository.items():

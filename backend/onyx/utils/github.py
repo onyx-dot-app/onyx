@@ -29,9 +29,6 @@ _GITHUB_RETRY_BASE_SECONDS: Final = 1.0
 # Server waits get this floor, so a past reset or a skewed clock still spaces
 # out the retries; every wait also gets up to one base of jitter.
 _GITHUB_RETRY_MIN_SECONDS: Final = 1.0
-# GitHub asks for at least a minute before retrying a secondary rate limit that
-# gives no Retry-After.
-_GITHUB_SECONDARY_LIMIT_WAIT_SECONDS: Final = 60.0
 _GITHUB_SERVER_ERROR_STATUSES: Final = frozenset({500, 502, 503, 504})
 # An anonymous answer with one of these statuses is retried with the login.
 _GITHUB_LOGIN_FALLBACK_STATUSES: Final = (
@@ -59,22 +56,23 @@ def github_rate_limit_status(status: int, headers: Mapping[str, str]) -> bool:
 
 def github_retry_wait(
     retry: int, headers: Mapping[str, str], *, rate_limited: bool
-) -> float:
+) -> float | None:
     """Seconds to wait before retry number ``retry`` (from 0): the server's
-    Retry-After, else the rate limit reset, else a minute for a rate limit or
-    exponential backoff for other failures. Jitter keeps parallel callers from
+    Retry-After, else the rate limit reset, else exponential backoff. None for
+    a rate limit that gives neither: GitHub asks for at least a minute before
+    retrying it, so it is not retried. Jitter keeps parallel callers from
     retrying together."""
     wait = parse_retry_after_seconds(headers.get("Retry-After"))
     reset = headers.get("X-RateLimit-Reset")
     if (
         wait is None
-        and headers.get("X-RateLimit-Remaining") == "0"
+        and (rate_limited or headers.get("X-RateLimit-Remaining") == "0")
         and reset is not None
         and reset.isdigit()
     ):
         wait = int(reset) - datetime.now(timezone.utc).timestamp()
     if wait is None and rate_limited:
-        wait = _GITHUB_SECONDARY_LIMIT_WAIT_SECONDS
+        return None
     base = (
         _GITHUB_RETRY_BASE_SECONDS * 2**retry
         if wait is None
@@ -220,6 +218,8 @@ def _github_get(
                 wait = github_retry_wait(
                     retry, CaseInsensitiveDict(), rate_limited=False
                 )
+                if wait is None:
+                    raise RuntimeError("Bug: only a rate limit has no retry wait")
                 logger.info(
                     "GitHub request failed (%s); retrying in %.1fs",
                     type(exc).__name__,
@@ -238,21 +238,15 @@ def _github_get(
                 "Could not reach GitHub. Check your connection and try again.",
             ) from exc
         status = response.status_code
+        rate_limited = github_rate_limit_status(status, response.headers)
         if (
             last_try
             or login_fallback
-            or not (
-                status in _GITHUB_SERVER_ERROR_STATUSES
-                or github_rate_limit_status(status, response.headers)
-            )
+            or not (status in _GITHUB_SERVER_ERROR_STATUSES or rate_limited)
         ):
             return response
-        wait = github_retry_wait(
-            retry,
-            response.headers,
-            rate_limited=github_rate_limit_status(status, response.headers),
-        )
-        if wait > GITHUB_RETRY_MAX_WAIT_SECONDS:
+        wait = github_retry_wait(retry, response.headers, rate_limited=rate_limited)
+        if wait is None or wait > GITHUB_RETRY_MAX_WAIT_SECONDS:
             return response
         response.close()
         logger.info("GitHub answered %s; retrying in %.1fs", status, wait)
@@ -417,89 +411,103 @@ def download_github_archive(
     max_size_bytes: int,
 ) -> bytes:
     """Download a bounded tarball without forwarding credentials to archive hosts."""
-    encoded_owner = quote(source.owner, safe="")
-    encoded_repo = quote(source.repo, safe="")
-    encoded_revision = quote(revision, safe="")
-    archive_url = (
-        f"{GITHUB_ARCHIVE_BASE_URL}/{encoded_owner}/{encoded_repo}/tar.gz/"
-        f"{encoded_revision}"
-    )
-    response = _github_get(
-        archive_url,
-        stream=True,
-        login_fallback=authorization_header is not None,
-    )
-    if response.status_code != 200 and authorization_header is not None:
-        response.close()
-        redirect_response = _github_get(
-            f"{GITHUB_API_BASE_URL}/repos/{encoded_owner}/{encoded_repo}"
-            f"/tarball/{encoded_revision}",
-            authorization=authorization_header,
-            follow_redirects=False,
+    # An interrupted read starts the download again, like a failed request.
+    for attempt in range(GITHUB_MAX_RETRIES + 1):
+        encoded_owner = quote(source.owner, safe="")
+        encoded_repo = quote(source.repo, safe="")
+        encoded_revision = quote(revision, safe="")
+        archive_url = (
+            f"{GITHUB_ARCHIVE_BASE_URL}/{encoded_owner}/{encoded_repo}/tar.gz/"
+            f"{encoded_revision}"
         )
-        with redirect_response:
-            if redirect_response.status_code == 401:
-                raise OnyxError(
-                    OnyxErrorCode.UNAUTHENTICATED,
-                    "Your GitHub connection has expired. Reconnect GitHub, then try again.",
-                )
-            if github_rate_limit_status(
-                redirect_response.status_code, redirect_response.headers
-            ):
-                raise github_rate_limited(redirect_response.headers)
-            if redirect_response.status_code == 403:
-                raise OnyxError(
-                    OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                    "GitHub denied access to this repository. Confirm that your connected account has access and has authorized organization SSO if required.",
-                )
-            if redirect_response.status_code == 404:
+        response = _github_get(
+            archive_url,
+            stream=True,
+            login_fallback=authorization_header is not None,
+        )
+        if response.status_code != 200 and authorization_header is not None:
+            response.close()
+            redirect_response = _github_get(
+                f"{GITHUB_API_BASE_URL}/repos/{encoded_owner}/{encoded_repo}"
+                f"/tarball/{encoded_revision}",
+                authorization=authorization_header,
+                follow_redirects=False,
+            )
+            with redirect_response:
+                if redirect_response.status_code == 401:
+                    raise OnyxError(
+                        OnyxErrorCode.UNAUTHENTICATED,
+                        "Your GitHub connection has expired. Reconnect GitHub, then try again.",
+                    )
+                if github_rate_limit_status(
+                    redirect_response.status_code, redirect_response.headers
+                ):
+                    raise github_rate_limited(redirect_response.headers)
+                if redirect_response.status_code == 403:
+                    raise OnyxError(
+                        OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                        "GitHub denied access to this repository. Confirm that your connected account has access and has authorized organization SSO if required.",
+                    )
+                if redirect_response.status_code == 404:
+                    raise OnyxError(
+                        OnyxErrorCode.NOT_FOUND,
+                        "Repository or revision not found. Check the URL and your GitHub access.",
+                    )
+                if redirect_response.status_code not in {301, 302, 307, 308}:
+                    raise OnyxError(
+                        OnyxErrorCode.BAD_GATEWAY,
+                        "Couldn't download the repository from GitHub. Try again in a few minutes.",
+                    )
+                archive_url = redirect_response.headers.get("Location", "")
+                if not archive_url:
+                    raise OnyxError(
+                        OnyxErrorCode.BAD_GATEWAY,
+                        "GitHub didn't provide a repository download. Try again.",
+                    )
+            response = _github_get(archive_url, stream=True)
+
+        with response:
+            if response.status_code in {403, 404}:
                 raise OnyxError(
                     OnyxErrorCode.NOT_FOUND,
-                    "Repository or revision not found. Check the URL and your GitHub access.",
+                    "Repository or revision not found. Check the URL. If the repository is private, connect GitHub and try again.",
                 )
-            if redirect_response.status_code not in {301, 302, 307, 308}:
+            if response.status_code == 429:
+                raise github_rate_limited(response.headers)
+            if response.status_code != 200:
                 raise OnyxError(
                     OnyxErrorCode.BAD_GATEWAY,
                     "Couldn't download the repository from GitHub. Try again in a few minutes.",
                 )
-            archive_url = redirect_response.headers.get("Location", "")
-            if not archive_url:
-                raise OnyxError(
-                    OnyxErrorCode.BAD_GATEWAY,
-                    "GitHub didn't provide a repository download. Try again.",
-                )
-        response = _github_get(archive_url, stream=True)
-
-    with response:
-        if response.status_code in {403, 404}:
-            raise OnyxError(
-                OnyxErrorCode.NOT_FOUND,
-                "Repository or revision not found. Check the URL. If the repository is private, connect GitHub and try again.",
-            )
-        if response.status_code == 429:
-            raise github_rate_limited(response.headers)
-        if response.status_code != 200:
-            raise OnyxError(
-                OnyxErrorCode.BAD_GATEWAY,
-                "Couldn't download the repository from GitHub. Try again in a few minutes.",
-            )
-        archive_chunks: list[bytes] = []
-        archive_size = 0
-        try:
-            for chunk in response.iter_content(chunk_size=64 * 1024):
-                if not chunk:
-                    continue
-                archive_size += len(chunk)
-                if archive_size > max_size_bytes:
+            archive_chunks: list[bytes] = []
+            archive_size = 0
+            try:
+                for chunk in response.iter_content(chunk_size=64 * 1024):
+                    if not chunk:
+                        continue
+                    archive_size += len(chunk)
+                    if archive_size > max_size_bytes:
+                        raise OnyxError(
+                            OnyxErrorCode.PAYLOAD_TOO_LARGE,
+                            f"Repository download exceeds the {max_size_bytes // (1024 * 1024)} MiB limit. Remove large files or use a smaller repository.",
+                        )
+                    archive_chunks.append(chunk)
+            except requests.RequestException as exc:
+                if attempt == GITHUB_MAX_RETRIES:
                     raise OnyxError(
-                        OnyxErrorCode.PAYLOAD_TOO_LARGE,
-                        f"Repository download exceeds the {max_size_bytes // (1024 * 1024)} MiB limit. Remove large files or use a smaller repository.",
-                    )
-                archive_chunks.append(chunk)
-        except requests.RequestException as exc:
-            raise OnyxError(
-                OnyxErrorCode.BAD_GATEWAY,
-                "The GitHub repository download was interrupted. Try again.",
-            ) from exc
+                        OnyxErrorCode.BAD_GATEWAY,
+                        "The GitHub repository download was interrupted. Try again.",
+                    ) from exc
+                wait = github_retry_wait(
+                    attempt, CaseInsensitiveDict(), rate_limited=False
+                )
+                if wait is None:
+                    raise RuntimeError("Bug: only a rate limit has no retry wait")
+                logger.info(
+                    "GitHub archive download interrupted; retrying in %.1fs", wait
+                )
+                sleep(wait)
+                continue
+            return b"".join(archive_chunks)
 
-    return b"".join(archive_chunks)
+    raise RuntimeError("Bug: the download loop always returns or raises")
