@@ -20,10 +20,19 @@ func proxyRunningHandler(c dockercmd.Command) (dockercmd.Result, error) {
 	return healthyDockerHandler(c)
 }
 
+// proxyStoppedHandler reports the sandbox-proxy container only to `ps -a`:
+// the container exists but is stopped.
+func proxyStoppedHandler(c dockercmd.Command) (dockercmd.Result, error) {
+	if a := argv(c); strings.Contains(a, " ps -a ") {
+		return dockercmd.Result{Stdout: "onyx-sandbox-proxy-1\tabc\n"}, nil
+	}
+	return healthyDockerHandler(c)
+}
+
 func writeCraftOverlay(t *testing.T, root, content string) string {
 	t.Helper()
 	overlay := filepath.Join(root, filepath.FromSlash(craftOverlayRel))
-	if err := os.WriteFile(overlay, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(overlay, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
 	return overlay
@@ -77,6 +86,9 @@ func TestUpgradeRetiresEditedCraftOverlayWithBackup(t *testing.T) {
 	if got, _ := os.ReadFile(backups[0]); string(got) != "# my craft edits\n" {
 		t.Errorf("backup content = %q", got)
 	}
+	if info, err := os.Stat(backups[0]); err != nil || info.Mode().Perm() != 0600 {
+		t.Errorf("backup must keep the overlay's 0600 mode: %v, %v", info, err)
+	}
 	if out := outBuf(deps).String(); !strings.Contains(out, filepath.Base(backups[0])) {
 		t.Errorf("output does not name the backup:\n%s", out)
 	}
@@ -118,10 +130,12 @@ func TestUpgradeRetiresUneditedCraftOverlayWithoutBackup(t *testing.T) {
 	if backups, _ := filepath.Glob(overlay + ".bak-*"); len(backups) != 0 {
 		t.Errorf("unedited overlay was backed up: %v", backups)
 	}
-	if m, _ := state.Load(root); m != nil {
-		if _, ok := m.Files[craftOverlayRel]; ok {
-			t.Error("manifest still records the craft overlay")
-		}
+	m, err = state.Load(root)
+	if err != nil || m == nil {
+		t.Fatalf("manifest after upgrade: %v, %v", m, err)
+	}
+	if _, ok := m.Files[craftOverlayRel]; ok {
+		t.Error("manifest still records the craft overlay")
 	}
 }
 
@@ -201,5 +215,56 @@ func TestStandardFlagLeavesLite(t *testing.T) {
 	}
 	if m, _ := state.Load(root); m == nil || m.Mode != state.ModeStandard {
 		t.Errorf("manifest = %+v, want standard mode", m)
+	}
+}
+
+// A stopped proxy container is still an orphan that only --remove-orphans
+// removes.
+func TestRerunRemovesStoppedCraftProxy(t *testing.T) {
+	root := installFixture(t, &fakeRunner{handler: healthyDockerHandler}, "v4.0.0")
+	runner := &fakeRunner{handler: proxyStoppedHandler}
+	deps := testDeps(t, runner, notFoundServer(t))
+	if err := RunInstall(context.Background(), deps, Options{
+		NoPrompt: true, Dir: root, NoWait: true,
+	}); err != nil {
+		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
+	}
+	if up := lastUp(t, runner); !strings.Contains(up, "--remove-orphans") {
+		t.Errorf("up must remove the stopped sandbox-proxy: %q", up)
+	}
+}
+
+// `deploy stop` loads the overlays on disk, so Compose no longer stops the
+// proxy of a removed Craft overlay. Stop stops it by its container ID.
+func TestStopStopsLeftoverCraftProxy(t *testing.T) {
+	root := installFixture(t, &fakeRunner{handler: healthyDockerHandler}, "v4.0.0")
+	runner := &fakeRunner{handler: proxyRunningHandler}
+	deps := testDeps(t, runner, notFoundServer(t))
+	if err := RunStop(context.Background(), deps, Options{Dir: root}); err != nil {
+		t.Fatalf("RunStop: %v\noutput:\n%s", err, outBuf(deps).String())
+	}
+	stopped := false
+	for _, c := range runner.calls {
+		if strings.HasSuffix(argv(c), " stop abc") {
+			stopped = true
+		}
+	}
+	if !stopped {
+		t.Errorf("stop did not stop the leftover sandbox-proxy; calls: %v", runner.calls)
+	}
+}
+
+// With the sandbox overlay on, Compose stops its own sandbox-proxy.
+func TestStopLeavesSandboxProxyToCompose(t *testing.T) {
+	root := sandboxFixture(t)
+	runner := &fakeRunner{handler: proxyRunningHandler}
+	deps := testDeps(t, runner, notFoundServer(t))
+	if err := RunStop(context.Background(), deps, Options{Dir: root}); err != nil {
+		t.Fatalf("RunStop: %v\noutput:\n%s", err, outBuf(deps).String())
+	}
+	for _, c := range runner.calls {
+		if strings.HasSuffix(argv(c), " stop abc") {
+			t.Errorf("stop stopped the sandbox overlay's own proxy by ID: %s", argv(c))
+		}
 	}
 }

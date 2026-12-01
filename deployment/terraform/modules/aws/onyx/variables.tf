@@ -171,7 +171,7 @@ variable "enable_upload_bucket" {
 
 variable "enable_sandbox_archive_bucket" {
   type        = bool
-  description = "Create an S3 bucket for chat sandbox session archives, encrypted with its own KMS key. No node or pod role gets access to it."
+  description = "Create an S3 bucket for chat sandbox session archives, encrypted with its own KMS key. No node or pod role gets access to it. No Onyx service writes to it yet: chat sandbox session saves go to the normal Onyx file store."
   default     = false
 }
 

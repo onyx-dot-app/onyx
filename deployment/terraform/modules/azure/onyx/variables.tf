@@ -166,7 +166,7 @@ variable "restrict_storage_to_cluster" {
 
 variable "enable_sandbox_archive_storage" {
   type        = bool
-  description = "Create a storage account for chat sandbox session archives, encrypted with its own Key Vault key. No identity gets a data role on it."
+  description = "Create a storage account for chat sandbox session archives, encrypted with its own Key Vault key. No identity gets a data role on it. No Onyx service writes to it yet: chat sandbox session saves go to the normal Onyx file store."
   default     = false
 }
 

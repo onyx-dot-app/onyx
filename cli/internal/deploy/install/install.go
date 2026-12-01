@@ -1211,7 +1211,7 @@ func (in *installer) startServices(ctx context.Context, tag, prevTag string, hos
 	// Only when the sandbox overlay is off: the backend creates chat sandbox
 	// containers with this project's label, and an older Compose may treat
 	// them as orphans. Current Compose removes only containers it created.
-	if in.removeOrphans || (!in.sandbox && in.craftProxyRunning(ctx)) {
+	if in.removeOrphans || (!in.sandbox && in.craftProxyContainer(ctx) != "") {
 		upArgs = append(upArgs, "--remove-orphans")
 	}
 	wait := !in.opts.NoWait
@@ -1562,14 +1562,28 @@ func (in *installer) runningContainers(ctx context.Context) map[string]string {
 // sandbox overlay defines a service with the same name.
 const craftProxyService = "sandbox-proxy"
 
-// craftProxyRunning reports a sandbox-proxy container left by the removed
-// Craft overlay, for example after a run that removed the overlay failed
-// before `up`. Compose no longer knows the service, so `deploy stop` would
-// leave it running with the Docker socket mounted. Callers check that the
-// sandbox overlay is off: with it on, the container is that overlay's own.
-func (in *installer) craftProxyRunning(ctx context.Context) bool {
-	_, ok := in.runningContainers(ctx)[craftProxyService]
-	return ok
+// craftProxyContainer returns the ID of a sandbox-proxy container, running or
+// stopped, that the removed Craft overlay left, or "". A run that removed the
+// overlay can fail before `up`; Compose then no longer knows the service, so
+// only --remove-orphans removes the container. Callers check that the sandbox
+// overlay is off: with it on, the container is that overlay's own.
+func (in *installer) craftProxyContainer(ctx context.Context) string {
+	if !dockercmd.Installed() {
+		return ""
+	}
+	res, err := in.deps.Runner.Run(ctx, in.docker.Command(nil, "ps", "-a",
+		"--filter", "label=com.docker.compose.project="+in.projectName(),
+		"--format", "{{.Names}}\t{{.ID}}"))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(strings.TrimSpace(res.Stdout), "\n") {
+		name, id, ok := strings.Cut(line, "\t")
+		if ok && shortContainerName(name, in.projectName()) == craftProxyService {
+			return id
+		}
+	}
+	return ""
 }
 
 func (in *installer) printSuccess(ctx context.Context, hostPort int) {

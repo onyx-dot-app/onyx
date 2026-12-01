@@ -262,11 +262,16 @@ func (in *installer) backupFile(dest, destRel string, manifest *state.Manifest) 
 		fromTag = manifest.InstalledTag
 	}
 	backup := fmt.Sprintf("%s.bak-%s-%d", dest, fromTag, time.Now().Unix())
+	info, err := os.Stat(dest)
+	if err != nil {
+		return err
+	}
 	data, err := os.ReadFile(dest)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(backup, data, 0644); err != nil {
+	// Keep the original's mode: an overlay can hold credentials.
+	if err := os.WriteFile(backup, data, info.Mode().Perm()); err != nil {
 		return fmt.Errorf("failed to back up %s: %w", destRel, err)
 	}
 	in.infof("Backed up %s to %s", destRel, filepath.Base(backup))
