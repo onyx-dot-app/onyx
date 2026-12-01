@@ -13,12 +13,16 @@ from urllib.parse import urlparse
 
 from pydantic import JsonValue
 
+from onyx.llm.interfaces import LLMConfig
+from onyx.llm.model_capabilities import model_identity_names
 from onyx.llm.model_request import ChatCompletionMessage, UserMessage
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transform
 
 # Both the breakpoint on a tool result and the request's prompt_cache_options.
 EXPLICIT_CACHE_MODE: dict[str, JsonValue] = {"mode": "explicit"}
+# The lifetime of an entry at an explicit breakpoint, which each read renews.
+EXPLICIT_CACHE_LIFETIME_SECONDS = 1800
 
 
 def uses_explicit_cache_breakpoints(
@@ -147,6 +151,17 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
     `explicit_cache_breakpoints` turns the flags into breakpoints where the
     endpoint accepts them.
     """
+
+    def cache_lifetime_seconds(self, llm_config: LLMConfig) -> int | None:
+        """Models with explicit breakpoints keep entries for a known time;
+        implicit caching gives no lifetime."""
+        if _supports_breakpoint(
+            tuple(
+                model_identity_names(llm_config.model_name, llm_config.deployment_name)
+            )
+        ):
+            return EXPLICIT_CACHE_LIFETIME_SECONDS
+        return None
 
     def prepare_messages_for_caching(
         self,
