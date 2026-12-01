@@ -104,6 +104,7 @@ describe("answerPlainText", () => {
     ["Configuration:\n\n```\n.env\n```", "Configuration: .env"],
     ["Configuration:\n\n```\n! warning\n```", "Configuration: ! warning"],
     ["Shipped [[1]](https://a.b). Next", "Shipped. Next"],
+    ["Run [[1]](https://a.b)`!deploy`", "Run !deploy"],
     ["Result: $$2 + 2 = 4$$ confirmed.", "Result: 2 + 2 = 4 confirmed."],
     ["$$\n1\n$$\n\n$$\n2\n$$", "1 2"],
     [

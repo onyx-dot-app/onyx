@@ -200,7 +200,9 @@ export function answerFindSegments(
       node.type === "html"
     ) {
       const value = (node.value ?? "").replace(/\r?\n/g, " ");
-      if (afterSkip && /^[.,;:!?)]/.test(value)) text = text.trimEnd();
+      // Only before prose punctuation; inline code keeps its separator.
+      if (afterSkip && node.type === "text" && /^[.,;:!?)]/.test(value))
+        text = text.trimEnd();
       afterSkip = false;
       text += value;
     }

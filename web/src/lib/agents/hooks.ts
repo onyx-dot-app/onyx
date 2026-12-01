@@ -158,13 +158,11 @@ export function usePinnedAgents() {
   );
   // Whose pins the list holds, so a user switch never writes another's list.
   const [pinsCopiedFor, setPinsCopiedFor] = useState<string | null>(null);
-  // Bumped by every write and every copy. A failed write rolls back only if
-  // nothing replaced the list since it started: not a later write, and not a
-  // copy (a refresh, or another user's pins).
-  const listGenerationRef = useRef(0);
-  // The pins the server holds, as last copied or written: what a failed write
-  // restores, since its own starting list may be an earlier write that never
-  // saved.
+  // Writes still in flight. The shown list falls back to the saved pins only
+  // once the last one settles, so a failure never hides a write that later
+  // succeeds, and an earlier write's unsaved change never sticks.
+  const pendingWritesRef = useRef(0);
+  // The pins the server holds, as last copied or written.
   const savedPinsRef = useRef<MinimalAgent[]>([]);
   // Whose pins those are, so a write that settles after an account switch
   // never becomes the new account's baseline.
@@ -175,7 +173,6 @@ export function usePinnedAgents() {
       setLocalPinnedAgents(serverPinnedAgents);
       setPinsCopiedFrom(userResolution);
       setPinsCopiedFor(user?.id ?? null);
-      listGenerationRef.current += 1;
       savedPinsRef.current = serverPinnedAgents;
       savedPinsForRef.current = user?.id ?? null;
     }
@@ -197,56 +194,50 @@ export function usePinnedAgents() {
     user !== null &&
     pinsCopiedFor === user.id;
 
+  // Sends a whole list and settles it: a success becomes the saved pins (for
+  // the account that sent it); after the last write in flight, the shown list
+  // is the saved pins.
+  const writePins = useCallback(
+    async (list: MinimalAgent[]) => {
+      setLocalPinnedAgents(list);
+      pendingWritesRef.current += 1;
+      const writer = savedPinsForRef.current;
+      try {
+        await pinAgents(list.map((a) => a.id));
+        if (savedPinsForRef.current === writer) savedPinsRef.current = list;
+        refreshUser();
+      } finally {
+        pendingWritesRef.current -= 1;
+        if (pendingWritesRef.current === 0)
+          setLocalPinnedAgents(savedPinsRef.current);
+      }
+    },
+    [refreshUser]
+  );
+
   const togglePinnedAgent = useCallback(
     async (agent: MinimalAgent, shouldPin: boolean) => {
       // A write before the pins sync would send a partial list and drop pins.
       // Pins here are mostly automatic (opening a chat), so a refused one is
       // skipped quietly; the pin button is disabled meanwhile.
       if (!canWritePins) return;
-      // Shown before the server agrees, so a failed write puts back the saved
-      // pins; otherwise callers keep reading a pin that never happened, and
-      // the ones that check before pinning refuse to try again.
+      // Shown before the server agrees; `writePins` puts back the saved pins
+      // after a failure, or callers keep reading a pin that never happened.
       const newPinned = shouldPin
         ? [...localPinnedAgents, agent]
         : localPinnedAgents.filter((a) => a.id !== agent.id);
-      setLocalPinnedAgents(newPinned);
-      const generation = ++listGenerationRef.current;
-      const writer = savedPinsForRef.current;
-
-      try {
-        await pinAgents(newPinned.map((a) => a.id));
-        if (savedPinsForRef.current === writer)
-          savedPinsRef.current = newPinned;
-        refreshUser();
-      } catch (error) {
-        if (listGenerationRef.current === generation)
-          setLocalPinnedAgents(savedPinsRef.current);
-        throw error;
-      }
+      await writePins(newPinned);
     },
-    [canWritePins, localPinnedAgents, refreshUser]
+    [canWritePins, localPinnedAgents, writePins]
   );
 
   const updatePinnedAgents = useCallback(
     async (newPinnedAgents: MinimalAgent[]) => {
       // A reorder is a user action, so its caller reports a refused write.
       if (!canWritePins) throw new Error("Pins are not loaded yet");
-      setLocalPinnedAgents(newPinnedAgents);
-      const generation = ++listGenerationRef.current;
-      const writer = savedPinsForRef.current;
-
-      try {
-        await pinAgents(newPinnedAgents.map((a) => a.id));
-        if (savedPinsForRef.current === writer)
-          savedPinsRef.current = newPinnedAgents;
-        refreshUser();
-      } catch (error) {
-        if (listGenerationRef.current === generation)
-          setLocalPinnedAgents(savedPinsRef.current);
-        throw error;
-      }
+      await writePins(newPinnedAgents);
     },
-    [canWritePins, refreshUser]
+    [canWritePins, writePins]
   );
 
   return {

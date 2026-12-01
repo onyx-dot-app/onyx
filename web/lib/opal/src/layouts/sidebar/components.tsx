@@ -549,8 +549,9 @@ function SidebarRoot({
           data-variant="mobile"
           data-folded={foldedAttr}
           data-railed={railedAttr}
-          // Closed, the overlay is off screen; it leaves the tab order too.
-          inert={folded || undefined}
+          // Closed, the overlay is off screen and leaves the tab order
+          // through `visibility` (styles.css), not `inert`: a host can still
+          // show the fold button, as the desktop app does.
         >
           {inner}
         </div>

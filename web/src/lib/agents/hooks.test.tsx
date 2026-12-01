@@ -126,6 +126,34 @@ describe("usePinnedAgents", () => {
     ]);
   });
 
+  it("keeps an earlier write that succeeds after a later one fails", async () => {
+    signedIn("resolved", [1]);
+    const first = deferred<void>();
+    jest
+      .mocked(pinAgents)
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(new Error("failed"));
+    const { result } = renderHook(() => usePinnedAgents());
+
+    let firstWrite: Promise<void> = Promise.resolve();
+    act(() => {
+      firstWrite = result.current.togglePinnedAgent(agents[1]!, true);
+    });
+    await act(async () => {
+      await expect(
+        result.current.togglePinnedAgent(agents[2]!, true)
+      ).rejects.toThrow("failed");
+    });
+    await act(async () => {
+      first.resolve();
+      await firstWrite;
+    });
+
+    expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([
+      1, 2,
+    ]);
+  });
+
   it("writes the full list once the user's pins are in", async () => {
     signedIn("resolved", [1]);
     const { result } = renderHook(() => usePinnedAgents());
