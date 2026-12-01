@@ -51,7 +51,7 @@ from onyx.db.integration import (
     lock_integration__no_commit,
     rename_kind_row__no_commit,
     replace_integration_actions__no_commit,
-    set_mcp_server_instructions__no_commit,
+    set_integration_description_if_empty__no_commit,
     set_policy_rows__no_commit,
     upsert_oauth_client__no_commit,
     write_openapi_document__no_commit,
@@ -210,6 +210,8 @@ from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
 
+# The longest description that an MCP server's instructions fill in.
+MAX_DESCRIPTION_FROM_INSTRUCTIONS_CHARS = 500
 # How often chat loads an MCP server's tools again, per integration.
 MCP_ACTIONS_REFRESH_INTERVAL_S = 60 * 60
 _MCP_ACTIONS_REFRESH_KEY_PREFIX = "mcp_actions_refresh:"
@@ -946,9 +948,22 @@ def _save_mcp_actions(
         db_session,
         keep_missing=keep_missing,
     )
-    set_mcp_server_instructions__no_commit(
-        integration_id, listing.instructions, db_session
+    # The server's own description of itself fills an empty description;
+    # one that an admin wrote stays.
+    first_line = next(
+        (
+            line.strip()
+            for line in (listing.instructions or "").splitlines()
+            if line.strip()
+        ),
+        None,
     )
+    if first_line:
+        set_integration_description_if_empty__no_commit(
+            integration_id,
+            first_line[:MAX_DESCRIPTION_FROM_INSTRUCTIONS_CHARS],
+            db_session,
+        )
 
 
 def _discover_and_sync(

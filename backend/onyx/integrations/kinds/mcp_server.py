@@ -249,7 +249,6 @@ class McpServerKindHandler(IntegrationKindHandler):
             mcp_server_id=server.id,
             server_url=server.server_url,
             transport=server.transport,
-            instructions=server.instructions,
         )
 
     def build_chat_tools(
@@ -273,7 +272,7 @@ class McpServerKindHandler(IntegrationKindHandler):
             MCPTool(
                 integration_id=integration.id,
                 integration_name=integration.name,
-                namespace_description=server.instructions or integration.description,
+                namespace_description=integration.description,
                 server_url=server.server_url,
                 transport=server.transport,
                 tool_name=action.key,

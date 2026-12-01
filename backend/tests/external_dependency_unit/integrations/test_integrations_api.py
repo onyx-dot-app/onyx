@@ -339,6 +339,39 @@ def test_create_mcp_discovers_tools_of_a_public_server(
     )
 
 
+@pytest.mark.parametrize(
+    ("description", "expected"),
+    [(None, "Answers questions about repositories."), ("Ours.", "Ours.")],
+)
+def test_server_instructions_fill_only_an_empty_description(
+    db_session: Session,
+    scoped: User,
+    created: Created,
+    description: str | None,
+    expected: str,
+) -> None:
+    listing = MCPToolListing(
+        tools=[MCPLibTool(name="search", inputSchema={"type": "object"})],
+        instructions="\n  Answers questions about repositories.  \nUse search first.",
+    )
+    with patch("onyx.integrations.service.discover_mcp_tools", return_value=listing):
+        detail = admin_api.create_integration(
+            IntegrationCreate(
+                name=f"mcp-{uuid4().hex[:8]}",
+                description=description,
+                auth_mode=IntegrationAuthMode.NONE,
+                config=McpServerConfigInput(server_url="https://mcp.example.com/mcp"),
+            ),
+            scoped,
+            db_session,
+        )
+    created.add(detail.id)
+
+    integration = db_session.get(Integration, detail.id)
+    assert integration is not None
+    assert integration.description == expected
+
+
 def test_create_preset_keeps_client_and_host_on_the_oauth_client(
     db_session: Session, admin: User, created: Created
 ) -> None:

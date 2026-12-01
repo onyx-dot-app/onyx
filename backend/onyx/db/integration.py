@@ -74,12 +74,12 @@ def get_mcp_server_for_integration(
     )
 
 
-def set_mcp_server_instructions__no_commit(
-    integration_id: int, instructions: str | None, db_session: Session
+def set_integration_description_if_empty__no_commit(
+    integration_id: int, description: str, db_session: Session
 ) -> None:
-    server = get_mcp_server_for_integration(integration_id, db_session)
-    if server is not None:
-        server.instructions = instructions
+    integration = get_integration_by_id(integration_id, db_session)
+    if integration is not None and not (integration.description or "").strip():
+        integration.description = description
 
 
 def get_external_app_for_integration(

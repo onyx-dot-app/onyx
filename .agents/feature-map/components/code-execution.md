@@ -1192,10 +1192,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     that stays unique among the turn's functions. The description lists each
     namespace of deferred functions on one line with the first line of its
     description (`CodeModeFunctionName.namespace_description`, set by the
-    group's owner: a fixed line for a built-in group such as `library`; for
-    an MCP server, the `instructions` of its `initialize` result, stored in
-    `mcp_server.instructions` at each tool listing, else the integration's
-    description, as Codex does), cut to 250 characters.
+    group's owner: a fixed line for a built-in group such as `library`, the
+    integration's description for an MCP server), cut to 250 characters.
     Namespaces follow the tool order (`tools/ordering.py:tool_order`): by
     the rank of their tools, then by namespace name, so built-in namespaces
     come before those of integrations (rank `INTEGRATION`). The listed

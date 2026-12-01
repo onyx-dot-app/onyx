@@ -166,8 +166,7 @@ comes in `tools/models.py:ToolContext`. `ChatFeature._tool_context` and
 Code mode reads these `Tool` members: `code_mode_exposure` (abstract: `DIRECT`,
 `IMMEDIATE` or `DEFERRED`; a tool with `result_from_children` must be
 `DIRECT`), `code_mode_function_name` (MCP tools add their server as a
-namespace and the server's `instructions`, else the integration's
-description, as `namespace_description`)
+namespace and the integration's description as `namespace_description`)
 and `code_mode_result` (the value and stub type a program receives); see
 [[code-execution]]. A tool that must not run twice sets `interrupted_result`:
 on restore, the runtime saves it as the result of a call that a lost

@@ -82,7 +82,6 @@ class McpServerConfig(BaseModel):
     mcp_server_id: int
     server_url: str
     transport: MCPTransport | None
-    instructions: str | None = None
 
 
 class McpServerActions(BaseModel):
