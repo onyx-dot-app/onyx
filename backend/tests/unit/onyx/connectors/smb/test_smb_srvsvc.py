@@ -91,3 +91,15 @@ def test_request_names_the_share_and_level_502() -> None:
 def test_rejects_a_cut_off_response() -> None:
     with pytest.raises(srvsvc.SrvsvcError):
         srvsvc.parse_share_info(_PLANS_STUB[:60])
+
+
+def test_a_server_without_the_call_is_unsupported_and_a_cut_off_bind_is_malformed() -> (
+    None
+):
+    with pytest.raises(srvsvc.SrvsvcUnsupportedError):
+        srvsvc.response_stub([_response(struct.pack("<I", 0x1C010002), ptype=3)])
+    with pytest.raises(srvsvc.SrvsvcUnsupportedError):
+        srvsvc.check_bind_ack(_response(b"", ptype=13))
+    bind_ack_header_only = _response(b"", ptype=12)[:24]
+    with pytest.raises(srvsvc.SrvsvcError, match="malformed|cut off"):
+        srvsvc.check_bind_ack(bind_ack_header_only)

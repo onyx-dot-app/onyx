@@ -1,10 +1,13 @@
 """Who may read each file and list each folder of a Windows file share.
 
-Access comes from the NTFS access list alone. The share permissions must let
-in every domain user, which a check makes sure of before each sync (see
-``share_access``). Nothing is ever public: Everyone and Authenticated Users
-become the synced group of the domain's users, and Domain Users is a group
-like any other. A term with exclusions becomes an exclusion group.
+Access comes from the NTFS access list alone, which is right only when the
+share permissions let in every domain user. Onyx reads the share permissions
+when the service account may, and otherwise relies on the admin's
+``share_permissions_confirmed``. When neither shows that the share lets in
+every domain user, every file and folder gets no access: a sync never keeps
+access that the share may refuse. Nothing is ever public: Everyone and
+Authenticated Users become the synced group of the domain's users, and Domain
+Users is a group like any other. A term with exclusions becomes an exclusion group.
 """
 
 from ee.onyx.external_permissions.microsoft_utils.principal_sets import (
@@ -19,6 +22,7 @@ from ee.onyx.external_permissions.smb.acl import (
 )
 from ee.onyx.external_permissions.smb.directory import ActiveDirectory
 from ee.onyx.external_permissions.smb.exclusion_groups import exclusion_group_id
+from ee.onyx.external_permissions.smb.share_access import share_lets_in_every_user
 from onyx.access.models import ExternalAccess
 from onyx.configs.app_configs import SMB_ACL_READ_CONCURRENCY
 from onyx.connectors.smb.access import SmbAccessWalker
@@ -37,10 +41,29 @@ logger = setup_logger()
 
 class SmbAccessResolver(SmbAccessWalker):
     def __init__(
-        self, ops: SmbSourceOperations, email_attribute: EmailAttribute
+        self,
+        ops: SmbSourceOperations,
+        email_attribute: EmailAttribute,
+        share_permissions_confirmed: bool,
     ) -> None:
         self._ops = ops
         self._directory = ActiveDirectory(ops, email_attribute)
+        self._share_permissions_confirmed = share_permissions_confirmed
+        self._share_open: bool | None = None
+
+    def _share_lets_in_every_user(self) -> bool:
+        """Read once per walk. A read error raises, so the sync fails rather
+        than changing access."""
+        if self._share_open is None:
+            self._share_open = share_lets_in_every_user(
+                self._ops, self._directory, self._share_permissions_confirmed
+            )
+            if not self._share_open:
+                logger.warning(
+                    "The share is not shown to let in every domain user, so "
+                    "every file and folder gets no access"
+                )
+        return self._share_open
 
     def _read_descriptor(self, path: str) -> SecurityDescriptor | None:
         """None for a path that was deleted during the walk, or whose access
@@ -95,6 +118,8 @@ class SmbAccessResolver(SmbAccessWalker):
         return access
 
     def paths_access(self, paths: list[str]) -> dict[str, ExternalAccess]:
+        if not self._share_lets_in_every_user():
+            return {path: ExternalAccess.empty() for path in paths}
         # The reads run in parallel. The directory lookups do not: its caches
         # are plain dicts.
         descriptors: list[SecurityDescriptor | None] = run_functions_tuples_in_parallel(
@@ -108,6 +133,8 @@ class SmbAccessResolver(SmbAccessWalker):
 
 
 def build_access_walker(
-    ops: SmbSourceOperations, email_attribute: EmailAttribute
+    ops: SmbSourceOperations,
+    email_attribute: EmailAttribute,
+    share_permissions_confirmed: bool,
 ) -> SmbAccessWalker:
-    return SmbAccessResolver(ops, email_attribute)
+    return SmbAccessResolver(ops, email_attribute, share_permissions_confirmed)

@@ -27,9 +27,10 @@ With EE permission sync, a user sees a file when the file's NTFS access list
 lets the user in, as far as Onyx can evaluate it: an allow entry with a
 condition, or for a principal Onyx cannot name, grants nothing, and a deny
 entry with a condition counts in full (fail closed). The share
-permissions must let in every domain user, or the sync does not run. Onyx
-reads them when the service account is an administrator of the file server.
-Otherwise the admin confirms them. A file that only
+permissions must let in every domain user, or the sync gives no access to any
+file of the share. Onyx reads them when the server shows them (Windows: to an
+administrator of the file server; Samba: to each user). Only when it cannot
+read them does the admin confirm them. A file that only
 local groups of the file server can read is visible to nobody.
 
 ---
@@ -121,8 +122,12 @@ it to emails, group SIDs and exclusion groups.
    each user. When the RPC is refused, the `share_permissions_confirmed`
    config field records the admin's statement. A share that Onyx read as
    narrower fails the check even with the confirmation
-   (`external_permissions/smb/share_access.py:share_access`). The check also
-   runs before each sync (`ee/onyx/connectors/perm_sync_valid.py:validate_smb_perm_sync`).
+   (`external_permissions/smb/share_access.py:share_access`). The check does
+   not stop a sync (`ee/onyx/connectors/perm_sync_valid.py:validate_smb_perm_sync`
+   leaves it out). Instead the doc sync gives every file and folder empty
+   access when the share is not shown to let in every domain user
+   (`external_permissions/smb/access.py:SmbAccessResolver.paths_access`), so a
+   narrowed share or a confirmation taken back removes stored access.
 8. `security-descriptor-uses-internals` **The access list read uses smbclient
    internals.** `connectors/smb/source_operations.py:SmbSourceOperations.read_security_descriptor`
    builds a compound request with `smbclient._io`. The `smbprotocol` version is

@@ -302,3 +302,18 @@ def test_the_share_permissions_replace_the_confirmation_when_readable(
     # An admin's confirmation does not override what Onyx read.
     with pytest.raises(ConnectorValidationError, match="let in only .*Engineering"):
         _share_check().run(smb_check_context(narrow_share))
+
+
+def test_a_narrow_share_gives_no_access_to_any_file(
+    connector_factory: ConnectorFactory,
+) -> None:
+    """The hr share lets in Engineering only, so the NTFS access lists must
+    not decide: a sync that stopped instead would keep stored access."""
+    connector = connector_factory(share=NARROW_SHARE)
+
+    items = [
+        item for batch in connector.retrieve_all_slim_docs_perm_sync() for item in batch
+    ]
+
+    assert items
+    assert all(item.external_access == ExternalAccess.empty() for item in items)
