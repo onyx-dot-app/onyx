@@ -272,8 +272,10 @@ Onyx gets a Kerberos ticket with the username and the password of the service ac
 
 You need the following:
 
-- The fully qualified DNS name of the file server in **File Server**, and of the domain controller in **LDAP Host**.
-  Kerberos identifies a server by its name, so an IP address does not work.
+- The fully qualified DNS name of the file server in **File Server**. If you use permission sync,
+  also enter the fully qualified DNS name of the domain controller in **LDAP Host**.
+  Kerberos identifies a server by its name,
+  so an IP address fails unless the domain has the service principal name `cifs/<ip>`.
 - A key distribution center (KDC) that Onyx can reach on port 88. A KDC is a domain controller that issues tickets.
 - Clocks that agree. The time of Onyx and the time of the domain controllers must be less than 5 minutes apart.
 
@@ -283,12 +285,13 @@ You need the following:
   </Step>
 
   <Step title="Fill in the account">
-    Fill in the domain, the username, and the password of the service account, as for NTLM. Then fill in these fields:
+    Fill in the username and the password of the service account. Kerberos has no domain field,
+    because the realm names the domain. Then fill in these fields:
 
     | Field              | Value                                                                                                              |
     | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
     | **Kerberos Realm** | The DNS name of the Active Directory domain in upper case, for example `CORP.EXAMPLE.COM`.                         |
-    | **Kerberos KDC**   | The host name of a KDC. Onyx does not look for a KDC through DNS. Leave the field empty only if the Kerberos settings of the Onyx host (`/etc/krb5.conf`) name the KDC of the realm. Onyx keeps the first KDC that it gets for a realm. To use a different one, restart the Onyx background containers. |
+    | **Kerberos KDC**   | The host name of a KDC. Onyx does not look for a KDC through DNS. Leave the field empty only if the Kerberos settings of the Onyx host (`/etc/krb5.conf`) name the KDC of the realm. |
   </Step>
 
   <Step title="Run the checks">
@@ -296,6 +299,12 @@ You need the following:
     One check makes sure that Onyx got a ticket.
   </Step>
 </Steps>
+
+<Warning>
+  Each Onyx process keeps the first **Kerberos KDC** value that it gets for a realm, also an empty or a wrong value.
+  It keeps the realm of each server in the same way.
+  A later account with a different value fails until you restart the Onyx API server and background containers.
+</Warning>
 
 With Kerberos, permission sync also signs in to the domain controller with Kerberos. The connection uses TLS.
 
@@ -345,8 +354,10 @@ The connector form also has these optional fields.
 
   <Accordion title="Onyx cannot get a Kerberos ticket">
     Check **Kerberos Realm**. Make sure that **File Server** is a fully qualified DNS name, not an IP address.
-    Enter a KDC in **Kerberos KDC**, and make sure that Onyx can reach it on port 88.
-    Then make sure that the clock of Onyx and the clocks of the domain controllers are less than 5 minutes apart.
+    If an account already used an empty or a wrong **Kerberos KDC** for the realm,
+    restart the Onyx API server and background containers. Each process keeps the first value that it gets for a realm.
+    Then enter a KDC in **Kerberos KDC**, and make sure that Onyx can reach it on port 88.
+    Make sure that the clock of Onyx and the clocks of the domain controllers are less than 5 minutes apart.
   </Accordion>
 
   <Accordion title="The file server does not support SMB 3 encryption">

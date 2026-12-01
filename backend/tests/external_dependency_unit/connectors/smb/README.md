@@ -107,9 +107,11 @@ public. To listen on another address, set `SMB_TEST_BIND_ADDRESS` for
    | Password | `Onyx-Test-Passw0rd` |
 
    For Kerberos, select the Kerberos sign-in method and add the realm
-   `ONYX.TEST` and the KDC host `dc1.onyx.test`. The SMB port must then be
-   `445` on the name `dc1.onyx.test`, because a Kerberos ticket names the
-   server and not a port. The backend image holds the Kerberos libraries.
+   `ONYX.TEST` and the KDC host `dc1.onyx.test`. Use the server name
+   `dc1.onyx.test`, not an IP address, because the Kerberos ticket names the
+   server. The ticket does not name a port, so keep the SMB port `1445` that
+   the test container publishes. The backend image holds the Kerberos
+   libraries.
 
 5. For permission sync, add these values to the credential, and turn on
    **Share Permissions Confirmed** on the connector:
