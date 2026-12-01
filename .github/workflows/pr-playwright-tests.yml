@@ -303,7 +303,8 @@ jobs:
         with:
           image: web
           repository: ${{ env.RUNS_ON_ECR_CACHE }}
-          descriptor: ${{ fromJSON(steps.build.outputs.metadata)['cache.manifest'] }}
+          # BuildKit encodes cache.manifest as a JSON string inside its metadata.
+          digest: ${{ fromJSON(fromJSON(steps.build.outputs.metadata)['cache.manifest']).digest }}
 
       - name: Save the web image digest
         if: steps.build.outcome == 'success' && steps.prebuilt.outputs.save-key != ''
@@ -399,7 +400,8 @@ jobs:
         with:
           image: backend
           repository: ${{ env.RUNS_ON_ECR_CACHE }}
-          descriptor: ${{ fromJSON(steps.build.outputs.metadata)['cache.manifest'] }}
+          # BuildKit encodes cache.manifest as a JSON string inside its metadata.
+          digest: ${{ fromJSON(fromJSON(steps.build.outputs.metadata)['cache.manifest']).digest }}
 
       - name: Save the backend image digest
         if: steps.build.outcome == 'success' && steps.prebuilt.outputs.save-key != ''

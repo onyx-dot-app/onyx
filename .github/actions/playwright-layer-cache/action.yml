@@ -7,8 +7,8 @@ inputs:
   repository:
     description: RunsOn ECR repository.
     required: true
-  descriptor:
-    description: Cache manifest descriptor returned by BuildKit after a registry export.
+  digest:
+    description: Cache manifest digest from the local BuildKit registry export.
     default: ""
 outputs:
   cache-from:
@@ -22,7 +22,7 @@ runs:
   steps:
     - name: Restore the layer cache digest
       id: restore
-      if: inputs.descriptor == ''
+      if: inputs.digest == ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ runner.temp }}/playwright-layer-digest
@@ -46,7 +46,7 @@ runs:
     - name: Configure the layer cache export
       id: export
       if: >-
-        inputs.descriptor == '' &&
+        inputs.digest == '' &&
         ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork))
       shell: bash
@@ -56,17 +56,21 @@ runs:
         REF_SUFFIX: ${{ github.event.pull_request.number || 'main' }}
       run: echo "cache-to=type=registry,ref=${REPOSITORY}:playwright-layers-${IMAGE}-${REF_SUFFIX},mode=max,ignore-error=true" >> "$GITHUB_OUTPUT"
 
-    - name: Read the digest from the builder
-      if: inputs.descriptor != ''
+    - name: Write the digest from the builder
+      if: inputs.digest != ''
       shell: bash
       env:
-        DESCRIPTOR: ${{ inputs.descriptor }}
+        DIGEST: ${{ inputs.digest }}
       run: |
         # ECR tags are writable by fork PRs. Trust only the local build result.
-        jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' <<< "$DESCRIPTOR" > "$RUNNER_TEMP/playwright-layer-digest"
+        if [[ ! "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+          echo "::error::BuildKit returned an invalid cache manifest digest"
+          exit 1
+        fi
+        echo "$DIGEST" > "$RUNNER_TEMP/playwright-layer-digest"
 
     - name: Record the layer cache digest
-      if: inputs.descriptor != ''
+      if: inputs.digest != ''
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ runner.temp }}/playwright-layer-digest
