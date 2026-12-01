@@ -28,6 +28,7 @@ from onyx.db.models import (
     PermissionGrant,
     Plugin,
     Plugin__UserGroup,
+    PluginSkill,
     PluginVersion,
     User,
     User__UserGroup,
@@ -1235,6 +1236,49 @@ def test_an_unchanged_upload_adds_no_version(
         )
         == 1
     )
+
+
+def test_an_upload_of_equal_files_with_other_skills_adds_a_version(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+) -> None:
+    """A plugin whose current version has other skills than its files hold
+    gets a new version from an upload of the same files."""
+    author, _, _ = users
+    first = _save(author, _plugin_zip("same-files-skills", ["one", "two"]), db_session)
+    version_id = db_session.scalar(
+        select(Plugin.current_version_id).where(Plugin.id == first.plugin.id)
+    )
+    deleted = db_session.scalars(
+        delete(PluginSkill)
+        .where(
+            PluginSkill.plugin_version_id == version_id,
+            PluginSkill.path == "skills/two",
+        )
+        .returning(PluginSkill.path)
+    ).all()
+    assert deleted == ["skills/two"]
+    db_session.commit()
+
+    preview = api.inspect_plugin_upload(
+        bundle=_plugin_zip("same-files-skills", ["one", "two"]),
+        save_as_new=False,
+        user=author,
+        db_session=db_session,
+    )
+    again = _save(author, _plugin_zip("same-files-skills", ["one", "two"]), db_session)
+
+    assert (preview.unchanged, preview.target.version_number) == (False, 2)
+    assert (again.unchanged, again.target.version_number) == (False, 2)
+    current = db_session.scalar(
+        select(Plugin.current_version_id).where(Plugin.id == first.plugin.id)
+    )
+    assert sorted(
+        db_session.scalars(
+            select(PluginSkill.path).where(PluginSkill.plugin_version_id == current)
+        )
+    ) == ["skills/one", "skills/two"]
 
 
 def test_uploads_of_one_new_name_at_the_same_time_make_one_plugin(

@@ -120,12 +120,15 @@ def test_sync_adds_a_version_when_equal_files_hold_other_skills(
     )
     assert sync.sync_marketplace(marketplace.id).status == MarketplaceSyncStatus.APPLIED
     plugin = synced_plugins(db_session, marketplace.id)["alpha"]
-    db_session.execute(
-        delete(PluginSkill).where(
+    deleted = db_session.scalars(
+        delete(PluginSkill)
+        .where(
             PluginSkill.plugin_version_id == plugin.current_version_id,
             PluginSkill.path == "extra/tdd",
         )
-    )
+        .returning(PluginSkill.path)
+    ).all()
+    assert deleted == ["extra/tdd"]
     db_session.commit()
 
     result = sync.sync_marketplace(marketplace.id)

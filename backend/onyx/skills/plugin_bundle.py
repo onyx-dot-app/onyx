@@ -83,8 +83,9 @@ def join_bundle_path(*parts: str) -> str:
 
 def relative_bundle_path(value: str) -> str:
     """A path in the plugin or repository, without "./" and "." parts."""
-    parts = [part for part in value.strip().split("/") if part not in {"", "."}]
-    if value.startswith("/") or "\\" in value or ".." in parts:
+    stripped = value.strip()
+    parts = [part for part in stripped.split("/") if part not in {"", "."}]
+    if stripped.startswith("/") or "\\" in stripped or ".." in parts:
         raise ValueError(f"The path '{value}' must stay in the repository.")
     return "/".join(parts)
 
@@ -399,7 +400,7 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
                 servers[name] = entry
 
     if not skills and not servers:
-        raise _invalid(" ".join([NO_SKILL_OR_MCP_SERVER, *skills_warnings]))
+        raise _invalid(" ".join([NO_SKILL_OR_MCP_SERVER, *warnings]))
     return PluginBundle(
         content=normalized.content,
         manifest=manifest,

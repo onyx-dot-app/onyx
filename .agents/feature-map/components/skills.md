@@ -72,8 +72,8 @@
 - **Plugin upload.** A user uploads a Claude Code or Codex plugin zip
   ([[#plugin-upload]]). `POST /plugins/upload/inspect` shows the skills, the
   MCP servers the plugin needs with their state for the user, the parts Onyx
-  does not use, and the save target, or that the files equal the current
-  version (`db/plugin.py:unchanged_current_version`, the check of a save).
+  does not use, and the save target, or that the files and skill folders
+  equal the current version (`db/plugin.py:unchanged_current_version`, the check of a save).
   `POST /plugins/upload` saves it. On the
   web, Add > Upload plugin on the Plugins tab of Customize opens
   `web/src/sections/modals/plugins/UploadPluginModal.tsx`; a zip with no
@@ -963,8 +963,9 @@ the app from the same rule
     transfer rename only the plugin); another name is `INVALID_INPUT`. The save stores
     the bundle, then takes the user row lock and finds the target under it, so
     two uploads of one new name make one plugin with two versions. A new version
-    keeps shares, publishing and user choices. An upload with the files of
-    the current version adds no version and returns `unchanged`. A new plugin
+    keeps shares, publishing and user choices. An upload with the files and
+    skill folders of the current version adds no version and returns
+    `unchanged`. A new plugin
     with a skill name that another plugin the user runs holds is saved off;
     the preview and the save name those plugins (`name_conflicts`). A plugin
     the user turned on that loses a skill name gets `name_held_by`, the
@@ -1054,8 +1055,9 @@ the app from the same rule
     `skills/marketplace/compare.py:plan_marketplace_sync` decides the writes.
     A synced plugin has the name of its entry, and the plan matches plugins
     to entries by that name (unique per marketplace); the plugin.json name
-    does not name it. An entry gets a version only when its file list
-    changed; every gone entry deletes its plugin; a blocked entry keeps its
+    does not name it. An entry gets a version only when its file list or
+    its skill folders changed (equal files can hold other skills when Onyx
+    reads plugin.json differently); every gone entry deletes its plugin; a blocked entry keeps its
     plugin. "Is synced" is the marketplace kind (`db/plugin.py:is_synced`).
     `skills/marketplace/sync.py:sync_marketplace` stores only the bundles to
     write, then `db/marketplace.py:apply_marketplace_sync__no_commit` compares

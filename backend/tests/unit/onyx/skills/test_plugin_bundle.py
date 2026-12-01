@@ -353,6 +353,7 @@ def test_skill_md_inside_a_skill_folder_is_a_file_of_that_skill() -> None:
     )
 
     assert [skill.content.name for skill in bundle.skills] == ["a"]
+    assert "skills/a/evals/case/SKILL.md" in _paths(bundle.content)
     assert bundle.warnings == [
         "Onyx skips other/SKILL.md. A skill must be in skills/<name>/SKILL.md or "
         "in a folder that 'skills' in plugin.json names."
@@ -365,6 +366,12 @@ def test_skill_md_inside_a_skill_folder_is_a_file_of_that_skill() -> None:
         (
             {"plugin.json": json.dumps({"name": "empty"}), "README.md": "Hi."},
             NO_SKILL_OR_MCP_SERVER,
+        ),
+        (
+            {"plugin.json": json.dumps({"name": "kit"}), "other/SKILL.md": "x"},
+            f"{NO_SKILL_OR_MCP_SERVER} Onyx skips other/SKILL.md. A skill must be "
+            "in skills/<name>/SKILL.md or in a folder that 'skills' in plugin.json "
+            "names.",
         ),
         (
             {"SKILL.md": _skill_md("just-a-skill")},
