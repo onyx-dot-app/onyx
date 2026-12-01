@@ -179,6 +179,13 @@ def share_info_request(share: str, call_id: int = 2) -> bytes:
 
 def response_stub(fragments: list[bytes]) -> bytes:
     """The call's output from the response fragments, in order."""
+    try:
+        return _response_stub(fragments)
+    except struct.error as e:
+        raise SrvsvcError(f"The RPC response is malformed: {e}") from e
+
+
+def _response_stub(fragments: list[bytes]) -> bytes:
     stub: bytes = b""
     for index, message in enumerate(fragments):
         ptype, flags, frag_length = _parse_header(message)

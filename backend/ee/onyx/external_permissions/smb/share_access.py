@@ -11,6 +11,8 @@ from pydantic import BaseModel
 
 from ee.onyx.external_permissions.microsoft_utils.principal_sets import (
     EVERYONE_TERM,
+    PrincipalKind,
+    PrincipalSet,
 )
 from ee.onyx.external_permissions.smb.acl import (
     READ_MASK,
@@ -55,15 +57,34 @@ def _name(sid: str, directory: ActiveDirectory) -> str:
     return (group.name or sid) if group is not None else sid
 
 
+def _covers_every_user(principals: PrincipalSet, directory: ActiveDirectory) -> bool:
+    """Everyone and Authenticated Users cover each user. Other principals,
+    such as Domain Users, cover each user only when their members do: an
+    admin can take a user out of Domain Users."""
+    if EVERYONE_TERM in principals:
+        return True
+    readers: set[str] = set()
+    for term in principals:
+        if not term.is_plain:
+            return False
+        if term.kind is PrincipalKind.USER:
+            readers.add(term.principal_id)
+        elif term.kind is PrincipalKind.GROUP:
+            readers |= directory.group_members(term.principal_id)
+        else:
+            return False
+    return bool(readers) and directory.all_users() <= readers
+
+
 def share_access(
     descriptor: SecurityDescriptor, directory: ActiveDirectory
 ) -> ShareAccess:
     """Reads the share's access list with the rules of an NTFS one: the read
     rights and the deny order are the same."""
     try:
-        admits_every_user: bool = dacl_readers(
-            descriptor, directory
-        ).principals == frozenset({EVERYONE_TERM})
+        admits_every_user: bool = _covers_every_user(
+            dacl_readers(descriptor, directory).principals, directory
+        )
     except UnresolvableDenyError:
         admits_every_user = False
     allowed: list[str] = []

@@ -114,3 +114,10 @@ def test_an_answer_without_a_descriptor_reads_as_unknown_not_open() -> None:
     stub = struct.pack("<II", 502, 0x20000) + b"\0" * 40 + struct.pack("<I", 0)
 
     assert srvsvc.parse_share_info(stub) is None
+
+
+def test_a_cut_off_fault_is_an_rpc_error() -> None:
+    short_fault = _response(b"", ptype=3)[:24]
+
+    with pytest.raises(srvsvc.SrvsvcError, match="malformed"):
+        srvsvc.response_stub([short_fault])
