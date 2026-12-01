@@ -61,7 +61,11 @@ runs:
         RUN_SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}
       run: |
         set -euo pipefail
-        paths=("$DOCKERFILE" "$CONTEXT/.dockerignore")
+        ignore="$CONTEXT/.dockerignore"
+        if [ -f "$DOCKERFILE.dockerignore" ]; then
+          ignore="$DOCKERFILE.dockerignore"
+        fi
+        paths=("$DOCKERFILE" "$ignore")
         read -r -a extras <<< "$EXTRA_PATHS"
         paths+=("${extras[@]}")
         if grep -Eiq -- '--mount=type=bind|^[[:space:]]*(COPY|ADD)[[:space:]].*\[' "$DOCKERFILE"; then
@@ -85,6 +89,13 @@ runs:
           done < <(sed -e ':a' -e '/\\$/N; s/\\\n//; ta' "$DOCKERFILE" \
             | grep -Ei '^[[:space:]]*(COPY|ADD)[[:space:]]' | grep -v -- '--from=')
         fi
+        # A literal root directory after the last exception is always excluded.
+        # Other patterns conservatively keep files in the key.
+        if [ -f "$ignore" ]; then
+          while IFS= read -r dir; do
+            paths+=(":(top,exclude,literal)${CONTEXT#./}/${dir}")
+          done < <(awk '/^[[:space:]]*!/ { count=0 } /^\/[a-zA-Z0-9_-]+\/$/ { dirs[++count]=substr($0,2,length($0)-2) } END { for (i=1; i<=count; i++) print dirs[i] }' "$ignore")
+        fi
         hash=$({ git ls-files -s -- "${paths[@]}"; printf '%s' "$BUILD_CONFIG"; } \
           | sha256sum | cut -c1-32)
         echo "Inputs of the $NAME image:"
@@ -97,6 +108,7 @@ runs:
     # cannot write a main branch entry in GitHub's cache, so the digests live
     # there. Push runs on main always build, so the newest main entry stays fresh.
     - name: Restore the digest of an earlier build
+      id: restore
       if: github.event_name == 'pull_request' && steps.key.outputs.prefix != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
@@ -107,7 +119,7 @@ runs:
     # The ECR cache can expire an untagged image, so confirm it still exists.
     - name: Check that the image still exists
       id: verify
-      if: inputs.save-digest == ''
+      if: steps.restore.outputs.cache-matched-key != ''
       shell: bash
       env:
         DIGEST_FILE: .prebuilt-image/${{ inputs.name }}/digest

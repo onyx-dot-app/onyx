@@ -160,6 +160,8 @@ jobs:
               - 'uv.lock'
               - '.github/workflows/pr-playwright-tests.yml'
               - '.github/actions/setup-test-license/**'
+              - '.github/actions/prebuilt-image/**'
+              - '.github/actions/playwright-layer-cache/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
               - '.github/actions/dhi-base-images/**'
             airgap:
@@ -188,6 +190,8 @@ jobs:
               - '.github/workflows/pr-airgap-deployment-tests.yml'
               - '.github/workflows/pr-playwright-tests.yml'
               - '.github/actions/build-model-server-image/**'
+              - '.github/actions/prebuilt-image/**'
+              - '.github/actions/playwright-layer-cache/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
               - '.github/actions/dhi-base-images/**'
             mcp_oauth:
@@ -205,7 +209,7 @@ jobs:
   build-web-image:
     needs: changes
     outputs:
-      digest: ${{ steps.build.outputs.digest }}
+      digest: ${{ steps.prebuilt.outputs.digest || steps.build.outputs.digest }}
     if: needs.changes.outputs.playwright == 'true'
     runs-on:
       [
@@ -222,20 +226,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
-
-      - name: Format branch name for cache
-        id: format-branch
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          if [ -n "${PR_NUMBER}" ]; then
-            CACHE_SUFFIX="${PR_NUMBER}"
-          else
-            # shellcheck disable=SC2001
-            CACHE_SUFFIX=$(echo "${REF_NAME}" | sed 's/[^A-Za-z0-9._-]/-/g')
-          fi
-          echo "cache-suffix=${CACHE_SUFFIX}" >> $GITHUB_OUTPUT
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
@@ -255,10 +245,33 @@ jobs:
           # A PR test image does not ship; build on the public bases if dhi.io is down.
           required: "false"
 
+      - name: Find a prebuilt web image
+        id: prebuilt
+        if: vars.DOCKER_NO_CACHE != 'true'
+        uses: ./.github/actions/prebuilt-image
+        with:
+          name: playwright-web
+          context: ./web
+          dockerfile: ./web/Dockerfile
+          build-config: |
+            BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
+            ${{ env.DHI_NODE_BUILD_ARGS }}
+          extra-paths: .github/workflows/pr-playwright-tests.yml
+          image-repo: ${{ env.RUNS_ON_ECR_CACHE }}
+
+      - name: Find cached web build layers
+        id: layers
+        if: steps.prebuilt.outputs.digest == '' && vars.DOCKER_NO_CACHE != 'true'
+        uses: ./.github/actions/playwright-layer-cache
+        with:
+          image: web
+          repository: ${{ env.RUNS_ON_ECR_CACHE }}
+
       # SKIP_TYPE_CHECK cuts the build time of this image. Types are still checked
       # by the `typescript-check` prek hook in the Quality Checks PR workflow.
       - name: Build and push Web Docker image
         id: build
+        if: steps.prebuilt.outputs.digest == ''
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
         with:
           context: ./web
@@ -276,30 +289,42 @@ jobs:
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
             ${{ env.DHI_NODE_BUILD_ARGS }}
             SKIP_TYPE_CHECK=1
-          # Any pull_request job can push to the RunsOn ECR cache, so only fork PR runs,
-          # which get no secrets, import it. Other runs import only the published image.
+          # The GitHub cache authenticates the digest. PRs can overwrite ECR tags.
           cache-from: |
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:web-cache-{1}', env.RUNS_ON_ECR_CACHE, github.event.pull_request.head.sha) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:web-cache-{1}', env.RUNS_ON_ECR_CACHE, steps.format-branch.outputs.cache-suffix) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:web-cache', env.RUNS_ON_ECR_CACHE) || '' }}
+            ${{ steps.layers.outputs.cache-from }}
             type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-web-server:latest
-          cache-to: |
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:web-cache-${{ github.event.pull_request.head.sha || github.sha }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:web-cache-${{ steps.format-branch.outputs.cache-suffix }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:web-cache,mode=max
+          cache-to: ${{ steps.layers.outputs.cache-to }}
           no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
+
+      - name: Save the web layer cache digest
+        if: steps.layers.outputs.cache-to != '' && steps.build.outcome == 'success' && fromJSON(steps.build.outputs.metadata)['cache.manifest'] != ''
+        continue-on-error: true
+        uses: ./.github/actions/playwright-layer-cache
+        with:
+          image: web
+          repository: ${{ env.RUNS_ON_ECR_CACHE }}
+          # BuildKit encodes cache.manifest as a JSON string inside its metadata.
+          digest: ${{ fromJSON(fromJSON(steps.build.outputs.metadata)['cache.manifest']).digest }}
+
+      - name: Save the web image digest
+        if: steps.build.outcome == 'success' && steps.prebuilt.outputs.save-key != ''
+        uses: ./.github/actions/prebuilt-image
+        with:
+          name: playwright-web
+          save-key: ${{ steps.prebuilt.outputs.save-key }}
+          save-digest: ${{ steps.build.outputs.digest }}
 
   build-backend-image:
     needs: changes
     outputs:
-      digest: ${{ steps.build.outputs.digest }}
+      digest: ${{ steps.prebuilt.outputs.digest || steps.build.outputs.digest }}
     if: >-
       needs.changes.outputs.playwright == 'true' ||
       needs.changes.outputs.airgap == 'true'
     runs-on:
       [
         runs-on,
-        runner=1cpu-linux-arm64,
+        runner=4cpu-linux-arm64,
         "run-id=${{ github.run_id }}-build-backend-image",
         "extras=ecr-cache",
       ]
@@ -312,20 +337,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Format branch name for cache
-        id: format-branch
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          if [ -n "${PR_NUMBER}" ]; then
-            CACHE_SUFFIX="${PR_NUMBER}"
-          else
-            # shellcheck disable=SC2001
-            CACHE_SUFFIX=$(echo "${REF_NAME}" | sed 's/[^A-Za-z0-9._-]/-/g')
-          fi
-          echo "cache-suffix=${CACHE_SUFFIX}" >> $GITHUB_OUTPUT
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
 
@@ -334,8 +345,30 @@ jobs:
         with:
           ecr-registry: ${{ vars.ECR_REGISTRY }}
 
+      - name: Find a prebuilt backend image
+        id: prebuilt
+        if: vars.DOCKER_NO_CACHE != 'true'
+        uses: ./.github/actions/prebuilt-image
+        with:
+          name: playwright-backend
+          context: ./backend
+          dockerfile: ./backend/Dockerfile
+          build-config: |
+            BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
+          extra-paths: .github/workflows/pr-playwright-tests.yml
+          image-repo: ${{ env.RUNS_ON_ECR_CACHE }}
+
+      - name: Find cached backend build layers
+        id: layers
+        if: steps.prebuilt.outputs.digest == '' && vars.DOCKER_NO_CACHE != 'true'
+        uses: ./.github/actions/playwright-layer-cache
+        with:
+          image: backend
+          repository: ${{ env.RUNS_ON_ECR_CACHE }}
+
       - name: Build and push Backend Docker image
         id: build
+        if: steps.prebuilt.outputs.digest == ''
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
         with:
           context: ./backend
@@ -353,18 +386,30 @@ jobs:
           sbom: false
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
-          # Any pull_request job can push to the RunsOn ECR cache, so only fork PR runs,
-          # which get no secrets, import it. Other runs import only the published image.
+          # The GitHub cache authenticates the digest. PRs can overwrite ECR tags.
           cache-from: |
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:backend-cache-{1}', env.RUNS_ON_ECR_CACHE, github.event.pull_request.head.sha) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:backend-cache-{1}', env.RUNS_ON_ECR_CACHE, steps.format-branch.outputs.cache-suffix) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:backend-cache', env.RUNS_ON_ECR_CACHE) || '' }}
+            ${{ steps.layers.outputs.cache-from }}
             type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-backend:latest
-          cache-to: |
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:backend-cache-${{ github.event.pull_request.head.sha || github.sha }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:backend-cache-${{ steps.format-branch.outputs.cache-suffix }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:backend-cache,mode=max
+          cache-to: ${{ steps.layers.outputs.cache-to }}
           no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
+
+      - name: Save the backend layer cache digest
+        if: steps.layers.outputs.cache-to != '' && steps.build.outcome == 'success' && fromJSON(steps.build.outputs.metadata)['cache.manifest'] != ''
+        continue-on-error: true
+        uses: ./.github/actions/playwright-layer-cache
+        with:
+          image: backend
+          repository: ${{ env.RUNS_ON_ECR_CACHE }}
+          # BuildKit encodes cache.manifest as a JSON string inside its metadata.
+          digest: ${{ fromJSON(fromJSON(steps.build.outputs.metadata)['cache.manifest']).digest }}
+
+      - name: Save the backend image digest
+        if: steps.build.outcome == 'success' && steps.prebuilt.outputs.save-key != ''
+        uses: ./.github/actions/prebuilt-image
+        with:
+          name: playwright-backend
+          save-key: ${{ steps.prebuilt.outputs.save-key }}
+          save-digest: ${{ steps.build.outputs.digest }}
 
   build-model-server-image:
     needs: changes
