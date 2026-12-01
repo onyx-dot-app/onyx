@@ -37,12 +37,15 @@ def user_email(user: DirectoryUser, attribute: EmailAttribute) -> str | None:
     cannot sign in to read anything, and for a user without the attribute."""
     if not user.enabled:
         return None
-    address: str | None = (
-        user.user_principal_name
+    mail: str = (user.mail or "").strip()
+    principal_name: str = (user.user_principal_name or "").strip()
+    address: str = (
+        principal_name
         if attribute is EmailAttribute.USER_PRINCIPAL_NAME
-        else user.mail or user.user_principal_name
+        # A mail of only spaces counts as none.
+        else mail or principal_name
     )
-    return address.strip().lower() if address and address.strip() else None
+    return address.lower() or None
 
 
 class ActiveDirectory(PrincipalDirectory):
