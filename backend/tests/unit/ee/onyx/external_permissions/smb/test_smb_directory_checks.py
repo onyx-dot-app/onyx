@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from ee.onyx.external_permissions.microsoft_utils.principal_sets import group_term
 from ee.onyx.external_permissions.smb.capability_checks import (
     ACCESS_LIST_CHECK_ID,
     DIRECTORY_BIND_CHECK_ID,
@@ -13,6 +14,7 @@ from ee.onyx.external_permissions.smb.capability_checks import (
     build_smb_doc_permission_sync_checks,
     build_smb_group_sync_checks,
 )
+from ee.onyx.external_permissions.smb.share_access import _covers_every_user
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.capability_checks.models import (
     CapabilityCheck,
@@ -344,3 +346,15 @@ def test_access_list_check_fails_when_no_entry_is_readable() -> None:
 
     with pytest.raises(ConnectorValidationError, match="2 sampled files"):
         _doc_check(ACCESS_LIST_CHECK_ID).run(_context(gateway))
+
+
+def test_a_share_for_domain_users_is_open_only_while_every_user_is_a_member() -> None:
+    """An admin can take a user out of Domain Users."""
+    directory = MagicMock()
+    directory.all_users.return_value = frozenset({ALICE, "S-1-5-21-1-2-3-1102"})
+    domain_users = frozenset({group_term(DOMAIN_USERS)})
+
+    directory.group_members.return_value = frozenset({ALICE, "S-1-5-21-1-2-3-1102"})
+    assert _covers_every_user(domain_users, directory)
+    directory.group_members.return_value = frozenset({ALICE})
+    assert not _covers_every_user(domain_users, directory)

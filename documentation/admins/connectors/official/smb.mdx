@@ -264,7 +264,9 @@ You need the following:
   </Step>
 
   <Step title="Confirm the share permissions">
-    Do this step only if the service account is not an administrator of the file server.
+    Do this step only if the checks report that Onyx cannot read the share permissions.
+    This is the usual case when the service account is not an administrator of the file server,
+    and also when the server does not offer the share permissions call.
     Examine the share permissions as [Share permissions](#share-permissions) tells you.
     If they let in every domain user, turn on **Share Permissions Confirmed**. The checkbox is below **Path Prefix**.
   </Step>

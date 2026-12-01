@@ -1007,7 +1007,9 @@ class SmbSourceOperations(SourceOperations):
             data: bytes | None = self._call(call, target)
         except (SmbAccessDeniedError, srvsvc.SrvsvcAccessDeniedError):
             return None
-        except srvsvc.SrvsvcUnsupportedError:
+        except (srvsvc.SrvsvcUnsupportedError, SmbNotFoundError):
+            # SmbNotFoundError here is the srvsvc pipe: a missing share is
+            # the call's own status, SrvsvcShareNotFoundError.
             logger.info("The file server does not offer the share permissions RPC")
             return None
         except srvsvc.SrvsvcShareNotFoundError as e:
