@@ -224,10 +224,13 @@ func (t Target) ServiceEnv() (Env, error) {
 			}
 		}
 	}
-	return HostServiceEnv(ports), nil
+	return HostServiceEnv(t.Project, ports), nil
 }
 
-func HostServiceEnv(ports map[string]int) Env {
+// HostServiceEnv builds the environment of a stack's services. A project also
+// names the auth cookie, so stacks on different ports of localhost keep
+// separate logins; a value set in the shell, .vscode/.env or launch.json wins.
+func HostServiceEnv(project string, ports map[string]int) Env {
 	overrides := map[string]string{}
 	for _, service := range docker.InfraServices {
 		for _, spec := range service.Ports {
@@ -269,6 +272,11 @@ func HostServiceEnv(ports map[string]int) Env {
 		overrides["MODEL_SERVER_PORT"] = fmt.Sprint(port)
 		overrides["INDEXING_MODEL_SERVER_PORT"] = fmt.Sprint(port)
 	}
-	base := os.Environ()
-	return Env{Base: base, Overrides: MergeEnv(base, mapToEnv(overrides))}
+	shell := os.Environ()
+	base := shell
+	if _, set := os.LookupEnv("AUTH_COOKIE_NAME"); project != "" && !set {
+		// A default in Base only, so the env files and launch.json can replace it.
+		base = append(shell[:len(shell):len(shell)], "AUTH_COOKIE_NAME=fastapiusersauth_"+project)
+	}
+	return Env{Base: base, Overrides: MergeEnv(shell, mapToEnv(overrides))}
 }

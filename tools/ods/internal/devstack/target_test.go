@@ -335,7 +335,7 @@ func TestHostServiceEnvDoesNotDiscoverPortsAndLocalModelWins(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("MODEL_SERVER_HOST", "stale-host")
 	t.Setenv("INDEXING_MODEL_SERVER_HOST", "stale-index-host")
-	env := HostServiceEnv(map[string]int{"MODEL_SERVER_HOST_PORT": 9009, "model": 9019})
+	env := HostServiceEnv("", map[string]int{"MODEL_SERVER_HOST_PORT": 9009, "model": 9019})
 	for _, key := range []string{"MODEL_SERVER_PORT", "INDEXING_MODEL_SERVER_PORT"} {
 		if got := EnvValue(env.With([]string{key + "=9999"}), key); got != "9019" {
 			t.Errorf("%s: got %q, want local model port", key, got)
@@ -361,7 +361,7 @@ func TestHostServiceEnvDoesNotLoadBackendSecretsIntoWeb(t *testing.T) {
 	}
 	launch := &Launch{Configurations: []LaunchConfig{{Name: "Web Server", Type: "node", Request: "launch", RuntimeExecutable: "bun", EnvFile: "${workspaceFolder}/.vscode/.env.web"}}}
 	ports := map[string]int{"web": 3111, "api": 8181}
-	spec, err := Translate(root, launch.Configurations[0], ports, HostServiceEnv(ports))
+	spec, err := Translate(root, launch.Configurations[0], ports, HostServiceEnv("", ports))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,5 +370,24 @@ func TestHostServiceEnvDoesNotLoadBackendSecretsIntoWeb(t *testing.T) {
 	}
 	if EnvValue(spec.Env, "ODS_WEB_SETTING") != "web-value" {
 		t.Fatal("web service did not load its own configuration")
+	}
+}
+
+func TestHostServiceEnvNamesTheAuthCookieAfterTheProject(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("AUTH_COOKIE_NAME", "")
+	if err := os.Unsetenv("AUTH_COOKIE_NAME"); err != nil {
+		t.Fatal(err)
+	}
+	env := HostServiceEnv("feature-x", map[string]int{"web": 3111})
+	if got := EnvValue(env.With(), "AUTH_COOKIE_NAME"); got != "fastapiusersauth_feature-x" {
+		t.Errorf("project cookie: got %q", got)
+	}
+	if got := EnvValue(env.With([]string{"AUTH_COOKIE_NAME=from-env-file"}), "AUTH_COOKIE_NAME"); got != "from-env-file" {
+		t.Errorf("env file cookie: got %q", got)
+	}
+	t.Setenv("AUTH_COOKIE_NAME", "from-shell")
+	if got := EnvValue(HostServiceEnv("feature-x", nil).With(), "AUTH_COOKIE_NAME"); got != "from-shell" {
+		t.Errorf("shell cookie: got %q", got)
 	}
 }
