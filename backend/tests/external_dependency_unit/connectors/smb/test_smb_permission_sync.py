@@ -164,7 +164,8 @@ def test_each_access_list_becomes_the_readers_windows_would_let_in(
         "disabled.txt": only_service,
         "everyone.txt": whole_domain,
         "authenticated.txt": whole_domain,
-        "domain_users.txt": whole_domain,
+        # Domain Users is its group: an admin can take a user out of it.
+        "domain_users.txt": ({service_email}, {domain_users}),
         # Onyx cannot name the members of a local group of the file server.
         "local_group.txt": only_service,
         "deny_user.txt": (
