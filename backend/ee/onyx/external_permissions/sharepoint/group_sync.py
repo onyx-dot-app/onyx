@@ -52,11 +52,7 @@ def sharepoint_group_sync(
     for site_descriptor in site_descriptors:
         logger.debug("Processing site: %s", site_descriptor.url)
 
-        external_groups = get_sharepoint_external_groups(
-            reader,
-            site_descriptor.url,
-            enumerate_all_ad_groups=connector.exhaustive_ad_enumeration,
-        )
+        external_groups = get_sharepoint_external_groups(reader, site_descriptor.url)
 
         # Yield each group
         for group in external_groups:
@@ -67,8 +63,7 @@ def sharepoint_group_sync(
             yield group
 
     # A file or folder with permissions of its own can grant an Entra group
-    # that no site role assignment names. This also runs with exhaustive
-    # enumeration, which stops at a group limit.
+    # that no site role assignment names.
     item_only_group_ids = (
         stored_entra_group_ids(cc_pair, DocumentSource.SHAREPOINT) - yielded
     )

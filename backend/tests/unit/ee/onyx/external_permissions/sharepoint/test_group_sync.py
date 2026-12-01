@@ -1,8 +1,6 @@
 from typing import Any
 from unittest.mock import MagicMock, PropertyMock, patch
 
-import pytest
-
 from ee.onyx.db.external_perm import ExternalUserGroup
 from ee.onyx.external_permissions.sharepoint import group_sync
 from onyx.configs.constants import DocumentSource
@@ -30,8 +28,7 @@ def _fake_load_credentials(
     self._ops = MagicMock()
 
 
-@pytest.mark.parametrize("exhaustive", [True, False])
-def test_group_sync_uses_the_connector_config_flag(exhaustive: bool) -> None:
+def test_group_sync_expands_each_site_and_the_stored_groups() -> None:
     with (
         patch.object(SharepointConnector, "load_credentials", _fake_load_credentials),
         patch.object(
@@ -42,18 +39,10 @@ def test_group_sync_uses_the_connector_config_flag(exhaustive: bool) -> None:
         ) as stored_ids,
     ):
         list(
-            group_sync.sharepoint_group_sync(
-                "tenant",
-                _cc_pair(
-                    {"sites": [_SITE_URL], "exhaustive_ad_enumeration": exhaustive}
-                ),
-            )
+            group_sync.sharepoint_group_sync("tenant", _cc_pair({"sites": [_SITE_URL]}))
         )
 
     assert get_groups.call_args.args[1] == _SITE_URL
-    assert get_groups.call_args.kwargs["enumerate_all_ad_groups"] is exhaustive
-    # Tenant-wide enumeration stops at a group limit, so the stored groups
-    # are read in both modes.
     stored_ids.assert_called_once()
 
 
