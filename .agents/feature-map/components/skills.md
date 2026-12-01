@@ -965,7 +965,7 @@ the app from the same rule
     keeps only those folders and the MCP files that the entry names. A
     `skills` folder that is missing or has no SKILL.md is a warning. A bad entry is blocked and the rest go on;
     `github`, `url` and `git-subdir` sources on github.com are fetched from
-    their repository (`REMOTE_REPOSITORY_FETCH_WORKERS` (4) at a time, each
+    their repository (`REMOTE_REPOSITORY_FETCH_WORKERS` at a time, each
     worker holding one archive and keeping only the built bundles); other
     sources and hosts are not supported, with a reason that names the source
     kind or the host. `skills/ingest_from_github.py:read_repository_archive`
@@ -1000,8 +1000,8 @@ the app from the same rule
     refused with CONFLICT. A missing branch and a missing repository give
     their own `last_error`. The external repository cap counts only repositories with no pinned `sha`, since only
     those cost a GitHub API call to find their commit: at most
-    `REMOTE_REPOSITORY_MAX_COUNT` (20) when the login has not connected GitHub
-    and `REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN` (200) when it has
+    `REMOTE_REPOSITORY_MAX_COUNT` when the login has not connected GitHub
+    and `REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN` when it has
     (`skills/marketplace/provider.py`). Archive downloads from codeload do not
     count against the API limit; the logged-in `/tarball` API fallback does.
     Pinned repositories are not counted toward the cap; a fetch, a bad
@@ -1013,7 +1013,7 @@ the app from the same rule
     same marketplace gives the same error. `utils/github.py:_github_get`
     retries 429, 500, 502, 503, 504, a rate-limited 403 and lost connections
     (`GITHUB_MAX_RETRIES`, waits from Retry-After, the rate limit reset or
-    backoff, each with jitter and a 1 s floor); a rate limit with neither
+    backoff, each with jitter and a floor); a rate limit with neither
     header, or one that asks for a wait over `GITHUB_RETRY_MAX_WAIT_SECONDS`,
     gives the rate-limit error at once. `download_github_archive` also starts
     an interrupted archive read again, up to `GITHUB_MAX_RETRIES` times; those
