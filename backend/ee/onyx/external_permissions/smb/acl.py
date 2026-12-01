@@ -41,7 +41,6 @@ READ_MASK = _READ_DATA | _GENERIC_READ | _GENERIC_ALL
 
 _EVERYONE_SID = "S-1-1-0"
 _AUTHENTICATED_USERS_SID = "S-1-5-11"
-_DOMAIN_USERS_RID = 513
 # Service and placeholder principals: no person signs in as one. CREATOR
 # OWNER and CREATOR GROUP apply only through inheritance, so an entry that is
 # not inherit-only applies to nobody.
@@ -57,7 +56,7 @@ _OWNER_RIGHTS_SID = "S-1-3-4"
 
 
 class PrincipalClass(str, Enum):
-    # Everyone, Authenticated Users and Domain Users: every user of the domain.
+    # Everyone and Authenticated Users: every user of the domain.
     EVERYONE = "everyone"
     USER = "user"
     GROUP = "group"
@@ -83,11 +82,8 @@ class DaclReaders(BaseModel):
 def classify(sid: str, directory: ActiveDirectory) -> PrincipalClass:
     sid = normalize_sid(sid)
     domain_sid: str = directory.domain_sid()
-    if sid in (
-        _EVERYONE_SID,
-        _AUTHENTICATED_USERS_SID,
-        f"{domain_sid}-{_DOMAIN_USERS_RID}",
-    ):
+    # Domain Users is an ordinary group: an admin can take a user out of it.
+    if sid in (_EVERYONE_SID, _AUTHENTICATED_USERS_SID):
         return PrincipalClass.EVERYONE
     if sid in _SERVICE_SIDS:
         return PrincipalClass.SERVICE

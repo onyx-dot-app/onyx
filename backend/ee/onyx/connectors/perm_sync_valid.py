@@ -334,8 +334,9 @@ def validate_smb_perm_sync(connector: SmbConnector) -> None:
         try:
             check.run(context)
         except InconclusiveValidationError as e:
-            # A sample whose access lists are all unreadable decides nothing:
-            # those files stay private.
+            # Only the SID check gives no answer, when it reads no sampled
+            # access list; those files stay private. The access list check
+            # fails outright when it can read none.
             logger.info(
                 "Windows file share check %s could not decide: %s", check.check_id, e
             )

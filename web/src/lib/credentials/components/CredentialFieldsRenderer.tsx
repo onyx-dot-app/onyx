@@ -233,7 +233,14 @@ function CredentialField({
     <InputVertical
       withLabel={name}
       title={label}
-      subDescription={hint ?? subDescription}
+      subDescription={
+        copy.description === undefined
+          ? subDescription
+          : markdown(
+              ...(subDescription === undefined ? [] : [subDescription]),
+              copy.description
+            )
+      }
     >
       <FormikField<string>
         name={name}

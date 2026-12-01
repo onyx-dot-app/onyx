@@ -77,7 +77,7 @@ class ActiveDirectory(PrincipalDirectory):
 
     def everyone_group_id(self) -> str:
         """The synced group of every user of the domain. It stands for
-        Everyone, Authenticated Users and Domain Users. Scoped to the domain,
+        Everyone and Authenticated Users. Scoped to the domain,
         since connectors of other domains have their own."""
         return f"{_EVERYONE_GROUP_PREFIX}:{self.domain_sid()}"
 
