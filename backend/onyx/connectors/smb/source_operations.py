@@ -590,9 +590,10 @@ class SmbSourceOperations(SourceOperations):
         which follows the network policy like each other server. Done once
         for each set of values: each SMB request calls it."""
         # A directory check runs with no connector, so with no file server.
+        # A credential-only check can carry a config with no file server.
         service_hosts: list[str] = (
             [self._host(), credentials.ldap_host]
-            if self.connector_specific_config
+            if (self.connector_specific_config or {}).get(CONFIG_HOST)
             else [credentials.ldap_host]
         )
         key: tuple[str, ...] = (
