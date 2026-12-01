@@ -216,6 +216,20 @@ def test_skills_list_entry_with_no_folder_found_is_blocked_with_the_reason() -> 
     )
 
 
+def test_root_entry_with_null_skills_loads_no_skill_folder() -> None:
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./", "skills": None}),
+        "skills/xlsx/SKILL.md": skill_md("xlsx"),
+    }
+    (entry,) = _complete(files).entries
+    assert entry == BlockedPlugin(
+        entry_key="kit",
+        path="",
+        reason=f"{NO_SKILL_OR_MCP_SERVER} Onyx skips a 'skills' value that is "
+        "not a folder path.",
+    )
+
+
 def test_skills_list_entry_keeps_the_mcp_file_that_the_entry_names() -> None:
     files = {
         CLAUDE: catalog(
@@ -378,6 +392,21 @@ def test_plugin_with_only_commands_is_not_supported() -> None:
         entry_key="commands-only",
         reason="Onyx runs only skills and MCP servers.",
         reason_code=MarketplaceReasonCode.SKILLS_AND_MCP_ONLY,
+    )
+
+
+def test_plugin_that_names_missing_skill_folders_is_blocked_with_the_reason() -> None:
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./kit"}),
+        "kit/.claude-plugin/plugin.json": plugin_json("kit", skills=["./typo"]),
+        "kit/commands/review.md": b"Review the diff.\n",
+    }
+    (entry,) = _complete(files).entries
+    assert entry == BlockedPlugin(
+        entry_key="kit",
+        path="kit",
+        reason=f"{NO_SKILL_OR_MCP_SERVER} Onyx skips the skill folder './typo'. "
+        "It has no SKILL.md.",
     )
 
 

@@ -161,12 +161,14 @@ def _plugin_files(
     manifest = {
         field: entry[field] for field in _ENTRY_FIELDS if field in entry
     } | folder_manifest
-    declared = entry.get("skills")
+    declares_skills = "skills" in entry
     warnings: list[str] = []
     folders: list[str] = []
-    if declared is not None:
+    if declares_skills:
         skill_lists = (
-            [manifest["skills"], declared] if "skills" in manifest else [declared]
+            [manifest["skills"], entry["skills"]]
+            if "skills" in manifest
+            else [entry["skills"]]
         )
         for skills in skill_lists:
             skill_folders, skills_warnings = declared_skill_folders(
@@ -176,7 +178,7 @@ def _plugin_files(
             warnings.extend(skills_warnings)
         folders = list(dict.fromkeys(folders))
         manifest["skills"] = [f"./{folder}" for folder in folders]
-    if declared is None or not listed_skills_only:
+    if not declares_skills or not listed_skills_only:
         bundle_files = {
             path: content
             for path, content in folder_files.items()
@@ -243,13 +245,20 @@ def build_entry_bundle(
             reason=f"The plugin folder '{root or '.'}' is missing.",
         )
     warnings: list[str] = []
+    bundle_files: dict[str, bytes] = {}
     try:
         bundle_files, warnings = _plugin_files(folder_files, entry, listed_skills_only)
         bundle = read_plugin_bundle(_deterministic_zip(bundle_files))
     except OnyxError as exc:
-        # The detail starts with this text and goes on with the warnings.
+        # The detail starts with this text and goes on with the warnings. A
+        # plugin that names skill folders and loads none is blocked with the
+        # reasons; one that names none and has only other parts is not
+        # supported.
         no_skill = exc.detail.startswith(NO_SKILL_OR_MCP_SERVER)
-        if no_skill and warnings:
+        declares_skills = _BUILT_PLUGIN_JSON in bundle_files and "skills" in (
+            json.loads(bundle_files[_BUILT_PLUGIN_JSON])
+        )
+        if no_skill and (warnings or declares_skills):
             return BlockedPlugin(
                 entry_key=entry_key,
                 path=root,
