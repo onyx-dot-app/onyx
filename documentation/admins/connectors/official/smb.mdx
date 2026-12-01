@@ -194,7 +194,8 @@ Active Directory does not know these principals, so Onyx cannot get their member
 
 An allow entry for one of these principals gives no access in Onyx.
 If the read access to a file comes only from these principals, no user finds the file in Onyx.
-If a file has a deny entry for one of these principals, the file stays private.
+If a file has a deny entry for read access that applies to the file itself and names one of these principals,
+the file stays private.
 
 Give access to domain groups or domain users in the NTFS permissions.
 The **Access lists name domain users and groups** check shows how many sampled SIDs and files have this problem.
