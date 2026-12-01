@@ -1361,6 +1361,38 @@ def test_summary_uses_batches_when_an_uncached_message_ends_the_summarized_range
     assert checkpoint.covered_through_message_id == "pasted"
 
 
+def test_final_answer_thinking_keeps_the_cache_reading_summary() -> None:
+    model = ContextModel(
+        max_input_tokens=64000,
+        model_provider="anthropic",
+        model_name="claude-haiku-4-5",
+    )
+    # A completed turn: its signed final answer follows the last question.
+    history = [
+        *_cached_history(),
+        AssistantMessage(
+            id="final",
+            content=[SIGNED_THINKING, TextContent(text="Final answer")],
+            cacheable=True,
+        ),
+    ]
+    source = _fill(model, history, 0.9)
+
+    checkpoint = compact_history(
+        model,
+        source,
+        None,
+        GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        step_request=CACHED_PREFIX_STEP.generation_request(
+            source, tools=CACHED_PREFIX_TOOLS
+        ),
+    )
+
+    assert len(model.summaries) == 1
+    assert model.summaries[0].tools == list(CACHED_PREFIX_TOOLS)
+    assert checkpoint.summary.startswith("Summary revision 1")
+
+
 def test_summary_timeout_leaves_no_time_for_batches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -393,11 +393,13 @@ def _summarize_from_step_request(
         or step_request.options.structured_response_format is not None
         # Budget-thinking Claude drops the thinking of the current tool loop
         # when a user message follows it. The step request has none after
-        # that thinking, so the cache misses from there.
+        # that thinking, so the cache misses from there. A final answer that
+        # ends the request was never sent, so dropping its thinking changes
+        # no cached bytes.
         or (
             any(
                 isinstance(message, AssistantMessage) and message.thinking_blocks
-                for message in step_request.messages[last_user + 1 :]
+                for message in step_request.messages[last_user + 1 : -1]
             )
             and resolve_reasoning_param_style(
                 config.model_provider,
