@@ -87,6 +87,18 @@ if [ ! -f /var/lib/samba/.seeded ]; then
     "$(dirname "$0")/seed.sh"
     touch /var/lib/samba/.seeded
 fi
+
+# The local database answers before the network listeners do. The tests use
+# SMB and LDAPS.
+for port in 445 636; do
+    for _ in $(seq 1 60); do
+        if (exec 3<>"/dev/tcp/127.0.0.1/${port}") 2>/dev/null; then
+            break
+        fi
+        sleep 1
+    done
+    (exec 3<>"/dev/tcp/127.0.0.1/${port}")
+done
 touch "${READY_FILE}"
 
 wait "${samba_pid}"
