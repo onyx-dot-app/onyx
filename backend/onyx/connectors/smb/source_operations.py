@@ -86,6 +86,7 @@ from onyx.connectors.smb.models import (
     SmbSessionInfo,
 )
 from onyx.connectors.smb.security_descriptor import (
+    MalformedSecurityDescriptorError,
     SecurityDescriptor,
     parse_security_descriptor,
 )
@@ -801,7 +802,7 @@ class SmbSourceOperations(SourceOperations):
         version is pinned for it."""
         unc: str = self._unc(path)
 
-        def read() -> SecurityDescriptor:
+        def read() -> bytes:
             raw = SMBRawIO(
                 unc,
                 mode="r",
@@ -832,9 +833,19 @@ class SmbSourceOperations(SourceOperations):
                     f"The file server returned no access list for '{unc}'.",
                     status_code=None,
                 )
-            return parse_security_descriptor(transaction.results[0])
+            return bytes(transaction.results[0])
 
-        return self._call(read, f"the access list of '{unc}'")
+        target: str = f"the access list of '{unc}'"
+        data: bytes = self._call(read, target)
+        # Parsed outside the request: a malformed answer is the server's
+        # error, not a lost connection.
+        try:
+            return parse_security_descriptor(data)
+        except MalformedSecurityDescriptorError as e:
+            raise SmbRequestError(
+                f"The file server '{self._host()}' returned a malformed {target}: {e}",
+                status_code=None,
+            ) from e
 
     def _directory_host(self, credentials: SmbCredentials) -> str:
         if not credentials.ldap_host:
