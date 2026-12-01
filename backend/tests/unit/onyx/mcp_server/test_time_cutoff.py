@@ -65,10 +65,14 @@ def _result() -> dict[str, Any]:
 
 
 @pytest.mark.asyncio
-async def test_malformed_time_cutoff_fails_before_any_api_call(stub: _Stub) -> None:
+# "2026" is a Unix timestamp to pydantic, so it would mean 1970.
+@pytest.mark.parametrize("time_cutoff", ["last tuesday", "2026", "1700000000"])
+async def test_malformed_time_cutoff_fails_before_any_api_call(
+    stub: _Stub, time_cutoff: str
+) -> None:
     with pytest.raises(ToolError) as exc:
         await search_module.search_indexed_documents(
-            query="anything", time_cutoff="last tuesday"
+            query="anything", time_cutoff=time_cutoff
         )
 
     payload = error_payload(exc.value)
@@ -87,3 +91,17 @@ async def test_blank_time_cutoff_means_no_filter(stub: _Stub, time_cutoff: str) 
     )
 
     assert any(path.endswith("/search") for path in stub.paths)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "time_cutoff", ["2025-11-24", "2025-11-24T00:00:00Z", "2025-11-24T08:30:00+02:00"]
+)
+async def test_iso_time_cutoff_is_accepted(stub: _Stub, time_cutoff: str) -> None:
+    stub.search_results = [_result()]
+
+    await search_module.search_indexed_documents(
+        query="anything", time_cutoff=time_cutoff
+    )
+
+    assert stub.bodies[-1]["time_cutoff"] is not None
