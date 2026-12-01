@@ -85,7 +85,11 @@
   inset-block: 0.5rem;
   inset-inline-start: calc(var(--sidebar-width-folded) + 0.25rem);
   visibility: visible;
-  transition: none;
+  /* Closing is a transition, not an animation, so a pointer back on the
+     card reverses it instead of replaying the entrance. */
+  transition:
+    opacity 150ms ease-in,
+    transform 150ms ease-in;
   animation: opal-sidebar-peek-in 120ms ease-out;
 }
 /* Docking: clicking a rail tab while peeking opens the sidebar. The card
@@ -126,7 +130,8 @@
 .opal-sidebar-root__column[data-railed][data-peek][data-peek-closing]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
   @apply pointer-events-none;
-  animation: opal-sidebar-peek-out 150ms ease-in forwards;
+  opacity: 0;
+  transform: translateX(var(--sidebar-peek-shift));
 }
 /* The card slides toward the rail, which is on the inline start. */
 .opal-sidebar-root__column {
@@ -134,12 +139,6 @@
 }
 .opal-sidebar-root__column:dir(rtl) {
   --sidebar-peek-shift: 0.25rem;
-}
-@keyframes opal-sidebar-peek-out {
-  to {
-    opacity: 0;
-    transform: translateX(var(--sidebar-peek-shift));
-  }
 }
 @keyframes opal-sidebar-peek-in {
   from {
@@ -152,13 +151,13 @@
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
   @variant motion-reduce {
     animation: none;
+    transition: none;
   }
 }
 .opal-sidebar-root__column[data-railed][data-peek][data-peek-closing]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
   @variant motion-reduce {
-    animation: none;
-    opacity: 0;
+    transform: none;
   }
 }
 .opal-sidebar-root__column[data-railed][data-docking],
