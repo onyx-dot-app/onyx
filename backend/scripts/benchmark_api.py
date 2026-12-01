@@ -31,10 +31,8 @@ def login(base_url: str, email: str, password: str) -> dict[str, str]:
         timeout=REQUEST_TIMEOUT_S,
     )
     resp.raise_for_status()
-    cookie = resp.cookies.get("fastapiusersauth")
+    # The cookie name follows the server's AUTH_COOKIE_NAME.
+    cookie = "; ".join(f"{name}={value}" for name, value in resp.cookies.items())
     if not cookie:
-        raise RuntimeError("Login succeeded but no fastapiusersauth cookie")
-    return {
-        "Content-Type": "application/json",
-        "Cookie": f"fastapiusersauth={cookie}",
-    }
+        raise RuntimeError("Login succeeded but set no session cookie")
+    return {"Content-Type": "application/json", "Cookie": cookie}

@@ -382,10 +382,10 @@ configuration's `envFile` and `env`, and the stack's hosts and ports on top
 `PORT`, `WEB_DOMAIN`, `INTERNAL_URL`, `MCP_SERVER_PORT`, `MCP_INTERNAL_URL`,
 `MODEL_SERVER_PORT`). Each stack also names its auth cookie
 `fastapiusersauth_<project>`, so logins to stacks on different ports of
-`localhost` do not replace each other. Set `AUTH_COOKIE_NAME` in the shell,
-`.vscode/.env` or `launch.json` to choose another name. `stop` signals only the groups it started, checked by
-pid, group and start time, and waits for every descendant to exit before it
-forgets a service. `down` also stops the Compose containers; volumes are kept.
+`localhost` do not replace each other. Export `AUTH_COOKIE_NAME` in the shell
+to choose another name for every service. `stop` signals only the groups it
+started, checked by pid, group and start time, and waits for every descendant
+to exit before it forgets a service. `down` also stops the Compose containers; volumes are kept.
 
 **Profiles** (`--profile`):
 

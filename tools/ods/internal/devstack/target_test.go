@@ -375,19 +375,48 @@ func TestHostServiceEnvDoesNotLoadBackendSecretsIntoWeb(t *testing.T) {
 
 func TestHostServiceEnvNamesTheAuthCookieAfterTheProject(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	t.Setenv("AUTH_COOKIE_NAME", "")
-	if err := os.Unsetenv("AUTH_COOKIE_NAME"); err != nil {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".vscode"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	env := HostServiceEnv("feature-x", map[string]int{"web": 3111})
-	if got := EnvValue(env.With(), "AUTH_COOKIE_NAME"); got != "fastapiusersauth_feature-x" {
-		t.Errorf("project cookie: got %q", got)
+	if err := os.WriteFile(filepath.Join(root, ".vscode", ".env"), []byte("AUTH_COOKIE_NAME=from-api-file\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if got := EnvValue(env.With([]string{"AUTH_COOKIE_NAME=from-env-file"}), "AUTH_COOKIE_NAME"); got != "from-env-file" {
-		t.Errorf("env file cookie: got %q", got)
+	launch := &Launch{Configurations: []LaunchConfig{
+		{Name: "Web Server", Type: "node", Request: "launch", RuntimeExecutable: "bun", EnvFile: "${workspaceFolder}/.vscode/.env.web"},
+		{Name: "API Server", Type: "debugpy", Request: "launch", Module: "uvicorn", EnvFile: "${workspaceFolder}/.vscode/.env", Env: map[string]string{"AUTH_COOKIE_NAME": "from-launch"}},
+	}}
+	ports := map[string]int{"web": 3111, "api": 8181}
+	cookies := func() []string {
+		var names []string
+		for _, c := range launch.Configurations {
+			spec, err := Translate(root, c, ports, HostServiceEnv("feature-x", ports))
+			if err != nil {
+				t.Fatal(err)
+			}
+			names = append(names, EnvValue(spec.Env, "AUTH_COOKIE_NAME"))
+		}
+		return names
+	}
+	for _, shell := range []string{"unset", ""} {
+		if shell == "unset" {
+			t.Setenv("AUTH_COOKIE_NAME", "")
+			if err := os.Unsetenv("AUTH_COOKIE_NAME"); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			t.Setenv("AUTH_COOKIE_NAME", shell)
+		}
+		for _, got := range cookies() {
+			if got != "fastapiusersauth_feature-x" {
+				t.Errorf("shell %q: got cookie %q, want the project cookie in every service", shell, got)
+			}
+		}
 	}
 	t.Setenv("AUTH_COOKIE_NAME", "from-shell")
-	if got := EnvValue(HostServiceEnv("feature-x", nil).With(), "AUTH_COOKIE_NAME"); got != "from-shell" {
-		t.Errorf("shell cookie: got %q", got)
+	for _, got := range cookies() {
+		if got != "from-shell" {
+			t.Errorf("got cookie %q, want the shell cookie in every service", got)
+		}
 	}
 }
