@@ -194,3 +194,5 @@ class PlaygroundCaps(BaseModel):
     connectors: CapUsage | None = None
     # Pages a web connector's sitemap may list.
     sitemap_pages: int | None = None
+    # Megabytes one file uploaded to a File connector may have.
+    connector_file_mb: int | None = None
