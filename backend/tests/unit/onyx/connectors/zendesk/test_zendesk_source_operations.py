@@ -145,3 +145,23 @@ def test_ticket_indexing_reads_no_content_tags(monkeypatch: pytest.MonkeyPatch) 
     assert all(
         c.args[0] == "incremental/tickets.json" for c in make_request.call_args_list
     )
+
+
+def test_article_indexing_fails_on_a_cursor_that_does_not_advance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pages = {
+        None: {"articles": [], "meta": {"has_more": True, "after_cursor": "c1"}},
+        "c1": {"articles": [], "meta": {"has_more": True, "after_cursor": "c1"}},
+    }
+
+    def make_request(endpoint: str, params: dict[str, Any]) -> dict[str, Any]:
+        if endpoint == "guide/content_tags":
+            return {"records": [], "meta": {"has_more": False}}
+        return pages[params.get("page[after]")]
+
+    connector = ZendeskConnector(content_type="articles")
+    set_request_function(monkeypatch, connector, make_request)
+
+    with pytest.raises(ZendeskRequestError):
+        load_everything_from_checkpoint_connector(connector, 0, 2_000_000_000)

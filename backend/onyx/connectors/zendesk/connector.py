@@ -323,7 +323,13 @@ class ZendeskConnector(
         )
         articles = response.data
         has_more = response.has_more
-        after_cursor = response.meta.get("after_cursor")
+        # A page that claims more but repeats or omits its cursor would make
+        # every later checkpoint call read the same page.
+        after_cursor = (
+            next_cursor(response.meta, checkpoint.after_cursor_articles)
+            if has_more
+            else None
+        )
         for article in articles:
             if (
                 article.get("body") is None
