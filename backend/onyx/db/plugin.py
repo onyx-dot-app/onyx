@@ -329,30 +329,48 @@ def lock_plugin(plugin_id: UUID, db_session: Session) -> Plugin | None:
     ).one_or_none()
 
 
-def _manifest_matches(
+def _version_matches(
     current: PluginVersion,
     file_manifest: list[PluginFileEntry] | None,
     bundle_sha256: str | None,
+    skill_paths: list[str],
     previous_manifest: Callable[[], list[PluginFileEntry]] | None,
+    db_session: Session,
 ) -> bool:
-    if file_manifest is None:
-        return current.bundle_sha256 == bundle_sha256
-    new_manifest = [entry.model_dump() for entry in file_manifest]
-    if current.file_manifest is not None:
-        return current.file_manifest == new_manifest
+    """The current version has these files and these skill folders. The same
+    files can hold other skills when Onyx reads them differently."""
+    new_manifest = (
+        [entry.model_dump() for entry in file_manifest]
+        if file_manifest is not None
+        else None
+    )
+    if new_manifest is None:
+        files_match = current.bundle_sha256 == bundle_sha256
+    elif current.file_manifest is not None:
+        files_match = current.file_manifest == new_manifest
     # A version from before file lists were written has none.
-    if previous_manifest is not None:
-        return [entry.model_dump() for entry in previous_manifest()] == new_manifest
-    return current.bundle_sha256 == bundle_sha256
+    elif previous_manifest is not None:
+        files_match = [
+            entry.model_dump() for entry in previous_manifest()
+        ] == new_manifest
+    else:
+        files_match = current.bundle_sha256 == bundle_sha256
+    return files_match and sorted(skill_paths) == sorted(
+        db_session.scalars(
+            select(PluginSkill.path).where(PluginSkill.plugin_version_id == current.id)
+        )
+    )
 
 
 def unchanged_current_version(
     plugin_id: UUID,
     file_manifest: list[PluginFileEntry],
     bundle_sha256: str,
+    skill_paths: list[str],
     db_session: Session,
 ) -> PluginVersion | None:
-    """The current version of the plugin when it has these files, so that
+    """The current version of the plugin when it has these files and skill
+    folders, so that
     ``add_plugin_version__no_commit`` with ``skip_if_unchanged`` adds no
     version for them."""
     current = db_session.scalars(
@@ -360,8 +378,8 @@ def unchanged_current_version(
         .join(Plugin, Plugin.current_version_id == PluginVersion.id)
         .where(Plugin.id == plugin_id)
     ).one_or_none()
-    if current is None or not _manifest_matches(
-        current, file_manifest, bundle_sha256, None
+    if current is None or not _version_matches(
+        current, file_manifest, bundle_sha256, skill_paths, None, db_session
     ):
         return None
     return current
@@ -401,8 +419,8 @@ def add_plugin_version__no_commit(
 ) -> PluginVersion | None:
     """Add the next version of a plugin locked with ``lock_plugin`` and move its
     current_version_id. Returns None, and writes nothing, when
-    ``skip_if_unchanged`` is set and the files equal the current version's
-    files.
+    ``skip_if_unchanged`` is set and the files and skill folders equal the
+    current version's.
 
     ``base_version_id`` is checked with ``check_base_version``.
     ``previous_manifest`` supplies the current files when the current version
@@ -428,8 +446,13 @@ def add_plugin_version__no_commit(
                 f"'{current_names[0]}'",
             )
 
-    if skip_if_unchanged and _manifest_matches(
-        current, content.file_manifest, content.bundle_sha256, previous_manifest
+    if skip_if_unchanged and _version_matches(
+        current,
+        content.file_manifest,
+        content.bundle_sha256,
+        [skill.path for skill in content.skills],
+        previous_manifest,
+        db_session,
     ):
         return None
 

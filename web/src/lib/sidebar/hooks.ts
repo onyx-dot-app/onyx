@@ -9,6 +9,46 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { ChatSearchResponse } from "@/app/app/types";
 import { UNNAMED_CHAT } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { usePathname } from "@opal/navigation";
+import { useAppPosition } from "@/lib/navigation/hooks";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
+
+// ---------------------------------------------------------------------------
+// useSidebarWindow
+// ---------------------------------------------------------------------------
+
+/**
+ * The rail window shown now. An agent's welcome screen (`/app?agentId=…`,
+ * before its first message) is that agent's page in the Agents window; once
+ * the first message makes a chat, the chat is in Chats.
+ */
+export function useSidebarWindow(): SidebarWindow {
+  const pathname = usePathname();
+  const appPosition = useAppPosition();
+  if (pathname === "/app" && appPosition.isAgent()) return "agents";
+  return sidebarWindow(pathname);
+}
+
+/**
+ * Whether the output panel shown belongs to the user's current chat, which
+ * the panel shortcut toggles: an open chat of the user's own. A new session
+ * or a project has no panel, and a shared chat's panel is its own, while the
+ * store can still name the last private chat.
+ */
+export function useChatPanelShown(): boolean {
+  const appPosition = useAppPosition();
+  // The store selects a new chat only after the route does; until then its
+  // current session is the previous chat, whose panel is not on screen.
+  const currentSessionId = useChatSessionStore(
+    (state) => state.currentSessionId
+  );
+  return (
+    appPosition.isChat() &&
+    !appPosition.isSharedChat() &&
+    currentSessionId === appPosition.chat()
+  );
+}
 
 // ---------------------------------------------------------------------------
 // useShowLogoWhenFolded

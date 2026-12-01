@@ -100,7 +100,7 @@ compaction candidate. The list on each model call:
 [image-drop notice]         USER reminder, only when an image cap dropped images
 ```
 
-`llm/multi_llm.py:LitellmLLM._prepare_request` joins the leading SYSTEM
+`llm/multi_llm.py:prepare_request_messages` joins the leading SYSTEM
 messages into one unless the cache adapter's
 `caches_leading_system_messages_separately` is true (only the Anthropic
 adapter). Some chat templates, such as Qwen's on vLLM, reject a second system
@@ -193,7 +193,7 @@ keeps the same tool definitions and system prompt; the cache effect depends on t
 provider ([[llm-providers#none-tool-choice-keeps-tools]]). Research agents change
 their system prompt on the final step, so their prefix changes there.
 
-**Custom agent prompt.** `chat/process_message.py:prepare_chat_turn` labels
+**Custom agent prompt.** `chat/prompt_utils.py:combine_chat_instructions` labels
 project and agent instructions when both exist, and tells the model to follow
 the agent on a conflict. The default assistant gives no agent instructions. If
 `persona.replace_base_system_prompt` is set, the persona's own prompt is the

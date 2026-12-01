@@ -14,6 +14,7 @@ from onyx.agents.compaction import (
     SUMMARY_TIMEOUT_SECONDS,
     CheckpointMismatchError,
     ContextLimitError,
+    checkpoint_covers_any,
     compact_history,
     context_budget,
     count_tokens,
@@ -552,6 +553,27 @@ def test_compaction_within_task_preserves_tool_effects_and_prepared_steps() -> N
         "Conversation summary:" in message.text
         for message in model.generations[-1].messages
     )
+
+
+@pytest.mark.parametrize(
+    ("cutoff", "amended_id", "covered"),
+    [
+        ("second", "first", True),
+        ("second", "second", True),
+        ("second", "third", False),
+        ("absent", "first", False),
+    ],
+)
+def test_checkpoint_covers_only_messages_through_its_cutoff(
+    cutoff: str, amended_id: str, covered: bool
+) -> None:
+    messages: list[Message] = [
+        UserMessage(id=key, content=key) for key in ("first", "second", "third")
+    ]
+    checkpoint = CompactionCheckpoint(
+        summary="Summary", covered_through_message_id=cutoff
+    )
+    assert checkpoint_covers_any(checkpoint, messages, {amended_id}) is covered
 
 
 def test_amending_a_summarized_result_drops_the_summary() -> None:

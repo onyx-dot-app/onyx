@@ -864,6 +864,20 @@ export const useRightPanelShown = () =>
     );
   });
 
+/** Closes the open chat's right panel, or opens it on Files. */
+export function toggleRightPanelInChat(): void {
+  const store = useChatSessionStore.getState();
+  const { currentSessionId, sessions } = store;
+  const session =
+    currentSessionId !== null ? sessions.get(currentSessionId) : undefined;
+  if (!session) return;
+  store.updateCurrentRightPanel(
+    session.rightPanel.mode !== "closed"
+      ? { type: "closePanel" }
+      : { type: "showFiles" }
+  );
+}
+
 /** Opens the Browser tab when `sessionId` is the open chat. */
 export function openBrowserInChat(sessionId: string | null): void {
   const store = useChatSessionStore.getState();

@@ -10895,9 +10895,6 @@
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {Nenhuma ação} one {# ação} other {# ações}}"
-      },
       "edit": {
         "tooltip": "Editar agente"
       },
@@ -11154,7 +11151,8 @@
         },
         "search": {
           "placeholder": "Filtrar ações..."
-        }
+        },
+        "title": "Ações"
       },
       "creator": {
         "all": {
@@ -11171,7 +11169,12 @@
         },
         "single": {
           "label": "Por {email}"
-        }
+        },
+        "title": "Criado por"
+      },
+      "label": "Filtrar",
+      "search": {
+        "placeholder": "Pesquisar pessoas e ações"
       }
     },
     "modals": {
@@ -11324,16 +11327,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {# Agente} other {# Agentes}}"
-      },
       "empty": {
         "description": "Os agentes que você cria e os compartilhados com você aparecem aqui.",
-        "filteredDescription": "Nenhum agente corresponde à guia e aos filtros selecionados.",
+        "filteredDescription": "Nenhum agente corresponde aos filtros selecionados.",
         "item": "agentes"
       },
       "header": {
-        "description": "Personalize o comportamento e o conhecimento da IA para os casos de uso seus e da sua equipe.",
         "title": "Agentes"
       },
       "newAgent": {
@@ -11346,27 +11345,35 @@
         "ariaLabel": "Página de agentes"
       },
       "sections": {
-        "all": {
-          "title": "Todos os agentes"
-        },
         "featured": {
-          "description": "Selecionados pela sua equipe",
-          "title": "Agentes em destaque"
+          "title": "Destaques"
+        },
+        "mine": {
+          "title": "Criados por você"
+        },
+        "others": {
+          "title": "Criados por outros"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "Todos os agentes"
-        },
-        "your": {
-          "label": "Seus agentes"
-        }
+      "search": {
+        "placeholder": "Pesquisar agentes"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "Inserir variável de usuário"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "por você",
+        "owner": "por {email}",
+        "group": "por {group}",
+        "onyx": "pela Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "Mais opções para {name}",
+      "viewDetails": "Ver detalhes"
     }
   },
   "auth": {
@@ -13597,14 +13604,6 @@
           "label": "Criar projeto"
         },
         "title": "Criar novo projeto"
-      },
-      "foldedPopover": {
-        "empty": {
-          "title": "Nenhum projeto encontrado"
-        },
-        "search": {
-          "placeholder": "Pesquisar projetos..."
-        }
       },
       "folder": {
         "collapse": {
@@ -16509,9 +16508,6 @@
       "header": {
         "title": "Configurações"
       },
-      "sectionSelect": {
-        "placeholder": "Selecione uma seção"
-      },
       "tabs": {
         "appearance": {
           "label": "Aparência"
@@ -16934,14 +16930,19 @@
       }
     },
     "adminSidebar": {
-      "exitAdminPanel": {
-        "label": "Sair do painel de administração"
-      },
-      "search": {
-        "label": "Pesquisar"
-      },
       "searchInput": {
         "placeholder": "Pesquisar..."
+      }
+    },
+    "appRail": {
+      "agents": {
+        "label": "Agentes"
+      },
+      "chat": {
+        "label": "Conversas"
+      },
+      "scheduled": {
+        "label": "Agendadas"
       }
     },
     "appSidebar": {
@@ -16956,9 +16957,6 @@
       },
       "exploreAgents": {
         "label": "Explorar agentes"
-      },
-      "moreAgents": {
-        "label": "Mais agentes"
       },
       "moveChatError": {
         "message": "Falha ao mover o chat. Tente novamente."
@@ -16984,9 +16982,6 @@
       },
       "customize": {
         "label": "Personalizar"
-      },
-      "scheduledTasks": {
-        "label": "Tarefas agendadas"
       }
     },
     "chatButton": {
@@ -17116,6 +17111,9 @@
         "title": "Atalhos",
         "toggleSidebar": {
           "label": "Alternar barra lateral"
+        },
+        "toggleOutputPanel": {
+          "label": "Mostrar ou ocultar o painel de saída"
         }
       }
     },
@@ -18196,7 +18194,6 @@
   "customize": {
     "title": "Personalizar",
     "tabs": {
-      "label": "Seções de personalização",
       "skills": "Habilidades",
       "integrations": "Integrações",
       "plugins": "Plugins"
@@ -18398,34 +18395,7 @@
       "weekly": "{days} às {time}"
     },
     "list": {
-      "title": "Tarefas agendadas",
-      "description": "Execute um prompt de acordo com um agendamento. Cada execução abre como um chat que você pode ler e continuar.",
-      "search": "Pesquisar tarefas",
-      "new": "Nova tarefa",
-      "never": "Nunca",
-      "notScheduled": "Não agendada",
-      "loadFailed": "Não foi possível carregar suas tarefas agendadas.",
-      "open": "Abrir {name}",
-      "columns": {
-        "name": "Nome",
-        "schedule": "Agendamento",
-        "lastRun": "Última execução",
-        "nextRun": "Próxima execução",
-        "status": "Status"
-      },
-      "empty": {
-        "title": "Nenhuma tarefa agendada ainda",
-        "description": "Crie uma tarefa para executar um prompt de acordo com um agendamento."
-      },
-      "noMatches": {
-        "title": "Nenhuma tarefa correspondente",
-        "description": "Tente outra pesquisa ou outro filtro."
-      },
-      "filter": {
-        "label": "Filtrar tarefas",
-        "all": "Todas as tarefas",
-        "unviewed": "Novos resultados"
-      }
+      "new": "Nova tarefa"
     },
     "actions": {
       "runNow": "Executar uma vez",
@@ -18539,6 +18509,46 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {Esta execução aguarda sua aprovação abaixo.} other {Esta execução está em andamento.}}",
       "startedAt": "Iniciada {time}",
       "viewTask": "Ver tarefa"
+    },
+    "home": {
+      "title": "Agendar uma tarefa",
+      "description": "Execute um prompt de acordo com uma programação. Uma execução iniciada abre como um chat que você pode ler e continuar.",
+      "sidebarTitle": "Tarefas",
+      "noTasks": "Nenhuma tarefa agendada",
+      "loadFailed": "Não foi possível carregar suas tarefas.",
+      "retry": "Tentar novamente"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "Notícias do setor",
+        "description": "Um resumo semanal do que mudou no seu setor.",
+        "prompt": "Pesquise na web as notícias mais importantes de [seu setor] da última semana. Resuma as cinco principais em poucas frases cada, explique por que cada uma importa e inclua os links das fontes."
+      },
+      "competitorWatch": {
+        "title": "Monitoramento de concorrentes",
+        "description": "Acompanhe lançamentos, preços e notícias dos seus concorrentes.",
+        "prompt": "Pesquise na web notícias da última semana sobre [nomes dos concorrentes]: lançamentos de produtos, mudanças de preço, parcerias, contratações e investimentos. Liste o que mudou para cada concorrente, com links para as fontes."
+      },
+      "morningBriefing": {
+        "title": "Resumo da manhã",
+        "description": "Comece cada dia de trabalho com o que precisa da sua atenção.",
+        "prompt": "Faça um resumo curto para hoje. Pesquise nos documentos da empresa atualizações do último dia relacionadas ao meu trabalho e liste o que precisa da minha atenção primeiro."
+      },
+      "teamUpdate": {
+        "title": "Atualização semanal da equipe",
+        "description": "Escreva um resumo do que sua equipe fez nesta semana.",
+        "prompt": "Pesquise nos documentos da empresa no que [nome da equipe] trabalhou nesta semana. Escreva uma atualização curta com seções para o que foi entregue, o que está em andamento e o que está bloqueado."
+      },
+      "researchDigest": {
+        "title": "Resumo de pesquisas",
+        "description": "Novos artigos e estudos sobre um tema que você acompanha.",
+        "prompt": "Pesquise na web novos artigos científicos e publicações da última semana sobre [tema]. Resuma os três mais úteis, explique a principal conclusão de cada um e inclua os links das fontes."
+      },
+      "customerFeedback": {
+        "title": "Feedback de clientes",
+        "description": "Encontre temas no que os clientes disseram nesta semana.",
+        "prompt": "Pesquise nos documentos da empresa o feedback de clientes da última semana, como tickets de suporte, notas de chamadas e respostas de pesquisas. Agrupe por temas, conte quantas vezes cada um aparece e cite um exemplo de cada."
+      }
     }
   },
   "profile": {

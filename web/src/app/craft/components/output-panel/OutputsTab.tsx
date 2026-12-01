@@ -27,7 +27,7 @@ import {
   OutputAppTile,
   OutputUnavailableTile,
 } from "@/app/craft/components/output-panel/OutputTile";
-import type { OutputCard } from "@/app/craft/types/streamingTypes";
+import type { OutputCard, OutputFile } from "@/app/craft/types/streamingTypes";
 
 interface OutputsTabProps {
   sessionId: string | null;
@@ -63,6 +63,55 @@ function OutputsScope(props: OutputsTabProps & { userId: string | undefined }) {
       <OutputsBrowser key={props.sessionId} {...props} cache={cache} />
     </SWRConfig>
   );
+}
+
+type ListedOutput =
+  | { path: string; kind: "unavailable"; card: OutputCard }
+  | { path: string; kind: "file"; file: OutputFile; card?: OutputCard };
+
+function listOutputFiles(
+  inventory: Record<string, OutputFile> | null,
+  liveInventory: Record<string, OutputFile> | null,
+  hasCompleteInventory: boolean,
+  cards: readonly OutputCard[],
+  turnIndex: number | null
+): ListedOutput[] {
+  const fileCards = new Map(
+    cards
+      .filter((card) => card.kind === "file")
+      .map((card) => [card.path, card])
+  );
+  const paths = new Set([...Object.keys(inventory ?? {}), ...fileCards.keys()]);
+  const files: ListedOutput[] = [];
+  for (const path of paths) {
+    const card = fileCards.get(path);
+    if (turnIndex !== null && card?.turn_index !== turnIndex) continue;
+    if (
+      card &&
+      !liveInventory?.[path] &&
+      (card.deleted || hasCompleteInventory)
+    ) {
+      // A missing output still belongs in the turn that produced it.
+      if (turnIndex !== null) files.push({ path, kind: "unavailable", card });
+      continue;
+    }
+    const file = inventory?.[path];
+    if (file) {
+      files.push({ path, kind: "file", file, card });
+    } else if (card) {
+      files.push({
+        path,
+        kind: "file",
+        card,
+        file: {
+          path,
+          size: card.size_bytes ?? 0,
+          revision: `card:${card.revision}`,
+        },
+      });
+    }
+  }
+  return files.sort((first, second) => first.path.localeCompare(second.path));
 }
 
 function OutputsBrowser({
@@ -140,32 +189,13 @@ function OutputsBrowser({
       saveOutputInventorySnapshot(userId, sessionId, liveInventory);
   }, [userId, sessionId, liveInventory, status, terminal]);
   const cards = terminal ? [] : (outputCards ?? []);
-  const fileCards = new Map(
-    cards
-      .filter((card) => card.kind === "file")
-      .map((card) => [card.path, card])
+  const files = listOutputFiles(
+    inventory,
+    liveInventory,
+    liveInventory !== null && status === "complete",
+    cards,
+    turnIndex
   );
-  const hasCompleteInventory = liveInventory !== null && status === "complete";
-  const indexedFiles = { ...inventory };
-  for (const card of fileCards.values()) {
-    if (
-      !indexedFiles[card.path] &&
-      (card.turn_index === turnIndex ||
-        (!card.deleted && !hasCompleteInventory))
-    )
-      indexedFiles[card.path] = {
-        path: card.path,
-        size: card.size_bytes ?? 0,
-        revision: `card:${card.revision}`,
-      };
-  }
-  const files = Object.values(indexedFiles)
-    .filter((file) =>
-      turnIndex === null
-        ? !!liveInventory?.[file.path] || !fileCards.get(file.path)?.deleted
-        : fileCards.get(file.path)?.turn_index === turnIndex
-    )
-    .sort((first, second) => first.path.localeCompare(second.path));
   const query = searchQuery.trim().toLocaleLowerCase();
   const filtered = Boolean(query) || fileType !== "all" || turnIndex !== null;
   const prefix = folder ? `outputs/${folder}/` : "outputs/";
@@ -392,33 +422,29 @@ function OutputsBrowser({
                   />
                 )
               )}
-              {visibleFiles.map((file) => {
-                const card = fileCards.get(file.path);
-                return card &&
-                  !liveInventory?.[file.path] &&
-                  (card.deleted || hasCompleteInventory) ? (
+              {visibleFiles.map((output) =>
+                output.kind === "unavailable" ? (
                   <OutputUnavailableTile
-                    key={file.path}
-                    card={card}
+                    key={output.path}
+                    card={output.card}
                     showPath={filtered}
                   />
                 ) : (
                   <OutputTile
-                    key={file.path}
+                    key={output.path}
                     sessionId={sessionId}
-                    file={file}
+                    file={output.file}
                     showPath={filtered}
-                    isActive={isActive && !!liveInventory?.[file.path]}
+                    isActive={isActive && !!liveInventory?.[output.path]}
                     isUnseen={
-                      !!card &&
-                      !card.deleted &&
-                      (turnIndex === null || card.turn_index === turnIndex) &&
-                      (card.viewed_revision ?? 0) < card.revision
+                      !!output.card &&
+                      !output.card.deleted &&
+                      (output.card.viewed_revision ?? 0) < output.card.revision
                     }
                     onFileOpen={onFileOpen}
                   />
-                );
-              })}
+                )
+              )}
             </CardGrid>
           )}
         </div>

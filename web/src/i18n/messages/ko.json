@@ -10895,9 +10895,6 @@
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {액션 없음} one {액션 #개} other {액션 #개}}"
-      },
       "edit": {
         "tooltip": "에이전트 편집"
       },
@@ -11154,7 +11151,8 @@
         },
         "search": {
           "placeholder": "액션 필터링..."
-        }
+        },
+        "title": "액션"
       },
       "creator": {
         "all": {
@@ -11171,7 +11169,12 @@
         },
         "single": {
           "label": "작성자: {email}"
-        }
+        },
+        "title": "작성자"
+      },
+      "label": "필터",
+      "search": {
+        "placeholder": "사용자 및 액션 검색"
       }
     },
     "modals": {
@@ -11324,16 +11327,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {# 에이전트} other {# 에이전트}}"
-      },
       "empty": {
         "description": "직접 만든 에이전트와 공유받은 에이전트가 여기에 표시됩니다.",
-        "filteredDescription": "선택한 탭과 필터에 맞는 에이전트가 없습니다.",
+        "filteredDescription": "선택한 필터와 일치하는 에이전트가 없습니다.",
         "item": "에이전트"
       },
       "header": {
-        "description": "나와 팀의 사용 사례에 맞게 AI의 동작과 지식을 맞춤 설정하세요.",
         "title": "에이전트"
       },
       "newAgent": {
@@ -11346,27 +11345,35 @@
         "ariaLabel": "에이전트 페이지"
       },
       "sections": {
-        "all": {
-          "title": "모든 에이전트"
-        },
         "featured": {
-          "description": "팀에서 선별함",
-          "title": "추천 에이전트"
+          "title": "추천"
+        },
+        "mine": {
+          "title": "내가 만든 항목"
+        },
+        "others": {
+          "title": "다른 사용자가 만든 항목"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "모든 에이전트"
-        },
-        "your": {
-          "label": "내 에이전트"
-        }
+      "search": {
+        "placeholder": "에이전트 검색"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "사용자 변수 삽입"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "작성자: 나",
+        "owner": "작성자: {email}",
+        "group": "작성자: {group}",
+        "onyx": "작성자: Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "{name} 더보기",
+      "viewDetails": "세부 정보 보기"
     }
   },
   "auth": {
@@ -13597,14 +13604,6 @@
           "label": "프로젝트 만들기"
         },
         "title": "새 프로젝트 만들기"
-      },
-      "foldedPopover": {
-        "empty": {
-          "title": "프로젝트를 찾을 수 없습니다"
-        },
-        "search": {
-          "placeholder": "프로젝트 검색..."
-        }
       },
       "folder": {
         "collapse": {
@@ -16509,9 +16508,6 @@
       "header": {
         "title": "설정"
       },
-      "sectionSelect": {
-        "placeholder": "섹션 선택"
-      },
       "tabs": {
         "appearance": {
           "label": "모양"
@@ -16934,14 +16930,19 @@
       }
     },
     "adminSidebar": {
-      "exitAdminPanel": {
-        "label": "관리자 패널 나가기"
-      },
-      "search": {
-        "label": "검색"
-      },
       "searchInput": {
         "placeholder": "검색..."
+      }
+    },
+    "appRail": {
+      "agents": {
+        "label": "에이전트"
+      },
+      "chat": {
+        "label": "채팅"
+      },
+      "scheduled": {
+        "label": "예약됨"
       }
     },
     "appSidebar": {
@@ -16956,9 +16957,6 @@
       },
       "exploreAgents": {
         "label": "에이전트 둘러보기"
-      },
-      "moreAgents": {
-        "label": "에이전트 더 보기"
       },
       "moveChatError": {
         "message": "채팅을 이동하지 못했습니다. 다시 시도하세요."
@@ -16984,9 +16982,6 @@
       },
       "customize": {
         "label": "사용자 지정"
-      },
-      "scheduledTasks": {
-        "label": "예약된 작업"
       }
     },
     "chatButton": {
@@ -17116,6 +17111,9 @@
         "title": "단축키",
         "toggleSidebar": {
           "label": "사이드바 전환"
+        },
+        "toggleOutputPanel": {
+          "label": "출력 패널 전환"
         }
       }
     },
@@ -18196,7 +18194,6 @@
   "customize": {
     "title": "사용자 지정",
     "tabs": {
-      "label": "사용자 지정 섹션",
       "skills": "스킬",
       "integrations": "통합",
       "plugins": "플러그인"
@@ -18398,34 +18395,7 @@
       "weekly": "{days} {time}"
     },
     "list": {
-      "title": "예약된 작업",
-      "description": "일정에 따라 프롬프트를 실행합니다. 각 실행은 읽고 이어갈 수 있는 채팅으로 열립니다.",
-      "search": "작업 검색",
-      "new": "새 작업",
-      "never": "없음",
-      "notScheduled": "예약되지 않음",
-      "loadFailed": "예약된 작업을 불러오지 못했습니다.",
-      "open": "{name} 열기",
-      "columns": {
-        "name": "이름",
-        "schedule": "일정",
-        "lastRun": "마지막 실행",
-        "nextRun": "다음 실행",
-        "status": "상태"
-      },
-      "empty": {
-        "title": "아직 예약된 작업이 없습니다",
-        "description": "작업을 만들어 일정에 따라 프롬프트를 실행하세요."
-      },
-      "noMatches": {
-        "title": "일치하는 작업이 없습니다",
-        "description": "다른 검색어나 필터를 사용해 보세요."
-      },
-      "filter": {
-        "label": "작업 필터",
-        "all": "모든 작업",
-        "unviewed": "새 결과"
-      }
+      "new": "새 작업"
     },
     "actions": {
       "runNow": "한 번 실행",
@@ -18539,6 +18509,46 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {이 실행은 아래에서 승인을 기다리고 있습니다.} other {이 실행은 진행 중입니다.}}",
       "startedAt": "{time}에 시작됨",
       "viewTask": "작업 보기"
+    },
+    "home": {
+      "title": "작업 예약",
+      "description": "일정에 따라 프롬프트를 실행합니다. 시작된 실행은 읽고 이어 갈 수 있는 채팅으로 열립니다.",
+      "sidebarTitle": "작업",
+      "noTasks": "예약된 작업이 없습니다",
+      "loadFailed": "작업을 불러올 수 없습니다.",
+      "retry": "다시 시도"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "업계 뉴스",
+        "description": "업계의 변화를 매주 정리합니다.",
+        "prompt": "지난 한 주 동안 [업계]의 가장 중요한 뉴스를 웹에서 검색하세요. 주요 기사 5개를 각각 몇 문장으로 요약하고, 각각이 중요한 이유를 설명하고, 출처 링크를 넣어 주세요."
+      },
+      "competitorWatch": {
+        "title": "경쟁사 동향",
+        "description": "경쟁사의 출시, 가격, 소식을 추적합니다.",
+        "prompt": "지난 한 주 동안 [경쟁사 이름]에 관한 소식을 웹에서 검색하세요. 제품 출시, 가격 변경, 제휴, 채용, 투자 유치에 대해 경쟁사별로 바뀐 점을 정리하고 출처 링크를 넣어 주세요."
+      },
+      "morningBriefing": {
+        "title": "아침 브리핑",
+        "description": "매일 업무를 주의가 필요한 일부터 시작하세요.",
+        "prompt": "오늘의 짧은 브리핑을 작성해 주세요. 회사 문서에서 내 업무와 관련된 지난 하루의 업데이트를 검색하고, 먼저 처리해야 할 일을 정리해 주세요."
+      },
+      "teamUpdate": {
+        "title": "주간 팀 업데이트",
+        "description": "이번 주 팀의 활동을 요약한 초안을 작성합니다.",
+        "prompt": "회사 문서에서 이번 주 [팀 이름]이 작업한 내용을 검색하세요. 완료한 일, 진행 중인 일, 막힌 일을 섹션으로 나눠 짧은 업데이트를 작성해 주세요."
+      },
+      "researchDigest": {
+        "title": "연구 다이제스트",
+        "description": "관심 주제에 관한 새 논문과 글.",
+        "prompt": "지난 한 주 동안 나온 [주제]에 관한 새 논문과 글을 웹에서 검색하세요. 가장 유용한 3개를 요약하고, 각각의 주요 발견을 설명하고, 출처 링크를 넣어 주세요."
+      },
+      "customerFeedback": {
+        "title": "고객 피드백",
+        "description": "이번 주 고객 의견에서 주제를 찾습니다.",
+        "prompt": "회사 문서에서 지원 티켓, 통화 메모, 설문 응답 등 지난 한 주의 고객 피드백을 검색하세요. 주제별로 묶고, 각 주제가 몇 번 나왔는지 세고, 주제마다 예시를 하나씩 인용해 주세요."
+      }
     }
   },
   "profile": {

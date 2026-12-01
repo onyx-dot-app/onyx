@@ -10895,9 +10895,6 @@
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {No Actions} one {# Action} other {# Actions}}"
-      },
       "edit": {
         "tooltip": "Edit Agent"
       },
@@ -11154,7 +11151,8 @@
         },
         "search": {
           "placeholder": "Filter actions..."
-        }
+        },
+        "title": "Actions"
       },
       "creator": {
         "all": {
@@ -11171,7 +11169,12 @@
         },
         "single": {
           "label": "By {email}"
-        }
+        },
+        "title": "Created by"
+      },
+      "label": "Filter",
+      "search": {
+        "placeholder": "Search people and actions"
       }
     },
     "modals": {
@@ -11324,16 +11327,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {# Agent} other {# Agents}}"
-      },
       "empty": {
         "description": "Agents you create, and agents shared with you, appear here.",
-        "filteredDescription": "No agents match the selected tab and filters.",
+        "filteredDescription": "No agents match the selected filters.",
         "item": "agents"
       },
       "header": {
-        "description": "Customize AI behavior and knowledge for you and your team's use cases.",
         "title": "Agents"
       },
       "newAgent": {
@@ -11346,27 +11345,35 @@
         "ariaLabel": "Agents Page"
       },
       "sections": {
-        "all": {
-          "title": "All Agents"
-        },
         "featured": {
-          "description": "Curated by your team",
-          "title": "Featured Agents"
+          "title": "Featured"
+        },
+        "mine": {
+          "title": "Created by you"
+        },
+        "others": {
+          "title": "Created by others"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "All Agents"
-        },
-        "your": {
-          "label": "Your Agents"
-        }
+      "search": {
+        "placeholder": "Search agents"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "Insert user variable"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "by you",
+        "owner": "by {email}",
+        "group": "by {group}",
+        "onyx": "by Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "More for {name}",
+      "viewDetails": "View details"
     }
   },
   "auth": {
@@ -13597,14 +13604,6 @@
           "label": "Create Project"
         },
         "title": "Create New Project"
-      },
-      "foldedPopover": {
-        "empty": {
-          "title": "No projects found"
-        },
-        "search": {
-          "placeholder": "Search projects..."
-        }
       },
       "folder": {
         "collapse": {
@@ -16509,9 +16508,6 @@
       "header": {
         "title": "Settings"
       },
-      "sectionSelect": {
-        "placeholder": "Select a section"
-      },
       "tabs": {
         "appearance": {
           "label": "Appearance"
@@ -16934,14 +16930,19 @@
       }
     },
     "adminSidebar": {
-      "exitAdminPanel": {
-        "label": "Exit Admin Panel"
-      },
-      "search": {
-        "label": "Search"
-      },
       "searchInput": {
         "placeholder": "Search..."
+      }
+    },
+    "appRail": {
+      "agents": {
+        "label": "Agents"
+      },
+      "chat": {
+        "label": "Chats"
+      },
+      "scheduled": {
+        "label": "Scheduled"
       }
     },
     "appSidebar": {
@@ -16956,9 +16957,6 @@
       },
       "exploreAgents": {
         "label": "Explore Agents"
-      },
-      "moreAgents": {
-        "label": "More Agents"
       },
       "moveChatError": {
         "message": "Failed to move chat. Please try again."
@@ -16984,9 +16982,6 @@
       },
       "customize": {
         "label": "Customize"
-      },
-      "scheduledTasks": {
-        "label": "Scheduled Tasks"
       }
     },
     "chatButton": {
@@ -17116,6 +17111,9 @@
         "title": "Shortcuts",
         "toggleSidebar": {
           "label": "Toggle Sidebar"
+        },
+        "toggleOutputPanel": {
+          "label": "Toggle Output Panel"
         }
       }
     },
@@ -18196,7 +18194,6 @@
   "customize": {
     "title": "Customize",
     "tabs": {
-      "label": "Customize sections",
       "skills": "Skills",
       "integrations": "Integrations",
       "plugins": "Plugins"
@@ -18398,34 +18395,7 @@
       "weekly": "{days} at {time}"
     },
     "list": {
-      "title": "Scheduled Tasks",
-      "description": "Run a prompt on a schedule. Each run opens as a chat you can read and continue.",
-      "search": "Search tasks",
-      "new": "New Task",
-      "never": "Never",
-      "notScheduled": "Not scheduled",
-      "loadFailed": "Could not load your scheduled tasks.",
-      "open": "Open {name}",
-      "columns": {
-        "name": "Name",
-        "schedule": "Schedule",
-        "lastRun": "Last Run",
-        "nextRun": "Next Run",
-        "status": "Status"
-      },
-      "empty": {
-        "title": "No scheduled tasks yet",
-        "description": "Create a task to run a prompt on a schedule."
-      },
-      "noMatches": {
-        "title": "No matching tasks",
-        "description": "Try a different search or filter."
-      },
-      "filter": {
-        "label": "Filter tasks",
-        "all": "All tasks",
-        "unviewed": "New results"
-      }
+      "new": "New Task"
     },
     "actions": {
       "runNow": "Run once",
@@ -18539,6 +18509,46 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {This run waits for your approval below.} other {This run is in progress.}}",
       "startedAt": "Started {time}",
       "viewTask": "View task"
+    },
+    "home": {
+      "title": "Schedule a task",
+      "description": "Run a prompt on a schedule. A run that starts opens as a chat you can read and continue.",
+      "sidebarTitle": "Tasks",
+      "noTasks": "No scheduled tasks",
+      "loadFailed": "Could not load your tasks.",
+      "retry": "Try again"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "Industry news",
+        "description": "A weekly roundup of what changed in your industry.",
+        "prompt": "Search the web for the most important news in [your industry] from the past week. Summarize the top five stories in a few sentences each, explain why each one matters, and link the sources."
+      },
+      "competitorWatch": {
+        "title": "Competitor watch",
+        "description": "Track launches, pricing and news from your competitors.",
+        "prompt": "Search the web for news from the past week about [competitor names]: product launches, pricing changes, partnerships, hiring and funding. List what changed for each competitor, with links to the sources."
+      },
+      "morningBriefing": {
+        "title": "Morning briefing",
+        "description": "Start each workday with what needs your attention.",
+        "prompt": "Give me a short briefing for today. Search our company documents for updates from the last day that relate to my work, and list what needs my attention first."
+      },
+      "teamUpdate": {
+        "title": "Weekly team update",
+        "description": "Draft a summary of what your team did this week.",
+        "prompt": "Search our company documents for what [team name] worked on this week. Write a short update with sections for what shipped, what is in progress and what is blocked."
+      },
+      "researchDigest": {
+        "title": "Research digest",
+        "description": "New papers and articles on a topic you follow.",
+        "prompt": "Search the web for new research papers and articles from the past week about [topic]. Summarize the three most useful ones, explain the main finding of each, and link the sources."
+      },
+      "customerFeedback": {
+        "title": "Customer feedback",
+        "description": "Find themes in what customers said this week.",
+        "prompt": "Search our company documents for customer feedback from the past week, such as support tickets, call notes and survey answers. Group it into themes, count how often each one comes up, and quote one example for each."
+      }
     }
   },
   "profile": {

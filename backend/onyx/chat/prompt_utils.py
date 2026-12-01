@@ -167,6 +167,23 @@ def build_chat_reminder(
     )
 
 
+def combine_chat_instructions(
+    project_instructions: str | None,
+    agent_instructions: str | None,
+    replace_base_system_prompt: bool,
+) -> str | None:
+    if replace_base_system_prompt:
+        # The agent instructions already appear in the system message.
+        return project_instructions or None
+    if project_instructions and agent_instructions:
+        return (
+            f"Project instructions:\n{project_instructions}\n\n"
+            f"Agent instructions:\n{agent_instructions}\n\n"
+            "If these instructions conflict, follow the agent instructions."
+        )
+    return agent_instructions or project_instructions or None
+
+
 def build_chat_prompt(
     *,
     tools: list[Tool],

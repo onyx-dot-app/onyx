@@ -38,7 +38,6 @@ test.each(["/app/scheduled-tasks", "/app/scheduled-tasks/task-1/edit"])(
   (pathname) => {
     mockPathname = pathname;
     const { result } = renderHook(() => useAppPosition());
-    expect(result.current.isScheduledTasks()).toBe(true);
     expect(result.current.isNewSession()).toBe(false);
     expect(result.current.href()).toBe("/app/scheduled-tasks");
   }

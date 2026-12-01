@@ -755,6 +755,7 @@ def inspect_plugin_upload(
             target.plugin_id,
             compute_bundle_manifest(plugin_bundle.content),
             compute_bundle_sha256(plugin_bundle.content),
+            [skill.content.path for skill in plugin_bundle.skills],
             db_session,
         )
         if target.plugin_id is not None

@@ -52,7 +52,11 @@ def plan_marketplace_sync(
         plugin = by_name.get(entry.entry_key)
         if plugin is None:
             create.append(entry.entry_key)
-        elif plugin.file_manifest != entry.file_manifest:
+        # The skill folders count too, because Onyx can read other skills from
+        # the same files.
+        elif plugin.file_manifest != entry.file_manifest or sorted(
+            plugin.skill_paths
+        ) != sorted(skill.content.path for skill in entry.bundle.skills):
             add_version[entry.entry_key] = plugin.plugin_id
     return SyncPlan(
         create=create,

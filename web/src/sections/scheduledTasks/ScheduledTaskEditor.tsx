@@ -12,7 +12,7 @@ import {
 } from "@opal/components";
 import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { SvgClock } from "@opal/icons";
-import { useNavigation } from "@opal/navigation";
+import { useNavigation, useSearchParams } from "@opal/navigation";
 import ScheduleEditor from "@/app/craft/v1/tasks/components/ScheduleEditor";
 import TaskActionPolicies from "@/app/craft/v1/tasks/components/TaskActionPolicies";
 import {
@@ -36,6 +36,10 @@ import {
   updateScheduledTask,
 } from "@/lib/scheduledTasks/svc";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
+import {
+  isScheduledTaskTemplateId,
+  SCHEDULED_TASK_TEMPLATES,
+} from "@/lib/scheduledTasks/templates";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
@@ -55,10 +59,29 @@ function charCount(text: string): number {
   return Array.from(text.trim()).length;
 }
 
+/** A new task's starting values, from a suggestion. */
+interface TaskDraft {
+  name: string;
+  prompt: string;
+  mode: EditorMode;
+  payload: EditorPayload;
+}
+
 export default function ScheduledTaskEditor({
   taskId,
 }: ScheduledTaskEditorProps) {
   const t = useTranslations("scheduledTasks.editor");
+  const tTemplates = useTranslations("scheduledTasks.templates");
+  const templateId = useSearchParams().get("template");
+  const draft: TaskDraft | undefined =
+    !taskId && isScheduledTaskTemplateId(templateId)
+      ? {
+          name: tTemplates(`${templateId}.title`),
+          prompt: tTemplates(`${templateId}.prompt`),
+          mode: "daily_weekly",
+          payload: SCHEDULED_TASK_TEMPLATES[templateId].schedule,
+        }
+      : undefined;
   const { data, error, isLoading } = useSWR<ScheduledTaskDetail>(
     taskId ? SWR_KEYS.chatScheduledTask(taskId) : null,
     errorHandlingFetcher,
@@ -74,14 +97,21 @@ export default function ScheduledTaskEditor({
         <SettingsLayouts.Body />
       </SettingsLayouts.Root>
     );
-  return <TaskForm key={data?.id ?? "new"} task={data} />;
+  return (
+    <TaskForm
+      key={data?.id ?? `new-${draft ? templateId : ""}`}
+      task={data}
+      draft={draft}
+    />
+  );
 }
 
 interface TaskFormProps {
   task: ScheduledTaskDetail | undefined;
+  draft: TaskDraft | undefined;
 }
 
-function TaskForm({ task }: TaskFormProps) {
+function TaskForm({ task, draft }: TaskFormProps) {
   const t = useTranslations("scheduledTasks.editor");
   const tScheduleEditor = useTranslations("craft.tasks.scheduleEditor");
   const navigation = useNavigation();
@@ -98,10 +128,16 @@ function TaskForm({ task }: TaskFormProps) {
             task.cron_expression,
             referenceDate
           )
-        : { mode: "interval", payload: { unit: "hours", every: 1 } }
+        : draft
+          ? { mode: draft.mode, payload: draft.payload }
+          : { mode: "interval", payload: { unit: "hours", every: 1 } }
   );
-  const [name, setName] = useState(task?.name ?? "");
-  const [prompt, setPrompt] = useState(task?.prompt ?? "");
+  // The values a save would change, as the form mounted; a suggestion's
+  // are not edits yet.
+  const [baseName] = useState(() => task?.name ?? draft?.name ?? "");
+  const [basePrompt] = useState(() => task?.prompt ?? draft?.prompt ?? "");
+  const [name, setName] = useState(baseName);
+  const [prompt, setPrompt] = useState(basePrompt);
   const [mode, setMode] = useState<EditorMode>(initial.mode);
   const [payload, setPayload] = useState<EditorPayload>(initial.payload);
   const [integrations, setIntegrations] = useState<
@@ -137,8 +173,8 @@ function TaskForm({ task }: TaskFormProps) {
       ? t("errors.tooLong", { max: PROMPT_MAX_CHARS })
       : null;
   const dirty =
-    name !== (task?.name ?? "") ||
-    prompt !== (task?.prompt ?? "") ||
+    name !== baseName ||
+    prompt !== basePrompt ||
     mode !== initial.mode ||
     JSON.stringify(payload) !== JSON.stringify(initial.payload) ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);

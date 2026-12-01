@@ -10895,9 +10895,6 @@
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {アクションなし} one {# 個のアクション} other {# 個のアクション}}"
-      },
       "edit": {
         "tooltip": "エージェントを編集"
       },
@@ -11154,7 +11151,8 @@
         },
         "search": {
           "placeholder": "アクションを絞り込み..."
-        }
+        },
+        "title": "アクション"
       },
       "creator": {
         "all": {
@@ -11171,7 +11169,12 @@
         },
         "single": {
           "label": "{email} が作成"
-        }
+        },
+        "title": "作成者"
+      },
+      "label": "フィルター",
+      "search": {
+        "placeholder": "ユーザーとアクションを検索"
       }
     },
     "modals": {
@@ -11324,16 +11327,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {#エージェント} other {#エージェント}}"
-      },
       "empty": {
         "description": "作成したエージェントと共有されたエージェントがここに表示されます。",
-        "filteredDescription": "選択したタブとフィルターに一致するエージェントはありません。",
+        "filteredDescription": "選択したフィルターに一致するエージェントはありません。",
         "item": "エージェント"
       },
       "header": {
-        "description": "あなたとチームのユースケースに合わせてAIの動作と知識をカスタマイズします。",
         "title": "エージェント"
       },
       "newAgent": {
@@ -11346,27 +11345,35 @@
         "ariaLabel": "エージェントページ"
       },
       "sections": {
-        "all": {
-          "title": "すべてのエージェント"
-        },
         "featured": {
-          "description": "チームが厳選",
-          "title": "注目のエージェント"
+          "title": "おすすめ"
+        },
+        "mine": {
+          "title": "自分が作成"
+        },
+        "others": {
+          "title": "他のユーザーが作成"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "すべてのエージェント"
-        },
-        "your": {
-          "label": "あなたのエージェント"
-        }
+      "search": {
+        "placeholder": "エージェントを検索"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "ユーザー変数を挿入"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "作成者: 自分",
+        "owner": "作成者: {email}",
+        "group": "作成者: {group}",
+        "onyx": "作成者: Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "{name} のその他の操作",
+      "viewDetails": "詳細を表示"
     }
   },
   "auth": {
@@ -13597,14 +13604,6 @@
           "label": "プロジェクトを作成"
         },
         "title": "新しいプロジェクトを作成"
-      },
-      "foldedPopover": {
-        "empty": {
-          "title": "プロジェクトが見つかりません"
-        },
-        "search": {
-          "placeholder": "プロジェクトを検索..."
-        }
       },
       "folder": {
         "collapse": {
@@ -16509,9 +16508,6 @@
       "header": {
         "title": "設定"
       },
-      "sectionSelect": {
-        "placeholder": "セクションを選択"
-      },
       "tabs": {
         "appearance": {
           "label": "外観"
@@ -16934,14 +16930,19 @@
       }
     },
     "adminSidebar": {
-      "exitAdminPanel": {
-        "label": "管理パネルを終了"
-      },
-      "search": {
-        "label": "検索"
-      },
       "searchInput": {
         "placeholder": "検索..."
+      }
+    },
+    "appRail": {
+      "agents": {
+        "label": "エージェント"
+      },
+      "chat": {
+        "label": "チャット"
+      },
+      "scheduled": {
+        "label": "スケジュール"
       }
     },
     "appSidebar": {
@@ -16956,9 +16957,6 @@
       },
       "exploreAgents": {
         "label": "エージェントを探す"
-      },
-      "moreAgents": {
-        "label": "その他のエージェント"
       },
       "moveChatError": {
         "message": "チャットを移動できませんでした。もう一度お試しください。"
@@ -16984,9 +16982,6 @@
       },
       "customize": {
         "label": "カスタマイズ"
-      },
-      "scheduledTasks": {
-        "label": "スケジュールされたタスク"
       }
     },
     "chatButton": {
@@ -17116,6 +17111,9 @@
         "title": "ショートカット",
         "toggleSidebar": {
           "label": "サイドバーの切り替え"
+        },
+        "toggleOutputPanel": {
+          "label": "出力パネルの表示を切り替え"
         }
       }
     },
@@ -18196,7 +18194,6 @@
   "customize": {
     "title": "カスタマイズ",
     "tabs": {
-      "label": "カスタマイズのセクション",
       "skills": "スキル",
       "integrations": "インテグレーション",
       "plugins": "プラグイン"
@@ -18398,34 +18395,7 @@
       "weekly": "毎週{days} {time}"
     },
     "list": {
-      "title": "スケジュールされたタスク",
-      "description": "スケジュールに従ってプロンプトを実行します。各実行は、読んで続けられるチャットとして開きます。",
-      "search": "タスクを検索",
-      "new": "新しいタスク",
-      "never": "なし",
-      "notScheduled": "未スケジュール",
-      "loadFailed": "スケジュールされたタスクを読み込めませんでした。",
-      "open": "{name} を開く",
-      "columns": {
-        "name": "名前",
-        "schedule": "スケジュール",
-        "lastRun": "前回の実行",
-        "nextRun": "次回の実行",
-        "status": "ステータス"
-      },
-      "empty": {
-        "title": "スケジュールされたタスクはまだありません",
-        "description": "タスクを作成して、スケジュールに従ってプロンプトを実行します。"
-      },
-      "noMatches": {
-        "title": "一致するタスクはありません",
-        "description": "別の検索語句またはフィルターをお試しください。"
-      },
-      "filter": {
-        "label": "タスクを絞り込む",
-        "all": "すべてのタスク",
-        "unviewed": "新しい結果"
-      }
+      "new": "新しいタスク"
     },
     "actions": {
       "runNow": "1回実行",
@@ -18539,6 +18509,46 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {この実行は下であなたの承認を待っています。} other {この実行は進行中です。}}",
       "startedAt": "{time} に開始",
       "viewTask": "タスクを表示"
+    },
+    "home": {
+      "title": "タスクをスケジュール",
+      "description": "プロンプトをスケジュールに沿って実行します。開始された実行はチャットとして開き、内容を読んで続けられます。",
+      "sidebarTitle": "タスク",
+      "noTasks": "スケジュール済みのタスクはありません",
+      "loadFailed": "タスクを読み込めませんでした。",
+      "retry": "再試行"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "業界ニュース",
+        "description": "業界の変化を毎週まとめます。",
+        "prompt": "過去1週間の[業界名]の重要なニュースをウェブで検索してください。上位5件をそれぞれ数文で要約し、それぞれが重要な理由を説明し、出典のリンクを付けてください。"
+      },
+      "competitorWatch": {
+        "title": "競合ウォッチ",
+        "description": "競合の新製品、価格、ニュースを追跡します。",
+        "prompt": "過去1週間の[競合企業名]に関するニュースをウェブで検索してください。新製品、価格変更、提携、採用、資金調達について、競合ごとに変化をまとめ、出典のリンクを付けてください。"
+      },
+      "morningBriefing": {
+        "title": "朝のブリーフィング",
+        "description": "毎日の仕事を、対応が必要なことから始めます。",
+        "prompt": "今日の短いブリーフィングを作成してください。社内ドキュメントから、私の仕事に関係する前日の更新を検索し、最初に対応すべきことを一覧にしてください。"
+      },
+      "teamUpdate": {
+        "title": "週次チーム報告",
+        "description": "チームの今週の活動をまとめた下書きを作ります。",
+        "prompt": "社内ドキュメントから、[チーム名]が今週取り組んだことを検索してください。完了したこと、進行中のこと、止まっていることの各セクションで短い報告を書いてください。"
+      },
+      "researchDigest": {
+        "title": "リサーチダイジェスト",
+        "description": "フォロー中のテーマに関する新しい論文や記事。",
+        "prompt": "過去1週間に公開された[テーマ]に関する新しい論文や記事をウェブで検索してください。最も役立つ3件を要約し、それぞれの主な発見を説明し、出典のリンクを付けてください。"
+      },
+      "customerFeedback": {
+        "title": "顧客フィードバック",
+        "description": "今週の顧客の声からテーマを見つけます。",
+        "prompt": "社内ドキュメントから、サポートチケット、通話メモ、アンケート回答など、過去1週間の顧客フィードバックを検索してください。テーマごとにまとめ、それぞれの出現回数を数え、各テーマの例を1つ引用してください。"
+      }
     }
   },
   "profile": {
