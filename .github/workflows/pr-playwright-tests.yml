@@ -160,8 +160,8 @@ jobs:
               - 'uv.lock'
               - '.github/workflows/pr-playwright-tests.yml'
               - '.github/actions/setup-test-license/**'
-              - '.github/actions/build-model-server-image/**'
               - '.github/actions/prebuilt-image/**'
+              - '.github/actions/build-model-server-image/**'
               - '.github/actions/build-playwright-image/**'
               - '.github/actions/playwright-layer-cache/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
@@ -257,6 +257,7 @@ jobs:
         with:
           image: web
           target: runner
+          # The Quality Checks workflow already runs the TypeScript check.
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
             ${{ env.DHI_NODE_BUILD_ARGS }}

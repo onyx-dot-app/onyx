@@ -7,6 +7,9 @@ inputs:
   repository:
     description: Registry repository that holds the manifest.
     required: false
+  lookup-pr:
+    description: Look for a digest from the same PR before checking main.
+    default: "true"
   digest:
     description: Manifest digest to save. Leave empty to restore.
     required: false
@@ -23,7 +26,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        PR_NUMBER: ${{ github.event.pull_request.head.repo.id == github.event.repository.id && github.event.pull_request.number || '' }}
+        PR_NUMBER: ${{ inputs.lookup-pr == 'true' && github.event.pull_request.head.repo.id == github.event.repository.id && github.event.pull_request.number || '' }}
         HEAD_BRANCH: ${{ github.head_ref }}
         ARTIFACT_PREFIX: ${{ inputs.prefix }}
         IMAGE_REPO: ${{ inputs.repository }}

@@ -168,8 +168,8 @@ runs:
     - name: Persist the verified image digest
       if: >-
         inputs.persist-pr-digest == 'true' &&
-        (steps.write-digest.outputs.prefix != '' || steps.verify.outputs.digest != '')
+        (steps.write-digest.outputs.prefix != '' || steps.verify.outputs.digest != '' || steps.artifact.outputs.digest != '')
       uses: ./.github/actions/prebuilt-image/artifact
       with:
         prefix: ${{ steps.write-digest.outputs.prefix || steps.key.outputs.prefix }}
-        digest: ${{ inputs.save-digest || steps.verify.outputs.digest }}
+        digest: ${{ inputs.save-digest || steps.verify.outputs.digest || steps.artifact.outputs.digest }}
