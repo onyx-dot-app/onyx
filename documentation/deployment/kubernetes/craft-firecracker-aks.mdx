@@ -80,7 +80,8 @@ README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modu
 
   <Step title="Add the pod sandbox pool">
     Do this step only if you want sandbox pods on their own nodes.
-    Sandbox pods run when no KVM node can serve a new sandbox. Add the pod sandbox pool variables to the module block.
+    New sandbox pods run when no live KVM node has the sandbox template and accepts new sandboxes.
+    Add the pod sandbox pool variables to the module block.
     The pool needs `enable_sandbox_node_pool = true` and a runtime other than `"pod"`:
 
     ```hcl
@@ -92,7 +93,14 @@ README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modu
 
     The module adds the pool `sandboxpod` with the OS disk `sandbox_node_disk_size_gb`,
     the label `onyx.app/workload=sandbox`, the taint `workload=sandbox:NoSchedule`, and no KVM label or taint.
-    The chart default `sandboxPod` values select this pool, so you need no chart change for it.
+    Sandbox pods tolerate its taint, and the chart default affinity prefers the pool.
+    To keep sandbox pods only on this pool, set this in your Helm values:
+
+    ```yaml
+    harnessSandbox:
+      nodeSelector:
+        onyx.app/workload: sandbox
+    ```
   </Step>
 
   <Step title="Apply">

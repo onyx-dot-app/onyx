@@ -202,6 +202,9 @@ Built-in Apps start with defaults: most reads are **Allow**, and most changes ar
 
 When an action uses **Ask**, the user can approve once, approve for the chat, or reject.
 **Approve for the chat** applies only to matching actions in that chat. It does not change the workspace policy.
+A request from a command in the chat's sandbox offers **Approve for this command** instead.
+That approval covers the same actions only until the command ends, and a later command asks again.
+See [Approve requests of a command](/overview/core_features/plugins#approve-requests-of-a-command).
 
 If **Users Can Save Always Allow** is on, on the **Configuration** tab,
 users can pick **Always allow** for an action that uses **Ask**.
@@ -213,15 +216,19 @@ Users cannot approve it for the chat or save **Always allow** for it.
 ### Scheduled Tasks
 
 A [Scheduled Task](/overview/core_features/scheduled_tasks) runs in chat and can use built-in Apps, MCP servers,
-and OpenAPI and GraphQL integrations. A URL-pattern App has no tools in chat,
-and users cannot turn it on for a new task. If a task already has one turned on, the task form still shows it,
-but runs cannot use it. Each request to the App needs approval. A command in a run cannot stop for an approval card,
-and the App has no chat tool that could ask instead. Onyx refuses the request.
+and OpenAPI and GraphQL integrations. When a run reaches an action that uses **Ask**,
+the run stops with the **Awaiting approval** status until the task owner approves the action in the run chat.
+A URL-pattern App has no tools in chat, and users cannot turn it on for a new task. If a task already has one turned on,
+the task form still shows it, but runs cannot use it. Each request to the App needs approval.
+A command in a run cannot stop for an approval card, and the App has no chat tool that could ask instead.
+Onyx refuses the request.
 
 ## URL-pattern Apps
 
 A URL-pattern App gives credentials for an HTTP API, but it has no action catalog. Onyx no longer adds URL-pattern Apps,
-and Chat does not use them.
+and agents in Chat get no tools for them. A command in the chat's sandbox can still send a request to the App's URLs.
+The request uses the **Any other request** action, which asks each time. After the user approves it,
+Onyx adds the App's credentials to the request.
 An existing URL-pattern App shows a note on its **Overview** tab that asks you to replace it.
 
 The upgrade to this release turns a URL-pattern App with one URL pattern of the form `https://host/path/*` into a custom
@@ -243,7 +250,8 @@ shares or approval settings of the old App. To replace the App:
 6. Turn off the URL-pattern App with the switch in its page header. Turning it off keeps its credentials.
 7. As an affected user, send a request in Chat that uses the new API, and make sure that it works.
    If it fails, turn the URL-pattern App on again and fix the new API.
-8. Delete the URL-pattern App only after the test succeeds. Deleting it also deletes its saved credentials.
+8. Delete the URL-pattern App only after the test succeeds. Deleting it also deletes its saved credentials
+   and the tool approval records of the App. You cannot restore them.
 
 ## Manage Apps
 

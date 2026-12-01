@@ -117,13 +117,19 @@ for the full module.
 
   <Step title="Add the pod sandbox pool">
     Do this step only if you want sandbox pods on their own nodes.
-    Sandbox pods run when no KVM node can serve a new sandbox.
+    New sandbox pods run when no live KVM node has the sandbox template and accepts new sandboxes.
     Add `enable_craft_pod_sandbox_node_pool = true` to the module block.
     It needs `enable_sandbox_node_pool = true` and a runtime other than `"pod"`.
     The module then adds the pool `sandboxpod` (`n2-standard-4`, 1 to 2 nodes, boot disk `sandbox_node_disk_size_gb`).
     The pool has the label `onyx.app/workload=sandbox`, the taint `workload=sandbox:NoSchedule`,
-    and no KVM label or taint. The chart default `sandboxPod` values select this pool,
-    so you need no chart change for it.
+    and no KVM label or taint. Sandbox pods tolerate its taint, and the chart default affinity prefers the pool.
+    To keep sandbox pods only on this pool, set this in your Helm values:
+
+    ```yaml
+    harnessSandbox:
+      nodeSelector:
+        onyx.app/workload: sandbox
+    ```
 
     A tainted pool starts with 0 nodes. The cluster autoscaler adds a node when the first sandbox pod needs one.
     The `gcp/onyx` module uses the default size for this pool.
