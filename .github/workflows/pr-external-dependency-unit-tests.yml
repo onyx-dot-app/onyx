@@ -373,6 +373,20 @@ jobs:
           done
 
           cd ../..
+
+          # The Samba harness is a separate Compose project. Include stopped
+          # containers, because a failed start can leave it exited.
+          if [ -f backend/tests/external_dependency_unit/connectors/smb/docker-compose.yml ]; then
+            smb_containers=$(docker compose \
+              -f backend/tests/external_dependency_unit/connectors/smb/docker-compose.yml \
+              ps -aq)
+            for container in $smb_containers; do
+              container_name=$(docker inspect --format='{{.Name}}' "$container" | sed 's/^\///')
+              echo "Collecting logs from $container_name..."
+              docker logs "$container" > "docker-logs/${container_name}.log" 2>&1
+            done
+          fi
+
           echo "Docker logs collected in docker-logs directory"
 
       - name: Upload Docker logs
