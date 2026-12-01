@@ -292,7 +292,7 @@ def test_the_plugin_root_is_a_folder_of_skill_folders() -> None:
     bundle = read_plugin_bundle(
         _zip(
             {
-                "plugin.json": json.dumps({"name": "kit", "skills": "."}),
+                "plugin.json": json.dumps({"name": "kit", "skills": [".", "./", "."]}),
                 "a/SKILL.md": _skill_md("a"),
                 "b/SKILL.md": _skill_md("b"),
             }

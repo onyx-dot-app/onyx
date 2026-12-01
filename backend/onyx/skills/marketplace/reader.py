@@ -24,7 +24,6 @@ from onyx.skills.marketplace.models import (
     RemotePlugin,
     UnsupportedPlugin,
 )
-from onyx.skills.metadata import SKILLS_DIR
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
     SKILL_NAME_MAX_LENGTH,
@@ -163,9 +162,11 @@ def _plugin_files(
             if path not in PLUGIN_MANIFEST_PATHS
         }
     else:
-        # The entry's folders add to the folders that plugin.json names.
+        # The entry's folders add to the folders that plugin.json names. The
+        # bundle keeps only those folders, at their paths, and its plugin.json
+        # names them, so read_plugin_bundle finds the same skills.
         folders: list[str] = []
-        for skills in (manifest.pop("skills", None), declared):
+        for skills in (manifest.get("skills"), declared):
             if skills is None:
                 continue
             skill_folders, skills_warnings = declared_skill_folders(
@@ -173,20 +174,14 @@ def _plugin_files(
             )
             folders.extend(skill_folders)
             warnings.extend(skills_warnings)
-        bundle_files = {}
-        names: dict[str, str] = {}
-        for folder in dict.fromkeys(folders):
-            name = folder.rsplit("/", 1)[-1]
-            other = names.setdefault(name, folder)
-            if other != folder:
-                raise ValueError(
-                    f"The skill folders {other} and {folder} share a name."
-                )
-            prefix = f"{folder}/"
-            for path, content in folder_files.items():
-                if path.startswith(prefix):
-                    relative = path.removeprefix(prefix)
-                    bundle_files[f"{SKILLS_DIR}/{name}/{relative}"] = content
+        folders = list(dict.fromkeys(folders))
+        manifest["skills"] = [f"./{folder}" for folder in folders]
+        prefixes = tuple(f"{folder}/" for folder in folders)
+        bundle_files = {
+            path: content
+            for path, content in folder_files.items()
+            if path.startswith(prefixes)
+        }
         declared_servers = manifest.get("mcpServers")
         server_files = (
             declared_servers

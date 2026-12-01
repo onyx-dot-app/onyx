@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import KeyedColumnElement
 
 from onyx.db.enums import MarketplaceKind, PluginInstallationPolicy
-from onyx.db.models import Marketplace, Plugin, PluginVersion, User
+from onyx.db.models import Marketplace, Plugin, PluginSkill, PluginVersion, User
 from onyx.db.plugin import (
     add_plugin_version__no_commit,
     create_synced_plugin__no_commit,
@@ -182,6 +182,12 @@ def list_github_marketplaces(
 def list_synced_plugins(
     marketplace_id: UUID, db_session: Session
 ) -> list[CurrentSyncedPlugin]:
+    skill_paths = (
+        select(func.array_agg(PluginSkill.path))
+        .where(PluginSkill.plugin_version_id == Plugin.current_version_id)
+        .correlate(Plugin)
+        .scalar_subquery()
+    )
     return [
         CurrentSyncedPlugin(
             plugin_id=plugin_id,
@@ -191,9 +197,10 @@ def list_synced_plugins(
                 if manifest is not None
                 else None
             ),
+            skill_paths=list(paths or []),
         )
-        for plugin_id, name, manifest in db_session.execute(
-            select(Plugin.id, Plugin.name, PluginVersion.file_manifest)
+        for plugin_id, name, manifest, paths in db_session.execute(
+            select(Plugin.id, Plugin.name, PluginVersion.file_manifest, skill_paths)
             .join(PluginVersion, PluginVersion.id == Plugin.current_version_id)
             .where(Plugin.marketplace_id == marketplace_id)
             .order_by(Plugin.name)

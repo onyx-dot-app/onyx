@@ -328,7 +328,7 @@ session start: sandbox_lifecycle.py:build_managed_content_payload
 **One data model.** A custom skill is a plugin (`db/plugin.py`,
 [[#plugin-tables]]) whose version holds one skill at the bundle root; the
 skill id is the plugin id. An uploaded plugin's version holds its skills in
-`skills/<name>/` or in the folders that plugin.json names, one
+`skills/<name>/` and in the folders that plugin.json names, one
 `plugin_skill` row each, or no skill
 ([[#plugin-upload]]). `db/skill.py` passes the `Plugin` row for a custom
 skill and the `Skill` row for a built-in (`StoredSkill`). Every read and write
@@ -1040,8 +1040,9 @@ the app from the same rule
     and builds one bundle per entry through
     `skills/plugin_bundle.py:read_plugin_bundle`: the folder's plugin.json
     over the entry fields, or the entry fields alone; an entry `skills` list
-    takes only its folders and plugin.json's `skills` folders, copied to
-    `skills/<folder name>/`, and the MCP files that the entry names. A
+    takes only its folders and plugin.json's `skills` folders, at their
+    paths, which the built plugin.json names, and the MCP files that the
+    entry names. A
     `skills` folder that is missing or has no SKILL.md is a warning. A bad entry is blocked and the rest go on;
     `github`, `url` and `git-subdir` sources on github.com are fetched from
     their repository (20 per sync, one repository in memory at a time); other

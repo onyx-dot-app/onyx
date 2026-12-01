@@ -102,6 +102,7 @@ def declared_skill_folders(
         return [], [_SKILLS_FIELD_SHAPE]
     folders: list[str] = []
     warnings: list[str] = []
+    seen: set[str] = set()
     for entry in entries:
         if not isinstance(entry, str):
             warnings.append(_SKILLS_FIELD_SHAPE)
@@ -111,6 +112,10 @@ def declared_skill_folders(
         except ValueError as exc:
             warnings.append(f"Onyx skips the skill folder '{entry}'. {exc}")
             continue
+        # A repeated entry would scan every path again.
+        if folder in seen:
+            continue
+        seen.add(folder)
         if folder and join_bundle_path(folder, SKILL_MD_NAME) in paths:
             folders.append(folder)
             continue
