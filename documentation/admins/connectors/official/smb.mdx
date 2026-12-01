@@ -17,7 +17,8 @@ The connector indexes the files in one share, or in one folder of the share with
 Each file becomes one document. Each refresh reads only the files that changed,
 and the prune job removes the documents of deleted files. Onyx keeps the folder hierarchy for browsing and filtering.
 
-The service account defines the scope. Onyx leaves out a folder that the account cannot list.
+The service account defines the scope. Onyx leaves out a folder below the path prefix that the account cannot list.
+If the account cannot list the path prefix, or the share root when there is no path prefix, the run fails.
 
 A document from a file share has no link, because browsers block links to files on a share.
 Search results and citations show the name of the file. The document's `path` metadata holds the UNC path,
@@ -56,7 +57,7 @@ Onyx also describes the images in the PDF.
 
 You need the following:
 
-- A self-hosted Onyx deployment that can reach the file server on TCP port 445.
+- A self-hosted Onyx deployment that can reach the SMB port of the file server (by default TCP port 445).
 - A file server that supports SMB 2.1 or later with SMB signing. Onyx never uses SMB 1.
 - SMB 3 encryption on the file server. Each version of Windows Server since 2012 supports SMB 3 encryption.
   For an older server, see [Connection options](#connection-options).
@@ -78,13 +79,14 @@ connectors cannot connect to private addresses.
 
 <Steps>
   <Step title="Lower the SSRF protection level">
-    Go to **Admin Panel → Security & Hardening**. Set **SSRF Protection** to **Validate LLM Requests** or lower.
-    At that level, connectors that an admin configured can reach private addresses.
+    Go to **Admin Panel → Security & Hardening**. Set **SSRF Protection** to **Validate LLM Requests**. At that level,
+    connectors that an admin configured can reach private addresses.
     Onyx continues to validate fetches that the LLM starts.
   </Step>
 
   <Step title="Open the SMB port">
-    Make sure that the firewalls between Onyx and the file server allow TCP port 445 from Onyx to the server.
+    Make sure that the firewalls between Onyx and the file server allow the SMB port (by default TCP port 445)
+    from Onyx to the server.
   </Step>
 </Steps>
 
@@ -158,7 +160,8 @@ The connector form also has these optional fields.
   </Accordion>
 
   <Accordion title="Onyx cannot reach the file server">
-    Check **File Server** and **Port**. Make sure that a firewall lets Onyx reach TCP port 445 on the server.
+    Check **File Server** and **Port**.
+    Make sure that a firewall lets Onyx reach the SMB port on the server (by default TCP port 445).
   </Accordion>
 
   <Accordion title="The file server rejected the service account">

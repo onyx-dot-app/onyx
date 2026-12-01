@@ -3645,7 +3645,7 @@
             },
             "excluded_paths": {
               "label": "Carpetas Excluidas",
-              "description": "Carpetas que se omiten, como rutas desde la raíz del recurso compartido, p. ej. Archive/2019. Onyx no indexa estas carpetas ni las carpetas que contienen."
+              "description": "Carpetas que se omiten, como rutas desde la raíz del recurso compartido, p. ej. Archive/2019. Onyx no indexa estas carpetas ni las carpetas que están debajo de ellas."
             },
             "require_encryption": {
               "label": "Exigir Cifrado",
