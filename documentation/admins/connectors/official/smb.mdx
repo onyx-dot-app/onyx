@@ -20,6 +20,12 @@ and the prune job removes the documents of deleted files. Onyx keeps the folder 
 The service account defines the scope. Onyx leaves out a folder below the path prefix that the account cannot list.
 If the account cannot list the path prefix, or the share root when there is no path prefix, the run fails.
 
+<Warning>
+  Without permission sync, Onyx does not apply the NTFS permissions of the files.
+  The connector's **Document Access** setting decides who finds them.
+  Keep it restricted unless every user who can use the connector may read every file in the share or path prefix.
+</Warning>
+
 A document from a file share has no link, because browsers block links to files on a share.
 Search results and citations show the name of the file. The document's `path` metadata holds the UNC path,
 for example `\\fs01.corp.example.com\Plans\Projects\2026\site.pdf`.
