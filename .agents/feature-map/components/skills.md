@@ -1016,7 +1016,8 @@ the app from the same rule
     backoff, each with jitter and a 1 s floor); a rate limit with neither
     header, or one that asks for a wait over `GITHUB_RETRY_MAX_WAIT_SECONDS`,
     gives the rate-limit error at once. `download_github_archive` also starts
-    an interrupted archive read again, within the same retry count. With `login_fallback`, an anonymous attempt that a logged-in
+    an interrupted archive read again, up to `GITHUB_MAX_RETRIES` times; those
+    new requests do not retry on their own, so the retries do not multiply. With `login_fallback`, an anonymous attempt that a logged-in
     request follows returns a failed response at once, while lost
     connections still retry. A plugin
     with only commands, agents or hooks is not supported with

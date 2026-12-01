@@ -180,12 +180,13 @@ def _github_get(
     stream: bool = False,
     follow_redirects: bool = True,
     login_fallback: bool = False,
+    max_retries: int = GITHUB_MAX_RETRIES,
 ) -> requests.Response:
-    """GET with retries for rate limits, server errors and lost connections.
-    Returns the last response when it is not retried, for the caller to map.
-    With ``login_fallback`` (an anonymous attempt that a logged-in request
-    follows), an answer is returned at once so the fallback is not delayed;
-    a lost connection is still retried."""
+    """GET with up to ``max_retries`` retries for rate limits, server errors
+    and lost connections. Returns the last response when it is not retried,
+    for the caller to map. With ``login_fallback`` (an anonymous attempt that
+    a logged-in request follows), an answer is returned at once so the
+    fallback is not delayed; a lost connection is still retried."""
     headers = (
         {
             "Accept": "application/vnd.github+json",
@@ -196,7 +197,7 @@ def _github_get(
     )
     retry = 0
     while True:
-        last_try = retry == GITHUB_MAX_RETRIES
+        last_try = retry >= max_retries
         try:
             response = ssrf_safe_get(
                 url,
@@ -411,8 +412,10 @@ def download_github_archive(
     max_size_bytes: int,
 ) -> bytes:
     """Download a bounded tarball without forwarding credentials to archive hosts."""
-    # An interrupted read starts the download again, like a failed request.
+    # An interrupted read starts the download again. Only the first attempt's
+    # requests retry on their own, so the retries do not multiply.
     for attempt in range(GITHUB_MAX_RETRIES + 1):
+        max_retries = GITHUB_MAX_RETRIES if attempt == 0 else 0
         encoded_owner = quote(source.owner, safe="")
         encoded_repo = quote(source.repo, safe="")
         encoded_revision = quote(revision, safe="")
@@ -424,6 +427,7 @@ def download_github_archive(
             archive_url,
             stream=True,
             login_fallback=authorization_header is not None,
+            max_retries=max_retries,
         )
         if response.status_code != 200 and authorization_header is not None:
             response.close()
@@ -432,6 +436,7 @@ def download_github_archive(
                 f"/tarball/{encoded_revision}",
                 authorization=authorization_header,
                 follow_redirects=False,
+                max_retries=max_retries,
             )
             with redirect_response:
                 if redirect_response.status_code == 401:
@@ -464,7 +469,7 @@ def download_github_archive(
                         OnyxErrorCode.BAD_GATEWAY,
                         "GitHub didn't provide a repository download. Try again.",
                     )
-            response = _github_get(archive_url, stream=True)
+            response = _github_get(archive_url, stream=True, max_retries=max_retries)
 
         with response:
             if response.status_code in {403, 404}:

@@ -388,6 +388,28 @@ class TestRetries:
         assert get.call_count == 2
         assert len(waits) == 1
 
+    def test_interrupted_downloads_do_not_multiply_retries(
+        self, waits: list[float]
+    ) -> None:
+        """After an interrupted read, the new request does not retry on its
+        own, so the two retry loops do not multiply."""
+        interrupted = _mock_response([], status_code=200)
+        interrupted.iter_content.side_effect = (
+            requests.exceptions.ChunkedEncodingError()
+        )
+        responses = [interrupted] + [
+            _mock_response([], status_code=503) for _ in range(GITHUB_MAX_RETRIES + 1)
+        ]
+        with (
+            patch("onyx.utils.github.ssrf_safe_get", side_effect=responses) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
+
+        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
+        assert get.call_count == 2
+        assert len(waits) == 1
+
     def test_server_errors_stop_after_the_last_retry(self, waits: list[float]) -> None:
         with (
             patch(
