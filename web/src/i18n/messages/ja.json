@@ -15802,6 +15802,9 @@
       "loadingMore": {
         "description": "さらに読み込み中..."
       },
+      "parentHidden": {
+        "description": "これを含むフォルダーを開けないため、ここに表示されています。"
+      },
       "selectedCount": {
         "label": "{count, plural, one {# 件の項目を選択中} other {# 件の項目を選択中}}"
       },

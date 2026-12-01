@@ -15802,6 +15802,9 @@
       "loadingMore": {
         "description": "Carregando mais..."
       },
+      "parentHidden": {
+        "description": "Exibido aqui porque você não pode abrir a pasta que o contém."
+      },
       "selectedCount": {
         "label": "{count, plural, one {# item selecionado} other {# itens selecionados}}"
       },

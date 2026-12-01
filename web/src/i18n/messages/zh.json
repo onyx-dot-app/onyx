@@ -15802,6 +15802,9 @@
       "loadingMore": {
         "description": "正在加载更多..."
       },
+      "parentHidden": {
+        "description": "由于您无法打开包含它的文件夹，因此显示在此处。"
+      },
       "selectedCount": {
         "label": "{count, plural, one {已选择 # 个项目} other {已选择 # 个项目}}"
       },

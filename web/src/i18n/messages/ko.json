@@ -15802,6 +15802,9 @@
       "loadingMore": {
         "description": "더 불러오는 중..."
       },
+      "parentHidden": {
+        "description": "이 항목이 들어 있는 폴더를 열 수 없어 여기에 표시됩니다."
+      },
       "selectedCount": {
         "label": "{count, plural, one {항목 #개 선택됨} other {항목 #개 선택됨}}"
       },

@@ -15802,6 +15802,9 @@
       "loadingMore": {
         "description": "Cargando más..."
       },
+      "parentHidden": {
+        "description": "Se muestra aquí porque no puede abrir la carpeta que lo contiene."
+      },
       "selectedCount": {
         "label": "{count, plural, one {# elemento seleccionado} other {# elementos seleccionados}}"
       },
