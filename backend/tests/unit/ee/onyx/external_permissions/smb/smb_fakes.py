@@ -1,13 +1,16 @@
 """An Active Directory domain in memory, behind the gateway's operations."""
 
+from collections.abc import Sequence
 from unittest.mock import MagicMock, create_autospec
 
 from onyx.connectors.smb.models import (
     DirectoryGroup,
     DirectoryGroupPage,
     DirectoryInfo,
+    DirectorySidPage,
     DirectoryUser,
     DirectoryUserPage,
+    EmailAttribute,
 )
 from onyx.connectors.smb.source_operations import SmbSourceOperations
 
@@ -21,33 +24,52 @@ DISABLED_DAVE = f"{DOMAIN_SID}-1104"
 SERVICE = f"{DOMAIN_SID}-1105"
 ENGINEERING = f"{DOMAIN_SID}-2001"
 RESTRICTED = f"{DOMAIN_SID}-2002"
+# Holds Domain Users as a nested group, and no user directly.
+STAFF = f"{DOMAIN_SID}-2003"
 DOMAIN_USERS = f"{DOMAIN_SID}-513"
 
 USERS: list[DirectoryUser] = [
     DirectoryUser(
-        sid=ALICE, mail="Alice@Example.com", user_principal_name="alice@corp"
+        sid=ALICE,
+        mail="Alice@Example.com",
+        user_principal_name="alice@corp",
+        enabled=True,
     ),
-    DirectoryUser(sid=BOB, mail="bob@example.com"),
-    DirectoryUser(sid=CAROL, mail="carol@example.com"),
+    DirectoryUser(sid=BOB, mail="bob@example.com", enabled=True),
+    DirectoryUser(sid=CAROL, mail="carol@example.com", enabled=True),
     DirectoryUser(sid=DISABLED_DAVE, mail="dave@example.com", enabled=False),
     # No mail: the user principal name is the fallback.
-    DirectoryUser(sid=SERVICE, user_principal_name="svc@corp.example.com"),
+    DirectoryUser(
+        sid=SERVICE, user_principal_name="svc@corp.example.com", enabled=True
+    ),
 ]
-# Members as the directory returns them: nested groups already expanded.
+# The users whose memberOf chain reaches each group. As in a real domain,
+# primary group membership is not in memberOf.
 GROUP_MEMBERS: dict[str, list[str]] = {
     ENGINEERING: [ALICE, BOB],
     RESTRICTED: [CAROL, DISABLED_DAVE],
-    DOMAIN_USERS: [ALICE, BOB, CAROL, DISABLED_DAVE, SERVICE],
+    STAFF: [],
+    DOMAIN_USERS: [],
 }
+# Every user has Domain Users as its primary group.
+PRIMARY_GROUP_RID = 513
+# The groups nested in each group, at any depth.
+NESTED_GROUPS: dict[str, list[str]] = {STAFF: [DOMAIN_USERS]}
 
 
 def group(sid: str) -> DirectoryGroup:
     return DirectoryGroup(sid=sid, distinguished_name=f"CN={sid},{BASE_DN}", name=sid)
 
 
+def _has_address(user: DirectoryUser, attribute: EmailAttribute) -> bool:
+    if attribute is EmailAttribute.USER_PRINCIPAL_NAME:
+        return user.user_principal_name is not None
+    return user.mail is not None or user.user_principal_name is not None
+
+
 def directory_ops(users: list[DirectoryUser] | None = None) -> MagicMock:
-    """A gateway that serves the users in pages of two and the groups in one
-    page."""
+    """A gateway that serves the users in pages of at most two and the groups
+    in one page."""
     served: list[DirectoryUser] = USERS if users is None else users
     ops = create_autospec(SmbSourceOperations, instance=True)
     ops.get_directory_info.return_value = DirectoryInfo(
@@ -58,23 +80,54 @@ def directory_ops(users: list[DirectoryUser] | None = None) -> MagicMock:
         *,
         base_dn: str,  # noqa: ARG001
         cookie: bytes | None = None,
-        page_size: int = 2,  # noqa: ARG001
+        page_size: int = 2,
+        enabled_only: bool = False,
+        with_address: EmailAttribute | None = None,
     ) -> DirectoryUserPage:
+        matching: list[DirectoryUser] = [
+            user
+            for user in served
+            if (user.enabled or not enabled_only)
+            and (with_address is None or _has_address(user, with_address))
+        ]
         start: int = int(cookie or b"0")
-        end: int = start + 2
+        end: int = start + min(page_size, 2)
         return DirectoryUserPage(
-            users=served[start:end],
-            cookie=str(end).encode() if end < len(served) else None,
+            users=matching[start:end],
+            cookie=str(end).encode() if end < len(matching) else None,
         )
 
+    def list_groups(
+        *,
+        base_dn: str,  # noqa: ARG001
+        cookie: bytes | None = None,  # noqa: ARG001
+        page_size: int = 1000,  # noqa: ARG001
+        nested_in: DirectoryGroup | None = None,
+    ) -> DirectoryGroupPage:
+        sids: list[str] = (
+            list(GROUP_MEMBERS)
+            if nested_in is None
+            else NESTED_GROUPS.get(nested_in.sid, [])
+        )
+        return DirectoryGroupPage(groups=[group(sid) for sid in sids], cookie=None)
+
+    def list_members(
+        *,
+        base_dn: str,  # noqa: ARG001
+        group: DirectoryGroup | None,
+        primary_group_rids: Sequence[int] = (),
+        cookie: bytes | None = None,  # noqa: ARG001
+        page_size: int = 1000,  # noqa: ARG001
+    ) -> DirectorySidPage:
+        sids: list[str] = list(GROUP_MEMBERS[group.sid]) if group else []
+        if PRIMARY_GROUP_RID in primary_group_rids:
+            sids.extend(user.sid for user in served if user.sid not in sids)
+        return DirectorySidPage(sids=sids, cookie=None)
+
     ops.list_directory_users.side_effect = list_users
-    ops.list_directory_groups.return_value = DirectoryGroupPage(
-        groups=[group(sid) for sid in GROUP_MEMBERS], cookie=None
-    )
+    ops.list_directory_groups.side_effect = list_groups
     ops.find_directory_group.side_effect = lambda *, base_dn, sid: (  # noqa: ARG005
         group(sid) if sid in GROUP_MEMBERS else None
     )
-    ops.list_group_member_sids.side_effect = lambda *, base_dn, group: GROUP_MEMBERS[  # noqa: ARG005
-        group.sid
-    ]
+    ops.list_group_member_sids.side_effect = list_members
     return ops

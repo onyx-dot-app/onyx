@@ -17,7 +17,7 @@ import ssl
 import sys
 import threading
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from typing import Any, ClassVar, TypeVar, cast
 
@@ -69,15 +69,17 @@ from onyx.connectors.smb.models import (
     DirectoryGroup,
     DirectoryGroupPage,
     DirectoryInfo,
+    DirectorySidPage,
     DirectoryUser,
     DirectoryUserPage,
+    EmailAttribute,
     LdapTlsMode,
     SmbCredentials,
     SmbEntry,
     SmbFile,
     SmbSessionInfo,
 )
-from onyx.connectors.smb.sid import MalformedSidError, rid_of, sid_from_bytes
+from onyx.connectors.smb.sid import MalformedSidError, sid_from_bytes
 from onyx.connectors.source_operations import (
     OperationConsumes,
     SourceOperations,
@@ -163,7 +165,8 @@ _NO_SHARE_STATUSES = frozenset(
 _LDAP_RECEIVE_TIMEOUT_SECONDS = 120
 LDAP_PAGE_SIZE = 1000
 # A listing still paging past this is a cursor that does not advance.
-_MAX_LDAP_PAGES = 10_000
+MAX_LDAP_PAGES = 10_000
+_LDAP_SUCCESS = 0
 _PAGED_RESULTS_CONTROL = "1.2.840.113556.1.4.319"
 # Matches a group and every group nested in it.
 _MATCHING_RULE_IN_CHAIN = "1.2.840.113556.1.4.1941"
@@ -173,7 +176,20 @@ _SECURITY_GROUP_TYPE = 0x80000000
 # The userAccountControl bit of a disabled account.
 _ACCOUNT_DISABLED = 0x2
 _USER_FILTER = "(&(objectCategory=person)(objectClass=user))"
+_ENABLED_FILTER = (
+    f"(!(userAccountControl:{_MATCHING_RULE_BIT_AND}:={_ACCOUNT_DISABLED}))"
+)
+# Users with the attribute an email address is read from. MAIL falls back to
+# the user principal name, as ``directory.user_email`` does.
+_ADDRESS_FILTERS: dict[EmailAttribute, str] = {
+    EmailAttribute.MAIL: "(|(mail=*)(userPrincipalName=*))",
+    EmailAttribute.USER_PRINCIPAL_NAME: "(userPrincipalName=*)",
+}
 _GROUP_CATEGORY_FILTER = "(objectCategory=group)"
+_SECURITY_GROUP_FILTER = (
+    f"(&{_GROUP_CATEGORY_FILTER}"
+    f"(groupType:{_MATCHING_RULE_BIT_AND}:={_SECURITY_GROUP_TYPE}))"
+)
 _USER_ATTRIBUTES = ["objectSid", "mail", "userPrincipalName", "userAccountControl"]
 _GROUP_ATTRIBUTES = ["objectSid", "cn"]
 
@@ -892,6 +908,16 @@ class SmbSourceOperations(SourceOperations):
             except (LDAPException, OSError) as e:
                 self._drop_ldap()
                 raise self._map_ldap_error(e, target) from e
+            code: int | None = result.get("result")
+            if code != _LDAP_SUCCESS:
+                # ldap3 does not raise for a size limit, a time limit or a
+                # referral. Their entries are a part of the answer only.
+                raise DirectoryRequestError(
+                    f"The domain controller '{self._credentials().ldap_host}' "
+                    f"gave an incomplete answer on {target}: "
+                    f"{result.get('description')} ({code})",
+                    status_code=None,
+                )
             entries: list[dict[str, Any]] = [
                 entry
                 for entry in response or []
@@ -950,11 +976,20 @@ class SmbSourceOperations(SourceOperations):
         base_dn: str,
         cookie: bytes | None = None,
         page_size: int = LDAP_PAGE_SIZE,
+        enabled_only: bool = False,
+        with_address: EmailAttribute | None = None,
     ) -> DirectoryUserPage:
-        """One page of the domain's user accounts. Computers are left out."""
+        """One page of the domain's user accounts. Computers are left out.
+        ``enabled_only`` leaves out disabled accounts. ``with_address`` keeps
+        only the users with an address in that attribute."""
+        terms: list[str] = [_USER_FILTER]
+        if enabled_only:
+            terms.append(_ENABLED_FILTER)
+        if with_address is not None:
+            terms.append(_ADDRESS_FILTERS[with_address])
         entries, next_cookie = self._ldap_search(
             base=base_dn,
-            search_filter=_USER_FILTER,
+            search_filter=f"(&{''.join(terms)})",
             attributes=_USER_ATTRIBUTES,
             cookie=cookie,
             page_size=page_size,
@@ -979,14 +1014,20 @@ class SmbSourceOperations(SourceOperations):
         base_dn: str,
         cookie: bytes | None = None,
         page_size: int = LDAP_PAGE_SIZE,
+        nested_in: DirectoryGroup | None = None,
     ) -> DirectoryGroupPage:
-        """One page of the domain's security groups."""
+        """One page of the domain's security groups. With ``nested_in``,
+        only the groups nested in that group, at any depth."""
+        search_filter: str = _SECURITY_GROUP_FILTER
+        if nested_in is not None:
+            search_filter = (
+                f"(&{_SECURITY_GROUP_FILTER}"
+                f"(memberOf:{_MATCHING_RULE_IN_CHAIN}:="
+                f"{escape_filter_chars(nested_in.distinguished_name)}))"
+            )
         entries, next_cookie = self._ldap_search(
             base=base_dn,
-            search_filter=(
-                f"(&{_GROUP_CATEGORY_FILTER}"
-                f"(groupType:{_MATCHING_RULE_BIT_AND}:={_SECURITY_GROUP_TYPE}))"
-            ),
+            search_filter=search_filter,
             attributes=_GROUP_ATTRIBUTES,
             cookie=cookie,
             page_size=page_size,
@@ -1023,32 +1064,43 @@ class SmbSourceOperations(SourceOperations):
         consumes=OperationConsumes.CREDENTIAL,
     )
     def list_group_member_sids(
-        self, *, base_dn: str, group: DirectoryGroup
-    ) -> list[str]:
-        """The SIDs of the users in a group, members of nested groups
-        included. A user's primary group is not in ``memberOf``, so it is
-        matched by its id."""
-        member_filter: str = (
-            f"(&{_USER_FILTER}(|"
-            f"(memberOf:{_MATCHING_RULE_IN_CHAIN}:="
-            f"{escape_filter_chars(group.distinguished_name)})"
-            f"(primaryGroupID={rid_of(group.sid)})))"
-        )
-        sids: list[str] = []
-        cookie: bytes | None = None
-        for _ in range(_MAX_LDAP_PAGES):
-            entries, cookie = self._ldap_search(
-                base=base_dn,
-                search_filter=member_filter,
-                attributes=["objectSid"],
-                cookie=cookie,
-                page_size=LDAP_PAGE_SIZE,
-                target=f"the members of the group {group.sid}",
+        self,
+        *,
+        base_dn: str,
+        group: DirectoryGroup | None,
+        primary_group_rids: Sequence[int] = (),
+        cookie: bytes | None = None,
+        page_size: int = LDAP_PAGE_SIZE,
+    ) -> DirectorySidPage:
+        """One page of the SIDs of the users that are in ``group``, members
+        of nested groups included, or whose primary group has one of
+        ``primary_group_rids``. ``memberOf`` does not hold a user's primary
+        group, so the caller gives the RIDs of the group and of the groups
+        nested in it."""
+        terms: list[str] = [f"(primaryGroupID={rid})" for rid in primary_group_rids]
+        if group is not None:
+            terms.append(
+                f"(memberOf:{_MATCHING_RULE_IN_CHAIN}:="
+                f"{escape_filter_chars(group.distinguished_name)})"
             )
-            sids.extend(sid for entry in entries if (sid := _sid(entry)) is not None)
-            if cookie is None:
-                return sids
-        raise RuntimeError(f"The members of {group.sid} passed {_MAX_LDAP_PAGES} pages")
+        if not terms:
+            raise ValueError("Bug: a member search needs a group or a RID.")
+        entries, next_cookie = self._ldap_search(
+            base=base_dn,
+            search_filter=f"(&{_USER_FILTER}(|{''.join(terms)}))",
+            attributes=["objectSid"],
+            cookie=cookie,
+            page_size=page_size,
+            target=(
+                f"the members of the group {group.sid}"
+                if group is not None
+                else "the users of primary groups"
+            ),
+        )
+        return DirectorySidPage(
+            sids=[sid for entry in entries if (sid := _sid(entry)) is not None],
+            cookie=next_cookie,
+        )
 
 
 def _close_ldap(connection: LdapConnection) -> None:

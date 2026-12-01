@@ -88,6 +88,7 @@ from onyx.connectors.smb.models import (
     DirectoryGroup,
     DirectoryGroupPage,
     DirectoryInfo,
+    DirectorySidPage,
     DirectoryUser,
     DirectoryUserPage,
     SmbEntry,
@@ -512,14 +513,18 @@ def _configure_smb_spy(spy: MagicMock) -> None:
         base_dn="DC=example,DC=com", domain_sid=domain_sid
     )
     spy.list_directory_users.return_value = DirectoryUserPage(
-        users=[DirectoryUser(sid=f"{domain_sid}-1104", mail="a@example.com")],
+        users=[
+            DirectoryUser(sid=f"{domain_sid}-1104", mail="a@example.com", enabled=True)
+        ],
         cookie=None,
     )
     spy.list_directory_groups.return_value = DirectoryGroupPage(
         groups=[domain_users], cookie=None
     )
     spy.find_directory_group.return_value = domain_users
-    spy.list_group_member_sids.return_value = [f"{domain_sid}-1104"]
+    spy.list_group_member_sids.return_value = DirectorySidPage(
+        sids=[f"{domain_sid}-1104"], cookie=None
+    )
     spy.list_folder.return_value = [
         SmbEntry(
             name="readme.txt",

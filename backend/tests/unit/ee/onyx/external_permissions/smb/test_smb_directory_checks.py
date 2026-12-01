@@ -14,11 +14,8 @@ from onyx.connectors.capability_checks.models import (
     CapabilityCheckContext,
     CheckOutput,
 )
-from onyx.connectors.exceptions import (
-    ConnectorValidationError,
-    InconclusiveValidationError,
-)
-from onyx.connectors.smb.models import DirectoryUser
+from onyx.connectors.exceptions import ConnectorValidationError
+from onyx.connectors.smb.models import DirectoryUser, EmailAttribute
 from tests.unit.ee.onyx.external_permissions.smb.smb_fakes import (
     DOMAIN_SID,
     directory_ops,
@@ -61,8 +58,8 @@ def test_bind_needs_an_ldap_host_and_names_the_domain() -> None:
 def test_users_check_reports_the_share_of_users_without_an_address() -> None:
     gateway = directory_ops(
         [
-            DirectoryUser(sid=f"{DOMAIN_SID}-1", mail="a@example.com"),
-            DirectoryUser(sid=f"{DOMAIN_SID}-2"),
+            DirectoryUser(sid=f"{DOMAIN_SID}-1", mail="a@example.com", enabled=True),
+            DirectoryUser(sid=f"{DOMAIN_SID}-2", enabled=True),
             DirectoryUser(sid=f"{DOMAIN_SID}-3", mail="c@example.com", enabled=False),
         ]
     )
@@ -76,15 +73,43 @@ def test_users_check_reports_the_share_of_users_without_an_address() -> None:
 
 def test_users_check_fails_when_no_user_would_get_access() -> None:
     gateway = directory_ops(
-        [DirectoryUser(sid=f"{DOMAIN_SID}-1", mail="a@example.com")]
+        [DirectoryUser(sid=f"{DOMAIN_SID}-1", mail="a@example.com", enabled=True)]
     )
 
     with pytest.raises(ConnectorValidationError, match="userPrincipalName"):
         _check(DIRECTORY_USERS_CHECK_ID).run(
             _context(gateway, email_attribute="userPrincipalName")
         )
-    with pytest.raises(InconclusiveValidationError):
-        _check(DIRECTORY_USERS_CHECK_ID).run(_context(directory_ops([])))
+
+
+def test_users_check_fails_when_the_domain_shows_no_enabled_user() -> None:
+    # The service account is an enabled user, so it lost its read access.
+    gateway = directory_ops(
+        [DirectoryUser(sid=f"{DOMAIN_SID}-1", mail="a@example.com", enabled=False)]
+    )
+
+    with pytest.raises(ConnectorValidationError, match="no enabled user"):
+        _check(DIRECTORY_USERS_CHECK_ID).run(_context(gateway))
+
+
+def test_users_check_searches_past_a_sample_of_accounts_without_addresses() -> None:
+    # The sample (two users in the fake) holds only service accounts.
+    gateway = directory_ops(
+        [
+            DirectoryUser(sid=f"{DOMAIN_SID}-1", enabled=True),
+            DirectoryUser(sid=f"{DOMAIN_SID}-2", enabled=True),
+            DirectoryUser(sid=f"{DOMAIN_SID}-3", mail="c@example.com", enabled=True),
+        ]
+    )
+
+    output = _check(DIRECTORY_USERS_CHECK_ID).run(_context(gateway))
+
+    assert isinstance(output, CheckOutput)
+    assert output.summary is not None and "none of the first 2" in output.summary
+    assert len(output.advisories) == 1
+    assert gateway.list_directory_users.call_args.kwargs["with_address"] is (
+        EmailAttribute.MAIL
+    )
 
 
 def test_group_members_check_finds_domain_users_by_sid() -> None:
@@ -93,7 +118,8 @@ def test_group_members_check_finds_domain_users_by_sid() -> None:
     output = _check(DIRECTORY_GROUP_MEMBERS_CHECK_ID).run(_context(gateway))
 
     assert isinstance(output, CheckOutput)
-    assert output.summary is not None and output.summary.startswith(
-        "Read the 5 members"
-    )
+    assert output.summary == f"The members of {DOMAIN_SID}-513 are readable"
+    assert gateway.list_group_member_sids.call_args.kwargs["primary_group_rids"] == [
+        513
+    ]
     assert gateway.find_directory_group.call_args.kwargs["sid"] == f"{DOMAIN_SID}-513"
