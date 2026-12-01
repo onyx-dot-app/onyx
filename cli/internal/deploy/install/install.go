@@ -1208,8 +1208,9 @@ func (in *installer) startServices(ctx context.Context, tag, prevTag string, hos
 		// started on may be one it means to leave alone.
 		recreate = false
 	}
-	// Compose removes only containers it created. The backend creates chat
-	// sandbox containers through the Docker API, so this never removes them.
+	// Only when the sandbox overlay is off: the backend creates chat sandbox
+	// containers with this project's label, and an older Compose may treat
+	// them as orphans. Current Compose removes only containers it created.
 	if in.removeOrphans || (!in.sandbox && in.craftProxyRunning(ctx)) {
 		upArgs = append(upArgs, "--remove-orphans")
 	}
