@@ -1,66 +1,52 @@
 """Deletion of the sandbox snapshot blobs that Craft stored in the file store.
 
 Craft no longer writes these blobs. User deletion still removes the blobs
-that earlier releases stored.
+that earlier releases stored. Every blob of a sandbox is under
+`sandbox_blob_prefix`.
 """
 
-from onyx.file_store.file_store import FileStore, get_default_file_store
+from onyx.file_store.file_store import get_default_file_store
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
 # File type of the stored snapshot archives.
 SNAPSHOT_FILE_TYPE = "application/gzip"
-_OPENCODE_HISTORY_FILE_NAME = "opencode-history.tar.gz"
 
 
-class SnapshotManager:
-    """Deletes stored sandbox snapshot blobs."""
-
-    def __init__(self, file_store: FileStore) -> None:
-        self._file_store = file_store
-
-    @staticmethod
-    def opencode_history_storage_path(tenant_id: str, sandbox_id: str) -> str:
-        return (
-            f"sandbox-snapshots/{tenant_id}/{sandbox_id}/{_OPENCODE_HISTORY_FILE_NAME}"
-        )
-
-    def delete_snapshot(self, storage_path: str) -> None:
-        """Delete a snapshot's blob from the file store.
-
-        Idempotent: a missing blob is treated as already deleted, so a caller
-        that retries after a partial failure can still drop its DB row.
-
-        Raises:
-            RuntimeError: If deletion fails for a reason other than the blob
-                already being gone.
-        """
-        try:
-            self._file_store.delete_file(storage_path, error_on_missing=False)
-            logger.info("Deleted snapshot: %s", storage_path)
-        except Exception as e:
-            logger.warning("Failed to delete snapshot %s: %s", storage_path, e)
-            raise RuntimeError(f"Failed to delete snapshot: {e}") from e
+def sandbox_blob_prefix(tenant_id: str, sandbox_id: str) -> str:
+    """File store prefix of the snapshot and opencode history blobs of a
+    sandbox."""
+    return f"sandbox-snapshots/{tenant_id}/{sandbox_id}/"
 
 
-def delete_sandbox_blobs_best_effort(storage_paths: list[str]) -> None:
-    """Delete snapshot blobs; log failures instead of raising."""
-    if not storage_paths:
+def delete_sandbox_blobs_best_effort(prefixes: list[str]) -> None:
+    """Delete every blob under each prefix; log failures instead of raising.
+    A missing blob counts as deleted."""
+    if not prefixes:
         return
     try:
-        snapshot_manager = SnapshotManager(get_default_file_store())
+        file_store = get_default_file_store()
     except Exception:
         logger.warning(
-            "Failed to open the file store; %d sandbox blobs not deleted",
-            len(storage_paths),
+            "Failed to open the file store; sandbox blobs under %d prefixes "
+            "not deleted",
+            len(prefixes),
             exc_info=True,
         )
         return
-    for storage_path in storage_paths:
+    for prefix in prefixes:
         try:
-            snapshot_manager.delete_snapshot(storage_path)
+            records = file_store.list_files_by_prefix(prefix)
         except Exception:
             logger.warning(
-                "Failed to delete sandbox blob %s", storage_path, exc_info=True
+                "Failed to list sandbox blobs under %s", prefix, exc_info=True
             )
+            continue
+        for record in records:
+            try:
+                file_store.delete_file(record.file_id, error_on_missing=False)
+            except Exception:
+                logger.warning(
+                    "Failed to delete sandbox blob %s", record.file_id, exc_info=True
+                )

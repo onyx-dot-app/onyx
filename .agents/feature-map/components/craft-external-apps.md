@@ -93,12 +93,11 @@ sandbox process  --HTTP(S)_PROXY-->  sandbox-proxy (GateAddon, addons/gate.py)
                     candidates by host or URL pattern, then match_request of
                     each candidate the user runs; API before MCP
                     None -> no gate; host-claiming resolvers may still inject
- 6 session          verified session tag required for any matched request
- 7 policy           resolve_craft_action_policies (a chat: its agent's
-                    policies); strictest action governs
-                    DENY -> 403   ASK -> session grant or approval wait
-                    (a chat: command grant or approval wait while a call
-                    waits on the command, else 403)
+ 6 session          verified `<chat>.<command>` tag required for any
+                    matched request
+ 7 policy           the agent policies of the chat; strictest action governs
+                    DENY -> 403   ASK -> command grant, or approval wait
+                    while a call waits on the command, else 403
  8 recheck          after an approval: same actions, live policy, same run
  9 injection        CredentialInjectionDispatcher: OnyxPat, Integration
                     resolvers, first claim wins
@@ -149,16 +148,13 @@ per tool. Its default is the default of the `integration_action` row. Grants,
 policies and approvals key off `GatedTarget.integration_id`, never a display
 name.
 
-**Policy precedence.** `integrations/craft.py:resolve_craft_action_policies`
-calls the one policy function (`integrations/policy.py:resolve_action_policies`)
-with the interactive approval mode and the stored actions, so Ask keeps the
-approval wait. An interactive session and the task catalog pass empty link
-settings, which inherit each action; no link (`None`) would block each
-action. The policy function itself makes each `always_asks` action
-(`unspecified`) Ask unless it is Blocked. The gate maps Allow, Ask and Blocked
-to the `ActionPolicy` values that approval rows store
-(`sandbox_proxy/addons/gate.py:resolve_gate_policies`). A request from a chat
-VM takes the policies of the agent of that chat
+**Policy precedence.** The one policy function
+(`integrations/policy.py:resolve_action_policies`) makes each `always_asks`
+action (`unspecified`) Ask unless it is Blocked. The task catalog passes empty
+link settings, which inherit each action; no link (`None`) would block each
+action. The gate maps Allow, Ask and Blocked to the `ActionPolicy` values that
+approval rows store (`sandbox_proxy/addons/gate.py:resolve_gate_policies`). A
+request from a chat VM takes the policies of the agent of that chat
 (`integrations/policy.py:resolve_chat_action_policies`), and the evaluator
 matches it against that agent's integrations, linked ones that the user
 turned off included. The chat's saved tool options narrow both as they narrow
@@ -176,16 +172,14 @@ sign-in, or says that the app has no tool for the request, as for a URL-pattern 
 strictest first, and `governing_action` decides the verdict.
 
 **Approvals.** For an Ask verdict, `GateAddon._apply_session_grant` first looks
-for an "approve for session" grant. Otherwise `_persist_approval_row` commits, off the event loop, a
+for a command grant (`_command_grant`). Otherwise `_persist_approval_row` commits, off the event loop, a
 pending `ActionApproval`, announces it in Redis
 (`sandbox_proxy/approval_cache.py:announce_approval`), and `_await_decision`
 blocks on a wake key for `SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS`. The chat
 command decision route (`backend/onyx/server/query_and_chat/command_approvals.py`)
 writes through `backend/onyx/db/action_approval.py:try_record_decision` and pushes
 the wake key. On timeout the gate claims `EXPIRED`, or reads the decision that
-won the race (`_claim_expired_or_read_winner`). The Craft route that wrote
-"approve for session" grants was removed; the gate still reads stored grants
-(`approval_cache.hydrate_session_grants`). After approval, `_recheck_approval`
+won the race (`_claim_expired_or_read_winner`). After approval, `_recheck_approval`
 evaluates the request again and checks live policy and run context before it
 forwards. On SIGTERM, `sandbox_proxy/server.py:_install_signal_handlers` marks
 the proxy not ready and runs `GateAddon.drain_inflight`, which claims
@@ -248,15 +242,13 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    (`sandbox_proxy/relay_tls.py`, Helm `craft.hostAgent.relayTls`); it pipes
    to the plain listener on loopback, so relay flows log a loopback source IP
    and the token check stays the identity check.
-   `sandbox_proxy/sandbox_identity/resolution.py:IdentityResolver.resolve_session_by_id` accepts a tag
-   only for a session of the IP-resolved user. A forged tag can only move an
-   approval to another session of the same user. The comment in
-   `GateAddon._extract_session_tag` explains why signing the MCP session header
-   adds nothing. Keep the user check. A tag with a command ID is a chat's,
-   and a tag without one is a build session's: each chat sandbox command (VM or container) sends
-   `<chat session>.<command ID>` as the proxy URL user (`server/features/build/sandbox/daemon_harness.py:command_proxy_user`,
-   parsed by `sandbox_proxy/addons/gate.py:parse_session_tag`), and `IdentityResolver.resolve_chat_session`
-   accepts a chat of the owner that is not deleted. Such a request takes the
+   Each chat sandbox command (VM or container) sends `<chat session>.<command ID>` as the proxy URL
+   user (`server/features/build/sandbox/daemon_harness.py:command_proxy_user`,
+   parsed by `sandbox_proxy/addons/gate.py:parse_session_tag`; a tag with no
+   command fails closed), and `IdentityResolver.resolve_chat_session` accepts
+   only a chat of the IP-resolved user that is not deleted. A forged tag can
+   only move an approval to another chat of the same user. Keep the user
+   check. Such a request takes the
    agent policies of that chat (`integrations/policy.py:resolve_chat_action_policies`)
    with no chat grant and no run mode. Allow goes out, and Blocked is denied.
    Ask is held only while a call of the chat waits on the command
@@ -295,9 +287,9 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    so a future stream opt-in cannot skip the cap. Turning on request streaming
    anywhere in the chain blocks requests with `body_too_large`.
 7. `unspecified-never-auto` **`unspecified` is never Allow and never
-   session-granted on an external app.** Personal or task choices cannot make
+   command-granted on an external app.** Personal or task choices cannot make
    an off-catalog request run unattended.
-   `sandbox_proxy/addons/gate.py:GateAddon._session_grant` returns false for
+   `sandbox_proxy/approval_cache.py:command_grant_actions` grants nothing for
    it by the `always_asks` check. The rule covers
    only API apps: an MCP tool named `unspecified` follows the normal
    approval rules.
@@ -305,9 +297,9 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    reads `always_asks` on each action and does not offer Allow for it.
 8. `approval-single-writer` **Approval decisions have one writer.** Only
    `backend/onyx/db/action_approval.py:try_record_decision` writes the decision of a
-   pending row. It arbitrates between the user, a session grant and proxy
+   pending row. It arbitrates between the user, a command grant and proxy
    expiry. The one other path, `GateAddon._apply_session_grant`, inserts a row
-   that is already approved when an existing session grant covers the request.
+   that is already approved when an existing command grant covers the request.
    A new kind of held request must register in `GateAddon._parked` and
    `_inflight_tasks`, or a shutdown leaves its row pending until the orphan
    window.

@@ -105,8 +105,7 @@ one question in the window.
   `users_by_queries_7d`, the number of active users by their question count in 7 days (`q1`, `q2_5`,
   `q6_20`, `q21_50`, `q51_plus`); `agent_messages_7d`, questions to `builtin` and `custom` agents (a
   chat without an agent counts as built-in); `agents_used_7d`, the distinct agents that got a question;
-  `uploads_7d` and `failed_uploads_7d`, user files and failed user files created in 7 days; and
-  `craft_sessions_7d` and `craft_sessions_total`.
+  and `uploads_7d` and `failed_uploads_7d`, user files and failed user files created in 7 days.
 - `setup`: `agents` (custom, not deleted), `llm_providers` (providers per provider type; an unknown type
   counts as `custom`), `mcp_servers`, `custom_actions` (OpenAPI tools), `document_sets`, `slack_bots`,
   `sso_providers` (enabled SSO provider rows), and `sso_configured` (an enabled SSO provider, or Google

@@ -417,12 +417,13 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   costs only cache reads and, while the VM runs, that one delete. A user delete (`delete_user_from_db`
   in a background thread, `UserManager.delete`) and the last-admin tenant
   delete stop the VM and delete every save and record of the
-  sandbox. At the end of each chat retention chain
+  sandbox. A user delete also removes the blobs that Craft stored under the
+  sandbox's file store prefix
+  (`server/features/build/sandbox/snapshot_manager.py:sandbox_blob_prefix`). At the end of each chat retention chain
   (`backend/ee/onyx/background/celery/tasks/ttl_management/tasks.py`),
   `purge_expired_harness_sessions_task` runs on the `sandbox` queue (the
   heavy worker has the host agent client certificates). It purges up to
-  100 saved sessions whose chat session is gone or whose build session had
-  no activity in the window.
+  100 saved sessions whose chat session is gone.
   A purge mark makes a save in progress drop its archive instead of
   committing. Saves are indexed per sandbox in the tenant cache. A session
   purge also takes the chat's next copy generation, so the chat's

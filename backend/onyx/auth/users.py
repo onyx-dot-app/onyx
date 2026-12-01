@@ -149,7 +149,7 @@ from onyx.db.pat import resolve_pat, revoke_all_pats_for_user__no_commit
 from onyx.db.pinned_personas import seed_pinned_personas_from_featured
 from onyx.db.sandbox import (
     get_sandbox_purge_targets,
-    get_user_sandbox_blob_paths,
+    get_user_sandbox_blob_prefixes,
 )
 from onyx.db.sso_provider import lock_sso_provider_for_share
 from onyx.db.users import (
@@ -644,8 +644,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         request: Request | None = None,
     ) -> None:
         await self.on_before_delete(user, request)
-        sandbox_blob_paths = await self.user_db.session.run_sync(
-            partial(get_user_sandbox_blob_paths, user_id=user.id)
+        sandbox_blob_prefixes = await self.user_db.session.run_sync(
+            partial(get_user_sandbox_blob_prefixes, user_id=user.id)
         )
         purge_targets = await self.user_db.session.run_sync(
             partial(get_sandbox_purge_targets, user_id=user.id)
@@ -655,7 +655,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         )
         await self.user_db.session.commit()
         await asyncio.to_thread(finish_user_delete, cleanup)
-        await asyncio.to_thread(delete_sandbox_blobs_best_effort, sandbox_blob_paths)
+        await asyncio.to_thread(delete_sandbox_blobs_best_effort, sandbox_blob_prefixes)
         await asyncio.to_thread(purge_harness_sandboxes, purge_targets)
         await self.on_after_delete(user, request)
 

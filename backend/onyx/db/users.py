@@ -51,7 +51,7 @@ from onyx.db.models import (
 from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.sandbox import (
     get_sandbox_purge_targets,
-    get_user_sandbox_blob_paths,
+    get_user_sandbox_blob_prefixes,
 )
 from onyx.db.utils import is_check_violation, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -1131,12 +1131,14 @@ def delete_user_from_db(
     db_session: Session,
 ) -> None:
     # Collect before the cascade removes the rows; delete only after commit.
-    sandbox_blob_paths = get_user_sandbox_blob_paths(db_session, user_to_delete.id)
+    sandbox_blob_prefixes = get_user_sandbox_blob_prefixes(
+        db_session, user_to_delete.id
+    )
     purge_targets = get_sandbox_purge_targets(db_session, user_to_delete.id)
     cleanup = delete_user_from_db__no_commit(user_to_delete, db_session)
     db_session.commit()
     finish_user_delete(cleanup)
-    delete_sandbox_blobs_best_effort(sandbox_blob_paths)
+    delete_sandbox_blobs_best_effort(sandbox_blob_prefixes)
     purge_harness_sandboxes_in_background(purge_targets)
 
     # NOTE: edge case may exist with race conditions

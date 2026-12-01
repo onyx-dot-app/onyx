@@ -8,13 +8,11 @@ from sqlalchemy.orm import Session
 
 from onyx.db.enums import SandboxStatus
 from onyx.db.models import (
-    BuildSession,
     ChatSession,
     Sandbox,
-    Snapshot,
     User,
 )
-from onyx.server.features.build.sandbox.snapshot_manager import SnapshotManager
+from onyx.server.features.build.sandbox.snapshot_manager import sandbox_blob_prefix
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
@@ -86,55 +84,34 @@ def get_sandbox_by_id(db_session: Session, sandbox_id: UUID) -> Sandbox | None:
     return db_session.execute(stmt).scalar_one_or_none()
 
 
-def get_user_sandbox_blob_paths(db_session: Session, user_id: UUID) -> list[str]:
-    """File store paths of the session snapshots and opencode history that
-    Craft stored for a user."""
-    paths = list(
-        db_session.scalars(
-            select(Snapshot.storage_path)
-            .join(BuildSession, Snapshot.session_id == BuildSession.id)
-            .where(BuildSession.user_id == user_id)
-        ).all()
-    )
+def get_user_sandbox_blob_prefixes(db_session: Session, user_id: UUID) -> list[str]:
+    """File store prefix of the blobs that Craft stored for the user's
+    sandbox; empty when the user has no sandbox."""
     sandbox_id = db_session.scalar(select(Sandbox.id).where(Sandbox.user_id == user_id))
-    if sandbox_id is not None:
-        paths.append(
-            SnapshotManager.opencode_history_storage_path(
-                get_current_tenant_id(), str(sandbox_id)
-            )
-        )
-    return paths
+    if sandbox_id is None:
+        return []
+    return [sandbox_blob_prefix(get_current_tenant_id(), str(sandbox_id))]
 
 
 def get_sandbox_purge_targets(
     db_session: Session, user_id: UUID | None = None
-) -> dict[UUID, list[UUID]]:
-    """Sandbox ID -> its user's build session IDs; one user, or every
-    sandbox of the current tenant."""
-    stmt = select(Sandbox.id, BuildSession.id).outerjoin(
-        BuildSession, BuildSession.user_id == Sandbox.user_id
-    )
+) -> list[UUID]:
+    """Sandbox IDs to purge: one user's, or every sandbox of the current
+    tenant."""
+    stmt = select(Sandbox.id)
     if user_id is not None:
         stmt = stmt.where(Sandbox.user_id == user_id)
-    targets: dict[UUID, list[UUID]] = {}
-    for sandbox_id, session_id in db_session.execute(stmt).all():
-        sessions = targets.setdefault(sandbox_id, [])
-        if session_id is not None:
-            sessions.append(session_id)
-    return targets
+    return list(db_session.scalars(stmt).all())
 
 
 def get_all_sandbox_ids(db_session: Session) -> list[UUID]:
     return list(db_session.scalars(select(Sandbox.id)).all())
 
 
-def get_retained_session_ids(
-    db_session: Session, session_ids: list[UUID], cutoff: datetime.datetime
-) -> set[UUID]:
+def get_retained_session_ids(db_session: Session, session_ids: list[UUID]) -> set[UUID]:
     """The IDs in `session_ids` that chat retention keeps: an existing chat
-    session (the retention task deletes the expired ones), a build session
-    with activity since `cutoff`, or a sandbox ID (the session of the
-    sandbox's browser profile)."""
+    session (the retention task deletes the expired ones), or a sandbox ID
+    (the session of the sandbox's browser profile)."""
     if not session_ids:
         return set()
     profiles = db_session.scalars(
@@ -143,10 +120,4 @@ def get_retained_session_ids(
     chats = db_session.scalars(
         select(ChatSession.id).where(ChatSession.id.in_(session_ids))
     ).all()
-    builds = db_session.scalars(
-        select(BuildSession.id).where(
-            BuildSession.id.in_(session_ids),
-            BuildSession.last_activity_at >= cutoff,
-        )
-    ).all()
-    return {*chats, *builds, *profiles}
+    return {*chats, *profiles}

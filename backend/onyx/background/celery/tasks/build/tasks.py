@@ -37,12 +37,10 @@ def purge_expired_harness_sessions_task(
     tenant_id: str,  # noqa: ARG001
 ) -> None:
     """Firecracker session saves that chat retention no longer keeps. Sent
-    by the EE chat retention chain; uses the window set now."""
-    retention_days = load_settings().maximum_chat_retention_days
-    if retention_days is None:
+    by the EE chat retention chain; does nothing while retention is off."""
+    if load_settings().maximum_chat_retention_days is None:
         return
     purge_expired_harness_sessions(
-        retention_days,
         HARNESS_RETENTION_PURGE_BATCH_SIZE,
         time.monotonic() + TIMEOUT_SECONDS,
     )

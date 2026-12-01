@@ -73,22 +73,6 @@ def _interactive_policies(
     )
 
 
-def resolve_craft_action_policies(
-    db_session: Session,
-    *,
-    integration: Integration,
-    actions: Sequence[IntegrationAction],
-    action_keys: Collection[str],
-    user_id: UUID,
-) -> dict[str, EffectivePolicy]:
-    """The policies of a Craft session: ``actions`` are the stored actions
-    of the integration, and the saved Always allow choices of ``user_id``
-    apply."""
-    return _interactive_policies(
-        db_session, integration, actions, action_keys, user_id, ActionSettings()
-    )
-
-
 def _integration_view(
     db_session: Session,
     integration: Integration,

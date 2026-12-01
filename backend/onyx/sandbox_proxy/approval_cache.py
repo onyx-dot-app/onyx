@@ -3,14 +3,12 @@
 The Postgres `action_approval` row is the source of truth for a decision;
 the signals here are best-effort over `CacheBackend`. Two lists:
 
-* `approval:announce:{session_id}` — proxy RPUSHes after committing the
-  row; the chat-stream merger BLPOPs to emit the card on the live SSE
-  stream. A miss degrades to the FE's next `/live` refetch.
+* `approval:announce:{command_id}` — proxy RPUSHes after committing the
+  row; the call that waits on the chat VM command BLPOPs to show the card.
 * `approval:wake:{approval_id}` — api-server RPUSHes when a decision is
   recorded; the parked proxy BLPOPs to wake before the wait timeout.
 
-A command that a chat runs in its VM uses the announce list under its command
-ID, and four more keys. These keys live only in the cache, with no row: a
+A command that a chat runs in its VM also uses four more keys. These keys live only in the cache, with no row: a
 command grant must end with its command, and the ended mark that ends it is
 cache-only too. A lost grant only asks the user again.
 
@@ -33,7 +31,6 @@ cache-only too. A lost grant only asks the user again.
 import asyncio
 import time
 from collections.abc import Iterable
-from typing import TYPE_CHECKING
 from uuid import UUID
 
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
@@ -42,18 +39,11 @@ from onyx.external_apps.matching.engine import ActionLike, actions_requiring_app
 from onyx.integrations.policy import always_asks
 from onyx.utils.logger import setup_logger
 
-if TYPE_CHECKING:
-    from onyx.db.models import ActionApproval
-
 logger = setup_logger()
 
 # Only need to outlive the gap between RPUSH and the consumer's BLPOP.
 ANNOUNCE_TTL_S = 60
 WAKE_TTL_S = 30
-
-# Session grant cache keys are an acceleration layer. The durable grant source is
-# the action_approval row whose decision was recorded via SESSION_GRANT.
-SESSION_GRANT_TTL_S = 60 * 60
 
 # The call that waits on a command renews the key each second; a lost API
 # process leaves it for this long.
@@ -72,103 +62,9 @@ def _wake_key(approval_id: UUID) -> str:
     return f"approval:wake:{approval_id}"
 
 
-def _session_grant_key(session_id: UUID, integration_id: int, action_type: str) -> str:
-    return f"approval:session-grant:{session_id}:integration:{integration_id}:{action_type}"
-
-
 def announce_approval(approval_id: UUID, session_id: UUID, cache: CacheBackend) -> None:
     cache.rpush(announce_key(session_id), str(approval_id))
     cache.expire(announce_key(session_id), ANNOUNCE_TTL_S)
-
-
-def cache_session_grant_actions(
-    *,
-    session_id: UUID,
-    integration_id: int,
-    action_types: Iterable[str],
-    source_approval_id: UUID,
-    cache: CacheBackend,
-) -> None:
-    """Cache the same integration/action types for this BuildSession.
-
-    One key per action keeps matching simple and conservative: a future
-    multi-action request is auto-approved only when every ASK action it invokes
-    has an active key.
-    """
-    for action_type in set(action_types):
-        cache.set(
-            _session_grant_key(session_id, integration_id, action_type),
-            str(source_approval_id),
-            ex=SESSION_GRANT_TTL_S,
-        )
-
-
-def hydrate_session_grants(
-    *,
-    session_id: UUID,
-    integration_id: int,
-    rows: Iterable["ActionApproval"],
-    cache: CacheBackend | None,
-) -> set[str]:
-    """Union of ASK action types across persisted grant ``rows``, hydrating each
-    row's per-action grant keys as a side effect.
-
-    Hydration is best-effort: skipped when ``cache`` is ``None`` and
-    warned-and-continued on transient cache errors, so callers always get the
-    union back.
-    """
-    granted: set[str] = set()
-    per_row: list[tuple[UUID, list[str]]] = []
-    for row in rows:
-        action_types = actions_requiring_approval(row.actions)
-        granted.update(action_types)
-        per_row.append((row.approval_id, action_types))
-    if cache is not None:
-        try:
-            for source_approval_id, action_types in per_row:
-                cache_session_grant_actions(
-                    session_id=session_id,
-                    integration_id=integration_id,
-                    action_types=action_types,
-                    source_approval_id=source_approval_id,
-                    cache=cache,
-                )
-        except CACHE_TRANSIENT_ERRORS as e:
-            logger.warning(
-                "approval.session_grant_cache_hydrate_failed session_id=%s "
-                "integration=%s error=%s",
-                session_id,
-                integration_id,
-                str(e),
-            )
-    return granted
-
-
-def cached_session_grants_cover(
-    *,
-    session_id: UUID,
-    integration_id: int,
-    action_types: Iterable[str],
-    cache: CacheBackend,
-) -> bool:
-    """Return true iff every action type has an active cached session grant.
-
-    The TTL is sliding while the grant is used. On miss, callers should consult
-    the durable DB grant source and rehydrate this cache when covered.
-    """
-    unique_action_types = set(action_types)
-    if not unique_action_types:
-        return False
-    keys = [
-        _session_grant_key(session_id, integration_id, action_type)
-        for action_type in unique_action_types
-    ]
-    for key in keys:
-        if cache.get(key) is None:
-            return False
-    for key in keys:
-        cache.expire(key, SESSION_GRANT_TTL_S)
-    return True
 
 
 async def wait_for_wake(

@@ -39,15 +39,14 @@ def wait_deadline(created_at: datetime) -> datetime:
 def insert_action_approval(
     db_session: Session,
     *,
-    session_id: UUID | None,
     actions: list[dict[str, Any]],
     app_name: str,
     payload: dict[str, Any],
     integration_id: int | None = None,
     decision: ApprovalDecision | None = None,
     decided_via: ApprovalDecidedVia | None = None,
-    chat_session_id: UUID | None = None,
-    command_id: UUID | None = None,
+    chat_session_id: UUID,
+    command_id: UUID,
 ) -> ActionApproval:
     """Commit an approval row. ``actions`` is the JSONB list of
     ``MatchedAction``-shaped dicts; must be non-empty. Re-sorted
@@ -55,8 +54,8 @@ def insert_action_approval(
     ``integration_id`` attributes the row to an integration; a row with no
     integration (e.g. a bash gate) leaves it NULL.
 
-    The row belongs to the Craft session ``session_id``, or to the chat VM
-    command ``command_id`` of ``chat_session_id``.
+    The row belongs to the chat VM command ``command_id`` of
+    ``chat_session_id``.
 
     Defaults to a pending row (``decision IS NULL``). Passing ``decision``
     inserts it pre-decided — safe to bypass ``try_record_decision``'s
@@ -64,17 +63,12 @@ def insert_action_approval(
     """
     if not actions:
         raise ValueError("actions must be non-empty")
-    if (session_id is None) == (chat_session_id is None) or (
-        chat_session_id is None
-    ) != (command_id is None):
-        raise ValueError("set session_id, or chat_session_id and command_id")
     sorted_actions = sorted(
         actions,
         key=lambda a: POLICY_SEVERITY[ActionPolicy(a["policy"])],
         reverse=True,
     )
     row = ActionApproval(
-        session_id=session_id,
         chat_session_id=chat_session_id,
         command_id=command_id,
         actions=sorted_actions,
@@ -129,27 +123,6 @@ def get_action_approval(
     db_session: Session, approval_id: UUID
 ) -> ActionApproval | None:
     return db_session.get(ActionApproval, approval_id)
-
-
-def list_session_grant_action_approvals(
-    db_session: Session,
-    session_id: UUID,
-    *,
-    integration_id: int | None,
-) -> list[ActionApproval]:
-    """Approved rows covered by a durable session-scope grant for one
-    integration. ``None`` (an integration that was deleted) has no grants."""
-    if integration_id is None:
-        return []
-    stmt = (
-        select(ActionApproval)
-        .where(ActionApproval.session_id == session_id)
-        .where(ActionApproval.integration_id == integration_id)
-        .where(ActionApproval.decision == ApprovalDecision.APPROVED)
-        .where(ActionApproval.decided_via == ApprovalDecidedVia.SESSION_GRANT)
-        .order_by(ActionApproval.decided_at.desc())
-    )
-    return list(db_session.scalars(stmt))
 
 
 def get_chat_action_approval_for_user(
