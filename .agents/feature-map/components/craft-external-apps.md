@@ -186,7 +186,7 @@ the proxy not ready and runs `GateAddon.drain_inflight`, which claims
 `EXPIRED` (or reads the winner) for each parked approval and wakes it.
 
 **Credentials.** The sandbox holds only the placeholder
-`server/features/build/configs.py:SANDBOX_PROXY_INJECTED_PLACEHOLDER`. The
+`configs/sandbox_configs.py:SANDBOX_PROXY_INJECTED_PLACEHOLDER`. The
 resolvers claim a request by host or by the gate's attribution, never by the
 placeholder value. `sandbox_proxy/server.py:build_resolvers` registers the
 resolvers. `backend/onyx/sandbox_proxy/resolvers/onyx_pat.py:OnyxPatResolver` claims the Onyx API host
@@ -243,7 +243,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    to the plain listener on loopback, so relay flows log a loopback source IP
    and the token check stays the identity check.
    Each chat sandbox command (VM or container) sends `<chat session>.<command ID>` as the proxy URL
-   user (`server/features/build/sandbox/daemon_harness.py:command_proxy_user`,
+   user (`server/features/sandbox/daemon_harness.py:command_proxy_user`,
    parsed by `sandbox_proxy/addons/gate.py:parse_session_tag`; a tag with no
    command fails closed), and `IdentityResolver.resolve_chat_session` accepts
    only a chat of the IP-resolved user that is not deleted. A forged tag can
@@ -333,7 +333,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
     second, 60 s TTL) through
     `tools/tool_implementations/sandbox/command_approvals.py:CommandApprovals`,
     which the harness calls before the start or the write
-    (`server/features/build/sandbox/harness_base.py:CommandHold`). The gate holds the request only while the
+    (`server/features/sandbox/harness_base.py:CommandHold`). The gate holds the request only while the
     mark names the tagged chat, writes an `action_approval` row with
     `chat_session_id` and `command_id` (method, origin, path and body as its payload,
     the body decoded by `external_apps/presentation/decode.py:decode_payload`;
@@ -372,7 +372,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
     saved before the call stopped waiting),
     and never covers an action that always asks. The harness drops the
     command's grants when a call sees the command end
-    (`server/features/build/sandbox/daemon_harness.py:_end_exec_session`,
+    (`server/features/sandbox/daemon_harness.py:_end_exec_session`,
     `backend/onyx/sandbox_proxy/approval_cache.py:drop_command_grants`), so a process that the command left
     running gets none; the 4 h TTL (the VM command deadline) covers an end
     that no call reads. The drop first sets an `ended` mark with the grant TTL,

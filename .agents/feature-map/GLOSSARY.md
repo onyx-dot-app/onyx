@@ -15,7 +15,7 @@ owns the rules.
 | Default assistant | `DEFAULT_PERSONA_ID` (0) | The built-in Persona that a chat with no named agent uses. See [[agents-personas]]. |
 | Default Chat | the default assistant's `Persona__Tool` rows | The chat with no custom agent. Its plugin tools are tool rows of the default assistant. See [[plugins#default-chat-is-persona-tool]]. |
 | Onyx | Danswer | Some identifiers and comments say Danswer. It is the same product. |
-| Craft (retired) | `build` | The retired coding-agent product. The backend directory `backend/onyx/server/features/build/` keeps the shared sandbox, scheduled-task and app code. No `/build` API route remains. |
+| Craft (retired) | `craft` | The retired coding-agent product. Its sandbox code is in `backend/onyx/server/features/sandbox/`, and its scheduled tasks run as chats. No `/build` API route remains. |
 | Action | `Tool` | Some UI text calls tools "Actions". The code calls them Tools. |
 | Plugin | MCP server, OpenAPI `Tool`, or external app | The UI word for all three. See [[plugins]]. The `plugin` table (`db/models.py:Plugin`) is different: a package of custom skills. Access reads for custom skills come from it. See [[skills#plugin-tables]]. |
 | Free plan | `Tier.COMMUNITY` | The web UI shows the Community tier as the Free plan. |

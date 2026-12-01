@@ -12,23 +12,23 @@ from typing import cast
 import pytest
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import ExternalAppType
-from onyx.db.skill import RuntimeSkillFolder
-from onyx.external_apps.providers.zendesk import ZendeskProvider
-from onyx.server.features.build.configs import (
+from onyx.configs.sandbox_configs import (
     SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS,
     SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
 )
+from onyx.db.enums import ExternalAppType
+from onyx.db.skill import RuntimeSkillFolder
+from onyx.external_apps.providers.zendesk import ZendeskProvider
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
     BUILTIN_SKILLS_PATH,
     BuiltInSkillDefinition,
 )
-from onyx.skills.chat_files import _add_static_builtin
 from onyx.skills.rendering import (
     render_external_app_files,
     render_external_app_skill,
 )
+from onyx.skills.skill_files import _add_static_builtin
 
 _SCRIPT_TIMEOUT_RE = re.compile(r"^_HTTP_TIMEOUT_SECONDS = (\d+)$", re.MULTILINE)
 _TEMPLATE = "---\nname: x\ndescription: d\n---\n\nbase: {{APP:base_url}}\n"

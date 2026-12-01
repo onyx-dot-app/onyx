@@ -6,6 +6,10 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
+from onyx.configs.sandbox_configs import (
+    SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS,
+    SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
+)
 from onyx.db.enums import ExternalAppType
 from onyx.db.external_app import get_external_app_by_id
 from onyx.db.integration import get_integration_by_kind_row
@@ -19,10 +23,6 @@ from onyx.external_apps.providers.registry import (
 )
 from onyx.integrations.connections import preset_organization_values
 from onyx.integrations.policy import admin_blocked_actions
-from onyx.server.features.build.configs import (
-    SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS,
-    SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
-)
 from onyx.skills.built_in import iter_builtin_skill_files
 from onyx.skills.bundle import SKILL_MD_NAME, TEMPLATE_SUFFIX
 from onyx.tools.tool_name import preset_tool_name

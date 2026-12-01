@@ -28,9 +28,9 @@ from typing import Final, Literal
 from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 from sqlalchemy.orm import Session
 
+from onyx.configs.sandbox_configs import ENABLE_BROWSER
 from onyx.db.enums import ExternalAppType
 from onyx.image_gen.generation import is_image_generation_configured
-from onyx.server.features.build.configs import ENABLE_BROWSER
 from onyx.skills.metadata import SKILLS_DIR, parse_skill_document
 from onyx.skills.models import SkillName, SkillUsage
 

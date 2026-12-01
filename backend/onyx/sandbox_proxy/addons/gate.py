@@ -19,6 +19,9 @@ from mitmproxy.proxy import server_hooks
 from sqlalchemy.orm import Session
 
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
+from onyx.configs.sandbox_configs import (
+    SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
+)
 from onyx.db import action_approval
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import (
@@ -80,9 +83,6 @@ from onyx.sandbox_proxy.sandbox_identity.signed import (
     SignedIdentityError,
     SignedIdentityVerifier,
     parse_signed_identity_header,
-)
-from onyx.server.features.build.configs import (
-    SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
 )
 from onyx.tools.tool_name import connect_tool_name
 from onyx.utils.logger import setup_logger

@@ -55,7 +55,7 @@ updates:
     labels:
       - "dependabot:javascript"
   - package-ecosystem: "bun"
-    directory: "/backend/onyx/server/features/build/sandbox/image/templates/outputs/web"
+    directory: "/backend/onyx/server/features/sandbox/image/templates/outputs/web"
     schedule:
       interval: "weekly"
     cooldown:

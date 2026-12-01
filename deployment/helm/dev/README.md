@@ -5,7 +5,7 @@ and workers locally with hot reload. Telepresence connects these processes to th
 cluster and routes API Service traffic to the local API.
 
 For the Docker sandbox backend, use
-[the Docker backend guide](../../../backend/onyx/server/features/build/sandbox/docker/README.md).
+[the Docker backend guide](../../../backend/onyx/server/features/sandbox/docker/README.md).
 For work that needs no Kubernetes sandboxes, use the ordinary ODS development stack.
 Agent guidance is in [the Craft development skill](../../../.agents/skills/onyx-craft-dev/SKILL.md).
 

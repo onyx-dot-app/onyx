@@ -63,9 +63,9 @@ from onyx.server.features.skill.models import (
     SkillVersionRestoreRequest,
 )
 from onyx.server.features.skill.response_helpers import skill_response_for_user
-from onyx.skills.chat_files import build_chat_skill_files
 from onyx.skills.ingest import delete_bundle_blob
 from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER
+from onyx.skills.skill_files import build_chat_skill_files
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,

@@ -18,12 +18,12 @@ from typing import Protocol
 from uuid import UUID
 
 from onyx.auth.permissions import has_global_permission
+from onyx.configs.sandbox_configs import SANDBOX_BACKEND, SandboxBackend
 from onyx.db.chat import get_chat_session_for_user
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import Permission
 from onyx.db.sandbox import get_sandbox_owner_id
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SandboxIdentity
-from onyx.server.features.build.configs import SANDBOX_BACKEND, SandboxBackend
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()

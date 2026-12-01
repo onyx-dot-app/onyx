@@ -48,7 +48,7 @@ jobs:
       base: ${{ matrix.base }}
       script: .github/scripts/update-browser-task.py
       diff-validator: .github/scripts/verify-browser-pin.py
-      files: backend/onyx/server/features/build/sandbox/image/install-browser.sh
+      files: backend/onyx/server/features/sandbox/image/install-browser.sh
       branch: auto/sandbox-browser/${{ matrix.base }}
       pr-title: "chore(deps): update sandbox Chrome"
       reviewer: ${{ needs.branches.outputs.reviewer }}

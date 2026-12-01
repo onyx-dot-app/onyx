@@ -6,7 +6,7 @@ set -euo pipefail
 ods_audit="$1"
 policy="$2"
 alert="$3"
-installer=backend/onyx/server/features/build/sandbox/image/install-browser.sh
+installer=backend/onyx/server/features/sandbox/image/install-browser.sh
 repo_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
 notify=.github/actions/slack-notify
 

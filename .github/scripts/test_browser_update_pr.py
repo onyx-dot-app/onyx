@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).parent.resolve()
-INSTALLER = "backend/onyx/server/features/build/sandbox/image/install-browser.sh"
+INSTALLER = "backend/onyx/server/features/sandbox/image/install-browser.sh"
 
 
 def run(

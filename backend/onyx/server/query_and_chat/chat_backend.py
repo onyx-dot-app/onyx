@@ -205,7 +205,7 @@ from onyx.secondary_llm_flows.chat_session_naming import (
 )
 from onyx.server.api_key_usage import check_api_key_usage
 from onyx.server.features.action_policies.models import ApprovalChoice
-from onyx.server.features.build.sandbox.firecracker.purge import (
+from onyx.server.features.sandbox.firecracker.purge import (
     purge_deleted_chat_sessions,
 )
 from onyx.server.middleware.rate_limiting import get_feedback_rate_limiters

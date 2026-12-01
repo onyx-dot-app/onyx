@@ -9,7 +9,7 @@ Run commands from the checkout being tested. Use the existing Make targets and V
 The implementation lives in [dev.py](../../../deployment/helm/dev/dev.py); do not replace it with ad hoc lifecycle scripts.
 
 Read [the local Kubernetes guide](../../../deployment/helm/dev/README.md) for setup, environment variables, and recovery.
-For `SANDBOX_BACKEND=docker`, follow [the Docker backend guide](../../../backend/onyx/server/features/build/sandbox/docker/README.md) instead.
+For `SANDBOX_BACKEND=docker`, follow [the Docker backend guide](../../../backend/onyx/server/features/sandbox/docker/README.md) instead.
 For ordinary development without Kubernetes sandboxes, use the `onyx-dev-stack` skill.
 
 ## Inspect and start

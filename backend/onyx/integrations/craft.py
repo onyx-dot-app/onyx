@@ -35,7 +35,10 @@ from onyx.integrations.policy import (
     parse_action_settings,
     resolve_action_policies,
 )
-from onyx.server.features.build.models import TaskActionView, TaskIntegrationView
+from onyx.server.features.scheduled_tasks.models import (
+    TaskActionView,
+    TaskIntegrationView,
+)
 from onyx.tools.models import IntegrationLinkConfiguration
 
 

@@ -56,6 +56,7 @@ from onyx.configs.app_configs import (
 )
 from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.configs.constants import POSTGRES_WEB_APP_NAME, AuthBackend, CacheBackendType
+from onyx.configs.sandbox_configs import SANDBOX_FIRECRACKER_ENABLED
 from onyx.db.engine.async_sql_engine import (
     get_sqlalchemy_async_engine,
     reset_sqlalchemy_async_engine,
@@ -87,10 +88,6 @@ from onyx.server.documents.index_monitoring import router as index_monitoring_ro
 from onyx.server.documents.standard_oauth import router as standard_oauth_router
 from onyx.server.documents.targeted_reindex import router as targeted_reindex_router
 from onyx.server.features.admin_banner.api import admin_router as admin_banner_router
-from onyx.server.features.build.configs import SANDBOX_FIRECRACKER_ENABLED
-from onyx.server.features.build.scheduled_tasks.api import (
-    router as scheduled_tasks_router,
-)
 from onyx.server.features.default_assistant.api import (
     router as default_assistant_router,
 )
@@ -124,6 +121,9 @@ from onyx.server.features.persona.api import admin_agents_router, agents_router
 from onyx.server.features.persona.api import admin_router as admin_persona_router
 from onyx.server.features.persona.api import basic_router as persona_router
 from onyx.server.features.projects.api import router as projects_router
+from onyx.server.features.scheduled_tasks.api import (
+    router as scheduled_tasks_router,
+)
 from onyx.server.features.search.api import router as search_api_router
 from onyx.server.features.skill.api import plugin_router as skill_plugin_router
 from onyx.server.features.skill.marketplace_api import (

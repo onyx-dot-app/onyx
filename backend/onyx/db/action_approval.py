@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from onyx.configs.sandbox_configs import SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS
 from onyx.db.enums import (
     POLICY_SEVERITY,
     ActionPolicy,
@@ -17,7 +18,6 @@ from onyx.db.enums import (
     ApprovalDecision,
 )
 from onyx.db.models import ActionApproval, ChatSession
-from onyx.server.features.build.configs import SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
