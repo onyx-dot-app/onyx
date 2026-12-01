@@ -4,11 +4,8 @@ These tests call LLM providers directly and price each call with Onyx's model ca
 that prompt caching reduces costs.
 """
 
-import json
 import os
-import tempfile
 import time
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -29,8 +26,8 @@ from onyx.llm.multi_llm import LitellmLLM
 from onyx.llm.prompt_cache.processor import process_with_prompt_cache
 from onyx.tracing.flows import LLMFlow
 from tests.common.models import CI_OPENAI_MODEL
+from tests.utils.secret_names import TestSecret
 
-VERTEX_CREDENTIALS_ENV = "VERTEX_CREDENTIALS"
 VERTEX_CLAUDE_MODEL_ENV = "VERTEX_CLAUDE_PROMPT_CACHE_MODEL"
 DEFAULT_VERTEX_CLAUDE_MODEL = "claude-opus-4-5@20251101"
 # A regional endpoint: the global endpoint can serve the second call from a
@@ -90,82 +87,6 @@ def _get_usage_value(usage: Any, key: str) -> int:
     else:
         value = getattr(usage, key, None)  # ods: ignore[getattr]
     return int(value or 0)
-
-
-def _resolve_vertex_credentials() -> tuple[Path, bool]:
-    """Return a path to credentials; support inline JSON or filesystem path."""
-    raw_value = os.environ.get(VERTEX_CREDENTIALS_ENV)
-    if not raw_value:
-        raise FileNotFoundError("Vertex credentials environment variable not set.")
-
-    raw_value = raw_value.strip()
-    candidate_path = Path(raw_value)
-    if len(raw_value) < 100 and candidate_path.exists():
-        return candidate_path, False
-
-    try:
-        json.loads(raw_value)
-    except json.JSONDecodeError as exc:
-        raise ValueError(
-            "Vertex credentials must be a valid JSON string or file path."
-        ) from exc
-
-    temp_file = tempfile.NamedTemporaryFile(
-        mode="w", suffix=".json", delete=False, encoding="utf-8"
-    )
-    try:
-        temp_file.write(raw_value)
-        temp_file.flush()
-    finally:
-        temp_file.close()
-    return Path(temp_file.name), True
-
-
-def _validate_vertex_credentials_file(credentials_path: Path) -> None:
-    """Validate that the credentials file contains a usable service account."""
-    try:
-        content = credentials_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise ValueError(f"Failed to read credentials file: {exc}") from exc
-
-    try:
-        data = json.loads(content)
-    except json.JSONDecodeError as exc:
-        raise ValueError("Credentials file does not contain valid JSON.") from exc
-
-    if not isinstance(data, dict):
-        raise ValueError("Credentials JSON must be an object.")
-
-    cred_type = data.get("type")
-    if cred_type != "service_account":
-        raise ValueError(
-            f"Unsupported credential type '{cred_type}'. Provide a service_account JSON blob."
-        )
-
-    missing_fields = [
-        field
-        for field in ("project_id", "client_email", "private_key")
-        if not data.get(field)
-    ]
-    if missing_fields:
-        raise ValueError(
-            "Missing required service account fields: "
-            + ", ".join(sorted(missing_fields))
-        )
-
-    try:
-        from google.oauth2 import service_account
-
-        service_account.Credentials.from_service_account_info(
-            data,
-            scopes=["https://www.googleapis.com/auth/cloud-platform"],
-        )
-    except (
-        Exception
-    ) as exc:  # pragma: no cover - depends on google SDK validation paths
-        raise ValueError(
-            f"Failed to construct service account credentials: {exc}"
-        ) from exc
 
 
 @pytest.mark.skip(reason="OpenAI prompt caching is unreliable")
@@ -426,72 +347,64 @@ def test_anthropic_prompt_caching_reduces_costs(
     )
 
 
-@pytest.mark.skipif(
-    not os.environ.get(VERTEX_CREDENTIALS_ENV),
-    reason="Vertex AI credentials file not available",
-)
-def test_vertex_claude_prompt_caching_reads_cache() -> None:
+@pytest.mark.secrets(TestSecret.VERTEX_AI_SERVICE_ACCOUNT_JSON)
+def test_vertex_claude_prompt_caching_reads_cache(
+    test_secrets: dict[TestSecret, str],
+) -> None:
     """Claude on Vertex AI writes the shared system prompt to the cache on the
     first call and reads it on a second call with a different question."""
     import random
     import string
 
     model_name = os.environ.get(VERTEX_CLAUDE_MODEL_ENV, DEFAULT_VERTEX_CLAUDE_MODEL)
-    credentials_path, should_cleanup = _resolve_vertex_credentials()
-    try:
-        _validate_vertex_credentials_file(credentials_path)
-        llm = LitellmLLM(
-            api_key=None,
-            model_provider="vertex_ai",
-            model_name=model_name,
-            max_input_tokens=200_000,
-            custom_config={
-                "vertex_credentials": str(credentials_path),
-                "vertex_location": os.environ.get(
-                    VERTEX_CLAUDE_LOCATION_ENV, DEFAULT_VERTEX_CLAUDE_LOCATION
+    llm = LitellmLLM(
+        api_key=None,
+        model_provider="vertex_ai",
+        model_name=model_name,
+        max_input_tokens=200_000,
+        custom_config={
+            "vertex_credentials": test_secrets[
+                TestSecret.VERTEX_AI_SERVICE_ACCOUNT_JSON
+            ],
+            "vertex_location": os.environ.get(
+                VERTEX_CLAUDE_LOCATION_ENV, DEFAULT_VERTEX_CLAUDE_LOCATION
+            ),
+        },
+    )
+    # The random salt keeps earlier runs' cache entries from matching.
+    salt = "".join(random.choices(string.ascii_lowercase, k=32))
+    system_prompt = f"{salt} You answer questions about this document.\n" + " ".join(
+        f"Section {i}: This section discusses neural networks, deep learning, "
+        f"natural language processing, computer vision, and reinforcement "
+        f"learning, and how they change the way people use computers."
+        for i in range(250)
+    )
+    usages: list[Usage] = []
+    for question in (
+        "Reply with exactly one lowercase word: topics",
+        "Reply with exactly one lowercase word: neural",
+    ):
+        try:
+            response = llm.invoke(
+                GenerationRequest(
+                    system_prompt=system_prompt,
+                    messages=[AppUserMessage(content=question)],
+                    options=GenerationOptions(max_tokens=16),
                 ),
-            },
-        )
-        # The random salt keeps earlier runs' cache entries from matching.
-        salt = "".join(random.choices(string.ascii_lowercase, k=32))
-        system_prompt = (
-            f"{salt} You answer questions about this document.\n"
-            + " ".join(
-                f"Section {i}: This section discusses neural networks, deep learning, "
-                f"natural language processing, computer vision, and reinforcement "
-                f"learning, and how they change the way people use computers."
-                for i in range(250)
+                GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
             )
-        )
-        usages: list[Usage] = []
-        for question in (
-            "Reply with exactly one lowercase word: topics",
-            "Reply with exactly one lowercase word: neural",
-        ):
-            try:
-                response = llm.invoke(
-                    GenerationRequest(
-                        system_prompt=system_prompt,
-                        messages=[AppUserMessage(content=question)],
-                        options=GenerationOptions(max_tokens=16),
-                    ),
-                    GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
-                )
-            except ClassifiedLLMError as exc:
-                if exc.error_code != "NOT_FOUND":
-                    raise
-                pytest.fail(
-                    f"Vertex AI cannot reach {model_name!r}. Set "
-                    f"{VERTEX_CLAUDE_MODEL_ENV} to a Claude model that the "
-                    f"project can use. Original error: {exc}"
-                )
-            if response.usage is None:
-                pytest.fail(f"No usage reported for {model_name!r}")
-            print(f"Vertex Claude usage: {response.usage}")
-            usages.append(response.usage)
-    finally:
-        if should_cleanup:
-            credentials_path.unlink(missing_ok=True)
+        except ClassifiedLLMError as exc:
+            if exc.error_code != "NOT_FOUND":
+                raise
+            pytest.fail(
+                f"Vertex AI cannot reach {model_name!r}. Set "
+                f"{VERTEX_CLAUDE_MODEL_ENV} to a Claude model that the "
+                f"project can use. Original error: {exc}"
+            )
+        if response.usage is None:
+            pytest.fail(f"No usage reported for {model_name!r}")
+        print(f"Vertex Claude usage: {response.usage}")
+        usages.append(response.usage)
 
     first, second = usages
     assert first.cache_creation_input_tokens > 0, first

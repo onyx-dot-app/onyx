@@ -30,6 +30,7 @@ class TestSecret(StrEnum):
     OLLAMA_API_KEY = "OLLAMA_API_KEY"
     VERCEL_AI_GATEWAY_API_KEY = "VERCEL_AI_GATEWAY_API_KEY"
     BEDROCK_API_KEY = "bedrock-api-key"
+    VERTEX_AI_SERVICE_ACCOUNT_JSON = "nightly-llm-vertex-ai-custom-config-json"
     ONYX_DEV_LICENSE = "onyx-dev-license"
 
     # Connector test secrets. Member names match the CI env var; values match
