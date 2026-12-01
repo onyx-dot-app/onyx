@@ -25,8 +25,8 @@ function textOf(label: string | RichStr): string {
 
 /**
  * The button's label. When its text changes, the old text fades out, the
- * width adjusts to the new text, then the new text fades in. Clicks are ignored
- * until the new text starts to fade in. Labels that never change cost
+ * width adjusts to the new text, then the new text fades in. The button is
+ * `aria-disabled` and ignores clicks until the new text starts to fade in. Labels that never change cost
  * nothing: no observer, no measuring.
  */
 function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
@@ -65,7 +65,8 @@ function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
 
   // While the label is stale (fading out, or hidden during the resize), the
   // button must not run an action its label does not show yet. A capture
-  // listener on the button stops the click before React's handler sees it.
+  // listener on the button stops the click before React's handler sees it,
+  // and `aria-disabled` tells assistive tech and test runners to wait.
   useLayoutEffect(() => {
     if (phase !== "out" && phase !== "resize") return;
     const control = ref.current?.closest("button, a");
@@ -74,8 +75,14 @@ function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
       event.preventDefault();
       event.stopPropagation();
     };
+    const ariaDisabled = control.getAttribute("aria-disabled");
     control.addEventListener("click", block, true);
-    return () => control.removeEventListener("click", block, true);
+    control.setAttribute("aria-disabled", "true");
+    return () => {
+      control.removeEventListener("click", block, true);
+      if (ariaDisabled === null) control.removeAttribute("aria-disabled");
+      else control.setAttribute("aria-disabled", ariaDisabled);
+    };
   }, [phase]);
 
   // Resize: hold the old width, then transition to the new text's width.

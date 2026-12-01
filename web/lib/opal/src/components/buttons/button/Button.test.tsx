@@ -1,4 +1,4 @@
-import { render, screen } from "@tests/setup/test-utils";
+import { act, render, screen } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import { Button } from "@opal/components";
 import { SvgDownload } from "@opal/icons";
@@ -69,5 +69,50 @@ describe("Button download link", () => {
     expect(control).not.toHaveAttribute("download");
     await user.tab();
     expect(control).not.toHaveFocus();
+  });
+});
+
+describe("Button label change", () => {
+  let rect: jest.SpyInstance;
+  let motion: jest.SpyInstance;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    // jsdom has no layout and the test setup reduces motion; a label with a
+    // width and full motion animates its change.
+    rect = jest
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue({ width: 80 } as DOMRect);
+    motion = jest
+      .spyOn(window, "matchMedia")
+      .mockReturnValue({ matches: false } as MediaQueryList);
+  });
+  afterEach(() => {
+    rect.mockRestore();
+    motion.mockRestore();
+    jest.useRealTimers();
+  });
+
+  it("is aria-disabled and ignores clicks until the new label shows", () => {
+    const onClick = jest.fn();
+    const view = render(<Button onClick={onClick}>Continue</Button>);
+    view.rerender(<Button onClick={onClick}>Add marketplace</Button>);
+
+    const button = screen.getByRole("button");
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
+
+    act(() => jest.advanceTimersByTime(1000));
+    expect(button).not.toHaveAttribute("aria-disabled");
+    expect(button).toHaveTextContent("Add marketplace");
+    button.click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a disabled button aria-disabled after the change", () => {
+    const view = render(<Button disabled>Continue</Button>);
+    view.rerender(<Button disabled>Add marketplace</Button>);
+    act(() => jest.advanceTimersByTime(1000));
+    expect(screen.getByRole("button")).toHaveAttribute("aria-disabled", "true");
   });
 });
