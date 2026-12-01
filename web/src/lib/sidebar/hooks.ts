@@ -21,12 +21,14 @@ import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
 /**
  * The rail window shown now. An agent's welcome screen (`/app?agentId=…`,
  * before its first message) is that agent's page in the Agents window; once
- * the first message makes a chat, the chat is in Chats.
+ * the first message makes a chat, the chat is in Chats. A scheduled run's
+ * chat stays in the Scheduled window.
  */
 export function useSidebarWindow(): SidebarWindow {
   const pathname = usePathname();
   const appPosition = useAppPosition();
   if (pathname === "/app" && appPosition.isAgent()) return "agents";
+  if (pathname === "/app" && appPosition.scheduledRunTask()) return "scheduled";
   return sidebarWindow(pathname);
 }
 

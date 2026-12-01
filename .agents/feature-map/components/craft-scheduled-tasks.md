@@ -27,7 +27,9 @@ do not run. Delete hides the task but keeps its runs. A run that is still
 queued is cancelled when the worker picks it up.
 
 Each fire adds a row to the task's run history. A run opens at
-`/app?chatId=<chat_session_id>`, with a banner that names the task. A running
+`/app?chatId=<chat_session_id>&scheduledTask=<task_id>`, with a banner that
+names the task. The `scheduledTask` parameter keeps the Scheduled window and
+the task's sidebar row selected (`AppPosition.openScheduledRun`). A running
 run streams in the normal chat view. Scheduled chats are not in the chat
 history list or chat search. After a run ends, the user can send follow-ups
 in the same chat; those turns keep the task's integration settings.

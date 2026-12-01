@@ -10,6 +10,8 @@ export const SEARCH_PARAM_NAMES = {
   // The subagent of the open chat that the main view shows
   SUBAGENT_ID: "subagent",
   PROJECT_ID: "projectId",
+  // The scheduled task whose run the open chat is; keeps the Scheduled window
+  SCHEDULED_TASK_ID: "scheduledTask",
   ALL_MY_DOCUMENTS: "allMyDocuments",
   // overrides
   TEMPERATURE: "temperature",
