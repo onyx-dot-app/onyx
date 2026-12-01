@@ -176,8 +176,9 @@ Agent (history, checkpoint, tools, feature, on_drained)
   cache. It uses transcript batches instead when the prefix ends before the
   cutoff, the request has no room, the step has a required or named tool
   choice or a response format, the runtime retries after the provider rejects
-  the request for size, a budget-thinking Claude model is inside a tool loop
-  with thinking, or the reply is unusable. If the summary
+  the request for size, the model uses Anthropic budget thinking and the step
+  request has an assistant message with thinking blocks after its last user
+  message, or the reply is unusable. If the summary
   fails while the request still fits the input limit, it sends the request
   unchanged. `_truncate_context` runs only when the request, or the summarized
   request, does not fit. It runs for every agent, child and model of a turn. A

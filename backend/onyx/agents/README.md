@@ -724,8 +724,9 @@ The runtime summarizes the history in transcript batches instead when one of the
 - The step request cannot hold the instruction and the summary output within the input limit.
 - The step has a required or named tool choice, or a response format.
 - The runtime retries after the provider rejected the request for size.
-- The model uses budget thinking, such as Claude Haiku 4.5, and the step is inside a tool loop with thinking.
-  An appended user message makes the provider drop that loop's thinking, so the cache misses from there.
+- The model uses Anthropic budget thinking, such as Claude Haiku 4.5, and the step request has an assistant message with thinking blocks after its last user message.
+  The appended instruction makes the provider drop that thinking, so the cache misses from there.
+  A step request that ends with a user message, such as a chat reminder, already drops it, so its cache still applies.
 - The reply has tool calls, no text, or an error, aborted or length stop reason.
 - The reply is longer than 1.5 times the summary target, or the summary does not make the context smaller.
 

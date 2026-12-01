@@ -336,7 +336,9 @@ def _summarize_from_step_request(
     leaves out the uncached tail, such as request-only context and reminders.
     The step's options stay unchanged: tool choice and thinking settings,
     including a thinking budget derived from max_tokens, are part of the
-    cache key.
+    cache key. The prefix check finds the last model output by id, so a user
+    message before it that the caller leaves uncached is lost from the
+    summary; chat marks all history cacheable.
     """
     prefix = step_request.messages[: cacheable_message_count(step_request.messages)]
     request = step_request.model_copy(

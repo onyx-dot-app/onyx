@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 
 from onyx.agents.compaction import context_budget, request_tokens
-from onyx.agents.models import AgentState, PreparedStep
+from onyx.agents.models import AgentState, PreparedStep, RunHooks
 from onyx.agents.runtime import Agent
 from onyx.agents.tools import AgentTool
 from onyx.configs.model_configs import GEN_AI_INPUT_TOKEN_SAFETY_MARGIN
@@ -111,10 +111,12 @@ def test_compacted_tool_history_preserves_answer_and_source(
 
 @pytest.mark.secrets(TestSecret.ANTHROPIC_API_KEY)
 @pytest.mark.parametrize(
-    "mid_loop", [False, True], ids=["after-answer", "mid-tool-loop"]
+    ("mid_loop", "reminder"),
+    [(False, False), (True, False), (True, True)],
+    ids=["after-answer", "mid-tool-loop", "mid-tool-loop-with-reminder"],
 )
 def test_compaction_reads_the_prompt_cache_of_the_step_request(
-    test_secrets: dict[TestSecret, str], mid_loop: bool
+    test_secrets: dict[TestSecret, str], mid_loop: bool, reminder: bool
 ) -> None:
     def claude(max_input_tokens: int) -> SummaryRecordingLLM:
         model = SummaryRecordingLLM(
@@ -147,6 +149,19 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
     system_prompt = "You answer from the shipment archive search results."
     # Thinking stays on, as in a chat step.
     options = GenerationOptions(reasoning_effort=ReasoningEffort.LOW)
+    # Chat steps end with a reminder in the uncached tail.
+    prepared = PreparedStep(
+        system_prompt=system_prompt,
+        options=options,
+        assemble_messages=(
+            lambda messages: [
+                *messages,
+                UserMessage(content="Prefer the search tool for archive questions."),
+            ]
+        )
+        if reminder
+        else None,
+    )
 
     def agent(model: SummaryRecordingLLM, messages: list[Message]) -> Agent:
         return Agent(
@@ -155,6 +170,7 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
             system_prompt=system_prompt,
             tools=[search],
             options=options,
+            feature=RunHooks(prepare_step=lambda _: prepared),
             state=AgentState(messages=[message.model_copy() for message in messages]),
         )
 
@@ -207,9 +223,7 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
     # A window where the same request crosses the compaction trigger but still
     # holds the summary instruction and output.
     step_tokens = request_tokens(
-        PreparedStep(system_prompt=system_prompt, options=options).generation_request(
-            history, tools=[search.definition]
-        )
+        prepared.generation_request(history, tools=[search.definition])
     )
     small = claude(
         math.ceil(step_tokens / 0.86 / (1 - GEN_AI_INPUT_TOKEN_SAFETY_MARGIN))
@@ -226,7 +240,7 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
     request, response = small.summaries[0]
     assert response.usage is not None
     print("Compaction usage:", response.usage.model_dump())
-    if mid_loop:
+    if mid_loop and not reminder:
         # A user message after the loop's thinking makes budget-thinking Claude
         # drop it, which misses the cache from there, so the summary uses
         # transcript batches.
