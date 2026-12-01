@@ -731,6 +731,9 @@ The runtime summarizes the history in transcript batches instead when one of the
 - The request raises an error, or the reply has tool calls, no text, or an error, aborted or length stop reason.
 - The reply is longer than 1.5 times the summary target, or the summary does not make the context smaller.
 
+A caller that compacts only to save cache writes passes `batch_fallback=False`; it then gets `ContextLimitError` instead of transcript batches.
+Chat compaction before the prompt cache expires does this (`chat/COMPRESSION.md`).
+
 All summary requests of one compaction share a time budget: the smaller of the caller's total timeout and 180 seconds.
 If this budget expires, context fitting sends the request unchanged when it still fits the input limit.
 Otherwise it uses its truncation fallback.

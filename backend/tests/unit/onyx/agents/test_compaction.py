@@ -1393,6 +1393,61 @@ def test_final_answer_thinking_keeps_the_cache_reading_summary() -> None:
     assert checkpoint.summary.startswith("Summary revision 1")
 
 
+def test_summary_without_batch_fallback_fails_when_the_cache_cannot_be_read() -> None:
+    model = ContextModel(
+        max_input_tokens=64000,
+        model_provider="anthropic",
+        model_name="claude-haiku-4-5",
+    )
+    # A user message after this tool loop's thinking would change cached bytes.
+    source = _fill(model, _cached_history(mid_run=True), 0.9)
+
+    with pytest.raises(ContextLimitError):
+        compact_history(
+            model,
+            source,
+            None,
+            GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            step_request=CACHED_PREFIX_STEP.generation_request(
+                source, tools=CACHED_PREFIX_TOOLS
+            ),
+            batch_fallback=False,
+        )
+    assert not model.summaries
+
+
+def test_step_request_is_the_first_request_of_a_run_without_input() -> None:
+    requests: list[GenerationRequest] = []
+
+    def reply(request: GenerationRequest, _: CancellationSignal) -> AssistantMessage:
+        requests.append(request)
+        return AssistantMessage(content=[TextContent(text="Done")])
+
+    agent = Agent(
+        FakeModelClient(reply),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[
+            AgentTool(definition=definition, execute=lambda _: ToolResult(content=""))
+            for definition in CACHED_PREFIX_TOOLS
+        ],
+        feature=RunHooks(prepare_step=lambda _: CACHED_PREFIX_STEP),
+        state=AgentState(
+            messages=_cached_history()[:4],
+            checkpoint=CompactionCheckpoint(
+                summary="The old question was answered.",
+                covered_through_message_id="answer",
+            ),
+        ),
+    )
+
+    rebuilt = agent.step_request(max_steps=2)
+    agent.start(background=False, max_steps=2).result()
+
+    assert requests[0] == rebuilt.model_copy(
+        update={"reserved_tool_call_ids": requests[0].reserved_tool_call_ids}
+    )
+
+
 def test_summary_timeout_leaves_no_time_for_batches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

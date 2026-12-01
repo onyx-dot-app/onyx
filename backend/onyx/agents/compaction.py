@@ -521,13 +521,15 @@ def compact_history(
     *,
     input_start: int | None = None,
     step_request: GenerationRequest | None = None,
+    batch_fallback: bool = True,
 ) -> CompactionCheckpoint:
     """Summarize history through the selected cutoff.
 
     `step_request` is the request the step would send. The summary first
     extends its cacheable prefix, so the provider reads the cache. When that
     request does not apply or gives no usable summary, the history is
-    summarized in batches.
+    summarized in batches, or, without `batch_fallback`, ContextLimitError
+    is raised.
     """
     budget = context_budget(model)
     start = (
@@ -607,6 +609,8 @@ def compact_history(
         )
     elif checkpoint.summary:
         return checkpoint
+    if not batch_fallback:
+        raise ContextLimitError("The cached-prefix summary is unavailable")
     checkpoint = CompactionCheckpoint(
         summary=_summarize_in_batches(
             model,

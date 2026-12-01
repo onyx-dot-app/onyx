@@ -471,6 +471,33 @@ class Agent:
             raise
         return run
 
+    def step_request(self, *, max_steps: int) -> GenerationRequest:
+        """The request that a run starting now, with no input, sends at its
+        first step when it needs no compaction. It prepares that step and calls
+        no model, so it can rebuild a request that the provider has cached."""
+        hooks, tools = self._bind()
+        state = self.state
+        prepared = PreparedStep(
+            system_prompt=self.system_prompt, options=self.options.model_copy(deep=True)
+        )
+        if hooks.prepare_step is not None:
+            prepared = hooks.prepare_step(
+                StepInput(
+                    history=tuple(state.messages),
+                    input_messages=(),
+                    messages=(),
+                    step=AgentStep(index=0, limit=max_steps),
+                )
+            )
+        phase_tools, prepared = _resolve_step_tools(tools, self._tool_phases, prepared)
+        request = prepared.generation_request(
+            working_messages(state.messages, state.checkpoint),
+            tools=[tool.definition for tool in phase_tools],
+        )
+        return _limit_output(
+            resolve_token_budget(self.llm), request, request_tokens(request)
+        )
+
     def resume(
         self,
         snapshot: RunState,
@@ -1835,18 +1862,18 @@ def _advance_loop(
 
 
 def _resolve_step_tools(
-    run: Run, prepared: PreparedStep
+    tools: Sequence[AgentTool],
+    tool_phases: Mapping[str, frozenset[str]],
+    prepared: PreparedStep,
 ) -> tuple[tuple[AgentTool, ...], PreparedStep]:
     """Resolve fixed schemas and validate step permissions before model or tool effects."""
     phase_names = None
     if prepared.tool_phase is not None:
-        phase_names = run.config.tool_phases.get(prepared.tool_phase)
+        phase_names = tool_phases.get(prepared.tool_phase)
         if phase_names is None:
             raise ValueError(f"Unknown tool phase {prepared.tool_phase!r}")
     phase_tools = tuple(
-        tool
-        for tool in run.config.tools
-        if phase_names is None or tool.name in phase_names
+        tool for tool in tools if phase_names is None or tool.name in phase_names
     )
     advertised_names = frozenset(tool.name for tool in phase_tools)
     allowed = prepared.allowed_tool_names
@@ -1881,7 +1908,9 @@ def _advance_step(
 ) -> bool:
     """Record the step and generate; return False when another owner took its input."""
     cancellation_signal = run.cancellation_signal
-    phase_tools, prepared = _resolve_step_tools(run, prepared)
+    phase_tools, prepared = _resolve_step_tools(
+        run.config.tools, run.config.tool_phases, prepared
+    )
     allowed = prepared.allowed_tool_names
     run._step_tools = [
         tool for tool in phase_tools if allowed is None or tool.name in allowed
