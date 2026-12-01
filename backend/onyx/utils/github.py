@@ -58,15 +58,15 @@ def github_retry_wait(
     retry: int, headers: Mapping[str, str], *, rate_limited: bool
 ) -> float | None:
     """Seconds to wait before retry number ``retry`` (from 0): the server's
-    Retry-After, else the rate limit reset, else exponential backoff. None for
-    a rate limit that gives neither: GitHub asks for at least a minute before
-    retrying it, so it is not retried. Jitter keeps parallel callers from
-    retrying together."""
+    Retry-After, else the reset when no quota remains, else exponential
+    backoff. None for a rate limit that gives neither: GitHub asks for at
+    least a minute before retrying it, so it is not retried. Jitter keeps
+    parallel callers from retrying together."""
     wait = parse_retry_after_seconds(headers.get("Retry-After"))
     reset = headers.get("X-RateLimit-Reset")
     if (
         wait is None
-        and (rate_limited or headers.get("X-RateLimit-Remaining") == "0")
+        and headers.get("X-RateLimit-Remaining") == "0"
         and reset is not None
         and reset.isdigit()
     ):
@@ -472,13 +472,13 @@ def download_github_archive(
             response = _github_get(archive_url, stream=True, max_retries=max_retries)
 
         with response:
+            if github_rate_limit_status(response.status_code, response.headers):
+                raise github_rate_limited(response.headers)
             if response.status_code in {403, 404}:
                 raise OnyxError(
                     OnyxErrorCode.NOT_FOUND,
                     "Repository or revision not found. Check the URL. If the repository is private, connect GitHub and try again.",
                 )
-            if response.status_code == 429:
-                raise github_rate_limited(response.headers)
             if response.status_code != 200:
                 raise OnyxError(
                     OnyxErrorCode.BAD_GATEWAY,
@@ -498,7 +498,10 @@ def download_github_archive(
                         )
                     archive_chunks.append(chunk)
             except requests.RequestException as exc:
-                if attempt == GITHUB_MAX_RETRIES:
+                # A TLS failure does not heal on a new request.
+                if attempt == GITHUB_MAX_RETRIES or isinstance(
+                    exc, requests.exceptions.SSLError
+                ):
                     raise OnyxError(
                         OnyxErrorCode.BAD_GATEWAY,
                         "The GitHub repository download was interrupted. Try again.",

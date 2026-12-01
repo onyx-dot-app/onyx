@@ -1012,8 +1012,8 @@ the app from the same rule
     entries first and then to remote repositories in catalog order, so the
     same marketplace gives the same error. `utils/github.py:_github_get`
     retries 429, 500, 502, 503, 504, a rate-limited 403 and lost connections
-    (`GITHUB_MAX_RETRIES`, waits from Retry-After, the rate limit reset or
-    backoff, each with jitter and a floor); a rate limit with neither
+    (`GITHUB_MAX_RETRIES`, waits from Retry-After, the rate limit reset when
+    no quota remains, or backoff, each with jitter and a floor); a rate limit with neither
     header, or one that asks for a wait over `GITHUB_RETRY_MAX_WAIT_SECONDS`,
     gives the rate-limit error at once. `download_github_archive` also starts
     an interrupted archive read again, up to `GITHUB_MAX_RETRIES` times; those

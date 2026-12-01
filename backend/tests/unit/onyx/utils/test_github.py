@@ -2,6 +2,7 @@
 
 import time
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime, timezone, tzinfo
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -388,6 +389,43 @@ class TestRetries:
         assert get.call_count == 2
         assert len(waits) == 1
 
+    def test_tls_failure_during_download_is_not_retried(
+        self, waits: list[float]
+    ) -> None:
+        broken = _mock_response([], status_code=200)
+        broken.iter_content.side_effect = requests.exceptions.SSLError()
+        with (
+            patch("onyx.utils.github.ssrf_safe_get", return_value=broken) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
+
+        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
+        assert get.call_count == 1
+        assert waits == []
+
+    def test_rate_limited_download_gives_the_rate_limit_error(
+        self, waits: list[float]
+    ) -> None:
+        limited = _mock_response(
+            [],
+            status_code=403,
+            headers=CaseInsensitiveDict(
+                {
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": str(int(time.time()) + 3600),
+                }
+            ),
+        )
+        with (
+            patch("onyx.utils.github.ssrf_safe_get", return_value=limited),
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
+
+        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert waits == []
+
     def test_interrupted_downloads_do_not_multiply_retries(
         self, waits: list[float]
     ) -> None:
@@ -450,14 +488,36 @@ class TestRetryWait:
         assert wait is not None
         assert 1.0 <= wait < 2.0
 
-    def test_rate_limit_reset_is_used_without_remaining_zero(
+    def test_reset_is_waited_for_when_no_quota_remains(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz: tzinfo | None = None) -> "FrozenDatetime":  # noqa: ARG003
+                return cls.fromtimestamp(now.timestamp(), tz=timezone.utc)
+
+        monkeypatch.setattr(github, "datetime", FrozenDatetime)
         monkeypatch.setattr(github.random, "random", lambda: 0.0)
-        headers = CaseInsensitiveDict({"X-RateLimit-Reset": str(int(time.time()) + 10)})
-        wait = github_retry_wait(0, headers, rate_limited=True)
-        assert wait is not None
-        assert 8.0 <= wait <= 10.0
+        headers = CaseInsensitiveDict(
+            {
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": str(int(now.timestamp()) + 10),
+            }
+        )
+        assert github_retry_wait(0, headers, rate_limited=True) == 10.0
+
+    def test_rate_limit_with_quota_left_and_no_retry_after_is_not_retried(
+        self,
+    ) -> None:
+        headers = CaseInsensitiveDict(
+            {
+                "X-RateLimit-Remaining": "12",
+                "X-RateLimit-Reset": str(int(time.time()) + 10),
+            }
+        )
+        assert github_retry_wait(0, headers, rate_limited=True) is None
 
     def test_rate_limit_without_a_wait_header_is_not_retried(self) -> None:
         empty: CaseInsensitiveDict[str] = CaseInsensitiveDict()
