@@ -27,6 +27,7 @@ from smbprotocol.exceptions import (
     SMBOSError,
     SMBResponseException,
 )
+from smbprotocol.header import Commands, NtStatus, Smb2Flags
 from smbprotocol.session import Session
 
 from onyx.configs.constants import DocumentSource
@@ -73,9 +74,14 @@ _CONNECTION_TIMEOUT_SECONDS = 20
 _KEEPALIVE_IDLE_SECONDS = 60
 _KEEPALIVE_INTERVAL_SECONDS = 15
 _KEEPALIVE_PROBES = 4
+# The walk holds one folder's listing in memory to sort it, about 1 KB per
+# entry.
+MAX_FOLDER_ENTRIES = 250_000
 # Let other clients read, write and delete a file while Onyx reads it.
 _SHARE_ALL = "rwd"
 _SMB_2_1 = 0x210
+# The message id of a notification the server sends unasked, e.g. an oplock break.
+_UNSOLICITED_MESSAGE_ID = 0xFFFFFFFFFFFFFFFF
 _DIALECT_NAMES: dict[int, str] = {
     0x202: "2.0.2",
     _SMB_2_1: "2.1",
@@ -189,6 +195,41 @@ def _socket(connection: Connection) -> socket.socket | None:
     return transport._sock if transport is not None else None  # noqa: SLF001
 
 
+def _require_protected_responses(connection: Connection) -> None:
+    """Makes the connection refuse a response that is neither signed nor
+    encrypted as its session requires. smbprotocol accepts a response with no
+    signature, and a plaintext response on an encrypted session, so a host on
+    the path could change what Onyx reads. The check raises in the
+    connection's reader thread, which closes the connection."""
+    verify: Callable[..., None] = connection.verify_signature
+
+    def verify_protected(header: Any, session_id: int, force: bool = False) -> None:
+        session: Session | None = connection.session_table.get(session_id)
+        if (
+            session is not None
+            and not force
+            and header["command"].get_value() != Commands.SMB2_SESSION_SETUP
+            and header["status"].get_value() != NtStatus.STATUS_PENDING
+            and header["message_id"].get_value() != _UNSOLICITED_MESSAGE_ID
+        ):
+            # Only a response that was not encrypted reaches this check.
+            if session.encrypt_data:
+                raise SMBException(
+                    "The file server sent a response without encryption on an "
+                    "encrypted session."
+                )
+            if session.signing_required and not header["flags"].has_flag(
+                Smb2Flags.SMB2_FLAGS_SIGNED
+            ):
+                raise SMBException(
+                    "The file server sent a response without a signature."
+                )
+        verify(header, session_id, force)
+
+    # smbprotocol has no hook for this.
+    connection.verify_signature = verify_protected  # ty: ignore[invalid-assignment]
+
+
 def _peer_address(connection: Connection) -> str | None:
     """The address the connection's socket reached."""
     sock: socket.socket | None = _socket(connection)
@@ -206,10 +247,11 @@ class _PolicedConnectionCache(dict[str, Connection]):
 
     smbclient follows a DFS referral to the server the referral names, and
     signs in there with the same account. It looks a server up here before it
-    connects, and stores the connection here before it signs in. So no
-    account proof goes to a server that fails the policy: not to a referral
-    target, and not to an address that a name resolved to only after the
-    check (DNS rebinding).
+    connects, and stores the connection here after it negotiates and before
+    it signs in. So no account proof goes to a server that fails the policy:
+    not to a referral target, and not to an address that a name resolved to
+    only after the check (DNS rebinding). Each server must also offer SMB 2.1
+    or later, and each connection gets TCP keepalive before the sign-in.
     """
 
     def __init__(self) -> None:
@@ -232,9 +274,17 @@ class _PolicedConnectionCache(dict[str, Connection]):
                     f"Onyx cannot tell which address '{key}' connected to."
                 )
             validate_network_host(peer, "file server address")
+            dialect: int = _dialect(connection)
+            if dialect < _SMB_2_1:
+                raise ConnectorValidationError(
+                    f"The file server '{key}' offers only SMB "
+                    f"{_dialect_name(dialect)}. Onyx needs SMB 2.1 or later."
+                )
         except ConnectorValidationError:
             connection.disconnect(close=False)
             raise
+        _enable_keepalive(connection)
+        _require_protected_responses(connection)
         super().__setitem__(key, connection)
 
 
@@ -272,11 +322,23 @@ class SmbSourceOperations(SourceOperations):
         {CONFIG_HOST, CONFIG_SHARE, CONFIG_PORT, CONFIG_REQUIRE_ENCRYPTION}
     )
 
-    # Guards the lazy session build: the check runner calls one gateway from
-    # several threads. An smbprotocol connection is thread safe.
-    _session_lock: ClassVar[threading.RLock] = threading.RLock()
+    # Guards the creation of each gateway's own lock. Gateways do not define
+    # __init__, so the lock is made on first use.
+    _lock_guard: ClassVar[threading.Lock] = threading.Lock()
     _connection_cache: dict[str, Connection] | None = None
     _validated_host: str | None = None
+
+    @property
+    def _session_lock(self) -> threading.RLock:
+        """Guards this gateway's lazy session build: the check runner calls one
+        gateway from several threads. One per gateway, so a server that does
+        not answer blocks only its own gateway. An smbprotocol connection is
+        thread safe."""
+        lock: threading.RLock | None = self.__dict__.get("_instance_lock")
+        if lock is None:
+            with self._lock_guard:
+                lock = self.__dict__.setdefault("_instance_lock", threading.RLock())
+        return lock
 
     def _config(self) -> SmbConnectorConfig:
         try:
@@ -353,18 +415,20 @@ class SmbSourceOperations(SourceOperations):
         call with the same arguments."""
         host: str = self._checked_host()
         with self._session_lock:
-            session: Session = smbclient.register_session(
-                host, **self._session_kwargs()
-            )
-            connection: Connection = session.connection
-            dialect: int = _dialect(connection)
-            if dialect < _SMB_2_1:
+            try:
+                session: Session = smbclient.register_session(
+                    host, **self._session_kwargs()
+                )
+            except Exception:
+                # smbclient keeps a session whose setup failed, e.g. one that
+                # could not turn on encryption. Reusing it would skip the check.
+                _close_connections(self._cache())
+                raise
+            if self._require_encryption() and not session.encrypt_data:
                 _close_connections(self._cache())
                 raise ConnectorValidationError(
-                    f"The file server '{host}' offers only SMB "
-                    f"{_dialect_name(dialect)}. Onyx needs SMB 2.1 or later."
+                    f"The file server '{host}' did not encrypt the session."
                 )
-            _enable_keepalive(connection)
             return session
 
     def _unc(self, path: str) -> str:
@@ -426,6 +490,10 @@ class SmbSourceOperations(SourceOperations):
                 raise
             # smbprotocol raises ValueError for a failed TCP connection.
             except (SMBException, OSError, ValueError) as e:
+                if not isinstance(e, SMBOSError | SMBResponseException):
+                    # Not a file's error: a failed session, e.g. at a DFS
+                    # referral target, must not stay in the cache.
+                    _close_connections(self._cache())
                 raise self._map_error(e, target) from e
         raise RuntimeError("Bug: the retry loop always returns or raises.")
 
@@ -481,17 +549,24 @@ class SmbSourceOperations(SourceOperations):
         unc: str = self._unc(path)
 
         def read() -> list[SmbEntry]:
-            return [
-                SmbEntry(
-                    name=entry.name,
-                    attributes=entry.smb_info.file_attributes,
-                    creation_time=_aware(entry.smb_info.creation_time),
-                    last_write_time=_aware(entry.smb_info.last_write_time),
-                    change_time=_aware(entry.smb_info.change_time),
-                    size=entry.smb_info.end_of_file,
+            entries: list[SmbEntry] = []
+            for entry in smbclient.scandir(unc, **self._session_kwargs()):
+                if len(entries) >= MAX_FOLDER_ENTRIES:
+                    raise ConnectorValidationError(
+                        f"The folder '{unc}' holds more than {MAX_FOLDER_ENTRIES} "
+                        "entries. Add it to the excluded folders."
+                    )
+                entries.append(
+                    SmbEntry(
+                        name=entry.name,
+                        attributes=entry.smb_info.file_attributes,
+                        creation_time=_aware(entry.smb_info.creation_time),
+                        last_write_time=_aware(entry.smb_info.last_write_time),
+                        change_time=_aware(entry.smb_info.change_time),
+                        size=entry.smb_info.end_of_file,
+                    )
                 )
-                for entry in smbclient.scandir(unc, **self._session_kwargs())
-            ]
+            return entries
 
         try:
             return self._call(read, f"the folder '{unc}'")
