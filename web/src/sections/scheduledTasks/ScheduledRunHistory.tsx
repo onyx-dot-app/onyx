@@ -333,7 +333,8 @@ export default function ScheduledRunHistory({
         getRowId={(row) => row.id}
         pageSize={false}
         onRowClick={(row) => {
-          if (row.chat_session_id) appPosition.openChat(row.chat_session_id);
+          if (row.chat_session_id)
+            appPosition.openScheduledRun(taskId, row.chat_session_id);
         }}
         canClickRow={(row) => Boolean(row.chat_session_id)}
         getRowLabel={(row) =>

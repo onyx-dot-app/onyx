@@ -13,6 +13,7 @@ import { usePathname } from "@opal/navigation";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
+import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
 
 // ---------------------------------------------------------------------------
 // useSidebarWindow
@@ -21,13 +22,27 @@ import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
 /**
  * The rail window shown now. An agent's welcome screen (`/app?agentId=…`,
  * before its first message) is that agent's page in the Agents window; once
- * the first message makes a chat, the chat is in Chats.
+ * the first message makes a chat, the chat is in Chats. A scheduled run's
+ * chat is in the Scheduled window.
  */
 export function useSidebarWindow(): SidebarWindow {
   const pathname = usePathname();
   const appPosition = useAppPosition();
+  const runTaskId = useScheduledRunTaskId();
   if (pathname === "/app" && appPosition.isAgent()) return "agents";
+  if (pathname === "/app" && runTaskId) return "scheduled";
   return sidebarWindow(pathname);
+}
+
+/**
+ * The task of the scheduled run whose chat is open, or null. The URL names it
+ * when the app opened the run, so the window switches at once; any other way
+ * in (a reload, a copied link) waits for the run lookup the banner makes.
+ */
+export function useScheduledRunTaskId(): string | null {
+  const appPosition = useAppPosition();
+  const { data: run } = useScheduledRunOfChat(appPosition.chat());
+  return appPosition.scheduledRunTask() ?? run?.task_id ?? null;
 }
 
 /**
