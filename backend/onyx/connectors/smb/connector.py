@@ -235,6 +235,15 @@ class SmbConnector(
             entry, index_offline_files=self.index_offline_files
         )
 
+    def _parent_last_write_time(self) -> datetime | None:
+        """The last write time of the folder above the path prefix. None when
+        the account may read the prefix and not its parent: then a change of
+        the prefix in the window counts as a move."""
+        try:
+            return self.ops.stat(path=parent_path(self.path_prefix)).last_write_time
+        except SmbAccessDeniedError:
+            return None
+
     def _is_indexable(self, entry: SmbEntry) -> bool:
         return is_indexable_file(
             entry, allow_images=self._allow_images, size_threshold=self.size_threshold
@@ -337,13 +346,7 @@ class SmbConnector(
                     last_write_time=root.last_write_time,
                     # The path prefix can itself be a folder renamed into place.
                     index_all=bool(self.path_prefix)
-                    and moved_since(
-                        root,
-                        self.ops.stat(
-                            path=parent_path(self.path_prefix)
-                        ).last_write_time,
-                        window_start,
-                    ),
+                    and moved_since(root, self._parent_last_write_time(), window_start),
                 )
             ]
             checkpoint.started = True
