@@ -1466,6 +1466,14 @@ test("client credentials get a new organization token and cannot disconnect", as
   const u = user();
   open("configuration");
   const view = await inPanel();
+  expect(
+    await view.findByText(
+      detailCopy.configuration.signIn.clientCredentialsDescription
+    )
+  ).toBeInTheDocument();
+  expect(
+    view.queryByText(detailCopy.configuration.signIn.description)
+  ).not.toBeInTheDocument();
   await u.click(
     await view.findByRole("button", {
       name: detailCopy.configuration.organization.newToken,

@@ -10437,7 +10437,8 @@
           },
           "signIn": {
             "title": "Login",
-            "description": "Se você alterar o método de login, o cliente, as URLs ou os escopos, cada usuário precisará se conectar novamente."
+            "description": "Se você alterar o método de login, o cliente, as URLs ou os escopos, cada usuário precisará se conectar novamente.",
+            "clientCredentialsDescription": "Quando você salva uma alteração nas configurações de login, o Onyx obtém um novo token. Os usuários não precisam se conectar."
           },
           "alwaysAllow": {
             "title": "Usuários podem salvar “Sempre permitir”",

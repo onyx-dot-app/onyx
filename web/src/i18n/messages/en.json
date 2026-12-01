@@ -10437,7 +10437,8 @@
           },
           "signIn": {
             "title": "Sign-in",
-            "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again."
+            "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again.",
+            "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect."
           },
           "alwaysAllow": {
             "title": "Users Can Save Always Allow",

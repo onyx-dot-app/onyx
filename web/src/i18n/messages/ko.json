@@ -10437,7 +10437,8 @@
           },
           "signIn": {
             "title": "로그인",
-            "description": "로그인 방법, 클라이언트, URL 또는 범위를 변경하면 각 사용자가 다시 연결해야 합니다."
+            "description": "로그인 방법, 클라이언트, URL 또는 범위를 변경하면 각 사용자가 다시 연결해야 합니다.",
+            "clientCredentialsDescription": "로그인 설정 변경 사항을 저장하면 Onyx가 새 토큰을 받습니다. 사용자는 연결할 필요가 없습니다."
           },
           "alwaysAllow": {
             "title": "사용자의 \"항상 허용\" 저장 허용",

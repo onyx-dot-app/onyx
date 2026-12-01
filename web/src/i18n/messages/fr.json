@@ -10437,7 +10437,8 @@
           },
           "signIn": {
             "title": "Connexion",
-            "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter."
+            "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter.",
+            "clientCredentialsDescription": "Lorsque vous enregistrez une modification des paramètres de connexion, Onyx obtient un nouveau jeton. Les utilisateurs n'ont pas besoin de se connecter."
           },
           "alwaysAllow": {
             "title": "Les utilisateurs peuvent enregistrer « Toujours autoriser »",

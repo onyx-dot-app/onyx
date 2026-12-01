@@ -354,9 +354,11 @@ export default function IntegrationConfigurationTab({
             font="main-ui-action"
             title={t("signIn.title")}
             description={
-              integration.auth_mode !== "none"
-                ? t("signIn.description")
-                : undefined
+              integration.auth_mode === "none"
+                ? undefined
+                : signIn.authMethod === "client_credentials"
+                  ? t("signIn.clientCredentialsDescription")
+                  : t("signIn.description")
             }
           />
           <IntegrationSignInFields

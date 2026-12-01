@@ -10437,7 +10437,8 @@
           },
           "signIn": {
             "title": "Inicio de sesión",
-            "description": "Si cambias el método de inicio de sesión, el cliente, las URL o los ámbitos, cada usuario debe volver a conectarse."
+            "description": "Si cambias el método de inicio de sesión, el cliente, las URL o los ámbitos, cada usuario debe volver a conectarse.",
+            "clientCredentialsDescription": "Cuando guardas un cambio en la configuración de inicio de sesión, Onyx obtiene un token nuevo. Los usuarios no necesitan conectarse."
           },
           "alwaysAllow": {
             "title": "Los usuarios pueden guardar «Permitir siempre»",

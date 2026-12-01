@@ -10437,7 +10437,8 @@
           },
           "signIn": {
             "title": "登录",
-            "description": "如果更改登录方式、客户端、URL 或权限范围，每个用户都必须重新连接。"
+            "description": "如果更改登录方式、客户端、URL 或权限范围，每个用户都必须重新连接。",
+            "clientCredentialsDescription": "保存登录设置的更改后，Onyx 会获取新的令牌。用户无需连接。"
           },
           "alwaysAllow": {
             "title": "用户可保存“始终允许”",
