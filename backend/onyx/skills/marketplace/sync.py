@@ -91,9 +91,10 @@ def _fetch_remote_entries(
     adapter: GitHubMarketplaceAdapter, remote_entries: list[RemotePlugin]
 ) -> list[ReadyPlugin | BlockedPlugin | UnsupportedPlugin]:
     """The entries of one remote repository, in order. Runs on a worker
-    thread and keeps only the built bundles, not the archive. Raises
-    ValueError as soon as this repository alone passes the marketplace
-    limits, so a worker never holds more than they allow."""
+    thread and keeps only the built bundles, not the archive. Stops after
+    the bundle that takes this repository alone past the marketplace limits,
+    so a worker never holds much more than they allow. The calling thread's
+    budget then fails at or before that bundle, in catalog order."""
     source = remote_entries[0].source
     try:
         files = adapter.fetch_remote(source)
@@ -114,9 +115,12 @@ def _fetch_remote_entries(
             files.links,
             listed_skills_only=False,
         )
-        if isinstance(result, ReadyPlugin):
-            repository_budget.add(result)
         results.append(result)
+        if isinstance(result, ReadyPlugin):
+            try:
+                repository_budget.add(result)
+            except ValueError:
+                break
     return results
 
 
@@ -193,8 +197,10 @@ def _resolve_remote_entries(
         )
         # Applied in entry order, so the same marketplace gives the same error.
         for remote_entries, repository_results in zip(batch, results, strict=True):
+            # A repository past the limits returns fewer results; the budget
+            # then fails on them.
             for (index, _), result in zip(
-                remote_entries, repository_results, strict=True
+                remote_entries, repository_results, strict=False
             ):
                 if isinstance(result, ReadyPlugin):
                     budget.add(result)

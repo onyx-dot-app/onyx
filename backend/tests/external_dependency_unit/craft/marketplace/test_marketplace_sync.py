@@ -1,4 +1,5 @@
 import json
+import os
 import threading
 from typing import Any
 from unittest.mock import patch
@@ -659,6 +660,77 @@ def test_remote_fetches_stay_within_the_worker_count(
 
     assert result.status == MarketplaceSyncStatus.APPLIED
     assert fake_github.max_in_flight == 2
+
+
+def test_the_first_repository_past_the_limits_names_the_error(
+    fake_github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Workers finish in any order, but the error comes from the first
+    repository in the catalog that passes a limit."""
+    many = fake_github.push(
+        _UPSTREAM,
+        "many",
+        {f"s{index}/SKILL.md": skill_md(f"s{index}") for index in range(2)},
+    )
+    large = fake_github.push(
+        _UPSTREAM,
+        "large",
+        {
+            "skills/big/SKILL.md": skill_md("big"),
+            "skills/big/data.bin": os.urandom(50_000),
+        },
+    )
+    fake_github.push(
+        OWNER,
+        REPO,
+        {
+            CLAUDE: catalog_with(
+                [
+                    {
+                        "name": f"many-{index}",
+                        "source": {
+                            "source": "github",
+                            "repo": f"{_UPSTREAM}/many",
+                            "sha": many,
+                        },
+                        "skills": [f"./s{index}"],
+                    }
+                    for index in range(2)
+                ]
+                + [
+                    {
+                        "name": "large",
+                        "source": {
+                            "source": "github",
+                            "repo": f"{_UPSTREAM}/large",
+                            "sha": large,
+                        },
+                    }
+                ]
+            )
+        },
+    )
+    monkeypatch.setattr("onyx.skills.marketplace.reader.GITHUB_SKILL_MAX_COUNT", 1)
+    monkeypatch.setattr("onyx.skills.marketplace.reader._BUNDLES_MAX_BYTES", 20_000)
+    # The first repository downloads only after the second one is built.
+    large_built = threading.Event()
+    fake_github.gates = {f"{ARCHIVE}/{_UPSTREAM}/many/": large_built}
+    build = sync.build_entry_bundle
+
+    def build_then_release(*args: Any, **kwargs: Any) -> Any:
+        result = build(*args, **kwargs)
+        if args[3] == "large":
+            large_built.set()
+        return result
+
+    monkeypatch.setattr(sync, "build_entry_bundle", build_then_release)
+
+    read = sync.read_marketplace_repository(
+        GitHubMarketplaceAdapter(GitHubMarketplaceConfig(owner=OWNER, repo=REPO), None),
+        None,
+    )
+
+    assert read.failure == "The marketplace has more than 1 skills."
 
 
 def test_a_slow_batch_renews_the_sync_lock(
