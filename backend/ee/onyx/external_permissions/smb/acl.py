@@ -42,15 +42,18 @@ READ_MASK = _READ_DATA | _GENERIC_READ | _GENERIC_ALL
 _EVERYONE_SID = "S-1-1-0"
 _AUTHENTICATED_USERS_SID = "S-1-5-11"
 _DOMAIN_USERS_RID = 513
-# Service and placeholder principals: no person signs in as one.
+# Service and placeholder principals: no person signs in as one. CREATOR
+# OWNER and CREATOR GROUP apply only through inheritance, so an entry that is
+# not inherit-only applies to nobody.
 _SERVICE_SIDS = frozenset(
     {
         "S-1-5-18",  # SYSTEM
         "S-1-3-0",  # CREATOR OWNER
         "S-1-3-1",  # CREATOR GROUP
-        "S-1-3-4",  # OWNER RIGHTS
     }
 )
+# OWNER RIGHTS: the current owner of the file, which Onyx does not read.
+_OWNER_RIGHTS_SID = "S-1-3-4"
 
 
 class PrincipalClass(str, Enum):
@@ -59,6 +62,8 @@ class PrincipalClass(str, Enum):
     USER = "user"
     GROUP = "group"
     SERVICE = "service"
+    # OWNER RIGHTS: the file's current owner, whom Onyx does not resolve.
+    OWNER = "owner"
     # A local group or account of the file server (BUILTIN groups included),
     # a principal of another domain, or a deleted one. LDAP cannot name it.
     UNKNOWN = "unknown"
@@ -86,6 +91,8 @@ def classify(sid: str, directory: ActiveDirectory) -> PrincipalClass:
         return PrincipalClass.EVERYONE
     if sid in _SERVICE_SIDS:
         return PrincipalClass.SERVICE
+    if sid == _OWNER_RIGHTS_SID:
+        return PrincipalClass.OWNER
     # A domain controller also lists BUILTIN groups. Those are its own, not
     # the file server's, so only the domain's SIDs are looked up.
     if domain_sid_of(sid) != domain_sid:
@@ -146,13 +153,23 @@ def dacl_readers(
                 raise UnresolvableDenyError(
                     f"A deny entry names {ace.sid}, which the domain does not know."
                 )
+            if principal_class is PrincipalClass.OWNER:
+                raise UnresolvableDenyError(
+                    "A deny entry names OWNER RIGHTS, and Onyx does not read "
+                    "the owner of the file."
+                )
             if principal_class is PrincipalClass.USER:
                 denied_users.add(normalize_sid(ace.sid))
             else:
                 denied_groups.add(normalize_sid(ace.sid))
             continue
         # An allow entry with a condition grants nothing here.
-        if ace.qualified or principal_class is PrincipalClass.SERVICE:
+        # An allow entry for OWNER RIGHTS grants nothing: Onyx does not read
+        # the owner. It is not a local principal, so it is not reported.
+        if ace.qualified or principal_class in (
+            PrincipalClass.SERVICE,
+            PrincipalClass.OWNER,
+        ):
             continue
         if principal_class is PrincipalClass.UNKNOWN:
             unknown_allow_sids.add(normalize_sid(ace.sid))
