@@ -4,6 +4,7 @@ import json
 from typing import Any
 from unittest.mock import MagicMock
 
+import httpx
 import pytest
 from mcp.types import Tool as MCPLibTool
 from mcp.types import ToolAnnotations
@@ -392,3 +393,44 @@ def test_the_server_instructions_describe_the_code_mode_namespace(
     )
 
     assert tool.code_mode_function_name.namespace_description == expected
+
+
+@pytest.mark.parametrize("reject_credentials", [True, False])
+def test_only_an_authoritative_listing_marks_a_refused_credential_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+    integration: Integration,
+    reject_credentials: bool,
+) -> None:
+    credentials = CallCredentials(
+        integration_id=integration.id,
+        auth_method=None,
+        connection_id=None,
+        connection_user_id=None,
+        headers={},
+    )
+    request = httpx.Request("POST", SERVER_URL)
+    refused = httpx.HTTPStatusError(
+        "401", request=request, response=httpx.Response(401, request=request)
+    )
+    rejected: list[CallCredentials] = []
+
+    def discover(*_a: object, **_k: object) -> MCPToolListing:
+        raise refused
+
+    monkeypatch.setattr(
+        mcp_kind, "resolve_call_credentials", lambda *_a, **_k: credentials
+    )
+    monkeypatch.setattr(mcp_kind, "mcp_oauth_server", lambda *_a, **_k: None)
+    monkeypatch.setattr(mcp_kind, "discover_mcp_tools", discover)
+    monkeypatch.setattr(
+        mcp_kind,
+        "mark_credential_rejected",
+        lambda c, **_k: rejected.append(c),
+    )
+
+    with pytest.raises(OnyxError):
+        mcp_kind.fetch_mcp_actions(
+            integration, None, DB, reject_credentials=reject_credentials
+        )
+
+    assert rejected == ([credentials] if reject_credentials else [])

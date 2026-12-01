@@ -142,6 +142,10 @@ PARK_REFUSED_MESSAGE = (
     "program that keeps less data."
 )
 # The result of a parked program that another Monty version cannot load.
+# Bump when the values that programs get from the host change, so a program
+# parked before the change stops instead of reading the new values.
+_HOST_INTERFACE_VERSION = 2
+PROGRAM_VERSION = f"{pydantic_monty.__version__}+host{_HOST_INTERFACE_VERSION}"
 PROGRAM_VERSION_MESSAGE = (
     "The program that waited for approval could not continue after a server "
     "update, so it stopped and its calls that waited did not run. Run the "
@@ -1460,7 +1464,7 @@ class CodeCell:
             end: SandboxResult | ParkedProgram
             if parked is None:
                 end = self._execute(invocation, None)
-            elif parked.monty_version != pydantic_monty.__version__:
+            elif parked.monty_version != PROGRAM_VERSION:
                 end = SandboxResult(status="failed", error=PROGRAM_VERSION_MESSAGE)
             elif self._running_cells.acquire(self._tenant_id, wait=self._stopping):
                 with self._lock:
@@ -1559,7 +1563,7 @@ class CodeCell:
                             filename=f"code-cell-{self.id}.dump",
                             content=parked.snapshot,
                         ),
-                        monty_version=pydantic_monty.__version__,
+                        monty_version=PROGRAM_VERSION,
                         parameters={
                             record.call.tool_name: functions[record.call.function_name]
                             .tool.tool_definition()

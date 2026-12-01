@@ -1310,7 +1310,11 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     raise. The model reads the text in direct tool calls
     (`tools/tool_implementations/mcp/mcp_tool.py:_tool_result_value`).
     `CustomToolCallSummary.call_result` carries the CallToolResult live, and is
-    not saved or streamed. The stub types an MCP function as `CallToolResult`,
+    not saved or streamed. It leaves out the bytes of image, audio and blob
+    content (`tools/tool_implementations/mcp/mcp_tool.py:_program_call_result`): a program cannot show media to
+    the model. A program parked before a change to these values stops on
+    resume (`tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`, Monty version plus
+    `_HOST_INTERFACE_VERSION`); bump that number with such a change. The stub types an MCP function as `CallToolResult`,
     or as its own copy whose `structuredContent` takes the type of the
     tool's output schema
     (`tools/tool_implementations/code_mode/stubs.py:_mcp_result_type`). `CodeModeResultSpec.output_schema` carries the tool's
@@ -1326,7 +1330,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     stub declares the `SearchResult` and `SearchResults` TypedDicts from their
     source, and the result formatter builds those types; `tools/tool_implementations/code_mode/stubs.py` imports no other tool
     implementation. An error result raises
-    `RuntimeError` with the error text. Each `CodeModeCall` keeps its tool call id
+    `RuntimeError` with the error text, except an MCP tool's own `isError`
+    result, which the program gets as its CallToolResult. Each `CodeModeCall` keeps its tool call id
     (`<run call id>:<index>`, the same in traces, saved history and the
     UI), the tool row id (for reconnect cards) and a bounded copy of the text
     (`MAX_SAVED_CALL_CHARS`, `MAX_SAVED_EXECUTION_CHARS`). `chat/tool_results.py`

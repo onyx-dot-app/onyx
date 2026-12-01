@@ -704,7 +704,9 @@ default agent, is Blocked.
    removes no action and no policy, also not a policy that a failed sync kept
    without its action, because one user's credential can see fewer tools than
    the server has, and a dropped Blocked row falls back to the default. Only the admin
-   refresh removes tools. New tools from the automatic refresh run under the
+   refresh removes tools. A refusal in that refresh does not mark the
+   credential rejected (`fetch_mcp_actions(reject_credentials=False)`): it
+   lacks the MCP headers that a chat request can add. New tools from the automatic refresh run under the
    admin default row ("Default for New Actions") or their own default, with no
    admin review. Onyx does not handle `notifications/tools/list_changed`: each
    call opens its own short session, so the server has no session to send it

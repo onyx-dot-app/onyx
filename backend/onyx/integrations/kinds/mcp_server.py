@@ -90,12 +90,18 @@ def mcp_tool_action_spec(tool: MCPLibTool) -> IntegrationActionSpec:
 
 
 def fetch_mcp_actions(
-    integration: Integration, acting_user: User | None, db_session: Session
+    integration: Integration,
+    acting_user: User | None,
+    db_session: Session,
+    *,
+    reject_credentials: bool = True,
 ) -> McpServerActions:
     """Ask the MCP server for its tools with the credential of
     ``acting_user``: the organization connection of a shared server, or the
     connection of ``acting_user`` on an individual server. Raises a 400 when
-    there is no usable credential or the server refuses it."""
+    there is no usable credential or the server refuses it. Without
+    ``reject_credentials``, a refusal does not mark the credential rejected:
+    the listing lacks the headers that a chat request can add."""
     server = get_mcp_server_for_integration(integration.id, db_session)
     if server is None:
         raise OnyxError(
@@ -128,7 +134,9 @@ def fetch_mcp_actions(
             if isinstance(error, MCPReauthenticationRequired)
             else None
         )
-        if rejected_token_fingerprint is not None or has_unauthorized_response(error):
+        if reject_credentials and (
+            rejected_token_fingerprint is not None or has_unauthorized_response(error)
+        ):
             mark_credential_rejected(
                 credentials, rejected_token_fingerprint=rejected_token_fingerprint
             )

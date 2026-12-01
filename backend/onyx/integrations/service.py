@@ -963,7 +963,9 @@ def _discover_and_sync(
         # lock, an update that changed the server meanwhile refuses the result.
         integration_id = integration.id
         target = _mcp_target(integration_id, db_session)
-        listing = fetch_mcp_actions(integration, user, db_session)
+        listing = fetch_mcp_actions(
+            integration, user, db_session, reject_credentials=not keep_missing
+        )
         lock_integration__no_commit(integration_id, db_session)
         if _mcp_target(integration_id, db_session) != target:
             raise OnyxError(

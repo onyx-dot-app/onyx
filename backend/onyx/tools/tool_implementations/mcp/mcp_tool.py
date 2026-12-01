@@ -3,6 +3,7 @@ import time
 from typing import Any
 from uuid import UUID
 
+from mcp.types import AudioContent, CallToolResult, EmbeddedResource, ImageContent
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
@@ -87,6 +88,31 @@ def _tool_result_value(text: str) -> JsonValue:
     except (ValueError, RecursionError):
         return text
     return parsed if isinstance(parsed, dict | list) else text
+
+
+def _program_call_result(result: CallToolResult) -> dict[str, JsonValue]:
+    """The CallToolResult that code mode programs get, without media bytes:
+    a program cannot show media to the model."""
+    content: list[JsonValue] = []
+    for block in result.content:
+        exclude: set[str] | dict[str, set[str]] | None = (
+            {"data"}
+            if isinstance(block, ImageContent | AudioContent)
+            else {"resource": {"blob"}}
+            if isinstance(block, EmbeddedResource)
+            else None
+        )
+        content.append(
+            block.model_dump(
+                mode="json", by_alias=True, exclude_none=True, exclude=exclude
+            )
+        )
+    return {
+        **result.model_dump(
+            mode="json", by_alias=True, exclude_none=True, exclude={"content"}
+        ),
+        "content": content,
+    }
 
 
 def _normalize_parameters_schema(schema: dict[str, Any] | None) -> dict[str, Any]:
@@ -274,9 +300,7 @@ class MCPTool(Tool):
                 cancellation=invocation.cancellation,
             )
 
-            call_result = tool_result.model_dump(
-                mode="json", by_alias=True, exclude_none=True
-            )
+            call_result = _program_call_result(tool_result)
             if tool_result.isError:
                 # A server-reported tool failure does not reject its credentials.
                 message = _tool_result_value(process_mcp_result(tool_result))

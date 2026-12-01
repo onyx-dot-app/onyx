@@ -1106,7 +1106,7 @@ def test_refresh_refuses_actions_of_a_server_url_that_changed_meanwhile(
         default_policy=IntegrationActionPolicyValue.ALLOW,
     )
 
-    def discover_while_the_url_changes(*_: object) -> McpServerActions:
+    def discover_while_the_url_changes(*_: object, **__: object) -> McpServerActions:
         with get_session_with_current_tenant() as other_session:
             other_server = other_session.get(MCPServer, server_id)
             assert other_server is not None
@@ -1150,7 +1150,7 @@ def test_refresh_refuses_actions_of_a_header_template_that_changed_meanwhile(
         default_policy=IntegrationActionPolicyValue.ALLOW,
     )
 
-    def discover_while_the_headers_change(*_: object) -> McpServerActions:
+    def discover_while_the_headers_change(*_: object, **__: object) -> McpServerActions:
         with get_session_with_current_tenant() as other_session:
             other = other_session.get(Integration, integration_id)
             assert other is not None

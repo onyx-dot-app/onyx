@@ -349,6 +349,11 @@ async def initialize_mcp_client(
     )
 
 
+# Code mode shows the first line, so a longer text is cut here, before it is
+# stored.
+MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
+
+
 class MCPToolListing(BaseModel):
     tools: list[MCPLibTool]
     # The server's `initialize` instructions.
@@ -367,8 +372,12 @@ async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
     t2 = time.time()
     tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
     logger.info("Listed tools with server time: %s", time.time() - t2)
+    instructions = init_result.instructions
     return MCPToolListing(
-        tools=tools_response.tools, instructions=init_result.instructions
+        tools=tools_response.tools,
+        instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS]
+        if instructions
+        else None,
     )
 
 
