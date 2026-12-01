@@ -8,6 +8,7 @@ import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { buildDocumentSummaryDisplay } from "@/components/search/DocumentDisplay";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { MinimalOnyxDocument } from "@/lib/search/types";
+import { hasDocumentPreview } from "@/lib/search/utils";
 import { Interactive } from "@opal/core";
 import { richNodes } from "@opal/utils";
 import { timeAgo } from "@opal/time";
@@ -42,12 +43,7 @@ export default function SearchCard({
       window.open(document.link, "_blank", "noopener,noreferrer");
       return;
     }
-    // Only an uploaded file has a preview. Another document without a link,
-    // such as a file on a Windows file share, has nothing to open.
-    if (
-      document.source_type !== ValidSources.File &&
-      document.source_type !== ValidSources.UserFile
-    ) {
+    if (!hasDocumentPreview(document)) {
       return;
     }
     onDocumentClick({
