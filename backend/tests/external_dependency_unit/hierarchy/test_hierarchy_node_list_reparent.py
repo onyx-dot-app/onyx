@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource
 from onyx.db.enums import HierarchyNodeType
-from onyx.db.hierarchy import get_source_hierarchy_node
+from onyx.db.hierarchy import ensure_source_node_exists
 from onyx.db.models import HierarchyNode, User
 from onyx.server.features.hierarchy.api import list_accessible_hierarchy_nodes
 from onyx.server.features.hierarchy.models import HierarchyNodeSummary
@@ -38,8 +38,7 @@ class Tree(BaseModel):
 def _tree(db_session: Session, source: DocumentSource) -> Tree:
     """root -> site -> drive -> folder -> subfolder, and a sibling folder.
     Only the folder and its subfolder grant the folder group."""
-    root = get_source_hierarchy_node(db_session, source)
-    assert root is not None
+    root = ensure_source_node_exists(db_session, source, commit=True)
     tag = uuid4().hex[:8]
 
     def add(
