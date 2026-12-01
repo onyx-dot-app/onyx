@@ -54,7 +54,7 @@ const PEEK_SWITCH_DELAY_MS = 80;
  * dock transition in styles.css (320ms), so the column has finished widening. */
 const PEEK_DOCK_MS = 340;
 /** How long a closing peek fades out before its content goes; the CSS
- * animation (opal-sidebar-peek-out) takes the same time. */
+ * opacity transition on a closing card (styles.css) takes the same time. */
 const PEEK_FADE_MS = 150;
 
 // ---------------------------------------------------------------------------
