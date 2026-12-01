@@ -65,7 +65,7 @@ files into its own folder of the share and removes the folder at the end.
 
 The share holds the folder `Fixtures`:
 
-- `Fixtures/readme.txt`: a file that each domain user can read.
+- `Fixtures/readme.txt`: a file that each enabled domain user can read.
 - `Fixtures/NoAccess`: a folder that only administrators can open.
 - `Fixtures/Loop/again`: a link to `Fixtures`, which Samba follows on the server.
 
@@ -73,14 +73,21 @@ To use other ports or another password, set `SMB_TEST_PORT`,
 `SMB_TEST_LDAPS_PORT`, `SMB_TEST_LDAP_PORT` or `SMB_TEST_PASSWORD` for
 `docker compose` and for `pytest`.
 
+The ports listen on `127.0.0.1` only, because the Administrator password is
+public. To listen on another address, set `SMB_TEST_BIND_ADDRESS` for
+`docker compose`. Only use an address that other computers cannot reach.
+
 ## Connect a local Onyx to the server
 
 1. Start Onyx with the Enterprise Edition enabled, if you want permission sync.
 2. Let connectors reach a private address. In the admin panel, open the
    security settings and set the SSRF protection level to **Validate LLM
-   Requests** or lower. The loopback address needs the lowest level.
+   Requests**. This level also lets connectors reach the loopback address.
 3. If Onyx runs in containers, use a name that reaches your machine from them,
-   and add `dc1.onyx.test` for that address to the containers' hosts.
+   and add `dc1.onyx.test` for that address to the containers' hosts. On
+   Linux, `host-gateway` is the address of the Docker bridge, not
+   `127.0.0.1`. Set `SMB_TEST_BIND_ADDRESS` to that address, for example
+   `172.17.0.1`, and start the server again.
 4. Add a **Windows File Share (SMB)** connector with these values:
 
    | Field | Value |
