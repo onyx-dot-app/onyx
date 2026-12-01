@@ -999,11 +999,12 @@ def test_a_snippet_finds_its_match_where_lowercase_changes_the_length() -> None:
     assert text.endswith(shown[1:])
 
 
-def test_a_snippet_shows_the_words_of_the_query_that_found_its_chunk(
+def test_mixed_searches_keep_snippets_with_their_content_query(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Another query's word near the start does not push the match out."""
+    """An empty content search and a title hit precede the query that finds a chunk."""
     file = _entry(0)[0]
+    title_hit = _entry(1)[0]
     filler = " ".join(f"word{index}" for index in range(80))
 
     @contextmanager
@@ -1011,19 +1012,23 @@ def test_a_snippet_shows_the_words_of_the_query_that_found_its_chunk(
         yield MagicMock()
 
     def search_chunks(request: ChunkIndexRequest, *_args: object) -> list[MagicMock]:
-        if request.query != "otter":
+        if request.query == "beaver":
             return []
+        assert request.query == "otter"
         found = MagicMock(spec=InferenceChunk)
         found.document_id = str(file.library_file_id)
         found.match_highlights = []
-        found.content = f"beaver {filler} the otter swims"
+        found.content = f"beaver heron {filler} the otter swims"
         return [found]
 
     monkeypatch.setattr(artifact_operations, "get_session_with_current_tenant", session)
     monkeypatch.setattr(
         artifact_operations,
         "get_user_artifact_search_candidates",
-        lambda *_args, **_kwargs: [(file.library_file_id, (False, False))],
+        lambda *_args, **_kwargs: [
+            (file.library_file_id, (False, False, False)),
+            (title_hit.library_file_id, (False, True, False)),
+        ],
     )
     for name in ("get_current_search_settings", "get_default_document_index"):
         monkeypatch.setattr(artifact_operations, name, MagicMock())
@@ -1032,18 +1037,29 @@ def test_a_snippet_shows_the_words_of_the_query_that_found_its_chunk(
     monkeypatch.setattr(
         artifact_operations,
         "get_user_published_files_by_id",
-        lambda *_args, **_kwargs: {file.library_file_id: (file, True)},
+        lambda *_args, **_kwargs: {
+            file.library_file_id: (file, True),
+            title_hit.library_file_id: (title_hit, False),
+        },
     )
 
     found = artifact_operations.search_artifacts(
         uuid4(),
         CancellationSignal(),
         LibrarySearchArguments.model_validate(
-            {"search_query": [{"q": "otter"}, {"q": "beaver"}]}
+            {
+                "search_query": [
+                    {"q": "beaver"},
+                    {"q": "heron", "search_title_only": True},
+                    {"q": "otter"},
+                ]
+            }
         ),
     )
 
-    (snippet,) = found.results[0].snippets or []
+    snippets = {hit.file.library_file_id: hit.snippets for hit in found.results}
+    assert not snippets[title_hit.library_file_id]
+    (snippet,) = snippets[file.library_file_id] or []
     assert snippet.endswith("the otter swims")
 
 
