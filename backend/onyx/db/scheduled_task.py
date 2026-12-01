@@ -756,7 +756,7 @@ def notify_run_owner__no_commit(
                     ),
                     # A run that failed before its chat opens its task.
                     "link": (
-                        f"/app?chatId={run.chat_session_id}"
+                        f"/app?chatId={run.chat_session_id}&scheduledTask={task.id}"
                         if run.chat_session_id
                         else f"/app/scheduled-tasks/{task.id}"
                     ),
