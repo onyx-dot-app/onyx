@@ -6,7 +6,7 @@ import pytest
 
 from onyx.access.models import ExternalAccess
 from onyx.connectors.connector_runner import CheckpointOutputWrapper
-from onyx.connectors.exceptions import CredentialInvalidError
+from onyx.connectors.exceptions import ConnectorValidationError, CredentialInvalidError
 from onyx.connectors.models import (
     ConnectorFailure,
     Document,
@@ -626,3 +626,15 @@ def test_a_path_prefix_through_a_link_is_reported(
     )
 
     assert smb_connector.path_prefix_crosses_link(ops, "Dept/Plans") is crosses
+
+
+def test_a_parent_too_large_to_list_is_checked_on_its_own() -> None:
+    connector, ops = _connector(
+        {"": ConnectorValidationError("holds more than 250000 entries")},
+        path_prefix="Projects",
+    )
+    ops.stat.side_effect = lambda *, path: _folder(  # noqa: ARG005
+        "Projects", attributes=FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+    assert smb_connector.path_prefix_crosses_link(ops, "Projects") is True

@@ -266,9 +266,9 @@ _SHARE_PERMISSIONS_LOCATION = (
     "Advanced Sharing, Permissions."
 )
 _NARROW_SHARE_FIX = (
-    "Give the share Read for Everyone, Authenticated Users or Domain Users "
-    "and restrict access with NTFS permissions, or index this share without "
-    "permission sync."
+    "Give the share Read for Everyone or Authenticated Users and restrict "
+    "access with NTFS permissions, or index this share without permission "
+    "sync."
 )
 _PRIVATE_UNTIL_FIXED = (
     "Until then, permission sync gives no user access to the files of this share."
@@ -288,9 +288,10 @@ class _SharePermissionsCheck(_DirectoryCheck):
             check_id=SHARE_PERMISSIONS_CHECK_ID,
             display_name="The share lets in every domain user",
             remediation=(
-                f"{_SHARE_PERMISSIONS_LOCATION} Give Read to Everyone, "
-                "Authenticated Users or Domain Users there, with no deny entry, "
-                "and restrict access with NTFS permissions. If Onyx cannot read the share permissions, check "
+                f"{_SHARE_PERMISSIONS_LOCATION} Give Read to Everyone or "
+                "Authenticated Users there, with no deny entry, and restrict "
+                "access with NTFS permissions. If Onyx cannot read the share "
+                "permissions, check "
                 "them yourself, then turn on 'Share Permissions Confirmed' "
                 "below Path Prefix."
             ),
@@ -353,8 +354,9 @@ class _SharePermissionsCheck(_DirectoryCheck):
                 f"Onyx cannot read the permissions of the share '{config.share}': "
                 "Windows shows them only to an administrator of the file server. "
                 f"Check them yourself. {_SHARE_PERMISSIONS_LOCATION} If they give "
-                "Read to Everyone, Authenticated Users or Domain Users with no "
-                "deny entry (a new share gives Read to Everyone), turn on 'Share "
+                "Read to Everyone or Authenticated Users with no deny entry (a "
+                "new share gives Read to Everyone), or to Domain Users while "
+                "every enabled domain user is a member, turn on 'Share "
                 "Permissions "
                 "Confirmed' below Path Prefix. Each file's NTFS permissions then "
                 "decide who finds it. If they let in fewer users, for example "
