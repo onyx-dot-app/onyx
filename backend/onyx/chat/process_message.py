@@ -61,6 +61,7 @@ from onyx.chat.models import (
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import (
     calculate_reserved_tokens,
+    combine_chat_instructions,
     get_default_base_system_prompt,
 )
 from onyx.chat.run_store import (
@@ -744,17 +745,11 @@ def prepare_chat_turn(
             agent_instructions = (
                 persona.system_prompt if persona.id != DEFAULT_PERSONA_ID else None
             )
-            if persona.replace_base_system_prompt:
-                # The agent instructions already appear in the system message.
-                custom_prompt = project_instructions or None
-            elif project_instructions and agent_instructions:
-                custom_prompt = (
-                    f"Project instructions:\n{project_instructions}\n\n"
-                    f"Agent instructions:\n{agent_instructions}\n\n"
-                    "If these instructions conflict, follow the agent instructions."
-                )
-            else:
-                custom_prompt = agent_instructions or project_instructions or None
+            custom_prompt = combine_chat_instructions(
+                project_instructions,
+                agent_instructions,
+                persona.replace_base_system_prompt,
+            )
             base_system_prompt = get_default_base_system_prompt(db_session)
             # The estimate names the tools of the first model's shapes.
             tool_family = selected_models[0][0].config.tool_family
