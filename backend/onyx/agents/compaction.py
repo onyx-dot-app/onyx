@@ -1,6 +1,6 @@
 """Build bounded model context without changing recorded execution output."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from functools import lru_cache
 from time import monotonic
 from typing import TYPE_CHECKING
@@ -128,6 +128,21 @@ def context_budget(model: LLM) -> ContextBudget:
         recent=max(1, int(limit * RECENT_CONTEXT_RATIO)),
         summary=max(1, min(SUMMARY_OUTPUT_LIMIT, limit // 8)),
     )
+
+
+def checkpoint_covers_any(
+    checkpoint: CompactionCheckpoint,
+    messages: Sequence[Message],
+    message_ids: Collection[str | None],
+) -> bool:
+    """Check the inclusive summarized prefix. A missing cutoff covers no messages."""
+    found = False
+    for message in messages:
+        if message.id in message_ids:
+            found = True
+        if message.id == checkpoint.covered_through_message_id:
+            return found
+    return False
 
 
 def checkpoint_boundary(
