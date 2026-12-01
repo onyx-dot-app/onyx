@@ -15829,6 +15829,9 @@
       "loadingMore": {
         "description": "جارٍ تحميل المزيد..."
       },
+      "parentHidden": {
+        "description": "يظهر هنا لأنه لا يمكنك فتح المجلد الذي يحتوي عليه."
+      },
       "selectedCount": {
         "label": "{count, plural, one {# عنصر محدد} other {# عناصر محددة}}"
       },
