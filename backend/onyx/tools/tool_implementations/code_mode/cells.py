@@ -212,12 +212,12 @@ def durable_details(details: BaseModel | None) -> CodeModeCallDetails | None:
             durable = as_base(details, kind)
             if (
                 isinstance(durable, CustomToolCallSummary)
-                and durable.structured_result is not None
+                and durable.call_result is not None
             ):
                 # Saved results exclude it; cleared so that the cell's call records
                 # do not hold it for the rest of the run. A copy, since `as_base`
                 # can return the live details.
-                durable = durable.model_copy(update={"structured_result": None})
+                durable = durable.model_copy(update={"call_result": None})
             # `kind` is a member of the CodeModeCallDetails union.
             return cast(CodeModeCallDetails, durable)
     return None
@@ -1502,6 +1502,7 @@ class CodeCell:
                 function_names=frozenset(program.stubs.functions),
                 plain_functions=store.functions,
                 async_functions=program.stubs.async_functions,
+                global_values=program.stubs.global_values,
                 handler=self._call,
                 cancellation=self._stopping,
                 limits=program.limits,

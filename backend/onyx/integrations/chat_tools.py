@@ -40,6 +40,7 @@ from onyx.integrations.policy import (
     resolve_action_policies,
 )
 from onyx.integrations.registry import get_kind_handler
+from onyx.integrations.service import refresh_mcp_actions_in_background
 from onyx.tools.interface import Tool
 from onyx.tools.models import IntegrationChatRequest, ToolApprovalScope
 from onyx.tools.tool_implementations.api_app.connect_tool import AppConnectTool
@@ -190,7 +191,7 @@ def build_integration_chat_tools(
                 config = McpServerKindHandler.config_from_server(
                     servers[integration_id]
                 )
-            tools += _integration_tools(
+            integration_tools = _integration_tools(
                 db_session,
                 integration,
                 agent_integration.settings,
@@ -206,6 +207,15 @@ def build_integration_chat_tools(
                 granted_actions=grants[integration_id],
                 config=config,
             )
+            tools += integration_tools
+            # The refresh needs a user whose credential reaches the server: one
+            # that got tools, or any user when the server has no actions yet.
+            if (
+                integration_id in servers
+                and user_id
+                and (integration_tools or not actions[integration_id])
+            ):
+                refresh_mcp_actions_in_background(integration_id, user_id)
         except Exception:
             # One broken integration does not stop the turn.
             logger.exception(

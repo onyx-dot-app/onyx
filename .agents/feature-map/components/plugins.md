@@ -347,7 +347,8 @@ only the configuration of a chat that does not exist yet.
    (`backend/onyx/db/persona.py:_attach_default_chat_tools__no_commit`). MCP
    and built-in tools stay attached when disabled, and construction skips them.
 6. `discovery-does-not-select` **Tool discovery writes only actions.**
-   A refresh (`backend/onyx/integrations/service.py:refresh_actions__no_commit`)
+   A refresh (`backend/onyx/integrations/service.py:refresh_actions__no_commit`,
+   or the hourly one from chat, `refresh_mcp_actions_in_background`)
    never writes `Persona__Tool` or agent settings. A new action follows the
    admin default row and the agent's `default` setting.
 7. `no-workspace-enable-from-url` **A URL never turns an integration on.**

@@ -31,6 +31,7 @@ from onyx.sandbox_proxy.resolvers.mcp_matching import (
     IntegrationMatchTarget,
     parse_target,
 )
+from onyx.server.features.mcp.client import MCPToolListing
 from onyx.tools.models import ToolApprovalScope
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 
@@ -124,9 +125,16 @@ def test_discovered_tools_map_to_actions_with_read_only_defaults(
         mcp_kind, "resolve_call_credentials", lambda *_a, **_k: credentials
     )
     monkeypatch.setattr(mcp_kind, "mcp_oauth_server", lambda *_a, **_k: None)
-    monkeypatch.setattr(mcp_kind, "discover_mcp_tools", lambda *_a, **_k: tools)
+    monkeypatch.setattr(
+        mcp_kind,
+        "discover_mcp_tools",
+        lambda *_a, **_k: MCPToolListing(tools=tools, instructions="Use search."),
+    )
 
-    specs = mcp_kind.fetch_mcp_actions(integration, None, DB)
+    listing = mcp_kind.fetch_mcp_actions(integration, None, DB)
+    specs = listing.actions
+
+    assert listing.instructions == "Use search."
 
     assert [(s.key, s.display_name, s.read_only, s.default_policy) for s in specs] == [
         ("search", "Search", True, IntegrationActionPolicyValue.ALLOW),
@@ -159,7 +167,11 @@ def test_mcp_tool_cannot_take_a_builtin_action_key(
         mcp_kind, "resolve_call_credentials", lambda *_a, **_k: credentials
     )
     monkeypatch.setattr(mcp_kind, "mcp_oauth_server", lambda *_a, **_k: None)
-    monkeypatch.setattr(mcp_kind, "discover_mcp_tools", lambda *_a, **_k: tools)
+    monkeypatch.setattr(
+        mcp_kind,
+        "discover_mcp_tools",
+        lambda *_a, **_k: MCPToolListing(tools=tools, instructions="Use search."),
+    )
 
     with pytest.raises(OnyxError, match="reserved") as error:
         mcp_kind.fetch_mcp_actions(integration, None, DB)
@@ -350,3 +362,33 @@ def test_build_chat_tools_sets_approval_and_schemas(
     assert create.tool_definition().parameters == {"type": "object", "properties": {}}
     assert search.bind(MagicMock()).approval_required == frozenset()
     assert create.bind(MagicMock()).approval_required == frozenset({create.name})
+
+
+@pytest.mark.parametrize(
+    ("instructions", "expected"),
+    [("Search before you fetch.", "Search before you fetch."), (None, "Issues.")],
+)
+def test_the_server_instructions_describe_the_code_mode_namespace(
+    integration: Integration,
+    server: MCPServer,
+    instructions: str | None,
+    expected: str,
+) -> None:
+    integration.description = "Issues."
+    server.instructions = instructions
+    ctx = ChatToolContext(
+        credentials=CallCredentials(
+            integration_id=integration.id,
+            auth_method=None,
+            connection_id=None,
+            connection_user_id=None,
+            headers={},
+        ),
+        approval_for=lambda _key: None,
+    )
+
+    [tool] = McpServerKindHandler().build_chat_tools(
+        integration, [IntegrationAction(id=11, key="search")], ctx, DB
+    )
+
+    assert tool.code_mode_function_name.namespace_description == expected

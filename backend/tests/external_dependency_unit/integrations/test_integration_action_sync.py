@@ -12,7 +12,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -35,6 +35,7 @@ from onyx.db.models import (
     ExternalApp,
     Integration,
     IntegrationAction,
+    IntegrationActionPolicy,
     Tool,
 )
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
@@ -377,3 +378,55 @@ def test_replace_keeps_other_sources_and_first_duplicate(
     actions = {a.key: a for a in list_integration_actions(integration.id, db_session)}
     assert set(actions) == {"from_mcp", "a"}
     assert actions["a"].description == "first"
+
+
+def test_replace_keep_missing_adds_and_updates_but_removes_nothing(
+    db_session: Session, created: Created
+) -> None:
+    # The source of the actions, not the integration's kind, picks the rules.
+    integration, _app = _external_app(
+        db_session, created, ExternalAppType.CUSTOM, ["https://internal.example.com/**"]
+    )
+    for key in ("search", "delete_all"):
+        db_session.add(
+            IntegrationAction(
+                integration_id=integration.id,
+                key=key,
+                source=IntegrationActionSource.MCP,
+                display_name=key,
+                description="old",
+            )
+        )
+    db_session.add(
+        IntegrationActionPolicy(
+            integration_id=integration.id,
+            action="delete_all",
+            policy=IntegrationActionPolicyValue.BLOCKED,
+        )
+    )
+    db_session.commit()
+
+    mcp_spec = _spec("search", "new").model_copy(
+        update={"source": IntegrationActionSource.MCP}
+    )
+    added_spec = _spec("create", "new").model_copy(
+        update={"source": IntegrationActionSource.MCP}
+    )
+    replace_integration_actions__no_commit(
+        integration.id,
+        IntegrationActionSource.MCP,
+        [mcp_spec, added_spec],
+        db_session,
+        keep_missing=True,
+    )
+    db_session.commit()
+
+    actions = {a.key: a for a in list_integration_actions(integration.id, db_session)}
+    assert set(actions) == {"search", "delete_all", "create"}
+    assert actions["search"].description == "new"
+    policies = db_session.scalars(
+        select(IntegrationActionPolicy.action).where(
+            IntegrationActionPolicy.integration_id == integration.id
+        )
+    ).all()
+    assert policies == ["delete_all"]

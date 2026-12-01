@@ -144,7 +144,8 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         shape's run tool is execute_code. OPENAI: run
                                         (code, yield_time_ms, max_output_tokens) / wait
                                         (cell_id, yield_time_ms, max_tokens, terminate),
-                                        tool_search(query, limit); token budgets convert to
+                                        tool_search(query, limit) -> {"tools": [...]} and
+                                        ALL_TOOLS, as Codex; token budgets convert to
                                         characters through tool_implementations/utils.py:
                                         output_chars_from_tokens. CLAUDE: run
                                         (code, timeout) / poll (cell_id, timeout,
@@ -1191,8 +1192,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     that stays unique among the turn's functions. The description lists each
     namespace of deferred functions on one line with the first line of its
     description (`CodeModeFunctionName.namespace_description`, set by the
-    group's owner: a fixed line for a built-in group such as `library`, the
-    integration's description for an MCP server), cut to 250 characters.
+    group's owner: a fixed line for a built-in group such as `library`; for
+    an MCP server, the `instructions` of its `initialize` result, stored in
+    `mcp_server.instructions` at each tool listing, else the integration's
+    description, as Codex does), cut to 250 characters.
     Namespaces follow the tool order (`tools/ordering.py:tool_order`): by
     the rank of their tools, then by namespace name, so built-in namespaces
     come before those of integrations (rank `INTEGRATION`). The listed
@@ -1212,7 +1215,13 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     model does not read the functions as tools that it can call directly.
     `store`, `load`, `yield_control`, the `ToolMatch` type and the shape's
     search and describe functions (`tool_search` in the OpenAI shape;
-    `search_tools` and `describe_tool` in the Claude shape) stay globals; a
+    `search_tools` and `describe_tool` in the Claude shape) stay globals. The
+    OpenAI shape copies Codex (`CodeModeShape.codex_discovery`): `tool_search`
+    returns `{"tools": [{name, description}]}`, each description ending with
+    the function's stub, and programs also get `ALL_TOOLS`, every function's
+    name and description (`ToolStubs.global_values`, which the sandbox gives
+    at the name lookup). The Claude shape returns a list of `{name,
+    description, stub}`. A
     function can take one of their names, and only the result types that the
     stubs declare avoid them (`tools/tool_implementations/code_mode/shapes.py:PROGRAM_SEARCH_NAMES`, every shape's). An explicit `import tools` or
     `from tools import f` stops the program before it runs
@@ -1293,14 +1302,18 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     effects, also the unfinished ones. Each tool owns what a program receives:
     `Tool.code_mode_result` (`tools/models.py:CodeModeResultSpec`) gives the
     stub return type, the conversion (`CodeModeResultKind`: a JSON object, text,
-    JSON when it parses, or an MCP result unwrapped from `{"tool_result": ...}`)
-    and whether the call takes a citation block. A program gets an MCP result
-    as the server's `structuredContent` when it sends one, else its text
-    (parsed when it is valid JSON); the model reads the text in
-    direct tool calls (`tools/tool_implementations/mcp/mcp_tool.py:_tool_result_value`).
-    `CustomToolCallSummary.structured_result` carries the server's structured
-    content live, and is not saved or streamed. A server-reported tool failure
-    (`isError`) is an error result. `CodeModeResultSpec.output_schema` carries the tool's
+    JSON when it parses, or an MCP CallToolResult)
+    and whether the call takes a citation block. As in Codex, a program gets
+    an MCP tool's whole CallToolResult as the server sent it: `content`,
+    `structuredContent` and `isError`. A server-reported failure (`isError`)
+    returns that result and does not raise; auth and transport failures still
+    raise. The model reads the text in direct tool calls
+    (`tools/tool_implementations/mcp/mcp_tool.py:_tool_result_value`).
+    `CustomToolCallSummary.call_result` carries the CallToolResult live, and is
+    not saved or streamed. The stub types an MCP function as `CallToolResult`,
+    or as its own copy whose `structuredContent` takes the type of the
+    tool's output schema
+    (`tools/tool_implementations/code_mode/stubs.py:_mcp_result_type`). `CodeModeResultSpec.output_schema` carries the tool's
     stored `outputSchema` (`Tool.mcp_output_schema`, saved when the server's
     tools sync). The stub declares it as a TypedDict when its top level is an
     object whose property names are Python names that NFKC does not change;

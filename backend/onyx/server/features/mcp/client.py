@@ -349,7 +349,13 @@ async def initialize_mcp_client(
     )
 
 
-async def _discover_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
+class MCPToolListing(BaseModel):
+    tools: list[MCPLibTool]
+    # The server's `initialize` instructions.
+    instructions: str | None
+
+
+async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
     # 1) initialize
     import time
 
@@ -361,7 +367,9 @@ async def _discover_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
     t2 = time.time()
     tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
     logger.info("Listed tools with server time: %s", time.time() - t2)
-    return tools_response.tools
+    return MCPToolListing(
+        tools=tools_response.tools, instructions=init_result.instructions
+    )
 
 
 def _discovery_failure(error: Exception) -> MCPFailure:
@@ -377,7 +385,7 @@ def discover_mcp_tools(
     connection_headers: dict[str, str] | None = None,
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
-) -> list[MCPLibTool]:
+) -> MCPToolListing:
     """
     Synchronous wrapper for discovering MCP tools.
     """

@@ -74,6 +74,14 @@ def get_mcp_server_for_integration(
     )
 
 
+def set_mcp_server_instructions__no_commit(
+    integration_id: int, instructions: str | None, db_session: Session
+) -> None:
+    server = get_mcp_server_for_integration(integration_id, db_session)
+    if server is not None:
+        server.instructions = instructions
+
+
 def get_external_app_for_integration(
     integration_id: int, db_session: Session
 ) -> ExternalApp | None:
@@ -380,11 +388,13 @@ def replace_integration_actions__no_commit(
     db_session: Session,
     *,
     keep_policies: bool = False,
+    keep_missing: bool = False,
 ) -> None:
     """Locks the integration row, so two syncs of one integration run one at a
     time. If two specs have the same key, the first one wins. The policies of
     removed actions go too, unless ``keep_policies``: the specs are not the
-    server's list because the server did not answer."""
+    server's list because the server did not answer. With ``keep_missing``,
+    actions that the specs leave out stay, with their policies."""
     db_session.execute(
         select(Integration.id).where(Integration.id == integration_id).with_for_update()
     )
@@ -403,6 +413,8 @@ def replace_integration_actions__no_commit(
             _apply_spec(existing, spec)
             continue
         db_session.add(integration_action_from_spec(integration_id, spec))
+    if keep_missing:
+        kept_keys.update(existing_by_key)
 
     stale = {
         key: action.id

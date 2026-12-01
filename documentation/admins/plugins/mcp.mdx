@@ -110,6 +110,12 @@ removes, or changes tools. Save or discard pending changes first. For a server w
 Onyx lists the tools with your own connection.
 Connect your account in [Customize → Integrations](/overview/core_features/plugins) first.
 
+Onyx also loads the tools again by itself, at most one time each hour, when a user chats with the server's tools.
+It uses that user's connection. This refresh adds new tools and updates changed tools, but it removes no tools.
+To remove the tools that the server no longer has, click **Refresh**. A new tool uses **Default for New Actions**,
+or its own default if that is not set. To examine new tools before users can run them,
+set **Default for New Actions** to **Ask** or **Blocked**.
+
 The **Actions** tab also sets the approval policy for each tool. The policy applies in Chat, in custom agents,
 and in Craft.
 

@@ -44,6 +44,7 @@ from onyx.server.features.integrations.models import (
     IntegrationGroupSettingsUpdate,
 )
 from onyx.server.features.mcp import api as mcp_api
+from onyx.server.features.mcp.client import MCPToolListing
 from onyx.server.features.mcp.models import (
     MCPAuthTemplate,
     MCPServerSimpleUpdateRequest,
@@ -70,7 +71,10 @@ OPENAPI_SPEC: dict[str, Any] = {
 
 @pytest.fixture(autouse=True)
 def _no_discovery() -> Generator[None, None, None]:
-    with patch("onyx.integrations.service.discover_mcp_tools", return_value=[]):
+    with patch(
+        "onyx.integrations.service.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
         yield
 
 

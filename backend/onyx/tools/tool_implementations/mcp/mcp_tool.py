@@ -114,7 +114,7 @@ class MCPTool(Tool):
         *,
         integration_id: int,
         integration_name: str,
-        integration_description: str | None,
+        namespace_description: str | None,
         server_url: str,
         transport: MCPTransport | None,
         tool_name: str,
@@ -133,7 +133,7 @@ class MCPTool(Tool):
         )
         self._integration_id = integration_id
         self._integration_name = integration_name
-        self._integration_description = integration_description
+        self._namespace_description = namespace_description
         self._server_url = server_url
         self._transport = transport
         self._acting_user_id = acting_user_id
@@ -175,7 +175,7 @@ class MCPTool(Tool):
         return CodeModeFunctionName(
             name=self._mcp_tool_name,
             namespace=f"mcp__{self._integration_id}__{sanitize_tool_name(self._integration_name)}",
-            namespace_description=self._integration_description,
+            namespace_description=self._namespace_description,
         )
 
     @property
@@ -183,11 +183,10 @@ class MCPTool(Tool):
         return CodeModeResultSpec(
             kind=CodeModeResultKind.MCP,
             output_schema=self._output_schema,
-            returns=None
-            if self._output_schema is not None
-            else "The server's result. Structured content and JSON objects or "
-            "arrays arrive parsed; other output arrives as a string. Print a small "
-            "sample first if the shape is unknown.",
+            returns="The server's CallToolResult: `content`, a list of MCP content "
+            'blocks such as `{"type": "text", "text": "..."}`; `structuredContent` '
+            "when the server sends it; and `isError: True` when the tool failed. A "
+            "failed tool returns its result and does not raise, so check `isError`.",
         )
 
     def tool_definition(self) -> ToolDefinition:
@@ -198,7 +197,9 @@ class MCPTool(Tool):
             parameters=_normalize_parameters_schema(self._tool_definition),
         )
 
-    def _error_result(self, message: JsonValue) -> ToolResult:
+    def _error_result(
+        self, message: JsonValue, call_result: dict[str, JsonValue] | None = None
+    ) -> ToolResult:
         error_result = {"error": message}
         return ToolResult(
             details=CustomToolCallSummary(
@@ -206,6 +207,7 @@ class MCPTool(Tool):
                 integration_id=self._integration_id,
                 response_type=CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
                 tool_result=error_result,
+                call_result=call_result,
             ),
             content=json.dumps(error_result),
             is_error=True,
@@ -272,11 +274,14 @@ class MCPTool(Tool):
                 cancellation=invocation.cancellation,
             )
 
+            call_result = tool_result.model_dump(
+                mode="json", by_alias=True, exclude_none=True
+            )
             if tool_result.isError:
                 # A server-reported tool failure does not reject its credentials.
                 message = _tool_result_value(process_mcp_result(tool_result))
                 logger.info("MCP tool '%s' reported an error", self._name)
-                return self._error_result(message)
+                return self._error_result(message, call_result)
 
             logger.info("MCP tool '%s' executed successfully", self._name)
 
@@ -288,7 +293,7 @@ class MCPTool(Tool):
                     tool_name=self._name,
                     response_type="json",
                     tool_result=tool_result_dict,
-                    structured_result=tool_result.structuredContent,
+                    call_result=call_result,
                 ),
                 content=json.dumps(tool_result_dict),
             )

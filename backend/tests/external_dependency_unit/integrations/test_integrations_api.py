@@ -69,6 +69,7 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.models import (
     IntegrationActionSpec,
+    McpServerActions,
     PersonaIntegrationLink,
 )
 from onyx.integrations.oauth import start_integration_oauth
@@ -87,6 +88,7 @@ from onyx.server.features.integrations.models import (
     OpenApiConfigInput,
     PresetConfigInput,
 )
+from onyx.server.features.mcp.client import MCPToolListing
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.server.features.persona import api as persona_api
 from onyx.server.features.tool import api as tool_api
@@ -282,7 +284,7 @@ def test_a_spec_with_no_server_url_does_not_break_the_admin_list(
 def test_create_mcp_discovers_tools_of_a_public_server(
     db_session: Session, scoped: User, created: Created
 ) -> None:
-    def discover(*_args: Any, **_kwargs: Any) -> list[MCPLibTool]:
+    def discover(*_args: Any, **_kwargs: Any) -> MCPToolListing:
         assert (
             db_session.scalar(
                 select(MCPServer.id).where(
@@ -291,13 +293,16 @@ def test_create_mcp_discovers_tools_of_a_public_server(
             )
             is None
         )
-        return [
-            MCPLibTool(
-                name="search",
-                inputSchema={"type": "object"},
-                annotations=ToolAnnotations(readOnlyHint=True),
-            )
-        ]
+        return MCPToolListing(
+            tools=[
+                MCPLibTool(
+                    name="search",
+                    inputSchema={"type": "object"},
+                    annotations=ToolAnnotations(readOnlyHint=True),
+                )
+            ],
+            instructions=None,
+        )
 
     plugin_rows = _plugin_rows(db_session)
     with patch(
@@ -1070,7 +1075,10 @@ def test_refresh_of_an_mcp_server_stores_discovered_tools(
         read_only=None,
         default_policy=IntegrationActionPolicyValue.ALLOW,
     )
-    with patch("onyx.integrations.service.fetch_mcp_actions", return_value=[spec]):
+    with patch(
+        "onyx.integrations.service.fetch_mcp_actions",
+        return_value=McpServerActions(actions=[spec], instructions=None),
+    ):
         refreshed = admin_api.refresh_integration_actions(
             integration.id, admin, db_session
         )
@@ -1098,13 +1106,13 @@ def test_refresh_refuses_actions_of_a_server_url_that_changed_meanwhile(
         default_policy=IntegrationActionPolicyValue.ALLOW,
     )
 
-    def discover_while_the_url_changes(*_: object) -> list[IntegrationActionSpec]:
+    def discover_while_the_url_changes(*_: object) -> McpServerActions:
         with get_session_with_current_tenant() as other_session:
             other_server = other_session.get(MCPServer, server_id)
             assert other_server is not None
             other_server.server_url = "https://other.example.com/mcp"
             other_session.commit()
-        return [spec]
+        return McpServerActions(actions=[spec], instructions=None)
 
     with (
         patch(
@@ -1142,13 +1150,13 @@ def test_refresh_refuses_actions_of_a_header_template_that_changed_meanwhile(
         default_policy=IntegrationActionPolicyValue.ALLOW,
     )
 
-    def discover_while_the_headers_change(*_: object) -> list[IntegrationActionSpec]:
+    def discover_while_the_headers_change(*_: object) -> McpServerActions:
         with get_session_with_current_tenant() as other_session:
             other = other_session.get(Integration, integration_id)
             assert other is not None
             other.header_template = {"X-Team": "red"}
             other_session.commit()
-        return [spec]
+        return McpServerActions(actions=[spec], instructions=None)
 
     with (
         patch(
@@ -1253,7 +1261,8 @@ def test_member_connect_refuses_a_key_that_the_mcp_server_rejects(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ):
         integration = admin_api.create_integration(
             IntegrationCreate(
@@ -1293,7 +1302,8 @@ def test_member_connect_refuses_a_key_that_the_mcp_server_rejects(
     db_session.rollback()
 
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ):
         status = api.save_member_connection(
             integration.id,
@@ -1360,7 +1370,10 @@ def test_member_list_carries_the_craft_fields(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
     custom_id = created.add(_custom_app(db_session, admin, for_organization=True))
-    with patch("onyx.integrations.service.discover_mcp_tools", return_value=[]):
+    with patch(
+        "onyx.integrations.service.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
         mcp = admin_api.create_integration(
             IntegrationCreate(
                 for_organization=True,
@@ -2230,7 +2243,9 @@ def test_a_server_url_change_replaces_the_actions_of_the_old_server(
 
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
-        return_value=[_mcp_spec("new_tool")],
+        return_value=McpServerActions(
+            actions=[_mcp_spec("new_tool")], instructions=None
+        ),
     ):
         admin_api.update_integration(
             integration.id,
@@ -2280,7 +2295,10 @@ def test_the_policy_of_a_removed_action_does_not_come_back(
     )
 
     for actions in ([], [_mcp_spec("tool")]):
-        with patch("onyx.integrations.service.fetch_mcp_actions", return_value=actions):
+        with patch(
+            "onyx.integrations.service.fetch_mcp_actions",
+            return_value=McpServerActions(actions=actions, instructions=None),
+        ):
             admin_api.refresh_integration_actions(integration.id, admin, db_session)
 
     assert (
@@ -2333,7 +2351,7 @@ def test_a_server_that_does_not_answer_after_an_edit_keeps_the_policies(
 
     with patch(
         "onyx.integrations.service.fetch_mcp_actions",
-        return_value=[_mcp_spec("tool")],
+        return_value=McpServerActions(actions=[_mcp_spec("tool")], instructions=None),
     ):
         actions = admin_api.refresh_integration_actions(
             integration.id, admin, db_session
@@ -2416,7 +2434,10 @@ def test_a_refresh_without_an_action_drops_the_policy_that_a_failed_edit_kept(
         )
 
     for actions in ([_mcp_spec("other")], [_mcp_spec("other"), _mcp_spec("tool")]):
-        with patch("onyx.integrations.service.fetch_mcp_actions", return_value=actions):
+        with patch(
+            "onyx.integrations.service.fetch_mcp_actions",
+            return_value=McpServerActions(actions=actions, instructions=None),
+        ):
             admin_api.refresh_integration_actions(integration.id, admin, db_session)
 
     assert (
@@ -2550,7 +2571,8 @@ def test_a_key_is_trimmed_and_a_key_that_a_header_cannot_carry_is_refused(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ):
         integration = admin_api.create_integration(
             IntegrationCreate(
@@ -2578,7 +2600,8 @@ def test_a_key_is_trimmed_and_a_key_that_a_header_cannot_carry_is_refused(
         db_session.rollback()
 
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ) as discover:
         api.save_member_connection(
             integration.id,

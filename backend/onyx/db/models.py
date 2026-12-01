@@ -7796,6 +7796,9 @@ class MCPServer(Base):
         Text, nullable=True
     )
     oauth_token_endpoint: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The `instructions` of the server's `initialize` result at the last tool
+    # listing. Code mode shows them for the server's namespace.
+    instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
     oauth_scopes_override: Mapped[list[str] | None] = mapped_column(
         postgresql.JSONB(), nullable=True
     )
