@@ -30,8 +30,11 @@ from onyx.connectors.smb.security_descriptor import (
 )
 from onyx.connectors.smb.source_operations import SmbAccessDeniedError
 from tests.unit.ee.onyx.external_permissions.smb.smb_fakes import (
+    ALICE,
     DOMAIN_SID,
+    DOMAIN_USERS,
     ENGINEERING,
+    RESTRICTED,
     directory_ops,
 )
 
@@ -150,16 +153,67 @@ def _doc_check(check_id: str) -> CapabilityCheck:
     )
 
 
-def test_perm_sync_fails_until_an_admin_confirms_the_share_permissions() -> None:
+def test_unreadable_share_permissions_need_an_admin_confirmation() -> None:
     gateway = directory_ops()
+    gateway.read_share_security_descriptor.return_value = None
 
-    with pytest.raises(ConnectorValidationError, match="NTFS permissions only"):
+    with pytest.raises(ConnectorValidationError, match="Share Permissions Confirmed"):
         _doc_check(SHARE_PERMISSIONS_CHECK_ID).run(_context(gateway))
     output = _doc_check(SHARE_PERMISSIONS_CHECK_ID).run(
         _context(gateway, share_permissions_confirmed=True)
     )
 
     assert isinstance(output, CheckOutput)
+    assert len(output.advisories) == 1
+
+
+@pytest.mark.parametrize("sid", ["S-1-1-0", "S-1-5-11", DOMAIN_USERS])
+def test_a_share_open_to_every_user_passes_without_a_confirmation(sid: str) -> None:
+    gateway = directory_ops()
+    gateway.read_share_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True,
+        aces=[
+            Ace(kind=AceKind.ALLOW, sid="S-1-5-32-544", mask=0x1F01FF),
+            Ace(kind=AceKind.ALLOW, sid=sid, mask=0x1200A9),
+        ],
+    )
+
+    output = _doc_check(SHARE_PERMISSIONS_CHECK_ID).run(_context(gateway))
+
+    assert isinstance(output, CheckOutput)
+    assert output.summary is not None and "NTFS permissions decide" in output.summary
+
+
+def test_a_narrow_share_fails_even_when_an_admin_confirmed_it() -> None:
+    gateway = directory_ops()
+    gateway.read_share_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True,
+        aces=[
+            Ace(kind=AceKind.ALLOW, sid=ENGINEERING, mask=0x1200A9),
+            Ace(kind=AceKind.ALLOW, sid=ALICE, mask=0x1200A9),
+        ],
+    )
+
+    with pytest.raises(
+        ConnectorValidationError, match=f"let in only {ENGINEERING}, alice@example.com"
+    ):
+        _doc_check(SHARE_PERMISSIONS_CHECK_ID).run(
+            _context(gateway, share_permissions_confirmed=True)
+        )
+
+
+def test_a_share_that_denies_a_group_is_narrow() -> None:
+    gateway = directory_ops()
+    gateway.read_share_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True,
+        aces=[
+            Ace(kind=AceKind.DENY, sid=RESTRICTED, mask=0x1200A9),
+            Ace(kind=AceKind.ALLOW, sid="S-1-1-0", mask=0x1200A9),
+        ],
+    )
+
+    with pytest.raises(ConnectorValidationError, match=f"denies {RESTRICTED}"):
+        _doc_check(SHARE_PERMISSIONS_CHECK_ID).run(_context(gateway))
 
 
 def _share(gateway: MagicMock, lists: dict[str, list[Ace]]) -> None:

@@ -7,6 +7,7 @@ DOMAIN="${SMB_TEST_DOMAIN:-ONYXTEST}"
 HOST_NAME="${SMB_TEST_HOST_NAME:-dc1}"
 ADMIN_PASSWORD="${SMB_TEST_PASSWORD:-Onyx-Test-Passw0rd}"
 SHARE_PATH="${SMB_TEST_SHARE_PATH:-/srv/plans}"
+HR_SHARE_PATH="${SMB_TEST_HR_SHARE_PATH:-/srv/hr}"
 TLS_DIR=/etc/samba/tls
 CERT_EXPORT_DIR="${SMB_TEST_CERT_EXPORT_DIR:-/certs}"
 FQDN="${HOST_NAME}.${REALM,,}"
@@ -55,11 +56,16 @@ EXT
     # connection. Samba needs this setting to do the same.
     sed -i "s|^\[global\]|[global]\n\ttls enabled = yes\n\ttls keyfile = ${TLS_DIR}/dc.key\n\ttls certfile = ${TLS_DIR}/dc.pem\n\ttls cafile = ${TLS_DIR}/ca.pem\n\tldap server require strong auth = allow_sasl_over_tls|" \
         /etc/samba/smb.conf
-    mkdir -p "${SHARE_PATH}"
+    mkdir -p "${SHARE_PATH}" "${HR_SHARE_PATH}"
     cat >> /etc/samba/smb.conf <<CONF
 
 [plans]
 	path = ${SHARE_PATH}
+	read only = no
+	vfs objects = acl_xattr xattr_tdb
+
+[hr]
+	path = ${HR_SHARE_PATH}
 	read only = no
 	vfs objects = acl_xattr xattr_tdb
 CONF
