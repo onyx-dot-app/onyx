@@ -6,6 +6,7 @@ set -euo pipefail
 
 PASSWORD="${SMB_TEST_PASSWORD:-Onyx-Test-Passw0rd}"
 SHARE_PATH="${SMB_TEST_SHARE_PATH:-/srv/plans}"
+HR_SHARE_PATH="${SMB_TEST_HR_SHARE_PATH:-/srv/hr}"
 MAIL_DOMAIN="${SMB_TEST_MAIL_DOMAIN:-onyx.test}"
 
 ensure_user() {
@@ -68,3 +69,11 @@ samba-tool ntacl set "O:BAG:DUD:PAI(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;AU)" \
 # Only administrators may open this folder: the service account cannot list it.
 samba-tool ntacl set "O:BAG:DUD:PAI(A;OICI;FA;;;BA)" \
     "${SHARE_PATH}/Fixtures/NoAccess"
+
+# hr: NTFS lets in Authenticated Users, and the share permissions let in
+# Engineering only. Permission sync would grant too much on this share.
+samba-tool ntacl set "O:BAG:DUD:PAI(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;AU)" \
+    "${HR_SHARE_PATH}"
+engineering_sid="$(samba-tool group show Engineering --attributes=objectSid \
+    | sed -n 's/^objectSid: //p')"
+sharesec hr --replace="S-1-5-32-544:ALLOWED/0/FULL,${engineering_sid}:ALLOWED/0/READ"

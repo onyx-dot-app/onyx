@@ -1,10 +1,10 @@
 """Who may read each file and list each folder of a Windows file share.
 
-Access comes from the NTFS access list alone. The share permissions are not
-read: an admin confirms that they let in every user the NTFS permissions let
-in (``share_permissions_confirmed``). Nothing is ever public: Everyone and
-Authenticated Users become the synced group of the domain's users, and Domain
-Users is a group like any other. A term with exclusions becomes an exclusion group.
+Access comes from the NTFS access list alone. The share permissions must let
+in every domain user, which a check makes sure of before each sync (see
+``share_access``). Nothing is ever public: Everyone and Authenticated Users
+become the synced group of the domain's users, and Domain Users is a group
+like any other. A term with exclusions becomes an exclusion group.
 """
 
 from ee.onyx.external_permissions.microsoft_utils.principal_sets import (

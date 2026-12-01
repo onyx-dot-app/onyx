@@ -11,12 +11,15 @@ from ee.onyx.external_permissions.microsoft_utils.principal_sets import (
     group_term,
 )
 from ee.onyx.external_permissions.smb.capability_checks import (
+    SHARE_PERMISSIONS_CHECK_ID,
     build_smb_doc_permission_sync_checks,
     build_smb_group_sync_checks,
 )
 from ee.onyx.external_permissions.smb.exclusion_groups import exclusion_group_id
 from ee.onyx.external_permissions.smb.group_sync import domain_groups
 from onyx.access.models import ExternalAccess
+from onyx.connectors.capability_checks.models import CapabilityCheck, CheckOutput
+from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.models import SlimDocument
 from onyx.connectors.smb.models import EmailAttribute
 from onyx.connectors.smb.security_descriptor import Ace
@@ -26,6 +29,7 @@ from tests.external_dependency_unit.connectors.smb.conftest import (
     HOST,
     LDAP_PORT,
     MAIL_DOMAIN,
+    NARROW_SHARE,
     SERVICE_ACCOUNT,
     SHARE,
     ConnectorFactory,
@@ -272,3 +276,29 @@ def test_the_directory_also_answers_over_starttls(
     )
 
     assert connector.ops.get_directory_info().domain_sid.startswith("S-1-5-21-")
+
+
+def _share_check() -> CapabilityCheck:
+    return next(
+        check
+        for check in build_smb_doc_permission_sync_checks()
+        if check.check_id == SHARE_PERMISSIONS_CHECK_ID
+    )
+
+
+def test_the_share_permissions_replace_the_confirmation_when_readable(
+    connector_factory: ConnectorFactory,
+) -> None:
+    """Samba shows share permissions to each user. Windows shows them only to
+    an administrator of the file server, and the check then needs the
+    confirmation."""
+    open_share = connector_factory(share_permissions_confirmed=False)
+    narrow_share = connector_factory(share=NARROW_SHARE)
+
+    output = _share_check().run(smb_check_context(open_share))
+
+    assert isinstance(output, CheckOutput)
+    assert output.summary is not None and "Everyone" in output.summary
+    # An admin's confirmation does not override what Onyx read.
+    with pytest.raises(ConnectorValidationError, match="let in only .*Engineering"):
+        _share_check().run(smb_check_context(narrow_share))

@@ -2027,8 +2027,8 @@ export const connectorConfigs: Record<
         description: "connectors.smb.fields.path_prefix.description",
         optional: true,
       },
-      // Permission sync reads the NTFS permissions only, so its checks fail
-      // until an admin confirms the share permissions.
+      // Permission sync reads the NTFS permissions only. When Onyx cannot read
+      // the share permissions, its checks fail until an admin confirms them.
       {
         type: "checkbox",
         label: "connectors.smb.fields.share_permissions_confirmed.label",
