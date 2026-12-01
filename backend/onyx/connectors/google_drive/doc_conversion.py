@@ -39,6 +39,7 @@ from onyx.connectors.google_drive.source_operations import (
 )
 from onyx.connectors.google_utils.shared_constants import GoogleDriveFileType
 from onyx.connectors.models import (
+    BasicExpertInfo,
     ConnectorFailure,
     Document,
     DocumentFailure,
@@ -1022,6 +1023,10 @@ def _convert_drive_item_to_document(
             }
         }
 
+        # Shared drive files have no owners: the drive owns them.
+        owners = _drive_file_owners(file)
+        owner_names = [o.display_name for o in owners if o.display_name]
+
         # Create the document
         return Document(
             id=doc_id,
@@ -1029,11 +1034,8 @@ def _convert_drive_item_to_document(
             source=DocumentSource.GOOGLE_DRIVE,
             semantic_identifier=file_name,
             doc_metadata=doc_metadata,
-            metadata={
-                "owner_names": ", ".join(
-                    owner.get("displayName", "") for owner in file.get("owners", [])
-                ),
-            },
+            metadata=({"owner_names": ", ".join(owner_names)} if owner_names else {}),
+            primary_owners=owners or None,
             doc_created_at=(
                 datetime.fromisoformat(created_time)
                 if (created_time := file.get("createdTime"))
@@ -1076,6 +1078,17 @@ def _convert_drive_item_to_document(
             failure_message=error_str,
             exception=e,
         )
+
+
+def _drive_file_owners(file: GoogleDriveFileType) -> list[BasicExpertInfo]:
+    return [
+        BasicExpertInfo(
+            display_name=owner.get("displayName") or None,
+            email=owner.get("emailAddress") or None,
+        )
+        for owner in file.get("owners") or []
+        if owner.get("displayName") or owner.get("emailAddress")
+    ]
 
 
 def build_slim_document(
