@@ -158,6 +158,7 @@ export interface SourceMetadata {
   federated?: boolean;
   federatedTooltip?: string;
   uniqueKey?: string;
+  searchAliases?: string[];
   // For federated connectors, this stores the base source type for the icon
   baseSourceType?: ValidSources;
 }
