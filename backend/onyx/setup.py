@@ -10,7 +10,11 @@ from onyx.configs.app_configs import (
     LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT,
 )
 from onyx.configs.constants import KV_REINDEX_KEY
-from onyx.configs.model_configs import GEN_AI_API_KEY, GEN_AI_MODEL_VERSION
+from onyx.configs.model_configs import (
+    DEFAULT_OPENAI_MODEL,
+    GEN_AI_API_KEY,
+    GEN_AI_MODEL_VERSION,
+)
 from onyx.context.search.models import SavedSearchSettings
 from onyx.db.connector import check_connectors_exist, create_initial_default_connector
 from onyx.db.connector_credential_pair import (
@@ -44,6 +48,9 @@ from onyx.document_index.opensearch.client import (
     OpenSearchClient,
     OpenSearchIndexWriteBlockedError,
     wait_for_opensearch_with_timeout,
+)
+from onyx.document_index.opensearch.new_deployment import (
+    set_new_deployment_vector_quantization,
 )
 from onyx.document_index.opensearch.opensearch_document_index import set_cluster_state
 from onyx.indexing.models import IndexingSetting
@@ -132,6 +139,8 @@ def setup_onyx(
         # Ensure the document index is set up correctly. This step is
         # relatively near the end because the document index can take a bit of
         # time to start up.
+        set_new_deployment_vector_quantization(db_session, search_settings)
+
         logger.notice("Verifying the document index is available.")
         document_index = get_default_document_index(
             search_settings,
@@ -321,7 +330,7 @@ def setup_postgres(db_session: Session) -> None:
         # Only for dev flows
         logger.notice("Setting up default OpenAI LLM for dev.")
 
-        llm_model = GEN_AI_MODEL_VERSION or "gpt-4o-mini"
+        llm_model = GEN_AI_MODEL_VERSION or DEFAULT_OPENAI_MODEL
         provider_name = "DevEnvPresetOpenAI"
         existing = fetch_existing_llm_provider(
             name=provider_name, db_session=db_session

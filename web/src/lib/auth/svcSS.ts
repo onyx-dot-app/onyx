@@ -31,6 +31,7 @@ export async function getAuthTypeMetadataSS(): Promise<AuthTypeMetadata> {
     has_users: boolean;
     oauth_enabled: boolean;
     password_auth_enabled?: boolean;
+    magic_link_enabled?: boolean;
     sso_providers?: {
       name: string;
       display_name: string;
@@ -57,6 +58,7 @@ export async function getAuthTypeMetadataSS(): Promise<AuthTypeMetadata> {
     hasUsers: data.has_users,
     oauthEnabled: data.oauth_enabled,
     passwordAuthEnabled: data.password_auth_enabled ?? true,
+    magicLinkEnabled: data.magic_link_enabled ?? false,
     ssoProviders: (data.sso_providers ?? []).map((provider) => ({
       name: provider.name,
       displayName: provider.display_name,
@@ -67,18 +69,24 @@ export async function getAuthTypeMetadataSS(): Promise<AuthTypeMetadata> {
   };
 }
 
-async function getGoogleOAuthUrlSS(nextUrl: string | null): Promise<string> {
+async function getGoogleOAuthUrlSS(
+  nextUrl: string | null,
+  startNewTeam: boolean
+): Promise<string> {
   const url = UrlBuilder.fromClientUrl("/api/auth/oauth/authorize");
   if (nextUrl) url.addParam("next", nextUrl);
+  // Playground: the person chose "start a new team" on /auth/error.
+  if (startNewTeam) url.addParam("start_new_team", true);
   url.addParam("redirect", true);
   return url.toString();
 }
 
 export async function getAuthUrlSS(
   multiTenant: boolean,
-  nextUrl: string | null
+  nextUrl: string | null,
+  startNewTeam = false
 ): Promise<string> {
-  return multiTenant ? getGoogleOAuthUrlSS(nextUrl) : "";
+  return multiTenant ? getGoogleOAuthUrlSS(nextUrl, startNewTeam) : "";
 }
 
 async function logoutStandardSS(headers: Headers): Promise<Response> {

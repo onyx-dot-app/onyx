@@ -1,11 +1,13 @@
 import type { ConfigurableSources } from "@/lib/connectors/types/source";
 import { DOCS_ADMINS_PATH } from "@/lib/constants";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type {
   BooleanOption,
   ConnectionConfiguration,
   ListOption,
+  NumberOption,
 } from "@/lib/connectors/types";
 import { OneDriveScope } from "@/lib/connectors/types";
 import { googleCredentialKind } from "@/lib/credentials/utils";
@@ -13,6 +15,12 @@ import type { CredentialValues } from "@/lib/credentials/types";
 
 const DEFAULT_MICROSOFT_AUTHORITY_HOST = "https://login.microsoftonline.com";
 const DEFAULT_MICROSOFT_GRAPH_API_HOST = "https://graph.microsoft.com";
+/**
+ * The config field that sets a Microsoft connector's share of the app
+ * registration's rate limit. The form shows the other connectors' values
+ * under it.
+ */
+export const MICROSOFT_RU_PER_MINUTE_FIELD_NAME = "ru_per_minute";
 
 interface OneDriveConfigurationText {
   description: string;
@@ -48,6 +56,14 @@ const ONE_DRIVE_TRANSLATION_KEYS: OneDriveConfigurationText = {
   authorityHostDescription: "oneDrive.authorityHost.description",
   graphApiHostLabel: "oneDrive.graphApiHost.label",
   graphApiHostDescription: "oneDrive.graphApiHost.description",
+};
+
+const MICROSOFT_RU_PER_MINUTE_FIELD: NumberOption = {
+  type: "number",
+  label: "connectors.microsoft.fields.ru_per_minute.label",
+  name: MICROSOFT_RU_PER_MINUTE_FIELD_NAME,
+  optional: true,
+  description: "connectors.microsoft.fields.ru_per_minute.description",
 };
 
 function buildOneDriveConfiguration(
@@ -126,6 +142,7 @@ function buildOneDriveConfiguration(
         default: DEFAULT_MICROSOFT_GRAPH_API_HOST,
         description: text.graphApiHostDescription,
       },
+      MICROSOFT_RU_PER_MINUTE_FIELD,
     ],
   };
 }
@@ -194,6 +211,7 @@ export function useConnectorConfiguration(
         // against en.json.
         t(key as Parameters<typeof t>[0], {
           docsAdminsPath: DOCS_ADMINS_PATH,
+          indexSettingsPath: ADMIN_ROUTES.INDEX_SETTINGS.path,
         })
       ),
     [connector, t]
@@ -231,10 +249,20 @@ export function translateConfiguration(
         name: translate(option.name),
       }));
     }
-    if (
-      (out.type === "text" || out.type === "list") &&
-      out.placeholder !== undefined
-    ) {
+    if (out.type === "text" && out.placeholder !== undefined) {
+      const placeholder = out.placeholder;
+      out.placeholder =
+        typeof placeholder === "function"
+          ? (values) => translate(placeholder(values))
+          : translate(placeholder);
+    }
+    if (out.type === "text" && out.testCheck !== undefined) {
+      out.testCheck = {
+        ...out.testCheck,
+        label: translate(out.testCheck.label),
+      };
+    }
+    if (out.type === "list" && out.placeholder !== undefined) {
       out.placeholder = translate(out.placeholder);
     }
     if (out.type === "string_pair_list") {
@@ -306,6 +334,32 @@ const ATLASSIAN_SCOPED_TOKEN_FIELD: BooleanOption = {
   default: false,
   asCheckbox: true,
 };
+
+/**
+ * A Confluence space key from a typed key or a pasted space URL
+ * (`…/wiki/spaces/ENG/…`, or `…/display/ENG/…` on Data Center).
+ */
+function confluenceSpaceKey(entry: string): string {
+  const trimmed = entry.trim();
+  const match = /\/(?:spaces|display)\/([^/?#]+)/.exec(trimmed);
+  if (!match?.[1]) return trimmed;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    // A malformed escape, e.g. "KB%": keep the segment as typed.
+    return match[1];
+  }
+}
+
+/**
+ * A Confluence page ID from a typed ID or a pasted page URL
+ * (`…/pages/131368/…`, or `?pageId=131368` on Data Center).
+ */
+function confluencePageId(entry: string): string {
+  const trimmed = entry.trim();
+  const match = /\/pages\/(\d+)|[?&]pageId=(\d+)/.exec(trimmed);
+  return match?.[1] ?? match?.[2] ?? trimmed;
+}
 
 export const connectorConfigs: Record<
   ConfigurableSources,
@@ -818,7 +872,16 @@ export const connectorConfigs: Record<
   onedrive: buildOneDriveConfiguration(ONE_DRIVE_TRANSLATION_KEYS),
   gmail: {
     description: "connectors.gmail.description",
-    values: [],
+    values: [
+      {
+        type: "list",
+        label: "connectors.gmail.fields.collaborative_inbox_groups.label",
+        name: "collaborative_inbox_groups",
+        description:
+          "connectors.gmail.fields.collaborative_inbox_groups.description",
+        optional: true,
+      },
+    ],
     advanced_values: [],
   },
   bookstack: {
@@ -891,7 +954,11 @@ export const connectorConfigs: Record<
           }
           return false;
         },
-        placeholder: "connectors.confluence.fields.wiki_base.placeholder",
+        // Cloud sites live on atlassian.net; Data Center is self-hosted.
+        placeholder: (values) =>
+          values.is_cloud === false
+            ? "connectors.confluence.fields.wiki_base.placeholderDataCenter"
+            : "connectors.confluence.fields.wiki_base.placeholder",
         subDescription: "siteUrl",
       },
       ATLASSIAN_SCOPED_TOKEN_FIELD,
@@ -915,30 +982,43 @@ export const connectorConfigs: Record<
             ],
           },
           {
-            value: "space",
+            value: "select",
             label:
-              "connectors.confluence.fields.indexing_scope.tabs.space.label",
+              "connectors.confluence.fields.indexing_scope.tabs.select.label",
             fields: [
               {
-                type: "text",
+                type: "list",
                 label: "connectors.confluence.fields.space.label",
                 name: "space",
-                default: "",
                 description: "connectors.confluence.fields.space.description",
+                placeholder: "connectors.confluence.fields.space.placeholder",
+                availableCount: {
+                  finding: "visible_spaces",
+                  checkId: "confluence_space_listing",
+                  label: "connectors.confluence.fields.space.available",
+                },
+                // Either list may stay empty, but not both; the schema checks
+                // the pair, so neither is marked optional.
+                optional: false,
+                // The config takes one comma-separated string of keys.
+                transform: (entries: string[]) =>
+                  entries.map(confluenceSpaceKey).join(","),
               },
-            ],
-          },
-          {
-            value: "page",
-            label:
-              "connectors.confluence.fields.indexing_scope.tabs.page.label",
-            fields: [
               {
-                type: "text",
+                type: "list",
                 label: "connectors.confluence.fields.page_id.label",
                 name: "page_id",
-                default: "",
                 description: "connectors.confluence.fields.page_id.description",
+                placeholder: "connectors.confluence.fields.page_id.placeholder",
+                availableCount: {
+                  finding: "visible_pages",
+                  checkId: "confluence_page_listing",
+                  label: "connectors.confluence.fields.page_id.available",
+                },
+                optional: false,
+                // The config takes one comma-separated string of page IDs.
+                transform: (entries: string[]) =>
+                  entries.map(confluencePageId).join(","),
               },
               {
                 type: "checkbox",
@@ -959,6 +1039,13 @@ export const connectorConfigs: Record<
                 type: "text",
                 label: "connectors.confluence.fields.cql_query.label",
                 name: "cql_query",
+                isTextArea: true,
+                mono: true,
+                testCheck: {
+                  checkId: "confluence_cql_query",
+                  label:
+                    "connectors.confluence.fields.cql_query.testButton.label",
+                },
                 default: "",
                 description:
                   "connectors.confluence.fields.cql_query.description",
@@ -966,9 +1053,12 @@ export const connectorConfigs: Record<
             ],
           },
         ],
-        defaultTab: "space",
+        defaultTab: "select",
       },
-      buildIncludeAttachmentsOption(true),
+      buildIncludeAttachmentsOption(
+        true,
+        "connectors.confluence.fields.include_attachments.description"
+      ),
     ],
     advanced_values: [],
   },
@@ -1166,6 +1256,7 @@ export const connectorConfigs: Record<
         description:
           "connectors.sharepoint.fields.sharepoint_domain_suffix.description",
       },
+      MICROSOFT_RU_PER_MINUTE_FIELD,
     ],
   },
   teams: {
@@ -1231,6 +1322,7 @@ export const connectorConfigs: Record<
         default: "https://graph.microsoft.com",
         description: "connectors.teams.fields.graph_api_host.description",
       },
+      MICROSOFT_RU_PER_MINUTE_FIELD,
     ],
   },
   outlook: {
@@ -1303,6 +1395,7 @@ export const connectorConfigs: Record<
         default: "https://graph.microsoft.com",
         description: "connectors.outlook.fields.graph_api_host.description",
       },
+      MICROSOFT_RU_PER_MINUTE_FIELD,
     ],
   },
   discourse: {
@@ -1785,6 +1878,36 @@ export const connectorConfigs: Record<
         optional: false,
         default: "s3",
         hidden: true,
+      },
+    ],
+    advanced_values: [],
+    overrideDefaultFreq: 60 * 60 * 24,
+  },
+  azure_datalake: {
+    description: "connectors.azure_datalake.description",
+    values: [
+      {
+        type: "text",
+        label: "connectors.azure_datalake.fields.account_name.label",
+        name: "account_name",
+        description:
+          "connectors.azure_datalake.fields.account_name.description",
+        optional: false,
+      },
+      {
+        type: "text",
+        label: "connectors.azure_datalake.fields.container_name.label",
+        name: "container_name",
+        description:
+          "connectors.azure_datalake.fields.container_name.description",
+        optional: false,
+      },
+      {
+        type: "text",
+        label: "connectors.azure_datalake.fields.path_prefix.label",
+        name: "path_prefix",
+        description: "connectors.azure_datalake.fields.path_prefix.description",
+        optional: true,
       },
     ],
     advanced_values: [],
@@ -2310,7 +2433,6 @@ export const connectorConfigs: Record<
     advanced_values: [],
   },
 };
-export const defaultRefreshFreqMinutes = 30; // 30 minutes
 // Match the backend minimums in Connector.validate_refresh_freq / validate_prune_freq.
 const MIN_REFRESH_FREQ_SECONDS = 60;
 const MIN_PRUNE_FREQ_SECONDS = 300;
@@ -2322,3 +2444,6 @@ export const MIN_PRUNE_FREQ_HOURS =
 const MAX_FREQ_SECONDS = 2_147_483_647;
 export const MAX_REFRESH_FREQ_MINUTES = Math.floor(MAX_FREQ_SECONDS / 60);
 export const MAX_PRUNE_FREQ_HOURS = Math.floor(MAX_FREQ_SECONDS / 3600);
+// The create form's floor for its hour fields (Prune, Run Checks): a whole
+// hour, above the backend's 5 minutes, which the connector page still allows.
+export const MIN_SCHEDULE_HOURS = 1;

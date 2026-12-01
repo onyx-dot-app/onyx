@@ -1,4 +1,8 @@
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.asana.capability_checks import build_asana_indexing_checks
+from onyx.connectors.azure_datalake.capability_checks import (
+    build_azure_datalake_indexing_checks,
+)
 
 # Re-exported: existing callers resolve applicability through the registry; the
 # function lives in ``applicability`` so hot-path modules can import it without
@@ -21,6 +25,7 @@ from onyx.connectors.capability_checks.two_step import validate_step_links
 from onyx.connectors.confluence.capability_checks import (
     build_confluence_indexing_checks,
 )
+from onyx.connectors.egnyte.capability_checks import build_egnyte_indexing_checks
 from onyx.connectors.factory import source_has_settings_probe
 from onyx.connectors.github.capability_checks import build_github_indexing_checks
 from onyx.connectors.google_drive.capability_checks import (
@@ -58,6 +63,9 @@ _INDEXING_CHECKS_BY_SOURCE: dict[DocumentSource, list[CapabilityCheck]] = {
     DocumentSource.SHAREPOINT: build_sharepoint_indexing_checks(),
     DocumentSource.GITHUB: build_github_indexing_checks(),
     DocumentSource.YOUTRACK: build_youtrack_indexing_checks(),
+    DocumentSource.ASANA: build_asana_indexing_checks(),
+    DocumentSource.AZURE_DATALAKE: build_azure_datalake_indexing_checks(),
+    DocumentSource.EGNYTE: build_egnyte_indexing_checks(),
 }
 
 
@@ -109,12 +117,14 @@ def get_capability_checks(source: DocumentSource) -> list[CapabilityCheck]:
 
     Raises:
         ValueError: A two-step link is not sound (``validate_step_links``).
+        RuntimeError: A source registers named checks but no gateway.
     """
     checks = list(_INDEXING_CHECKS_BY_SOURCE.get(source, []))
-    assert not checks or get_source_operations_class(source) is not None, (
-        f"{source.value} registers named INDEXING checks but no "
-        "source-operations gateway; migrate the connector first."
-    )
+    if checks and get_source_operations_class(source) is None:
+        raise RuntimeError(
+            f"{source.value} registers named INDEXING checks but no "
+            "source-operations gateway; migrate the connector first."
+        )
     if not checks and source_has_settings_probe(source):
         checks.append(_ConnectorSettingsFallbackCheck(source))
     get_perm_sync_checks = fetch_ee_implementation_or_noop(

@@ -11,6 +11,8 @@ export interface HierarchyNodeSummary {
   title: string;
   link: string | null;
   parent_id: number | null;
+  // The user cannot see the node's own parent, so it is listed under the root.
+  parent_hidden: boolean;
 }
 
 export interface HierarchyNodesRequest {

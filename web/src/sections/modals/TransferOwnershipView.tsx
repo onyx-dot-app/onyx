@@ -6,7 +6,7 @@ import { InputSingleComboBox } from "@opal/components";
 import { MinimalUserGroupSnapshot } from "@/hooks/useShareableGroups";
 import { PersonaOwnerGroup } from "@/lib/agents/types";
 import { MinimalUserSnapshot } from "@/lib/types";
-import { Tag, Text } from "@opal/components";
+import { Badge, Text } from "@opal/components";
 import { SvgUser, SvgUsers } from "@opal/icons";
 
 export type TransferOwnershipTarget =
@@ -47,7 +47,7 @@ export function TransferOwnershipView({
     // Only sync the field when a real selection arrives. A null target comes
     // from the user typing to change the selection, where their input must stand.
     if (selectedTarget) {
-      setInputValue(selectedTarget.label);
+      setInputValue(selectedTarget.value);
     }
   }, [selectedTarget]);
 
@@ -130,7 +130,10 @@ export function TransferOwnershipView({
           </div>
 
           {selectedTarget.type === "group" ? (
-            <Tag color="gray" title={t("transferOwnership.groupTag.label")} />
+            <Badge
+              color="default"
+              title={t("transferOwnership.groupTag.label")}
+            />
           ) : null}
         </div>
       ) : null}

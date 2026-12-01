@@ -109,9 +109,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .opal-dropdown[data-state],
-  .opal-dropdown[data-state] .opal-dropdown-content {
+.opal-dropdown[data-state],
+.opal-dropdown[data-state] .opal-dropdown-content {
+  @variant motion-reduce {
     animation: none;
   }
 }
@@ -166,6 +166,16 @@
 /* A toggle row's switch shows the state; the row is the control. */
 .opal-dropdown-toggle {
   @apply ms-2 flex shrink-0 items-center;
+}
+
+/* Capped so a long note wraps instead of squeezing the title. */
+.opal-dropdown-info {
+  @apply ms-2 flex max-w-48 shrink-0 items-center self-center p-0.5 text-text-03;
+}
+
+/* A disabled row mutes its info like its title. */
+.interactive[data-disabled] .opal-dropdown-info {
+  color: var(--interactive-foreground);
 }
 
 .opal-dropdown-create-icon {
@@ -231,9 +241,9 @@
     transform: translateX(calc(100% + 1rem));
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .opal-dropdown-card[data-enter],
-  .opal-dropdown-card[data-exit] {
+.opal-dropdown-card[data-enter],
+.opal-dropdown-card[data-exit] {
+  @variant motion-reduce {
     animation: none;
   }
 }

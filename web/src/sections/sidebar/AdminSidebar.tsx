@@ -1,32 +1,35 @@
 "use client";
 
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useNavigation, usePathname } from "@opal/navigation";
+import React, { useCallback, useMemo } from "react";
 import { useAdminNavLabels } from "@/lib/adminNavLabels";
-import { usePathname } from "next/navigation";
+import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
-import { SidebarLayouts, useSidebarState } from "@opal/layouts";
-import { useCustomAnalyticsEnabled } from "@/lib/hooks/useCustomAnalyticsEnabled";
+import { SidebarLayouts } from "@opal/layouts";
 import { useUser } from "@/providers/UserProvider";
-import { InputTypeIn, SidebarTab, Tag, type TagProps } from "@opal/components";
-import { SvgSearch, SvgX } from "@opal/icons";
+import {
+  InputTypeIn,
+  SidebarTab,
+  Badge,
+  type BadgeProps,
+} from "@opal/components";
+import { SvgDevKit, SvgLock } from "@opal/icons";
+import { CRAFT_PATH } from "@/app/craft/v1/constants";
 import { Disabled } from "@opal/core";
 import {
   useBillingInformation,
   useLicense,
   hasActiveSubscription,
 } from "@/lib/billing";
-import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
+import {
+  CUSTOM_ANALYTICS_ENABLED,
+  NEXT_PUBLIC_CLOUD_ENABLED,
+} from "@/lib/constants";
 import { Tier } from "@/lib/tiers/types";
 import { useBetaTag, usePlans } from "@/lib/tiers/hooks";
+import type { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 import useFilter from "@/hooks/useFilter";
-import AccountPopover from "@/sections/sidebar/AccountPopover";
 import {
   BETA_SECTION_IDS,
   buildItems,
@@ -35,25 +38,15 @@ import {
   type FeatureFlags,
   type SidebarItemEntry,
 } from "@/lib/admin-sidebar-utils";
-import { renderSidebarLogo } from "@/lib/sidebar/utils";
-import { useShowLogoWhenFolded } from "@/lib/sidebar/hooks";
+import BrandedSidebarHeader from "@/sections/sidebar/BrandedSidebarHeader";
+import AppRail from "@/sections/sidebar/AppRail";
 
 export default function AdminSidebar() {
   const t = useTranslations("sidebar");
+  const playgroundT = useTranslations("common.playground");
   const plans = usePlans();
-  const { folded, setFolded } = useSidebarState();
-  const showLogoWhenFolded = useShowLogoWhenFolded();
-  const searchRef = useRef<HTMLInputElement>(null);
-  const [focusSearch, setFocusSearch] = useState(false);
-
-  useEffect(() => {
-    if (focusSearch && !folded && searchRef.current) {
-      searchRef.current.focus();
-      setFocusSearch(false);
-    }
-  }, [focusSearch, folded]);
+  const navigation = useNavigation();
   const pathname = usePathname();
-  const { customAnalyticsEnabled } = useCustomAnalyticsEnabled();
   const { adminCapabilities } = useUser();
   const settings = useSettings();
   const tier = settings?.tier;
@@ -75,8 +68,9 @@ export default function AdminSidebar() {
     vectorDbEnabled: settings?.vectorDbEnabled !== false,
     enableCloud: NEXT_PUBLIC_CLOUD_ENABLED,
     tier,
-    customAnalyticsEnabled,
+    customAnalyticsEnabled: CUSTOM_ANALYTICS_ENABLED,
     hasSubscription: hasSubscriptionOrLicense,
+    isPlayground: settings?.is_playground ?? false,
     hooksEnabled: settings?.hooks_enabled ?? false,
     queryHistoryEnabled:
       settings?.query_history_type !== "disabled" &&
@@ -92,9 +86,9 @@ export default function AdminSidebar() {
   const sectionLabels = useMemo<Record<AdminNavSectionId, string>>(
     () => ({
       craft: t("adminNav.sections.craft.label"),
-      agentsAndActions: t("adminNav.sections.agentsAndActions.label"),
+      agentsAndPlugins: t("adminNav.sections.agentsAndPlugins.label"),
       documentsAndKnowledge: t("adminNav.sections.documentsAndKnowledge.label"),
-      integrations: t("adminNav.sections.integrations.label"),
+      channels: t("adminNav.sections.channels.label"),
       permissions: t("adminNav.sections.permissions.label"),
       organization: t("adminNav.sections.organization.label"),
       usage: t("adminNav.sections.usage.label"),
@@ -102,11 +96,20 @@ export default function AdminSidebar() {
     [t]
   );
 
-  const betaTag: TagProps = useBetaTag();
+  const betaTag: BadgeProps = useBetaTag();
   const sectionTag = (sectionId: AdminNavSectionId | null) =>
     sectionId && BETA_SECTION_IDS.has(sectionId) ? betaTag : undefined;
-  const itemTag = (beta: boolean | undefined) =>
-    beta ? <Tag {...betaTag} /> : undefined;
+  // A restricted page carries a small lock: the page opens, read-only,
+  // under the playground notice. A badge would cover the label.
+  const itemTag = (
+    beta: boolean | undefined,
+    restrictedFeatureKey: PlaygroundRestrictedFeature | undefined
+  ) =>
+    restrictedFeatureKey ? (
+      <SvgLock size={14} className="stroke-text-03" />
+    ) : beta ? (
+      <Badge {...betaTag} />
+    ) : undefined;
 
   // Search the labels the user reads, not the underlying ids.
   const itemExtractor = useCallback(
@@ -122,35 +125,31 @@ export default function AdminSidebar() {
   const disabledGroups = groupBySection(disabled);
 
   return (
-    <SidebarLayouts.Root>
-      <SidebarLayouts.Header
-        renderAppLogo={renderSidebarLogo}
-        showLogoWhenFolded={showLogoWhenFolded}
-      >
-        {folded ? (
-          <SidebarTab
-            icon={SvgSearch}
-            onClick={() => {
-              setFolded(false);
-              setFocusSearch(true);
-            }}
-          >
-            {t("adminSidebar.search.label")}
-          </SidebarTab>
-        ) : (
-          <InputTypeIn
-            ref={searchRef}
-            variant="internal"
-            searchIcon
-            placeholder={t("adminSidebar.searchInput.placeholder")}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            clearButton
-          />
-        )}
-      </SidebarLayouts.Header>
+    <SidebarLayouts.Root rail={<AppRail />}>
+      <BrandedSidebarHeader>
+        <InputTypeIn
+          variant="internal"
+          icon="search"
+          placeholder={t("adminSidebar.searchInput.placeholder")}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          clearButton
+        />
+      </BrandedSidebarHeader>
 
       <SidebarLayouts.Body scrollKey="admin-sidebar">
+        {/* Craft's admin pages lead back to Craft, which the rail has no tab
+            for. */}
+        {pathname.startsWith("/admin/craft") && (
+          <SidebarLayouts.Section>
+            <SidebarTab
+              icon={SvgDevKit}
+              {...navigation.linkTo(CRAFT_PATH, { scroll: false })}
+            >
+              {t("appSidebar.craft.label")}
+            </SidebarTab>
+          </SidebarLayouts.Section>
+        )}
         {enabledGroups.map((group, groupIndex) => (
           <React.Fragment key={groupIndex}>
             <SidebarLayouts.Section
@@ -159,17 +158,20 @@ export default function AdminSidebar() {
               }
               tag={sectionTag(group.sectionId)}
             >
-              {group.items.map(({ link, icon, nameId, beta }) => (
-                <SidebarTab
-                  key={link}
-                  icon={icon}
-                  href={link}
-                  selected={pathname.startsWith(link)}
-                  rightChildren={itemTag(beta)}
-                >
-                  {navLabels[nameId]}
-                </SidebarTab>
-              ))}
+              {group.items.map(
+                ({ link, icon, nameId, beta, restrictedFeatureKey }) => (
+                  <SidebarTab
+                    key={link}
+                    icon={icon}
+                    // SAFETY: sidebar links are the paths in `ADMIN_ROUTES`.
+                    {...navigation.linkTo(link as Route, { scroll: false })}
+                    selected={pathname.startsWith(link)}
+                    rightChildren={itemTag(beta, restrictedFeatureKey)}
+                  >
+                    {navLabels[nameId]}
+                  </SidebarTab>
+                )
+              )}
             </SidebarLayouts.Section>
           </React.Fragment>
         ))}
@@ -180,12 +182,18 @@ export default function AdminSidebar() {
             disabled
             // One tooltip over a tall block: it stays level with the pointer.
             tooltipAlign="follow"
+            // The plan tooltips link to billing, which the playground does not
+            // have. There, the reason is the playground itself.
             tooltip={
-              plans[
-                disabled.every((item) => item.requiredTier === Tier.ENTERPRISE)
-                  ? Tier.ENTERPRISE
-                  : Tier.BUSINESS
-              ].tooltip
+              flags.isPlayground
+                ? playgroundT("restricted.tooltip")
+                : plans[
+                    disabled.every(
+                      (item) => item.requiredTier === Tier.ENTERPRISE
+                    )
+                      ? Tier.ENTERPRISE
+                      : Tier.BUSINESS
+                  ].tooltip
             }
           >
             {disabledGroups.map((group, groupIndex) => (
@@ -200,7 +208,7 @@ export default function AdminSidebar() {
                   <SidebarTab
                     key={link}
                     icon={icon}
-                    rightChildren={itemTag(beta)}
+                    rightChildren={itemTag(beta, undefined)}
                   >
                     {navLabels[nameId]}
                   </SidebarTab>
@@ -210,18 +218,6 @@ export default function AdminSidebar() {
           </Disabled>
         )}
       </SidebarLayouts.Body>
-
-      <SidebarLayouts.Footer>
-        {!folded && <SidebarLayouts.Divider />}
-        <SidebarTab
-          icon={SvgX}
-          href={pathname?.startsWith("/admin/craft") ? "/craft/v1" : "/app"}
-          variant="sidebar-light"
-        >
-          {t("adminSidebar.exitAdminPanel.label")}
-        </SidebarTab>
-        <AccountPopover />
-      </SidebarLayouts.Footer>
     </SidebarLayouts.Root>
   );
 }

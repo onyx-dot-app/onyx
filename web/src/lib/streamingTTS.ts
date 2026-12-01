@@ -5,6 +5,7 @@
 
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
+import { fetchWebSocketToken } from "@/lib/websocketToken";
 
 /**
  * HTTPStreamingTTSPlayer - Uses HTTP streaming with MediaSource Extensions
@@ -13,7 +14,7 @@ import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
  */
 export class HTTPStreamingTTSPlayer {
   private mediaSource: MediaSource | null = null;
-  private mediaSourceUrl: string | null = null;
+  private audioUrl: string | null = null;
   private sourceBuffer: SourceBuffer | null = null;
   private audioElement: HTMLAudioElement | null = null;
   private pendingChunks: Uint8Array[] = [];
@@ -70,8 +71,8 @@ export class HTTPStreamingTTSPlayer {
     // Create MediaSource and audio element
     this.mediaSource = new MediaSource();
     this.audioElement = new Audio();
-    this.mediaSourceUrl = URL.createObjectURL(this.mediaSource);
-    this.audioElement.src = this.mediaSourceUrl;
+    this.audioUrl = URL.createObjectURL(this.mediaSource);
+    this.audioElement.src = this.audioUrl;
     this.audioElement.muted = this.isMuted;
 
     // Set up audio element event handlers
@@ -272,6 +273,7 @@ export class HTTPStreamingTTSPlayer {
 
     const blob = new Blob([audioData], { type: "audio/mpeg" });
     const audioUrl = URL.createObjectURL(blob);
+    this.audioUrl = audioUrl;
 
     this.audioElement = new Audio(audioUrl);
     this.audioElement.muted = this.isMuted;
@@ -285,6 +287,7 @@ export class HTTPStreamingTTSPlayer {
       this.isPlaying = false;
       this.onPlayingChange?.(false);
       URL.revokeObjectURL(audioUrl);
+      if (this.audioUrl === audioUrl) this.audioUrl = null;
     };
 
     this.audioElement.onerror = () => {
@@ -319,9 +322,9 @@ export class HTTPStreamingTTSPlayer {
    */
   private cleanup(): void {
     // Revoke Object URL to prevent memory leak
-    if (this.mediaSourceUrl) {
-      URL.revokeObjectURL(this.mediaSourceUrl);
-      this.mediaSourceUrl = null;
+    if (this.audioUrl) {
+      URL.revokeObjectURL(this.audioUrl);
+      this.audioUrl = null;
     }
 
     // Stop and cleanup audio element
@@ -391,16 +394,7 @@ export class WebSocketStreamingTTSPlayer {
   }
 
   private async getWebSocketUrl(): Promise<string> {
-    // Fetch short-lived WS token
-    const tokenResponse = await fetch("/api/voice/ws-token", {
-      method: "POST",
-      credentials: "include",
-    });
-    if (!tokenResponse.ok) {
-      throw new Error("Failed to get WebSocket authentication token");
-    }
-    // Mirrors `WSTokenResponse` in backend/onyx/server/manage/voice/user_api.py.
-    const { token }: { token: string } = await tokenResponse.json();
+    const token = await fetchWebSocketToken();
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const host = IS_DEV ? new URL(INTERNAL_URL).host : window.location.host;

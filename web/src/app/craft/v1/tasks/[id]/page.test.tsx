@@ -14,10 +14,18 @@ import { TASKS_PATH } from "@/app/craft/v1/tasks/constants";
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 jest.mock("next/navigation", () => ({
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
   useParams: () => ({ id: "task-id" }),
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
   usePathname: () => "/craft/v1/tasks/task-id",
 }));
+
+beforeEach(() => {
+  // Navigation skips a URL it is already on, so each test starts here.
+  window.history.replaceState(null, "", "/craft/v1/tasks/task-id");
+});
 
 const task: ScheduledTaskDetail = {
   id: "task-id",
@@ -30,7 +38,7 @@ const task: ScheduledTaskDetail = {
   next_run_at: null,
   next_runs: [],
   last_run: null,
-  action_policies: [],
+  integrations: [],
   created_at: "2026-10-19T00:00:00Z",
   updated_at: "2026-10-19T00:00:00Z",
 };
@@ -45,12 +53,9 @@ function mockRequests(deletion: Promise<Response>) {
     if (init?.method === "DELETE") return deletion;
     if (
       String(url) === SWR_KEYS.taskActionPolicies(task.id) ||
-      String(url) === SWR_KEYS.buildExternalApps
+      String(url) === SWR_KEYS.integrations
     ) {
       return new Response(JSON.stringify([]));
-    }
-    if (String(url) === SWR_KEYS.mcpServersCraft) {
-      return new Response(JSON.stringify({ mcp_servers: [] }));
     }
     if (String(url) === SWR_KEYS.scheduledTasks) {
       if (listReadCount++ === 0) {
@@ -140,7 +145,7 @@ test("shows the prompt, plugin access, and run history together with a direct ed
     await screen.findByRole("heading", { name: "Run history" })
   ).toBeVisible();
   expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
-  expect(screen.getByText("Plugin access")).toBeVisible();
+  expect(screen.getByText("Integration Access")).toBeVisible();
   expect(screen.getByText(task.prompt)).toBeVisible();
   expect(screen.getByRole("link", { name: "Edit" })).toHaveAttribute(
     "href",

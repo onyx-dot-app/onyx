@@ -1,0 +1,77 @@
+name: Playwright image layer cache
+description: Store BuildKit layers in ECR and their digest in GitHub's ref-scoped cache.
+inputs:
+  image:
+    description: Short image name.
+    required: true
+  repository:
+    description: RunsOn ECR repository.
+    required: true
+  digest:
+    description: Cache manifest digest from the local BuildKit registry export.
+    default: ""
+outputs:
+  cache-from:
+    description: BuildKit registry cache reference, or empty on a miss.
+    value: ${{ steps.read.outputs.cache-from }}
+  cache-to:
+    description: BuildKit registry exporter for runs that publish layers.
+    value: ${{ steps.export.outputs.cache-to }}
+runs:
+  using: composite
+  steps:
+    - name: Restore the layer cache digest
+      id: restore
+      if: inputs.digest == ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/playwright-layer-digest
+        key: playwright-layers-${{ inputs.image }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: playwright-layers-${{ inputs.image }}-${{ runner.arch }}-
+
+    - name: Read the layer cache digest
+      id: read
+      if: steps.restore.outputs.cache-matched-key != ''
+      shell: bash
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+      run: |
+        read -r digest < "$RUNNER_TEMP/playwright-layer-digest"
+        if [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+          echo "cache-from=type=registry,ref=${REPOSITORY}@${digest}" >> "$GITHUB_OUTPUT"
+        fi
+
+    # Main seeds all PRs. A fork can also reuse its own changed dependencies on
+    # its next push. Same-repo PRs keep the export off the required check.
+    - name: Configure the layer cache export
+      id: export
+      if: >-
+        inputs.digest == '' &&
+        ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork))
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        REPOSITORY: ${{ inputs.repository }}
+        REF_SUFFIX: ${{ github.event.pull_request.number || 'main' }}
+      run: echo "cache-to=type=registry,ref=${REPOSITORY}:playwright-layers-${IMAGE}-${REF_SUFFIX},mode=max,ignore-error=true" >> "$GITHUB_OUTPUT"
+
+    - name: Write the digest from the builder
+      if: inputs.digest != ''
+      shell: bash
+      env:
+        DIGEST: ${{ inputs.digest }}
+      run: |
+        # ECR tags are writable by fork PRs. Trust only the local build result.
+        if [[ ! "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+          echo "::error::BuildKit returned an invalid cache manifest digest"
+          exit 1
+        fi
+        echo "$DIGEST" > "$RUNNER_TEMP/playwright-layer-digest"
+
+    - name: Record the layer cache digest
+      if: inputs.digest != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/playwright-layer-digest
+        key: playwright-layers-${{ inputs.image }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}

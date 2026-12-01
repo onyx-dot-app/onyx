@@ -1,9 +1,11 @@
+import json
 from collections.abc import AsyncGenerator, Iterator
 from threading import Lock
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
+import openai
 import pytest
 import requests
 from google.auth.credentials import Credentials
@@ -14,11 +16,14 @@ from tenacity import wait_none
 from onyx.llm.constants import LlmProviderNames
 from onyx.natural_language_processing.embedding_auth import build_embedding_auth
 from onyx.natural_language_processing.embedding_rate_limit import EmbeddingRateLimiter
+from onyx.natural_language_processing.embedding_request_policy import (
+    EmbeddingRequestPolicy,
+    EmbeddingRetryBackoff,
+)
 from onyx.natural_language_processing.search_nlp_models import (
     CloudEmbedding,
     EmbeddingModel,
-    EmbeddingRequestPolicy,
-    EmbeddingRetryBackoff,
+    cohere_rerank_aws,
 )
 from onyx.natural_language_processing.vertex_auth import VertexEmbeddingConfig
 from shared_configs.enums import EmbeddingProvider, EmbedTextType
@@ -85,6 +90,40 @@ async def test_openai_embedding(
 
         assert result == sample_embeddings
         mock_client.embeddings.create.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reduced_dimension", "expected_dimensions"),
+    [(1024, 1024), (None, openai.omit)],
+)
+async def test_openai_compatible_embedding_sends_base_url_and_dimensions(
+    reduced_dimension: int | None, expected_dimensions: object
+) -> None:
+    created = MagicMock()
+    created.data = [MagicMock(embedding=[0.1, 0.2])]
+    client = MagicMock()
+    client.embeddings.create = AsyncMock(return_value=created)
+
+    with patch.object(openai, "AsyncOpenAI", return_value=client) as make_client:
+        async with CloudEmbedding(
+            "fake-key",
+            EmbeddingProvider.OPENAI_COMPATIBLE,
+            api_url="https://embed.example.com/v1",
+        ) as embedding:
+            result = await embedding.embed(
+                texts=["a"],
+                text_type=EmbedTextType.PASSAGE,
+                model_name="qwen3-embedding-8b",
+                reduced_dimension=reduced_dimension,
+            )
+
+    assert result == [[0.1, 0.2]]
+    assert make_client.call_args.kwargs["base_url"] == "https://embed.example.com/v1"
+    assert client.embeddings.create.call_args.kwargs["model"] == "qwen3-embedding-8b"
+    assert (
+        client.embeddings.create.call_args.kwargs["dimensions"] is expected_dimensions
+    )
 
 
 def _build_google_embed_response(
@@ -799,7 +838,10 @@ def test_passage_model_server_requests_wait_for_the_rate_limit() -> None:
         patch(
             f"{_SEARCH_NLP_MODULE}.load_embedding_rate_limiter", return_value=limiter
         ),
-        patch(f"{_SEARCH_NLP_MODULE}.wait_sleeps", return_value=iter([0.0])),
+        patch(
+            "onyx.natural_language_processing.embedding_request_policy.wait_sleeps",
+            return_value=iter([0.0]),
+        ),
         patch(
             f"{_SEARCH_NLP_MODULE}.requests.post", side_effect=[rate_limited, ok]
         ) as post,
@@ -848,8 +890,6 @@ async def test_openai_sdk_retries_are_off_when_the_policy_counts_requests(
     block_on_provider_rate_limit: bool, expected_retries: int
 ) -> None:
     """SDK retries would send requests that take no rate limit slot."""
-    import openai
-
     policy = EmbeddingRequestPolicy(
         retry_backoff=EmbeddingRetryBackoff(scale_seconds=0, max_seconds=0),
         retry_tries=1,
@@ -867,3 +907,54 @@ async def test_openai_sdk_retries_are_off_when_the_policy_counts_requests(
             await embedding._embed_openai(["a"], "text-embedding-3-small", None)
 
     assert make_client.call_args.kwargs["max_retries"] == expected_retries
+
+
+@pytest.mark.asyncio
+async def test_cohere_rerank_aws_scores_follow_document_order() -> None:
+    body = MagicMock()
+    body.read = AsyncMock(
+        return_value=json.dumps(
+            {
+                "results": [
+                    {"index": 1, "relevance_score": 0.2},
+                    {"index": 0, "relevance_score": 0.9},
+                ]
+            }
+        ).encode()
+    )
+    bedrock_client = MagicMock()
+    bedrock_client.invoke_model = AsyncMock(return_value={"body": body})
+    client_context = MagicMock()
+    client_context.__aenter__ = AsyncMock(return_value=bedrock_client)
+    client_context.__aexit__ = AsyncMock(return_value=None)
+    session = MagicMock()
+    session.create_client.return_value = client_context
+
+    with patch(
+        "onyx.natural_language_processing.search_nlp_models.get_session",
+        return_value=session,
+    ):
+        scores = await cohere_rerank_aws(
+            query="q",
+            docs=["first", "second"],
+            model_name="cohere.rerank-v3-5:0",
+            region_name="us-east-1",
+            aws_access_key_id="key-id",
+            aws_secret_access_key="secret",
+        )
+
+    assert scores == [0.9, 0.2]
+    session.create_client.assert_called_once_with(
+        "bedrock-runtime",
+        region_name="us-east-1",
+        aws_access_key_id="key-id",
+        aws_secret_access_key="secret",
+    )
+    request = bedrock_client.invoke_model.call_args.kwargs
+    assert request["modelId"] == "cohere.rerank-v3-5:0"
+    assert json.loads(request["body"]) == {
+        "query": "q",
+        "documents": ["first", "second"],
+        "api_version": 2,
+    }
+    client_context.__aexit__.assert_awaited_once()

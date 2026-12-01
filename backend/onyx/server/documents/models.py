@@ -16,7 +16,7 @@ from pydantic import (
 from onyx.auth.permission_projection import cc_pair_permissions
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.capability_checks.findings_setting import (
-    hide_findings_if_disabled,
+    shown_check_results,
 )
 from onyx.connectors.capability_checks.indexing_hold_models import IndexingHold
 from onyx.connectors.capability_checks.models import (
@@ -31,7 +31,7 @@ from onyx.connectors.connector_config import CredentialBinding
 from onyx.connectors.credential_families import to_source_credential_json
 from onyx.connectors.models import InputType
 from onyx.db.backfill_models import PendingBackfill
-from onyx.db.cc_pair_runs_models import CCPairRunPage
+from onyx.db.cc_pair_runs_models import CCPairRunPage, GroupSyncErrorCounts
 from onyx.db.enums import (
     AccessType,
     CapabilityCheckRunStatus,
@@ -105,6 +105,8 @@ class DeletionAttemptSnapshot(BaseModel):
     connector_id: int
     credential_id: int
     status: TaskStatus
+    # When the running deletion took its fence. None while it only waits to start.
+    started_at: datetime | None = None
 
 
 class ConnectorBase(BaseModel):
@@ -181,6 +183,28 @@ class CredentialBase(BaseModel):
     name: str | None = None
     curator_public: bool = False
     groups: list[int] = Field(default_factory=list)
+
+
+class MicrosoftRateBudgetEntry(BaseModel):
+    """One Microsoft connector on an app registration, and the RU per minute
+    that its config sets. None: it shares the learned budget of the app."""
+
+    connector_id: int
+    name: str
+    source: DocumentSource
+    ru_per_minute: int | None
+
+
+class MicrosoftRateBudgets(BaseModel):
+    """The other Microsoft connectors on the app registration of a
+    credential that the caller can see, and the sum of the RU per minute
+    that all of them set."""
+
+    connectors: list[MicrosoftRateBudgetEntry]
+    # The connectors that the caller cannot see and that set RU per minute.
+    # The total counts them.
+    hidden_connector_count: int = 0
+    total_ru_per_minute: int
 
 
 class CredentialSnapshot(CredentialBase):
@@ -273,6 +297,81 @@ class CredentialUsage(BaseModel):
 class SimilarCredentialSnapshot(CredentialSnapshot):
     # Only connectors the requesting user can manage.
     usages: list[CredentialUsage] = Field(default_factory=list)
+    # Whether the requesting user may use the credential at all
+    # (``factory.credential_use_refusal`` with no config). A usable shared
+    # credential may still require the settings of a connector that uses it.
+    usable: bool
+    # The refusal's text when ``usable`` is False.
+    refusal_reason: str | None = None
+
+
+class IndexAttemptProgress(BaseModel):
+    """Progress of an attempt that uses the conversion stage: docfetching
+    lists documents in batches, a conversion task fetches each batch, and
+    docprocessing indexes it."""
+
+    # False while docfetching still lists. The totals are then not final.
+    listing_done: bool
+    # Documents the listing found, and those it dropped as unchanged.
+    docs_listed: int
+    docs_skipped: int
+    docs_indexed: int
+    # Open failures of the attempt that name a document. Failures that name
+    # no document, and closed ones, do not count.
+    docs_failed: int
+    # Batches of listed documents. `batches_total` is set when listing is done.
+    batches_listed: int
+    batches_converted: int
+    batches_indexed: int
+    batches_total: int | None
+    # Seconds until the slowest stage finishes at its rate so far. None while
+    # the listing runs, before a stage finished a batch, and after the end.
+    eta_seconds: int | None
+
+    @classmethod
+    def from_index_attempt(
+        cls, index_attempt: IndexAttempt, open_doc_error_count: int
+    ) -> "IndexAttemptProgress | None":
+        if not index_attempt.uses_conversion_stage:
+            return None
+        total = index_attempt.total_batches
+        converted = index_attempt.stub_batches_converted
+        indexed = index_attempt.completed_batches or 0
+        return IndexAttemptProgress(
+            listing_done=total is not None,
+            docs_listed=index_attempt.stubs_listed,
+            docs_skipped=index_attempt.stubs_skipped,
+            docs_indexed=index_attempt.total_docs_indexed or 0,
+            docs_failed=open_doc_error_count,
+            batches_listed=index_attempt.stub_batches_stored,
+            batches_converted=converted,
+            batches_indexed=indexed,
+            batches_total=total,
+            eta_seconds=_attempt_eta_seconds(index_attempt, [converted, indexed]),
+        )
+
+
+def _attempt_eta_seconds(
+    index_attempt: IndexAttempt, batches_done_by_stage: list[int]
+) -> int | None:
+    """The time the slowest stage still needs, at its average rate since the
+    attempt started. Nothing records when each batch finished, so there is
+    no rate of the last minutes to use."""
+    total = index_attempt.total_batches
+    started = index_attempt.time_started
+    if total is None or started is None or index_attempt.status.is_terminal():
+        return None
+    elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+    if elapsed <= 0:
+        return None
+    eta = 0.0
+    for done in batches_done_by_stage:
+        if done >= total:
+            continue
+        if done <= 0:
+            return None
+        eta = max(eta, (total - done) * elapsed / done)
+    return int(eta)
 
 
 class IndexAttemptSnapshot(BaseModel):
@@ -284,7 +383,10 @@ class IndexAttemptSnapshot(BaseModel):
     docs_removed_from_index: int
     error_msg: str | None
     error_count: int
-    # Document-level errors still open: unresolved, on an attempt no admin resolved.
+    # Errors still open: unresolved, on an attempt no admin resolved. Whole
+    # entities (a drive, a channel) included.
+    open_error_count: int
+    # The open errors with a document, the ones a targeted reindex can retry.
     open_doc_error_count: int
     full_exception_trace: str | None
     time_started: str | None
@@ -299,21 +401,18 @@ class IndexAttemptSnapshot(BaseModel):
     is_backfill: bool = False
     # Indexed under the FUTURE search settings of a running model switch.
     is_new_model: bool = False
+    # Set for an attempt that uses the conversion stage.
+    progress: IndexAttemptProgress | None = None
 
     @classmethod
     def from_index_attempt_db_model(
-        cls, index_attempt: IndexAttempt, error_count: int, open_doc_error_count: int
+        cls,
+        index_attempt: IndexAttempt,
+        error_count: int,
+        open_error_count: int,
+        open_doc_error_count: int,
     ) -> "IndexAttemptSnapshot":
-        # Attempts from before time_finished existed end at their last heartbeat
-        # check, and at their start when they never reached one.
-        finished = (
-            index_attempt.time_finished
-            or index_attempt.last_heartbeat_time
-            or index_attempt.time_started
-            or index_attempt.time_created
-            if index_attempt.is_finished()
-            else None
-        )
+        finished = index_attempt.end_time
         return IndexAttemptSnapshot(
             id=index_attempt.id,
             status=index_attempt.status,
@@ -323,6 +422,7 @@ class IndexAttemptSnapshot(BaseModel):
             docs_removed_from_index=index_attempt.docs_removed_from_index or 0,
             error_msg=index_attempt.error_msg,
             error_count=error_count,
+            open_error_count=open_error_count,
             open_doc_error_count=open_doc_error_count,
             full_exception_trace=index_attempt.full_exception_trace,
             time_started=(
@@ -339,6 +439,9 @@ class IndexAttemptSnapshot(BaseModel):
                 and index_attempt.search_settings.status.is_future()
             ),
             is_backfill=index_attempt.is_backfill,
+            progress=IndexAttemptProgress.from_index_attempt(
+                index_attempt, open_doc_error_count
+            ),
         )
 
 
@@ -512,13 +615,20 @@ class ExternalGroupSyncAttemptSnapshot(BaseModel):
     total_users_processed: int
     total_groups_processed: int
     total_group_memberships_synced: int
+    # Users and groups the sync could not read, resolved ones included.
+    failed_users: int
+    failed_groups: int
+    # Of those, the ones no admin resolved.
+    open_error_count: int
     time_created: str
     time_started: str | None
     time_finished: str | None
 
     @classmethod
     def from_external_group_sync_attempt_db_model(
-        cls, attempt: ExternalGroupPermissionSyncAttempt
+        cls,
+        attempt: ExternalGroupPermissionSyncAttempt,
+        error_counts: GroupSyncErrorCounts,
     ) -> "ExternalGroupSyncAttemptSnapshot":
         return ExternalGroupSyncAttemptSnapshot(
             id=attempt.id,
@@ -528,6 +638,9 @@ class ExternalGroupSyncAttemptSnapshot(BaseModel):
             total_users_processed=attempt.total_users_processed or 0,
             total_groups_processed=attempt.total_groups_processed or 0,
             total_group_memberships_synced=attempt.total_group_memberships_synced or 0,
+            failed_users=error_counts.users,
+            failed_groups=error_counts.groups,
+            open_error_count=error_counts.open_count,
             time_created=attempt.time_created.isoformat(),
             time_started=(
                 attempt.time_started.isoformat() if attempt.time_started else None
@@ -556,6 +669,8 @@ class CCPairIndexRun(CCPairRunClosure):
     kind: Literal[CCPairRunKind.INDEXING] = CCPairRunKind.INDEXING
     time_created: datetime
     attempt: IndexAttemptSnapshot
+    # A targeted reindex of chosen documents, not a run over the whole pair.
+    is_retry: bool
 
 
 class CCPairDocPermissionSyncRun(CCPairRunClosure):
@@ -618,11 +733,10 @@ class CheckRunSnapshot(BaseModel):
     def from_check_run(cls, run: CapabilityCheckRun) -> "CheckRunSnapshot":
         results: list[CapabilityCheckResult] = []
         if run.report is not None:
-            results = CredentialCapabilityReport.model_validate(
-                run.report
-            ).check_results
-        # The history keeps the findings, the response honors the workspace switch.
-        hide_findings_if_disabled(results)
+            # The history keeps every result; the response shows what applies.
+            results = shown_check_results(
+                CredentialCapabilityReport.model_validate(run.report).check_results
+            )
         return cls(
             id=run.id,
             status=run.status,
@@ -714,16 +828,37 @@ class CCPairThroughputRun(BaseModel):
     status: IndexingStatus
 
 
+class CCPairThroughputSliceRun(BaseModel):
+    attempt_id: int
+    status: IndexingStatus
+    # An admin resolved the run or a newer run superseded it, so it is no open failure.
+    resolved: bool
+
+
+class CCPairThroughputSlice(BaseModel):
+    start: datetime
+    end: datetime
+    docs_indexed: int
+    # A running run is in every slice from its start to the slice holding now.
+    runs: list[CCPairThroughputSliceRun]
+
+
 class CCPairThroughputResponse(BaseModel):
     """A rough estimate of the documents indexed in each equal slice of the
     window, oldest first (each run's total spread evenly over its span, since
     nothing records when a document landed), and the runs that overlap it,
-    oldest first."""
+    oldest first. Slice boundaries are multiples of the slice width since
+    midnight 1970-01-01 in the caller's UTC offset, so a width that divides a
+    day starts on their clock and any other width keeps its own grid. The
+    window ends on the first boundary at or after now. ``slices`` repeats the
+    counts with each slice's bounds and runs; the flat ``docs_indexed`` and
+    ``runs`` stay for web pods a deploy behind."""
 
     window_start: datetime
     window_end: datetime
     docs_indexed: list[int]
     runs: list[CCPairThroughputRun]
+    slices: list[CCPairThroughputSlice]
 
 
 class IndexingOverviewResponse(BaseModel):
@@ -733,6 +868,7 @@ class IndexingOverviewResponse(BaseModel):
 
     indexing_connectors: int
     active_connectors: int
+    paused_connectors: int
     # Estimated from each run's count spread over its span. A run counts a
     # document each time it processes it, failures included.
     recent_docs_indexed: int
@@ -741,13 +877,17 @@ class IndexingOverviewResponse(BaseModel):
     throughput: CCPairThroughputResponse
 
 
+# The most runs or pairs one batch request names.
+CC_PAIR_RUN_BATCH_MAX = 500
+
+
 class CCPairRunKey(BaseModel):
     kind: CCPairRunKind
     attempt_id: int
 
 
 class CCPairRunsResolveRequest(BaseModel):
-    runs: list[CCPairRunKey] = Field(min_length=1, max_length=500)
+    runs: list[CCPairRunKey] = Field(min_length=1, max_length=CC_PAIR_RUN_BATCH_MAX)
 
 
 class CCPairRunLevel(str, Enum):
@@ -766,6 +906,13 @@ class CCPairRunsResolveMatchingRequest(BaseModel):
     since: datetime | None = None
     until: datetime | None = None
     kinds: list[CCPairRunKind] | None = None
+    # Narrows each level's own groups, so a level outside them matches nothing.
+    status_groups: list[CCPairRunStatusGroup] | None = None
+    # The fleet routes narrow to these of the caller's pairs, None or empty
+    # meaning all. The pair routes reject it.
+    cc_pair_ids: list[int] | None = Field(
+        default=None, max_length=CC_PAIR_RUN_BATCH_MAX
+    )
 
 
 class CCPairRunsResolveResponse(BaseModel):
@@ -780,6 +927,14 @@ class CCPairRunsResolveMatchingResponse(BaseModel):
 
 class CCPairRunsResolvableCountResponse(BaseModel):
     count: int
+
+
+class IndexAttemptErrorsResolveRequest(BaseModel):
+    error_ids: list[int] = Field(min_length=1, max_length=CC_PAIR_RUN_BATCH_MAX)
+
+
+class IndexAttemptErrorsResolveResponse(BaseModel):
+    resolved_count: int
 
 
 class CCPairRef(BaseModel):
@@ -815,7 +970,7 @@ class IndexingRunsResponse(BaseModel):
 
 
 class IndexingConnectorStatus(str, Enum):
-    """How the status page buckets a pair, in the order the list sorts them."""
+    """How the status page buckets a pair. The list sorts by rank, not member order."""
 
     INDEXING = "indexing"
     FAILED = "failed"
@@ -823,6 +978,8 @@ class IndexingConnectorStatus(str, Enum):
     DELETING = "deleting"
     SCHEDULED = "scheduled"
     INDEXED = "indexed"
+    # A permission or group sync runs and no index run does.
+    SYNCING = "syncing"
 
 
 class IndexingConnectorRow(BaseModel):
@@ -842,8 +999,12 @@ class IndexingConnectorRow(BaseModel):
     docs_indexed: int
     last_success: datetime | None
     latest_index_attempt: IndexAttemptSnapshot | None
-    # The latest attempt's open errors, whole entities included.
+    # The latest attempt's open errors, whole entities included, plus the open
+    # prune and check runs.
     open_error_count: int
+    # The groups that read the pair's documents and the caller can see, sorted by name. Empty for public and synced pairs.
+    group_count: int
+    group_names: list[str]
     # Place by age in the line of index attempts handed to the queue, from 1,
     # while the latest waits there. The queue serves first runs ahead of
     # repeats, so a repeat can wait a little longer than its place says.
@@ -854,13 +1015,15 @@ class IndexingConnectorRow(BaseModel):
 
 
 class IndexingConnectorsResponse(BaseModel):
-    """One page of the readable pairs, sorted by status then name."""
+    """One page of the readable pairs, sorted by rank then name."""
 
     items: list[IndexingConnectorRow]
     # Pairs matching the search and the status filter.
     total_items: int
     # Per status, ignoring the status filter, so the counts stay put while one is applied.
     status_counts: dict[IndexingConnectorStatus, int]
+    # Per source over every matching pair, not the page's, so a source split across pages counts in full.
+    source_counts: dict[DocumentSource, int]
     # Federated connectors have no runs or documents. Admins see them after the
     # pairs on the first page, under the search but outside the status filter.
     federated_connectors: list[FederatedConnectorStatus]
@@ -952,6 +1115,10 @@ class CCPairFullInfo(BaseModel):
     last_pruned: datetime | None
     # accounts for both doc sync and group sync
     last_full_permission_sync: datetime | None
+    # Last successful sync of each kind, None until one succeeds. A doc sync records
+    # its start, and a shared group sync stamps every pair of its source.
+    last_time_perm_sync: datetime | None
+    last_time_external_group_sync: datetime | None
     overall_indexing_speed: float | None
     latest_checkpoint_description: str | None
 
@@ -978,6 +1145,8 @@ class CCPairFullInfo(BaseModel):
 
     # Set while the first index attempt waits on the capability checks.
     indexing_hold: IndexingHold | None = None
+    # Place by age in the index queue, from 1, while an attempt of the pair waits there.
+    queue_position: int | None = None
     pending_backfills: list[PendingBackfillSnapshot]
 
     @classmethod
@@ -1033,6 +1202,7 @@ class CCPairFullInfo(BaseModel):
         supports_targeted_reindex: bool = False,
         has_named_checks: bool = False,
         indexing_hold: IndexingHold | None = None,
+        queue_position: int | None = None,
     ) -> "CCPairFullInfo":
         # figure out if we need to artificially deflate the number of docs indexed.
         # This is required since the total number of docs indexed by a CC Pair is
@@ -1090,6 +1260,8 @@ class CCPairFullInfo(BaseModel):
             last_indexed=last_successful_index_time,
             last_pruned=cc_pair_model.last_pruned,
             last_full_permission_sync=cls._get_last_full_permission_sync(cc_pair_model),
+            last_time_perm_sync=cc_pair_model.last_time_perm_sync,
+            last_time_external_group_sync=cc_pair_model.last_time_external_group_sync,
             overall_indexing_speed=overall_indexing_speed,
             latest_checkpoint_description=None,
             last_permission_sync_attempt_status=last_permission_sync_attempt_status,
@@ -1105,6 +1277,7 @@ class CCPairFullInfo(BaseModel):
             auto_sync_options=cc_pair_model.auto_sync_options,
             processing_mode=cc_pair_model.processing_mode,
             indexing_hold=indexing_hold,
+            queue_position=queue_position,
             pending_backfills=[
                 PendingBackfillSnapshot.from_pending(pending)
                 for pending in cc_pair_model.pending_backfills
@@ -1200,6 +1373,27 @@ class ConnectorIndexingStatusLiteResponse(BaseModel):
     current_page: int
     total_pages: int
     indexing_statuses: Sequence[ConnectorIndexingStatusLite | FederatedConnectorStatus]
+
+
+class DocumentTypeCount(BaseModel):
+    mime_type: str
+    count: int
+    # Documents of this type with a reported size. The size is complete only
+    # when this equals count.
+    sized_count: int
+    # Sum of the reported sizes. None when no document of this type has one.
+    size_bytes: int | None
+
+
+class CCPairDocumentTypeBreakdown(BaseModel):
+    """A cc-pair's indexed documents by the MIME type their source reports."""
+
+    types: list[DocumentTypeCount]
+    # Indexed documents whose source reported no type.
+    untyped_count: int
+    # The read hit its statement timeout, so the empty lists mean "unknown",
+    # not "no documents".
+    timed_out: bool = False
 
 
 class ConnectorCredentialPairIdentifier(BaseModel):
@@ -1445,3 +1639,14 @@ class IndexingStatusRequest(BaseModel):
     name_filter: str | None = None
     source_to_page: dict[DocumentSource, int] = Field(default_factory=dict)
     get_all_connectors: bool = False
+
+
+class EventSourceSnapshot(BaseModel):
+    """What an admin needs to wire one source's webhook up at the provider."""
+
+    source: DocumentSource
+    # One per endpoint, in the spec's order.
+    callback_urls: list[str]
+    # False until an active event connector exists; until then a provider's
+    # validation handshake fails.
+    receiving: bool

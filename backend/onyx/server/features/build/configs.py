@@ -1,5 +1,33 @@
+import logging
+import math
 import os
 from enum import Enum
+
+_logger = logging.getLogger(__name__)
+
+
+def _env_number[N: (int, float)](
+    name: str, raw: str | None, default: N, kind: type[N]
+) -> N:
+    """An optional numeric setting (`raw`, the value of env `name`); a bad
+    value logs and uses the default, so it cannot break imports."""
+    raw = (raw or "").strip()
+    if not raw:
+        return default
+    try:
+        value = kind(raw)
+    except ValueError:
+        value = None
+    if value is None or not math.isfinite(value) or value < 0:
+        _logger.error(
+            "Ignoring %s=%r: not a finite number of 0 or more. Using %s.",
+            name,
+            raw,
+            default,
+        )
+        return default
+    return value
+
 
 # In-sandbox paths shared by every backend implementation. Kept in sync with
 # the SESSIONS_ROOT constants the individual managers define (those exist
@@ -29,6 +57,52 @@ if _env_sandbox_backend:
             f"image versions."
         )
 
+
+class SandboxRuntime(str, Enum):
+    """How harness sandboxes run. Mirrors Helm `craft.sandboxRuntime`; the
+    backend choice per sandbox is `sandbox.harness_factory.harness_backend_for`."""
+
+    # The container backend only (with SANDBOX_CONTAINER_HARNESS=true).
+    POD = "pod"
+    # Adds relay-signed VM identity in the egress proxy and host-node key
+    # registration; pod sandboxes keep working beside it. Chat sandbox tools
+    # are always offered, on Firecracker only.
+    FIRECRACKER = "firecracker"
+    # Firecracker while a live registered node has the template
+    # (microvm/availability.py), else the container backend when it is on.
+    # With SANDBOX_BACKEND=docker: the container backend only.
+    AUTO = "auto"
+    # No sandbox parts are deployed: no harness sandboxes.
+    OFF = "off"
+
+    @property
+    def uses_firecracker(self) -> bool:
+        return self in (SandboxRuntime.FIRECRACKER, SandboxRuntime.AUTO)
+
+
+SANDBOX_RUNTIME = SandboxRuntime.POD
+_env_sandbox_runtime = os.environ.get("SANDBOX_RUNTIME", "").strip()
+if _env_sandbox_runtime:
+    try:
+        SANDBOX_RUNTIME = SandboxRuntime(_env_sandbox_runtime.lower())
+    except ValueError:
+        raise ValueError(
+            f"Invalid SANDBOX_RUNTIME={_env_sandbox_runtime!r}. Valid values: "
+            f"{', '.join(r.value for r in SandboxRuntime)}."
+        )
+if (
+    SANDBOX_RUNTIME is SandboxRuntime.FIRECRACKER
+    and SANDBOX_BACKEND is not SandboxBackend.KUBERNETES
+):
+    raise ValueError(
+        f"SANDBOX_RUNTIME={SANDBOX_RUNTIME.value} requires SANDBOX_BACKEND=kubernetes."
+    )
+# Firecracker runs only on Kubernetes: `auto` with SANDBOX_BACKEND=docker
+# (Compose) never uses it.
+SANDBOX_FIRECRACKER_ENABLED = (
+    SANDBOX_RUNTIME.uses_firecracker and SANDBOX_BACKEND is SandboxBackend.KUBERNETES
+)
+
 _disabled_tools_str = os.environ.get("OPENCODE_DISABLED_TOOLS", "question")
 OPENCODE_DISABLED_TOOLS: list[str] = [
     t.strip() for t in _disabled_tools_str.split(",") if t.strip()
@@ -47,6 +121,10 @@ SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS = int(
 SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS = 20
 SANDBOX_IDLE_CLEANUP_INTERVAL_SECONDS = int(
     os.environ.get("SANDBOX_IDLE_CLEANUP_INTERVAL_SECONDS", "60")
+)
+# Cleanup leaves runtime resources younger than this alone.
+SANDBOX_RESOURCE_GRACE_SECONDS = int(
+    os.environ.get("SANDBOX_RESOURCE_GRACE_SECONDS", str(15 * 60))
 )
 SANDBOX_HEARTBEAT_REFRESH_INTERVAL_SECONDS = 60
 
@@ -124,11 +202,34 @@ SANDBOX_PROXY_LISTEN_PORT = int(os.environ.get("SANDBOX_PROXY_LISTEN_PORT", "808
 # read container env), so a compose change here desyncs the probe.
 SANDBOX_PROXY_HEALTHZ_PORT = int(os.environ.get("SANDBOX_PROXY_HEALTHZ_PORT", "8081"))
 
+# Firecracker only: an mTLS listener for the host agent relays. It needs a
+# client cert from SANDBOX_PROXY_RELAY_TLS_CLIENT_CA_PATH (with one of the
+# comma-separated SANs, if set) and hands each connection to the proxy port.
+# 0 = off.
+SANDBOX_PROXY_RELAY_TLS_PORT = int(os.environ.get("SANDBOX_PROXY_RELAY_TLS_PORT", "0"))
+SANDBOX_PROXY_RELAY_TLS_CERT_PATH = os.environ.get(
+    "SANDBOX_PROXY_RELAY_TLS_CERT_PATH", ""
+)
+SANDBOX_PROXY_RELAY_TLS_KEY_PATH = os.environ.get(
+    "SANDBOX_PROXY_RELAY_TLS_KEY_PATH", ""
+)
+SANDBOX_PROXY_RELAY_TLS_CLIENT_CA_PATH = os.environ.get(
+    "SANDBOX_PROXY_RELAY_TLS_CLIENT_CA_PATH", ""
+)
+SANDBOX_PROXY_RELAY_TLS_ALLOWED_SANS: list[str] = [
+    s.strip()
+    for s in os.environ.get("SANDBOX_PROXY_RELAY_TLS_ALLOWED_SANS", "").split(",")
+    if s.strip()
+]
+
 # Optional additive CA bundle used by mitmproxy when it verifies HTTPS origins.
 # The Helm chart writes it into the proxy's writable confdir because the proxy
 # container intentionally runs non-root with a read-only root filesystem.
+# Other deployments can share the SSL_CERT_FILE bundle used by HTTPX OAuth calls.
 SANDBOX_PROXY_SSL_VERIFY_UPSTREAM_TRUSTED_CA = (
-    os.environ.get("SANDBOX_PROXY_SSL_VERIFY_UPSTREAM_TRUSTED_CA", "").strip() or None
+    os.environ.get("SANDBOX_PROXY_SSL_VERIFY_UPSTREAM_TRUSTED_CA", "").strip()
+    or os.environ.get("SSL_CERT_FILE", "").strip()
+    or None
 )
 
 # The CA Secret lives here; the CA ConfigMap is projected into SANDBOX_NAMESPACE
@@ -162,6 +263,14 @@ SANDBOX_PROXY_INJECTED_PLACEHOLDER = "replaced_by_egress_proxy"
 # then strips it so it never reaches the MCP origin.
 MCP_SESSION_TAG_HEADER = "X-Onyx-Mcp-Session"
 
+# Shared cluster credential the Firecracker host agent presents to register its
+# node signing key. Unset = registration is locked.
+SANDBOX_NODE_REGISTRATION_SECRET = (
+    os.environ.get("SANDBOX_NODE_REGISTRATION_SECRET", "").strip() or None
+)
+# How long a node's previous signing key keeps verifying after rotation.
+SANDBOX_NODE_SIGNING_KEY_ROTATION_OVERLAP_SECONDS = 300
+
 
 # ==============================================================================
 # Docker sandbox (SANDBOX_BACKEND=docker, self-hosted docker-compose)
@@ -184,6 +293,72 @@ SANDBOX_DOCKER_VOLUME_PREFIX = os.environ.get(
 # headroom to over-commit each sandbox to 10Gi.
 SANDBOX_DOCKER_MEMORY_LIMIT = os.environ.get("SANDBOX_DOCKER_MEMORY_LIMIT", "2g")
 SANDBOX_DOCKER_CPU_LIMIT = float(os.environ.get("SANDBOX_DOCKER_CPU_LIMIT", "1.0"))
+# Processes and threads of one harness sandbox container (Chrome and
+# LibreOffice start many threads).
+SANDBOX_DOCKER_PIDS_LIMIT = _env_number(
+    "SANDBOX_DOCKER_PIDS_LIMIT", os.environ.get("SANDBOX_DOCKER_PIDS_LIMIT"), 2048, int
+)
+# Optional OCI runtime of harness sandbox containers, for example "runsc"
+# (gVisor). Empty: Docker's default runtime.
+SANDBOX_DOCKER_RUNTIME = os.environ.get("SANDBOX_DOCKER_RUNTIME", "").strip()
+
+# ==============================================================================
+# Container harness sandbox (one container per user sandbox, without KVM)
+# ==============================================================================
+
+# The harness gets container sandboxes (pods with SANDBOX_BACKEND=kubernetes,
+# Docker containers with SANDBOX_BACKEND=docker).
+SANDBOX_CONTAINER_HARNESS = (
+    os.environ.get("SANDBOX_CONTAINER_HARNESS", "false").lower() == "true"
+)
+# `firecracker` and `off` never use the container backend.
+CONTAINER_HARNESS_ENABLED = SANDBOX_CONTAINER_HARNESS and SANDBOX_RUNTIME in (
+    SandboxRuntime.AUTO,
+    SandboxRuntime.POD,
+)
+# The craft-runtime `container` image: the harness userspace plus the guest
+# daemon.
+SANDBOX_HARNESS_IMAGE = (
+    os.environ.get("SANDBOX_HARNESS_IMAGE", "").strip()
+    or "onyxdotapp/craft-runtime:latest-container"
+)
+# The PodTemplate in SANDBOX_NAMESPACE that harness pods start from.
+SANDBOX_HARNESS_POD_TEMPLATE = (
+    os.environ.get("SANDBOX_HARNESS_POD_TEMPLATE", "").strip() or "harness-sandbox-pod"
+)
+# The guest daemon's TCP port in the sandbox container.
+SANDBOX_HARNESS_DAEMON_PORT = _env_number(
+    "SANDBOX_HARNESS_DAEMON_PORT",
+    os.environ.get("SANDBOX_HARNESS_DAEMON_PORT"),
+    8052,
+    int,
+)
+# A start (pod or container create, readiness, daemon Init) ends by this time.
+SANDBOX_HARNESS_START_TIMEOUT_SECONDS = _env_number(
+    "SANDBOX_HARNESS_START_TIMEOUT_SECONDS",
+    os.environ.get("SANDBOX_HARNESS_START_TIMEOUT_SECONDS"),
+    120.0,
+    float,
+)
+# An idle stop saves and deletes a container sandbox after this long without
+# activity. The same default as the Firecracker idle stop.
+SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS = _env_number(
+    "SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS",
+    os.environ.get("SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS"),
+    900,
+    int,
+)
+# Harness pod sizes. The defaults match the Craft sandbox PodTemplate.
+SANDBOX_POD_CPU_REQUEST = os.environ.get("SANDBOX_POD_CPU_REQUEST", "1000m")
+SANDBOX_POD_CPU_LIMIT = os.environ.get("SANDBOX_POD_CPU_LIMIT", "2000m")
+SANDBOX_POD_MEMORY_REQUEST = os.environ.get("SANDBOX_POD_MEMORY_REQUEST", "2Gi")
+SANDBOX_POD_MEMORY_LIMIT = os.environ.get("SANDBOX_POD_MEMORY_LIMIT", "10Gi")
+SANDBOX_POD_EPHEMERAL_STORAGE_REQUEST = os.environ.get(
+    "SANDBOX_POD_EPHEMERAL_STORAGE_REQUEST", "5Gi"
+)
+SANDBOX_POD_EPHEMERAL_STORAGE_LIMIT = os.environ.get(
+    "SANDBOX_POD_EPHEMERAL_STORAGE_LIMIT", "20Gi"
+)
 
 # ==============================================================================
 # SSE / opencode-serve

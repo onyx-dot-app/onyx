@@ -21,6 +21,7 @@ from onyx.configs.app_configs import (
     SLACK_NUM_THREADS,
 )
 from onyx.configs.constants import DocumentSource
+from onyx.configs.slack_configs import is_slack_host
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
@@ -1086,7 +1087,7 @@ class SlackConnector(
     def normalize_url(cls, url: str) -> NormalizationResult:
         """Normalize a Slack URL to extract channel_id__thread_ts format."""
         parsed = urlparse(url)
-        if "slack.com" not in parsed.netloc.lower():
+        if not is_slack_host(parsed.netloc):
             return NormalizationResult(normalized_url=None, use_default=False)
 
         # Slack document IDs are format: channel_id__thread_ts
@@ -1317,7 +1318,8 @@ class SlackConnector(
             checkpoint.current_channel = filtered_channels[0]
             if include_permissions:
                 # checkpoint.current_channel is guaranteed to be non-None here since we just assigned it
-                assert checkpoint.current_channel is not None
+                if checkpoint.current_channel is None:
+                    raise RuntimeError("Slack checkpoint has no current channel.")
                 channel_access = get_channel_access(
                     slack_client=self.slack_client,
                     channel=checkpoint.current_channel,

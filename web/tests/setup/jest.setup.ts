@@ -37,6 +37,15 @@ jest.mock("@testing-library/react", () => {
   return { ...actual, render };
 });
 
+// Every link and navigation goes through `@opal/navigation`, which reads the
+// app router; see mocks/nextNavigation.ts.
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual<typeof import("next/navigation")>("next/navigation"),
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
+}));
+
 // Only set up browser-specific mocks if we're in a jsdom environment
 if (typeof window !== "undefined") {
   // Polyfill fetch for jsdom
@@ -55,11 +64,13 @@ if (typeof window !== "undefined") {
     }
   } as any;
 
-  // Mock window.matchMedia for responsive components
+  // Mock window.matchMedia for responsive components. jsdom runs no
+  // animations, so motion is reduced: Presence swaps without waiting for
+  // animation events that never fire.
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     value: jest.fn().mockImplementation((query) => ({
-      matches: false,
+      matches: query === "(prefers-reduced-motion: reduce)",
       media: query,
       onchange: null,
       addListener: jest.fn(), // deprecated

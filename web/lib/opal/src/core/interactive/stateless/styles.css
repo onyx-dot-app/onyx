@@ -184,7 +184,7 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-00;
+  @apply bg-transparent;
   --interactive-foreground: var(--text-04);
   --interactive-foreground-icon: var(--text-04);
 }
@@ -196,7 +196,7 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-00;
+  @apply bg-transparent;
   --interactive-foreground: var(--text-05);
   --interactive-foreground-icon: var(--text-05);
 }
@@ -344,7 +344,9 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-00;
+  @apply bg-transparent;
+  --interactive-foreground: var(--action-selection-06);
+  --interactive-foreground-icon: var(--action-selection-06);
 }
 .interactive[data-interactive-variant="action"][data-interactive-prominence="internal"]:active:not(
   [data-disabled],
@@ -354,7 +356,9 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-00;
+  @apply bg-transparent;
+  --interactive-foreground: var(--action-selection-06);
+  --interactive-foreground-icon: var(--action-selection-06);
 }
 .interactive[data-interactive-variant="action"][data-interactive-prominence="internal"][data-disabled] {
   @apply bg-transparent;
@@ -500,7 +504,9 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-00;
+  @apply bg-transparent;
+  --interactive-foreground: var(--action-danger-06);
+  --interactive-foreground-icon: var(--action-danger-06);
 }
 .interactive[data-interactive-variant="danger"][data-interactive-prominence="internal"]:active:not(
   [data-disabled],
@@ -510,7 +516,9 @@
   [data-disabled],
   [data-passive]
 ) {
-  @apply bg-background-tint-00;
+  @apply bg-transparent;
+  --interactive-foreground: var(--action-danger-06);
+  --interactive-foreground-icon: var(--action-danger-06);
 }
 .interactive[data-interactive-variant="danger"][data-interactive-prominence="internal"][data-disabled] {
   @apply bg-transparent;

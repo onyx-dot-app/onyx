@@ -25,6 +25,12 @@ export {
   isTypingTarget,
   type UseHotkeyOptions,
 } from "@opal/hooks/useHotkey";
+export {
+  default as useSearchableGrid,
+  type UseSearchableGridOptions,
+  type UseSearchableGridReturn,
+} from "@opal/hooks/useSearchableGrid";
+export { default as useNowMinute } from "@opal/hooks/useNowMinute";
 export { default as useOnMount } from "@opal/hooks/useOnMount";
 export { default as useOverflow } from "@opal/hooks/useOverflow";
 export {
@@ -38,4 +44,5 @@ export {
   type UseImageDropzoneReturn,
 } from "@opal/hooks/useImageDropzone";
 export { default as usePresence } from "@opal/hooks/usePresence";
+export { default as usePublishedHeight } from "@opal/hooks/usePublishedHeight";
 export { default as useWindowFileDrag } from "@opal/hooks/useWindowFileDrag";

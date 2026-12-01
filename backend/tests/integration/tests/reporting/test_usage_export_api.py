@@ -29,6 +29,7 @@ def _seed_system_usage() -> LLMUsageRecord:
         model=_SYSTEM_USAGE_MODEL,
         flow=LLMFlow.IMAGE_SUMMARIZATION.value,
         provider=_SYSTEM_USAGE_PROVIDER,
+        model_configuration_id=None,
         input_tokens=120,
         output_tokens=30,
         cache_read_tokens=10,
@@ -308,9 +309,8 @@ class TestUsageExportAPI:
         assert download_response.status_code == 200
         assert download_response.headers["Content-Type"] == "application/zip"
         assert "Content-Disposition" in download_response.headers
-        assert (
-            f"filename={report_name}"
-            in download_response.headers["Content-Disposition"]
+        assert download_response.headers["Content-Disposition"] == (
+            f"attachment; filename=\"{report_name}\"; filename*=UTF-8''{report_name}"
         )
 
         # Verify it's a valid zip file

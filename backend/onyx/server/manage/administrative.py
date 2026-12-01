@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
+from onyx.background.celery.tasks.beat_schedule import BEAT_EXPIRES_DEFAULT
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.background.indexing.models import IndexAttemptErrorPydantic
 from onyx.configs.app_configs import GENERATIVE_MODEL_ACCESS_CHECK_FREQ
@@ -43,6 +44,7 @@ from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.llm.factory import get_default_llm
 from onyx.llm.utils import test_llm
+from onyx.redis.redis_connector import RedisConnector
 from onyx.server.documents.models import (
     ConnectorCredentialPairIdentifier,
     PaginatedReturn,
@@ -174,6 +176,9 @@ def create_deletion_attempt_for_connector_id(
     # Held through the status commit, so attempt creation (which takes the
     # same lock) runs before this cancel or sees DELETING.
     lock_connector_credential_pair_row(db_session, cc_pair.id)
+    # A new deletion starts its own revoke-and-wait; a retry keeps its wait.
+    if cc_pair.status != ConnectorCredentialPairStatus.DELETING:
+        RedisConnector(tenant_id, cc_pair.id).stop.clear_timeout()
 
     # Cancel any scheduled indexing attempts
     cancel_indexing_attempts_for_ccpair(
@@ -194,6 +199,7 @@ def create_deletion_attempt_for_connector_id(
         OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION,
         priority=OnyxCeleryPriority.HIGH,
         kwargs={"tenant_id": tenant_id},
+        expires=BEAT_EXPIRES_DEFAULT,
     )
 
     logger.info(

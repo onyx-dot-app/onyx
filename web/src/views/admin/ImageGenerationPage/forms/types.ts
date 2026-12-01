@@ -16,7 +16,6 @@ export interface ImageGenFormBaseProps {
 }
 
 // Base type for form values - allows any object structure
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type FormValues = Record<string, any>;
 
 // Props for the generic wrapper component
@@ -55,7 +54,6 @@ export interface ImageGenFormChildProps<T extends FormValues> {
 // Payload for submitting image generation config
 export interface ImageGenSubmitPayload {
   modelName: string;
-  imageProviderId: string;
   isDefault?: boolean;
 
   provider?: string;

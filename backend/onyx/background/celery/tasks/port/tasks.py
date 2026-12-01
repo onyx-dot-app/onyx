@@ -29,6 +29,7 @@ from onyx.configs.app_configs import (
     MAX_CONCURRENT_PORT_ATTEMPTS,
     MAX_CONCURRENT_USER_FILE_PORT_ATTEMPTS,
     MAX_CONSECUTIVE_PORT_FAILURES_BEFORE_PAUSE,
+    PRE_SWAP_WARMUP_MAX_SECONDS,
 )
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
@@ -91,6 +92,10 @@ from onyx.db.user_file import (
     user_file_port_scope_active,
 )
 from onyx.document_index.opensearch.port_copy import PortCopier
+from onyx.document_index.opensearch.pre_swap_warmup import (
+    mark_pre_swap_warmup_done,
+    warm_index_before_swap,
+)
 from onyx.redis.redis_pool import get_redis_client
 
 _PORT_SOFT_TIME_LIMIT = 60 * 30  # 30 minutes
@@ -185,7 +190,8 @@ def _copy_batch_with_retry(
                 return 0, True
             if attempt_num < _PORT_BATCH_MAX_RETRIES:
                 time.sleep(_PORT_BATCH_RETRY_SLEEP_S)
-    assert last_error is not None
+    if last_error is None:
+        raise RuntimeError("Port batch retry loop ended without an error.")
     raise last_error
 
 
@@ -440,7 +446,8 @@ def run_port_attempt(port_attempt_id: int, celery_task_id: str | None = None) ->
                     up_to_id=up_to_doc_id,
                 )
             else:
-                assert cc_pair_id is not None
+                if cc_pair_id is None:
+                    raise RuntimeError("Port scope has neither a user nor a cc_pair.")
                 doc_ids = get_document_ids_for_cc_pair_batch(
                     db_session,
                     cc_pair_id,
@@ -458,7 +465,8 @@ def run_port_attempt(port_attempt_id: int, celery_task_id: str | None = None) ->
             with get_session_with_current_tenant() as db_session:
                 if port_user_id is not None:
                     return filter_existing_user_file_ids(db_session, port_user_id, _ids)
-                assert cc_pair_id is not None
+                if cc_pair_id is None:
+                    raise RuntimeError("Port scope has neither a user nor a cc_pair.")
                 return filter_existing_cc_pair_document_ids(
                     db_session, cc_pair_id, _ids
                 )
@@ -561,6 +569,36 @@ def run_user_file_port_attempt_task(
     )
 
 
+@shared_task(
+    name=OnyxCeleryTask.WARM_INDEX_BEFORE_SWAP,
+    soft_time_limit=PRE_SWAP_WARMUP_MAX_SECONDS + 120,
+)
+def warm_index_before_swap_task(*, search_settings_id: int) -> None:
+    try:
+        with get_session_with_current_tenant() as db_session:
+            search_settings = get_search_settings_by_id(db_session, search_settings_id)
+            if search_settings is None:
+                task_logger.warning(
+                    "Pre-swap warm-up skipped: search settings %s no longer exist.",
+                    search_settings_id,
+                )
+                return
+            index_name = search_settings.index_name
+            embedding_dim = search_settings.final_embedding_dim
+            vector_quantization = search_settings.vector_quantization
+    except Exception:
+        # Every failure releases the swap, as warm_index_before_swap does.
+        task_logger.exception(
+            "Pre-swap warm-up could not load search settings %s; releasing the swap.",
+            search_settings_id,
+        )
+        mark_pre_swap_warmup_done(search_settings_id)
+        return
+    warm_index_before_swap(
+        search_settings_id, index_name, embedding_dim, vector_quantization
+    )
+
+
 def _fail_stalled_port_attempts(db_session: Session, lock_beat: RedisLock) -> None:
     """Fail every stale IN_PROGRESS attempt (all settings) past the stall threshold —
     a dead or self-yielded worker. Global on purpose: a supersede/promote (or a
@@ -632,7 +670,12 @@ def _enqueue_run_port_attempt(
     scope: PortScope = "connector",
 ) -> None:
     """Enqueue a port task on the scope's queue. The TTL means a task not consumed
-    within BEAT_EXPIRES_DEFAULT is dropped; check_for_port re-issues it next tick."""
+    within BEAT_EXPIRES_DEFAULT is dropped; check_for_port re-issues it next tick.
+
+    HIGHEST priority: the `port` queue shares its worker with `docprocessing`, and
+    kombu drains the lists in priority order with `docprocessing` first at each
+    level. At MEDIUM a port task under crawl load expired before it was read, so
+    the attempt never left NOT_STARTED and the reindex froze without an error."""
     if scope == "user_file":
         task_name = OnyxCeleryTask.RUN_USER_FILE_PORT_ATTEMPT
         queue = OnyxCeleryQueues.USER_FILE_PORT
@@ -643,7 +686,7 @@ def _enqueue_run_port_attempt(
         task_name,
         kwargs={"port_attempt_id": port_attempt_id, "tenant_id": tenant_id},
         queue=queue,
-        priority=OnyxCeleryPriority.MEDIUM,
+        priority=OnyxCeleryPriority.HIGHEST,
         expires=BEAT_EXPIRES_DEFAULT,
     )
 
@@ -782,7 +825,8 @@ def _schedule_scope_attempts(
             resume_cursor = None
             up_to_doc_id = get_max_user_file_id_for_user(db_session, port_user_id)
         else:
-            assert cc_pair_id is not None  # exactly-one scope (DB CHECK)
+            if cc_pair_id is None:
+                raise RuntimeError("Port scope has neither a user nor a cc_pair.")
             resume_cursor = None
             up_to_doc_id = get_max_document_id_for_cc_pair(db_session, cc_pair_id)
         try:

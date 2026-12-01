@@ -30,8 +30,13 @@ import {
 } from "@/sections/modals/languageModels/shared";
 import { fetchBedrockModels } from "@/lib/languageModels/svc";
 import { Card, MessageCard } from "@opal/components";
-import { Section } from "@/layouts/general-layouts";
-import { InputDivider, InputPadder, InputVertical, toast } from "@opal/layouts";
+import {
+  InputDivider,
+  InputPadder,
+  InputVertical,
+  toast,
+  Section,
+} from "@opal/layouts";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 
 const AWS_REGION_OPTIONS = [
@@ -113,7 +118,6 @@ function BedrockModalInternals({
       formikProps.setFieldValue(FIELD_AWS_ROLE_NAME, "");
       formikProps.setFieldValue(FIELD_AWS_EXTERNAL_ID, "");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authMethod]);
 
   const isAuthComplete =
@@ -250,7 +254,6 @@ function BedrockModalInternals({
             >
               <InputTypeInField
                 name={FIELD_AWS_ROLE_NAME}
-                // oxlint-disable-next-line i18n/no-raw-jsx-text -- AWS ARN format, not copy
                 placeholder="arn:aws:iam::123456789012:role/bedrock-access"
               />
             </InputVertical>

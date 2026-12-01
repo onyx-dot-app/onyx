@@ -15,6 +15,10 @@ export type OpalStrings = {
   loadingPage: string;
   /** The Cancel action `SettingsLayouts.Header` renders when `cancel` is set. */
   settingsHeaderCancel: string;
+  /** `SettingsLayouts.Body`'s error state: a title from the page name, and the description used when the page gives none. */
+  settingsBodyErrorTitle: (page: string) => string;
+  /** `ErrorState`'s description when the caller gives none. */
+  errorStateDescription: string;
   copy: string;
   copied: string;
   copyCode: string;
@@ -36,6 +40,10 @@ export type OpalStrings = {
   inputUploadDropToAdd: string;
   /** InputSingleUpload's copy while a file is dragged over it and it holds one. */
   inputUploadDropToReplace: string;
+  /** InputSingleUpload's trailing button, which opens the file picker. */
+  inputUploadSelect: string;
+  /** InputMultiUpload's trailing button, which opens the file picker. */
+  inputMultiUploadSelect: string;
   clearFilter: string;
   date: string;
   dateRange: string;
@@ -55,6 +63,8 @@ export type OpalStrings = {
   showFullMessage: string;
   /** The collapsed toast pile's label, e.g. "+2 more". */
   toastMoreCount: (count: number) => string;
+  /** The button beside the toast pile that closes every toast. */
+  toastCloseAll: string;
   selectAnOption: string;
   openCalendar: string;
   month: string;
@@ -91,6 +101,8 @@ export type OpalStrings = {
   dragToReorder: string;
   viewSelected: string;
   deselectAll: string;
+  selectAll: string;
+  selectRow: string;
   selectItemsToContinue: string;
   selectAnItemToContinue: string;
   singleItemSelected: string;
@@ -124,6 +136,11 @@ export type OpalStrings = {
   keyValueGroup: (keyTitle: string, valueTitle: string) => string;
   keyValueInput: (label: string, index: number) => string;
   keyValuePairFallback: string;
+  /** A number field's value outside its range. Either bound may be absent. */
+  inputNumberOutOfRange: (
+    min: number | undefined,
+    max: number | undefined
+  ) => string;
   keyValueRemovePair: (label: string, index: number) => string;
 
   /** Locale digits, no grouping, for the counts Opal renders itself (footer range, page numbers). */
@@ -149,6 +166,8 @@ export const defaultOpalStrings: OpalStrings = {
   loading: "Loading",
   loadingPage: "Loading …",
   settingsHeaderCancel: "Cancel",
+  settingsBodyErrorTitle: (page: string) => `${page} failed to load`,
+  errorStateDescription: "Something went wrong. Try again in a moment.",
   copy: "Copy",
   copied: "Copied!",
   copyCode: "Copy code",
@@ -162,6 +181,8 @@ export const defaultOpalStrings: OpalStrings = {
   inputUploadAttached: "File attached",
   inputUploadDropToAdd: "Drop file here to add",
   inputUploadDropToReplace: "Drop here to replace file",
+  inputUploadSelect: "Select File",
+  inputMultiUploadSelect: "Select Files",
   clearFilter: "Clear filter",
   date: "Date",
   dateRange: "Date range",
@@ -180,6 +201,7 @@ export const defaultOpalStrings: OpalStrings = {
   removeItem: (title) => `Remove ${title}`,
   showFullMessage: "Show the full message",
   toastMoreCount: (count) => `+${count} more`,
+  toastCloseAll: "Close all",
   selectAnOption: "Select an option",
   openCalendar: "Open calendar",
   month: "Month",
@@ -216,6 +238,8 @@ export const defaultOpalStrings: OpalStrings = {
   dragToReorder: "Drag to reorder",
   viewSelected: "View selected",
   deselectAll: "Deselect all",
+  selectAll: "Select all",
+  selectRow: "Select row",
   selectItemsToContinue: "Select items to continue",
   selectAnItemToContinue: "Select an item to continue",
   singleItemSelected: "Item selected",
@@ -254,6 +278,12 @@ export const defaultOpalStrings: OpalStrings = {
       : `${count} validation errors found`,
   keyValueGroup: (keyTitle, valueTitle) =>
     `${keyTitle} and ${valueTitle} pairs`,
+  inputNumberOutOfRange: (min, max) =>
+    min !== undefined && max !== undefined
+      ? `Enter a number from ${min} to ${max}`
+      : min !== undefined
+        ? `Enter a number of at least ${min}`
+        : `Enter a number of at most ${max}`,
   keyValueInput: (label, index) => `${label} ${index}`,
   keyValuePairFallback: "key-value",
   keyValueRemovePair: (label, index) => `Remove ${label} pair ${index}`,

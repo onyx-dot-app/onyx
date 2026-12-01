@@ -10,8 +10,9 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import NotRequired, TypedDict, cast
 
+import remote
 from runtime import Cluster
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -31,7 +32,7 @@ IMAGES = {
 
 
 class ImageConfig(TypedDict):
-    Labels: dict[str, str] | None
+    Labels: NotRequired[dict[str, str] | None]
 
 
 class ImageInfo(TypedDict):
@@ -132,7 +133,7 @@ def inspect_image(image: str) -> ImageInfo | None:
 
 def labels(info: ImageInfo) -> dict[str, str]:
     """Read image labels, including images with no labels."""
-    return info["Config"]["Labels"] or {}
+    return info["Config"].get("Labels") or {}
 
 
 def images(args: argparse.Namespace) -> int:
@@ -154,9 +155,14 @@ def images(args: argparse.Namespace) -> int:
         if args.reuse and info is None:
             raise ValueError(f"{image} is missing; omit --reuse to build it")
         if args.force or (info is None or (not args.reuse and not matches)):
+            build_options: list[str] = []
+            if ca_bundle := os.environ.get("CRAFT_BUILD_CA_BUNDLE"):
+                bundle_path = Path(ca_bundle).expanduser().resolve(strict=True)
+                build_options = ["--secret", f"id=build_ca_bundle,src={bundle_path}"]
             run(
                 "docker",
                 "build",
+                *build_options,
                 "--label",
                 f"{LABEL}=true",
                 "--label",
@@ -454,7 +460,7 @@ def doctor(args: argparse.Namespace) -> int:
             report("FAIL", "Sandbox PodTemplate unavailable; run make craft-up")
 
     if available["telepresence"]:
-        result = probe("telepresence", "status", "--format", "json")
+        result = probe("telepresence", "status", "--output", "json")
         status = (
             json.loads(result.stdout)
             if result is not None and result.returncode == 0
@@ -630,7 +636,7 @@ def pause_resume(args: argparse.Namespace) -> None:
     if args.command == "pause":
         # Never quit a Telepresence connection to another cluster.
         status = json.loads(
-            run("telepresence", "status", "--format", "json", capture=True)
+            run("telepresence", "status", "--output", "json", capture=True)
         )
         connection = status.get("user_daemon", {})
         if connection.get("kubernetes_context") == f"kind-{args.cluster_name}":
@@ -732,6 +738,17 @@ def main() -> int:
     parser.add_argument("--cluster-name", default="onyx-dev")
     parser.add_argument("--namespace", default="onyx")
     parser.add_argument("--sandbox-namespace", default="onyx-sandboxes")
+    parser.add_argument(
+        "--target",
+        choices=("kind", remote.TARGET),
+        default=os.environ.get("CRAFT_TARGET", "kind"),
+    )
+    parser.add_argument(
+        "--profile", type=Path, help=f"{remote.TARGET} profile; or {remote.PROFILE_ENV}"
+    )
+    parser.add_argument(
+        "--context", help=f"A context the {remote.TARGET} profile allows"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     image_parser = commands.add_parser("images")
     image_parser.add_argument("--only", choices=list(IMAGES))
@@ -743,7 +760,8 @@ def main() -> int:
     commands.add_parser("disk")
     commands.add_parser("doctor")
     commands.add_parser("connect")
-    commands.add_parser("intercept")
+    intercept = commands.add_parser("intercept")
+    intercept.add_argument("--ownership-file", type=Path)
     ready = commands.add_parser("ready")
     ready.add_argument(
         "--stage", choices=("infrastructure", "application"), default="application"
@@ -762,6 +780,16 @@ def main() -> int:
     migration.add_argument("operation", choices=["status", "upgrade"])
     migration.add_argument("--env-file", type=Path, help="Defaults to .vscode/.env.k8s")
     args = parser.parse_args()
+    if args.target == remote.TARGET:
+        if args.command != "doctor":
+            print(
+                f"error: only doctor supports --target {remote.TARGET}; use launch.py for the api",
+                file=sys.stderr,
+            )
+            return 1
+        return remote.doctor(
+            ROOT, args.profile, args.context or os.environ.get(remote.CONTEXT_ENV)
+        )
     try:
         if args.command == "images":
             return images(args)
@@ -770,7 +798,7 @@ def main() -> int:
         if args.command == "connect":
             cluster_runtime(args).connect()
         elif args.command == "intercept":
-            cluster_runtime(args).intercept()
+            cluster_runtime(args).intercept(args.ownership_file)
         elif args.command == "ready":
             readiness(args)
         elif args.command == "disk":

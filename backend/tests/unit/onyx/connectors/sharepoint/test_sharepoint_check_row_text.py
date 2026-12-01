@@ -116,7 +116,6 @@ def test_the_rows_have_the_design_names() -> None:
         "sharepoint_site_group_members_read": "Read site group members",
         "sharepoint_document_permissions_read": "Read file permissions",
         "sharepoint_page_permissions_read": "Read page permissions",
-        "sharepoint_entra_group_enumeration": "List groups",
         "sharepoint_entra_group_members_read": "Read group members",
         "sharepoint_entra_nested_groups_read": "Read nested groups",
     }
@@ -146,7 +145,7 @@ def test_the_rows_have_the_design_names() -> None:
     ],
 )
 def test_a_passing_check_says_what_it_found(check_id: str, summary: str) -> None:
-    result = _run(check_id, _healthy(), _config(exhaustive_ad_enumeration=True))
+    result = _run(check_id, _healthy(), _config())
 
     assert result.status == CapabilityCheckStatus.PASSED, result.message
     assert result.summary == summary
@@ -156,16 +155,6 @@ def test_list_sites_counts_the_listed_sites() -> None:
     result = _run("sharepoint_sites_visible", _healthy(), _config(sites=[]))
 
     assert result.summary == "2 sites visible"
-
-
-def test_the_group_listing_names_the_group() -> None:
-    result = _run(
-        "sharepoint_entra_group_enumeration",
-        _healthy(),
-        _config(exhaustive_ad_enumeration=True),
-    )
-
-    assert result.summary == "Listed groups, read Engineering"
 
 
 # --- Find selected sites ---
@@ -326,7 +315,6 @@ def _connector(gateway: MagicMock) -> MagicMock:
     connector.include_site_pages = False
     connector.include_site_documents = True
     connector.treat_sharing_link_as_public = False
-    connector.exhaustive_ad_enumeration = False
     connector.authority_host = "https://login.microsoftonline.com"
     connector.graph_api_host = "https://graph.microsoft.com"
     connector.ops = gateway
@@ -477,10 +465,10 @@ def test_a_throttled_listing_stops_the_run() -> None:
         [
             "sharepoint_token_auth",
             "sharepoint_sites_visible",
-            "sharepoint_entra_group_enumeration",
+            "sharepoint_certificate_auth",
         ],
         gateway,
-        _config(sites=[], exhaustive_ad_enumeration=True),
+        _config(sites=[]),
     )
 
     assert results["sharepoint_sites_visible"].error_kind == CheckErrorKind.RATE_LIMITED
@@ -488,6 +476,6 @@ def test_a_throttled_listing_stops_the_run() -> None:
         "Microsoft is throttling requests"
     )
     assert (
-        results["sharepoint_entra_group_enumeration"].not_run_reason
+        results["sharepoint_certificate_auth"].not_run_reason
         == CheckNotRunReason.RATE_LIMITED
     )

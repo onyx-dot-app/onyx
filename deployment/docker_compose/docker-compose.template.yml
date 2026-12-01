@@ -104,7 +104,6 @@ services:
       - OPENSEARCH_ADMIN_PASSWORD=${OPENSEARCH_ADMIN_PASSWORD:-StrongPassword123!}
       - REDIS_HOST=${REDIS_HOST:-cache}
       - MODEL_SERVER_HOST=${MODEL_SERVER_HOST:-inference_model_server}
-      - CODE_INTERPRETER_BASE_URL=${CODE_INTERPRETER_BASE_URL:-http://code-interpreter:8000}
       #!for prod,no-letsencrypt
       - USE_IAM_AUTH=${USE_IAM_AUTH}
       - AWS_REGION_NAME=${AWS_REGION_NAME-}
@@ -336,6 +335,37 @@ services:
     volumes:
       - mcp_server_logs:/var/log/onyx
 
+  # Will receive connector events from sources that push them. It serves
+  # health and metrics only; the event route comes later. Add `webhook` to
+  # COMPOSE_PROFILES in .env to run it; nginx starts either way.
+  webhook_server:
+    profiles: ["webhook"]
+    image: ${ONYX_BACKEND_IMAGE:-onyxdotapp/onyx-backend:${IMAGE_TAG:-latest}}
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+      target: runtime
+    command: python -m onyx.webhook_server_main
+    env_file:
+      - path: .env
+        required: false
+    # No `cache`: unused, and the Lite overlay puts it behind a profile.
+    depends_on:
+      - relational_db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_HOST=${POSTGRES_HOST:-relational_db}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "6"
+    # Optional, only for debugging purposes
+    volumes:
+      - webhook_server_logs:/var/log/onyx
+
   inference_model_server:
     image: ${ONYX_MODEL_SERVER_IMAGE:-onyxdotapp/onyx-model-server:${IMAGE_TAG:-latest}}
     build:
@@ -476,7 +506,7 @@ services:
         max-file: "6"
 
   opensearch:
-    image: ${BASE_IMAGE_REGISTRY:-docker.io}/opensearchproject/opensearch:3.6.0
+    image: ${BASE_IMAGE_REGISTRY:-docker.io}/opensearchproject/opensearch:3.10.1
     restart: unless-stopped
     # OpenSearch is the search backend and is enabled by default. To run against
     # an external OpenSearch instance, set OPENSEARCH_HOST in your env and
@@ -515,7 +545,7 @@ services:
         max-file: "6"
 
   nginx:
-    image: ${BASE_IMAGE_REGISTRY:-docker.io}/library/nginx:1.25.5-alpine
+    image: ${BASE_IMAGE_REGISTRY:-docker.io}/library/nginx:1.30.7-alpine
     restart: unless-stopped
     # nginx will immediately crash with `nginx: [emerg] host not found in upstream`
     # if api_server / web_server are not up
@@ -766,45 +796,6 @@ services:
         done
         exec sleep infinity
 
-  code-interpreter:
-    # The sandbox ships on its own release line, so IMAGE_TAG does not cover it.
-    # Pinned so an upgrade cannot move it to an untested build. Bump with the
-    # release that has been tested against it.
-    image: onyxdotapp/code-interpreter:${CODE_INTERPRETER_IMAGE_TAG:-0.4.9}
-    command: ["bash", "./entrypoint.sh", "code-interpreter-api"]
-    restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
-    healthcheck:
-      # /health probes the executor backend, not just the API process: it needs
-      # the Docker daemon reachable and the executor image present on the host.
-      # That image is pulled only during startup and `docker run --pull never`
-      # is used per request, so a host that loses it (e.g. `docker system prune
-      # --all`) stays broken until this container restarts. The service answers
-      # 200 with status != ok in that state, so the body has to be read.
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import json,urllib.request; r = json.load(urllib.request.urlopen('http://localhost:8000/health', timeout=5)); raise SystemExit(0 if r['status'] == 'ok' else 1)",
-        ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      # First run pulls the executor image and does not serve until it lands.
-      start_period: 120s
-
-    # Below is needed for the `docker-out-of-docker` execution mode
-    # For Linux rootless Docker, set DOCKER_SOCK_PATH=${XDG_RUNTIME_DIR}/docker.sock
-    user: root
-    volumes:
-      - ${DOCKER_SOCK_PATH:-/var/run/docker.sock}:/var/run/docker.sock
-
-    # uncomment below + comment out the above to use the `docker-in-docker` execution mode
-    # privileged: true
-
   #!for default
   # PRODUCTION: Uncomment the following certbot service for SSL certificate management
   # certbot:
@@ -833,6 +824,7 @@ volumes:
   api_server_logs:
   background_logs:
   mcp_server_logs:
+  webhook_server_logs:
   inference_model_server_logs:
   indexing_model_server_logs:
   # Shared volume for persistent document storage (Craft file-system mode)

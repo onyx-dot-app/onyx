@@ -1,8 +1,8 @@
 import copy
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from pydantic import JsonValue
 
 from onyx.configs.app_configs import (
     MAX_TOKENS_FOR_FULL_INCLUSION,
@@ -12,7 +12,9 @@ from onyx.configs.app_configs import (
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LLMModelFlowType
-from onyx.db.models import LLMProvider, ModelConfiguration
+from onyx.db.model_configuration import (
+    fetch_model_configuration_by_name_and_provider,
+)
 from onyx.llm.exceptions import litellm_exception_to_safe_error
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
 from onyx.llm.model_capabilities import (
@@ -20,7 +22,6 @@ from onyx.llm.model_capabilities import (
     get_max_input_tokens,
     model_identity_names,
 )
-from onyx.llm.model_response import ModelResponse
 from onyx.llm.models import (
     GenerationOptions,
     GenerationRequest,
@@ -62,9 +63,9 @@ def truncate_litellm_user_id(user_id: str) -> str:
 
 
 def build_litellm_passthrough_kwargs(
-    model_kwargs: dict[str, Any],
+    model_kwargs: dict[str, JsonValue],
     user_identity: LLMUserIdentity | None,
-) -> dict[str, Any]:
+) -> dict[str, JsonValue]:
     """Build kwargs passed through directly to LiteLLM.
 
     Returns `model_kwargs` unchanged unless we need to add user/session metadata,
@@ -81,7 +82,7 @@ def build_litellm_passthrough_kwargs(
 
     if user_identity.session_id:
         existing_metadata = passthrough_kwargs.get("metadata")
-        metadata: dict[str, Any] | None
+        metadata: dict[str, JsonValue] | None
         if existing_metadata is None:
             metadata = {}
         elif isinstance(existing_metadata, dict):
@@ -94,13 +95,6 @@ def build_litellm_passthrough_kwargs(
             passthrough_kwargs["metadata"] = metadata
 
     return passthrough_kwargs
-
-
-def llm_response_to_string(message: ModelResponse) -> str:
-    if not isinstance(message.choice.message.content, str):
-        raise RuntimeError("LLM message not in expected format.")
-
-    return message.choice.message.content
 
 
 def check_number_of_tokens(
@@ -158,7 +152,7 @@ def collect_credential_values(
 
 
 def test_llm(llm: LLM, total_timeout_s: float = LLM_PROBE_TIMEOUT_S) -> str | None:
-    """Probe an LLM and return either `None` (success) or a sanitized error.
+    """Probe a model and return either `None` (success) or a sanitized error.
 
     The returned message is intended to be safe to surface to admin callers:
     raw upstream exception text is *not* echoed verbatim. Known LiteLLM
@@ -302,16 +296,8 @@ def model_supports_image_input(
     # table, keyed by the admin's configured row name (not the deployment alias).
     try:
         with get_session_with_current_tenant() as db_session:
-            model_config = db_session.scalar(
-                select(ModelConfiguration)
-                .join(
-                    LLMProvider,
-                    ModelConfiguration.llm_provider_id == LLMProvider.id,
-                )
-                .where(
-                    ModelConfiguration.name == model_name,
-                    LLMProvider.provider == model_provider,
-                )
+            model_config = fetch_model_configuration_by_name_and_provider(
+                db_session, model_name, model_provider
             )
             if (
                 model_config

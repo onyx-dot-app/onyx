@@ -1,4 +1,5 @@
 import copy
+import time
 from collections.abc import Generator, Iterable
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -24,6 +25,7 @@ from onyx.connectors.confluence.config import (
     ConfluenceIndexingMode,
     extract_page_id_from_url,
     get_indexing_mode,
+    parse_scope_keys,
 )
 from onyx.connectors.confluence.source_operations import (
     Confcloud77618Error,
@@ -149,6 +151,33 @@ def _http_status(e: HTTPError) -> int | None:
     return e.response.status_code if e.response is not None else None
 
 
+def _cql_list(values: tuple[str, ...]) -> str:
+    return ",".join(f"'{value}'" for value in values)
+
+
+def _spaces_clause(spaces: tuple[str, ...]) -> list[str]:
+    if not spaces:
+        return []
+    keys = tuple(quote(space) for space in spaces)
+    if len(keys) == 1:
+        return [f"space='{keys[0]}'"]
+    return [f"space in ({_cql_list(keys)})"]
+
+
+def _pages_clause(page_ids: tuple[str, ...], index_recursively: bool) -> list[str]:
+    if not page_ids:
+        return []
+    if len(page_ids) == 1:
+        page_id = page_ids[0]
+        if index_recursively:
+            return [f"(ancestor='{page_id}' or id='{page_id}')"]
+        return [f"id='{page_id}'"]
+    ids = _cql_list(page_ids)
+    if index_recursively:
+        return [f"(ancestor in ({ids}) or id in ({ids}))"]
+    return [f"id in ({ids})"]
+
+
 def build_base_page_cql(
     *, space: str, page_id: str, index_recursively: bool, cql_query: str | None
 ) -> str:
@@ -156,13 +185,16 @@ def build_base_page_cql(
     match get_indexing_mode(space=space, page_id=page_id, cql_query=cql_query):
         case ConfluenceIndexingMode.CQL:
             return (cql_query or "").strip()
-        case ConfluenceIndexingMode.PAGE:
-            page_id = page_id.strip()
-            if index_recursively:
-                return f"type=page and (ancestor='{page_id}' or id='{page_id}')"
-            return f"type=page and id='{page_id}'"
-        case ConfluenceIndexingMode.SPACE:
-            return f"type=page and space='{quote(space.strip())}'"
+        case ConfluenceIndexingMode.PAGE | ConfluenceIndexingMode.SPACE:
+            # The union of the spaces and the pages. One space or one page
+            # keeps the query it had before lists were allowed.
+            clauses = [
+                *_spaces_clause(parse_scope_keys(space)),
+                *_pages_clause(parse_scope_keys(page_id), index_recursively),
+            ]
+            if len(clauses) == 1:
+                return f"type=page and {clauses[0]}"
+            return f"type=page and ({' or '.join(clauses)})"
         case ConfluenceIndexingMode.EVERYTHING:
             return "type=page"
 
@@ -293,7 +325,7 @@ class ConfluenceConnector(
         self,
     ) -> Generator[HierarchyNode, None, None]:
         """Yield hierarchy nodes for all spaces we're indexing."""
-        space_keys = [self.space] if self.space else None
+        space_keys = list(parse_scope_keys(self.space)) or None
 
         for space in self.source_operations.list_spaces(
             space_keys=space_keys,
@@ -984,9 +1016,7 @@ class ConfluenceConnector(
         yield from self._yield_space_hierarchy_nodes()
 
         space_level_access: dict[str, ExternalAccess] = (
-            get_all_space_permissions(
-                self.source_operations, self.is_cloud, add_prefix=True
-            )
+            get_all_space_permissions(self.source_operations, self.is_cloud)
             if include_permissions
             else {}
         )
@@ -1047,7 +1077,6 @@ class ConfluenceConnector(
                     doc_or_failure.id,
                     page.get("restrictions") or {},
                     page.get("ancestors", []),
-                    add_prefix=True,
                 ) or space_level_access.get(space_key)
             yield doc_or_failure
 
@@ -1379,12 +1408,12 @@ class ConfluenceConnector(
                 "there truly are no spaces in this Confluence instance."
             )
 
-        if self.space:
+        for space_key in parse_scope_keys(self.space):
             try:
-                self.source_operations.get_space(space_key=self.space, fast=True)
+                self.source_operations.get_space(space_key=space_key, fast=True)
             except ConfluenceSpaceNotFoundError as e:
                 raise ConnectorValidationError(
-                    "Invalid Confluence space key provided"
+                    f"Invalid Confluence space key provided: {space_key}"
                 ) from e
 
     def probe_rest_space_permissions_admin_access(self) -> None:
@@ -1455,8 +1484,8 @@ class ConfluenceConnector(
 if __name__ == "__main__":
     import os
 
+    from onyx.connectors.load_all import load_all_from_connector
     from onyx.utils.variable_functionality import global_version
-    from tests.daily.connectors.utils import load_all_from_connector
 
     # For connector permission testing, set EE to true.
     global_version.set_ee()
@@ -1491,7 +1520,7 @@ if __name__ == "__main__":
     confluence_connector.set_credentials_provider(credentials_provider)
 
     start = 0.0
-    end = datetime.now().timestamp()
+    end = time.time()
 
     # Fetch all `SlimDocuments`.
     for slim_doc in confluence_connector.retrieve_all_slim_docs_perm_sync():

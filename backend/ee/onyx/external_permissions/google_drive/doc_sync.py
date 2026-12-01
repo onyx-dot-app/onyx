@@ -1,4 +1,4 @@
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from datetime import datetime, timezone
 
 from ee.onyx.external_permissions.google_drive.models import (
@@ -20,17 +20,19 @@ from onyx.access.models import (
     ExternalAccess,
     NodeExternalAccess,
 )
-from onyx.access.utils import build_domain_group_id, build_ext_group_name_for_onyx
+from onyx.access.utils import build_domain_group_id
 from onyx.configs.constants import DocumentSource
+from onyx.configs.llm_configs import get_image_extraction_and_analysis_enabled
 from onyx.connectors.factory import build_connector_kwargs
 from onyx.connectors.google_drive.connector import GoogleDriveConnector
-from onyx.connectors.google_drive.models import GoogleDriveFileType
 from onyx.connectors.google_drive.source_operations import (
     GoogleDriveRefreshError,
     GoogleDriveSourceOperations,
 )
+from onyx.connectors.google_utils.shared_constants import GoogleDriveFileType
 from onyx.connectors.interfaces import GenerateSlimDocumentOutput
 from onyx.connectors.models import HierarchyNode
+from onyx.connectors.source_api_limiter import build_source_api_limiter
 from onyx.db.models import ConnectorCredentialPair
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
@@ -70,7 +72,7 @@ def _get_slim_doc_generator(
     cc_pair: ConnectorCredentialPair,
     google_drive_connector: GoogleDriveConnector,
     checkpointer: DocSyncCheckpointer,
-    callback: IndexingHeartbeatInterface | None = None,
+    callback: IndexingHeartbeatInterface | None,
 ) -> GenerateSlimDocumentOutput:
     resume = checkpointer.resume
     if resume is not None:
@@ -124,7 +126,6 @@ def get_external_access_for_raw_gdrive_file(
     retriever_email: str | None,
     admin_email: str,
     fallback_user_email: str,
-    add_prefix: bool = False,
     fallback_retriever_email: str | None = None,
 ) -> ExternalAccess:
     """
@@ -134,10 +135,6 @@ def get_external_access_for_raw_gdrive_file(
     Permissions listed by id are read as `retriever_email`, then as
     `fallback_retriever_email`, then as `admin_email`, until all are found.
 
-    add_prefix: When this method is called during the initial indexing via the connector,
-                set add_prefix to True so group IDs are prefixed with the source type.
-                When invoked from doc_sync (permission sync), use the default (False)
-                since upsert_document_external_perms handles prefixing.
     fallback_user_email: When we cannot retrieve any permission info for a file
                 (e.g. externally-owned files where the API returns no permissions
                 and permissions.list returns 403), fall back to granting access
@@ -277,13 +274,6 @@ def get_external_access_for_raw_gdrive_file(
         | ({drive_id} if drive_id is not None else set())
     )
 
-    # Prefix group IDs with source type if requested (for indexing path)
-    if add_prefix:
-        group_ids = {
-            build_ext_group_name_for_onyx(group_id, DocumentSource.GOOGLE_DRIVE)
-            for group_id in group_ids
-        }
-
     return ExternalAccess(
         external_user_emails=user_emails,
         external_user_group_ids=group_ids,
@@ -296,8 +286,8 @@ def get_external_access_for_folder(
     google_domain: str,
     ops: GoogleDriveSourceOperations,
     user_email: str,
-    add_prefix: bool = False,
-) -> ExternalAccess:
+    admin_email: str | None = None,
+) -> ExternalAccess | None:
     """
     Extract ExternalAccess from a folder's permissions.
 
@@ -308,12 +298,14 @@ def get_external_access_for_folder(
         folder: The folder metadata from Google Drive API (must include permissionIds field)
         google_domain: The company's Google Workspace domain (e.g., "company.com")
         ops: The gateway that fetches the permission details
-        user_email: The user to read the permissions as
-        add_prefix: When True, prefix group IDs with source type (for indexing path).
-                   When False (default), leave unprefixed (for permission sync path).
+        user_email: The user to read the permissions as first, usually the
+            user who found the folder
+        admin_email: The user to read the permissions not found as
+            ``user_email``. A shared drive need not include the admin.
 
     Returns:
-        ExternalAccess with extracted permission info
+        ExternalAccess with extracted permission info, or None when no
+        permission could be read, so the stored access stays.
     """
     folder_id = folder.get("id")
     if not folder_id:
@@ -334,13 +326,33 @@ def get_external_access_for_folder(
             is_public=False,
         )
 
-    # Fetch full permission objects using the permission IDs
-    permissions_list = get_permissions_by_ids(
-        ops=ops,
-        user_email=user_email,
-        doc_id=folder_id,
-        permission_ids=permission_ids,
-    )
+    def _get_permissions(email: str) -> list[GoogleDrivePermission]:
+        try:
+            return get_permissions_by_ids(
+                ops=ops,
+                user_email=email,
+                doc_id=folder_id,
+                permission_ids=permission_ids,
+            )
+        except GoogleDriveRefreshError as error:
+            logger.warning(
+                "Could not impersonate %s for folder %s: %s", email, folder_id, error
+            )
+            return []
+
+    permissions_list = _get_permissions(user_email)
+    if (
+        len(permissions_list) != len(permission_ids)
+        and admin_email
+        and admin_email != user_email
+    ):
+        permissions_list = _merge_permissions_lists(
+            [permissions_list, _get_permissions(admin_email)]
+        )
+    if not permissions_list:
+        # An unread ACL is never written as no access.
+        logger.warning("Could not read the permissions of folder %s", folder_id)
+        return None
 
     user_emails: set[str] = set()
     group_emails: set[str] = set()
@@ -372,19 +384,35 @@ def get_external_access_for_folder(
             # If allowFileDiscovery is False, it's "link only" access
             is_public = permission.allow_file_discovery is not False
 
-    # Prefix group IDs with source type if requested (for indexing path)
     group_ids: set[str] = group_emails | domain_groups
-    if add_prefix:
-        group_ids = {
-            build_ext_group_name_for_onyx(group_id, DocumentSource.GOOGLE_DRIVE)
-            for group_id in group_ids
-        }
 
     return ExternalAccess(
         external_user_emails=user_emails,
         external_user_group_ids=group_ids,
         is_public=is_public,
     )
+
+
+def build_perm_sync_connector(
+    cc_pair: ConnectorCredentialPair,
+    should_stop: Callable[[], bool] | None = None,
+) -> GoogleDriveConnector:
+    """``should_stop`` ends a wait for the shared API budget."""
+    connector = GoogleDriveConnector(
+        **build_connector_kwargs(
+            cc_pair.connector.source, cc_pair.connector.connector_specific_config
+        )
+    )
+    # The slim listing must admit the image files that indexing admitted.
+    connector.set_allow_images(get_image_extraction_and_analysis_enabled())
+    # Permission sync spends the indexing budget of the credential.
+    limiter = build_source_api_limiter(
+        DocumentSource.GOOGLE_DRIVE, cc_pair.credential_id, should_stop
+    )
+    if limiter is not None:
+        connector.set_source_api_limiter(limiter)
+    connector.load_credentials(credential_json(cc_pair))
+    return connector
 
 
 def gdrive_doc_sync(
@@ -400,15 +428,11 @@ def gdrive_doc_sync(
     it in postgres so that when it gets created later, the permissions are
     already populated. The crawl resumes where a stopped attempt left off.
     """
-    google_drive_connector = GoogleDriveConnector(
-        **build_connector_kwargs(
-            cc_pair.connector.source, cc_pair.connector.connector_specific_config
-        )
+    google_drive_connector = build_perm_sync_connector(
+        cc_pair, callback.should_stop if callback is not None else None
     )
-    google_drive_connector.load_credentials(credential_json(cc_pair))
-
     slim_doc_generator = _get_slim_doc_generator(
-        cc_pair, google_drive_connector, checkpointer
+        cc_pair, google_drive_connector, checkpointer, callback
     )
 
     total_processed = 0

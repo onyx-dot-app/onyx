@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import HTTPException
 from sqlalchemy import Select, and_, asc, delete, desc, select
 from sqlalchemy.orm import Session, aliased
 
@@ -21,6 +20,10 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.models import Document as DbDocument
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
+from onyx.server.query_and_chat.models import MessageOrigin
+from onyx.utils.fleet_query_telemetry import emit_feedback
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -106,8 +109,8 @@ def update_document_boost_for_user(
     stmt = _add_user_filters(stmt, user, get_editable=True)
     result: DbDocument | None = db_session.execute(stmt).scalar_one_or_none()
     if result is None:
-        raise HTTPException(
-            status_code=400, detail="Document is not editable by this user"
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST, "Document is not editable by this user"
         )
 
     result.boost = boost
@@ -128,8 +131,8 @@ def update_document_hidden_for_user(
     stmt = _add_user_filters(stmt, user, get_editable=True)
     result = db_session.execute(stmt).scalar_one_or_none()
     if result is None:
-        raise HTTPException(
-            status_code=400, detail="Document is not editable by this user"
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST, "Document is not editable by this user"
         )
 
     result.hidden = hidden
@@ -204,6 +207,8 @@ def create_chat_message_feedback(
     # Slack user requested help from human
     required_followup: bool | None = None,
     predefined_feedback: str | None = None,  # Added predefined_feedback parameter
+    # Where the vote came from, for fleet telemetry. The caller knows, the session does not.
+    origin: MessageOrigin = MessageOrigin.WEBAPP,
 ) -> None:
     if (
         is_positive is None
@@ -230,6 +235,9 @@ def create_chat_message_feedback(
 
     db_session.add(message_feedback)
     db_session.commit()
+    # Only a vote leaves the deployment, never the text.
+    if is_positive is not None:
+        emit_feedback(chat_message_id, is_positive, origin=origin)
 
 
 def remove_chat_message_feedback(

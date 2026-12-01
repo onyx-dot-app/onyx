@@ -23,6 +23,8 @@ export default function OpalStringsBridge({
       close: t("common.close"),
       loading: t("common.loading"),
       settingsHeaderCancel: t("settingsHeader.cancel"),
+      settingsBodyErrorTitle: (page) => t("settingsBody.error.title", { page }),
+      errorStateDescription: t("settingsBody.error.description"),
       loadingPage: t("common.loadingPage"),
       copy: t("common.copy"),
       copied: t("common.copied"),
@@ -37,6 +39,8 @@ export default function OpalStringsBridge({
       inputUploadAttached: t("inputUpload.attached"),
       inputUploadDropToAdd: t("inputUpload.dropToAdd"),
       inputUploadDropToReplace: t("inputUpload.dropToReplace"),
+      inputUploadSelect: t("inputUpload.select"),
+      inputMultiUploadSelect: t("inputMultiUpload.select"),
       clearFilter: t("common.clearFilter"),
       date: t("common.date"),
       dateRange: t("dateRange.label"),
@@ -56,6 +60,7 @@ export default function OpalStringsBridge({
       removeItem: (title) => t("common.removeItem", { title }),
       showFullMessage: t("common.showFullMessage"),
       toastMoreCount: (count) => t("toast.moreCount", { count }),
+      toastCloseAll: t("toast.closeAll"),
       selectAnOption: t("common.selectAnOption"),
       openCalendar: t("common.openCalendar"),
       month: t("input.month"),
@@ -94,6 +99,8 @@ export default function OpalStringsBridge({
       dragToReorder: t("table.dragToReorder"),
       viewSelected: t("table.viewSelected"),
       deselectAll: t("table.deselectAll"),
+      selectAll: t("table.selectAll"),
+      selectRow: t("table.selectRow"),
       selectItemsToContinue: t("table.selectItemsToContinue"),
       selectAnItemToContinue: t("table.selectAnItemToContinue"),
       singleItemSelected: t("table.singleItemSelected"),
@@ -130,6 +137,12 @@ export default function OpalStringsBridge({
       keyValueGroup: (keyTitle, valueTitle) =>
         t("keyValue.group", { keyTitle, valueTitle }),
       keyValueInput: (label, index) => t("keyValue.input", { label, index }),
+      inputNumberOutOfRange: (min, max) =>
+        min !== undefined && max !== undefined
+          ? t("inputNumber.outOfRange", { min, max })
+          : min !== undefined
+            ? t("inputNumber.belowMin", { min })
+            : t("inputNumber.aboveMax", { max: max ?? 0 }),
       keyValuePairFallback: t("keyValue.pairFallback"),
       keyValueRemovePair: (label, index) =>
         t("keyValue.removePair", { label, index }),

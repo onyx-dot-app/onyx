@@ -11,8 +11,9 @@ first message names the builder, whose copy is the thread document, and
 import base64
 import binascii
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+
+from pydantic import BaseModel, ConfigDict
 
 from onyx.connectors.outlook.models import (
     DocumentPlan,
@@ -75,10 +76,11 @@ def _key_bytes(key: str) -> bytes | None:
     return raw if len(raw) == _ROOT_BYTES else None
 
 
-@dataclass(frozen=True)
-class ThreadDocumentRef:
+class ThreadDocumentRef(BaseModel):
     """What a thread document id names: the thread, and for a copy or an own
     document the mailbox in its id."""
+
+    model_config = ConfigDict(frozen=True, strict=True)
 
     key: str
     mailbox_id: str | None = None
@@ -215,6 +217,17 @@ def thread_root(rows: Iterable[ThreadListing]) -> ThreadListing | None:
     """The copy's first message of the thread, the one that names its builder."""
     roots: list[ThreadListing] = [row for row in rows if row.is_root]
     return min(roots, key=_row_order) if roots else None
+
+
+def rows_to_plan(rows: list[ThreadListing]) -> list[ThreadListing]:
+    """The rows of a copy ``plan_documents`` reads: its newest messages and
+    its first, each message once. Trimming in steps keeps the same rows as
+    trimming at once, so a long copy can be trimmed as it loads."""
+    kept: list[ThreadListing] = newest_rows(rows, MAX_MESSAGES_PER_CONVERSATION)
+    root: ThreadListing | None = thread_root(rows)
+    if root is not None and root.message_id not in {row.message_id for row in kept}:
+        kept.append(root)
+    return kept
 
 
 def _named_ids(row: ThreadListing) -> set[str]:

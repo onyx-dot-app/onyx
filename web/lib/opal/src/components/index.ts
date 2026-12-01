@@ -12,23 +12,35 @@ export {
   type ButtonProps,
 } from "@opal/components/buttons/button/components";
 
+/* AvatarButton */
+export {
+  AvatarButton,
+  type AvatarButtonProps,
+} from "@opal/components/buttons/avatar-button/components";
+
+/* FilePickerButton */
+export {
+  FilePickerButton,
+  type FilePickerButtonProps,
+} from "@opal/components/buttons/file-picker-button/components";
+
+/* FoldButton */
+export {
+  FoldButton,
+  type FoldButtonProps,
+} from "@opal/components/buttons/fold-button/components";
+
 /* SelectButton */
 export {
   SelectButton,
   type SelectButtonProps,
 } from "@opal/components/buttons/select-button/components";
 
-/* OpenButton */
+/* RowAction */
 export {
-  OpenButton,
-  type OpenButtonProps,
-} from "@opal/components/buttons/open-button/components";
-
-/* FilterButton */
-export {
-  FilterButton,
-  type FilterButtonProps,
-} from "@opal/components/buttons/filter-button/components";
+  RowAction,
+  type RowActionProps,
+} from "@opal/components/buttons/row-action/components";
 
 /* AttachmentItemButton */
 export {
@@ -133,18 +145,44 @@ export {
   type CompactMarkdownProps,
 } from "@opal/components/text/CompactMarkdown";
 
+/* Badge */
+export {
+  Badge,
+  BADGE_COLORS,
+  badgeTextClass,
+  type BadgeProps,
+  type BadgeSize,
+} from "@opal/components/badge/components";
+
+/* BadgeButton */
+export {
+  BadgeButton,
+  type BadgeButtonProps,
+} from "@opal/components/badge-button/components";
+
 /* Tag */
 export {
   Tag,
-  TAG_COLORS,
-  TAG_REMOVE_CLASS,
+  TAG_REMOVE_ATTR,
   type TagProps,
-  type TagVariant,
-  type TagColor,
 } from "@opal/components/tag/components";
 
 /* Fold */
-export { Fold, type FoldProps } from "@opal/components/fold/components";
+export {
+  Fold,
+  FOLD_OPEN_MS,
+  type FoldProps,
+} from "@opal/components/fold/components";
+
+/* Presence */
+export {
+  Presence,
+  type PresenceProps,
+  type PresenceSide,
+  type PresenceSwapProps,
+  type PresenceSwapDirection,
+  type PresenceSwapAxis,
+} from "@opal/components/presence/components";
 
 /* IconTooltip */
 export {
@@ -153,20 +191,19 @@ export {
   type IconTooltipStatus,
 } from "@opal/components/icon-tooltip/components";
 
-/* OverflowText */
+/* Line */
+export { Line, type LineProps } from "@opal/components/lines/line/components";
 export {
-  OverflowText,
-  type OverflowTextProps,
-} from "@opal/components/overflow-text/components";
+  type LineStatus,
+  type LineVariant,
+  type LineWeight,
+} from "@opal/components/lines/line-base/components";
 
-/* Log */
+/* LogLine */
 export {
-  Log,
-  type LogProps,
-  type LogStatus,
-  type LogVariant,
-  type LogWeight,
-} from "@opal/components/log/components";
+  LogLine,
+  type LogLineProps,
+} from "@opal/components/lines/log-line/components";
 
 /* Divider */
 export {
@@ -174,6 +211,13 @@ export {
   type DividerProps,
   type DividerSpacing,
 } from "@opal/components/divider/components";
+
+/* Icon tints */
+export {
+  tintedIcon,
+  ICON_TINTS,
+  type IconTint,
+} from "@opal/components/icon-container/tint";
 
 /* IconContainer */
 export {
@@ -188,6 +232,14 @@ export {
   type ProgressBarProps,
   type ProgressBarColor,
 } from "@opal/components/progress-bar/components";
+
+/* ProgressRing */
+export {
+  ProgressRing,
+  type ProgressRingProps,
+  type ProgressRingColor,
+  type ProgressRingTrack,
+} from "@opal/components/progress-ring/components";
 
 /* Card */
 export { Card, type CardProps } from "@opal/components/cards/card/components";
@@ -210,8 +262,15 @@ export {
   type CollapsibleProps,
   type CollapsibleRootProps,
   type CollapsibleTriggerProps,
+  type CollapsibleHeaderProps,
   type CollapsibleContentProps,
 } from "@opal/components/collapsible/components";
+
+/* ReadOnlyRegion */
+export {
+  ReadOnlyRegion,
+  type ReadOnlyRegionProps,
+} from "@opal/components/read-only-region/components";
 
 /* MessageCard */
 export {
@@ -397,6 +456,20 @@ export {
 
 /* Code */
 export { Code } from "@opal/components/code/components";
+
+/* CodePanel */
+export {
+  CodePanel,
+  type CodePanelProps,
+  type CodePanelHeaderProps,
+  type CodePanelLinesProps,
+  type CodePanelColumnsProps,
+  type CodePanelOutputProps,
+  type CodePanelContentProps,
+  type CodePanelFooterProps,
+  type CodePanelLine,
+  type CodePanelLineKind,
+} from "@opal/components/code-panel/components";
 
 /* Tabs */
 export {

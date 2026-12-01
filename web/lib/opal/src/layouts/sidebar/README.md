@@ -20,6 +20,9 @@ The following must be defined by the consuming app:
 | `--sidebar-width-folded`   | `4rem`  | Width when the sidebar is collapsed |
 | `--sidebar-width-expanded` | `15rem` | Width when the sidebar is open      |
 
+Every part of a fold takes the shared `--duration-sidebar-fold` token: the
+column width, the mobile overlay and backdrop, and each `SidebarTab` label.
+
 ## Components
 
 ### `SidebarLayouts.Root`
@@ -28,26 +31,89 @@ Sidebar entry point. Handles three viewport sizes:
 
 - **Desktop** — normal flex-row participant; width animates between
   `--sidebar-width-folded` and `--sidebar-width-expanded`.
-- **Medium** (`≤ 1232 px`) — fixed overlay; a spacer div preserves the
+- **Medium** (`< 912 px`) — fixed overlay; a spacer div preserves the
   folded width in the layout flow. Backdrop closes on click.
-- **Mobile** (`≤ 724 px`) — full-height fixed overlay with a tinted and
+- **Mobile** (`< 724 px`) — full-height fixed overlay with a tinted and
   blurred backdrop that closes on click.
 
-| Prop       | Type        | Default | Description                                      |
-| ---------- | ----------- | ------- | ------------------------------------------------ |
-| `foldable` | `boolean`   | `false` | Enable fold/unfold on desktop                    |
-| `children` | `ReactNode` | —       | `Header`, `Body`, `Footer`, `Section`, `Divider` |
+| Prop           | Type                             | Default | Description                                            |
+| -------------- | -------------------------------- | ------- | ------------------------------------------------------ |
+| `foldable`     | `boolean`                        | `false` | Enable fold/unfold (and ⌘⇧S / Ctrl+Shift+S) on desktop |
+| `rail`         | `ReactNode`                      | —       | A `SidebarLayouts.Rail` shown before the sidebar       |
+| `peek`         | `string \| null`                 | `null`  | The rail tab whose sidebar peeks                       |
+| `onPeekChange` | `(peek: string \| null) => void` | —       | Turns peeking on; called with the tab, or `null`       |
+| `children`     | `ReactNode`                      | —       | `Header`, `Body`, `Footer`, `Section`, `Divider`       |
+
+With a `rail`, the sidebar always folds, and folding hides it fully while the
+rail stays. Folded: the desktop column and the small-screen spacer are as wide
+as the rail (`--sidebar-width-folded`); on mobile the rail and the sidebar
+slide out together. Tabs in the rail are always folded: icons with label
+tooltips. Under a rail, `Header` shows the `logo` and the `wordmark` together
+with no fold button: the rail holds it.
+
+**Peek.** With `onPeekChange`, a folded desktop sidebar peeks: hovering a rail
+tab wrapped in `SidebarLayouts.RailPeek` calls `onPeekChange(key)`, and the
+panel shows as a floating card beside the rail, over the page. Render that
+tab's content in the panel while `peek` is set. The peek opens after a short
+hover, switches when the pointer rests on another tab, and closes when the
+pointer leaves the rail and the card, on Escape, or when the sidebar unfolds.
+It stays open while a menu opened from the card is open. Touch and the
+small-screen and mobile overlays do not peek. Unfolding while peeking docks
+the card: it stays on screen and settles into the column as it widens, and
+`peek` stays set until it has settled, so the content does not remount.
+
+On the small-screen and mobile overlays, a plain click on a link in the panel
+closes the sidebar; the rail's tabs only switch the panel. Closed, the mobile
+overlay is `inert`.
+
+```tsx
+const [peek, setPeek] = useState<string | null>(null);
+<SidebarLayouts.Root rail={<MyRail />} peek={peek} onPeekChange={setPeek}>
+  {(peek ?? currentWindow) === "agents" ? <AgentsContent /> : <ChatContent />}
+</SidebarLayouts.Root>;
+
+// In the rail: while peeking is on, the tab shows the peek and no name
+// tooltip; open, it keeps the tooltip.
+<SidebarLayouts.RailPeek peekKey="agents">
+  <SidebarTab icon={SvgBot} href="/agents">
+    Agents
+  </SidebarTab>
+</SidebarLayouts.RailPeek>;
+```
+
+### `SidebarLayouts.Rail`
+
+A thin column of window tabs, passed to `Root` as `rail`. Its top corner is
+the fold button while the sidebar is open. Folded, the corner shows the `logo`
+mark, and hovering or focusing anywhere on the rail (or a peek) shows the open button in its place.
+A touch device has no hover, so there the corner is always the open button.
+With no `logo` (for example, a whitelabel `name_only` style), the folded corner
+is always the open button too. The rail's
+tabs keep their own spacing and do not line up with the sidebar's rows.
+
+| Prop       | Type        | Default | Description                                       |
+| ---------- | ----------- | ------- | ------------------------------------------------- |
+| `logo`     | `ReactNode` | —       | The logo mark, shown while folded                 |
+| `footer`   | `ReactNode` | —       | Bottom items                                      |
+| `children` | `ReactNode` | —       | Window tabs: `SidebarTab`s with an icon and label |
 
 ### `SidebarLayouts.Header`
 
 Topbar (logo + fold button) with optional pinned content below it
 (e.g. a search input or new-session button).
 
-| Prop                 | Type                                                      | Default | Description                                                                                                                     |
-| -------------------- | --------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `renderAppLogo`      | `(folded: boolean \| undefined) => IconFunctionComponent` | —       | Logo factory; receives the effective fold state (`undefined` when non-foldable) and returns a component rendered at `size={28}` |
-| `showLogoWhenFolded` | `boolean`                                                 | `true`  | When `false`, hides the logo and shows only the fold button when collapsed                                                      |
-| `children`           | `ReactNode`                                               | —       | Pinned content below the topbar                                                                                                 |
+With `logo` and `wordmark`, the fold button is anchored to the row's end and
+moves with the column's edge as the sidebar folds, while the wordmark fades in
+place. Folded, the button takes the mark's place when the row is hovered or
+focused from the keyboard.
+
+| Prop                 | Type                                         | Default | Description                                                                                                                 |
+| -------------------- | -------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `renderAppLogo`      | `(folded: boolean) => IconFunctionComponent` | —       | Logo factory; receives the effective fold state (`false` when non-foldable) and returns a component rendered at `size={28}` |
+| `logo`               | `ReactNode`                                  | —       | The logo mark, shown in both fold states. With `wordmark`, replaces `renderAppLogo`                                         |
+| `wordmark`           | `ReactNode`                                  | —       | The name beside the mark. Fades in place on fold (`--duration-sidebar-wordmark-fade`)                                       |
+| `showLogoWhenFolded` | `boolean`                                    | `true`  | When `false`, hides the logo and shows only the fold button when collapsed                                                  |
+| `children`           | `ReactNode`                                  | —       | Pinned content below the topbar                                                                                             |
 
 ### `SidebarLayouts.Body`
 

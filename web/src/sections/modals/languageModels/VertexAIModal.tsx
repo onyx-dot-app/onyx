@@ -7,8 +7,13 @@ import { useFormikContext } from "formik";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import { InputSingleUploadField, InputSingleSelectField } from "@opal/form";
 import { Card, MessageCard } from "@opal/components";
-import { Section } from "@/layouts/general-layouts";
-import { InputDivider, InputPadder, InputVertical, toast } from "@opal/layouts";
+import {
+  InputDivider,
+  InputPadder,
+  InputVertical,
+  toast,
+  Section,
+} from "@opal/layouts";
 import {
   LLMProviderFormProps,
   LLMProviderName,
@@ -73,7 +78,6 @@ function VertexAIModalInternals({
     } else if (authMethod === AUTH_METHOD_SERVICE_ACCOUNT) {
       formikProps.setFieldValue(FIELD_VERTEX_PROJECT, "");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authMethod]);
 
   const showAuthMethodSelector = !isMultiTenant;

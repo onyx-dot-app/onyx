@@ -24,6 +24,7 @@ from onyx.configs.constants import (
     DISCORD_SERVICE_API_KEY_NAME,
     KV_CUSTOM_ANALYTICS_SCRIPT_KEY,
     FileOrigin,
+    TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
 from onyx.db.enums import AccountType, HookFailStrategy, HookPoint, UserFileStatus
@@ -33,7 +34,6 @@ from onyx.db.models import (
     ScimToken,
     StandardAnswer,
     TokenRateLimit,
-    TokenRateLimit__UserGroup,
     User,
     UserFile,
     UserGroup,
@@ -107,19 +107,20 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
             match_any_keywords=False,
         )
         rate_limit = TokenRateLimit(
-            token_budget=1, period_hours=1, scope=TokenRateLimitScope.GLOBAL
-        )
-        group_rate_limit = TokenRateLimit(
-            token_budget=1, period_hours=1, scope=TokenRateLimitScope.USER_GROUP
+            token_budget=1,
+            period=TokenRateLimitPeriod.DAILY,
+            scope=TokenRateLimitScope.GLOBAL,
         )
         group = UserGroup(name=f"downgrade-{uuid4().hex[:8]}")
-        db_session.add_all([hook, standard_answer, rate_limit, group_rate_limit, group])
+        db_session.add_all([hook, standard_answer, rate_limit, group])
         db_session.flush()
-        db_session.add(
-            TokenRateLimit__UserGroup(
-                rate_limit_id=group_rate_limit.id, user_group_id=group.id
-            )
+        group_rate_limit = TokenRateLimit(
+            token_budget=1,
+            period=TokenRateLimitPeriod.DAILY,
+            scope=TokenRateLimitScope.USER_GROUP,
+            user_group_id=group.id,
         )
+        db_session.add(group_rate_limit)
         scim_token = ScimToken(
             name="downgrade",
             hashed_token=uuid4().hex,
@@ -144,8 +145,13 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
         removed_user_ids = [key.user_id, nested_key.user_id, namesake_key.user_id]
         discord_key_id = discord_key.id
         rate_limit_ids = [rate_limit.id, group_rate_limit.id]
+        photo_file_id = f"downgrade-photo-{uuid4().hex[:8]}"
+        key.user.profile_image_file_id = photo_file_id
 
-        disable_paid_features__no_commit(db_session)
+        cleanup = disable_paid_features__no_commit(db_session)
+
+        # The caller deletes the removed users' files after its commit.
+        assert photo_file_id in cleanup.file_ids
 
         db_session.expire_all()
         assert db_session.scalars(select(Hook.deleted).where(Hook.id == hook.id)).one()

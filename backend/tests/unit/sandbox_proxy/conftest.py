@@ -27,15 +27,20 @@ from mitmproxy import http
 from mitmproxy.tools.dump import DumpMaster
 
 from onyx.cache.interface import CacheBackend
-from onyx.db.enums import ActionPolicy, GatedAppKind
+from onyx.db.enums import ActionPolicy, IntegrationKind
 from onyx.external_apps.matching.engine import (
     AllMatchedActions,
     GatedTarget,
     MatchedAction,
 )
+from onyx.integrations.models import ApiShape, UsableIntegrationIds
 from onyx.sandbox_proxy.credential_injection import CredentialResolver
 from onyx.sandbox_proxy.models import InjectionContext
 from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
+from onyx.sandbox_proxy.resolvers.mcp_matching import (
+    CraftMCPTarget,
+    IntegrationMatchTarget,
+)
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SandboxIdentity
 from onyx.sandbox_proxy.sandbox_identity.resolution import (
     SandboxIdentityResolver,
@@ -89,6 +94,17 @@ class StaticLookup(SandboxIPLookup):
         return None
 
 
+def mcp_targets(*endpoints: CraftMCPTarget) -> tuple[IntegrationMatchTarget, ...]:
+    return tuple(
+        IntegrationMatchTarget(
+            integration_id=endpoint.server_id,
+            kind=IntegrationKind.MCP,
+            endpoint=endpoint,
+        )
+        for endpoint in endpoints
+    )
+
+
 def make_resolved_sandbox(
     *,
     user_id: UUID | None = None,
@@ -112,6 +128,7 @@ def make_flow(
     peername: tuple[str, int] | None = ("10.0.0.1", 12345),
     raw_content: bytes | None = b"{}",
     port: int = 443,
+    scheme: str = "https",
     method: str = "POST",
     path_components: tuple[str, ...] = (),
     conn_id: str = "conn-default",
@@ -119,12 +136,14 @@ def make_flow(
     headers: dict[str, str] | None = None,
 ) -> http.HTTPFlow:
     flow = MagicMock(spec=http.HTTPFlow)
+    flow.id = str(uuid4())
     flow.client_conn = MagicMock()
     flow.client_conn.peername = peername
     flow.client_conn.id = conn_id
     flow.request = MagicMock()
     flow.request.host = host
     flow.request.port = port
+    flow.request.scheme = scheme
     flow.request.method = method
     flow.request.path_components = path_components
     flow.request.raw_content = raw_content
@@ -150,11 +169,13 @@ class StubResolver(SandboxIdentityResolver):
         sandbox_exc: Exception | None = None,
         session_by_id: UUID | None = None,
         session_by_id_exc: Exception | None = None,
+        chat_session: UUID | None = None,
     ) -> None:
         self._sandbox = sandbox
         self._sandbox_exc = sandbox_exc
         self._session_by_id = session_by_id
         self._session_by_id_exc = session_by_id_exc
+        self._chat_session = chat_session
         self.resolve_sandbox_calls = 0
         self.resolve_session_by_id_calls: list[tuple[UUID, UUID, str]] = []
 
@@ -177,6 +198,14 @@ class StubResolver(SandboxIdentityResolver):
         if self._session_by_id_exc is not None:
             raise self._session_by_id_exc
         return self._session_by_id
+
+    def resolve_chat_session(
+        self,
+        session_id: UUID,  # noqa: ARG002
+        user_id: UUID,  # noqa: ARG002
+        tenant_id: str,  # noqa: ARG002
+    ) -> UUID | None:
+        return self._chat_session
 
 
 class RecordingCredentialResolver(CredentialResolver):
@@ -235,7 +264,10 @@ def make_matched_actions(
             ),
         ),
         target=GatedTarget(
-            kind=GatedAppKind.EXTERNAL_APP, id=external_app_id, app_name=app_name
+            integration_id=external_app_id,
+            kind=IntegrationKind.API,
+            app_name=app_name,
+            api_shape=ApiShape.PRESET,
         ),
         payload=payload if payload is not None else {},
     )
@@ -262,6 +294,7 @@ class NoMatchedRequest(RequestEvaluator):
         request: http.Request,  # noqa: ARG002
         tenant_id: str,  # noqa: ARG002
         user_id: UUID,  # noqa: ARG002
+        session_tag: UUID | None = None,  # noqa: ARG002
     ) -> AllMatchedActions | None:
         return None
 
@@ -320,3 +353,9 @@ def make_tls_context(tmp_path: Path, hostname: str) -> tuple[ssl.SSLContext, Pat
     context: ssl.SSLContext = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert_path, key_path)
     return context, cert_path
+
+
+def usable_ids(*integration_ids: int) -> UsableIntegrationIds:
+    """Integrations that the user turned on and can see."""
+    ids = frozenset(integration_ids)
+    return UsableIntegrationIds(on=ids, accessible=ids)

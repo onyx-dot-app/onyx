@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from onyx.configs.app_configs import (
     DEFAULT_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS,
     DEFAULT_PRUNING_FREQ,
+    DEFAULT_REFRESH_FREQ,
     DEFAULT_USER_FILE_MAX_UPLOAD_SIZE_MB,
     DISABLE_VECTOR_DB,
     MAX_ALLOWED_UPLOAD_SIZE_MB,
@@ -12,8 +13,9 @@ from onyx.configs.app_configs import (
     MAX_EMBEDDING_RATE_LIMIT_REQUESTS,
 )
 from onyx.configs.constants import QueryHistoryType
-from onyx.db.enums import SupportedLanguage
+from onyx.db.enums import PluginPublishingPolicy, SupportedLanguage
 from onyx.server.features.notifications.models import NotificationResponse
+from onyx.server.playground import PlaygroundRestrictedFeature
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 
 DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_VECTOR_DB = 200
@@ -39,6 +41,16 @@ class Tier(str, Enum):
     COMMUNITY = "community"
     BUSINESS = "business"
     ENTERPRISE = "enterprise"
+
+
+class BuildInfo(BaseModel):
+    """Git details of the running build, shown on the app's About page."""
+
+    commit: str | None = None
+    # ISO 8601 committer date.
+    commit_date: str | None = None
+    # The tag or branch the build came from.
+    ref: str | None = None
 
 
 class Settings(BaseModel):
@@ -83,7 +95,10 @@ class Settings(BaseModel):
 
     # Image processing settings
     image_extraction_and_analysis_enabled: bool | None = True
-    image_analysis_max_size_mb: int | None = 20
+    # Unused. Stored and returned only so that Terraform provider releases up to
+    # 0.3.0, which still send it, do not fail apply. Remove after a provider
+    # release without it.
+    image_analysis_max_size_mb: int | None = None
 
     # Global limit on indexing embedding requests: at most this many in any
     # window of `embedding_rate_limit_period_seconds`. None means no limit.
@@ -116,13 +131,24 @@ class Settings(BaseModel):
     # overrides win. The deployment-level Craft gate still applies on top.
     craft_default_enabled: bool = True
 
-    # Workspace UI language for users without a stored User.language.
+    # Workspace UI language for users without a stored UserPreferences.language.
     default_language: SupportedLanguage = SupportedLanguage.EN
 
     # Workspace-wide switch for the LLM gateway (/api/gateway — direct model
     # API access for external tools like Claude Code or Cursor). When False,
     # every gateway route rejects requests. Default on.
     llm_gateway_enabled: bool = True
+
+    # Workspace-wide switch for the chat browser: the agent's browser tools
+    # in the chat VM and the live view of its tabs. Default on.
+    browser_enabled: bool = True
+
+    # Who can publish skills to the organization. Organization-wide skill
+    # managers always publish at once.
+    plugin_publishing: PluginPublishingPolicy = PluginPublishingPolicy.OPEN
+    # Whether members can share skills with people and groups.
+    # Organization-wide skill managers always can.
+    plugin_sharing: bool = True
 
     # Workspace-wide instructions injected into every Craft agent's AGENTS.md
     # as an "Organization instructions" section.
@@ -161,14 +187,34 @@ class UserSettings(Settings):
     vector_db_enabled: bool = True
     # HIDE_ONYX_BRANDING env var, honored only on the Enterprise tier.
     hide_onyx_branding: bool = False
+    # True when the user's chats can use the browser: a signed-in user,
+    # harness sandboxes run in this deployment and browser_enabled is on.
+    chat_browser_available: bool = False
     # True when hooks are available: single-tenant EE deployments only.
     hooks_enabled: bool = False
+    # True on the playground deployment (IS_PLAYGROUND env var). The web app
+    # reads this instead of a build-time flag, so cloud and playground share
+    # one web image.
+    is_playground: bool = False
+    # The features the playground restricts (onyx/server/playground.py). Empty
+    # elsewhere. The web app disables each page and control from this list.
+    playground_restrictions: list[PlaygroundRestrictedFeature] = Field(
+        default_factory=list
+    )
     # Application version, read from the ONYX_VERSION env var at startup.
     version: str | None = None
+    # Git details of the server's build (server/settings/build_info.py).
+    commit: str | None = None
+    # ISO 8601 committer date.
+    commit_date: str | None = None
+    # The tag or branch the build came from.
+    git_ref: str | None = None
     # Hard ceiling for user_file_max_upload_size_mb, derived from env var.
     max_allowed_upload_size_mb: int = MAX_ALLOWED_UPLOAD_SIZE_MB
     # Factory defaults so the frontend can show a "restore default" button.
     default_pruning_freq: int = DEFAULT_PRUNING_FREQ
+    # A new connector's schedule as the create form fills it in, in seconds.
+    default_refresh_freq: int = DEFAULT_REFRESH_FREQ
     default_user_file_max_upload_size_mb: int = DEFAULT_USER_FILE_MAX_UPLOAD_SIZE_MB
     default_file_token_count_threshold_k: int = Field(
         default_factory=lambda: (

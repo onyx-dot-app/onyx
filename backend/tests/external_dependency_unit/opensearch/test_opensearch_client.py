@@ -681,8 +681,13 @@ class TestOpenSearchClient:
         # Under test and postcondition.
         # Bulk index the same docs again without update_if_exists - should
         # raise.
-        with pytest.raises(BulkIndexError, match="already exists"):
+        with pytest.raises(BulkIndexError) as exc_info:
             test_client.bulk_index_documents(documents=docs, tenant_state=tenant_state)
+        # The message carries counts by error type; the raw items stay on .errors.
+        assert "5x op=create status=409 type=version_conflict_engine_exception" in str(
+            exc_info.value
+        )
+        assert len(exc_info.value.errors) == 5
 
         # Sanity check: passing update_if_exists=True does not raise.
         test_client.bulk_index_documents(
@@ -2924,9 +2929,9 @@ class TestSearchFailureMetrics:
         # The timed-out search was recorded as an error and was NOT observed in
         # the latency histograms.
         assert record_error_mock.call_count == 1
-        recorded_search_type, recorded_exc = record_error_mock.call_args.args
+        recorded_search_type, recorded_error_type = record_error_mock.call_args.args
         assert recorded_search_type == OpenSearchSearchType.HYBRID
-        assert isinstance(recorded_exc, OpenSearchServerSideTimeout)
+        assert recorded_error_type == OpenSearchServerSideTimeout.__name__
         assert observe_mock.call_count == 0
 
     def test_search_for_document_ids_records_error_on_server_side_timeout(
@@ -2953,9 +2958,9 @@ class TestSearchFailureMetrics:
 
         # Postcondition.
         assert record_error_mock.call_count == 1
-        recorded_search_type, recorded_exc = record_error_mock.call_args.args
+        recorded_search_type, recorded_error_type = record_error_mock.call_args.args
         assert recorded_search_type == OpenSearchSearchType.KEYWORD
-        assert isinstance(recorded_exc, OpenSearchServerSideTimeout)
+        assert recorded_error_type == OpenSearchServerSideTimeout.__name__
         assert observe_mock.call_count == 0
 
     @staticmethod

@@ -55,6 +55,18 @@ DEFAULT_NUM_HYBRID_SUBQUERY_CANDIDATES = int(
 # https://docs.opensearch.org/latest/query-dsl/specialized/k-nn/index/#ef_search
 EF_SEARCH = DEFAULT_NUM_HYBRID_SUBQUERY_CANDIDATES
 
+# Index files OpenSearch reads into the page cache when a shard opens
+# (index.store.preload), so the first searches after a restart do not wait on
+# random disk reads. These are the files a search scores with: vectors, the HNSW
+# graph, postings, terms, doc values and compound files of small segments.
+# Stored text is not listed; only the top hits read it.
+STORE_PRELOAD_BASE_EXTENSIONS = ("vex", "doc", "tim", "tip", "dvd", "cfs")
+# The graph walk reads float32 vectors (.vec) on an unquantized index and the
+# quantized copy (.veq) on a quantized one. A quantized index only reads .vec to
+# rescore its top candidates, so preloading it would undo the memory saving.
+STORE_PRELOAD_VECTOR_EXTENSION_UNQUANTIZED = "vec"
+STORE_PRELOAD_VECTOR_EXTENSION_QUANTIZED = "veq"
+
 
 class LuceneScalarQuantization(BaseModel):
     """Lucene "sq" encoder settings for one VectorQuantization level.
@@ -96,28 +108,27 @@ LUCENE_SCALAR_QUANTIZATION: dict[VectorQuantization, LuceneScalarQuantization] =
 }
 
 
-class OpenSearchAuthMethod(str, Enum):
-    """Authentication method for connecting to OpenSearch.
-
-    BASIC uses HTTP basic auth (username/password); the only option for
-    self-hosted / docker-compose OpenSearch. IAM uses AWS SigV4 request signing
-    and is only valid against an AWS managed domain whose fine-grained access
-    control master is an IAM ARN.
-    """
-
-    BASIC = "basic"
-    IAM = "iam"
+# The composite aggregation that pages through distinct document IDs, and its
+# one source.
+DOCUMENT_ID_AGGREGATION_NAME = "document_ids"
+DOCUMENT_ID_AGGREGATION_SOURCE = "document_id"
 
 
 class OpenSearchSearchType(str, Enum):
     """Search type label used for Prometheus metrics."""
 
     HYBRID = "hybrid"
+    # Source fetch for the top hits of a hybrid search that returned only keys.
+    HYBRID_FETCH = "hybrid_fetch"
     KEYWORD = "keyword"
     SEMANTIC = "semantic"
     RANDOM = "random"
     DOC_ID_RETRIEVAL = "doc_id_retrieval"
     CC_PAIR_ACCESS_SHADOW = "cc_pair_access_shadow"
+    CONTENT_MATCH = "content_match"
+    CONTENT_COUNT = "content_count"
+    # Vector queries that load the new index into memory before the swap.
+    PRE_SWAP_WARMUP = "pre_swap_warmup"
     UNKNOWN = "unknown"
 
 

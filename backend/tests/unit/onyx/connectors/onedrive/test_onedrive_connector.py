@@ -9,7 +9,6 @@ from ee.onyx.external_permissions.onedrive.permission_mapper import (
     map_onedrive_permissions,
 )
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.capability_checks.models import (
     MAX_FINDING_OPTIONS,
@@ -67,6 +66,7 @@ from onyx.connectors.onedrive.capability_checks import (
 from onyx.connectors.onedrive.connector import (
     MAX_DRIVE_DELTA_PAGES,
     MAX_USER_LISTING_PAGES,
+    MAX_USERS_PROBED_PER_CHECKPOINT,
     OneDriveConnector,
     drive_item_document,
     drive_root_id,
@@ -341,9 +341,54 @@ def test_onedrive_discovered_missing_drive_is_skipped() -> None:
     assert checkpoint.current_user is None
 
 
+def test_onedrive_one_step_skips_driveless_users_until_a_drive_opens() -> None:
+    connector, gateway = _connector()
+    driveless = [_user(f"user-{index}@example.com") for index in range(5)]
+    owner = _user()
+    gateway.list_users.return_value = OneDriveUserPage(users=[*driveless, owner])
+    gateway.get_default_drive.side_effect = lambda user_id: (
+        _drive() if user_id == owner.id else None
+    )
+    gateway.get_delta_page.return_value = DriveDeltaFetchResult(
+        page=DriveDeltaPage(), next_checkpoint_url="delta-next"
+    )
+
+    output, checkpoint = _run_step(connector, connector.build_dummy_checkpoint())
+
+    assert gateway.get_default_drive.call_count == len(driveless) + 1
+    assert checkpoint.current_user == owner
+    assert checkpoint.current_drive == _drive()
+    assert [type(item) for item in output] == [HierarchyNode]
+
+
+def test_onedrive_driveless_probe_budget_returns_mid_page() -> None:
+    connector, gateway = _connector()
+    extra_users = 3
+    users = [
+        _user(f"user-{index}@example.com")
+        for index in range(MAX_USERS_PROBED_PER_CHECKPOINT + extra_users)
+    ]
+    gateway.list_users.return_value = OneDriveUserPage(
+        users=users, next_link="users-next"
+    )
+    gateway.get_default_drive.return_value = None
+
+    output, checkpoint = _run_step(connector, connector.build_dummy_checkpoint())
+
+    assert output == []
+    assert gateway.get_default_drive.call_count == MAX_USERS_PROBED_PER_CHECKPOINT
+    assert checkpoint.has_more
+    assert checkpoint.current_user is None
+    assert checkpoint.user_page == users[MAX_USERS_PROBED_PER_CHECKPOINT:]
+    assert checkpoint.users_next_link == "users-next"
+    gateway.get_delta_page.assert_not_called()
+
+
 def test_onedrive_all_user_drive_denial_skips_but_transient_error_retries() -> None:
     connector, gateway = _connector()
-    checkpoint = OneDriveCheckpoint(has_more=True, current_user=_user())
+    checkpoint = OneDriveCheckpoint(
+        has_more=True, current_user=_user(), user_listing_started=True
+    )
     gateway.get_default_drive.side_effect = OneDriveGraphError(
         403, "accessDenied", "not selected"
     )
@@ -640,7 +685,20 @@ def test_onedrive_document_keeps_raw_graph_identity_and_scoped_hierarchy() -> No
     assert not document.external_access.is_public
 
 
-def test_onedrive_hierarchy_is_drive_scoped_and_private_in_ce() -> None:
+def test_onedrive_document_reports_the_graph_mime_type_and_size() -> None:
+    item = _file_item()
+    document = drive_item_document(
+        DriveItemData.from_graph_json(item.to_graph_json()),
+        _drive(),
+        DriveItemContent(sections=[TextSection(link=item.web_url, text="body")]),
+        hierarchy_item_id("drive-1", "folder-1"),
+    )
+
+    assert document.source_mime_type == "text/plain"
+    assert document.source_size_bytes == 4
+
+
+def test_onedrive_hierarchy_is_drive_scoped_without_unread_access() -> None:
     folder = DriveDeltaItem.model_validate(
         {
             "id": "folder",
@@ -653,8 +711,8 @@ def test_onedrive_hierarchy_is_drive_scoped_and_private_in_ce() -> None:
 
     assert node.raw_node_id == "d:folder"
     assert node.raw_parent_id == drive_root_id("d")
-    assert node.external_access is not None
-    assert node.external_access == node.external_access.empty()
+    # Access that was not read is None, so the stored node access stays.
+    assert node.external_access is None
 
 
 def test_onedrive_recorded_spike_item_does_not_require_shared_changed() -> None:
@@ -794,45 +852,48 @@ def test_onedrive_file_permission_transient_error_fails_attempt() -> None:
         _run_perm_step(connector, checkpoint)
 
 
-def test_onedrive_slim_folder_access_prefixes_external_groups(
+def test_onedrive_folder_access_is_the_same_on_indexing_and_slim_walks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    connector, gateway = _connector()
     monkeypatch.setattr(
         "onyx.connectors.onedrive.connector.get_onedrive_external_access",
         map_onedrive_permissions,
     )
     folder = _folder_item()
-    gateway.get_delta_page.return_value = DriveDeltaFetchResult(
-        page=DriveDeltaPage(items=[folder])
-    )
-    gateway.list_permissions.return_value = _fixture_permissions("visible_group")
-    checkpoint = OneDriveCheckpoint(
-        has_more=True,
-        current_user=_user(),
-        current_drive=_drive(),
-    )
 
-    output = list(
-        connector._discover_from_checkpoint(
-            0,
-            0,
-            checkpoint,
-            include_permissions=True,
-            add_group_prefix=False,
+    def folder_node_access(*, slim: bool) -> ExternalAccess | None:
+        connector, gateway = _connector()
+        gateway.get_delta_page.return_value = DriveDeltaFetchResult(
+            page=DriveDeltaPage(items=[folder])
         )
-    )
+        gateway.list_permissions.return_value = _fixture_permissions("visible_group")
+        checkpoint = OneDriveCheckpoint(
+            has_more=True,
+            current_user=_user(),
+            current_drive=_drive(),
+        )
+        output: list[object]
+        if slim:
+            monkeypatch.setattr(connector, "build_dummy_checkpoint", lambda: checkpoint)
+            # The first batch holds the one delta page of the drive.
+            output = list(next(iter(connector.retrieve_all_slim_docs_perm_sync())))
+        else:
+            output = list(_run_perm_step(connector, checkpoint)[0])
+        node = next(
+            item
+            for item in output
+            if isinstance(item, HierarchyNode)
+            and item.raw_node_id == hierarchy_item_id("drive-1", folder.id)
+        )
+        return node.external_access
 
-    node = next(
-        item
-        for item in output
-        if isinstance(item, HierarchyNode)
-        and item.raw_node_id == hierarchy_item_id("drive-1", folder.id)
-    )
-    assert node.external_access is not None
-    assert node.external_access.external_user_group_ids == {
-        build_ext_group_name_for_onyx("<visible-group-id>", DocumentSource.ONEDRIVE)
-    }
+    indexing_access = folder_node_access(slim=False)
+    slim_access = folder_node_access(slim=True)
+
+    # Storage adds the source prefix, so both walks yield the bare id.
+    assert indexing_access is not None
+    assert indexing_access.external_user_group_ids == {"<visible-group-id>"}
+    assert slim_access == indexing_access
 
 
 def test_onedrive_fixture_child_before_parent_reads_child_permissions(
@@ -1701,13 +1762,7 @@ def test_onedrive_hybrid_permissions_inherit_known_parent_and_read_shared_child(
         }
     )
 
-    assert connector._item_access(user, drive, folder, add_prefix=False) == (
-        inherited_access
-    )
-    assert connector._item_access(user, drive, child, add_prefix=False) == (
-        inherited_access
-    )
-    assert connector._item_access(user, drive, shared_child, add_prefix=False) == (
-        direct_access
-    )
+    assert connector._item_access(user, drive, folder) == (inherited_access)
+    assert connector._item_access(user, drive, child) == (inherited_access)
+    assert connector._item_access(user, drive, shared_child) == (direct_access)
     assert gateway.list_permissions.call_count == 2

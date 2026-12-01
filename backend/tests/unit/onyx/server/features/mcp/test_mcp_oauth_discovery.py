@@ -9,20 +9,27 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.mcp import oauth_discovery
 from onyx.server.features.mcp.models import MCPOAuthDiscoveryRequest
 
+_CIMD_CLIENT_ID = "https://onyx.example/api/mcp/oauth/client-metadata"
+
 
 @pytest.mark.parametrize(
-    "registration,cimd,expected",
+    "registration,cimd,authorize_status,automatic,client_metadata",
     [
-        (None, False, False),
-        ("https://issuer.example/register", False, True),
-        (None, True, True),
+        (None, False, None, False, False),
+        ("https://issuer.example/register", False, None, True, False),
+        (None, True, 302, True, True),
+        (None, True, 400, False, False),
+        ("https://issuer.example/register", True, 500, True, False),
+        (None, True, 429, True, None),
     ],
 )
 def test_discovery_reads_capabilities_without_registration(
     monkeypatch: pytest.MonkeyPatch,
     registration: str | None,
     cimd: bool,
-    expected: bool,
+    authorize_status: int | None,
+    automatic: bool,
+    client_metadata: bool | None,
 ) -> None:
     requests: list[httpx.Request] = []
 
@@ -45,6 +52,11 @@ def test_discovery_reads_capabilities_without_registration(
                     "authorization_servers": ["https://issuer.example"],
                 },
             )
+        if request.url.path == "/authorize":
+            assert authorize_status is not None
+            assert request.url.params["client_id"] == _CIMD_CLIENT_ID
+            assert request.url.params["resource"] == "https://mcp.example/mcp"
+            return httpx.Response(authorize_status)
         return httpx.Response(
             200,
             json={
@@ -62,13 +74,35 @@ def test_discovery_reads_capabilities_without_registration(
         "mcp_ssrf_httpx_client_factory",
         lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
     )
+    monkeypatch.setattr(
+        oauth_discovery,
+        "validated_mcp_oauth_client_metadata_url",
+        lambda: _CIMD_CLIENT_ID,
+    )
     result = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
     )
     assert result.status == "metadata_found"
-    assert result.supports_automatic_registration is expected
+    assert result.supports_automatic_registration is automatic
+    assert result.supports_client_metadata is client_metadata
     assert result.authorization_endpoint == "https://issuer.example/authorize"
-    assert len(requests) == 3
+    assert len(requests) == (4 if cimd else 3)
+
+
+def test_private_instance_skips_client_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        oauth_discovery, "validated_mcp_oauth_client_metadata_url", lambda: None
+    )
+    assert (
+        asyncio.run(
+            oauth_discovery._client_metadata_accepted(
+                "https://issuer.example/authorize", "https://mcp.example/mcp"
+            )
+        )
+        is False
+    )
 
 
 @pytest.mark.parametrize("unreachable", [False, True])
@@ -128,12 +162,12 @@ def test_discovery_checks_server_management_before_network(
     from onyx.error_handling.exceptions import OnyxError
     from onyx.server.features.mcp import api
 
-    server = MagicMock()
+    server = MagicMock(integration_id=7)
     monkeypatch.setattr(api, "get_session_with_current_tenant", MagicMock())
     monkeypatch.setattr(api, "get_mcp_server_by_id", lambda *_: server)
     denied = MagicMock(side_effect=OnyxError(OnyxErrorCode.INSUFFICIENT_PERMISSIONS))
     discover = AsyncMock()
-    monkeypatch.setattr(api, "_ensure_mcp_server_owner_or_admin", denied)
+    monkeypatch.setattr(api, "get_manageable_integration", denied)
     monkeypatch.setattr(api, "discover_oauth_capabilities", discover)
     with pytest.raises(OnyxError):
         asyncio.run(
@@ -277,8 +311,12 @@ def test_discovery_route_authorizes_in_worker_and_closes_session_before_http(
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session
 
-    from onyx.db.models import MCPServer, User
-    from onyx.error_handling.exceptions import register_onyx_exception_handlers
+    from onyx.db.models import Integration, MCPServer, User
+    from onyx.error_handling.error_codes import OnyxErrorCode
+    from onyx.error_handling.exceptions import (
+        OnyxError,
+        register_onyx_exception_handlers,
+    )
     from onyx.server.features.mcp import api
     from onyx.server.features.mcp.models import MCPOAuthDiscoveryResponse
 
@@ -313,14 +351,18 @@ def test_discovery_route_authorizes_in_worker_and_closes_session_before_http(
             raise ValueError("not found")
         return cast(
             MCPServer,
-            SimpleNamespace(
-                server_url="https://example.com/mcp", name="MCP", owner=user.email
-            ),
+            SimpleNamespace(id=42, server_url="https://example.com/mcp", name="MCP"),
         )
 
-    def can_manage(_user: User, _server: MCPServer) -> bool:
+    def integration_of(_column: object, server_id: int, _db: Session) -> Integration:
+        assert server_id == 42
+        return cast(Integration, SimpleNamespace(id=7))
+
+    def can_manage(_user: User, integration_id: int, _db: Session) -> None:
+        assert integration_id == 7
         worker_threads.append(threading.get_ident())
-        return outcome != "forbidden"
+        if outcome == "forbidden":
+            raise OnyxError(OnyxErrorCode.INSUFFICIENT_PERMISSIONS, "no")
 
     async def discover(url: str) -> MCPOAuthDiscoveryResponse:
         assert url == "https://example.com/mcp"
@@ -330,7 +372,8 @@ def test_discovery_route_authorizes_in_worker_and_closes_session_before_http(
 
     monkeypatch.setattr(api, "get_session_with_current_tenant", session)
     monkeypatch.setattr(api, "get_mcp_server_by_id", lookup)
-    monkeypatch.setattr(api, "can_manage_mcp_server", can_manage)
+    monkeypatch.setattr(api, "get_integration_by_kind_row", integration_of)
+    monkeypatch.setattr(api, "get_manageable_integration", can_manage)
     monkeypatch.setattr(api, "discover_oauth_capabilities", discover)
     with TestClient(app) as client:
         response = client.post("/admin/mcp/oauth/discover", json={"server_id": 42})

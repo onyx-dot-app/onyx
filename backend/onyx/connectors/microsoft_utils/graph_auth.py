@@ -14,7 +14,6 @@ threshold that marks a credential invalid, so it is not interchangeable with
 import base64
 import binascii
 import json
-from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from typing import Any, assert_never
@@ -25,7 +24,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs12
 from msal.exceptions import MsalServiceError
 from office365.runtime.auth.token_response import TokenResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, SkipValidation
 from pydantic import ValidationError as PydanticValidationError
 
 from onyx.connectors.exceptions import ConnectorValidationError
@@ -76,12 +75,13 @@ class MicrosoftAuthMethod(Enum):
             ) from None
 
 
-@dataclass(frozen=True)
-class MicrosoftAuthContext:
+class MicrosoftAuthContext(BaseModel):
     """An MSAL client together with the credential type behind it, since the
     method decides which Microsoft surfaces the token may be sent to."""
 
-    app: msal.ConfidentialClientApplication
+    model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
+
+    app: SkipValidation[msal.ConfidentialClientApplication]
     method: MicrosoftAuthMethod
     # The certificate's end date, for a certificate account.
     certificate_not_after: datetime | None = None
@@ -226,12 +226,13 @@ def build_msal_app(
     assert_never(auth_method)
 
 
-def acquire_graph_token(
+def acquire_app_token(
     msal_app: msal.ConfidentialClientApplication,
-    graph_api_host: str,
+    resource: str,
 ) -> dict[str, Any]:
-    """Acquire an app-only Graph token. Returns MSAL's raw response."""
-    return msal_app.acquire_token_for_client(scopes=[f"{graph_api_host}/.default"])
+    """Acquire an app-only token for ``resource`` (e.g. the Graph host, or
+    Azure Storage). Returns MSAL's raw response."""
+    return msal_app.acquire_token_for_client(scopes=[f"{resource}/.default"])
 
 
 def build_graph_auth_context(
@@ -300,12 +301,14 @@ def build_graph_auth_context(
         raise microsoft_error_from_exception(error) from error
 
 
-def acquire_graph_token_response(
+def acquire_token_response(
     auth_context: MicrosoftAuthContext,
-    graph_api_host: str,
+    resource: str,
 ) -> dict[str, Any]:
+    """An app-only token for ``resource`` (e.g. the Graph host, or Azure
+    Storage). Raises the Microsoft error family when sign-in fails."""
     try:
-        response = acquire_graph_token(auth_context.app, graph_api_host)
+        response = acquire_app_token(auth_context.app, resource)
     except (MsalServiceError, ValueError, requests.RequestException) as error:
         raise microsoft_error_from_exception(error) from error
     if "access_token" not in response:

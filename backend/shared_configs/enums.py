@@ -9,6 +9,7 @@ class EmbeddingProvider(str, Enum):
     LITELLM = "litellm"
     AZURE = "azure"
     BIFROST = "bifrost"
+    OPENAI_COMPATIBLE = "openai_compatible"
 
 
 class RerankerProvider(str, Enum):
@@ -30,6 +31,7 @@ class WebSearchProviderType(str, Enum):
     BRAVE = "brave"
     TAVILY = "tavily"
     FIRECRAWL = "firecrawl"
+    PARALLEL = "parallel"
 
 
 class WebContentProviderType(str, Enum):

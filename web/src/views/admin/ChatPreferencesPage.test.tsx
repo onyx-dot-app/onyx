@@ -22,6 +22,9 @@ jest.mock("@/lib/permissions/hooks", () => ({
 }));
 
 jest.mock("next/navigation", () => ({
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
   useRouter: () => ({ refresh: jest.fn() }),
   usePathname: () => "/admin/chat-preferences",
 }));
@@ -94,12 +97,8 @@ describe("ChatPreferencesPage", () => {
             default_system_prompt: "",
           };
           break;
-        case SWR_KEYS.mcpServers:
-          data = { mcp_servers: [] };
-          break;
         case SWR_KEYS.connectorStatus:
         case SWR_KEYS.tools:
-        case SWR_KEYS.openApiTools:
           data = [];
           break;
         default:
@@ -123,8 +122,9 @@ describe("ChatPreferencesPage", () => {
       "Default Language",
       "Chat Naming Model",
       "Multi-Model Generation",
-      "Search Selection Model",
       "Search Mode",
+      "Auto-Detect Search Filters",
+      "Search Decision Model",
       "Team Name",
     ].map((text) => screen.getByText(text));
     ordered.slice(1).forEach((node, i) => {
@@ -136,8 +136,7 @@ describe("ChatPreferencesPage", () => {
     expect(screen.queryByText("Reasoning Control")).not.toBeInTheDocument();
     expect(screen.queryByText("Temperature Control")).not.toBeInTheDocument();
     expect(mockUseAdminLanguageModels).toHaveBeenCalled();
-    expect(screen.getByDisplayValue("Chat Default")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("Global Default")).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue("Chat Default")).toHaveLength(2);
     expect(screen.queryByText("Fast Model")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(global.fetch).toHaveBeenCalledWith(SWR_KEYS.defaultAssistantConfig)
@@ -188,7 +187,22 @@ describe("ChatPreferencesPage", () => {
       expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: expect.stringContaining('"company_name":"New team"'),
+        body: JSON.stringify({ company_name: "New team" }),
+      })
+    );
+  });
+
+  test("a switch saves only its own field", async () => {
+    const user = setupUser();
+    render(<ChatPreferencesPage />);
+
+    await user.click(screen.getByRole("switch", { name: /^Browser / }));
+
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ browser_enabled: false }),
       })
     );
   });

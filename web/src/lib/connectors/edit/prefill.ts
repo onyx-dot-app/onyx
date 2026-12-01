@@ -17,7 +17,10 @@ import {
   createConnectorInitialValues,
   formOnlyFieldNames,
 } from "@/lib/connectors/utils";
-import { NEW_ACCOUNT_FIELD } from "@/views/admin/connectors/AddConnectorPage/newAccount";
+import {
+  NEW_ACCOUNT_FIELD,
+  SAVED_ACCOUNT_FIELD,
+} from "@/views/admin/connectors/AddConnectorPage/newAccount";
 import type { AccessType } from "@/lib/types";
 import type { ConnectorEditProposal } from "@/lib/connectors/edit/types";
 
@@ -46,7 +49,14 @@ function tabFor(
   config: Record<string, unknown>
 ): string | null {
   const stored = config[field.name];
-  if (typeof stored === "string") return stored;
+  // A stored tab that no longer exists (a renamed tab) falls through to the
+  // tab whose fields hold values.
+  if (
+    typeof stored === "string" &&
+    field.tabs.some((tab) => tab.value === stored)
+  ) {
+    return stored;
+  }
   // Only a field that selects a scope picks the tab: a supporting checkbox
   // (e.g. Confluence's index_recursively) is stored under any scope.
   const withValues = field.tabs.find((option) =>
@@ -157,7 +167,8 @@ export function editInitialValues(
 ): ConnectorFormValues {
   const config: Record<string, unknown> =
     ccPair.connector.connector_specific_config ?? {};
-  const { refresh_freq, prune_freq, indexing_start } = ccPair.connector;
+  const { refresh_freq, prune_freq, check_freq, indexing_start } =
+    ccPair.connector;
   return {
     ...createConnectorInitialValues(source),
     ...tabValues(
@@ -170,6 +181,7 @@ export function editInitialValues(
     name: ccPair.name,
     refreshFreq: refresh_freq === null ? undefined : refresh_freq / 60,
     pruneFreq: prune_freq === null ? undefined : prune_freq / 3600,
+    checkFreq: check_freq === null ? undefined : check_freq / 3600,
     // The date picker holds "YYYY-MM-DD".
     indexingStart: indexing_start === null ? "" : indexing_start.slice(0, 10),
   };
@@ -225,6 +237,7 @@ const NON_CONFIG_FORM_KEYS: ReadonlySet<string> = new Set([
   "pruneFreq",
   "indexingStart",
   "refreshFreq",
+  "checkFreq",
   "auto_sync_options",
 ]);
 
@@ -241,7 +254,10 @@ function formConfig(
     source,
     configuration,
     configValues,
-    connectorFormControlFieldNames(configuration, [NEW_ACCOUNT_FIELD])
+    connectorFormControlFieldNames(configuration, [
+      NEW_ACCOUNT_FIELD,
+      SAVED_ACCOUNT_FIELD,
+    ])
   );
 }
 
@@ -331,6 +347,13 @@ export function buildEditProposal(
       values.pruneFreq,
       initialValues.pruneFreq,
       ccPair.connector.prune_freq,
+      3600
+    ),
+    // Cleared, null: the checks run only on request.
+    check_freq: proposedSeconds(
+      values.checkFreq,
+      initialValues.checkFreq,
+      ccPair.connector.check_freq,
       3600
     ),
   };

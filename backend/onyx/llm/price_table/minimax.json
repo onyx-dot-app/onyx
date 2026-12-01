@@ -9,6 +9,20 @@
       "mode": "video_generation",
       "name": "MiniMax-H3"
     },
+    "MiniMax-H3-Image": {
+      "cost": {
+        "input": 2.3
+      },
+      "mode": "image_generation",
+      "name": "MiniMax-H3-Image"
+    },
+    "MiniMax-H3-Image-Highspeed": {
+      "cost": {
+        "input": 2.3
+      },
+      "mode": "image_generation",
+      "name": "MiniMax-H3-Image-Highspeed"
+    },
     "MiniMax-H3-Max": {
       "cost": {
         "image_input": 0.074,
@@ -25,7 +39,7 @@
         "input": 0.3,
         "output": 1.2
       },
-      "family": "minimax",
+      "family": "minimax-m",
       "limit": {
         "context": 204800,
         "output": 131072
@@ -43,6 +57,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-10-27",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": true
     },
@@ -54,7 +69,7 @@
         "input": 0.3,
         "output": 1.2
       },
-      "family": "minimax",
+      "family": "minimax-m",
       "limit": {
         "context": 204800,
         "output": 131072
@@ -72,6 +87,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-12-23",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": true
     },
@@ -107,7 +123,7 @@
         "input": 0.3,
         "output": 1.2
       },
-      "family": "minimax",
+      "family": "minimax-m",
       "limit": {
         "context": 204800,
         "output": 131072
@@ -125,6 +141,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-02-12",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": true
     },
@@ -136,7 +153,7 @@
         "input": 0.6,
         "output": 2.4
       },
-      "family": "minimax",
+      "family": "minimax-m",
       "limit": {
         "context": 204800,
         "output": 131072
@@ -153,6 +170,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-02-13",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": true
     },
@@ -188,7 +206,7 @@
         "input": 0.3,
         "output": 1.2
       },
-      "family": "minimax",
+      "family": "minimax-m",
       "limit": {
         "context": 204800,
         "output": 131072
@@ -205,6 +223,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-03-18",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": true
     },
@@ -216,7 +235,7 @@
         "input": 0.6,
         "output": 2.4
       },
-      "family": "minimax",
+      "family": "minimax-m",
       "limit": {
         "context": 204800,
         "output": 131072
@@ -233,6 +252,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-03-18",
+      "status": "deprecated",
       "temperature": true,
       "tool_call": true
     },
@@ -259,10 +279,10 @@
           }
         ]
       },
-      "family": "minimax",
+      "family": "minimax-m",
       "limit": {
         "context": 1000000,
-        "output": 512000
+        "output": 524288
       },
       "modalities": {
         "input": [
@@ -279,6 +299,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-06-01",
+      "structured_output": false,
       "temperature": true,
       "tool_call": true
     },
@@ -289,10 +310,10 @@
         "input": 0.15,
         "output": 0.6
       },
-      "family": "minimax",
+      "family": "minimax-m-flash",
       "limit": {
         "context": 1000000,
-        "output": 512000
+        "output": 524288
       },
       "modalities": {
         "input": [
@@ -304,11 +325,13 @@
           "text"
         ]
       },
+      "mode": "chat",
       "name": "MiniMax-M3.1-Flash",
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-19",
-      "temperature": false,
+      "structured_output": false,
+      "temperature": true,
       "tool_call": true
     },
     "speech-02-hd": {

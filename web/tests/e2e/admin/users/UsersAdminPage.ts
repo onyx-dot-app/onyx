@@ -160,6 +160,11 @@ export class UsersAdminPage {
     return this.table.getByRole("row").filter({ hasText: email });
   }
 
+  /** The profile photo in a user's row, once the user has one. */
+  getRowAvatarPhoto(email: string): Locator {
+    return this.getRowByEmail(email).locator("img[src*='/profile-image']");
+  }
+
   /** Click the sort button on a column header. */
   async sortByColumn(columnName: string) {
     // Column headers are <th> elements. The sort button is a child <button>
@@ -252,7 +257,7 @@ export class UsersAdminPage {
   }
 
   // ---------------------------------------------------------------------------
-  // Inline role editing (Popover + OpenButton + LineItem)
+  // Inline role editing (Popover + SelectButton + LineItem)
   // ---------------------------------------------------------------------------
 
   // ---------------------------------------------------------------------------
@@ -296,6 +301,13 @@ export class UsersAdminPage {
       .getByText(groupName)
       .first()
       .click();
+  }
+
+  async expectJoinedGroup(groupName: string) {
+    // Role-scoped: Truncated renders an aria-hidden copy of the name.
+    await expect(
+      this.editGroupsDialog.getByRole("button", { name: groupName })
+    ).toBeVisible();
   }
 
   async saveGroupsModal() {

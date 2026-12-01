@@ -31,9 +31,6 @@ ingress:
 letsencrypt:
   enabled: false
 
-codeInterpreter:
-  enabled: false
-
 configMap:
   ENABLE_CRAFT: "true"
   INTEGRATION_TESTS_MODE: "true"

@@ -70,7 +70,9 @@ async def test_fragmented_audio_stream_and_final_line() -> None:
     async def feed() -> None:
         for offset in range(0, len(body), 7):
             response.content.feed_data(body[offset : offset + 7])
-            await asyncio.sleep(0)
+            await asyncio.sleep(
+                0
+            )  # test-flakes: allow yield between simulated network reads
         response.content.feed_eof()
 
     with patch(
@@ -165,12 +167,19 @@ async def test_limits_fail_before_network() -> None:
 @pytest.mark.asyncio
 async def test_cancellation_closes_response_and_session() -> None:
     session, response = mock_session(b"")
+    entered = asyncio.Event()
+
+    async def enter_response() -> MagicMock:
+        entered.set()
+        return response
+
+    response.__aenter__.side_effect = enter_response
     with patch(
         "onyx.voice.providers.inworld.aiohttp.ClientSession", return_value=session
     ):
         stream = InworldVoiceProvider("test-key").synthesize_stream("Hello")
         task = asyncio.ensure_future(anext(stream))
-        await asyncio.sleep(0)
+        await entered.wait()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
@@ -193,3 +202,11 @@ async def test_prefetched_stream_can_finish_in_response_task() -> None:
             return [chunk async for chunk in stream]
 
         assert await asyncio.create_task(consume_response()) == [b"abc"]
+
+
+@pytest.mark.parametrize(
+    "api_base", ["http://api.inworld.ai", "https://127.0.0.1", "ftp://api.inworld.ai"]
+)
+def test_provider_rejects_unsafe_stored_api_base(api_base: str) -> None:
+    with pytest.raises(ValueError, match="HTTPS API base"):
+        InworldVoiceProvider("test-key", api_base=api_base)

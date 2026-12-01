@@ -1,15 +1,22 @@
 import os
 
+# Bounds full-response callers waiting after delivery ends; execution keeps its own lifetime.
+CHAT_RESPONSE_WAIT_TIMEOUT_S = 3600
+
 NUM_RETURNED_HITS = 50
 
 # May be less depending on model
 MAX_CHUNKS_FED_TO_CHAT = int(os.environ.get("MAX_CHUNKS_FED_TO_CHAT") or 25)
 
 # Maximum number of LLM cycles (one tool-call round-trip per cycle) before the
-# agent is forced to answer. Default 6 covers the common search → open_url
-# pattern documented at the call site; raise via env when integrating with
-# tool-heavy MCPs that legitimately need more turns.
-MAX_LLM_CYCLES: int = int(os.environ.get("MAX_LLM_CYCLES") or 6)
+# agent is forced to answer: the last cycle offers no tools. Default 30 leaves
+# room for multi-step work, such as paging through a long listing, while still
+# ending a runaway turn; set the env var to change it.
+MAX_LLM_CYCLES: int = int(os.environ.get("MAX_LLM_CYCLES") or 30)
+# The cycle cap when code mode applies. Programs batch tool calls, and each
+# wait observation of a running cell takes a cycle, so it is only a safety
+# cap, never lower than MAX_LLM_CYCLES.
+CODE_MODE_MAX_LLM_CYCLES: int = max(MAX_LLM_CYCLES, 100)
 
 # 1 / (1 + DOC_TIME_DECAY * doc-age-in-years), set to 0 to have no decay
 DOC_TIME_DECAY = float(
@@ -109,4 +116,21 @@ COMPRESSION_TRIGGER_RATIO = float(os.environ.get("COMPRESSION_TRIGGER_RATIO", "0
 
 SKIP_DEEP_RESEARCH_CLARIFICATION = (
     os.environ.get("SKIP_DEEP_RESEARCH_CLARIFICATION", "false").lower() == "true"
+)
+
+# Bound execution separately from a caller waiting for its saved response.
+CHAT_EXECUTION_TIMEOUT_S = 3600
+
+
+# Offer chat tools as Python functions inside code mode programs instead of directly.
+CODE_MODE_ENABLED = os.environ.get("CODE_MODE_ENABLED", "false").lower() == "true"
+# "true" removes the postgres_query tool, which every turn with internal search
+# otherwise gets.
+DISABLE_POSTGRES_QUERY_TOOL = (
+    os.environ.get("DISABLE_POSTGRES_QUERY_TOOL", "false").lower() == "true"
+)
+# "true" removes postgres_query's document content filter, which matches
+# document text in the vector DB.
+DISABLE_POSTGRES_QUERY_CONTENT_FILTER = (
+    os.environ.get("DISABLE_POSTGRES_QUERY_CONTENT_FILTER", "false").lower() == "true"
 )

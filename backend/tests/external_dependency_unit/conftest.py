@@ -1,21 +1,63 @@
+import hashlib
 import logging
-from collections.abc import Generator
-from uuid import uuid4
+import math
+import os
+import re
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
+from typing import Protocol
+from unittest.mock import patch
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi_users.password import PasswordHelper
-from sqlalchemy import create_engine, delete
+from sqlalchemy import create_engine, delete, event, or_, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from onyx.db.chat import delete_chat_artifact_files
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
-from onyx.db.enums import AccountType
-from onyx.db.models import User, User__UserGroup
+from onyx.db.enums import AccountType, LLMModelFlowType, UserFileStatus
+from onyx.db.llm import (
+    fetch_default_model,
+    fetch_existing_llm_provider,
+    remove_llm_provider,
+    update_default_model,
+    upsert_llm_provider,
+)
+from onyx.db.models import (
+    ChatArtifact,
+    ChatArtifactVersion,
+    ChatSession,
+    MCPServer,
+    MCPServer__UserGroup,
+    Persona,
+    Persona__DocumentSet,
+    Persona__PersonaLabel,
+    Persona__User,
+    Persona__UserGroup,
+    Project__UserFile,
+    Tool,
+    User,
+    User__UserGroup,
+    UserFile,
+    UserProject,
+)
+from onyx.db.search_settings import get_current_search_settings
 from onyx.db.users import assign_user_to_default_groups__no_commit
+from onyx.document_index.opensearch import pre_swap_warmup
 from onyx.file_store.file_store import get_default_file_store
+from onyx.llm.constants import LlmProviderNames
+from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
+from onyx.server.manage.llm.models import (
+    LLMProviderUpsertRequest,
+    ModelConfigurationUpsertRequest,
+)
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
+from shared_configs.model_server_models import EmbedRequest, EmbedResponse
+from tests.common.models import CI_OPENAI_MODEL
 from tests.external_dependency_unit.full_setup import ensure_full_deployment_setup
 from tests.external_dependency_unit.session_state_guard import (
     reset_leaked_session_settings,
@@ -30,10 +72,14 @@ from tests.utils.pytest_secrets import test_secrets as test_secrets
 
 
 @pytest.fixture
-def audit_stream(caplog: pytest.LogCaptureFixture) -> Generator[None, None, None]:
+def audit_stream(
+    caplog: pytest.LogCaptureFixture,
+    enterprise_audit: None,  # noqa: ARG001
+) -> Generator[None, None, None]:
     """``onyx.audit`` sets ``propagate=False``, so caplog's root handler never sees
     its records; hang caplog's handler below that barrier instead. Not autouse — it
-    would feed audit records to tests that capture logs for other reasons.
+    would feed audit records to tests that capture logs for other reasons. Enables
+    EE and the Enterprise tier, which audit emission needs.
     """
     audit_logger = logging.getLogger("onyx.audit")
     audit_logger.addHandler(caplog.handler)
@@ -57,6 +103,14 @@ def no_leaked_db_session_settings() -> Generator[None, None, None]:
         )
 
 
+@pytest.fixture(autouse=True)
+def no_pre_swap_warmup() -> Generator[None, None, None]:
+    """Turns off the pre-swap warm-up, so swap gate tests do not wait on a warm-up
+    task that no worker runs. Warm-up tests turn it on with their own patch."""
+    with patch.object(pre_swap_warmup, "PRE_SWAP_WARMUP_MAX_QUERIES", 0):
+        yield
+
+
 @pytest.fixture(scope="function")
 def db_session() -> Generator[Session, None, None]:
     """Create a database session for testing using the actual PostgreSQL database"""
@@ -67,6 +121,31 @@ def db_session() -> Generator[Session, None, None]:
     )
     with get_session_with_current_tenant() as session:
         yield session
+
+
+@pytest.fixture
+def executed_sql(db_session: Session) -> Generator[list[str], None, None]:
+    """Every SQL statement run on the test engine while the fixture is active."""
+    statements: list[str] = []
+
+    def capture_statement(statement: str, **_event: object) -> None:
+        # SQLAlchemy supplies the unused connection, cursor, and execution parameters.
+        statements.append(statement)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", capture_statement, named=True)
+    try:
+        yield statements
+    finally:
+        event.remove(engine, "before_cursor_execute", capture_statement)
+
+
+@pytest.fixture(params=[False, True], ids=["direct", "code_mode"])
+def code_mode(request: pytest.FixtureRequest) -> Generator[bool, None, None]:
+    """Run the test with CODE_MODE_ENABLED off and on, for chat flows whose
+    behavior depends on it. CI runs the rest of this suite with it off."""
+    with patch("onyx.chat.agent.CODE_MODE_ENABLED", request.param):
+        yield request.param
 
 
 @pytest.fixture
@@ -145,16 +224,188 @@ def create_test_user(
     return user
 
 
+def create_processing_user_file(db_session: Session, user_id: UUID) -> UserFile:
+    """Insert a UserFile in PROCESSING status and return it."""
+    uf = UserFile(
+        id=uuid4(),
+        user_id=user_id,
+        file_id=f"test_file_{uuid4().hex[:8]}",
+        name=f"test_{uuid4().hex[:8]}.txt",
+        file_type="text/plain",
+        status=UserFileStatus.PROCESSING,
+    )
+    db_session.add(uf)
+    db_session.commit()
+    db_session.refresh(uf)
+    return uf
+
+
 def delete_test_user(db_session: Session, *users: User) -> None:
     """Tear down users created by create_test_user. Clears default-group
     membership first — user__user_group.user_id has no ON DELETE CASCADE, so a
     bare delete(user) raises ForeignKeyViolation. Mirrors the production delete
     path in onyx.db.users."""
-    user_ids = [user.id for user in users]
+    _delete_users(db_session, [user.id for user in users])
+
+
+def _delete_users(db_session: Session, user_ids: Sequence[UUID]) -> None:
     db_session.execute(
         delete(User__UserGroup).where(User__UserGroup.user_id.in_(user_ids))
     )
     db_session.execute(delete(User).where(User.__table__.c.id.in_(user_ids)))
+
+
+class MakeTestUser(Protocol):
+    def __call__(
+        self,
+        email_prefix: str,
+        account_type: AccountType = AccountType.STANDARD,
+        is_admin: bool = False,
+    ) -> User: ...
+
+
+def delete_test_users_and_owned_rows(
+    db_session: Session, user_ids: Sequence[UUID], emails: Sequence[str]
+) -> None:
+    """Delete test-owned chat resources and their non-cascading links."""
+    db_session.rollback()
+    # Published files, thumbnails and previews are file records, which a
+    # chat's delete leaves; a user without any never reaches the file store.
+    artifact_files = db_session.scalars(
+        select(ChatArtifactVersion.file_id)
+        .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
+        .where(ChatArtifact.user_id.in_(user_ids))
+    ).all()
+    if artifact_files:
+        delete_chat_artifact_files(artifact_files)
+    persona_ids = select(Persona.id).where(Persona.user_id.in_(user_ids))
+    persona_id_list = list(db_session.scalars(persona_ids))
+    db_session.execute(delete(ChatSession).where(ChatSession.user_id.in_(user_ids)))
+    db_session.execute(
+        update(ChatSession)
+        .where(ChatSession.persona_id.in_(persona_id_list))
+        .values(persona_id=None)
+    )
+    db_session.execute(
+        delete(Persona__User).where(
+            or_(
+                Persona__User.user_id.in_(user_ids),
+                Persona__User.persona_id.in_(persona_id_list),
+            )
+        )
+    )
+    for association in (
+        Persona__DocumentSet,
+        Persona__UserGroup,
+        Persona__PersonaLabel,
+    ):
+        db_session.execute(
+            delete(association).where(association.persona_id.in_(persona_id_list))
+        )
+    db_session.execute(delete(Persona).where(Persona.id.in_(persona_id_list)))
+    server_ids = select(MCPServer.id).where(MCPServer.owner.in_(emails))
+    db_session.execute(
+        delete(MCPServer__UserGroup).where(
+            MCPServer__UserGroup.mcp_server_id.in_(server_ids)
+        )
+    )
+    db_session.execute(delete(MCPServer).where(MCPServer.owner.in_(emails)))
+    db_session.execute(delete(Tool).where(Tool.user_id.in_(user_ids)))
+    project_ids = select(UserProject.id).where(UserProject.user_id.in_(user_ids))
+    file_ids = select(UserFile.id).where(UserFile.user_id.in_(user_ids))
+    db_session.execute(
+        update(ChatSession)
+        .where(ChatSession.project_id.in_(project_ids))
+        .values(project_id=None)
+    )
+    db_session.execute(
+        delete(Project__UserFile).where(
+            or_(
+                Project__UserFile.project_id.in_(project_ids),
+                Project__UserFile.user_file_id.in_(file_ids),
+            )
+        )
+    )
+    db_session.execute(delete(UserFile).where(UserFile.user_id.in_(user_ids)))
+    db_session.execute(delete(UserProject).where(UserProject.user_id.in_(user_ids)))
+    _delete_users(db_session, user_ids)
+    db_session.commit()
+
+
+@pytest.fixture
+def make_test_user(db_session: Session) -> Generator[MakeTestUser, None, None]:
+    """Create users with `create_test_user`; teardown deletes them and the rows
+    they own."""
+    created: list[tuple[UUID, str]] = []
+
+    def make(
+        email_prefix: str,
+        account_type: AccountType = AccountType.STANDARD,
+        is_admin: bool = False,
+    ) -> User:
+        user = create_test_user(db_session, email_prefix, account_type, is_admin)
+        created.append((user.id, user.email))
+        return user
+
+    try:
+        yield make
+    finally:
+        if created:
+            delete_test_users_and_owned_rows(
+                db_session,
+                [user_id for user_id, _ in created],
+                [email for _, email in created],
+            )
+
+
+def ensure_default_llm_provider(db_session: Session, provider_name: str) -> None:
+    """Make the test provider's model the default chat model."""
+    provider = upsert_llm_provider(
+        llm_provider_upsert_request=LLMProviderUpsertRequest(
+            name=provider_name,
+            provider=LlmProviderNames.OPENAI,
+            api_key=os.environ.get("OPENAI_API_KEY", "test"),
+            is_public=True,
+            model_configurations=[
+                ModelConfigurationUpsertRequest(
+                    name=CI_OPENAI_MODEL,
+                    is_visible=True,
+                )
+            ],
+            groups=[],
+        ),
+        db_session=db_session,
+    )
+    update_default_model(
+        db_session, provider.id, CI_OPENAI_MODEL, LLMModelFlowType.CHAT
+    )
+
+
+@contextmanager
+def temporary_default_llm_provider(db_session: Session) -> Generator[None, None, None]:
+    """Use a private test provider and restore the previous chat default."""
+    previous = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    previous_default = (
+        None if previous is None else (previous.llm_provider_id, previous.name)
+    )
+    provider_name = f"test-provider-{uuid4().hex}"
+    try:
+        ensure_default_llm_provider(db_session, provider_name)
+        yield
+    finally:
+        db_session.rollback()
+        if previous_default is not None:
+            update_default_model(db_session, *previous_default, LLMModelFlowType.CHAT)
+        # Removing the temporary provider also removes its default-flow rows.
+        provider = fetch_existing_llm_provider(provider_name, db_session)
+        if provider is not None:
+            remove_llm_provider(db_session, provider.id)
+
+
+@pytest.fixture
+def default_llm_provider(db_session: Session) -> Generator[None, None, None]:
+    with temporary_default_llm_provider(db_session):
+        yield
 
 
 @pytest.fixture(scope="module")
@@ -166,3 +417,35 @@ def initialize_file_store() -> Generator[None, None, None]:
     """
     get_default_file_store().initialize()
     yield
+
+
+def _word_vector(text: str, dim: int) -> list[float]:
+    """A unit vector of the text's hashed words: texts that share words are
+    close, so semantic search ranks the texts that hold the query's words."""
+    vector = [0.0] * dim
+    vector[0] = 1e-3  # never the zero vector, which cosine similarity rejects
+    for word in re.findall(r"\w+", text.lower()):
+        bucket = int.from_bytes(hashlib.blake2b(word.encode()).digest()[:8], "big")
+        vector[bucket % dim] += 1.0
+    norm = math.sqrt(sum(value * value for value in vector))
+    return [value / norm for value in vector]
+
+
+@pytest.fixture
+def fake_embeddings(db_session: Session) -> Generator[None, None, None]:
+    """Embed indexing passages and search queries in-process, without the
+    model server, at the current search settings' dimension."""
+    dim = get_current_search_settings(db_session).final_embedding_dim
+
+    def _embed(
+        self: EmbeddingModel,  # noqa: ARG001
+        embed_request: EmbedRequest,
+        *args: object,  # noqa: ARG001
+        **kwargs: object,  # noqa: ARG001
+    ) -> EmbedResponse:
+        return EmbedResponse(
+            embeddings=[_word_vector(text, dim) for text in embed_request.texts]
+        )
+
+    with patch.object(EmbeddingModel, "_make_model_server_request", _embed):
+        yield

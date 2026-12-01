@@ -1,812 +1,811 @@
 # Craft Sandboxes
 
-> The container a Craft session runs in: provisioning, the pod spec, the exec
-> sidecar, the shared workspace volume, snapshot and restore, and reaping.
-> This document does not cover session/turn orchestration, streaming, the
-> webapp preview, or admin policy; it covers the runtime the agent executes
-> inside.
+> The sandbox a user's Craft sessions run in, on Kubernetes or Docker:
+> provisioning, the sidecar daemon, snapshot and restore, idle sleep, resource
+> cleanup, and the network lockdown that sends all traffic to the egress proxy.
 
-**Verified against:** `268e4d5a3d` (2026-10-05)
-**Domain:** craft
-**Edition:** CE (Craft ships in both editions; no EE-specific code in this path)
-**Owns:**
-`backend/onyx/server/features/build/sandbox/base.py`, `factory.py`, `models.py`,
-`labels.py`, `session_workspace.py`, `snapshot_manager.py`, `serve_transport.py`,
-`event_schema.py`, `nextjs_dev.py` (spec only; the runtime lives in
-`[[craft-webapp-proxy]]`),
-`backend/onyx/server/features/build/sandbox/kubernetes/` (`kubernetes_sandbox_manager.py`,
-`k8s_client.py`, `sidecar_client.py`),
-`backend/onyx/server/features/build/sandbox/docker/` (`docker_sandbox_manager.py`,
-`dev_mode_serve.py`, `internal/exec_helpers.py`),
-`backend/onyx/server/features/build/sandbox/image/sandbox_daemon/` (`server.py`,
-`snapshot.py`, `extract.py`, `filesystem.py`, `outputs_manifest.py`, `models.py`,
-`opencode_history.py`),
-`backend/onyx/server/features/build/sandbox/util/` (`agent_instructions.py`,
-`opencode_config.py`, `mcp_config.py`, `api_url_check.py`),
-`backend/onyx/server/features/build/db/sandbox.py`,
-`backend/onyx/server/features/build/session/sandbox_lifecycle.py`,
-`backend/onyx/background/celery/tasks/build/tasks.py`,
-`deployment/helm/charts/onyx/templates/sandbox-podtemplate.yaml`, `sandbox-rbac.yaml`,
-`network-policy-sandbox-egress.yaml`, `network-policy-sandbox-push.yaml`
-
-**Read first:** `docs/craft/sandbox/image-and-spinup.md` for the image and cold-start
-story, and `docs/craft/infra/snapshot-retention.md` for the retention policy. Several
-`docs/craft/` files under this domain describe **plans, not current behaviour** (see
-§9); this document states what the code does today and flags each discrepancy.
+**Verified against:** `73e0ae3c31` (2026-10-28)
+**Edition:** CE
 
 ---
 
-## 1. What the user experiences
+## User experience
 
-Every user who has Craft enabled gets exactly one sandbox: a container (pod or
-Docker container, depending on deployment) that runs their agent sessions. The
-user never provisions it explicitly; it is created on first use and reused across
-sessions (`backend/onyx/server/features/build/sandbox/base.py:SandboxManager`,
-class docstring, "User-Shared Sandbox Model"). Each Craft session gets its own
-directory inside that shared sandbox, not its own container.
+Each Craft user has one sandbox, created on first use and shared by all of
+that user's sessions. Each session has its own session workspace, a directory
+inside the sandbox. The user never manages the sandbox.
 
-If the user is idle for an hour (`SANDBOX_IDLE_TIMEOUT_SECONDS`, default 3600,
-`backend/onyx/server/features/build/configs.py:29`), the sandbox is put to sleep:
-its container is destroyed, but each session's generated files and chat history
-are captured first so the next message wakes a fresh container and restores them.
-The user experiences this as a short delay ("waking up") on their next message
-after a long gap, not as lost work, unless a snapshot could not be taken (see §4.4
-and §9).
+After an idle period (`SANDBOX_IDLE_TIMEOUT_SECONDS`, one hour by default) the
+sandbox sleeps. App preview requests count as activity
+(`server/features/build/preview_activity.py`). On sleep the platform saves
+each session's outputs, attachments and the agent's chat history, then
+removes the container. The next message wakes a new
+container and restores the session, with a short delay. Work that only lives
+outside `outputs/` and `attachments/`, such as installed packages or browser
+logins, is not kept.
 
----
+The agent can reach the public internet through the egress proxy to install
+packages and read docs. It cannot reach cluster or host services other than
+the Onyx API and Craft MCP servers that the proxy allows.
 
-## 2. Surfaces
+An operator deploys sandboxes on Kubernetes (the default) or Docker Compose.
+When the pod template, RBAC or network setup is wrong, provisioning fails and
+the user sees Craft fail to start.
 
-Craft sandboxes have no direct HTTP surface for end users; they are driven
-internally by `[[craft-sessions]]` and `[[craft-streaming]]`. The externally
-visible seams:
+A third runtime is in development: Firecracker micro-VMs on KVM nodes. The
+Helm value `craft.sandboxRuntime` (`auto` default, `firecracker`, `pod`, `off`)
+sets `SANDBOX_RUNTIME` (backend default `pod`; `off` acts as `pod`). It serves
+chat sandbox tools, not Craft build sessions. With `auto`, the chart renders the
+host agent, sandbox-proxy and their certificates (without `ENABLE_CRAFT`) only
+when it has a stable, beta or nightly-latest release tag, or explicit image tags
+(`onyx.craftFcEnabled`); the chart makes the node registration value when none
+is set and keeps it on upgrade, but not in renders without cluster access
+(`onyx.sandboxNodeRegistrationValue`); with a pre-v6 global.version or backend
+image tag `auto` acts as `pod` (`onyx.craftPreV6App`). Chats get the tools
+while a harness backend can serve (`backend/onyx/microvm/availability.py`):
+always with the container backend (harness pods or Docker containers, see
+below), and for Firecracker with `auto` only while a live registered node
+reports the template. Admins see the runtime, the nodes, the backend of new
+sandboxes and why tools are off at `GET /admin/sandbox/status`
+(`backend/onyx/server/features/microvm/admin_api.py`, single tenant only) and
+on the admin page `/admin/sandbox` (`web/src/views/admin/SandboxStatusPage/`,
+hidden on cloud). The Kubernetes and Docker paths do not change.
 
-- `POST /api/build/sessions/{session_id}/snapshot` and
-  `POST /api/build/sessions/{session_id}/opencode-history-snapshot`
-  (`backend/onyx/server/features/build/session/api.py:create_session_snapshot`, `create_session_opencode_history_snapshot`): manual snapshot
-  triggers for the owned session. The history one is a manual capture hook used
-  by tests and operators (`backend/tests/integration/common_utils/managers/build_session.py:BuildSessionManager.create_opencode_history_snapshot`). No frontend code calls it.
-- The sandbox's own preview/dev-server surface is owned by `[[craft-webapp-proxy]]`.
-
-### Environment configuration (`backend/onyx/server/features/build/configs.py` unless noted)
-
-| Variable | Default | Effect |
-|---|---|---|
-| `SANDBOX_BACKEND` | `kubernetes` | `kubernetes` or `docker`; picked by `factory.py:get_sandbox_manager`. There is no `local` backend. |
-| `SANDBOX_IDLE_TIMEOUT_SECONDS` | 3600 | Idle threshold the reaper (`sandbox_lifecycle.py:is_sandbox_idle`) checks. |
-| `SANDBOX_NAMESPACE` | `onyx-sandboxes` | K8s namespace sandbox pods/services live in. |
-| `SANDBOX_CONTAINER_IMAGE` | `onyxdotapp/sandbox:latest` | Overrides the chart's normal image default; see `docs/craft/infra/image-architecture.md`. |
-| `SANDBOX_SERVICE_ACCOUNT_NAME` | `sandbox` | Service account the pod runs as; must match `deployment/helm/charts/onyx/templates/sandbox-rbac.yaml`. |
-| `SANDBOX_NEXTJS_PORT_START` / `_END` | 3010 / 3100 | Per-session Next.js dev-server port range, shared by the Service, the NetworkPolicy, and the PodTemplate's container ports. |
-| `ONYX_SANDBOX_PUSH_PRIVATE_KEY` | required | Ed25519 seed signing every sidecar request (`kubernetes/sidecar_client.py:get_push_key_pair`). |
-| `SANDBOX_PROXY_HOST` / `SANDBOX_PROXY_NAMESPACE` | required (K8s) / `onyx` | The egress-proxy endpoint pinned via `hostAliases` (see §5, §9). |
-| `SANDBOX_LISTEN_HOST` | `0.0.0.0` | Shared listener for OpenCode, the sidecar, and generated previews. Helm `sandboxPod.listenHost` sets it; use `::` for IPv6-only pods. |
-
-Celery task: `CLEANUP_IDLE_SANDBOXES` (`backend/onyx/background/celery/tasks/build/tasks.py`),
-scheduled every `SANDBOX_IDLE_CLEANUP_INTERVAL_SECONDS` on self-hosted beats
-(`beat_schedule.py:get_tasks_to_schedule`). In `MULTI_TENANT` deployments,
-`get_cloud_tasks_to_schedule` fans the same template out with the cloud beat
-multiplier (`backend/onyx/background/celery/tasks/beat_schedule.py`). The default
-interval is `SANDBOX_IDLE_CLEANUP_INTERVAL_SECONDS * 8`
-(`CLOUD_BEAT_MULTIPLIER_DEFAULT`). Operators can change the multiplier in Redis
-(`backend/onyx/server/runtime/onyx_runtime.py:OnyxRuntime.get_beat_multiplier`). It is consumed by the
-**`sandbox` Celery queue**, currently routed to `celery-worker-heavy`
-(`docs/craft/infra/sandbox-worker-network-policy.md`).
+In this document "session workspace" is the directory of one session under
+`/workspace/sessions`. "Workspace" alone, as in "workspace policy", means the
+tenant-wide scope and belongs to [[craft-admin]].
 
 ---
 
-## 3. Data model
+## Scope
 
-- `Sandbox` (`backend/onyx/db/models.py:Sandbox`): one row per user
-  (`user_id` unique). Carries `status: SandboxStatus`
-  (`PROVISIONING`/`RUNNING`/`SLEEPING`/`TERMINATED`/`FAILED`,
-  `backend/onyx/db/enums.py:SandboxStatus`), `last_heartbeat`, `provisioning_attempt_number`
-  (fencing token for concurrent provisioners, see §4.1), `skills_hash` and
-  `mcp_config_hash` (last-pushed managed-content fingerprints), and
-  `encrypted_pat` (the Craft-scoped PAT injected into the sandbox).
-- `Snapshot` (`backend/onyx/db/models.py:Snapshot`): one row per **session** output
-  snapshot, `storage_path` + `size_bytes`, FK to `BuildSession`. Only one row is
-  kept per session (`get_latest_snapshot_for_session`,
-  `backend/onyx/server/features/build/db/sandbox.py`); see §4.4 for
-  prune-on-write.
-- Labels (`backend/onyx/server/features/build/sandbox/labels.py`):
-  `LABEL_SANDBOX_ID` / `LABEL_TENANT_ID` (stamped onto the K8s Pod/Service, and
-  used as the Docker manager's equivalent tag), `LABEL_PROVISIONING_ATTEMPT`
-  (operator-facing only, never read programmatically), `LABEL_K8S_COMPONENT`
-  (`"sandbox"`, the NetworkPolicy pod selector).
-- Snapshot storage layout (FileStore, `FileOrigin.SANDBOX_SNAPSHOT`,
-  `backend/onyx/server/features/build/sandbox/snapshot_manager.py`):
-  - Session snapshot: `sandbox-snapshots/{tenant_id}/{sandbox_id}/{snapshot_id}.tar.gz`
-    (`persist_snapshot_from_stream`), a fresh UUID-named blob each write.
-  - Sandbox-global opencode history: a **fixed** path,
-    `sandbox-snapshots/{tenant_id}/{sandbox_id}/opencode-history.tar.gz`
-    (`SnapshotManager.opencode_history_storage_path`), overwritten in place each
-    capture rather than versioned.
+This component owns:
+- the sandbox manager interface and its Kubernetes and Docker backends;
+- the sandbox image, the in-pod sidecar daemon and the network lockdown;
+- the sandbox lifecycle: provisioning, health, sleep and wake, and the Craft
+  PAT the sandbox uses;
+- session snapshots, the opencode history archive, and the cleanup of runtime
+  resources;
+- the Helm sandbox pod template, RBAC and network policies, and the local
+  Kubernetes dev tooling;
+- the Firecracker runtime in development (Go): the guest daemon and the
+  in-guest egress relay inside each VM, and the node agent on each KVM node.
+  The API server will reach a VM's guest daemon through the node agent: the
+  agent forwards each `Sandboxd` call, routed by the `x-sandbox-id` metadata,
+  over mTLS and then vsock, without decoding it. The guest daemon runs as
+  root, but it runs each command as the sandbox user (uid 1000,
+  `--command-user`). `BrowserStart` and `BrowserStop` run one headless
+  Chrome per VM, owned by the daemon outside the command cgroups, so it
+  outlives each command; clients attach to its DevTools (CDP) port. With
+  Chrome it starts the browser service, which owns the tabs of each chat,
+  and relays vsock port 3011 to it. The API server reaches the service
+  through the node agent's `Dial`, in the service's length-prefixed frames:
+  one exchange per agent browser call (`HarnessSandbox.browser_call`), and
+  one long stream per live view (`open_browser_stream`), which the chat's
+  browser websocket route pumps to the owner's browser. The view re-reads the
+  session cookie and the user at each lease renewal and closes on a logout,
+  a deactivation or a lost permission. A check that cannot complete closes
+  the view with 1012, and the reconnect checks again. The routes refuse the
+  browser when the settings cannot be read. The same routes write file chooser
+  uploads, serve the files that the browser downloaded into the chat's
+  `downloads/` (`GET /chat/sessions/{id}/browser/downloads/{name}`), and
+  clear browser data.
+  Session saves in this
+  runtime hold each session's top-level files and directories, the chat's
+  browser `downloads/` included. They leave out dependencies, caches, the
+  file copies in `attachments/` and browser uploads (tar + zstd). The
+  browser profile, with its sign-in cookies, is a session save too: the
+  session named by the sandbox ID. The node agent moves the archive to and from object storage
+  with presigned URLs from the API server.
+
+Neighbours:
+- [[craft-sessions]]: sessions, turns and `SessionManager`, which call this
+  component.
+- [[craft-external-apps]]: the egress proxy, its CA and action policies.
+- [[craft-webapp-proxy]]: running and previewing the Next.js dev server.
+- [[craft-admin]]: organization instructions, which this component renders
+  into each session's agent instructions file.
 
 ---
 
-## 4. How it works
+## Architecture
 
-### 4.1 Two managers, one interface
+The separate userspace image in `deployment/craft-runtime/` is only for the
+new integrated harness. Existing Craft keeps its current sandbox image and
+skills. The new image is an input to `deployment/craft-fc/rootfs/build-rootfs.sh`. It includes execution tools and
+assets, without OpenCode or the current Python sidecar. The existing converter
+adds init, the static Go daemon and relay, overlays, and the rootfs manifest.
+Its `container` target (`craft-runtime:<tag>-container`) adds the guest
+daemon, `firewall-init` and iptables for one sandbox per container where there
+is no KVM. There the daemon runs as uid 1000 in `--container` mode, on TCP with
+TLS and a key from `--key-file` (no node agent, no `SetKey` race); Init skips
+the clock and entropy. No backend uses it yet.
+In a Firecracker VM, managed content mounts on read-only, noexec drives at
+`/mnt/user-uploads` and `/mnt/spaces` (each swappable with the same A/B slot
+mechanism); scripts run through interpreters. Skills go to the guest daemon's
+root-owned folder `/var/lib/onyx/skills`, shared by every session, which
+`InstallSkill` fills when chat's `load_skill` runs ([[skills]]). It is on the
+writable `/var` overlay, outside the sandbox user's home, so the sandbox user
+can read it but not change it; a VM restart empties it. Each session has
+`/home/onyx/workspaces/<session-id>`, the default working directory of its
+commands; commands can still reach any path in the VM. The template boot
+makes `/tmp/onyx/{tool-results,artifacts}` on the `/tmp` tmpfs,
+owned by the sandbox user, and the template snapshot keeps them. Chat writes
+large tool results to `tool-results` ([[code-execution]]). A VM has
+8 GiB of guest memory by default; the host agent charges a starting VM half
+of it in memory admission (`--starting-mem-divisor`) and owns admission;
+placement only ranks nodes by free memory. Every VM has a Firecracker balloon
+with free page reporting. Publishing the
+userspace image does not change the current pod/Docker image settings.
 
-`SandboxManager` (`base.py`) is an `ABC` defining the full lifecycle contract:
-`provision`, `terminate`, `setup_session_workspace`, `cleanup_session_workspace`,
-`create_snapshot`/`restore_snapshot`, `session_workspace_exists`,
-`list_session_workspaces`, `health_check`, `send_message` (turn streaming, see
-`[[craft-streaming]]`), and filesystem primitives (`list_directory`, `read_file`,
-`upload_file`, `delete_file`, `write_sandbox_file`). It explicitly forbids talking
-to the database directly (`base.py`, module docstring): every caller (session
-lifecycle code, Celery tasks) owns its own DB transactions.
+Rootfs delivery (Firecracker only): `.github/workflows/craft-fc-rootfs.yml` converts a
+`craft-runtime` tag with no egress CA and publishes
+`onyxdotapp/craft-fc-artifacts:rootfs-<version>`. The host agent DaemonSet copies
+it into `<dataDir>/rootfs` with an init container (`craft.hostAgent.rootfs`).
+The chart takes `<version>` from `craft.hostAgent.rootfs.version` (default: the
+pinned `global.version`, else, with `global.version` latest, the chart `appVersion` from v6.0.0 on; `.github/workflows/helm-chart-releases.yml` stamps the newest stable
+Onyx tag there with `.github/scripts/chart-app-version.sh`) and sets `SANDBOX_FC_TEMPLATE` to it, so the drive
+and the template tag move together (`onyx.craftFcRootfsVersion`). An explicit
+`craft.hostAgent.rootfs.image.tag` needs an explicit `configMap.SANDBOX_FC_TEMPLATE`
+(without it, `firecracker` fails the render and `auto` renders no Firecracker parts); the operator keeps those two aligned. Without
+`existingSecret` values, the chart makes the agent mTLS CA and certificates and
+keeps them on upgrade with `lookup` (`deployment/helm/charts/onyx/templates/craft-fc-host-agent.yaml`).
+The agent reads the sandbox-proxy CA ConfigMap at each Create and sends it with
+`SetKey`; the guest daemon installs it at `Init`. So one drive and one template
+key serve every deployment CA.
 
-`factory.py:get_sandbox_manager` picks the implementation from `SANDBOX_BACKEND`
-and caches a process-wide singleton, assigned only after construction succeeds so
-a failed init retries on the next call (`factory.py:20-57`):
-
-- **`KubernetesSandboxManager`** (`kubernetes/kubernetes_sandbox_manager.py`): the
-  production backend. One Kubernetes Pod per user, with true container/pod
-  isolation, a sidecar container, RBAC-scoped API access, and FileStore-backed
-  snapshots streamed through the sidecar.
-- **`DockerSandboxManager`** (`docker/docker_sandbox_manager.py`): the
-  self-hosted docker-compose backend. One Docker container per user on a
-  dedicated bridge network, snapshots streamed through `docker exec` instead of
-  a sidecar HTTP API. There is **no sidecar container** on Docker; filesystem
-  and snapshot operations exec directly into the sandbox container
-  (`docker_sandbox_manager.py`, module docstring, "Snapshots"). The manager
-  reads the bridge's `EnableIPv4` flag. IPv6-only bridges inject
-  `SANDBOX_LISTEN_HOST=::`; IPv4 and dual-stack bridges retain `0.0.0.0`.
-  Proxy listener configuration is separate: use `SANDBOX_PROXY_LISTEN_HOST=::`
-  for an IPv6-only bridge, with complete internal CIDRs. The API can remain
-  on the original Compose network because the proxy forwards sandbox API
-  traffic. Existing IPv4 bridge behavior remains the default.
-
-Where they diverge, by design (`docker_sandbox_manager.py` module docstring,
-"Threat model: Docker vs Kubernetes parity gap"):
-- K8s isolates via the pod/network boundary plus an iptables lockdown inside the
-  container; Docker additionally cap-drops the container itself
-  (`--cap-drop ALL`, `--security-opt no-new-privileges`, `user=1000:1000`, no
-  Docker-socket mount, no S3/Postgres/Redis credentials in env,
-  `docker_sandbox_manager.py:536-561`).
-- K8s snapshot I/O goes through the always-running sidecar's signed HTTP API;
-  Docker's `create_snapshot`/`restore_snapshot` run `tar` via `docker exec` and
-  pipe bytes through the same `SnapshotManager` (`docker_sandbox_manager.py`
-  module docstring, "Snapshots").
-- Both managers set `supports_opencode_history_persistence = True` (the base
-  class defaults it `False`, `base.py`). On Docker, `_maybe_restore_opencode_history`
-  restores the archive before the sandbox serves, with no sidecar
-  `startupProbe` gate. A new backend must set the flag itself.
-- Only the dedicated sandbox bridge network is used on Docker; Postgres, Redis,
-  MinIO, and the model server stay unreachable by service name
-  (`docker_sandbox_manager.py` module docstring, "Security model").
-
-### 4.2 Provisioning (Kubernetes)
-
-`ensure_sandbox_ready` (`session/sandbox_lifecycle.py:690`) drives a
-reserve → reconcile → finalize state machine, split so no DB transaction spans
-external I/O (module docstring):
-
-1. **Reserve** (`reserve_sandbox__no_commit`, short transaction, user row
-   locked): create or find the `Sandbox` row, assign a new
-   `provisioning_attempt_number` (a fencing token: every later status write is
-   conditional on the row still holding that number,
-   `db/sandbox.py:finalize_provisioning_attempt__no_commit`), and mint/reuse the
-   Craft PAT (`db/sandbox.py:ensure_sandbox_pat`).
-2. **Reconcile** (`reconcile_sandbox`, no open transaction):
-   - If already `RUNNING`, a cheap `health_check` against the pod confirms it is
-     real; an unhealthy `RUNNING` row triggers **recovery** (snapshot opencode
-     history best-effort, terminate, re-provision under a new attempt number).
-   - `KubernetesSandboxManager.provision` (`kubernetes_sandbox_manager.py:996`)
-     is idempotent: if a healthy pod already exists it is reused. Otherwise it:
-     a. Provisions a per-pod opencode-serve auth Secret
-        (`_provision_opencode_secret`).
-     b. Reads the Helm **PodTemplate** named `sandbox-pod` and overlays the
-        dynamic fields (see §4.3) to build the `V1Pod`
-        (`_create_sandbox_pod`, `_overlay_dynamic_fields`).
-     c. Creates the Pod, then the ClusterIP Service
-        (`_ensure_service_exists`, handles a Terminating leftover Service).
-     d. Waits for a pod IP, then calls
-        `restore_opencode_history_snapshot` **before** the main container's
-        readiness gate opens (the init sidecar serves the restore endpoint while
-        its own `startupProbe` blocks, so opencode-serve never opens an empty DB
-        first, `provision()` step 3 comment).
-     e. Watches for pod `Ready` (`_wait_for_pod_ready`, uses
-        `kubernetes.watch.Watch()`, not polling; see §5, §9 for the RBAC this
-        requires) and for opencode-serve to bind its port.
-   - Managed content (skills, user library, MCP fingerprint) is pushed
-     best-effort (`push_managed_content`) before the sandbox is reported
-     `RUNNING`, because turns can dispatch the instant `RUNNING` is visible.
-3. **Finalize** (short transaction): `finalize_provisioning_attempt__no_commit`
-   records `RUNNING`/`FAILED`, a no-op if a newer attempt superseded this one.
-
-A per-sandbox Redis lock (`_provisioning_lock`,
-`kubernetes_sandbox_manager.py:195`) serializes pod creation across api-server
-replicas; a losing acquirer raises `SandboxProvisionContentionError`, which the
-lifecycle layer treats as retryable.
-
-`setup_session_workspace` (per-session, called after `provision`) execs into the
-pod (`k8s_stream`/`connect_get_namespaced_pod_exec`) to run a replay-safe,
-`flock`-serialized shell script (`session_workspace.py:build_session_workspace_setup_script`)
-that creates `/workspace/sessions/$id/{outputs,attachments}`, symlinks `.opencode/skills` and
-`user_library` to the sandbox-wide managed directories, writes `AGENTS.md` and
-`opencode.json`, and (if the session has a port) writes `start-webapp.sh`. It
-never scaffolds or starts the dev server itself (`[[craft-webapp-proxy]]` owns that).
-New session config directories copy the image's preinstalled OpenCode plugin SDK
-from `/workspace/templates/opencode`. Existing dependencies and package manifests
-remain intact. Older images without this template use OpenCode's install fallback.
-The image-owned script handles SDK copies
-(`backend/onyx/server/features/build/sandbox/image/seed-opencode-dependencies.sh`).
-Configuration regeneration also calls this script after snapshot restore.
-A session seed lock serializes copies. Dependencies publish by rename after copying.
-Kubernetes verifies a completion sentinel before reporting configuration regeneration success.
-SDK files stay outside snapshots, which contain outputs and attachments.
-Global configuration directories hardlink template dependencies to save image space.
-Their manifests and all session dependency copies remain independent.
-A completion sentinel (`ONYX_WORKSPACE_SETUP_COMPLETE`) is the only reliable
-success signal, because the K8s exec client returns buffered output without
-raising on a nonzero exit or timeout (`session_workspace.py` module docstring).
-
-### 4.3 The pod: Helm PodTemplate, sidecar, shared volume
+Operator guides: `backend/onyx/server/features/build/sandbox/README.md` (image
+and tag coupling, IPv6), `backend/onyx/server/features/build/sandbox/docker/README.md`
+(Docker backend), `deployment/helm/dev/README.md` (local kind cluster), and
+`microvm/RUNBOOKS.md` (Firecracker host agent alerts and node procedures).
 
 ```
-                     Pod "sandbox-{uuid[:8]}"  (namespace onyx-sandboxes)
- ┌─────────────────────────────────────────────────────────────────────┐
- │ initContainer: sandbox-init   (firewall-init.sh)                    │
- │   installs the proxy CA, applies the iptables egress lockdown        │
- │                                                                       │
- │ initContainer (restartable, restartPolicy=Always): sidecar           │
- │   /workspace/sidecar-entrypoint.sh -> sandbox_daemon/server.py :8731 │
- │   mounts: workspace, opencode-data, managed, sidecar-tmp, ca-bundle  │
- │   readinessProbe /health, startupProbe /ready (blocks on             │
- │   opencode_history_restored())                                      │
- │                                                                       │
- │ container: sandbox                                                   │
- │   /workspace/entrypoint.sh -> opencode-serve :4096, per-session      │
- │   Next.js dev servers on 3010-3099                                   │
- │   mounts: workspace (rw), opencode-data (rw), managed (ro), tmp,     │
- │   ca-bundle (ro)                                                     │
- │                                                                       │
- │ volumes (all emptyDir, pod-lifetime only):                           │
- │   workspace (50Gi)  -> mounted at /workspace/sessions in BOTH        │
- │                        sandbox and sidecar containers                │
- │   opencode-data (5Gi) -> /workspace/opencode-data in both            │
- │   managed (5Gi)     -> /workspace/managed (rw sidecar, ro sandbox)   │
- └─────────────────────────────────────────────────────────────────────┘
-```
-(`deployment/helm/charts/onyx/templates/sandbox-podtemplate.yaml`)
+SessionManager / sweep
+  -> session/sandbox_lifecycle.py:ensure_sandbox_ready
+       reserve   (short txn, user row locked) a new provisioning_attempt_number
+                 when it must provision; Craft PAT
+       reconcile (no txn) health check; provision() reuses a healthy pod or
+                 creates one from the PodTemplate; restore opencode history
+                 before the main container is ready; push managed content
+       finalize  (short txn) RUNNING or FAILED, only if the attempt still owns
+                 the row
+  -> SandboxManager.setup_session_workspace (per session)
 
-The diagram shows the default firewall-enabled configuration. With
-`sandboxPod.netAdminLockdown: false`, CA bootstrap remains, but `NET_ADMIN`
-and iptables setup are omitted. A per-pod lockdown label keeps these pods excluded
-from bootstrap DNS access across Helm upgrades. The image prepuller uses the same
-RuntimeClass as sandbox pods. See §5 for the required cluster controls.
-
-**The pod spec comes from a Helm-rendered `core/v1` `PodTemplate` object**, not
-from Python. `KubernetesSandboxManager._create_sandbox_pod`
-(`kubernetes_sandbox_manager.py`) calls
-`read_namespaced_pod_template(name="sandbox-pod", namespace=SANDBOX_NAMESPACE)`,
-deep-copies `.template.spec`, and overlays only a few dynamic fields
-(`_overlay_dynamic_fields`):
-`spec.host_aliases` (the resolved proxy ClusterIP; DNS is blocked by the
-firewall so the pod can't resolve it itself), the two `secretKeyRef` env entries
-on the sandbox container (the per-pod opencode-auth Secret name), the sandbox
-container's `ONYX_WEBAPP_ALLOWED_DEV_ORIGINS` env value (from
-`allowed_dev_origins()`), the sidecar's push public key env var, and (separately, at pod-creation time) the object's
-name and `LABEL_SANDBOX_ID`/`LABEL_TENANT_ID`/`LABEL_PROVISIONING_ATTEMPT`
-labels. Everything else, including the container images, resource
-requests/limits, security contexts, node selector/tolerations, volumes, and
-probes, is defined once in
-`deployment/helm/charts/onyx/templates/sandbox-podtemplate.yaml` and instantiated
-per user at runtime. A missing PodTemplate is a hard provisioning failure with a
-named error (`_create_sandbox_pod`, 404 branch), and `_require_container` raises
-a clear "PodTemplate/api-server version skew" error rather than a bare
-`StopIteration` if an expected container is absent.
-
-**This means changing the sandbox image, resource limits, node placement, or
-volumes is a Helm change, not a Python change.** `docs/craft/sandbox/sandbox-podtemplate.md`
-reads as a forward-looking design proposal ("Goal: move the static shape of the
-sandbox Pod into a Helm-rendered PodTemplate...") but **this has already
-shipped**: the template file and the `read_namespaced_pod_template` call both
-exist in the current tree. Treat that doc as historical rationale.
-
-The `onyx.sandboxApiUrl` Helm helper supplies the same `ONYX_SERVER_URL` to the
-API ConfigMap and sandbox PodTemplate. It defaults to the release's internal API
-Service URL, including the release namespace and Service port. An explicit
-`configMap.ONYX_SERVER_URL` overrides both. Kubernetes sandbox callbacks need no
-host gateway alias or public ingress by default.
-
-**The exec sidecar** (`_SIDECAR_CONTAINER_NAME = "sidecar"`) is a K8s
-"restartable init container" (`restartPolicy: Always` on an `initContainers`
-entry): it starts before the main container, keeps running for the pod's whole
-life, and can be restarted independently by the kubelet without restarting the
-main container. It runs `sandbox_daemon/server.py`
-(`image/sandbox_daemon/server.py`), a FastAPI app on port 8731
-(`PUSH_DAEMON_PORT`, `models.py`) that owns nearly all filesystem access:
-`/push` (file bundle install), `/filesystem/list`, `/filesystem/outputs-manifest`,
-`/snapshot/create`, `/snapshot/restore/{session_id}`,
-`/opencode-history/{create,restore,mark-restored}`, `/health`, `/ready`. Every
-mutating endpoint verifies an Ed25519 signature over
-`{timestamp}|{path}|{sha256}` (`server.py:_verify_signature`), keyed against
-`ONYX_SANDBOX_PUSH_PUBLIC_KEY`, the public half of the api-server's
-`SANDBOX_PUSH_PRIVATE_KEY` (`kubernetes/sidecar_client.py:get_push_key_pair`).
-The main container and the sidecar **share state only through the three mounted
-volumes** (`workspace` at `/workspace/sessions`, `opencode-data` at
-`/workspace/opencode-data`, and `managed` at `/workspace/managed`, read-write in
-the sidecar and read-only in the sandbox); there is no other IPC (`shareProcessNamespace:
-false`), which is exactly why the Next.js dev-server process itself must stay a
-`kubectl exec` into the main container rather than move to the sidecar
-(`docs/craft/sandbox/sandbox-exec-sidecar.md`, "Residual exec is exactly the
-Next.js dev-server lifecycle").
-
-`kubernetes/sidecar_client.py:SidecarClient` is what the api-server talks to:
-signed `GET`/`POST` over plain HTTP to
-`http://{pod-name}.{namespace}.svc.cluster.local:8731`, with retry-until-deadline
-on transient failures (`_post`) and a streaming path for archive
-create/download (`request_and_stream_new_snapshot`).
-
-Directory listings use one `FilesystemEntry` model in `sandbox_daemon/models.py`
-across the daemon, both sandbox managers, and the API. The sidecar client returns
-these validated entries directly.
-
-The outputs manifest scans visible regular files under `outputs/` without reading file contents.
-It shares file browsing's hidden-name rules through `sandbox_daemon/models.py`.
-The scan excludes dotfiles, dependencies, caches, runtime logs, symlinks, and special files.
-Ordinary file inventories skip the root web subtree before descent. Nested directories named `web` remain visible.
-Turn attribution requests `include_web=True` to scan app sources too. Generated `dist`, `build`, `coverage`, and `out` entries at the web root remain excluded.
-The scan also ignores root next-env.d.ts and tsconfig.tsbuildinfo; similarly named nested source paths remain visible.
-Both modes share the same traversal limits and symlink protections. The extended request requires a matching sandbox daemon image.
-All examined entries count toward one scan budget, including ignored names and directories.
-A depth limit bounds recursion. Descriptor-relative descent refuses symlinks at every workspace component.
-
-Kubernetes sends a signed request with the session ID. Docker invokes
-`python -E -s -m sandbox_daemon.outputs_manifest` from the root-owned `/opt` copy.
-Both transports call `build_outputs_manifest` and return paths, sizes, modification times, change times, and completeness.
-The API exposes sizes and string revisions, so JavaScript does not round nanosecond timestamps.
-Revisions include change time to detect same-size overwrites that preserve modification time.
-Missing session workspaces, scan limits, and unreadable entries make the response incomplete.
-An existing workspace without an outputs directory returns a complete empty response.
-Callers must not infer deletions from incomplete responses.
-
-This contract requires the matching sandbox image alongside the API server.
-Existing healthy sandboxes keep their image until replacement.
-Update running sandboxes through the normal snapshot and recovery lifecycle during rollout.
-
-**Current state versus the sidecar-migration doc:** as of this code, snapshot
-create/restore and file push already go through the sidecar HTTP API (confirmed
-above). `list_directory` and `get_outputs_manifest` also use the sidecar.
-`setup_session_workspace`, `cleanup_session_workspace`,
-`session_workspace_exists`, `list_session_workspaces`, `read_file`,
-`upload_file`, `delete_file`, `write_sandbox_file`, `get_upload_stats`, and
-`regenerate_session_config` still use
-`k8s_stream`/`connect_get_namespaced_pod_exec` shell scripts today.
-`docs/craft/sandbox/sandbox-exec-sidecar.md` is a **plan** to move those
-remaining filesystem operations onto the sidecar too, leaving `kubectl exec`
-only for the Next.js dev-server process-control call sites. Do not assume
-that migration is complete; verify against the manager methods you're touching.
-
-### 4.4 The workspace volume
-
-`workspace` is a K8s `emptyDir` (`sizeLimit: 50Gi`,
-`sandbox-podtemplate.yaml`), mounted at **`/workspace/sessions`** in both the
-`sandbox` and `sidecar` containers (`SESSIONS_ROOT`, both
-`session_workspace.py:19` on the api-server side and
-`image/sandbox_daemon/snapshot.py:18` inside the image, kept as two literal
-copies because the daemon can't import the api-server package at runtime,
-per `backend/onyx/server/features/build/configs.py`'s comment). Session directories live directly under it:
-`/workspace/sessions/$session_id/{outputs,attachments,venv,.opencode/skills,AGENTS.md,
-start-webapp.sh}` (`kubernetes_sandbox_manager.py` builds `{SESSIONS_ROOT}/{session_id}`;
-`base.py` class docstring, "Directory Structure", shows the generic layout). `emptyDir`
-means this volume, and everything in it, **is destroyed with the pod**; nothing
-here survives a `terminate()` unless captured into a snapshot first (§4.5).
-
-`opencode-data` (`sizeLimit: 5Gi`) is a **separate** `emptyDir`, mounted at
-`/workspace/opencode-data` in both containers, holding opencode's own SQLite
-history database (`opencode/opencode.db`). It is **not** part of a session's
-`outputs`/`attachments` tree and is captured by a **different, sandbox-wide**
-snapshot mechanism (§4.5); `docs/craft/infra/snapshot-retention.md`'s claim that
-the per-session snapshot includes `.opencode-data/` does not match the code
-(`base.py:create_snapshot` docstring and `image/sandbox_daemon/snapshot.py`'s
-own "Sandbox-global opencode history lives outside the session tree and is
-snapshotted separately" comment both say otherwise). Treat the retention doc's
-wording there as imprecise.
-
-`managed` (`sizeLimit: 5Gi`) holds pushed skills and the user library, mounted
-read-write in the sidecar and read-only in the sandbox container; sessions
-symlink into it rather than copying (`session_workspace.py`).
-
-### 4.5 Snapshot and restore
-
-**What triggers a snapshot** (`session/sandbox_lifecycle.py`,
-`background/celery/tasks/build/tasks.py:cleanup_idle_sandboxes_task`):
-
-1. **Idle reap** (`sleep_sandbox`, `sandbox_lifecycle.py:810`): when a sandbox
-   has had no heartbeat for `SANDBOX_IDLE_TIMEOUT_SECONDS` (default 1h), the
-   sweep snapshots the sandbox-global opencode history, then every session's
-   outputs/attachments, **before** terminating the pod. This path is
-   **fail-closed**: a session-output snapshot failure on a reachable pod aborts
-   the reap (sandbox stays `RUNNING`, retried next sweep); only an unreachable
-   pod is terminated anyway, because its workspace is already unrecoverable.
-2. **Periodic background snapshot** (same task, non-idle branch): the sweep
-   skips a sandbox unless its user has a stale ACTIVE session
-   (`db/sandbox.py:user_has_stale_active_session`). Otherwise, workspaces whose
-   latest `Snapshot` is older than
-   `SANDBOX_IDLE_TIMEOUT_SECONDS / 4` (15 min at the default) get re-snapshotted
-   even though the sandbox stays `RUNNING`, bounding data loss from an
-   *ungraceful* pod death (node eviction, spot reclaim, crash) rather than a
-   clean reap. The sandbox-global opencode history is re-captured in the same
-   sweep **only if at least one session's output snapshot actually succeeded**
-   (`tasks.py`: `if snapshots_created and ...supports_opencode_history_persistence`).
-3. **Recovery** (`snapshot_opencode_history_before_recovery`,
-   `sandbox_lifecycle.py:151`): best-effort opencode-history capture right
-   before an unhealthy `RUNNING` sandbox is terminated for re-provisioning.
-4. **Manual API** (`POST /{session_id}/snapshot`,
-   `POST /{session_id}/opencode-history-snapshot`, §2): the history endpoint
-   is a manual capture hook for tests and operators. No frontend code calls it.
-
-**What a session snapshot contains:** the session's `outputs/` and
-`attachments/` directories only (`base.py:create_snapshot` docstring); `venv`,
-skills, `AGENTS.md`, and the `user_library` symlink are excluded and regenerated
-on restore. `node_modules` and `.next` are excluded even from `outputs/`
-(`image/sandbox_daemon/snapshot.py:_SNAPSHOT_GENERATED_DIR_NAMES`), rebuilt on
-restore via `bun install` against a pre-warmed Bun cache
-(`docs/craft/sandbox/image-and-spinup.md`, "Snapshot daemon path quick reference").
-
-**How it's taken (Kubernetes):** the api-server POSTs to the sidecar's
-`/snapshot/create` (`SnapshotCreateRequest{session_id}`); the sidecar
-(`image/sandbox_daemon/snapshot.py`) tars the session's `outputs`/`attachments`
-in-process and streams the archive back over the open HTTP response; the
-api-server pipes that stream straight into FileStore
-(`SnapshotManager.persist_snapshot_from_stream`) without ever writing it to the
-pod's disk on the api-server side. A `204` means nothing to snapshot.
-
-**How restore works:** `KubernetesSandboxManager.restore_snapshot`
-(`kubernetes_sandbox_manager.py`) reads the archive back out of FileStore,
-streams it to the sidecar's `/snapshot/restore/{session_id}` with a SHA-256
-integrity header, the sidecar extracts it under a temp dir and atomically
-swaps it into place (`sandbox_daemon/extract.py:safe_extract_then_atomic_swap`,
-symlink-swap plus a delayed `rmtree` of the old target), then
-`regenerate_session_config` rewrites `AGENTS.md`/`opencode.json` (not part of
-the snapshot) and, if the session has a port, the webapp bootstrap script is
-rewritten and the dev server is restarted via exec, but only if the restored
-snapshot actually contains a webapp.
-
-**Retention: prune-on-write, keep one in the normal case.** After a new session snapshot
-lands, `create_session_snapshot_keep_latest`
-(`session/sandbox_lifecycle.py:174`) deletes every prior `Snapshot` for that
-session (`SnapshotManager.delete_snapshot`, idempotent: a missing blob counts as
-already-deleted). The new archive is stored before any old blob is deleted.
-Pruning is best-effort. If `delete_snapshot` raises, the function logs a
-warning and keeps that old row, so more than one `Snapshot` row can remain.
-The new `Snapshot` row is committed only after those deletions
-(`db_session.commit()` is the last step). A commit failure in that window can
-leave no restorable snapshot, because the old blobs are already gone.
-The sandbox-global opencode history snapshot is **not** versioned at all: it
-overwrites one fixed FileStore path each capture (§3).
-
-**Opencode-history durability, stated plainly:** opencode session/chat history
-lives in `/workspace/opencode-data`, an `emptyDir` destroyed with the pod. It is
-durable only from the moment it is captured into the sandbox-global snapshot
-described above. The capture points are: idle reap (always), periodic
-background snapshot (only when a session output snapshot also succeeded that
-tick, roughly every 15 minutes of active use at defaults), and best-effort
-recovery. **There is no per-turn capture.** Work that lives only in opencode's
-history (not in a session's `outputs/`) since the last successful capture is
-lost if the pod dies ungracefully (node eviction, OOM-kill, spot reclaim,
-crash) between captures.
-
-### 4.6 Reaping
-
-Reap = `sleep_sandbox` (§4.5, step 1), run from `cleanup_idle_sandboxes_task`.
-Idle is `last_heartbeat` (falling back to `created_at`) older than
-`SANDBOX_IDLE_TIMEOUT_SECONDS` (`sandbox_lifecycle.py:is_sandbox_idle`). On
-reap: snapshot opencode history, snapshot every session's outputs, re-check
-idleness (snapshotting can take minutes), terminate the pod+service
-(`KubernetesSandboxManager.terminate`), mark the `Sandbox` row `SLEEPING`
-(conditional on the attempt number that started the reap, so a concurrent
-wake wins cleanly), clear allocated Next.js ports, and mark the user's
-`BuildSession` rows `IDLE`. A session creation lock is held around the
-existence check and the final kill so a session cannot be created mid-reap and
-then have its brand-new workspace deleted. The next request for that user
-re-provisions from `SLEEPING` (§4.2) and restores each session on demand.
-
----
-
-## 5. Contracts and invariants
-
-1. **A session's workspace must be recoverable or explicitly declared lost.**
-   The reap path is fail-closed for reachable pods (snapshot failure keeps the
-   sandbox `RUNNING` for retry); only an unreachable pod is terminated without
-   a fresh snapshot, and that is a deliberate, logged exception, not silent
-   data loss (`sandbox_lifecycle.py:sleep_sandbox`).
-2. **A snapshot write must not corrupt the previous one.** New-blob-before-delete:
-   the new blob is stored before any prior blob is deleted, but the DB commit is
-   the last step (`create_session_snapshot_keep_latest`, §4.5). A commit failure
-   after the prunes can leave no restorable snapshot. Restore extracts
-   to a temp dir and atomically renames into place
-   (`sandbox_daemon/extract.py:safe_extract_then_atomic_swap`).
-3. **The pod spec lives in Helm, not in Python.** `_create_sandbox_pod` reads
-   the `sandbox-pod` PodTemplate and overlays only the dynamic fields
-   Python owns (§4.3). A change to resources, images, volumes, or security context belongs
-   in `deployment/helm/charts/onyx/templates/sandbox-podtemplate.yaml`; adding
-   it in Python instead will be silently overwritten by the next
-   `read_namespaced_pod_template` call or, worse, drift from what the chart
-   documents.
-4. **The sandbox must not reach internal cluster/host addresses.** By default,
-   enforced at two layers: the in-pod iptables lockdown
-   (`image/firewall-init.sh:step_apply_iptables`, applied by the `sandbox-init`
-   init container, dropping all outbound traffic except to the proxy) is
-   authoritative; the `onyx-sandbox-egress`
-   NetworkPolicy (`network-policy-sandbox-egress.yaml`) is a CNI-layer
-   backstop that only takes effect where the cluster's CNI enforces
-   NetworkPolicy, and allows only the proxy and DNS. See §9 and `[[craft-admin]]`
-   §5.4 for why this is a different mechanism from the egress-proxy action
-   gate. Both IPv4 and IPv6 OUTPUT chains use a DROP policy. They allow
-   loopback and established connections. Only the resolved proxy address
-   family permits new TCP connections to the proxy port. IPv6 permits
-   neighbor solicitations and advertisements with hop limit 255. The unused
-   address family stays blocked, including IPv4 compatibility egress on EKS.
-   Helm `sandboxPod.netAdminLockdown: false` removes `NET_ADMIN` and skips
-   firewall setup and verification. CA bootstrap still runs as root. The chart
-   excludes these pods from bootstrap DNS access and relies on cluster enforcement of proxy-only
-   egress. Operators must enforce policy before workload startup and address
-   node-traffic exceptions and broader additive policies. The chart cannot
-   verify those controls. Docker cannot disable firewall bootstrap.
-   `sandboxPod.runtimeClassName` selects an optional cluster-provided runtime;
-   it does not change network enforcement. Both settings affect new pods.
-5. **The sidecar and main container must agree on the workspace path.**
-   `SESSIONS_ROOT` is defined twice (`session_workspace.py:19` on the
-   api-server side, `image/sandbox_daemon/snapshot.py:18` inside the image)
-   because the daemon cannot import the api-server package at runtime
-   (`backend/onyx/server/features/build/configs.py`). A path change on one side without the other silently
-   breaks snapshot/restore or workspace setup.
-6. **Every sidecar-mutating request must be Ed25519-signed and fresh.**
-   `_verify_signature` (`sandbox_daemon/server.py`) checks both the signature
-   and a 60-second timestamp drift window; an unsigned or stale request is
-   rejected with 401, never executed.
-7. **`SandboxManager` implementations must not touch the database.** Stated
-   in `base.py`'s module docstring; all DB writes belong to the caller
-   (`session/sandbox_lifecycle.py`, the Celery task). A manager method that
-   grows a DB read/write breaks this separation and the "no transaction spans
-   external I/O" invariant `ensure_sandbox_ready` depends on.
-8. **A provisioning attempt's writes are fenced by `provisioning_attempt_number`.**
-   Every status-changing UPDATE in `db/sandbox.py` is conditional on the row
-   still holding the attempt's number; a superseded attempt's late writes are
-   guaranteed no-ops, never a stale overwrite of a newer attempt's outcome.
-9. **`supports_opencode_history_persistence` must be checked before calling
-   the opencode-history methods.** The base class implementation raises
-   `NotImplementedError` (`base.py:create_opencode_history_snapshot`); `KubernetesSandboxManager` and
-   `DockerSandboxManager` set the flag `True`.
-
----
-
-## 6. Relationships
-
-**Depends on**
-- [[craft-admin]]: `util/agent_instructions.py:generate_agent_instructions` reads
-  `Settings.craft_instructions` (via `load_settings()`) and splices the
-  "Organization instructions" section into every session's `AGENTS.md`
-  (`kubernetes_sandbox_manager.py:_load_agent_instructions`); the network-egress
-  model described here is a different mechanism from the action-policy gate
-  `[[craft-admin]]` §5 owns.
-- [[multi-tenancy]]: every sandbox, snapshot path, and cache lock is
-  tenant-scoped (`tenant_id` threaded through `provision`, `create_snapshot`,
-  the provisioning lock key).
-- [[background-jobs]]: the reap/background-snapshot sweep is a Celery beat
-  task (`CLEANUP_IDLE_SANDBOXES`); scheduled-task wakeups
-  (`ensure_sandbox_running`) go through the same reserve/reconcile/finalize
-  machinery headlessly.
-- [[file-store-and-user-files]]: every snapshot blob is a FileStore object
-  under `FileOrigin.SANDBOX_SNAPSHOT`.
-
-**Depended on by**
-- [[craft-sessions]]: session create/restore calls
-  `setup_session_workspace`/`restore_snapshot` directly; a session cannot exist
-  without a `RUNNING` sandbox.
-- [[craft-streaming]]: `SandboxManager.send_message` (via `_ServeMixin` /
-  `serve_transport.py`) is the transport a turn's tokens and tool calls stream
-  over.
-- [[craft-webapp-proxy]]: previews a session's Next.js dev server, which runs
-  inside this sandbox on a port this component allocates and exposes via the
-  ClusterIP Service; `nextjs_dev.py`'s bootstrap-script *content* is owned here,
-  its runtime lifecycle is owned there.
-- [[craft-external-apps]]: the egress proxy this component's iptables lockdown
-  routes traffic to is where connected-app credential injection and action
-  policy actually run; see `[[craft-admin]]` for the policy surface.
-- [[code-execution]]: contrast only. The chat code interpreter's isolation
-  (`[[code-execution]]` §4.1) is an unverified infrastructure assumption
-  delegated to an external service this codebase has no code for. Craft
-  sandboxes are the opposite: a fully-owned, in-repo mechanism (Helm PodTemplate,
-  RBAC, NetworkPolicy, a purpose-built signed sidecar daemon, FileStore-backed
-  snapshot/restore) with its isolation, network posture, and persistence model
-  all implemented and testable in this tree.
-
----
-
-## 7. Blast radius
-
-| If your change… | Also check |
-|---|---|
-| changes the sandbox image (`image/Dockerfile`, `initial-requirements.txt`) | the app-image/sandbox-image tag coupling (`docs/craft/infra/image-architecture.md`); the prepuller DaemonSet's pinned tag (`sandbox-image-prepuller.yaml`); `ENABLE_SKILLS` build-arg gating; re-run the spinup benchmark (`kubernetes/scripts/bench-sandbox-spinup.sh`) |
-| changes the pod template (`sandbox-podtemplate.yaml`) | `_overlay_dynamic_fields`/`_require_container` (version-skew handling); the dynamic fields Python still owns; resource requests vs the CI/localdev values overlays; the Service's port range staying in sync with the template's container ports |
-| changes the snapshot format (what's included/excluded, archive layout) | `sandbox_daemon/snapshot.py`'s `_SNAPSHOT_ROOTS`/`_SNAPSHOT_GENERATED_*` sets; `restore_snapshot`'s webapp-restore path; existing snapshots in FileStore become unreadable by a format change unless restore stays backward-compatible |
-| changes the sidecar contract (`models.py`, `server.py` routes) | both `sidecar_client.py` (api-server side) and every route in `sandbox_daemon/server.py`; the image must ship the updated daemon in the same release as the api-server that calls it (version skew is a real risk, no negotiation exists) |
-| changes RBAC (`sandbox-rbac.yaml`) | `_wait_for_pod_ready`'s `watch.Watch()` usage needs `pods:watch`; removing it makes every provision fail with an `ApiException`, and no unit test catches it (see §9); `pods/exec` is still needed for the many residual exec call sites; `_create_sandbox_pod`'s `podtemplates:get` |
-| changes network policy (`network-policy-sandbox-*.yaml`) | with default settings, the in-pod iptables lockdown (`firewall-init.sh`) stays authoritative regardless of CNI enforcement; without it, verify cluster enforcement; keep the allow-list in sync with whichever worker consumes the `sandbox` Celery queue (currently `celery-worker-heavy`) |
-| changes idle timeout or snapshot cadence | the `SNAPSHOT_INTERVAL_DIVISOR` relationship between idle timeout and background-snapshot freshness bound; opencode-history durability exposure scales with this gap |
-| adds a new sandbox-wide (not per-session) persisted artifact | it needs its own capture point like opencode history's, since only `outputs/`+`attachments/` ride the per-session snapshot |
-
----
-
-## 8. How to verify a change
-
-### Tests
-
-```bash
-# Unit: daemon logic, manager plumbing, config generation
-cd backend && uv run pytest tests/unit/onyx/server/features/craft/sandbox
-cd backend && uv run pytest tests/unit/onyx/server/features/craft/sandbox/sandbox_daemon
-
-# External dependency unit: lifecycle, PAT, image prepuller chart render
-cd backend && uv run pytest tests/external_dependency_unit/craft/test_sandbox_lifecycle.py
-cd backend && uv run pytest tests/external_dependency_unit/craft/test_ensure_sandbox_running.py
-cd backend && uv run pytest tests/external_dependency_unit/craft/test_sandbox_pat.py
-cd backend && uv run pytest tests/external_dependency_unit/craft/test_terminated_sandbox_fast_fail.py
-cd backend && uv run pytest tests/external_dependency_unit/craft_helm/test_sandbox_image_prepuller.py
-
-# Integration: real kind cluster / real docker-compose sandboxes
-cd backend && uv run pytest tests/integration/tests/craft/k8s/test_kubernetes_sandbox.py
-cd backend && uv run pytest tests/integration/tests/craft/k8s/test_kubernetes_sandbox_file_ops.py
-cd backend && uv run pytest tests/integration/tests/craft/docker_e2e/test_sandbox_network_posture_docker.py
+Pod "sandbox-<id>" (namespace onyx-sandboxes)
+  init: sandbox-init       firewall-init.sh: install proxy CA, iptables lockdown
+  init (restartable): sidecar  sandbox_daemon/server.py, signed HTTP API:
+                           push, list, outputs manifest, snapshot, history
+  container: sandbox       opencode serve, per-session Next.js dev servers
+  volumes (emptyDir): workspace /workspace/sessions, opencode-data, managed
 ```
 
-See `docs/craft/dev/local-kubernetes.md` for standing up the kind cluster these
-integration tests need, and `docs/craft/dev/local-compose-craft.md` for the
-docker-compose backend. See `backend/AGENTS.md` for authoritative env/command
-details.
+**One interface, two backends.** `backend/onyx/server/features/build/sandbox/base.py:SandboxManager` defines the
+lifecycle, and callers own every transaction ([[#managers-never-touch-db]]). On
+Kubernetes the API server talks to the sidecar over signed HTTP
+(`backend/onyx/server/features/build/sandbox/kubernetes/sidecar_client.py:SidecarClient`) and uses `kubectl exec`
+for the rest. Docker has no sidecar; it runs the same work with `docker exec`
+in the single container.
 
-**RBAC gaps only appear when exercised live.** A missing `pods:watch`
-permission does not fail at import time or in a unit test with a mocked
-client; it only surfaces as a real `ApiException` from `_wait_for_pod_ready`'s
-`watch.Watch()` call against a live (or kind) API server. `helm template`
-lint checks the Role renders; it does not check the Role is sufficient. Only
-`test_kubernetes_sandbox.py` against a real cluster exercises the actual verb
-set.
+**The pod spec comes from Helm.** `KubernetesSandboxManager._create_sandbox_pod`
+reads the `sandbox-pod` PodTemplate and `_overlay_dynamic_fields` adds only
+per-pod values: a `hostAliases` entry for the proxy (DNS is blocked inside the
+pod), the per-pod opencode Secret references, the dev-origin allowlist, and
+the sidecar's push public key. Images, resources, volumes, probes and security
+context live in `deployment/helm/charts/onyx/templates/sandbox-podtemplate.yaml`.
+A PodTemplate is used because pods are created per user at run time.
 
-### Manual reproduction
+**Network lockdown.** `backend/onyx/server/features/build/sandbox/image/firewall-init.sh` sets IPv4 and IPv6
+OUTPUT policy to DROP and allows only loopback, established connections, TCP
+to the proxy, and the ICMPv6 types that IPv6 neighbour discovery needs. The
+`deployment/helm/charts/onyx/templates/network-policy-sandbox-egress.yaml` policy is a second layer where the CNI
+enforces it. With `sandboxPod.netAdminLockdown: false`, the init container
+skips iptables, and the cluster must enforce proxy-only egress before the
+workload starts. Docker always applies the lockdown. A change to these
+settings reaches new pods only; running pods keep their lockdown.
 
-1. Confirm services are up; for K8s, `kubectl -n onyx-sandboxes get pods`.
-2. Start a Craft session, send a message, confirm a `sandbox-{id}` pod appears
-   `Running`/`Ready` with `sandbox` + `sidecar` containers.
-3. Force an idle reap: lower `SANDBOX_IDLE_TIMEOUT_SECONDS` or wait it out,
-   confirm the pod is deleted and the `Sandbox` row moves to `SLEEPING`
-   (`psql` per root `CLAUDE.md`'s connection snippet).
-4. Send a new message to the same session; confirm the pod is recreated and
-   the session's prior outputs are present (restore worked).
-5. Delete the sandbox's `sandbox-pod` PodTemplate and attempt to provision a
-   new sandbox; confirm a clear "PodTemplate not found" error, not a hang.
+**Snapshots.** A session snapshot holds `outputs/` and `attachments/` only.
+The agent instructions file, the opencode config, skills and the venv are
+rebuilt on restore. The opencode chat history in `opencode-data` is a separate
+sandbox-wide archive at one fixed FileStore path, overwritten on each capture.
+Capture points:
+- sleep (`backend/onyx/server/features/build/session/sandbox_lifecycle.py:sleep_sandbox`): history, then every session;
+- the periodic sweep: sessions whose last snapshot is older than
+  `SANDBOX_IDLE_TIMEOUT_SECONDS / SNAPSHOT_INTERVAL_DIVISOR`
+  (`background/celery/tasks/build/tasks.py`), for users with a
+  stale active session, then history only if a session snapshot succeeded;
+- recovery of an unhealthy pod (`snapshot_opencode_history_before_recovery`);
+- cleanup of a failed runtime (`backend/onyx/server/features/build/session/resource_cleanup.py:_checkpoint_failed_runtime`).
 
-### What "working" looks like
+History restore runs before the main container starts, so `opencode serve`
+cannot open an empty database first. The sidecar is a restartable init
+container whose startup probe hits `/ready`, and `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/server.py`
+fails `/ready` until the history is marked restored
+(`KubernetesSandboxManager.provision` restores it, then calls
+`_mark_opencode_history_restored`). Keep this gate for any sandbox-wide state
+that boot must restore.
 
-- Idle reap always snapshots before terminating a reachable pod; a reachable
-  pod whose snapshot fails stays `RUNNING`, never goes dark silently.
-- A restored session's `outputs/` matches what was there before sleep, minus
-  `node_modules`/`.next` (rebuilt).
-- The pod never carries S3/Postgres/Redis credentials or a Docker socket
-  (Docker backend) or reaches cluster-internal service names other than the
-  proxy alias (K8s backend).
+`create_session_snapshot_keep_latest` commits the new snapshot row before it
+deletes old ones. On Kubernetes, restore extracts to a staging directory and
+then replaces `outputs/` and `attachments/`
+(`backend/onyx/server/features/build/sandbox/image/sandbox_daemon/snapshot.py:restore_snapshot`). The Docker backend extracts
+in place with `tar`. Managed-content pushes, not snapshots, use
+`backend/onyx/server/features/build/sandbox/image/sandbox_daemon/extract.py:safe_extract_then_atomic_swap`.
+
+**Push transport.** A push carries at most 900 MiB of files:
+`MAX_BUNDLE_BYTES` in
+`backend/onyx/server/features/build/sandbox/image/sandbox_daemon/extract.py`.
+The sender (`_build_targz`) and the run-time skill limit
+(`backend/onyx/skills/limits.py:SKILL_RUNTIME_MAX_BYTES`) import it, so the
+caps cannot drift. The sender spools the archive to disk and streams it with a
+`Content-Length`
+(`backend/onyx/server/features/build/sandbox/kubernetes/sidecar_client.py:SidecarClient.push_archive`).
+The sidecar refuses a `Content-Length` past `MAX_ARCHIVE_BYTES` (the bundle
+cap plus tar and gzip overhead) with a 413 before it reads the body, spools
+the rest to disk and cuts a longer stream at that cap.
+A failure keeps the live tree. Each mount holds at most two trees: a push
+removes that mount's versions other than the live one before it extracts.
+
+**Sweep.** Two tasks on the `sandbox` Celery queue share one per-tenant sweep
+(`backend/onyx/background/celery/tasks/build/tasks.py:_sweep_tenant_sandboxes`). The sweep fails stale
+`PROVISIONING` attempts
+(`backend/onyx/server/features/build/session/resource_cleanup.py:fail_stale_provisioning_sandboxes`), snapshots
+active sandboxes and puts idle ones to sleep. Sleep also clears every Next.js
+port of the user, so a restored session can get a different port
+([[craft-webapp-proxy]]).
+
+- `cleanup_idle_sandboxes_task` runs the sweep for each tenant from the
+  per-tenant fanout. It reaches rows whose runtime may be gone and lists no
+  runtime resources.
+- `reconcile_sandbox_runtimes_task` is cluster-wide. It runs every 15 minutes,
+  and is scheduled and runs only when `ENABLE_CRAFT=true`. It lists the tenants that
+  own a live runtime resource
+  (`backend/onyx/server/features/build/sandbox/base.py:SandboxManager.list_resource_tenant_ids`) and runs the
+  sweep for each, including tenants the fanout skips, such as product-gated
+  ones. For these tenants the sweep also deletes runtime resources
+  (`backend/onyx/server/features/build/sandbox/models.py:SandboxResourceKind`) whose owner row is absent, failed,
+  sleeping or terminated, after a grace period
+  (`backend/onyx/server/features/build/session/resource_cleanup.py:reconcile_sandbox_resources`). In
+  multi-tenant deployments it deletes the resources of tenants that no longer
+  exist, after the same grace period; single-tenant deployments retain
+  resources labelled with another tenant.
+- Craft resource listing omits harness sandboxes, which carry
+  `onyx.app/sandbox-kind=harness`
+  (`backend/onyx/server/features/build/sandbox/labels.py:is_harness_resource`). They keep the
+  component labels, so the egress proxy still identifies them. If a listed
+  resource has the harness label when `delete_resource` reads it again, the call
+  raises "Resource ownership changed" and the sweep records a retry.
+  `terminate` deletes by the Craft name (`sandbox-<id8>`), so it does not reach
+  harness resources, which use other names.
+
+**Managed content.** Provisioning and a live push build the skills and user
+library payload with the same code
+(`backend/onyx/server/features/build/session/sandbox_lifecycle.py:build_managed_content_payload`). The read transaction
+must close before the push. `push_managed_content` runs before the sandbox is
+reported `RUNNING`, because opencode scans the skills directory once per
+instance: a turn that starts during the push misses managed skills for good. It
+logs a failure and never raises. `skills_hash` and `skill_omissions` (the
+plugins the run-time skill limit left out, [[skills]]) are written only after a
+successful push, so the next session create or reload retries.
+User library blobs use `FileOrigin.USER_FILE` but have no `UserFile` rows, so
+the chat user-file lifecycle does not apply to them.
+
+**Document previews.** `SandboxManager.generate_document_preview` converts a
+PDF or PowerPoint file in the session workspace to page images inside the
+sandbox. LibreOffice and poppler ship in the image only when it is built with
+`ENABLE_SKILLS=true`, the default
+(`server/features/build/sandbox/image/Dockerfile`). [[craft-sessions]]
+calls it for deck slides and for first-page output thumbnails. The page images
+are cached under `outputs/.pptx-preview` and `outputs/.document-thumbnails`,
+keyed by a hash of the source path, and reused while the source revision
+matches.
+
+**LLM credentials.** The opencode gateway config holds a placeholder API key
+(`backend/onyx/server/features/build/session/llm_config.py:build_onyx_gateway_config`). The egress proxy
+overwrites the auth headers for the API host with the Craft PAT.
+
+**The Craft PAT.** `db/sandbox.py:ensure_sandbox_pat`
+mints one `PatType.CRAFT` token per user, with only the `CRAFT_SANDBOX` scope
+and a 30-day expiry, and stores it encrypted on `Sandbox.encrypted_pat`. It
+reuses the stored token only when it is the user's single active Craft PAT
+with the current scopes. Otherwise it revokes the user's other Craft PATs and
+mints a new one. The reserve step calls it on each provision. For a healthy
+sandbox it re-mints only when `has_active_craft_pat` is false, for example
+after a password change revoked it ([[auth-and-identity]]). The proxy reads
+the stored token on each request, so a new token takes effect at once.
+
+**Firecracker runtime (in progress, `SANDBOX_RUNTIME=firecracker` or `auto` only).**
+`backend/onyx/microvm/` is the api_server side of the micro-VM runtime:
+- `backend/onyx/microvm/agent_client.py`: a typed mTLS client for the host
+  agent, with session saves (capture, upload, discard, restore) and the
+  managed drive (put, swap). Chat does not use the managed drive for skills:
+  `FirecrackerHarnessSandbox.install_skill` sends one skill's files as a plain
+  tar to the daemon's `InstallSkill` (rules in the guest-daemon README,
+  "Skills"). The backend keeps no record of what a VM has. Stubs in `backend/onyx/microvm/generated/`; the
+  `microvm-python-stubs` pre-commit hook fails when they differ from
+  `microvm/proto` (`regenerate.sh --check`).
+- `backend/onyx/microvm/daemon_client.py`: the guest daemon client, through
+  the agent pass-through: Health, Init, exec (run, start, stream by offsets,
+  interact, cancel with an optional SIGINT/SIGTERM, inspect, list; at most 64
+  tracked executions per VM) and files (read, write, upload, list, delete,
+  zip; session-relative. All but upload also take an absolute VM path with
+  no session, anywhere except the denied VM paths; the daemon confines only
+  such paths in its `--onyx-root` (default `/tmp/onyx`), like session
+  paths). Write and
+  upload take bytes or a seekable binary file, streamed whole from its start
+  in 1 MiB messages; the daemon checks the size. Every call but Health sends
+  `x-sandboxd-key`.
+- `backend/onyx/microvm/placement.py`: one VM per sandbox, best of K nodes on
+  free memory (a node at its `max_vms` cap is skipped),
+  `SANDBOX_CAPACITY_UNAVAILABLE` with the reason. New `VmRequest`s default to
+  32 GiB of scratch; placement keeps larger template disks. Sparse growth
+  preserves the small shared template. Existing VMs keep their size until recreated.
+  When every node refuses,
+  placement deletes the attempt's daemon key, unless it skipped the pinned
+  node (no template there) without a Create. Wake is an
+  idempotent ensure: it reads the durable placement record and asks that
+  node's agent whether the VM runs. Before Create it takes the sandbox's
+  reservation (attempt, node) atomically; a Create with no known outcome
+  keeps the reservation on its node. Each attempt gets a random daemon key,
+  stored encrypted in the tenant cache before Create. A rejected or lost key,
+  an exited VM, or a dead node creates the next attempt; the caller must
+  store the returned attempt. A node is dead when its registration expired
+  or ended (an agent that stops on a drained node calls
+  `POST /microvm/node/deregister`), or its last state report is older than
+  `SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS` (180 s).
+- `backend/onyx/microvm/registry.py`: placement records, reservations and
+  daemon keys have no TTL. Record writes are fenced on (attempt, generation)
+  with `CacheBackend.replace_if_value` / `delete_if_value`. Redis must use a
+  `volatile-*` or `noeviction` policy (the chart's bundled Redis uses
+  `allkeys-lru`), or use the Postgres cache backend.
+- `backend/onyx/microvm/lifecycle.py`: wake, Init, activity, the idle evictor
+  (decides, and stops only after a saved checkpoint).
+- `backend/onyx/microvm/reconcile.py`: the per-node reconcile pass, driven by
+  pushed node reports. Each agent pushes its VMs and recently ended VMs to
+  `POST /microvm/node/state`, signed with its registered key
+  (`backend/onyx/microvm/node_report.py`), and the api_server reconciles that
+  node under a per-node lease: it clears records of ended VMs, and adopts a
+  VM that a reservation names once its daemon holds the attempt's key. It
+  stops a VM of an older attempt on that report, and an unknown VM only
+  after `SANDBOX_FC_ORPHAN_GRACE_SECONDS` (no checkpoint). A record that no
+  reported VM names is cleared after a fresh `List` under the sandbox lock.
+  See `microvm/README.md`, "Sandbox state model".
+
+Agents become reachable when their signing-key registration carries
+`agent_address`.
+
+Harness sandboxes (the agent harness runs outside the sandbox):
+- `backend/onyx/server/features/build/sandbox/harness_base.py:HarnessSandbox`
+  is the narrow interface the new harness calls: `ensure_running`, the
+  `exec_command` / `write_stdin` contract (yield time, head and tail output
+  caps, "\x03" sends SIGINT; the exec limits live in
+  `.../sandbox/exec_output.py`, whose `ExecOutputBuffer` keeps one call's
+  output, 1 MiB head and tail, and counts the characters between them; live
+  deltas carry the head. The caller cuts what the model gets and what streams
+  ([[code-execution]])). A cancel of the current signal ends the wait and
+  kills the command however the wait ends (also when the consumer drops the
+  stream); a call cancelled before its command starts or its input is
+  written does neither. `read_file` / `write_file` (exact bytes, a mode;
+  a write also takes a seekable file, for example a file store
+  `read_file(use_tempfile=True)`, and streams it whole from its start, or
+  the bytes in parts; an optional transfer timeout), `delete_listed_files`
+  (lists the entries below a directory with size and modification time, up
+  to `max_entries`, `truncated` past it, and deletes the files that a
+  caller's function picks, on one VM lookup),
+  `stat_files` (the guest daemon's typed `StatFiles` RPC over `os.Root`:
+  each path's own entry and link target, and its target through the links
+  inside the session with a device and inode identity, or why there is none:
+  missing, escapes, loop; at most 8 links per path; up to 1,000 paths and
+  1 MiB of path bytes per call; an older root drive fails with a message
+  that it updates after a restart) and `delete_file` for apply_patch,
+  `session_files` (a `SessionFiles` bound to the running VM instance: a
+  write and a delete that share the session path checks of `write_file` and
+  `delete_file`, a listing of one directory, and one busy mark; a purged
+  session is refused, and a write that finds its session purged deletes the
+  session directory again; each turn's background copies of chat files and
+  search result files use them: see
+  the docstring of `tools/tool_implementations/sandbox/file_copies.py`
+  ([[code-execution]])), and busy signals (turn,
+  background-copy, parked-approval and live view marks; an open live view
+  renews its `browser_view:<chat>` mark).
+  `read_file`, `write_file`,
+  `delete_file` and `delete_listed_files` also take an absolute path under
+  `ONYX_VM_FILES_ROOT` (`/tmp/onyx`,
+  `server/features/build/sandbox/harness_base.py:onyx_vm_path`), which the
+  daemon confines to its onyx root with no session: the call wakes the VM but
+  restores no session, and session saves never include the path. They refuse
+  every other path outside the session directory. A publish (`library_create_library_file`) reads
+  through `read_file`. `render_preview` converts a `.pptx` or `.docx` to a
+  PDF with the root drive's LibreOffice and, when the caller asks for the
+  first page, draws a JPEG of it (also of a `.pdf`) with poppler. The
+  source is a path that `read_file` accepts (a session path or one under
+  `ONYX_VM_FILES_ROOT`, through `_file_target`), or file bytes, which it
+  writes into its scratch directory and which need no chat session (a
+  `HarnessSandboxKey`, not a `HarnessSandboxRef`). It runs typed argv execs
+  (`daemon.run`, no shell) in a scratch directory under
+  `ONYX_VM_FILES_ROOT/renders` that it deletes, within the caller's budget,
+  which starts once the VM runs (a publish gives all renders of a call one
+  30 s budget from its first read; a chat file preview gets 30 s). It
+  returns None only when the converter rejects the file (a step fails, or
+  LibreOffice makes no PDF); an output that is too large, or a first page
+  that poppler cannot draw from a converted PDF, is None in the result. It
+  raises `RenderBudgetSpentError` when the budget runs out, and the
+  sandbox's own errors when the sandbox cannot be reached, after which a
+  retry can succeed. A cancel, or a broken stream, kills the running step
+  before the delete. LibreOffice runs
+  without the AF_UNIX shim of
+  `backend/onyx/skills/builtin/pptx/scripts/office/soffice.py`: the guest
+  allows AF_UNIX sockets, and `deployment/craft-runtime/check-kvm.sh` runs
+  the runtime smoke test's `soffice` conversion in a real VM.
+  Each chat session works in `SESSION_WORKSPACE_ROOT/<session_id>`
+  (`/home/onyx/workspaces`); file calls take paths by
+  `session_relative_path`. For a missing file, `read_file` raises
+  `SandboxFileNotFoundError`, `stat_files` reports it and `delete_file`
+  returns False. A yield window counts from the
+  Start or the write, so a slow wake does not use it up; `wall_time_seconds`
+  covers the whole call.
+- The chat sandbox tools ([[code-execution]],
+  `backend/onyx/tools/tool_implementations/sandbox/sandbox_tools.py`) call it with the
+  user's `Sandbox` row and the chat session ID. The first call of a
+  response's sandbox tools gets or creates the row
+  (`backend/onyx/db/sandbox.py:get_or_create_sandbox`,
+  safe against a race on the unique `user_id`; a new row is `TERMINATED`,
+  with no pod runtime). Chat and the new Craft harness share one VM per
+  user, in separate session directories. The row's
+  `provisioning_attempt_number` counts Craft's pods; harness calls do not
+  read it: the harness's own attempt record (`harness_state.last_attempt`)
+  fences VMs.
+- `.../sandbox/daemon_harness.py:DaemonHarnessSandbox` holds the logic that
+  every guest daemon (sandboxd) backend shares: exec records, stdin, Stop,
+  file calls, `stat_files`, skills, renders, session setup, turn-end saves
+  and the purges (`purge_session` / `purge_sandbox`, on the
+  `HarnessSandbox` interface; `.../firecracker/purge.py` calls them through
+  `get_harness_sandbox`). A backend gives the hooks: the running instance
+  (daemon client and `(attempt, generation)`), the instance if it runs, a
+  `SessionTransfer` for saves and restores
+  (`.../firecracker/session_saves.py`), the session-setup fence, the stop
+  for a purge, `_forget_sandbox` (clears the backend's own records of a
+  purged sandbox), and `touch`.
+- `.../sandbox/firecracker/harness_sandbox.py:FirecrackerHarnessSandbox`
+  implements the hooks on the microvm code: wake on the first call (capacity
+  retry for 10 s), Init only when `Health.initialized` is false or the
+  Health generation is not the VM's generation (under a cache lock per VM
+  instance, so concurrent wakes run one Init). Exec
+  sessions are durable records in the tenant cache
+  (`.../firecracker/harness_state.py`, no TTL, compare-and-set, the 64 most
+  recently used per sandbox); a record of another VM instance raises
+  `ExecSessionEndedError`. Commands send `Command.session_id`, so the daemon
+  makes the session directory and uses it as the default cwd. A full daemon
+  execution table (`EXECUTION_CAP_REACHED`) raises `ExecCapReachedError`.
+  Each command has a client label; when Start gets no answer, the harness
+  finds the command by that label and adopts it.
+- `.../sandbox/container/harness_sandbox.py:ContainerHarnessSandbox`
+  implements the hooks for one container per sandbox, without KVM:
+  `.../container/pod_runtime.py:PodRuntime` (a pod from the PodTemplate
+  `SANDBOX_HARNESS_POD_TEMPLATE` plus an overlay, a daemon Secret owned by
+  the pod) or `.../container/docker_runtime.py:DockerRuntime` (Compose,
+  `firewall-init` entrypoint, `pids_limit`, optional `SANDBOX_DOCKER_RUNTIME`).
+  The image is the craft-runtime `container` target; the guest daemon
+  listens on TCP with TLS, and the client pins a self-signed certificate
+  made per container (`.../container/tls.py`). The container record
+  (`.../container/state.py`) holds the name, address, `(attempt,
+  generation)` and the certificate; the daemon key uses the per-sandbox key
+  record of `onyx/microvm/registry.py`. A daemon restart is a new
+  generation (Init again; old exec records end); session files follow the
+  attempt (`RunningInstance.files_identity`), so they outlive the restart.
+  An unusable container is replaced by the next attempt. Saves stream CaptureSession into the file store and back
+  (`.../container/transfer.py:FileStoreSessionTransfer`). The Celery sweep
+  (`SWEEP_HARNESS_CONTAINERS`, beat only with
+  `backend/onyx/server/features/build/configs.py:CONTAINER_HARNESS_ENABLED`) deletes containers without a
+  record after the resource grace time and sends
+  `STOP_IDLE_HARNESS_CONTAINER`, which saves every session and deletes the
+  container. `.../sandbox/harness_factory.py:get_container_harness_sandbox`
+  builds it. On Kubernetes the pods start from
+  `deployment/helm/charts/onyx/templates/harness-sandbox-podtemplate.yaml`
+  (`harnessSandbox` values; daemon port ingress in
+  `deployment/helm/charts/onyx/templates/network-policy-harness-sandbox-daemon.yaml`);
+  on Compose the `deployment/docker_compose/docker-compose.sandbox.yml` overlay (`onyx-cli deploy install
+  --include-sandbox`) turns it on.
+- `.../sandbox/harness_factory.py:get_harness_sandbox` picks the backend.
+  `CONTAINER_HARNESS_ENABLED` is `SANDBOX_CONTAINER_HARNESS=true` with
+  `SANDBOX_RUNTIME` `auto` or `pod`. Firecracker
+  (`backend/onyx/microvm/configs.py:HARNESS_SANDBOX_ENABLED`) needs
+  `firecracker` or `auto` on Kubernetes (`SANDBOX_FIRECRACKER_ENABLED`:
+  `auto` with `SANDBOX_BACKEND=docker` never uses it) and `SANDBOX_FC_TEMPLATE`.
+  With both on, `.../sandbox/harness_selection.py:SelectingHarnessSandbox`
+  sends each call to its sandbox's backend: a container record or (while a
+  live node serves) a placement keeps the sandbox where it runs; else a new
+  start goes to Firecracker when `availability.firecracker_available`, else
+  to a container, with a short choice mark so API pods agree. A Firecracker
+  capacity error does not fall back. Purges run on both. `SANDBOX_FC_TEMPLATE`
+  is the source image tag of the root drive. Each node names its templates
+  `<tag>-<key hash[:12]>` and the hash differs per node, so
+  `backend/onyx/microvm/models.py:NodeInfo.template` takes an exact version or that node's newest
+  compatible template of the tag. Opencode sessions keep
+  `get_sandbox_manager` (pod or Docker).
+- Session saves (`.../firecracker/session_saves.py`): the idle evictor
+  (node reports, `get_eviction_policy`, 15 min) saves each session on the
+  VM first, in the background, through `AgentSessionTransfer` (the
+  `SessionTransfer` of Firecracker): CaptureSession of the session's top-level
+  directories and files (without dependencies, caches and the chat file
+  and search result file copies in `attachments/`; files go under
+  `.onyx-top-level` in the archive, which older daemons restore as a
+  directory; a later save sends that directory as a root, and the daemon
+  takes its files back as top-level files), presigned upload, file
+  store finalize, commit of the new save in the cache, then deletion of the
+  old archive. A busy sandbox (running command, turn, background file
+  copy, parked approval) or a
+  failed save keeps the VM. A session's first use on a new VM instance
+  restores its last save, once across pods (cache lock + session-instance
+  record). The record is written under the placement lock only while the
+  placement is still that instance. Session setup takes no command slot.
+  The stop renews its sandbox lock before each session's save and keeps the
+  VM if it lost the lock. A session with no directory keeps its last save.
+  The browser profile (the user's sign-ins) is the session named by the
+  sandbox ID (`chrome/` in it): the browser calls restore it like a chat
+  session before Chrome starts (and set up the chat's own session, where its
+  downloads go), chat retention keeps it (`get_retained_session_ids`), a stop closes Chrome (`BrowserStop`) before
+  it saves the sessions so the cookies are written, its save leaves out
+  Chrome's caches and locks (`BROWSER_PROFILE_EXCLUDED_NAMES`), a turn end
+  never saves it, and a sandbox purge and "clear browser data" delete it.
+  A clear whose VM is on a node that is not registered drops the
+  placement record, so that VM never serves the old profile again.
+  A configuration error in the eviction
+  policy turns idle eviction off; it never fails the node report.
+  On a draining node (NodeInfo drain state, read by each report) every VM
+  counts as idle, so it is saved and stopped once not busy. Each call
+  records "wanted" for the sandbox; a stop's save gives way to a call
+  within the placement lock wait (capture and upload are cancelled). The
+  end of a turn saves that session in the background
+  (`SANDBOX_FC_TURN_END_SAVE_INTERVAL_SECONDS`, default 300, 0 = off). One
+  save per session runs at a time (non-blocking session lock; a stop that
+  finds it held keeps the VM).
+- Purge (`.../firecracker/purge.py`, delete hooks, all after the DB
+  commit): a Craft session delete
+  (`backend/onyx/server/features/build/session/api.py:delete_session`)
+  deletes that session's save, its directory on the running VM and its
+  exec records. A user's chat delete, hard or soft
+  (`backend/onyx/server/query_and_chat/chat_backend.py:delete_chat_session_by_id`;
+  `delete_all_chat_sessions` purges in a background thread) does the same for
+  the chat session: no one can restore a soft-deleted chat. A chat purge
+  also deletes the chat's tool results directory, by the purge rule at
+  `backend/onyx/server/features/build/sandbox/harness_base.py:TOOL_RESULTS_ROOT`
+  ([[code-execution]]). The API routes
+  purge, not `db/chat.py`: a VM purge needs the host agent client
+  certificates, which the light worker that runs chat retention lacks. A
+  session the harness has no record of (save, instance mark or exec record)
+  costs only cache reads and, while the VM runs, that one delete. A user delete (`delete_user_from_db`
+  in a background thread, `UserManager.delete`) and the last-admin tenant
+  delete stop the VM and delete every save and record of the
+  sandbox. At the end of each chat retention chain
+  (`backend/ee/onyx/background/celery/tasks/ttl_management/tasks.py`),
+  `purge_expired_harness_sessions_task` runs on the `sandbox` queue (the
+  heavy worker has the host agent client certificates). It purges up to
+  100 saved sessions whose chat session is gone or whose build session had
+  no activity in the window.
+  A purge mark makes a save in progress drop its archive instead of
+  committing. Saves are indexed per sandbox in the tenant cache. A session
+  purge also takes the chat's next copy generation, so the chat's
+  background file copies stop (`.../sandbox/file_copy_state.py`; the
+  Generations rule in `tools/tool_implementations/sandbox/file_copies.py`).
+  A chat's
+  published files are chat files, not sandbox state: a hard chat delete
+  deletes them, and a soft delete keeps them ([[chat-persistence]]).
 
 ---
 
-## 9. Footguns
+## Contracts and traps
 
-- **The pod spec is Helm-owned; don't add fields in Python.** Anything beyond
-  the dynamic fields `_overlay_dynamic_fields` sets belongs in
-  `sandbox-podtemplate.yaml`. `docs/craft/sandbox/sandbox-podtemplate.md` reads
-  like an open plan but the migration it describes is **already done** in this
-  tree; don't redo it or "restore" the old field-by-field Python construction.
-- **`pods:watch` is an easy-to-miss RBAC trap.** `_wait_for_pod_ready` uses
-  `kubernetes.watch.Watch()` (`kubernetes_sandbox_manager.py`), which needs
-  the `watch` verb on `pods` in `sandbox-rbac.yaml`. Nothing in the Python
-  code names the verb explicitly (it calls `list_namespaced_pod` through the
-  watch wrapper), so `grep`-ing the manager for RBAC requirements will miss
-  it; the RBAC template's own comment ("watch is required: `_wait_for_pod_ready`
-  streams pod events during provision") is the only place this is spelled out.
-  A trimmed-down Role that looks unused-but-safe makes every provision fail:
-  `_wait_for_pod_ready` re-raises the authorization `ApiException` from the
-  watch request. There is no polling fallback.
-- **Opencode-history durability is snapshot-dependent, and the only automatic
-  capture points are idle reap and a ~15-minute-cadence background sweep
-  (itself gated on a session output snapshot also succeeding that tick).**
-  There is no per-turn capture. An ungraceful pod death between captures loses
-  whatever opencode-only history (not reflected in a session's `outputs/`)
-  accumulated since the last one. See §4.5.
-- **`docs/craft/infra/snapshot-retention.md` overstates what the per-session
-  snapshot captures.** It says the snapshot includes `.opencode-data/`; the code
-  (`base.py:create_snapshot`, `sandbox_daemon/snapshot.py`) says opencode data is
-  a separate, sandbox-wide artifact captured by a different code path. Don't
-  trust that doc's exact scope claim; trust `_SNAPSHOT_ROOTS` and the manager
-  docstrings.
-- **`docs/craft/sandbox/sandbox-exec-sidecar.md` is also a plan, partially
-  done.** Snapshot/push are already on the sidecar; workspace setup/cleanup/
-  existence/listing are still `kubectl exec`. Check the manager method's actual
-  implementation, not the doc, before assuming a filesystem op goes through
-  the signed HTTP path.
-- **General internet egress from a sandbox is allowed by design; only
-  connected-app traffic is policy-gated.** The iptables lockdown
-  (`firewall-init.sh`) drops all outbound traffic except to the proxy, which
-  forwards public HTTPS (needed for `npm`/`pip`); the NetworkPolicy is a CNI-dependent backstop
-  restricted to the proxy and DNS by default, but inert on non-enforcing
-  clusters. With `netAdminLockdown: false`, it becomes the primary network
-  control and omits DNS. See §5 for the operator requirements. Neither of these is the same control as the
-  egress-proxy's action-policy gate (`[[craft-admin]]` §5.4), which only
-  evaluates traffic attributed to a connected app or MCP server. Don't conflate
-  "the sandbox can reach `example.com`" with "the org didn't approve that."
-- **Docker has no sidecar.** Anything in this document keyed on "the sidecar"
-  is Kubernetes-only; the Docker backend execs directly into the single
-  sandbox container for the same operations. It does support opencode history
-  persistence (`supports_opencode_history_persistence = True`), through
-  `docker exec` instead of the sidecar.
-- **`emptyDir` volumes vanish with the pod, full stop.** `workspace` and
-  `opencode-data` are not persistent volumes; anything not captured by a
-  snapshot before `terminate()` is gone, including on a crash the reaper never
-  gets to run for.
-- **The sandbox-global opencode-history snapshot is a single overwritten
-  blob, not versioned like session snapshots.** A corrupted or short write to
-  it (rare, but the sidecar's SQLite backup step exists specifically to avoid
-  copying a hot, inconsistent DB file) has no fallback prior version to
-  restore from the way a session's outputs/attachments do.
+1. `image-ships-with-api-server` **The API server and the sandbox image ship
+   together; running pods keep their image.** The image tag follows the
+   application tag. The sidecar daemon ships in the image and the API server
+   calls it, with no version negotiation. A healthy pod is reused, so an old
+   image stays in use until sleep or recovery replaces the pod. Change both
+   sides of a sidecar or `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/models.py` contract in one release,
+   and make new requests safe against an old daemon. Stored archives cross
+   deploys too: a sleeping session wakes from a session archive or history
+   archive that older code wrote. A change to the archive layout or
+   `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/snapshot.py:_SNAPSHOT_ROOTS` must keep `restore_snapshot`
+   and the history restore able to read the old form, or sleeping sessions
+   lose outputs or agent history.
+2. `internet-egress-intentional` **General internet egress is intentional.**
+   The lockdown forces traffic to the proxy, and the proxy forwards public
+   hosts with no policy check. Only requests to a connected app or MCP server
+   are policy-gated ([[craft-external-apps]]). Do not treat "the sandbox
+   reached `example.com`" as a bypass. Do not add an allowlist without a
+   product decision: package installs depend on it.
+3. `pod-fields-in-helm` **Put pod fields in Helm, not Python.** A field set in
+   Python outside
+   `server/features/build/sandbox/kubernetes/kubernetes_sandbox_manager.py:KubernetesSandboxManager._overlay_dynamic_fields` drifts from the chart.
+   `_require_container` raises a version-skew error when the template lacks an
+   expected container.
+4. `pods-watch-rbac` **`pods:watch` is required.**
+   `server/features/build/sandbox/kubernetes/pods.py:SandboxPodOps._wait_for_pod_ready` uses
+   `kubernetes.watch.Watch()`. Python never names the verb, so a search for
+   RBAC needs misses it. Without it, provisioning fails whenever the pod is not
+   ready at the first read, with no polling fallback. Only a real cluster test
+   shows this.
+5. `provisioning-writes-fenced` **Provisioning writes are fenced.** Status
+   updates in `db/sandbox.py` require the row to still
+   hold the attempt's `provisioning_attempt_number`. A superseded attempt's
+   late write does nothing. Keep this condition on every new status write.
+6. `sleep-fail-closed` **Sleep is fail-closed.** If any snapshot or session
+   workspace listing fails,
+   `server/features/build/session/sandbox_lifecycle.py:sleep_sandbox` aborts and the sandbox stays
+   `RUNNING` for the next sweep. It raises, and the sweep and the reconciler
+   finish their other work and then fail, so a sandbox that cannot be slept or
+   a resource that cannot be removed is reported, not only logged. An unhealthy
+   endpoint does not prove files are lost. The session creation lock is held around the final check and
+   termination, so a new session cannot start in a pod that is being removed.
+7. `exec-completion-sentinel` **Use the completion sentinel for exec
+   scripts.** The Kubernetes exec client returns buffered output without
+   raising on a non-zero exit or a timeout. Session workspace setup is done
+   only when the output holds the sentinel from `backend/onyx/server/features/build/sandbox/session_workspace.py`.
+8. `sessions-root-defined-twice` **`SESSIONS_ROOT` is defined twice.**
+   `backend/onyx/server/features/build/sandbox/session_workspace.py` and `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/snapshot.py`
+   each hold it, because the daemon cannot import the API server package.
+   Change both.
+9. `sidecar-requests-signed` **Sidecar requests are signed and fresh.**
+   `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/server.py:_verify_signature` checks an Ed25519 signature
+   over timestamp, path and body hash, with a 60-second window. The worker that
+   runs the `sandbox` queue needs the push private key and the sidecar-port
+   ingress rule in `deployment/helm/charts/onyx/templates/network-policy-sandbox-push.yaml`. The `scheduled_tasks`
+   worker drives sandboxes too, so the same policy also gives it the opencode
+   and dev-server ports. Update the policy if either worker or queue moves.
+10. `history-persistence-flag` **Check `supports_opencode_history_persistence`
+    first.** The base class
+    `server/features/build/sandbox/base.py:SandboxManager.create_opencode_history_snapshot` raises
+    `NotImplementedError`. A new backend must set the flag, implement it, and
+    restore the history during provisioning.
+11. `cleanup-proof-not-cache` **Do not mix cleanup proof with cache state.**
+    Before it deletes the resources of a `FAILED` sandbox, cleanup takes a
+    fresh checkpoint unless `Sandbox.cleanup_checkpoint` still matches the
+    attempt, storage identity and heartbeat
+    (`backend/onyx/server/features/build/session/resource_cleanup.py:_prepare_failed_resource_cleanup`). It deletes with
+    the observed resource identity. The Redis retry key only delays a retry; a
+    cache entry never authorizes a deletion. A heartbeat clears the proof
+    (`db/sandbox.py:update_sandbox_heartbeat`, which
+    flushes; a function of the same name in
+    `db/build_session.py` commits), so any path that writes
+    into a session workspace must commit a heartbeat before the write, as
+    `SessionManager.upload_file` and `delete_file` do. Without it, a sweep can
+    delete a volume or pod that holds files no checkpoint captured.
+12. `preview-cache-dot-prefix` **Preview caches depend on the dot prefix.** The
+    caches live under `outputs/`, so only the leading dot keeps them out of the
+    output list (`backend/onyx/server/features/build/sandbox/image/sandbox_daemon/models.py:is_hidden_workspace_name`).
+    Snapshots exclude `outputs/.document-thumbnails` in two places that must
+    agree: `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/snapshot.py:_is_excluded_snapshot_dir` and the
+    `tar --exclude` in `DockerSandboxManager`. A new cache under `outputs/`
+    needs a dot name and, if it must not survive sleep, an entry in both
+    places.
+13. `managers-never-touch-db` **Sandbox managers never touch the database.**
+    Implementations of `backend/onyx/server/features/build/sandbox/base.py:SandboxManager` take no session. The
+    caller (`SessionManager`, Celery tasks) owns every transaction. Managers
+    make one database read: `load_settings()` for the organization instructions
+    when they build the agent instructions file ([[craft-admin]]). Callers
+    avoid a transaction across pod or container I/O, with one exception:
+    `SessionManager.upload_file` holds the session row lock through the file
+    write, to enforce the attachment quota ([[craft-sessions]]).
 
-### Document thumbnail conversion
+---
 
-Both providers use `SandboxManager.generate_document_preview` for PowerPoint slides
-and first-page PDF or PowerPoint thumbnails. They deploy the shared converter and
-LibreOffice helper as real files in a versioned bundle through the existing sandbox
-push API. This bundle is independent of enabled agent skills.
+## Decisions
 
-The converter checks session workspace confinement. The 20 MiB thumbnail size
-check is advisory preflight. Concurrent edits can change input during rendering.
-A 30-second thumbnail deadline and 120-second full-slide deadline bound lock waiting
-and conversion time. All conversions use the same bounded subprocess executor.
-The lock opens without blocking and must be a regular file.
+- **Browser security updates do not wait for Debian.**
+  `backend/onyx/server/features/build/sandbox/image/install-browser.sh` pins
+  Chrome for Testing and verifies the selected archive with its architecture's
+  checksum. `ods audit image --sbom /opt/chrome/browser.cdx.json` scans the
+  explicit browser inventory with Grype alongside the OSV image scan. Findings
+  use ODS reports, the shared CVE allowlist, and the existing CVE alert lifecycle.
+  Update deadlines use separate S3 state at `s3://onyx-internal-tools/audit/updates.json`. Routine updates
+  have 72 hours from first observation; maintenance monitoring warns after 24 hours.
+  Emergency minimum versions block immediately. A new release or failed PR does
+  not reset existing deadlines. PR audits scan vulnerabilities without update-policy access.
+  Deployment audits enforce freshness and fail if policy is missing. Missing inventory fails every audit.
+  Stale observations warn while recorded deadlines remain enforced.
+  Deployment records sandbox audit status separately and requires success before
+  sandbox publication, including reuse of an existing context image.
+  `.github/workflows/cve-tracking.yml` observes releases independently of pin PRs.
+  `.github/workflows/update-sandbox-browser.yml` uses the shared task-PR workflow
+  to update main and the four newest release lines every four hours.
 
-Finished JPEGs replace cached files atomically. Failed conversion retains the last
-complete image. Source revision checks reject changed input; cache metadata records
-the rendered revision. Missing, invalid, or non-regular metadata causes regeneration. Metadata opens do not block on special files or follow symlinks.
-Both providers validate conversion status and session-relative JPEG paths with one parser.
-Conversion failures return a protocol error handled as an HTTP 400 client error.
 
-Thumbnails live under `outputs/.document-thumbnails`, which inventory rules hide.
-Both providers exclude this root cache from snapshots. Nested user directories
-with the same name remain in snapshots.
+- **One sandbox per user, not per session.** Sessions share a warm pod, the
+  managed skills and the user library.
+- **A signed sidecar for file and snapshot work.** The main container never
+  holds object-store credentials; the API server stores archives through the
+  FileStore. Do not add storage CLIs to the image.
 
-A complete-file probe reuses deployed bundles. Failed pushes cannot publish a ready bundle.
-Docker and Kubernetes publish through symlink swaps and the shared managed-content retry policy.
-Updates to an existing symlink are atomic. Replacing a legacy directory first removes that directory.
-Container lookup and archive transfer retry transport and Engine server failures; rejected requests and extraction failures do not retry.
-Previous bundles remain available for 60 seconds so readers can finish.
-Cleanup accepts only direct bundle children and remains best effort under concurrent publication.
+---
 
-### Local development lifecycle tools
+## Known issues
 
-`deployment/helm/dev/dev.py` supplies shared Make and VS Code commands for image
-refresh, setup diagnostics, readiness, migrations, and data-preserving cluster pause/resume.
-`deployment/helm/dev/runtime.py` resolves the deployed API container's ConfigMaps,
-Secrets, and inline env settings. Personal `.env.k8s` entries override deployment defaults;
-the selected context, sandbox backend, and sandbox namespace stay pinned.
-Resolved secrets remain in process memory. No launch task writes an env file.
-`deployment/helm/dev/launch.py` starts both terminal and debugger API/worker processes
-with that configuration and preserves the existing reload implementations.
+- Opencode history has no per-turn capture. A pod that dies between capture
+  points loses the chat history recorded since the last one. The history
+  archive has no older version to fall back to.
+- The backends snapshot different content. The Kubernetes daemon excludes
+  `node_modules` and `.next` and fails above 100 MiB
+  (`backend/onyx/server/features/build/sandbox/image/sandbox_daemon/snapshot.py:MAX_SNAPSHOT_ARCHIVE_BYTES`). The Docker
+  manager's `tar` excludes only the thumbnail cache and has no size limit.
+  Neither backend excludes `outputs/.pptx-preview`, so slide images count
+  toward the Kubernetes limit. Because sleep is fail-closed, a Kubernetes
+  session above the limit can keep its sandbox awake. These consequences are
+  reasoned from the code, not tested.
+- In Craft (pod and Docker), agent browser state lives outside the session
+  workspace and is lost on sleep. The Firecracker chat browser saves its
+  profile, login cookies included, in the file store as a session save.
+- Docker mode mounts the host Docker socket in the API server and background
+  worker. Only enable it on hosts you control (see the sandbox `README.md`).
 
-Infrastructure startup waits for active Onyx controllers and the Telepresence manager.
-Application readiness checks the real API readiness response through the frontend proxy,
-then checks the frontend HTML page. It does not verify worker readiness, login, or licensing.
-The intercept command reuses an existing intercept. A known stale-agent identity failure
-allows one targeted rollout and retry after command failures or timeouts; unrelated failures propagate.
-A failed log probe preserves the original intercept failure. Captured command errors show stderr, never configuration stdout.
-Migration upgrades detect this checkout's API launcher even when its relative script path outlives a directory change.
-Short probes have process timeouts. Builds, image loads, cleanup, and migration upgrades allow longer execution; rollout deadlines remain bounded.
+---
 
-Doctor checks prerequisites and effective configuration without printing secret values.
-The local overlay selects the dev sandbox image with `IfNotPresent` for all containers.
-Startup forwards `SANDBOX_IMAGE` overrides to Helm, and doctor detects template drift.
-Image refresh updates init and main containers together and does not recycle live pods.
-Cleanup previews checkout-labeled dangling images and never deletes volumes.
-See `docs/craft/dev/local-kubernetes.md` for command scope and cache retention.
+## Dependencies
+
+- [[craft-external-apps]]: the proxy all sandbox traffic goes through; its CA
+  is installed by `backend/onyx/server/features/build/sandbox/image/firewall-init.sh`.
+- [[craft-admin]]: organization instructions in the agent instructions file.
+- [[file-store-and-user-files]]: snapshot archives under
+  `FileOrigin.SANDBOX_SNAPSHOT`.
+- [[background-jobs]]: the Beat entry and the `sandbox` queue.
+- [[multi-tenancy]]: tenant labels on resources and tenant keys in paths and
+  locks.
+- [[skills]]: managed skill content pushed into the `managed` volume.
+- [[auth-and-identity]]: the PAT type and its revocation on password change.
+
+---
+
+## Recipes
+
+- `sidecar-endpoint` **A sidecar endpoint.** Copy the snapshot-create route in
+  `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/server.py` and its `SidecarClient` call; list the routes
+  with `git grep -n '@app\.' backend/onyx/server/features/build/sandbox/image/sandbox_daemon/server.py`.
+  Keep the signature check, and add the models to `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/models.py`.
+  Handle an old daemon that lacks the route ([[#image-ships-with-api-server]]).
+  Give the Docker backend the same behaviour with `docker exec`.
+- `sandbox-wide-artifact` **A sandbox-wide artifact that must survive sleep.** Copy the opencode
+  history: a create and restore route, a capture point at each place listed
+  under Snapshots, and the `/ready` gate if boot must restore it. The
+  per-session snapshot only carries `outputs/` and `attachments/`.
+- `pod-setting` **A pod setting.** Change
+  `deployment/helm/charts/onyx/templates/sandbox-podtemplate.yaml`. Add to
+  `_overlay_dynamic_fields` only a value that differs per pod
+  ([[#pod-fields-in-helm]]). A new Kubernetes API call needs its verb in
+  `deployment/helm/charts/onyx/templates/sandbox-rbac.yaml` ([[#pods-watch-rbac]]).
+- `sandbox-backend` **A sandbox backend.** Copy `DockerSandboxManager`; list the backends with
+  `git grep -n 'class .*SandboxManager' backend/onyx/server/features/build/sandbox/`.
+  Register it in `backend/onyx/server/features/build/sandbox/factory.py:get_sandbox_manager` and set
+  `supports_opencode_history_persistence` ([[#history-persistence-flag]]).
+- `investigate-craft-fails-to-start` **Investigate "Craft fails to start".** Read the user's `Sandbox` row:
+  `PROVISIONING` that does not end points to the pod wait, `FAILED` to a
+  provision error in the API server log. On Kubernetes, run
+  `kubectl get pods,events -n onyx-sandboxes` and read the `sandbox-init` and
+  `sidecar` container logs. A provision error with a 403 `ApiException`
+  from the pod watch means `pods:watch` is missing ([[#pods-watch-rbac]]).
+- `setup-sleep-wake-test` **Set up a sleep and wake test.** Lower `SANDBOX_IDLE_TIMEOUT_SECONDS`, wait
+  for a sweep, and confirm the pod is gone and the `Sandbox` row is
+  `SLEEPING`. Send a message to the same session and confirm its outputs come
+  back. For a local kind cluster, use the `onyx-craft-dev` skill and
+  `deployment/helm/dev/README.md`.
+
+---
+
+## Verification
+
+- Integrated harness image: `deployment/craft-runtime/check-kvm.sh` converts
+  the image and runs the daemon, init, restore, and tool smoke tests on x86
+  KVM with the pinned guest kernel. Container smoke and rootfs conversion
+  alone do not establish VM tool coverage.
+- Container image: `deployment/craft-runtime/check-container.sh` runs the
+  daemon in the `container` target (as uid 1000, and through `firewall-init`)
+  and calls it over TLS (`microvm/internal/guestd/containertest`).
+  `CHECK_CONTAINER_RUNTIME` runs it on another OCI runtime, such as `runsc`.
+- Container harness backend: `.github/workflows/pr-craft-container-backend-tests.yml`
+  builds that image and runs `backend/tests/external_dependency_unit/sandbox_container`
+  against Docker and kind. Its `gvisor` job does not block; the results are in
+  `deployment/craft-runtime/README.md`.
+- Unit: `backend/tests/unit/onyx/server/features/craft/sandbox/`.
+- Lifecycle, sweep and snapshots with real Postgres and Redis:
+  `backend/tests/external_dependency_unit/craft/`.
+- Real cluster: `backend/tests/integration/tests/craft/k8s/` (kind setup in
+  `deployment/helm/dev/README.md`). Only these tests catch
+  [[#pods-watch-rbac]].
+- Network posture: `backend/tests/integration/tests/craft/docker_e2e/`.

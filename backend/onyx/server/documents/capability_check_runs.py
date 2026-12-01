@@ -1,15 +1,13 @@
 """Starting granular capability-check runs: mark the scope RUNNING, then enqueue."""
 
-from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+from pydantic import BaseModel, ConfigDict, SkipValidation
 from pydantic_core import to_jsonable_python
 from sqlalchemy.orm import Session
 
-from onyx.background.celery.tasks.capability_checks.enqueue import (
-    send_capability_check_run_task,
-)
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.configs.constants import (
     DocumentSource,
@@ -42,6 +40,7 @@ from onyx.connectors.capability_checks.draft_runs import (
     stop_blocked_draft_checks,
     wait_for_dependencies,
 )
+from onyx.connectors.capability_checks.enqueue import send_capability_check_run_task
 from onyx.connectors.capability_checks.form_state import (
     FormState,
     validate_form_state,
@@ -60,7 +59,7 @@ from onyx.connectors.capability_checks.registry import (
     has_named_capability_checks,
 )
 from onyx.connectors.capability_checks.runner import (
-    capability_check_run_stale_after,
+    capability_check_run_lease,
 )
 from onyx.connectors.connector_config import ConnectorConfig
 from onyx.connectors.factory import assert_user_can_use_credential
@@ -87,6 +86,10 @@ logger = setup_logger()
 _ENQUEUE_MARGIN_SECONDS = 60
 # How long a draft start waits for a concurrent start of the same draft key.
 _DRAFT_START_LOCK_WAIT_SECONDS = 10
+# A manual run replaces a live run older than this. Double clicks and other
+# tabs re-trigger within seconds; a Re-run minutes later asks for a fresh run,
+# e.g. of a run a worker restart left behind.
+_MANUAL_RERUN_REPLACES_AFTER = timedelta(minutes=5)
 
 
 class CapabilityRunEnqueueError(Exception):
@@ -152,9 +155,10 @@ def start_capability_check_run(
     with the config the run uses; None only for system triggers. The caller
     authorizes the user for the connector's pair.
 
-    Returns the RUNNING row, or None when an unexpired run is already in flight
-    (nothing is enqueued then). Commits before enqueueing, so the worker can
-    only observe the RUNNING mark.
+    Returns the RUNNING row, or None when a live run is already in flight
+    (nothing is enqueued then). A manual trigger also replaces a live run older
+    than ``_MANUAL_RERUN_REPLACES_AFTER``. Commits before enqueueing, so the
+    worker can only observe the RUNNING mark.
 
     Raises:
         OnyxError: The user may not use the credential with this config.
@@ -175,12 +179,18 @@ def start_capability_check_run(
         connector_id=connector_id,
         source=source,
         trigger=trigger,
-        active_within=capability_check_run_stale_after(source),
+        lease=capability_check_run_lease(source),
+        active_within=(
+            _MANUAL_RERUN_REPLACES_AFTER
+            if trigger == CapabilityCheckTrigger.MANUAL
+            else None
+        ),
     )
     if row is None:
         return None
     run_id = row.run_id
-    assert run_id is not None, "The RUNNING mark always stamps a run_id."
+    if run_id is None:
+        raise RuntimeError("The RUNNING mark did not stamp a run_id.")
     db_session.commit()
     try:
         send_capability_check_run_task(
@@ -244,9 +254,10 @@ def start_capability_checks_for_new_credential(
         db_session.rollback()
 
 
-@dataclass(frozen=True)
-class _PlannedDraft:
-    form_state: FormState[Any]
+class _PlannedDraft(BaseModel):
+    model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
+
+    form_state: SkipValidation[FormState[Any]]
     # None for a config-less create form: config-reading checks wait.
     connector_specific_config: dict[str, Any] | None
     checks: list[tuple[CapabilityCheck[Any], DraftCheckState]]

@@ -1,4 +1,4 @@
-import { HTTPStreamingTTSPlayer } from "./streamingTTS";
+import { HTTPStreamingTTSPlayer } from "@/lib/streamingTTS";
 
 describe("HTTP TTS cleanup", () => {
   afterEach(() => jest.restoreAllMocks());
@@ -16,14 +16,17 @@ describe("HTTP TTS cleanup", () => {
       configurable: true,
       value: jest.fn(),
     });
-    jest.spyOn(global, "fetch").mockResolvedValue({
-      ok: true,
-      arrayBuffer: async () => new ArrayBuffer(1),
-    } as Response);
+    jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(new Response(new Uint8Array([1])));
     const onError = jest.fn();
     const player = new HTTPStreamingTTSPlayer({ onError });
     await player.speak("Hello");
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     player.stop();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test");
+    player.stop();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
     audio.dispatchEvent(new Event("error"));
     audio.dispatchEvent(new Event("ended"));
     expect(onError).not.toHaveBeenCalled();

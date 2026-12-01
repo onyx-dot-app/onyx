@@ -11,6 +11,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.llm_utils import traced_llm_call
+from onyx.utils.url import SSRFException, validate_outbound_http_url
 from onyx.voice.audio_utils import pcm16_to_wav
 from onyx.voice.interface import VoiceProviderInterface
 from onyx.voice.models import InworldAudioResponse, InworldTranscribeResponse
@@ -55,7 +56,12 @@ class InworldVoiceProvider(VoiceProviderInterface):
         default_voice: str | None = None,
     ) -> None:
         self.api_key = api_key
-        self.api_base = (api_base or INWORLD_API_BASE).rstrip("/")
+        try:
+            self.api_base = validate_outbound_http_url(
+                api_base or INWORLD_API_BASE, https_only=True, resolve_dns=False
+            ).rstrip("/")
+        except (ValueError, SSRFException) as exc:
+            raise ValueError("Inworld requires a valid public HTTPS API base") from exc
         self.stt_model = stt_model or INWORLD_STT_MODEL
         self.tts_model = tts_model or INWORLD_TTS_MODEL
         self.default_voice = default_voice or INWORLD_DEFAULT_VOICE

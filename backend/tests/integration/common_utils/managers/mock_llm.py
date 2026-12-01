@@ -1,12 +1,26 @@
+import re
 from uuid import uuid4
 
 import httpx
+import pytest
+from tenacity import (
+    RetryError,
+    Retrying,
+    retry_if_result,
+    stop_before_delay,
+    wait_fixed,
+)
 
+from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.llm.constants import LlmProviderNames
 from onyx.server.manage.llm.models import (
     DefaultModel,
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
+)
+from onyx.tools.tool_implementations.code_mode.shapes import (
+    OPENAI_CODE_MODE,
+    CodeModeShape,
 )
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -19,12 +33,72 @@ from tests.integration.mock_services.mock_llm_server.models import (
     RequestConditions,
     Script,
     ScriptState,
+    ToolCall,
 )
 
-# Onyx special-cases some model names (claude, qwen, gpt-5.x, catalog models).
+# Onyx special-cases some model names (claude, qwen, gpt-6-sol.x, catalog models).
 MOCK_LLM_MODEL_NAME = "mock-model"
+# A mock model name that gets the Claude tool family (LLMConfig.tool_family).
+CLAUDE_MOCK_LLM_MODEL_NAME = "claude-sonnet-4-5-mock"
 # Deep Research needs at least 50000.
 MOCK_LLM_MAX_INPUT_TOKENS = 200000
+
+
+def requires_code_mode(enabled: bool) -> pytest.MarkDecorator:
+    """Run the test only when the server's code mode (CODE_MODE_ENABLED) is
+    `enabled`. CI runs the chat suites once in each mode."""
+    return pytest.mark.skipif(
+        CODE_MODE_ENABLED != enabled,
+        reason=f"needs CODE_MODE_ENABLED={str(enabled).lower()}",
+    )
+
+
+def tool_call_reply(
+    *calls: ToolCall,
+    tool_choice: str | None = None,
+    required: bool = True,
+    conditions: RequestConditions | None = None,
+    shape: CodeModeShape = OPENAI_CODE_MODE,
+) -> Reply:
+    """A reply that calls tools the way the server offers them: native tool
+    calls, or with code mode on, one program of `shape`'s run tool that awaits
+    each call in order. A program calls a tool as `tools.<name>`, with the other
+    characters of its name as `_`; it can call a deferred (MCP or custom)
+    function without `tool_search`. The
+    program call takes the first call's id, so a later reply can wait for
+    `has_results_for=[calls[0].id]` in both modes. `conditions` holds more
+    checks; its offered tools add to the called ones, and `tool_choice`, when
+    set, replaces its tool choice."""
+    base = conditions or RequestConditions()
+    if not CODE_MODE_ENABLED:
+        return Reply(
+            tool_calls=list(calls),
+            conditions=base.model_copy(
+                update={
+                    "offers": [*base.offers, *(call.name for call in calls)],
+                    "tool_choice": tool_choice or base.tool_choice,
+                }
+            ),
+            required=required,
+        )
+    program = "\n".join(
+        f"await tools.{re.sub(r'[^0-9A-Za-z_]', '_', call.name)}("
+        + ", ".join(f"{name}={value!r}" for name, value in call.arguments.items())
+        + ")"
+        for call in calls
+    )
+    return Reply(
+        tool_calls=[
+            ToolCall(id=calls[0].id, name=shape.run_name, arguments={"code": program})
+        ],
+        conditions=base.model_copy(
+            update={
+                "offers": [*base.offers, shape.run_name],
+                "tool_choice": tool_choice or base.tool_choice,
+            }
+        ),
+        required=required,
+    )
 
 
 class MockLLMScript:
@@ -69,6 +143,19 @@ class MockLLMScript:
     def requests_in(self, name: str) -> list[RecordedRequest]:
         return [r for r in self.requests if r.conversation == name]
 
+    def wait_for_requests(
+        self, name: str, count: int, *, timeout: float, failure_message: str
+    ) -> None:
+        poll = Retrying(
+            retry=retry_if_result(lambda requests: len(requests) < count),
+            stop=stop_before_delay(timeout),
+            wait=wait_fixed(0.2),
+        )
+        try:
+            poll(self.requests_in, name)
+        except RetryError as exc:
+            raise AssertionError(failure_message) from exc
+
     def verify(self) -> None:
         """Fail on unmatched requests or unused required replies."""
         state = self._state()
@@ -106,7 +193,12 @@ class MockLLMManager:
     """LLM providers that point at the mock LLM server."""
 
     @staticmethod
-    def create(api_base: str, user_performing_action: DATestUser) -> DATestLLMProvider:
+    def create(
+        api_base: str,
+        user_performing_action: DATestUser,
+        model_name: str = MOCK_LLM_MODEL_NAME,
+        make_default: bool = True,
+    ) -> DATestLLMProvider:
         upsert_request = LLMProviderUpsertRequest(
             name=f"mock-llm-{uuid4()}",
             provider=LlmProviderNames.OPENAI_COMPATIBLE,
@@ -119,10 +211,10 @@ class MockLLMManager:
             personas=[],
             model_configurations=[
                 ModelConfigurationUpsertRequest(
-                    name=MOCK_LLM_MODEL_NAME,
+                    name=model_name,
                     is_visible=True,
                     max_input_tokens=MOCK_LLM_MAX_INPUT_TOKENS,
-                    display_name=MOCK_LLM_MODEL_NAME,
+                    display_name=model_name,
                     supports_image_input=False,
                 )
             ],
@@ -140,7 +232,7 @@ class MockLLMManager:
             name=data["name"],
             provider=data["provider"],
             api_key=data["api_key"],
-            default_model_name=MOCK_LLM_MODEL_NAME,
+            default_model_name=model_name,
             is_public=data["is_public"],
             is_auto_mode=data.get("is_auto_mode", False),
             groups=data["groups"],
@@ -153,9 +245,11 @@ class MockLLMManager:
                 if mc.get("id") is not None
             ],
         )
+        if not make_default:
+            return provider
         try:
             _set_default(
-                DefaultModel(provider_id=provider.id, model_name=MOCK_LLM_MODEL_NAME),
+                DefaultModel(provider_id=provider.id, model_name=model_name),
                 user_performing_action,
             )
         except Exception:

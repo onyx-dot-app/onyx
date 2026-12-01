@@ -81,7 +81,6 @@ _SKIP_NEEDS_CONFIG_MESSAGE = (
     "connector is configured."
 )
 _SKIP_FINDINGS_OFF_MESSAGE = "Findings are turned off for this workspace."
-_SKIP_VALIDATION_FAILED_MESSAGE = "Skipped: a required check failed."
 _TIMEOUT_MESSAGE = (
     "Check timed out; the source may be slow -- try re-running the checks."
 )
@@ -367,25 +366,42 @@ def _findings_for_source(
 
 
 def _discovery_skip_outcome(
-    validation_results: Iterable[CapabilityCheckResult], keep_findings: bool
+    check: CapabilityCheck,
+    validation_results: Iterable[CapabilityCheckResult],
+    results_by_check_id: Mapping[str, CapabilityCheckResult],
+    keep_findings: bool,
 ) -> CheckOutcome | None:
-    """Why a discovery check does not run, or None when it runs."""
+    """Why a discovery check does not run, or None when it runs. A failed
+    required check stops it; its own dependency names the cause when one
+    stopped it, else the first failed required check does."""
     if not keep_findings:
         return CheckOutcome(
             status=CapabilityCheckStatus.SKIPPED,
             message=_SKIP_FINDINGS_OFF_MESSAGE,
             applicable=False,
         )
-    if any(
-        result.required and result.status == CapabilityCheckStatus.FAILED
-        for result in validation_results
-    ):
-        return CheckOutcome(
-            status=CapabilityCheckStatus.SKIPPED,
-            message=_SKIP_VALIDATION_FAILED_MESSAGE,
-            applicable=False,
-        )
-    return None
+    failed = next(
+        (
+            result
+            for result in validation_results
+            if result.required and result.status == CapabilityCheckStatus.FAILED
+        ),
+        None,
+    )
+    if failed is None:
+        return None
+    if dependency_outcome := _dependency_not_run_outcome(check, results_by_check_id):
+        return dependency_outcome
+    line = _NOT_RUN_LINE_BY_REASON[CheckNotRunReason.DEPENDENCY_FAILED].format(
+        name=failed.display_name
+    )
+    return CheckOutcome(
+        status=CapabilityCheckStatus.SKIPPED,
+        message=line,
+        summary=line,
+        not_run_reason=CheckNotRunReason.DEPENDENCY_FAILED,
+        blocked_by=failed.check_id,
+    )
 
 
 def capability_check_run_ceiling_seconds(source: DocumentSource) -> int:
@@ -404,15 +420,28 @@ def capability_check_run_ceiling_seconds(source: DocumentSource) -> int:
     return int(CAPABILITY_CHECK_TIMEOUT_SECONDS + sum(timeout_by_check_id.values()))
 
 
-def capability_check_run_stale_after(source: DocumentSource) -> timedelta:
-    """Age past which a RUNNING mark is a dead run, not a slow one.
+def capability_check_run_lease(source: DocumentSource) -> timedelta:
+    """How long a stored run's RUNNING mark lives without the worker renewing
+    it; past that, the run is dead and reads FAILED_TO_RUN.
 
-    The mark is set at trigger time, so a legitimate run's wall clock is queue
-    wait plus execution; the task expiry bounds the wait at one execution
-    ceiling, leaving two ceilings in total. Both the re-trigger guard and the
-    stale-run sweep use this cutoff.
+    The worker renews the mark as it starts the checks and after every result,
+    so the longest wait between renewals is the connector instantiation's guard
+    plus the slowest single check's guard, never the whole run. Bounding by
+    the slowest check rather than the sum keeps an orphaned run (a worker
+    restart) from spinning for hours.
     """
-    return timedelta(seconds=2 * capability_check_run_ceiling_seconds(source))
+    slowest_check_seconds = max(
+        (
+            effective_check_timeout_seconds(check)
+            for check in get_capability_checks(source)
+        ),
+        default=0,
+    )
+    return timedelta(
+        seconds=CAPABILITY_CHECK_TIMEOUT_SECONDS
+        + slowest_check_seconds
+        + _THREAD_RETURN_SLACK_SECONDS
+    )
 
 
 def _with_dependencies(checks: Sequence[CapabilityCheck], check_id: str) -> set[str]:
@@ -440,8 +469,8 @@ def run_order(
     depends on; otherwise their given order.
 
     ``first_check_id`` (Start Now) moves that check, and the checks it needs,
-    ahead of the others of its kind. A discovery check still runs after
-    validation.
+    ahead of every other check: the admin asked for it, so a discovery check
+    started now does not wait for the validation checks.
 
     Raises:
         ValueError: The dependencies among ``checks`` form a cycle.
@@ -453,7 +482,7 @@ def run_order(
     )
     # A stable sort, so the given order holds within each group.
     remaining: list[CapabilityCheck] = sorted(
-        checks, key=lambda check: (check.discovery, check.check_id not in first_ids)
+        checks, key=lambda check: (check.check_id not in first_ids, check.discovery)
     )
     present_ids: set[str] = {check.check_id for check in checks}
     ordered: list[CapabilityCheck] = []
@@ -653,7 +682,8 @@ def run_capability_checks(
     running finish. ``prior_results`` are results of checks outside this run,
     such as a draft run's cached results: they count as dependencies, and a
     required failure among them skips the discovery checks. Discovery checks
-    start after every validation check has a result.
+    start after every required validation check has a result: only a required
+    failure skips them, so an optional check does not hold them back.
     """
     # A check_id may repeat only as one check mirrored across capabilities;
     # anything else is a registration bug, caught before it silently collapses
@@ -662,16 +692,18 @@ def run_capability_checks(
     seen_capability_ids: set[tuple[str, CredentialCapability]] = set()
     for check in checks:
         capability_id = (check.check_id, check.capability)
-        assert capability_id not in seen_capability_ids, (
-            f"Duplicate check_id {check.check_id!r} within capability "
-            f"{check.capability.value}."
-        )
+        if capability_id in seen_capability_ids:
+            raise RuntimeError(
+                f"Duplicate check_id {check.check_id!r} within capability "
+                f"{check.capability.value}."
+            )
         seen_capability_ids.add(capability_id)
         check_class = check_class_by_id.setdefault(check.check_id, type(check))
-        assert check_class is type(check), (
-            f"check_id {check.check_id!r} is shared by {check_class.__name__} "
-            f"and {type(check).__name__}; mirrored checks must be one class."
-        )
+        if check_class is not type(check):
+            raise RuntimeError(
+                f"check_id {check.check_id!r} is shared by {check_class.__name__} "
+                f"and {type(check).__name__}; mirrored checks must be one class."
+            )
     return _CheckRun(
         checks,
         context,
@@ -707,8 +739,11 @@ class _CheckRun:
         self._checks_by_id: dict[str, list[CapabilityCheck]] = {}
         for check in self._ordered:
             self._checks_by_id.setdefault(check.check_id, []).append(check)
-        self._validation_ids: set[str] = {
-            check.check_id for check in self._ordered if not check.discovery
+        # The checks whose failure skips the discovery checks.
+        self._required_validation_ids: set[str] = {
+            check.check_id
+            for check in self._ordered
+            if not check.discovery and check.required
         }
         self._pending_ids: list[str] = list(self._checks_by_id)
         self._running: dict[Future[CheckOutcome], list[CapabilityCheck]] = {}
@@ -749,7 +784,7 @@ class _CheckRun:
 
     def _is_ready(self, check_id: str) -> bool:
         check = self._checks_by_id[check_id][0]
-        if check.discovery and not self._validation_ids <= self._settled_ids:
+        if check.discovery and not self._required_validation_ids <= self._settled_ids:
             return False
         return all(
             dependency in self._settled_ids or dependency not in self._checks_by_id
@@ -823,14 +858,21 @@ class _CheckRun:
     def _own_skip_outcome(self, check: CapabilityCheck) -> CheckOutcome | None:
         """The outcome of a check that must not run for a reason of its own, or
         None. Discovery checks run only when validation found the credential
-        usable: they exist to show what a working credential reaches."""
+        usable: they exist to show what a working credential reaches. A check
+        that does not apply drops out before a failed check can stop it."""
+        unrunnable = _unrunnable_outcome(check, self._context, self._form_run)
+        if unrunnable is not None and not unrunnable.applicable:
+            return unrunnable
         if check.discovery and (
             discovery_outcome := _discovery_skip_outcome(
-                [*self._prior_results, *self._results], check_findings_enabled()
+                check,
+                [*self._prior_results, *self._results],
+                self._result_by_check_id,
+                check_findings_enabled(),
             )
         ):
             return discovery_outcome
-        return _unrunnable_outcome(check, self._context, self._form_run)
+        return unrunnable
 
     def _record_finished_checks(self) -> None:
         # Each worker returns within its check's hang guard; the wait's
@@ -1081,9 +1123,9 @@ def generate_capability_report(
     )
     if should_instantiate:
         try:
-            # Under the guard the run ceiling budgets for it: construction and
+            # Under the guard the run lease budgets for it: construction and
             # ``load_credentials`` can probe the source with no timeout of their
-            # own, and the stale-run sweep trusts the ceiling.
+            # own, and the stale-run sweep trusts the lease.
             connector, fresh_credential_json = run_with_timeout(
                 _capped(CAPABILITY_CHECK_TIMEOUT_SECONDS, timeout_cap_seconds),
                 _instantiate_connector_isolated,

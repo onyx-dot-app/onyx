@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from litellm.types.utils import ModelResponse as LiteLLMModelResponse
+from pydantic import JsonValue
 
 from onyx.chat.incognito import (
     BIFROST_DISABLE_CONTENT_LOGGING_HEADER,
@@ -14,6 +15,8 @@ from onyx.chat.incognito import (
 from onyx.db.enums import IncognitoRecordMode, LLMModelFlowType
 from onyx.db.models import LLMModelFlow, ModelConfiguration
 from onyx.db.models import LLMProvider as LLMProviderModel
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.decisions.client import DecisionClient
 from onyx.llm.factory import (
@@ -29,6 +32,7 @@ from onyx.llm.factory import (
 from onyx.llm.interfaces import LLM, LLMConfig, LlmRequestPolicy
 from onyx.llm.models import GenerationRequest, ReasoningEffort, UserMessage
 from onyx.llm.multi_llm import LitellmLLM
+from onyx.llm.override_models import LLMOverride
 from onyx.llm.well_known_providers.constants import (
     BIFROST_PROVIDER_NAME,
     LM_STUDIO_API_KEY_CONFIG_KEY,
@@ -247,7 +251,7 @@ def test_utility_llm_preserves_selected_dated_model_configuration(
 ) -> None:
     model = ModelConfiguration(
         id=2,
-        name="gpt-4o-mini-2024-07-18",
+        name="gpt-6-luna-2024-07-18",
         is_visible=False,
         max_input_tokens=2048,
         temperature_default=0.4,
@@ -268,7 +272,7 @@ def test_utility_llm_preserves_selected_dated_model_configuration(
         model_configurations=[
             ModelConfiguration(
                 id=1,
-                name="gpt-4o-mini",
+                name="gpt-6-luna",
                 is_visible=True,
                 max_input_tokens=128000,
                 is_router=False,
@@ -290,7 +294,7 @@ def test_utility_llm_preserves_selected_dated_model_configuration(
         )
         assert result is build.return_value
     kwargs = build.call_args.kwargs
-    assert kwargs["model"] == "gpt-4o-mini-2024-07-18"
+    assert kwargs["model"] == "gpt-6-luna-2024-07-18"
     assert kwargs["max_input_tokens"] == 2048
     assert kwargs["temperature"] == 0.4
     assert kwargs["reasoning_effort_default"] == ReasoningEffort.LOW
@@ -301,7 +305,7 @@ def test_utility_llm_preserves_selected_dated_model_configuration(
 
 def test_get_llm_sets_ollama_num_ctx_model_kwarg() -> None:
     with patch("onyx.llm.factory.LitellmLLM") as mock_litellm_llm:
-        get_llm(
+        model = get_llm(
             provider=LlmProviderNames.OLLAMA_CHAT,
             model="test-model",
             deployment_name=None,
@@ -309,6 +313,7 @@ def test_get_llm_sets_ollama_num_ctx_model_kwarg() -> None:
             model_kwargs={"num_ctx": 8192},
         )
 
+        assert model is mock_litellm_llm.return_value
         kwargs = mock_litellm_llm.call_args.kwargs
         assert kwargs["model_kwargs"] == {"num_ctx": 8192}
 
@@ -317,7 +322,7 @@ def test_get_llm_does_not_set_ollama_num_ctx_for_non_ollama_provider() -> None:
     with patch("onyx.llm.factory.LitellmLLM") as mock_litellm_llm:
         get_llm(
             provider=LlmProviderNames.OPENAI,
-            model="gpt-4o-mini",
+            model="gpt-6-luna",
             deployment_name=None,
             max_input_tokens=4096,
         )
@@ -396,7 +401,7 @@ def test_get_llm_policy_headers_win_over_every_other_source() -> None:
     ):
         get_llm(
             provider=BIFROST_PROVIDER_NAME,
-            model="gpt-4o",
+            model="gpt-6-sol",
             deployment_name=None,
             max_input_tokens=4096,
             additional_headers={header: "false"},
@@ -411,7 +416,7 @@ def test_get_llm_without_policy_headers_keeps_the_existing_merge() -> None:
     with patch("onyx.llm.factory.LitellmLLM") as mock_litellm_llm:
         get_llm(
             provider="openai",
-            model="gpt-4o",
+            model="gpt-6-sol",
             deployment_name=None,
             max_input_tokens=4096,
             additional_headers={"x-request-scoped": "a"},
@@ -431,7 +436,7 @@ def test_llm_from_provider_resolves_policy_headers_for_the_winning_provider() ->
 
     with patch("onyx.llm.factory.get_llm") as mock_get_llm:
         llm_from_provider(
-            model_name="gpt-4o",
+            model_name="gpt-6-sol",
             llm_provider=provider,
             policy_fn=partial(
                 incognito_llm_request_policy, IncognitoRecordMode.USAGE_ONLY
@@ -451,22 +456,13 @@ def test_llm_from_provider_without_policy_fn_passes_none() -> None:
     )
 
     with patch("onyx.llm.factory.get_llm") as mock_get_llm:
-        llm_from_provider(model_name="gpt-4o", llm_provider=provider)
+        llm_from_provider(model_name="gpt-6-sol", llm_provider=provider)
 
         assert mock_get_llm.call_args.kwargs["policy_headers"] is None
 
 
 def _sentinel_policy_fn(_provider: str) -> LlmRequestPolicy:
     return LlmRequestPolicy()
-
-
-def _mock_user() -> MagicMock:
-    """get_llm_for_persona reads the user's chat-default attributes, which
-    must be concrete values for UserChatDefaults validation."""
-    user = MagicMock()
-    user.temperature_default = None
-    user.reasoning_effort_default = None
-    return user
 
 
 class TestPolicyFnForwarding:
@@ -480,7 +476,8 @@ class TestPolicyFnForwarding:
         with patch("onyx.llm.factory.get_default_llm") as mock_default:
             get_llm_for_persona(
                 persona=None,
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 policy_fn=_sentinel_policy_fn,
             )
             assert mock_default.call_args.kwargs["policy_fn"] is _sentinel_policy_fn
@@ -491,7 +488,8 @@ class TestPolicyFnForwarding:
         with patch("onyx.llm.factory.get_default_llm") as mock_default:
             get_llm_for_persona(
                 persona=persona,
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 policy_fn=_sentinel_policy_fn,
             )
             assert mock_default.call_args.kwargs["policy_fn"] is _sentinel_policy_fn
@@ -506,7 +504,8 @@ class TestPolicyFnForwarding:
         ):
             get_llm_for_persona(
                 persona=persona,
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 policy_fn=_sentinel_policy_fn,
             )
             assert mock_default.call_args.kwargs["policy_fn"] is _sentinel_policy_fn
@@ -518,7 +517,7 @@ class TestPolicyFnForwarding:
             patch("onyx.llm.factory.get_session_with_current_tenant"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
-                return_value=(MagicMock(), "some-model"),
+                return_value=(MagicMock(), "some-model", MagicMock()),
             ),
             patch("onyx.llm.factory.fetch_user_group_ids", return_value=[]),
             patch("onyx.llm.factory.can_user_access_llm_provider", return_value=False),
@@ -526,7 +525,8 @@ class TestPolicyFnForwarding:
         ):
             get_llm_for_persona(
                 persona=persona,
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 policy_fn=_sentinel_policy_fn,
             )
             assert mock_default.call_args.kwargs["policy_fn"] is _sentinel_policy_fn
@@ -538,7 +538,7 @@ class TestPolicyFnForwarding:
             patch("onyx.llm.factory.get_session_with_current_tenant"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
-                return_value=(MagicMock(), "some-model"),
+                return_value=(MagicMock(), "some-model", MagicMock()),
             ),
             patch("onyx.llm.factory.fetch_user_group_ids", return_value=[]),
             patch("onyx.llm.factory.can_user_access_llm_provider", return_value=True),
@@ -547,7 +547,8 @@ class TestPolicyFnForwarding:
         ):
             get_llm_for_persona(
                 persona=persona,
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 policy_fn=_sentinel_policy_fn,
             )
             assert (
@@ -565,6 +566,75 @@ class TestPolicyFnForwarding:
             assert (
                 mock_from_provider.call_args.kwargs["policy_fn"] is _sentinel_policy_fn
             )
+
+
+class TestUnconfiguredOverrideModel:
+    """An override naming a model with no saved configuration is rejected,
+    but only after the provider access check passes."""
+
+    @staticmethod
+    def _override(model_version: str) -> LLMOverride:
+        return LLMOverride(model_provider="Gateway", model_version=model_version)
+
+    def test_unconfigured_model_is_rejected(self) -> None:
+        with (
+            patch("onyx.llm.factory.get_session_with_current_tenant"),
+            patch(
+                "onyx.llm.factory._resolve_provider_and_model",
+                return_value=(MagicMock(), "gateway/unlisted-model", None),
+            ),
+            patch("onyx.llm.factory.fetch_user_group_ids", return_value=[]),
+            patch("onyx.llm.factory.can_user_access_llm_provider", return_value=True),
+            patch("onyx.llm.factory.llm_from_provider") as from_provider,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            get_llm_for_persona(
+                persona=MagicMock(),
+                user=MagicMock(),
+                user_defaults=None,
+                llm_override=self._override("gateway/unlisted-model"),
+            )
+        assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
+        from_provider.assert_not_called()
+
+    def test_configured_model_is_used(self) -> None:
+        with (
+            patch("onyx.llm.factory.get_session_with_current_tenant"),
+            patch(
+                "onyx.llm.factory._resolve_provider_and_model",
+                return_value=(MagicMock(), "gateway/gpt-model", MagicMock()),
+            ),
+            patch("onyx.llm.factory.fetch_user_group_ids", return_value=[]),
+            patch("onyx.llm.factory.can_user_access_llm_provider", return_value=True),
+            patch("onyx.llm.factory.LLMProviderView"),
+            patch("onyx.llm.factory.llm_from_provider") as from_provider,
+        ):
+            get_llm_for_persona(
+                persona=MagicMock(),
+                user=MagicMock(),
+                user_defaults=None,
+                llm_override=self._override("gateway/gpt-model"),
+            )
+        assert from_provider.call_args.kwargs["model_name"] == "gateway/gpt-model"
+
+    def test_no_access_falls_back_to_default(self) -> None:
+        with (
+            patch("onyx.llm.factory.get_session_with_current_tenant"),
+            patch(
+                "onyx.llm.factory._resolve_provider_and_model",
+                return_value=(MagicMock(), "gateway/unlisted-model", None),
+            ),
+            patch("onyx.llm.factory.fetch_user_group_ids", return_value=[]),
+            patch("onyx.llm.factory.can_user_access_llm_provider", return_value=False),
+            patch("onyx.llm.factory.get_default_llm") as default_llm,
+        ):
+            get_llm_for_persona(
+                persona=MagicMock(),
+                user=MagicMock(),
+                user_defaults=None,
+                llm_override=self._override("gateway/unlisted-model"),
+            )
+        default_llm.assert_called_once()
 
 
 def test_client_config_resolves_capabilities() -> None:
@@ -613,7 +683,7 @@ def test_client_config_is_a_defensive_snapshot() -> None:
     client: LitellmLLM = LitellmLLM(
         api_key="secret-key",
         model_provider="openai",
-        model_name="gpt-5-mini",
+        model_name="gpt-6-astra",
         max_input_tokens=1000,
         custom_config=settings,
     )
@@ -669,18 +739,20 @@ def test_client_resolves_image_capability_from_deployment_name() -> None:
 
 
 def test_factory_captures_nested_request_and_policy_settings() -> None:
-    kwargs: dict[str, dict[str, str]] = {"metadata": {"source": "caller"}}
-    policy_kwargs: dict[str, dict[str, bool]] = {"extra_body": {"store": False}}
+    metadata: dict[str, JsonValue] = {"source": "caller"}
+    kwargs: dict[str, JsonValue] = {"metadata": metadata}
+    policy_body: dict[str, JsonValue] = {"store": False}
+    policy_kwargs: dict[str, JsonValue] = {"extra_body": policy_body}
     client: LitellmLLM = get_llm(
         provider="openai",
-        model="gpt-5-mini",
+        model="gpt-6-astra",
         deployment_name=None,
         max_input_tokens=4096,
         model_kwargs=kwargs,
         policy_model_kwargs=policy_kwargs,
     )
-    kwargs["metadata"]["source"] = "changed"
-    policy_kwargs["extra_body"]["store"] = True
+    metadata["source"] = "changed"
+    policy_body["store"] = True
     response: LiteLLMModelResponse = LiteLLMModelResponse(
         id="captured-settings",
         created=1,
@@ -708,7 +780,8 @@ def test_factory_captures_nested_request_and_policy_settings() -> None:
 
 
 def test_client_does_not_modify_caller_model_kwargs() -> None:
-    kwargs: dict[str, dict[str, str]] = {"metadata": {"source": "caller"}}
+    metadata: dict[str, JsonValue] = {"source": "caller"}
+    kwargs: dict[str, JsonValue] = {"metadata": metadata}
     LitellmLLM(
         api_key=None,
         model_provider="ollama_chat",
@@ -720,20 +793,20 @@ def test_client_does_not_modify_caller_model_kwargs() -> None:
 
 
 def test_client_captures_nested_deployment_settings_after_merging() -> None:
-    deployment: list[str] = ["original"]
-    defaults: dict[str, bool] = {"enabled": True}
-    deployment_body: dict[str, object] = {
+    deployment: list[JsonValue] = ["original"]
+    defaults: dict[str, JsonValue] = {"enabled": True}
+    deployment_body: dict[str, JsonValue] = {
         "metadata": {"deployment": deployment, "source": "deployment"},
         "default_only": defaults,
     }
-    request_metadata: dict[str, str] = {"source": "request"}
-    kwargs: dict[str, object] = {
+    request_metadata: dict[str, JsonValue] = {"source": "request"}
+    kwargs: dict[str, JsonValue] = {
         "extra_body": {"metadata": request_metadata},
     }
     client: LitellmLLM = LitellmLLM(
         api_key="secret-key",
         model_provider="openai",
-        model_name="gpt-5-mini",
+        model_name="gpt-6-astra",
         max_input_tokens=4096,
         extra_body=deployment_body,
         model_kwargs=kwargs,

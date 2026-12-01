@@ -13,11 +13,7 @@ import type {
   ConnectorGroupRestrictionFormValues,
 } from "@/lib/connectors/accessType";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import {
-  connectorConfigs,
-  MIN_PRUNE_FREQ_HOURS,
-  MIN_REFRESH_FREQ_MINUTES,
-} from "@/lib/connectors/connectors";
+import { connectorConfigs } from "@/lib/connectors/connectors";
 import credentialBoundFields from "@/lib/connectors/credentialBoundFields.json";
 import { getCredentialSpec, realmFields } from "@/lib/credentials/utils";
 import { FILE_TYPE_DEFINITIONS, TypedFile } from "@/lib/connectors/fileTypes";
@@ -212,8 +208,18 @@ export function splitCredentialBoundFields(
 interface ConnectorValidationMessages {
   /** A required field left empty, named by its label. */
   required?: (field: string) => string;
+  /**
+   * Set on create: Refresh Every and Prune Every must hold a value, each with
+   * this message. Edit keeps a pair's empty schedule.
+   */
+  scheduleRequired?: { refreshFreq: string; pruneFreq: string };
   oneDriveUsersRequired?: string;
-  specificGroupsRequired?: string;
+  /** Confluence's Select tab with no space and no page. */
+  confluenceScopeRequired?: string;
+  /** Confluence's CQL Query tab with no query. */
+  confluenceCqlRequired?: string;
+  /** Sync with Restrict on and no group picked. */
+  restrictionGroupsRequired?: string;
   /** A string-pair row with an empty left key. */
   stringPairEmptyKey?: string;
   /** Two string-pair rows with the same left key. */
@@ -304,6 +310,31 @@ export function createConnectorInitialValues(
   };
 }
 
+/** `schema`, required with `message` when one is given. */
+function requiredIf(
+  schema: Yup.NumberSchema<number | undefined>,
+  message: string | undefined
+): Yup.NumberSchema<number | undefined> {
+  return message === undefined ? schema : schema.required(message);
+}
+
+/** A scope list as the form holds it, or a stored comma-separated string. */
+type ScopeListValue = string[] | string | undefined;
+
+/** Confluence's scope fields, as the validation reads them. */
+interface ConfluenceScopeValues {
+  indexing_scope?: string;
+  space?: ScopeListValue;
+  page_id?: ScopeListValue;
+}
+
+/** Whether a scope list names anything. */
+function hasScopeEntry(value: ScopeListValue): boolean {
+  const entries: string[] =
+    typeof value === "string" ? value.split(",") : (value ?? []);
+  return entries.some((entry) => entry.trim() !== "");
+}
+
 export function createConnectorValidationSchema(
   connector: ConfigurableSources,
   requireGroups: boolean = false,
@@ -355,6 +386,27 @@ export function createConnectorValidationSchema(
       });
   }
 
+  if (connector === ValidSources.Confluence) {
+    // An empty selection would index every space.
+    fieldSchemas.space = Yup.mixed().test(
+      "confluence-scope",
+      messages.confluenceScopeRequired ?? "Add at least one space or page.",
+      function hasScope(): boolean {
+        const values: ConfluenceScopeValues = this.parent;
+        if (values.indexing_scope !== "select") return true;
+        return [values.space, values.page_id].some(hasScopeEntry);
+      }
+    );
+    // A blank query would index every page too.
+    fieldSchemas.cql_query = Yup.string().when("indexing_scope", {
+      is: "cql",
+      then: (schema) =>
+        schema
+          .trim()
+          .required(messages.confluenceCqlRequired ?? "Add a CQL query."),
+    });
+  }
+
   const object = Yup.object().shape({
     access_type: Yup.string().required("Access Type is required"),
     name: Yup.string().required("Connector Name is required"),
@@ -365,25 +417,25 @@ export function createConnectorValidationSchema(
           ? schema.min(1, "Select at least one group you manage")
           : schema
       ),
-    // Specific Groups with none picked would let no group read the
-    // documents.
-    data_access_group_ids: Yup.array()
+    // Restrict on with no group would save as plain Sync, and reopening the
+    // form would show Restrict off: the choice must name a group.
+    restriction_group_ids: Yup.array()
       .of(Yup.number())
-      .when("access_type", ([accessType], schema) =>
-        accessType === "private"
-          ? schema.min(1, messages.specificGroupsRequired)
-          : schema
+      .when(
+        ["access_type", "restrict_access_to_groups"],
+        ([accessType, restrict], schema) =>
+          accessType === "sync" && restrict === true
+            ? schema.min(1, messages.restrictionGroupsRequired)
+            : schema
       ),
     ...fieldSchemas,
     // These are advanced settings
     indexingStart: Yup.string().nullable(),
-    pruneFreq: Yup.number().min(
-      MIN_PRUNE_FREQ_HOURS,
-      "Prune frequency must be at least 0.083 hours (5 minutes)"
-    ),
-    refreshFreq: Yup.number().min(
-      MIN_REFRESH_FREQ_MINUTES,
-      "Refresh frequency must be at least 1 minute"
+    // Their ranges are checked by the fields themselves (InputNumberField).
+    pruneFreq: requiredIf(Yup.number(), messages.scheduleRequired?.pruneFreq),
+    refreshFreq: requiredIf(
+      Yup.number(),
+      messages.scheduleRequired?.refreshFreq
     ),
   });
 
@@ -498,6 +550,8 @@ export function listSourceMetadata(): SourceMetadata[] {
         source !== "federated_slack" &&
         // user_file is for internal use (projects), not the Add Connector page
         source !== "user_file" &&
+        // chat_artifact holds files published in chat, which have no connector
+        source !== "chat_artifact" &&
         // craft_file backs the Craft user library, which has its own upload UI
         source !== "craft_file"
     )

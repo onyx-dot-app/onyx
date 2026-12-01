@@ -3,6 +3,11 @@
   "models": {
     "c4ai-aya-expanse-32b": {
       "attachment": false,
+      "cost": {
+        "input": 0.5,
+        "output": 1.5
+      },
+      "family": "aya",
       "limit": {
         "context": 128000,
         "output": 4000
@@ -19,11 +24,13 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-10-24",
+      "structured_output": false,
       "temperature": true,
       "tool_call": false
     },
     "c4ai-aya-vision-32b": {
       "attachment": true,
+      "family": "aya-vision",
       "limit": {
         "context": 16000,
         "output": 4000
@@ -41,6 +48,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-03-04",
+      "structured_output": false,
       "temperature": true,
       "tool_call": false
     },
@@ -67,16 +75,17 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-03-13",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
     "command-a-plus-05-2026": {
       "attachment": true,
       "cost": {
-        "input": 2.5,
-        "output": 10
+        "input": 0,
+        "output": 0
       },
-      "family": "command-a",
+      "family": "command-a-plus",
       "limit": {
         "context": 128000,
         "output": 64000
@@ -121,6 +130,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-08-21",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -147,6 +157,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-08-28",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -174,6 +185,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-07-31",
+      "structured_output": true,
       "temperature": true,
       "tool_call": false
     },
@@ -200,6 +212,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-08-30",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -209,7 +222,7 @@
         "input": 2.5,
         "output": 10
       },
-      "family": "command-r",
+      "family": "command-r-plus",
       "limit": {
         "context": 128000,
         "output": 4000
@@ -226,6 +239,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-08-30",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -251,7 +265,8 @@
       "name": "Command R7B",
       "open_weights": true,
       "reasoning": false,
-      "release_date": "2024-12-02",
+      "release_date": "2024-12-13",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -278,6 +293,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-02-27",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -365,7 +381,7 @@
         "input": 0,
         "output": 0
       },
-      "family": "north",
+      "family": "north-mini",
       "limit": {
         "context": 256000,
         "output": 64000
@@ -382,7 +398,34 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-06-09",
-      "structured_output": true,
+      "structured_output": false,
+      "temperature": true,
+      "tool_call": true
+    },
+    "north-mini-code-1.0": {
+      "attachment": false,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "north-mini",
+      "limit": {
+        "context": 256000,
+        "output": 64000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "North Mini Code",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-06-09",
+      "structured_output": false,
       "temperature": true,
       "tool_call": true
     },
@@ -392,7 +435,7 @@
         "input": 0,
         "output": 0
       },
-      "family": "north",
+      "family": "north-small",
       "limit": {
         "context": 32768,
         "output": 16000
@@ -409,6 +452,34 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2026-09-09",
+      "structured_output": false,
+      "temperature": true,
+      "tool_call": false
+    },
+    "north-small-translate-1.0": {
+      "attachment": false,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "north-small",
+      "limit": {
+        "context": 32768,
+        "output": 16000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "North Small Translate",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2026-09-09",
+      "structured_output": false,
       "temperature": true,
       "tool_call": false
     },
@@ -476,8 +547,33 @@
       "mode": "rerank",
       "name": "rerank-v4.0-pro"
     },
+    "rerank-v5.0-fast": {
+      "cost": {
+        "input": 0.02,
+        "output": 0.0
+      },
+      "limit": {
+        "context": 32768,
+        "output": 32768
+      },
+      "mode": "rerank",
+      "name": "rerank-v5.0-fast"
+    },
+    "rerank-v5.0-pro": {
+      "cost": {
+        "input": 0.049999999999999996,
+        "output": 0.0
+      },
+      "limit": {
+        "context": 32768,
+        "output": 32768
+      },
+      "mode": "rerank",
+      "name": "rerank-v5.0-pro"
+    },
     "tiny-aya-earth": {
       "attachment": false,
+      "family": "aya-tiny",
       "limit": {
         "context": 8000,
         "output": 8000
@@ -494,11 +590,13 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2026-02-17",
+      "structured_output": false,
       "temperature": true,
       "tool_call": true
     },
     "tiny-aya-fire": {
       "attachment": false,
+      "family": "aya-tiny",
       "limit": {
         "context": 8000,
         "output": 8000
@@ -515,11 +613,13 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2026-02-17",
+      "structured_output": false,
       "temperature": true,
       "tool_call": true
     },
     "tiny-aya-global": {
       "attachment": false,
+      "family": "aya-tiny",
       "limit": {
         "context": 8000,
         "output": 8000
@@ -536,11 +636,13 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2026-02-17",
+      "structured_output": false,
       "temperature": true,
       "tool_call": true
     },
     "tiny-aya-water": {
       "attachment": false,
+      "family": "aya-tiny",
       "limit": {
         "context": 8000,
         "output": 8000
@@ -557,6 +659,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2026-02-17",
+      "structured_output": false,
       "temperature": true,
       "tool_call": true
     }

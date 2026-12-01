@@ -59,6 +59,21 @@ output "storage_container_name" {
   value       = module.storage.container_name
 }
 
+output "sandbox_archive_storage_account_name" {
+  description = "Craft sandbox archive storage account. Null unless enable_sandbox_archive_storage is true."
+  value       = var.enable_sandbox_archive_storage ? module.storage_sandbox_archive[0].storage_account_name : null
+}
+
+output "sandbox_archive_container_name" {
+  description = "Craft sandbox archive container. Null unless enable_sandbox_archive_storage is true."
+  value       = var.enable_sandbox_archive_storage ? module.storage_sandbox_archive[0].container_name : null
+}
+
+output "sandbox_archive_key_vault_key_id" {
+  description = "Versionless ID of the key that encrypts the sandbox archive account. Null unless enable_sandbox_archive_storage is true."
+  value       = var.enable_sandbox_archive_storage ? module.storage_sandbox_archive[0].key_vault_key_id : null
+}
+
 output "postgres_host" {
   description = "Private hostname of the database server"
   value       = module.postgres.fqdn
@@ -137,4 +152,14 @@ output "client_key" {
   description = "Client key, base64 encoded. Empty when only Entra ID logins are accepted."
   value       = module.aks.client_key
   sensitive   = true
+}
+
+output "craft_sandbox_runtime" {
+  description = "Sandbox runtime of the sandbox pool: \"firecracker\" or \"pod\". Null when enable_sandbox_node_pool is false."
+  value       = module.aks.craft_sandbox_runtime
+}
+
+output "sandbox_helm_values" {
+  description = "Onyx Helm chart values (YAML) that match the sandbox pool. Pass them with -f to helm install or helm upgrade."
+  value       = module.aks.sandbox_helm_values
 }

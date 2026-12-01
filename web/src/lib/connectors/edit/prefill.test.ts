@@ -63,6 +63,8 @@ function githubPair(
     last_indexed: null,
     last_pruned: null,
     last_full_permission_sync: null,
+    last_time_perm_sync: null,
+    last_time_external_group_sync: null,
     overall_indexing_speed: null,
     latest_checkpoint_description: null,
     last_permission_sync_attempt_status: null,
@@ -74,6 +76,7 @@ function githubPair(
     pending_backfills: [],
     has_named_checks: false,
     indexing_hold: null,
+    queue_position: null,
     ...overrides,
   };
 }
@@ -125,6 +128,7 @@ describe("buildEditProposal", () => {
       name: "Docs repos",
       refresh_freq: 1800,
       prune_freq: 86400,
+      check_freq: null,
     });
   });
 

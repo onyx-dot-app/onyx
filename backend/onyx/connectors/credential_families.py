@@ -25,10 +25,13 @@ from onyx.connectors.credential_family_base import (
 )
 from onyx.connectors.google_credential import GoogleCredentialCodec
 from onyx.connectors.microsoft_credential import (
+    AZURE_DATALAKE_KEY_PREFIX,
     ONEDRIVE_KEY_PREFIX,
     OUTLOOK_KEY_PREFIX,
     SHAREPOINT_KEY_PREFIX,
     TEAMS_KEY_PREFIX,
+    AzureDataLakeCredentialCodec,
+    MicrosoftCredential,
     MicrosoftCredentialCodec,
 )
 
@@ -41,6 +44,9 @@ FAMILY_CREDENTIAL_CODECS: dict[DocumentSource, FamilyCredentialCodec[Any]] = {
     DocumentSource.ONEDRIVE: MicrosoftCredentialCodec(ONEDRIVE_KEY_PREFIX),
     DocumentSource.OUTLOOK: MicrosoftCredentialCodec(OUTLOOK_KEY_PREFIX),
     DocumentSource.TEAMS: MicrosoftCredentialCodec(TEAMS_KEY_PREFIX),
+    DocumentSource.AZURE_DATALAKE: AzureDataLakeCredentialCodec(
+        AZURE_DATALAKE_KEY_PREFIX
+    ),
 }
 
 
@@ -115,8 +121,8 @@ def to_stored_credential_json(
     """The JSON to store when ``source`` writes ``source_json``.
 
     ``current_stored_json`` is ``None`` for a new credential. A new credential of
-    a family source is stored in the family's shape. An existing credential keeps
-    the shape it has.
+    a family source is stored in the family's shape, unless its codec keeps it in
+    the source's own shape. An existing credential keeps the shape it has.
     """
     if CREDENTIAL_FAMILY_KEY in source_json:
         raise ValueError(f"'{CREDENTIAL_FAMILY_KEY}' is a reserved credential key.")
@@ -137,7 +143,18 @@ def to_stored_credential_json(
                 f"The {source.value} source cannot write this "
                 f"{current_family.value} credential."
             )
-    elif codec is None or current_stored_json is not None:
+        # e.g. an app registration account edited into an account key, which
+        # must not land in a shareable family credential.
+        if not codec.stores_in_family(source_json):
+            raise ValueError(
+                f"This {current_family.value} account cannot change to a "
+                f"{source.value}-only method. Create a new account instead."
+            )
+    elif (
+        codec is None
+        or current_stored_json is not None
+        or not codec.stores_in_family(source_json)
+    ):
         return source_json
     try:
         family_credential = codec.to_family(source_json)
@@ -168,3 +185,66 @@ def _reject_dropped_keys(
     )
     if dropped:
         raise ValueError(f"Not {source.value} credential keys: {', '.join(dropped)}.")
+
+
+# The sources that call Microsoft Graph with an app registration. Microsoft
+# limits the calls of each app in a tenant, whatever source makes them.
+MICROSOFT_GRAPH_SOURCES: frozenset[DocumentSource] = frozenset(
+    {
+        DocumentSource.SHAREPOINT,
+        DocumentSource.ONEDRIVE,
+        DocumentSource.OUTLOOK,
+        DocumentSource.TEAMS,
+    }
+)
+
+
+def microsoft_app_identity(
+    source: DocumentSource, source_json: dict[str, Any]
+) -> tuple[str, str] | None:
+    """The directory (tenant) id and the client id of the app registration
+    that a Microsoft Graph credential uses, in lower case. None when the
+    source is not a Microsoft Graph source or the credential names no app.
+    ``source_json`` has the source's own keys. Only the two ids are read."""
+    codec = FAMILY_CREDENTIAL_CODECS.get(source)
+    if source not in MICROSOFT_GRAPH_SOURCES or codec is None:
+        return None
+    try:
+        credential = codec.to_family(source_json)
+    except ValueError:
+        # A validation error can quote the credential's values, so it is
+        # not logged.
+        return None
+    if not isinstance(credential, MicrosoftCredential):
+        return None
+    return _app_identity(credential)
+
+
+def _app_identity(credential: MicrosoftCredential) -> tuple[str, str] | None:
+    directory_id = credential.directory_id.strip().lower()
+    client_id = credential.client_id.strip().lower()
+    if not directory_id or not client_id:
+        return None
+    return directory_id, client_id
+
+
+def stored_microsoft_app_identity(
+    credential_source: DocumentSource | None, stored_json: dict[str, Any]
+) -> tuple[str, str] | None:
+    """``microsoft_app_identity`` for a credential as stored: in the family
+    shape, or in the keys of its own source. None when the stored JSON does
+    not parse."""
+    if stored_credential_family(stored_json) == CredentialFamily.MICROSOFT:
+        family_json = {
+            k: v for k, v in stored_json.items() if k != CREDENTIAL_FAMILY_KEY
+        }
+        try:
+            credential = MicrosoftCredential.model_validate(family_json)
+        except ValueError:
+            # A validation error can quote the credential's values, so it is
+            # not logged.
+            return None
+        return _app_identity(credential)
+    if credential_source is None:
+        return None
+    return microsoft_app_identity(credential_source, stored_json)

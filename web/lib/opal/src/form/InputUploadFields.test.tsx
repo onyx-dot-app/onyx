@@ -1,5 +1,11 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@tests/setup/test-utils";
 import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { Formik, type FormikProps } from "formik";
@@ -166,6 +172,39 @@ describe("InputSingleUploadField", () => {
     expect(form?.touched.key).toBe(true);
   });
 
+  test("text mode: a failed read does not clear text pasted after it", async () => {
+    const user = userEvent.setup({ delay: null });
+    const readers: FileReader[] = [];
+    const RealFileReader = window.FileReader;
+    jest.spyOn(window, "FileReader").mockImplementation(() => {
+      const reader = new RealFileReader();
+      reader.readAsText = () => {};
+      readers.push(reader);
+      return reader;
+    });
+    let form: FormikProps<KeyForm> | null = null;
+    const { container } = render(
+      <Formik<KeyForm> initialValues={{ key: "" }} onSubmit={() => {}}>
+        {(formik) => {
+          form = formik;
+          return (
+            <InputSingleUploadField name="key" placeholder="Upload a key" />
+          );
+        }}
+      </Formik>
+    );
+
+    await user.upload(picker(container), new File(["old"], "old.txt"));
+    await user.click(screen.getByRole("button", { name: "Upload a key" }));
+    await user.paste("pasted");
+    await waitFor(() => expect(form?.values.key).toBe("pasted"));
+    act(() => readers[0]?.onerror?.(new ProgressEvent("error")));
+
+    expect(form?.values.key).toBe("pasted");
+    expect(screen.getByText("Pasted text")).toBeInTheDocument();
+    jest.restoreAllMocks();
+  });
+
   test("text mode: a form reset clears the field", async () => {
     const user = userEvent.setup({ delay: null });
     let form: FormikProps<KeyForm> | null = null;
@@ -226,6 +265,34 @@ describe("InputSingleUploadField", () => {
     await user.keyboard("{Enter}");
     await user.keyboard(" ");
     expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  test("the Select File button is a tab stop that opens the picker", async () => {
+    const user = userEvent.setup({ delay: null });
+    let form: FormikProps<KeyForm> | null = null;
+    const { container } = render(
+      <Formik<KeyForm> initialValues={{ key: "" }} onSubmit={() => {}}>
+        {(formik) => {
+          form = formik;
+          return (
+            <InputSingleUploadField name="key" placeholder="Upload a key" />
+          );
+        }}
+      </Formik>
+    );
+    const trigger = screen.getByRole("button", { name: "Upload a key" });
+    const select = screen.getByRole("button", { name: "Select File" });
+    const open = jest.spyOn(picker(container), "click");
+
+    await user.click(trigger);
+    await user.tab();
+    expect(select).toHaveFocus();
+    // Moving between the field and its button is not leaving the field.
+    expect(form?.touched.key).toBeFalsy();
+
+    await user.click(select);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(form?.touched.key).toBeFalsy();
   });
 
   test("file mode: a pasted file replaces the value", async () => {
@@ -335,6 +402,29 @@ describe("InputMultiUploadField", () => {
     await waitFor(() => expect(form?.values.files).toEqual([one, two]));
     pasteFiles(trigger, [two]);
     await waitFor(() => expect(form?.values.files).toEqual([one, two]));
+  });
+  test("the Select Files button is a tab stop that opens a multi-file picker", async () => {
+    const user = userEvent.setup({ delay: null });
+    const { container } = render(
+      <Formik<FilesForm> initialValues={{ files: [] }} onSubmit={() => {}}>
+        {() => <InputMultiUploadField name="files" />}
+      </Formik>
+    );
+    const trigger = container.querySelector<HTMLElement>(
+      ".opal-input-type-in-tag-trigger"
+    );
+    if (!trigger) throw new Error("no trigger");
+    const select = screen.getByRole("button", { name: "Select Files" });
+    const open = jest.spyOn(picker(container), "click");
+
+    await user.click(trigger);
+    expect(open).not.toHaveBeenCalled();
+    await user.tab();
+    expect(select).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(picker(container).multiple).toBe(true);
   });
 });
 

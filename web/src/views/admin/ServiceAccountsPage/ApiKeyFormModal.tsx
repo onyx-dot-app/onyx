@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import { Form, Formik } from "formik";
@@ -13,14 +13,13 @@ import type { APIKey } from "@/views/admin/ServiceAccountsPage/interfaces";
 import { Modal } from "@opal/components";
 import { Button } from "@opal/components";
 import { InputTypeIn } from "@opal/components";
-import { InputVertical, toast } from "@opal/layouts";
+import { InputVertical, toast, Section } from "@opal/layouts";
 import { SvgKey, SvgLogOut, SvgUsers } from "@opal/icons";
 import useGroups from "@/hooks/useGroups";
 import { Dropdown } from "@opal/components";
 import LineItem from "@/refresh-components/buttons/LineItem";
 import { ShadowDiv } from "@opal/components";
 import { cn } from "@opal/utils";
-import { Section } from "@/layouts/general-layouts";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 
 interface ApiKeyFormModalProps {
@@ -42,10 +41,6 @@ export default function ApiKeyFormModal({
 
   const [searchTerm, setSearchTerm] = useState("");
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
-  const contentRef = useCallback((node: HTMLDivElement | null) => {
-    setContentEl(node);
-  }, []);
 
   const dropdownGroups = useMemo(() => {
     if (!allGroups) return [];
@@ -56,7 +51,7 @@ export default function ApiKeyFormModal({
 
   return (
     <Modal open onOpenChange={onClose}>
-      <Modal.Content width="sm" height="lg" ref={contentRef}>
+      <Modal.Content width="sm" height="lg">
         <Modal.Header
           icon={SvgKey}
           title={
@@ -175,7 +170,6 @@ export default function ApiKeyFormModal({
                       <Dropdown
                         open={popoverOpen}
                         onOpenChange={setPopoverOpen}
-                        container={contentEl}
                       >
                         <Dropdown.Trigger asChild typeIn behavior="open">
                           <InputTypeIn
@@ -189,7 +183,7 @@ export default function ApiKeyFormModal({
                             placeholder={t(
                               "formModal.groups.search.placeholder"
                             )}
-                            searchIcon
+                            icon="search"
                             aria-label={t(
                               "formModal.groups.search.placeholder"
                             )}

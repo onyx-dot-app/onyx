@@ -3,6 +3,7 @@ import { FileTypeCategory } from "@/lib/connectors/types/fileTypes";
 import type {
   CredentialDisplayName,
   CredentialFieldOptions,
+  CredentialFormVariant,
   CredentialJsonOf,
   CredentialMethodDescription,
   CredentialMethodLabel,
@@ -21,6 +22,7 @@ function defineCredentialSpec<
   brandName: string;
   fields: TFields;
   methods?: TMethods;
+  formVariants?: readonly CredentialFormVariant[];
 }): DefinedCredentialSpec<TFields, TMethods> {
   // SAFETY: an omitted `methods` leaves TMethods at its `undefined` default.
   return { ...spec, methods: spec.methods as TMethods };
@@ -124,9 +126,9 @@ interface MicrosoftAppSpecOptions {
 }
 
 /**
- * A Microsoft app registration (SharePoint, OneDrive, Outlook, Teams): a
- * client id and directory id, plus either a client secret or a PFX
- * certificate. Keys take the source's prefix, like `sp_client_id`.
+ * A Microsoft app registration (SharePoint, OneDrive, Outlook, Teams, Azure
+ * Data Lake): a client id and directory id, plus either a client secret or a
+ * PFX certificate. Keys take the source's prefix, like `sp_client_id`.
  */
 function microsoftAppSpec<const TPrefix extends string>(
   prefix: TPrefix,
@@ -177,6 +179,43 @@ function microsoftAppSpec<const TPrefix extends string>(
     ],
   };
 }
+
+const AZURE_DATALAKE_APP_SPEC = microsoftAppSpec("adls", {
+  brandName: "Azure Data Lake Storage",
+  fileType: FileTypeCategory.SHAREPOINT_PFX_FILE,
+  privateKeyDisplayName: "privateKey",
+  certificateLabel: "certificateAuthentication",
+  descriptions: {
+    clientSecret: "azureDatalakeClientSecret",
+    certificate: "azureDatalakeCertificate",
+  },
+});
+
+/**
+ * Azure Data Lake Storage: a Microsoft app registration, or a storage account
+ * key. An account key opens one storage account only, so it names that account.
+ */
+const AZURE_DATALAKE_SPEC = defineCredentialSpec({
+  brandName: AZURE_DATALAKE_APP_SPEC.brandName,
+  fields: {
+    ...AZURE_DATALAKE_APP_SPEC.fields,
+    adls_account_name: text("storageAccountName"),
+    adls_account_key: secret("accountKey", {
+      hint: { key: "azureDatalakeAccountKey" },
+    }),
+  },
+  methods: [
+    ...AZURE_DATALAKE_APP_SPEC.methods,
+    {
+      value: "account_key",
+      label: "accountKey",
+      description: "azureDatalakeAccountKey",
+      fields: ["adls_account_name", "adls_account_key"],
+      // An account key cannot read role assignments or Entra groups.
+      disablePermSync: true,
+    },
+  ],
+});
 
 /**
  * A Google account (Gmail, Google Drive): a service account typed in, or an
@@ -277,6 +316,17 @@ export const CREDENTIAL_SPECS = {
       confluence_username: email("accountEmail"),
       confluence_access_token: secret("apiToken"),
     },
+    // Data Center signs in with a personal access token alone.
+    formVariants: [
+      {
+        when: { is_cloud: false },
+        fields: {
+          confluence_access_token: secret("personalAccessToken", {
+            hint: { key: "confluencePersonalAccessToken" },
+          }),
+        },
+      },
+    ],
   }),
   jira: defineCredentialSpec({
     brandName: "Jira",
@@ -421,6 +471,7 @@ export const CREDENTIAL_SPECS = {
       certificate: "outlookCertificate",
     },
   }),
+  azure_datalake: AZURE_DATALAKE_SPEC,
   zendesk: defineCredentialSpec({
     brandName: "Zendesk",
     fields: {
@@ -548,6 +599,7 @@ export const CREDENTIAL_SPECS = {
   google_sites: null,
   file: null,
   user_file: null,
+  chat_artifact: null, // Files published in chat - no credential
   craft_file: null, // User Library - managed through dedicated UI
   wikipedia: null,
   mediawiki: null,

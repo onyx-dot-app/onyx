@@ -4,16 +4,18 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
 
 
-class LLMErrorInfo(BaseModel):
-    message: str
-    error_code: str
-    is_retryable: bool
-
-
 class ToolChoiceOptions(str, Enum):
     REQUIRED = "required"
     AUTO = "auto"
     NONE = "none"
+
+
+class LLMErrorInfo(BaseModel):
+    message: str
+    error_code: str
+    is_retryable: bool
+    tool_choice: ToolChoiceOptions | None = None
+    finish_reason: str | None = None
 
 
 class NamedToolChoice(BaseModel):
@@ -128,7 +130,7 @@ class TextContentPart(BaseModel):
     type: Literal["text"] = "text"
     text: str
     # Some providers (e.g. Anthropic/Gemini) support prompt caching controls on content blocks.
-    cache_control: dict | None = None
+    cache_control: dict[str, JsonValue] | None = None
 
 
 class ImageUrlDetail(BaseModel):
@@ -139,6 +141,7 @@ class ImageUrlDetail(BaseModel):
 class ImageContentPart(BaseModel):
     type: Literal["image_url"] = "image_url"
     image_url: ImageUrlDetail
+    cache_control: dict[str, JsonValue] | None = None
 
 
 ContentPart = TextContentPart | ImageContentPart
@@ -157,7 +160,20 @@ class RedactedThinkingBlock(BaseModel):
     data: str
 
 
-AnyThinkingBlock = ThinkingBlock | RedactedThinkingBlock
+# An OpenAI Responses API reasoning item. The provider mints the id and the
+# encrypted content; both are replayed unmodified. Only the provider that
+# issued the encrypted content can read it.
+class ReasoningItemBlock(BaseModel):
+    type: Literal["reasoning_item"] = "reasoning_item"
+    id: str
+    summary: list[str] = Field(default_factory=list)
+    encrypted_content: str
+
+
+AnyThinkingBlock = Annotated[
+    ThinkingBlock | RedactedThinkingBlock | ReasoningItemBlock,
+    Field(discriminator="type"),
+]
 
 
 class Usage(BaseModel):
@@ -202,8 +218,16 @@ class BaseMessage(BaseModel):
     cacheable: bool = Field(default=False, exclude=True)
 
 
+class MessageRole(str, Enum):
+    SYSTEM = "system"
+    USER = "user"
+    ASSISTANT = "assistant"
+    TOOL_RESULT = "tool_result"
+    TOOL = "tool"
+
+
 class SystemMessage(BaseMessage):
-    role: Literal["system"] = "system"
+    role: Literal[MessageRole.SYSTEM] = MessageRole.SYSTEM
     content: str
 
     @property
@@ -212,7 +236,7 @@ class SystemMessage(BaseMessage):
 
 
 class UserMessage(BaseMessage):
-    role: Literal["user"] = "user"
+    role: Literal[MessageRole.USER] = MessageRole.USER
     content: str | list[ContentPart]
 
     @property
@@ -221,7 +245,7 @@ class UserMessage(BaseMessage):
 
 
 class AssistantMessage(BaseMessage):
-    role: Literal["assistant"] = "assistant"
+    role: Literal[MessageRole.ASSISTANT] = MessageRole.ASSISTANT
     content: list[AssistantContent] = Field(default_factory=list)
     stop_reason: str | None = None
     error_message: str | None = None
@@ -253,7 +277,10 @@ class AssistantMessage(BaseMessage):
         return [block for block in self.content if isinstance(block, ToolCall)]
 
 
-class ToolResult(BaseMessage):
+class ToolResultFields(BaseMessage):
+    """What a tool's result and its recorded message share."""
+
+    # What the model reads: the tool's bounded view of its value.
     content: str
     details: SerializeAsAny[BaseModel] | None = None
     is_error: bool = False
@@ -264,8 +291,19 @@ class ToolResult(BaseMessage):
         return self.content
 
 
-class ToolResultMessage(ToolResult):
-    role: Literal["tool_result"] = "tool_result"
+class ToolResult(ToolResultFields):
+    """What a tool returns."""
+
+    # The value that `content` bounds, set when the bound left part of it out.
+    # A code mode program receives it (code_mode/stubs.py:program_value), and
+    # in a chat with a sandbox the spill writes it to a file
+    # (sandbox/spill.py). A recorded ToolResultMessage has no such field, so
+    # it is never saved.
+    full_value: str | BaseModel | None = Field(default=None, exclude=True, repr=False)
+
+
+class ToolResultMessage(ToolResultFields):
+    role: Literal[MessageRole.TOOL_RESULT] = MessageRole.TOOL_RESULT
     tool_call_id: str
     tool_name: str
 
@@ -287,6 +325,8 @@ class ToolDefinition(BaseModel):
     name: str
     description: str
     parameters: dict[str, JsonValue]
+    # The author supplies a strict-compatible schema and accepts nullable defaults.
+    strict: bool = False
 
 
 class GenerationOptions(BaseModel):
@@ -304,7 +344,11 @@ class GenerationRequest(BaseModel):
     messages: list[Message] = Field(default_factory=list)
     system_prompt: str = ""
     tools: list[ToolDefinition] = Field(default_factory=list)
+    allowed_tool_names: frozenset[str] | None = None
     options: GenerationOptions = Field(default_factory=GenerationOptions)
+    # Tool call IDs that the conversation uses outside `messages`, such as calls
+    # that compaction left out. New calls get other IDs.
+    reserved_tool_call_ids: frozenset[str] = frozenset()
 
 
 class GenerationRequestParams(BaseModel):
@@ -360,20 +404,22 @@ class ThinkingDeltaEvent(GenerationTextEvent):
 
 class GenerationToolCallEvent(_Event):
     content_index: int = Field(ge=0)
-    tool_call: ToolCall
-    argument_deltas: dict[str, str] = Field(default_factory=dict)
 
 
 class ToolCallStartEvent(GenerationToolCallEvent):
     type: Literal["tool_call_start"] = "tool_call_start"
+    tool_call_id: str
+    tool_name: str
 
 
 class ToolCallDeltaEvent(GenerationToolCallEvent):
     type: Literal["tool_call_delta"] = "tool_call_delta"
+    arguments_delta: str
 
 
 class ToolCallEndEvent(GenerationToolCallEvent):
     type: Literal["tool_call_end"] = "tool_call_end"
+    tool_call: ToolCall
 
 
 GenerationContentEvent = Annotated[
@@ -418,16 +464,29 @@ def apply_generation_event(message: AssistantMessage, event: GenerationEvent) ->
     index = event.content_index
     if index > len(message.content):
         raise ValueError("Generation update skips a content block")
-    if isinstance(event, GenerationToolCallEvent):
-        block = event.tool_call.model_copy(deep=True)
+    if isinstance(event, ToolCallStartEvent):
+        if index != len(message.content):
+            raise ValueError("Tool start targets existing content")
+        message.content.append(
+            ToolCall(
+                id=event.tool_call_id,
+                name=event.tool_name,
+                arguments={},
+                raw_arguments="",
+                arguments_complete=False,
+            )
+        )
+        return
+    if isinstance(event, (ToolCallDeltaEvent, ToolCallEndEvent)):
         if index == len(message.content):
-            if not isinstance(event, ToolCallStartEvent):
-                raise ValueError("Tool update requires a started call")
-            message.content.append(block)
+            raise ValueError("Tool update requires a started call")
+        block = message.content[index]
+        if not isinstance(block, ToolCall):
+            raise ValueError("Tool update targets non-tool content")
+        if isinstance(event, ToolCallDeltaEvent):
+            block.raw_arguments = (block.raw_arguments or "") + event.arguments_delta
         else:
-            if not isinstance(message.content[index], ToolCall):
-                raise ValueError("Tool update targets non-tool content")
-            message.content[index] = block
+            message.content[index] = event.tool_call.model_copy(deep=True)
         return
     if index == len(message.content):
         message.content.append(

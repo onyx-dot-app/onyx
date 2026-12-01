@@ -128,6 +128,109 @@ def test_outage_keeps_the_batch_and_backs_off(clock: list[float]) -> None:
     assert sender.sent == 1 and sender.failures == 0 and not sender._pending
 
 
+def test_rate_limited_batch_waits_for_retry_after(clock: list[float]) -> None:
+    sender = make_sender()
+    assert sender.emit("heartbeat", {"dropped_events": 0})
+    limited = Response({}, status=429)
+    limited.headers["Retry-After"] = "30"
+    assert not sender.flush_once(Mock(return_value=limited))
+    transport = RecordingTransport()
+    clock[0] += 29
+    assert not sender.flush_once(transport) and not transport.events
+    clock[0] += 2
+    assert sender.flush_once(transport) and len(transport.events) == 1
+
+
+def test_events_over_the_ingress_budget_wait_without_using_retries(
+    clock: list[float],
+) -> None:
+    sender = make_sender()
+    for index in range(2):
+        assert sender.emit("heartbeat", {"dropped_events": index})
+    budget = Response(
+        {
+            "results": [
+                {"index": 0, "status": "accepted"},
+                {
+                    "index": 1,
+                    "status": "retry",
+                    "code": "customer_ingress_budget_exceeded",
+                },
+            ],
+            "accepted": 1,
+            "rejected": 0,
+        }
+    )
+    budget.headers["Retry-After"] = "20"
+    for attempt in range(fleet._MAX_RETRIES + 2):
+        throttled = Response(
+            {
+                "results": [
+                    {
+                        "index": 0,
+                        "status": "retry",
+                        "code": "customer_ingress_budget_exceeded",
+                    }
+                ],
+                "accepted": 0,
+                "rejected": 0,
+            }
+        )
+        throttled.headers["Retry-After"] = "20"
+        transport = Mock(return_value=budget if attempt == 0 else throttled)
+        assert not sender.flush_once(transport)
+        assert len(sender._pending) == 1 and sender.dropped == 0
+        # The sender waits at least Retry-After before it sends again.
+        clock[0] += 19
+        assert not sender.flush_once(transport) and transport.call_count == 1
+        clock[0] += 300
+    delivered = RecordingTransport()
+    assert sender.flush_once(delivered) and len(delivered.events) == 1
+    assert (sender.sent, sender.dropped) == (2, 0)
+
+
+@pytest.mark.parametrize(
+    "header, seconds",
+    [
+        (None, 0.0),
+        ("", 0.0),
+        ("   ", 0.0),
+        ("soon", 0.0),
+        ("-5", 0.0),
+        ("nan", 0.0),
+        ("inf", 0.0),
+        ("Wed, 21 Oct 2026 07:28:00 GMT", 0.0),
+        ("0", 0.0),
+        ("12", 12.0),
+        ("2.5", 2.5),
+    ],
+)
+def test_retry_after_reads_only_finite_positive_seconds(
+    header: str | None, seconds: float
+) -> None:
+    assert fleet._retry_after_seconds(header) == seconds
+
+
+def test_retry_after_wait_is_capped_at_300_seconds(clock: list[float]) -> None:
+    sender = make_sender()
+    sender._back_off(100000.0)
+    assert sender._blocked_until == clock[0] + 300
+
+
+def test_backoff_jitter_stays_inside_the_window(
+    clock: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sender = make_sender()
+    # The first failure waits half of its 2-second window, plus up to the other half.
+    for draw, expected in ((0.0, 1.0), (1.0, 2.0)):
+        monkeypatch.setattr(
+            fleet.random, "uniform", lambda low, high, d=draw: low + d * (high - low)
+        )
+        sender.failures = 0
+        sender._back_off()
+        assert sender._blocked_until == clock[0] + expected
+
+
 def test_rejected_batch_is_dropped_and_not_sent_again() -> None:
     sender = make_sender()
     assert sender.emit("heartbeat", {"dropped_events": 0})
@@ -415,6 +518,47 @@ def test_version_accepts_only_bounded_approved_suffix_chains(version: str) -> No
 
 
 @pytest.mark.parametrize(
+    ("raw", "commit", "expected"),
+    [
+        ("v5.1.3", "f9b2636aa", "v5.1.3"),
+        ("v5.2.0-beta.1", "f9b2636aa", "v5.2.0-beta.1"),
+        ("v5.1.3-cloud.3", None, "v5.1.3-cloud.3"),
+        ("Development", None, "dev"),
+        ("dev-build-main-f9b2636", "F9B2636AA1B2", "f9b2636"),
+        ("nightly-latest-20261123", "2582a29ef5a52fff", "2582a29"),
+        ("edge", "2582a29ef5a52fff", "2582a29"),
+        ("jtahara/branch", "2582a29ef5a52fff", "2582a29"),
+        ("dev-build-main-f9b2636", None, "f9b2636"),
+        ("op-previewer-cad1d12", None, "cad1d12"),
+        ("nightly-latest-20261123", None, "nightly"),
+        ("nightly-2582a29", None, "2582a29"),
+        ("dev-build-main-12345678", None, "12345678"),
+        ("edge", None, "unknown"),
+        ("edge", "not-a-sha", "unknown"),
+        ("nightly", "2582a29ef5a52fff", "2582a29"),
+        ("dev", "2582a29ef5a52fff", "2582a29"),
+        ("nightly", None, "nightly"),
+        ("dev", None, "dev"),
+    ],
+)
+def test_reported_version_names_every_build_type(
+    monkeypatch: pytest.MonkeyPatch, raw: str, commit: str | None, expected: str
+) -> None:
+    from onyx.server.settings import build_info
+    from onyx.server.settings.models import BuildInfo
+
+    monkeypatch.setattr(
+        build_info,
+        "get_build_info",
+        lambda: BuildInfo(commit=commit, commit_date=None, ref=None),
+    )
+    reported: str = fleet.reported_version(raw)
+    assert reported == expected
+    # The fleet schema uses the same pattern, so the event is not rejected.
+    assert fleet.is_valid_version(reported)
+
+
+@pytest.mark.parametrize(
     "version",
     [
         "v4.9.0-PRIVATE",
@@ -509,7 +653,7 @@ def test_a_chat_error_packet_reports_only_its_category(
     details: dict[str, str] | None,
     category: str | None,
 ) -> None:
-    from onyx.chat.models import StreamingError
+    from onyx.server.query_and_chat.streaming_models import StreamingError
 
     packets = [
         StreamingError(
@@ -662,6 +806,69 @@ def test_fetch_counts_connector_batches_and_passes_every_yield_through(
     assert sink.call_args.args == (1, "fetch", {"fetch_errors": 1})
 
 
+@pytest.mark.parametrize("ends_with_error", [False, True])
+def test_fetch_records_events_only_for_document_and_hierarchy_batches(
+    monkeypatch: pytest.MonkeyPatch,
+    ends_with_error: bool,
+) -> None:
+    from onyx.background.indexing import run_docfetching as fetch
+
+    buffer = Mock(count=0)
+    monkeypatch.setattr(fetch, "StageEventBuffer", Mock(return_value=buffer))
+    sink = Mock()
+    monkeypatch.setattr(fetch, "emit_stage_counter", sink)
+    now = 0.0
+    monkeypatch.setattr(fetch.time, "monotonic", lambda: now)
+    checkpoint_only = (None, None, None, object())
+    failure = (None, None, object(), None)
+    hierarchy = (None, [object()], None, None)
+    docs = ([object()], None, None, None)
+    # Each item with the connector's wait for it, in seconds. Binary fractions
+    # keep the clock arithmetic exact.
+    timed_items = [
+        (checkpoint_only, 0.125),
+        (failure, 0.25),
+        (checkpoint_only, 0.5),
+        (hierarchy, 0.125),
+        (docs, 0.0625),
+        (checkpoint_only, 0.5),
+    ]
+    items = [item for item, _ in timed_items]
+
+    def runner() -> Iterator[object]:
+        nonlocal now
+        for item, wait_s in timed_items:
+            now += wait_s
+            yield item
+        if ends_with_error:
+            now += 0.25
+            raise TimeoutError("connector failure")
+
+    yielded: list[object] = []
+    if ends_with_error:
+        with pytest.raises(TimeoutError):
+            yielded.extend(fetch._timed_connector_runs(runner(), 1))
+    else:
+        yielded.extend(fetch._timed_connector_runs(runner(), 1))
+    assert yielded == items
+
+    # Waits before a batch carry into it. A trailing wait is dropped, or
+    # carried into the failed fetch.
+    expected_sink = [
+        ({"fetch_docs": 0, "fetch_errors": 1}, 0),
+        ({"fetch_docs": 0, "fetch_errors": 0}, 1000),
+        ({"fetch_docs": 1, "fetch_errors": 0}, 62),
+    ]
+    expected_records = [1000, 62]
+    if ends_with_error:
+        expected_sink.append(({"fetch_errors": 1}, 750))
+        expected_records.append(750)
+    assert [call.args[0] for call in buffer.record.call_args_list] == expected_records
+    assert [
+        (call.args[2], call.kwargs["duration_ms"]) for call in sink.call_args_list
+    ] == expected_sink
+
+
 @pytest.mark.parametrize("deployment_type", list(fleet.DeploymentType))
 @pytest.mark.parametrize("service", ["api", "worker"])
 def test_process_heartbeat_only_reports_api_deployment_type(
@@ -684,3 +891,29 @@ def test_process_heartbeat_only_reports_api_deployment_type(
     assert heartbeat["data"].get("deployment_type") == (
         deployment_type.value if service == "api" else None
     )
+
+
+def test_corpus_count_carries_counts_by_reviewed_type(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from onyx.connectors.models import DocumentTypeLabel
+
+    sender = make_sender()
+    monkeypatch.setattr(fleet, "_client", sender)
+    fleet.emit_corpus_count(
+        7,
+        3,
+        "google_drive",
+        window_start=0.0,
+        window_end=100.0,
+        duration_ms=5,
+        docs_by_type={DocumentTypeLabel.PDF: 3, DocumentTypeLabel.DOCUMENT: 2},
+        bytes_by_type={DocumentTypeLabel.PDF: 30},
+        partial=True,
+    )
+    (counted,) = sender._take_batch()
+    assert counted["event_type"] == "corpus"
+    assert counted["data"]["expected_docs"] == 5
+    assert counted["data"]["expected_partial"] is True
+    assert counted["data"]["expected_by_type"] == {"pdf": 3, "document": 2}
+    assert counted["data"]["expected_bytes_by_type"] == {"pdf": 30}

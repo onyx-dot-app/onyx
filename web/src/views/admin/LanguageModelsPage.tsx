@@ -1,6 +1,7 @@
 "use client";
 
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
+import { useLabelBadge } from "@/lib/badges/components";
 import { useState, useMemo, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
@@ -10,7 +11,7 @@ import {
   useAdminLanguageModels,
 } from "@/lib/languageModels/hooks";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
-import { DropdownLoader, PageLoader } from "@opal/loaders";
+import { DropdownLoader } from "@opal/loaders";
 import {
   CardGrid,
   Content,
@@ -18,6 +19,7 @@ import {
   InputHorizontal,
   toast,
   useErrorToast,
+  Section,
 } from "@opal/layouts";
 import {
   Button,
@@ -27,13 +29,11 @@ import {
   InputSwitch,
   Text,
   Card,
-  Tooltip,
 } from "@opal/components";
 import { Hoverable, Disabled } from "@opal/core";
 import { SvgArrowExchange, SvgSettings, SvgTrash } from "@opal/icons";
 import { SettingsLayouts } from "@opal/layouts";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import * as GeneralLayouts from "@/layouts/general-layouts";
 import { getProvider } from "@/lib/languageModels/utils";
 import {
   refreshLlmProviderCaches,
@@ -56,7 +56,6 @@ import { SimpleModelSelector } from "@/lib/languageModels/components";
 import { ConfirmationModalLayout } from "@opal/layouts";
 import { useCreateModal } from "@opal/components";
 import { LLMProviderName, LLMProviderView } from "@/lib/languageModels/types";
-import { Section } from "@/layouts/general-layouts";
 import { markdown } from "@opal/utils";
 import { usePHFeatureFlag, PHFeatureFlag } from "@/lib/analytics/hooks";
 import CostOverridesPanel from "@/views/admin/CostOverridesPanel";
@@ -103,14 +102,18 @@ function ExistingProviderCard({
   isLastProvider,
 }: ExistingProviderCardProps) {
   const t = useTranslations("admin.languageModels");
+  const defaultBadge = useLabelBadge("default");
   const { mutate } = useSWRConfig();
-  const [isOpen, setIsOpen] = useState(false);
+  const providerModal = useCreateModal();
+  const setIsOpen = providerModal.toggle;
   const deleteModal = useCreateModal();
   // The listing holds one page of models and the edit modal needs them all,
   // so a provider with more is loaded whole before the modal opens.
   const isPaged = provider.next_model_configuration_offset != null;
   const { llmProvider: fetchedProvider, error: fullProviderError } =
-    useAdminLanguageModel(isOpen && isPaged ? provider.id : null);
+    useAdminLanguageModel(
+      providerModal.isPresent && isPaged ? provider.id : null
+    );
   const fullProvider = isPaged ? fetchedProvider : provider;
   useEffect(() => {
     if (!fullProviderError) return;
@@ -149,11 +152,13 @@ function ExistingProviderCard({
 
   return (
     <>
-      {isOpen && fullProvider && (
-        <Modal existingLlmProvider={fullProvider} onOpenChange={setIsOpen} />
-      )}
+      <providerModal.Provider>
+        {fullProvider && (
+          <Modal existingLlmProvider={fullProvider} onOpenChange={setIsOpen} />
+        )}
+      </providerModal.Provider>
 
-      {deleteModal.isOpen && (
+      <deleteModal.Provider>
         <ConfirmationModalLayout
           icon={SvgTrash}
           title={markdown(t("deleteModal.title", { provider: displayName }))}
@@ -191,7 +196,7 @@ function ExistingProviderCard({
             )}
           </Section>
         </ConfirmationModalLayout>
-      )}
+      </deleteModal.Provider>
 
       <Hoverable.Root
         group="ExistingProviderCard"
@@ -208,19 +213,14 @@ function ExistingProviderCard({
           onClick={() => setIsOpen(true)}
         >
           <ContentAction
+            font="main-ui-action"
             icon={icon}
             title={displayName}
             description={companyName}
             titleMaxLines={1}
             descriptionMaxLines={1}
-            sizePreset="main-ui"
-            variant="section"
             padding={2}
-            tag={
-              isDefault
-                ? { title: t("providerCard.defaultTag.label"), color: "blue" }
-                : undefined
-            }
+            badge={isDefault ? defaultBadge : undefined}
             rightChildren={
               <div className="flex flex-row">
                 <Hoverable.Item
@@ -273,7 +273,8 @@ function NewProviderCard({
   isFirstProvider,
 }: NewProviderCardProps) {
   const t = useTranslations("admin.languageModels");
-  const [isOpen, setIsOpen] = useState(false);
+  const providerModal = useCreateModal();
+  const setIsOpen = providerModal.toggle;
   const providerEntry = getProvider(providerName);
   const { icon, Modal } = providerEntry;
   const { productName, companyName } = useProviderNames()(providerEntry);
@@ -293,13 +294,12 @@ function NewProviderCard({
       onClick={() => setIsOpen(true)}
     >
       <ContentAction
+        font="main-ui-action"
         icon={icon}
         title={productName}
         description={companyName}
         titleMaxLines={1}
         descriptionMaxLines={1}
-        sizePreset="main-ui"
-        variant="section"
         padding={2}
         rightChildren={
           <Button
@@ -318,9 +318,9 @@ function NewProviderCard({
           </Button>
         }
       />
-      {isOpen && (
+      <providerModal.Provider>
         <Modal shouldMarkAsDefault={isFirstProvider} onOpenChange={setIsOpen} />
-      )}
+      </providerModal.Provider>
     </SelectCard>
   );
 }
@@ -337,16 +337,17 @@ function NewCustomProviderCard({
   isFirstProvider,
 }: NewCustomProviderCardProps) {
   const t = useTranslations("admin.languageModels");
-  const [isOpen, setIsOpen] = useState(false);
+  const providerModal = useCreateModal();
+  const setIsOpen = providerModal.toggle;
   const providerEntry = getProvider("custom");
   const { icon, Modal } = providerEntry;
   const { productName, companyName } = useProviderNames()(providerEntry);
 
   return (
     <>
-      {isOpen && (
+      <providerModal.Provider>
         <Modal shouldMarkAsDefault={isFirstProvider} onOpenChange={setIsOpen} />
-      )}
+      </providerModal.Provider>
 
       <SelectCard
         state="empty"
@@ -355,13 +356,12 @@ function NewCustomProviderCard({
         onClick={() => setIsOpen(true)}
       >
         <ContentAction
+          font="main-ui-action"
           icon={icon}
           title={productName}
           description={companyName}
           titleMaxLines={1}
           descriptionMaxLines={1}
-          sizePreset="main-ui"
-          variant="section"
           padding={2}
           rightChildren={
             <Button
@@ -508,11 +508,7 @@ export default function LanguageModelsPage() {
     [t, settings.appName]
   );
 
-  if (!existingLlmProviders) {
-    return <PageLoader />;
-  }
-
-  const chatProviders = existingLlmProviders.filter(
+  const chatProviders = (existingLlmProviders ?? []).filter(
     (provider) => !getProvider(provider.provider).decisionOnly
   );
   const hasProviders = chatProviders.length > 0;
@@ -646,7 +642,7 @@ export default function LanguageModelsPage() {
   }
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={!existingLlmProviders}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}
@@ -707,28 +703,22 @@ export default function LanguageModelsPage() {
                     : undefined
                 }
                 withLabel
+                disabled={autoModeLocked}
+                // Only once the list is known to be empty; while it loads the
+                // switch is locked without a reason to give.
+                disabledTooltip={
+                  noRouterModels
+                    ? t("modelRouting.autoMode.noRoutersTooltip")
+                    : undefined
+                }
               >
-                <Tooltip
-                  tooltip={
-                    // Only once the list is known to be empty; while it loads
-                    // the switch is locked without a reason to give.
-                    autoModeLocked && noRouterModels
-                      ? t("modelRouting.autoMode.noRoutersTooltip")
-                      : undefined
-                  }
-                >
-                  <div>
-                    <InputSwitch
-                      checked={routingEnabled}
-                      disabled={
-                        pendingRoutingEnabled !== null || autoModeLocked
-                      }
-                      onCheckedChange={(checked) => {
-                        void handleRoutingEnabledChange(checked);
-                      }}
-                    />
-                  </div>
-                </Tooltip>
+                <InputSwitch
+                  checked={routingEnabled}
+                  disabled={pendingRoutingEnabled !== null}
+                  onCheckedChange={(checked) => {
+                    void handleRoutingEnabledChange(checked);
+                  }}
+                />
               </InputHorizontal>
               {routingEnabled && !noRouterModels && (
                 <InputHorizontal
@@ -740,6 +730,7 @@ export default function LanguageModelsPage() {
                       : undefined
                   }
                   withLabel
+                  disabled={!!routerProvidersError}
                   // The loader spans the input column; the select hugs.
                   fillInput={routerProvidersLoading}
                 >
@@ -846,16 +837,15 @@ export default function LanguageModelsPage() {
         {/* ── Available Providers (only when providers exist) ── */}
         {hasProviders && (
           <>
-            <GeneralLayouts.Section
+            <Section
               gap={3}
               height="fit"
               alignItems="stretch"
               justifyContent="start"
             >
               <Content
+                font="main-content-emphasis"
                 title={t("availableProviders.title")}
-                sizePreset="main-content"
-                variant="section"
               />
 
               <div className="flex flex-col gap-2">
@@ -868,7 +858,7 @@ export default function LanguageModelsPage() {
                   />
                 ))}
               </div>
-            </GeneralLayouts.Section>
+            </Section>
 
             <Divider paddingParallel={0} paddingPerpendicular={0} />
           </>
@@ -886,7 +876,7 @@ export default function LanguageModelsPage() {
         <Disabled disabled={isConfigurationDisabled}>
           <div className="flex flex-col gap-8">
             {providerGroups.map((group) => (
-              <GeneralLayouts.Section
+              <Section
                 key={group.id}
                 gap={3}
                 height="fit"
@@ -895,10 +885,9 @@ export default function LanguageModelsPage() {
               >
                 {group.emphasis ? (
                   <Content
+                    font="main-content-emphasis"
                     title={group.title}
                     description={group.description}
-                    sizePreset="main-content"
-                    variant="section"
                   />
                 ) : (
                   <Text font="main-ui-action" color="text-03">
@@ -918,7 +907,7 @@ export default function LanguageModelsPage() {
                     <NewCustomProviderCard isFirstProvider={isFirstProvider} />
                   )}
                 </CardGrid>
-              </GeneralLayouts.Section>
+              </Section>
             ))}
           </div>
         </Disabled>

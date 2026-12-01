@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { loginAs, loginAsRandomUser, apiLogin } from "@tests/e2e/utils/auth";
+import { OnboardingNamePromptPage } from "@tests/e2e/pages/OnboardingNamePromptPage";
+import { AppSidebarPage } from "@tests/e2e/pages/AppSidebarPage";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
 
@@ -88,9 +90,7 @@ test.describe("Onboarding Flow @exclusive", () => {
 
       const header = page.locator('[data-label="onboarding-header"]');
       await expect(header).toBeVisible();
-      await expect(
-        header.getByRole("button", { name: "Let's Go" })
-      ).toBeVisible();
+      await expect(header.getByRole("button", { name: "Next" })).toBeVisible();
 
       await expectElementScreenshot(header, {
         name: "onboarding-welcome-step",
@@ -127,7 +127,7 @@ test.describe("Onboarding Flow @exclusive", () => {
 
       const header = page.locator('[data-label="onboarding-header"]');
       await expect(header).toBeVisible({ timeout: 15000 });
-      await header.getByRole("button", { name: "Let's Go" }).click();
+      await header.getByRole("button", { name: "Next" }).click();
 
       const nameStep = page.locator('[aria-label="onboarding-name-step"]');
       await expect(nameStep).toBeVisible({ timeout: 10000 });
@@ -147,6 +147,55 @@ test.describe("Onboarding Flow @exclusive", () => {
       await expectElementScreenshot(llmStep, {
         name: "onboarding-llm-step",
       });
+    });
+
+    test("the input lands in one place after a slow load and after leaving a chat", async ({
+      page,
+    }) => {
+      const client = new OnyxApiClient(page.request);
+      const namePromptPage = new OnboardingNamePromptPage(page);
+
+      const sessionId = await client.createChatSession("Onboarding return");
+      try {
+        // The user arrives after the first render
+        const loaderTop = await namePromptPage.gotoBeforeUserLoads();
+        await expect(namePromptPage.namePrompt).toBeVisible();
+        const freshTop = await namePromptPage.composer.settledInputTop();
+        // The input replaces its placeholder in place
+        expect(Math.abs(freshTop - loaderTop)).toBeLessThanOrEqual(2);
+
+        await namePromptPage.gotoChat(sessionId);
+        // From the chat's layout, where the bottom row is empty
+        await new AppSidebarPage(page).newSession();
+        await expect(namePromptPage.namePrompt).toBeVisible();
+        await expect
+          .poll(async () =>
+            Math.abs((await namePromptPage.composer.inputTop()) - freshTop)
+          )
+          .toBeLessThanOrEqual(2);
+        // Stops there instead of sliding through
+        expect(
+          Math.abs((await namePromptPage.composer.settledInputTop()) - freshTop)
+        ).toBeLessThanOrEqual(2);
+      } finally {
+        await client.deleteChatSession(sessionId);
+      }
+    });
+
+    test("a new step keeps the input in place after the agents load late", async ({
+      page,
+    }) => {
+      const namePromptPage = new OnboardingNamePromptPage(page);
+      // The page mounts only after a retry of the agents request
+      await namePromptPage.gotoAfterAgentsFail();
+      await expect(namePromptPage.onboardingHeader).toBeVisible();
+      const welcomeTop = await namePromptPage.composer.settledInputTop();
+
+      await namePromptPage.advanceOnboarding();
+      await expect(namePromptPage.nameStep).toBeVisible();
+      expect(
+        Math.abs((await namePromptPage.composer.settledInputTop()) - welcomeTop)
+      ).toBeLessThanOrEqual(2);
     });
   });
 
@@ -313,15 +362,13 @@ test.describe("Onboarding Flow @exclusive", () => {
     test("after setting name, shows confirmation then no onboarding UI", async ({
       page,
     }) => {
-      const namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
+      const onboarding = new OnboardingNamePromptPage(page);
+      const { namePrompt, confirmation } = onboarding;
       await expect(namePrompt).toBeVisible({ timeout: 15000 });
 
       await namePrompt.getByPlaceholder("Your name").fill("E2E User");
       await namePrompt.getByRole("button", { name: "Save" }).click();
 
-      const confirmation = page.locator(
-        '[aria-label="non-admin-confirmation"]'
-      );
       await expect(confirmation).toBeVisible({ timeout: 10000 });
 
       await expectElementScreenshot(confirmation, {
@@ -331,6 +378,15 @@ test.describe("Onboarding Flow @exclusive", () => {
       await confirmation.getByRole("button").first().click();
       await expect(namePrompt).not.toBeVisible({ timeout: 5000 });
       await expect(confirmation).not.toBeVisible();
+
+      // The name is saved as the preferred name, so a page load keeps it.
+      // A user without a full name gets it as the full name too, which admin
+      // views and search show.
+      const personalization = await onboarding.fetchPersonalization();
+      expect(personalization.preferred_name).toBe("E2E User");
+      expect(personalization.name).toBe("E2E User");
+      await onboarding.reload();
+      await expect(namePrompt).not.toBeVisible();
     });
   });
 });
