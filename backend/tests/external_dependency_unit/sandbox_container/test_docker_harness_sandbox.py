@@ -71,6 +71,7 @@ _IMAGE = os.environ.get(
     "SANDBOX_HARNESS_TEST_IMAGE", "onyxdotapp/craft-runtime:dev-container"
 )
 _TENANT = POSTGRES_DEFAULT_SCHEMA
+_STUB_PROXY_READY_SECONDS = 60.0
 # Answers each proxied request with its Proxy-Authorization header.
 _STUB_PROXY = """
 import http.server, sys
@@ -141,11 +142,17 @@ def stub_proxy(docker_client: DockerClient, network: str) -> Generator[str, None
         detach=True,
     )
     try:
-        # The server prints after it binds; the stream ends if it exits.
-        for line in container.logs(stream=True, follow=True):
-            if b"ready" in line:
-                break
-        else:
+        # The server prints after it binds.
+        ready = threading.Event()
+
+        def watch() -> None:
+            for line in container.logs(stream=True, follow=True):
+                if b"ready" in line:
+                    ready.set()
+                    return
+
+        threading.Thread(target=watch, daemon=True).start()
+        if not ready.wait(_STUB_PROXY_READY_SECONDS):
             raise AssertionError(container.logs().decode())
         yield name
     finally:
