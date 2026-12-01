@@ -100,6 +100,7 @@ describe("answerPlainText", () => {
     ["See [the docs](https://example.com)", "See the docs"],
     ["*First\nsecond*", "First second"],
     ["Done[[1]](https://a.b).", "Done."],
+    ["Use `foo( )` here.", "Use foo( ) here."],
     ["Result: $$2 + 2 = 4$$ confirmed.", "Result: 2 + 2 = 4 confirmed."],
     ["$$\n1\n$$\n\n$$\n2\n$$", "1 2"],
     [
