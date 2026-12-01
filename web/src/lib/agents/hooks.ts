@@ -166,6 +166,9 @@ export function usePinnedAgents() {
   // restores, since its own starting list may be an earlier write that never
   // saved.
   const savedPinsRef = useRef<MinimalAgent[]>([]);
+  // Whose pins those are, so a write that settles after an account switch
+  // never becomes the new account's baseline.
+  const savedPinsForRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (agents.length > 0) {
@@ -174,6 +177,7 @@ export function usePinnedAgents() {
       setPinsCopiedFor(user?.id ?? null);
       listGenerationRef.current += 1;
       savedPinsRef.current = serverPinnedAgents;
+      savedPinsForRef.current = user?.id ?? null;
     }
   }, [serverPinnedAgents, agents.length, userResolution, user?.id]);
   const hasSyncedPins = pinsCopiedFrom !== null && pinsCopiedFrom !== "loading";
@@ -207,10 +211,12 @@ export function usePinnedAgents() {
         : localPinnedAgents.filter((a) => a.id !== agent.id);
       setLocalPinnedAgents(newPinned);
       const generation = ++listGenerationRef.current;
+      const writer = savedPinsForRef.current;
 
       try {
         await pinAgents(newPinned.map((a) => a.id));
-        savedPinsRef.current = newPinned;
+        if (savedPinsForRef.current === writer)
+          savedPinsRef.current = newPinned;
         refreshUser();
       } catch (error) {
         if (listGenerationRef.current === generation)
@@ -227,10 +233,12 @@ export function usePinnedAgents() {
       if (!canWritePins) throw new Error("Pins are not loaded yet");
       setLocalPinnedAgents(newPinnedAgents);
       const generation = ++listGenerationRef.current;
+      const writer = savedPinsForRef.current;
 
       try {
         await pinAgents(newPinnedAgents.map((a) => a.id));
-        savedPinsRef.current = newPinnedAgents;
+        if (savedPinsForRef.current === writer)
+          savedPinsRef.current = newPinnedAgents;
         refreshUser();
       } catch (error) {
         if (listGenerationRef.current === generation)

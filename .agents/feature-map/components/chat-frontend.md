@@ -56,7 +56,7 @@
   `sections/sidebar/ChatShortcuts.tsx` binds them with Opal's `useHotkey`.
   Cmd/Ctrl+K opens or closes the sidebar's search menu
   (`sections/sidebar/ChatSearchCommandMenu.tsx`). One menu wraps the
-  sidebar in every window, and the Chat sidebar's `ChatSearchTrigger` opens
+  sidebar in every app window (`AppSidebar`; Admin has no search menu), and the Chat sidebar's `ChatSearchTrigger` opens
   it, so a window switch or a docking peek keeps an open search. The menu
   shows Recent Sessions and Shortcuts. Search matches chat sessions and shortcut labels.
   Shortcuts includes New Session and shows the keys for the user's platform.
