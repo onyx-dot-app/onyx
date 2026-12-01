@@ -1,8 +1,11 @@
+import socket
 from collections.abc import Generator
 from unittest.mock import MagicMock, patch
 
 import pytest
-from smbprotocol.exceptions import SMBConnectionClosed, SMBOSError
+from smbprotocol.exceptions import SMBConnectionClosed, SMBException, SMBOSError
+from smbprotocol.header import Commands, NtStatus, Smb2Flags
+from smbprotocol.transport import Tcp
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
@@ -76,11 +79,105 @@ def test_encryption_can_be_left_to_the_server(register: MagicMock) -> None:
     assert info.encrypted is False and info.signing_required is True
 
 
-def test_a_dialect_below_smb_2_1_is_refused(register: MagicMock) -> None:
-    register.return_value.connection.dialect = 0x202
+def _negotiated(dialect: int) -> MagicMock:
+    connection = MagicMock(dialect=dialect, session_table={})
+    connection.transport._sock.getpeername.return_value = ("10.0.0.5", 445)
+    return connection
 
-    with pytest.raises(ConnectorValidationError, match="SMB 2.1 or later"):
+
+def test_each_server_below_smb_2_1_is_refused_before_the_sign_in() -> None:
+    """Also a DFS referral target, which smbclient stores in the same cache."""
+    cache = source_operations._PolicedConnectionCache()
+    connection = _negotiated(0x202)
+
+    with (
+        patch.object(source_operations, "validate_network_host"),
+        pytest.raises(ConnectorValidationError, match="SMB 2.1 or later"),
+    ):
+        cache["fs02:445"] = connection
+
+    connection.disconnect.assert_called_once()
+    assert not cache
+
+
+def _header(*, signed: bool, command: int = 0x0008, status: int = 0) -> dict:
+    flags = MagicMock()
+    flags.has_flag.side_effect = lambda flag: (
+        signed and flag == Smb2Flags.SMB2_FLAGS_SIGNED
+    )
+    return {
+        "command": MagicMock(get_value=lambda: command),
+        "status": MagicMock(get_value=lambda: status),
+        "message_id": MagicMock(get_value=lambda: 7),
+        "flags": flags,
+    }
+
+
+@pytest.mark.parametrize(
+    "encrypted, header, refused",
+    [
+        (False, _header(signed=False), "without a signature"),
+        (True, _header(signed=True), "without encryption"),
+        (False, _header(signed=True), None),
+        # An interim response and the sign-in itself are never signed.
+        (False, _header(signed=False, status=NtStatus.STATUS_PENDING), None),
+        (False, _header(signed=False, command=Commands.SMB2_SESSION_SETUP), None),
+    ],
+)
+def test_a_response_must_be_signed_or_encrypted_as_the_session_requires(
+    encrypted: bool, header: dict, refused: str | None
+) -> None:
+    connection = _negotiated(0x311)
+    connection.session_table[1] = MagicMock(
+        encrypt_data=encrypted, signing_required=not encrypted
+    )
+    original = connection.verify_signature
+    with patch.object(source_operations, "validate_network_host"):
+        source_operations._PolicedConnectionCache()["fs01:445"] = connection
+
+    if refused:
+        with pytest.raises(SMBException, match=refused):
+            connection.verify_signature(header, 1)
+        original.assert_not_called()
+    else:
+        connection.verify_signature(header, 1)
+        original.assert_called_once_with(header, 1, False)
+
+
+def test_a_failed_session_does_not_stay_in_the_cache(register: MagicMock) -> None:
+    """smbclient keeps a session whose encryption setup failed. Reusing it
+    would send data in the clear."""
+    gateway = _gateway()
+    register.side_effect = SMBException("SMB encryption is required")
+
+    with (
+        patch.object(source_operations, "_close_connections") as close,
+        pytest.raises(ConnectorValidationError, match="encryption"),
+    ):
+        gateway.connect()
+
+    close.assert_called()
+
+
+def test_a_session_that_is_not_encrypted_is_refused_when_encryption_is_required(
+    register: MagicMock,
+) -> None:
+    register.return_value.encrypt_data = None
+
+    with (
+        patch.object(source_operations, "_close_connections") as close,
+        pytest.raises(ConnectorValidationError, match="did not encrypt"),
+    ):
         _gateway().connect()
+
+    close.assert_called()
+
+
+def test_each_gateway_has_its_own_session_lock() -> None:
+    first, second = _gateway(), _gateway()
+
+    assert first._session_lock is first._session_lock
+    assert first._session_lock is not second._session_lock
 
 
 @pytest.mark.parametrize(
@@ -216,3 +313,29 @@ def test_cloud_metadata_is_never_reachable() -> None:
         pytest.raises(ConnectorValidationError),
     ):
         validate_network_host("169.254.169.254", "file server")
+
+
+def test_a_folder_over_the_entry_limit_names_the_folder(register: MagicMock) -> None:  # noqa: ARG001
+    entry = MagicMock()
+    entry.name = "x.txt"
+    with (
+        patch.object(source_operations, "MAX_FOLDER_ENTRIES", 2),
+        patch.object(
+            source_operations.smbclient, "scandir", return_value=iter([entry] * 3)
+        ),
+        pytest.raises(ConnectorValidationError, match="Projects.*excluded folders"),
+    ):
+        _gateway().list_folder(path="Projects")
+
+
+def test_the_socket_accessor_reads_smbprotocols_transport() -> None:
+    """smbprotocol has no public handle to its socket. This fails if the
+    pinned version renames the attribute."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        transport = Tcp("127.0.0.1", server.getsockname()[1], timeout=5)
+        transport.connect()
+        try:
+            connection = MagicMock(transport=transport)
+            assert source_operations._peer_address(connection) == "127.0.0.1"
+        finally:
+            transport.close()
