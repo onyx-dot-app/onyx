@@ -172,6 +172,7 @@ class _SmbCheck(CapabilityCheck[SmbConnectorConfig]):
         depends_on: tuple[str, ...] = (),
         validates_binding: bool = False,
         fails_when_unreachable: bool = False,
+        timeout_subject: str = "The file server",
     ) -> None:
         super().__init__(
             capability=CredentialCapability.INDEXING,
@@ -185,7 +186,7 @@ class _SmbCheck(CapabilityCheck[SmbConnectorConfig]):
             depends_on=depends_on,
             validates_binding=validates_binding,
             fails_when_unreachable=fails_when_unreachable,
-            timeout_text=sign_in_timeout_text("The file server"),
+            timeout_text=sign_in_timeout_text(timeout_subject),
         )
 
 
@@ -222,11 +223,14 @@ class _KerberosTicketCheck(_SmbCheck):
             display_name="Kerberos issues a ticket",
             remediation=(
                 "Check the realm, the username and the password. Set the KDC "
-                "host if DNS does not name one, open port 88 from Onyx to it, "
-                "and make sure that the clocks agree."
+                "host, unless /etc/krb5.conf of the Onyx host names the KDC: "
+                "Onyx does not look for a KDC through DNS. Open port 88 from "
+                "Onyx to the KDC, and make sure that the clocks agree."
             ),
             requires_fields=HOST_FIELDS,
             config_fields=HOST_FIELDS,
+            fails_when_unreachable=True,
+            timeout_subject="The Kerberos KDC",
         )
 
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
@@ -248,7 +252,8 @@ class _KerberosTicketCheck(_SmbCheck):
                     message=(
                         f"The file server '{host}' is an IP address. Kerberos "
                         "needs the server's fully qualified DNS name, so the "
-                        "sign-in to the file server fails."
+                        "sign-in to the file server fails unless the domain "
+                        f"has the service principal name cifs/{host}."
                     )
                 )
             ],
