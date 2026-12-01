@@ -8,6 +8,8 @@ export interface CapUsage {
  * Every field is absent off the playground. */
 export interface PlaygroundCaps {
   connectors?: CapUsage | null;
+  /** Pages a web connector's sitemap may list. */
+  sitemap_pages?: number | null;
 }
 
 /** Whether a cap is reached: nothing more of that kind can be added. */

@@ -14412,7 +14412,8 @@
         "connectorsTooltip": "Das Playground-Limit für Connectors ist erreicht. Entfernen Sie einen oder sprechen Sie mit dem Vertrieb.",
         "title": "Playground-Limits",
         "connectors": "Connectors: {used} von {limit} eingerichtet. Ihr eigenes Onyx hat dieses Limit nicht. [Mit dem Vertrieb sprechen]({salesUrl})",
-        "connectorsReached": "Ihr Team hat das Playground-Limit von {limit} Connectors erreicht. Entfernen Sie einen, oder [sprechen Sie mit dem Vertrieb]({salesUrl}), um es zu erhöhen."
+        "connectorsReached": "Ihr Team hat das Playground-Limit von {limit} Connectors erreicht. Entfernen Sie einen, oder [sprechen Sie mit dem Vertrieb]({salesUrl}), um es zu erhöhen.",
+        "sitemapPages": "Im Playground darf die Sitemap eines Web-Connectors bis zu {limit} Seiten auflisten. Ihr eigenes Onyx hat dieses Limit nicht."
       },
       "restricted": {
         "enterprise": {

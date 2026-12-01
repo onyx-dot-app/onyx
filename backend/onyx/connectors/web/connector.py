@@ -30,10 +30,12 @@ from onyx.connectors.interfaces import (
 from onyx.connectors.models import Document, HierarchyNode, SlimDocument, TextSection
 from onyx.connectors.web.config import (
     RECURSIVE_MODE_PLAYGROUND_MESSAGE,
+    SITEMAP_PAGE_LIMIT,
     UPLOAD_MODE_REMOVED_MESSAGE,
     WEB_CONNECTOR_VALID_SETTINGS,
     UrlRewriteRule,
     is_recursive_crawl_refused,
+    sitemap_too_large_message,
 )
 from onyx.file_processing.html_utils import web_html_cleanup
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
@@ -438,6 +440,11 @@ class WebConnector(LoadConnector, SlimConnector):
 
         elif web_connector_type == WEB_CONNECTOR_VALID_SETTINGS.SITEMAP:
             self.to_visit_list = extract_urls_from_sitemap(_ensure_valid_url(base_url))
+            pages = len(set(self.to_visit_list))
+            if SITEMAP_PAGE_LIMIT is not None and pages > SITEMAP_PAGE_LIMIT:
+                raise ConnectorValidationError(
+                    sitemap_too_large_message(pages, SITEMAP_PAGE_LIMIT)
+                )
 
         else:
             raise ValueError(

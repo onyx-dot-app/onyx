@@ -82,6 +82,7 @@ from onyx.connectors.google_utils.shared_constants import (
 )
 from onyx.connectors.pairing_access import validate_pairing_access
 from onyx.connectors.registry import CONNECTOR_CLASS_MAP
+from onyx.connectors.web.config import SITEMAP_PAGE_LIMIT
 from onyx.db.connector import (
     create_connector,
     delete_connector,
@@ -231,6 +232,7 @@ from onyx.utils.threadpool_concurrency import (
     CallableProtocol,
     run_functions_tuples_in_parallel,
 )
+from shared_configs.configs import IS_PLAYGROUND
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -1650,11 +1652,16 @@ def get_playground_caps(
     """The playground's caps as they apply to this tenant, with what is used,
     for the admin pages that show them before they are hit. Empty off the
     playground."""
-    limit = playground_cap(UsageType.CONNECTORS, get_current_tenant_id())
-    if limit is None:
+    if not IS_PLAYGROUND:
         return PlaygroundCaps()
+    limit = playground_cap(UsageType.CONNECTORS, get_current_tenant_id())
     return PlaygroundCaps(
-        connectors=CapUsage(used=count_connectors(db_session), limit=limit)
+        connectors=(
+            CapUsage(used=count_connectors(db_session), limit=limit)
+            if limit is not None
+            else None
+        ),
+        sitemap_pages=SITEMAP_PAGE_LIMIT,
     )
 
 
