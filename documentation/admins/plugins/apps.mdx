@@ -231,6 +231,11 @@ The request uses the **Any other request** action, which asks each time. After t
 Onyx adds the App's credentials to the request.
 An existing URL-pattern App shows a note on its **Overview** tab that asks you to replace it.
 
+You can still change the sign-in of an existing URL-pattern App on its **Configuration** tab. In a header value,
+write each credential as a named placeholder, for example `Authorization: Bearer {api_key}`.
+Onyx keeps the raw values encrypted and adds the rendered headers to an approved request.
+You cannot change the URL patterns. To reach other URLs, replace the App.
+
 The upgrade to this release turns a URL-pattern App with one URL pattern of the form `https://host/path/*` into a custom
 REST API with the base URL `https://host/path`. The App keeps its agents, sign-ins and approval settings,
 but starts with no endpoints. Add endpoints on the **Configuration** tab before Chat or Scheduled Tasks can use the App.

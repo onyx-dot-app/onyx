@@ -87,7 +87,8 @@ See the [AKS guide](/deployment/kubernetes/craft-firecracker-aks).
 ### Node pools
 
 Create a Firecracker node pool. To keep sandbox pods off your other nodes, also create a pod sandbox node pool.
-Kubelet does not count microVM memory, so the scheduler must keep other pods off the KVM nodes.
+Sandbox pods only prefer that pool. To keep them on it, set `harnessSandbox.nodeSelector` to `{onyx.app/workload:
+sandbox}`. Kubelet does not count microVM memory, so the scheduler must keep other pods off the KVM nodes.
 
 | Pool | Labels | Taints | Runs |
 | --- | --- | --- | --- |
