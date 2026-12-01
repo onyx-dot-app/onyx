@@ -33,6 +33,7 @@ from onyx.connectors.smb.connector import (
 from onyx.connectors.smb.models import SmbCredentials, SmbEntry, SmbSessionInfo
 from onyx.connectors.smb.source_operations import (
     SmbAccessDeniedError,
+    SmbNotFoundError,
     SmbRequestError,
     SmbSourceOperations,
 )
@@ -371,6 +372,21 @@ class _FileReadCheck(_SmbCheck):
                 return None
             except SmbAccessDeniedError:
                 denied.append(path)
+            except SmbNotFoundError:
+                # Deleted, or replaced by a link, since the listing.
+                continue
+        if not denied:
+            return CheckOutput(
+                advisories=[
+                    CheckAdvisory(
+                        message=(
+                            "Each sampled file was deleted or replaced by a "
+                            "link before it was read, so read access was not "
+                            "checked."
+                        )
+                    )
+                ]
+            )
         raise SmbAccessDeniedError(
             f"The service account may not read any of the {len(denied)} sampled "
             f"files, e.g. {denied[0]}. {_READ_REMEDIATION}"

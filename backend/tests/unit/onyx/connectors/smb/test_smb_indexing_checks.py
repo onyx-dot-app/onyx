@@ -26,6 +26,7 @@ from onyx.connectors.smb.models import (
 )
 from onyx.connectors.smb.source_operations import (
     SmbAccessDeniedError,
+    SmbNotFoundError,
     SmbSourceOperations,
 )
 
@@ -175,3 +176,21 @@ def test_file_read_tries_the_next_file_when_one_is_restricted() -> None:
     gateway.read_file.side_effect = SmbAccessDeniedError("denied")
     with pytest.raises(SmbAccessDeniedError, match="any of the 2 sampled files"):
         _check(FILE_READ_CHECK_ID).run(_context(gateway))
+
+
+def test_file_read_tries_the_next_file_when_one_became_a_link() -> None:
+    gateway = _gateway()
+    gateway.list_folder.return_value = [
+        _entry("moved.txt", size=1),
+        _entry("plan.txt", size=2),
+    ]
+    gateway.read_file.side_effect = lambda *, path, max_bytes: (  # noqa: ARG005
+        (_ for _ in ()).throw(SmbNotFoundError("now a link"))
+        if path == "moved.txt"
+        else None
+    )
+
+    assert _check(FILE_READ_CHECK_ID).run(_context(gateway)) is None
+    gateway.read_file.side_effect = SmbNotFoundError("gone")
+    output = _check(FILE_READ_CHECK_ID).run(_context(gateway))
+    assert isinstance(output, CheckOutput) and len(output.advisories) == 1
