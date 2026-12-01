@@ -143,8 +143,9 @@ class Settings(BaseModel):
     # in the chat VM and the live view of its tabs. Default on.
     browser_enabled: bool = True
     # With browser_enabled, chats can also drive the user's own Chrome
-    # through the Onyx extension, in the tabs that the user shares.
-    chrome_browser_enabled: bool = True
+    # through the Onyx extension, in the tabs that the user shares. Off until
+    # an admin turns it on.
+    chrome_browser_enabled: bool = False
 
     # Who can publish skills to the organization. Organization-wide skill
     # managers always publish at once.

@@ -33,7 +33,8 @@ deployments only.
   domain and the new-tab default by Chrome policy. SSO sign-in inside the panel
   opens the IdP in a new tab, and the panel picks up the session when the user
   returns.
-- **A chat can use the user's Chrome.** Onyx asks per site with the normal tool
+- **A chat can use the user's Chrome** once an admin turns on "Use the User's
+  Chrome" (off by default). Onyx asks per site with the normal tool
   approval card in the chat. The side panel chat always uses Chrome, in the
   panel's window; the web chat uses the user's default browser. The chat's "My
   Chrome" tab shows a live read-only preview of the agent's tab while the

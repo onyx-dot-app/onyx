@@ -24,6 +24,22 @@ from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.test_models import DATestUser
 
 
+@pytest.fixture(autouse=True)
+def chrome_enabled(admin_user: DATestUser) -> Iterator[None]:
+    """Chrome is off until an admin turns it on."""
+    _set_chrome_enabled(admin_user, True)
+    yield
+    _set_chrome_enabled(admin_user, False)
+
+
+def _set_chrome_enabled(admin_user: DATestUser, enabled: bool) -> None:
+    client.patch(
+        f"{API_SERVER_URL}/admin/settings",
+        json={"chrome_browser_enabled": enabled},
+        headers=admin_user.headers,
+    ).raise_for_status()
+
+
 @contextmanager
 def _connect(user: DATestUser, token: str) -> Iterator[WebSocketTestSession]:
     """The extension's socket, through the test client (no server port)."""
@@ -426,29 +442,14 @@ def test_the_admin_switch_closes_the_socket(
     admin_user: DATestUser, user_factory: Callable[[], DATestUser]
 ) -> None:
     user = user_factory()
-
-    def set_enabled(enabled: bool) -> None:
-        client.patch(
-            f"{API_SERVER_URL}/admin/settings",
-            json={"chrome_browser_enabled": enabled},
-            headers=admin_user.headers,
-        ).raise_for_status()
-
-    settings = client.get(f"{API_SERVER_URL}/settings", headers=admin_user.headers)
-    settings.raise_for_status()
-    previous = settings.json().get("chrome_browser_enabled", True)
-    set_enabled(True)
-    try:
-        with _extension(user) as socket:
-            set_enabled(False)
-            socket.send_text(json.dumps({"type": "ping"}))
-            with pytest.raises(WebSocketDisconnect) as closed:
-                _next(socket, "never")
-            assert closed.value.code == 4403
-        response = client.post(
-            f"{API_SERVER_URL}/chat/browser/extension/token",
-            headers=user.headers,
-        )
-        assert response.status_code == 403
-    finally:
-        set_enabled(previous)
+    with _extension(user) as socket:
+        _set_chrome_enabled(admin_user, False)
+        socket.send_text(json.dumps({"type": "ping"}))
+        with pytest.raises(WebSocketDisconnect) as closed:
+            _next(socket, "never")
+        assert closed.value.code == 4403
+    response = client.post(
+        f"{API_SERVER_URL}/chat/browser/extension/token",
+        headers=user.headers,
+    )
+    assert response.status_code == 403
