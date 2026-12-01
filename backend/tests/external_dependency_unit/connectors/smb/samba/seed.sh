@@ -1,37 +1,52 @@
 #!/bin/bash
 # Loads the users, the groups and the fixed part of the fixture tree. The
-# tests write the files they change into their own folders.
+# tests write the files they change into their own folders. Each step is safe
+# to run again, so a seed that stopped part of the way can start again.
 set -euo pipefail
 
 PASSWORD="${SMB_TEST_PASSWORD:-Onyx-Test-Passw0rd}"
 SHARE_PATH="${SMB_TEST_SHARE_PATH:-/srv/plans}"
 MAIL_DOMAIN="${SMB_TEST_MAIL_DOMAIN:-onyx.test}"
 
-# The directory service takes a few seconds to answer after Samba starts.
-for _ in $(seq 1 60); do
-    if samba-tool user list >/dev/null 2>&1; then
-        break
-    fi
-    sleep 1
-done
-samba-tool user list >/dev/null
+ensure_user() {
+    local name="$1"
+    shift
+    samba-tool user show "${name}" >/dev/null 2>&1 \
+        || samba-tool user create "${name}" "${PASSWORD}" "$@"
+}
+
+ensure_group() {
+    samba-tool group show "$1" >/dev/null 2>&1 || samba-tool group add "$1"
+}
+
+# Adds each member that the group does not hold yet.
+ensure_members() {
+    local group="$1"
+    shift
+    local present member
+    present="$(samba-tool group listmembers "${group}")"
+    for member in "$@"; do
+        if ! grep -qixF -- "${member}" <<<"${present}"; then
+            samba-tool group addmembers "${group}" "${member}"
+        fi
+    done
+}
 
 # The service account the connector signs in with: a plain domain user.
-samba-tool user create svc-onyx "${PASSWORD}"
+ensure_user svc-onyx
 for user in alice bob carol dave; do
-    samba-tool user create "${user}" "${PASSWORD}" \
-        --mail-address="${user}@${MAIL_DOMAIN}"
+    ensure_user "${user}" --mail-address="${user}@${MAIL_DOMAIN}"
 done
-# A disabled account gets no access.
+# A disabled account gets no access. Disabling it again does no harm.
 samba-tool user disable dave
 
-samba-tool group add Engineering
-samba-tool group add Backend
-samba-tool group add Restricted
+ensure_group Engineering
+ensure_group Backend
+ensure_group Restricted
 # alice is in Engineering only through the nested group.
-samba-tool group addmembers Backend alice
-samba-tool group addmembers Engineering Backend,bob
-samba-tool group addmembers Restricted carol,dave
+ensure_members Backend alice
+ensure_members Engineering Backend bob
+ensure_members Restricted carol dave
 
 # Tests make their own folders here as the administrator.
 mkdir -p "${SHARE_PATH}/Fixtures/NoAccess" "${SHARE_PATH}/Fixtures/Loop"
