@@ -1704,7 +1704,7 @@ test.each([
   { alwaysShowFooter: true, hidden: false },
   { alwaysShowFooter: false, hidden: true },
 ])(
-  "alwaysShowFooter=$alwaysShowFooter hides the footer until hover: $hidden",
+  "alwaysShowFooter=$alwaysShowFooter: the time row is hidden until hover = $hidden",
   async ({ alwaysShowFooter, hidden }) => {
     seedSessionAwaitingAnswer();
     render(
