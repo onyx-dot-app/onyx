@@ -112,10 +112,7 @@ def serialize_request(
         else []
     ) + request.messages
     messages: list[ChatCompletionMessage] = []
-    # The system prompt is always cacheable.
-    cacheable_prefix = bool(request.system_prompt) + cacheable_message_count(
-        request.messages
-    )
+    cacheable_prefix = cacheable_message_count(history)
     ollama = config.model_provider == LlmProviderNames.OLLAMA_CHAT
     for message in history:
         if isinstance(message, app.AssistantMessage):

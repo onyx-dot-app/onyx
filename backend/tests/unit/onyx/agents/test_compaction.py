@@ -1333,6 +1333,34 @@ def test_summary_uses_batches_when_the_step_request_cannot_hold_it(
     assert checkpoint.covered_through_message_id == "result"
 
 
+def test_summary_uses_batches_when_an_uncached_message_ends_the_summarized_range() -> (
+    None
+):
+    model = ContextModel(max_input_tokens=64000)
+    unit = "Evidence "
+    pasted = unit * (
+        int(context_budget(model).input_limit * 0.9) // count_tokens(unit * 100) * 100
+    )
+    # The large uncached message anchors the cutoff after the last cached output.
+    source = [
+        *_cached_history()[:4],
+        UserMessage(id="pasted", content=pasted),
+        AssistantMessage(
+            id="answer-2", content=[TextContent(text="Noted.")], cacheable=True
+        ),
+        UserMessage(id="task", content=TASK, cacheable=True),
+    ]
+
+    run, _ = _compact(model, source)
+
+    assert model.summaries
+    assert all(not summary.tools for summary in model.summaries)
+    assert any(pasted in summary.messages[0].text for summary in model.summaries)
+    checkpoint = run.snapshot().checkpoint
+    assert checkpoint is not None
+    assert checkpoint.covered_through_message_id == "pasted"
+
+
 def test_summary_timeout_leaves_no_time_for_batches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

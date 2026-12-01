@@ -173,12 +173,9 @@ Agent (history, checkpoint, tools, feature, on_drained)
   `agents/compaction.py:compact_history` above the trigger. `compact_history`
   selects the cutoff once, then asks for the summary with the cacheable prefix
   of the step request plus one instruction message, so the provider reads the
-  cache. It uses transcript batches instead when the prefix ends before the
-  cutoff, the request has no room, the step has a required or named tool
-  choice or a response format, the runtime retries after the provider rejects
-  the request for size, the model uses Anthropic budget thinking and the step
-  request has an assistant message with thinking blocks after its last user
-  message, or the reply is unusable. If the summary
+  cache. When that request does not apply or gives no usable summary
+  (`agents/compaction.py:_summarize_from_step_request`; `agents/README.md`,
+  "Compaction", lists the conditions), it uses transcript batches. If the summary
   fails while the request still fits the input limit, it sends the request
   unchanged. `_truncate_context` runs only when the request, or the summarized
   request, does not fit. It runs for every agent, child and model of a turn. A

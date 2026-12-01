@@ -336,9 +336,7 @@ def _summarize_from_step_request(
     leaves out the uncached tail, such as request-only context and reminders.
     The step's options stay unchanged: tool choice and thinking settings,
     including a thinking budget derived from max_tokens, are part of the
-    cache key. The prefix check finds the last model output by id, so a user
-    message before it that the caller leaves uncached is lost from the
-    summary; chat marks all history cacheable.
+    cache key.
     """
     prefix = step_request.messages[: cacheable_message_count(step_request.messages)]
     request = step_request.model_copy(
@@ -353,14 +351,28 @@ def _summarize_from_step_request(
             ]
         }
     )
-    # Assembly can rebuild user messages, but keeps model output identities.
-    last_output_id = next(
+    # Assembly can rebuild user messages, but keeps model output identities,
+    # so the prefix must hold the last summarized output and as many messages
+    # after it as the summarized range has.
+    last_output = next(
         (
-            message.id
-            for message in reversed(summarized)
-            if isinstance(message, (AssistantMessage, ToolResultMessage))
+            index
+            for index in range(len(summarized) - 1, -1, -1)
+            if isinstance(summarized[index], (AssistantMessage, ToolResultMessage))
         ),
         None,
+    )
+    prefix_output = (
+        next(
+            (
+                index
+                for index, message in enumerate(prefix)
+                if message.id == summarized[last_output].id
+            ),
+            None,
+        )
+        if last_output is not None and summarized[last_output].id is not None
+        else None
     )
     last_user = max(
         (
@@ -372,8 +384,9 @@ def _summarize_from_step_request(
     )
     config = model.config
     if (
-        last_output_id is None
-        or all(message.id != last_output_id for message in prefix)
+        last_output is None
+        or prefix_output is None
+        or len(prefix) - prefix_output < len(summarized) - last_output
         # A required or named tool, or a response format, leaves no text answer.
         or step_request.options.tool_choice
         not in (ToolChoiceOptions.AUTO, ToolChoiceOptions.NONE)

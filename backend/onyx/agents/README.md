@@ -720,18 +720,19 @@ The model summarizes the conversation messages in that prefix, including the pre
 The instruction states the summary target, `ContextBudget.summary` tokens.
 The runtime summarizes the history in transcript batches instead when one of these applies:
 
-- The cacheable prefix ends before the cutoff.
+- The cacheable prefix does not hold every summarized message.
 - The step request cannot hold the instruction and the summary output within the input limit.
 - The step has a required or named tool choice, or a response format.
 - The runtime retries after the provider rejected the request for size.
 - The model uses Anthropic budget thinking, such as Claude Haiku 4.5, and the step request has an assistant message with thinking blocks after its last user message.
   The appended instruction makes the provider drop that thinking, so the cache misses from there.
   A step request that ends with a user message, such as a chat reminder, already drops it, so its cache still applies.
-- The reply has tool calls, no text, or an error, aborted or length stop reason.
+- The request raises an error, or the reply has tool calls, no text, or an error, aborted or length stop reason.
 - The reply is longer than 1.5 times the summary target, or the summary does not make the context smaller.
 
 All summary requests of one compaction share a time budget: the smaller of the caller's total timeout and 180 seconds.
-If this budget expires, context fitting uses its truncation fallback.
+If this budget expires, context fitting sends the request unchanged when it still fits the input limit.
+Otherwise it uses its truncation fallback.
 
 Trailing user messages stay together until an assistant response follows them.
 This protects attachment text, request context, and the question during summarization and fallback truncation.

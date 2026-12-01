@@ -102,8 +102,14 @@ def test_compacted_tool_history_preserves_answer_and_source(
     assert agent.state.checkpoint is not None
     # The history is outside the cacheable prefix, so this summary uses the
     # transcript batches.
+    batch_prompt = AGENT_COMPACTION_BATCH_PROMPT.format(
+        summary_tokens=context_budget(model).summary
+    )
     assert model.summaries
-    assert all(not request.tools for request, _ in model.summaries)
+    assert all(
+        not request.tools and request.system_prompt == batch_prompt
+        for request, _ in model.summaries
+    )
     assert "731" in result.output.text
     assert "[1]" in result.output.text
     assert agent.state.messages[: len(history)] == history
@@ -249,6 +255,9 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
             summary_tokens=budget.summary
         )
         return
+    # The cached-prefix reply is the checkpoint.
+    assert len(small.summaries) == 1
+    assert checkpoint.summary == response.text.strip()
     assert request.tools == [search.definition]
     assert request.messages[-1].text == AGENT_COMPACTION_PROMPT.format(
         summary_tokens=budget.summary
