@@ -287,10 +287,16 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   (`_CONNECTOR_UPLOAD_ORIGINS`; chat files keep their own limit) against
   `CONNECTOR_FILE_MAX_BYTES` before it saves anything
   (`_check_connector_file_sizes`): each upload by its size, each file in a zip
-  by its declared size, and extraction caps the real size too. A refusal is
-  `PAYLOAD_TOO_LARGE` with a sentence that names the file. The caps endpoint
-  returns the limit as `connector_file_mb`, and the File connector's form
-  shows it. Not a usage type: no count, no override.
+  by its declared size, including the zip's metadata file (`ONYX_METADATA_FILENAME`), which is saved
+  though its name starts with a dot. A refusal is `PAYLOAD_TOO_LARGE` with a
+  sentence that names the file, before anything is saved. Extraction also
+  caps each entry's real size: an entry larger than its declared size is
+  refused there with `INVALID_INPUT` ("Zip member is too large to extract"),
+  and the files saved before it stay. A Google Sites archive uses the same
+  origin with `unzip=false`, so the archive as a whole is held to the limit.
+  The caps endpoint returns the limit as `connector_file_mb`; the File
+  connector's add form, its edit form and its file manager while editing
+  show it. Not a usage type: no count, no override.
 - **Refusals.** Every usage-limit refusal is one `OnyxError` `RATE_LIMITED` from
   `check_usage_and_raise`. Its body carries `detail`, the sentence written
   once in `_refusal_detail` for all surfaces (chat, Craft, the failed connector

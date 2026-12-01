@@ -192,3 +192,20 @@ def test_no_limit_off_the_playground(mock_get_store: MagicMock) -> None:
     upload = _make_upload_file(b"x" * 11, "large.txt", "text/plain")
 
     assert upload_files([upload], FileOrigin.CONNECTOR).file_paths == ["id"]
+
+
+@patch("onyx.server.documents.connector.CONNECTOR_FILE_MAX_BYTES", 10)
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_the_zip_metadata_file_counts_too(mock_get_store: MagicMock) -> None:
+    """Its name starts with a dot, but it is saved, so it is held to the limit."""
+    upload = _make_upload_file(
+        _zip_of({".onyx_metadata.json": b"[" + b" " * 10 + b"]", "a.txt": b"x"}),
+        "bundle.zip",
+        "application/zip",
+    )
+
+    with pytest.raises(OnyxError) as raised:
+        upload_files([upload], FileOrigin.CONNECTOR)
+
+    assert ".onyx_metadata.json" in raised.value.detail
+    mock_get_store.return_value.save_file.assert_not_called()
