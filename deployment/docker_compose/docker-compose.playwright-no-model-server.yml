@@ -1,0 +1,25 @@
+services:
+  api_server:
+    environment:
+      DISABLE_MODEL_SERVER: "true"
+    depends_on:
+      inference_model_server:
+        condition: service_started
+        required: false
+
+  background:
+    environment:
+      DISABLE_MODEL_SERVER: "true"
+    depends_on:
+      inference_model_server:
+        condition: service_started
+        required: false
+      indexing_model_server:
+        condition: service_started
+        required: false
+
+  inference_model_server:
+    profiles: [inference]
+
+  indexing_model_server:
+    profiles: [vectordb]
