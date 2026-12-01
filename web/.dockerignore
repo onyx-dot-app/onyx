@@ -1,6 +1,5 @@
 node_modules
 .next
-/tests/
 
 # Co-located unit tests. They import helpers from /tests/, which is excluded above,
 # so keeping them would break the `next build` type check inside the image.
@@ -23,3 +22,4 @@ tools/*
 
 # Explicitly include src/app/build (overrides .gitignore /build pattern)
 !src/app/build
+/tests/
