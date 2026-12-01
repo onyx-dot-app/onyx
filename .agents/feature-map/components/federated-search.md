@@ -95,7 +95,7 @@ Slack API search for each expanded query.
   this branch has no document-set check.
 
 Chat sets `enable_slack_search` through
-`chat/execution.py:create_chat_agent`: true for the default
+`chat/execution.py:construct_chat_tools`: true for the default
 agent with no source filter, or when the source filter includes Slack. The
 `/search` API (`server/features/search/api.py`) sets it unless the request
 sends `skip_federated_search`, as the MCP `search` tool does. After scope

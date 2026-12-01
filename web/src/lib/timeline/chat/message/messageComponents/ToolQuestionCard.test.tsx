@@ -6,7 +6,11 @@ import {
   waitFor,
 } from "@tests/setup/test-utils";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
-import { PENDING_QUESTION, useToolRequestUi } from "@/lib/chat/toolApprovals";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
+import {
+  PENDING_QUESTION,
+  type ToolQuestionStatus,
+} from "@/lib/chat/toolQuestions";
 import {
   PacketType,
   type ToolQuestionRequest,
@@ -159,8 +163,11 @@ test("the Other note is one of the choices and the answer follows the continuati
       },
     ],
   });
-  expect(screen.getByRole("status")).toHaveTextContent("Answered");
-  expect(screen.getByText("Scope: Docs and the README")).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Answered 1 question");
+  await user.click(
+    screen.getByRole("button", { name: "Expand Answered 1 question" })
+  );
+  expect(screen.getByText("Docs and the README")).toBeVisible();
 });
 
 test("a multi-select question takes several options and a note", async () => {
@@ -222,9 +229,10 @@ test("a multi-select question takes several options and a note", async () => {
       },
     ],
   });
-  expect(
-    screen.getByText("Channels: Email and Wiki (Teams too)")
-  ).toBeInTheDocument();
+  await user.click(
+    screen.getByRole("button", { name: "Expand Answered 1 question" })
+  );
+  expect(screen.getByText("Email and Wiki (Teams too)")).toBeVisible();
 });
 
 test("each option of a multi-select question shows whether it is chosen with a mark", async () => {
@@ -494,8 +502,62 @@ test("each question has its own page, and the choices stay across pages", async 
       { question_id: "tone", option_labels: ["Formal"], user_note: null },
     ],
   });
-  // The record lists every answer.
-  expect(screen.getByText("Scope: Docs")).toBeInTheDocument();
-  expect(screen.getByText("Format: A table")).toBeInTheDocument();
-  expect(screen.getByText("Tone: Formal")).toBeInTheDocument();
+  // The record's title counts the answers; its body pairs each with its question.
+  await user.click(
+    screen.getByRole("button", { name: "Expand Answered 3 questions" })
+  );
+  expect(screen.getByText("How should the notes look?")).toBeVisible();
+  expect(screen.getByText("A table")).toBeVisible();
+});
+
+describe("record", () => {
+  function renderRecord(status: ToolQuestionStatus) {
+    return render(
+      <ToolQuestionCard question={{ turnIndex: 1, request, status }} />
+    );
+  }
+
+  test("an answered question is a step titled with the answer count that opens onto the question and its answer", async () => {
+    const user = setupUser();
+    renderRecord({
+      kind: "answered",
+      answers: [
+        {
+          question_id: "scope",
+          option_labels: ["Docs"],
+          user_note: "and the README",
+        },
+      ],
+      message: null,
+    });
+
+    const title = "Answered 1 question";
+    expect(screen.getByRole("status")).toHaveTextContent(title);
+    const toggle = screen.getByRole("button", { name: `Expand ${title}` });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Which files should I change?")).toBeVisible();
+    expect(screen.getByText("Docs (and the README)")).toBeVisible();
+  });
+
+  test.each([
+    [
+      "answered in the chat",
+      { kind: "answered", answers: null, message: "Only the docs" },
+      "Answered in the chat",
+    ],
+    ["cancelled", { kind: "cancelled" }, "Not answered"],
+    ["closed", { kind: "closed" }, "No longer waiting"],
+  ] satisfies [string, ToolQuestionStatus, string][])(
+    "a question %s is a step titled with its outcome that opens onto the question",
+    async (_, status, outcome) => {
+      const user = setupUser();
+      renderRecord(status);
+
+      expect(screen.getByRole("status")).toHaveTextContent(outcome);
+      const toggle = screen.getByRole("button", { name: `Expand ${outcome}` });
+      await user.click(toggle);
+      expect(screen.getByText("Which files should I change?")).toBeVisible();
+    }
+  );
 });

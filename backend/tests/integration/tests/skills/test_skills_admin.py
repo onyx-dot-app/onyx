@@ -102,7 +102,7 @@ def test_invalid_skill_is_manageable_but_not_toggleable(
     assert invalid_skill.can_toggle is False
 
     response = client.put(
-        f"{API_SERVER_URL}/skills/{skill.id}/enabled",
+        f"{API_SERVER_URL}/plugins/{skill.id}/enabled",
         json={"enabled": False},
         headers=admin_user.headers,
     )
@@ -206,21 +206,23 @@ def test_create_skill_rejects_reserved_name(admin_user: DATestUser) -> None:
     )
 
 
-def test_create_skill_allows_disabled_duplicate_name(admin_user: DATestUser) -> None:
+def test_create_skill_refuses_a_name_in_my_uploads(admin_user: DATestUser) -> None:
     name = f"duplicate-{uuid4().hex[:8]}"
 
     first = SkillManager.create_custom(admin_user, name=name)
-    second = SkillManager.create_custom(admin_user, name=name, auto_enable=False)
+    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+        SkillManager.create_custom(admin_user, name=name, auto_enable=False)
 
-    assert first.id != second.id
-    assert first.enabled is True
-    assert second.enabled is False
-    matching = [
-        skill
+    response = exc_info.value.response
+    assert response.status_code == 409
+    assert response.json()["error_code"] == "CONFLICT"
+    assert response.json()["taken_name"] == name
+    listed = [
+        skill.id
         for skill in SkillManager.list_all(admin_user).customs
         if skill.name == name
     ]
-    assert {skill.id for skill in matching} == {first.id, second.id}
+    assert listed == [first.id]
 
 
 def test_create_skill_413_on_oversized_bundle(admin_user: DATestUser) -> None:
@@ -328,7 +330,7 @@ def test_replace_group_shares_400_on_unknown_group_id(
 def test_delete_skill_404_for_nonexistent(admin_user: DATestUser) -> None:
     bogus_id = uuid4()
     response = client.delete(
-        f"{API_SERVER_URL}/skills/custom/{bogus_id}",
+        f"{API_SERVER_URL}/plugins/{bogus_id}",
         headers=admin_user.headers,
     )
     assert response.status_code == 404

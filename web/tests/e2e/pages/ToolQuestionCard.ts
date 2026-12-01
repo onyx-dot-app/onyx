@@ -112,18 +112,18 @@ export class ToolQuestionCard {
   }
 
   /**
-   * The record of the questions that `line` names: how they ended, and a
-   * line per question. Nothing waits after it.
+   * The record of the questions: a timeline step titled with the answer
+   * count, or else with how the questions ended. Its live region announces
+   * the same title. Nothing waits after it.
    */
-  async expectRecord(
-    title: string,
-    line: string,
-    timeout = 30_000
-  ): Promise<void> {
+  async expectRecord(outcome: string, timeout = 30_000): Promise<void> {
     const record = this.records.filter({
-      has: this.page.getByText(line, { exact: true }),
+      has: this.page.getByRole("button", {
+        name: `Expand ${outcome}`,
+        exact: true,
+      }),
     });
-    await expect(record.getByRole("status")).toHaveText(title, { timeout });
+    await expect(record.getByRole("status")).toHaveText(outcome, { timeout });
     await expect(this.region).toHaveCount(0);
   }
 }

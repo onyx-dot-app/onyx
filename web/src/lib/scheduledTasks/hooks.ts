@@ -7,12 +7,15 @@ import type {
   UnviewedTaskCountResponse,
 } from "@/app/craft/v1/tasks/types";
 import { decodeUtcCronToLocalPayload } from "@/app/craft/v1/tasks/schedule";
-import type { ScheduledRunContext } from "@/lib/scheduledTasks/types";
+import type {
+  ScheduledRunContext,
+  ScheduledTaskListResponse,
+} from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 
 const UNVIEWED_COUNT_REFRESH_INTERVAL_MS = 30000;
-const RUN_IN_FLIGHT_REFRESH_INTERVAL_MS = 5000;
+export const RUN_IN_FLIGHT_REFRESH_INTERVAL_MS = 5000;
 
 function useUnviewedCount(key: string | null): number {
   const { data } = useSWR<UnviewedTaskCountResponse>(
@@ -38,13 +41,25 @@ export function useUnviewedChatScheduledTaskCount(): number {
   return useUnviewedCount(SWR_KEYS.chatScheduledTasksUnviewedCount);
 }
 
-/** Refresh every cache that shows viewed state for the runs of `taskId`. */
+/** Refresh every cache that shows viewed state for the runs of `taskId`, on
+ * both the app and the Craft mount of the API. */
 export async function revalidateScheduledRunViews(taskId: string) {
-  const runsKey = SWR_KEYS.scheduledTaskRuns(taskId);
+  const runsKeys = [
+    SWR_KEYS.chatScheduledTaskRuns(taskId),
+    SWR_KEYS.scheduledTaskRuns(taskId),
+  ];
   await Promise.all([
+    mutate(SWR_KEYS.chatScheduledTasksUnviewedCount),
+    mutate(SWR_KEYS.chatScheduledTasks),
+    mutate(SWR_KEYS.chatScheduledTask(taskId)),
     mutate(SWR_KEYS.scheduledTasksUnviewedCount),
     mutate(SWR_KEYS.scheduledTasks),
-    mutate((key) => typeof key === "string" && key.startsWith(runsKey)),
+    mutate(SWR_KEYS.scheduledTask(taskId)),
+    mutate(
+      (key) =>
+        typeof key === "string" &&
+        runsKeys.some((runsKey) => key.startsWith(runsKey))
+    ),
   ]);
 }
 
@@ -52,15 +67,23 @@ export async function revalidateScheduledRunViews(taskId: string) {
  * the background. */
 export const TASK_REFRESH_INTERVAL_MS = 30_000;
 
-/** As `revalidateScheduledRunViews`, for the tasks that run in chat. */
-export async function revalidateChatScheduledRunViews(taskId: string) {
-  const runsKey = SWR_KEYS.chatScheduledTaskRuns(taskId);
-  await Promise.all([
-    mutate(SWR_KEYS.chatScheduledTasksUnviewedCount),
-    mutate(SWR_KEYS.chatScheduledTasks),
-    mutate(SWR_KEYS.chatScheduledTask(taskId)),
-    mutate((key) => typeof key === "string" && key.startsWith(runsKey)),
-  ]);
+/** The user's scheduled tasks that run in chat. A run in flight changes
+ * within seconds, so the list refetches faster while one is. */
+export function useScheduledTasks() {
+  return useSWR<ScheduledTaskListResponse, Error>(
+    SWR_KEYS.chatScheduledTasks,
+    errorHandlingFetcher,
+    {
+      refreshInterval: (latest) =>
+        latest?.items.some(
+          (task) =>
+            task.last_run?.status === "QUEUED" ||
+            task.last_run?.status === "RUNNING"
+        )
+          ? RUN_IN_FLIGHT_REFRESH_INTERVAL_MS
+          : TASK_REFRESH_INTERVAL_MS,
+    }
+  );
 }
 
 /** The scheduled run a chat belongs to; null for a chat that no task

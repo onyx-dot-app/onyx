@@ -159,6 +159,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
     selectionBehavior = "no-select",
     onSelectionChange,
     onRowClick,
+    canClickRow,
     getRowLabel,
     query,
     height,
@@ -238,6 +239,11 @@ export function Table<TData>(props: DataTableProps<TData>) {
     values,
     initialViewSelected,
     getRowId,
+    // From the column definition: a hidden qualifier still limits selection.
+    enableRowSelection:
+      qualifierColDef?.kind === "qualifier"
+        ? (qualifierColDef.canSelect ?? true)
+        : true,
     onSelectionChange,
     query,
     serverSide: serverSide
@@ -411,6 +417,12 @@ export function Table<TData>(props: DataTableProps<TData>) {
                             {isMultiSelect && (
                               <InputCheckbox
                                 aria-label={strings.selectAll}
+                                disabled={
+                                  selectedCount === 0 &&
+                                  !table
+                                    .getFilteredRowModel()
+                                    .flatRows.some((row) => row.getCanSelect())
+                                }
                                 checked={isAllRowsSelected}
                                 indeterminate={
                                   !isAllRowsSelected && selectedCount > 0
@@ -532,6 +544,10 @@ export function Table<TData>(props: DataTableProps<TData>) {
               )}
               {table.getRowModel().rows.map((row) => {
                 const rowId = hasDraggable ? getRowId(row.original) : undefined;
+                const rowClick =
+                  onRowClick && (canClickRow?.(row.original) ?? true)
+                    ? onRowClick
+                    : undefined;
 
                 return (
                   <TableRow
@@ -539,19 +555,22 @@ export function Table<TData>(props: DataTableProps<TData>) {
                     sortableId={rowId}
                     prominence={prominence}
                     selected={row.getIsSelected()}
-                    data-clickable={onRowClick ? true : undefined}
-                    tabIndex={onRowClick ? 0 : undefined}
+                    passive={
+                      onRowClick !== undefined && !rowClick && !isSelectable
+                    }
+                    data-clickable={rowClick ? true : undefined}
+                    tabIndex={rowClick ? 0 : undefined}
                     aria-label={
-                      onRowClick ? getRowLabel?.(row.original) : undefined
+                      rowClick ? getRowLabel?.(row.original) : undefined
                     }
                     onKeyDown={(event) => {
                       if (
-                        onRowClick &&
+                        rowClick &&
                         event.currentTarget === event.target &&
                         (event.key === "Enter" || event.key === " ")
                       ) {
                         event.preventDefault();
-                        onRowClick(row.original);
+                        rowClick(row.original);
                       }
                     }}
                     onClick={() => {
@@ -561,9 +580,11 @@ export function Table<TData>(props: DataTableProps<TData>) {
                       ) {
                         return;
                       }
-                      if (onRowClick) {
-                        onRowClick(row.original);
-                      } else if (isSelectable) {
+                      // A row that opts out of `onRowClick` still selects
+                      // in a selectable table.
+                      if (rowClick) {
+                        rowClick(row.original);
+                      } else if (isSelectable && row.getCanSelect()) {
                         if (!isMultiSelect) {
                           // single-select: clear all, then select this row
                           table.toggleAllRowsSelected(false);
@@ -594,6 +615,9 @@ export function Table<TData>(props: DataTableProps<TData>) {
                               background={qDef.background}
                               avatar={qDef.avatar}
                               selectable={showQualifierCheckbox}
+                              disabled={
+                                showQualifierCheckbox && !row.getCanSelect()
+                              }
                               selected={
                                 showQualifierCheckbox && row.getIsSelected()
                               }

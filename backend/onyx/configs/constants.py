@@ -507,6 +507,9 @@ class FileOrigin(str, Enum):
     CHAT_ARTIFACT = "chat_artifact"
     # A JPEG of a published file's first page (ChatArtifactVersion).
     CHAT_ARTIFACT_THUMBNAIL = "chat_artifact_thumbnail"
+    # The PDF of a PowerPoint or Word chat file, for its preview
+    # (ChatArtifactVersion.preview_file_id, UserFile.preview_file_id).
+    CHAT_FILE_PREVIEW = "chat_file_preview"
     CONNECTOR = "connector"
     CONNECTOR_FILE_UPLOAD = "connector_file_upload"
     CONNECTOR_METADATA = "connector_metadata"
@@ -783,6 +786,7 @@ class OnyxCeleryTask:
     RUN_PORT_ATTEMPT = "run_port_attempt"
     RUN_USER_FILE_PORT_ATTEMPT = "run_user_file_port_attempt"
     CHECK_FOR_PORT = "check_for_port"
+    WARM_INDEX_BEFORE_SWAP = "warm_index_before_swap"
 
     # Connector checkpoint cleanup
     CHECK_FOR_CHECKPOINT_CLEANUP = "check_for_checkpoint_cleanup"
@@ -870,6 +874,8 @@ class OnyxCeleryTask:
     RECONCILE_SANDBOX_RUNTIMES = "reconcile_sandbox_runtimes"
     PURGE_EXPIRED_HARNESS_SESSIONS = "purge_expired_harness_sessions"
     PUSH_SKILLS_TO_USERS = "push_skills_to_users"
+    SWEEP_HARNESS_CONTAINERS = "sweep_harness_containers"
+    STOP_IDLE_HARNESS_CONTAINER = "stop_idle_harness_container"
     SYNC_MARKETPLACE = "sync_marketplace"
 
     # Scheduled tasks (Craft)

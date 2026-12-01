@@ -3,6 +3,7 @@
 import threading
 import time
 from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
 from typing import Any
 
 import pytest
@@ -33,6 +34,7 @@ from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeCallFinished,
+    CodeModeCallProgress,
     CodeModeCallStarted,
     CodeModeExecutionResult,
     CodeModeStdout,
@@ -45,6 +47,7 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     DEFAULT_EXECUTE_YIELD_MS,
     OPENAI_CODE_MODE,
 )
+from onyx.tools.tool_implementations.sandbox.models import CommandApprovalRequest
 from onyx.utils.threadpool_concurrency import start_thread_future
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.unit.onyx.tools.code_mode.fakes import (
@@ -111,7 +114,7 @@ class Response:
         self.recorded.append(
             ToolResultMessage(
                 tool_call_id=invocation.call_id,
-                tool_name="exec",
+                tool_name="execute_code",
                 content=result.content,
                 details=result.details,
                 is_error=result.is_error,
@@ -260,6 +263,40 @@ def test_events_between_observations_go_to_the_next_one() -> None:
     assert "".join(e.text for e in events if isinstance(e, CodeModeStdout)) == "x\n"
 
 
+def test_an_approval_card_between_observations_is_kept_past_the_progress_cap() -> None:
+    """A command approval card shows once, so a full progress buffer between
+    observations does not drop it."""
+    card = CommandApprovalRequest(
+        approval_id="a1",
+        app_name="Tracker",
+        action_type="issues.create",
+        display_name="Create an issue",
+        arguments={},
+        can_approve_for_command=True,
+        expires_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+
+    def noisy(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+        for _ in range(cells_module.MAX_BUFFERED_PROGRESS_EVENTS):
+            invocation.update(ToolProgress(details=CodeModeStdout(text="x")))
+        invocation.update(ToolProgress(details=card))
+        return ToolResult(content='"done"')
+
+    response = Response()
+    response.execute = CodeModeTool(
+        [FakeTool("noisy", noisy)], cells=response.cells, limits=LIMITS
+    )
+    response.wait_tool = WaitCodeTool(response.cells, response.execute.program)
+    response.run("yield_control()\nawait tools.noisy(value='x')\n")
+    until(lambda: response.ended(1))
+    response.wait(1)
+
+    assert any(
+        isinstance(event, CodeModeCallProgress) and event.details == card
+        for event in response.last_events()
+    )
+
+
 def test_terminate_stops_the_cell() -> None:
     response = Response()
     response.run(
@@ -327,7 +364,7 @@ def test_unknown_and_earlier_cell_ids() -> None:
     assert stopped.is_error
     assert stopped.content == (
         "Cell 1 stopped when its response ended or its run paused. Start a new "
-        "exec call."
+        "execute_code call."
     )
     missing = later.wait(9)
     assert missing.content == "Cell 9 does not exist."
@@ -581,7 +618,7 @@ def test_closing_record_lists_what_ran_after_the_last_observation() -> None:
         history=[
             ToolResultMessage(
                 tool_call_id="call_1",
-                tool_name="exec",
+                tool_name="execute_code",
                 content=amended.content,
                 details=amended.details,
             )
@@ -791,7 +828,7 @@ def test_restored_running_observation_is_amended_as_interrupted() -> None:
     history: list[Message] = [
         ToolResultMessage(
             tool_call_id="old",
-            tool_name="exec",
+            tool_name="execute_code",
             content="Execution running",
             details=saved,
         )
@@ -799,7 +836,7 @@ def test_restored_running_observation_is_amended_as_interrupted() -> None:
     response = Response(history=history)
     assert response.wait(3).content == (
         "Cell 3 stopped when its response ended or its run paused. Start a new "
-        "exec call."
+        "execute_code call."
     )
     amended = response.finish()["old"]
     closing = _details(amended).closing

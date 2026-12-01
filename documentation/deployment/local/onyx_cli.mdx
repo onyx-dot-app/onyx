@@ -72,6 +72,8 @@ Re-running `deploy install` on an existing deployment asks a single question:
 |------|-------------|
 | `--lite` | Deploy Onyx Lite (no OpenSearch, Redis, or model servers) |
 | `--include-craft` | Enable [Onyx Craft](/deployment/local/craft_docker_compose) — Craft is opt-in via this flag only and is not offered by the interactive prompt. Craft requires a Business or Enterprise license |
+| `--include-sandbox` | Run [chat sandboxes](/deployment/local/docker#chat-sandboxes) as Docker containers (Onyx v6 or later). This mounts the Docker socket on `api_server` and `background`, so use it only on a host that you control. The CLI keeps the choice for later runs. Not with `--lite` |
+| `--sandbox-docker-runtime <runtime>` | OCI runtime of the chat sandbox containers, for example `runsc` (gVisor, not supported yet). Needs `--include-sandbox` |
 | `--tag <version>` | Image tag to deploy (default: the latest Onyx release) |
 | `--dir <path>` | Deployment directory (default: `~/.config/onyx`, or an existing `./onyx_data`) |
 | `--project <name>` | Docker Compose project name (default: the name recorded by the CLI, else `onyx`) |
@@ -157,6 +159,12 @@ The upgrade is designed to preserve your customizations:
   Files you hand-edited are detected via the manifest, backed up,
   and only overwritten after you confirm (or with `--force`).
 - Downgrades to an older version warn and require confirmation or `--allow-downgrade`.
+
+<Warning>
+  A release can ship a newer OpenSearch. After the upgrade, an older OpenSearch cannot open the data,
+  so a downgrade does not bring search back. Back up the `opensearch-data` volume first if you may need to roll back.
+  Without a backup, a rollback means a full re-index.
+</Warning>
 
 The running services keep serving while the new images download and are then recreated on the new version.
 `upgrade` accepts the same `--dir`, `--project`, `--prod`, `--no-prompt`, `--local`, `--offline`, `--no-wait`,

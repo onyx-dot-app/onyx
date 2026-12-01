@@ -104,6 +104,7 @@ export const SWR_KEYS = {
   authType: "/api/auth/type",
   adminSecuritySettings: "/api/admin/security",
   adminSecurityPinnedFields: "/api/admin/security/pinned-fields",
+  adminAuditStatus: "/api/admin/security/audit-status",
   incognitoAvailability: "/api/chat/incognito-availability",
   // A chat file's preview data, not a URL: see `useChatFilePreview`
   chatFilePreview: (fileId: string) => `chat-file-preview:${fileId}`,
@@ -118,6 +119,8 @@ export const SWR_KEYS = {
     `/api/chat/chat-session/${sessionId}/status`,
   chatSessionAgents: (sessionId: string) =>
     `/api/chat/chat-session/${sessionId}/agents`,
+  chatSubagentHistory: (sessionId: string, agentId: string) =>
+    `/api/chat/chat-session/${sessionId}/agents/${agentId}/history`,
   pendingChatMessages: (sessionId: string) =>
     `/api/chat/chat-session/${sessionId}/pending-messages`,
   maxSelectedDocumentTokens: (personaId: number) =>
@@ -271,6 +274,10 @@ export const SWR_KEYS = {
   adminUserGroupsWithDefault:
     "/api/manage/admin/user-group?include_default=true",
   shareableGroups: "/api/manage/user-groups/minimal",
+  shareableGroupsManageableFor: (permission: string) =>
+    `/api/manage/user-groups/minimal?manageable_for=${encodeURIComponent(permission)}`,
+  shareableUsers: (includeApiKeys: boolean) =>
+    `/api/users?include_api_keys=${includeApiKeys}`,
   userGroupPermissions: (groupId: number) =>
     `/api/manage/admin/user-group/${groupId}/permissions`,
   permissionRegistry: "/api/manage/admin/permissions/registry",
@@ -301,21 +308,21 @@ export const SWR_KEYS = {
   assistantPreferences: "/api/user/assistant/preferences",
 
   // ── Skills ────────────────────────────────────────────────────────────────
-  userSkills: "/api/skills",
-  chatSkills: "/api/skills/chat",
-  userSkill: (skillId: string) => `/api/skills/${skillId}`,
-  userSkillPreview: (skillId: string) => `/api/skills/${skillId}/preview`,
+  userSkills: "/api/plugins",
+  chatSkills: "/api/plugins/chat-skills",
+  userSkill: (skillId: string) => `/api/plugins/${skillId}`,
+  userSkillPreview: (skillId: string) => `/api/plugins/${skillId}/preview`,
   pluginSkill: (pluginId: string, path: string) =>
-    `/api/skills/${pluginId}/plugin-skill?path=${encodeURIComponent(path)}`,
-  skillSharing: (skillId: string) => `/api/skills/custom/${skillId}/share`,
-  editableSkill: (skillId: string) => `/api/skills/custom/${skillId}/edit`,
-  skillReviewRequests: "/api/skills/review-requests",
-  skillLimitUsers: "/api/skills/users-over-limit",
+    `/api/plugins/${pluginId}/skill?path=${encodeURIComponent(path)}`,
+  pluginSharing: (pluginId: string) => `/api/plugins/${pluginId}/share`,
+  editablePlugin: (pluginId: string) => `/api/plugins/${pluginId}/edit`,
+  pluginReviewRequests: "/api/plugins/review-requests",
+  skillLimitUsers: "/api/plugins/users-over-limit",
   organizationLibraryDefaultAccess:
-    "/api/skills/organization-library/default-access",
-  skillVersions: (skillId: string) => `/api/skills/custom/${skillId}/versions`,
-  skillVersion: (skillId: string, versionId: string) =>
-    `/api/skills/custom/${skillId}/versions/${versionId}`,
+    "/api/plugins/organization-library/default-access",
+  pluginVersions: (pluginId: string) => `/api/plugins/${pluginId}/versions`,
+  pluginVersion: (pluginId: string, versionId: string) =>
+    `/api/plugins/${pluginId}/versions/${versionId}`,
   marketplaces: "/api/marketplaces",
   marketplace: (marketplaceId: string) => `/api/marketplaces/${marketplaceId}`,
 

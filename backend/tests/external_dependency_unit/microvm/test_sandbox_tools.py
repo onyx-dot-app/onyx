@@ -36,7 +36,7 @@ from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat import execution, process_message
 from onyx.chat import files as chat_files
-from onyx.chat.agent import ChatAgent
+from onyx.chat.agent import ChatFeature
 from onyx.chat.chat_processing_checker import get_processing_stream
 from onyx.chat.execution import chat_turn_work
 from onyx.chat.incognito_context import teardown_incognito_session
@@ -106,7 +106,7 @@ from onyx.db.search_settings import get_current_search_settings
 from onyx.db.skill import delete_skill
 from onyx.db.tools import get_builtin_tool
 from onyx.db.users import fetch_user_by_id
-from onyx.deep_research.agent import DeepResearchAgent
+from onyx.deep_research.agent import DeepResearchFeature
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -133,6 +133,7 @@ from onyx.llm.model_response import (
 from onyx.llm.models import (
     AssistantMessage,
     GenerationRequest,
+    SystemMessage,
     TextContent,
     TextContentPart,
     ToolCall,
@@ -144,11 +145,10 @@ from onyx.microvm.daemon_client import SandboxDaemonErrorReason
 from onyx.microvm.generated.sandboxd.v1 import sandboxd_pb2
 from onyx.prompts.sandbox_tools import ATTACHMENTS_NOT_SAVED_NOTE, CHAT_FILES_LAYOUT
 from onyx.server.features.action_policies.models import ApprovalChoice
-from onyx.server.features.build.sandbox import harness_factory
+from onyx.server.features.build.sandbox import daemon_harness, harness_factory
 from onyx.server.features.build.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
 from onyx.server.features.build.sandbox.file_copy_state import copy_generation_key
 from onyx.server.features.build.sandbox.firecracker import (
-    harness_sandbox,
     harness_state,
     purge,
 )
@@ -161,7 +161,7 @@ from onyx.server.features.build.sandbox.firecracker.harness_state import (
 from onyx.server.features.build.sandbox.firecracker.models import ExecSessionTable
 from onyx.server.features.build.sandbox.harness_base import (
     ONYX_VM_FILES_ROOT,
-    RENDER_FIRST_PAGE_ROOT,
+    RENDER_PREVIEW_ROOT,
     TOOL_RESULTS_ROOT,
     ExecSessionNotFoundError,
 )
@@ -191,7 +191,7 @@ from onyx.server.query_and_chat.streaming_models import StreamingError
 from onyx.skills.ingest import delete_bundle_blob
 from onyx.tools.constants import (
     EXEC_COMMAND_TOOL_NAME,
-    EXEC_TOOL_NAME,
+    EXECUTE_CODE_TOOL_NAME,
     INTERNAL_SEARCH_TOOL_NAME,
     LOAD_SKILL_TOOL_NAME,
     POSTGRES_TOOL_NAME,
@@ -358,7 +358,9 @@ def sandbox(
     )
     monkeypatch.setattr(harness_factory, "HARNESS_SANDBOX_ENABLED", True)
     monkeypatch.setattr(harness_factory, "_instance", instance)
-    monkeypatch.setattr(process_message, "HARNESS_SANDBOX_ENABLED", True)
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: True)
+    monkeypatch.setattr(process_message, "sandbox_tools_configured", lambda: True)
+    monkeypatch.setattr(process_message, "browser_tools_available", lambda **_: True)
     return instance
 
 
@@ -756,6 +758,9 @@ def test_a_turn_that_parks_for_approval_and_its_resumed_root_each_end_the_turn(
     ref = chat.ref(db_session)
     assert _stops(parts) == [packets.AWAITING_USER]
     assert ended == [ref]
+    # With `auto`, the node can stop serving during the park; the resumed root
+    # keeps its sandbox tools.
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: False)
 
     # The approval resumes the root from its saved state with new agent and
     # tool objects, as another API pod does; its release ends the turn again.
@@ -1125,7 +1130,7 @@ def test_an_anonymous_turn_offers_no_sandbox(
 def test_a_running_command_takes_input_polls_and_stops_through_write_stdin(
     monkeypatch: pytest.MonkeyPatch, make_tools: MakeTools
 ) -> None:
-    monkeypatch.setattr(harness_sandbox, "POLL_MIN_YIELD_MS", 250)
+    monkeypatch.setattr(daemon_harness, "POLL_MIN_YIELD_MS", 250)
     tools = make_tools()
     started, _ = _run(tools.exec_command, {"cmd": "cat", "yield_time_ms": 250})
     running = started.details
@@ -1190,7 +1195,7 @@ def test_the_claude_shell_runs_commands_by_its_own_arguments(
     `run_in_background` returns at once with the session ID while the
     command runs. write_stdin takes its wait as `timeout` too, and
     `description` changes nothing."""
-    monkeypatch.setattr(harness_sandbox, "POLL_MIN_YIELD_MS", 250)
+    monkeypatch.setattr(daemon_harness, "POLL_MIN_YIELD_MS", 250)
     tools = make_tools()
     assert tools.bash.name == "bash"
     bash = tools.bash.tool_definition().parameters["properties"]
@@ -1723,12 +1728,35 @@ def test_claude_models_get_edit_and_write_and_others_apply_patch(
     assert offered & (file_tools | {ApplyPatchTool.NAME}) == (
         file_tools if claude else {ApplyPatchTool.NAME}
     )
-    # The system prompt's sandbox section names the turn's file tools.
-    assert (
-        "edit files with `edit` and create or overwrite files with `write`."
-        if claude
-        else "edit files with `apply_patch`."
-    ) in str(request["prompt"])
+    # The file tools say that the user sees each change as a diff.
+    descriptions = {
+        tool["function"]["name"]: tool["function"]["description"]
+        for tool in request.get("tools") or []
+    }
+    assert all(
+        "The user sees the change as a diff." in descriptions[name]
+        for name in (file_tools if claude else {ApplyPatchTool.NAME})
+    )
+    # The browser tools (on by default) come with their usage guidance in
+    # browser_open's description; the system prompt does not name them.
+    assert "browser_open" in offered
+    assert "take control" in descriptions["browser_open"]
+    assert "browser_open" not in str(request["prompt"])
+
+
+@pytest.mark.usefixtures("node")
+def test_the_browser_setting_turns_the_browser_tools_off(
+    monkeypatch: pytest.MonkeyPatch, chat: SandboxChat
+) -> None:
+    monkeypatch.setattr(process_message, "load_browser_enabled", lambda: False)
+    llm = NamedChatLLM([Delta(content="Ready.")], model_name="gpt-5.1")
+    chat.send(llm)
+
+    [request] = llm.requests
+    offered = {tool["function"]["name"] for tool in request.get("tools") or []}
+    assert SHELL_SHAPES[ToolFamily.OPENAI].name in offered
+    assert not {name for name in offered if name.startswith("browser_")}
+    assert "browser_open" not in str(request["prompt"])
 
 
 @pytest.mark.usefixtures("node")
@@ -1828,10 +1856,6 @@ def test_a_program_edits_and_writes_files(
     )
     chat.send(llm, code_mode=True)
 
-    assert (
-        "edit files with `tools.edit` and create or overwrite files with "
-        "`tools.write`." in str(llm.requests[0]["prompt"])
-    )
     text = last_tool_text(llm, "code")
     assert "File created successfully at: a.txt" in text
     assert "The file a.txt has been updated successfully." in text
@@ -2048,7 +2072,9 @@ def test_a_subagent_that_ends_during_a_root_call_leaves_the_turn_to_the_root(
                 ),
                 ToolCall(
                     id="exec",
-                    name=EXEC_TOOL_NAME if code_mode else EXEC_COMMAND_TOOL_NAME,
+                    name=EXECUTE_CODE_TOOL_NAME
+                    if code_mode
+                    else EXEC_COMMAND_TOOL_NAME,
                     arguments={"code": "await tools.exec_command(cmd='echo hi')"}
                     if code_mode
                     else {"cmd": "echo hi"},
@@ -2147,16 +2173,16 @@ def test_every_agent_gets_the_sandbox_tools_when_harness_sandboxes_run(
     sandbox: FirecrackerHarnessSandbox,  # noqa: ARG001
     enabled: bool,
 ) -> None:
-    monkeypatch.setattr(process_message, "HARNESS_SANDBOX_ENABLED", enabled)
-    built: list[ChatAgent | DeepResearchAgent] = []
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: enabled)
+    built: list[tuple[Agent, ChatFeature | DeepResearchFeature]] = []
     create_chat_agent = execution.create_chat_agent
 
     def recorded_create_chat_agent(
         *args: Any, **kwargs: Any
-    ) -> ChatAgent | DeepResearchAgent:
-        agent = create_chat_agent(*args, **kwargs)
-        built.append(agent)
-        return agent
+    ) -> tuple[Agent, ChatFeature | DeepResearchFeature]:
+        created = create_chat_agent(*args, **kwargs)
+        built.append(created)
+        return created
 
     monkeypatch.setattr(execution, "create_chat_agent", recorded_create_chat_agent)
     no_tools = upsert_persona(
@@ -2183,8 +2209,10 @@ def test_every_agent_gets_the_sandbox_tools_when_harness_sandboxes_run(
         assert SANDBOX_NAMES & offered == (SANDBOX_NAMES if enabled else set())
 
     assert len(built) == 2
-    for agent in built:
-        tools = [tool for tool in agent.application_tools if tool.name in SANDBOX_NAMES]
+    for agent, feature in built:
+        tools = [
+            tool for tool in feature.application_tools if tool.name in SANDBOX_NAMES
+        ]
         if enabled:
             # The three tools have no tool row; the root's runs end their turn.
             assert sorted(tool.name for tool in tools) == sorted(SANDBOX_NAMES)
@@ -2220,13 +2248,13 @@ def test_a_deep_research_turn_offers_no_sandbox(
         )
     try:
         assert not setup.sandbox_tools
-        agent = execution.create_chat_agent(
+        agent, feature = execution.create_chat_agent(
             setup, user, 0, CancellationSignal(), False, with_subagents=False
         )
     finally:
         setup.admission.release()
-    assert isinstance(agent, DeepResearchAgent)
-    assert not {tool.name for tool in agent.application_tools} & SANDBOX_NAMES
+    assert isinstance(feature, DeepResearchFeature)
+    assert not {tool.name for tool in feature.application_tools} & SANDBOX_NAMES
     assert agent.on_drained is None
 
 
@@ -2301,7 +2329,7 @@ def test_a_chat_delete_purges_the_session_directory_hard_or_soft(
     node: RunningFakeAgent,
     make_tools: MakeTools,
 ) -> None:
-    monkeypatch.setattr(purge, "HARNESS_SANDBOX_ENABLED", True)
+    monkeypatch.setattr(purge, "HARNESS_SANDBOX_CONFIGURED", True)
     refs: dict[str, HarnessSandboxRef] = {}
     for name in ("hard", "soft", "bulk"):
         chat_session = create_chat_session(db_session, name, user.id, persona_id=0)
@@ -2579,6 +2607,19 @@ def test_everyone_who_can_read_the_chat_can_download_a_published_file(
         get_default_file_store().delete_file(file.file_id)
 
 
+def _preview_ids(db_session: Session, name: str) -> list[str]:
+    """The preview PDF records of published files named `name`."""
+    db_session.expire_all()
+    return list(
+        db_session.scalars(
+            select(FileRecord.file_id).where(
+                FileRecord.file_origin == FileOrigin.CHAT_FILE_PREVIEW,
+                FileRecord.display_name == f"{name} preview",
+            )
+        )
+    )
+
+
 def _thumbnail_ids(db_session: Session, name: str) -> list[str]:
     """The thumbnail records of published files named `name`."""
     db_session.expire_all()
@@ -2603,7 +2644,9 @@ def test_a_published_document_gets_a_thumbnail_with_the_chat_access_and_delete(
 ) -> None:
     """A PDF, a deck and a Word file each get a JPEG of their first page, also
     under the Onyx directory, which reads with the file's chat access and goes
-    with the chat's hard delete. A markdown file gets none."""
+    with the chat's hard delete. The deck and the Word file also get the PDF
+    of the same LibreOffice run, which only their preview request serves and
+    which goes with the hard delete too. A markdown file gets neither."""
     chat_session = create_chat_session(
         db_session, "thumbnails", user.id, persona_id=DEFAULT_PERSONA_ID
     )
@@ -2650,6 +2693,38 @@ def test_a_published_document_gets_a_thumbnail_with_the_chat_access_and_delete(
         file.thumbnail_file_id
         for file in get_chat_published_files(chat_session.id, db_session)
     ] == [*thumbnail_ids, None]
+    previews = dict(
+        db_session.execute(
+            select(
+                ChatArtifactVersion.file_id, ChatArtifactVersion.preview_file_id
+            ).where(
+                ChatArtifactVersion.file_id.in_(
+                    [file.file_id for file in result.details.files]
+                )
+            )
+        )
+        .tuples()
+        .all()
+    )
+    assert [previews[file.file_id] for file in (pdf, chart_file, notes)] == [
+        None,
+        None,
+        None,
+    ]
+    preview_ids = [
+        preview_id
+        for preview_id in (previews[deck.file_id], previews[memo.file_id])
+        if preview_id is not None
+    ]
+    assert len(preview_ids) == 2
+    for preview_id, source in zip(preview_ids, (b"deck", b"memo"), strict=True):
+        record = store.read_file_record(preview_id)
+        assert (record.file_origin, record.file_type) == (
+            FileOrigin.CHAT_FILE_PREVIEW,
+            "application/pdf",
+        )
+        assert store.read_file(preview_id).read() == b"%PDF-" + source
+        assert not user_can_access_chat_file(preview_id, user, db_session)
 
     # Office files convert to a PDF in a scratch directory of their own,
     # which the render deletes.
@@ -2682,13 +2757,13 @@ def test_a_published_document_gets_a_thumbnail_with_the_chat_access_and_delete(
     assert all(
         execution.env == {"SAL_USE_VCLPLUGIN": "svp"}
         and execution.argv[1].startswith(
-            f"-env:UserInstallation=file://{RENDER_FIRST_PAGE_ROOT}/"
+            f"-env:UserInstallation=file://{RENDER_PREVIEW_ROOT}/"
         )
         for execution in commands
         if execution.argv[0] == "soffice"
     )
     assert not any(
-        key[2].startswith(RENDER_FIRST_PAGE_ROOT + "/") for key in node.agent.files
+        key[2].startswith(RENDER_PREVIEW_ROOT + "/") for key in node.agent.files
     )
 
     other = make_test_user("thumbnail_viewer")
@@ -2701,7 +2776,33 @@ def test_a_published_document_gets_a_thumbnail_with_the_chat_access_and_delete(
     delete_chat_session_by_id(
         chat_session.id, hard_delete=True, user=user, db_session=db_session
     )
-    assert _remaining_file_ids(db_session, thumbnail_ids) == []
+    assert _remaining_file_ids(db_session, [*thumbnail_ids, *preview_ids]) == []
+
+
+@pytest.mark.usefixtures("node", "initialize_file_store")
+def test_a_deck_whose_pdf_is_too_large_publishes_with_its_thumbnail(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    user: User,
+    sandbox: FirecrackerHarnessSandbox,
+    make_tools: MakeTools,
+) -> None:
+    monkeypatch.setattr(daemon_harness, "RENDER_PREVIEW_MAX_PDF_BYTES", 3)
+    tools = make_tools(
+        create_chat_session(
+            db_session, "large deck", user.id, persona_id=DEFAULT_PERSONA_ID
+        ).id
+    )
+    name = f"{uuid4().hex}.pptx"
+    sandbox.write_file(tools.ref, name, b"deck")
+
+    result, _ = _run(tools.create_file, {"files": [name]})
+
+    assert isinstance(result.details, PublishedFiles)
+    [deck] = result.details.files
+    assert deck.thumbnail_file_id is not None
+    assert _thumbnail_ids(db_session, name) == [deck.thumbnail_file_id]
+    assert _preview_ids(db_session, name) == []
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -2913,9 +3014,9 @@ def test_a_publish_that_fails_on_one_file_publishes_none(
             db_session, "published", user.id, persona_id=DEFAULT_PERSONA_ID
         ).id
     )
-    # It renders: the fake pdftoppm reads a file that starts with "%PDF".
-    first = f"{uuid4().hex}.pdf"
-    sandbox.write_file(tools.ref, first, b"%PDF")
+    # It renders, to a thumbnail and a preview PDF.
+    first = f"{uuid4().hex}.pptx"
+    sandbox.write_file(tools.ref, first, b"deck")
     sandbox.write_file(tools.ref, "out/a.txt", b"a")
     sandbox.write_file(tools.ref, "big.bin", b"x" * 17)
     for vm_path in ("/tmp/chart.svg", f"{ONYX_VM_FILES_ROOT}/dir/a.svg"):
@@ -2926,13 +3027,14 @@ def test_a_publish_that_fails_on_one_file_publishes_none(
     assert result.is_error
     assert result.text.endswith(error)
     # The file that the call copied first is deleted again, with its
-    # thumbnail and its artifact.
+    # thumbnail, its preview and its artifact.
     assert _published_records(db_session, tools.ref.session_id) == []
     assert any(
-        execution.argv[0] == "pdftoppm" and execution.argv[-2].endswith(f"/{first}")
+        execution.argv[0] == "soffice" and execution.argv[-1].endswith(f"/{first}")
         for execution in node.agent.executions[str(tools.ref.sandbox_id)].values()
     )
     assert _thumbnail_ids(db_session, first) == []
+    assert _preview_ids(db_session, first) == []
     assert (
         db_session.scalars(
             select(ChatArtifact.id).where(
@@ -3539,7 +3641,9 @@ def _spills(node: RunningFakeAgent, ref: HarnessSandboxRef) -> dict[str, bytes]:
 def _note(path: str, size: int, body: str, *, code_mode: bool = False) -> str:
     """The model's note of a spilled result."""
     # In code mode the shell is a function of programs.
-    read_with = "tools.exec_command in exec programs" if code_mode else "exec_command"
+    read_with = (
+        "tools.exec_command in execute_code programs" if code_mode else "exec_command"
+    )
     return (
         f'<persisted-output path="{path}" bytes={size}>\n{body}\n'
         f"Read the file with {read_with} (grep, sed, head, tail). It lasts while "
@@ -4060,7 +4164,7 @@ def test_a_chat_without_a_sandbox_keeps_a_large_result_whole(
     node: RunningFakeAgent,
     chat: SandboxChat,
 ) -> None:
-    monkeypatch.setattr(process_message, "HARNESS_SANDBOX_ENABLED", False)
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: False)
     _offer_mcp_tool(monkeypatch, "fetch_report", _big)
     llm = ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
     chat.send(llm)
@@ -4094,7 +4198,7 @@ def test_parallel_cells_over_their_limit_spill_in_one_step_past_the_budget(
                 id=call_id,
                 index=index,
                 function=ResponseFunctionCall(
-                    name="exec",
+                    name="execute_code",
                     arguments=json.dumps(
                         {"code": _ROWS_PROGRAM, "max_output_tokens": 1_250}
                     ),
@@ -4143,7 +4247,7 @@ def test_a_chat_purge_deletes_only_its_own_spilled_results(
     user: User,
     steps: list[Delta],
 ) -> None:
-    monkeypatch.setattr(purge, "HARNESS_SANDBOX_ENABLED", True)
+    monkeypatch.setattr(purge, "HARNESS_SANDBOX_CONFIGURED", True)
     _offer_mcp_tool(monkeypatch, "fetch_report", _big)
     chats = [
         SandboxChat(
@@ -4726,23 +4830,23 @@ def test_a_hosted_agent_run_copies_the_chat_files(
     attach: Attach,
 ) -> None:
     """An agent host runs a worker whose sandbox call copies the chat's
-    files, so a worker on a VM that lost them gets them again. Its
-    exec_command describes the chat's files as the root's does."""
+    files, so a worker on a VM that lost them gets them again. Its system
+    prompt describes the chat's files as the root's does."""
     monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", False)
-    exec_descriptions: dict[str, str] = {}
+    system_prompts: dict[str, str] = {}
 
     def generate(
         request: GenerationRequest, _signal: CancellationSignal
     ) -> AssistantMessage:
         texts = [message.text for message in request.messages]
-        [description] = [
-            tool.description
-            for tool in request.tools
-            if tool.name == EXEC_COMMAND_TOOL_NAME
-        ]
+        system_prompt = "\n".join(
+            message.text
+            for message in request.messages
+            if isinstance(message, SystemMessage)
+        )
         if "Initial task" in texts:
-            if "Follow up" in texts and "hosted" not in exec_descriptions:
-                exec_descriptions["hosted"] = description
+            if "Follow up" in texts and "hosted" not in system_prompts:
+                system_prompts["hosted"] = system_prompt
                 return AssistantMessage(
                     content=[
                         ToolCall(
@@ -4756,9 +4860,9 @@ def test_a_hosted_agent_run_copies_the_chat_files(
                 # Keep this turn active until its background copy finishes.
                 _wait_until(lambda: _attachments(node, ref) == copied)
             return AssistantMessage(content=[TextContent(text="Worker done.")])
-        if "root" in exec_descriptions:
+        if "root" in system_prompts:
             return AssistantMessage(content=[TextContent(text="Started.")])
-        exec_descriptions["root"] = description
+        system_prompts["root"] = system_prompt
         return AssistantMessage(
             content=[
                 ToolCall(
@@ -4854,8 +4958,8 @@ def test_a_hosted_agent_run_copies_the_chat_files(
     hosted_generation = cache.get(copy_generation_key(chat.chat_session_id))
     assert hosted_generation is not None
     assert int(hosted_generation) > int(generation)
-    assert exec_descriptions["root"].endswith(CHAT_FILES_LAYOUT)
-    assert exec_descriptions["hosted"] == exec_descriptions["root"]
+    assert CHAT_FILES_LAYOUT in system_prompts["root"]
+    assert CHAT_FILES_LAYOUT in system_prompts["hosted"]
 
 
 @pytest.mark.usefixtures("sandbox", "node")
@@ -5547,7 +5651,7 @@ def test_open_url_without_a_sandbox_keeps_its_page_excerpts(
     db_session: Session,
     chat: SandboxChat,
 ) -> None:
-    monkeypatch.setattr(process_message, "HARNESS_SANDBOX_ENABLED", False)
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: False)
     pages = [_web_page(index, 40_000) for index in range(1, 4)]
     llm = _search_and_open(pages, "Done.")
     _send_with_pages(chat, db_session, monkeypatch, pages, llm)

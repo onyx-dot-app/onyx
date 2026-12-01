@@ -20,11 +20,12 @@ from onyx.chat.models import (
     CitationMode,
     MessageRendering,
     PresentationMode,
+    RunDocuments,
     ToolApprovalDenial,
 )
 from onyx.chat.response import tool_arguments_for_display
 from onyx.configs.app_configs import INTEGRATION_TESTS_MODE
-from onyx.context.search.models import SearchDoc, SearchDocsResponse
+from onyx.context.search.models import SearchDocsResponse
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
 from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.deep_research.tool_definitions import (
@@ -49,19 +50,20 @@ from onyx.server.features.build.sandbox.models import (
 )
 from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
-from onyx.tools.constants import CODE_MODE_STREAM_TOOL_TYPE, WRITE_STDIN_TOOL_NAME
+from onyx.tools.constants import PYTHON_TOOL_NAME, WRITE_STDIN_TOOL_NAME
 from onyx.tools.interface import parse_tool_arguments
 from onyx.tools.models import (
+    CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
     CustomToolCallSummary,
     CustomToolUserFileSnapshot,
     FileReadResult,
     LlmPythonExecutionResult,
     MemoryUpdated,
-    PythonExecutionDelta,
     ToolCallException,
     ToolExecutionError,
     ToolExecutionException,
 )
+from onyx.tools.tool_implementations.api_app.openapi_parsing import REQUEST_BODY
 from onyx.tools.tool_implementations.code_mode.models import (
     CellWindow,
     CodeModeCall,
@@ -76,7 +78,6 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     RUN_TOOL_NAMES,
     WAIT_TOOL_NAMES,
 )
-from onyx.tools.tool_implementations.custom.openapi_parsing import REQUEST_BODY
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
@@ -85,7 +86,6 @@ from onyx.tools.tool_implementations.images.models import FinalImageGenerationRe
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.question.models import QuestionToolDetails
 from onyx.tools.tool_implementations.question.shapes import (
     QUESTION_SHAPES_BY_NAME,
@@ -94,6 +94,8 @@ from onyx.tools.tool_implementations.question.shapes import (
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_PUBLISH_PATHS,
     ApplyPatchResult,
+    CommandApprovalRequest,
+    CommandApprovalResolved,
     FileToolName,
     PublishedFiles,
     PublishedFileView,
@@ -132,11 +134,9 @@ HIDDEN_TOOLS = frozenset(
 # The card's note between the head and the tail of a spilled result.
 SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 # Tools whose code argument streams to the browser while the model writes it.
-CODE_ARGUMENT_TOOLS = frozenset({PythonTool.NAME, *RUN_TOOL_NAMES})
+CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
 # Tools whose prompt argument streams to the browser while the model writes it.
 PROMPT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME})
-# The `tool_type` that clients see on those streamed arguments.
-CODE_ARGUMENT_STREAM_TYPES = frozenset({PythonTool.NAME, CODE_MODE_STREAM_TOOL_TYPE})
 
 
 class FileToolArguments(NamedTuple):
@@ -357,19 +357,19 @@ class MessageRenderer:
     def __init__(
         self,
         settings: MessageRendering,
-        documents: Mapping[str, SearchDoc],
+        documents: RunDocuments,
         layout: ResponseLayout,
         parent: Placement | None = None,
     ) -> None:
+        """`documents` are those of the message's run up to and including
+        the message's step."""
         self.settings = settings
         self.layout = layout
         self.parent = parent
         self.answer = ""
         self.reasoning = ""
         self.citations: list[packets.CitationInfo] = []
-        self.documents = [
-            documents[key] for key in settings.document_ids if key in documents
-        ]
+        self.documents = list(documents.shown.values())
         self._answer_placement: Placement | None = None
         self._reasoning_placement: Placement | None = None
         self._raw_text = ""
@@ -386,13 +386,7 @@ class MessageRenderer:
             else None
         )
         if self.citation_processor:
-            self.citation_processor.update_citation_mapping(
-                {
-                    number: documents[key]
-                    for number, key in settings.citation_documents.items()
-                    if key in documents
-                }
-            )
+            self.citation_processor.update_citation_mapping(documents.citations)
 
     @property
     def answer_started(self) -> bool:
@@ -507,11 +501,7 @@ class MessageRenderer:
             )
             if report is not None:
                 self._argument_streams[event.content_index] = _ArgumentStream(
-                    event.tool_call_id,
-                    CODE_MODE_STREAM_TOOL_TYPE
-                    if event.tool_name in RUN_TOOL_NAMES
-                    else event.tool_name,
-                    report,
+                    event.tool_call_id, event.tool_name, report
                 )
             if event.tool_name in HIDDEN_TOOLS:
                 return result
@@ -754,12 +744,18 @@ class ToolRenderer:
         # The content of a result without details that the card shows.
         self._last_content: str | None = None
         self.has_child_output = False
-        self._has_python_output = False
         self._files: set[str] = set()
         self._started = False
         self._finished = False
         # The end packet of a failed call, chosen with the start packet.
         self._own_end: OwnEndPacket | None = None
+        # The call shows on the generic tool card (CustomToolStart).
+        self._generic_display = False
+        # An approval request of the call ended without an approval, so its
+        # error result is that decision, not a failure.
+        self._not_approved = False
+        # The command approval cards of the call that wait for a resolution.
+        self._open_command_approvals: dict[str, None] = {}
 
     def consume(
         self,
@@ -792,13 +788,22 @@ class ToolRenderer:
                 arguments=event.request.display_arguments
                 if event.request.display_arguments is not None
                 else tool_arguments_for_display(call),
+                can_approve_for_chat=event.request.can_approve_for_chat,
+                app_name=event.request.app_name,
             )
         else:
-            obj = packets.ToolApprovalResolved(
-                approval_id=event.request.request_id,
-                outcome=approval_outcome(event.answer),
+            obj = self.approval_resolved(
+                event.request.request_id, approval_outcome(event.answer)
             )
         return [packets.Packet(placement=self.placement, obj=obj)]
+
+    def approval_resolved(
+        self, approval_id: str, outcome: packets.ToolApprovalOutcome
+    ) -> packets.ToolApprovalResolved:
+        """The end of one of the call's approval requests, live or saved."""
+        if outcome not in ("approved", "approved_for_chat"):
+            self._not_approved = True
+        return packets.ToolApprovalResolved(approval_id=approval_id, outcome=outcome)
 
     def start(self) -> list[packets.Packet]:
         if self._started:
@@ -826,6 +831,7 @@ class ToolRenderer:
             else OWN_END_PACKETS.get(name)
         )
         if not objects:
+            self._generic_display = True
             objects = [
                 packets.CustomToolStart(
                     tool_name=name,
@@ -874,7 +880,8 @@ class ToolRenderer:
                     urls=_STRINGS.validate_python(args.get("urls", []))
                 ),
             ]
-        elif name == PythonTool.NAME:
+        # Saved chats still hold calls of the removed Python tool.
+        elif name == PYTHON_TOOL_NAME:
             objects = [
                 packets.PythonToolStart(
                     code=_STRING.validate_python(args.get("code", ""))
@@ -997,21 +1004,39 @@ class ToolRenderer:
     ) -> list[packets.Packet]:
         """Render result details; content already rendered is skipped."""
         objects: list[packets.PacketObj] = []
+        if isinstance(details, CommandApprovalRequest):
+            self._open_command_approvals[details.approval_id] = None
+            return [
+                packets.Packet(
+                    placement=self.placement,
+                    obj=packets.ToolApprovalRequest(
+                        approval_id=details.approval_id,
+                        tool_call_id=self.call.id,
+                        tool_name=details.action_type,
+                        display_name=details.display_name,
+                        arguments=details.arguments,
+                        can_approve_for_chat=False,
+                        can_approve_for_command=details.can_approve_for_command,
+                        app_name=details.app_name,
+                        expires_at=details.expires_at,
+                    ),
+                )
+            ]
+        if isinstance(details, CommandApprovalResolved):
+            self._open_command_approvals.pop(details.approval_id, None)
+            return [
+                packets.Packet(
+                    placement=self.placement,
+                    obj=packets.ToolApprovalResolved(
+                        approval_id=details.approval_id, outcome=details.outcome
+                    ),
+                )
+            ]
         if isinstance(
             details,
             (SandboxOutputDelta, SandboxExecResult, ApplyPatchResult, PublishedFiles),
         ):
             return self._sandbox_packets(details)
-        if isinstance(details, PythonExecutionDelta):
-            self._has_python_output = True
-            return [
-                packets.Packet(
-                    placement=self.placement,
-                    obj=packets.PythonToolDelta(
-                        stdout=details.stdout, stderr=details.stderr
-                    ),
-                )
-            ]
         if isinstance(details, SearchDocsResponse):
             objects.extend(self._search_docs_objects(details))
         elif details is not None and details == self._last_details:
@@ -1038,13 +1063,13 @@ class ToolRenderer:
                 )
             )
         elif isinstance(details, LlmPythonExecutionResult):
-            stderr = "" if self._has_python_output else details.stderr
+            # Saved results of the removed Python tool.
+            stderr = details.stderr
             if details.exit_code == -1 and details.error:
                 stderr = details.error
             objects.append(
                 packets.PythonToolDelta(
-                    # Live output is complete; the saved result may be truncated.
-                    stdout="" if self._has_python_output else details.stdout,
+                    stdout=details.stdout,
                     stderr=stderr,
                     file_ids=[
                         file.file_link.rsplit("/", 1)[-1]
@@ -1085,6 +1110,7 @@ class ToolRenderer:
                 packets.CustomToolDelta(
                     tool_name=details.tool_name,
                     tool_id=self.tool_id,
+                    integration_id=details.integration_id,
                     response_type=details.response_type,
                     data=data,
                     file_ids=files.file_ids if files else None,
@@ -1184,6 +1210,17 @@ class ToolRenderer:
         output = self.start()
         output.extend(self._result_packets(result))
         self._finished = True
+        # A stopped call reports no more progress, so its open cards close here.
+        output.extend(
+            packets.Packet(
+                placement=self.placement,
+                obj=packets.ToolApprovalResolved(
+                    approval_id=approval_id, outcome="cancelled"
+                ),
+            )
+            for approval_id in self._open_command_approvals
+        )
+        self._open_command_approvals.clear()
         if result is not None and isinstance(result.details, ToolExecutionError):
             output.append(
                 packets.Packet(
@@ -1214,11 +1251,30 @@ class ToolRenderer:
             return [
                 packets.Packet(placement=self.placement, obj=end(error=result.text))
             ]
-        if result is not None:
-            return self._detail_packets(
-                result.details, "" if result.is_error else result.text
-            )
-        return []
+        if result is None:
+            return []
+        if (
+            self._generic_display
+            and result.is_error
+            and result.details is None
+            and not self._not_approved
+        ):
+            # A rejected call (ToolCallException) has no public error details.
+            # Its text goes to the model and can be private, so the card gets
+            # only the failure. An error packet would end the widget's stream.
+            return [
+                packets.Packet(
+                    placement=self.placement,
+                    obj=packets.CustomToolDelta(
+                        tool_name=self.call.name,
+                        tool_id=self.tool_id,
+                        response_type=CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
+                    ),
+                )
+            ]
+        return self._detail_packets(
+            result.details, "" if result.is_error else result.text
+        )
 
     def amend(self, result: ToolResultFields) -> list[packets.Packet]:
         """Render the result that a release hook set for the call.

@@ -232,10 +232,6 @@ class AppPosition {
     return this.value.location === "customize";
   }
 
-  isScheduledTasks(): boolean {
-    return this.value.location === "scheduled-tasks";
-  }
-
   isUserSettings(): boolean {
     return this.value.location === "user-settings";
   }

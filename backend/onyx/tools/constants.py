@@ -2,7 +2,7 @@
 
 from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 
-# Tool names as referenced by tool results / tool calls
+# The removed Python tool. Saved chats still hold its calls.
 PYTHON_TOOL_NAME = "run_python"
 # The URL reading tool's names (open_url/open_url_tool.py OPEN_URL_SHAPES).
 # Its tool row keeps the name open_url whatever the model calls it.
@@ -13,7 +13,6 @@ WEB_FETCH_TOOL_NAME = "web_fetch"
 SEARCH_TOOL_ID = "SearchTool"
 IMAGE_GENERATION_TOOL_ID = "ImageGenerationTool"
 WEB_SEARCH_TOOL_ID = "WebSearchTool"
-PYTHON_TOOL_ID = "PythonTool"
 OPEN_URL_TOOL_ID = "OpenURLTool"
 FILE_READER_TOOL_ID = "FileReaderTool"
 MEMORY_TOOL_ID = "MemoryTool"
@@ -21,14 +20,12 @@ MEMORY_TOOL_ID = "MemoryTool"
 # Tool names as referenced by tool results / tool calls (read_file)
 FILE_READER_TOOL_NAME = "read_file"
 
-# The code mode run and wait tools of each shape (code_mode/shapes.py).
-EXEC_TOOL_NAME = "exec"
+# The code mode run tool of every shape, and the wait tool of each shape
+# (code_mode/shapes.py). Clients know the run tool's streamed code by its name
+# (web and mobile `CODE_MODE_TOOL_TYPE`).
+EXECUTE_CODE_TOOL_NAME = "execute_code"
 WAIT_TOOL_NAME = "wait"
-REPL_TOOL_NAME = "repl"
 POLL_TOOL_NAME = "poll"
-# The tool type that clients know the streamed code of a code mode run call
-# of every shape by (web and mobile `CODE_MODE_TOOL_TYPE`).
-CODE_MODE_STREAM_TOOL_TYPE = "execute_code"
 # The shell tools of each shape (sandbox/shapes.py SHELL_SHAPES).
 EXEC_COMMAND_TOOL_NAME = "exec_command"
 BASH_TOOL_NAME = "bash"

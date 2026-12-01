@@ -7,6 +7,7 @@ import {
   CustomToolArgs,
   CustomToolDelta,
   CustomToolErrorInfo,
+  CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
   SectionEnd,
 } from "@/app/app/services/streamingModels";
 import {
@@ -28,6 +29,7 @@ import {
   isEmptyPayload,
   type ToolField,
 } from "@/lib/timeline/chat/toolPayload";
+import { readToolApprovals } from "@/lib/chat/toolApprovals";
 
 function constructCustomToolState(
   packets: CustomToolPacket[],
@@ -57,6 +59,15 @@ function constructCustomToolState(
 
   const isRunning = Boolean(toolStart && !toolEnd);
   const isComplete = Boolean(toolStart && toolEnd);
+  // A call whose approval did not pass never ran. A background agent's
+  // request shows in the card of the call that started it, which ran.
+  const notRun = readToolApprovals(packets).entries.some(
+    (entry) =>
+      entry.request.agent_name === null &&
+      (entry.outcome === "rejected" ||
+        entry.outcome === "disabled" ||
+        entry.outcome === "cancelled")
+  );
 
   return {
     toolName,
@@ -67,6 +78,7 @@ function constructCustomToolState(
     error,
     isRunning,
     isComplete,
+    notRun,
   };
 }
 
@@ -74,7 +86,7 @@ interface ToolFieldsProps {
   fields: ToolField[];
 }
 
-function ToolFields({ fields }: ToolFieldsProps) {
+export function ToolFields({ fields }: ToolFieldsProps) {
   return (
     <Section
       alignItems="stretch"
@@ -119,6 +131,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     error,
     isRunning,
     isComplete,
+    notRun,
   } = constructCustomToolState(packets, t("customTool.fallbackName.label"));
 
   useEffect(() => {
@@ -135,13 +148,19 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   const doneStatus = useMemo(() => {
     if (!isComplete) return null;
     const chip = codeSpan(toolName);
+    if (notRun)
+      return markdown(t("customTool.blockedStatus.text", { toolName: chip }));
     if (error) {
       if (error.is_unreachable)
         return markdown(
           t("customTool.unreachableStatus.text", { toolName: chip })
         );
       if (error.status_code === null)
-        return markdown(t("customTool.blockedStatus.text", { toolName: chip }));
+        return markdown(
+          error.is_auth_error
+            ? t("customTool.callFailedStatus.text", { toolName: chip })
+            : t("customTool.blockedStatus.text", { toolName: chip })
+        );
       return markdown(
         error.is_auth_error
           ? t("customTool.authFailedStatus.text", {
@@ -154,12 +173,16 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
             })
       );
     }
+    if (responseType === CUSTOM_TOOL_ERROR_RESPONSE_TYPE)
+      return markdown(
+        t("customTool.callFailedStatus.text", { toolName: chip })
+      );
     if (responseType === "image")
       return markdown(t("customTool.imagesStatus.text", { toolName: chip }));
     if (responseType === "csv")
       return markdown(t("customTool.fileStatus.text", { toolName: chip }));
     return markdown(t("customTool.completedStatus.text", { toolName: chip }));
-  }, [toolName, responseType, error, isComplete, t]);
+  }, [toolName, responseType, error, isComplete, notRun, t]);
 
   const icon = STEP_ICONS.tool;
 

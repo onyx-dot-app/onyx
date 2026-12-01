@@ -23,7 +23,6 @@ import {
   CHAT_PANEL_STORAGE_PREFIX,
   INITIAL_RIGHT_PANEL,
   rightPanelReducer,
-  showsFiles,
   showsSources,
   type ChatRightPanelAction,
   type ChatRightPanelState,
@@ -804,6 +803,16 @@ export const useHasOlderMessages = () =>
     return currentSession?.hasOlderMessages ?? false;
   });
 
+/** An older page of the open chat failed to load, so older messages are missing. */
+export const useOlderMessagesFailed = () =>
+  useChatSessionStore((state) => {
+    const { currentSessionId, sessions } = state;
+    const currentSession = currentSessionId
+      ? sessions.get(currentSessionId)
+      : null;
+    return currentSession?.olderMessagesFailed ?? false;
+  });
+
 /** The open chat is loading a page of older messages. */
 export const useIsLoadingOlderMessages = () =>
   useChatSessionStore((state) => {
@@ -855,15 +864,26 @@ export const useRightPanelShown = () =>
     );
   });
 
-/** Whether the open chat's right panel shows the Files list or a file. */
-export const useFilesShown = () =>
-  useChatSessionStore((state) => {
-    const { currentSessionId, sessions } = state;
-    const currentSession = currentSessionId
-      ? sessions.get(currentSessionId)
-      : null;
-    return currentSession ? showsFiles(currentSession.rightPanel) : false;
-  });
+/** Closes the open chat's right panel, or opens it on Files. */
+export function toggleRightPanelInChat(): void {
+  const store = useChatSessionStore.getState();
+  const { currentSessionId, sessions } = store;
+  const session =
+    currentSessionId !== null ? sessions.get(currentSessionId) : undefined;
+  if (!session) return;
+  store.updateCurrentRightPanel(
+    session.rightPanel.mode !== "closed"
+      ? { type: "closePanel" }
+      : { type: "showFiles" }
+  );
+}
+
+/** Opens the Browser tab when `sessionId` is the open chat. */
+export function openBrowserInChat(sessionId: string | null): void {
+  const store = useChatSessionStore.getState();
+  if (sessionId === null || store.currentSessionId !== sessionId) return;
+  store.updateCurrentRightPanel({ type: "openBrowser" });
+}
 
 /**
  * The agent the open session was created with, from the session the backend

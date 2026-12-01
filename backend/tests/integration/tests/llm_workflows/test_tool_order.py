@@ -2,6 +2,7 @@
 both tool families: the direct tool list, and the functions that the code mode
 run tool's description lists. The persona's tool order does not change it."""
 
+import json
 from collections.abc import Callable
 from contextlib import ExitStack
 from uuid import uuid4
@@ -61,7 +62,7 @@ class _FamilyTools(BaseModel):
 
 _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.OPENAI: _FamilyTools(
-        code_mode=["exec", "wait"],
+        code_mode=["execute_code", "wait"],
         built_ins=["internal_search", "open_url", "postgres_query", "add_memory"],
         skills=["skills_list", "skills_read"],
         agents=[
@@ -74,7 +75,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
         question="request_user_input",
     ),
     ToolFamily.CLAUDE: _FamilyTools(
-        code_mode=["repl", "poll"],
+        code_mode=["execute_code", "poll"],
         built_ins=["internal_search", "web_fetch", "postgres_query", "add_memory"],
         skills=["skills_list", "skill"],
         agents=["agent", "list_agents", "interrupt_agent", "send_message"],
@@ -122,7 +123,10 @@ def test_the_model_reads_the_tools_in_rank_order(
                 "description": "Ping a service",
                 "auth_mode": "none",
                 "auth_method": None,
-                "config": {"shape": "openapi", "openapi_spec": _PING_SPEC},
+                "config": {
+                    "shape": "openapi",
+                    "openapi_document": json.dumps(_PING_SPEC),
+                },
             },
             admin_user,
         ).id

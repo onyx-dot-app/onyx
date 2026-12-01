@@ -11,6 +11,7 @@ from onyx.agents.models import (
     CompactionCheckpoint,
     ExecutionStatus,
     RunFailureKind,
+    RunHooks,
     RunState,
     RunStatus,
     ToolCallContext,
@@ -40,7 +41,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.tools.constants import EXEC_TOOL_NAME
+from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.code_mode.cells import (
     CodeCells,
@@ -62,10 +63,12 @@ from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import EchoTool, FakeModelClient
 from tests.unit.onyx.tools.code_mode.fakes import LIMITS, FakeTool
 
-WRITE = ToolCall(id="write", name=EXEC_TOOL_NAME, arguments={"code": "store('n', 1)"})
+WRITE = ToolCall(
+    id="write", name=EXECUTE_CODE_TOOL_NAME, arguments={"code": "store('n', 1)"}
+)
 READ = ToolCall(
     id="read",
-    name=EXEC_TOOL_NAME,
+    name=EXECUTE_CODE_TOOL_NAME,
     arguments={"code": "await tools.echo(value='x')\nprint(load('n') + 1)"},
 )
 
@@ -109,7 +112,7 @@ def _agent(
         agent_id="agent",
         state=state,
         tools=[tool.bind(ToolContext)],
-        before_tool_call=_approve_read if gate else None,
+        feature=RunHooks(before_tool_call=_approve_read if gate else None),
     )
 
 
@@ -152,7 +155,7 @@ def test_a_program_reads_an_earlier_program_of_the_same_step(restored: bool) -> 
     [
         (
             called,
-            f"`{called}` is available only inside `exec` programs. Call "
+            f"`{called}` is available only inside `execute_code` programs. Call "
             "it there: `await tools.echo(value=...)`.",
         )
         for called in ("echo", "tools.echo", "tools_echo")
@@ -183,7 +186,7 @@ def test_a_direct_call_of_a_program_function_says_where_it_runs(
         FakeModelClient(generate),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         tools=[tool.bind(ToolContext)],
-        unknown_tool_hint=tool.inner_call_hint,
+        feature=RunHooks(unknown_tool_hint=tool.inner_call_hint),
     )
     run = agent.start(max_steps=2, messages=[UserMessage(content="Echo")])
     assert run.result(timeout=10).output.text == expected
@@ -258,12 +261,14 @@ EARLIER_TURN: list[Message] = [
     UserMessage(id="question", content="Remember a value"),
     AssistantMessage(
         id="store-call",
-        content=[ToolCall(id="store", name=EXEC_TOOL_NAME, arguments={"code": "..."})],
+        content=[
+            ToolCall(id="store", name=EXECUTE_CODE_TOOL_NAME, arguments={"code": "..."})
+        ],
     ),
     ToolResultMessage(
         id="store-result",
         tool_call_id="store",
-        tool_name=EXEC_TOOL_NAME,
+        tool_name=EXECUTE_CODE_TOOL_NAME,
         content="Stored: k.",
         details=CodeModeExecutionResult(
             cell_id=1,
@@ -288,7 +293,7 @@ def _load_in_new_turn(
                 content=[
                     ToolCall(
                         id="load",
-                        name=EXEC_TOOL_NAME,
+                        name=EXECUTE_CODE_TOOL_NAME,
                         arguments={"code": "load('k')"},
                     )
                 ]
@@ -360,7 +365,7 @@ def test_a_running_cell_ends_by_its_own_time_limit_before_the_run_suspends() -> 
             content=[
                 ToolCall(
                     id="loop",
-                    name=EXEC_TOOL_NAME,
+                    name=EXECUTE_CODE_TOOL_NAME,
                     arguments={"code": "yield_control()\nawait asyncio.sleep(60)\n"},
                 ),
                 ToolCall(id="delegate", name="delegate", arguments={}),
@@ -386,8 +391,7 @@ def test_a_running_cell_ends_by_its_own_time_limit_before_the_run_suspends() -> 
                 result_from_children=lambda *_: ToolResult(content="delegated"),
             ),
         ],
-        on_finish=cells.finish,
-        on_suspend=cells.suspend,
+        feature=RunHooks(on_finish=cells.finish, on_suspend=cells.suspend),
     )
     coordinator = AgentCoordinator()
     run = parent.start(max_steps=2, coordinator=coordinator)
@@ -421,7 +425,7 @@ def test_before_tool_call_denies_direct_and_program_calls_alike() -> None:
     )
     program = ToolCall(
         id="program",
-        name=EXEC_TOOL_NAME,
+        name=EXECUTE_CODE_TOOL_NAME,
         arguments={
             "code": "print(await tools.echo(value='x'))\n"
             "try:\n"
@@ -451,7 +455,7 @@ def test_before_tool_call_denies_direct_and_program_calls_alike() -> None:
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         agent_id="agent",
         tools=[code_mode.bind(ToolContext), secret_tool.bind(ToolContext)],
-        before_tool_call=deny_secret,
+        feature=RunHooks(before_tool_call=deny_secret),
     ).start(max_steps=3, messages=[UserMessage(content="Read the secret")])
     output = run.result(timeout=10).output.text
     assert run.wait_for_idle(5)
@@ -477,7 +481,7 @@ def test_a_raising_before_tool_call_fails_direct_and_program_calls_alike(
     call = (
         ToolCall(
             id="call",
-            name=EXEC_TOOL_NAME,
+            name=EXECUTE_CODE_TOOL_NAME,
             arguments={
                 "code": "try:\n"
                 "    await tools.secret(value='y')\n"
@@ -507,7 +511,7 @@ def test_a_raising_before_tool_call_fails_direct_and_program_calls_alike(
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         agent_id="agent",
         tools=[code_mode.bind(ToolContext), secret_tool.bind(ToolContext)],
-        before_tool_call=policy,
+        feature=RunHooks(before_tool_call=policy),
     ).start(max_steps=3, messages=[UserMessage(content="Read the secret")])
     with pytest.raises(RunFailed) as failed:
         run.result(timeout=10)
@@ -531,7 +535,7 @@ def test_a_raising_before_tool_call_fails_the_run_when_no_one_watches_the_cell()
     # cell after that.
     call = ToolCall(
         id="call",
-        name=EXEC_TOOL_NAME,
+        name=EXECUTE_CODE_TOOL_NAME,
         arguments={"code": "yield_control()\nawait tools.secret(value='y')\n"},
     )
 
@@ -554,9 +558,9 @@ def test_a_raising_before_tool_call_fails_the_run_when_no_one_watches_the_cell()
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         agent_id="agent",
         tools=[code_mode.bind(ToolContext)],
-        before_tool_call=policy,
-        on_finish=cells.finish,
-        on_suspend=cells.suspend,
+        feature=RunHooks(
+            before_tool_call=policy, on_finish=cells.finish, on_suspend=cells.suspend
+        ),
     ).start(max_steps=3, messages=[UserMessage(content="Read the secret")])
     with pytest.raises(RunFailed) as failed:
         run.result(timeout=10)

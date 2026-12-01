@@ -213,7 +213,7 @@ def load_user_file_content(user_file: UserFileMetadata) -> InMemoryChatFile:
         # An empty plaintext entry is a "we tried and there is no text"
         # sentinel written by `get_or_extract_plaintext` / `store_plaintext`
         # for unprocessable files (e.g. .zip).  Treat it as a cache miss
-        # here so downstream tools (code interpreter, file reader) still
+        # here so downstream tools (such as the file reader) still
         # receive the original bytes instead of an empty file.
         if not plaintext_bytes:
             raise ValueError("plaintext cache entry is empty; falling back to original")
@@ -338,7 +338,7 @@ def save_chat_output_file(
     file_type: str,
     chat_session_id: UUID,
 ) -> str:
-    """Save a generated image or code interpreter output, stamped with the
+    """Save a generated image or tool output file, stamped with the
     chat session: `access.py:user_can_access_chat_file` gives the file to the
     users who may read that session. A file without the stamp is open to
     every signed-in user (see `user_can_access_chat_file`). Returns the file

@@ -68,18 +68,20 @@ import { getExtensionContext } from "@/lib/extension/utils";
 import useChatSessions from "@/hooks/useChatSessions";
 import { usePinnedAgents } from "@/lib/agents/hooks";
 import {
+  openBrowserInChat,
   useChatSessionStore,
   useCurrentMessageTree,
   useCurrentMessageHistory,
   type SessionError,
 } from "@/app/app/stores/useChatSessionStore";
+import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
 import { Packet, MessageStart } from "@/app/app/services/streamingModels";
 import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { effectiveChatPreference } from "@/lib/tools/chat";
 import { ProjectFile, useProjectsContext } from "@/lib/projects/providers";
 import { useIncognito } from "@/providers/IncognitoProvider";
-import { projectFilesToFileDescriptors } from "@/lib/projects/utils";
+import { projectsFileToFileDescriptor } from "@/lib/projects/utils";
 import {
   claimStreamReader,
   releaseStreamReader,
@@ -389,7 +391,15 @@ export default function useChatController({
       const incognito = incognitoEnabledRef.current ?? false;
       const restoreSubmittedInput = () => {
         if ((incognitoEnabledRef.current ?? false) !== incognito) return;
-        restoreInputBar({ message, mentions, files: currentMessageFiles });
+        const unsent: UnsentMessage = {
+          message,
+          mentions,
+          files: currentMessageFiles,
+        };
+        // A rejected edit comes back as the same edit.
+        if (messageIdToResend !== undefined && !regenerationRequest)
+          unsent.messageIdToResend = messageIdToResend;
+        restoreInputBar(unsent);
       };
       const isMultiModel =
         !regenerationRequest && (selectedModels?.length ?? 0) >= 2;
@@ -582,13 +592,18 @@ export default function useChatController({
         ? messageToResend?.message || message
         : message;
 
-      // When editing a message that had files attached, preserve the original files.
-      // Skip for regeneration — the regeneration path reuses the existing user node
-      // (and its files), so merging here would send duplicates.
-      const effectiveFileDescriptors = [
-        ...projectFilesToFileDescriptors(currentMessageFiles),
-        ...(!regenerationRequest ? (messageToResend?.files ?? []) : []),
-      ];
+      // A resent message sends the files the caller passes. A file kept from
+      // the original keeps its original descriptor.
+      const originalFiles = new Map(
+        (messageToResend?.files ?? []).map((file) => [
+          file.user_file_id ?? file.id,
+          file,
+        ])
+      );
+      const effectiveFileDescriptors = currentMessageFiles.map(
+        (file) =>
+          originalFiles.get(file.id) ?? projectsFileToFileDescriptor(file)
+      );
 
       updateChatStateAction(frozenSessionId, "loading");
 
@@ -1339,6 +1354,10 @@ export default function useChatController({
             } else if (Object.hasOwn(packet, "obj")) {
               const typedPacket = packet as Packet;
               const packetObj = typedPacket.obj;
+
+              // The agent opens a page: the live chat shows its Browser tab
+              if (isBrowserOpenStart(packetObj))
+                openBrowserInChat(frozenSessionId);
 
               if (isMultiModel) {
                 // Multi-model: route packet by placement.model_index.

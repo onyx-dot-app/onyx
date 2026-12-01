@@ -29,6 +29,10 @@ Exec contract (`exec_command` / `write_stdin`):
   kills the command (SIGKILL), however the wait ends; the call raises
   `AgentCancelled`. A call cancelled before it starts its command, or writes
   its input, does neither.
+- Each command has a command ID, which its app requests carry to the egress
+  proxy. With a `CommandHold`, the call calls `begin` with the ID before it
+  starts the command or writes to it, and does not yield while `holds` is
+  true (a request of the command waits for the user's approval).
 """
 
 import abc
@@ -38,15 +42,26 @@ import posixpath
 import string
 import unicodedata
 from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
-from typing import IO
+from typing import IO, Protocol
 from uuid import UUID
 
+from pydantic import JsonValue
+
+from onyx.file_processing.file_types import (
+    OFFICE_MIME_TYPES_BY_EXTENSION,
+    PRESENTATION_MIME_TYPE,
+    WORD_PROCESSING_MIME_TYPE,
+)
+from onyx.microvm.browser_protocol import BrowserFrame
 from onyx.microvm.models import FileListing
 from onyx.server.features.build.sandbox.models import (
     ExecCommandResult,
     ExecEvent,
     FileSet,
     HarnessSandboxRef,
+    RenderedPreview,
+    RenderFileBytes,
+    RenderSessionFile,
     SandboxPathInfo,
     session_workspace,
 )
@@ -54,6 +69,8 @@ from onyx.server.features.build.sandbox.models import (
 # The directory of the chat's files in its session directory: copies of file
 # store files (tools/tool_implementations/sandbox/file_copies.py).
 CHAT_FILES_DIR = "attachments"
+# Uploads for the chat browser's file chooser, in the session directory.
+BROWSER_UPLOADS_DIR = "browser-uploads"
 # The chat's project files and its agent's files, in CHAT_FILES_DIR.
 PROJECT_FILES_DIR = f"{CHAT_FILES_DIR}/project"
 AGENT_FILES_DIR = f"{CHAT_FILES_DIR}/agent"
@@ -65,12 +82,11 @@ ARTIFACT_FILES_DIR = f"{CHAT_FILES_DIR}/artifacts"
 SEARCH_FILES_DIR = f"{CHAT_FILES_DIR}/search"
 # The longest file name, in UTF-8 bytes, of the VM's file system.
 _MAX_NAME_BYTES = 255
-# The longest file name, in characters, that the Python tool stages
-# (CODE_INTERPRETER_FILENAME_MAX_LENGTH).
+# The longest file name, in characters.
 _MAX_NAME_CHARS = 200
 # Characters that chat file names never keep: the ones that a shell reads,
 # also inside double quotes (the tools tell the model to use the paths in
-# commands), and ":", which the Python tool replaces when it stages a file.
+# commands), and ":".
 _REPLACED_CHARACTERS = frozenset("$`'\"\\;&|()<>!*?[]{}~#:")
 
 # Parent of the files that Onyx writes outside every session directory (for
@@ -84,18 +100,38 @@ ONYX_VM_FILES_ROOT = "/tmp/onyx"  # noqa: S108 - a path in the sandbox VM.
 # deletes the directory again and raises HarnessSandboxError.
 TOOL_RESULTS_ROOT = f"{ONYX_VM_FILES_ROOT}/tool-results"
 
-# render_first_page: a JPEG of a file's first page, at most this many pixels on
-# its longer side, drawn in a scratch directory of its own under this root.
-RENDER_FIRST_PAGE_SIZE_PX = 640
-RENDER_FIRST_PAGE_ROOT = f"{ONYX_VM_FILES_ROOT}/renders"
-# The suffixes it draws: a PDF directly, Office files through LibreOffice.
-RENDER_FIRST_PAGE_SUFFIXES = frozenset({".pdf", ".pptx", ".docx"})
-# Largest file that callers render, and largest JPEG that it reads back.
-RENDER_FIRST_PAGE_MAX_INPUT_BYTES = 20 << 20
-RENDER_FIRST_PAGE_MAX_OUTPUT_BYTES = 4 << 20
-# The renders of one publish call end by this budget, which starts once
-# the call has its sandbox. A file after it publishes without a thumbnail.
-RENDER_FIRST_PAGE_BUDGET_SECONDS = 30.0
+# render_preview: the longer side, in pixels, of the JPEG of a file's first
+# page, and the root of each render's own scratch directory.
+RENDER_PREVIEW_SIZE_PX = 640
+RENDER_PREVIEW_ROOT = f"{ONYX_VM_FILES_ROOT}/renders"
+# The Office types that LibreOffice converts to a PDF, which the render
+# returns. The web's list is OFFICE_MIME_TYPES in
+# web/src/lib/filePreview/format.ts.
+RENDER_PREVIEW_PDF_MIME_TYPES = frozenset(
+    {PRESENTATION_MIME_TYPE, WORD_PROCESSING_MIME_TYPE}
+)
+# The suffixes it draws: a PDF directly, the Office types above through
+# LibreOffice.
+RENDER_PREVIEW_SUFFIXES = frozenset(
+    {
+        ".pdf",
+        *(
+            suffix
+            for suffix, mime_type in OFFICE_MIME_TYPES_BY_EXTENSION.items()
+            if mime_type in RENDER_PREVIEW_PDF_MIME_TYPES
+        ),
+    }
+)
+# Largest file that callers render, and largest JPEG and PDF that it reads
+# back. The PDF limit matches PREVIEW_BYTE_LIMITS.pdf in
+# web/src/lib/filePreview/loadChatFilePreview.ts.
+RENDER_PREVIEW_MAX_INPUT_BYTES = 20 << 20
+RENDER_PREVIEW_MAX_OUTPUT_BYTES = 4 << 20
+RENDER_PREVIEW_MAX_PDF_BYTES = 100 << 20
+# The renders of one publish call, or the render of one preview request, end
+# by this budget, which starts once the sandbox's VM runs. A publish file
+# after it publishes without a thumbnail or a PDF.
+RENDER_PREVIEW_BUDGET_SECONDS = 30.0
 
 # Most exec session records per sandbox; the least recently used goes
 # first. The guest daemon caps the running commands.
@@ -114,11 +150,12 @@ EXEC_DEFAULT_ENV: dict[str, str] = {
 
 INTERRUPT_CHAR = "\x03"
 
+# An open live view keeps the sandbox busy this long after each renewal.
+BROWSER_VIEW_LEASE_SECONDS = 60.0
+
 
 def _strip_trailing_spaces_and_dots(text: str) -> str:
-    """`text` without the whitespace and dots at its end, which the Python
-    tool strips when it stages a file. A chat file name starts with a hex
-    digit or `-`, so the Python tool's strip of the start changes nothing."""
+    """`text` without the whitespace and dots at its end."""
     end = len(text)
     while end and (text[end - 1].isspace() or text[end - 1] == "."):
         end -= 1
@@ -132,8 +169,7 @@ def safe_file_name(names: Sequence[str], *, prefix: str = "", suffix: str = "") 
     dots, with `suffix` after its stem. Its stem is cut so that the whole
     name fits _MAX_NAME_CHARS and _MAX_NAME_BYTES; it keeps its extension
     unless the extension takes more than half of either. `prefix` + "file"
-    when none keeps a name. The Python tool stages each such name
-    unchanged."""
+    when none keeps a name."""
     for raw in names:
         base = _strip_trailing_spaces_and_dots(
             "".join(
@@ -242,6 +278,11 @@ class SandboxFileNotFoundError(HarnessSandboxError):
         super().__init__(f"{path!r} does not exist")
 
 
+class RenderBudgetSpentError(TimeoutError):
+    """A render ran out of its budget, which starts once the VM runs, so a
+    retry of the file most likely runs out too."""
+
+
 def session_relative_path(session_id: UUID, path: str) -> str:
     """The session-relative form of `path` ("" = the session directory).
     Accepts a relative path or an absolute path in the session directory."""
@@ -307,6 +348,35 @@ class SessionFiles(abc.ABC):
         end that (None). Each SessionFiles has one such mark."""
 
 
+class BrowserStream(abc.ABC):
+    """A live view connection to the sandbox's browser service, in the
+    service's frames (`onyx.microvm.browser_protocol`). The caller sends the
+    view hello first."""
+
+    @abc.abstractmethod
+    async def send(self, frame: BrowserFrame) -> None:
+        pass
+
+    @abc.abstractmethod
+    async def receive(self) -> BrowserFrame | None:
+        """The next frame; None once the service closed the connection."""
+
+    @abc.abstractmethod
+    async def aclose(self) -> None:
+        pass
+
+
+class CommandHold(Protocol):
+    """A call's link to the proxy approvals of the command it waits on
+    (`tools/tool_implementations/sandbox/command_approvals.py`)."""
+
+    def begin(self, command_id: UUID) -> None:
+        """The call waits on the command from now on."""
+
+    def holds(self) -> bool:
+        """A request of the command waits for the user's decision."""
+
+
 class HarnessSandbox(abc.ABC):
     """What the harness calls. All methods block; see the module docstring."""
 
@@ -335,6 +405,7 @@ class HarnessSandbox(abc.ABC):
         *,
         workdir: str | None = None,
         yield_time_ms: int | None = None,
+        hold: CommandHold | None = None,
     ) -> Generator[ExecEvent]:
         """Run `cmd` with bash in `workdir` (default: the session
         directory)."""
@@ -347,6 +418,7 @@ class HarnessSandbox(abc.ABC):
         chars: str = "",
         *,
         yield_time_ms: int | None = None,
+        hold: CommandHold | None = None,
     ) -> Generator[ExecEvent]:
         """Write to a running command, or poll it with empty chars."""
 
@@ -368,6 +440,15 @@ class HarnessSandbox(abc.ABC):
         missing file, SandboxFileTooLargeError over max_bytes, and
         HarnessSandboxError for a path that is not a regular file or that a
         link takes out of its root."""
+
+    @abc.abstractmethod
+    def stream_file(
+        self, ref: HarnessSandboxRef, path: str, *, max_bytes: int
+    ) -> Iterator[bytes]:
+        """read_file, as chunks that are not kept in memory. Raises the
+        same errors before the first chunk, and SandboxFileTooLargeError
+        while it reads a file that grows over max_bytes. Dropping the
+        iterator unread cancels the transfer."""
 
     @abc.abstractmethod
     def write_file(
@@ -421,16 +502,27 @@ class HarnessSandbox(abc.ABC):
         HarnessSandboxError for a purged session."""
 
     @abc.abstractmethod
-    def render_first_page(
-        self, ref: HarnessSandboxRef, path: str, *, until: float
-    ) -> bytes | None:
-        """A JPEG of the first page of a file with a RENDER_FIRST_PAGE_SUFFIXES
-        suffix, at a path that `read_file` accepts, RENDER_FIRST_PAGE_SIZE_PX
-        on its longer side, drawn by the VM's poppler and LibreOffice by
-        `until` (time.monotonic()). Callers pass files up to
-        RENDER_FIRST_PAGE_MAX_INPUT_BYTES. Returns None, and logs why, on any
-        failure. A cancel of the current signal kills the render and raises
-        AgentCancelled."""
+    def render_preview(
+        self,
+        source: RenderSessionFile | RenderFileBytes,
+        *,
+        first_page: bool,
+        budget_seconds: float,
+    ) -> RenderedPreview | None:
+        """Render a file with a RENDER_PREVIEW_SUFFIXES suffix, up to
+        RENDER_PREVIEW_MAX_INPUT_BYTES, with the VM's LibreOffice and
+        poppler: the PDF that LibreOffice makes of an Office file, and with
+        `first_page`, a JPEG of the first page, RENDER_PREVIEW_SIZE_PX on its
+        longer side. The callers ask for the first page or pass an Office
+        file. The budget starts once the sandbox's VM runs.
+
+        Returns None, and logs why, when the converter rejects the file: a
+        step fails, or LibreOffice makes no PDF. An output that is too large,
+        or a first page that poppler cannot draw from a converted PDF, is
+        None in the result. Raises RenderBudgetSpentError when the budget
+        runs out, and the sandbox's own errors when the sandbox cannot be
+        reached, after which a retry can succeed. A cancel of the current
+        signal kills the render and raises AgentCancelled."""
 
     @abc.abstractmethod
     def touch(self, ref: HarnessSandboxRef) -> None:
@@ -451,5 +543,73 @@ class HarnessSandbox(abc.ABC):
 
     @abc.abstractmethod
     def is_busy(self, *, tenant_id: str, sandbox_id: UUID) -> bool:
-        """True while a command runs, a turn is in progress, a copy runs, or
-        an approval waits. Never starts the sandbox."""
+        """True while a command runs, a turn is in progress, a copy runs, an
+        approval waits, or a live view is open. Never starts the sandbox."""
+
+    # Browser. Each call names the chat by `ref.session_id`; the service
+    # shows a chat only its own tabs.
+
+    @abc.abstractmethod
+    def browser_call(
+        self,
+        ref: HarnessSandboxRef,
+        method: str,
+        params: dict[str, JsonValue],
+        *,
+        timeout_seconds: float,
+    ) -> dict[str, JsonValue]:
+        """One agent call to the browser service; returns its result. Starts
+        the sandbox and the browser if needed; that startup has its own
+        limits and does not count against `timeout_seconds`. Raises
+        HarnessSandboxError when the service refuses the call or does not
+        answer within `timeout_seconds`. A cancel of the
+        current signal ends the call and raises AgentCancelled."""
+
+    @abc.abstractmethod
+    async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:
+        """Start the sandbox and the browser if needed, and open a live view
+        connection. Raises when the browser cannot be reached."""
+
+    @abc.abstractmethod
+    def browser_running(self, ref: HarnessSandboxRef) -> bool:
+        """Whether the sandbox runs with its browser started. Never starts
+        the sandbox."""
+
+    @abc.abstractmethod
+    def renew_browser_view(self, ref: HarnessSandboxRef) -> None:
+        """Keep the sandbox busy for BROWSER_VIEW_LEASE_SECONDS more: a live
+        view of the chat is open. Never starts the sandbox."""
+
+    @abc.abstractmethod
+    def clear_browser_data(self, ref: HarnessSandboxRef) -> None:
+        """Stop the browser and delete its profile (sign-ins, cookies,
+        storage) and the profile's save. Never starts the sandbox."""
+
+    # Purge (delete hooks). Each step runs even when an earlier one failed;
+    # the call raises at the end if any step failed.
+
+    @abc.abstractmethod
+    def purge_session(
+        self,
+        *,
+        tenant_id: str,
+        sandbox_id: UUID,
+        session_id: UUID,
+        retention: bool = False,
+    ) -> None:
+        """Delete a chat session's save, its working directory on the running
+        sandbox, its tool results (the purge rule at TOOL_RESULTS_ROOT) and
+        its exec records. `retention`: a retention purge, whose session mark
+        goes again after the purge (`harness_state.mark_purged`)."""
+
+    @abc.abstractmethod
+    def purge_sandbox(
+        self,
+        *,
+        tenant_id: str,
+        sandbox_id: UUID,
+        session_ids: list[UUID] | None = None,
+    ) -> None:
+        """Stop the sandbox and delete every save and record of it.
+        `session_ids` adds sessions that the saved-session index may not
+        name."""

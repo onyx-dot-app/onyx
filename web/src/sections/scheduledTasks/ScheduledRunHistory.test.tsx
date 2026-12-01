@@ -22,7 +22,7 @@ jest.mock("@/lib/scheduledTasks/svc", () => ({
 }));
 jest.mock("@/lib/scheduledTasks/hooks", () => ({
   ...jest.requireActual("@/lib/scheduledTasks/hooks"),
-  revalidateChatScheduledRunViews: jest.fn().mockResolvedValue(undefined),
+  revalidateScheduledRunViews: jest.fn().mockResolvedValue(undefined),
 }));
 
 // The runs the fake server holds, newest first. A page ends with a cursor
@@ -69,6 +69,7 @@ function run(
     summary: null,
     skip_reason: null,
     error_class: null,
+    error_detail: null,
     revision: 1,
     viewed_revision: 1,
     ...overrides,
@@ -97,7 +98,12 @@ it("opens a run's chat and leaves a run without a chat closed", async () => {
   ).toBeInTheDocument();
 
   const rows = screen.getAllByRole("row").slice(1);
+  // A run without a chat is not a click target: no focus, no hover.
+  expect(rows[0]).toHaveAttribute("tabindex", "0");
+  expect(rows[1]).not.toHaveAttribute("tabindex");
+  expect(rows[1]).toHaveAttribute("data-passive");
   await user.click(rows[1]!);
+  expect(markScheduledRunsViewed).not.toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
 
   await user.click(rows[0]!);

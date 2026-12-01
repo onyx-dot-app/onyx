@@ -40,6 +40,10 @@ class ToolArguments[R](BaseModel):
     def request(self) -> R: ...
 
 
+# The response type of a generic card's call that failed without details.
+CUSTOM_TOOL_ERROR_RESPONSE_TYPE = "error"
+
+
 class CustomToolErrorInfo(BaseModel):
     is_unreachable: bool = False
     is_auth_error: bool = False
@@ -321,6 +325,9 @@ class CustomToolCallSummary(BaseModel):
         union_mode="left_to_right"
     )
     error: CustomToolErrorInfo | None = None
+    # The integration of an app tool, which has no tool row. The chat reads
+    # it to open the sign-in of the integration after an auth error.
+    integration_id: Annotated[int | None, OMITTED_WHEN_NONE] = None
     # The server's structured content, which code mode programs receive in
     # place of `tool_result`. Live only: not saved or streamed.
     structured_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
@@ -413,8 +420,8 @@ class ChatFile(BaseModel):
         """Construct a ChatFile whose ``content`` is loaded on first access.
 
         Existing eager construction (``ChatFile(filename=..., content=...)``)
-        is unchanged. PythonTool's ``.content`` access transparently triggers
-        the loader and memoizes the result.
+        is unchanged. The first ``.content`` access triggers the loader and
+        memoizes the result.
         """
         inst = cls(filename=filename, content=b"", file_id=file_id)
         install_lazy_content_loader(inst, loader)
@@ -447,16 +454,16 @@ class ToolContext(BaseModel):
     # A code mode program made the call: its full value stays in the program's
     # memory, so a tool with a large full value keeps less.
     program_call: bool = False
-    # The chat stages the files of search results for the Python tool, so a
-    # search result names them by their staged file names.
-    python_stages_search_files: bool = False
     # In a sandbox chat: copies the files of a search's shown results into
     # the VM, and the result names them by their paths.
     sandbox_search_files: SearchFileOffer | None = None
     # The name that the model calls a tool by, by its tool name: in code mode,
-    # its program function's (ChatAgent.called_name). Results that tell the
+    # its program function's (ChatFeature.called_name). Results that tell the
     # model to call another tool name it so.
     called_name: Callable[[str], str] = Field(default=str, exclude=True)
+    # A client shows the call's progress as it streams, so an app request of
+    # a VM command can wait for an approval card (sandbox/command_approvals.py).
+    shows_command_approvals: bool = False
 
 
 class ToolCallInfo(BaseModel):
@@ -546,15 +553,8 @@ class PythonExecutionFile(BaseModel):
     file_link: str
 
 
-class PythonExecutionDelta(BaseModel):
-    """New process output from Python execution."""
-
-    stdout: str = ""
-    stderr: str = ""
-
-
 class LlmPythonExecutionResult(BaseModel):
-    """Result from Python code execution"""
+    """A saved result of the removed Python tool."""
 
     type: Literal["python_execution"] = "python_execution"
 

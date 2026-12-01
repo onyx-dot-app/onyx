@@ -93,9 +93,9 @@ export enum PacketType {
   TOOL_QUESTION_RESOLVED = "tool_question_resolved",
 }
 
+// Tool types of the removed Python tool, which saved chats still hold.
 export const CODE_INTERPRETER_TOOL_TYPES = {
-  // Legacy LLM-facing name; still present in sessions persisted before the
-  // rename (OpenAI reserves the function name "python" and rejects it).
+  // The name before the rename (OpenAI reserves the function name "python").
   PYTHON: "python",
   RUN_PYTHON: "run_python",
 } as const;
@@ -145,6 +145,9 @@ export enum StopReason {
    * or answers to questions. The response continues in a new stream after
    * them. */
   AWAITING_USER = "awaiting_user",
+  /** The system ended the response while its approval requests waited, as
+   * when a scheduled run is not approved in time. */
+  APPROVAL_EXPIRED = "approval_expired",
 }
 
 export interface Stop extends BaseObj {
@@ -266,10 +269,60 @@ export interface CustomToolDelta extends BaseObj {
   type: "custom_tool_delta";
   tool_name: string;
   tool_id?: number | null;
+  /** Set for a tool with no tool row: the integration of the action. */
+  integration_id?: number | null;
   response_type: string;
   data?: any;
   file_ids?: string[] | null;
   error?: CustomToolErrorInfo | null;
+}
+
+// A call that failed without public error details (backend
+// CUSTOM_TOOL_ERROR_RESPONSE_TYPE): the model got the reason, the user does not.
+export const CUSTOM_TOOL_ERROR_RESPONSE_TYPE = "error";
+
+/** Whether a custom tool result says that the call failed. */
+export function isFailedCustomToolDelta(delta: CustomToolDelta): boolean {
+  return (
+    Boolean(delta.error) ||
+    delta.response_type === CUSTOM_TOOL_ERROR_RESPONSE_TYPE
+  );
+}
+
+/** One custom tool call, read from its packets. */
+export interface CustomToolCallState {
+  /** The latest arguments, or null before any arrive. */
+  args: Record<string, unknown> | null;
+  failed: boolean;
+  /** The call ended, by its section end or by an error. */
+  isComplete: boolean;
+}
+
+/** Reads one custom tool call's state from the packets of that call. */
+export function readCustomToolCall(
+  packets: readonly Packet[]
+): CustomToolCallState {
+  const call: CustomToolCallState = {
+    args: null,
+    failed: false,
+    isComplete: false,
+  };
+  for (const { obj } of packets) {
+    if (obj.type === PacketType.CUSTOM_TOOL_ARGS) {
+      call.args = obj.tool_args;
+    } else if (
+      obj.type === PacketType.CUSTOM_TOOL_DELTA &&
+      isFailedCustomToolDelta(obj)
+    ) {
+      call.failed = true;
+    } else if (obj.type === PacketType.ERROR) {
+      call.failed = true;
+      call.isComplete = true;
+    } else if (obj.type === PacketType.SECTION_END) {
+      call.isComplete = true;
+    }
+  }
+  return call;
 }
 
 // File Reader Packets
@@ -717,20 +770,32 @@ export interface ToolApprovalRequest extends BaseObj {
   tool_name: string;
   display_name: string;
   arguments: Record<string, unknown>;
+  /** False when the card must not offer "approve for this chat". */
+  can_approve_for_chat?: boolean;
   /** The background subagent that made the request; null for the reply's own
    * calls. Such a request waits on its own: no stop of the reply closes it. */
   agent_name: string | null;
+  /** An app request of a command that the call waits on: the card offers
+   * "approve for this command" in place of "approve for this chat". */
+  can_approve_for_command?: boolean;
+  /** The integration of a chat tool call's request, or the app of a command's. */
+  app_name?: string | null;
+  /** When a command's request expires. */
+  expires_at?: string | null;
 }
 
 export interface ToolApprovalResolved extends BaseObj {
   type: "tool_approval_resolved";
   approval_id: string;
   // "approved_for_chat": approved by a grant for the chat's later calls of the
-  // tool. "disabled": an approval found the tool disabled, so the call did not
-  // run. "cancelled": the call stopped waiting because its run or cell stopped.
+  // tool. "approved_for_command": approved by a grant for the command's later
+  // requests of the action. "disabled": an approval found the tool disabled,
+  // so the call did not run. "cancelled": the call stopped waiting because its
+  // run or cell stopped.
   outcome:
     | "approved"
     | "approved_for_chat"
+    | "approved_for_command"
     | "rejected"
     | "disabled"
     | "cancelled";

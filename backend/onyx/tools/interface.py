@@ -1,6 +1,6 @@
 import abc
 import traceback
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from functools import cache, partial
 from typing import TYPE_CHECKING, ClassVar, final
 
@@ -57,7 +57,9 @@ _MESSAGE_TYPES = {
 }
 
 
-def tool_message_history(messages: list[Message]) -> list[ChatMinimalTextMessage]:
+def tool_message_history(
+    messages: Sequence[Message],
+) -> list[ChatMinimalTextMessage]:
     return [
         ChatMinimalTextMessage(
             message=message.text,
@@ -182,17 +184,16 @@ def _invoke_tool[T: ToolOutcome](
 @cache
 def _tool_kind_classes() -> tuple[tuple[type["Tool"], ToolKind], ...]:
     # Local imports break the Tool / implementation inheritance cycle.
+    from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
     from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
         CodeModeTool,
         WaitCodeTool,
     )
-    from onyx.tools.tool_implementations.custom.custom_tool import CustomTool
     from onyx.tools.tool_implementations.images.image_generation_tool import (
         ImageGenerationTool,
     )
     from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
     from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
-    from onyx.tools.tool_implementations.python.python_tool import PythonTool
     from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
     from onyx.tools.tool_implementations.search.search_tool import SearchTool
     from onyx.tools.tool_implementations.web_search.web_search_tool import (
@@ -204,9 +205,8 @@ def _tool_kind_classes() -> tuple[tuple[type["Tool"], ToolKind], ...]:
         (WebSearchTool, ToolKind.WEB_SEARCH),
         (OpenURLTool, ToolKind.OPEN_URL),
         (MCPTool, ToolKind.MCP),
-        (CustomTool, ToolKind.CUSTOM),
+        (RestTool, ToolKind.CUSTOM),
         (ImageGenerationTool, ToolKind.IMAGE),
-        (PythonTool, ToolKind.PYTHON),
         (CodeModeTool, ToolKind.CODE_MODE),
         (WaitCodeTool, ToolKind.CODE_MODE),
         (SandboxTool, ToolKind.SANDBOX),
@@ -316,6 +316,13 @@ class Tool(abc.ABC):
     def display_name(self) -> str:
         raise NotImplementedError
 
+    @property
+    def summary(self) -> str:
+        """What the tool does, without the usage guidance that its description
+        can carry. A caller that writes its own guidance, as deep research
+        does, shows the summary instead."""
+        return self.description
+
     def describe(self, called_name: Callable[[str], str]) -> str | None:  # noqa: ARG002
         """The description, naming each other tool by the name that
         `called_name` gives for its tool name, such as its code mode
@@ -365,8 +372,15 @@ class Tool(abc.ABC):
             observation.tool_failed(kind)
         return result
 
-    def bind(self, get_context: Callable[[], ToolContext]) -> AgentTool:
-        """Bind runtime callbacks; resolve application context only when they execute."""
+    def bind(
+        self, get_context: Callable[[], ToolContext], *, summary_only: bool = False
+    ) -> AgentTool:
+        """Bind runtime callbacks; resolve application context only when they
+        execute. With `summary_only`, the definition describes the tool by its
+        `summary`."""
+        definition = self.tool_definition()
+        if summary_only:
+            definition = definition.model_copy(update={"description": self.summary})
         convert_child_results = self.result_from_children
         result_from_children = None
         if convert_child_results is not None:
@@ -405,7 +419,7 @@ class Tool(abc.ABC):
                 return take_open_input(invocation, get_context(), answers)
 
         return AgentTool(
-            definition=self.tool_definition(),
+            definition=definition,
             execute=lambda invocation: self.run(invocation, get_context()),
             execution_mode=self.execution_mode,
             sequence_group=self.sequence_group,

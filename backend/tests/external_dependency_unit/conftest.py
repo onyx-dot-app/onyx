@@ -46,6 +46,7 @@ from onyx.db.models import (
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.users import assign_user_to_default_groups__no_commit
+from onyx.document_index.opensearch import pre_swap_warmup
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.constants import LlmProviderNames
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
@@ -71,10 +72,14 @@ from tests.utils.pytest_secrets import test_secrets as test_secrets
 
 
 @pytest.fixture
-def audit_stream(caplog: pytest.LogCaptureFixture) -> Generator[None, None, None]:
+def audit_stream(
+    caplog: pytest.LogCaptureFixture,
+    enterprise_audit: None,  # noqa: ARG001
+) -> Generator[None, None, None]:
     """``onyx.audit`` sets ``propagate=False``, so caplog's root handler never sees
     its records; hang caplog's handler below that barrier instead. Not autouse — it
-    would feed audit records to tests that capture logs for other reasons.
+    would feed audit records to tests that capture logs for other reasons. Enables
+    EE and the Enterprise tier, which audit emission needs.
     """
     audit_logger = logging.getLogger("onyx.audit")
     audit_logger.addHandler(caplog.handler)
@@ -96,6 +101,14 @@ def no_leaked_db_session_settings() -> Generator[None, None, None]:
             f"{leaks}. Use SET LOCAL, reset the setting, or run on the "
             "`isolated_engine` fixture."
         )
+
+
+@pytest.fixture(autouse=True)
+def no_pre_swap_warmup() -> Generator[None, None, None]:
+    """Turns off the pre-swap warm-up, so swap gate tests do not wait on a warm-up
+    task that no worker runs. Warm-up tests turn it on with their own patch."""
+    with patch.object(pre_swap_warmup, "PRE_SWAP_WARMUP_MAX_QUERIES", 0):
+        yield
 
 
 @pytest.fixture(scope="function")
@@ -256,17 +269,13 @@ def delete_test_users_and_owned_rows(
 ) -> None:
     """Delete test-owned chat resources and their non-cascading links."""
     db_session.rollback()
-    # Published files and thumbnails are file records, which a chat's delete
-    # leaves; a user without any never reaches the file store.
-    artifact_files = (
-        db_session.execute(
-            select(ChatArtifactVersion.file_id, ChatArtifactVersion.thumbnail_file_id)
-            .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
-            .where(ChatArtifact.user_id.in_(user_ids))
-        )
-        .tuples()
-        .all()
-    )
+    # Published files, thumbnails and previews are file records, which a
+    # chat's delete leaves; a user without any never reaches the file store.
+    artifact_files = db_session.scalars(
+        select(ChatArtifactVersion.file_id)
+        .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
+        .where(ChatArtifact.user_id.in_(user_ids))
+    ).all()
     if artifact_files:
         delete_chat_artifact_files(artifact_files)
     persona_ids = select(Persona.id).where(Persona.user_id.in_(user_ids))

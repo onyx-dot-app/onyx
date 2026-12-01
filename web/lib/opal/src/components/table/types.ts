@@ -56,6 +56,12 @@ export interface TableQualifierColumn<TData> {
   imageAlt?: (row: TData) => string;
   /** The row's selection checkbox label. @default "Select row" */
   selectLabel?: (row: TData) => string;
+  /**
+   * Whether the row can be selected; select-all skips a row that cannot.
+   * Its checkbox shows disabled in a `"checkbox"` qualifier and stays
+   * hidden over an icon or image. @default every row
+   */
+  canSelect?: (row: TData) => boolean;
   /** A tinted tile behind the icon or image. @default false */
   background?: boolean;
   /**
@@ -307,6 +313,8 @@ export interface DataTableProps<TData> {
   prominence?: TableProminence;
   /** Called when a row is clicked (replaces the default selection toggle). */
   onRowClick?: (row: TData) => void;
+  /** With `onRowClick`, rows that return false are not clickable or focusable; in a selectable table they select instead. */
+  canClickRow?: (row: TData) => boolean;
   getRowLabel?: (row: TData) => string;
   /** Filters the rows to those whose data-column values contain it (case-insensitive). */
   query?: string;

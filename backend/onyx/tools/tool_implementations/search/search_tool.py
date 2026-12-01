@@ -114,7 +114,10 @@ from onyx.llm.models import ToolDefinition, ToolResult, ToolResultMessage
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.prompts.sandbox_tools import SEARCH_FILE_GUIDANCE
-from onyx.prompts.tool_prompts import CODE_MODE_SEARCH_USAGE
+from onyx.prompts.tool_prompts import (
+    CODE_MODE_SEARCH_USAGE,
+    INTERNAL_SEARCH_DESCRIPTION,
+)
 from onyx.secondary_llm_flows.decision_rerank_expansion import (
     MAX_DECISION_QUESTIONS,
     rank_sections_listwise,
@@ -129,7 +132,6 @@ from onyx.secondary_llm_flows.query_expansion import (
 )
 from onyx.secondary_llm_flows.source_filter import decide_search_scope
 from onyx.secondary_llm_flows.time_filter import decide_time_filter
-from onyx.server.features.build.sandbox.harness_base import search_file_name
 from onyx.server.metrics.internal_search import (
     QueryAdmission,
     SearchLane,
@@ -192,7 +194,6 @@ from onyx.tools.tool_implementations.search.search_utils import (
     weighted_reciprocal_rank_fusion,
 )
 from onyx.tools.tool_implementations.utils import (
-    FILE_ASSOCIATED_GUIDANCE,
     SEARCH_RESULTS_CODE_MODE_RESULT,
     convert_inference_sections_to_llm_string,
 )
@@ -348,7 +349,8 @@ class SearchTool(Tool):
 
     NAME = INTERNAL_SEARCH_TOOL_NAME
     DISPLAY_NAME = "Internal Search"
-    DESCRIPTION = "Search connected applications for information."
+    SUMMARY = "Search connected applications for information."
+    DESCRIPTION = INTERNAL_SEARCH_DESCRIPTION
 
     def __init__(
         self,
@@ -792,6 +794,10 @@ class SearchTool(Tool):
         return self.DESCRIPTION
 
     @property
+    def summary(self) -> str:
+        return self.SUMMARY
+
+    @property
     def display_name(self) -> str:
         return self.DISPLAY_NAME
 
@@ -890,7 +896,7 @@ class SearchTool(Tool):
         )
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
-        message_history = tool_message_history(list(invocation.messages))
+        message_history = tool_message_history(invocation.messages)
         original_query = next(
             (
                 message.message
@@ -957,17 +963,9 @@ class SearchTool(Tool):
             if chunk.file_id is not None:
                 showing.setdefault(chunk.file_id, []).append(chunk)
         offer = context.sandbox_search_files
-        # A sandbox chat copies the shown results' files; a chat that stages
-        # files for the Python tool stages those of all its documents.
-        file_ids = (
-            set(showing)
-            if offer is not None
-            else {doc.file_id for doc in search_docs if doc.file_id} | set(showing)
-            if context.python_stages_search_files
-            else set()
-        )
-        # By file that a tool of the chat can open: its record. One query
-        # serves the result's names and the copy or the staging.
+        # A sandbox chat copies the shown results' files into the VM.
+        file_ids = set(showing) if offer is not None else set()
+        # By file that the sandbox can open: its record.
         openable: dict[str, FileRecord] = {}
         if file_ids:
             with get_session_with_tenant(
@@ -986,7 +984,7 @@ class SearchTool(Tool):
                         or (record.file_size or 0) <= SEARCH_FILE_MAX_BYTES
                     )
                 }
-        file_names: dict[str, str]
+        file_names: dict[str, str] = {}
         if offer is not None:
             # A search stopped before it returns offers nothing.
             check_cancelled()
@@ -1005,35 +1003,6 @@ class SearchTool(Tool):
                     if file_id in openable
                 }
             )
-            file_guidance = SEARCH_FILE_GUIDANCE
-        else:
-            # By openable file: its name in the sandbox, which the result and
-            # the staging share (`SearchDocsResponse.openable_file_names`). A
-            # file that the chat staged before keeps that name; another takes
-            # the title of the first shown section with it, else of the first
-            # document.
-            staged_names = {
-                file.file_id: file.filename
-                for file in context.chat_files
-                if file.file_id in openable
-            }
-            file_names = {}
-            for file_id, title in [
-                *(
-                    (file_id, chunks[0].semantic_identifier)
-                    for file_id, chunks in showing.items()
-                ),
-                *((doc.file_id, doc.semantic_identifier) for doc in search_docs),
-            ]:
-                if (
-                    file_id is not None
-                    and file_id in openable
-                    and file_id not in file_names
-                ):
-                    file_names[file_id] = staged_names.get(file_id) or search_file_name(
-                        file_id, title
-                    )
-            file_guidance = FILE_ASSOCIATED_GUIDANCE
         docs_str, citation_mapping = convert_inference_sections_to_llm_string(
             top_sections=shown,
             citation_start=citation_start,
@@ -1041,7 +1010,7 @@ class SearchTool(Tool):
             include_link=self.include_link,
             note=scope_note or None,
             file_names=file_names,
-            file_guidance=file_guidance,
+            file_guidance=SEARCH_FILE_GUIDANCE,
         )
         return ToolResult(
             # Displayed documents can exceed the subset sent to the model.
@@ -1053,8 +1022,6 @@ class SearchTool(Tool):
                 search_docs=search_docs,
                 citation_mapping=citation_mapping,
                 displayed_docs=displayed_docs,
-                # A sandbox chat copies files instead of staging them.
-                openable_file_names=file_names if offer is None else {},
             ),
             content=docs_str,
             metadata=planning_result,
@@ -1301,9 +1268,14 @@ class SearchTool(Tool):
             else []
         )
         time_filter = expansion.time_filter
-        search_output.sources = emitted_sources
-        search_output.time_filter_start = time_filter.start if time_filter else None
-        search_output.time_filter_end = time_filter.end if time_filter else None
+        # Published progress is immutable: each update gets a new response.
+        search_output = search_output.model_copy(
+            update={
+                "sources": emitted_sources,
+                "time_filter_start": time_filter.start if time_filter else None,
+                "time_filter_end": time_filter.end if time_filter else None,
+            }
+        )
         if update is not None:
             update(ToolProgress(details=search_output))
 
@@ -1395,7 +1367,7 @@ class SearchTool(Tool):
             [q for q, _ in deduplicated_keyword_queries],
         )
 
-        search_output.queries = all_queries
+        search_output = search_output.model_copy(update={"queries": all_queries})
         if update is not None:
             update(ToolProgress(details=search_output))
 
@@ -1729,8 +1701,9 @@ class SearchTool(Tool):
         final_ui_docs = convert_inference_sections_to_search_docs(
             selected_sections, is_internet=False
         )
-        search_output.search_docs = search_docs
-        search_output.displayed_docs = final_ui_docs
+        search_output = search_output.model_copy(
+            update={"search_docs": search_docs, "displayed_docs": final_ui_docs}
+        )
         if update is not None:
             update(ToolProgress(details=search_output))
 

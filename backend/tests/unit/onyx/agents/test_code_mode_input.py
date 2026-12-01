@@ -13,6 +13,7 @@ import pydantic_monty
 import pytest
 from pydantic import BaseModel, JsonValue
 
+from onyx.agents.concurrency import WorkTracker
 from onyx.agents.events import (
     AgentEvent,
     AgentSuspendedEvent,
@@ -23,13 +24,14 @@ from onyx.agents.events import (
 from onyx.agents.models import (
     AgentState,
     ExecutionCheckpoint,
+    RunHooks,
     RunState,
     RunStatus,
     ToolCallContext,
     ToolResultAmendment,
     ToolResultContext,
 )
-from onyx.agents.runtime import Agent, RestorableFeature, Run
+from onyx.agents.runtime import Agent, AgentFeature, Run
 from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import (
     HumanToolAnswer,
@@ -63,7 +65,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
     ToolApprovalResolved,
 )
-from onyx.tools.constants import EXEC_TOOL_NAME, WAIT_TOOL_NAME
+from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.code_mode import sandbox
@@ -123,11 +125,28 @@ class SavedCells(BaseModel):
     cells: list[SavedCodeCell]
 
 
-class CellsFeature(RestorableFeature):
-    """Saves and restores the cells of one agent, as chat's feature does."""
+class CellsFeature(AgentFeature):
+    """Saves and restores the cells of one agent and ends them with its runs,
+    as chat's feature does."""
 
-    def __init__(self, cells: CodeCells) -> None:
+    def __init__(
+        self,
+        cells: CodeCells,
+        before_tool_call: Callable[[ToolCallContext], PendingToolInput | None],
+        prepare_tool_result: Callable[[ToolResultContext], ToolResult] | None = None,
+    ) -> None:
         self.cells = cells
+        self.before_tool_call = before_tool_call
+        self.prepare_tool_result = prepare_tool_result
+
+    def bind(self) -> RunHooks:
+        return RunHooks(
+            before_tool_call=self.before_tool_call,
+            prepare_tool_result=self.prepare_tool_result,
+            on_suspend=self.cells.suspend,
+            on_finish=self.cells.finish,
+            capture_state=self.capture_state,
+        )
 
     def capture_state(self) -> SavedCells:
         return SavedCells(cells=self.cells.saved())
@@ -237,18 +256,16 @@ class Agents:
                 execute.bind(ToolContext),
                 WaitCodeTool(cells, execute.program).bind(ToolContext),
             ],
-            before_tool_call=_ask_for_send,
-            on_suspend=cells.suspend,
-            on_finish=cells.finish,
-            restoration=CellsFeature(cells),
-            prepare_tool_result=self.prepare,
+            feature=CellsFeature(
+                cells, before_tool_call=_ask_for_send, prepare_tool_result=self.prepare
+            ),
         )
 
 
 def _execute(call_id: str, code: str, yield_ms: int = 10_000) -> ToolCall:
     return ToolCall(
         id=call_id,
-        name=EXEC_TOOL_NAME,
+        name=EXECUTE_CODE_TOOL_NAME,
         arguments={"code": code, "yield_time_ms": yield_ms},
     )
 
@@ -363,7 +380,7 @@ def test_a_background_cell_shows_its_request_before_the_model_waits() -> None:
     assert saved.progress is not None
     assert isinstance(saved.progress.pending_tool_calls["wait"], NestedInputWait)
     shown = [event for event in events if isinstance(event, InputRequiredEvent)]
-    # Shown once, at the cell's exec call, before wait saved it.
+    # Shown once, at the cell's execute_code call, before wait saved it.
     assert [event.tool_call.id for event in shown] == ["program"]
 
     run.submit(_answer(InputDecision.APPROVE))
@@ -864,13 +881,16 @@ def test_a_program_that_parks_right_after_its_offer_takes_the_answer(
     runs: list[Run] = []
     if late_wake:
         suspending = threading.Event()
-        notify = Run.notify_tool_activity
+        finished = WorkTracker.finished
         suspend = CodeCells.suspend
 
-        def late_notify(self: Run) -> None:
-            if threading.current_thread().name == "code-mode-cell-1":
+        def late_wake_after_end(self: WorkTracker) -> None:
+            finished(self)
+            if (
+                threading.current_thread().name == "code-mode-cell-1"
+                and self is runs[0].work.held
+            ):
                 suspending.wait(2)
-            notify(self)
 
         def marked_suspend(
             self: CodeCells, results: Sequence[ToolResultMessage]
@@ -878,7 +898,7 @@ def test_a_program_that_parks_right_after_its_offer_takes_the_answer(
             suspending.set()
             return suspend(self, results)
 
-        monkeypatch.setattr(Run, "notify_tool_activity", late_notify)
+        monkeypatch.setattr(WorkTracker, "finished", late_wake_after_end)
         monkeypatch.setattr(CodeCells, "suspend", marked_suspend)
     agents = Agents(
         reply=_one_call_per_step(
@@ -1162,7 +1182,7 @@ def test_a_restored_cell_gives_the_hook_the_output_that_its_cut_leaves_out() -> 
     agents = Agents(
         ToolCall(
             id="program",
-            name=EXEC_TOOL_NAME,
+            name=EXECUTE_CODE_TOOL_NAME,
             arguments={"code": program, "max_output_tokens": 75},
         )
     )
@@ -1197,7 +1217,7 @@ def test_an_unresumed_cell_gives_the_hook_the_output_that_its_cut_leaves_out() -
     agents = Agents(
         ToolCall(
             id="program",
-            name=EXEC_TOOL_NAME,
+            name=EXECUTE_CODE_TOOL_NAME,
             arguments={"code": program, "max_output_tokens": 75},
         )
     )
@@ -1259,16 +1279,16 @@ def test_a_restored_call_whose_function_now_names_another_tool_does_not_run() ->
                 execute.bind(ToolContext),
                 WaitCodeTool(cells, execute.program).bind(ToolContext),
             ],
-            before_tool_call=lambda context: (
-                PendingToolInput(
-                    request_id=REQUEST_ID, prompt="Send?", mode=InputMode.EXECUTE
-                )
-                if context.call.name == "send-mail"
-                else None
+            feature=CellsFeature(
+                cells,
+                before_tool_call=lambda context: (
+                    PendingToolInput(
+                        request_id=REQUEST_ID, prompt="Send?", mode=InputMode.EXECUTE
+                    )
+                    if context.call.name == "send-mail"
+                    else None
+                ),
             ),
-            on_suspend=cells.suspend,
-            on_finish=cells.finish,
-            restoration=CellsFeature(cells),
         )
 
     run = agent(["send-mail", "send_mail"]).start(
@@ -1457,10 +1477,7 @@ def test_a_restored_call_keeps_arguments_whose_names_collide() -> None:
                 execute.bind(ToolContext),
                 WaitCodeTool(cells, execute.program).bind(ToolContext),
             ],
-            before_tool_call=_ask_for_send,
-            on_suspend=cells.suspend,
-            on_finish=cells.finish,
-            restoration=CellsFeature(cells),
+            feature=CellsFeature(cells, before_tool_call=_ask_for_send),
         )
 
     run = agent().start(max_steps=3, messages=[UserMessage(content="Send")])

@@ -38,12 +38,6 @@ EXPECTED_TOOLS = {
         in_code_tool_id="KnowledgeGraphTool",
         user_id=None,
     ),
-    "PythonTool": ToolSeedingExpectedResult(
-        name="run_python",
-        display_name="Code Interpreter",
-        in_code_tool_id="PythonTool",
-        user_id=None,
-    ),
     "ResearchAgent": ToolSeedingExpectedResult(
         name="research_agent",
         display_name="Research Agent",
@@ -103,8 +97,8 @@ def test_tool_seeding_migration() -> None:
         )
         tools = result.fetchall()
 
-        assert len(tools) == 10, (
-            f"Should have created exactly 10 builtin tools, got {len(tools)}"
+        assert len(tools) == 9, (
+            f"Should have created exactly 9 builtin tools, got {len(tools)}"
         )
 
         def validate_tool(expected: ToolSeedingExpectedResult) -> None:
@@ -134,9 +128,6 @@ def test_tool_seeding_migration() -> None:
 
         # Check KnowledgeGraphTool
         validate_tool(EXPECTED_TOOLS["KnowledgeGraphTool"])
-
-        # Check PythonTool
-        validate_tool(EXPECTED_TOOLS["PythonTool"])
 
         # Check ResearchAgent (Deep Research as a tool)
         validate_tool(EXPECTED_TOOLS["ResearchAgent"])

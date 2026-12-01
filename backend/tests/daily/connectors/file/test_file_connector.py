@@ -187,9 +187,7 @@ def test_tabular_file_sets_file_id_on_document(
     mock_file_store: MagicMock,
 ) -> None:
     """Tabular files (CSV / XLSX) carry the original uploaded file_id on
-    the Document so the code-interpreter staging path can fetch the raw
-    bytes for pandas/analysis (see `build_python_chat_files_from_search_docs`).
-    """
+    the Document, so a sandbox chat can copy the raw bytes into its VM."""
     csv_content = io.BytesIO(b"name,value\nAlice,1\nBob,2\n")
     file_id = str(uuid4())
     mock_file_store.read_file_record.return_value = MagicMock(
@@ -227,8 +225,7 @@ def test_non_tabular_file_leaves_file_id_none(
     mock_file_store: MagicMock,
 ) -> None:
     """Non-tabular files don't carry file_id — the extracted text already
-    fully represents the Document, so the code-interpreter staging path
-    has no reason to hand the LLM the raw blob.
+    fully represents the Document, so no tool needs the raw blob.
     """
     txt_content = io.BytesIO(b"Some plain text content for the LLM.")
     file_id = str(uuid4())

@@ -3,7 +3,7 @@ private sandbox (`server/features/build/sandbox/harness_base.py:HarnessSandbox`)
 `SANDBOX_TOOLS` gives the set that a turn's model gets.
 
 They have no tool row: a chat turn builds them when it offers the sandbox
-(`chat/execution.py:create_chat_agent`), and they share a `SandboxTurn`. The
+(`chat/execution.py:construct_chat_tools`), and they share a `SandboxTurn`. The
 sandbox is the isolation, so calls need no approval; only a delete of a
 published file asks (ARTIFACTS_DELETE_APPROVAL).
 """
@@ -26,15 +26,13 @@ from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.sandbox_tools import (
     APPLY_PATCH_DESCRIPTION,
-    APPLY_PATCH_USE,
     ARTIFACT_DESCRIPTION,
     ARTIFACT_RESULTS,
     ATTACHMENTS_NOT_SAVED_NOTE,
-    CHAT_FILES_LAYOUT,
     EDIT_DESCRIPTION,
-    EDIT_USE,
+    EXEC_CD_RULE,
     EXEC_COMMAND_DESCRIPTION,
-    EXEC_COMMAND_USE,
+    EXEC_WORKDIR_RULE,
     LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION,
     LIBRARY_FIND_DESCRIPTION,
     LIBRARY_LIST_DESCRIPTION,
@@ -43,12 +41,8 @@ from onyx.prompts.sandbox_tools import (
     LIBRARY_READ_DESCRIPTION,
     LIBRARY_REPLACE_LIBRARY_FILE_DESCRIPTION,
     LIBRARY_SEARCH_DESCRIPTION,
-    SANDBOX_CODE_MODE_NOTE,
-    SANDBOX_GUIDANCE,
     WRITE_DESCRIPTION,
     WRITE_STDIN_DESCRIPTION,
-    WRITE_STDIN_USE,
-    WRITE_USE,
 )
 from onyx.server.features.build.sandbox.harness_base import (
     CHAT_FILES_DIR,
@@ -87,6 +81,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.sandbox import artifact_operations
+from onyx.tools.tool_implementations.sandbox.command_approvals import CommandApprovals
 from onyx.tools.tool_implementations.sandbox.errors import (
     sandbox_errors_as_tool_errors,
     tool_error,
@@ -205,6 +200,29 @@ def _exec_tool_result(
     return _exec_result(result, max_chars)
 
 
+def _held_exec_result(
+    ref: HarnessSandboxRef,
+    invocation: ToolInvocation,
+    context: ToolContext,
+    max_chars: int,
+    start: Callable[[CommandApprovals | None], Generator[ExecEvent]],
+) -> ToolResult:
+    """`_exec_tool_result` of a call that shows the approvals of its
+    command's app requests (command_approvals.py). A call that no client
+    shows holds nothing, so the proxy refuses those requests."""
+    if not context.shows_command_approvals:
+        return _exec_tool_result(start(None), invocation, max_chars)
+    approvals = CommandApprovals(
+        tenant_id=ref.tenant_id,
+        chat_session_id=ref.session_id,
+        update=invocation.update,
+    )
+    try:
+        return _exec_tool_result(start(approvals), invocation, max_chars)
+    finally:
+        approvals.end(cancelled=invocation.cancellation.cancelled)
+
+
 def _exec_result(result: ExecCommandResult, max_chars: int) -> ToolResult:
     """The exec header and the output cut in the middle to `max_chars`, with
     one marker that counts every omitted character; the details save that
@@ -266,9 +284,6 @@ class SandboxTool(Tool):
     id = None
     NAME: str
     DESCRIPTION: str
-    # The tool's use in the system prompt's sandbox section; `{name}` is the
-    # name that the model calls. None: only the tool description names it.
-    USE: str | None
     # True: a call that a lost server left running runs again, because it
     # changes nothing.
     RUNS_AGAIN = False
@@ -308,8 +323,19 @@ class SandboxTool(Tool):
         return self.describe(str)
 
     def describe(self, called_name: Callable[[str], str]) -> str:
-        return self.DESCRIPTION.format(
-            shell=called_name(self._turn.shell.name),
+        return self.describe_in(self._turn.shell, called_name)
+
+    @classmethod
+    def describe_in(cls, shell: ShellShape, called_name: Callable[[str], str]) -> str:
+        """The description in a turn of the `shell` shape, naming each tool
+        as `called_name` gives its name. It holds nothing of one chat, so
+        every chat's tool definitions are the same."""
+        return cls.DESCRIPTION.format(
+            shell=called_name(shell.name),
+            write_stdin=called_name(WriteStdinTool.NAME),
+            start_rule=EXEC_CD_RULE
+            if shell.workdir_argument is None
+            else EXEC_WORKDIR_RULE,
             edit=called_name(EditTool.NAME),
             create=called_name(LibraryCreateLibraryFileTool.NAME),
             list=called_name(LibraryListTool.NAME),
@@ -332,7 +358,6 @@ class ExecCommandTool(SandboxTool):
     arguments."""
 
     rank = ToolRank.SHELL
-    USE = EXEC_COMMAND_USE
     DESCRIPTION = EXEC_COMMAND_DESCRIPTION
     # Matches the web card title.
     display_name = "Terminal"
@@ -340,12 +365,6 @@ class ExecCommandTool(SandboxTool):
     @classmethod
     def tool_name(cls, shell: ShellShape) -> str:
         return shell.name
-
-    def describe(self, called_name: Callable[[str], str]) -> str:
-        description = super().describe(called_name)
-        if self._turn.vm_chat_files:
-            return f"{description} {CHAT_FILES_LAYOUT}"
-        return description
 
     @property
     def arguments(self) -> type[BaseModel]:
@@ -355,26 +374,29 @@ class ExecCommandTool(SandboxTool):
     def code_mode_result(self) -> CodeModeResultSpec:
         return _EXEC_RESULT
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
         request = parse_tool_arguments(
             self._turn.shell.arguments, invocation.arguments
         ).request()
-        return _exec_tool_result(
-            self._turn.sandbox.exec_command(
-                self._turn.start_call(),
+        ref = self._turn.start_call()
+        return _held_exec_result(
+            ref,
+            invocation,
+            context,
+            request.max_chars,
+            lambda hold: self._turn.sandbox.exec_command(
+                ref,
                 request.cmd,
                 workdir=request.workdir,
                 yield_time_ms=request.yield_time_ms,
+                hold=hold,
             ),
-            invocation,
-            request.max_chars,
         )
 
 
 class WriteStdinTool(SandboxTool):
     rank = ToolRank.SHELL_INPUT
     NAME = WRITE_STDIN_TOOL_NAME
-    USE = WRITE_STDIN_USE
     DESCRIPTION = WRITE_STDIN_DESCRIPTION
     # Matches the web card title.
     display_name = "Terminal"
@@ -387,19 +409,23 @@ class WriteStdinTool(SandboxTool):
     def code_mode_result(self) -> CodeModeResultSpec:
         return _EXEC_RESULT
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
         request = parse_tool_arguments(
             self._turn.shell.write_stdin_arguments, invocation.arguments
         ).request()
-        return _exec_tool_result(
-            self._turn.sandbox.write_stdin(
-                self._turn.start_call(),
+        ref = self._turn.start_call()
+        return _held_exec_result(
+            ref,
+            invocation,
+            context,
+            request.max_chars,
+            lambda hold: self._turn.sandbox.write_stdin(
+                ref,
                 request.session_id,
                 request.chars,
                 yield_time_ms=request.yield_time_ms,
+                hold=hold,
             ),
-            invocation,
-            request.max_chars,
         )
 
 
@@ -541,7 +567,6 @@ def _noted(content: str, changes: Sequence[ApplyPatchFileChange]) -> str:
 class ApplyPatchTool(_FileTool):
     rank = ToolRank.FILE_EDIT
     NAME: FileToolName = "apply_patch"
-    USE = APPLY_PATCH_USE
     DESCRIPTION = APPLY_PATCH_DESCRIPTION
     arguments = ApplyPatchArguments
     # Matches the web card title.
@@ -713,7 +738,7 @@ class ApplyPatchTool(_FileTool):
                         if changed
                         else "No file changed."
                     )
-                    raise ToolCallException(message, message) from error
+                    raise tool_error(message) from error
                 changed.append(path)
         changes = [
             ApplyPatchFileChange(
@@ -736,7 +761,6 @@ class EditTool(_FileTool):
     rank = ToolRank.FILE_EDIT
 
     NAME: FileToolName = "edit"
-    USE = EDIT_USE
     DESCRIPTION = EDIT_DESCRIPTION
     arguments = EditArguments
     # Matches the web card title.
@@ -780,7 +804,6 @@ class WriteTool(_FileTool):
     rank = ToolRank.FILE_EDIT
 
     NAME: FileToolName = "write"
-    USE = WRITE_USE
     DESCRIPTION = WRITE_DESCRIPTION
     arguments = WriteArguments
     # Matches the web card title.
@@ -823,7 +846,6 @@ class _LibraryTool(SandboxTool):
 
     rank = ToolRank.PUBLISHED_FILES
 
-    USE = None
     RUNS_AGAIN = True
     CODE_MODE_NAMESPACE = "library"
     # The group's line in the run tool's description.
@@ -1040,7 +1062,6 @@ class LoadSkillTool(SandboxTool):
 
     rank = ToolRank.SKILLS_LOAD
     NAME = LOAD_SKILL_TOOL_NAME
-    USE = None
     DESCRIPTION = (
         "Copy a skill's files into the sandbox, read-only, at "
         f"{CHAT_SKILLS_PATH}/<name>/. Call it before you run the skill's "
@@ -1058,7 +1079,7 @@ class LoadSkillTool(SandboxTool):
         try:
             skill = load_chat_skill_files(self._turn.user_id, arguments.name)
         except SkillLoadError as e:
-            raise ToolCallException(message=str(e), llm_facing_message=str(e)) from e
+            raise tool_error(str(e)) from e
         self._turn.sandbox.install_skill(
             self._turn.start_call(), arguments.name, skill.version, skill.files
         )
@@ -1113,32 +1134,3 @@ SANDBOX_TOOLS: Mapping[ToolFamily, SandboxToolset] = {
         ),
     ),
 }
-
-
-def sandbox_guidance(
-    tools: Sequence[type[SandboxTool]],
-    shell: ShellShape,
-    called_name: Callable[[str], str],
-    *,
-    code_mode_run_name: str | None,
-) -> str | None:
-    """The system prompt's sandbox section: the use of each of `tools`, in
-    order, by the name that `called_name` gives for its name in a turn of
-    the `shell` shape; None without any. `code_mode_run_name` is the code
-    mode run tool's name, when code mode applies."""
-    uses = [
-        tool.USE.format(name=f"`{called_name(tool.tool_name(shell))}`")
-        for tool in tools
-        if tool.USE is not None
-    ]
-    if not uses:
-        return None
-    listed = uses[0] if len(uses) == 1 else f"{', '.join(uses[:-1])} and {uses[-1]}"
-    return SANDBOX_GUIDANCE.format(
-        uses=f"{listed[0].upper()}{listed[1:]}."
-        + (
-            ""
-            if code_mode_run_name is None
-            else SANDBOX_CODE_MODE_NOTE.format(name=code_mode_run_name)
-        )
-    )

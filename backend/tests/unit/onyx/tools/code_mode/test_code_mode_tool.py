@@ -2,7 +2,6 @@ import json
 import re
 import threading
 import time
-from collections.abc import Mapping
 
 import pytest
 from pydantic import BaseModel, JsonValue
@@ -26,12 +25,10 @@ from onyx.llm.models import ToolResult
 from onyx.tools.constants import (
     DEFAULT_MAX_OUTPUT_CHARS,
     MAX_OUTPUT_CHARS,
-    PYTHON_TOOL_NAME,
 )
 from onyx.tools.interface import CITATIONS_PER_TOOL_CALL
 from onyx.tools.models import (
     CapabilityEntry,
-    ChatFile,
     CodeModeExposure,
     CustomToolCallSummary,
     ToolContext,
@@ -66,10 +63,10 @@ from onyx.tools.tool_implementations.code_mode.prompt import format_content
 from onyx.tools.tool_implementations.code_mode.shapes import (
     CLAUDE_CODE_MODE,
     OPENAI_CODE_MODE,
+    ClaudeRunArguments,
     CodeModeShape,
-    ExecArguments,
+    OpenAIRunArguments,
     PollArguments,
-    ReplArguments,
     RunRequest,
     WaitArguments,
     WaitRequest,
@@ -390,6 +387,10 @@ def test_output_is_cut_to_the_character_budget_in_the_middle() -> None:
     assert "Execution completed" in content
     assert content.rstrip().endswith("line 499")
     assert len(content) < 1_000
+    assert (
+        "Output over the limit is cut in the middle, and the result gives the "
+        "original character count."
+    ) in _make_tool().tool_definition().description
 
 
 def test_a_requested_budget_over_the_maximum_is_capped(
@@ -518,7 +519,7 @@ def test_cell_and_nested_tool_spans_carry_code_mode_attributes() -> None:
 
 def test_description_lists_stubs() -> None:
     first = _make_tool().tool_definition()
-    assert first.name == "exec"
+    assert first.name == "execute_code"
     assert first.parameters["required"] == ["code"]
     assert "asyncio.gather" in first.description
     assert "[n]" in first.description
@@ -527,16 +528,16 @@ def test_description_lists_stubs() -> None:
 def test_each_shape_s_arguments_become_the_same_requests() -> None:
     """Token budgets convert to the characters that the cells count, capped
     as character budgets are; the Claude shape has the default budget."""
-    assert ExecArguments(code="x", max_output_tokens=200).request() == RunRequest(
+    assert OpenAIRunArguments(code="x", max_output_tokens=200).request() == RunRequest(
         code="x", yield_seconds=30, max_chars=800
     )
-    assert ExecArguments(code="x", max_output_tokens=10**9).request().max_chars == (
-        MAX_OUTPUT_CHARS
-    )
+    assert OpenAIRunArguments(
+        code="x", max_output_tokens=10**9
+    ).request().max_chars == (MAX_OUTPUT_CHARS)
     assert WaitArguments(cell_id=2, max_tokens=50, terminate=True).request() == (
         WaitRequest(cell_id=2, yield_seconds=15, max_chars=200, terminate=True)
     )
-    assert ReplArguments(code="x", timeout=500_000).request() == RunRequest(
+    assert ClaudeRunArguments(code="x", timeout=500_000).request() == RunRequest(
         code="x", yield_seconds=120, max_chars=DEFAULT_MAX_OUTPUT_CHARS
     )
     assert PollArguments(cell_id=2, timeout=10).request() == WaitRequest(
@@ -666,7 +667,7 @@ def test_preferences_name_a_tool_as_its_program_function() -> None:
         limits=LIMITS,
     )
     assert tool.operation_names(CapabilityEntry(tool_id=7)) == [
-        "tools.list_issues (a function in `exec` programs; find its stub with "
+        "tools.list_issues (a function in `execute_code` programs; find its stub with "
         "`await tool_search(query)`)"
     ]
     assert tool.operation_names(CapabilityEntry(tool_id=8)) == []
@@ -1059,65 +1060,6 @@ def test_the_tool_gets_whole_arguments_and_the_saved_call_a_bounded_copy() -> No
     assert details.stdout.startswith(
         "The argument dict of tools.echo() exceeds the limit of 262144 bytes as JSON"
     )
-
-
-@pytest.mark.parametrize("chat_stages_files", [True, False])
-def test_files_that_a_search_finds_reach_a_later_python_call(
-    monkeypatch: pytest.MonkeyPatch, chat_stages_files: bool
-) -> None:
-    """A program stages the files of its searches when the chat does."""
-    seen: list[list[str]] = []
-
-    def python(_invocation: ToolInvocation, context: ToolContext) -> ToolOutcome:
-        seen.append([file.filename for file in context.chat_files])
-        return ToolResult(content="{}")
-
-    def search_with_files(
-        invocation: ToolInvocation, context: ToolContext
-    ) -> ToolOutcome:
-        result = search(invocation, context)
-        assert isinstance(result, ToolResult)
-        assert isinstance(result.details, SearchDocsResponse)
-        documents = [
-            document.model_copy(update={"file_id": f"file-{document.document_id}"})
-            for document in result.details.search_docs
-        ]
-        result.details = result.details.model_copy(
-            update={
-                "search_docs": documents,
-                "openable_file_names": {
-                    f"file-{document.document_id}": f"{document.document_id}.csv"
-                    for document in documents
-                },
-            }
-        )
-        return result
-
-    def read_files(file_names: Mapping[str, str]) -> list[ChatFile]:
-        return [
-            ChatFile(filename=filename, content=b"", file_id=file_id)
-            for file_id, filename in file_names.items()
-        ]
-
-    monkeypatch.setattr(cells, "build_python_chat_files_from_search_docs", read_files)
-    tool = CodeModeTool(
-        [FakeWebSearchTool(search_with_files), FakeTool(PYTHON_TOOL_NAME, python)],
-        cells=CodeCells(OPENAI_CODE_MODE),
-        limits=LIMITS,
-    )
-    _, details, _ = _run(
-        tool,
-        "await tools.run_python(value='before')\n"
-        "await tools.web_search(queries=['q'])\n"
-        "await tools.run_python(value='after')\n",
-        ToolContext(
-            chat_files=[ChatFile(filename="upload.txt", content=b"")],
-            python_stages_search_files=chat_stages_files,
-        ),
-    )
-    assert details.status == "completed", details
-    found = ["q-0.csv", "q-1.csv"] if chat_stages_files else []
-    assert seen == [["upload.txt"], ["upload.txt", *found]]
 
 
 class _StagedSearch(SearchDocsResponse):

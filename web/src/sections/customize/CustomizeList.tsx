@@ -1,6 +1,11 @@
 "use client";
 
-import { Children, type ReactNode } from "react";
+import {
+  Children,
+  isValidElement,
+  type MouseEventHandler,
+  type ReactNode,
+} from "react";
 import { useTranslations } from "next-intl";
 import {
   Badge,
@@ -44,8 +49,14 @@ export function CustomizeGroup({ title, children }: CustomizeGroupProps) {
         <Badge title={String(rows.length)} />
       </Section>
       <Section gap={0} alignItems="stretch" height="auto">
+        {/* Each wrapper takes its row's key, so filtering does not remount
+            the rows that stay. */}
         {rows.map((row, index) => (
-          <Section key={index} gap={0} height="auto">
+          <Section
+            key={isValidElement(row) && row.key !== null ? row.key : index}
+            gap={0}
+            height="auto"
+          >
             {index > 0 && (
               <Divider paddingParallel={0} paddingPerpendicular={0} />
             )}
@@ -55,6 +66,17 @@ export function CustomizeGroup({ title, children }: CustomizeGroupProps) {
       </Section>
     </Section>
   );
+}
+
+/** Opens a row on a single click only. A row action such as Turn on can
+ * leave under the pointer, so the second click of a double-click lands on
+ * the row and must not open it. */
+export function openOnSingleClick(
+  open: () => void
+): MouseEventHandler<HTMLElement> {
+  return (event) => {
+    if (event.detail <= 1) open();
+  };
 }
 
 interface CustomizeRowActionsProps {

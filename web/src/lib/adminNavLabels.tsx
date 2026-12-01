@@ -20,7 +20,6 @@ export function useAdminNavLabels(): Record<AdminNavItemId, string> {
       imageGeneration: t("adminNav.items.imageGeneration.label"),
       voice: t("adminNav.items.voice.label"),
       decisionModels: t("adminNav.items.decisionModels.label"),
-      codeInterpreter: t("adminNav.items.codeInterpreter.label"),
       chatPreferences: t("adminNav.items.chatPreferences.label"),
       llmGateway: t("adminNav.items.llmGateway.label"),
       craftAccess: t("adminNav.items.craftAccess.label"),
@@ -30,6 +29,7 @@ export function useAdminNavLabels(): Record<AdminNavItemId, string> {
       customAnalytics: t("adminNav.items.customAnalytics.label"),
       agents: t("adminNav.items.agents.label"),
       integrations: t("adminNav.items.integrations.label"),
+      plugins: t("adminNav.items.plugins.label"),
       indexingStatus: t("adminNav.items.indexingStatus.label"),
       connectors: t("adminNav.items.connectors.label"),
       documentSets: t("adminNav.items.documentSets.label"),
@@ -52,6 +52,7 @@ export function useAdminNavLabels(): Record<AdminNavItemId, string> {
       tracing: t("adminNav.items.tracing.label"),
       exportLogs: t("adminNav.items.exportLogs.label"),
       serviceStatus: t("adminNav.items.serviceStatus.label"),
+      sandboxStatus: t("adminNav.items.sandboxStatus.label"),
       upgradePlan: t("adminNav.items.upgradePlan.label"),
     }),
     [t]

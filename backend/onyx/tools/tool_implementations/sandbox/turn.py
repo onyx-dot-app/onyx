@@ -12,7 +12,10 @@ from onyx.server.features.build.sandbox.file_copy_state import (
     copy_generation_key,
 )
 from onyx.server.features.build.sandbox.harness_base import HarnessSandbox
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.build.sandbox.models import (
+    HarnessSandboxRef,
+    session_workspace,
+)
 from onyx.tools.tool_implementations.sandbox.file_copies import (
     COPY_CACHE_SECONDS,
     CopyTarget,
@@ -36,7 +39,8 @@ class SandboxTurn:
     the sandbox busy. After the first call, each release of the root run (it
     finishes or suspends, and its work and the work of its foreground
     children drain) ends the turn: `end` is the root agent's on_drained hook
-    (`chat/execution.py:create_chat_agent`). Subagent runs never end it, since
+    (`chat/execution.py:create_chat_agent` for a new root, `bind_run_store`
+    for a restored root). Subagent runs never end it, since
     the root can be mid-call when they release; a background subagent that
     outlives the root leaves its renewed mark to expire.
 
@@ -84,6 +88,12 @@ class SandboxTurn:
             )
         self.file_copies: TurnFileCopies | None = None
         self.search_files = TurnSearchFiles(self.copy_target, user_id)
+
+    @property
+    def workdir(self) -> str:
+        """The chat's working directory in the VM, the default cwd of its
+        commands."""
+        return session_workspace(self._chat_session_id)
 
     @property
     def sandbox(self) -> HarnessSandbox:

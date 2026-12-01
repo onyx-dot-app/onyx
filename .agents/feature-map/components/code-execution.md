@@ -1,7 +1,7 @@
 # Code Execution
 
-> `run_python` sends Python code to an external Code Interpreter service.
-> Code mode's run tool (`exec`, or `repl` for Claude models) runs
+> Onyx has no Python tool: in a chat with a harness sandbox, the model runs
+> Python with the sandbox shell tool. Code mode's run tool (`execute_code`) runs
 > a Python program that calls the other chat tools in local Monty sandbox
 > workers, and the sandbox tools run commands, edit files and publish files
 > in the user's Firecracker VM.
@@ -19,13 +19,14 @@
   downloads. Files that the user attached to the chat are available to the code.
 - **With code mode on** (`CODE_MODE_ENABLED=true`), the chat model gets a
   run tool and a wait tool instead of the tools it can nest, when it has
-  any. Each tool family gets its own shape of them
-  (`backend/onyx/tools/tool_implementations/code_mode/shapes.py`): `exec` and `wait` for OpenAI and all other models, `repl` and
-  `poll` for Claude models. Deep research does not use code mode. A
+  any. Every model gets the run tool `execute_code`; each tool family gets its
+  own wait tool and argument shape
+  (`backend/onyx/tools/tool_implementations/code_mode/shapes.py`): `wait` for
+  OpenAI and all other models, `poll` for Claude models. Deep research does not use code mode. A
   preferred Action that became a function is named as one in the reminder. One program can run
   several searches and MCP calls in parallel and print only what the answer
   needs. Each program runs in a cell. When the cell still runs after
-  `yield_time_ms` (`timeout` for `repl`; default 30 s) or calls
+  `yield_time_ms` (`timeout` for Claude models; default 30 s) or calls
   `yield_control()`, the call returns the output so far and the cell keeps
   running. The model gets the rest with the wait tool, or stops the cell with
   `wait(terminate=true)` (`poll(terminate=true)`).
@@ -38,14 +39,19 @@
   Images that a program generates show above the answer. Each program starts
   fresh; a program keeps JSON values for later programs of the chat, also in
   later messages, with `store()` and `load()`.
-- **An admin** opens the Code Interpreter admin page. It shows whether the
-  service is reachable and healthy, and has a switch that turns code execution
-  off for the whole deployment.
-- **When the admin switch is off, the service is unreachable, or the URL is
-  set to an empty value**, the model cannot call `run_python`. When code fails or
-  times out, the user sees the error output and the turn continues.
-- **With harness sandboxes** (`SANDBOX_RUNTIME=firecracker` and
-  `SANDBOX_FC_TEMPLATE`), every chat agent gives the model a shell tool
+- **Python runs only in the sandbox.** The Code Interpreter service, its
+  admin page and the `run_python` tool are gone (migration `78c400af5cba`
+  deletes the `PythonTool` row). In a chat with a harness sandbox, the model
+  writes Python and runs it with the shell tool; the runtime image has
+  pandas, NumPy, Matplotlib, openpyxl, python-docx, python-pptx, pdfplumber
+  and Pillow (`deployment/craft-runtime/requirements.in`). A chat without a
+  sandbox cannot run code. Older chats still show their saved Python steps
+  ([[#run-python-result-json]]).
+- **With harness sandboxes** (the container backend,
+  `SANDBOX_CONTAINER_HARNESS=true` with `auto` or `pod`; or Firecracker,
+  `SANDBOX_RUNTIME=firecracker` and `SANDBOX_FC_TEMPLATE`, with `auto` only
+  while a live registered node reports a compatible template of that tag),
+  every chat agent gives the model a shell tool
   (`bash` for Claude models, `exec_command` for all other models),
   `write_stdin` and file tools: `edit` and `write` for Claude models (in
   the shapes of Claude Code's Edit and Write), `apply_patch` for all other
@@ -55,7 +61,8 @@
   per agent, and users cannot pick or force them. Commands run in the user's
   private VM, in the chat's session directory, whose files stay for later
   turns. The user sees each command and its output as it streams, and the
-  files that each patch, edit or write changed, on the same patch card. While
+  files that each patch, edit or write changed, on the same patch card: one
+  diff per file, with `+N -M` line counts in the step header. While
   the model writes a `write` or `edit` call, the card names the file; an
   `apply_patch` card names the files and counts them. With
   `library_create_library_file` the model gives files from the VM to the user
@@ -79,29 +86,32 @@
   each version as
   `{WEB_DOMAIN}/app/artifacts/<artifact_id>/v<N>`, which opens the file in
   the output panel.
+  While the admin setting `browser_enabled` is on and Firecracker can serve
+  (`microvm/availability.py:browser_tools_available`; container sandboxes
+  have no browser yet and refuse browser calls), the model also gets the
+  browser tools (`browser_open`, `browser_navigate`, `browser_snapshot`,
+  `browser_act`, `browser_wait_for`, `browser_evaluate`, `browser_status`,
+  `browser_dialog`), which drive the chat's own tabs in the VM's one Chrome;
+  the user can watch the tabs live and take control of one.
 
 ---
 
 ## Scope
 
-This component owns `PythonTool`, the Code Interpreter client, the settings
-table with its admin API and page, and code mode's sandbox driver, tool
+This component owns code mode's sandbox driver, tool
 stubs, program store, model-facing text, `CodeModeTool` and its result
 details, and the sandbox tools (`exec_command`, `write_stdin`,
 `apply_patch`, `edit`, `write`, `library_create_library_file`, `library_list`,
 `library_prepare_materialize`, `library_replace_library_file`, `library_manage_library`,
-`library_read`, `library_find`, `library_search`, `artifact`) and the artifact operations that
-they share. Code mode's packets and replay belong to [[streaming-protocol]], and
+`library_read`, `library_find`, `library_search`, `artifact`, and the browser tools) and the
+artifact operations that they share. The live view routes and the browser service in the VM
+belong to [[craft-sandboxes]]. Code mode's packets and replay belong to [[streaming-protocol]], and
 the shared reader of result documents belongs to [[citations]].
 
 It does not own:
-- The Code Interpreter service. It is a separate deployment with its own
-  release line. This repository has only the client and a pinned image tag in
-  the Docker Compose files.
 - Access to generated and published files. They use the chat-session stamp
   and the `chat_artifact` versions that [[file-store-and-user-files]] defines.
-- The Craft sandboxes ([[craft-sandboxes]]). They are a separate system and do
-  not use the Code Interpreter client. The sandbox tools call their
+- The Craft sandboxes ([[craft-sandboxes]]). They are a separate system. The sandbox tools call their
   `HarnessSandbox` client, which [[craft-sandboxes]] owns.
 
 ---
@@ -109,20 +119,8 @@ It does not own:
 ## Architecture
 
 ```
-run_python (stateless, one call = one execution)
-  PythonTool._run
-    _select_files_for_staging        referenced files first, then recent, inside caps
-    _upload_and_stage                upload once per (filename, hash) per tool instance;
-                                     best effort across parallel calls
-    client.execute_streaming         POST /v1/execute/stream (SSE); on 404 -> /v1/execute
-    per output event                 invocation.update(ToolProgress(details=PythonExecutionDelta))
-    generated files                  download -> file store (session stamp)
-                                     -> delete the service copy
-```
-
-```
 run / wait tools (code mode; a cell per program, a store per chat)
-  chat/execution.py:create_chat_agent   ChatAgent(code_mode=CODE_MODE_ENABLED); the agent
+  chat/execution.py:create_chat_agent   ChatFeature(code_mode=CODE_MODE_ENABLED); the agent
                                         takes its shapes from llm.config.tool_family. The
                                         flag is saved in ChatFeatureState.code_mode, and
                                         restoration uses the saved value, not the env flag
@@ -142,12 +140,13 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         function; and the describe function,
                                         if any.
                                         with_code_mode builds CodeCells(shape); the run and
-                                        wait tools and the cells read the shape there. OPENAI: exec
+                                        wait tools and the cells read the shape there. Every
+                                        shape's run tool is execute_code. OPENAI: run
                                         (code, yield_time_ms, max_output_tokens) / wait
                                         (cell_id, yield_time_ms, max_tokens, terminate),
                                         tool_search(query, limit); token budgets convert to
                                         characters through tool_implementations/utils.py:
-                                        output_chars_from_tokens. CLAUDE: repl
+                                        output_chars_from_tokens. CLAUDE: run
                                         (code, timeout) / poll (cell_id, timeout,
                                         terminate), search_tools(query, max) and
                                         describe_tool(name); DEFAULT_MAX_OUTPUT_CHARS. Each
@@ -157,9 +156,9 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         ignored (non-strict definitions)
   RUN_TOOL_NAMES / WAIT_TOOL_NAMES /    every shape's names; the renderer, spill limits
   CODE_MODE_TOOL_NAMES                  and other name-keyed checks read these sets.
-                                        Calls under other names, such as execute_code,
+                                        Calls under other names, such as exec or repl,
                                         replay as generic tool cards
-  code_mode_tool.py:with_code_mode      ChatAgent only: by Tool.code_mode_exposure, DIRECT
+  code_mode_tool.py:with_code_mode      ChatFeature only: by Tool.code_mode_exposure, DIRECT
                                         tools stay direct; IMMEDIATE and DEFERRED ->
                                         CodeModeTool(inner, cells=CodeCells(shape), ...)
                                         and WaitCodeTool(cells, programs), which read the
@@ -176,7 +175,7 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         STOPPED_CALL_MESSAGE (it may have had effects). A
                                         direct call of another shape's tool or program
                                         function, copied from history, gets a hint that
-                                        names this shape's (chat/agent.py: ChatAgent's
+                                        names this shape's (chat/agent.py: ChatFeature's
                                         unknown_tool_hint; the search only with deferred
                                         functions)
   CodeModeTool.operation_names          how the preference reminder names a preferred tool
@@ -207,7 +206,7 @@ run / wait tools (code mode; a cell per program, a store per chat)
     CodeCell                            a driver thread runs the program inside a
                                         code_mode_cell span (status, duration, call count,
                                         tool names); the call returns at its yield time
-                                        (yield_time_ms, or timeout for repl), at
+                                        (yield_time_ms, or timeout for Claude), at
                                         yield_control(), or at the end
       execute_program                   sandbox.py: checkout a new Monty worker (the wait
                                         observes Stop), feed the imports of IMPORTABLE_MODULES
@@ -250,28 +249,28 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         prompt.py:format_content (model text, cut once
                                         in the middle to the call's character budget:
                                         max_output_tokens / max_tokens times
-                                        APPROX_CHARS_PER_TOKEN for exec / wait, 40,000
-                                        by default and for repl / poll, at most
+                                        APPROX_CHARS_PER_TOKEN for OpenAI, 40,000
+                                        by default and for Claude, at most
                                         160,000) and
                                         CodeModeExecutionResult (each part cut to the
                                         same budget): a CellWindow
                                         (stdout, calls, commit at the program's end,
                                         tool_call_count) with cell_id, observation and status
                                         (running while the cell runs)
-  chat/agent.py:_finished_cells (Agent.on_finish) -> CodeCells.finish
+  chat/agent.py:ChatFeature._finished_cells (RunHooks.on_finish) -> CodeCells.finish
                                         stop every open cell; a ToolResultAmendment with the
                                         result of each observation Stop interrupted, and one
                                         with a CellClosing for each cell whose last saved
                                         observation is running
-  chat/agent.py:_prepare_step (a run's first step) -> CodeCells.reopen
+  chat/agent.py:ChatFeature._prepare_step (a run's first step) -> CodeCells.reopen
                                         empty cells for the next run of the same agent (a
                                         message or results to an idle child) after finish
-  chat/agent.py:_suspended_cells (Agent.on_suspend) -> CodeCells.suspend
+  chat/agent.py:ChatFeature._suspended_cells (RunHooks.on_suspend) -> CodeCells.suspend
                                         the same when the run suspends (see
                                         ToolInvocation.run_work), with reason="suspended";
                                         later calls can start cells. A cell whose program
                                         waits for input stays parked
-  ChatAgent.capture_state / restore_state  CodeCells.saved / restore: a parked cell is a
+  ChatFeature.capture_state / restore_state  CodeCells.saved / restore: a parked cell is a
                                         SavedCodeCell in ChatFeatureState.code_cells; its
                                         dump goes to the file store at handoff, under a
                                         unique ID (chat/restoration.py:persist_checkpoint_files)
@@ -290,7 +289,8 @@ run / wait tools (code mode; a cell per program, a store per chat)
 
 ```
 exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch + library_create_library_file + library_list + library_prepare_materialize + library_read + library_find + library_replace_library_file + library_manage_library + library_search | edit + write + artifact (no tool row; Tool.id is None)
-  prepare_chat_turn                     ChatTurnSetup.sandbox_tools: HARNESS_SANDBOX_ENABLED,
+  prepare_chat_turn                     ChatTurnSetup.sandbox_tools: sandbox_tools_available()
+                                        (sandbox_tools_configured() for a resumed run),
                                         only for the chat's owner (not in a chat without
                                         one, which any user can open), and not for
                                         anonymous users (one VM per user), in
@@ -299,7 +299,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         Slack or Discord bot turns (MessageOrigin
                                         SLACKBOT / DISCORDBOT; the chat route sets
                                         DISCORDBOT from the bot's service API key)
-  chat/execution.py:create_chat_agent   builds the tools with one SandboxTurn for every
+  chat/execution.py:construct_chat_tools builds the tools with one SandboxTurn for every
                                         agent, as it adds the skill tools; a durable resume
                                         prepares the turn again and builds them the same way.
                                         SANDBOX_TOOLS[family] (a SandboxToolset) gives the
@@ -325,14 +325,44 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         `onyx:artifacts.delete`, one key for both families, so
                                         a chat grant survives a model switch); a turn whose
                                         ApprovalMode is RUN_WITHOUT_ASKING (evals) builds
-                                        them with no scope
-  prompt_utils.py:build_system_prompt   the `## Sandbox` section describes the VM once
-                                        (sandbox_tools.py:sandbox_guidance): one use per
-                                        SandboxTool that the turn offers, in tool order, named
-                                        as the model calls it (CodeModeTool.called_name in
-                                        code mode), except tools whose USE is None
-                                        (the artifact tools of both families); the tool
-                                        descriptions describe only the tools. In code mode
+                                        them with no scope, the browser tools included;
+                                        browser_tools.with_browser_tools appends
+                                        BROWSER_TOOLS (rank BROWSER, after the family's
+                                        sandbox tools) with ChatTurnSetup.browser_tools (the
+                                        browser_enabled setting and
+                                        browser_tools_available, read once in
+                                        prepare_chat_turn, off when the settings
+                                        cannot be read); the token estimate counts
+                                        their descriptions too
+                                        (calculate_reserved_tokens browser_tools)
+  browser_tools.py (SEQUENTIAL, one     each call is one HarnessSandbox.browser_call (one Dial
+  group)                                to the VM's browser service, named by the chat); a
+                                        service refusal (for example human_control: a human
+                                        controls the tab) is a tool error with the service's
+                                        message. browser_open's description has the browser
+                                        usage (the user can watch and take control; on a
+                                        refusal, open a tab with new_tab or ask the user),
+                                        and its name must stay: the web panel opens itself
+                                        on its start packet. Reads (status, snapshot,
+                                        wait_for) RUNS_AGAIN; the others get an
+                                        interrupted result. Paths (upload, screenshot) are
+                                        session-relative
+  prompt_utils.py:build_system_prompt   the `# Environment` section ends the prompt with
+                                        the VM's facts (prompts/sandbox_tools.py:
+                                        ENVIRONMENT_SECTION): the working directory
+                                        (SandboxTurn.workdir), the shell, what a save
+                                        keeps, what an idle stop loses, the chat files'
+                                        layout in attachments/ and that long results go
+                                        to a file. It is the only text that names one
+                                        chat. `# Tools` has the file tools' line
+                                        (FILE_EDIT_GUIDANCE) and, with the shell, the
+                                        separator rule. Each tool's own usage, such as the shell's
+                                        stateless `bash -c` calls, is in its description
+                                        (SandboxTool.describe_in), which names no chat and
+                                        holds nothing of its files, so tool definitions
+                                        are the same in every chat. The
+                                        token estimate counts each family's sandbox tool
+                                        descriptions (and the browser tools') at their longest. In code mode
                                         every artifact function is deferred, so only the
                                         deferred-groups note names its group (`library`,
                                         or `artifact` for Claude models), with the line
@@ -355,9 +385,14 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         HarnessSandbox.install_skill then sends them as one tar
                                         to the daemon's InstallSkill and waits (guest-daemon
                                         README "Skills").
-  ExecCommandTool / WriteStdinTool      HarnessSandbox.exec_command / write_stdin (each
-                                        command gets AGENT_BROWSER_SESSION=<chat session>, so
-                                        chats in one VM keep separate browsers); each
+  ExecCommandTool / WriteStdinTool      HarnessSandbox.exec_command / write_stdin (the
+                                        browser is not a command: the browser_* tools call
+                                        the VM's browser service, see browser_tools.py; each
+                                        command gets a command ID in its proxy URL user; the
+                                        call's sandbox/command_approvals.py:CommandApprovals
+                                        shows the egress proxy's held Ask requests of the
+                                        command as approval cards and keeps the call open
+                                        while one waits, [[craft-external-apps#source-ip-is-identity]]); each
                                         ExecOutputDelta -> ToolProgress, which the tool
                                         stops at the call's character budget (the request
                                         of the shape's arguments: max_output_tokens x 4, or
@@ -426,7 +461,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         not run again after a lost server.
                                         artifact_operations.publish (the artifact tool's
                                         publish and replace_file run it too): at most
-                                        PUBLISH_FILES_MAX_FILES (20) files a call;
+                                        PUBLISH_FILES_MAX_FILES (25) files a call;
                                         for each file in order: HarnessSandbox.read_file
                                         (a working-directory path, or an absolute path
                                         under ONYX_VM_FILES_ROOT; other paths are refused
@@ -434,14 +469,18 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         directory; a regular file of at most
                                         PUBLISH_FILES_MAX_BYTES, 100 MiB); for a .pdf,
                                         .pptx or .docx of at most 20 MiB,
-                                        HarnessSandbox.render_first_page (typed argv
-                                        execs, no shell: soffice to a PDF for Office
-                                        files, then pdftoppm to a 640 px JPEG, in a
-                                        scratch directory under ONYX_VM_FILES_ROOT; all
-                                        renders of the call share one 30 s budget from
-                                        when the call has its sandbox (after
-                                        SandboxTurn.start_call), and files after it get
-                                        none; None on failure); then
+                                        HarnessSandbox.render_preview with the first
+                                        page (typed argv execs, no shell: soffice to a
+                                        PDF for Office files, then pdftoppm to a 640 px
+                                        JPEG, in a scratch directory under
+                                        ONYX_VM_FILES_ROOT; the JPEG and an Office
+                                        file's PDF come back, each None when it fails
+                                        or is too large; all renders of the call share
+                                        one 30 s budget from the call's first read,
+                                        which wakes the VM, and files after it get
+                                        none; a file that the converter rejects, whose
+                                        render runs out of budget or raises, publishes
+                                        without them; a Stop stops the publish); then
                                         db/chat.save_chat_artifact: a CHAT_ARTIFACT file
                                         record and the next version of the chat_artifact
                                         of its VM path in the SandboxTurn's chat session
@@ -873,7 +912,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         same paths); the library tools' results
                                         (ListedArtifact, MaterializedItem,
                                         ArtifactPublished) carry it too
-  Agent.prepare_tool_result (ChatAgent) sandbox/spill.py:spill_large_result, in a chat whose
+  RunHooks.prepare_tool_result         sandbox/spill.py:spill_large_result, in a chat whose
                                         configured tools hold a SandboxTool. A result
                                         with ToolResult.full_value always spills: the tool
                                         sets it only when its cut leaves something out.
@@ -924,7 +963,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         AgentCancelled. Calls inside a program skip the
                                         hook; the program gets the full value
                                         (stubs.py:program_value)
-  ChatAgent._prepare_sandbox_result     Wraps the spill. After it, the root agent's
+  ChatFeature._prepare_sandbox_result     Wraps the spill. After it, the root agent's
                                         successful sandbox and code mode results end
                                         with the turn's TurnFileCopies.status.line() when
                                         it changed; failed results, amendments,
@@ -948,8 +987,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         and shell characters and `:` become `_`, as the
                                         model uses the paths in commands; the name has
                                         no trailing whitespace or dots and fits 200
-                                        characters and 255 bytes, so the Python tool
-                                        stages it unchanged), so a path never holds
+                                        characters and 255 bytes), so a path never holds
                                         another file;
                                         the file messages of the branch name their
                                         paths in "In the VM:" lines
@@ -971,16 +1009,16 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         research has no sandbox. The module docstring
                                         has the rules; its FileCopyPool holds the pod's
                                         threads, shared by the chats of each VM, and
-                                        main.py stops it at API shutdown. In a chat
-                                        with chat files, the exec_command description
-                                        gives the layout (CHAT_FILES_LAYOUT), in
-                                        agent-host turns too; edits to
+                                        main.py stops it at API shutdown. The
+                                        `# Environment` section gives the layout
+                                        (CHAT_FILES_LAYOUT), in agent-host turns
+                                        too; edits to
                                         attachments/ get ATTACHMENTS_NOT_SAVED_NOTE
                                         (sandbox_tools.py), and session saves skip it
   TurnSearchFiles (sandbox/file_copies) SandboxTurn.search_files: the turn's copies
                                         of search result files into the chat's
                                         attachments/search/, shared by the root and
-                                        its subagents. ChatAgent passes its offer
+                                        its subagents. ChatFeature passes its offer
                                         as ToolContext.sandbox_search_files, so
                                         direct, program and subagent searches use
                                         it. SearchTool._build_search_result offers
@@ -1017,9 +1055,9 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         search again in a later turn.
                                         No [files] line names them; a chat purge
                                         deletes them with the working directory
-  Agent.on_drained (root ChatAgent)     SandboxTurn.end: create_chat_agent passes it to the
-                                        root chat agent only (bind_run_store: also to a
-                                        restored root), not to subagents or deep research
+  Agent.on_drained (root chat agent)    SandboxTurn.end: create_chat_agent passes it to a
+                                        new root chat agent and bind_run_store to a
+                                        restored root, not to subagents or deep research
                                         (which gets no sandbox tools). end_turn after each
                                         finish or suspension of the root run, once its work
                                         (tool threads, program calls, foreground children)
@@ -1030,105 +1068,24 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         run's later end or the lease does
 ```
 
-**Availability.** `PythonTool.is_available` needs three things: a non-empty
-`CODE_INTERPRETER_BASE_URL`, `CodeInterpreterServer.server_enabled`, and a
-healthy service. The process caches the health result for 30 seconds per base
-URL in the process (`_HEALTH_CACHE_TTL_SECONDS`). The admin health endpoint
-makes a live check, and every live check refreshes that cache.
-
-**Input files.** `PythonTool` reads the turn's chat files from
-`ToolContext.chat_files`. Before the turn,
-`chat/files.py:load_context_user_files_for_tools` adds project and agent files
-as lazy chat files, but only the types in
-`OnyxMimeTypes.CODE_INTERPRETER_STAGED_MIME_TYPES` (CSV, Excel, Word,
-PowerPoint) and code files by extension
-(`server/query_and_chat/chat_utils.py:is_code_interpreter_staged_file`,
-`OnyxFileExtensions.SANDBOX_ONLY_EXTENSIONS`). Other project and agent files reach the model only as prompt
-text or through search. `chat/agent.py:ChatAgent._finalize_tool` attaches the
-raw source files of search hits to `ChatSearchResult.staged_files`
-(`chat/files.py:build_python_chat_files_from_search_docs`), only when the chat
-offers the Python tool and has no sandbox
-(`ToolContext.python_stages_search_files`). The search tool maps each
-connector file to its name in `SearchDocsResponse.openable_file_names` (one
-file record query; the result's text uses the same names), so staging reads
-no file records and names no file itself; `PythonTool` applies the staging
-caps. A sandbox chat copies the files into the VM instead
-(`TurnSearchFiles`). Files already in
-`ChatAgent.chat_files` from an earlier step are not loaded again. Search documents
-and citations are retained without Python. `chat/agent.py:ChatAgent._update_tool_context` merges them into
-`chat_files` after the step and skips a filename already present, so the code in
-a later step can open a spreadsheet that search found. A code mode cell stages
-the files of its nested searches the same way, when its context's
-`python_stages_search_files` is set
-(`tools/tool_implementations/code_mode/cells.py:CodeCell._run_call`), so a later
-`run_python` call in the same program can open them. Staging has caps on file
-count, total bytes and parallel uploads. When files are dropped, the model gets
-a `staging_notice` in the result.
-
-**Busy service.** Python execution requests go through
-`CodeInterpreterClient._send_with_admission_retry`. It retries HTTP 429 and 503,
-follows `Retry-After`, and stays inside the call's time budget. Then it raises
-`CodeInterpreterBusyError`. The client sends file and health requests once.
-
 ---
 
 ## Contracts and traps
 
-1. `isolation-is-service-job` **The Code Interpreter service isolates Python execution.**
-   Onyx trusts the service at `CODE_INTERPRETER_BASE_URL`. Changing this URL changes where user code runs.
-   Code mode runs programs in its own sandbox ([[#code-mode-sandbox-is-language-level]]).
-2. `default-url-not-empty` **The default URL is not empty.**
-   `CODE_INTERPRETER_BASE_URL` defaults to `http://localhost:8000` in
-   `configs/app_configs.py`. Only an explicit empty value turns the tool off
-   without a network call. An unset value makes every turn depend on the health
-   check, which fails when nothing listens.
-3. `truncate-before-model` **Truncate output before it reaches the model.**
-   `run_python` passes stdout and stderr through
-   `tools/tool_implementations/utils.py:truncate_output`, each capped at
-   `CODE_INTERPRETER_MAX_OUTPUT_LENGTH`. Only the live `PythonExecutionDelta`
-   stream is complete. The saved `details` hold the truncated output, so a
-   reloaded chat shows truncated output. When live output was streamed,
-   `chat/renderer.py:ToolRenderer.update` sends the final result with empty
-   stdout and stderr and only the new file IDs, so the client must keep the
-   deltas it already has.
-4. `errors-are-results` **Execution errors are results, not exceptions.**
-   `PythonTool._run` catches client errors and returns result JSON with
-   `exit_code=-1` and `error` set. The model sees the failure and can fix its
-   code. `Tool.run` also handles exceptions ([[tools-framework#run-errors-become-results]]).
-5. `run-python-result-json` **`LlmPythonExecutionResult` is saved in two
-   forms.** `tools/models.py:LlmPythonExecutionResult` is the model text, as
-   JSON in `content`, and the typed `details` that chat saves in
-   `ToolCall.result` and in checkpoints. Checkpoints store `details` under a
-   tag in `chat/checkpoint.py:CHECKPOINT_PAYLOAD_TYPES` that comes from the
-   `type` literal (`result.python_execution.v1`). Register a new details type in
-   `db/models.py:SavedToolResultDetails`, or saving and checkpoint restore fail.
-   `server/query_and_chat/session_loading.py:translate_assistant_message_to_packets`
-   parses the JSON for messages saved before response items existed. Both
-   readers, and `db/chat_response.py:_extract_referenced_file_descriptors`,
-   take the file ID from the last segment of `file_link`. Saved rows keep old
-   data, so a field rename or a new `file_link` format must keep every reader
-   able to parse it.
-6. `generated-files-need-session` **Generated files need the chat session ID.**
-   `PythonTool` saves them with
-   `file_store/utils.py:save_chat_output_file` and the chat session ID.
-   `tools/tool_constructor.py:_require_chat_session_id` raises when a caller
-   builds the tool without one. The access rule is in
-   [[file-store-and-user-files]].
-10. `run-python-stateless` **`run_python` has no state between calls.** Each call
-   is a new execution, and variables do not carry over. `run_python` is a
-   `PARALLEL` tool, so the calls of one model step run at the same time on one
-   `PythonTool` instance.
-   `tools/tool_implementations/python/python_tool.py:PythonTool._uploaded_file_cache`
-   only reduces repeat uploads, with no lock: two parallel calls can upload
-   the same file. Do not add other state that calls share. A generated file is
-   not an input to a later call in the same turn. In a turn that persists
-   content, it becomes an input in later turns only when the answer text
-   contains its file ID: `db/chat_response.py:_extract_referenced_file_descriptors`
-   then attaches it to the message, and the next turn loads message files as
-   chat files. A content-free turn saves no tool calls, so it attaches none.
-11. `keep-run-python-name` **Do not rename `run_python` to `python`.** OpenAI
-    rejects a function named `python` (the comment on
-    `tools/tool_implementations/python/python_tool.py:PythonTool`).
+5. `run-python-result-json` **Saved Python results still render.** The
+   removed Python tool saved `tools/models.py:LlmPythonExecutionResult` as
+   JSON in `content` and as typed `details` in `ToolCall.result` and in
+   checkpoints. Checkpoints store `details` under a tag in
+   `chat/checkpoint.py:CHECKPOINT_PAYLOAD_TYPES` that comes from the `type`
+   literal (`result.python_execution.v1`). Keep the type in
+   `db/models.py:SavedToolResultDetails` and the code mode call details, or
+   older chats and checkpoints fail to load. `chat/renderer.py:ToolRenderer`
+   draws a saved `run_python` call (`tools/constants.py:PYTHON_TOOL_NAME`) as
+   `PythonToolStart` and `PythonToolDelta`. Legacy replay
+   (`server/query_and_chat/session_loading.py:create_python_tool_packets`) draws a
+   call without a tool row the same way when its saved response has `stdout` and `stderr`.
+   `db/chat_response.py:_extract_referenced_file_descriptors` takes the file
+   ID from the last segment of `file_link`.
 13. `code-mode-sandbox-is-language-level` **The code mode sandbox is Monty,
     not a container.** `pydantic-monty` runs programs in its own worker
     processes (`tools/tool_implementations/code_mode/sandbox.py:sandbox_pool`,
@@ -1276,8 +1233,7 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
     a later message can edit it. Action preferences are advisory:
     `build_chat_prompt` asks each offered tool for `Tool.operation_names`, and
     `CodeModeTool` answers with its functions, so the reminder names a nested
-    tool as a function of the active model's run tool (`exec`, or `repl` for
-    Claude models).
+    tool as a function of the run tool (`execute_code`).
     Nested calls get the run's `before_tool_call` hook and approval gate as
     direct calls do (`ToolInvocation.nested_calls`, a `NestedCallGate`;
     `tools/tool_implementations/code_mode/cells.py:CodeCell._call`): a
@@ -1328,7 +1284,7 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
     the cells raises `agents/models.py:ReleaseFailed` from the run's finish or
     suspend hook, and the run fails. Nested calls run in the program's
     cancellation scope: the program's end, timeout or Stop cancels their model
-    work and the HTTP work of tools that observe cancellation. Python execution continues until its next output chunk (see Known issues). Calls to a sequential tool run one at a time, and the wait
+    work and the HTTP work of tools that observe cancellation. Calls to a sequential tool run one at a time, and the wait
     for that lock is cancellable. Each `CodeModeCall` has a `state` (`ok`,
     `error`, `unfinished`, or `running` for a call that had not ended when an
     observation returned); `is_error` derives from it and is False for
@@ -1365,8 +1321,7 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
     turn runs and cleared on save, and `displayed_document_ids` is set on save
     and used on restore to rebuild `details.displayed_docs`.
     `chat/tool_results.py:tool_result_parts` expands a result into its nested
-    calls, so `ChatAgent` folds their search context, stages their files
-    (`ChatCodeModeResult`, only when the Python tool is offered) and reads their
+    calls, so `ChatFeature` folds their search context and reads their
     artifacts as for direct calls.
 15. `code-mode-citation-blocks` **Only citing calls take citation numbers.**
     `CitationAllocator` gives each in-flight search, web search or open URL
@@ -1375,7 +1330,7 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
     code mode result's documents and citations from its calls' search details,
     in every window; [[citations]] reads them through that accessor.
 16. `code-mode-store` **Only `store()` values outlive a program, and the
-    conversation holds them.** Each run call (`exec` or `repl`) runs in a fresh
+    conversation holds them.** Each run call (`execute_code`) runs in a fresh
     interpreter, so variables, functions and imports do not carry over. A
     program keeps JSON values with `store(key, value)` and reads them with
     `load(key)` (None when missing); both are plain functions, declared in
@@ -1433,10 +1388,6 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
     program, a released wait keeps all program state: sandbox-defined classes
     and instances survive a resume on another worker. Host `ClassInstance`
     values would not, and code mode passes none.
-17. `single-settings-row` **The settings table has exactly one row.**
-    `db/code_interpreter.py:fetch_code_interpreter_server` uses `.one()`. A
-    migration seeds the row with `server_enabled=true`. Without the row,
-    `is_available` raises and the model cannot call `run_python`.
 18. `code-mode-interrupted-run` **A stopped or interrupted program keeps its
     calls and never runs twice.** On Stop, the observation that is attached to
     the cell returns no result (`AgentCancelled`) and stays attached. At the
@@ -1451,7 +1402,7 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
     (an error without details). `WaitCodeTool` sets it to
     an error without details that names the shape's wait tool
     (`tools/tool_implementations/code_mode/code_mode_tool.py:RESTORED_WAIT_MESSAGE`): the cell's last saved observation stays
-    `running`. At the end of every run, `Agent.on_finish`
+    `running`. At the end of every run, `RunHooks.on_finish`
     (`chat/agent.py:_finished_cells`) calls `CodeCells.finish`. It stops each
     open cell (`terminated`, or `cancelled` when Stop stopped it first), waits
     up to `STOP_GRACE_SECONDS` from the first stop request, and returns a
@@ -1459,7 +1410,7 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
     each cell whose last saved observation is `running`. The amendment adds a `CellClosing` (`reason="response_ended"`)
     with the calls, output, result and store commit after that observation;
     its text is formatted like an observation (`format_content`). When the
-    run suspends (see `ToolInvocation.run_work`), `Agent.on_suspend`
+    run suspends (see `ToolInvocation.run_work`), `RunHooks.on_suspend`
     (`chat/agent.py:_suspended_cells`) calls `CodeCells.suspend`, which does
     the same with `reason="suspended"` before the run captures its state. A
     cell that ended keeps its end in that closing record; a later wait tool
@@ -1493,9 +1444,9 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
 
 ## Decisions
 
-- **Code mode uses Monty in process, not the Code Interpreter service.** A
+- **Code mode uses Monty in process, not a container.** A
   nested tool call must call back into Onyx (search, MCP credentials,
-  citations). The Code Interpreter service has no callback channel, and a
+  citations). A container has no callback channel, and a
   container per call costs 100 ms or more. Monty starts a program in under a
   millisecond on a warm worker, or about 15 to 30 ms when programs that start
   together wait for a new worker process, and suspends at each tool call.
@@ -1503,8 +1454,8 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
   Onyx and the model's tool stubs.
 - **A code mode program can outlive its step, as a Codex cell does.** A
   program that waits on slow tools or sleeps would otherwise hold the model
-  step until it ends. The run tool returns at its yield time (`exec`
-  `yield_time_ms`, `repl` `timeout`) and the cell keeps running; the model
+  step until it ends. The run tool returns at its yield time (`yield_time_ms`,
+  or `timeout` for Claude models) and the cell keeps running; the model
   works on and gets the rest with `wait` or `poll`. A cell
   never outlives its response: `CodeCells.finish` stops it, and a closing
   record saves what it did after its last observation, so the saved history
@@ -1523,10 +1474,6 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
 
 ## Known issues
 
-- **Uploaded input files stay on the service.** `PythonTool` does not delete
-  staged files, because its upload cache reuses their IDs.
-  The service removes these files when their TTL expires.
-  Onyx cannot see that TTL.
 - **Code mode limits.** Monty's `asyncio.gather` takes no keyword arguments,
   so the tool description teaches a `try`/`except` wrapper instead of
   `return_exceptions=True`. Parallel `internal_search` calls in one program
@@ -1550,47 +1497,30 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
   content (incognito) saves no tool results, so its writes last only for that
   response. Responses saved without response items replay without `details`
   and contribute nothing.
-- **Stop takes effect at the next Python output chunk.**
-  `run_python` waits for the next chunk before it stops reading. The result is
-  discarded, and generated files that `PythonTool` already saved belong to no
-  `ToolCall`.
-
 ---
 
 ## Dependencies
 
 - [[tools-framework]]: the `Tool` interface and tool construction.
 - [[file-store-and-user-files]]: generated files and their session stamp.
-- [[streaming-protocol]]: Python execution packets.
-- [[authorization]]: `require_permission(FULL_ADMIN_PANEL_ACCESS)` guards the admin
-  API.
+- [[streaming-protocol]]: code mode and sandbox packets, and the Python
+  packets that saved chats replay.
 
 ---
 
 ## Recipes
 
-- `local-code-interpreter` **Run a local Code Interpreter service.** Start the `code-interpreter`
-  service from `deployment/docker_compose/docker-compose.yml` with the
-  `deployment/docker_compose/docker-compose.dev.yml` overlay, which publishes
-  port 8000 on the host. That
-  matches the default `CODE_INTERPRETER_BASE_URL` for a backend that runs on the
-  host. Check it with `GET /api/admin/code-interpreter/health`
-  through the frontend.
-- `investigate-python-not-run` **Investigate "the model never runs Python".** Check, in order: that
-  `CODE_INTERPRETER_BASE_URL` is set and not empty
-  ([[#default-url-not-empty]]); that the admin switch is on
-  ([[#single-settings-row]]) and that the admin health endpoint reports healthy. The agent and per-message gates are in
+- `investigate-python-not-run` **Investigate "the model never runs Python".** Python runs only
+  through the sandbox shell tool. Check that the turn has the sandbox tools: a harness sandbox
+  runtime is on, and the turn is not anonymous, incognito, multi-model, deep research or a bot
+  turn (`chat/execution.py:construct_chat_tools`). The agent and per-message gates are in
   [[tools-framework#investigate-tool-not-called]].
 
 ---
 
 ## Verification
 
-- Unit tests cover Python tool availability in `backend/tests/unit/onyx/tools/` and execution in
-  `backend/tests/unit/onyx/tools/tool_implementations/python/`.
-- External dependency unit tests, against a running service:
-  `backend/tests/external_dependency_unit/tools/`.
-- Integration: `backend/tests/integration/tests/code_interpreter/`.
+- Saved Python results: `backend/tests/unit/onyx/chat/test_semantic_renderer.py`.
 - Code mode: `backend/tests/unit/onyx/tools/code_mode/`,
   `backend/tests/unit/onyx/chat/test_code_mode_chat.py`,
   `backend/tests/unit/onyx/chat/test_tool_results.py` (the shared result
@@ -1624,6 +1554,6 @@ follows `Retry-After`, and stays inside the call's time budget. Then it raises
 - By hand, set `CODE_MODE_ENABLED=true`, attach an MCP server and internal
   search to an agent, and ask a question that needs both; reload the chat,
   expand the timeline, and check that each call shows once as its own step.
-- By hand, ask for a chart. The image must download, and it must still show
-  after a reload. Turn the admin switch off: the next message must have no
-  `run_python` call and no error.
+- By hand, in a chat with a sandbox, ask for a chart. The model must run
+  Python with the shell tool and publish the image, and the image must still
+  show after a reload.

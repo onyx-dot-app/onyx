@@ -22,7 +22,7 @@ import {
   getDisplayNameForSource,
 } from "@/refresh-components/buttons/source-tag/sourceTagUtils";
 import { openDocument } from "@/lib/search/utils";
-import { ensureHrefProtocol } from "@/lib/utils";
+import { ensureHrefProtocol, isBareRelativeHref } from "@/lib/utils";
 import { extractTextFromReactNode } from "@/lib/timeline/chat/message/codeUtils";
 import { useTranslations } from "next-intl";
 import { toast } from "@opal/layouts";
@@ -202,6 +202,8 @@ export const MemoizedLink = memo(
       }
     }, [document, updatePresentingDocument, question, openQuestion]);
 
+    // A VM path the model linked opens nothing in the browser.
+    const isVmPath: boolean = !!href?.trim() && isBareRelativeHref(href.trim());
     const url: string | undefined = ensureHrefProtocol(href);
     const isChatFile: boolean = !!url?.includes("/api/chat/file/");
     const plainLabel: string | null = getPlainLabel(value);
@@ -212,8 +214,9 @@ export const MemoizedLink = memo(
       CITATION_LABEL_PATTERN.test(plainLabel)
     ) {
       const sourceInfo = documentSourceInfo || questionSourceInfo;
+      // Find in chat skips citations: it searches the answer's own text.
       if (!sourceInfo) {
-        return <>{rest.children}</>;
+        return <span data-chat-find-ignore>{rest.children}</span>;
       }
 
       const displayName = document
@@ -221,15 +224,21 @@ export const MemoizedLink = memo(
         : question?.question || t("memoizedLink.questionFallback.label");
 
       return (
-        <SourceTag
-          variant="inlineCitation"
-          displayName={displayName}
-          sources={[sourceInfo]}
-          onSourceClick={handleSourceClick}
-          showDetailsCard
-          className="me-0.5"
-        />
+        <span data-chat-find-ignore>
+          <SourceTag
+            variant="inlineCitation"
+            displayName={displayName}
+            sources={[sourceInfo]}
+            onSourceClick={handleSourceClick}
+            showDetailsCard
+            className="me-0.5"
+          />
+        </span>
       );
+    }
+
+    if (isVmPath) {
+      return <span>{rest.children}</span>;
     }
 
     if (isChatFile && updatePresentingDocument) {

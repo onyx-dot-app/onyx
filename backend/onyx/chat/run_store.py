@@ -50,7 +50,12 @@ from onyx.agents.runtime import (
 from onyx.agents.tools import HumanToolAnswer, InputMode, PendingToolInput
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
-from onyx.chat.checkpoint import deserialize_checkpoint, serialize_checkpoint
+from onyx.chat.agent_stream import BackgroundRunStream, is_background_run
+from onyx.chat.checkpoint import (
+    CheckpointVersionError,
+    deserialize_checkpoint,
+    serialize_checkpoint,
+)
 from onyx.chat.mention_models import AcceptedPicks, PickedMentions
 from onyx.chat.models import (
     ChatBranch,
@@ -162,6 +167,10 @@ STOP_TTL_SECONDS = 600
 RESUME_FAILED_MESSAGE = (
     "This response could not continue after your answer. Send the message again."
 )
+RESUME_UPDATED_MESSAGE = (
+    "This response could not continue because Onyx was updated while it "
+    "waited. Send the message again."
+)
 INPUT_POLL_SECONDS = 1.0
 MAX_RUNNING_AGENTS = 10
 # A step reads at most this many finished results; a run reads the rest in its
@@ -251,20 +260,26 @@ def interrupt_ownerless_responses(
     }
 
 
+def resume_failure(error: BaseException) -> RunFailure:
+    """The failure of a suspended response that `error` stops from
+    continuing. Saved data that the running code cannot read gets the
+    message that Onyx was updated."""
+    return RunFailure(
+        kind=RunFailureKind.EXECUTION,
+        message=RESUME_UPDATED_MESSAGE
+        if isinstance(error, CheckpointVersionError)
+        else RESUME_FAILED_MESSAGE,
+    )
+
+
 def fail_suspended_response(
-    cache: CacheBackend, tenant_id: str, response_id: int
+    cache: CacheBackend, tenant_id: str, response_id: int, failure: RunFailure
 ) -> None:
     """End a suspended response that cannot continue after its approvals, for
-    example because its model or saved state is gone: save it as failed, end
-    its requests, and delete its checkpoint and its parked programs' dumps."""
-    _end_ownerless_response(
-        cache,
-        tenant_id,
-        response_id,
-        failure=RunFailure(
-            kind=RunFailureKind.EXECUTION, message=RESUME_FAILED_MESSAGE
-        ),
-    )
+    example because its model or saved state is gone: save it as failed with
+    `failure` (`resume_failure`), end its requests, and delete its checkpoint
+    and its parked programs' dumps."""
+    _end_ownerless_response(cache, tenant_id, response_id, failure=failure)
 
 
 def _stop_key(response_id: int) -> str:
@@ -279,18 +294,25 @@ def request_response_stop(
 
 
 def cancel_parked_response(
-    cache: CacheBackend, tenant_id: str, response_id: int
+    cache: CacheBackend,
+    tenant_id: str,
+    response_id: int,
+    failure: RunFailure | None = None,
 ) -> bool:
     """Cancel a response that still waits for approval. A response that an
     approval resumed, or that ended, stays as it is: unlike Stop, this sends
-    no stop request that a resumed owner would obey. Returns whether it
-    ended here."""
+    no stop request that a resumed owner would obey. `failure` is the reason
+    the response keeps. Returns whether it ended here."""
     with _ownership_lock(cache, response_id):
         if cache.exists(_owner_key(response_id)):
             return False
         with get_session_with_tenant(tenant_id=tenant_id) as session:
             dumps = interrupt_response__no_commit(
-                session, response_id, cancelled=True, only_parked=True
+                session,
+                response_id,
+                cancelled=True,
+                failure=failure,
+                only_parked=True,
             )
             session.commit()
     if dumps is None:
@@ -429,6 +451,8 @@ class _OwnedRun:
         self.run = run
         self.lease = lease
         self.owner = lease.owner
+        # A background run's live output (`agent_stream.py`)
+        self.stream: BackgroundRunStream | None = None
 
 
 class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
@@ -884,9 +908,14 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     )
                 except RETRYABLE_START_ERRORS:
                     raise
-                except Exception:
+                except Exception as error:
                     logger.exception("Could not resume a parked agent run")
-                    fail_suspended_response(self.cache, self.tenant_id, run.response_id)
+                    fail_suspended_response(
+                        self.cache,
+                        self.tenant_id,
+                        run.response_id,
+                        resume_failure(error),
+                    )
                 finally:
                     lock.release()
             if selected and interrupt_ownerless_responses(
@@ -1066,6 +1095,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                         db_session=session,
                         assistant_message=response,
                         request_params=display.request_params,
+                        pre_answer_processing_time=display.pre_answer_processing_time,
                         response_record=record,
                         presentation=display.presentation,
                     )
@@ -1283,13 +1313,29 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             ):
                 raise TimeoutError("Response ownership renewal took too long")
             lease.refreshed = started
+        owned = _OwnedRun(run, lease)
+        if is_background_run(run):
+            try:
+                owned.stream = BackgroundRunStream(
+                    self.cache,
+                    self.tenant_id,
+                    self.chat_session_id,
+                    run,
+                    self._tool_ids,
+                )
+            except Exception:
+                # The agent's output still reaches its saved history.
+                logger.exception("Agent response %d has no live stream", response_id)
         with self._lock:
-            self._owned[response_id] = _OwnedRun(run, lease)
+            self._owned[response_id] = owned
 
     def abort_start(self, run_id: str) -> None:
         response_id = int(run_id)
         with self._lock:
             lease = self._leases.get(response_id)
+            started = self._owned.get(response_id)
+        if started is not None and started.stream is not None:
+            started.stream.close()
         if lease is None:
             with _ownership_lock(self.cache, response_id):
                 if self._owner(response_id) is not None:
@@ -1362,6 +1408,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         if owned is None:
             return
         is_child = response_id != self.response_id
+        if owned.stream is not None:
+            owned.stream.close()
         with owned.lease.lock:
             owned.lease.released = True
         # Only the root asks, and only a run that called the question tool
@@ -1587,8 +1635,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             details=details,
             arguments=tool_arguments_for_display(call),
             scope=scope,
-            # Only the chat's signed-in owner can decide.
-            signed_out=self._user.is_anonymous,
         )
         if isinstance(pending, PendingToolInput):
             self._approval_opened = True

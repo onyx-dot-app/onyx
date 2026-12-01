@@ -26,31 +26,44 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.agent_coordination import AgentCoordinator
 from onyx.agents.events import AgentEvent
-from onyx.agents.models import AgentState, ExecutionCheckpoint, RunStatus
+from onyx.agents.models import (
+    AgentState,
+    ExecutionCheckpoint,
+    ExecutionStatus,
+    RunStatus,
+    StepRecord,
+)
 from onyx.agents.runtime import Agent, Run
 from onyx.agents.tools import (
     AgentTool,
     ChildRunWait,
+    PendingToolInput,
     ToolInvocation,
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.chat import restoration, run_store
+from onyx.chat.checkpoint import CheckpointVersionError
 from onyx.chat.emitter import Emitter
 from onyx.chat.models import (
     ChatFeatureState,
     ChatInbox,
+    ResponseRecord,
 )
-from onyx.chat.presentation import ResponsePresenter
+from onyx.chat.presentation import ResponsePresenter, replay_response
 from onyx.chat.run_store import (
     RESUME_FAILED_MESSAGE,
+    RESUME_UPDATED_MESSAGE,
     ChatRunStore,
     fail_suspended_response,
+    resume_failure,
 )
+from onyx.chat.tool_approvals import open_tool_approval
 from onyx.chat.tool_questions import CANCELLED_QUESTION_MESSAGE
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.approval_request import create_approval_request__no_commit
 from onyx.db.chat import delete_messages_and_files_from_chat_session
 from onyx.db.chat_inputs import read_chat_inbox
+from onyx.db.chat_response import load_chat_approvals
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_tenant
 from onyx.db.enums import (
     ApprovalDecidedVia,
@@ -71,6 +84,7 @@ from onyx.db.models import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.file_store.azure_blob_file_store import AzureBlobBackedFileStore
 from onyx.file_store.file_store import (
     FileStore,
@@ -136,6 +150,7 @@ from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
+    make_app_integration,
     make_mcp_integration,
     set_policy,
 )
@@ -1184,7 +1199,11 @@ def test_a_stopped_program_call_ends_its_request_and_its_card_closes(
                 f"yield_control()\nawait tools.mcp__1__acme__{ACTION}(value='team')\n"
             )
             return AssistantMessage(
-                content=[ToolCall(id="program", name="exec", arguments={"code": code})]
+                content=[
+                    ToolCall(
+                        id="program", name="execute_code", arguments={"code": code}
+                    )
+                ]
             )
         if last.tool_call_id == "program":
             assert call_waits.wait(10)
@@ -1248,7 +1267,9 @@ def _program(
             _replies(
                 AssistantMessage(
                     content=[
-                        ToolCall(id="program", name="exec", arguments={"code": code})
+                        ToolCall(
+                            id="program", name="execute_code", arguments={"code": code}
+                        )
                     ]
                 )
             )
@@ -1301,7 +1322,10 @@ def test_an_unresumable_response_fails_and_drops_its_saved_state(
     assert len(dumps()) == 1
 
     fail_suspended_response(
-        get_cache_backend(), POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, chat.response_id
+        get_cache_backend(),
+        POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+        chat.response_id,
+        resume_failure(ValueError("The model that this response ran on is gone")),
     )
 
     db_session.expire_all()
@@ -1316,6 +1340,57 @@ def test_an_unresumable_response_fails_and_drops_its_saved_state(
     assert [row.decision for row in chat.rows(db_session)] == [ApprovalDecision.EXPIRED]
     assert dumps() == []
     assert sent == []
+
+
+@pytest.mark.parametrize("changed", ["checkpoint", "progress"])
+def test_a_checkpoint_that_this_version_cannot_read_fails_with_the_update_message(
+    db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun], changed: str
+) -> None:
+    """A checkpoint saved in a shape that the running code does not read ends
+    the response with the message that Onyx was updated, and the chat takes
+    a new message. The claim reads the checkpoint; restoration reads its
+    progress."""
+    _hand_off(_direct_call(chat, owned_runs))
+    row = db_session.get_one(ChatResponseCheckpoint, chat.response_id)
+    progress = row.state["progress"]
+    assert isinstance(progress, dict)
+    row.state = (
+        {**row.state, "tool_configuration_digest": "digest"}
+        if changed == "checkpoint"
+        else {
+            **row.state,
+            "progress": {**progress, "tool_configuration_digest": "digest"},
+        }
+    )
+    db_session.commit()
+    tool = chat.tool()
+
+    with pytest.raises(CheckpointVersionError) as failure:
+        _resume(
+            chat,
+            owned_runs,
+            reply=_calls(tool, "send"),
+            tools=[_sending(tool)],
+            gated=[tool],
+        )
+    fail_suspended_response(
+        get_cache_backend(),
+        POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+        chat.response_id,
+        resume_failure(failure.value),
+    )
+
+    db_session.expire_all()
+    response = db_session.get(ChatMessage, chat.response_id)
+    assert response is not None and response.response_status == RunStatus.ERROR
+    assert (
+        response.response_failure is not None
+        and response.response_failure.message == RESUME_UPDATED_MESSAGE
+    )
+    assert db_session.get(ChatResponseCheckpoint, chat.response_id) is None
+    db_session.rollback()
+    assert [row.decision for row in chat.rows(db_session)] == [ApprovalDecision.EXPIRED]
+    _reject_while_user_input_waits(db_session, chat.chat_session_id)
 
 
 def test_a_response_whose_owner_is_lost_ends_its_requests(
@@ -1405,7 +1480,7 @@ def test_a_park_refused_for_its_size_ends_the_request_and_does_not_block_sends(
                 content=[
                     ToolCall(
                         id="program",
-                        name="exec",
+                        name="execute_code",
                         arguments={
                             "code": f"await tools.mcp__1__acme__{ACTION}(value='team')\n"
                         },
@@ -2070,3 +2145,103 @@ def test_an_action_with_no_integration_needs_a_builtin_key() -> None:
     with pytest.raises(ValidationError):
         ToolApprovalScope(integration_id=None, action_id=ACTION)
     assert ToolApprovalScope(integration_id=None, action_id=BUILTIN_ACTION)
+
+
+def _ask_for_request_tool(
+    chat: ApprovalChat, action_id: str
+) -> PendingToolInput | ToolResult | None:
+    return open_tool_approval(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+        chat_session_id=chat.chat_session_id,
+        response_id=chat.response_id,
+        user_id=chat.user.id,
+        tool_call_id=f"call-{uuid4().hex[:8]}",
+        tool_name="app__1__request",
+        details=ToolApprovalDetails(display_name="Any other request"),
+        arguments={},
+        scope=ToolApprovalScope(
+            integration_id=chat.integration_id, action_id=action_id
+        ),
+    )
+
+
+def _replayed_request(
+    db_session: Session, chat: ApprovalChat, pending: PendingToolInput
+) -> ToolApprovalRequest:
+    """The card of the saved request, as a reload of the suspended response
+    shows it."""
+    [row] = [row for row in chat.rows(db_session) if str(row.id) == pending.request_id]
+    call = ToolCall(id=row.tool_call_id, name=row.tool_name, arguments={})
+    response = ResponseRecord(
+        run_id=str(chat.response_id),
+        status=RunStatus.SUSPENDED,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="message", content=[call]),
+                generation_status=ExecutionStatus.COMPLETE,
+            )
+        ],
+    )
+    requests = load_chat_approvals(
+        db_session, chat.chat_session_id, [chat.response_id]
+    ).requests[chat.response_id]
+    [card] = [
+        packet.obj
+        for packet in replay_response(
+            response,
+            {},
+            {},
+            {},
+            approvals={(response.run_id, call.id): requests},
+        )
+        if isinstance(packet.obj, ToolApprovalRequest)
+    ]
+    return card
+
+
+def test_an_approval_for_the_chat_does_not_cover_the_request_tool(
+    db_session: Session, chat: ApprovalChat
+) -> None:
+    """The other-request action of an app (`unspecified`) asks each time: an
+    approval for the chat is saved as a single approval, and the next call
+    asks again."""
+    integration, _ = make_app_integration(
+        db_session, upstream_url_patterns=["https://api.example.com/*"]
+    )
+    give_access(
+        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
+    )
+    app_chat = _saved_turn(db_session, chat.user, integration.id)
+    try:
+        first = _ask_for_request_tool(app_chat, OTHER_REQUEST_ACTION_KEY)
+        assert isinstance(first, PendingToolInput)
+        assert not first.can_approve_for_chat
+        assert not _replayed_request(db_session, app_chat, first).can_approve_for_chat
+
+        app_chat.decide(db_session, first.request_id, ApprovalChoice.APPROVE_SESSION)
+
+        [row] = app_chat.rows(db_session)
+        assert (row.decision, row.decided_via) == (
+            ApprovalDecision.APPROVED,
+            ApprovalDecidedVia.USER,
+        )
+        assert isinstance(
+            _ask_for_request_tool(app_chat, OTHER_REQUEST_ACTION_KEY),
+            PendingToolInput,
+        )
+    finally:
+        db_session.rollback()
+        delete_messages_and_files_from_chat_session(
+            app_chat.chat_session_id, db_session
+        )
+        delete_integrations(db_session, [integration.id])
+
+
+def test_an_mcp_tool_named_like_the_request_tool_can_be_approved_for_the_chat(
+    db_session: Session, chat: ApprovalChat
+) -> None:
+    pending = _ask_for_request_tool(chat, OTHER_REQUEST_ACTION_KEY)
+
+    assert isinstance(pending, PendingToolInput)
+    assert pending.can_approve_for_chat
+    assert _replayed_request(db_session, chat, pending).can_approve_for_chat

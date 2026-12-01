@@ -13,12 +13,15 @@
   `sections/customize/CustomizeSkillsPage.tsx`; Craft is not needed, and
   `/craft/v1/skills*` redirect here with their query). The groups are Created by
   you (owner is the user), From your organization (published), Shared with you,
-  and Built-in, which shows only with Craft on
-  (`lib/customize/skills.ts:groupSkills`). A row has the
-  tag Disabled, Required, Pending review or Unpublished changes, the date, Turn
+  and Built-in, which shows the built-ins that chat offers (`GET
+  /api/plugins/chat-skills`, so only on a deployment with chat VMs; Craft is not a
+  condition) (`lib/customize/skills.ts:groupSkills`). A row has the
+  tag Off, Required, Pending review or Unpublished changes, the date, Turn
   on, and a menu (Turn on/off, Share, Remove). Add has Upload skill and Create a
   skill (`/app/customize/skills/new`); GitHub skills come in through a
-  marketplace ([[#github-marketplaces]]). A custom skill
+  marketplace ([[#github-marketplaces]]). A row opens on
+  a single click only, so the second click of a double-click on Turn on does
+  not open it (`sections/customize/CustomizeList.tsx:openOnSingleClick`). A custom skill
   opens at `/app/customize/skills/[id]`; a built-in opens a preview. A custom
   skill's icon is a themed glyph picked from its name and description
   (`sections/customize/skillIcon.tsx`). The Admin Panel lists custom skills
@@ -43,11 +46,16 @@
   and install settings change in Onyx; a personal one has neither. On the web, the Plugins tab Add menu
   (`sections/customize/AddSkillMenu.tsx`) has Add marketplace
   (`sections/marketplaces/AddMarketplaceModal.tsx`: source, then a confirm
-  step with the resolved source and each entry's Will install list) and
-  Manage marketplaces (`/app/customize/plugins/marketplaces`,
-  `sections/marketplaces/MarketplacesPage.tsx`). The admin skills page
-  (`views/SkillsPage.tsx`) shows the same table
-  (`sections/marketplaces/MarketplacesTable.tsx`): failed syncs above it,
+  step with the resolved source and each entry's Will install list). A Marketplaces
+  section below the plugin list (`CustomizePluginsPage`, `id="marketplaces"`, in
+  both panels; `/app/customize/plugins/marketplaces` redirects to the tab) has
+  the table (`sections/marketplaces/MarketplacesTable.tsx`); Add marketplace is
+  in the Add menu and the empty state only. After an add the menu goes to
+  `#marketplaces`, and the section scrolls into view when it mounts under that
+  hash. The page holds the one `useMarketplaces` subscription and passes it to
+  the table, because each subscription refreshes the skill lists on a sync
+  change. The table has failed syncs above it with the error (the Sync cell
+  shows only the state and the time),
   a row menu (Sync now, Default Access, Replace login,
   Remove, which names the plugins it deletes) and a detail modal. Members see
   company marketplaces read-only (`can_manage` false: no row menu, no Sync
@@ -56,20 +64,24 @@
   (`lib/plugins/directory.ts`, `lib/customize/plugins.ts`) a synced plugin is
   in "From marketplaces" with "from <marketplace>", and a manager sees another
   user's unshared plugin as "private to <email>", not shared. The plugin page
-  shows "Synced from owner/repo", the marketplace as its Location and a
-  "Managed by the <name> marketplace" note with a link to Marketplaces. For `content_locked` the web offers no
+  shows a "Managed by the <name> marketplace" note with a link to the Marketplaces section. For `content_locked` the web offers no
   content change: no Edit on the skill page, no restore or publish on the
   versions tab, and no organization access or ownership transfer in the share
   dialog (`lib/skills/sharing.ts:canChangeOrganizationAccess`); each says
   why. `can_delete` is false for a synced plugin.
 - **Plugin upload.** A user uploads a Claude Code or Codex plugin zip
-  ([[#plugin-upload]]). `POST /skills/plugins/inspect` shows the skills, the
+  ([[#plugin-upload]]). `POST /plugins/upload/inspect` shows the skills, the
   MCP servers the plugin needs with their state for the user, the parts Onyx
-  does not use, and the save target. `POST /skills/plugins` saves it. On the
+  does not use, and the save target, or that the files equal the current
+  version (`db/plugin.py:unchanged_current_version`, the check of a save).
+  `POST /plugins/upload` saves it. On the
   web, Add > Upload plugin on the Plugins tab of Customize opens
   `web/src/sections/modals/plugins/UploadPluginModal.tsx`; a zip with no
   plugin.json (`lib/plugins/upload.ts:pluginUploadKind`) goes on to the skill
-  flow. A dropped folder is zipped in the browser when it has SKILL.md or a
+  flow. Upload New Version on a plugin page
+  (`sections/plugins/MemberPluginDetailPage.tsx`) opens the same modal with
+  `pluginId` and takes plugin zips only: the modal refuses a skill zip, and
+  the server refuses a SKILL.md or a zip with no plugin.json. A dropped folder is zipped in the browser when it has SKILL.md or a
   plugin.json at its top level (`lib/skills/bundleUpload.ts:prepareSkillBundleUpload`
   with `allowPlugin`).
 - **Admins** set the installation policy of a custom skill: available (the user
@@ -101,11 +113,15 @@
   library default for published skills with no own setting: Available,
   Installed by default or Not available; never Required) and **Sharing** (off:
   only organization-wide managers add user or group shares).
-- **Bulk management.** **Admin Panel → Skills** supports selection of custom skills, bulk access and installation changes,
+- **Bulk management.** **Admin Panel → Skills** and **Admin Panel → Plugins**
+  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.ts:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`), bulk access and installation changes,
   personal enable/disable, and confirmed deletion. Admins see all manageable
   custom skills. Bulk sharing adds or updates supplied individual grants;
   omitted visibility and installation settings remain unchanged. Failed items
-  stay selected. Search and group filter changes clear selection.
+  stay selected while they are still in the list. Admin Skills filters by exact group. Admin Plugins filters by
+  status, and its search also matches group names. Search and filter changes
+  clear selection. The bulk Share dialog loads users and groups only while it
+  is open.
   `SkillResponse.group_summaries` lists the `plugin__user_group` rows (group,
   permission or none, setting) to a caller who may edit the skill, and to a
   scoped manager only the rows of their groups. The admin table shows them in
@@ -124,7 +140,7 @@
   their names, **Manage skills** and **Dismiss**. Dismiss hides that list
   only. It waits while the session is stale. The admin Skills page shows
   `SkillLimitUsersBanner` (`web/src/sections/skills/`) when
-  `GET /skills/users-over-limit` lists users: the first 10, then a count.
+  `GET /plugins/users-over-limit` lists users: the first 10, then a count.
 - **Skill page.** A custom skill opens at `/app/customize/skills/[id]`
   (`sections/customize/CustomizeSkillPage.tsx`): a header with the owner, the
   current and published versions, Copy link, Share, a menu (Edit, Remove) and
@@ -143,14 +159,15 @@
   card (`web/src/sections/customize/SkillBundleEditor.tsx`). Create merges every
   added upload, without the removed files, into one ZIP
   (`lib/skills/bundleUpload.ts:mergeSkillFilesUploads`) and sends it with the
-  sharing in one `POST /skills/custom/editor`, so the first version holds
+  sharing in one `POST /plugins/editor`, so the first version holds
   every file. A SKILL.md bundle replaces the text and
   the files after a confirmation.
-  The skill comes from `GET /skills`; only owners and editors read
-  `/skills/custom/{id}/edit` (it is 404 for a viewer), and a viewer reads the
-  instructions and the supporting file list from `/skills/{id}/preview`. `ShareSkillModal` holds only the
+  The skill comes from `GET /plugins`; only owners and editors read
+  `/plugins/{id}/edit` (it is 404 for a viewer), and a viewer reads the
+  instructions and the supporting file list from `/plugins/{id}/preview`. `ShareSkillModal` holds only the
   share settings. Admin Panel → Skills (`views/SkillsPage.tsx`,
-  `sections/skills/AdminSkillsTable.tsx`) is an inventory table (Name, Source,
+  `sections/skills/AdminSkillsTable.tsx`; `kind: plugin` rows are on Admin
+  Panel → Plugins) is an inventory table (Name, Source,
   Version, Audience with the group names, switch, row menu with Share and
   Delete) above which the bulk toolbar and a publish request banner stay (its
   Review opens the requests in a dialog, and a request's Review swaps it for
@@ -166,7 +183,7 @@
 - **In chat**, the agent sees the names and descriptions of the user's
   enabled custom skills and, when the turn has the sandbox tools, the
   available chat built-ins (`skills/built_in.py:CHAT_BUILT_IN_SKILL_IDS`:
-  pptx, and browser with `ENABLE_BROWSER`). In this catalog, a skill's
+  pptx; chats browse with the browser tools, not the browser skill). In this catalog, a skill's
   `metadata.short-description` replaces its description when it has one;
   `skills_list` shows the full description. The agent reads a skill's
   SKILL.md with its skill read tool (`skills_read`, or `skill` for Claude
@@ -197,7 +214,7 @@
   folder. Built-ins have no plugin rows; their `ChatSkill.version_id` is the
   `skill` row id, with `built_in_skill_id` set.
   In the chat input, `@` at the start of a word opens a picker of these
-  skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/skills/chat`),
+  skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
   filtered by name prefix without case. In an incognito, multi-model or
   Deep Research chat the picker leaves built-ins out (`useChatSkills({ builtIns })`).
   A row shows the skill's short
@@ -217,7 +234,7 @@
   Craft's `/` pickers, in the input bar and in the scheduled task prompt,
   follow the same rules and match a substring
   (`lib/skills/hooks.ts:useEntryPicker`). They offer the built-ins from
-  `GET /skills` and the custom skills from `GET /skills/chat`, one per skill of
+  `GET /plugins` and the custom skills from `GET /plugins/chat-skills`, one per skill of
   a plugin by its own name (`lib/skills/picker.ts:toPickerSections`). The tiles are the mentions: only a pick
   mentions a skill, so typed or pasted `@name` text does not. Removing a tile
   by delete or cut removes its mention, and undo brings it back. A draft,
@@ -293,7 +310,8 @@ skill mutation (server/features/skill/api.py)   compute affected users BEFORE th
          _assemble_skills                one fit loop: whole plugins within 900 MB and
                                          10,000 files; built-ins from disk, custom from
                                          the FileStore bundle of that version, in a
-                                         folder named by its frontmatter (each
+                                         folder named by plugin.name, also written
+                                         to its SKILL.md frontmatter name (each
                                          skills/<name>/ of a plugin version in its own
                                          folder); resolves ${CLAUDE_SKILL_DIR}
          build_connectable_apps_list     guidance for unconnected apps
@@ -460,7 +478,7 @@ revoked skill keeps its text in old turns, as in Codex. The read
 (`db/plugin.py:get_visible_versions_skill_md`) returns text only for versions
 of skills the user can see at acceptance: the pinned version decides the
 content, and current access decides whether it is read.
-`chat/execution.py:create_chat_agent` adds `skills_list` and the skill read
+`chat/execution.py:construct_chat_tools` adds `skills_list` and the skill read
 tool, `skills_read` or `skill` for Claude models
 (`tools/tool_implementations/skills/skill_tools.py`) when the user has a chat
 skill when the turn starts (`ChatTurnSetup.has_chat_skills`), whatever the
@@ -500,15 +518,18 @@ the app from the same rule
 3. `shared-read-predicates` **Every new read path must use the shared
    predicates.** Reads use `db/skill.py:fetch_skill` and `list_skills`
    (`_visible_custom_skill_select`). Edits use `db/skill.py:fetch_editable_skill`
-   (`_editable_by_user`). A query on `Plugin` without them skips sharing. The
+   (`db/plugin_access.py:plugin_editable_by_user`). A query on `Plugin` without them skips sharing. The
    reads list every plugin; `SkillResponse.kind` is `plugin` when the version
    the user runs is not a skill (`db/plugin_access.py:holds_one_root_skill`).
-   An edit of the files finds only a skill; the access routes (share,
+   An edit of the files (`server/features/skill/api.py:_editable_skill`)
+   finds only a skill, after it refuses a synced plugin with 400; the access routes (share,
    publish, review, versions, delete, bulk) pass `any_plugin=True`. Both read
    the plugin tables through `db/plugin_access.py`: visibility and the install
    setting come only from `db/plugin_access.py:_user_plugin_pairs` (through
    `visible_plugin_ids`, `load_user_plugin_states` and
-   `affected_user_ids_for_plugins`); edits use `plugin_editable_by_user`. There is no organization-wide edit. A `plugin__user_group`
+   `affected_user_ids_for_plugins`); edits and Upload New Version use
+   `plugin_editable_by_user`: the author, an EDITOR share, a group manager in
+   scope, or an organization-wide MANAGE_PLUGINS holder. A `plugin__user_group`
    row with no permission holds only a group install setting and grants
    nothing. Only such a row can be `NOT_AVAILABLE`: a row with a share and
    `NOT_AVAILABLE` is refused (400, "Remove the group's share first"). The
@@ -517,7 +538,11 @@ the app from the same rule
    rows. A scoped manager edits a private skill only when every group share is
    in their groups and every user share goes to a member of those groups. One
    SQL predicate, `db/plugin_access.py:plugin_in_managed_scope`, decides it for
-   the edit check and the response permission.
+   the edit check and the response permission. Such a manager adds a user
+   share only for a member of their groups, and cannot give themselves
+   EDITOR (403, `db/plugin.py:_check_user_shares_in_managed_scope`). Editor
+   rights that the manager could grant themselves (their own user share or a
+   managed group's share) do not lift the rule.
 4. `enablement-not-preference-row` **Never infer enablement from a preference
    row.** Use `db/plugin_access.py:load_user_plugin_states`. It reads
    `user_plugin_preference` and the install setting that applies to the user
@@ -527,11 +552,14 @@ the app from the same rule
    not delete the row. A required policy overrides an opt-out without deleting
    it, so the opt-out returns when the policy goes back to default.
 5. `name-uniqueness-in-db` **Only plugin.name is unique, per marketplace.**
-   `uq_plugin_marketplace_name`: a new plugin with a used name takes the next
-   free name (`db/plugin.py:free_plugin_name`); a concurrent create that takes
-   it first fails and the user tries again. Publish and transfer
-   refuse a clash with `CONFLICT`. Skill names repeat across plugins; never
-   compare one with `plugin.name`. Two skills with one name can both be
+   `uq_plugin_marketplace_name`: a user create, upload, publish or transfer
+   with a used name is refused with `CONFLICT` and `taken_name` in the body
+   (`db/plugin.py:plugin_name_taken_error`), also when a concurrent create
+   takes the name first. The UI asks for another name
+   (`web/src/sections/skills/TakenNameField.tsx`) and blocks a taken one. The
+   inner skill names of a multi-skill plugin repeat across plugins; never
+   compare one with `plugin.name`. A single-skill plugin's skill name is
+   `plugin.name`. Two skills with one name can both be
    Default or Required; the run-time name order picks one. A toggle conflicts only with skills the user can see. Every write that
    enables a preference first takes `db/skill_limit.py:lock_user_skill_preferences`,
    a `FOR NO KEY UPDATE` lock on the user row. The lock orders concurrent
@@ -541,18 +569,22 @@ the app from the same rule
    writer, such as an auto-enable, must take the same lock.
    The run-time name order (Architecture, Name order) keeps one skill for each name,
    because the name is the sandbox directory, so a duplicate never fails a
-   push. For a custom skill that name is
-   `frontmatter->>'name'` of the version the user runs.
+   push. For a custom skill that name is `plugin.name`; for each skill of a
+   plugin version it is `frontmatter->>'name'` of the version the user runs.
 6. `name-immutable` **A skill name never changes.** The frontmatter `name`,
    `Skill.name` and the bundle's wrapper directory, when there is one, must
    match (`skills/metadata.py:parse_skill_document`). Storage removes the
-   wrapper. A rename is a delete and a new skill. Custom names cannot match a
-   built-in.
+   wrapper. A user cannot rename a skill. Onyx owns a custom skill's name:
+   `plugin.name`. The SKILL.md name only pre-fills it, so a `-N` rename on
+   publish or transfer changes the name in every response, the name order,
+   chat and the sandbox (`db/plugin_access.py:load_user_plugin_states`,
+   `load_plugin_access`), and the stored frontmatter keeps the old name.
+   Custom names cannot match a built-in.
 7. `validate-before-sandbox` **Validate before content reaches a sandbox.**
    `_assemble_fileset` unzips the bundle of the version a user runs only when
    that version's `is_valid` is true, or after
    `skills/validation.py:validate_stored_custom_skill` passes for an
-   unclassified version (it checks the name in the version's frontmatter).
+   unclassified version (it checks the skill's name and the SKILL.md).
    `db/skill.py:persist_skill_validity` writes the result to the plugin
    versions that hold that bundle and are still unclassified.
    Writes check four limits in `skills/bundle.py:normalize_custom_bundle`.
@@ -646,6 +678,9 @@ the app from the same rule
     change to the group set or levels is a `MANAGE_PLUGINS` action within scope
     (`auth/scoped_permissions.py:assert_within_scope`, [[authorization]]).
     Without it, an owner could push a skill into any group manager's scope.
+    The check includes every current group share, so the share dialog
+    (`web/src/sections/modals/skills/ShareSkillModal.tsx`) makes all group shares read-only for a scoped
+    manager while one is outside their scope.
     It compares against the stored plugin group shares (rows with a
     permission), and the privacy check uses the stored visibility and the
     request, so a public-to-private change in the same request cannot get past
@@ -667,12 +702,12 @@ the app from the same rule
     skills before their owner is removed.
     Agents apply a looser form of the rule
     ([[agents-personas#group-share-needs-manage-agents]]).
-    `POST /skills/bulk` sharing applies one change to every skill the user
+    `POST /plugins/bulk` sharing applies one change to every skill the user
     can edit, reports refusals and failures per skill, and pushes the combined
     affected audience once after commit. A refusal for the whole set, such as
     a scope or install setting refusal, fails every skill. Bulk delete applies
     each item in a savepoint. Bulk enable and disable change only the caller's preference.
-    `POST /skills/custom/batch` and GitHub import create each bundle through
+    `POST /plugins/skill-bundles` and GitHub import create each bundle through
     `db/skill.py:create_skill_from_bundle__no_commit`, one savepoint per skill,
     so a bad bundle or a name conflict under a DEFAULT or REQUIRED policy lands
     in `not_imported` and the other skills still import.
@@ -749,14 +784,17 @@ the app from the same rule
     ([[mcp-and-custom-tools#access-grants-default-chat-only]]). A publish or
     a transfer to a marketplace that has the plugin name is refused, or
     takes a free name on request (`db/plugin.py:_move_plugin__no_commit`).
+    A transfer can set a new `name` (`TransferSkillOwnershipRequest.name`);
+    the API refuses a built-in skill name there and in an upload `name`
+    (`server/features/skill/api.py:_requested_name`).
     No foreign key checks the
     version pointers (`current_version_id`, `published_version_id`,
     `pending_version_id`); write them only through `db/plugin.py`, which sets
     them to a version of the same plugin.
     Public and author-less skills go to the Organization library, published.
-    Other skills go to the author's "My uploads". A duplicate name in one
-    marketplace gets the first free `-N` suffix on `plugin.name` only
-    (`db/plugin.py:free_plugin_name` in app code). The skill name lives only
+    Other skills go to the author's "My uploads". Only the admin user-delete
+    transfer gives a duplicate name the first free `-N` suffix on
+    `plugin.name` (`db/plugin.py:free_plugin_name` in app code). The stored SKILL.md name lives
     in `plugin_skill.frontmatter` (NOT NULL, a check requires a string
     `name`); the backfill seeds it with the name and description of the
     old skill row. No column stores the kind (skill or plugin):
@@ -765,7 +803,7 @@ the app from the same rule
     ([[#bundle-change-adds-version]]); the skill responses read
     `db/plugin_access.py:load_plugin_access`. The list and
     runtime names and descriptions come from the frontmatter of the version
-    the user runs. Migration `2d7510746863` adds `plugin_version.manifest`
+    the user runs; a skill version takes `plugin.name` as its name. Migration `2d7510746863` adds `plugin_version.manifest`
     and `plugin_version.needs` (nullable JSONB, NULL for a skill version).
     An old custom skill row with no plugin is ignored. Migration
     `65f8d8cd1bf3` drops `ck_private_skill_has_owner`: old rows go stale, and
@@ -831,7 +869,7 @@ the app from the same rule
     (`file_store/staging.py:delete_files_best_effort`).
 22. `version-history-api` **Version history uses the EDIT policy.** The
     owner, editors and global `MANAGE_PLUGINS` list every version
-    (`GET /skills/custom/{id}/versions`), preview one
+    (`GET /plugins/{id}/versions`), preview one
     (`GET .../versions/{version_id}`) and restore one
     (`POST .../versions/{version_id}/restore`); a viewer or a version of
     another skill gets 404. `review_status` is derived from the plugin
@@ -849,13 +887,13 @@ the app from the same rule
     failed settings read stops the publish. Global `MANAGE_PLUGINS` and a
     system write (`actor` None: community downgrade, approve) always
     publish. Every publish path calls it: the access-change
-    write path for a private plugin, `POST /skills/custom/{id}/publish` and
+    write path for a private plugin, `POST /plugins/{id}/publish` and
     approve. A save never moves `published_version_id`. Review state is two
     pointers on `plugin`: a request sets `pending_version_id` (a newer request
     replaces it), and a publish or a deny clears it. There is no denied state.
-    A new skill created published takes the next free name on a clash
-    (`on_name_clash="rename"`); other publishes return CONFLICT. Requests
-    (`GET /skills/review-requests`, approve, deny) need global
+    A new skill created published and other publishes return CONFLICT on a
+    clash. Requests
+    (`GET /plugins/review-requests`, approve, deny) need global
     `MANAGE_PLUGINS`; the list shows the plugin author and the version's
     `created_at`, and the admin approves or denies from a view of the version
     preview. The web hook `usePublishAction` mirrors the setting for the
@@ -863,7 +901,7 @@ the app from the same rule
     The **Skill Publishing** card on Admin Panel → Skills
     (`web/src/sections/skills/SkillPublishingCard.tsx`) also
     holds **Default Access**, saved with
-    `PUT /skills/organization-library/default-access`, and **Sharing**, saved
+    `PUT /plugins/organization-library/default-access`, and **Sharing**, saved
     as `plugin_sharing`.
 24. `chat-skills-one-definition` **Chat's skills have one definition and
     mentions are records.** Change which skills chat gets only in
@@ -894,9 +932,11 @@ the app from the same rule
     `mcpServers`. It refuses a plugin with no skill and no MCP server. A zip
     with only a SKILL.md stays a skill upload. A need stores the normalized
     URL (`utils/url.py:normalize_mcp_server_url`) and no integration id.
-    Each viewer sees that URL, so a URL with a credential (user info or a
-    query value such as `api_key`), a `${VAR}` or a bad scheme is dropped;
-    `url_problem` keeps the reason (`mcp_server_url_problem`) for the UI.
+    Each viewer sees that URL, so a URL with a credential (user info, or a
+    query or fragment value such as `api_key`), a `${VAR}` or a bad scheme is
+    dropped; `url_problem` keeps the reason (`mcp_server_url_problem`) for the
+    UI. `need_views` checks a saved URL again, so a version saved before a
+    rule existed does not show it.
     `integrations/plugin_needs.py:need_views` matches it at read time against
     the integrations of `integrations_for_needs`, so a private integration
     the user cannot see is `not_added`. `integrations_for_needs` adds the
@@ -905,10 +945,19 @@ the app from the same rule
     URL. One match gives that integration's member state; two give
     `more_than_one`. The save
     (`server/features/skill/api.py:save_plugin_upload`) adds a version to a
-    plugin with the same name that the user edits and that is not a skill:
-    the user's uploads first, then another user's uploads shared as EDITOR,
-    then the Organization library (`db/plugin.py:find_upload_target`);
-    `save_as_new` makes a new plugin with the next free name. The save stores
+    plugin with the same name that the user authored and that is not a skill:
+    the user's uploads first, then the Organization library
+    (`db/plugin.py:find_upload_target`). A new version of another user's
+    plugin needs Upload New Version (`plugin_id`);
+    `save_as_new` makes a new plugin. A new plugin takes the optional `name`
+    form field, else the manifest name; the preview sets
+    `target.name_taken` when "My uploads" already has it. A `plugin_id`
+    form field (Upload New Version) binds the upload to that plugin
+    (`_bound_upload_target`): the user must edit it
+    (`fetch_editable_skill(..., any_plugin=True)`), a synced plugin is refused
+    (`refuse_if_synced`), and the manifest name must be the plugin name or the
+    plugin.json name of its current version (Save as New and ownership
+    transfer rename only the plugin); another name is `INVALID_INPUT`. The save stores
     the bundle, then takes the user row lock and finds the target under it, so
     two uploads of one new name make one plugin with two versions. A new version
     keeps shares, publishing and user choices. An upload with the files of
@@ -916,10 +965,11 @@ the app from the same rule
     with a skill name that another plugin the user runs holds is saved off;
     the preview and the save name those plugins (`name_conflicts`). A plugin
     the user turned on that loses a skill name gets `name_held_by`, the
-    plugins that hold it (`db/skill.py:skill_user_states`); a 409
+    plugins ahead of it on a shared name, also one that loses another name
+    (`db/skill.py:skill_user_states`); a 409
     `SKILL_NAME_CONFLICT` on a turn-on has `conflict_names`.
-    `GET /skills/{id}/plugin-skill?path=` returns one skill's SKILL.md
-    instructions in the version the user runs. `GET /skills` marks each custom
+    `GET /plugins/{id}/skill?path=` returns one skill's SKILL.md
+    instructions in the version the user runs. `GET /plugins` marks each custom
     skill `member_visible`: false for one a global `MANAGE_PLUGINS` user sees
     only through that permission; the Customize lists leave those out. The description is the plugin.json description of the version
     the user runs (`db/plugin_access.py:load_plugin_access`), so a draft
@@ -927,15 +977,17 @@ the app from the same rule
     preview and restore take a plugin version too: the preview adds `files`
     and `plugin` (manifest, skills, needs), and a restore adds a version from
     the old bundle (`db/skill.py:restore_plugin_version__no_commit`). Turning a
-    plugin on (`PUT /skills/{id}/enabled`, bulk enable, a new upload, and a
+    plugin on (`PUT /plugins/{id}/enabled`, bulk enable, a new upload, and a
     new version of a plugin the user has on) turns
     on each needed integration in `turn_on` with a connected status, through
-    `integrations/access.py:set_integration_enabled__no_commit`, and reloads
-    the user's Craft sessions when one changed.
+    `integrations/plugin_needs.py:turn_on_needed_integrations__no_commit`, and
+    reloads the user's Craft sessions when one changed. Bulk enable does this
+    one time for all the enabled plugins. An integration that the user lost
+    access to after the read is skipped, so the enable does not fail.
     The on/off switch and the name order stay per plugin: a plugin that
     loses any skill name does not load.
-26. `write-skill-limit` **A user's own write never moves that user past 500
-    MB or 5,000 files of skills.** Limits are `skills/limits.py` constants. A
+26. `write-skill-limit` **A user's own write, other than a turn-off, never
+    moves that user past 500 MB or 5,000 files of skills.** Limits are `skills/limits.py` constants. A
     user's total is the recorded size (`plugin_version.unpacked_size_bytes`,
     `file_count`) of the version the user runs, for each plugin on for the user
     that can run (`db/plugin_access.py:skill_usage_by_user`), plus the built-ins
@@ -951,7 +1003,10 @@ the app from the same rule
     (settings, shares, Default access, publish, approve, transfer), app connect
     and group membership are never checked: the run-time rule and the admin
     banner handle a user they put past the limit. A user already over is not
-    refused.
+    refused. A turn-off is never refused, even when it lets a larger
+    same-name plugin win the name and moves the user past the limit
+    (`db/skill.py:set_skill_enabled_for_user`). Usage counts only plugins
+    that win their skill names, so `check_skill_limit` compares whole totals.
 27. `runtime-skill-limit` **A sandbox gets every plugin that fits in 900 MB
     and 10,000 files.** `skills/push.py:build_user_skills_payload` applies it,
     so session start (`build_managed_content_payload`) and the push both do.
@@ -965,7 +1020,7 @@ the app from the same rule
     id, name, bytes, files, reason) go to `sandbox.skill_omissions` together
     with `skills_hash`, so they describe the content on that disk.
     `SessionResponse.skill_omissions` carries them to the session UI.
-    `GET /skills/users-over-limit` (`MANAGE_PLUGINS`,
+    `GET /plugins/users-over-limit` (`MANAGE_PLUGINS`,
     `db/skill_limit.py:users_past_write_limit`) lists active users past the
     write limit with their usage and the omission count of their sandbox. An
     SQL sum of enabled, not invalid plugins
@@ -1026,7 +1081,12 @@ the app from the same rule
     error (`reset_at`), and a 422 for a ref that names no commit counts as
     not found. The preview says when the caller or the company already has
     the source (`db/marketplace.py:source_added_for`). `GitHubMarketplaceConfig` lowercases owner and repo, so the
-    unique indexes catch a duplicate that differs only in case. Every JSON
+    unique indexes catch a duplicate that differs only in case. Preview and
+    create read the default branch first
+    (`server/features/skill/marketplace_api.py:_source_config`) and fail when
+    GitHub does not give it. A ref that names the default branch is stored as
+    no ref, and `db/marketplace.py:_same_source` also matches a row saved with
+    the default branch as its ref. Every JSON
     read in `skills/marketplace/reader.py` turns a `RecursionError` into a
     blocked entry or a failed read. Replace login needs no GitHub
     connection: the new login reads a public repository without one. The Celery task
@@ -1036,13 +1096,13 @@ the app from the same rule
     `db/plugin_access.py:seen_by_organization` makes the organization see
     them. A personal plugin belongs to the marketplace owner and starts off, as
     in Claude; the owner turns plugins on one at a time. `db/plugin.py:refuse_if_synced`
-    refuses content edits, uploads, restores, publishing, ownership transfer
+    refuses the edit view, content edits, uploads, restores, publishing, ownership transfer
     and delete of a synced plugin with "Change this plugin in GitHub.". A
     company plugin's shares and install settings still change. A personal
     plugin takes no user or group share and no install setting
     (`db/skill.py:_check_skill_access_change`), and a global plugin manager
     does not see or edit another user's personal plugins
-    (`db/skill.py:_not_others_personal_marketplace`). `db/skill.py:may_delete_skill` takes
+    (`db/plugin_access.py:not_others_personal_marketplace`). `db/skill.py:may_delete_skill` takes
     `synced`, so `SkillResponse.can_delete` is false for a synced plugin. A user delete removes the user's personal
     marketplaces and their plugins (`db/users.py:delete_user_from_db__no_commit`
     returns a `UserDeleteCleanup`; after the commit, `finish_user_delete`

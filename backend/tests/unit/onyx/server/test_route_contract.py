@@ -17,6 +17,7 @@ import importlib
 import inspect
 import json
 import os
+import re
 import textwrap
 import types
 from collections.abc import Callable, Iterator
@@ -102,6 +103,7 @@ _AUTH_DEPENDENCY_NAMES: frozenset[str] = frozenset(
         "current_user_dependency",
         "current_user_from_websocket",
         "current_user_from_websocket_cookie",
+        "current_user_from_websocket_cookie_or_token",
         "current_user_with_expired_token",
         "get_license_payload",
         "get_license_payload_allow_expired",
@@ -399,3 +401,13 @@ def test_checks_flag_a_violating_route() -> None:
         "GET /read-that-commits": "basic",
         "GET /read-that-calls-a-writer": "basic",
     }
+
+
+def test_path_templates_differ_by_more_than_parameter_names(app: FastAPI) -> None:
+    """OpenAPI forbids two templates for one URL, such as `/x/{a}` and `/x/{b}`."""
+    templates: dict[str, set[str]] = {}
+    for route in iter_routes(app):
+        templates.setdefault(re.sub(r"\{[^}]*\}", "{}", route.path), set()).add(
+            route.path
+        )
+    assert {shape: paths for shape, paths in templates.items() if len(paths) > 1} == {}

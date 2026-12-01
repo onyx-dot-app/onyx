@@ -288,6 +288,7 @@ export interface SettingsProps {
 
 export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
   const t = useTranslations("accountPopover");
+  const tSidebar = useTranslations("sidebar");
   const folded = useSidebarFolded();
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, userResolution } = useUser();
@@ -359,7 +360,7 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
         <div id="onyx-user-dropdown">
           <SidebarTab
             icon={(props) => (
-              <div className="w-[16px] flex flex-col justify-center items-center">
+              <Section width={1} height="auto" className="relative">
                 <UserAvatar
                   {...props}
                   name={getUserAddressedName(user)}
@@ -367,7 +368,22 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
                   imageUrl={buildUserProfileImageUrl(user)}
                   size={props.size}
                 />
-              </div>
+                {/* Folded, the label and its count are hidden; a dot on the
+                    avatar keeps unread notifications visible. */}
+                {folded && undismissedCount > 0 && (
+                  <Section
+                    width="auto"
+                    height="auto"
+                    className="absolute -top-0.5 -end-0.5"
+                    role="img"
+                    aria-label={tSidebar("notifications.unreadCount.label", {
+                      count: undismissedCount,
+                    })}
+                  >
+                    <SvgNotificationBubble size={6} />
+                  </Section>
+                )}
+              </Section>
             )}
             rightChildren={
               undismissedCount ? (

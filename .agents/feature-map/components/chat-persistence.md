@@ -303,9 +303,9 @@ unread results arrive, including nested parents
 consumes them. Each run of a child delivers its own result to the child's spawner,
 whichever agent's message started it, except a run that `interrupt_agent` stops:
 its row is deleted first (`db/chat_inputs.py:withdraw_agent_result__no_commit`),
-so it wakes no agent. A run that Stop subagents stops keeps its row for the root
-but records `STOPPED_BY_USER`, so it wakes no agent either; the root reads it as a
-notice at its next step. Agent messages to the root have no target run; a root run
+so it wakes no agent. A run that the `stop-subagents` route stops keeps its row for
+its spawner but records `STOPPED_BY_USER`, so it wakes no agent either; the spawner
+reads it as a notice at its next step. Agent messages to the root have no target run; a root run
 reads them at its next step, and dispatch never starts a root run for them. The runtime suspends a subagent before
 completion while its unread results include running children
 (`RunOwnership.delegated_runs`).
@@ -425,8 +425,8 @@ directory until the VM stops.
 Hard delete
 (`HARD_DELETE_CHATS` or the `hard_delete` parameter) runs
 `db/chat.py:delete_messages_and_files_from_chat_session` over the session and
-its child sessions: first the files and thumbnails of the root session's
-`chat_artifact` versions, through `delete_chat_artifact_files` (this covers a
+its child sessions: first the files, thumbnails and preview PDFs of the root
+session's `chat_artifact` versions, through `delete_chat_artifact_files` (this covers a
 response that ended without its save, such as an interrupted parked one),
 then message files (`save_chat_turn` also adds each
 publishing call's `PublishedFiles` to the response's `ChatMessage.files`
@@ -438,10 +438,13 @@ deletes such a version, and the other chat's card then gets not-found. Then
 the checkpoint blobs by file ID prefix under the root
 session ID, then messages (tool calls,
 response items and checkpoints cascade), then `SearchDoc` rows no message links
-to. `delete_chat_artifact_files` deletes each thumbnail before its file (a
-published file's delete cascades to its version, which links the thumbnail),
-and keeps the file when the thumbnail delete fails, so the next hard delete
-retries both. It raises after a failure, which stops the hard delete before
+to. `delete_chat_artifact_files` deletes each thumbnail and preview PDF before
+its file (a published file's delete cascades to its version, which links
+them). It deletes the file in the transaction that holds the version's row
+lock (`lock_chat_artifact_version_files`) and finds no link left, so a
+`link_chat_file_preview` that runs meanwhile waits and then links nothing.
+It keeps the file when one of those deletes fails, so the next hard
+delete retries them all. It raises after a failure, which stops the hard delete before
 the message files. The failed-publish clean-up
 (`delete_unpublished_chat_artifacts`) and the model's delete of one artifact
 (`delete_chat_artifact`, which holds the artifact's row lock throughout, so a
@@ -557,8 +560,9 @@ Community downgrade clears it ([[billing]]).
    `chat/renderer.py:question_resolved`
    ([[mcp-and-custom-tools#chat-approval-records-replay]]).
    Runtime replay uses `chat/presentation.py:overall_stop`: a `CANCELLED`
-   response with a `DEADLINE` failure gets `timed_out`; other cancellations get
-   `user_cancelled`. Lost admission, lost ownership lease and control failures
+   response with a `DEADLINE` failure gets `timed_out`, and one with an
+   `APPROVAL_EXPIRED` failure (a scheduled run that nobody approved in time)
+   gets `approval_expired`; other cancellations get `user_cancelled`. Lost admission, lost ownership lease and control failures
    still cancel without a classified failure and replay like Stop. History keeps
    deadline cancellations out of error fields, so clients retain the partial answer.
    Preparation timeouts also save a minimal runtime record. Legacy replay
@@ -570,12 +574,17 @@ Community downgrade clears it ([[billing]]).
    runtime replay; `USAGE_ONLY` sessions still take the legacy path.
    The legacy marker is what
    `db/chat_response.py:save_chat_response_to_db` appends. Legacy dispatch is
-   on the class name ([[tools-framework#replay-by-class-name]]), and its
-   `run_python` builder parses the saved result JSON
+   on the class name ([[tools-framework#replay-by-class-name]]). The removed
+   Python tool has no row (migration `78c400af5cba`), so legacy replay draws
+   a call without a row as a Python step when its saved response is
+   `{stdout, stderr, ...}` and its arguments have `code`
+   (`server/query_and_chat/session_loading.py:create_python_tool_packets`). Runtime replay still
+   draws saved `run_python` results
    ([[code-execution#run-python-result-json]]).
 9. `tool-id-not-foreign-key` **`ToolCall.tool_id` is not a foreign key.**
    Runtime replay skips a call and its child steps when the stored result type
-   is unknown. Legacy replay skips a call when its catalog row is missing.
+   is unknown. Legacy replay skips a call when its catalog row is missing,
+   except a saved call of the removed Python tool.
    Both keep the separately saved assistant answer. Code mode has no tool row: `persistence.tool_ids`
    maps the run and wait tools to None, and their calls save with a
    NULL `tool_id`.

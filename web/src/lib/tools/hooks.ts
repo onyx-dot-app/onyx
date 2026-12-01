@@ -31,7 +31,6 @@ import {
   KNOWLEDGE_GRAPH_TOOL_ID,
   MEMORY_TOOL_ID,
   OPEN_URL_TOOL_ID,
-  PYTHON_TOOL_ID,
   SEARCH_TOOL_ID,
   WEB_SEARCH_TOOL_ID,
 } from "@/lib/tools/constants";
@@ -40,7 +39,7 @@ import {
  * Hook to fetch all available tools from the backend.
  *
  * This hook fetches the complete list of tools that can be used with agents,
- * including built-in tools (SearchTool, ImageGenerationTool, WebSearchTool, PythonTool)
+ * including built-in tools (SearchTool, ImageGenerationTool, WebSearchTool)
  * and any dynamically configured tools (MCP servers, OpenAPI tools).
  *
  * @example
@@ -1252,7 +1251,6 @@ export function useBuiltInToolNames(): Record<string, string> {
       [WEB_SEARCH_TOOL_ID]: t("toolNames.webSearch.label"),
       [KNOWLEDGE_GRAPH_TOOL_ID]: t("toolNames.knowledgeGraph.label"),
       [OPEN_URL_TOOL_ID]: t("toolNames.openUrl.label"),
-      [PYTHON_TOOL_ID]: t("toolNames.codeInterpreter.label"),
       [FILE_READER_TOOL_ID]: t("toolNames.fileReader.label"),
       [MEMORY_TOOL_ID]: t("toolNames.addMemory.label"),
     }),

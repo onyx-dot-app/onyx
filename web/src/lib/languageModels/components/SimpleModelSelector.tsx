@@ -115,8 +115,6 @@ export interface SimpleModelSelectorProps<Nullable extends boolean = false> {
   /** Pages a truncated listing in: the end of the list loads more models,
    *  and a search no loaded model matches asks the server. */
   modelPaging?: ModelPaging;
-  /** Where the list portals to; inside a modal, pass the modal content. */
-  container?: InputSingleSelectProps["container"];
   /** The select input's id, so a `<label htmlFor>` (`withLabel="<id>"`) opens it. */
   id?: string;
   /**
@@ -153,7 +151,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
   placeholder,
   "aria-label": ariaLabel,
   modelPaging,
-  container,
   id,
   decisionSection,
   selectedFallback,
@@ -342,7 +339,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
       options={options}
       onSearchChange={modelPaging ? setQuery : undefined}
       onReachEnd={modelPaging ? loadNextWindow : undefined}
-      container={container}
       id={id}
     />
   );

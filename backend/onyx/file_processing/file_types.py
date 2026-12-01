@@ -21,7 +21,7 @@ PDF_MIME_TYPE = "application/pdf"
 PLAIN_TEXT_MIME_TYPE = "text/plain"
 
 # Server images lack /etc/mime.types, so mimetypes cannot resolve Office files.
-_OFFICE_MIME_TYPES_BY_EXTENSION: dict[str, str] = {
+OFFICE_MIME_TYPES_BY_EXTENSION: dict[str, str] = {
     ".xlsx": SPREADSHEET_MIME_TYPE,
     ".xlsm": SPREADSHEET_MACRO_MIME_TYPE,
     ".docx": WORD_PROCESSING_MIME_TYPE,
@@ -32,7 +32,7 @@ _OFFICE_MIME_TYPES_BY_EXTENSION: dict[str, str] = {
 def guess_mime_type(filename: str) -> str | None:
     extension = os.path.splitext(filename)[1].lower()
     return (
-        _OFFICE_MIME_TYPES_BY_EXTENSION.get(extension)
+        OFFICE_MIME_TYPES_BY_EXTENSION.get(extension)
         or mimetypes.guess_type(filename)[0]
     )
 
@@ -62,12 +62,6 @@ class OnyxMimeTypes:
         PRESENTATION_MIME_TYPE,
         "message/rfc822",
         "application/epub+zip",
-    }
-
-    # Agent and project files whose original bytes go to the Python tool.
-    CODE_INTERPRETER_STAGED_MIME_TYPES = TABULAR_MIME_TYPES | {
-        WORD_PROCESSING_MIME_TYPE,
-        PRESENTATION_MIME_TYPE,
     }
 
     ALLOWED_MIME_TYPES = IMAGE_MIME_TYPES.union(
@@ -125,8 +119,8 @@ class OnyxFileExtensions:
 
     ALL_ALLOWED_EXTENSIONS = TEXT_AND_DOCUMENT_EXTENSIONS.union(IMAGE_EXTENSIONS)
 
-    # Text source code, scripts and config that chat uploads keep for the
-    # Python tool and sandboxes but never index. Not part of the indexable sets.
+    # Text source code, scripts and config that chat uploads keep for
+    # sandboxes but never index. Not part of the indexable sets.
     SANDBOX_ONLY_EXTENSIONS = {
         ".py",
         ".ipynb",
@@ -166,10 +160,6 @@ class OnyxFileExtensions:
 def get_file_ext(file_path_or_name: str | Path) -> str:
     _, extension = os.path.splitext(file_path_or_name)
     return extension.lower()
-
-
-def is_sandbox_only_file(file_name: str) -> bool:
-    return get_file_ext(file_name) in OnyxFileExtensions.SANDBOX_ONLY_EXTENSIONS
 
 
 def is_indexable_file_type(

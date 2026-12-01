@@ -12,6 +12,7 @@ import { useUser } from "@/providers/UserProvider";
 import { useVoiceStatus } from "@/hooks/useVoiceStatus";
 import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
 import { stripMarkdownForTTS as cleanTextForTTS } from "@/lib/voice/utils";
+import { fetchWebSocketToken } from "@/lib/websocketToken";
 
 // --- TTS Configuration Constants ---
 
@@ -22,8 +23,6 @@ const TTS_WS_PATH = "/voice/synthesize/stream";
 const TTS_WS_PATH_PROXIED = "/api/voice/synthesize/stream";
 
 /** API endpoint to fetch a short-lived WebSocket auth token */
-const WS_TOKEN_ENDPOINT = "/api/voice/ws-token";
-
 /** Delay before starting audio playback to buffer initial chunks (ms) */
 const AUDIO_START_DELAY_MS = 100;
 
@@ -446,14 +445,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   // Get WebSocket URL for TTS with authentication token
   const getWebSocketUrl = useCallback(async () => {
     // Fetch short-lived WS token
-    const tokenResponse = await fetch(WS_TOKEN_ENDPOINT, {
-      method: "POST",
-      credentials: "include",
-    });
-    if (!tokenResponse.ok) {
-      throw new Error("Failed to get WebSocket authentication token");
-    }
-    const { token }: { token: string } = await tokenResponse.json();
+    const token = await fetchWebSocketToken();
 
     // In development, the Next.js dev server (port 3000) does not proxy
     // WebSocket connections, so we connect directly to the backend (port 8080).

@@ -1,5 +1,7 @@
 """Owned tools author strict schemas; external schemas keep their contracts."""
 
+from unittest.mock import MagicMock
+
 import pytest
 from jsonschema import Draft202012Validator
 from pydantic import JsonValue
@@ -12,7 +14,7 @@ from onyx.deep_research.tool_definitions import (
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolDefinition
 from onyx.tools.interface import Tool
-from onyx.tools.tool_implementations.custom.openapi_parsing import MethodSpec
+from onyx.tools.tool_implementations.api_app.openapi_parsing import MethodSpec
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
@@ -25,8 +27,8 @@ from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
 )
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
+from onyx.tools.tool_implementations.web_search.models import WebSearchProvider
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 
 
@@ -36,6 +38,8 @@ def _builtin_definition(tool_class: type[Tool]) -> ToolDefinition:
     if isinstance(tool, OpenURLTool):
         tool._web_fetch_disabled = False
         tool.shape = OPEN_URL_SHAPES[ToolFamily.OPENAI]
+    if isinstance(tool, WebSearchTool):
+        tool._provider = MagicMock(spec=WebSearchProvider, supports_site_filter=True)
     return tool.tool_definition()
 
 
@@ -70,7 +74,6 @@ def _check_closed_objects(schema: JsonValue) -> None:
                 KnowledgeGraphTool,
                 MemoryTool,
                 OpenURLTool,
-                PythonTool,
                 SearchTool,
                 WebSearchTool,
             )
@@ -193,12 +196,6 @@ _STRINGS: dict[str, JsonValue] = {"type": "array", "items": _STRING}
                     "images or from prior generate_image tool responses. Use null "
                     "for a fresh, unrelated generation.",
                 ),
-            ),
-        ),
-        (
-            PythonTool,
-            _strict_parameters(
-                code={**_STRING, "description": "Python source code to execute"}
             ),
         ),
     ],

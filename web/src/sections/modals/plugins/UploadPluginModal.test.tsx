@@ -79,9 +79,11 @@ function preview(over: Partial<PluginUploadPreview> = {}): PluginUploadPreview {
       plugin_id: "11111111-1111-4111-8111-111111111111",
       plugin_name: "review-kit",
       version_number: 3,
+      name_taken: false,
     },
     will_enable: true,
     name_conflicts: [],
+    unchanged: false,
     ...over,
   };
 }
@@ -114,20 +116,34 @@ async function choose(file: File) {
   return user;
 }
 
-test("a plugin zip shows the preview and Save as a new plugin re-reads it", async () => {
+test("a plugin zip shows the preview and Save as a new plugin asks for a free name", async () => {
   const fetchMock = mockFetch({
     "/api/integrations": [],
-    "POST /api/skills/plugins/inspect": (init?: RequestInit) =>
+    "POST /api/plugins/upload/inspect": (init?: RequestInit) =>
       formValue(init, "save_as_new") === "true"
         ? preview({
             target: {
               kind: "new_plugin",
               plugin_id: null,
-              plugin_name: "review-kit-2",
+              plugin_name: "review-kit",
               version_number: 1,
+              name_taken: true,
             },
           })
         : preview(),
+    "POST /api/plugins/upload": {
+      target: {
+        kind: "new_plugin",
+        plugin_id: null,
+        plugin_name: "review-kit-copy",
+        version_number: 1,
+        name_taken: false,
+      },
+      plugin: { id: "p1", name: "review-kit-copy", plugin: null },
+      enabled: false,
+      unchanged: false,
+      name_conflicts: [],
+    },
   });
   renderModal();
   const user = await choose(zip("review-kit.zip"));
@@ -142,17 +158,87 @@ test("a plugin zip shows the preview and Save as a new plugin re-reads it", asyn
     screen.getByRole("checkbox", { name: "Save as a New Plugin" })
   );
   expect(
-    await screen.findByText("New plugin: review-kit-2")
+    await screen.findByText(
+      "review-kit is already in use. Pick a different name."
+    )
   ).toBeInTheDocument();
   const saveAsNew = fetchMock.mock.calls
-    .filter(([url]) => String(url) === "/api/skills/plugins/inspect")
+    .filter(([url]) => String(url) === "/api/plugins/upload/inspect")
     .map(([, init]) => formValue(init, "save_as_new"));
   expect(saveAsNew).toEqual(["false", "true"]);
+
+  const save = screen.getByRole("button", { name: "Save" });
+  expect(save).toBeDisabled();
+  const name = screen.getByRole("textbox", { name: "Name" });
+  await user.clear(name);
+  await user.type(name, "review-kit-copy");
+  expect(screen.getByText("New plugin: review-kit-copy")).toBeInTheDocument();
+  expect(save).toBeEnabled();
+  await user.click(save);
+
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.some(
+        ([url]) => String(url) === "/api/plugins/upload"
+      )
+    ).toBe(true)
+  );
+  const [, saveInit] = fetchMock.mock.calls.find(
+    ([url]) => String(url) === "/api/plugins/upload"
+  ) ?? [undefined, undefined];
+  expect(formValue(saveInit, "name")).toBe("review-kit-copy");
+});
+
+test("a save refused for a taken name asks for another name", async () => {
+  const fetchMock = mockFetch({
+    "/api/integrations": [],
+    "POST /api/plugins/upload/inspect": () =>
+      preview({
+        target: {
+          kind: "new_plugin",
+          plugin_id: null,
+          plugin_name: "review-kit",
+          version_number: 1,
+          name_taken: false,
+        },
+      }),
+    "POST /api/plugins/upload": () =>
+      new Response(
+        JSON.stringify({
+          error_code: "CONFLICT",
+          detail:
+            "You already have a skill or plugin named 'review-kit'. Pick a different name.",
+          taken_name: "review-kit",
+        }),
+        { status: 409 }
+      ),
+  });
+  const { onSaved } = renderModal();
+  const user = await choose(zip("review-kit.zip"));
+  await screen.findByText("New plugin: review-kit");
+  expect(
+    screen.queryByRole("textbox", { name: "Name" })
+  ).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(
+    await screen.findByText(
+      "review-kit is already in use. Pick a different name."
+    )
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(onSaved).not.toHaveBeenCalled();
+  expect(
+    fetchMock.mock.calls.filter(
+      ([url]) => String(url) === "/api/plugins/upload"
+    )
+  ).toHaveLength(1);
 });
 
 test("a bad zip shows the reason from the server", async () => {
   mockFetch({
-    "POST /api/skills/plugins/inspect": new Response(
+    "POST /api/plugins/upload/inspect": new Response(
       JSON.stringify({
         error_code: "INVALID_INPUT",
         detail: "plugin.json needs a 'name'.",
@@ -170,7 +256,7 @@ test("a bad zip shows the reason from the server", async () => {
 
 test("a zip with a skill and no plugin.json continues as a skill", async () => {
   const fetchMock = mockFetch({
-    "POST /api/skills/custom/bundle/inspect": {
+    "POST /api/plugins/skill-bundle/inspect": {
       name: "notes",
       description: "Take notes.",
       instructions_markdown: "Take notes.",
@@ -185,7 +271,7 @@ test("a zip with a skill and no plugin.json continues as a skill", async () => {
   expect(onContinueSkill.mock.calls[0][0].contents.name).toBe("notes");
   expect(
     fetchMock.mock.calls.some(
-      ([url]) => String(url) === "/api/skills/plugins/inspect"
+      ([url]) => String(url) === "/api/plugins/upload/inspect"
     )
   ).toBe(false);
 });
@@ -214,13 +300,14 @@ test("a file that finishes preparing after the modal closes is not read", async 
 test("a skill name clash says the plugin is saved off", async () => {
   mockFetch({
     "/api/integrations": [],
-    "POST /api/skills/plugins/inspect": () =>
+    "POST /api/plugins/upload/inspect": () =>
       preview({
         target: {
           kind: "new_plugin",
           plugin_id: null,
           plugin_name: "review-kit",
           version_number: 1,
+          name_taken: false,
         },
         will_enable: false,
         name_conflicts: ["old-kit"],
@@ -239,4 +326,50 @@ test("a skill name clash says the plugin is saved off", async () => {
       "The plugin is off after the save, so the save turns on no integrations."
     )
   ).toBeInTheDocument();
+});
+
+test("a zip with the files of the current version says it changes nothing", async () => {
+  mockFetch({
+    "/api/integrations": [],
+    "POST /api/plugins/upload/inspect": preview({
+      unchanged: true,
+      target: {
+        kind: "new_version",
+        plugin_id: "11111111-1111-4111-8111-111111111111",
+        plugin_name: "review-kit",
+        version_number: 2,
+        name_taken: false,
+      },
+    }),
+  });
+  renderModal();
+  await choose(zip("review-kit.zip"));
+
+  expect(
+    await screen.findByText(
+      "No changes. review-kit is already at Onyx version 2."
+    )
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Updates review-kit/)).not.toBeInTheDocument();
+});
+
+test("a skill zip for a new version of a plugin says it needs a plugin zip", async () => {
+  const fetchMock = mockFetch({});
+  render(
+    <UploadPluginModal
+      open
+      pluginId="11111111-1111-4111-8111-111111111111"
+      onClose={jest.fn()}
+      onSaved={jest.fn()}
+      onContinueSkill={jest.fn()}
+    />
+  );
+  await choose(zip("skill-notes.zip"));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "This file is a skill and has no plugin.json. Upload a plugin .zip to add a new version."
+  );
+  expect(screen.queryByText("This upload is a skill")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(fetchMock).not.toHaveBeenCalled();
 });

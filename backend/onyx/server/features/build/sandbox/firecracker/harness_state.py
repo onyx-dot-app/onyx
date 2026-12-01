@@ -50,6 +50,7 @@ WANTED_PREFIX = "sandbox_fc:wanted:"
 PURGED_SESSION_PREFIX = "sandbox_fc:purged_session:"
 PURGED_SANDBOX_PREFIX = "sandbox_fc:purged_sandbox:"
 SESSION_SAVE_LOCK_PREFIX = "sandbox_fc:session_save_lock:"
+BROWSER_INSTANCE_PREFIX = "sandbox_fc:browser_instance:"
 # Longer than any save in progress (one session takes 35 min at most).
 PURGE_MARK_SECONDS = 24 * 3600
 _RETENTION_MARK = "retention"
@@ -62,6 +63,7 @@ SANDBOX_STATE_PREFIXES = (
     SESSION_INSTANCES_PREFIX,
     LAST_ATTEMPT_PREFIX,
     WANTED_PREFIX,
+    BROWSER_INSTANCE_PREFIX,
 )
 _CAS_TRIES = 16
 
@@ -265,6 +267,25 @@ def remove_id(cache: CacheBackend, prefix: str, sandbox_id: UUID, item: str) -> 
         return IdSet(ids=ids) if ids else None
 
     _update(cache, prefix + str(sandbox_id), IdSet, change)
+
+
+def note_browser_started(
+    cache: CacheBackend, sandbox_id: UUID, instance: tuple[int, int]
+) -> None:
+    """Record that Chrome started on the instance (attempt, generation)."""
+    cache.set(BROWSER_INSTANCE_PREFIX + str(sandbox_id), f"{instance[0]}:{instance[1]}")
+
+
+def browser_started_on(
+    cache: CacheBackend, sandbox_id: UUID, instance: tuple[int, int]
+) -> bool:
+    return cache.get(BROWSER_INSTANCE_PREFIX + str(sandbox_id)) == (
+        f"{instance[0]}:{instance[1]}".encode()
+    )
+
+
+def forget_browser_started(cache: CacheBackend, sandbox_id: UUID) -> None:
+    cache.delete(BROWSER_INSTANCE_PREFIX + str(sandbox_id))
 
 
 def note_wanted(cache: CacheBackend, sandbox_id: UUID) -> None:
