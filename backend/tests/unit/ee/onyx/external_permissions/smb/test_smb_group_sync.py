@@ -1,12 +1,16 @@
+import time
 from unittest.mock import patch
 
 import pytest
 
+from ee.onyx.external_permissions.microsoft_utils.exclusion_groups import (
+    exclusion_group_members,
+)
 from ee.onyx.external_permissions.microsoft_utils.principal_sets import (
     everyone_term,
     group_term,
 )
-from ee.onyx.external_permissions.smb import group_sync
+from ee.onyx.external_permissions.smb import directory as directory_module
 from ee.onyx.external_permissions.smb.directory import ActiveDirectory
 from ee.onyx.external_permissions.smb.exclusion_groups import (
     exclusion_group_id,
@@ -24,10 +28,13 @@ from tests.unit.ee.onyx.external_permissions.smb.smb_fakes import (
     ALICE,
     BOB,
     CAROL,
+    DISABLED_DAVE,
     DOMAIN_SID,
     DOMAIN_USERS,
     ENGINEERING,
     RESTRICTED,
+    SERVICE,
+    STAFF,
     directory_ops,
 )
 
@@ -41,7 +48,10 @@ def _groups(
     return {
         group.id: group.user_emails
         for group in domain_groups(
-            directory_ops(), email_attribute, exclusion_group_ids or set()
+            directory_ops(),
+            email_attribute,
+            exclusion_group_ids or set(),
+            time.monotonic() + 60,
         )
     }
 
@@ -129,11 +139,65 @@ def test_the_directory_reads_users_and_each_group_once() -> None:
 
 
 def test_group_sync_stops_at_the_permission_sync_timeout() -> None:
-    with (
-        patch.object(group_sync, "PERMISSION_SYNC_TIMEOUT", -1),
-        pytest.raises(RuntimeError, match="timeout"),
-    ):
-        _groups()
+    with pytest.raises(RuntimeError, match="timeout"):
+        list(
+            domain_groups(
+                directory_ops(), EmailAttribute.MAIL, set(), time.monotonic() - 1
+            )
+        )
+
+
+def test_each_directory_page_checks_the_deadline() -> None:
+    ops = directory_ops()
+    directory = ActiveDirectory(ops, EmailAttribute.MAIL, time.monotonic() - 1)
+
+    with pytest.raises(RuntimeError, match="timeout"):
+        directory.all_users()
+    with pytest.raises(RuntimeError, match="timeout"):
+        directory.group_members(ENGINEERING)
+    ops.list_directory_users.assert_not_called()
+    ops.list_group_member_sids.assert_not_called()
+
+
+def test_a_group_holds_the_users_whose_primary_group_is_nested_in_it() -> None:
+    # Every user has Domain Users as primary group, and Staff holds Domain
+    # Users. memberOf names neither link.
+    directory = ActiveDirectory(directory_ops(), EmailAttribute.MAIL)
+
+    assert directory.group_members(STAFF) == {
+        ALICE,
+        BOB,
+        CAROL,
+        DISABLED_DAVE,
+        SERVICE,
+    }
+    # A deny on Staff removes every user of the domain.
+    assert (
+        exclusion_group_members(everyone_term(excluded_groups=[STAFF]), directory)
+        == frozenset()
+    )
+
+
+def test_many_primary_group_rids_are_searched_in_more_than_one_filter() -> None:
+    ops = directory_ops()
+    directory = ActiveDirectory(ops, EmailAttribute.MAIL)
+
+    with patch.object(directory_module, "MAX_PRIMARY_GROUP_TERMS", 1):
+        members = directory.group_members(STAFF)
+
+    assert members == {ALICE, BOB, CAROL, DISABLED_DAVE, SERVICE}
+    calls = ops.list_group_member_sids.call_args_list
+    assert [call.kwargs["primary_group_rids"] for call in calls] == [[513], [2003]]
+    # Only the first search carries the memberOf term.
+    assert calls[0].kwargs["group"].sid == STAFF and calls[1].kwargs["group"] is None
+
+
+def test_group_sync_does_not_look_up_the_groups_it_listed() -> None:
+    ops = directory_ops()
+
+    list(domain_groups(ops, EmailAttribute.MAIL, set(), time.monotonic() + 60))
+
+    ops.find_directory_group.assert_not_called()
 
 
 def test_sid_bytes_parse_to_the_string_form() -> None:

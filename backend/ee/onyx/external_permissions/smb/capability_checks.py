@@ -12,7 +12,6 @@ from onyx.connectors.capability_checks.models import (
 )
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
-    InconclusiveValidationError,
 )
 from onyx.connectors.smb.capability_checks import (
     DOCS_LINK,
@@ -124,30 +123,48 @@ class _DirectoryUsersCheck(_DirectoryCheck):
         gateway = gateway_from_context(context)
         attribute: EmailAttribute = self.config(context).email_attribute
         base_dn: str = directory_info(context).base_dn
-        users: list[DirectoryUser] = probe(
+        enabled: list[DirectoryUser] = probe(
             lambda: (
                 gateway.list_directory_users(
-                    base_dn=base_dn, page_size=USER_SAMPLE_SIZE
+                    base_dn=base_dn, page_size=USER_SAMPLE_SIZE, enabled_only=True
                 ).users
             ),
             "The domain's users could not be listed.",
         )
-        enabled: list[DirectoryUser] = [user for user in users if user.enabled]
         if not enabled:
-            raise InconclusiveValidationError(
-                "The domain shows no enabled user, so no email address was read.",
-                summary="No users found",
+            # The service account is an enabled user itself.
+            raise ConnectorValidationError(
+                "The domain shows no enabled user to the service account. "
+                f"{_DIRECTORY_REMEDIATION}"
             )
         without: int = sum(1 for user in enabled if user_email(user, attribute) is None)
-        if without == len(enabled):
-            raise ConnectorValidationError(
-                f"None of the first {len(enabled)} enabled domain users has an "
-                f"address in {attribute.value}, so no user would get access."
-            )
         summary: str = (
             f"{len(enabled) - without} of the first {len(enabled)} enabled users "
             "have an email address"
         )
+        if without == len(enabled):
+            # The sample can hold only service accounts, so search the whole
+            # domain for one user with an address.
+            addressed: list[DirectoryUser] = probe(
+                lambda: (
+                    gateway.list_directory_users(
+                        base_dn=base_dn,
+                        page_size=1,
+                        enabled_only=True,
+                        with_address=attribute,
+                    ).users
+                ),
+                "The domain's users could not be listed.",
+            )
+            if not addressed:
+                raise ConnectorValidationError(
+                    f"No enabled domain user has an address in {attribute.value}, "
+                    "so no user would get access."
+                )
+            summary = (
+                f"Enabled users have an email address, but none of the first "
+                f"{len(enabled)}"
+            )
         if not without:
             return CheckOutput(summary=summary)
         return CheckOutput(
@@ -203,12 +220,19 @@ class _DirectoryGroupMembersCheck(_DirectoryCheck):
                 f"The domain does not find its Domain Users group by the SID "
                 f"{domain_users_sid}. {_DIRECTORY_REMEDIATION}"
             )
-        members: list[str] = probe(
-            lambda: gateway.list_group_member_sids(base_dn=info.base_dn, group=group),
+        # One page proves the members are readable. Most members of Domain
+        # Users have it as their primary group, so this reads that path too.
+        probe(
+            lambda: gateway.list_group_member_sids(
+                base_dn=info.base_dn,
+                group=group,
+                primary_group_rids=[_DOMAIN_USERS_RID],
+                page_size=_GROUP_SAMPLE_SIZE,
+            ),
             "The members of a group could not be read.",
         )
         return CheckOutput(
-            summary=f"Read the {len(members)} members of {group.name or group.sid}"
+            summary=f"The members of {group.name or group.sid} are readable"
         )
 
 

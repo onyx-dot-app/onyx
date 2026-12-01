@@ -174,7 +174,7 @@ class DirectoryUser(BaseModel):
     mail: str | None = None
     user_principal_name: str | None = None
     # False for a disabled account, which cannot sign in.
-    enabled: bool = True
+    enabled: bool
 
 
 class DirectoryGroup(BaseModel):
@@ -191,6 +191,11 @@ class DirectoryUserPage(BaseModel):
 
 class DirectoryGroupPage(BaseModel):
     groups: list[DirectoryGroup]
+    cookie: bytes | None
+
+
+class DirectorySidPage(BaseModel):
+    sids: list[str]
     cookie: bytes | None
 
 

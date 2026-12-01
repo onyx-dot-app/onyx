@@ -326,14 +326,10 @@ def validate_smb_perm_sync(connector: SmbConnector) -> None:
     checks: dict[str, CapabilityCheck] = {
         check.check_id: check for check in build_smb_group_sync_checks()
     }
+    # Every check decides: even a new domain shows the service account, an
+    # enabled user, and its user principal name.
     for check in checks.values():
-        try:
-            check.run(context)
-        except InconclusiveValidationError as e:
-            # A new domain can have no user with an address yet.
-            logger.info(
-                "Windows file share check %s could not decide: %s", check.check_id, e
-            )
+        check.run(context)
 
 
 def validate_zoom_perm_sync(connector: ZoomConnector) -> None:
