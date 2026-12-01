@@ -17,7 +17,7 @@ from onyx.db.chat import (
     translate_db_search_doc_to_saved_search_doc,
 )
 from onyx.db.chat_response import read_chat_execution, read_response_replay_data
-from onyx.db.models import ChatMessage, Tool
+from onyx.db.models import ChatMessage, Tool, ToolCall
 from onyx.db.tools import get_tools_by_ids
 from onyx.deep_research.tool_definitions import (
     RESEARCH_AGENT_IN_CODE_ID,
@@ -61,7 +61,6 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 )
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.utils.logger import setup_logger
@@ -404,34 +403,39 @@ def create_memory_packets(
 
 
 def create_python_tool_packets(
-    code: str,
-    stdout: str,
-    stderr: str,
-    file_ids: list[str],
-    turn_index: int,
-    tab_index: int = 0,
-) -> list[Packet]:
-    """Recreate PythonToolStart + PythonToolDelta + SectionEnd from the stored
-    tool call data so the frontend can display both the code and its output
-    on page reload."""
-    packets: list[Packet] = []
+    tool_call: ToolCall, turn_index: int, tab_index: int = 0
+) -> list[Packet] | None:
+    """The packets of a saved call of the removed Python tool, whose tool row
+    is gone; None when the call is not one. Its saved response is
+    `{stdout, stderr, generated_files}`."""
+    try:
+        response = json.loads(tool_call.tool_call_response)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(response, dict) or not {"stdout", "stderr"} <= response.keys():
+        return None
+    code = tool_call.tool_call_arguments.get("code")
+    if not isinstance(code, str):
+        return None
+    generated_files = response.get("generated_files")
+    file_ids = [
+        str(file["file_link"]).rsplit("/", 1)[-1]
+        for file in (generated_files if isinstance(generated_files, list) else [])
+        if isinstance(file, dict) and file.get("file_link")
+    ]
     placement = Placement(turn_index=turn_index, tab_index=tab_index)
-
-    packets.append(Packet(placement=placement, obj=PythonToolStart(code=code)))
-
-    packets.append(
+    return [
+        Packet(placement=placement, obj=PythonToolStart(code=code)),
         Packet(
             placement=placement,
             obj=PythonToolDelta(
-                stdout=stdout,
-                stderr=stderr,
+                stdout=str(response["stdout"]),
+                stderr=str(response["stderr"]),
                 file_ids=file_ids,
             ),
-        )
-    )
-
-    packets.append(Packet(placement=placement, obj=SectionEnd()))
-    return packets
+        ),
+        Packet(placement=placement, obj=SectionEnd()),
+    ]
 
 
 def create_search_packets(
@@ -584,6 +588,11 @@ def translate_assistant_message_to_packets(
                         else None
                     )
                     if tool is None:
+                        python_packets = create_python_tool_packets(
+                            tool_call, turn_num, tool_call.tab_index
+                        )
+                        if python_packets is not None:
+                            turn_tool_packets.extend(python_packets)
                         continue
 
                     # Handle different tool types
@@ -680,41 +689,6 @@ def translate_assistant_message_to_packets(
                                     index=memory_data.get("index"),
                                 )
                             )
-
-                    elif tool.in_code_tool_id == PythonTool.__name__:
-                        code = cast(
-                            str,
-                            tool_call.tool_call_arguments.get("code", ""),
-                        )
-                        stdout = ""
-                        stderr = ""
-                        file_ids: list[str] = []
-                        if tool_call.tool_call_response:
-                            try:
-                                response_data = json.loads(tool_call.tool_call_response)
-                                stdout = response_data.get("stdout", "")
-                                stderr = response_data.get("stderr", "")
-                                generated_files = response_data.get(
-                                    "generated_files", []
-                                )
-                                file_ids = [
-                                    f.get("file_link", "").split("/")[-1]
-                                    for f in generated_files
-                                    if f.get("file_link")
-                                ]
-                            except (json.JSONDecodeError, KeyError):
-                                # Fall back to raw response as stdout
-                                stdout = tool_call.tool_call_response
-                        turn_tool_packets.extend(
-                            create_python_tool_packets(
-                                code=code,
-                                stdout=stdout,
-                                stderr=stderr,
-                                file_ids=file_ids,
-                                turn_index=turn_num,
-                                tab_index=tool_call.tab_index,
-                            )
-                        )
 
                     else:
                         # Custom tool or unknown tool

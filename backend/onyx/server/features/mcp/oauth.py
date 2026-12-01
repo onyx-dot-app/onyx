@@ -722,6 +722,7 @@ class IntegrationTokenStorage(TokenStorage):
         cimd_enabled: bool = True,
         expected_client_information_fingerprint: str | None = None,
         check_settings_unchanged: Callable[[Session], None] | None = None,
+        check_destination: Callable[[Session], None] | None = None,
     ) -> None:
         self.integration_id = integration_id
         self.user_id = user_id
@@ -731,6 +732,9 @@ class IntegrationTokenStorage(TokenStorage):
             expected_client_information_fingerprint
         )
         self.check_settings_unchanged = check_settings_unchanged
+        # Runs after each stored-token read and raises when the token is not
+        # for the endpoint of the call.
+        self.check_destination = check_destination
         self.refresh_attempt_id: str | None = None
         self._oauth_context: OAuthContext | None = None
 
@@ -772,6 +776,8 @@ class IntegrationTokenStorage(TokenStorage):
                 or record.status is IntegrationConnectionStatus.NEEDS_RECONNECT
             ):
                 return None
+            if self.check_destination is not None:
+                self.check_destination(db_session)
             return oauth_token_from_secret(record.secret, record.granted_scopes)
 
     async def set_tokens(self, tokens: OAuthToken) -> None:

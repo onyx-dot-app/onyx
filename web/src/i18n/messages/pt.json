@@ -217,9 +217,6 @@
       "openUrl": {
         "label": "Abrir URL"
       },
-      "codeInterpreter": {
-        "label": "Interpretador de código"
-      },
       "fileReader": {
         "label": "Leitor de arquivos"
       },
@@ -229,9 +226,6 @@
     },
     "toolsPopover": {
       "configureLinks": {
-        "codeInterpreter": {
-          "tooltip": "Configurar interpretador de código"
-        },
         "imageGeneration": {
           "tooltip": "Configurar geração de imagens"
         },
@@ -288,9 +282,6 @@
         },
         "imageGeneration": {
           "description": "Gere imagens com base em um prompt."
-        },
-        "python": {
-          "description": "Execute código para análises complexas."
         },
         "search": {
           "description": "Pesquise no conhecimento conectado para embasar a resposta."
@@ -1457,10 +1448,6 @@
         "unknownError": "Ocorreu um erro desconhecido"
       },
       "tools": {
-        "codeInterpreter": {
-          "description": "Gera e executa código.",
-          "title": "Interpretador de código"
-        },
         "description": "Ferramentas e recursos disponíveis para o chat usar. Isso não se aplica aos agentes.",
         "pluginsNote": "Gerencie servidores MCP e aplicativos OpenAPI em [Integrações]({url}).",
         "imageGeneration": {
@@ -1485,67 +1472,6 @@
       "browser": {
         "title": "Navegador",
         "description": "Permite que o agente use um navegador web na sandbox. Os usuários podem acompanhar e assumir o controle no painel do chat."
-      }
-    },
-    "codeInterpreter": {
-      "card": {
-        "description": "Runtime Python integrado",
-        "disconnectButton": {
-          "tooltip": "Desconectar"
-        },
-        "disconnectedTitle": "Interpretador de código (desconectado)",
-        "reconnectButton": {
-          "label": "Reconectar"
-        },
-        "refreshButton": {
-          "tooltip": "Atualizar"
-        },
-        "title": "Interpretador de código"
-      },
-      "disconnectModal": {
-        "body": {
-          "description": "Todas as sessões em execução conectadas ao <emphasis>Interpretador de código</emphasis> vão parar de funcionar. Observe que isso não remove nenhum dado do seu runtime. Você pode se reconectar a este runtime mais tarde, se necessário."
-        },
-        "header": {
-          "title": "Desconectar o Interpretador de código"
-        },
-        "submitButton": {
-          "label": "Desconectar"
-        }
-      },
-      "errorCard": {
-        "connectionLost": {
-          "title": "Erro de conexão perdida"
-        },
-        "generic": {
-          "title": "Erro do Interpretador de código"
-        }
-      },
-      "header": {
-        "description": "Runtime Python seguro e isolado em sandbox disponível para seu LLM. Consulte a documentação para mais detalhes.",
-        "title": "Interpretador de código"
-      },
-      "status": {
-        "checking": {
-          "label": "Verificando..."
-        },
-        "connectionLost": {
-          "label": "Conexão perdida"
-        },
-        "healthy": {
-          "label": "Conectado"
-        },
-        "unhealthy": {
-          "label": "Com problemas"
-        }
-      },
-      "toggleError": {
-        "disconnect": {
-          "message": "Falha ao desconectar o Interpretador de código"
-        },
-        "reconnect": {
-          "message": "Falha ao reconectar o Interpretador de código"
-        }
       }
     },
     "connector": {
@@ -10925,13 +10851,50 @@
         },
         "dismiss": "Dispensar"
       }
+    },
+    "sandboxStatus": {
+      "page": {
+        "description": "Mostra onde as ferramentas de sandbox do chat são executadas e por que os chats não as recebem.",
+        "loadFailed": "Não foi possível carregar o status do sandbox.",
+        "refreshFailed": "Não foi possível atualizar o status do sandbox",
+        "refreshFailedDescription": "A página mostra o último status lido. Ela tenta novamente a cada 20 segundos."
+      },
+      "summary": {
+        "toolsOffered": "As ferramentas de sandbox do chat estão ativadas",
+        "toolsOff": "As ferramentas de sandbox do chat estão desativadas",
+        "toolsOfferedDescription": "Pelo menos um nó de sandbox está ativo e tem o modelo do sandbox.",
+        "runtime": "Ambiente: {runtime}",
+        "template": "Modelo: {template}",
+        "noTemplate": "Modelo: não definido",
+        "toolsOfferedAlwaysDescription": "O ambiente é firecracker, então os chats sempre recebem as ferramentas. Um sandbox não inicia quando nenhum nó o atende."
+      },
+      "reasons": {
+        "runtimeWithoutFirecracker": "O ambiente do sandbox não é Firecracker. Defina o ambiente como auto ou firecracker em um cluster com nós KVM.",
+        "templateNotConfigured": "Nenhum modelo de sandbox está definido (SANDBOX_FC_TEMPLATE).",
+        "noRegisteredNode": "Nenhum nó de sandbox está registrado. Adicione nós KVM com o rótulo onyx.app/kvm=true.",
+        "noLiveNodeWithTemplate": "Nenhum nó de sandbox ativo tem o modelo do sandbox. Verifique os pods do agente de host e seus relatórios.",
+        "nodeStateUnreadable": "Não foi possível ler o estado dos nós de sandbox."
+      },
+      "nodes": {
+        "title": "Nós",
+        "empty": "Nenhum nó de sandbox está registrado.",
+        "live": "Ativo",
+        "stale": "Sem relatórios",
+        "draining": "Esvaziando",
+        "hasTemplate": "Modelo pronto",
+        "noTemplate": "Sem modelo",
+        "neverReported": "Ainda sem relatório",
+        "lastReport": "Último relatório há {seconds, plural, one {# segundo} other {# segundos}}",
+        "agentVersion": "Versão do agente: {version}",
+        "vms": "{count, plural, one {# VM} other {# VMs}}",
+        "vmsOfCap": "{count, plural, one {# VM} other {# VMs}} de {cap}",
+        "templates": "Modelos: {templates}",
+        "noTemplates": "Sem modelos"
+      }
     }
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {Nenhuma ação} one {# ação} other {# ações}}"
-      },
       "edit": {
         "tooltip": "Editar agente"
       },
@@ -10956,10 +10919,6 @@
     },
     "editor": {
       "actions": {
-        "codeInterpreter": {
-          "description": "Gere e execute código.",
-          "title": "Interpretador de código"
-        },
         "description": "Ferramentas e capacidades disponíveis para este agente usar.",
         "imageGeneration": {
           "description": "Gere e manipule imagens usando ferramentas com tecnologia de IA.",
@@ -11192,7 +11151,8 @@
         },
         "search": {
           "placeholder": "Filtrar ações..."
-        }
+        },
+        "title": "Ações"
       },
       "creator": {
         "all": {
@@ -11209,7 +11169,12 @@
         },
         "single": {
           "label": "Por {email}"
-        }
+        },
+        "title": "Criado por"
+      },
+      "label": "Filtrar",
+      "search": {
+        "placeholder": "Pesquisar pessoas e ações"
       }
     },
     "modals": {
@@ -11362,16 +11327,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {# Agente} other {# Agentes}}"
-      },
       "empty": {
         "description": "Os agentes que você cria e os compartilhados com você aparecem aqui.",
-        "filteredDescription": "Nenhum agente corresponde à guia e aos filtros selecionados.",
+        "filteredDescription": "Nenhum agente corresponde aos filtros selecionados.",
         "item": "agentes"
       },
       "header": {
-        "description": "Personalize o comportamento e o conhecimento da IA para os casos de uso seus e da sua equipe.",
         "title": "Agentes"
       },
       "newAgent": {
@@ -11384,27 +11345,35 @@
         "ariaLabel": "Página de agentes"
       },
       "sections": {
-        "all": {
-          "title": "Todos os agentes"
-        },
         "featured": {
-          "description": "Selecionados pela sua equipe",
-          "title": "Agentes em destaque"
+          "title": "Destaques"
+        },
+        "mine": {
+          "title": "Criados por você"
+        },
+        "others": {
+          "title": "Criados por outros"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "Todos os agentes"
-        },
-        "your": {
-          "label": "Seus agentes"
-        }
+      "search": {
+        "placeholder": "Pesquisar agentes"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "Inserir variável de usuário"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "por você",
+        "owner": "por {email}",
+        "group": "por {group}",
+        "onyx": "pela Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "Mais opções para {name}",
+      "viewDetails": "Ver detalhes"
     }
   },
   "auth": {
@@ -13636,14 +13605,6 @@
         },
         "title": "Criar novo projeto"
       },
-      "foldedPopover": {
-        "empty": {
-          "title": "Nenhum projeto encontrado"
-        },
-        "search": {
-          "placeholder": "Pesquisar projetos..."
-        }
-      },
       "folder": {
         "collapse": {
           "ariaLabel": "Recolher projeto"
@@ -14361,11 +14322,6 @@
     "icons": {
       "logo": {
         "alt": "Logotipo"
-      }
-    },
-    "initializingLoader": {
-      "initializing": {
-        "text": "Inicializando {appName}"
       }
     },
     "inputElement": {
@@ -16552,9 +16508,6 @@
       "header": {
         "title": "Configurações"
       },
-      "sectionSelect": {
-        "placeholder": "Selecione uma seção"
-      },
       "tabs": {
         "appearance": {
           "label": "Aparência"
@@ -16849,9 +16802,6 @@
         "chatPreferences": {
           "label": "Preferências de chat"
         },
-        "codeInterpreter": {
-          "label": "Interpretador de código"
-        },
         "craftAccess": {
           "label": "Acesso"
         },
@@ -16950,6 +16900,9 @@
         },
         "serviceStatus": {
           "label": "Status do serviço"
+        },
+        "sandboxStatus": {
+          "label": "Status do sandbox"
         }
       },
       "sections": {
@@ -16977,14 +16930,19 @@
       }
     },
     "adminSidebar": {
-      "exitAdminPanel": {
-        "label": "Sair do painel de administração"
-      },
-      "search": {
-        "label": "Pesquisar"
-      },
       "searchInput": {
         "placeholder": "Pesquisar..."
+      }
+    },
+    "appRail": {
+      "agents": {
+        "label": "Agentes"
+      },
+      "chat": {
+        "label": "Conversas"
+      },
+      "scheduled": {
+        "label": "Agendadas"
       }
     },
     "appSidebar": {
@@ -16999,9 +16957,6 @@
       },
       "exploreAgents": {
         "label": "Explorar agentes"
-      },
-      "moreAgents": {
-        "label": "Mais agentes"
       },
       "moveChatError": {
         "message": "Falha ao mover o chat. Tente novamente."
@@ -17027,9 +16982,6 @@
       },
       "customize": {
         "label": "Personalizar"
-      },
-      "scheduledTasks": {
-        "label": "Tarefas agendadas"
       }
     },
     "chatButton": {
@@ -17159,6 +17111,9 @@
         "title": "Atalhos",
         "toggleSidebar": {
           "label": "Alternar barra lateral"
+        },
+        "toggleOutputPanel": {
+          "label": "Mostrar ou ocultar o painel de saída"
         }
       }
     },
@@ -17405,7 +17360,7 @@
         },
         "publishWarning": {
           "title": "A publicação não pode ser desfeita",
-          "description": "Depois de salvar, todos na organização podem usar esta habilidade. Não é possível torná-la privada novamente. Somente um administrador pode excluí-la.",
+          "description": "Depois de salvar, todos na organização podem usar esta habilidade. Não é possível torná-la privada novamente. Somente um gerenciador de skills de toda a organização pode excluí-la.",
           "reviewDescription": "A habilidade fica privada até um administrador aprovar a solicitação. Depois da aprovação, não é possível torná-la privada novamente."
         },
         "reviewRequestedToast": {
@@ -17436,7 +17391,7 @@
             "description": "Publicado. Todos na organização podem usar este plugin."
           },
           "publishWarning": {
-            "description": "Depois de salvar, todos na organização podem usar este plugin. Não é possível torná-lo privado novamente. Somente um administrador pode excluí-lo.",
+            "description": "Depois de salvar, todos na organização podem usar este plugin. Não é possível torná-lo privado novamente. Somente um gerenciador de skills de toda a organização pode excluí-lo.",
             "reviewDescription": "O plugin permanece privado até que um administrador aprove a solicitação. Após a aprovação, não é possível torná-lo privado novamente."
           },
           "publishOff": {
@@ -17622,6 +17577,8 @@
       "deleteFailure": "{count, plural, one {Não foi possível excluir # habilidade} other {Não foi possível excluir # habilidades}}",
       "deleteTitle": "{count, plural, one {Excluir # habilidade?} other {Excluir # habilidades?}}",
       "deleteDescription": "{count, plural, one {Isso exclui a habilidade selecionada para todas as pessoas com acesso. Esta ação não pode ser desfeita.} other {Isso exclui todas as # habilidades selecionadas para todas as pessoas com acesso. Esta ação não pode ser desfeita.}}",
+      "deleteOneTitle": "Excluir {name}?",
+      "deleteOneDescription": "Isso exclui a habilidade para todas as pessoas com acesso. Esta ação não pode ser desfeita.",
       "shareTitle": "{count, plural, one {Atualizar acesso para # habilidade} other {Atualizar acesso para # habilidades}}",
       "shareDescription": "Aplique estas alterações a cada habilidade selecionada. As configurações não alteradas mantêm os valores atuais.",
       "unchanged": "Manter sem alterações",
@@ -17631,7 +17588,7 @@
       "moreActions": "Mais ações",
       "publishWarning": {
         "title": "A publicação não pode ser desfeita",
-        "description": "Depois de aplicar, todos na organização podem usar as habilidades selecionadas. Habilidades publicadas não podem voltar a ser privadas. Somente um administrador pode excluí-las."
+        "description": "Depois de aplicar, todos na organização podem usar as habilidades selecionadas. Habilidades publicadas não podem voltar a ser privadas. Somente um gerenciador de skills de toda a organização pode excluí-las."
       },
       "skipped": "{count, plural, one {# habilidade não pode ser ativada ou desativada por você e foi ignorada} other {# habilidades não podem ser ativadas ou desativadas por você e foram ignoradas}}"
     },
@@ -17933,12 +17890,14 @@
       "skillOnly": {
         "title": "Este envio é um skill",
         "description": "Ele não tem plugin.json. Continue para adicioná-lo como skill.",
-        "continue": "Continuar"
+        "continue": "Continuar",
+        "notAVersion": "Este arquivo é uma habilidade e não tem plugin.json. Envie um .zip de plugin para adicionar uma nova versão."
       },
       "version": "plugin.json {version}",
       "target": {
         "newVersion": "Atualiza {name} para a versão {version} do Onyx",
-        "newPlugin": "Novo plugin: {name}"
+        "newPlugin": "Novo plugin: {name}",
+        "unchanged": "Nenhuma alteração. {name} já está na versão {version} do Onyx."
       },
       "willBeOff": "O plugin é salvo desativado. {names} já tem uma habilidade com o mesmo nome.",
       "willClash": "{names} já tem uma habilidade com o mesmo nome. Apenas uma delas pode estar ativada.",
@@ -18149,12 +18108,14 @@
       "deleteFailure": "{count, plural, one {Não foi possível excluir # plugin} other {Não foi possível excluir # plugins}}",
       "deleteTitle": "{count, plural, one {Excluir # plugin?} other {Excluir # plugins?}}",
       "deleteDescription": "{count, plural, one {Isso exclui o plugin selecionado para todas as pessoas com acesso. Esta ação não pode ser desfeita.} other {Isso exclui todos os # plugins selecionados para todas as pessoas com acesso. Esta ação não pode ser desfeita.}}",
+      "deleteOneTitle": "Excluir {name}?",
+      "deleteOneDescription": "Isso exclui o plugin para todas as pessoas com acesso. Esta ação não pode ser desfeita.",
       "shareTitle": "{count, plural, one {Atualizar acesso para # plugin} other {Atualizar acesso para # plugins}}",
       "shareDescription": "Aplique estas alterações a cada plugin selecionado. As configurações não alteradas mantêm os valores atuais.",
       "addAccessDescription": "Adicione estas pessoas e grupos a cada plugin selecionado. As pessoas e grupos indicados recebem a permissão escolhida. Os demais mantêm o acesso atual.",
       "apply": "{count, plural, one {Aplicar a # plugin} other {Aplicar a # plugins}}",
       "publishWarning": {
-        "description": "Depois de aplicar, todos na organização podem usar os plugins selecionados. Plugins publicados não podem voltar a ser privados. Somente um administrador pode excluí-los."
+        "description": "Depois de aplicar, todos na organização podem usar os plugins selecionados. Plugins publicados não podem voltar a ser privados. Somente um gerenciador de skills de toda a organização pode excluí-los."
       },
       "skipped": "{count, plural, one {# plugin não pode ser ativado ou desativado por você e foi ignorado} other {# plugins não podem ser ativados ou desativados por você e foram ignorados}}"
     }
@@ -18233,7 +18194,6 @@
   "customize": {
     "title": "Personalizar",
     "tabs": {
-      "label": "Seções de personalização",
       "skills": "Habilidades",
       "integrations": "Integrações",
       "plugins": "Plugins"
@@ -18435,34 +18395,7 @@
       "weekly": "{days} às {time}"
     },
     "list": {
-      "title": "Tarefas agendadas",
-      "description": "Execute um prompt de acordo com um agendamento. Cada execução abre como um chat que você pode ler e continuar.",
-      "search": "Pesquisar tarefas",
-      "new": "Nova tarefa",
-      "never": "Nunca",
-      "notScheduled": "Não agendada",
-      "loadFailed": "Não foi possível carregar suas tarefas agendadas.",
-      "open": "Abrir {name}",
-      "columns": {
-        "name": "Nome",
-        "schedule": "Agendamento",
-        "lastRun": "Última execução",
-        "nextRun": "Próxima execução",
-        "status": "Status"
-      },
-      "empty": {
-        "title": "Nenhuma tarefa agendada ainda",
-        "description": "Crie uma tarefa para executar um prompt de acordo com um agendamento."
-      },
-      "noMatches": {
-        "title": "Nenhuma tarefa correspondente",
-        "description": "Tente outra pesquisa ou outro filtro."
-      },
-      "filter": {
-        "label": "Filtrar tarefas",
-        "all": "Todas as tarefas",
-        "unviewed": "Novos resultados"
-      }
+      "new": "Nova tarefa"
     },
     "actions": {
       "runNow": "Executar uma vez",
@@ -18576,6 +18509,46 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {Esta execução aguarda sua aprovação abaixo.} other {Esta execução está em andamento.}}",
       "startedAt": "Iniciada {time}",
       "viewTask": "Ver tarefa"
+    },
+    "home": {
+      "title": "Agendar uma tarefa",
+      "description": "Execute um prompt de acordo com uma programação. Uma execução iniciada abre como um chat que você pode ler e continuar.",
+      "sidebarTitle": "Tarefas",
+      "noTasks": "Nenhuma tarefa agendada",
+      "loadFailed": "Não foi possível carregar suas tarefas.",
+      "retry": "Tentar novamente"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "Notícias do setor",
+        "description": "Um resumo semanal do que mudou no seu setor.",
+        "prompt": "Pesquise na web as notícias mais importantes de [seu setor] da última semana. Resuma as cinco principais em poucas frases cada, explique por que cada uma importa e inclua os links das fontes."
+      },
+      "competitorWatch": {
+        "title": "Monitoramento de concorrentes",
+        "description": "Acompanhe lançamentos, preços e notícias dos seus concorrentes.",
+        "prompt": "Pesquise na web notícias da última semana sobre [nomes dos concorrentes]: lançamentos de produtos, mudanças de preço, parcerias, contratações e investimentos. Liste o que mudou para cada concorrente, com links para as fontes."
+      },
+      "morningBriefing": {
+        "title": "Resumo da manhã",
+        "description": "Comece cada dia de trabalho com o que precisa da sua atenção.",
+        "prompt": "Faça um resumo curto para hoje. Pesquise nos documentos da empresa atualizações do último dia relacionadas ao meu trabalho e liste o que precisa da minha atenção primeiro."
+      },
+      "teamUpdate": {
+        "title": "Atualização semanal da equipe",
+        "description": "Escreva um resumo do que sua equipe fez nesta semana.",
+        "prompt": "Pesquise nos documentos da empresa no que [nome da equipe] trabalhou nesta semana. Escreva uma atualização curta com seções para o que foi entregue, o que está em andamento e o que está bloqueado."
+      },
+      "researchDigest": {
+        "title": "Resumo de pesquisas",
+        "description": "Novos artigos e estudos sobre um tema que você acompanha.",
+        "prompt": "Pesquise na web novos artigos científicos e publicações da última semana sobre [tema]. Resuma os três mais úteis, explique a principal conclusão de cada um e inclua os links das fontes."
+      },
+      "customerFeedback": {
+        "title": "Feedback de clientes",
+        "description": "Encontre temas no que os clientes disseram nesta semana.",
+        "prompt": "Pesquise nos documentos da empresa o feedback de clientes da última semana, como tickets de suporte, notas de chamadas e respostas de pesquisas. Agrupe por temas, conte quantas vezes cada um aparece e cite um exemplo de cada."
+      }
     }
   },
   "profile": {

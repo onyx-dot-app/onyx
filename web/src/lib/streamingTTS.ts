@@ -5,6 +5,7 @@
 
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
+import { fetchWebSocketToken } from "@/lib/websocketToken";
 
 /**
  * HTTPStreamingTTSPlayer - Uses HTTP streaming with MediaSource Extensions
@@ -387,16 +388,7 @@ export class WebSocketStreamingTTSPlayer {
   }
 
   private async getWebSocketUrl(): Promise<string> {
-    // Fetch short-lived WS token
-    const tokenResponse = await fetch("/api/voice/ws-token", {
-      method: "POST",
-      credentials: "include",
-    });
-    if (!tokenResponse.ok) {
-      throw new Error("Failed to get WebSocket authentication token");
-    }
-    // Mirrors `WSTokenResponse` in backend/onyx/server/manage/voice/user_api.py.
-    const { token }: { token: string } = await tokenResponse.json();
+    const token = await fetchWebSocketToken();
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const host = IS_DEV ? new URL(INTERNAL_URL).host : window.location.host;

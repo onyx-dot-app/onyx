@@ -89,7 +89,7 @@ from onyx.server.documents.targeted_reindex import router as targeted_reindex_ro
 from onyx.server.features.admin_banner.api import admin_router as admin_banner_router
 from onyx.server.features.build.api import admin_router as build_admin_router
 from onyx.server.features.build.api import router as build_router
-from onyx.server.features.build.configs import SANDBOX_RUNTIME, SandboxRuntime
+from onyx.server.features.build.configs import SANDBOX_FIRECRACKER_ENABLED
 from onyx.server.features.build.scheduled_tasks.api import (
     router as scheduled_tasks_router,
 )
@@ -120,6 +120,9 @@ from onyx.server.features.integrations.connections_api import (
 )
 from onyx.server.features.mcp.api import admin_router as mcp_admin_router
 from onyx.server.features.mcp.api import router as mcp_router
+from onyx.server.features.microvm.admin_api import (
+    admin_router as sandbox_admin_router,
+)
 from onyx.server.features.microvm.api import router as microvm_router
 from onyx.server.features.notifications.api import router as notification_router
 from onyx.server.features.password.api import router as password_router
@@ -128,7 +131,7 @@ from onyx.server.features.persona.api import admin_router as admin_persona_route
 from onyx.server.features.persona.api import basic_router as persona_router
 from onyx.server.features.projects.api import router as projects_router
 from onyx.server.features.search.api import router as search_api_router
-from onyx.server.features.skill.api import user_router as skill_router
+from onyx.server.features.skill.api import plugin_router as skill_plugin_router
 from onyx.server.features.skill.marketplace_api import (
     router as marketplace_router,
 )
@@ -143,9 +146,6 @@ from onyx.server.features.web_search.api import router as web_search_router
 from onyx.server.federated.api import router as federated_router
 from onyx.server.kg.api import admin_router as kg_admin_router
 from onyx.server.manage.administrative import router as admin_router
-from onyx.server.manage.code_interpreter.api import (
-    admin_router as code_interpreter_admin_router,
-)
 from onyx.server.manage.discord_bot.api import router as discord_bot_router
 from onyx.server.manage.embedding.api import admin_router as embedding_admin_router
 from onyx.server.manage.embedding.api import basic_router as embedding_router
@@ -639,8 +639,9 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
             application, suggested_questions_router
         )
     include_router_with_global_prefix_prepended(application, public_build_router)
-    if SANDBOX_RUNTIME is SandboxRuntime.FIRECRACKER:
+    if SANDBOX_FIRECRACKER_ENABLED:
         include_router_with_global_prefix_prepended(application, microvm_router)
+    include_router_with_global_prefix_prepended(application, sandbox_admin_router)
     include_router_with_global_prefix_prepended(application, static_preview_router)
     include_router_with_global_prefix_prepended(application, build_router)
     include_router_with_global_prefix_prepended(application, build_admin_router)
@@ -672,9 +673,6 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, kg_admin_router)
     include_router_with_global_prefix_prepended(application, llm_router)
     include_router_with_global_prefix_prepended(
-        application, code_interpreter_admin_router
-    )
-    include_router_with_global_prefix_prepended(
         application, image_generation_admin_router
     )
     include_router_with_global_prefix_prepended(application, embedding_admin_router)
@@ -700,7 +698,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     )
     include_router_with_global_prefix_prepended(application, action_policies_router)
     include_router_with_global_prefix_prepended(application, mobile_plugins_router)
-    include_router_with_global_prefix_prepended(application, skill_router)
+    include_router_with_global_prefix_prepended(application, skill_plugin_router)
     include_router_with_global_prefix_prepended(application, marketplace_router)
 
     include_router_with_global_prefix_prepended(application, pat_router)

@@ -15,7 +15,13 @@ import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
-import { SvgFiles, SvgGlobe, SvgSearchMenu, SvgSidebar } from "@opal/icons";
+import {
+  SvgAgent,
+  SvgFiles,
+  SvgGlobe,
+  SvgSearchMenu,
+  SvgSidebar,
+} from "@opal/icons";
 import { cn, richNodes } from "@opal/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
@@ -147,6 +153,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   const browser = useChatBrowserTabs({
     sessionId,
     open,
+    available: browserAvailable,
     state,
     dispatch,
     onInsideChange: () => {
@@ -189,7 +196,8 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       (tab): PanelTabItem => ({
         id: tab.id,
         label: tab.title ?? t("browserTab.label"),
-        icon: SvgGlobe,
+        // The agent's pages show its icon; the user's pages, a globe
+        icon: tab.agent ? SvgAgent : SvgGlobe,
         movable: false,
       })
     ),

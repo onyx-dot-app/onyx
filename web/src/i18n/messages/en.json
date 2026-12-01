@@ -217,9 +217,6 @@
       "openUrl": {
         "label": "Open URL"
       },
-      "codeInterpreter": {
-        "label": "Code Interpreter"
-      },
       "fileReader": {
         "label": "File Reader"
       },
@@ -229,9 +226,6 @@
     },
     "toolsPopover": {
       "configureLinks": {
-        "codeInterpreter": {
-          "tooltip": "Configure Code Interpreter"
-        },
         "imageGeneration": {
           "tooltip": "Configure Image Generation"
         },
@@ -288,9 +282,6 @@
         },
         "imageGeneration": {
           "description": "Generate images based on a prompt."
-        },
-        "python": {
-          "description": "Execute code for complex analysis."
         },
         "search": {
           "description": "Search through connected knowledge to inform the answer."
@@ -1457,10 +1448,6 @@
         "unknownError": "An unknown error occurred"
       },
       "tools": {
-        "codeInterpreter": {
-          "description": "Generate and run code.",
-          "title": "Code Interpreter"
-        },
         "description": "Tools and capabilities available for chat to use. This does not apply to agents.",
         "pluginsNote": "Manage MCP servers and OpenAPI apps in [Integrations]({url}).",
         "imageGeneration": {
@@ -1485,67 +1472,6 @@
       "browser": {
         "title": "Browser",
         "description": "Let the agent use a web browser in its sandbox. Users can watch it and take control in the chat panel."
-      }
-    },
-    "codeInterpreter": {
-      "card": {
-        "description": "Built-in Python runtime",
-        "disconnectButton": {
-          "tooltip": "Disconnect"
-        },
-        "disconnectedTitle": "Code Interpreter (Disconnected)",
-        "reconnectButton": {
-          "label": "Reconnect"
-        },
-        "refreshButton": {
-          "tooltip": "Refresh"
-        },
-        "title": "Code Interpreter"
-      },
-      "disconnectModal": {
-        "body": {
-          "description": "All running sessions connected to <emphasis>Code Interpreter</emphasis> will stop working. Note that this will not remove any data from your runtime. You can reconnect to this runtime later if needed."
-        },
-        "header": {
-          "title": "Disconnect Code Interpreter"
-        },
-        "submitButton": {
-          "label": "Disconnect"
-        }
-      },
-      "errorCard": {
-        "connectionLost": {
-          "title": "Connection Lost Error"
-        },
-        "generic": {
-          "title": "Code Interpreter Error"
-        }
-      },
-      "header": {
-        "description": "Safe and sandboxed Python runtime available to your LLM. See docs for more details.",
-        "title": "Code Interpreter"
-      },
-      "status": {
-        "checking": {
-          "label": "Checking..."
-        },
-        "connectionLost": {
-          "label": "Connection Lost"
-        },
-        "healthy": {
-          "label": "Connected"
-        },
-        "unhealthy": {
-          "label": "Unhealthy"
-        }
-      },
-      "toggleError": {
-        "disconnect": {
-          "message": "Failed to disconnect Code Interpreter"
-        },
-        "reconnect": {
-          "message": "Failed to reconnect Code Interpreter"
-        }
       }
     },
     "connector": {
@@ -10925,13 +10851,50 @@
         },
         "dismiss": "Dismiss"
       }
+    },
+    "sandboxStatus": {
+      "page": {
+        "description": "Shows where chat sandbox tools run, and why chats do not get them.",
+        "loadFailed": "Unable to load the sandbox status.",
+        "refreshFailed": "Unable to refresh the sandbox status",
+        "refreshFailedDescription": "The page shows the last status it read. It tries again every 20 seconds."
+      },
+      "summary": {
+        "toolsOffered": "Chat Sandbox Tools Are On",
+        "toolsOff": "Chat Sandbox Tools Are Off",
+        "toolsOfferedDescription": "At least one sandbox node is live and has the sandbox template.",
+        "runtime": "Runtime: {runtime}",
+        "template": "Template: {template}",
+        "noTemplate": "Template: not set",
+        "toolsOfferedAlwaysDescription": "The runtime is firecracker, so chats always get the tools. A sandbox fails to start when no node serves it."
+      },
+      "reasons": {
+        "runtimeWithoutFirecracker": "The sandbox runtime is not Firecracker. Set the runtime to auto or firecracker on a cluster with KVM nodes.",
+        "templateNotConfigured": "No sandbox template is set (SANDBOX_FC_TEMPLATE).",
+        "noRegisteredNode": "No sandbox node is registered. Add KVM nodes with the label onyx.app/kvm=true.",
+        "noLiveNodeWithTemplate": "No live sandbox node has the sandbox template. Check the host agent pods and their reports.",
+        "nodeStateUnreadable": "Unable to read the sandbox node state."
+      },
+      "nodes": {
+        "title": "Nodes",
+        "empty": "No sandbox node is registered.",
+        "live": "Live",
+        "stale": "Not Reporting",
+        "draining": "Draining",
+        "hasTemplate": "Template Ready",
+        "noTemplate": "No Template",
+        "neverReported": "No report yet",
+        "lastReport": "Last report {seconds, plural, one {# second} other {# seconds}} ago",
+        "agentVersion": "Agent version: {version}",
+        "vms": "{count, plural, one {# VM} other {# VMs}}",
+        "vmsOfCap": "{count, plural, one {# VM} other {# VMs}} of {cap}",
+        "templates": "Templates: {templates}",
+        "noTemplates": "No templates"
+      }
     }
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {No Actions} one {# Action} other {# Actions}}"
-      },
       "edit": {
         "tooltip": "Edit Agent"
       },
@@ -10956,10 +10919,6 @@
     },
     "editor": {
       "actions": {
-        "codeInterpreter": {
-          "description": "Generate and run code.",
-          "title": "Code Interpreter"
-        },
         "description": "Tools and capabilities available for this agent to use.",
         "imageGeneration": {
           "description": "Generate and manipulate images using AI-powered tools.",
@@ -11192,7 +11151,8 @@
         },
         "search": {
           "placeholder": "Filter actions..."
-        }
+        },
+        "title": "Actions"
       },
       "creator": {
         "all": {
@@ -11209,7 +11169,12 @@
         },
         "single": {
           "label": "By {email}"
-        }
+        },
+        "title": "Created by"
+      },
+      "label": "Filter",
+      "search": {
+        "placeholder": "Search people and actions"
       }
     },
     "modals": {
@@ -11362,16 +11327,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {# Agent} other {# Agents}}"
-      },
       "empty": {
         "description": "Agents you create, and agents shared with you, appear here.",
-        "filteredDescription": "No agents match the selected tab and filters.",
+        "filteredDescription": "No agents match the selected filters.",
         "item": "agents"
       },
       "header": {
-        "description": "Customize AI behavior and knowledge for you and your team's use cases.",
         "title": "Agents"
       },
       "newAgent": {
@@ -11384,27 +11345,35 @@
         "ariaLabel": "Agents Page"
       },
       "sections": {
-        "all": {
-          "title": "All Agents"
-        },
         "featured": {
-          "description": "Curated by your team",
-          "title": "Featured Agents"
+          "title": "Featured"
+        },
+        "mine": {
+          "title": "Created by you"
+        },
+        "others": {
+          "title": "Created by others"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "All Agents"
-        },
-        "your": {
-          "label": "Your Agents"
-        }
+      "search": {
+        "placeholder": "Search agents"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "Insert user variable"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "by you",
+        "owner": "by {email}",
+        "group": "by {group}",
+        "onyx": "by Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "More for {name}",
+      "viewDetails": "View details"
     }
   },
   "auth": {
@@ -13636,14 +13605,6 @@
         },
         "title": "Create New Project"
       },
-      "foldedPopover": {
-        "empty": {
-          "title": "No projects found"
-        },
-        "search": {
-          "placeholder": "Search projects..."
-        }
-      },
       "folder": {
         "collapse": {
           "ariaLabel": "Collapse project"
@@ -14361,11 +14322,6 @@
     "icons": {
       "logo": {
         "alt": "Logo"
-      }
-    },
-    "initializingLoader": {
-      "initializing": {
-        "text": "Initializing {appName}"
       }
     },
     "inputElement": {
@@ -16552,9 +16508,6 @@
       "header": {
         "title": "Settings"
       },
-      "sectionSelect": {
-        "placeholder": "Select a section"
-      },
       "tabs": {
         "appearance": {
           "label": "Appearance"
@@ -16849,9 +16802,6 @@
         "chatPreferences": {
           "label": "Chat Preferences"
         },
-        "codeInterpreter": {
-          "label": "Code Interpreter"
-        },
         "craftAccess": {
           "label": "Access"
         },
@@ -16950,6 +16900,9 @@
         },
         "serviceStatus": {
           "label": "Service Status"
+        },
+        "sandboxStatus": {
+          "label": "Sandbox Status"
         }
       },
       "sections": {
@@ -16977,14 +16930,19 @@
       }
     },
     "adminSidebar": {
-      "exitAdminPanel": {
-        "label": "Exit Admin Panel"
-      },
-      "search": {
-        "label": "Search"
-      },
       "searchInput": {
         "placeholder": "Search..."
+      }
+    },
+    "appRail": {
+      "agents": {
+        "label": "Agents"
+      },
+      "chat": {
+        "label": "Chats"
+      },
+      "scheduled": {
+        "label": "Scheduled"
       }
     },
     "appSidebar": {
@@ -16999,9 +16957,6 @@
       },
       "exploreAgents": {
         "label": "Explore Agents"
-      },
-      "moreAgents": {
-        "label": "More Agents"
       },
       "moveChatError": {
         "message": "Failed to move chat. Please try again."
@@ -17027,9 +16982,6 @@
       },
       "customize": {
         "label": "Customize"
-      },
-      "scheduledTasks": {
-        "label": "Scheduled Tasks"
       }
     },
     "chatButton": {
@@ -17159,6 +17111,9 @@
         "title": "Shortcuts",
         "toggleSidebar": {
           "label": "Toggle Sidebar"
+        },
+        "toggleOutputPanel": {
+          "label": "Toggle Output Panel"
         }
       }
     },
@@ -17405,7 +17360,7 @@
         },
         "publishWarning": {
           "title": "Publishing cannot be undone",
-          "description": "After you save, everyone in the organization can use this skill. You cannot make it private again. Only an admin can delete it.",
+          "description": "After you save, everyone in the organization can use this skill. You cannot make it private again. Only an organization-wide skill manager can delete it.",
           "reviewDescription": "The skill stays private until an admin approves the request. After approval, you cannot make it private again."
         },
         "reviewRequestedToast": {
@@ -17436,7 +17391,7 @@
             "description": "Published. Everyone in the organization can use this plugin."
           },
           "publishWarning": {
-            "description": "After you save, everyone in the organization can use this plugin. You cannot make it private again. Only an admin can delete it.",
+            "description": "After you save, everyone in the organization can use this plugin. You cannot make it private again. Only an organization-wide skill manager can delete it.",
             "reviewDescription": "The plugin stays private until an admin approves the request. After approval, you cannot make it private again."
           },
           "publishOff": {
@@ -17622,6 +17577,8 @@
       "deleteFailure": "{count, plural, one {# skill could not be deleted} other {# skills could not be deleted}}",
       "deleteTitle": "{count, plural, one {Delete # skill?} other {Delete # skills?}}",
       "deleteDescription": "{count, plural, one {This deletes the selected skill for everyone who has access. This cannot be undone.} other {This deletes all # selected skills for everyone who has access. This cannot be undone.}}",
+      "deleteOneTitle": "Delete {name}?",
+      "deleteOneDescription": "This deletes the skill for everyone who has access. This cannot be undone.",
       "shareTitle": "{count, plural, one {Update Access for # Skill} other {Update Access for # Skills}}",
       "shareDescription": "Apply these changes to every selected skill. Settings left unchanged keep their current values.",
       "unchanged": "Keep unchanged",
@@ -17631,7 +17588,7 @@
       "moreActions": "More actions",
       "publishWarning": {
         "title": "Publishing cannot be undone",
-        "description": "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an admin can delete them."
+        "description": "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them."
       },
       "skipped": "{count, plural, one {# skill cannot be turned on or off by you and was skipped} other {# skills cannot be turned on or off by you and were skipped}}"
     },
@@ -17933,12 +17890,14 @@
       "skillOnly": {
         "title": "This upload is a skill",
         "description": "It has no plugin.json. Continue to add it as a skill.",
-        "continue": "Continue"
+        "continue": "Continue",
+        "notAVersion": "This file is a skill and has no plugin.json. Upload a plugin .zip to add a new version."
       },
       "version": "plugin.json {version}",
       "target": {
         "newVersion": "Updates {name} to Onyx version {version}",
-        "newPlugin": "New plugin: {name}"
+        "newPlugin": "New plugin: {name}",
+        "unchanged": "No changes. {name} is already at Onyx version {version}."
       },
       "willBeOff": "The plugin is saved off. {names} already has a skill with the same name.",
       "willClash": "{names} already has a skill with the same name. Only one of them can be on.",
@@ -18149,12 +18108,14 @@
       "deleteFailure": "{count, plural, one {# plugin could not be deleted} other {# plugins could not be deleted}}",
       "deleteTitle": "{count, plural, one {Delete # plugin?} other {Delete # plugins?}}",
       "deleteDescription": "{count, plural, one {This deletes the selected plugin for everyone who has access. This cannot be undone.} other {This deletes all # selected plugins for everyone who has access. This cannot be undone.}}",
+      "deleteOneTitle": "Delete {name}?",
+      "deleteOneDescription": "This deletes the plugin for everyone who has access. This cannot be undone.",
       "shareTitle": "{count, plural, one {Update Access for # Plugin} other {Update Access for # Plugins}}",
       "shareDescription": "Apply these changes to every selected plugin. Settings left unchanged keep their current values.",
       "addAccessDescription": "Add these people and groups to every selected plugin. People and groups you list get the chosen permission. Everyone else keeps their current access.",
       "apply": "{count, plural, one {Apply to # plugin} other {Apply to # plugins}}",
       "publishWarning": {
-        "description": "After you apply, everyone in the organization can use the selected plugins. Published plugins cannot be made private again. Only an admin can delete them."
+        "description": "After you apply, everyone in the organization can use the selected plugins. Published plugins cannot be made private again. Only an organization-wide skill manager can delete them."
       },
       "skipped": "{count, plural, one {# plugin cannot be turned on or off by you and was skipped} other {# plugins cannot be turned on or off by you and were skipped}}"
     }
@@ -18233,7 +18194,6 @@
   "customize": {
     "title": "Customize",
     "tabs": {
-      "label": "Customize sections",
       "skills": "Skills",
       "integrations": "Integrations",
       "plugins": "Plugins"
@@ -18435,34 +18395,7 @@
       "weekly": "{days} at {time}"
     },
     "list": {
-      "title": "Scheduled Tasks",
-      "description": "Run a prompt on a schedule. Each run opens as a chat you can read and continue.",
-      "search": "Search tasks",
-      "new": "New Task",
-      "never": "Never",
-      "notScheduled": "Not scheduled",
-      "loadFailed": "Could not load your scheduled tasks.",
-      "open": "Open {name}",
-      "columns": {
-        "name": "Name",
-        "schedule": "Schedule",
-        "lastRun": "Last Run",
-        "nextRun": "Next Run",
-        "status": "Status"
-      },
-      "empty": {
-        "title": "No scheduled tasks yet",
-        "description": "Create a task to run a prompt on a schedule."
-      },
-      "noMatches": {
-        "title": "No matching tasks",
-        "description": "Try a different search or filter."
-      },
-      "filter": {
-        "label": "Filter tasks",
-        "all": "All tasks",
-        "unviewed": "New results"
-      }
+      "new": "New Task"
     },
     "actions": {
       "runNow": "Run once",
@@ -18576,6 +18509,46 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {This run waits for your approval below.} other {This run is in progress.}}",
       "startedAt": "Started {time}",
       "viewTask": "View task"
+    },
+    "home": {
+      "title": "Schedule a task",
+      "description": "Run a prompt on a schedule. A run that starts opens as a chat you can read and continue.",
+      "sidebarTitle": "Tasks",
+      "noTasks": "No scheduled tasks",
+      "loadFailed": "Could not load your tasks.",
+      "retry": "Try again"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "Industry news",
+        "description": "A weekly roundup of what changed in your industry.",
+        "prompt": "Search the web for the most important news in [your industry] from the past week. Summarize the top five stories in a few sentences each, explain why each one matters, and link the sources."
+      },
+      "competitorWatch": {
+        "title": "Competitor watch",
+        "description": "Track launches, pricing and news from your competitors.",
+        "prompt": "Search the web for news from the past week about [competitor names]: product launches, pricing changes, partnerships, hiring and funding. List what changed for each competitor, with links to the sources."
+      },
+      "morningBriefing": {
+        "title": "Morning briefing",
+        "description": "Start each workday with what needs your attention.",
+        "prompt": "Give me a short briefing for today. Search our company documents for updates from the last day that relate to my work, and list what needs my attention first."
+      },
+      "teamUpdate": {
+        "title": "Weekly team update",
+        "description": "Draft a summary of what your team did this week.",
+        "prompt": "Search our company documents for what [team name] worked on this week. Write a short update with sections for what shipped, what is in progress and what is blocked."
+      },
+      "researchDigest": {
+        "title": "Research digest",
+        "description": "New papers and articles on a topic you follow.",
+        "prompt": "Search the web for new research papers and articles from the past week about [topic]. Summarize the three most useful ones, explain the main finding of each, and link the sources."
+      },
+      "customerFeedback": {
+        "title": "Customer feedback",
+        "description": "Find themes in what customers said this week.",
+        "prompt": "Search our company documents for customer feedback from the past week, such as support tickets, call notes and survey answers. Group it into themes, count how often each one comes up, and quote one example for each."
+      }
     }
   },
   "profile": {

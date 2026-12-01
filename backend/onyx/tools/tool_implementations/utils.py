@@ -79,14 +79,6 @@ def output_chars_from_tokens(requested: int) -> int:
     return min(max(requested * APPROX_CHARS_PER_TOKEN, 1), MAX_OUTPUT_CHARS)
 
 
-FILE_ASSOCIATED_GUIDANCE = (
-    "Only a short excerpt from this document is shown below. The complete "
-    'file is available in the sandbox as "{filename}" — prefer the Python '
-    "code interpreter to read, parse, or analyze it\n\n"
-    "Excerpt: {content}"
-)
-
-
 SEARCH_RESULTS_CODE_MODE_RESULT = CodeModeResultSpec(
     kind=CodeModeResultKind.JSON_OBJECT, model=SearchResults, cites=True
 )
@@ -100,7 +92,7 @@ def convert_inference_sections_to_llm_string(
     include_document_id: bool = False,
     note: str | None = None,
     file_names: Mapping[str, str] | None = None,
-    file_guidance: str = FILE_ASSOCIATED_GUIDANCE,
+    file_guidance: str = "{content}",
 ) -> tuple[str, dict[int, str]]:
     """Convert InferenceSection objects to a JSON string for LLM.
 

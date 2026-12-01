@@ -5,6 +5,7 @@ import {
   browserPageTitle,
   browserStreamUrl,
   browserUrlFromInput,
+  countRunningBrowserPages,
   createBrowserStreamClient,
   isBlankBrowserPage,
   isBrowserOpenStart,
@@ -16,17 +17,38 @@ import {
   wheelDeltaUnit,
   type BrowserSocketState,
 } from "@/lib/chat/browser/stream";
-import type { BrowserServerMessage } from "@/lib/chat/browser/types";
+import type {
+  BrowserServerMessage,
+  BrowserTab,
+} from "@/lib/chat/browser/types";
 
-const TAB = {
+const TAB: BrowserTab = {
   id: "t1",
   url: "https://example.com/",
   title: "Example",
   loading: false,
+  controller: "agent",
   dialog: null,
 };
 
 describe("parseBrowserServerMessage", () => {
+  test("a tab says who drives it, and no one when it does not say", () => {
+    const parsed = parseBrowserServerMessage(
+      JSON.stringify({
+        type: "tabs",
+        tabs: [
+          { ...TAB, controller: "human" },
+          { ...TAB, id: "t2", controller: undefined },
+          { ...TAB, id: "t3", controller: "robot" },
+        ],
+        selected: null,
+      })
+    );
+    expect(
+      parsed?.type === "tabs" && parsed.tabs.map((tab) => tab.controller)
+    ).toEqual(["human", "none", "none"]);
+  });
+
   test("reads each known message", () => {
     const cases: [object, BrowserServerMessage][] = [
       [{ type: "starting" }, { type: "starting" }],
@@ -296,13 +318,31 @@ describe("input helpers", () => {
     expect(browserUrlFromInput("   ")).toBeNull();
   });
 
-  test("the websocket URL is on the page's origin", () => {
+  test("the websocket URL is on the page's origin, with any token", () => {
     expect(
-      browserStreamUrl("abc", { protocol: "https:", host: "onyx.example" })
+      browserStreamUrl(
+        "abc",
+        { protocol: "https:", host: "onyx.example" },
+        null
+      )
     ).toBe("wss://onyx.example/api/chat/sessions/abc/browser/ws");
     expect(
-      browserStreamUrl("abc", { protocol: "http:", host: "localhost:3000" })
-    ).toBe("ws://localhost:3000/api/chat/sessions/abc/browser/ws");
+      browserStreamUrl(
+        "abc",
+        { protocol: "https:", host: "onyx.example" },
+        "t/1"
+      )
+    ).toBe("wss://onyx.example/api/chat/sessions/abc/browser/ws?token=t%2F1");
+    expect(
+      browserStreamUrl(
+        "abc",
+        { protocol: "http:", host: "localhost:3000" },
+        "t",
+        true
+      )
+    ).toBe(
+      "ws://localhost:3000/api/chat/sessions/abc/browser/ws?token=t&resume=true"
+    );
   });
 
   test("only a browser_open tool start opens the panel", () => {
@@ -352,14 +392,16 @@ describe("createBrowserStreamClient", () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  function start() {
+  async function start() {
     const sockets: FakeSocket[] = [];
     const states: BrowserSocketState[] = [];
     const messages: BrowserServerMessage[] = [];
     const frames: ArrayBuffer[] = [];
     const urls: string[] = [];
+    let connects = 0;
     const client = createBrowserStreamClient({
-      url: "ws://test/ws",
+      // Each connect asks for a new URL, as each needs a new token
+      url: async () => `ws://test/ws?n=${++connects}`,
       events: {
         onState: (state) => states.push(state),
         onMessage: (message) => messages.push(message),
@@ -373,6 +415,7 @@ describe("createBrowserStreamClient", () => {
         return socket as unknown as WebSocket;
       },
     });
+    await jest.advanceTimersByTimeAsync(0);
     return {
       client,
       sockets,
@@ -383,8 +426,8 @@ describe("createBrowserStreamClient", () => {
     };
   }
 
-  test("sends nothing on open and acks each frame on receipt", () => {
-    const { sockets, states, frames, messages } = start();
+  test("sends nothing on open and acks each frame on receipt", async () => {
+    const { sockets, states, frames, messages } = await start();
     const socket = sockets[0];
     if (!socket) throw new Error("no socket");
     socket.open();
@@ -400,60 +443,129 @@ describe("createBrowserStreamClient", () => {
     expect(messages).toEqual([{ type: "starting" }]);
   });
 
-  test("reconnects after a drop", () => {
-    const { sockets, states, urls } = start();
+  test("reconnects after a drop", async () => {
+    const { sockets, states, urls } = await start();
     sockets[0]?.open();
     sockets[0]?.closeWith(1006);
     expect(states.at(-1)).toBe("disconnected");
-    jest.advanceTimersByTime(499);
+    await jest.advanceTimersByTimeAsync(499);
     expect(sockets).toHaveLength(1);
-    jest.advanceTimersByTime(1);
+    await jest.advanceTimersByTimeAsync(1);
     expect(sockets).toHaveLength(2);
-    expect(urls).toEqual(["ws://test/ws", "ws://test/ws"]);
+    expect(urls).toEqual(["ws://test/ws?n=1", "ws://test/ws?n=2"]);
   });
 
-  test("stops on a forbidden or unavailable close", () => {
-    const forbidden = start();
+  test("stops on a forbidden or unavailable close", async () => {
+    const forbidden = await start();
     forbidden.sockets[0]?.closeWith(4403);
     expect(forbidden.states.at(-1)).toBe("disabled");
-    jest.advanceTimersByTime(20_000);
+    await jest.advanceTimersByTimeAsync(20_000);
     expect(forbidden.sockets).toHaveLength(1);
 
-    const unavailable = start();
+    const unavailable = await start();
     unavailable.sockets[0]?.closeWith(4503);
     expect(unavailable.states.at(-1)).toBe("error");
-    jest.advanceTimersByTime(20_000);
+    await jest.advanceTimersByTimeAsync(20_000);
     expect(unavailable.sockets).toHaveLength(1);
   });
 
-  test("stops after connects that never open, until one opens", () => {
-    const { sockets, states } = start();
+  test("stops after connects that never open, until one opens", async () => {
+    const { sockets, states } = await start();
     for (let i = 0; i < 5; i++) {
       sockets.at(-1)?.closeWith(1006);
-      jest.advanceTimersByTime(10_000);
+      await jest.advanceTimersByTimeAsync(10_000);
     }
     expect(sockets).toHaveLength(6);
     // An open connect starts the count again
     sockets.at(-1)?.open();
     sockets.at(-1)?.closeWith(1006);
     for (let i = 0; i < 6; i++) {
-      jest.advanceTimersByTime(10_000);
+      await jest.advanceTimersByTimeAsync(10_000);
       sockets.at(-1)?.closeWith(1006);
     }
     expect(sockets).toHaveLength(12);
     expect(states.at(-1)).toBe("unreachable");
-    jest.advanceTimersByTime(20_000);
+    await jest.advanceTimersByTimeAsync(20_000);
     expect(sockets).toHaveLength(12);
   });
 
-  test("stop closes the socket and sends no more", () => {
-    const { client, sockets, states } = start();
+  test("stop closes the socket and sends no more", async () => {
+    const { client, sockets, states } = await start();
     sockets[0]?.open();
     client.stop();
     expect(client.send({ type: "takeControl" })).toBe(false);
-    jest.advanceTimersByTime(20_000);
+    await jest.advanceTimersByTimeAsync(20_000);
     expect(sockets).toHaveLength(1);
     expect(states).toEqual(["connecting"]);
+  });
+});
+
+describe("createBrowserStreamClient without a token", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test("a token that cannot be had counts as a refused connect", async () => {
+    const states: BrowserSocketState[] = [];
+    const createSocket = jest.fn();
+    createBrowserStreamClient({
+      url: () => Promise.reject(new Error("401")),
+      events: {
+        onState: (state) => states.push(state),
+        onMessage: () => undefined,
+        onFrame: () => undefined,
+      },
+      createSocket,
+    });
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(createSocket).not.toHaveBeenCalled();
+    expect(states.at(-1)).toBe("unreachable");
+  });
+});
+
+describe("countRunningBrowserPages", () => {
+  function check(url: () => Promise<string> = async () => "ws://test/ws") {
+    const sockets: FakeSocket[] = [];
+    const controller = new AbortController();
+    const count = countRunningBrowserPages(url, controller.signal, () => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      // SAFETY: FakeSocket implements the members the check uses
+      return socket as unknown as WebSocket;
+    });
+    return { count, sockets, controller };
+  }
+
+  test("counts the pages of the first tab list and closes", async () => {
+    const { count, sockets } = check();
+    await Promise.resolve();
+    const socket = sockets[0];
+    if (!socket) throw new Error("no socket");
+    socket.open();
+    socket.receive(JSON.stringify({ type: "starting" }));
+    socket.receive(
+      JSON.stringify({ type: "tabs", tabs: [TAB, { ...TAB, id: "t2" }] })
+    );
+    await expect(count).resolves.toBe(2);
+    expect(socket.readyState).toBe(3);
+  });
+
+  test("a browser that does not run has no pages", async () => {
+    const { count, sockets } = check();
+    await Promise.resolve();
+    sockets[0]?.closeWith(4404);
+    await expect(count).resolves.toBe(0);
+  });
+
+  test("an abort or a missing token ends the check with no pages", async () => {
+    const aborted = check();
+    await Promise.resolve();
+    aborted.controller.abort();
+    await expect(aborted.count).resolves.toBe(0);
+    expect(aborted.sockets[0]?.readyState).toBe(3);
+
+    const tokenless = check(() => Promise.reject(new Error("401")));
+    await expect(tokenless.count).resolves.toBe(0);
+    expect(tokenless.sockets).toEqual([]);
   });
 });
 

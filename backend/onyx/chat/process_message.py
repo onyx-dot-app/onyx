@@ -35,7 +35,6 @@ from onyx.chat.files import (
     determine_search_params,
     extract_context_files,
     load_chat_files,
-    load_context_user_files_for_tools,
     place_chat_files,
     resolve_context_user_files,
 )
@@ -126,7 +125,11 @@ from onyx.llm.factory import (
 from onyx.llm.interfaces import LLM, LLMUserIdentity
 from onyx.llm.models import ReasoningEffort, UserChatDefaults
 from onyx.llm.override_models import LLMOverride
-from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
+from onyx.microvm.availability import (
+    browser_tools_available,
+    sandbox_tools_available,
+    sandbox_tools_configured,
+)
 from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.prompts.prompt_utils import substitute_user_placeholders
@@ -556,16 +559,30 @@ def prepare_chat_turn(
             # published files belong to the owner's chat (a chat without an
             # owner, which any user can open, gets none).
             sandbox_tools = (
-                HARNESS_SANDBOX_ENABLED
-                and not user.is_anonymous
+                not user.is_anonymous
                 and chat_session.user_id == user.id
                 and new_msg_req.origin
                 not in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
                 and chat_session.incognito_record_mode is None
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research
+                # Last: with `auto` it reads the node registry (cached). A
+                # resumed run skips the node check, so its saved sandbox calls
+                # keep their tools.
+                and (
+                    sandbox_tools_configured()
+                    if parked_response_id is not None
+                    else sandbox_tools_available()
+                )
             )
-            browser_tools = sandbox_tools and load_browser_enabled()
+            # Container sandboxes have no browser yet. With both backends a
+            # sandbox that runs in a container answers its browser calls with
+            # an error.
+            browser_tools = (
+                sandbox_tools
+                and browser_tools_available(resumed=parked_response_id is not None)
+                and load_browser_enabled()
+            )
             # The root agent can ask the user questions where approval
             # requests can wait: a signed-in user's saved, single-model turn
             # that is not deep research. Its run parks while it waits. An
@@ -865,11 +882,6 @@ def prepare_chat_turn(
             )
         loaded_files = load_chat_files(file_inputs, text_file_ids=text_file_ids)
         chat_files_for_tools = convert_loaded_files_to_chat_files(loaded_files)
-        chat_files_for_tools.extend(
-            load_context_user_files_for_tools(
-                context_user_files, {file.filename for file in chat_files_for_tools}
-            )
-        )
         history = convert_chat_history(
             chat_history=captured_history,
             files=loaded_files,

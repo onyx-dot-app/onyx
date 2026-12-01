@@ -242,7 +242,7 @@ replay rules. Saved-session replay sends the request,
 and its resolution once decided, for each request of an ended or suspended
 response from its `approval_request` row, and a suspended response ends with
 `stop(awaiting_user)` ([[mcp-and-custom-tools#chat-approval-records-replay]]). `ToolCallArgumentDelta` streams the code of the tools in
-`chat/renderer.py:CODE_ARGUMENT_TOOLS` (`run_python` and the code mode run tool of
+`chat/renderer.py:CODE_ARGUMENT_TOOLS` (the code mode run tool of
 every shape), and the prompt of the tools in `chat/renderer.py:PROMPT_ARGUMENT_TOOLS`
 (`generate_image`), while the model writes it, with the tool name as `tool_type`; the code
 mode run tool of every shape is `execute_code` (backend

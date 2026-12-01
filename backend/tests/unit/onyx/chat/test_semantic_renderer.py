@@ -86,11 +86,13 @@ from onyx.server.query_and_chat.streaming_models import (
     CitationInfo,
     CustomToolDelta,
     CustomToolStart,
+    ImageGenerationToolStart,
     IntermediateReportCitedDocs,
     IntermediateReportDelta,
     OverallStop,
     Packet,
     PacketException,
+    PythonToolDelta,
     PythonToolStart,
     ReasoningDelta,
     SearchToolStart,
@@ -99,12 +101,17 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalResolved,
     ToolCallArgumentDelta,
 )
+from onyx.tools.constants import PYTHON_TOOL_NAME
 from onyx.tools.models import (
     CustomToolCallSummary,
     CustomToolErrorInfo,
+    LlmPythonExecutionResult,
+    PythonExecutionFile,
     ToolExecutionError,
 )
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
+from onyx.tools.tool_implementations.images.image_generation_tool import (
+    ImageGenerationTool,
+)
 from onyx.tools.tool_implementations.sandbox.models import (
     CommandApprovalRequest,
     CommandApprovalResolved,
@@ -684,6 +691,48 @@ def test_invalid_tool_arguments_replay_the_error_and_later_answer(
     )
 
 
+def test_saved_python_calls_replay_their_code_and_output() -> None:
+    """Saved chats still hold calls of the removed Python tool."""
+    call = ToolCall(id="call", name=PYTHON_TOOL_NAME, arguments={"code": "print(1)"})
+    output = LlmPythonExecutionResult(
+        stdout="1\n",
+        stderr="",
+        exit_code=0,
+        timed_out=False,
+        generated_files=[
+            PythonExecutionFile(filename="out.csv", file_link="/api/chat/file/out")
+        ],
+    )
+    response = ResponseRecord(
+        run_id="r",
+        status=RunStatus.COMPLETE,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="m", content=[call]),
+                generation_status=ExecutionStatus.COMPLETE,
+                tools={
+                    "call": ToolExecutionRecord(
+                        status=ExecutionStatus.COMPLETE,
+                        result=ToolResultMessage(
+                            tool_call_id="call",
+                            tool_name=PYTHON_TOOL_NAME,
+                            content=output.model_dump_json(),
+                            details=output,
+                        ),
+                    )
+                },
+            ),
+        ],
+    )
+    packets = replay_response(response, {}, {}, {})
+    assert [p.obj for p in packets if isinstance(p.obj, PythonToolStart)] == [
+        PythonToolStart(code="print(1)")
+    ]
+    deltas = [p.obj for p in packets if isinstance(p.obj, PythonToolDelta)]
+    assert [delta.stdout for delta in deltas] == ["1\n"]
+    assert [delta.file_ids for delta in deltas] == [["out"]]
+
+
 @pytest.mark.parametrize("status", [RunStatus.ERROR, RunStatus.CANCELLED])
 def test_interrupted_answer_citations_belong_to_the_selected_text(
     status: RunStatus,
@@ -1065,7 +1114,7 @@ def test_live_tool_failure_keeps_private_text_out_of_packets(
         (ExecutionStatus.COMPLETE, True, True),
     ],
 )
-def test_interrupted_python_arguments_close_the_live_code_card(
+def test_interrupted_prompt_arguments_close_the_live_card(
     status: ExecutionStatus,
     tool_started: bool,
     tool_finished: bool,
@@ -1073,13 +1122,13 @@ def test_interrupted_python_arguments_close_the_live_code_card(
     output: list[Packet] = []
     presenter = ResponsePresenter(_emitter(output))
     call = ToolCall(
-        id="python",
-        name=PythonTool.NAME,
-        arguments={"code": "print(1)"} if status == ExecutionStatus.COMPLETE else {},
+        id="image",
+        name=ImageGenerationTool.NAME,
+        arguments={"prompt": "a cat"} if status == ExecutionStatus.COMPLETE else {},
         raw_arguments=(
-            '{"code":"print(1)"}'
+            '{"prompt":"a cat"}'
             if status == ExecutionStatus.COMPLETE
-            else '{"code":"print(1)'
+            else '{"prompt":"a cat'
         ),
         arguments_complete=status == ExecutionStatus.COMPLETE,
     )
@@ -1138,10 +1187,11 @@ def test_interrupted_python_arguments_close_the_live_code_card(
     )
     for packets in (output, replay):
         starts = [
-            packet for packet in packets if isinstance(packet.obj, PythonToolStart)
+            packet
+            for packet in packets
+            if isinstance(packet.obj, ImageGenerationToolStart)
         ]
         assert len(starts) == 1
-        assert starts[0].obj == PythonToolStart(code="print(1)")
         assert (
             sum(
                 isinstance(packet.obj, SectionEnd)
@@ -1155,7 +1205,9 @@ def test_interrupted_python_arguments_close_the_live_code_card(
 def test_child_completion_closes_only_its_tool_cards() -> None:
     output: list[Packet] = []
     presenter = ResponsePresenter(_emitter(output))
-    call = ToolCall(id="python", name=PythonTool.NAME, arguments={"code": "print(1)"})
+    call = ToolCall(
+        id="image", name=ImageGenerationTool.NAME, arguments={"prompt": "a cat"}
+    )
     for run_id in ("parent", "child"):
         presenter.consume(
             MessageStartEvent(run_id=run_id, message_id="m", step_index=0)
@@ -1172,7 +1224,9 @@ def test_child_completion_closes_only_its_tool_cards() -> None:
         presenter.consume(
             ToolStartEvent(run_id=run_id, message_id="m", step_index=0, tool_call=call)
         )
-    starts = [packet for packet in output if isinstance(packet.obj, PythonToolStart)]
+    starts = [
+        packet for packet in output if isinstance(packet.obj, ImageGenerationToolStart)
+    ]
     assert len(starts) == 2
     presenter.consume(
         AgentEndEvent(

@@ -23,7 +23,11 @@ from pydantic import JsonValue
 from sqlalchemy.orm import Session
 from starlette.websockets import WebSocketDisconnect
 
-from onyx.auth.users import auth_backend, current_user_from_websocket_cookie
+from onyx.auth.users import (
+    auth_backend,
+    current_user_from_websocket_cookie_or_token,
+)
+from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME
 from onyx.db.chat import create_chat_session
 from onyx.db.enums import IncognitoRecordMode
 from onyx.db.models import User
@@ -87,6 +91,10 @@ class FakeSandbox:
         self.opened: list[HarnessSandboxRef] = []
         self.files: dict[str, bytes] = {}
         self.reads: list[tuple[str, int]] = []
+        self.running = True
+
+    def browser_running(self, ref: HarnessSandboxRef) -> bool:  # noqa: ARG002
+        return self.running
 
     async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:
         self.opened.append(ref)
@@ -131,20 +139,37 @@ def viewer() -> User:
 
 
 @pytest.fixture
+def user_reads() -> list[str]:
+    """How each re-read of the viewer read it: "cookie" or "id"."""
+    return []
+
+
+@pytest.fixture
 def session_users(
-    monkeypatch: pytest.MonkeyPatch, viewer: User
+    monkeypatch: pytest.MonkeyPatch,
+    viewer: User,
+    user_reads: list[str],
 ) -> "queue.Queue[User | None]":
-    """What each re-read of the viewer's session cookie returns: the queue's
-    next item, or the viewer while it is empty."""
+    """What each re-read of the viewer returns, by its session cookie or by
+    its ID: the queue's next item, or the viewer while it is empty."""
     users: queue.Queue[User | None] = queue.Queue()
 
-    async def read_user(websocket: WebSocket) -> User | None:  # noqa: ARG001
+    def next_user(how: str) -> User | None:
+        user_reads.append(how)
         try:
             return users.get_nowait()
         except queue.Empty:
             return viewer
 
-    monkeypatch.setattr(chat_browser, "read_websocket_cookie_user", read_user)
+    async def read_cookie_user(websocket: WebSocket) -> User | None:  # noqa: ARG001
+        return next_user("cookie")
+
+    async def read_user_by_id(user_id: UUID) -> User | None:
+        assert user_id == viewer.id
+        return next_user("id")
+
+    monkeypatch.setattr(chat_browser, "read_websocket_cookie_user", read_cookie_user)
+    monkeypatch.setattr(chat_browser, "read_websocket_user_by_id", read_user_by_id)
     return users
 
 
@@ -174,7 +199,7 @@ def client(
     async def signed_in() -> AsyncGenerator[User, None]:
         yield viewer
 
-    app.dependency_overrides[current_user_from_websocket_cookie] = signed_in
+    app.dependency_overrides[current_user_from_websocket_cookie_or_token] = signed_in
     with TestClient(app) as test_client:
         yield test_client
 
@@ -295,6 +320,60 @@ def test_a_view_closes_when_the_viewers_session_ends(
             ws.receive_text()
     assert closed.value.code == chat_browser.CLOSE_FORBIDDEN
     assert sandbox.stream.closed.wait(10)
+
+
+@pytest.mark.parametrize(
+    ("cookies", "read"),
+    [({FASTAPI_USERS_AUTH_COOKIE_NAME: "session"}, "cookie"), ({}, "id")],
+)
+def test_a_view_checks_its_session_or_without_a_cookie_its_user(
+    monkeypatch: pytest.MonkeyPatch,
+    client: TestClient,
+    sandbox: FakeSandbox,
+    ref: HarnessSandboxRef,
+    session_users: "queue.Queue[User | None]",
+    user_reads: list[str],
+    cookies: dict[str, str],
+    read: str,
+) -> None:
+    """The Chrome extension's side panel sends no cookie on a websocket: its
+    view checks the user again by ID, and ends when the user no longer
+    qualifies."""
+    monkeypatch.setattr(chat_browser, "_VIEW_RENEW_SECONDS", 0.05)
+    client.cookies.update(cookies)
+    session_users.put(None)
+    with client.websocket_connect(_url(ref.session_id)) as ws:
+        assert ws.receive_json() == {"type": "starting"}
+        assert sandbox.stream.next_sent()["op"] == "view"
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_text()
+    assert closed.value.code == chat_browser.CLOSE_FORBIDDEN
+    assert user_reads == [read]
+
+
+def test_a_resumed_view_of_a_stopped_browser_closes_with_4404(
+    client: TestClient, sandbox: FakeSandbox, ref: HarnessSandboxRef
+) -> None:
+    """A resume never starts the sandbox or the browser."""
+    sandbox.running = False
+    with client.websocket_connect(_url(ref.session_id, "?resume=true")) as ws:
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_text()
+    assert closed.value.code == chat_browser.CLOSE_NOT_FOUND
+    assert sandbox.opened == []
+
+
+def test_a_resumed_view_of_a_running_browser_opens(
+    client: TestClient, sandbox: FakeSandbox, ref: HarnessSandboxRef
+) -> None:
+    with client.websocket_connect(_url(ref.session_id, "?resume=true")) as ws:
+        assert ws.receive_json() == {"type": "starting"}
+        assert sandbox.stream.next_sent()["op"] == "view"
+        sandbox.stream.incoming.put(None)
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_text()
+    assert closed.value.code == chat_browser.CLOSE_RECONNECT
+    assert sandbox.opened == [ref]
 
 
 def test_a_check_that_cannot_complete_asks_the_viewer_to_reconnect(

@@ -55,7 +55,7 @@ def _patch(
     user: DATestUser, skill_id: UUID | str, body: dict[str, Any]
 ) -> httpx.Response:
     return client.patch(
-        f"{API_SERVER_URL}/skills/custom/{skill_id}",
+        f"{API_SERVER_URL}/plugins/{skill_id}",
         json=body,
         headers=user.headers,
     )
@@ -63,7 +63,7 @@ def _patch(
 
 def _bulk(user: DATestUser, body: dict[str, Any]) -> SkillBulkResponse:
     response = client.post(
-        f"{API_SERVER_URL}/skills/bulk", json=body, headers=user.headers
+        f"{API_SERVER_URL}/plugins/bulk", json=body, headers=user.headers
     )
     response.raise_for_status()
     return SkillBulkResponse.model_validate(response.json())
@@ -79,16 +79,14 @@ def _transfer(
     if name is not None:
         body["name"] = name
     return client.post(
-        f"{API_SERVER_URL}/skills/custom/{skill_id}/transfer-ownership",
+        f"{API_SERVER_URL}/plugins/{skill_id}/transfer-ownership",
         json=body,
         headers=user.headers,
     )
 
 
 def _delete(user: DATestUser, skill_id: UUID | str) -> httpx.Response:
-    return client.delete(
-        f"{API_SERVER_URL}/skills/custom/{skill_id}", headers=user.headers
-    )
+    return client.delete(f"{API_SERVER_URL}/plugins/{skill_id}", headers=user.headers)
 
 
 def _publish(user: DATestUser, skill: SkillResponse) -> SkillResponse:
@@ -285,7 +283,7 @@ def test_create_public_with_a_used_name_is_refused(owner: DATestUser) -> None:
     headers = dict(owner.headers)
     headers.pop("Content-Type", None)
     response = client.post(
-        f"{API_SERVER_URL}/skills/custom/batch",
+        f"{API_SERVER_URL}/plugins/skill-bundles",
         headers=headers,
         files=[
             ("bundles", (f"{name}.zip", build_minimal_bundle(name), "application/zip"))
@@ -299,7 +297,7 @@ def test_create_public_with_a_used_name_is_refused(owner: DATestUser) -> None:
     assert f"'{name}'" in refused["reason"]
 
     editor = client.post(
-        f"{API_SERVER_URL}/skills/custom/editor",
+        f"{API_SERVER_URL}/plugins/editor",
         headers=headers,
         files={
             "name": (None, name, None),
@@ -547,6 +545,12 @@ def test_transfer_keeps_a_published_plugin_published(owner: DATestUser) -> None:
 # --- Delete ------------------------------------------------------------------
 
 
+PUBLISHED_DELETE_REFUSAL = (
+    "This skill is published to the organization. Only an "
+    "organization-wide skill manager can delete it."
+)
+
+
 def test_only_a_manager_can_delete_a_published_skill(
     owner: DATestUser, admin_user: DATestUser
 ) -> None:
@@ -558,10 +562,10 @@ def test_only_a_manager_can_delete_a_published_skill(
 
     response = _delete(owner, single.id)
     assert response.status_code == 403
-    assert "Only an admin" in response.json()["detail"]
+    assert response.json()["detail"] == PUBLISHED_DELETE_REFUSAL
     result = _bulk(owner, {"action": "delete", "skill_ids": [str(bulk.id)]})
     assert result.succeeded == []
-    assert "Only an admin" in result.failed[0].detail
+    assert result.failed[0].detail == PUBLISHED_DELETE_REFUSAL
     assert _plugin_or_none(single.id) is not None
     assert _plugin_or_none(bulk.id) is not None
 

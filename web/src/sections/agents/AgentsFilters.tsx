@@ -14,7 +14,14 @@
  * return (
  *   <>
  *     <div className="flex flex-row gap-2">{filterBar}</div>
- *     {filtered.map(agent => <AgentCard agent={agent} />)}
+ *     {filtered.map((agent) => (
+ *       <AgentRow
+ *         key={agent.id}
+ *         agent={agent}
+ *         mine={checkUserOwnsAgent(user, agent)}
+ *         onView={() => openViewer(agent.id)}
+ *       />
+ *     ))}
  *   </>
  * );
  * ```
@@ -24,17 +31,19 @@
  *   applied. When no filters are active, this is the original array.
  * - `filterBar` — a React node containing the two filter popovers, ready to
  *   render inline.
+ * - `filterButton` — one filter icon whose list holds both filters.
  */
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
+  Button,
   Dropdown,
   SelectButton,
   type DropdownItem,
   type DropdownOption,
 } from "@opal/components";
-import { SvgActions, SvgUser } from "@opal/icons";
+import { SvgActions, SvgFilter, SvgUser } from "@opal/icons";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import useUsers from "@/hooks/useUsers";
 import { useUser } from "@/providers/UserProvider";
@@ -74,6 +83,9 @@ interface UseAgentsFiltersReturn<T extends MinimalAgent> {
 
   /** A React node containing the two filter popovers, ready to render. */
   filterBar: React.ReactNode;
+
+  /** One filter icon whose list holds both filters, for a header row. */
+  filterButton: React.ReactNode;
 }
 
 /**
@@ -317,5 +329,62 @@ export function useAgentsFilters<T extends MinimalAgent>(
     </>
   );
 
-  return { filtered, filterBar };
+  // One list for both filters. Values carry a prefix, as a creator id and a
+  // tool id may be equal.
+  const CREATOR_PREFIX = "creator:";
+  const ACTION_PREFIX = "action:";
+  const combinedValues = new Set([
+    ...Array.from(selectedCreatorIds, (id) => CREATOR_PREFIX + id),
+    ...Array.from(selectedActionKeys, (key) => ACTION_PREFIX + key),
+  ]);
+  const prefixed = (prefix: string, items: DropdownItem[]): DropdownOption[] =>
+    items.flatMap((item) =>
+      item.kind === "option"
+        ? [{ ...item, value: prefix + item.value }]
+        : item.kind === "group"
+          ? prefixed(prefix, item.items)
+          : []
+    );
+  const filterActive = combinedValues.size > 0;
+  const filterButton = (
+    <Dropdown align="end">
+      <Dropdown.Trigger asChild>
+        <Button
+          prominence="tertiary"
+          icon={SvgFilter}
+          // Unset at rest, so an open list still shows on the button.
+          interaction={filterActive ? "hover" : undefined}
+          aria-label={t("filters.label")}
+          tooltip={t("filters.label")}
+        />
+      </Dropdown.Trigger>
+      <Dropdown.Data
+        label={t("filters.label")}
+        search={{ placeholder: t("filters.search.placeholder") }}
+        values={combinedValues}
+        onSelect={(option) => {
+          if (option.value.startsWith(CREATOR_PREFIX))
+            toggleCreator(option.value.slice(CREATOR_PREFIX.length));
+          else if (option.value.startsWith(ACTION_PREFIX))
+            toggleAction(option.value.slice(ACTION_PREFIX.length));
+        }}
+        items={[
+          {
+            kind: "group",
+            title: t("filters.creator.title"),
+            foldable: true,
+            items: prefixed(CREATOR_PREFIX, creatorItems),
+          },
+          {
+            kind: "group",
+            title: t("filters.actions.title"),
+            foldable: true,
+            items: prefixed(ACTION_PREFIX, actionItems),
+          },
+        ]}
+      />
+    </Dropdown>
+  );
+
+  return { filtered, filterBar, filterButton };
 }

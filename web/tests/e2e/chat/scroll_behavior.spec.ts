@@ -36,7 +36,7 @@ test.describe("Chat Scroll Behavior", () => {
     await page.goto("/app");
     await Promise.all([
       // Wait for sidebar navigation to be visible to indicate page is loaded
-      page.getByText("Agents").first().waitFor(),
+      page.getByTestId("AppSidebar/new-session").waitFor(),
       page.getByText("Projects").first().waitFor(),
     ]);
   });
@@ -59,7 +59,7 @@ test.describe("Chat Scroll Behavior", () => {
     await page.reload();
     await Promise.all([
       // Wait for sidebar navigation to be visible to indicate page is loaded
-      page.getByText("Agents").first().waitFor(),
+      page.getByTestId("AppSidebar/new-session").waitFor(),
       page.getByText("Projects").first().waitFor(),
     ]);
 
@@ -130,7 +130,7 @@ test.describe("Turn anchoring - Fresh Chat Effect", () => {
     await loginAsRandomUser(page);
     await page.goto("/app");
     await Promise.all([
-      page.getByText("Agents").first().waitFor(),
+      page.getByTestId("AppSidebar/new-session").waitFor(),
       page.getByText("Projects").first().waitFor(),
     ]);
   });

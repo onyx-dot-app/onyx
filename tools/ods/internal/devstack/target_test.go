@@ -259,7 +259,7 @@ func TestTargetEnvironmentUsesRecordedPortsAndOrdinaryShellValues(t *testing.T) 
 	t.Setenv("POSTGRES_HOST", "stale-shell-db")
 	target := Target{Root: root, Project: "chosen-data", Ports: map[string]int{
 		"POSTGRES_HOST_PORT": 5544, "REDIS_HOST_PORT": 6388, "OPENSEARCH_HOST_PORT": 9222,
-		"MODEL_SERVER_HOST_PORT": 9009, "OBJECT_STORE_HOST_PORT": 9011, "CODE_INTERPRETER_HOST_PORT": 8011,
+		"MODEL_SERVER_HOST_PORT": 9009, "OBJECT_STORE_HOST_PORT": 9011,
 		"api": 8181, "web": 3111, "mcp": 8191,
 	}}
 	t.Setenv("PATH", t.TempDir())
@@ -271,7 +271,7 @@ func TestTargetEnvironmentUsesRecordedPortsAndOrdinaryShellValues(t *testing.T) 
 		"POSTGRES_HOST": "localhost", "POSTGRES_PORT": "5544", "POSTGRES_PASSWORD": "shell-password", "ORDINARY_SETTING": "shell-value",
 		"REDIS_HOST": "localhost", "REDIS_PORT": "6388", "OPENSEARCH_REST_API_PORT": "9222",
 		"S3_ENDPOINT_URL": "http://localhost:9011", "INTERNAL_URL": "http://localhost:8181", "WEB_DOMAIN": "http://localhost:3111",
-		"CODE_INTERPRETER_BASE_URL": "http://localhost:8011", "MCP_INTERNAL_URL": "http://localhost:8191",
+		"MCP_INTERNAL_URL": "http://localhost:8191",
 	} {
 		if got := EnvValue(env, key); got != want {
 			t.Errorf("%s: got %q, want %q", key, got, want)
