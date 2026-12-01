@@ -35,10 +35,6 @@ env:
   CONFLUENCE_TEST_SPACE: ${{ vars.CONFLUENCE_TEST_SPACE }}
   CONFLUENCE_USER_NAME: ${{ vars.CONFLUENCE_USER_NAME }}
 
-  # TestSecret.ANTHROPIC_API_KEY names test/ANTHROPIC_API_KEY, which Secrets
-  # Manager does not hold, so the resolver reads this env var.
-  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-
 jobs:
   cancel-superseded:
     # Keeps only the newest run for a same-repo PR (see the called workflow).
