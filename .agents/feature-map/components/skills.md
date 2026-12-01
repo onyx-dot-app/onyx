@@ -1012,10 +1012,10 @@ the app from the same rule
     entries first and then to remote repositories in catalog order, so the
     same marketplace gives the same error. `utils/github.py:_github_get`
     retries 429, 500, 502, 503, 504, a rate-limited 403 and lost connections
-    (`GITHUB_MAX_RETRIES`, waits from Retry-After, the rate limit reset or
-    backoff, each with jitter and a 1 s floor); when a rate limit asks for a
-    wait over `GITHUB_RETRY_MAX_WAIT_SECONDS`, it gives the rate-limit error
-    at once. With `login_fallback`, an anonymous attempt that a logged-in
+    (`GITHUB_MAX_RETRIES`, waits from Retry-After, the rate limit reset, a
+    minute for a rate limit with neither, or backoff for other failures, each
+    with jitter and a 1 s floor); when a rate limit asks for a wait over
+    `GITHUB_RETRY_MAX_WAIT_SECONDS`, it gives the rate-limit error at once. With `login_fallback`, an anonymous attempt that a logged-in
     request follows returns a failed response at once, while lost
     connections still retry. A plugin
     with only commands, agents or hooks is not supported with

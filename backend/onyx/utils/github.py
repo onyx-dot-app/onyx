@@ -29,6 +29,9 @@ _GITHUB_RETRY_BASE_SECONDS: Final = 1.0
 # Server waits get this floor, so a past reset or a skewed clock still spaces
 # out the retries; every wait also gets up to one base of jitter.
 _GITHUB_RETRY_MIN_SECONDS: Final = 1.0
+# GitHub asks for at least a minute before retrying a secondary rate limit that
+# gives no Retry-After.
+_GITHUB_SECONDARY_LIMIT_WAIT_SECONDS: Final = 60.0
 _GITHUB_SERVER_ERROR_STATUSES: Final = frozenset({500, 502, 503, 504})
 # An anonymous answer with one of these statuses is retried with the login.
 _GITHUB_LOGIN_FALLBACK_STATUSES: Final = (
@@ -54,10 +57,13 @@ def github_rate_limit_status(status: int, headers: Mapping[str, str]) -> bool:
     )
 
 
-def github_retry_wait(retry: int, headers: Mapping[str, str]) -> float:
+def github_retry_wait(
+    retry: int, headers: Mapping[str, str], *, rate_limited: bool
+) -> float:
     """Seconds to wait before retry number ``retry`` (from 0): the server's
-    Retry-After, else the rate limit reset, else exponential backoff. Jitter
-    keeps parallel callers from retrying together."""
+    Retry-After, else the rate limit reset, else a minute for a rate limit or
+    exponential backoff for other failures. Jitter keeps parallel callers from
+    retrying together."""
     wait = parse_retry_after_seconds(headers.get("Retry-After"))
     reset = headers.get("X-RateLimit-Reset")
     if (
@@ -67,6 +73,8 @@ def github_retry_wait(retry: int, headers: Mapping[str, str]) -> float:
         and reset.isdigit()
     ):
         wait = int(reset) - datetime.now(timezone.utc).timestamp()
+    if wait is None and rate_limited:
+        wait = _GITHUB_SECONDARY_LIMIT_WAIT_SECONDS
     base = (
         _GITHUB_RETRY_BASE_SECONDS * 2**retry
         if wait is None
@@ -209,7 +217,9 @@ def _github_get(
                 exc, (requests.ConnectionError, requests.Timeout)
             ) and not isinstance(exc, requests.exceptions.SSLError)
             if transient and not last_try:
-                wait = github_retry_wait(retry, CaseInsensitiveDict())
+                wait = github_retry_wait(
+                    retry, CaseInsensitiveDict(), rate_limited=False
+                )
                 logger.info(
                     "GitHub request failed (%s); retrying in %.1fs",
                     type(exc).__name__,
@@ -237,7 +247,11 @@ def _github_get(
             )
         ):
             return response
-        wait = github_retry_wait(retry, response.headers)
+        wait = github_retry_wait(
+            retry,
+            response.headers,
+            rate_limited=github_rate_limit_status(status, response.headers),
+        )
         if wait > GITHUB_RETRY_MAX_WAIT_SECONDS:
             return response
         response.close()

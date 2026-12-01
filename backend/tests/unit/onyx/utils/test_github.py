@@ -336,6 +336,22 @@ class TestRetries:
         assert get.call_count == 1
         assert waits == []
 
+    def test_rate_limit_without_a_wait_header_fails_at_once(
+        self, waits: list[float]
+    ) -> None:
+        """GitHub asks for a minute before retrying a secondary rate limit,
+        which is past the wait cap, so the rate-limit error comes at once."""
+        limited = _mock_response([], status_code=429)
+        with (
+            patch("onyx.utils.github.ssrf_safe_get", return_value=limited) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            resolve_github_revision(_SOURCE)
+
+        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert get.call_count == 1
+        assert waits == []
+
     @pytest.mark.parametrize("status", [429, 503])
     def test_anonymous_failure_goes_straight_to_the_login(
         self, status: int, waits: list[float]
@@ -382,7 +398,7 @@ class TestRetryWait:
                 "X-RateLimit-Reset": str(int(time.time()) + 20),
             }
         )
-        assert github_retry_wait(0, headers) == 5.5
+        assert github_retry_wait(0, headers, rate_limited=True) == 5.5
 
     def test_past_reset_waits_at_least_the_floor(self) -> None:
         headers = CaseInsensitiveDict(
@@ -391,9 +407,9 @@ class TestRetryWait:
                 "X-RateLimit-Reset": str(int(time.time()) - 60),
             }
         )
-        assert 1.0 <= github_retry_wait(0, headers) < 2.0
+        assert 1.0 <= github_retry_wait(0, headers, rate_limited=True) < 2.0
 
     def test_backoff_grows_with_jitter(self) -> None:
         empty: CaseInsensitiveDict[str] = CaseInsensitiveDict()
-        assert 1.0 <= github_retry_wait(0, empty) < 2.0
-        assert 4.0 <= github_retry_wait(2, empty) < 5.0
+        assert 1.0 <= github_retry_wait(0, empty, rate_limited=False) < 2.0
+        assert 4.0 <= github_retry_wait(2, empty, rate_limited=False) < 5.0
