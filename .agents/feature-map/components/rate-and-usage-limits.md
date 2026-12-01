@@ -36,7 +36,9 @@ limits are CE.
   playground tooltip; single page and sitemap stay, and the server refuses a
   recursive crawl with a sentence that says so. The form's notice adds that a
   sitemap may list up to 200 pages; a larger one is refused when the
-  connector is created, with a sentence that gives both numbers.
+  connector is created, with a sentence that gives both numbers. The File
+  connector's form says a file may be up to 100 MB; a larger upload, or a
+  larger file inside a zip, is refused before anything is saved.
 - **A playground user** may send 100 messages and start 3 deep research runs
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
@@ -282,6 +284,17 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `sitemap_pages` on the playground, also when sales lifts the connector cap,
   and `PlaygroundCapsNotice` shows it on the web connector's form (`source`
   prop). Not a usage type: no count, no override.
+- **Connector file size.** On the playground one file uploaded to a File
+  connector may have up to `PLAYGROUND_CONNECTOR_FILE_MAX_MB` (100) MB.
+  `backend/onyx/server/documents/connector.py:upload_files`, which the create,
+  update and staged-edit routes share, checks connector origins only
+  (`_CONNECTOR_UPLOAD_ORIGINS`; chat files keep their own limit) against
+  `CONNECTOR_FILE_MAX_BYTES` before it saves anything
+  (`_check_connector_file_sizes`): each upload by its size, each file in a zip
+  by its declared size, and extraction caps the real size too. A refusal is
+  `PAYLOAD_TOO_LARGE` with a sentence that names the file. The caps endpoint
+  returns the limit as `connector_file_mb`, and the File connector's form
+  shows it. Not a usage type: no count, no override.
 - **Refusals.** Every usage-limit refusal is one `OnyxError` `RATE_LIMITED` from
   `check_usage_and_raise`. Its body carries `detail`, the sentence written
   once in `_refusal_detail` for all surfaces (chat, Craft, the failed connector

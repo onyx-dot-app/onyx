@@ -34,6 +34,9 @@ export default function PlaygroundCapsNotice({
   if (source === ValidSources.Web && caps.sitemap_pages != null) {
     lines.push(t("sitemapPages", { limit: caps.sitemap_pages }));
   }
+  if (source === ValidSources.File && caps.connector_file_mb != null) {
+    lines.push(t("connectorFileSize", { limit: caps.connector_file_mb }));
+  }
   if (lines.length === 0) return null;
   return (
     <MessageCard

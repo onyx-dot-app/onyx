@@ -14413,7 +14413,8 @@
         "title": "プレイグラウンドの制限",
         "connectors": "コネクタ: {limit} 件中 {used} 件を設定済み。ご自身の Onyx にはこの制限はありません。[営業に相談]({salesUrl})",
         "connectorsReached": "チームはプレイグラウンドのコネクタ上限 {limit} 件に達しました。1 件削除するか、[営業に相談]({salesUrl})して上限を引き上げてください。",
-        "sitemapPages": "プレイグラウンドでは、Web コネクタのサイトマップに記載できるページは最大 {limit} 件です。ご自身の Onyx にはこの制限はありません。"
+        "sitemapPages": "プレイグラウンドでは、Web コネクタのサイトマップに記載できるページは最大 {limit} 件です。ご自身の Onyx にはこの制限はありません。",
+        "connectorFileSize": "プレイグラウンドでは、アップロードする各ファイルは最大 {limit} MB までで、zip 内のファイルはそれぞれ個別に数えます。ご自身の Onyx にはこの制限はありません。"
       },
       "restricted": {
         "enterprise": {

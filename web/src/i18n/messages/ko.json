@@ -14413,7 +14413,8 @@
         "title": "플레이그라운드 제한",
         "connectors": "커넥터: {limit}개 중 {used}개 설정됨. 자체 Onyx에는 이 제한이 없습니다. [영업팀에 문의]({salesUrl})",
         "connectorsReached": "팀이 플레이그라운드 커넥터 한도 {limit}개에 도달했습니다. 하나를 제거하거나 [영업팀에 문의]({salesUrl})하여 한도를 늘리세요.",
-        "sitemapPages": "플레이그라운드에서는 웹 커넥터의 사이트맵에 최대 {limit}개 페이지까지 나열할 수 있습니다. 자체 Onyx에는 이 제한이 없습니다."
+        "sitemapPages": "플레이그라운드에서는 웹 커넥터의 사이트맵에 최대 {limit}개 페이지까지 나열할 수 있습니다. 자체 Onyx에는 이 제한이 없습니다.",
+        "connectorFileSize": "플레이그라운드에서는 업로드하는 각 파일이 최대 {limit}MB까지이며, zip 안의 파일은 각각 따로 계산됩니다. 자체 Onyx에는 이 제한이 없습니다."
       },
       "restricted": {
         "enterprise": {
