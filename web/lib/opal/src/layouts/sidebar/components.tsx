@@ -74,8 +74,9 @@ interface RailPeek {
   peeking: boolean;
   /** The peek is settling into the sidebar that just unfolded. */
   docking: boolean;
-  /** The peek is fading out; it keeps its content until it is gone. */
-  closing: boolean;
+  /** The peek is fading out; it keeps its content until it is gone.
+   * "dismissed" (Escape) cannot be cancelled by a hover. */
+  closing: false | "fade" | "dismissed";
   handlersFor: (key: string) => RailPeekHandlers;
   /** Another tab's peek is held open, so this tab's peek cannot open. */
   isBlocked: (key: string) => boolean;
@@ -137,7 +138,7 @@ function useRailPeek({
   // unless the user dismissed it (Escape).
   const fadeTimer = useRef<number | undefined>(undefined);
   const dismissedRef = useRef(false);
-  const [closing, setClosing] = useState(false);
+  const [closing, setClosing] = useState<false | "fade" | "dismissed">(false);
   const cancelFade = useCallback((force = false) => {
     if (fadeTimer.current === undefined) return;
     if (dismissedRef.current && !force) return;
@@ -161,7 +162,7 @@ function useRailPeek({
       window.clearTimeout(openTimer.current);
       if (dismissed) dismissedRef.current = true;
       if (fadeTimer.current !== undefined) return;
-      setClosing(true);
+      setClosing(dismissed ? "dismissed" : "fade");
       fadeTimer.current = window.setTimeout(() => {
         fadeTimer.current = undefined;
         setClosing(false);

@@ -133,6 +133,12 @@
   opacity: 0;
   transform: translateX(var(--sidebar-peek-shift));
 }
+/* Escape can come during the entrance; a dismissed fade is never reversed,
+   so it stops the entrance and lets the transition run. */
+.opal-sidebar-root__column[data-railed][data-peek][data-peek-closing="dismissed"]
+  > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
+  animation: none;
+}
 /* The card slides toward the rail, which is on the inline start. */
 .opal-sidebar-root__column {
   --sidebar-peek-shift: -0.25rem;
