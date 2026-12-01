@@ -5,7 +5,8 @@ from fastmcp import Client
 
 from onyx.mcp_server.api import mcp_server
 
-# Tools that return document or page text send it once, as text.
+# The tools without a typed output schema: they send their document or page
+# text once, as text. `fetch` keeps both copies for OpenAI's search/fetch contract.
 TEXT_ONLY_TOOLS = {"search_indexed_documents", "open_urls"}
 
 

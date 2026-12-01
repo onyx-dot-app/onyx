@@ -192,9 +192,9 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
    a Pydantic model from `mcp_server/models.py`, so it declares a typed output
    schema that code mode clients turn into result types; a `dict` return gives
    a bare object schema and no types. `mcp_server/api.py` sets the low-level
-   server's `notification_options` to all false: FastMCP claims `listChanged`
-   for tools, prompts and resources, but these lists never change at runtime
-   and a stateless server has no session to notify. `_to_mcp_dict` omits empty
+   server's `notification_options` to all false, so FastMCP does not claim
+   `listChanged` for tools, prompts and resources: these lists never change at
+   runtime, and a stateless server has no session to notify. `_to_mcp_dict` omits empty
    `metadata` to keep results small. `search` and `fetch` follow OpenAI's
    search/fetch contract: they return Pydantic models, so FastMCP declares an
    output schema and sends `structuredContent` plus the same JSON as text.
