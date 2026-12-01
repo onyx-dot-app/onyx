@@ -29,9 +29,11 @@ from onyx.connectors.interfaces import (
 )
 from onyx.connectors.models import Document, HierarchyNode, SlimDocument, TextSection
 from onyx.connectors.web.config import (
+    RECURSIVE_MODE_PLAYGROUND_MESSAGE,
     UPLOAD_MODE_REMOVED_MESSAGE,
     WEB_CONNECTOR_VALID_SETTINGS,
     UrlRewriteRule,
+    is_recursive_crawl_refused,
 )
 from onyx.file_processing.html_utils import web_html_cleanup
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
@@ -420,6 +422,8 @@ class WebConnector(LoadConnector, SlimConnector):
         self.web_connector_type = web_connector_type
         if web_connector_type == WEB_CONNECTOR_VALID_SETTINGS.UPLOAD:
             raise ConnectorValidationError(UPLOAD_MODE_REMOVED_MESSAGE)
+        if is_recursive_crawl_refused(web_connector_type):
+            raise ConnectorValidationError(RECURSIVE_MODE_PLAYGROUND_MESSAGE)
         self.authorization_url: str = _ensure_valid_url(base_url)
         # Config arrives as raw JSON (list[dict]); validate into rule models.
         rules = _URL_REWRITES_ADAPTER.validate_python(url_rewrites or [])

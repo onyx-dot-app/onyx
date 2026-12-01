@@ -31,7 +31,10 @@ limits are CE.
   the connectors list and the add-connector form carry a "Playground limits"
   notice with what is used of the 5 connectors and a "Talk to sales" link. At
   the cap the notice turns to a warning and the create button is disabled; the
-  server refuses a sixth either way, with a sentence that names the cap.
+  server refuses a sixth either way, with a sentence that names the cap. The
+  web connector's form shows the recursive crawl disabled, with the
+  playground tooltip; single page and sitemap stay, and the server refuses a
+  recursive crawl with a sentence that says so.
 - **A playground user** may send 100 messages and start 3 deep research runs
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
@@ -248,6 +251,20 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `GET /manage/admin/playground-caps` returns each cap with
   what is used (`playground_cap`, overrides included) for the admin pages;
   empty off the playground.
+- **Recursive crawl off.** On the playground the web connector's recursive
+  mode is not available; single page and sitemap are. The feature is
+  `PlaygroundRestrictedFeature.RECURSIVE_CRAWL` in
+  `backend/onyx/server/playground.py`, which `/settings` lists like the other
+  restrictions. The web option carries
+  `featureKey: RECURSIVE_CRAWL`; `useConnectorConfiguration`
+  (`web/src/lib/connectors/connectors.tsx`, `disableRestrictedOptions`) turns
+  it into a disabled option with the playground tooltip, and the form only
+  forwards `disabled` and `tooltip`.
+  The server refuses it in `backend/onyx/connectors/web/config.py`
+  (`is_recursive_crawl_refused`): the config validator, which also validates
+  the default so a config without the key is refused, and
+  `WebConnector.__init__`, so a stored recursive config does not run. Not a
+  usage type: no count, no override.
 - **Refusals.** Every refusal is one `OnyxError` `RATE_LIMITED` from
   `check_usage_and_raise`. Its body carries `detail`, the sentence written
   once in `_refusal_detail` for all surfaces (chat, Craft, the failed connector
@@ -439,6 +456,13 @@ rejected signup attempt still counts.
   should see the tool make several images at once, the extra messages and
   images cost cents, and serialising a user's turns or reserving allowance
   first is not wanted.
+- **The playground turns the recursive crawl off instead of capping pages.**
+  A page cap needs the index crawl and the pruning crawl to stop at the same
+  pages, and no crawl order guarantees that: the site changes between runs,
+  scrolling finds links the pruning crawl does not, a failed fetch loses a
+  page's links. A pruning list that misses indexed pages deletes them. The
+  restriction removes the unbounded mode; a sitemap lists its pages, a single
+  page is one, and the chunk allowance bounds the rest.
 - **Only EE can create a budget.** The admin router lives in the EE server code
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE
   has no supported way to create one. The Community downgrade deletes every
