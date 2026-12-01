@@ -14,7 +14,8 @@ import {
   Badge,
   type BadgeProps,
 } from "@opal/components";
-import { SvgLock } from "@opal/icons";
+import { SvgDevKit, SvgLock } from "@opal/icons";
+import { CRAFT_PATH } from "@/app/craft/v1/constants";
 import { Disabled } from "@opal/core";
 import {
   useBillingInformation,
@@ -137,6 +138,18 @@ export default function AdminSidebar() {
       </BrandedSidebarHeader>
 
       <SidebarLayouts.Body scrollKey="admin-sidebar">
+        {/* Craft's admin pages lead back to Craft, which the rail has no tab
+            for. */}
+        {pathname.startsWith("/admin/craft") && (
+          <SidebarLayouts.Section>
+            <SidebarTab
+              icon={SvgDevKit}
+              {...navigation.linkTo(CRAFT_PATH, { scroll: false })}
+            >
+              {t("appSidebar.craft.label")}
+            </SidebarTab>
+          </SidebarLayouts.Section>
+        )}
         {enabledGroups.map((group, groupIndex) => (
           <React.Fragment key={groupIndex}>
             <SidebarLayouts.Section

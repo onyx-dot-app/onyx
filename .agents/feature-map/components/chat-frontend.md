@@ -1159,11 +1159,12 @@ maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
 that screen, its menu the details), Scheduled (`/app/scheduled-tasks/**`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
-Admin (`/admin/**`, `AdminSidebar`). `AppSidebar` and `AdminSidebar` both pass
+Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`; on `/admin/craft/**` it adds a Craft row back to `/craft/v1`). `AppSidebar` and `AdminSidebar` both pass
 `AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
 and admin pages. Open, the rail's top corner is the close button, and the
 sidebar's header shows the full logo: the mark and the wordmark together, so a
-whitelabel logo and name stay side by side. Fold (⌘⇧S or the button) hides the
+whitelabel logo and name stay side by side (a `logo_only` style shows no name,
+and `name_only` no mark, so its folded corner is always the open button). Fold (⌘⇧S or the button) hides the
 sidebar fully and keeps the rail; the corner then shows the square logo mark,
 and hovering the rail (or a peek) shows the open button in its place. Folded on desktop, hovering a
 window's rail tab peeks its sidebar as a card over the page (`AppSidebar`

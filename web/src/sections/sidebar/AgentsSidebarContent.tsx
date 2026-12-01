@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { SidebarTab } from "@opal/components";
-import { SidebarLayouts } from "@opal/layouts";
+import { SidebarLayouts, toast } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
 import { useNavigation } from "@opal/navigation";
 import { SvgOnyxOctagon } from "@opal/icons";
@@ -53,6 +53,7 @@ export default function AgentsSidebarContent({
   sensors,
 }: AgentsSidebarContentProps) {
   const t = useTranslations("sidebar");
+  const tAgents = useTranslations("agents");
   const navigation = useNavigation();
   const appPosition = useAppPosition();
   const { isLoading: isLoadingAgents } = useAgents();
@@ -99,12 +100,16 @@ export default function AgentsSidebarContent({
           ? reordered
           : reordered.filter((agent) => agent.id !== unpinnedCurrentId);
 
-      updatePinnedAgents(newPinnedAgents);
+      // A failed save reverts the order; say so rather than fail silently.
+      updatePinnedAgents(newPinnedAgents).catch(() =>
+        toast.error(tAgents("card.pinFailed.message"))
+      );
     },
     [
       visibleAgentIds,
       visibleAgents,
       updatePinnedAgents,
+      tAgents,
       activeAgent,
       currentAgentIsPinned,
     ]

@@ -17,6 +17,7 @@ export class AppShellPage {
   private readonly adminSearch: Locator;
   private readonly openSidebarButton: Locator;
   private readonly closeSidebarButton: Locator;
+  private readonly sidebarPanel: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -35,6 +36,10 @@ export class AppShellPage {
     this.closeSidebarButton = page.getByRole("button", {
       name: "Close Sidebar",
     });
+    // The window's sidebar beside the rail; it keeps its content while folded.
+    this.sidebarPanel = page.locator(
+      ".opal-sidebar-root__inner:not(.opal-sidebar-root__rail)"
+    );
   }
 
   async goto(path: string): Promise<void> {
@@ -76,6 +81,13 @@ export class AppShellPage {
 
   async expectRailTabVisible(window: RailWindow): Promise<void> {
     await expect(this.railTab(window)).toBeVisible();
+  }
+
+  async expectSidebarFolded(folded = true): Promise<void> {
+    await expect(this.sidebarPanel).toHaveAttribute(
+      "data-folded",
+      String(folded)
+    );
   }
 
   async expectSidebarOpen(): Promise<void> {

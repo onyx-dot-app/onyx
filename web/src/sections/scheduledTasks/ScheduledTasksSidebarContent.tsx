@@ -64,7 +64,7 @@ export default function ScheduledTasksSidebarContent() {
       <SidebarLayouts.Section title={t("sidebarTitle")}>
         {isLoading ? (
           <SidebarLoader count={3} />
-        ) : !data && error ? (
+        ) : error && tasks.length === 0 ? (
           // A failed refresh keeps the tasks already shown.
           <Section height="auto" alignItems="start" gap={0.5} className="ms-2">
             <Text as="p" font="main-ui-muted" color="text-03">

@@ -555,7 +555,9 @@ export function Table<TData>(props: DataTableProps<TData>) {
                     sortableId={rowId}
                     prominence={prominence}
                     selected={row.getIsSelected()}
-                    passive={onRowClick !== undefined && !rowClick}
+                    passive={
+                      onRowClick !== undefined && !rowClick && !isSelectable
+                    }
                     data-clickable={rowClick ? true : undefined}
                     tabIndex={rowClick ? 0 : undefined}
                     aria-label={
@@ -578,8 +580,10 @@ export function Table<TData>(props: DataTableProps<TData>) {
                       ) {
                         return;
                       }
-                      if (onRowClick) {
-                        rowClick?.(row.original);
+                      // A row that opts out of `onRowClick` still selects
+                      // in a selectable table.
+                      if (rowClick) {
+                        rowClick(row.original);
                       } else if (isSelectable && row.getCanSelect()) {
                         if (!isMultiSelect) {
                           // single-select: clear all, then select this row

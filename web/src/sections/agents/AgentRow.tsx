@@ -155,10 +155,14 @@ export function AgentRow({
 
   return (
     <>
-      <shareAgentModal.Provider>
-        {/* Saved agents persist sharing inside the dialog itself */}
-        <ShareAgentModal agentId={agent.id} />
-      </shareAgentModal.Provider>
+      {/* Mounted only while open: closed, it would still fetch the agent and
+          the people to share with, once per row. */}
+      {shareAgentModal.isOpen && (
+        <shareAgentModal.Provider>
+          {/* Saved agents persist sharing inside the dialog itself */}
+          <ShareAgentModal agentId={agent.id} />
+        </shareAgentModal.Provider>
+      )}
       <Hoverable.Root group="AgentRow" data-testid="AgentRow">
         <LineItemButton
           icon={(props) => <AgentAvatar agent={agent} {...props} />}

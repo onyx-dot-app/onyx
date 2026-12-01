@@ -233,9 +233,9 @@ export function usePinnedAgents() {
  */
 export function usePinChatAgent() {
   const { agents } = useAgents();
-  const { pinnedAgents, togglePinnedAgent } = usePinnedAgents();
+  const { pinnedAgents, togglePinnedAgent, isLoading } = usePinnedAgents();
 
-  return useCallback(
+  const pin = useCallback(
     async (chatSession: ChatSession) => {
       const agent = agents.find((a) => a.id === chatSession.persona_id);
       if (!agent || agent.id === DEFAULT_AGENT_ID) return;
@@ -248,6 +248,27 @@ export function usePinChatAgent() {
       }
     },
     [agents, pinnedAgents, togglePinnedAgent]
+  );
+
+  // A pin write waits for the user's pins to load; a chat started before
+  // then pins its agent once they are in.
+  const pendingRef = useRef<ChatSession | null>(null);
+  useEffect(() => {
+    const pending = pendingRef.current;
+    if (isLoading || !pending) return;
+    pendingRef.current = null;
+    void pin(pending);
+  }, [isLoading, pin]);
+
+  return useCallback(
+    async (chatSession: ChatSession) => {
+      if (isLoading) {
+        pendingRef.current = chatSession;
+        return;
+      }
+      await pin(chatSession);
+    },
+    [isLoading, pin]
   );
 }
 

@@ -37,10 +37,12 @@ test("folding hides the sidebar and keeps the rail", async ({ page }) => {
   await shell.expectChatSidebar();
 
   await shell.foldSidebar();
+  await shell.expectSidebarFolded();
   await shell.expectChatSidebar(false);
   await shell.expectRailTabVisible("customize");
 
   await shell.unfoldSidebar();
+  await shell.expectSidebarFolded(false);
   await shell.expectChatSidebar();
 });
 

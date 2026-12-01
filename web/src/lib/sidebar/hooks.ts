@@ -31,13 +31,13 @@ export function useSidebarWindow(): SidebarWindow {
 
 /**
  * Whether the output panel shown belongs to the user's current chat, which
- * the panel shortcut toggles: a chat window, and not a shared chat (whose
- * panel is its own, while the store still names the last private chat).
+ * the panel shortcut toggles: an open chat of the user's own. A new session
+ * or a project has no panel, and a shared chat's panel is its own, while the
+ * store can still name the last private chat.
  */
 export function useChatPanelShown(): boolean {
-  const window = useSidebarWindow();
   const appPosition = useAppPosition();
-  return window === "chat" && !appPosition.isSharedChat();
+  return appPosition.isChat() && !appPosition.isSharedChat();
 }
 
 // ---------------------------------------------------------------------------

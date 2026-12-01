@@ -128,31 +128,43 @@
   @apply pointer-events-none;
   animation: opal-sidebar-peek-out 150ms ease-in forwards;
 }
+/* The card slides toward the rail, which is on the inline start. */
+.opal-sidebar-root__column {
+  --sidebar-peek-shift: -0.25rem;
+}
+.opal-sidebar-root__column:dir(rtl) {
+  --sidebar-peek-shift: 0.25rem;
+}
 @keyframes opal-sidebar-peek-out {
   to {
     opacity: 0;
-    transform: translateX(-0.25rem);
+    transform: translateX(var(--sidebar-peek-shift));
   }
 }
 @keyframes opal-sidebar-peek-in {
   from {
     opacity: 0;
-    transform: translateX(-0.25rem);
+    transform: translateX(var(--sidebar-peek-shift));
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .opal-sidebar-root__column[data-railed][data-peek]
-    > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
+/* Reduced motion (the OS or the app's setting): no slide, no dock glide. */
+.opal-sidebar-root__column[data-railed][data-peek]
+  > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
+  @variant motion-reduce {
     animation: none;
   }
-  .opal-sidebar-root__column[data-railed][data-peek][data-peek-closing]
-    > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
+}
+.opal-sidebar-root__column[data-railed][data-peek][data-peek-closing]
+  > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
+  @variant motion-reduce {
     animation: none;
     opacity: 0;
   }
-  .opal-sidebar-root__column[data-railed][data-docking],
-  .opal-sidebar-root__column[data-railed][data-docking]
-    > .opal-sidebar-root__inner {
+}
+.opal-sidebar-root__column[data-railed][data-docking],
+.opal-sidebar-root__column[data-railed][data-docking]
+  > .opal-sidebar-root__inner {
+  @variant motion-reduce {
     transition: none;
   }
 }

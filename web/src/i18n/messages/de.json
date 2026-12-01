@@ -18607,7 +18607,7 @@
       "competitorWatch": {
         "title": "Wettbewerbsbeobachtung",
         "description": "Verfolge Produktstarts, Preise und News deiner Wettbewerber.",
-        "prompt": "Suche im Web nach Neuigkeiten der letzten Woche über [Namen der Wettbewerber]: Produktstarts, Preisänderungen, Partnerschaften, Einstellungen und Finanzierungen. Liste für jeden Wettbewerber auf, was sich geändert hat, mit Links zu den Quellen."
+        "prompt": "Suche im Web nach Neuigkeiten der letzten Woche über [Namen der Wettbewerber]: Produktstarts, Preisänderungen, Partnerschaften, Neueinstellungen und Finanzierungen. Liste für jeden Wettbewerber auf, was sich geändert hat, mit Links zu den Quellen."
       },
       "morningBriefing": {
         "title": "Morgenbriefing",

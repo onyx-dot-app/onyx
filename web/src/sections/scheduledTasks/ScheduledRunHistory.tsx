@@ -179,7 +179,9 @@ export default function ScheduledRunHistory({
 
   function runDetail(run: ScheduledRunSummary): string {
     // The summary is the answer's markdown; one line of it reads as text.
-    if (run.summary) return answerPlainText(run.summary);
+    // One of only images or citations has none, so the rest still apply.
+    const summary = run.summary ? answerPlainText(run.summary) : "";
+    if (summary) return summary;
     // A generic failure says more with the reason the server saved.
     if (run.error_class === "agent_exception" && run.error_detail)
       return t("errorDetail", { detail: run.error_detail });
