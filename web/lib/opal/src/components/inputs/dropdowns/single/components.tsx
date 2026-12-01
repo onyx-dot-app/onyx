@@ -68,12 +68,7 @@ function SingleSelectField(props: WithoutStyles<SingleSelectFieldProps>) {
   const fieldId = fieldContext?.baseId || props.name || `combo-box-${autoId}`;
   return (
     // Tab walks the rows from either trigger: the field keeps focus.
-    <Dropdown
-      id={fieldId}
-      disabled={disabled}
-      tabKey="walk"
-      container={props.container}
-    >
+    <Dropdown id={fieldId} disabled={disabled} tabKey="walk">
       <SingleSelectFieldInner
         {...props}
         disabled={disabled}
@@ -106,8 +101,6 @@ function SingleSelectFieldInner({
   search = false,
   onSearchChange,
   onReachEnd,
-  // Read by the Dropdown root above; kept off the trigger input.
-  container: _container,
   ...rest
 }: WithoutStyles<SingleSelectFieldProps> & { fieldId: string }) {
   const typeIn = trigger === "type-in";

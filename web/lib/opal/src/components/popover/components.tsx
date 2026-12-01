@@ -108,8 +108,6 @@ interface PopoverContentProps extends WithoutStyles<
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
 > {
   width?: PopoverWidth;
-  /** Portal container. Set to a DOM element to render inside it (e.g. inside a modal). */
-  container?: HTMLElement | null;
   /** Inner padding, as a {@link Spacing} step (`N / 4` rem). @default 1 */
   padding?: Spacing;
   /** Gap between children, as a {@link Spacing} step (`N / 4` rem). @default 0 */
@@ -118,7 +116,6 @@ interface PopoverContentProps extends WithoutStyles<
 }
 function PopoverContent({
   width = "fit",
-  container,
   align = "center",
   sideOffset = 4,
   // Defaulted here rather than written before the spread: a spread copies a
@@ -131,7 +128,7 @@ function PopoverContent({
   ...props
 }: PopoverContentProps) {
   return (
-    <PopoverPrimitive.Portal container={container}>
+    <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
         ref={ref}
         align={align}
