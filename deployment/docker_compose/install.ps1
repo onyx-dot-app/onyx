@@ -171,6 +171,16 @@ function Set-EnvFileValue {
     Write-Utf8NoBom -Path $Path -Content (($result -join "`n") + "`n")
 }
 
+# Deletes active KEY= lines and keeps commented ones. Returns $true when a line was removed.
+function Remove-EnvFileValue {
+    param([string]$Path, [string]$Key)
+    $lines = @(Get-Content $Path)
+    $kept = @($lines | Where-Object { $_ -notmatch "^${Key}=" })
+    if ($kept.Count -eq $lines.Count) { return $false }
+    Write-Utf8NoBom -Path $Path -Content (($kept -join "`n") + "`n")
+    return $true
+}
+
 function Get-EnvFileValue {
     param([string]$Path, [string]$Key)
     $match = Select-String -Path $Path -Pattern "^${Key}=(.*)" | Select-Object -First 1
@@ -968,6 +978,10 @@ function Main {
         $reply = Prompt-OrDefault "Choose an option [default: restart]" ""
 
         Prompt-DeploymentMode -LiteOverlayPath $liteOverlayPath
+
+        if (Remove-EnvFileValue -Path $envFile -Key "ENABLE_CRAFT") {
+            Print-Info "Removed ENABLE_CRAFT from .env (Onyx Craft was removed)"
+        }
 
         if ($reply -eq "update") {
             $version = Prompt-VersionTag
