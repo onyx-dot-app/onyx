@@ -913,9 +913,12 @@ keeps its `replay` position with the stream ID it belongs to.
 `prepareSavedChat` keeps the local rows only when their `replay` belongs to
 the same stream; other rows reset, and the stream replays from cursor 0.
 `lib/chat/settleChatSession.ts:followChatSession` calls `resumeStream` with
-the stream ID and that cursor. In a multi-model turn it routes each packet to
-the row at `placement.model_index` in `response_ids`, and gives the overall
-stop to every answer. It publishes packets only at each `StreamCursor` line, so the cursor
+the stream ID and that cursor. Live and resumed multi-model streams use the
+same routing rule. An indexed packet goes to the answer at that position in
+`response_ids`. The router drops packets with indices outside the list or
+with non-integer indices. An unindexed stop goes to every answer. Other
+unindexed packets go to the first answer. Resume publishes packets only at
+each `StreamCursor` line, so the cursor
 and the packets it covers are stored together
 ([[streaming-protocol#buffer-gap-ends-resume]]). It holds the backlog until
 `replay_complete`, and marks it with `restoredPacketCount` so that

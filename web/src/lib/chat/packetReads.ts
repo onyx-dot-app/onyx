@@ -43,7 +43,7 @@ export function packetRecipient(
   answerCount: number
 ): number | "all" | null {
   if (answerCount === 1) return 0;
-  const index = packet.placement?.model_index;
+  const index = packet.placement.model_index;
   if (index == null) return packet.obj.type === "stop" ? "all" : 0;
   return Number.isInteger(index) && index >= 0 && index < answerCount
     ? index
