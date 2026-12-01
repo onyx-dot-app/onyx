@@ -397,13 +397,15 @@ def test_replace_keep_missing_adds_and_updates_but_removes_nothing(
                 description="old",
             )
         )
-    db_session.add(
-        IntegrationActionPolicy(
-            integration_id=integration.id,
-            action="delete_all",
-            policy=IntegrationActionPolicyValue.BLOCKED,
+    # The second policy has no action: a failed sync kept it.
+    for action in ("delete_all", "drop_table"):
+        db_session.add(
+            IntegrationActionPolicy(
+                integration_id=integration.id,
+                action=action,
+                policy=IntegrationActionPolicyValue.BLOCKED,
+            )
         )
-    )
     db_session.commit()
 
     mcp_spec = _spec("search", "new").model_copy(
@@ -429,4 +431,4 @@ def test_replace_keep_missing_adds_and_updates_but_removes_nothing(
             IntegrationActionPolicy.integration_id == integration.id
         )
     ).all()
-    assert policies == ["delete_all"]
+    assert sorted(policies) == ["delete_all", "drop_table"]

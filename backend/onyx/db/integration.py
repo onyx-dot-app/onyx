@@ -394,7 +394,9 @@ def replace_integration_actions__no_commit(
     time. If two specs have the same key, the first one wins. The policies of
     removed actions go too, unless ``keep_policies``: the specs are not the
     server's list because the server did not answer. With ``keep_missing``,
-    actions that the specs leave out stay, with their policies."""
+    the specs may not be the server's whole list: actions that they leave out
+    stay, and no policy goes, also not one that a failed sync kept without
+    its action."""
     db_session.execute(
         select(Integration.id).where(Integration.id == integration_id).with_for_update()
     )
@@ -427,7 +429,7 @@ def replace_integration_actions__no_commit(
             .where(IntegrationAction.id.in_(stale.values()))
             .execution_options(synchronize_session="fetch")
         )
-    if not keep_policies:
+    if not keep_policies and not keep_missing:
         # A policy of a removed action must not come back with the action.
         removed: ColumnElement[bool] = IntegrationActionPolicy.action.in_(stale.keys())
         if source is IntegrationActionSource.MCP:
