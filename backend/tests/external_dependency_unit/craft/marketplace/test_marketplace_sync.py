@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from onyx.db.models import PluginVersion, User, UserIntegrationPreference
+from onyx.db.models import PluginSkill, PluginVersion, User, UserIntegrationPreference
 from onyx.db.skill import list_chat_skills, skill_user_states
 from onyx.skills.marketplace import sync
 from onyx.skills.marketplace.models import (
@@ -97,6 +97,51 @@ def test_personal_sync_creates_versions_and_deletes(
     version = db_session.get(PluginVersion, after["alpha"].current_version_id)
     assert version is not None
     assert version.created_by_user_id == owner.id
+
+
+def test_sync_adds_a_version_when_equal_files_hold_other_skills(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    """A plugin whose current version has other skills than its files hold
+    gets a new version on the next sync, even when the files are equal."""
+    owner = users[0]
+    files = plugin_files("alpha")
+    files["plugins/alpha/.claude-plugin/plugin.json"] = json.dumps(
+        {"name": "alpha", "skills": ["./extra/tdd"]}
+    ).encode()
+    files["plugins/alpha/extra/tdd/SKILL.md"] = skill_md("tdd")
+    fake_github.push(OWNER, REPO, files)
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    assert sync.sync_marketplace(marketplace.id).status == MarketplaceSyncStatus.APPLIED
+    plugin = synced_plugins(db_session, marketplace.id)["alpha"]
+    deleted = db_session.scalars(
+        delete(PluginSkill)
+        .where(
+            PluginSkill.plugin_version_id == plugin.current_version_id,
+            PluginSkill.path == "extra/tdd",
+        )
+        .returning(PluginSkill.path)
+    ).all()
+    assert deleted == ["extra/tdd"]
+    db_session.commit()
+
+    result = sync.sync_marketplace(marketplace.id)
+
+    assert result.versioned == [plugin.id]
+    assert _versions(db_session, plugin.id) == [1, 2]
+    current = synced_plugins(db_session, marketplace.id)["alpha"].current_version_id
+    assert sorted(
+        db_session.scalars(
+            select(PluginSkill.path).where(PluginSkill.plugin_version_id == current)
+        )
+    ) == ["extra/tdd", "skills/alpha"]
+    assert sync.sync_marketplace(marketplace.id).versioned == []
 
 
 def test_blocked_entry_keeps_its_plugin(

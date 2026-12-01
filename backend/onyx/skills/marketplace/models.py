@@ -166,6 +166,8 @@ class CurrentSyncedPlugin(BaseModel):
     plugin_id: UUID
     name: str
     file_manifest: list[PluginFileEntry] | None
+    # The skill folders of the current version.
+    skill_paths: list[str]
 
 
 class SyncPlan(BaseModel):
