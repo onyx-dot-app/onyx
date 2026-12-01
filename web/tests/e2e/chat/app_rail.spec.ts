@@ -90,7 +90,10 @@ test("in Chat, the Chats tab keeps the open chat", async ({ page }) => {
 
 test("an agent's page stays in the Agents window", async ({ page }) => {
   const api = new OnyxApiClient(page.request);
-  const agentId = await api.createAgent("Rail agent page", "Stays in Agents");
+  // Private, so tests running as other users never see it.
+  const agentId = await api.createAgent("Rail agent page", "Stays in Agents", {
+    isPublic: false,
+  });
   const shell = new AppShellPage(page);
   try {
     await shell.goto(`/app?agentId=${agentId}`);
