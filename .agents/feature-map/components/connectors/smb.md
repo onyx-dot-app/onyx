@@ -14,12 +14,14 @@ Active Directory groups as external groups
 ## User experience
 
 An admin enters a file server, a share and an optional path prefix, with a
-domain service account. Onyx indexes the files the account can read, shows the
-folder tree, picks up changed files on each poll and prunes deleted files. A
-document has no link, because a browser blocks file links. Its UNC path is in
-the `path` metadata. A folder that the account may not list is left out with
-no error. The source is refused on a multi-tenant deployment, and a file
-server on a private network needs a lowered SSRF protection level.
+service account (a domain account for EE permission sync). Onyx indexes the
+files the account can read, shows the folder tree, picks up changed files on
+each poll and prunes deleted files. A document has no link, because a browser
+blocks file links. Its UNC path is in the `path` metadata. A folder below the
+path prefix that the account may not list is left out with no error. An
+unreadable path prefix fails the run. The source is refused on a multi-tenant
+deployment, and a file server on a private network needs a lowered SSRF
+protection level.
 
 With EE permission sync, a user sees a file when the file's NTFS access list
 lets the user in. The admin must confirm that the share permissions are not
@@ -52,7 +54,7 @@ lists one folder per step, sorts the names, and reads at most
 a stack of folders still to walk, the current folder and the last name done in
 it. A resumed step lists the folder again and continues after that name. The
 listing carries each entry's attributes and timestamps, so the walk makes no
-request per file.
+separate metadata request per file.
 
 **Poll window.** A file is in the window by the newest of its creation, last
 write and change time (`connectors/smb/models.py:SmbEntry.changed_at`). A
@@ -126,7 +128,9 @@ it to emails, group SIDs and exclusion groups.
   `connectors/smb/connector.py:MAX_FOLDER_DEPTH` ends such a loop, and the
   files in the loop are indexed once per level until then.
 - smbprotocol waits for a response with no time limit. TCP keepalive closes a
-  connection whose peer stopped answering.
+  connection whose peer stopped answering. It does not close a connection to a
+  server whose TCP stack still answers while its SMB service does not. A
+  request to such a server can wait with no limit.
 - Scanned documents get no OCR, and CAD files have no text extractor.
 
 ---
