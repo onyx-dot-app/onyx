@@ -3092,7 +3092,13 @@
           }
         },
         "gmail": {
-          "description": "Configurar conector do Gmail"
+          "description": "Configurar conector do Gmail",
+          "fields": {
+            "collaborative_inbox_groups": {
+              "label": "Grupos com caixa de entrada colaborativa",
+              "description": "Informe os endereços dos Grupos do Google que têm a caixa de entrada colaborativa ativada. Os e-mails de cada grupo são indexados uma única vez. Se as permissões forem sincronizadas com o Gmail, as pessoas que podem ver as conversas do grupo conseguem encontrá-los. Requer uma conta de serviço com o escopo de configurações de grupos."
+            }
+          }
         },
         "bookstack": {
           "description": "Configurar conector do Bookstack",

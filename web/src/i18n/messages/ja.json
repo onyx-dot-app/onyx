@@ -3092,7 +3092,13 @@
           }
         },
         "gmail": {
-          "description": "Gmail コネクターを設定"
+          "description": "Gmail コネクターを設定",
+          "fields": {
+            "collaborative_inbox_groups": {
+              "label": "共同トレイのグループ",
+              "description": "共同トレイが有効になっている Google グループのアドレスを入力します。各グループのメールは 1 回だけインデックスされます。権限を Gmail と同期している場合は、グループの会話を閲覧できるユーザーが検索できます。グループ設定のスコープを持つサービスアカウントが必要です。"
+            }
+          }
         },
         "bookstack": {
           "description": "Bookstack コネクターを設定",

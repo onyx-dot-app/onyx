@@ -3092,7 +3092,13 @@
           }
         },
         "gmail": {
-          "description": "Configurer le connecteur Gmail"
+          "description": "Configurer le connecteur Gmail",
+          "fields": {
+            "collaborative_inbox_groups": {
+              "label": "Groupes avec boîte de réception collaborative",
+              "description": "Saisissez les adresses des groupes Google Groupes dont la boîte de réception collaborative est activée. Les e-mails de chaque groupe sont indexés une seule fois. Si les autorisations sont synchronisées avec Gmail, les personnes autorisées à voir les conversations du groupe peuvent les trouver. Nécessite un compte de service disposant de l'autorisation des paramètres des groupes."
+            }
+          }
         },
         "bookstack": {
           "description": "Configurer le connecteur Bookstack",

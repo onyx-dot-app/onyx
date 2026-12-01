@@ -3092,7 +3092,13 @@
           }
         },
         "gmail": {
-          "description": "Gmail-Konnektor konfigurieren"
+          "description": "Gmail-Konnektor konfigurieren",
+          "fields": {
+            "collaborative_inbox_groups": {
+              "label": "Gruppen mit gemeinsamem Posteingang",
+              "description": "Geben Sie die Adressen der Google Groups ein, bei denen der gemeinsame Posteingang aktiviert ist. Die E-Mails jeder Gruppe werden einmal indexiert. Wenn die Berechtigungen mit Gmail synchronisiert werden, sind sie für alle auffindbar, die die Unterhaltungen der Gruppe sehen dürfen. Erfordert ein Dienstkonto mit dem Bereich für Gruppeneinstellungen."
+            }
+          }
         },
         "bookstack": {
           "description": "BookStack-Konnektor konfigurieren",

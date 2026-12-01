@@ -3092,7 +3092,13 @@
           }
         },
         "gmail": {
-          "description": "配置 Gmail 连接器"
+          "description": "配置 Gmail 连接器",
+          "fields": {
+            "collaborative_inbox_groups": {
+              "label": "协作收件箱群组",
+              "description": "输入已开启协作收件箱的 Google 网上论坛群组地址。每个群组的邮件只建立一次索引。如果权限与 Gmail 同步，可查看该群组会话的人员都能找到这些邮件。需要具有群组设置权限范围的服务账户。"
+            }
+          }
         },
         "bookstack": {
           "description": "配置 Bookstack 连接器",
