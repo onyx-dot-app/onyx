@@ -289,11 +289,13 @@ def _share_check() -> CapabilityCheck:
 def test_the_share_permissions_replace_the_confirmation_when_readable(
     connector_factory: ConnectorFactory,
 ) -> None:
-    """Samba shows share permissions to each user. Windows shows them only to
-    an administrator of the file server, and the check then needs the
-    confirmation."""
-    open_share = connector_factory(share_permissions_confirmed=False)
-    narrow_share = connector_factory(share=NARROW_SHARE)
+    """The server shows share permissions to an administrator. For another
+    account the check needs the confirmation."""
+    administrator = credential_json(smb_username="Administrator")
+    open_share = connector_factory(
+        credentials=administrator, share_permissions_confirmed=False
+    )
+    narrow_share = connector_factory(credentials=administrator, share=NARROW_SHARE)
 
     output = _share_check().run(smb_check_context(open_share))
 
@@ -308,8 +310,12 @@ def test_a_narrow_share_gives_no_access_to_any_file(
     connector_factory: ConnectorFactory,
 ) -> None:
     """The hr share lets in Engineering only, so the NTFS access lists must
-    not decide: a sync that stopped instead would keep stored access."""
-    connector = connector_factory(share=NARROW_SHARE)
+    not decide: a sync that stopped instead would keep stored access. The
+    administrator can list the share and read its permissions."""
+    connector = connector_factory(
+        credentials=credential_json(smb_username="Administrator"),
+        share=NARROW_SHARE,
+    )
 
     items = [
         item for batch in connector.retrieve_all_slim_docs_perm_sync() for item in batch
