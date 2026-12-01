@@ -187,6 +187,15 @@ This gives the correct access only when the share permissions let in every domai
 the share gives **Read** to **Everyone** or **Authenticated Users**,
 and the NTFS permissions decide who can read a file. A new share gives **Read** to **Everyone**.
 
+<Note>
+  Onyx does not combine the share permissions with the NTFS permissions.
+  Permission sync works only on a share that lets in every domain user. A share that lets in fewer users,
+  for example a share that only an HR group can open, cannot use permission sync.
+  This is true also when Onyx can read the share permissions. For such a share,
+  move the restriction from the share permissions to the NTFS permissions,
+  or index the share without permission sync and limit it to an Onyx group.
+</Note>
+
 Before each permission sync, Onyx makes sure that the share lets in every domain user:
 
 - **The service account is an administrator of the file server.** Onyx reads the share permissions itself.
@@ -345,6 +354,7 @@ The connector form also has these optional fields.
 | --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
 | File size | 20 MB                   | Onyx skips larger files. Self-hosted deployments can change this with `BLOB_STORAGE_SIZE_THRESHOLD`, in bytes. |
 | Scope     | One share per connector | Create one connector for each share.                                                                           |
+| Share permissions | Every domain user | Permission sync needs a share that lets in every domain user. See [Share permissions](#share-permissions). |
 
 ## Troubleshooting
 
