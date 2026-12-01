@@ -10,6 +10,7 @@ from onyx.connectors.cross_connector_utils.storage_file_document import (
     build_storage_file_document,
 )
 from onyx.connectors.exceptions import (
+    ConnectorValidationError,
     CredentialInvalidError,
     UnreachableValidationError,
 )
@@ -133,8 +134,8 @@ def path_prefix_crosses_link(ops: SmbSourceOperations, path_prefix: str) -> bool
     """Whether a folder on the way to the path prefix is a junction, a symlink
     or a DFS link. Its files can then come from another share than the one
     whose share permissions Onyx checks. The parent's listing shows a DFS
-    link as a reparse point; a folder whose parent the account may not list
-    is checked on its own."""
+    link as a reparse point; a folder whose parent cannot be listed is
+    checked on its own."""
     folder: str = ""
     for name in path_prefix.split("/") if path_prefix else []:
         try:
@@ -143,7 +144,9 @@ def path_prefix_crosses_link(ops: SmbSourceOperations, path_prefix: str) -> bool
                 (item for item in entries if item.name.casefold() == name.casefold()),
                 None,
             )
-        except SmbAccessDeniedError:
+        # A parent the account may not list, or one with more entries than a
+        # listing may hold.
+        except ConnectorValidationError:
             entry = None
         path: str = join_path(folder, name)
         if entry is None:
