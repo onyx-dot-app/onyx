@@ -154,6 +154,9 @@ export default function SharedChatDisplay({
 
   const { messageTree } = chat;
   const messages = getLatestMessageChain(messageTree);
+  // The latest answer shows its actions without hover: the last row, or
+  // every response of a multi-model turn after the last question.
+  const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
 
   const firstMessage = messages[0];
   const filesPanel: PublishedFilesPanel = {
@@ -300,6 +303,7 @@ export default function SharedChatDisplay({
                               llmManager={null}
                               parentMessage={message}
                               readOnly
+                              alwaysShowFooter={i === latestUserIndex}
                             />
                           </div>
                         )}
@@ -362,6 +366,7 @@ export default function SharedChatDisplay({
                               message.type === "error" ||
                               messages[i + 1]?.type === "agent_results"
                             }
+                            alwaysShowFooter={i === messages.length - 1}
                             disableTTS={message.type === "error"}
                           />
                         )}

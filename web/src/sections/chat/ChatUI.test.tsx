@@ -542,6 +542,51 @@ test("an automatic follow-up continues the turn: no user bubble, and one row of 
   expect(within(followUp).getByText("test")).toBeVisible();
 });
 
+test("only the latest answer shows its actions without hover", () => {
+  const answer = (id: string, content: string): Packet[] => [
+    {
+      placement: { turn_index: 0 },
+      obj: { type: "message_start", id, final_documents: [], content },
+    },
+    { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+    { placement: { turn_index: 0 }, obj: { type: "stop" } },
+  ];
+  const response: BackendMessage = { ...saved, error: null, error_info: null };
+  const user = (message_id: number, parent: number | null) => ({
+    ...response,
+    message_id,
+    message_type: "user" as const,
+    parent_message: parent,
+    latest_child_message: message_id + 1,
+    message: "hi",
+  });
+  const tree = processRawChatHistory(
+    [
+      user(1, null),
+      { ...response, latest_child_message: 3, message: "Earlier answer" },
+      user(3, 2),
+      {
+        ...response,
+        message_id: 4,
+        parent_message: 3,
+        message: "Latest answer",
+      },
+    ],
+    [answer("earlier", "Earlier answer"), answer("latest", "Latest answer")]
+  );
+  useChatSessionStore.getState().updateSessionMessageTree("session", tree);
+  render(<ChatUI {...props} />);
+
+  const toolbarOf = (text: string) =>
+    within(
+      screen
+        .getByText(text)
+        .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!
+    ).getByTestId("AgentMessage/toolbar");
+  expect(toolbarOf("Earlier answer").closest(".opacity-0")).not.toBeNull();
+  expect(toolbarOf("Latest answer").closest(".opacity-0")).toBeNull();
+});
+
 test("a sent message offers Edit only while the chat is idle", () => {
   render(<ChatUI {...props} onEditMessage={jest.fn()} />);
   expect(screen.getByTestId("HumanMessage/edit-button")).toBeInTheDocument();

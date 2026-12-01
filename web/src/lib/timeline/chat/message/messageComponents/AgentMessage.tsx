@@ -6,6 +6,7 @@ import {
 } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 
 import React, { useRef, useMemo, useEffect, useLayoutEffect } from "react";
+import { cn } from "@opal/utils";
 import {
   Packet,
   PacketType,
@@ -89,6 +90,8 @@ export interface AgentMessageProps {
   timeSent?: string;
   /** Hide the feedback/toolbar footer (used in multi-model non-preferred panels) */
   hideFooter?: boolean;
+  /** Show the footer at all times, not only on hover (the latest answer). */
+  alwaysShowFooter?: boolean;
   /** Disable autoplay for non-primary or failed responses. */
   disableTTS?: boolean;
 }
@@ -137,6 +140,7 @@ function arePropsEqual(
     prev.processingDurationSeconds === next.processingDurationSeconds &&
     prev.timeSent === next.timeSent &&
     prev.hideFooter === next.hideFooter &&
+    prev.alwaysShowFooter === next.alwaysShowFooter &&
     prev.disableTTS === next.disableTTS
     // Skip: chatState.regenerate, chatState.setPresentingDocument,
     //       most of llmManager, onMessageSelection (function/object props)
@@ -159,6 +163,7 @@ const AgentMessage = React.memo(function AgentMessage({
   processingDurationSeconds,
   timeSent,
   hideFooter,
+  alwaysShowFooter,
   disableTTS,
 }: AgentMessageProps) {
   // Returning to a mounted session restores its retained output immediately.
@@ -573,7 +578,11 @@ const AgentMessage = React.memo(function AgentMessage({
   let nextAnswerRef = 0;
 
   return (
-    <div className="group/message w-full" {...{ [GALLERY_ROOT_ATTR]: "" }}>
+    <div
+      className="group/message w-full"
+      data-testid={isComplete ? "onyx-ai-message" : undefined}
+      {...{ [GALLERY_ROOT_ATTR]: "" }}
+    >
       {/* One cursor for the whole turn, across its sections. It stays until
           the answer has finished, and hides while the turn waits for the user
           to approve a tool call or answer a question. */}
@@ -581,10 +590,7 @@ const AgentMessage = React.memo(function AgentMessage({
         working={!isComplete}
         hidden={toolRequests.awaiting !== null}
       >
-        <div
-          className="flex flex-col gap-3"
-          data-testid={isComplete ? "onyx-ai-message" : undefined}
-        >
+        <div className="flex flex-col gap-3">
           {sections.map((section, sectionIndex) => {
             const isLastSection = sectionIndex === sections.length - 1;
             const ended = !isLastSection || isComplete;
@@ -825,50 +831,50 @@ const AgentMessage = React.memo(function AgentMessage({
               </React.Fragment>
             );
           })}
-
-          {/* Feedback buttons - only show when streaming and rendering complete */}
-          {isComplete && (!hideFooter || timeSent) && (
-            <Section
-              flexDirection="row"
-              justifyContent="start"
-              alignItems="center"
-              height="fit"
-              width="fit"
-              gap={0.5}
-              wrap
-              className={MESSAGE_FOOTER_REVEAL}
-            >
-              {!hideFooter && (
-                <MessageToolbar
-                  nodeId={nodeId}
-                  messageId={messageId}
-                  includeMessageSwitcher={includeMessageSwitcher}
-                  currentMessageInd={currentMessageInd}
-                  otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
-                  getPreviousMessage={getPreviousMessage}
-                  getNextMessage={getNextMessage}
-                  onMessageSelection={onMessageSelection}
-                  rawPackets={rawPackets}
-                  answerRefs={answerRefs}
-                  currentFeedback={currentFeedback}
-                  onRegenerate={onRegenerate}
-                  parentMessage={parentMessage}
-                  llmManager={llmManager}
-                  currentModelName={chatState.overriddenModel}
-                  currentModelProvider={chatState.overriddenModelProvider}
-                  citations={citations}
-                  documentMap={documentMap}
-                />
-              )}
-              {timeSent && (
-                <div className="shrink-0 px-1">
-                  <MessageTime timeSent={timeSent} />
-                </div>
-              )}
-            </Section>
-          )}
         </div>
       </ResponseCursorScope>
+
+      {/* Time and actions, once the answer has finished rendering */}
+      {isComplete && (!hideFooter || timeSent) && (
+        <Section
+          flexDirection="row"
+          justifyContent="start"
+          alignItems="center"
+          height="fit"
+          width="fit"
+          gap={0.5}
+          wrap
+          className={cn("mt-1", !alwaysShowFooter && MESSAGE_FOOTER_REVEAL)}
+        >
+          {timeSent && (
+            <div className="shrink-0 px-1">
+              <MessageTime timeSent={timeSent} />
+            </div>
+          )}
+          {!hideFooter && (
+            <MessageToolbar
+              nodeId={nodeId}
+              messageId={messageId}
+              includeMessageSwitcher={includeMessageSwitcher}
+              currentMessageInd={currentMessageInd}
+              otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
+              getPreviousMessage={getPreviousMessage}
+              getNextMessage={getNextMessage}
+              onMessageSelection={onMessageSelection}
+              rawPackets={rawPackets}
+              answerRefs={answerRefs}
+              currentFeedback={currentFeedback}
+              onRegenerate={onRegenerate}
+              parentMessage={parentMessage}
+              llmManager={llmManager}
+              currentModelName={chatState.overriddenModel}
+              currentModelProvider={chatState.overriddenModelProvider}
+              citations={citations}
+              documentMap={documentMap}
+            />
+          )}
+        </Section>
+      )}
     </div>
   );
 }, arePropsEqual);
