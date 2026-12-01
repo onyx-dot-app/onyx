@@ -75,6 +75,7 @@ import {
   useCurrentMessageHistory,
   type SessionError,
 } from "@/app/app/stores/useChatSessionStore";
+import { packetRecipient } from "@/lib/chat/packetReads";
 import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
 import { Packet, MessageStart } from "@/app/app/services/streamingModels";
 import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
@@ -1349,16 +1350,11 @@ export default function useChatController({
                 openBrowserInChat(frozenSessionId);
 
               if (isMultiModel) {
-                // Multi-model: route packet by placement.model_index.
-                // OverallStop (type "stop") has model_index=null — it's a
-                // global terminal packet that must be delivered to ALL
-                // models so each panel's AgentMessage sees the stop and
-                // stops working.
-                const isGlobalStop =
-                  packetObj.type === "stop" &&
-                  typedPacket.placement?.model_index == null;
-
-                if (isGlobalStop) {
+                const modelIndex = packetRecipient(
+                  typedPacket,
+                  packetsPerModel.length
+                );
+                if (modelIndex === "all") {
                   for (let mi = 0; mi < packetsPerModel.length; mi++) {
                     // Mutated in place — change detection uses packetCount, not array identity.
                     packetsPerModel[mi]!.push(typedPacket);
@@ -1366,14 +1362,7 @@ export default function useChatController({
                       dirtyModelIndices.add(mi);
                     }
                   }
-                }
-
-                const modelIndex = typedPacket.placement?.model_index ?? 0;
-                if (
-                  !isGlobalStop &&
-                  modelIndex >= 0 &&
-                  modelIndex < packetsPerModel.length
-                ) {
+                } else if (modelIndex !== null) {
                   packetsPerModel[modelIndex]!.push(typedPacket);
                   if (!erroredModelIndices.has(modelIndex)) {
                     dirtyModelIndices.add(modelIndex);
