@@ -542,6 +542,123 @@ test("an automatic follow-up continues the turn: no user bubble, and one row of 
   expect(within(followUp).getByText("test")).toBeVisible();
 });
 
+test("only the latest answer shows its actions without hover", () => {
+  const answer = (id: string, content: string): Packet[] => [
+    {
+      placement: { turn_index: 0 },
+      obj: { type: "message_start", id, final_documents: [], content },
+    },
+    { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+    { placement: { turn_index: 0 }, obj: { type: "stop" } },
+  ];
+  const response: BackendMessage = { ...saved, error: null, error_info: null };
+  const user = (message_id: number, parent: number | null) => ({
+    ...response,
+    message_id,
+    message_type: "user" as const,
+    parent_message: parent,
+    latest_child_message: message_id + 1,
+    message: "hi",
+  });
+  const tree = processRawChatHistory(
+    [
+      user(1, null),
+      { ...response, latest_child_message: 3, message: "Earlier answer" },
+      user(3, 2),
+      {
+        ...response,
+        message_id: 4,
+        parent_message: 3,
+        message: "Latest answer",
+      },
+    ],
+    [answer("earlier", "Earlier answer"), answer("latest", "Latest answer")]
+  );
+  useChatSessionStore.getState().updateSessionMessageTree("session", tree);
+  render(<ChatUI {...props} />);
+
+  const toolbarOf = (text: string) =>
+    within(
+      screen
+        .getByText(text)
+        .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!
+    ).getByTestId("AgentMessage/toolbar");
+  expect(toolbarOf("Earlier answer").closest(".opacity-0")).not.toBeNull();
+  expect(toolbarOf("Latest answer").closest(".opacity-0")).toBeNull();
+});
+
+test.each([
+  { turn: "latest", followed: false, shown: true },
+  { turn: "earlier", followed: true, shown: false },
+])(
+  "the $turn multi-model turn shows its actions without hover: $shown",
+  ({ followed, shown }) => {
+    const answer = (
+      nodeId: number,
+      parentNodeId: number,
+      text: string,
+      modelDisplayName?: string
+    ): Message => ({
+      nodeId,
+      messageId: nodeId,
+      type: "assistant",
+      message: text,
+      files: [],
+      toolCall: null,
+      parentNodeId,
+      modelDisplayName,
+      timeSent: "2026-10-27T00:00:00Z",
+      packets: [
+        {
+          placement: { turn_index: 0 },
+          obj: {
+            type: "message_start",
+            id: `answer-${nodeId}`,
+            final_documents: [],
+            content: text,
+          },
+        },
+        { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+        { placement: { turn_index: 0 }, obj: { type: "stop" } },
+      ],
+    });
+    const tree = new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+      [2, answer(2, 1, "Answer A", "Model A")],
+      [3, answer(3, 1, "Answer B", "Model B")],
+    ]);
+    if (followed) {
+      tree.set(3, {
+        ...tree.get(3)!,
+        childrenNodeIds: [4],
+        latestChildNodeId: 4,
+      });
+      tree.set(4, {
+        ...question,
+        nodeId: 4,
+        messageId: 4,
+        parentNodeId: 3,
+        childrenNodeIds: [5],
+        latestChildNodeId: 5,
+      });
+      tree.set(5, answer(5, 4, "Answer C"));
+    }
+    useChatSessionStore
+      .getState()
+      .updateSessionData("session", { messageTree: tree });
+    render(<ChatUI {...props} />);
+
+    for (const text of ["Answer A", "Answer B"]) {
+      const time = within(
+        screen
+          .getByText(text)
+          .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!
+      ).getByTestId("message-time");
+      expect(time.closest(".opacity-0") === null).toBe(shown);
+    }
+  }
+);
+
 test("a sent message offers Edit only while the chat is idle", () => {
   render(<ChatUI {...props} onEditMessage={jest.fn()} />);
   expect(screen.getByTestId("HumanMessage/edit-button")).toBeInTheDocument();

@@ -6,6 +6,7 @@ import {
 } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 
 import React, { useRef, useMemo, useEffect, useLayoutEffect } from "react";
+import { cn } from "@opal/utils";
 import {
   Packet,
   PacketType,
@@ -57,6 +58,7 @@ import {
   ResponseCursorScope,
   type ResponseItem,
 } from "@/lib/timeline/components/Response";
+import { ResponseInset } from "@/lib/timeline/components/ResponseInset";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { getTextContent } from "@/app/app/services/packetUtils";
 import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
@@ -89,6 +91,8 @@ export interface AgentMessageProps {
   timeSent?: string;
   /** Hide the feedback/toolbar footer (used in multi-model non-preferred panels) */
   hideFooter?: boolean;
+  /** Show the footer at all times, not only on hover (the latest answer). */
+  alwaysShowFooter?: boolean;
   /** Disable autoplay for non-primary or failed responses. */
   disableTTS?: boolean;
 }
@@ -137,6 +141,7 @@ function arePropsEqual(
     prev.processingDurationSeconds === next.processingDurationSeconds &&
     prev.timeSent === next.timeSent &&
     prev.hideFooter === next.hideFooter &&
+    prev.alwaysShowFooter === next.alwaysShowFooter &&
     prev.disableTTS === next.disableTTS
     // Skip: chatState.regenerate, chatState.setPresentingDocument,
     //       most of llmManager, onMessageSelection (function/object props)
@@ -159,6 +164,7 @@ const AgentMessage = React.memo(function AgentMessage({
   processingDurationSeconds,
   timeSent,
   hideFooter,
+  alwaysShowFooter,
   disableTTS,
 }: AgentMessageProps) {
   // Returning to a mounted session restores its retained output immediately.
@@ -826,46 +832,53 @@ const AgentMessage = React.memo(function AgentMessage({
             );
           })}
 
-          {/* Feedback buttons - only show when streaming and rendering complete */}
+          {/* Time and actions, once the answer has finished rendering */}
           {isComplete && (!hideFooter || timeSent) && (
-            <Section
-              flexDirection="row"
-              justifyContent="start"
-              alignItems="center"
-              height="fit"
-              width="fit"
-              gap={0.5}
-              wrap
-              className={MESSAGE_FOOTER_REVEAL}
-            >
-              {!hideFooter && (
-                <MessageToolbar
-                  nodeId={nodeId}
-                  messageId={messageId}
-                  includeMessageSwitcher={includeMessageSwitcher}
-                  currentMessageInd={currentMessageInd}
-                  otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
-                  getPreviousMessage={getPreviousMessage}
-                  getNextMessage={getNextMessage}
-                  onMessageSelection={onMessageSelection}
-                  rawPackets={rawPackets}
-                  answerRefs={answerRefs}
-                  currentFeedback={currentFeedback}
-                  onRegenerate={onRegenerate}
-                  parentMessage={parentMessage}
-                  llmManager={llmManager}
-                  currentModelName={chatState.overriddenModel}
-                  currentModelProvider={chatState.overriddenModelProvider}
-                  citations={citations}
-                  documentMap={documentMap}
-                />
-              )}
-              {timeSent && (
-                <div className="shrink-0 px-1">
-                  <MessageTime timeSent={timeSent} />
-                </div>
-              )}
-            </Section>
+            <ResponseInset>
+              {/* Icons sit 4px inside their buttons and answer text 2px inside
+                  its paragraph, so the row moves back 2px to line them up. */}
+              <Section
+                flexDirection="row"
+                justifyContent="start"
+                alignItems="center"
+                height="fit"
+                width="fit"
+                gap={0.5}
+                wrap
+                className={cn(
+                  "-ms-0.5",
+                  !alwaysShowFooter && MESSAGE_FOOTER_REVEAL
+                )}
+              >
+                {!hideFooter && (
+                  <MessageToolbar
+                    nodeId={nodeId}
+                    messageId={messageId}
+                    includeMessageSwitcher={includeMessageSwitcher}
+                    currentMessageInd={currentMessageInd}
+                    otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
+                    getPreviousMessage={getPreviousMessage}
+                    getNextMessage={getNextMessage}
+                    onMessageSelection={onMessageSelection}
+                    rawPackets={rawPackets}
+                    answerRefs={answerRefs}
+                    currentFeedback={currentFeedback}
+                    onRegenerate={onRegenerate}
+                    parentMessage={parentMessage}
+                    llmManager={llmManager}
+                    currentModelName={chatState.overriddenModel}
+                    currentModelProvider={chatState.overriddenModelProvider}
+                    citations={citations}
+                    documentMap={documentMap}
+                  />
+                )}
+                {timeSent && (
+                  <div className="shrink-0 px-1">
+                    <MessageTime timeSent={timeSent} />
+                  </div>
+                )}
+              </Section>
+            </ResponseInset>
           )}
         </div>
       </ResponseCursorScope>
