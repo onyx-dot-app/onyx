@@ -161,6 +161,8 @@ jobs:
               - '.github/workflows/pr-playwright-tests.yml'
               - '.github/actions/setup-test-license/**'
               - '.github/actions/prebuilt-image/**'
+              - '.github/actions/build-model-server-image/**'
+              - '.github/actions/build-playwright-image/**'
               - '.github/actions/playwright-layer-cache/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
               - '.github/actions/dhi-base-images/**'
@@ -191,6 +193,7 @@ jobs:
               - '.github/workflows/pr-playwright-tests.yml'
               - '.github/actions/build-model-server-image/**'
               - '.github/actions/prebuilt-image/**'
+              - '.github/actions/build-playwright-image/**'
               - '.github/actions/playwright-layer-cache/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
               - '.github/actions/dhi-base-images/**'
@@ -207,9 +210,12 @@ jobs:
               - '.github/workflows/pr-playwright-tests.yml'
 
   build-web-image:
+    permissions:
+      actions: read
+      contents: read
     needs: changes
     outputs:
-      digest: ${{ steps.prebuilt.outputs.digest || steps.build.outputs.digest }}
+      digest: ${{ steps.build.outputs.digest }}
     if: needs.changes.outputs.playwright == 'true'
     runs-on:
       [
@@ -245,79 +251,28 @@ jobs:
           # A PR test image does not ship; build on the public bases if dhi.io is down.
           required: "false"
 
-      - name: Find a prebuilt web image
-        id: prebuilt
-        if: vars.DOCKER_NO_CACHE != 'true'
-        uses: ./.github/actions/prebuilt-image
-        with:
-          name: playwright-web
-          context: ./web
-          dockerfile: ./web/Dockerfile
-          build-config: |
-            BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
-            ${{ env.DHI_NODE_BUILD_ARGS }}
-          extra-paths: .github/workflows/pr-playwright-tests.yml
-          image-repo: ${{ env.RUNS_ON_ECR_CACHE }}
-
-      - name: Find cached web build layers
-        id: layers
-        if: steps.prebuilt.outputs.digest == '' && vars.DOCKER_NO_CACHE != 'true'
-        uses: ./.github/actions/playwright-layer-cache
+      - name: Build web image
+        id: build
+        uses: ./.github/actions/build-playwright-image
         with:
           image: web
-          repository: ${{ env.RUNS_ON_ECR_CACHE }}
-
-      # SKIP_TYPE_CHECK cuts the build time of this image. Types are still checked
-      # by the `typescript-check` prek hook in the Quality Checks PR workflow.
-      - name: Build and push Web Docker image
-        id: build
-        if: steps.prebuilt.outputs.digest == ''
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
-        with:
-          context: ./web
-          file: ./web/Dockerfile
-          platforms: linux/arm64
-          tags: ${{ env.RUNS_ON_ECR_CACHE }}:playwright-test-web-${{ github.run_id }}
-          # Reproducible builds would otherwise retag one digest every run and hit ECR's 1000-tags-per-image cap.
-          labels: ci.run-id=${{ github.run_id }}
-          push: true
-          # Attestations attach as ECR referrers to the image digest, which is
-          # stable across runs and caps out at 100 per subject.
-          provenance: false
-          sbom: false
+          target: runner
+          # The Quality Checks workflow already runs the TypeScript check.
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
             ${{ env.DHI_NODE_BUILD_ARGS }}
             SKIP_TYPE_CHECK=1
-          # The GitHub cache authenticates the digest. PRs can overwrite ECR tags.
-          cache-from: |
-            ${{ steps.layers.outputs.cache-from }}
-            type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-web-server:latest
-          cache-to: ${{ steps.layers.outputs.cache-to }}
-          no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
-
-      - name: Save the web layer cache digest
-        if: steps.layers.outputs.cache-to != '' && steps.build.outcome == 'success' && fromJSON(steps.build.outputs.metadata)['cache.manifest'] != ''
-        continue-on-error: true
-        uses: ./.github/actions/playwright-layer-cache
-        with:
-          image: web
+          published-image: ${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-web-server:latest
           repository: ${{ env.RUNS_ON_ECR_CACHE }}
-          # BuildKit encodes cache.manifest as a JSON string inside its metadata.
-          digest: ${{ fromJSON(fromJSON(steps.build.outputs.metadata)['cache.manifest']).digest }}
-
-      - name: Save the web image digest
-        if: steps.build.outcome == 'success' && steps.prebuilt.outputs.save-key != ''
-        uses: ./.github/actions/prebuilt-image
-        with:
-          name: playwright-web
-          save-key: ${{ steps.prebuilt.outputs.save-key }}
-          save-digest: ${{ steps.build.outputs.digest }}
+          no-cache: ${{ vars.DOCKER_NO_CACHE }}
 
   build-backend-image:
+    permissions:
+      actions: read
+      contents: read
     needs: changes
     outputs:
-      digest: ${{ steps.prebuilt.outputs.digest || steps.build.outputs.digest }}
+      digest: ${{ steps.build.outputs.digest }}
     if: >-
       needs.changes.outputs.playwright == 'true' ||
       needs.changes.outputs.airgap == 'true'
@@ -345,73 +300,22 @@ jobs:
         with:
           ecr-registry: ${{ vars.ECR_REGISTRY }}
 
-      - name: Find a prebuilt backend image
-        id: prebuilt
-        if: vars.DOCKER_NO_CACHE != 'true'
-        uses: ./.github/actions/prebuilt-image
-        with:
-          name: playwright-backend
-          context: ./backend
-          dockerfile: ./backend/Dockerfile
-          build-config: |
-            BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
-          extra-paths: .github/workflows/pr-playwright-tests.yml
-          image-repo: ${{ env.RUNS_ON_ECR_CACHE }}
-
-      - name: Find cached backend build layers
-        id: layers
-        if: steps.prebuilt.outputs.digest == '' && vars.DOCKER_NO_CACHE != 'true'
-        uses: ./.github/actions/playwright-layer-cache
+      - name: Build backend image
+        id: build
+        uses: ./.github/actions/build-playwright-image
         with:
           image: backend
-          repository: ${{ env.RUNS_ON_ECR_CACHE }}
-
-      - name: Build and push Backend Docker image
-        id: build
-        if: steps.prebuilt.outputs.digest == ''
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
-        with:
-          context: ./backend
-          file: ./backend/Dockerfile
-          # The production image; the Dockerfile's default (last) stage is the dev variant.
           target: runtime
-          platforms: linux/arm64
-          tags: ${{ env.RUNS_ON_ECR_CACHE }}:playwright-test-backend-${{ github.run_id }}
-          # Reproducible builds would otherwise retag one digest every run and hit ECR's 1000-tags-per-image cap.
-          labels: ci.run-id=${{ github.run_id }}
-          push: true
-          # Attestations attach as ECR referrers to the image digest, which is
-          # stable across runs and caps out at 100 per subject.
-          provenance: false
-          sbom: false
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
-          # The GitHub cache authenticates the digest. PRs can overwrite ECR tags.
-          cache-from: |
-            ${{ steps.layers.outputs.cache-from }}
-            type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-backend:latest
-          cache-to: ${{ steps.layers.outputs.cache-to }}
-          no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
-
-      - name: Save the backend layer cache digest
-        if: steps.layers.outputs.cache-to != '' && steps.build.outcome == 'success' && fromJSON(steps.build.outputs.metadata)['cache.manifest'] != ''
-        continue-on-error: true
-        uses: ./.github/actions/playwright-layer-cache
-        with:
-          image: backend
+          published-image: ${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-backend:latest
           repository: ${{ env.RUNS_ON_ECR_CACHE }}
-          # BuildKit encodes cache.manifest as a JSON string inside its metadata.
-          digest: ${{ fromJSON(fromJSON(steps.build.outputs.metadata)['cache.manifest']).digest }}
-
-      - name: Save the backend image digest
-        if: steps.build.outcome == 'success' && steps.prebuilt.outputs.save-key != ''
-        uses: ./.github/actions/prebuilt-image
-        with:
-          name: playwright-backend
-          save-key: ${{ steps.prebuilt.outputs.save-key }}
-          save-digest: ${{ steps.build.outputs.digest }}
+          no-cache: ${{ vars.DOCKER_NO_CACHE }}
 
   build-model-server-image:
+    permissions:
+      actions: read
+      contents: read
     needs: changes
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -444,6 +348,7 @@ jobs:
           github-sha: ${{ github.event.pull_request.head.sha || github.sha }}
           run-id: ${{ github.run_id }}
           tag-prefix: playwright-test-model-server
+          persist-pr-digest: "true"
           platforms: linux/arm64
           ecr-registry: ${{ vars.ECR_REGISTRY }}
           docker-username: ${{ secrets.DOCKER_USERNAME }}

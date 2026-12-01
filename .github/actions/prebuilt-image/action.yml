@@ -28,7 +28,7 @@ inputs:
     required: false
     default: ""
   persist-pr-digest:
-    description: "Also persist the digest as an artifact scoped to a same-repository PR. Requires actions: read."
+    description: "Persist digests from main and same-repository PRs as workflow artifacts. Requires actions: read."
     default: "false"
   save-key:
     description: "The save-key output of the find call"
@@ -104,12 +104,21 @@ runs:
         echo "prefix=${prefix}" >> "$GITHUB_OUTPUT"
         echo "save-key=${prefix}${RUN_SUFFIX}" >> "$GITHUB_OUTPUT"
 
+    - name: Restore a retained image digest
+      id: artifact
+      if: >-
+        inputs.persist-pr-digest == 'true' && github.event_name == 'pull_request' &&
+        steps.key.outputs.prefix != ''
+      uses: ./.github/actions/prebuilt-image/artifact
+      with:
+        prefix: ${{ steps.key.outputs.prefix }}
+        repository: ${{ inputs.image-repo }}
+
     # Fork pull requests can write RunsOn's S3 cache and the ECR cache. They
-    # cannot write a main branch entry in GitHub's cache, so the digests live
-    # there. Push runs on main always build, so the newest main entry stays fresh.
+    # cannot write a main branch entry in GitHub's cache.
     - name: Restore the digest of an earlier build
       id: restore
-      if: github.event_name == 'pull_request' && steps.key.outputs.prefix != ''
+      if: github.event_name == 'pull_request' && steps.key.outputs.prefix != '' && steps.artifact.outputs.digest == ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .prebuilt-image/${{ inputs.name }}
@@ -136,25 +145,6 @@ runs:
           fi
         fi
 
-    - name: Restore a verified digest from this PR
-      id: artifact
-      if: >-
-        inputs.persist-pr-digest == 'true' &&
-        github.event_name == 'pull_request' &&
-        github.event.pull_request.head.repo.id == github.event.repository.id &&
-        steps.key.outputs.prefix != '' && steps.verify.outputs.digest == ''
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
-        HEAD_BRANCH: ${{ github.head_ref }}
-        ARTIFACT_NAME: ${{ steps.key.outputs.prefix }}pr-${{ github.event.pull_request.number }}
-        IMAGE_REPO: ${{ inputs.image-repo }}
-      run: |
-        if ! bash "$GITHUB_ACTION_PATH/restore-pr-digest.sh"; then
-          echo "::notice::Could not restore the image digest artifact. Building the image."
-        fi
-
     - name: Write the digest of this build
       id: write-digest
       if: inputs.save-digest != '' && inputs.save-key != ''
@@ -175,17 +165,11 @@ runs:
         path: .prebuilt-image/${{ inputs.name }}
         key: ${{ inputs.save-key }}
 
-    - name: Persist the digest for future runs of this PR
+    - name: Persist the verified image digest
       if: >-
-        inputs.persist-pr-digest == 'true' && github.event_name == 'pull_request' &&
-        github.event.pull_request.head.repo.id == github.event.repository.id &&
-        (steps.write-digest.outputs.prefix != '' ||
-        (steps.key.outputs.prefix != '' && steps.verify.outputs.digest != ''))
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-      continue-on-error: true
+        inputs.persist-pr-digest == 'true' &&
+        (steps.write-digest.outputs.prefix != '' || steps.verify.outputs.digest != '' || steps.artifact.outputs.digest != '')
+      uses: ./.github/actions/prebuilt-image/artifact
       with:
-        name: ${{ steps.write-digest.outputs.prefix || steps.key.outputs.prefix }}pr-${{ github.event.pull_request.number }}
-        path: .prebuilt-image/${{ inputs.name }}/digest
-        include-hidden-files: true
-        retention-days: 7
-        overwrite: true
+        prefix: ${{ steps.write-digest.outputs.prefix || steps.key.outputs.prefix }}
+        digest: ${{ inputs.save-digest || steps.verify.outputs.digest || steps.artifact.outputs.digest }}
