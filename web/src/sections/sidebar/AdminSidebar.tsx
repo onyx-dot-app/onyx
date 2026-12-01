@@ -183,7 +183,7 @@ export default function AdminSidebar() {
                 title={
                   group.sectionId ? sectionLabels[group.sectionId] : undefined
                 }
-                >
+              >
                 {group.items.map(({ link, icon, nameId, beta }) => (
                   <SidebarTab
                     key={link}

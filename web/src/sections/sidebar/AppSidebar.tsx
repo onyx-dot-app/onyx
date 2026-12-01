@@ -50,12 +50,7 @@ import { SidebarTab } from "@opal/components";
 import { ChatSession } from "@/app/app/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useCreateModal } from "@opal/components";
-import {
-  SvgEditBig,
-  SvgFolderPlus,
-  SvgPlus,
-  SvgSearchMenu,
-} from "@opal/icons";
+import { SvgEditBig, SvgFolderPlus, SvgPlus, SvgSearchMenu } from "@opal/icons";
 import { NEW_SCHEDULED_TASK_PATH } from "@/lib/scheduledTasks/paths";
 import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTasksSidebarContent";
 import ChatSearchCommandMenu, {
@@ -223,7 +218,6 @@ export default function AppSidebar() {
   >(null);
   const moveCustomAgentModal = useCreateModal();
 
-
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
@@ -351,7 +345,6 @@ export default function AppSidebar() {
     </SidebarTab>
   );
 
-
   return (
     // One menu for every window, so a peek docking or a window switch keeps
     // an open search; the Chat sidebar shows its trigger.
@@ -390,7 +383,6 @@ export default function AppSidebar() {
           }}
         />
       </moveCustomAgentModal.Provider>
-
 
       <SidebarLayouts.Root
         peek={peekWindow}
