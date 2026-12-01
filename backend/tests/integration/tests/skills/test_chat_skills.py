@@ -167,11 +167,9 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
     assert preview.warnings == []
     assert preview.skills[0].warnings == []
     upload = SkillManager.upload_plugin(admin_user, bundle.getvalue())
+    chat_session = ChatSessionManager.create(user_performing_action=admin_user)
     try:
         assert upload.enabled
-        chat_session_id = ChatSessionManager.create(
-            user_performing_action=admin_user
-        ).id
         mock_llm.conversation(
             "chat",
             tool_call_reply(
@@ -189,7 +187,7 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
         )
 
         response = ChatSessionManager.send_message(
-            chat_session_id=chat_session_id,
+            chat_session_id=chat_session.id,
             message="Triage the bugs.",
             user_performing_action=admin_user,
         )
@@ -199,6 +197,7 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
         _, answer_request = mock_llm.requests_in("chat")
         assert _as_read(skill_md) in (answer_request.tool_result("call_read") or "")
     finally:
+        ChatSessionManager.hard_delete(chat_session, admin_user)
         SkillManager.delete_custom(upload.plugin, admin_user)
 
 
