@@ -26,6 +26,10 @@ ENGINEERING = f"{DOMAIN_SID}-2001"
 RESTRICTED = f"{DOMAIN_SID}-2002"
 # Holds Domain Users as a nested group, and no user directly.
 STAFF = f"{DOMAIN_SID}-2003"
+# A distribution group with Carol, nested in Project.
+MAILING_LIST = f"{DOMAIN_SID}-2004"
+# Holds Engineering and the mailing list.
+PROJECT = f"{DOMAIN_SID}-2005"
 DOMAIN_USERS = f"{DOMAIN_SID}-513"
 
 USERS: list[DirectoryUser] = [
@@ -43,18 +47,30 @@ USERS: list[DirectoryUser] = [
         sid=SERVICE, user_principal_name="svc@corp.example.com", enabled=True
     ),
 ]
-# The users whose memberOf chain reaches each group. As in a real domain,
-# primary group membership is not in memberOf.
+# The direct user members of each group, as memberOf holds them. As in a
+# real domain, primary group membership is not in memberOf.
 GROUP_MEMBERS: dict[str, list[str]] = {
     ENGINEERING: [ALICE, BOB],
     RESTRICTED: [CAROL, DISABLED_DAVE],
     STAFF: [],
     DOMAIN_USERS: [],
+    PROJECT: [],
+    MAILING_LIST: [CAROL],
 }
+SECURITY_GROUPS: list[str] = [
+    ENGINEERING,
+    RESTRICTED,
+    STAFF,
+    DOMAIN_USERS,
+    PROJECT,
+]
 # Every user has Domain Users as its primary group.
 PRIMARY_GROUP_RID = 513
-# The groups nested in each group, at any depth.
-NESTED_GROUPS: dict[str, list[str]] = {STAFF: [DOMAIN_USERS]}
+# The direct member groups of each group.
+MEMBER_GROUPS: dict[str, list[str]] = {
+    STAFF: [DOMAIN_USERS],
+    PROJECT: [ENGINEERING, MAILING_LIST],
+}
 
 
 def group(sid: str) -> DirectoryGroup:
@@ -102,32 +118,43 @@ def directory_ops(users: list[DirectoryUser] | None = None) -> MagicMock:
         base_dn: str,  # noqa: ARG001
         cookie: bytes | None = None,  # noqa: ARG001
         page_size: int = 1000,  # noqa: ARG001
-        nested_in: DirectoryGroup | None = None,
+        member_of: DirectoryGroup | None = None,
     ) -> DirectoryGroupPage:
         sids: list[str] = (
-            list(GROUP_MEMBERS)
-            if nested_in is None
-            else NESTED_GROUPS.get(nested_in.sid, [])
+            SECURITY_GROUPS
+            if member_of is None
+            else [
+                sid
+                for sid in MEMBER_GROUPS.get(member_of.sid, [])
+                if sid in SECURITY_GROUPS
+            ]
         )
         return DirectoryGroupPage(groups=[group(sid) for sid in sids], cookie=None)
 
     def list_members(
         *,
         base_dn: str,  # noqa: ARG001
-        group: DirectoryGroup | None,
+        group_dns: Sequence[str] = (),
         primary_group_rids: Sequence[int] = (),
         cookie: bytes | None = None,  # noqa: ARG001
         page_size: int = 1000,  # noqa: ARG001
     ) -> DirectorySidPage:
-        sids: list[str] = list(GROUP_MEMBERS[group.sid]) if group else []
-        if PRIMARY_GROUP_RID in primary_group_rids:
-            sids.extend(user.sid for user in served if user.sid not in sids)
+        sids: list[str] = [
+            user.sid
+            for user in served
+            if PRIMARY_GROUP_RID in primary_group_rids
+            or any(
+                group(sid).distinguished_name in group_dns
+                for sid, members in GROUP_MEMBERS.items()
+                if user.sid in members
+            )
+        ]
         return DirectorySidPage(sids=sids, cookie=None)
 
     ops.list_directory_users.side_effect = list_users
     ops.list_directory_groups.side_effect = list_groups
     ops.find_directory_group.side_effect = lambda *, base_dn, sid: (  # noqa: ARG005
-        group(sid) if sid in GROUP_MEMBERS else None
+        group(sid) if sid in SECURITY_GROUPS else None
     )
     ops.list_group_member_sids.side_effect = list_members
     return ops

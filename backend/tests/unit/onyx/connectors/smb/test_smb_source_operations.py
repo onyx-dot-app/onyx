@@ -392,17 +392,32 @@ def _ldap_gateway(result: dict[str, object]) -> tuple[SmbSourceOperations, Magic
     return gateway, connection
 
 
-def test_a_member_search_matches_the_primary_group_rids_it_is_given() -> None:
+def test_a_member_search_matches_direct_members_and_primary_group_rids() -> None:
     gateway, connection = _ldap_gateway({"result": 0, "controls": {}})
 
     page = gateway.list_group_member_sids(
-        base_dn="DC=corp", group=_ENGINEERING, primary_group_rids=[513, 2001]
+        base_dn="DC=corp",
+        group_dns=[_ENGINEERING.distinguished_name],
+        primary_group_rids=[513, 2001],
     )
 
     assert page.sids == ["S-1-5-21-1-2-3-1101"] and page.cookie is None
     search_filter: str = connection.search.call_args.args[1]
     assert "(primaryGroupID=513)(primaryGroupID=2001)" in search_filter
-    assert "memberOf:1.2.840.113556.1.4.1941:=CN=Engineering,DC=corp" in search_filter
+    # Direct members only: a chain rule would pass through distribution groups.
+    assert "(memberOf=CN=Engineering,DC=corp)" in search_filter
+    assert "1.2.840.113556.1.4.1941" not in search_filter
+
+
+def test_nested_groups_are_listed_one_level_at_a_time_and_security_only() -> None:
+    gateway, connection = _ldap_gateway({"result": 0, "controls": {}})
+    connection.search.return_value = (True, {"result": 0}, [], None)
+
+    gateway.list_directory_groups(base_dn="DC=corp", member_of=_ENGINEERING)
+
+    search_filter: str = connection.search.call_args.args[1]
+    assert "(memberOf=CN=Engineering,DC=corp)" in search_filter
+    assert "(groupType:1.2.840.113556.1.4.803:=2147483648)" in search_filter
 
 
 @pytest.mark.parametrize("code", [3, 4, 10])
@@ -411,4 +426,6 @@ def test_an_incomplete_ldap_answer_is_an_error_not_a_short_listing(code: int) ->
     gateway, _ = _ldap_gateway({"result": code, "description": "limit"})
 
     with pytest.raises(DirectoryRequestError, match="incomplete"):
-        gateway.list_group_member_sids(base_dn="DC=corp", group=_ENGINEERING)
+        gateway.list_group_member_sids(
+            base_dn="DC=corp", group_dns=[_ENGINEERING.distinguished_name]
+        )

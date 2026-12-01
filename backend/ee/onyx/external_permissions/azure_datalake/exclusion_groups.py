@@ -5,7 +5,7 @@ from ee.onyx.external_permissions.microsoft_utils.exclusion_groups import (
     ExclusionGroupCodec,
 )
 from ee.onyx.external_permissions.microsoft_utils.exclusion_groups import (
-    exclusion_group_members as exclusion_group_members,
+    exclusion_group_emails as exclusion_group_emails,
 )
 from ee.onyx.external_permissions.microsoft_utils.principal_sets import PrincipalTerm
 

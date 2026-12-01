@@ -119,6 +119,9 @@ def test_group_members_check_finds_domain_users_by_sid() -> None:
 
     assert isinstance(output, CheckOutput)
     assert output.summary == f"The members of {DOMAIN_SID}-513 are readable"
+    assert gateway.list_group_member_sids.call_args.kwargs["group_dns"] == [
+        f"CN={DOMAIN_SID}-513,DC=corp,DC=example,DC=com"
+    ]
     assert gateway.list_group_member_sids.call_args.kwargs["primary_group_rids"] == [
         513
     ]

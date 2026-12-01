@@ -225,7 +225,7 @@ class _DirectoryGroupMembersCheck(_DirectoryCheck):
         probe(
             lambda: gateway.list_group_member_sids(
                 base_dn=info.base_dn,
-                group=group,
+                group_dns=[group.distinguished_name],
                 primary_group_rids=[_DOMAIN_USERS_RID],
                 page_size=_GROUP_SAMPLE_SIZE,
             ),
