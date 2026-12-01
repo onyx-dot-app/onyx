@@ -300,8 +300,8 @@ const SMB_SPEC = defineCredentialSpec({
     {
       value: "kerberos",
       label: "kerberos",
+      // No domain: the realm names it.
       fields: [
-        "smb_domain",
         "smb_username",
         "smb_password",
         "kerberos_realm",
