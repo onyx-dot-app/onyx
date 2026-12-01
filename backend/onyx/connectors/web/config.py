@@ -6,6 +6,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.connectors.connector_config import ConnectorConfig
 from onyx.connectors.field_policy import FieldClass, FieldPolicy, ScopeOpaque
+from onyx.server.playground import (
+    PlaygroundRestrictedFeature,
+    is_restricted_in_playground,
+)
 from shared_configs.configs import IS_PLAYGROUND, PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR
 
 _OPAQUE_SCOPE = FieldPolicy(FieldClass.SCOPE, scope=ScopeOpaque())
@@ -45,15 +49,14 @@ def sitemap_too_large_message(pages: int, limit: int) -> str:
     return (
         f"This is a playground limit. The sitemap lists {pages} pages, and "
         f"the playground indexes a sitemap of up to {limit} pages. Use a "
-        "smaller sitemap or a single page. Your own Onyx has no such limit."
+        "smaller sitemap or a single page, or talk to sales to raise it."
     )
 
 
 def is_recursive_crawl_refused(web_connector_type: str) -> bool:
     """A recursive crawl is not available on the playground."""
-    return (
-        IS_PLAYGROUND
-        and web_connector_type == WEB_CONNECTOR_VALID_SETTINGS.RECURSIVE.value
+    return web_connector_type == WEB_CONNECTOR_VALID_SETTINGS.RECURSIVE.value and (
+        is_restricted_in_playground(PlaygroundRestrictedFeature.RECURSIVE_CRAWL)
     )
 
 

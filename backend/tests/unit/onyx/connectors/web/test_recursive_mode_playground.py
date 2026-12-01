@@ -12,7 +12,7 @@ BASE_URL = "https://example.com"
 
 @pytest.fixture
 def playground(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("onyx.connectors.web.config.IS_PLAYGROUND", True)
+    monkeypatch.setattr("onyx.server.playground.IS_PLAYGROUND", True)
 
 
 @pytest.mark.usefixtures("playground")
@@ -45,7 +45,10 @@ def test_connector_refuses_a_recursive_crawl_on_the_playground() -> None:
         WebConnector(base_url=BASE_URL, web_connector_type="recursive")
 
 
-def test_recursive_crawl_is_allowed_off_the_playground() -> None:
+def test_recursive_crawl_is_allowed_off_the_playground(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("onyx.server.playground.IS_PLAYGROUND", False)
     config = WebConnectorConfig.model_validate({"base_url": BASE_URL})
     assert config.web_connector_type == "recursive"
     assert WebConnector(base_url=BASE_URL).recursive
