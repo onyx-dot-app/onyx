@@ -102,39 +102,6 @@ def test_harness_backends_per_runtime(
     assert settings["CONTAINER_HARNESS_ENABLED"] is containers
 
 
-def test_sandbox_image_fallback_is_not_derived_from_onyx_version(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv("SANDBOX_CONTAINER_IMAGE", raising=False)
-    monkeypatch.setenv("ONYX_VERSION", "v4.1.2")
-
-    settings = runpy.run_path(configs.__file__)
-
-    assert settings["SANDBOX_CONTAINER_IMAGE"] == "onyxdotapp/sandbox:latest"
-
-
-def test_sandbox_image_override_wins(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("ONYX_VERSION", "v4.1.2")
-    monkeypatch.setenv("SANDBOX_CONTAINER_IMAGE", "onyxdotapp/sandbox:ctx-123")
-
-    settings = runpy.run_path(configs.__file__)
-
-    assert settings["SANDBOX_CONTAINER_IMAGE"] == "onyxdotapp/sandbox:ctx-123"
-
-
-def test_blank_sandbox_image_override_does_not_emit_blank_image(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("ONYX_VERSION", "v4.1.2")
-    monkeypatch.setenv("SANDBOX_CONTAINER_IMAGE", "  ")
-
-    settings = runpy.run_path(configs.__file__)
-
-    assert settings["SANDBOX_CONTAINER_IMAGE"] == "onyxdotapp/sandbox:latest"
-
-
 def test_sandbox_timing_defaults_match_existing_behavior(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

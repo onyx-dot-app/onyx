@@ -70,9 +70,6 @@ Docker compose follows the normal app-image `IMAGE_TAG` behavior, including the
 default `latest`. Kubernetes deployments should prefer immutable application
 release tags unless they deliberately opt into moving tags.
 
-`SANDBOX_CONTAINER_IMAGE` remains an internal escape hatch for local testing,
-staging, cloud, and emergency operations.
-
 ## What's Baked Into the Image
 
 - **Base**: `python:3.13-slim` (Debian-based) with Node.js 24 copied from `node:24-trixie-slim`
