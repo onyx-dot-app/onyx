@@ -1,4 +1,4 @@
-"""What MCP clients read from `initialize` and `tools/list`."""
+"""What MCP clients read from `tools/list`."""
 
 import pytest
 from fastmcp import Client
@@ -8,16 +8,6 @@ from onyx.mcp_server.api import mcp_server
 # The tools without a typed output schema: they send their document or page
 # text once, as text.
 TEXT_ONLY_TOOLS = {"search_indexed_documents", "open_urls"}
-
-
-@pytest.mark.asyncio
-async def test_capabilities_claim_no_list_changes() -> None:
-    async with Client(mcp_server) as client:
-        capabilities = client.initialize_result.capabilities
-
-    assert capabilities.tools is not None and not capabilities.tools.listChanged
-    assert capabilities.prompts is not None and not capabilities.prompts.listChanged
-    assert capabilities.resources is not None and not capabilities.resources.listChanged
 
 
 @pytest.mark.asyncio

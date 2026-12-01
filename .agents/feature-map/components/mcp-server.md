@@ -182,10 +182,7 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
    that forwards the whole result pays twice. Every other tool returns
    a Pydantic model from `mcp_server/models.py`, so it declares a typed output
    schema that code mode clients turn into result types; a `dict` return gives
-   a bare object schema and no types. `mcp_server/api.py` sets the low-level
-   server's `notification_options` to all false, so FastMCP does not claim
-   `listChanged` for tools, prompts and resources: these lists never change at
-   runtime, and a stateless server has no session to notify. `_to_mcp_dict` omits empty
+   a bare object schema and no types. `_to_mcp_dict` omits empty
    `metadata` to keep results small.
 5. `errors-are-tool-errors` **A failed call raises `ToolError`; an empty result
    does not.** `mcp_server/tools/search.py:_tool_error` wraps the
