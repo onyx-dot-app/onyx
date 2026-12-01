@@ -246,9 +246,13 @@ found keep the inherited access until the next run.
 2. `sharing-link-public-is-behavior` **`treat_sharing_link_as_public` is a
    BEHAVIOR field.** It changes the access list of indexed documents, so an
    edit re-indexes everything.
-3. `ad-enumeration-ee-only` **`exhaustive_ad_enumeration` is read only by the
-   EE group sync, the EE perm-sync probe and the checks.** Indexing ignores it, so a change needs no
-   re-index.
+3. `item-only-groups-from-stored-access` **Group sync also expands the Entra
+   groups that only a file or folder grants.** The site role assignments do
+   not name them, so SharePoint and Teams group sync read them from the
+   pair's stored document and node access
+   (`backend/ee/onyx/external_permissions/microsoft_utils/stored_entra_groups.py`).
+   A group first appears there after a doc sync, so its members get access
+   at the next group sync. No sync lists every group of the tenant.
 4. `validation-error-not-runtime-error` **Raising `ConnectorValidationError`
    from auth code is not the same as `RuntimeError`.** A validation error
    cancels the index attempt and counts toward marking the credential invalid
