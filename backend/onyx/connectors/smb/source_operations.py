@@ -168,8 +168,6 @@ LDAP_PAGE_SIZE = 1000
 MAX_LDAP_PAGES = 10_000
 _LDAP_SUCCESS = 0
 _PAGED_RESULTS_CONTROL = "1.2.840.113556.1.4.319"
-# Matches a group and every group nested in it.
-_MATCHING_RULE_IN_CHAIN = "1.2.840.113556.1.4.1941"
 _MATCHING_RULE_BIT_AND = "1.2.840.113556.1.4.803"
 # The groupType bit of a security group. A distribution group grants nothing.
 _SECURITY_GROUP_TYPE = 0x80000000
@@ -804,11 +802,15 @@ class SmbSourceOperations(SourceOperations):
         return connection
 
     def _ldap(self) -> LdapConnection:
-        if self._ldap_connection is None:
+        # A local copy: another thread's _drop_ldap can clear the field.
+        connection: LdapConnection | None = self._ldap_connection
+        if connection is None:
             with self._session_lock:
-                if self._ldap_connection is None:
-                    self._ldap_connection = self._open_ldap()
-        return self._ldap_connection
+                connection = self._ldap_connection
+                if connection is None:
+                    connection = self._open_ldap()
+                    self._ldap_connection = connection
+        return connection
 
     def _drop_ldap(self) -> None:
         with self._session_lock:
@@ -989,16 +991,15 @@ class SmbSourceOperations(SourceOperations):
         base_dn: str,
         cookie: bytes | None = None,
         page_size: int = LDAP_PAGE_SIZE,
-        nested_in: DirectoryGroup | None = None,
+        member_of: DirectoryGroup | None = None,
     ) -> DirectoryGroupPage:
-        """One page of the domain's security groups. With ``nested_in``,
-        only the groups nested in that group, at any depth."""
+        """One page of the domain's security groups. With ``member_of``,
+        only the direct members of that group."""
         search_filter: str = _SECURITY_GROUP_FILTER
-        if nested_in is not None:
+        if member_of is not None:
             search_filter = (
                 f"(&{_SECURITY_GROUP_FILTER}"
-                f"(memberOf:{_MATCHING_RULE_IN_CHAIN}:="
-                f"{escape_filter_chars(nested_in.distinguished_name)}))"
+                f"(memberOf={escape_filter_chars(member_of.distinguished_name)}))"
             )
         entries, next_cookie = self._ldap_search(
             base=base_dn,
@@ -1022,12 +1023,13 @@ class SmbSourceOperations(SourceOperations):
         consumes=OperationConsumes.CREDENTIAL,
     )
     def find_directory_group(self, *, base_dn: str, sid: str) -> DirectoryGroup | None:
-        """The domain group with this SID. None for a SID the domain does not
-        know as a group, e.g. a local group of the file server."""
+        """The domain security group with this SID. None for a SID the
+        domain does not know as one, e.g. a local group of the file server. A
+        distribution group is not in an access token, so it grants nothing."""
         entries, _ = self._ldap_search(
             base=base_dn,
             search_filter=(
-                f"(&{_GROUP_CATEGORY_FILTER}(objectSid={escape_filter_chars(sid)}))"
+                f"(&{_SECURITY_GROUP_FILTER}(objectSid={escape_filter_chars(sid)}))"
             ),
             attributes=_GROUP_ATTRIBUTES,
             target=f"the group {sid}",
@@ -1042,22 +1044,18 @@ class SmbSourceOperations(SourceOperations):
         self,
         *,
         base_dn: str,
-        group: DirectoryGroup | None,
+        group_dns: Sequence[str] = (),
         primary_group_rids: Sequence[int] = (),
         cookie: bytes | None = None,
         page_size: int = LDAP_PAGE_SIZE,
     ) -> DirectorySidPage:
-        """One page of the SIDs of the users that are in ``group``, members
-        of nested groups included, or whose primary group has one of
+        """One page of the SIDs of the users that are direct members of a
+        group in ``group_dns``, or whose primary group has one of
         ``primary_group_rids``. ``memberOf`` does not hold a user's primary
-        group, so the caller gives the RIDs of the group and of the groups
-        nested in it."""
-        terms: list[str] = [f"(primaryGroupID={rid})" for rid in primary_group_rids]
-        if group is not None:
-            terms.append(
-                f"(memberOf:{_MATCHING_RULE_IN_CHAIN}:="
-                f"{escape_filter_chars(group.distinguished_name)})"
-            )
+        group, so the caller gives both for the groups it expands."""
+        terms: list[str] = [
+            f"(memberOf={escape_filter_chars(dn)})" for dn in group_dns
+        ] + [f"(primaryGroupID={rid})" for rid in primary_group_rids]
         if not terms:
             raise ValueError("Bug: a member search needs a group or a RID.")
         entries, next_cookie = self._ldap_search(
@@ -1066,11 +1064,7 @@ class SmbSourceOperations(SourceOperations):
             attributes=["objectSid"],
             cookie=cookie,
             page_size=page_size,
-            target=(
-                f"the members of the group {group.sid}"
-                if group is not None
-                else "the users of primary groups"
-            ),
+            target="the members of a group",
         )
         return DirectorySidPage(
             sids=[sid for entry in entries if (sid := _sid(entry)) is not None],

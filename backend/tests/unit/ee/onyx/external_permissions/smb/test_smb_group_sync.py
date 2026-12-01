@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest
 
 from ee.onyx.external_permissions.microsoft_utils.exclusion_groups import (
-    exclusion_group_members,
+    exclusion_group_emails,
 )
 from ee.onyx.external_permissions.microsoft_utils.principal_sets import (
     everyone_term,
@@ -17,7 +17,7 @@ from ee.onyx.external_permissions.smb.exclusion_groups import (
     parse_exclusion_group_id,
 )
 from ee.onyx.external_permissions.smb.group_sync import domain_groups
-from onyx.connectors.smb.models import EmailAttribute
+from onyx.connectors.smb.models import DirectoryUser, EmailAttribute
 from onyx.connectors.smb.sid import (
     MalformedSidError,
     domain_sid_of,
@@ -32,6 +32,8 @@ from tests.unit.ee.onyx.external_permissions.smb.smb_fakes import (
     DOMAIN_SID,
     DOMAIN_USERS,
     ENGINEERING,
+    MAILING_LIST,
+    PROJECT,
     RESTRICTED,
     SERVICE,
     STAFF,
@@ -173,23 +175,52 @@ def test_a_group_holds_the_users_whose_primary_group_is_nested_in_it() -> None:
     }
     # A deny on Staff removes every user of the domain.
     assert (
-        exclusion_group_members(everyone_term(excluded_groups=[STAFF]), directory)
-        == frozenset()
+        exclusion_group_emails(everyone_term(excluded_groups=[STAFF]), directory)
+        == set()
     )
+
+
+def test_a_group_reached_only_through_a_distribution_group_grants_nothing() -> None:
+    # Project holds Engineering (a security group) and a distribution group
+    # with Carol. An access token holds only security groups.
+    directory = ActiveDirectory(directory_ops(), EmailAttribute.MAIL)
+
+    assert directory.group_members(PROJECT) == {ALICE, BOB}
+    # The distribution group itself is no group of the domain's access.
+    assert directory.group(MAILING_LIST) is None
+
+
+def test_an_address_shared_with_an_excluded_user_is_never_granted() -> None:
+    twin = f"{DOMAIN_SID}-1201"
+    users = [
+        DirectoryUser(sid=ALICE, mail="alice@example.com", enabled=True),
+        DirectoryUser(sid=twin, mail="Alice@Example.com", enabled=True),
+        DirectoryUser(sid=BOB, mail="bob@example.com", enabled=True),
+    ]
+    directory = ActiveDirectory(directory_ops(users), EmailAttribute.MAIL)
+
+    emails = exclusion_group_emails(everyone_term(excluded_users=[twin]), directory)
+
+    # Alice's account is not excluded, but Onyx cannot tell it from the twin.
+    assert emails == {"bob@example.com"}
 
 
 def test_many_primary_group_rids_are_searched_in_more_than_one_filter() -> None:
     ops = directory_ops()
     directory = ActiveDirectory(ops, EmailAttribute.MAIL)
 
-    with patch.object(directory_module, "MAX_PRIMARY_GROUP_TERMS", 1):
+    with patch.object(directory_module, "MAX_MEMBER_FILTER_TERMS", 1):
         members = directory.group_members(STAFF)
 
     assert members == {ALICE, BOB, CAROL, DISABLED_DAVE, SERVICE}
     calls = ops.list_group_member_sids.call_args_list
-    assert [call.kwargs["primary_group_rids"] for call in calls] == [[513], [2003]]
-    # Only the first search carries the memberOf term.
-    assert calls[0].kwargs["group"].sid == STAFF and calls[1].kwargs["group"] is None
+    assert [len(call.kwargs["group_dns"]) for call in calls] == [1, 1, 0, 0]
+    assert [call.kwargs["primary_group_rids"] for call in calls] == [
+        [],
+        [],
+        [513],
+        [2003],
+    ]
 
 
 def test_group_sync_does_not_look_up_the_groups_it_listed() -> None:

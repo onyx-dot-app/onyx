@@ -4,7 +4,6 @@ Everyone, Authenticated Users and Domain Users, and the exclusion groups the
 cc-pair's stored access names. Group ids are bare: the source prefix is added
 when the groups are stored."""
 
-import time
 from collections.abc import Generator
 
 from ee.onyx.db.external_perm import (
@@ -12,20 +11,20 @@ from ee.onyx.db.external_perm import (
     fetch_referenced_external_group_ids_for_cc_pair,
 )
 from ee.onyx.external_permissions.microsoft_utils.exclusion_groups import (
-    exclusion_group_members,
+    exclusion_group_emails,
 )
 from ee.onyx.external_permissions.microsoft_utils.principal_sets import user_emails
-from ee.onyx.external_permissions.smb.connector import smb_connector
-from ee.onyx.external_permissions.smb.directory import (
-    ActiveDirectory,
+from ee.onyx.external_permissions.microsoft_utils.sync_deadline import (
     check_deadline,
+    sync_deadline,
 )
+from ee.onyx.external_permissions.smb.connector import smb_connector
+from ee.onyx.external_permissions.smb.directory import SYNC_NAME, ActiveDirectory
 from ee.onyx.external_permissions.smb.exclusion_groups import (
     EXCLUSION_GROUP_PREFIX,
     parse_exclusion_group_id,
 )
 from onyx.access.utils import build_ext_group_name_for_onyx
-from onyx.configs.app_configs import PERMISSION_SYNC_TIMEOUT
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.smb.connector import SmbConnector
 from onyx.connectors.smb.models import EmailAttribute
@@ -46,16 +45,22 @@ def _group(
     )
 
 
+def _check_deadline(deadline: float) -> None:
+    check_deadline(deadline, SYNC_NAME)
+
+
 def _exclusion_groups(
     directory: ActiveDirectory, exclusion_group_ids: set[str], deadline: float
 ) -> Generator[ExternalUserGroup, None, None]:
     for group_id in sorted(exclusion_group_ids):
-        check_deadline(deadline)
+        _check_deadline(deadline)
         term = parse_exclusion_group_id(group_id, directory.domain_sid())
         if term is None:
             logger.warning("Windows file share exclusion group %s is unknown", group_id)
             continue
-        yield _group(group_id, directory, exclusion_group_members(term, directory))
+        yield ExternalUserGroup(
+            id=group_id, user_emails=sorted(exclusion_group_emails(term, directory))
+        )
 
 
 def domain_groups(
@@ -69,10 +74,10 @@ def domain_groups(
     take long, so each directory page checks it too."""
     directory = ActiveDirectory(ops, email_attribute, deadline)
     yield from _exclusion_groups(directory, exclusion_group_ids, deadline)
-    check_deadline(deadline)
+    _check_deadline(deadline)
     yield _group(directory.everyone_group_id(), directory, directory.all_users())
     for group in directory.groups():
-        check_deadline(deadline)
+        _check_deadline(deadline)
         sid: str = normalize_sid(group.sid)
         yield _group(sid, directory, directory.group_members(sid))
 
@@ -82,7 +87,7 @@ def smb_group_sync(
     cc_pair: ConnectorCredentialPair,
 ) -> Generator[ExternalUserGroup, None, None]:
     # The checks read the directory too, so the timeout counts them.
-    deadline: float = time.monotonic() + PERMISSION_SYNC_TIMEOUT
+    deadline: float = sync_deadline()
     connector: SmbConnector = smb_connector(cc_pair)
     # A service account that lost its directory access would read no members,
     # and the sync would then empty every group without an error.

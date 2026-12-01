@@ -17,6 +17,7 @@ from ee.onyx.external_permissions.microsoft_utils.principal_sets import (
     PrincipalTerm,
     everyone_term,
     group_term,
+    user_emails,
 )
 
 # Bounds the id, which every chunk of the document stores.
@@ -79,9 +80,12 @@ class ExclusionGroupCodec(BaseModel):
         return everyone_term(_ids(excluded_users), _ids(excluded_groups))
 
 
-def exclusion_group_members(
+def exclusion_group_emails(
     term: PrincipalTerm, directory: PrincipalDirectory
-) -> frozenset[str]:
+) -> set[str]:
+    """The emails of the term's members. Onyx knows a user only by email, so
+    an address that an excluded user also has is left out: two accounts
+    with one address cannot be told apart."""
     members: frozenset[str] = (
         directory.all_users()
         if term.kind is PrincipalKind.EVERYONE
@@ -90,4 +94,4 @@ def exclusion_group_members(
     excluded: set[str] = set(term.excluded_users)
     for group_id in term.excluded_groups:
         excluded |= directory.group_members(group_id)
-    return members - excluded
+    return user_emails(directory, members - excluded) - user_emails(directory, excluded)
