@@ -63,6 +63,7 @@ from onyx.server.features.skill.models import (
 )
 from onyx.server.features.skill.response_helpers import skill_response_for_user
 from onyx.skills.ingest import delete_bundle_blob
+from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER
 from onyx.skills.push import (
     build_chat_skill_files,
     build_user_skills_payload,
@@ -406,10 +407,7 @@ def test_an_invalid_zip_gives_the_reason_and_saves_nothing(
     with pytest.raises(OnyxError) as error:
         _save(author, upload, db_session)
 
-    assert error.value.detail == (
-        "This plugin has no skill and no MCP server. Onyx uses only skills in "
-        "skills/<name>/SKILL.md and MCP servers in .mcp.json or plugin.json."
-    )
+    assert error.value.detail == NO_SKILL_OR_MCP_SERVER
     db_session.rollback()
     assert (
         db_session.scalar(

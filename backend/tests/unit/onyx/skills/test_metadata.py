@@ -45,9 +45,20 @@ def test_parse_skill_document_rejects_invalid_names(name: str) -> None:
         )
 
 
-def test_parse_skill_document_validates_description_length() -> None:
-    with pytest.raises(OnyxError, match="field 'description'.*1024"):
-        parse_skill_document(_skill_md(f"name: reports\ndescription: {'x' * 1025}"))
+def test_parse_skill_document_accepts_a_long_description() -> None:
+    document = parse_skill_document(
+        _skill_md(f"name: reports\ndescription: {'x' * 5000}")
+    )
+    assert document.metadata.description == "x" * 5000
+
+
+def test_parse_skill_document_accepts_a_long_compatibility() -> None:
+    document = parse_skill_document(
+        _skill_md(
+            f"name: reports\ndescription: Use this skill.\ncompatibility: {'x' * 900}"
+        )
+    )
+    assert document.metadata.compatibility == "x" * 900
 
 
 @pytest.mark.parametrize("description", ["", " "])

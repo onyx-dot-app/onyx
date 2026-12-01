@@ -10,7 +10,6 @@ from pydantic import JsonValue
 from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.bundle import (
     PLUGIN_MANIFEST_PATHS,
-    SKILL_MD_NAME,
     TEMPLATE_SUFFIX,
     compute_bundle_manifest,
 )
@@ -34,8 +33,11 @@ from onyx.skills.models import (
 from onyx.skills.plugin_bundle import (
     MCP_JSON_PATH,
     NO_SKILL_OR_MCP_SERVER,
+    declared_skill_folders,
     has_unused_part,
+    join_bundle_path,
     read_plugin_bundle,
+    relative_bundle_path,
 )
 from onyx.utils.github import GITHUB_REPOSITORY_COMPONENT_PATTERN
 
@@ -85,17 +87,6 @@ class BundleBudget:
             )
 
 
-def _join(*parts: str) -> str:
-    return "/".join(part for part in parts if part)
-
-
-def _relative_path(value: str) -> str:
-    parts = [part for part in value.strip().split("/") if part not in {"", "."}]
-    if value.startswith("/") or "\\" in value or ".." in parts:
-        raise ValueError(f"The path '{value}' must stay in the repository.")
-    return "/".join(parts)
-
-
 def _unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
     result: dict[str, JsonValue] = {}
     for key, value in pairs:
@@ -136,36 +127,6 @@ def _folder_files(files: Mapping[str, bytes], root: str) -> dict[str, bytes]:
     }
 
 
-def _declared_skill_folders(
-    folder_files: Mapping[str, bytes], declared: JsonValue
-) -> list[str]:
-    paths = [declared] if isinstance(declared, str) else declared
-    if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
-        raise ValueError("The entry field 'skills' must be a list of folders.")
-    folders: list[str] = []
-    for path in paths:
-        if not isinstance(path, str):
-            raise ValueError("The entry field 'skills' must be a list of folders.")
-        folder = _relative_path(path)
-        if _join(folder, SKILL_MD_NAME) in folder_files:
-            folders.append(folder)
-            continue
-        prefix = f"{folder}/" if folder else ""
-        children = sorted(
-            {
-                path.removeprefix(prefix).split("/", 1)[0]
-                for path in folder_files
-                if path.startswith(prefix)
-                and path.removeprefix(prefix).count("/") == 1
-                and path.endswith(f"/{SKILL_MD_NAME}")
-            }
-        )
-        if not children:
-            raise ValueError(f"The skill folder '{path}' has no {SKILL_MD_NAME}.")
-        folders.extend(_join(folder, child) for child in children)
-    return folders
-
-
 def _deterministic_zip(bundle_files: Mapping[str, bytes]) -> bytes:
     output = io.BytesIO()
     with zipfile.ZipFile(output, mode="w", compression=zipfile.ZIP_DEFLATED) as zip_:
@@ -179,7 +140,9 @@ def _deterministic_zip(bundle_files: Mapping[str, bytes]) -> bytes:
 
 def _plugin_files(
     folder_files: Mapping[str, bytes], entry: Mapping[str, JsonValue]
-) -> dict[str, bytes]:
+) -> tuple[dict[str, bytes], list[str]]:
+    """The files of the entry's bundle, and a warning for each skill folder
+    that the entry or its plugin.json names and Onyx skips."""
     manifest_path = next(
         (path for path in PLUGIN_MANIFEST_PATHS if path in folder_files), None
     )
@@ -192,6 +155,7 @@ def _plugin_files(
         field: entry[field] for field in _ENTRY_FIELDS if field in entry
     } | folder_manifest
     declared = entry.get("skills")
+    warnings: list[str] = []
     if declared is None:
         bundle_files = {
             path: content
@@ -199,10 +163,19 @@ def _plugin_files(
             if path not in PLUGIN_MANIFEST_PATHS
         }
     else:
-        manifest.pop("skills", None)
+        # The entry's folders add to the folders that plugin.json names.
+        folders: list[str] = []
+        for skills in (manifest.pop("skills", None), declared):
+            if skills is None:
+                continue
+            skill_folders, skills_warnings = declared_skill_folders(
+                folder_files.keys(), skills
+            )
+            folders.extend(skill_folders)
+            warnings.extend(skills_warnings)
         bundle_files = {}
         names: dict[str, str] = {}
-        for folder in _declared_skill_folders(folder_files, declared):
+        for folder in dict.fromkeys(folders):
             name = folder.rsplit("/", 1)[-1]
             other = names.setdefault(name, folder)
             if other != folder:
@@ -229,7 +202,7 @@ def _plugin_files(
     bundle_files[_BUILT_PLUGIN_JSON] = json.dumps(
         manifest, indent=2, sort_keys=True
     ).encode()
-    return bundle_files
+    return bundle_files, warnings
 
 
 def build_entry_bundle(
@@ -265,11 +238,17 @@ def build_entry_bundle(
             path=root,
             reason=f"The plugin folder '{root or '.'}' is missing.",
         )
+    warnings: list[str] = []
     try:
-        bundle = read_plugin_bundle(
-            _deterministic_zip(_plugin_files(folder_files, entry))
-        )
+        bundle_files, warnings = _plugin_files(folder_files, entry)
+        bundle = read_plugin_bundle(_deterministic_zip(bundle_files))
     except OnyxError as exc:
+        if exc.detail == NO_SKILL_OR_MCP_SERVER and warnings:
+            return BlockedPlugin(
+                entry_key=entry_key,
+                path=root,
+                reason=" ".join([exc.detail, *warnings]),
+            )
         if exc.detail == NO_SKILL_OR_MCP_SERVER and has_unused_part(folder_files):
             return UnsupportedPlugin(
                 entry_key=entry_key,
@@ -284,7 +263,7 @@ def build_entry_bundle(
     return ReadyPlugin(
         entry_key=entry_key,
         path=root,
-        bundle=bundle,
+        bundle=bundle.model_copy(update={"warnings": warnings + bundle.warnings}),
         file_manifest=compute_bundle_manifest(bundle.content),
     )
 
@@ -334,7 +313,7 @@ def _remote_source(source: Mapping[str, JsonValue]) -> GitHubRepoSource | str:
     if repository is None:
         return _unsupported_reason(kind, location)
     raw_path = source.get("path") if kind == "git-subdir" else None
-    path = _relative_path(raw_path) if isinstance(raw_path, str) else None
+    path = relative_bundle_path(raw_path) if isinstance(raw_path, str) else None
     return GitHubRepoSource(
         owner=repository[0],
         repo=repository[1],
@@ -368,13 +347,13 @@ def _read_entry(
             reason="The entry needs a 'source' folder or repository.",
         )
     try:
-        relative = _relative_path(source)
+        relative = relative_bundle_path(source)
     except ValueError as exc:
         return BlockedPlugin(entry_key=entry_key, path=None, reason=str(exc))
     # metadata.pluginRoot applies to a bare folder name.
     if source.strip() not in {"", ".", "./"} and "/" not in source:
-        relative = _join(plugin_root, relative)
-    root = _join(base, relative)
+        relative = join_bundle_path(plugin_root, relative)
+    root = join_bundle_path(base, relative)
     return build_entry_bundle(files, root, entry, entry_key, links)
 
 
@@ -409,9 +388,9 @@ def read_marketplace(
     base = folder or ""
     manifest_path = next(
         (
-            _join(base, path)
+            join_bundle_path(base, path)
             for path in MARKETPLACE_MANIFEST_PATHS
-            if _join(base, path) in files
+            if join_bundle_path(base, path) in files
         ),
         None,
     )
@@ -431,7 +410,7 @@ def read_marketplace(
         )
         if not isinstance(plugin_root, str):
             raise ValueError("The marketplace metadata.pluginRoot must be text.")
-        plugin_root = _relative_path(plugin_root)
+        plugin_root = relative_bundle_path(plugin_root)
         entries: list[MarketplaceEntry] = []
         budget = BundleBudget()
         for entry in _plugin_entries(manifest):

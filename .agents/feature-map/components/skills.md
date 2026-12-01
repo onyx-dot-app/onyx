@@ -312,7 +312,7 @@ skill mutation (server/features/skill/api.py)   compute affected users BEFORE th
                                          the FileStore bundle of that version, in a
                                          folder named by plugin.name, also written
                                          to its SKILL.md frontmatter name (each
-                                         skills/<name>/ of a plugin version in its own
+                                         skill folder of a plugin version in its own
                                          folder); resolves ${CLAUDE_SKILL_DIR}
          build_connectable_apps_list     guidance for unconnected apps
        compute_skill_runtime_hash        skip a sandbox whose hash matches
@@ -328,7 +328,8 @@ session start: sandbox_lifecycle.py:build_managed_content_payload
 **One data model.** A custom skill is a plugin (`db/plugin.py`,
 [[#plugin-tables]]) whose version holds one skill at the bundle root; the
 skill id is the plugin id. An uploaded plugin's version holds its skills in
-`skills/<name>/`, one `plugin_skill` row each, or no skill
+`skills/<name>/` or in the folders that plugin.json names, one
+`plugin_skill` row each, or no skill
 ([[#plugin-upload]]). `db/skill.py` passes the `Plugin` row for a custom
 skill and the `Skill` row for a built-in (`StoredSkill`). Every read and write
 of a custom skill uses the plugin rows: access, names, validity, bundles and
@@ -928,7 +929,9 @@ the app from the same rule
     integration.** `skills/plugin_bundle.py:read_plugin_bundle` reads the zip
     with the skill upload limits: `.claude-plugin/plugin.json`,
     `.codex-plugin/plugin.json` or `plugin.json`, at the root or in one
-    folder; skills in `skills/<name>/SKILL.md`; MCP servers in `.mcp.json` or
+    folder; skills in `skills/<name>/SKILL.md` and in the folders that
+    `skills` in plugin.json names (`declared_skill_folders`; for
+    compatibility with Claude Code plugins they add to `skills/`); MCP servers in `.mcp.json` or
     `mcpServers`. It refuses a plugin with no skill and no MCP server. A zip
     with only a SKILL.md stays a skill upload. A need stores the normalized
     URL (`utils/url.py:normalize_mcp_server_url`) and no integration id.
@@ -1037,7 +1040,9 @@ the app from the same rule
     and builds one bundle per entry through
     `skills/plugin_bundle.py:read_plugin_bundle`: the folder's plugin.json
     over the entry fields, or the entry fields alone; an entry `skills` list
-    takes only those folders and the MCP files that the entry names. A bad entry is blocked and the rest go on;
+    takes only its folders and plugin.json's `skills` folders, copied to
+    `skills/<folder name>/`, and the MCP files that the entry names. A
+    `skills` folder that is missing or has no SKILL.md is a warning. A bad entry is blocked and the rest go on;
     `github`, `url` and `git-subdir` sources on github.com are fetched from
     their repository (20 per sync, one repository in memory at a time); other
     sources and hosts are not supported, with a reason that names the source

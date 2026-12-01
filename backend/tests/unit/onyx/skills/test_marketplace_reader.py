@@ -15,6 +15,7 @@ from onyx.skills.marketplace.models import (
     UnsupportedPlugin,
 )
 from onyx.skills.marketplace.reader import read_marketplace
+from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER
 from tests.unit.onyx.skills.marketplace_fixtures import (
     CLAUDE,
     CODEX,
@@ -132,6 +133,45 @@ def test_skills_list_entry_takes_only_the_listed_folders() -> None:
         "art",
         "brand",
     ]
+
+
+def test_skills_list_entry_adds_to_the_folders_that_plugin_json_names() -> None:
+    files = {
+        CLAUDE: catalog(
+            {"name": "kit", "source": "./", "skills": ["./extra", "./missing"]}
+        ),
+        ".claude-plugin/plugin.json": plugin_json("kit", skills="./base"),
+        "base/SKILL.md": skill_md("base"),
+        "extra/SKILL.md": skill_md("extra"),
+        "extra/evals/case/SKILL.md": skill_md("fixture"),
+        "other/SKILL.md": skill_md("other"),
+    }
+    entry = _ready(_complete(files), "kit")
+    assert _bundle_paths(entry) == [
+        ".claude-plugin/plugin.json",
+        "skills/base/SKILL.md",
+        "skills/extra/SKILL.md",
+        "skills/extra/evals/case/SKILL.md",
+    ]
+    assert "skills" not in _bundle_manifest(entry)
+    assert [skill.content.name for skill in entry.bundle.skills] == ["base", "extra"]
+    assert entry.bundle.warnings == [
+        "Onyx skips the skill folder './missing'. It has no SKILL.md."
+    ]
+
+
+def test_skills_list_entry_with_no_folder_found_is_blocked_with_the_reason() -> None:
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./kit", "skills": ["./typo"]}),
+        "kit/commands/go.md": b"Go.",
+    }
+    entry = next(entry for entry in _complete(files).entries)
+    assert entry == BlockedPlugin(
+        entry_key="kit",
+        path="kit",
+        reason=f"{NO_SKILL_OR_MCP_SERVER} Onyx skips the skill folder './typo'. "
+        "It has no SKILL.md.",
+    )
 
 
 def test_skills_list_entry_keeps_the_mcp_file_that_the_entry_names() -> None:
