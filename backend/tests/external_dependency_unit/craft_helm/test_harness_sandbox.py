@@ -276,7 +276,8 @@ def test_pod_runtime_builds_a_pod_from_the_rendered_template() -> None:
     assert pod.spec.restart_policy == "Always"
     # Commands get the proxy the pod's own environment names, with their tag.
     env = {e.name: e.value for e in daemon.env}
-    assert env["HTTPS_PROXY"] == f"http://{runtime.proxy_address}"
+    for name in ("HTTPS_PROXY", "HTTP_PROXY"):
+        assert env[name] == f"http://{runtime.proxy_address}"
 
 
 @pytest.mark.parametrize(

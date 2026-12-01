@@ -83,7 +83,9 @@ class Echo(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
     def log_message(self, *args):
         pass
-http.server.ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1])), Echo).serve_forever()
+server = http.server.ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1])), Echo)
+print("ready", flush=True)
+server.serve_forever()
 """
 # The image is amd64; on other hosts it runs emulated and starts slowly.
 _START_SECONDS = 180.0
@@ -139,6 +141,12 @@ def stub_proxy(docker_client: DockerClient, network: str) -> Generator[str, None
         detach=True,
     )
     try:
+        # The server prints after it binds; the stream ends if it exits.
+        for line in container.logs(stream=True, follow=True):
+            if b"ready" in line:
+                break
+        else:
+            raise AssertionError(container.logs().decode())
         yield name
     finally:
         container.remove(force=True)
@@ -346,7 +354,7 @@ def test_a_command_reaches_the_egress_proxy_with_its_session(
     result = _run(
         sandbox.exec_command(
             ref,
-            "curl -sS -m 30 --retry 5 --retry-connrefused http://example.test/",
+            "curl -sS -m 30 http://example.test/",
             yield_time_ms=60_000,
         )
     )
