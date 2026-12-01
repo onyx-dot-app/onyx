@@ -10,6 +10,10 @@ SHARE_PATH="${SMB_TEST_SHARE_PATH:-/srv/plans}"
 TLS_DIR=/etc/samba/tls
 CERT_EXPORT_DIR="${SMB_TEST_CERT_EXPORT_DIR:-/certs}"
 FQDN="${HOST_NAME}.${REALM,,}"
+READY_FILE=/run/samba-ready
+
+# A file from an earlier start must not mark this start as ready.
+rm -f "${READY_FILE}"
 
 if [ ! -f /var/lib/samba/private/sam.ldb ]; then
     rm -f /etc/samba/smb.conf
@@ -68,9 +72,21 @@ fi
 samba --foreground --no-process-group &
 samba_pid=$!
 
+# The directory service takes a few seconds to answer after Samba starts.
+for _ in $(seq 1 60); do
+    if samba-tool user list >/dev/null 2>&1; then
+        break
+    fi
+    sleep 1
+done
+samba-tool user list >/dev/null
+
+# Each step of the seed is safe to run again, so a failed seed is retried on
+# the next start.
 if [ ! -f /var/lib/samba/.seeded ]; then
     "$(dirname "$0")/seed.sh"
     touch /var/lib/samba/.seeded
 fi
+touch "${READY_FILE}"
 
 wait "${samba_pid}"
