@@ -174,9 +174,9 @@ _NO_SHARE_STATUSES = frozenset(
 
 # The DACL alone: Onyx does not read the owner, the group or the audit list.
 _DACL_SECURITY_INFORMATION = 0x4
-# An access list holds at most 65,535 bytes, and the descriptor adds its
-# 20-byte header.
-_SECURITY_DESCRIPTOR_MAX_BYTES = 65_535 + 20
+# An access list holds at most 64 KiB. Samba refuses a larger output buffer,
+# so a descriptor with a full-size access list does not fit.
+_SECURITY_DESCRIPTOR_MAX_BYTES = 65_536
 # In a compound request, the handle the request before it opened.
 _RELATED_FILE_ID = b"\xff" * 16
 
