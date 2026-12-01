@@ -76,6 +76,32 @@ describe("usePinnedAgents", () => {
     ]);
   });
 
+  it("puts back the saved pins when overlapping writes both fail", async () => {
+    signedIn("resolved", [1]);
+    const first = deferred<void>();
+    const second = deferred<void>();
+    jest
+      .mocked(pinAgents)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const { result } = renderHook(() => usePinnedAgents());
+
+    const writes: Promise<void>[] = [];
+    act(() => {
+      writes.push(result.current.togglePinnedAgent(agents[1]!, true));
+    });
+    act(() => {
+      writes.push(result.current.togglePinnedAgent(agents[2]!, true));
+    });
+    await act(async () => {
+      first.reject(new Error("failed"));
+      second.reject(new Error("failed"));
+      await Promise.allSettled(writes);
+    });
+
+    expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([1]);
+  });
+
   it("writes the full list once the user's pins are in", async () => {
     signedIn("resolved", [1]);
     const { result } = renderHook(() => usePinnedAgents());

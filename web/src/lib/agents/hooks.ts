@@ -162,6 +162,9 @@ export function usePinnedAgents() {
   // nothing replaced the list since it started: not a later write, and not a
   // copy (a refresh, or another user's pins).
   const listGenerationRef = useRef(0);
+  // The pins as last copied from the server: what a failed write restores,
+  // since its own starting list may be an earlier write that never saved.
+  const savedPinsRef = useRef<MinimalAgent[]>([]);
 
   useEffect(() => {
     if (agents.length > 0) {
@@ -169,6 +172,7 @@ export function usePinnedAgents() {
       setPinsCopiedFrom(userResolution);
       setPinsCopiedFor(user?.id ?? null);
       listGenerationRef.current += 1;
+      savedPinsRef.current = serverPinnedAgents;
     }
   }, [serverPinnedAgents, agents.length, userResolution, user?.id]);
   const hasSyncedPins = pinsCopiedFrom !== null && pinsCopiedFrom !== "loading";
@@ -194,10 +198,9 @@ export function usePinnedAgents() {
       // Pins here are mostly automatic (opening a chat), so a refused one is
       // skipped quietly; the pin button is disabled meanwhile.
       if (!canWritePins) return;
-      // Shown before the server agrees, so a failed write has to put it back —
-      // otherwise callers keep reading a pin that never happened, and the ones
-      // that check before pinning refuse to try again.
-      const previous = localPinnedAgents;
+      // Shown before the server agrees, so a failed write puts back the saved
+      // pins; otherwise callers keep reading a pin that never happened, and
+      // the ones that check before pinning refuse to try again.
       const newPinned = shouldPin
         ? [...localPinnedAgents, agent]
         : localPinnedAgents.filter((a) => a.id !== agent.id);
@@ -209,7 +212,7 @@ export function usePinnedAgents() {
         refreshUser();
       } catch (error) {
         if (listGenerationRef.current === generation)
-          setLocalPinnedAgents(previous);
+          setLocalPinnedAgents(savedPinsRef.current);
         throw error;
       }
     },
@@ -220,7 +223,6 @@ export function usePinnedAgents() {
     async (newPinnedAgents: MinimalAgent[]) => {
       // A reorder is a user action, so its caller reports a refused write.
       if (!canWritePins) throw new Error("Pins are not loaded yet");
-      const previous = localPinnedAgents;
       setLocalPinnedAgents(newPinnedAgents);
       const generation = ++listGenerationRef.current;
 
@@ -229,11 +231,11 @@ export function usePinnedAgents() {
         refreshUser();
       } catch (error) {
         if (listGenerationRef.current === generation)
-          setLocalPinnedAgents(previous);
+          setLocalPinnedAgents(savedPinsRef.current);
         throw error;
       }
     },
-    [canWritePins, localPinnedAgents, refreshUser]
+    [canWritePins, refreshUser]
   );
 
   return {
