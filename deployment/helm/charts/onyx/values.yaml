@@ -2361,8 +2361,8 @@ craft:
       # MemAvailable / MemTotal of the node.
       memoryAvailableRatio: 0.1
 
-# -- Sandbox Pod scheduling (rendered into the sandbox-pod PodTemplate).
-# Image/resources/ports come from the configMap.SANDBOX_* keys.
+# -- Sandbox pod settings. harnessSandbox falls back to these tolerations, and
+# the Firecracker preflight check uses its scheduling.
 sandboxPod:
   # Onyx tests the default runtime with NET_ADMIN and iptables enabled.
   # If you change either setting, verify sandbox isolation and network restrictions.
