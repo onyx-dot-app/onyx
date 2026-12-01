@@ -1,9 +1,11 @@
 "use client";
 
+import { useSearchParams } from "@opal/navigation";
 import useSWR, { useSWRConfig } from "swr";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
+  DefaultAssistantConfiguration,
   AgentLabel,
   FullAgent,
   MinimalAgent,
@@ -11,16 +13,19 @@ import {
   PaginatedAgentsResponse,
 } from "@/lib/agents/types";
 import { toast } from "@opal/layouts";
-import { errorHandlingFetcher } from "@/lib/fetcher";
+import { errorHandlingFetcher, parseErrorDetail } from "@/lib/fetcher";
 import { buildApiPath } from "@/lib/urlBuilder";
 import { pinAgents } from "@/lib/agents/svc";
-import type { ChatSession } from "@/app/app/interfaces";
+import type { ChatSession } from "@/app/app/types";
 import { useUser } from "@/providers/UserProvider";
-import { useSearchParams } from "next/navigation";
+import type { UserResolution } from "@/providers/UserProvider";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSettings } from "@/lib/settings/hooks";
 import useChatSessions from "@/hooks/useChatSessions";
+
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 
 // ── Data fetching ─────────────────────────────────────────────────────────────
 
@@ -30,7 +35,7 @@ import useChatSessions from "@/hooks/useChatSessions";
  * redundant round-trips across the app.
  */
 export function useAgents() {
-  const { data, error, mutate } = useSWR<MinimalAgent[]>(
+  const { data, error, isLoading, mutate } = useSWR<MinimalAgent[]>(
     SWR_KEYS.agents,
     errorHandlingFetcher,
     {
@@ -42,7 +47,7 @@ export function useAgents() {
 
   return {
     agents: data ?? [],
-    isLoading: !error && !data,
+    isLoading,
     error,
     refresh: mutate,
   };
@@ -53,7 +58,7 @@ export function useAgents() {
  * which is useful when the agent ID isn't known yet.
  */
 export function useAgent(agentId: number | null) {
-  const { data, error, isLoading, mutate } = useSWR<FullAgent>(
+  const { data, error, isLoading, mutate } = useSWR<FullAgent, Error>(
     agentId ? SWR_KEYS.agent(agentId) : null,
     errorHandlingFetcher,
     {
@@ -103,13 +108,14 @@ export function useAdminAgents(
     Agent[] | PaginatedAgentsResponse
   >(url, errorHandlingFetcher);
 
-  const agents = usePagination
-    ? (data as PaginatedAgentsResponse)?.items || []
-    : (data as Agent[]) || [];
+  // The paginated route answers with a page, the other with a plain list.
+  const agents =
+    data === undefined ? [] : Array.isArray(data) ? data : data.items;
 
-  const totalItems = usePagination
-    ? (data as PaginatedAgentsResponse)?.total_items || 0
-    : agents.length;
+  const totalItems =
+    data !== undefined && !Array.isArray(data)
+      ? data.total_items
+      : agents.length;
 
   return { agents, totalItems, error, isLoading, refresh: mutate };
 }
@@ -129,7 +135,7 @@ export function useAdminAgents(
  * disagree about what is pinned.
  */
 export function usePinnedAgents() {
-  const { user, refreshUser } = useUser();
+  const { user, userResolution, refreshUser } = useUser();
   const { agents, isLoading: isLoadingAgents } = useAgents();
 
   const [localPinnedAgents, setLocalPinnedAgents] = useState<MinimalAgent[]>(
@@ -144,55 +150,102 @@ export function usePinnedAgents() {
       .filter((agent): agent is MinimalAgent => !!agent);
   }, [agents, user?.preferences.pinned_assistants]);
 
+  // The user state the local list was last copied under, set with the list
+  // itself so the two never disagree. Until a copy, the list can be empty
+  // although the user has pins.
+  const [pinsCopiedFrom, setPinsCopiedFrom] = useState<UserResolution | null>(
+    null
+  );
+  // Whose pins the list holds, so a user switch never writes another's list.
+  const [pinsCopiedFor, setPinsCopiedFor] = useState<string | null>(null);
+  // Writes still in flight. The shown list falls back to the saved pins only
+  // once the last one settles, so a failure never hides a write that later
+  // succeeds, and an earlier write's unsaved change never sticks.
+  const pendingWritesRef = useRef(0);
+  // The pins the server holds, as last copied or written.
+  const savedPinsRef = useRef<MinimalAgent[]>([]);
+  // Whose pins those are, so a write that settles after an account switch
+  // never becomes the new account's baseline.
+  const savedPinsForRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (agents.length > 0) {
       setLocalPinnedAgents(serverPinnedAgents);
+      setPinsCopiedFrom(userResolution);
+      setPinsCopiedFor(user?.id ?? null);
+      savedPinsRef.current = serverPinnedAgents;
+      savedPinsForRef.current = user?.id ?? null;
     }
-  }, [serverPinnedAgents, agents.length]);
+  }, [serverPinnedAgents, agents.length, userResolution, user?.id]);
+  const hasSyncedPins = pinsCopiedFrom !== null && pinsCopiedFrom !== "loading";
+
+  // Loading until the agents and the user's pins are both in the list.
+  const isLoading =
+    isLoadingAgents ||
+    userResolution === "loading" ||
+    (agents.length > 0 && !hasSyncedPins);
+  // A write sends the whole list, so it needs the saved pins in it: copied
+  // from a resolved user, not while /api/me is unavailable, and not in the
+  // render where it recovers before the copy lands.
+  const canWritePins =
+    !isLoading &&
+    userResolution === "resolved" &&
+    pinsCopiedFrom === "resolved" &&
+    user !== null &&
+    pinsCopiedFor === user.id;
+
+  // Sends a whole list and settles it: a success becomes the saved pins (for
+  // the account that sent it); after the last write in flight, the shown list
+  // is the saved pins.
+  const writePins = useCallback(
+    async (list: MinimalAgent[]) => {
+      setLocalPinnedAgents(list);
+      pendingWritesRef.current += 1;
+      const writer = savedPinsForRef.current;
+      try {
+        await pinAgents(list.map((a) => a.id));
+        if (savedPinsForRef.current === writer) savedPinsRef.current = list;
+        refreshUser();
+      } finally {
+        pendingWritesRef.current -= 1;
+        if (pendingWritesRef.current === 0)
+          setLocalPinnedAgents(savedPinsRef.current);
+      }
+    },
+    [refreshUser]
+  );
 
   const togglePinnedAgent = useCallback(
     async (agent: MinimalAgent, shouldPin: boolean) => {
-      // Shown before the server agrees, so a failed write has to put it back —
-      // otherwise callers keep reading a pin that never happened, and the ones
-      // that check before pinning refuse to try again.
-      const previous = localPinnedAgents;
+      // A write before the pins sync would send a partial list and drop pins.
+      // Pins here are mostly automatic (opening a chat), so a refused one is
+      // skipped quietly; the pin button is disabled meanwhile.
+      if (!canWritePins) return;
+      // Shown before the server agrees; `writePins` puts back the saved pins
+      // after a failure, or callers keep reading a pin that never happened.
       const newPinned = shouldPin
         ? [...localPinnedAgents, agent]
         : localPinnedAgents.filter((a) => a.id !== agent.id);
-      setLocalPinnedAgents(newPinned);
-
-      try {
-        await pinAgents(newPinned.map((a) => a.id));
-        refreshUser();
-      } catch (error) {
-        setLocalPinnedAgents(previous);
-        throw error;
-      }
+      await writePins(newPinned);
     },
-    [localPinnedAgents, refreshUser]
+    [canWritePins, localPinnedAgents, writePins]
   );
 
   const updatePinnedAgents = useCallback(
     async (newPinnedAgents: MinimalAgent[]) => {
-      const previous = localPinnedAgents;
-      setLocalPinnedAgents(newPinnedAgents);
-
-      try {
-        await pinAgents(newPinnedAgents.map((a) => a.id));
-        refreshUser();
-      } catch (error) {
-        setLocalPinnedAgents(previous);
-        throw error;
-      }
+      // A reorder is a user action, so its caller reports a refused write.
+      if (!canWritePins) throw new Error("Pins are not loaded yet");
+      await writePins(newPinnedAgents);
     },
-    [localPinnedAgents, refreshUser]
+    [canWritePins, writePins]
   );
 
   return {
     pinnedAgents: localPinnedAgents,
     togglePinnedAgent,
     updatePinnedAgents,
-    isLoading: isLoadingAgents,
+    isLoading,
+    canWritePins,
   };
 }
 
@@ -256,7 +309,7 @@ export function usePinChatAgent() {
  *    A user who has unpinned everything has nothing here and falls to step 4.
  * 4. anything eligible
  *
- * "Disable Default Chat" (`disable_default_assistant`) is a constraint,
+ * "Always Start with an Agent" (`disable_default_assistant`) is a constraint,
  * not a preference: with it on the Assistant is never a valid answer, so it
  * leaves the candidate set up front rather than being skipped at step 2. That
  * is what stops a stale `?agentId=0`, or a session created before the setting
@@ -383,4 +436,95 @@ export function useAgentLabels() {
     updateLabel,
     deleteLabel,
   };
+}
+
+const DEFAULT_ASSISTANT_TOOLS_URL = "/api/admin/default-assistant/tools";
+
+type DefaultAssistantCache = ReturnType<typeof useSWRConfig>["cache"];
+
+const defaultAssistantSaveTails = new WeakMap<
+  DefaultAssistantCache,
+  Promise<void>
+>();
+
+function enqueueDefaultAssistantSave(
+  cache: DefaultAssistantCache,
+  write: () => Promise<void>
+): Promise<void> {
+  const save = (defaultAssistantSaveTails.get(cache) ?? Promise.resolve()).then(
+    write
+  );
+  const tail = save.catch(() => undefined);
+  defaultAssistantSaveTails.set(cache, tail);
+  void tail.then(() => {
+    if (defaultAssistantSaveTails.get(cache) === tail)
+      defaultAssistantSaveTails.delete(cache);
+  });
+  return save;
+}
+
+export function useDefaultAssistantConfiguration() {
+  const { cache } = useSWRConfig();
+  const { isGlobalHolder } = usePermissionAuthority(
+    Permission.FULL_ADMIN_PANEL_ACCESS
+  );
+  const result = useSWR<DefaultAssistantConfiguration, Error>(
+    isGlobalHolder ? SWR_KEYS.defaultAssistantConfig : null,
+    errorHandlingFetcher
+  );
+  const [isSaving, setIsSaving] = useState(false);
+  const pendingSaves = useRef(0);
+  const isMounted = useRef(false);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+  const updateTools = async (toolIds: number[], enabled: boolean) => {
+    const loaded = result.data;
+    if (!isGlobalHolder || !loaded) return;
+    pendingSaves.current += 1;
+    setIsSaving(true);
+    const affected = new Set(toolIds);
+    const applySelection = (current: DefaultAssistantConfiguration) => {
+      const remaining = current.tool_ids.filter((id) => !affected.has(id));
+      return {
+        ...current,
+        tool_ids: enabled ? [...remaining, ...affected] : remaining,
+      };
+    };
+    const save = enqueueDefaultAssistantSave(cache, async () => {
+      await result.mutate(
+        async (current) => {
+          if (!current) return current;
+          // Send only the change: a full list from this cache would overwrite
+          // concurrent edits to the shared default assistant.
+          const response = await fetch(DEFAULT_ASSISTANT_TOOLS_URL, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tool_ids: toolIds, enabled }),
+          });
+          if (!response.ok)
+            throw new Error(
+              await parseErrorDetail(response, response.statusText)
+            );
+          const saved: DefaultAssistantConfiguration = await response.json();
+          return saved;
+        },
+        {
+          revalidate: false,
+          optimisticData: (current) => applySelection(current ?? loaded),
+          rollbackOnError: true,
+        }
+      );
+    });
+    try {
+      await save;
+    } finally {
+      pendingSaves.current -= 1;
+      if (isMounted.current) setIsSaving(pendingSaves.current > 0);
+    }
+  };
+  return { ...result, isSaving, canEdit: isGlobalHolder, updateTools };
 }

@@ -1,0 +1,119 @@
+/**
+ * Page Object Model for the app shell: the window rail and the sidebar beside
+ * it, on `/app` and `/admin` pages.
+ */
+
+import { expect, type Locator, type Page } from "@playwright/test";
+
+export type RailWindow = "chat" | "agents" | "scheduled" | "customize";
+
+export class AppShellPage {
+  readonly page: Page;
+
+  private readonly newSession: Locator;
+  private readonly newScheduledTask: Locator;
+  private readonly integrationsLink: Locator;
+  private readonly exploreAgentsLink: Locator;
+  private readonly adminSearch: Locator;
+  private readonly openSidebarButton: Locator;
+  private readonly closeSidebarButton: Locator;
+  private readonly sidebarPanel: Locator;
+
+  constructor(page: Page) {
+    this.page = page;
+    this.newSession = page.getByTestId("AppSidebar/new-session");
+    this.newScheduledTask = page.getByTestId("new-scheduled-task");
+    this.integrationsLink = page.getByRole("link", {
+      name: "Integrations",
+      exact: true,
+    });
+    this.exploreAgentsLink = page.getByRole("link", {
+      name: "Explore Agents",
+      exact: true,
+    });
+    this.adminSearch = page.getByPlaceholder("Search...");
+    this.openSidebarButton = page.getByRole("button", { name: "Open Sidebar" });
+    this.closeSidebarButton = page.getByRole("button", {
+      name: "Close Sidebar",
+    });
+    // The window's sidebar beside the rail; it keeps its content while folded.
+    this.sidebarPanel = page.locator(
+      ".opal-sidebar-root__inner:not(.opal-sidebar-root__rail)"
+    );
+  }
+
+  async goto(path: string): Promise<void> {
+    await this.page.goto(path);
+  }
+
+  private railTab(window: RailWindow | "admin"): Locator {
+    return this.page.getByTestId(`AppRail/${window}`);
+  }
+
+  async clickRailTab(window: RailWindow | "admin"): Promise<void> {
+    await this.railTab(window).click();
+  }
+
+  async hoverRailTab(window: RailWindow): Promise<void> {
+    await this.railTab(window).hover();
+  }
+
+  /** Moves the pointer onto the page, away from the rail and the sidebar. */
+  async hoverPage(searchboxName: string): Promise<void> {
+    await this.page.getByRole("searchbox", { name: searchboxName }).hover();
+  }
+
+  async hoverExploreAgents(): Promise<void> {
+    await this.exploreAgentsLink.hover();
+  }
+
+  async foldSidebar(): Promise<void> {
+    await this.closeSidebarButton.click();
+  }
+
+  async unfoldSidebar(): Promise<void> {
+    await this.openSidebarButton.click();
+  }
+
+  async expectUrl(pattern: RegExp): Promise<void> {
+    await expect(this.page).toHaveURL(pattern);
+  }
+
+  async expectRailTabVisible(window: RailWindow): Promise<void> {
+    await expect(this.railTab(window)).toBeVisible();
+  }
+
+  async expectSidebarFolded(folded = true): Promise<void> {
+    await expect(this.sidebarPanel).toHaveAttribute(
+      "data-folded",
+      String(folded)
+    );
+  }
+
+  async expectSidebarOpen(): Promise<void> {
+    await expect(this.closeSidebarButton).toBeVisible();
+  }
+
+  async expectChatSidebar(visible = true): Promise<void> {
+    if (visible) await expect(this.newSession).toBeVisible();
+    else await expect(this.newSession).toBeHidden();
+  }
+
+  async expectCustomizeSidebar(visible = true): Promise<void> {
+    if (visible) await expect(this.integrationsLink).toBeVisible();
+    else await expect(this.integrationsLink).toBeHidden();
+  }
+
+  async expectAgentsSidebar(visible = true): Promise<void> {
+    if (visible) await expect(this.exploreAgentsLink).toBeVisible();
+    else await expect(this.exploreAgentsLink).toBeHidden();
+  }
+
+  async expectScheduledSidebar(): Promise<void> {
+    await expect(this.newScheduledTask).toBeVisible();
+  }
+
+  async expectAdminSidebar(): Promise<void> {
+    await expect(this.adminSearch).toBeVisible();
+  }
+}

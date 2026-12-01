@@ -1,13 +1,15 @@
 "use client";
 
+import { useNavigation } from "@opal/navigation";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
-import { PageLoader } from "@opal/layouts";
+import { PageLoader } from "@opal/loaders";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SettingsLayouts } from "@opal/layouts";
 import { ErrorCallout } from "@/components/ErrorCallout";
 import useSWR from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import type { JsonValue } from "@/lib/json";
 import {
   TableBody,
   TableCell,
@@ -33,18 +35,18 @@ interface OAuthClaimsSnapshot {
   email: string;
   captured_at: string | null;
   oauth_name: string | null;
-  id_token_claims: Record<string, unknown> | null;
-  userinfo: Record<string, unknown> | null;
-  directory_profile: Record<string, unknown> | null;
+  id_token_claims: Record<string, JsonValue> | null;
+  userinfo: Record<string, JsonValue> | null;
+  directory_profile: Record<string, JsonValue> | null;
   directory_source: string | null;
   resolved_profile: Record<string, string> | null;
   enrichment_enabled: boolean;
-  token_meta: Record<string, unknown> | null;
+  token_meta: Record<string, JsonValue> | null;
 }
 
 // --- Components ---
 
-function formatClaimValue(value: unknown): string {
+function formatClaimValue(value: JsonValue): string {
   if (typeof value === "string") return value;
   return JSON.stringify(value);
 }
@@ -56,13 +58,13 @@ function ClaimsTable({
 }: {
   title: string;
   subtitle: string;
-  claims: Record<string, unknown>;
+  claims: Record<string, JsonValue>;
 }) {
   const t = useTranslations("admin.oauthTest");
   const entries = Object.entries(claims);
   return (
     <div className="flex flex-col gap-2">
-      <Text font="heading-h3">{title}</Text>
+      <Text font="heading-section">{title}</Text>
       <Text font="main-ui-body" color="text-03">
         {subtitle}
       </Text>
@@ -100,6 +102,7 @@ function ClaimsTable({
 
 function Main() {
   const t = useTranslations("admin.oauthTest");
+  const navigation = useNavigation();
   const {
     data: snapshot,
     error,
@@ -129,7 +132,7 @@ function Main() {
           {t("intro.description")}
         </Text>
         <div>
-          <Button onClick={() => (window.location.href = RERUN_URL)}>
+          <Button onClick={() => navigation.load(RERUN_URL)}>
             {t("rerun.label")}
           </Button>
         </div>

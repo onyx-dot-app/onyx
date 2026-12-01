@@ -1,9 +1,8 @@
 package auditcmd
 
 import (
-	"os"
+	"io"
 
-	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/audit"
@@ -11,9 +10,13 @@ import (
 
 // AuditImageOptions holds options for the `ods audit image` command.
 type AuditImageOptions struct {
-	Format    string
-	FailOn    string
-	IgnoreURL string
+	SBOMOnly        bool
+	Format          string
+	FailOn          string
+	IgnoreURL       string
+	UpdatePolicyURL string
+	Strict          bool
+	SBOMs           []string
 }
 
 // newAuditImageCommand creates the `ods audit image` subcommand.
@@ -43,37 +46,49 @@ Exits non-zero when an unignored finding at or above --fail-on remains, which is
 how it gates deploys.`,
 		Args: cobra.ExactArgs(1),
 		Run: func(cmd *cobra.Command, args []string) {
-			runAuditImage(args[0], opts)
+			exitOnError(runAuditImage(args[0], opts, cmd.OutOrStdout(), cmd.ErrOrStderr()))
 		},
 	}
 
 	cmd.Flags().StringVar(&opts.Format, "format", "text", "Output format(s), comma-separated: text, json, sarif (e.g. sarif,text)")
 	cmd.Flags().StringVar(&opts.FailOn, "fail-on", "critical", "Minimum severity that fails the audit: critical, high, moderate, or low")
 	cmd.Flags().StringVar(&opts.IgnoreURL, "ignore-url", audit.DefaultIgnoreURL, "S3 URL of the advisory allowlist")
+	cmd.Flags().BoolVar(&opts.Strict, "strict", false, "Fail when the scan extracts no packages from the image")
 
+	cmd.Flags().StringSliceVar(&opts.SBOMs, "sbom", nil, "Required supplemental SBOM paths inside the image (scanned with Grype)")
+
+	cmd.Flags().StringVar(&opts.UpdatePolicyURL, "update-policy", "", "Update policy for supplemental packages; enables freshness checks")
+	cmd.Flags().BoolVar(&opts.SBOMOnly, "sbom-only", false, "Scan only the required supplemental inventories")
 	return cmd
 }
 
-func runAuditImage(ref string, opts *AuditImageOptions) {
+func runAuditImage(ref string, opts *AuditImageOptions, stdout, stderr io.Writer) error {
 	failOn := audit.ParseSeverity(opts.FailOn)
 	if failOn == audit.SeverityUnknown {
-		log.Fatalf("Invalid --fail-on %q (want critical, high, moderate, or low)", opts.FailOn)
+		return failf("Invalid --fail-on %q (want critical, high, moderate, or low)", opts.FailOn)
 	}
 
 	result, err := audit.RunImage(audit.ImageOptions{
-		Image:     ref,
-		Format:    opts.Format,
-		FailOn:    failOn,
-		IgnoreURL: opts.IgnoreURL,
-		Stdout:    os.Stdout,
-		Stderr:    os.Stderr,
+		SBOMOnly:        opts.SBOMOnly,
+		Image:           ref,
+		UpdatePolicyURL: opts.UpdatePolicyURL,
+		SBOMs:           opts.SBOMs,
+		Format:          opts.Format,
+		FailOn:          failOn,
+		IgnoreURL:       opts.IgnoreURL,
+		Strict:          opts.Strict,
+		Stdout:          stdout,
+		Stderr:          stderr,
 	})
 	if err != nil {
-		log.Fatalf("Image audit failed: %v", err)
+		return failf("Image audit failed: %v", err)
 	}
 
-	if len(result.Blocking) > 0 {
-		log.Errorf("%d finding(s) at or above %s severity must be resolved or suppressed", len(result.Blocking), failOn)
-		os.Exit(1)
+	if result.BlockingUpdates() > 0 {
+		return failf("%d package update deadlines failed", result.BlockingUpdates())
 	}
+	if len(result.Blocking) > 0 {
+		return &blockingError{count: len(result.Blocking), failOn: failOn}
+	}
+	return nil
 }

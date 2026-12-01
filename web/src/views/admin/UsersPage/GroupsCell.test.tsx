@@ -5,7 +5,7 @@
 import { render, screen, waitFor } from "@tests/setup/test-utils";
 import { AccountType, UserStatus } from "@/lib/types";
 import GroupsCell from "./GroupsCell";
-import type { UserRow } from "./interfaces";
+import type { UserRow } from "./types";
 
 /** Every node handed to a ResizeObserver, in observe order. */
 const observedNodes: Element[] = [];
@@ -31,8 +31,10 @@ const user: UserRow = {
   is_scim_synced: false,
   craft_enabled: null,
   personal_name: null,
+  profile_image_file_id: null,
   created_at: null,
   updated_at: null,
+  last_active: null,
   groups: [],
 };
 

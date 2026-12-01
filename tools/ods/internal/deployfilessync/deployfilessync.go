@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/safefs"
 )
 
 // RelPaths lists the synced files relative to <repo>/deployment. They are the
 // exact set the guided installer ships (base + prod compose files, the
-// lite/craft/dev overlays, env templates, nginx config, install-root README)
+// lite/craft/sandbox/dev overlays, env templates, nginx config, install-root README)
 // and are mirrored at the same relative paths under
 // cli/internal/deploy/deployfiles/embedded/.
 //
@@ -25,6 +27,7 @@ var RelPaths = []string{
 	"docker_compose/docker-compose.yml",
 	"docker_compose/docker-compose.onyx-lite.yml",
 	"docker_compose/docker-compose.craft.yml",
+	"docker_compose/docker-compose.sandbox.yml",
 	"docker_compose/docker-compose.dev.yml",
 	"docker_compose/docker-compose.prod.yml",
 	"docker_compose/env.template",
@@ -34,6 +37,9 @@ var RelPaths = []string{
 	"data/nginx/app.conf.template",
 	"data/nginx/app.conf.template.prod",
 	"data/nginx/run-nginx.sh",
+	"data/nginx/mcp.conf.inc.template",
+	"data/nginx/mcp_upstream.conf.inc.template",
+	"data/nginx/webhook.conf.inc",
 }
 
 // SourceDir returns the directory the files are copied from.
@@ -88,10 +94,7 @@ func Write(repoRoot string) ([]Result, error) {
 			continue
 		}
 		dest := filepath.Join(DestDir(repoRoot), filepath.FromSlash(r.RelPath))
-		if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
-			return nil, fmt.Errorf("failed to create directory for %s: %w", r.RelPath, err)
-		}
-		if err := os.WriteFile(dest, []byte(r.Source), 0644); err != nil {
+		if err := safefs.WriteFileNoFollow(repoRoot, dest, []byte(r.Source), 0o644); err != nil {
 			return nil, fmt.Errorf("failed to write %s: %w", r.RelPath, err)
 		}
 	}

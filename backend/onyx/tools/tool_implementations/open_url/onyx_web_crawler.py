@@ -1,11 +1,17 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
+import urllib3
 
-from onyx.configs.app_configs import OPEN_URL_PLAYWRIGHT_FALLBACK_ENABLED
+from onyx.configs.app_configs import (
+    OPEN_URL_BODY_DEADLINE_SECONDS,
+    OPEN_URL_MAX_HTML_SIZE_BYTES,
+    OPEN_URL_MAX_PDF_SIZE_BYTES,
+    OPEN_URL_PLAYWRIGHT_FALLBACK_ENABLED,
+)
 from onyx.file_processing.html_utils import ParsedHTML, web_html_cleanup
 from onyx.server.security.models import outbound_allow_private_network
 from onyx.server.security.store import get_security_settings
@@ -19,7 +25,13 @@ from onyx.utils.playwright_fetch import (
     fetch_rendered_html,
     looks_like_cloudflare_challenge,
 )
-from onyx.utils.url import SSRFException, ssrf_safe_get
+from onyx.utils.url import (
+    BodyReadError,
+    BodyReadFailure,
+    SSRFException,
+    read_bounded_body,
+    ssrf_safe_get,
+)
 from onyx.utils.web_content import (
     decode_html_bytes,
     extract_pdf_text,
@@ -33,8 +45,8 @@ logger = setup_logger()
 DEFAULT_READ_TIMEOUT_SECONDS = 15
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 5
 DEFAULT_USER_AGENT = "OnyxWebCrawler/1.0 (+https://www.onyx.app)"
-DEFAULT_MAX_PDF_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
-DEFAULT_MAX_HTML_SIZE_BYTES = 20 * 1024 * 1024  # 20 MB
+DEFAULT_MAX_PDF_SIZE_BYTES = OPEN_URL_MAX_PDF_SIZE_BYTES
+DEFAULT_MAX_HTML_SIZE_BYTES = OPEN_URL_MAX_HTML_SIZE_BYTES
 DEFAULT_MAX_WORKERS = 5
 
 # Headers that, when present on a 4xx response, signal that the upstream
@@ -63,6 +75,8 @@ class FailureReason:
     NETWORK_ERROR = "network error while fetching the URL"
     OVERSIZED_HTML = "HTML response exceeded the configured maximum size"
     OVERSIZED_PDF = "PDF response exceeded the configured maximum size"
+    OVERSIZED_BODY = "response body exceeded the configured maximum size"
+    BODY_TIMEOUT = "response body took too long to download"
     DECODE_ERROR = "could not decode the response body"
     EMPTY_OR_UNPARSEABLE = "response could not be parsed into readable text"
 
@@ -80,6 +94,12 @@ def _failed_result(url: str, failure_reason: str | None = None) -> WebContent:
         scrape_successful=False,
         failure_reason=failure_reason,
     )
+
+
+_BODY_READ_FAILURE_REASONS: dict[BodyReadFailure, str] = {
+    BodyReadFailure.TOO_LARGE: FailureReason.OVERSIZED_BODY,
+    BodyReadFailure.DEADLINE: FailureReason.BODY_TIMEOUT,
+}
 
 
 def _has_cloudflare_signals(response: requests.Response) -> bool:
@@ -177,12 +197,25 @@ class OnyxWebCrawler(WebContentProvider):
         max_html_size_bytes: int | None = None,
         playwright_fallback_enabled: bool = OPEN_URL_PLAYWRIGHT_FALLBACK_ENABLED,
         validate_ssrf: bool | None = None,
+        body_deadline_seconds: float | None = None,
     ) -> None:
         self._read_timeout_seconds = timeout_seconds
         self._connect_timeout_seconds = connect_timeout_seconds
         self._max_pdf_size_bytes = max_pdf_size_bytes
         self._max_html_size_bytes = max_html_size_bytes
         self._playwright_fallback_enabled = playwright_fallback_enabled
+        # Per-read timeouts alone let a slow-drip server hold the worker.
+        self._body_deadline_seconds = (
+            body_deadline_seconds
+            if body_deadline_seconds is not None
+            else OPEN_URL_BODY_DEADLINE_SECONDS
+        )
+        # Per-type caps are applied after sniffing; the read itself is always
+        # bounded by the larger of them.
+        self._max_body_bytes = max(
+            max_pdf_size_bytes or DEFAULT_MAX_PDF_SIZE_BYTES,
+            max_html_size_bytes or DEFAULT_MAX_HTML_SIZE_BYTES,
+        )
         # None => resolve from the admin SSRF Protection setting per fetch (see
         # _should_validate_ssrf); a non-None caller value pins it.
         self._validate_ssrf_override = validate_ssrf
@@ -211,6 +244,16 @@ class OnyxWebCrawler(WebContentProvider):
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             return list(executor.map(self._fetch_url_safe, urls))
 
+    def iter_contents(self, urls: Sequence[str]) -> Iterator[WebContent]:
+        if not urls:
+            return
+
+        max_workers = min(DEFAULT_MAX_WORKERS, len(urls))
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = [executor.submit(self._fetch_url_safe, url) for url in urls]
+            for future in as_completed(futures):
+                yield future.result()
+
     def _fetch_url_safe(self, url: str) -> WebContent:
         """Wrapper that catches all exceptions so one bad URL doesn't kill the batch."""
         try:
@@ -230,6 +273,7 @@ class OnyxWebCrawler(WebContentProvider):
                 headers=self._headers,
                 timeout=(self._connect_timeout_seconds, self._read_timeout_seconds),
                 allow_private_network=not self._should_validate_ssrf(),
+                stream=True,
             )
         except SSRFException as exc:
             logger.error(
@@ -246,6 +290,10 @@ class OnyxWebCrawler(WebContentProvider):
             )
             return _failed_result(url, FailureReason.NETWORK_ERROR)
 
+        with response:
+            return self._handle_response(url, response)
+
+    def _handle_response(self, url: str, response: requests.Response) -> WebContent:
         if response.status_code >= 400:
             # Decide separately:
             #   - whether to attempt the Playwright fallback (broad, any 403
@@ -283,7 +331,20 @@ class OnyxWebCrawler(WebContentProvider):
             )
 
         content_type = response.headers.get("Content-Type", "")
-        content = response.content
+        try:
+            content = read_bounded_body(
+                response,
+                max_bytes=self._max_body_bytes,
+                deadline_seconds=self._body_deadline_seconds,
+            ).content
+        except BodyReadError as exc:
+            logger.warning("Onyx crawler rejected body of %s: %s", url, exc)
+            return _failed_result(url, _BODY_READ_FAILURE_REASONS[exc.failure])
+        except (requests.RequestException, urllib3.exceptions.HTTPError) as exc:
+            logger.warning(
+                "Onyx crawler failed to read %s (%s)", url, exc.__class__.__name__
+            )
+            return _failed_result(url, FailureReason.NETWORK_ERROR)
 
         content_sniff = content[:1024] if content else None
         if is_pdf_resource(url, content_type, content_sniff):

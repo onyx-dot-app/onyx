@@ -1,14 +1,11 @@
 name: Python Unit Tests
 concurrency:
-  group: Python-Unit-Tests-${{ github.workflow }}-${{ github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
+  group: Python-Unit-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
   cancel-in-progress: true
 
 on:
   merge_group:
   pull_request:
-    branches:
-      - main
-      - 'release/**'
   push:
     tags:
       - "v*.*.*"
@@ -17,6 +14,14 @@ permissions:
   contents: read
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -39,6 +44,7 @@ jobs:
           filters: |
             python:
               - 'backend/**'
+              - 'web/src/lib/searchSettings/constants.ts'
               - 'pyproject.toml'
               - '.github/workflows/pr-python-tests.yml'
               - '.github/actions/setup-python-and-install-dependencies/**'
@@ -55,9 +61,6 @@ jobs:
       PYTHONPATH: ./backend
       REDIS_CLOUD_PYTEST_PASSWORD: ${{ secrets.REDIS_CLOUD_PYTEST_PASSWORD }}
       DISABLE_TELEMETRY: "true"
-      # Unit tests run without a live backend; EE code paths that depend on
-      # Redis/Vespa/etc are not available, so disable enforcement here.
-      LICENSE_ENFORCEMENT_ENABLED: "false"
 
     steps:
     - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
@@ -79,3 +82,17 @@ jobs:
     - name: Run Tests
       shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"
       run: py.test -o junit_family=xunit2 -v -n auto backend/tests/unit
+
+  # Keeps the pull request in the merge queue while RunsOn reruns backend-check
+  # after an EC2 Spot interruption. The gate fails when backend-check fails for
+  # any other reason. Require "backend-check-gate / pass" in the main ruleset,
+  # not "backend-check".
+  backend-check-gate:
+    if: ${{ always() && needs.changes.outputs.python == 'true' }}
+    needs: [changes, backend-check]
+    permissions:
+      actions: read
+      checks: read
+    uses: runs-on/spot-retry-gate/.github/workflows/merge-queue.yml@451eea7c3d2c58d14a1f80f0bbb99eaa347b9471 # ratchet:runs-on/spot-retry-gate/.github/workflows/merge-queue.yml@v1.0.0
+    with:
+      job_results: ${{ toJSON(needs) }}

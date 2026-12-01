@@ -18,6 +18,7 @@ loop."""
 import json
 import os
 from collections.abc import Generator
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
@@ -27,7 +28,9 @@ from fastapi_users.password import PasswordHelper
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.orm import Session
 
-from onyx.auth.users import cookie_transport
+from onyx.auth.mobile_sso.code_store import consume_sso_code
+from onyx.auth.session_tokens import cookie_transport
+from onyx.auth.users import generate_pkce_pair
 from onyx.db.enums import AccountType, SSOProviderType
 from onyx.db.models import ScimUserMapping, SSOProvider, User, User__UserGroup
 from onyx.db.sso_provider import create_sso_provider
@@ -201,12 +204,19 @@ def _idp_login(authorization_url: str, email: str, email_verified: bool = True) 
 
 
 async def _drive_login(
-    client: AsyncClient, provider: str, email: str, email_verified: bool = True
+    client: AsyncClient,
+    provider: str,
+    email: str,
+    email_verified: bool = True,
+    next_url: str | None = None,
 ) -> httpx.Response:
     """Full authorization-code flow: authorize on the Onyx side (CSRF cookie lands
     in the client jar), log in at the IdP, then follow the redirect back into the
     Onyx callback."""
-    resp = await client.get(f"/auth/oidc/{provider}/authorize")
+    resp = await client.get(
+        f"/auth/oidc/{provider}/authorize",
+        params={"next": next_url} if next_url else None,
+    )
     assert resp.status_code == 200, resp.text
     location = _idp_login(resp.json()["authorization_url"], email, email_verified)
 
@@ -216,12 +226,82 @@ async def _drive_login(
     return await client.get(location.removeprefix(prefix))
 
 
+_APP_REDIRECT = "onyx://auth/callback"
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("providers")
+async def test_native_app_sign_in_returns_a_one_time_code(app: FastAPI) -> None:
+    """A native app (desktop, mobile) opens the authorize URL in the system
+    browser with its PKCE challenge. The browser must be sent to the IdP, and
+    the callback must end at the app's deep link with a one-time code instead
+    of a web session."""
+    verifier, challenge = generate_pkce_pair()
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url=_WEB_DOMAIN) as client:
+        resp = await client.get(
+            f"/auth/oidc/{_PROVIDER_A}/authorize",
+            params={
+                "redirect": "true",
+                "mobile_redirect_uri": _APP_REDIRECT,
+                "app_state": "app-state-1",
+                "app_code_challenge": challenge,
+            },
+        )
+        assert resp.status_code == 302, resp.text
+        location = _idp_login(resp.headers["location"], _USER_A)
+        prefix = f"{_WEB_DOMAIN}/api"
+        callback = await client.get(location.removeprefix(prefix))
+
+    assert callback.status_code == 302, callback.text
+    deep_link = callback.headers["location"]
+    assert deep_link.startswith(f"{_APP_REDIRECT}?")
+    assert _SESSION_COOKIE not in callback.cookies
+    query = parse_qs(urlsplit(deep_link).query)
+    assert query["state"] == ["app-state-1"]
+    assert await consume_sso_code(query["code"][0], verifier) is not None
+
+
+@pytest.mark.usefixtures("providers")
+def test_native_app_sign_in_rejects_a_disallowed_redirect(app: FastAPI) -> None:
+    _, challenge = generate_pkce_pair()
+    resp = TestClient(app).get(
+        f"/auth/oidc/{_PROVIDER_A}/authorize",
+        params={
+            "redirect": "true",
+            "mobile_redirect_uri": "https://attacker.example.com/cb",
+            "app_code_challenge": challenge,
+        },
+        follow_redirects=False,
+    )
+    assert resp.status_code == 400, resp.text
+
+
 def _user_by_email(db_session: Session, email: str) -> User:
     return (
         db_session.query(User)
         .filter(User.email == email)  # ty: ignore[invalid-argument-type]
         .one()
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("providers")
+async def test_next_url_survives_the_round_trip(app: FastAPI) -> None:
+    """The login page starts SSO with the URL the user arrived on, query
+    included, and the callback must land them back on exactly that."""
+    next_url = "/app?user-prompt=hello%20world&sources=slack"
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url=_WEB_DOMAIN) as client:
+        resp = await _drive_login(client, _PROVIDER_A, _USER_A, next_url=next_url)
+    assert resp.status_code == 302, resp.text
+    # Compared parsed: the redirect may re-encode the query and add its own
+    # parameters, and neither may cost the user what they typed.
+    landed = urlsplit(resp.headers["location"])
+    assert landed.path == "/app"
+    landed_query = parse_qs(landed.query)
+    assert landed_query["user-prompt"] == ["hello world"]
+    assert landed_query["sources"] == ["slack"]
 
 
 @pytest.mark.usefixtures("providers")

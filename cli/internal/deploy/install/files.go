@@ -29,6 +29,9 @@ func managedFiles(prod, lite, craft, dev bool) []deployfiles.File {
 			deployfiles.EnvNginxTemplate,
 			deployfiles.NginxAppConfProd,
 			deployfiles.NginxRunScript,
+			deployfiles.NginxMcpConf,
+			deployfiles.NginxMcpUpstreamConf,
+			deployfiles.NginxWebhookConf,
 		}
 	} else {
 		files = []deployfiles.File{
@@ -37,6 +40,9 @@ func managedFiles(prod, lite, craft, dev bool) []deployfiles.File {
 			deployfiles.Readme,
 			deployfiles.NginxAppConf,
 			deployfiles.NginxRunScript,
+			deployfiles.NginxMcpConf,
+			deployfiles.NginxMcpUpstreamConf,
+			deployfiles.NginxWebhookConf,
 		}
 	}
 	if lite {
@@ -47,6 +53,16 @@ func managedFiles(prod, lite, craft, dev bool) []deployfiles.File {
 	}
 	if dev {
 		files = append(files, deployfiles.DevOverlay)
+	}
+	return files
+}
+
+// managedFileSet is managedFiles for this run's mode, plus the sandbox
+// overlay when it is on.
+func (in *installer) managedFileSet() []deployfiles.File {
+	files := managedFiles(in.prod, in.lite, in.craft, in.dev)
+	if in.sandbox {
+		files = append(files, deployfiles.SandboxOverlay)
 	}
 	return files
 }

@@ -3,6 +3,7 @@ from enum import Enum
 from typing import Any
 
 from fastapi_users import schemas
+from pydantic import BaseModel, ConfigDict, Field
 from typing_extensions import override
 
 from onyx.db.enums import AccountType
@@ -51,11 +52,23 @@ class UserCreate(schemas.BaseUserCreate):
 
 
 class UserUpdate(schemas.BaseUserUpdate):
-    """Intentionally empty: keeps account_type and permissions out of the
-    fastapi-users PATCH endpoints."""
+    """Keeps account_type and permissions out of the fastapi-users PATCH
+    endpoints, and strips the identity/credential fields the stock PATCH /users/me
+    would otherwise change with no ownership proof and no re-auth."""
+
+    @override
+    def create_update_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = super().create_update_dict()
+        # Email changes must go through the verification flow, password changes
+        # through /password/change-password, which requires the old password.
+        d.pop("email", None)
+        d.pop("password", None)
+        return d
 
 
-class AuthBackend(str, Enum):
-    REDIS = "redis"
-    POSTGRES = "postgres"
-    JWT = "jwt"
+class RefreshedLoginToken(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    access_token: str = Field(repr=False)
+    refresh_token: str = Field(repr=False)
+    expires_at: int | None

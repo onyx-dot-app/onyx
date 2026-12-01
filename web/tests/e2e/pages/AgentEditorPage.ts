@@ -1,12 +1,14 @@
-/**
- * Page Object Model for the agent editor (/app/agents/create).
- *
- * Encapsulates the MCP-related parts of agent creation: filling the basics and
- * enabling an MCP server + its tools. Most specs create agents via the API
- * client; this POM is for the tests that specifically exercise the editor UI.
- */
+/** Page Object Model for creating and editing agents. */
 
 import { type Page, type Locator, expect } from "@playwright/test";
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
+
+export type ActionSettingLabel =
+  | "Use the agent default"
+  | "Use the integration setting"
+  | "Allow"
+  | "Ask"
+  | "Blocked";
 
 export class AgentEditorPage {
   readonly page: Page;
@@ -14,6 +16,8 @@ export class AgentEditorPage {
   readonly instructionsInput: Locator;
   readonly descriptionInput: Locator;
   readonly createButton: Locator;
+  readonly defaultModelTrigger: Locator;
+  readonly defaultModelListbox: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -21,6 +25,16 @@ export class AgentEditorPage {
     this.instructionsInput = page.locator('textarea[name="instructions"]');
     this.descriptionInput = page.locator('textarea[name="description"]');
     this.createButton = page.getByRole("button", { name: "Create" });
+    // The Default Model picker is a select inside its labelled row; its
+    // list is portalled, so the listbox is found from the page.
+    this.defaultModelTrigger = page
+      .locator("label")
+      .filter({ hasText: "Default Model" })
+      .first()
+      .getByRole("combobox", { name: "Select model" });
+    this.defaultModelListbox = page.getByRole("listbox", {
+      name: "Select model",
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -33,9 +47,20 @@ export class AgentEditorPage {
     await expect(this.nameInput).toBeVisible();
   }
 
+  async gotoEdit(agentId: number): Promise<void> {
+    const providerResponse = this.page.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/llm/persona/${agentId}/providers`) &&
+        response.ok()
+    );
+    await this.page.goto(`/app/agents/edit/${agentId}`);
+    await providerResponse;
+    await expect(this.nameInput).toBeVisible();
+  }
+
   /** Navigate from the chat sidebar (the path a basic user takes). */
   async openFromSidebar(): Promise<void> {
-    await this.page.getByTestId("AppSidebar/more-agents").click();
+    await new AppShellPage(this.page).clickRailTab("agents");
     await this.page.waitForURL("**/app/agents");
     await this.page.getByLabel("AgentsPage/new-agent-button").click();
     await this.page.waitForURL("**/app/agents/create");
@@ -60,34 +85,79 @@ export class AgentEditorPage {
     }
   }
 
-  mcpServerSwitch(serverId: number): Locator {
-    return this.page.locator(
-      `button[role="switch"][name="mcp_server_${serverId}.enabled"]`
-    );
-  }
+  async expectDefaultModelOptions(expected: {
+    visible: Array<string | RegExp>;
+    hidden?: Array<string | RegExp>;
+  }): Promise<void> {
+    await this.defaultModelTrigger.scrollIntoViewIfNeeded();
+    await this.defaultModelTrigger.click();
+    await expect(this.defaultModelListbox).toBeVisible();
 
-  firstMcpToolSwitch(serverId: number): Locator {
-    return this.page
-      .locator(`button[role="switch"][name^="mcp_server_${serverId}.tool_"]`)
-      .first();
-  }
-
-  async enableMcpServer(serverId: number): Promise<void> {
-    const toggle = this.mcpServerSwitch(serverId);
-    await toggle.scrollIntoViewIfNeeded();
-    if ((await toggle.getAttribute("aria-checked")) !== "true") {
-      await toggle.click();
+    // Providers are foldable groups; a folded group still shows its title.
+    for (const option of expected.visible) {
+      await expect(this.defaultModelListbox).toContainText(option);
     }
-    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    for (const option of expected.hidden ?? []) {
+      await expect(this.defaultModelListbox).not.toContainText(option);
+    }
+
+    await this.page.keyboard.press("Escape");
+    await expect(this.defaultModelListbox).toBeHidden();
   }
 
-  async enableFirstMcpTool(serverId: number): Promise<void> {
-    const toggle = this.firstMcpToolSwitch(serverId);
-    await expect(toggle).toBeVisible();
-    if ((await toggle.getAttribute("aria-checked")) !== "true") {
-      await toggle.click();
-    }
-    await expect(toggle).toHaveAttribute("aria-checked", "true");
+  actionSetting(actionName: string): Locator {
+    return this.page.getByRole("combobox", {
+      name: `Setting for ${actionName}`,
+    });
+  }
+
+  async addIntegration(integrationName: string): Promise<void> {
+    const add = this.page.getByRole("combobox", { name: "Add an integration" });
+    await add.scrollIntoViewIfNeeded();
+    await add.click();
+    await this.page.getByRole("option", { name: integrationName }).click();
+    await expect(
+      this.page.getByRole("button", { name: `Remove ${integrationName}` })
+    ).toBeVisible();
+  }
+
+  async setActionSetting(
+    actionName: string,
+    setting: ActionSettingLabel
+  ): Promise<void> {
+    const select = this.actionSetting(actionName);
+    await select.scrollIntoViewIfNeeded();
+    await select.click();
+    await this.page.getByRole("option", { name: setting, exact: true }).click();
+    await expect(select).toHaveValue(setting);
+  }
+
+  async expectActionSetting(
+    actionName: string,
+    setting: ActionSettingLabel,
+    applies: string
+  ): Promise<void> {
+    const select = this.actionSetting(actionName);
+    await select.scrollIntoViewIfNeeded();
+    await expect(select).toHaveValue(setting);
+    await expect(this.page.getByText(applies, { exact: true })).toBeVisible();
+  }
+
+  /** Opens the setting of an action and checks that a choice is not offered. */
+  async expectSettingNotOffered(
+    actionName: string,
+    setting: ActionSettingLabel
+  ): Promise<void> {
+    const select = this.actionSetting(actionName);
+    await select.scrollIntoViewIfNeeded();
+    await select.click();
+    await expect(
+      this.page.getByRole("option", { name: "Ask", exact: true })
+    ).toBeVisible();
+    await expect(
+      this.page.getByRole("option", { name: setting, exact: true })
+    ).toHaveCount(0);
+    await this.page.keyboard.press("Escape");
   }
 
   /** Submit the form and return the new agent's id (from the resulting URL). */

@@ -22,8 +22,7 @@ from ee.onyx.utils.license import (
     verify_and_store_license,
 )
 from ee.onyx.utils.license_expiry import LICENSE_RECLAIM_WINDOW
-from onyx.cache.interface import CacheBackendType
-from onyx.configs.constants import OnyxCeleryPriority, OnyxCeleryTask
+from onyx.configs.constants import CacheBackendType, OnyxCeleryPriority, OnyxCeleryTask
 
 
 def _make_license_payload(stripe_customer_id: str | None = None) -> LicensePayload:
@@ -110,6 +109,70 @@ class TestVerifyAndStoreLicense:
         assert result == incoming
         mock_upsert.assert_not_called()
         mock_publish_cache.assert_called_once_with(db_session)
+
+    @patch("ee.onyx.utils.license.publish_license_cache")
+    @patch("ee.onyx.db.license.get_license")
+    @patch("ee.onyx.db.license.upsert_license")
+    @patch("ee.onyx.utils.license.verify_license_signature")
+    def test_a_license_for_another_tenant_cannot_replace_the_stored_one(
+        self,
+        mock_verify: MagicMock,
+        mock_upsert: MagicMock,
+        mock_get_license: MagicMock,
+        _mock_publish_cache: MagicMock,
+    ) -> None:
+        """The tenant compared against is the row read under the store lock, so
+        a license stored while this call was in flight is the one protected. A
+        tenant the caller sampled before its request went out is already stale.
+        """
+        incoming = _make_license_payload()
+        other_tenant = _make_license_payload()
+        other_tenant.tenant_id = "tenant_other"
+        # Older, so only the tenant compare can stop the write.
+        other_tenant.issued_at = incoming.issued_at - timedelta(hours=1)
+        mock_get_license.return_value = MagicMock(license_data="stored-license")
+        mock_verify.side_effect = lambda blob: (
+            other_tenant if blob == "stored-license" else incoming
+        )
+
+        with pytest.raises(ValueError, match="different tenant"):
+            verify_and_store_license(
+                MagicMock(), "signed-license", keep_stored_tenant=True
+            )
+
+        mock_upsert.assert_not_called()
+
+    @patch("ee.onyx.utils.license.publish_license_cache")
+    @patch("ee.onyx.db.license.get_license")
+    @patch("ee.onyx.db.license.upsert_license")
+    @patch("ee.onyx.utils.license.verify_license_signature")
+    def test_an_unverifiable_stored_license_blocks_the_claim(
+        self,
+        mock_verify: MagicMock,
+        mock_upsert: MagicMock,
+        mock_get_license: MagicMock,
+        _mock_publish_cache: MagicMock,
+    ) -> None:
+        """A stored blob that no longer verifies yields no tenant to compare, so
+        treating it as unbound would let any checkout id replace it. It is still
+        a binding; the admin deletes the license to get past it.
+        """
+        incoming = _make_license_payload()
+        mock_get_license.return_value = MagicMock(license_data="corrupt-license")
+
+        def _verify(blob: str) -> LicensePayload:
+            if blob == "corrupt-license":
+                raise ValueError("Invalid license signature")
+            return incoming
+
+        mock_verify.side_effect = _verify
+
+        with pytest.raises(ValueError, match="cannot be verified"):
+            verify_and_store_license(
+                MagicMock(), "signed-license", keep_stored_tenant=True
+            )
+
+        mock_upsert.assert_not_called()
 
     @patch("ee.onyx.db.license.upsert_license")
     @patch("ee.onyx.utils.license.verify_license_signature")
@@ -450,10 +513,10 @@ def _expiring_in(delta: timedelta) -> datetime:
 class TestMaybeScheduleLicenseReclaim:
     @patch("ee.onyx.utils.license.CACHE_BACKEND", CacheBackendType.POSTGRES)
     @patch("ee.onyx.utils.license.client_app")
-    @patch("ee.onyx.utils.license.get_redis_client")
+    @patch("ee.onyx.utils.license.get_cache_backend")
     def test_no_op_without_redis(
         self,
-        mock_get_redis: MagicMock,
+        mock_get_cache: MagicMock,
         mock_client_app: MagicMock,
     ) -> None:
         """The debounce and the Celery broker are both this Redis, so where it
@@ -461,21 +524,21 @@ class TestMaybeScheduleLicenseReclaim:
         for a send that can never be consumed."""
         maybe_schedule_license_reclaim(_expiring_in(timedelta(days=1)), "tenant_123")
 
-        mock_get_redis.assert_not_called()
+        mock_get_cache.assert_not_called()
         mock_client_app.send_task.assert_not_called()
 
     @patch("ee.onyx.utils.license.client_app")
-    @patch("ee.onyx.utils.license.get_redis_client")
+    @patch("ee.onyx.utils.license.get_cache_backend")
     def test_no_op_when_license_is_outside_the_reclaim_window(
         self,
-        mock_get_redis: MagicMock,
+        mock_get_cache: MagicMock,
         mock_client_app: MagicMock,
     ) -> None:
         maybe_schedule_license_reclaim(
             _expiring_in(LICENSE_RECLAIM_WINDOW + timedelta(days=1)), "tenant_123"
         )
 
-        mock_get_redis.assert_not_called()
+        mock_get_cache.assert_not_called()
         mock_client_app.send_task.assert_not_called()
 
     @pytest.mark.parametrize(
@@ -488,10 +551,10 @@ class TestMaybeScheduleLicenseReclaim:
         ids=["expiring-soon", "period-ending", "already-expired"],
     )
     @patch("ee.onyx.utils.license.client_app")
-    @patch("ee.onyx.utils.license.get_redis_client")
+    @patch("ee.onyx.utils.license.get_cache_backend")
     def test_schedules_one_reclaim_when_debounce_lock_is_acquired(
         self,
-        mock_get_redis: MagicMock,
+        mock_get_cache: MagicMock,
         mock_client_app: MagicMock,
         expires_in: timedelta,
         expected_debounce: int,
@@ -500,12 +563,12 @@ class TestMaybeScheduleLicenseReclaim:
         a served request is the earliest chance to fetch it and the debounce
         tightens. Holding the full window there would strand a renewed customer
         on an expired license until the next beat."""
-        mock_get_redis.return_value.exists.return_value = 0
-        mock_get_redis.return_value.set.return_value = True
+        mock_get_cache.return_value.exists.return_value = 0
+        mock_get_cache.return_value.set_if_absent.return_value = True
 
         maybe_schedule_license_reclaim(_expiring_in(expires_in), "tenant_123")
 
-        assert mock_get_redis.return_value.set.call_args.kwargs["ex"] == (
+        assert mock_get_cache.return_value.set_if_absent.call_args.kwargs["ex"] == (
             expected_debounce
         )
         mock_client_app.send_task.assert_called_once_with(
@@ -555,14 +618,14 @@ class TestMaybeScheduleLicenseReclaim:
         mock_get_cache.return_value.get.assert_called_once()
 
     @patch("ee.onyx.utils.license.client_app")
-    @patch("ee.onyx.utils.license.get_redis_client")
+    @patch("ee.onyx.utils.license.get_cache_backend")
     def test_no_op_when_debounce_lock_is_held(
         self,
-        mock_get_redis: MagicMock,
+        mock_get_cache: MagicMock,
         mock_client_app: MagicMock,
     ) -> None:
-        mock_get_redis.return_value.exists.return_value = 0
-        mock_get_redis.return_value.set.return_value = None
+        mock_get_cache.return_value.exists.return_value = 0
+        mock_get_cache.return_value.set_if_absent.return_value = False
 
         maybe_schedule_license_reclaim(_expiring_in(timedelta(days=1)), "tenant_123")
 
@@ -570,14 +633,14 @@ class TestMaybeScheduleLicenseReclaim:
 
     @patch("ee.onyx.utils.license.logger")
     @patch("ee.onyx.utils.license.client_app")
-    @patch("ee.onyx.utils.license.get_redis_client")
+    @patch("ee.onyx.utils.license.get_cache_backend")
     def test_scheduling_failure_is_logged_and_swallowed(
         self,
-        mock_get_redis: MagicMock,
+        mock_get_cache: MagicMock,
         mock_client_app: MagicMock,
         mock_logger: MagicMock,
     ) -> None:
-        mock_get_redis.side_effect = RuntimeError("redis down")
+        mock_get_cache.side_effect = RuntimeError("redis down")
 
         maybe_schedule_license_reclaim(_expiring_in(timedelta(days=1)), "tenant_123")
 

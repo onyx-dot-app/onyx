@@ -14,6 +14,11 @@ const (
 	MaxAPIKeyRetries = 5
 )
 
+// RemoteMode marks this process as serving the TUI to remote clients.
+// Commands that touch the host filesystem are refused while it is set,
+// because those paths resolve on the operator's machine, not the client's.
+var RemoteMode bool
+
 // --- auth prompt (bubbletea model) ---
 
 type authState int
@@ -126,7 +131,7 @@ func (m AuthModel) Update(msg tea.Msg) (AuthModel, tea.Cmd) {
 
 // View renders the auth prompt.
 func (m AuthModel) View() tea.View {
-	settingsURL := strings.TrimRight(m.serverURL, "/") + "/app/settings/accounts-access"
+	settingsURL := strings.TrimRight(m.serverURL, "/") + "/app/settings/third-party-access"
 
 	var b strings.Builder
 	b.WriteString("\n")

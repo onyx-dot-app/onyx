@@ -1,17 +1,17 @@
 import React, { JSX } from "react";
-import { DocumentSetSummary, Tag, ValidSources } from "@/lib/types";
-import { SourceMetadata } from "@/lib/search/interfaces";
+import { DocumentSetSummary, Tag } from "@/lib/types";
+import { listSourceMetadata } from "@/lib/connectors/utils";
+import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import { FiBook, FiBookmark, FiMap, FiX } from "react-icons/fi";
 import { SearchDateRangeSelector } from "@/components/dateRangeSelectors/SearchDateRangeSelector";
-import { DateRangePickerValue } from "@opal/components";
-import { listSourceMetadata } from "@/lib/sources";
+import { InputDateRangePickerValue } from "@opal/components";
 import { SourceIcon } from "@/components/SourceIcon";
 import { FilterDropdown } from "@/components/search/filtering/FilterDropdown";
 
 export interface SourceSelectorProps {
-  timeRange: DateRangePickerValue | null;
+  timeRange: InputDateRangePickerValue | null;
   setTimeRange: React.Dispatch<
-    React.SetStateAction<DateRangePickerValue | null>
+    React.SetStateAction<InputDateRangePickerValue | null>
   >;
   showDocSidebar?: boolean;
   selectedSources: SourceMetadata[];

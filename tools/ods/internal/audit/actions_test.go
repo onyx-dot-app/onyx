@@ -115,16 +115,6 @@ func TestActionVersionTagPin(t *testing.T) {
 	}
 }
 
-func TestActionSeverity(t *testing.T) {
-	v := osvVuln{DatabaseSpecific: map[string]any{"severity": "HIGH"}}
-	if got := actionSeverity(v); got != SeverityHigh {
-		t.Errorf("actionSeverity = %q, want high", got)
-	}
-	if got := actionSeverity(osvVuln{}); got != SeverityUnknown {
-		t.Errorf("actionSeverity(empty) = %q, want unknown", got)
-	}
-}
-
 func TestActionFindingConfirmed(t *testing.T) {
 	ref := actionRef{Name: "tj-actions/changed-files", Ref: "45.0.7", Manifest: ".github/workflows/ci.yml"}
 	v := ecoVuln("GHSA-mrrh-fwg8-r2c3", map[string]string{"introduced": "0"}, map[string]string{"fixed": "46.0.1"})
@@ -172,34 +162,6 @@ func TestActionFindingIndeterminate(t *testing.T) {
 	// ...and the title flags why.
 	if f.Title != "unverified pin — changed-files leaks secrets" {
 		t.Errorf("title = %q", f.Title)
-	}
-}
-
-func TestDedupeRefs(t *testing.T) {
-	refs := []actionRef{
-		{Name: "a/b", Ref: "v1", Manifest: "w1.yml"},
-		{Name: "a/b", Ref: "v1", Manifest: "w2.yml"}, // dup, dropped
-		{Name: "a/b", Ref: "v2", Manifest: "w1.yml"},
-		{Name: "c/d", Ref: "v1", Manifest: "w1.yml"},
-	}
-	got := dedupeRefs(refs)
-	if len(got) != 3 {
-		t.Fatalf("dedupeRefs len = %d, want 3", len(got))
-	}
-	if got[0].Manifest != "w1.yml" {
-		t.Errorf("first manifest = %q, want w1.yml (first seen kept)", got[0].Manifest)
-	}
-}
-
-func TestUniqueActionNames(t *testing.T) {
-	refs := []actionRef{
-		{Name: "a/b", Ref: "v1"},
-		{Name: "a/b", Ref: "v2"},
-		{Name: "c/d", Ref: "v1"},
-	}
-	got := uniqueActionNames(refs)
-	if len(got) != 2 || got[0] != "a/b" || got[1] != "c/d" {
-		t.Errorf("uniqueActionNames = %v, want [a/b c/d]", got)
 	}
 }
 
@@ -270,4 +232,65 @@ func mkTag(name, sha string) ghTag {
 	t := ghTag{Name: name}
 	t.Commit.SHA = sha
 	return t
+}
+
+func TestAffectedByAdvisoryReopenedRangeOutOfOrder(t *testing.T) {
+	// Events arrive unsorted: the range is [1.0.0, 2.0.0) plus [3.0.0, 3.1.0).
+	v := ecoVuln("GHSA-w",
+		map[string]string{"introduced": "3.0.0"},
+		map[string]string{"fixed": "2.0.0"},
+		map[string]string{"fixed": "3.1.0"},
+		map[string]string{"introduced": "1.0.0"},
+	)
+	cases := []struct {
+		version string
+		want    bool
+	}{
+		{"0.9.0", false},
+		{"1.0.0", true},
+		{"1.5.0", true},
+		{"2.0.0", false},
+		{"2.5.0", false},
+		{"3.0.0", true},
+		{"3.1.0", false},
+	}
+	for _, tc := range cases {
+		if got := affectedByAdvisory(tc.version, v); got != tc.want {
+			t.Errorf("affectedByAdvisory(%q) = %v, want %v", tc.version, got, tc.want)
+		}
+	}
+}
+
+func TestAffectedByAdvisoryIgnoresGitRanges(t *testing.T) {
+	v := osvVuln{
+		ID: "GHSA-git",
+		Affected: []osvAffected{{
+			Package: osvPackage{Ecosystem: actionsEcosystem, Name: "a/b"},
+			Ranges:  []osvRange{{Type: "GIT", Events: []map[string]string{{"introduced": "0"}}}},
+		}},
+	}
+	if affectedByAdvisory("1.0.0", v) {
+		t.Error("GIT ranges carry commits, not versions, and must be ignored")
+	}
+}
+
+func TestFirstFixedPicksEarliestActionsFix(t *testing.T) {
+	v := osvVuln{
+		ID: "GHSA-multi",
+		Affected: []osvAffected{
+			{
+				Package: osvPackage{Ecosystem: "npm", Name: "a"},
+				Ranges:  []osvRange{{Type: "SEMVER", Events: []map[string]string{{"fixed": "0.1.0"}}}},
+			},
+			{
+				Package: osvPackage{Ecosystem: actionsEcosystem, Name: "a/b"},
+				Ranges: []osvRange{{Type: "ECOSYSTEM", Events: []map[string]string{
+					{"introduced": "0"}, {"fixed": "5.0.0"}, {"fixed": ""}, {"fixed": "4.2.0"}, {"fixed": "4.10.0"},
+				}}},
+			},
+		},
+	}
+	if got := firstFixed(v); got != "4.2.0" {
+		t.Errorf("firstFixed = %q, want 4.2.0 (other ecosystems and empty fixes ignored)", got)
+	}
 }

@@ -3,9 +3,11 @@
 ## Status
 
 These modules are validated against the `azurerm` provider schema and each one
-ships a `terraform test` suite that plans it against a mocked provider. They
-have not yet been applied to a live subscription. Treat the first deployment as
-a first deployment.
+ships a `terraform test` suite that plans it against a mocked provider.
+
+The `onyx` composition has been applied to a live subscription, and the Onyx
+Helm chart runs on it. The WAF policy is created but not attached, because it
+needs an Application Gateway or Front Door (see `waf`).
 
 ## Overview
 
@@ -181,7 +183,8 @@ attaches to the subnets that opt into it, so egress keeps one address.
 ### `aks`
 
 An AKS cluster with the OIDC issuer and workload identity on, a system pool, a
-document-index pool, and optional GPU and Craft sandbox pools. Given a list of
+document-index pool, a sandbox pool (on by default, Firecracker on the default
+VM size), and an optional GPU pool. Given a list of
 storage accounts it creates a managed identity, federates it to a Kubernetes
 service account, and grants it blob data access.
 
@@ -241,6 +244,38 @@ resource rather than a renamed one, and the differences show:
 A storage account and a private container. Shared access keys are off by
 default: Onyx authenticates with `DefaultAzureCredential`, so no key has to
 exist.
+
+`create_customer_managed_key` (default off) encrypts the account with a key of
+its own. It creates a Key Vault with purge protection, an RSA 3072 key with
+automatic rotation (`key_rotation_period`, default `P90D`), and a user-assigned
+identity that may only wrap and unwrap with the key. The vault uses access
+policies, and the identity running Terraform gets key management rights.
+The derived vault name is `kv-` plus the first 13 characters of the account
+name plus an 8-character digest of it. Purge protection keeps the vault name taken for
+`key_vault_soft_delete_retention_days` (default 90) after a destroy.
+
+#### Sandbox archive storage
+
+`onyx` creates a separate storage account when
+`enable_sandbox_archive_storage` is true. It holds Craft sandbox session
+archives in the `sandbox-archives` container:
+
+- Its own Key Vault key (`create_customer_managed_key = true`)
+- No anonymous access, no shared keys, versioning on
+- Blobs expire after `sandbox_archive_expiration_days` (default 30). Old
+  versions expire after `sandbox_archive_noncurrent_expiration_days` (default 7)
+- Blob soft delete (7 days, the `storage` module default) keeps an expired or
+  deleted blob recoverable for 7 more days. Total retention can be
+  `sandbox_archive_expiration_days` + 7. Set `blob_soft_delete_days = 0` on the
+  archive module to remove the extra days
+- No identity gets a data role. The api_server will hand out SAS URLs
+- Follows `restrict_storage_to_cluster` like the file store account
+- The plan fails if `sandbox_archive_storage_account_name` equals the file
+  store or flow log account name, so the expiry rules cannot reach them
+
+Outputs: `sandbox_archive_storage_account_name`,
+`sandbox_archive_container_name`, `sandbox_archive_key_vault_key_id` (null when
+off).
 
 ### `waf`
 
@@ -398,6 +433,109 @@ opensearch:
 
 Set `index_node_pool_enabled = false` if you would rather run the index on the
 system pool and skip this.
+
+## Craft sandboxes on Firecracker
+
+Chat sandbox tools and Craft run each sandbox as a Firecracker microVM, which
+needs `/dev/kvm`. The defaults make a Firecracker sandbox pool:
+
+```hcl
+enable_sandbox_node_pool = true               # default
+craft_sandbox_runtime    = "auto"             # default
+sandbox_node_vm_size     = "Standard_D8ds_v5" # default
+```
+
+`"auto"` picks `"firecracker"` on an Intel D or E v5, v6 or v7
+`sandbox_node_vm_size`, and `"pod"` on other sizes. Set `"firecracker"` to make
+the plan fail on a size that cannot run it. Set `"pod"` to keep a pod sandbox
+pool. Set `enable_sandbox_node_pool = false` for no sandbox nodes. Opencode
+Craft sessions still run as pods, so add a pod sandbox pool if you use them:
+
+```hcl
+enable_craft_pod_sandbox_node_pool = true
+```
+
+The `craft_sandbox_runtime` output gives the runtime that the module picked.
+The `sandbox_helm_values` output gives the Onyx chart values that match it, so
+you set the runtime in Terraform only. Expose it in your root module:
+
+```hcl
+output "sandbox_helm_values" {
+  value = module.onyx.sandbox_helm_values
+}
+```
+
+Then pass it to Helm:
+
+```bash
+terraform output -raw sandbox_helm_values > sandbox-values.yaml
+helm upgrade --install onyx onyx/onyx -n onyx -f values.yaml -f sandbox-values.yaml
+```
+
+For a Firecracker pool the output is `craft.sandboxRuntime: auto`, the chart
+default. The chart then runs the host agent on the `onyx.app/kvm=true` nodes.
+The chart defaults select and tolerate the labels and taints below, so you set
+no node values.
+
+With the Firecracker runtime, the `aks` module:
+
+- sets the sandbox pool OS to `Ubuntu2404`;
+- adds the label `onyx.app/kvm=true` and the taint `onyx.app/kvm=true:NoSchedule`.
+
+Kubelet does not count microVM memory, so only the Firecracker host agent and
+the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes and the
+sandbox image prepuller do not run on the sandbox pool. They run on the pod
+sandbox pool:
+
+```hcl
+enable_craft_pod_sandbox_node_pool = true
+craft_pod_sandbox_node_vm_size     = "Standard_D4ds_v5" # default
+craft_pod_sandbox_node_min_count   = 1                  # default
+craft_pod_sandbox_node_max_count   = 2                  # default
+```
+
+The `aks` module names this pool `sandboxpod`. It has the label
+`onyx.app/workload=sandbox` and the taint `workload=sandbox:NoSchedule`, but no
+`onyx.app/kvm` label or taint. It keeps the AKS default `Ubuntu` image. These
+match the chart's `sandboxPod` defaults, so you set no extra values. The OS
+disk is `sandbox_node_disk_size_gb`. One pod sandbox requests about 1.1 vCPU,
+2.3 GiB of memory and 5.5 GiB of ephemeral storage. The flag needs
+`enable_sandbox_node_pool = true` and a runtime other than `"pod"`. When
+`"auto"` picks `"pod"`, the module does not make this pool.
+
+The pod runtime keeps the AKS default `Ubuntu` image. A change of the picked
+runtime changes the pool OS, so AKS replaces the sandbox nodes (through the
+pool's temporary rotation name). Pod sandboxes on the old nodes stop when AKS
+drains them, and new pod sandboxes go to the pod sandbox pool.
+
+**Onyx v6: the sandbox pool is on by default.** `enable_sandbox_node_pool` now
+defaults to true and `craft_sandbox_runtime` to `"auto"`. Before you apply:
+
+- For no sandbox nodes, set `enable_sandbox_node_pool = false`.
+- To keep an existing pod sandbox pool, set `craft_sandbox_runtime = "pod"`.
+  Otherwise AKS replaces the pool nodes.
+
+`Ubuntu2404` needs `azurerm` 4.67 or later. The `aks` and `onyx` modules
+require `>= 4.67, < 5.0`; run `terraform init -upgrade` if your lock file pins
+an older 4.x.
+
+The module sets no `vm.max_map_count`. The Ubuntu 24.04 node image already
+uses `1048576`, and `azurerm` accepts no value above `262144`.
+
+Node requirements:
+
+| Item | Allowed | Blocked |
+|---|---|---|
+| VM size | Intel D or E, v5 to v7 (for example `Standard_D8ds_v5`, `Standard_D8ds_v7`) | sizes with `a` (AMD) or `p` (Arm) in the name, v4 and older |
+| OS | `Ubuntu2404` (set by the module) | — |
+| Pool | — | Pod Sandboxing (Kata) pools |
+
+With `"firecracker"`, the module refuses a blocked VM size. `"auto"` gives the
+pod runtime to AMD and Arm sizes. Set `craft_sandbox_runtime = "pod"` on these
+setups:
+
+- AMD or Arm VM sizes.
+- Kata (Pod Sandboxing) pools. Their pods get no `/dev/kvm`.
 
 ## Testing
 

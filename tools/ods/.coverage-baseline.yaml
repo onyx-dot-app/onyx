@@ -5,34 +5,37 @@
 # tests with `ods coverage <suite> --update`.
 #
 # Generated file: do not edit by hand.
-total: 36.4
+total: 90
+step: 5
 packages:
-  .: 0
-  cmd: 17.1
-  internal/alembic: 0
-  internal/audit: 55.1
-  internal/auditcmd: 0
-  internal/childproc: 0
-  internal/composegen: 96.8
-  internal/config: 0
-  internal/coverage: 90.1
-  internal/deployfilessync: 79.1
-  internal/docker: 25.3
-  internal/git: 32.5
-  internal/gittest: 0
-  internal/imgdiff: 68.2
-  internal/kube: 0
-  internal/lazyimports: 61.2
-  internal/openapi: 0
-  internal/paths: 30.3
-  internal/portutil: 75
-  internal/postgres: 0
-  internal/prompt: 0
-  internal/pycheck: 74.1
-  internal/release: 82.7
-  internal/s3: 0
-  internal/terraform: 83
-  internal/testsuite: 88.1
-  internal/tui: 38.8
+  cmd: 85
+  internal/alembic: 95
+  internal/audit: 95
+  internal/auditcmd: 95
+  internal/basedigest: 95
+  internal/childproc: 100
+  internal/composegen: 95
+  internal/config: 90
+  internal/coverage: 90
+  internal/deployfilessync: 100
+  internal/devstack: 80
+  internal/docker: 95
+  internal/dotenv: 90
+  internal/git: 90
+  internal/imgdiff: 95
+  internal/kube: 100
+  internal/lazyimports: 90
+  internal/openapi: 90
+  internal/paths: 70
+  internal/portutil: 95
+  internal/postgres: 85
+  internal/prompt: 60
+  internal/pycheck: 90
+  internal/release: 95
+  internal/s3: 95
+  internal/safefs: 80
+  internal/terraform: 95
+  internal/testsuite: 95
+  internal/tui: 90
+  internal/typecoverage: 100
   internal/version: 100
-  odsaudit: 0

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -40,9 +41,13 @@ const (
 	// also bounds how long its spinner can turn with nothing else on screen.
 	dockerDesktopWait = 120 * time.Second
 
-	// s3FilestoreProfile is the COMPOSE_PROFILES entry that runs MinIO: on in
-	// standard mode, off in lite. It is the only entry the CLI owns.
+	// s3FilestoreProfile is the COMPOSE_PROFILES entry that runs the bundled
+	// stores: on in standard mode, off in lite. It is the only entry the CLI owns.
 	s3FilestoreProfile = "s3-filestore"
+
+	// Bundled S3 endpoints of the legacy MinIO and the object store.
+	minioEndpoint       = "http://minio:9000"
+	objectStoreEndpoint = "http://object-store:8333"
 )
 
 // preflight carries the environment facts gathered concurrently while the
@@ -74,6 +79,7 @@ func RunInstall(ctx context.Context, deps Deps, opts Options) error {
 	in.cancel = cancel
 	in.lite = opts.Lite
 	in.craft = opts.IncludeCraft
+	in.sandbox = opts.IncludeSandbox
 	in.prod = opts.Prod
 	in.dev = opts.Dev
 	err := in.runInstall(ctx)
@@ -88,6 +94,14 @@ func (in *installer) runInstall(ctx context.Context) error {
 		return exitcodes.New(exitcodes.BadRequest,
 			"--lite and --include-craft cannot be used together: Craft requires services (OpenSearch, Redis, background workers) that lite mode disables")
 	}
+	if in.opts.Lite && in.opts.IncludeSandbox {
+		return exitcodes.New(exitcodes.BadRequest,
+			"--lite and --include-sandbox cannot be used together: chat sandboxes need the background workers that lite mode disables")
+	}
+	if in.opts.SandboxDockerRuntime != "" && !in.opts.IncludeSandbox {
+		return exitcodes.New(exitcodes.BadRequest,
+			"--sandbox-docker-runtime needs --include-sandbox")
+	}
 	if in.opts.Prod && in.opts.Lite {
 		return exitcodes.New(exitcodes.BadRequest,
 			"--prod and --lite cannot be used together: they select conflicting compose files")
@@ -97,7 +111,11 @@ func (in *installer) runInstall(ctx context.Context) error {
 			"--prod and --dev cannot be used together: the dev overlay publishes Postgres, Redis, OpenSearch and the API on the host, which a production deployment keeps behind nginx")
 	}
 
-	in.root = paths.Resolve(in.opts.Dir)
+	root, err := paths.Resolve(in.opts.Dir)
+	if err != nil {
+		return exitcodes.New(exitcodes.BadRequest, err.Error())
+	}
+	in.root = root
 	envPath := filepath.Join(in.deploymentDir(), ".env")
 	_, envErr := os.Stat(envPath)
 	rerun := envErr == nil
@@ -161,6 +179,7 @@ func (in *installer) runInstall(ctx context.Context) error {
 	}
 
 	if in.opts.DryRun {
+		in.recoverOverlaysForPlan()
 		in.printPlan(getLatestTag())
 		return nil
 	}
@@ -220,9 +239,12 @@ func (in *installer) runInstall(ctx context.Context) error {
 		}
 		in.wasLite = manifest.Mode == state.ModeLite ||
 			in.overlayOnDisk(filepath.Base(deployfiles.LiteOverlay.DestRel))
-		in.lite = !in.prod && (in.opts.Lite || (!in.opts.IncludeCraft && in.wasLite))
+		in.lite = !in.prod && (in.opts.Lite ||
+			(!in.opts.IncludeCraft && !in.opts.IncludeSandbox && in.wasLite))
 		in.craft = in.opts.IncludeCraft || manifest.IncludeCraft ||
 			in.overlayOnDisk(filepath.Base(deployfiles.CraftOverlay.DestRel))
+		in.sandbox = !in.lite && (in.opts.IncludeSandbox || manifest.IncludeSandbox ||
+			in.overlayOnDisk(filepath.Base(deployfiles.SandboxOverlay.DestRel)))
 		in.dev = !in.prod && (in.opts.Dev || manifest.Dev ||
 			in.overlayOnDisk(filepath.Base(deployfiles.DevOverlay.DestRel)))
 
@@ -345,7 +367,7 @@ func (in *installer) runInstall(ctx context.Context) error {
 		initialRef = release.ConfigRef(initialTag)
 	}
 	fetcher := &fileFetcher{in: in}
-	if err := in.materializeFiles(ctx, initialRef, managedFiles(in.prod, in.lite, in.craft, in.dev), manifest, fetcher); err != nil {
+	if err := in.materializeFiles(ctx, initialRef, in.managedFileSet(), manifest, fetcher); err != nil {
 		return err
 	}
 	if !in.lite {
@@ -358,13 +380,18 @@ func (in *installer) runInstall(ctx context.Context) error {
 			return err
 		}
 	}
+	if !in.sandbox {
+		if err := in.removeOverlayIfPresent(deployfiles.SandboxOverlay, manifest, "chat sandbox containers not requested this run"); err != nil {
+			return err
+		}
+	}
 	if !in.dev {
 		if err := in.removeOverlayIfPresent(deployfiles.DevOverlay, manifest, "dev ports not requested this run"); err != nil {
 			return err
 		}
 	}
 	if in.dev {
-		in.warnf("Dev overlay: Postgres, Redis, OpenSearch, MinIO, the model server and the API are published on this host, not just nginx. Only run it on a machine you trust the network of.")
+		in.warnf("Dev overlay: Postgres, Redis, OpenSearch, the object store, the model server and the API are published on this host, not just nginx. Only run it on a machine you trust the network of.")
 	}
 	in.noteComposeOverride()
 
@@ -391,7 +418,7 @@ func (in *installer) runInstall(ctx context.Context) error {
 	configRef := release.ConfigRef(effectiveTag)
 	if !in.localFiles() && configRef != initialRef {
 		in.infof("Fetching config files matching %s...", configRef)
-		if err := in.materializeFiles(ctx, configRef, managedFiles(in.prod, in.lite, in.craft, in.dev), manifest, fetcher); err != nil {
+		if err := in.materializeFiles(ctx, configRef, in.managedFileSet(), manifest, fetcher); err != nil {
 			// .env already names this version and nothing has been deployed
 			// yet, so it is put back for the same reason a failed pull does:
 			// a version that never ran must not be left recorded as the
@@ -401,7 +428,12 @@ func (in *installer) runInstall(ctx context.Context) error {
 		}
 	}
 
-	if in.craft {
+	if err := in.alignObjectStoreEndpoint(envPath); err != nil {
+		in.rollbackEnv(envPath, prevEnv)
+		return err
+	}
+
+	if in.craft || in.sandbox {
 		in.ensureCraftResources(ctx)
 	}
 
@@ -436,6 +468,7 @@ func (in *installer) runInstall(ctx context.Context) error {
 	}
 	in.recordProject(manifest)
 	manifest.IncludeCraft = in.craft
+	manifest.IncludeSandbox = in.sandbox
 	manifest.Dev = in.dev
 	if !hadManifest || manifest.InstalledAt.IsZero() {
 		manifest.InstalledAt = now
@@ -596,8 +629,8 @@ func (in *installer) askModeQuestion() error {
 		in.infof("Deployment mode: Lite (set via --lite flag)")
 		return nil
 	}
-	if in.opts.IncludeCraft {
-		return nil // craft implies standard; the conflict was rejected earlier
+	if in.opts.IncludeCraft || in.opts.IncludeSandbox {
+		return nil // craft and sandbox imply standard; the conflict was rejected earlier
 	}
 	choice, err := in.selectOne("Deployment mode",
 		[]ui.Option{
@@ -830,19 +863,23 @@ func (in *installer) createFreshEnv(envPath, tag string) (string, int, error) {
 	}
 	env = SetVar(env, "HOST_PORT", strconv.Itoa(hostPort))
 
+	// A fresh install never held files in MinIO, so it neither writes there
+	// nor starts it.
+	env = SetVarUncomment(env, "MINIO_REPLICAS", "0")
 	if in.lite {
-		// MinIO never starts in lite mode and the overlay forces the
-		// postgres file store at runtime; align .env so it isn't misleading.
+		// The object store never starts in lite mode and the overlay forces
+		// the postgres file store at runtime, so .env is aligned to match.
 		env = SetVar(env, "COMPOSE_PROFILES", withoutProfile(Var(env, "COMPOSE_PROFILES"), s3FilestoreProfile))
 		env = SetVar(env, "FILE_STORE_BACKEND", "postgres")
 	}
 
 	env = SetVar(env, "USER_AUTH_SECRET", `"`+randomHex(32)+`"`)
-	minioAccessKey, minioSecretKey := randomHex(16), randomHex(32)
-	env = SetVar(env, "MINIO_ROOT_USER", minioAccessKey)
-	env = SetVar(env, "MINIO_ROOT_PASSWORD", minioSecretKey)
-	env = SetVar(env, "S3_AWS_ACCESS_KEY_ID", minioAccessKey)
-	env = SetVar(env, "S3_AWS_SECRET_ACCESS_KEY", minioSecretKey)
+	// A pinned older tag runs MinIO from MINIO_ROOT_* alone, so both pairs match.
+	accessKey, secretKey := randomHex(16), randomHex(32)
+	env = SetVar(env, "MINIO_ROOT_USER", accessKey)
+	env = SetVar(env, "MINIO_ROOT_PASSWORD", secretKey)
+	env = SetVar(env, "S3_AWS_ACCESS_KEY_ID", accessKey)
+	env = SetVar(env, "S3_AWS_SECRET_ACCESS_KEY", secretKey)
 
 	if in.craft {
 		env = SetVarUncomment(env, "ENABLE_CRAFT", "true")
@@ -856,11 +893,63 @@ func (in *installer) createFreshEnv(envPath, tag string) (string, int, error) {
 		}
 	}
 
+	env = in.applySandboxEnv(env, tag)
+
 	if err := os.WriteFile(envPath, []byte(env), 0600); err != nil {
 		return "", 0, fmt.Errorf("failed to write .env: %w", err)
 	}
-	in.successf(".env created (auth secret and MinIO credentials generated) — customize it any time")
+	in.successf(".env created (auth secret and object store credentials generated) — customize it any time")
 	return tag, hostPort, nil
+}
+
+// objectStoreService matches the service key in a compose file at any indentation.
+var objectStoreService = regexp.MustCompile(`(?m)^\s+object-store:\s*$`)
+
+// alignObjectStoreEndpoint points S3_ENDPOINT_URL at the store the compose file
+// on disk runs, since a pinned older tag lays down a MinIO-only file. Moving to
+// the object store sets S3_LEGACY_ENDPOINT_URL to MinIO and keeps MinIO running
+// (MINIO_REPLICAS=1) for the copy. External endpoints stay.
+func (in *installer) alignObjectStoreEndpoint(envPath string) error {
+	compose := deployfiles.Compose
+	if in.prod {
+		compose = deployfiles.ProdCompose
+	}
+	content, err := os.ReadFile(filepath.Join(in.root.Dir, filepath.FromSlash(compose.DestRel)))
+	if err != nil {
+		return fmt.Errorf("failed to read %s: %w", compose.DestRel, err)
+	}
+	want := minioEndpoint
+	if objectStoreService.Match(content) {
+		want = objectStoreEndpoint
+	}
+
+	existing, err := os.ReadFile(envPath)
+	if err != nil {
+		return fmt.Errorf("failed to read %s: %w", envPath, err)
+	}
+	env := string(existing)
+	current := Var(env, "S3_ENDPOINT_URL")
+	if current != minioEndpoint && current != objectStoreEndpoint {
+		return nil
+	}
+	if current == want {
+		return nil
+	}
+	env = SetVar(env, "S3_ENDPOINT_URL", want)
+	// Reads fall back to MinIO while object-store-copy moves its files.
+	legacy := ""
+	if want == objectStoreEndpoint {
+		legacy = minioEndpoint
+		// The install ran on MinIO, so it holds files there: keep MinIO up
+		// even if a fresh install on a pinned release wrote MINIO_REPLICAS=0.
+		env = SetVarUncomment(env, "MINIO_REPLICAS", "1")
+	}
+	env = SetVarUncomment(env, "S3_LEGACY_ENDPOINT_URL", legacy)
+	if err := os.WriteFile(envPath, []byte(env), 0600); err != nil {
+		return fmt.Errorf("failed to write .env: %w", err)
+	}
+	in.successf("Set S3_ENDPOINT_URL to %s to match the bundled file store", want)
+	return nil
 }
 
 // reconfigureExistingEnv applies the rerun decision: restart keeps .env
@@ -901,7 +990,7 @@ func (in *installer) reconfigureExistingEnv(envPath, updateTag string) (string, 
 
 	if updateTag != "" && updateTag != Var(env, "IMAGE_TAG") {
 		env = SetVar(env, "IMAGE_TAG", updateTag)
-		in.successf("Updated IMAGE_TAG to %s (all other settings preserved)", updateTag)
+		in.successf("Updated IMAGE_TAG to %s", updateTag)
 	} else {
 		in.infof("Restarting with the current configuration")
 	}
@@ -919,25 +1008,29 @@ func (in *installer) reconfigureExistingEnv(envPath, updateTag string) (string, 
 		env = SetVarUncomment(env, "SANDBOX_BACKEND", backend)
 		in.successf("Onyx Craft enabled (ENABLE_CRAFT=true, SANDBOX_BACKEND=%s, image tag: %s)", backend, effectiveTag)
 	}
+	env = in.applySandboxEnv(env, effectiveTag)
 
-	// Lite mode on an existing .env: the template ships with s3-filestore
-	// enabled; drop that entry so MinIO doesn't start. Only that entry — any
-	// other profile in the list was turned on by the user, and clearing the
-	// whole value would switch their services off with no way to name them
-	// again on the way back.
+	// Lite mode drops only the s3-filestore entry so object-store doesn't start.
+	// Every other profile in the list was turned on by the user.
 	if in.lite && hasProfile(Var(env, "COMPOSE_PROFILES"), s3FilestoreProfile) {
 		env = SetVar(env, "COMPOSE_PROFILES", withoutProfile(Var(env, "COMPOSE_PROFILES"), s3FilestoreProfile))
 		in.successf("Dropped %s from COMPOSE_PROFILES for lite mode", s3FilestoreProfile)
 	}
 	// Leaving lite behind: undo those same adjustments, or the "standard"
-	// deployment keeps lite's storage behaviour with MinIO never starting.
+	// deployment keeps lite's storage behaviour with the object store never starting.
 	// The rest of the profile list, and a file store the user has since
 	// pointed somewhere else, are left as they are.
 	if !in.lite && in.wasLite {
 		env = SetVar(env, "COMPOSE_PROFILES", withProfile(Var(env, "COMPOSE_PROFILES"), s3FilestoreProfile))
 		if Var(env, "FILE_STORE_BACKEND") == "postgres" {
 			env = SetVar(env, "FILE_STORE_BACKEND", "s3")
-			in.warnf("Files stored while in lite mode live in Postgres; standard mode reads the MinIO store, so they won't be listed until you switch back.")
+			in.warnf("Files stored while in lite mode live in Postgres; standard mode reads the object store, so they won't be listed until you switch back.")
+		}
+		// An install that once ran MinIO gets it back as the legacy store, so a
+		// rollback to a MinIO-only tag finds every file. A fresh install stopped
+		// MinIO and has nothing there.
+		if Var(env, "S3_ENDPOINT_URL") == objectStoreEndpoint && Var(env, "S3_LEGACY_ENDPOINT_URL") == "" && Var(env, "MINIO_REPLICAS") != "0" {
+			env = SetVarUncomment(env, "S3_LEGACY_ENDPOINT_URL", minioEndpoint)
 		}
 		in.successf("Restored the standard file store (COMPOSE_PROFILES=%s, FILE_STORE_BACKEND=%s)",
 			Var(env, "COMPOSE_PROFILES"), Var(env, "FILE_STORE_BACKEND"))
@@ -947,6 +1040,29 @@ func (in *installer) reconfigureExistingEnv(envPath, updateTag string) (string, 
 		return "", 0, fmt.Errorf("failed to write .env: %w", err)
 	}
 	return effectiveTag, hostPort, nil
+}
+
+// recoverOverlaysForPlan resolves the mode and overlays as a real rerun
+// does (flags, the manifest, the files on disk), so the dry-run plan shows
+// them. It only reads files: no Docker probes.
+func (in *installer) recoverOverlaysForPlan() {
+	manifest, err := state.Load(in.root.Dir)
+	if err != nil || manifest == nil {
+		manifest = &state.Manifest{}
+	}
+	// The same rules as a rerun (runInstall).
+	in.prod = in.opts.Prod || manifest.Mode == state.ModeProd ||
+		in.overlayOnDisk(filepath.Base(deployfiles.ProdCompose.DestRel))
+	wasLite := manifest.Mode == state.ModeLite ||
+		in.overlayOnDisk(filepath.Base(deployfiles.LiteOverlay.DestRel))
+	in.lite = !in.prod && (in.opts.Lite ||
+		(!in.opts.IncludeCraft && !in.opts.IncludeSandbox && wasLite))
+	in.craft = in.opts.IncludeCraft || manifest.IncludeCraft ||
+		in.overlayOnDisk(filepath.Base(deployfiles.CraftOverlay.DestRel))
+	in.sandbox = !in.lite && (in.opts.IncludeSandbox || manifest.IncludeSandbox ||
+		in.overlayOnDisk(filepath.Base(deployfiles.SandboxOverlay.DestRel)))
+	in.dev = !in.prod && (in.opts.Dev || manifest.Dev ||
+		in.overlayOnDisk(filepath.Base(deployfiles.DevOverlay.DestRel)))
 }
 
 // guardRunningServices reports whether the deployment's services are up, and
@@ -959,7 +1075,14 @@ func (in *installer) reconfigureExistingEnv(envPath, updateTag string) (string, 
 // --force-recreate, so the current version keeps serving while the images
 // download and each container is replaced only once its replacement is ready.
 func (in *installer) guardRunningServices(ctx context.Context) (bool, error) {
-	files := in.composeFileNames(true)
+	// Only files on disk: an overlay this run requests comes later, and a
+	// missing -f fails `ps`, which would read as "not running".
+	var files []string
+	for _, name := range in.composeFileNames(true) {
+		if in.overlayOnDisk(name) {
+			files = append(files, name)
+		}
+	}
 	cmd := in.compose.Command(in.deploymentDir(), stopFallbackEnv(), files, "ps", "-q")
 	res, err := in.deps.Runner.Run(ctx, cmd)
 	if err != nil || strings.TrimSpace(res.Stdout) == "" {
@@ -1043,9 +1166,8 @@ func (in *installer) pullImages(ctx context.Context, tag string, hostPort int) e
 // checkLocalImages replaces the pull when --offline forbids one. It asks
 // compose what the deployment resolves to and names every image this host
 // doesn't have, because `up` would otherwise stop at the first one it misses
-// and report it as a registry error rather than a missing copy. Note that not
-// every image follows IMAGE_TAG: code-interpreter carries its own version
-// line, so it is pinned separately and is the one most often absent.
+// and report it as a registry error rather than a missing copy. Not every
+// image follows IMAGE_TAG: the infrastructure images are pinned separately.
 func (in *installer) checkLocalImages(ctx context.Context, tag string, hostPort int) error {
 	in.phase("Checking images")
 	cmd := in.compose.Command(in.deploymentDir(), in.composeRunEnv(tag, hostPort),
@@ -1484,7 +1606,7 @@ func (in *installer) printSuccess(ctx context.Context, hostPort int) {
 	if in.dev {
 		lines = append(lines, "",
 			"Dev overlay: the API (8080) and the data services (Postgres, Redis,",
-			"OpenSearch, MinIO, model server) are published on this host.")
+			"OpenSearch, object store, model server) are published on this host.")
 	}
 	lines = append(lines, "")
 	lines = append(lines, manageLines()...)
@@ -1637,10 +1759,14 @@ func (in *installer) noteComposeOverride() {
 func (in *installer) managedComposeFiles(autoDetect bool) []string {
 	prodName := filepath.Base(deployfiles.ProdCompose.DestRel)
 	craftName := filepath.Base(deployfiles.CraftOverlay.DestRel)
+	sandboxName := filepath.Base(deployfiles.SandboxOverlay.DestRel)
 	if in.prod || (autoDetect && in.overlayOnDisk(prodName)) {
 		files := []string{prodName}
 		if in.craft || (autoDetect && in.overlayOnDisk(craftName)) {
 			files = append(files, craftName)
+		}
+		if in.sandbox || (autoDetect && in.overlayOnDisk(sandboxName)) {
+			files = append(files, sandboxName)
 		}
 		return files
 	}
@@ -1651,6 +1777,9 @@ func (in *installer) managedComposeFiles(autoDetect bool) []string {
 	}
 	if in.craft || (autoDetect && in.overlayOnDisk(craftName)) {
 		files = append(files, craftName)
+	}
+	if in.sandbox || (autoDetect && in.overlayOnDisk(sandboxName)) {
+		files = append(files, sandboxName)
 	}
 	// Last of the managed files, so the ports and build targets it publishes
 	// are the ones that survive the merge — that is the whole point of the

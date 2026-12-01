@@ -1,0 +1,59 @@
+Onyx {{ .Values.global.version | default .Chart.AppVersion }} is deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+{{- $pg := .Values.auth.postgresql }}
+{{- $redis := .Values.auth.redis }}
+{{- $pgDefault := and (ne (toString $pg.enabled) "false") (empty $pg.existingSecret) (eq (toString $pg.values.password) "postgres") }}
+{{- $redisDefault := and .Values.redis.enabled (ne (toString $redis.enabled) "false") (empty $redis.existingSecret) (eq (toString $redis.values.redis_password) "password") }}
+{{- if or $pgDefault $redisDefault }}
+
+WARNING: this release uses the chart's default credentials:
+{{- if $pgDefault }}
+  - PostgreSQL: auth.postgresql.values.password is "postgres"
+{{- end }}
+{{- if $redisDefault }}
+  - Redis: auth.redis.values.redis_password is "password"
+{{- end }}
+Anyone who can reach these services in the cluster can use these passwords.
+Set strong values, or point auth.<name>.existingSecret at a Secret you manage
+(for example the one that externalSecret creates).
+{{- end }}
+{{- with include "onyx.objectStore.legacyCopyJobName" . }}
+
+MinIO files are moving to the object store. The app serves from both stores
+while Job {{ . }} copies them. Watch it with:
+
+  kubectl logs -f -n {{ $.Release.Namespace }} job/{{ . }}
+
+It logs "Legacy MinIO copy complete" once every file is copied. Rollback
+and retiring MinIO are in
+https://github.com/onyx-dot-app/onyx/blob/main/deployment/helm/MIGRATION.md
+{{- end }}
+{{- if and (eq (include "onyx.craftSandboxRuntime" .) "auto") (not (include "onyx.craftFcEnabled" .)) }}
+
+Firecracker sandboxes are off. craft.sandboxRuntime=auto needs:
+  - a pinned image tag: global.version or the chart appVersion as a
+    stable, beta or nightly-latest Onyx release tag (for example v6.0.0,
+    not latest, edge, beta or a dev build), or craft.hostAgent.image.tag
+    and craft.hostAgent.rootfs.version;
+  - auth.sandboxNodeRegistration with a value, or with existingSecret plus
+    craft.hostAgent.registrationExistingSecret.
+The preflight pods on onyx.app/kvm=true nodes show if a node can run
+Firecracker:
+
+  kubectl logs -n {{ .Release.Namespace }} -l app.kubernetes.io/component=craft-fc-preflight
+{{- end }}
+{{- if include "onyx.harnessSandboxEnabled" . }}
+
+Chat sandbox tools can run in harness sandbox pods (harnessSandbox) in
+namespace {{ .Values.configMap.SANDBOX_NAMESPACE | default "onyx-sandboxes" }}{{ if eq (include "onyx.craftSandboxRuntime" .) "auto" }}, when no KVM node serves Firecracker{{ end }}.
+Each user sandbox is one pod from the craft-runtime container image. Set
+harnessSandbox.enabled=false to turn them off.
+{{- end }}
+{{- $nodeReg := (.Values.auth | default dict).sandboxNodeRegistration | default dict }}
+{{- if and (include "onyx.craftFcEnabled" .) (not $nodeReg.existingSecret) }}
+
+The chart keeps the node registration value (auth.sandboxNodeRegistration)
+in a Secret of this release. A render without cluster access (helm template,
+Argo CD) cannot read that Secret and makes a new value each time, which
+breaks node registration. For those, set auth.sandboxNodeRegistration.existingSecret plus
+craft.hostAgent.registrationExistingSecret, or a value.
+{{- end }}

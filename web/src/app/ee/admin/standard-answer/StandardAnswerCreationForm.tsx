@@ -1,13 +1,12 @@
 "use client";
 
+import { useNavigation } from "@opal/navigation";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "@opal/layouts";
 import { StandardAnswerCategory, StandardAnswer } from "@/lib/types";
 import CardSection from "@/components/admin/CardSection";
 import { Form, Formik, ErrorMessage } from "formik";
-import { useRouter } from "next/navigation";
-import type { Route } from "next";
 import * as Yup from "yup";
 import {
   createStandardAnswer,
@@ -22,7 +21,7 @@ import {
   SelectorFormField,
   Label,
 } from "@/components/Field";
-import { Button, InputTags, Text } from "@opal/components";
+import { Button, InputTypeInTag, Text } from "@opal/components";
 
 function mapKeywordSelectToMatchAny(keywordSelect: "any" | "all"): boolean {
   return keywordSelect == "any";
@@ -41,7 +40,7 @@ export const StandardAnswerCreationForm = ({
 }) => {
   const t = useTranslations("admin.standardAnswers");
   const isUpdate = existingStandardAnswer !== undefined;
-  const router = useRouter();
+  const navigation = useNavigation();
   const [categoryInput, setCategoryInput] = useState("");
 
   return (
@@ -99,7 +98,7 @@ export const StandardAnswerCreationForm = ({
             }
             formikHelpers.setSubmitting(false);
             if (response.ok) {
-              router.push(`/ee/admin/standard-answer?u=${Date.now()}` as Route);
+              navigation.go(`/ee/admin/standard-answer?u=${Date.now()}`);
             } else {
               const responseJson = await response.json();
               const errorMsg = responseJson.detail || responseJson.message;
@@ -119,7 +118,7 @@ export const StandardAnswerCreationForm = ({
                   label={t("form.regexPattern.label")}
                   isCode
                   tooltip={t("form.regexPattern.tooltip")}
-                  placeholder="(?:it|support)\s*ticket"
+                  placeholder={t("placeholders.matchRegex")}
                 />
               ) : values.matchAnyKeywords == "any" ? (
                 <TextFormField
@@ -172,7 +171,7 @@ export const StandardAnswerCreationForm = ({
               </div>
               <div className="w-4/12 flex flex-col gap-2">
                 <Label>{t("form.categories.label")}</Label>
-                <InputTags
+                <InputTypeInTag
                   placeholder={t("form.categories.placeholder")}
                   value={categoryInput}
                   onChange={setCategoryInput}
@@ -230,8 +229,8 @@ export const StandardAnswerCreationForm = ({
                       );
                       return;
                     }
-                    const newCategory =
-                      (await response.json()) as StandardAnswerCategory;
+                    const newCategory: StandardAnswerCategory =
+                      await response.json();
                     setFieldValue("categories", [
                       ...values.categories,
                       newCategory,

@@ -36,7 +36,11 @@ func RunUpgrade(ctx context.Context, deps Deps, opts Options) error {
 }
 
 func (in *installer) runUpgrade(ctx context.Context) error {
-	in.root = paths.Resolve(in.opts.Dir)
+	root, err := paths.Resolve(in.opts.Dir)
+	if err != nil {
+		return exitcodes.New(exitcodes.BadRequest, err.Error())
+	}
+	in.root = root
 	if len(in.root.Ambiguous) > 0 {
 		return exitcodes.Newf(exitcodes.BadRequest,
 			"multiple Onyx installs found (%s and %s) — pass --dir to pick one",
@@ -106,6 +110,8 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 		in.overlayOnDisk(filepath.Base(deployfiles.LiteOverlay.DestRel)))
 	in.craft = in.opts.IncludeCraft || manifest.IncludeCraft ||
 		in.overlayOnDisk(filepath.Base(deployfiles.CraftOverlay.DestRel))
+	in.sandbox = !in.lite && (manifest.IncludeSandbox ||
+		in.overlayOnDisk(filepath.Base(deployfiles.SandboxOverlay.DestRel)))
 	in.dev = !in.prod && (in.opts.Dev || manifest.Dev ||
 		in.overlayOnDisk(filepath.Base(deployfiles.DevOverlay.DestRel)))
 	in.resolveProject(manifest)
@@ -156,6 +162,9 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 		if in.craft {
 			craftNote = ", Craft: true"
 		}
+		if in.sandbox {
+			craftNote += ", Sandbox containers: true"
+		}
 		if in.dev {
 			craftNote += ", Dev overlay: true"
 		}
@@ -198,12 +207,12 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 		in.infof("Refreshing config files to match %s...", configRef)
 	}
 	fetcher := &fileFetcher{in: in}
-	if err := in.materializeFiles(ctx, configRef, managedFiles(in.prod, in.lite, in.craft, in.dev), manifest, fetcher); err != nil {
+	if err := in.materializeFiles(ctx, configRef, in.managedFileSet(), manifest, fetcher); err != nil {
 		return err
 	}
 	in.noteComposeOverride()
 
-	if in.craft {
+	if in.craft || in.sandbox {
 		in.ensureCraftResources(ctx)
 	}
 
@@ -243,7 +252,11 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 	if err := os.WriteFile(envPath, []byte(env), 0600); err != nil {
 		return fmt.Errorf("failed to write .env: %w", err)
 	}
-	in.successf("Updated IMAGE_TAG to %s in .env file (all other settings preserved)", targetTag)
+	in.successf("Updated IMAGE_TAG to %s in .env file", targetTag)
+	if err := in.alignObjectStoreEndpoint(envPath); err != nil {
+		in.rollbackEnv(envPath, envBytes)
+		return err
+	}
 
 	if err := in.pullImages(ctx, targetTag, hostPort); err != nil {
 		in.rollbackEnv(envPath, envBytes)
@@ -267,6 +280,7 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 	}
 	in.recordProject(manifest)
 	manifest.IncludeCraft = in.craft
+	manifest.IncludeSandbox = in.sandbox
 	manifest.Dev = in.dev
 	if !hadManifest || manifest.InstalledAt.IsZero() {
 		manifest.InstalledAt = now

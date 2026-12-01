@@ -13,6 +13,7 @@ import {
   LlmModalsTranslator,
   TestApiKeyResult,
 } from "@/sections/modals/languageModels/utils";
+import type { ErrorResponseBody } from "@/lib/fetcher";
 
 // ─── Test helpers ─────────────────────────────────────────────────────────
 
@@ -168,9 +169,9 @@ export async function submitProvider<T extends BaseLLMFormValues>({
 
   const finalValues = {
     ...rest,
-    ...(nameForRequest !== undefined ? { name: nameForRequest } : {}),
+    name: nameForRequest,
     api_base: normalizedApiBase,
-    ...(apiKeyForRequest !== undefined ? { api_key: apiKeyForRequest } : {}),
+    api_key: apiKeyForRequest,
     api_key_changed: apiKeyForRequest !== undefined,
     custom_config_changed: customConfigChanged,
   };
@@ -229,8 +230,14 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   // ── Set as default ──────────────────────────────────────────────────
   if (shouldMarkAsDefault && testModelName) {
     try {
-      const newLlmProvider = await response.json();
-      if (newLlmProvider?.id != null) {
+      const newLlmProvider: LLMProviderView = await response.json();
+      if (
+        newLlmProvider?.id != null &&
+        !newLlmProvider.model_configurations.some(
+          (model) =>
+            model.name === testModelName && model.supports_chat === false
+        )
+      ) {
         const setDefaultResponse = await fetch("/api/admin/llm/default", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -240,7 +247,9 @@ export async function submitProvider<T extends BaseLLMFormValues>({
           }),
         });
         if (!setDefaultResponse.ok) {
-          const err = await setDefaultResponse.json().catch(() => ({}));
+          const err: ErrorResponseBody = await setDefaultResponse
+            .json()
+            .catch(() => ({}));
           toast.error(err?.detail ?? t("toasts.setDefaultFailed"));
           setSubmitting(false);
           return;
