@@ -172,15 +172,16 @@ Onyx applies these rules:
   Onyx reads the `mail` attribute, then `userPrincipalName` for a user with no `mail`.
 - Onyx applies deny entries in the order in which Windows evaluates them.
 - Onyx expands nested groups. The group sync reads all security groups of the domain.
-- **Everyone**, **Authenticated Users**, and **Domain Users** mean each enabled user of the domain.
-  A file is never public in Onyx.
+- **Everyone**, **Authenticated Users**,
+  and **Domain Users** mean each enabled domain user whose Active Directory email matches an Onyx user.
+  A file is never public through this connector.
 - A disabled Active Directory account gets no access.
 
 ### Share permissions
 
 Onyx does not read the share permissions. Onyx reads the NTFS permissions only.
-Microsoft recommends that the share gives access to **Everyone** or **Authenticated Users**,
-and that the NTFS permissions decide who can read a file. Onyx assumes this setup.
+Onyx assumes that the share gives access to **Everyone** or **Authenticated Users**,
+and that the NTFS permissions decide who can read a file.
 
 <Warning>
   If the share permissions let in fewer users than the NTFS permissions,
