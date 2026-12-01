@@ -180,8 +180,9 @@ _ENABLED_FILTER = (
 # Users with the attribute an email address is read from. MAIL falls back to
 # the user principal name, as ``directory.user_email`` does.
 _ADDRESS_FILTERS: dict[EmailAttribute, str] = {
-    EmailAttribute.MAIL: "(|(mail=*)(userPrincipalName=*))",
-    EmailAttribute.USER_PRINCIPAL_NAME: "(userPrincipalName=*)",
+    # An address holds "@", so a value of only spaces does not match.
+    EmailAttribute.MAIL: "(|(mail=*@*)(userPrincipalName=*@*))",
+    EmailAttribute.USER_PRINCIPAL_NAME: "(userPrincipalName=*@*)",
 }
 _GROUP_CATEGORY_FILTER = "(objectCategory=group)"
 _SECURITY_GROUP_FILTER = (

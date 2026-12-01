@@ -11,7 +11,7 @@ from ee.onyx.external_permissions.microsoft_utils.principal_sets import (
     group_term,
 )
 from ee.onyx.external_permissions.smb import directory as directory_module
-from ee.onyx.external_permissions.smb.directory import ActiveDirectory
+from ee.onyx.external_permissions.smb.directory import ActiveDirectory, user_email
 from ee.onyx.external_permissions.smb.exclusion_groups import (
     exclusion_group_id,
     parse_exclusion_group_id,
@@ -242,3 +242,11 @@ def test_sid_bytes_parse_to_the_string_form() -> None:
     assert rid_of("S-1-5-21-1-2-3-513") == 513
     with pytest.raises(MalformedSidError):
         sid_from_bytes(data[:-2])
+
+
+def test_a_mail_of_only_spaces_falls_back_to_the_user_principal_name() -> None:
+    user = DirectoryUser(
+        sid="S-1-5-21-1-2-3-9", mail="  ", user_principal_name="Erin@Corp", enabled=True
+    )
+
+    assert user_email(user, EmailAttribute.MAIL) == "erin@corp"
