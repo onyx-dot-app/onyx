@@ -12,7 +12,7 @@ from onyx.db.models import (
     Sandbox,
     User,
 )
-from onyx.server.features.build.sandbox.snapshot_manager import sandbox_blob_prefix
+from onyx.server.features.sandbox.snapshot_manager import sandbox_blob_prefix
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 

@@ -3,12 +3,12 @@
 A user's own write may not move them from within the write limits to past
 them. The run-time limits are larger: a user past the write limits, for
 example after a group join, still loads every skill that fits in them
-(``onyx.skills.chat_files``).
+(``onyx.skills.skill_files``).
 """
 
 from typing import Final
 
-from onyx.server.features.build.sandbox.image.sandbox_daemon.extract import (
+from onyx.server.features.sandbox.image.sandbox_daemon.extract import (
     MAX_BUNDLE_BYTES,
 )
 from onyx.skills.models import SkillUsage

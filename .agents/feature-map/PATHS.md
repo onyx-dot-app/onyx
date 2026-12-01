@@ -236,17 +236,16 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `backend/onyx/server/features/build/` | craft-sandboxes |
 | `backend/onyx/db/action_approval.py` | craft-external-apps |
 | `web/src/sections/actions/PolicyEditor.tsx` | craft-external-apps |
 | `web/src/sections/approvals/`, `web/src/lib/approvals/` | chat-frontend |
-| `backend/onyx/server/features/build/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
-| `backend/onyx/server/features/build/sandbox/` | craft-sandboxes |
+| `backend/onyx/server/features/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
+| `backend/onyx/server/features/sandbox/` | craft-sandboxes |
 | `deployment/craft-runtime/`, `deployment/craft-fc/rootfs/` | craft-sandboxes |
-| `backend/onyx/server/features/build/sandbox/file_copy_state.py` | craft-sandboxes, code-execution |
-| `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/models.py` | craft-sandboxes |
-| `backend/onyx/db/sandbox.py`, `backend/onyx/background/celery/tasks/build/tasks.py` | craft-sandboxes |
-| `backend/onyx/server/features/build/sandbox/image/opencode-plugins/webapp.ts`, `backend/onyx/server/features/build/sandbox/image/templates/outputs/web/` | craft-sandboxes |
+| `backend/onyx/server/features/sandbox/file_copy_state.py` | craft-sandboxes, code-execution |
+| `backend/onyx/server/features/sandbox/image/sandbox_daemon/models.py` | craft-sandboxes |
+| `backend/onyx/db/sandbox.py`, `backend/onyx/background/celery/tasks/sandbox/tasks.py` | craft-sandboxes |
+| `backend/onyx/server/features/sandbox/image/opencode-plugins/webapp.ts`, `backend/onyx/server/features/sandbox/image/templates/outputs/web/` | craft-sandboxes |
 | `backend/onyx/sandbox_proxy/`, `deployment/helm/charts/onyx/templates/sandbox-proxy/` | craft-external-apps |
 | `backend/onyx/server/features/microvm/api.py`, `backend/onyx/microvm/registry.py` | craft-external-apps |
 | `backend/onyx/microvm/`, `backend/onyx/server/features/microvm/admin_api.py` | craft-sandboxes |

@@ -8,7 +8,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--write", action="store_true", required=True)
 parser.add_argument("--rationale-file", type=Path, required=True)
 args = parser.parse_args()
-installer = Path("backend/onyx/server/features/build/sandbox/image/install-browser.sh")
+installer = Path("backend/onyx/server/features/sandbox/image/install-browser.sh")
 if installer.exists():
     version = subprocess.check_output(
         [

@@ -211,7 +211,7 @@
         "--reload-exclude",
         "${workspaceFolder}/backend/onyx/skills/builtin",
         "--reload-exclude",
-        "${workspaceFolder}/backend/onyx/server/features/build/sandbox/image",
+        "${workspaceFolder}/backend/onyx/server/features/sandbox/image",
         "--port",
         "8080"
       ],
@@ -1086,7 +1086,7 @@
       "name": "Build Sandbox Templates",
       "type": "debugpy",
       "request": "launch",
-      "module": "onyx.server.features.build.sandbox.build_templates",
+      "module": "onyx.server.features.sandbox.build_templates",
       "cwd": "${workspaceFolder}/backend",
       "envFile": "${workspaceFolder}/.vscode/.env",
       "env": {

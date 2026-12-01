@@ -4,7 +4,7 @@ import re
 import subprocess
 import sys
 
-INSTALLER = "backend/onyx/server/features/build/sandbox/image/install-browser.sh"
+INSTALLER = "backend/onyx/server/features/sandbox/image/install-browser.sh"
 PIN = re.compile(
     r"^(version=[0-9]+(?:\.[0-9]+){3}|    checksum=[0-9a-f]{64})$", re.MULTILINE
 )

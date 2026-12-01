@@ -39,12 +39,12 @@ from onyx.microvm.browser_protocol import (
     json_frame,
     parse_json_frame,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     BrowserStream,
     HarnessSandboxError,
     SandboxFileNotFoundError,
 )
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.server.query_and_chat import chat_browser
 from onyx.server.settings.models import Settings
 from shared_configs.contextvars import (

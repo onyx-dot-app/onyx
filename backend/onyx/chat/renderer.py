@@ -45,7 +45,7 @@ from onyx.llm.models import (
     ToolCallStartEvent,
     ToolResultFields,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     ExecOutputDelta as SandboxOutputDelta,
 )
 from onyx.server.query_and_chat import streaming_models as packets

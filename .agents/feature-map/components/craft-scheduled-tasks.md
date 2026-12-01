@@ -119,13 +119,13 @@ SUCCEEDED with a summary, cancelled → CANCELLED, error → FAILED. It notifies
 on FAILED and AWAITING_APPROVAL. It converges, so the executor and every
 dispatch tick can call it.
 
-**Schedules.** `backend/onyx/server/features/build/scheduled_tasks/schedule.py:compile_to_cron`
+**Schedules.** `backend/onyx/server/features/scheduled_tasks/schedule.py:compile_to_cron`
 turns the three editor modes into one 5-field cron string, stored and
 evaluated in UTC. The browser converts local times to UTC at the date of the
 next fire (`web/src/lib/scheduledTasks/schedule.ts`). A change to the cron
 rules needs both compilers.
 
-**Routes.** One router, `server/features/build/scheduled_tasks/api.py`, is
+**Routes.** One router, `server/features/scheduled_tasks/api.py`, is
 mounted at `/scheduled-tasks`.
 `GET /scheduled-tasks/action-policies` is the new-task catalog and
 `GET /scheduled-tasks/chat-sessions/{id}/run` feeds the banner (null for a

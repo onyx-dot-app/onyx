@@ -9,7 +9,7 @@ import type {
  * Shared types for the Scheduled Tasks feature.
  *
  * These mirror the backend Pydantic models defined in
- * ``backend/onyx/server/features/build/scheduled_tasks/api.py``.
+ * ``backend/onyx/server/features/scheduled_tasks/api.py``.
  */
 
 export type ScheduledTaskStatus = "ACTIVE" | "PAUSED";

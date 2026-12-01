@@ -32,21 +32,21 @@ from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.microvm.daemon_client import SandboxDaemonErrorReason
 from onyx.microvm.models import FileListing
-from onyx.server.features.build.sandbox import harness_factory
-from onyx.server.features.build.sandbox.file_copy_state import (
+from onyx.server.features.sandbox import harness_factory
+from onyx.server.features.sandbox.file_copy_state import (
     COPY_STATE_SECONDS,
     copy_generation_key,
 )
-from onyx.server.features.build.sandbox.firecracker import harness_state
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker import harness_state
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     HarnessSandboxError,
     SandboxPathError,
     SessionFiles,
 )
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.server.settings.models import Settings
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.sandbox import file_copies

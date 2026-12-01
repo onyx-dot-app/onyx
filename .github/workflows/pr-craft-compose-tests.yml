@@ -9,11 +9,11 @@ on:
   pull_request:
     paths:
       - "backend/onyx/sandbox_proxy/**"
-      - "backend/onyx/server/features/build/configs.py"
-      - "backend/onyx/server/features/build/sandbox/docker/**"
-      - "backend/onyx/server/features/build/sandbox/image/Dockerfile"
-      - "backend/onyx/server/features/build/sandbox/image/firewall-init.sh"
-      - "backend/onyx/server/features/build/sandbox/labels.py"
+      - "backend/onyx/configs/sandbox_configs.py"
+      - "backend/onyx/server/features/sandbox/docker/**"
+      - "backend/onyx/server/features/sandbox/image/Dockerfile"
+      - "backend/onyx/server/features/sandbox/image/firewall-init.sh"
+      - "backend/onyx/server/features/sandbox/labels.py"
       - "backend/tests/unit/sandbox_proxy/**"
       - "backend/tests/external_dependency_unit/sandbox_proxy/**"
       - "deployment/docker_compose/docker-compose.yml"

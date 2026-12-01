@@ -26,28 +26,28 @@ from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
 from onyx.file_store.file_store import get_default_file_store
-from onyx.server.features.build.sandbox.container.harness_sandbox import (
+from onyx.server.features.sandbox.container.harness_sandbox import (
     ContainerHarnessSandbox,
     IdleStopOutcome,
 )
-from onyx.server.features.build.sandbox.container.models import (
+from onyx.server.features.sandbox.container.models import (
     ContainerSpec,
     DaemonCredentials,
     RuntimeContainer,
 )
-from onyx.server.features.build.sandbox.container.pod_runtime import (
+from onyx.server.features.sandbox.container.pod_runtime import (
     PodRuntime,
     daemon_secret_name,
     harness_pod_labels,
 )
-from onyx.server.features.build.sandbox.container.state import (
+from onyx.server.features.sandbox.container.state import (
     get_container_record,
     update_container_record,
 )
-from onyx.server.features.build.sandbox.container.transfer import FileStoreArchives
-from onyx.server.features.build.sandbox.firecracker.harness_state import WANTED_PREFIX
-from onyx.server.features.build.sandbox.harness_base import collect_exec_result
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.container.transfer import FileStoreArchives
+from onyx.server.features.sandbox.firecracker.harness_state import WANTED_PREFIX
+from onyx.server.features.sandbox.harness_base import collect_exec_result
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 
 _CONTEXT = os.environ.get("SANDBOX_HARNESS_KIND_CONTEXT", "")

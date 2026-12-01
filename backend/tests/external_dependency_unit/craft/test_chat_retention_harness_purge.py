@@ -11,22 +11,22 @@ import pytest
 from sqlalchemy.orm import Session
 
 from ee.onyx.background.celery.tasks.ttl_management import tasks as ttl_tasks
-from onyx.background.celery.tasks.build import tasks as build_tasks
+from onyx.background.celery.tasks.sandbox import tasks as build_tasks
 from onyx.cache.factory import get_cache_backend
 from onyx.configs.constants import OnyxCeleryQueues, OnyxCeleryTask
 from onyx.db.chat import create_chat_session, create_chat_session__no_commit
 from onyx.db.enums import SandboxStatus
 from onyx.db.models import ChatSession, User
 from onyx.db.users import delete_user_from_db
-from onyx.server.features.build.sandbox.firecracker import purge as purge_module
-from onyx.server.features.build.sandbox.firecracker.harness_state import (
+from onyx.server.features.sandbox.firecracker import purge as purge_module
+from onyx.server.features.sandbox.firecracker.harness_state import (
     PURGED_SESSION_PREFIX,
     SAVED_SESSIONS_PREFIX,
     add_id,
     is_purged,
     mark_purged,
 )
-from onyx.server.features.build.sandbox.firecracker.session_saves import (
+from onyx.server.features.sandbox.firecracker.session_saves import (
     session_save_lock,
 )
 from onyx.server.settings.models import Settings
@@ -114,13 +114,13 @@ def test_retention_purges_the_saves_it_no_longer_keeps(
         assert send_task.call_args.kwargs["expires"] is not None
         sweep = build_tasks.purge_expired_harness_sessions_task.run
         with patch(
-            "onyx.background.celery.tasks.build.tasks.load_settings",
+            "onyx.background.celery.tasks.sandbox.tasks.load_settings",
             return_value=Settings(maximum_chat_retention_days=_RETENTION_DAYS),
         ):
             sweep(**send_task.call_args.kwargs["kwargs"])
         # Retention turned off while the sweep waited in the queue.
         with patch(
-            "onyx.background.celery.tasks.build.tasks.load_settings",
+            "onyx.background.celery.tasks.sandbox.tasks.load_settings",
             return_value=Settings(maximum_chat_retention_days=None),
         ):
             sweep(**send_task.call_args.kwargs["kwargs"])

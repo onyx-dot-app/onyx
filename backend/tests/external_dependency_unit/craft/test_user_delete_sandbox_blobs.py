@@ -15,7 +15,7 @@ from onyx.db.enums import SandboxStatus
 from onyx.db.models import User
 from onyx.db.users import delete_user_from_db
 from onyx.file_store.file_store import FileStore, get_default_file_store
-from onyx.server.features.build.sandbox.snapshot_manager import (
+from onyx.server.features.sandbox.snapshot_manager import (
     SNAPSHOT_FILE_TYPE,
     delete_sandbox_blobs_best_effort,
     sandbox_blob_prefix,

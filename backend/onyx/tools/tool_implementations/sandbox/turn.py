@@ -7,12 +7,12 @@ from uuid import UUID
 from onyx.cache.factory import get_cache_backend
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.sandbox import get_or_create_sandbox
-from onyx.server.features.build.sandbox.file_copy_state import (
+from onyx.server.features.sandbox.file_copy_state import (
     COPY_STATE_SECONDS,
     copy_generation_key,
 )
-from onyx.server.features.build.sandbox.harness_base import HarnessSandbox
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.harness_base import HarnessSandbox
+from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
     session_workspace,
 )
@@ -98,7 +98,7 @@ class SandboxTurn:
     @property
     def sandbox(self) -> HarnessSandbox:
         # Deferred: the sandbox client stack loads only when a tool runs.
-        from onyx.server.features.build.sandbox.harness_factory import (
+        from onyx.server.features.sandbox.harness_factory import (
             get_harness_sandbox,
         )
 

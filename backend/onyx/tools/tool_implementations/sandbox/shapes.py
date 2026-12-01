@@ -10,7 +10,7 @@ from pydantic import ConfigDict, Field, model_validator
 from pydantic_core import PydanticCustomError
 
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.server.features.build.sandbox.exec_output import (
+from onyx.server.features.sandbox.exec_output import (
     EXEC_DEFAULT_YIELD_MS,
     EXEC_MAX_YIELD_MS,
     EXEC_MIN_YIELD_MS,
