@@ -194,7 +194,7 @@ Each adapter implements `prepare_messages_for_caching()`, which combines the pre
 
 2. **Keep Request-Only Content in the Suffix**: Keep changing reminders outside the stable prefix. Questions and tool results can be cached when later calls repeat them.
 
-3. **Monitor Cache Effectiveness**: Check logs for cache hits/misses and adjust your caching strategy accordingly.
+3. **Monitor Cache Effectiveness**: Compare the `cache_read_tokens` and `cache_creation_tokens` usage counts (see "Verify savings with usage").
 
 4. **Provider Selection**: Different providers have different caching characteristics - choose based on your use case.
 
