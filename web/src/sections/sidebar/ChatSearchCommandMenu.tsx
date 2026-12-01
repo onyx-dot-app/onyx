@@ -85,7 +85,8 @@ interface ChatSearchTriggerProps {
 /** A control for the `ChatSearchCommandMenu` around it. */
 export function ChatSearchTrigger({ children }: ChatSearchTriggerProps) {
   const controls = useContext(ChatSearchContext);
-  if (!controls) return null;
+  if (!controls)
+    throw new Error("ChatSearchTrigger must be inside ChatSearchCommandMenu");
   return <>{children(controls.open, controls.isOpen)}</>;
 }
 

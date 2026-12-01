@@ -11230,7 +11230,7 @@
         "search": {
           "placeholder": "액션 필터링..."
         },
-        "title": "작업"
+        "title": "액션"
       },
       "creator": {
         "all": {
@@ -11252,7 +11252,7 @@
       },
       "label": "필터",
       "search": {
-        "placeholder": "사용자 및 작업 검색"
+        "placeholder": "사용자 및 액션 검색"
       }
     },
     "modals": {

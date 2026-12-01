@@ -99,6 +99,7 @@ describe("answerPlainText", () => {
     ["\\*production\\*", "*production*"],
     ["See [the docs](https://example.com)", "See the docs"],
     ["*First\nsecond*", "First second"],
+    ["Result: $$2 + 2 = 4$$ confirmed.", "Result: 2 + 2 = 4 confirmed."],
     [
       "Chart: ![](https://example.com/c.png) ![Sales](https://example.com/s.png) done",
       "Chart: done",

@@ -59,8 +59,8 @@ function ClosedCell({ run, children }: ClosedCellProps) {
   const reason = closedReason(run);
   if (!reason) return <>{children}</>;
   return (
-    // Not dimmed: a run without a chat is still a finished run. The tooltip
-    // says why it does not open.
+    // Not dimmed: a run without a chat (queued, skipped or older) is still a
+    // run to read. The tooltip says why it does not open.
     <Tooltip tooltip={t(reason)} side="top">
       <div data-run-closed className="w-full cursor-default">
         {children}

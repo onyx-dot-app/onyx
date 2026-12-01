@@ -133,7 +133,10 @@ function isLinkWithoutText(node: MarkdownAstNode): boolean {
  * The text runs of an answer as `AnswerMarkdown` shows them. A match never
  * spans two runs; the find highlights split the rendered text the same way.
  */
-export function answerFindSegments(content: string): string[] {
+export function answerFindSegments(
+  content: string,
+  { includeMath = false }: { includeMath?: boolean } = {}
+): string[] {
   const tree: MarkdownAstNode = answerParser.runSync(
     answerParser.parse(prepareAnswerMarkdown(stripPartialCitations(content)))
   );
@@ -144,6 +147,10 @@ export function answerFindSegments(content: string): string[] {
     text = "";
   };
   const visit = (node: MarkdownAstNode) => {
+    if (includeMath && (node.type === "inlineMath" || node.type === "math")) {
+      text += (node.value ?? "").replace(/\r?\n/g, " ");
+      return;
+    }
     if (SKIPPED_TYPES.has(node.type) || isLinkWithoutText(node)) {
       flush();
       return;
@@ -180,9 +187,13 @@ export function answerFindSegments(content: string): string[] {
   return segments;
 }
 
-/** An answer as one line of the text it shows, for a summary. */
+/** An answer as one line of the text it shows, for a summary. Math keeps
+ * its source, which reads better than nothing. */
 export function answerPlainText(content: string): string {
-  return answerFindSegments(content).join(" ").replace(/\s+/g, " ").trim();
+  return answerFindSegments(content, { includeMath: true })
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** One searched text of a message, in the order the message shows them. */

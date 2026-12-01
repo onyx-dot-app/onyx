@@ -65,7 +65,7 @@ const PEEK_FADE_MS = 150;
 interface RailPeekHandlers {
   onPointerEnter?: (event: React.PointerEvent<HTMLElement>) => void;
   onPointerLeave?: () => void;
-  onClickCapture?: () => void;
+  onClickCapture?: (event: React.MouseEvent<HTMLElement>) => void;
 }
 
 interface RailPeek {
@@ -257,7 +257,16 @@ function useRailPeek({
             },
             // A click that unfolds docks the peek, so it must show the
             // clicked tab's sidebar, even before the hover switch.
-            onClickCapture: () => {
+            onClickCapture: (event) => {
+              // A modified click opens a new tab and leaves this one as is.
+              if (
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
               window.clearTimeout(openTimer.current);
               if (peek !== null && peek !== key) {
                 cancelFade(true);
