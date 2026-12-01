@@ -23,9 +23,6 @@ const SDK_TOOL_PATHS = [
 
 // Caps on what is sent back. Every tool-call update repeats the whole object,
 // and the final one is saved, so keep it small.
-// Keep the per-field caps in step with ONYX_SEARCH_* in
-// backend/onyx/server/features/sandbox/event_schema.py, which drops
-// metadata past them.
 const MAX_RESULTS_PER_QUERY = 10;
 const MAX_RESULTS = 20;
 const MAX_QUERY_CHARS = 500;
