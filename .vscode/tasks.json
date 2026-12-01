@@ -284,8 +284,8 @@
       }
     },
     {
-      "label": "craft: up (cluster + sandbox image + .env.k8s)",
-      "detail": "One-command Craft setup: kind cluster + Onyx helm install + sandbox image build/load + .env.k8s bootstrap. Idempotent.",
+      "label": "craft: up (cluster + .env.k8s)",
+      "detail": "One-command Craft setup: kind cluster + Onyx helm install + .env.k8s bootstrap. Idempotent.",
       "type": "shell",
       "command": "${workspaceFolder}/deployment/helm/dev/craft-up.sh",
       "options": {
@@ -303,24 +303,6 @@
       "detail": "Symmetric teardown: telepresence quit + delete kind cluster. Does not touch .vscode/.env.k8s. Pass --remove-images to also remove locally-built sandbox/backend images.",
       "type": "shell",
       "command": "${workspaceFolder}/deployment/helm/dev/craft-down.sh",
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated",
-        "clear": true
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "craft: rebuild sandbox image",
-      "detail": "Rebuild onyxdotapp/sandbox:dev and load it into the kind node. Use after editing backend/onyx/server/features/build/sandbox/image/.",
-      "type": "process",
-      "command": "make",
-      "args": [
-        "craft-sandbox-image"
-      ],
       "options": {
         "cwd": "${workspaceFolder}"
       },
