@@ -1275,7 +1275,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     observation waited) or `CodeCells.continue_open` (no observation) row of
     the Architecture flow says: it takes a running-cell slot, waiting for one,
     and loads the dump on a new worker.
-    A dump from another Monty version stops the program with
+    A dump from another program version (the Monty version plus the host
+    interface version, `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`) stops the program with
     `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION_MESSAGE`. An approved call runs then, unless its
     tool is gone, its function name now names another tool, or its parameters
     changed (`UNAVAILABLE_CALL_MESSAGE`); a

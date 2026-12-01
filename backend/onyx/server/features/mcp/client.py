@@ -366,12 +366,10 @@ async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
     t2 = time.time()
     tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
     logger.info("Listed tools with server time: %s", time.time() - t2)
-    instructions = init_result.instructions
+    instructions = (init_result.instructions or "").strip()
     return MCPToolListing(
         tools=tools_response.tools,
-        instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS]
-        if instructions
-        else None,
+        instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS] or None,
     )
 
 
