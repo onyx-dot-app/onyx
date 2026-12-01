@@ -57,7 +57,9 @@ The platform guides add the steps for each cloud and for your own hardware.
 | **Sandbox proxy** | Receives all microVM egress from the host agent over mutual TLS on port 8443. It applies the same policies and credential injection as for sandbox pods. |
 | **File store** | Keeps session files while a microVM is stopped. The host agent uploads and downloads them with presigned URLs. It has no storage credentials. |
 
-With the default `auto` runtime, a new sandbox runs as a sandbox pod when no KVM node can serve it.
+With the default `auto` runtime,
+a new sandbox runs as a sandbox pod when no live KVM node has the sandbox template and accepts new sandboxes.
+When every such node is full, the new sandbox fails with a capacity error. It does not run as a pod.
 See [Chat sandboxes](/deployment/local/kubernetes#chat-sandboxes).
 
 ## Requirements
@@ -228,7 +230,7 @@ The chart sets `SANDBOX_RUNTIME` on the backend and the sandbox proxy to the sam
 
 | Value | Firecracker parts | Chat sandbox tools |
 | --- | --- | --- |
-| `auto` (default) | Rendered. The host agent runs only on `onyx.app/kvm=true` nodes. | Shown. A new sandbox uses Firecracker while a registered node reports a ready template, and a sandbox pod at other times. Without sandbox pods, shown only while a node reports a ready template. |
+| `auto` (default) | Rendered. The host agent runs only on `onyx.app/kvm=true` nodes. | Shown. A new sandbox uses Firecracker while a live node reports a ready template and accepts new sandboxes, and a sandbox pod at other times. A full node gives a capacity error, not a pod. Without sandbox pods, shown only while a node reports a ready template. |
 | `firecracker` | Rendered. Helm refuses to render the chart when an input is missing. | Always shown. A session fails when no KVM node has capacity. |
 | `pod` | Not rendered. Sandbox pods only. | Shown, unless sandbox pods are off (`harnessSandbox.enabled: false`). |
 | `off` | No sandbox parts. | Hidden. |

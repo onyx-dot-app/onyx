@@ -173,6 +173,8 @@ The upgrade is designed to preserve your customizations:
 
   The `onyx.app/user-id` filter skips chat sandbox containers: only Craft containers have this label.
   Make sure that the list shows only containers of this deployment. Then remove them with `docker rm -f`.
+  Some Craft containers have no Compose project label.
+  See [Remove old Craft sandbox containers](/deployment/local/docker#remove-old-craft-sandbox-containers) to find them.
 
 <Warning>
   A release can ship a newer OpenSearch. After the upgrade, an older OpenSearch cannot open the data,

@@ -211,4 +211,9 @@ docker ps -a --filter label=onyx.app/component=craft-sandbox \
 The `onyx.app/user-id` filter skips chat sandbox containers: only Craft containers have this label.
 Make sure that the list shows only containers of this deployment. Then remove them with `docker rm -f`.
 
+Onyx added the Compose project label only when it found the project of the API server.
+To find Craft containers without that label, run the command again without the `com.docker.compose.project` filter.
+That list can include containers of other Onyx deployments on the same host.
+Check the `onyx.app/sandbox-network` label and the name of each container before you remove it.
+
 <DeploymentNextSteps />

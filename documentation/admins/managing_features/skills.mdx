@@ -39,6 +39,8 @@ or the organization when others should use them.
 
 An unavailable built-in remains visible to Admins with the reason it cannot be used.
 Configure the missing dependency rather than uploading a custom Skill with the same slug.
+Chat offers built-in Skills only in a chat that has sandbox tools. These chats have none: a chat with several models,
+deep research, an incognito chat, a chat from Slack or Discord, and a chat of another user.
 
 ## Prepare a custom Skill
 
@@ -233,8 +235,8 @@ Publishing means reviewing that Skill and then sharing it with the intended audi
 
 <Steps>
   <Step title="Create the personal Skill">
-    Open **Customize → Skills** and select **Add**. Choose **Start from scratch** to write the Skill in Onyx,
-    or **Upload a skill** to import `SKILL.md`, a ZIP, or a Skill folder. You can set sharing in the same editor.
+    Open **Customize → Skills** and select **Add**. Choose **Create a skill** to write the Skill in Onyx,
+    or **Upload skill** to import `SKILL.md`, a ZIP, or a Skill folder. You can set sharing in the same editor.
   </Step>
 
   <Step title="Review the Skill">
@@ -505,8 +507,9 @@ Onyx reports invalid bundles separately.
   </Accordion>
 
 <Accordion title="A built-in Skill is unavailable">
-  Open its preview to read the unavailable reason. Configure Image Generation for the image Skill,
-  or ask the deployment operator to verify the browser runtime for the Browser Skill.
+  Open its preview to read the unavailable reason. **Presentations** needs chat sandboxes:
+  ask the deployment operator to turn them on and to check that the sandbox runtime is ready. In chat,
+  the Skill shows only in a chat that has sandbox tools. See [Built-in Skills](#built-in-skills).
   Built-in Skills cannot be replaced or enabled from the Skills editor.
 </Accordion>
 

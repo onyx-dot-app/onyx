@@ -129,9 +129,14 @@ Before you run Onyx in production, read these guides:
 Chat sandbox tools (run commands, read and write files, built-in skills) need a sandbox for each user.
 In Onyx v6 and later, the chart default `craft.sandboxRuntime: auto` gives each new sandbox one of these runtimes:
 
-- A Firecracker microVM, when at least one node with KVM serves the sandbox template.
+- A Firecracker microVM, when at least one live node with KVM has the sandbox template and accepts new sandboxes.
+  When every such node is full, the new sandbox fails with a capacity error.
   See [Firecracker on Kubernetes](/deployment/kubernetes/craft-firecracker).
 - Else a sandbox pod in the `onyx-sandboxes` namespace. This needs no KVM.
+
+<Card title="Firecracker sandboxes" icon="microchip" href="/deployment/kubernetes/craft-firecracker">
+  Prepare KVM nodes, configure Helm, and verify the runtime.
+</Card>
 
 Onyx Lite has no sandbox pods: the chart renders them only with `vectorDB.enabled: true`.
 
@@ -199,13 +204,5 @@ To run sandbox pods on gVisor:
     such as `pip install` or document conversion, can run slower on gVisor.
   </Step>
 </Steps>
-
-## Chat sandboxes
-
-Chat sandboxes run as Firecracker microVMs on nodes with KVM.
-
-<Card title="Firecracker sandboxes" icon="microchip" href="/deployment/kubernetes/craft-firecracker">
-  Prepare KVM nodes, configure Helm, and verify the runtime.
-</Card>
 
 <DeploymentNextSteps />
