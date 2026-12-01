@@ -43,7 +43,7 @@ PROGRESSIVE_USER_REMINDER = f"Update the existing summary by incorporating the n
 # own request, so the provider reads the cached prefix. Format with
 # summary_tokens.
 AGENT_COMPACTION_PROMPT = """Write a summary of this conversation for an agent that continues the task from the summary and the most recent messages.
-The system instructions, attached files and request context stay in place after compaction. The summary covers the conversation messages, which it replaces, so it is the agent's only record of them.
+The system instructions, the reference files placed before the conversation, and the request context stay in place after compaction. The summary covers the conversation messages, which it replaces, so it is the agent's only record of them.
 Include the user's task and constraints, decisions, completed actions and their results, source and file references, citation markers, and the work that remains.
 Carry forward the content of any earlier conversation summary.
 Report results as the conversation states them, and keep unfinished work marked as unfinished.
