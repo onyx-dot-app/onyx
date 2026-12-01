@@ -187,6 +187,21 @@ def test_skills_list_entry_keeps_folder_paths_and_skips_nested_folders() -> None
     ]
 
 
+def test_skills_list_entry_in_its_own_folder_adds_to_skills_dir() -> None:
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./kit", "skills": ["./extra"]}),
+        "kit/skills/base/SKILL.md": skill_md("base"),
+        "kit/extra/SKILL.md": skill_md("extra"),
+        "kit/README.md": b"# Kit\n",
+    }
+    entry = _ready(_complete(files), "kit")
+    assert [skill.content.path for skill in entry.bundle.skills] == [
+        "skills/base",
+        "extra",
+    ]
+    assert "README.md" in _bundle_paths(entry)
+
+
 def test_skills_list_entry_with_no_folder_found_is_blocked_with_the_reason() -> None:
     files = {
         CLAUDE: catalog({"name": "kit", "source": "./kit", "skills": ["./typo"]}),

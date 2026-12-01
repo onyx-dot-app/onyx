@@ -105,7 +105,7 @@ def declared_skill_folders(
     warnings: list[str] = []
     seen: set[str] = set()
     for entry in entries:
-        if not isinstance(entry, str):
+        if not isinstance(entry, str) or not entry.strip():
             warnings.append(_SKILLS_FIELD_SHAPE)
             continue
         try:
@@ -318,10 +318,10 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
         manifest = _manifest(raw_manifest, file_paths, manifest_path)
         # For compatibility with Claude Code plugins, 'skills' adds folders
         # to skills/.
-        declared_skills = raw_manifest.get("skills")
+        declares_skills = "skills" in raw_manifest
         declared_folders, skills_warnings = (
-            declared_skill_folders(paths, declared_skills)
-            if declared_skills is not None
+            declared_skill_folders(paths, raw_manifest["skills"])
+            if declares_skills
             else ([], [])
         )
         candidates = list(
@@ -354,7 +354,7 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
         warnings.extend(skills_warnings)
         skills = [_skill(bundle_zip, folder) for folder in folders]
         skill_prefixes = tuple(f"{folder}/" for folder in folders)
-        if declared_skills is None:
+        if not declares_skills:
             warnings.extend(
                 f"Onyx skips {path}. A skill must be in "
                 f"{SKILLS_DIR}/<name>/{SKILL_MD_NAME} or in a folder that "

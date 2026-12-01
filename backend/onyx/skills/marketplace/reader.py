@@ -138,10 +138,18 @@ def _deterministic_zip(bundle_files: Mapping[str, bytes]) -> bytes:
 
 
 def _plugin_files(
-    folder_files: Mapping[str, bytes], entry: Mapping[str, JsonValue]
+    folder_files: Mapping[str, bytes],
+    entry: Mapping[str, JsonValue],
+    listed_skills_only: bool,
 ) -> tuple[dict[str, bytes], list[str]]:
     """The files of the entry's bundle, and a warning for each skill folder
-    that the entry or its plugin.json names and Onyx skips."""
+    that the entry or its plugin.json names and Onyx skips.
+
+    An entry's `skills` folders add to the folders that plugin.json names, and
+    the built plugin.json names them all. With ``listed_skills_only``, for an
+    entry whose source is the marketplace root, the bundle keeps only those
+    folders and the MCP files; otherwise it keeps every file, so skills/ loads
+    too."""
     manifest_path = next(
         (path for path in PLUGIN_MANIFEST_PATHS if path in folder_files), None
     )
@@ -155,20 +163,12 @@ def _plugin_files(
     } | folder_manifest
     declared = entry.get("skills")
     warnings: list[str] = []
-    if declared is None:
-        bundle_files = {
-            path: content
-            for path, content in folder_files.items()
-            if path not in PLUGIN_MANIFEST_PATHS
-        }
-    else:
-        # The entry's folders add to the folders that plugin.json names. The
-        # bundle keeps only those folders, at their paths, and its plugin.json
-        # names them, so read_plugin_bundle finds the same skills.
-        folders: list[str] = []
-        for skills in (manifest.get("skills"), declared):
-            if skills is None:
-                continue
+    folders: list[str] = []
+    if declared is not None:
+        skill_lists = (
+            [manifest["skills"], declared] if "skills" in manifest else [declared]
+        )
+        for skills in skill_lists:
             skill_folders, skills_warnings = declared_skill_folders(
                 folder_files.keys(), skills
             )
@@ -176,6 +176,13 @@ def _plugin_files(
             warnings.extend(skills_warnings)
         folders = list(dict.fromkeys(folders))
         manifest["skills"] = [f"./{folder}" for folder in folders]
+    if declared is None or not listed_skills_only:
+        bundle_files = {
+            path: content
+            for path, content in folder_files.items()
+            if path not in PLUGIN_MANIFEST_PATHS
+        }
+    else:
         prefixes = tuple(f"{folder}/" for folder in folders)
         bundle_files = {
             path: content
@@ -205,7 +212,9 @@ def build_entry_bundle(
     root: str,
     entry: Mapping[str, JsonValue],
     entry_key: str,
-    links: frozenset[str] = frozenset(),
+    links: frozenset[str],
+    *,
+    listed_skills_only: bool,
 ) -> ReadyPlugin | BlockedPlugin | UnsupportedPlugin:
     if len(entry_key) > SKILL_NAME_MAX_LENGTH or not SKILL_NAME_PATTERN.fullmatch(
         entry_key
@@ -235,7 +244,7 @@ def build_entry_bundle(
         )
     warnings: list[str] = []
     try:
-        bundle_files, warnings = _plugin_files(folder_files, entry)
+        bundle_files, warnings = _plugin_files(folder_files, entry, listed_skills_only)
         bundle = read_plugin_bundle(_deterministic_zip(bundle_files))
     except OnyxError as exc:
         if exc.detail == NO_SKILL_OR_MCP_SERVER and warnings:
@@ -349,7 +358,11 @@ def _read_entry(
     if source.strip() not in {"", ".", "./"} and "/" not in source:
         relative = join_bundle_path(plugin_root, relative)
     root = join_bundle_path(base, relative)
-    return build_entry_bundle(files, root, entry, entry_key, links)
+    # For compatibility with Claude Code plugins, an entry whose source is
+    # the marketplace root loads only the skill folders that it lists.
+    return build_entry_bundle(
+        files, root, entry, entry_key, links, listed_skills_only=root == base
+    )
 
 
 def _plugin_entries(manifest: Mapping[str, JsonValue]) -> list[dict[str, JsonValue]]:

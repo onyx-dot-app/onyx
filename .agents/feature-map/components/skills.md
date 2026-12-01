@@ -1041,9 +1041,9 @@ the app from the same rule
     and builds one bundle per entry through
     `skills/plugin_bundle.py:read_plugin_bundle`: the folder's plugin.json
     over the entry fields, or the entry fields alone; an entry `skills` list
-    takes only its folders and plugin.json's `skills` folders, at their
-    paths, which the built plugin.json names, and the MCP files that the
-    entry names. A
+    adds to plugin.json's `skills` folders, and the built plugin.json names
+    them all; for an entry whose source is the marketplace root, the bundle
+    keeps only those folders and the MCP files that the entry names. A
     `skills` folder that is missing or has no SKILL.md is a warning. A bad entry is blocked and the rest go on;
     `github`, `url` and `git-subdir` sources on github.com are fetched from
     their repository (20 per sync, one repository in memory at a time); other

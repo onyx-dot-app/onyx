@@ -245,6 +245,7 @@ def test_reads_the_skill_folders_that_plugin_json_names() -> None:
                             "./missing",
                             "../outside",
                             3,
+                            " ",
                         ],
                     }
                 ),
@@ -271,14 +272,18 @@ def test_reads_the_skill_folders_that_plugin_json_names() -> None:
         "Onyx skips the skill folder '../outside'. The path '../outside' must "
         "stay in the repository.",
         "Onyx skips a 'skills' value that is not a folder path.",
+        "Onyx skips a 'skills' value that is not a folder path.",
     ]
 
 
-def test_a_skills_value_that_is_not_a_path_skips_only_itself() -> None:
+@pytest.mark.parametrize("skills", [{"a": "./a"}, None])
+def test_a_skills_value_that_is_not_a_path_skips_only_itself(
+    skills: object,
+) -> None:
     bundle = read_plugin_bundle(
         _zip(
             {
-                "plugin.json": json.dumps({"name": "kit", "skills": {"a": "./a"}}),
+                "plugin.json": json.dumps({"name": "kit", "skills": skills}),
                 "skills/a/SKILL.md": _skill_md("a"),
             }
         )
