@@ -18,7 +18,7 @@ import {
   useChatSessionStore,
   type SessionError,
 } from "@/app/app/stores/useChatSessionStore";
-import { packetRecipient } from "@/lib/chat/packetRecipient";
+import { packetRecipient } from "@/lib/chat/packetReads";
 import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
 import { asksUser, readWaitingToolRequests } from "@/lib/chat/toolApprovals";
 import {

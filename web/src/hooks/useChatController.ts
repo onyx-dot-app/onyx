@@ -75,7 +75,7 @@ import {
   useCurrentMessageHistory,
   type SessionError,
 } from "@/app/app/stores/useChatSessionStore";
-import { packetRecipient } from "@/lib/chat/packetRecipient";
+import { packetRecipient } from "@/lib/chat/packetReads";
 import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
 import { Packet, MessageStart } from "@/app/app/services/streamingModels";
 import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
