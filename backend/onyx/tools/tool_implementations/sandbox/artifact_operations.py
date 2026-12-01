@@ -14,6 +14,7 @@ from datetime import datetime
 from functools import partial
 from io import BytesIO
 from itertools import chain, count, zip_longest
+from typing import NamedTuple
 from uuid import UUID
 
 import regex
@@ -129,6 +130,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     PublishedFile,
     PublishedFiles,
     PublishFileArgument,
+    ReadItem,
     ReadText,
     RenameOperation,
     RestoreVersionOperation,
@@ -1088,6 +1090,33 @@ def _page_lines(
     )
 
 
+class _ReadRange(NamedTuple):
+    first: int
+    last_requested: int
+    last_readable: int
+
+
+def _resolve_read_range(
+    item: ReadItem, file: ListedArtifact, page_starts: Sequence[int], total_lines: int
+) -> _ReadRange:
+    if item.mode == "lines":
+        return _ReadRange(
+            item.start_line, item.start_line + item.max_lines - 1, total_lines
+        )
+
+    end_page = item.end_page or item.start_page
+    first, last = _page_lines(file, page_starts, total_lines, item.start_page, end_page)
+    if "start_line" in item.model_fields_set:
+        if not first <= item.start_line <= last:
+            raise tool_error(
+                f"start_line {item.start_line} is outside pages "
+                f"{item.start_page} to {end_page} of {file.file_name}, "
+                f"lines {first} to {last}"
+            )
+        first = item.start_line
+    return _ReadRange(first, last, last)
+
+
 def read(user_id: UUID, arguments: LibraryReadArguments) -> ArtifactsRead:
     """The numbered lines of published files at any version, from the
     database and the file store only; it never starts the VM. Every item
@@ -1115,39 +1144,21 @@ def read(user_id: UUID, arguments: LibraryReadArguments) -> ArtifactsRead:
         zip(arguments.read, texts, result.items, strict=True)
     ):
         lines, page_starts = artifact_lines(text)
-        if item.mode == "pages":
-            end_page = item.end_page or item.start_page
-            first, last = _page_lines(
-                file, page_starts, len(lines), item.start_page, end_page
-            )
-            # A start_line resumes a read of the same pages that the limit cut.
-            if "start_line" in item.model_fields_set:
-                if not first <= item.start_line <= last:
-                    raise tool_error(
-                        f"start_line {item.start_line} is outside pages "
-                        f"{item.start_page} to {end_page} of {file.file_name}, "
-                        f"lines {first} to {last}"
-                    )
-                first = item.start_line
-        else:
-            first, last = item.start_line, item.start_line + item.max_lines - 1
+        bounds = _resolve_read_range(item, file, page_starts, len(lines))
         shown.total_lines = len(lines)
         shown.total_pages = len(page_starts) or None
-        shown.start_line = first
+        shown.start_line = bounds.first
         shown.text, shown.end_line = read_lines(
             lines,
             page_starts,
-            first,
-            last,
+            bounds.first,
+            bounds.last_requested,
             ARTIFACT_RESULT_MAX_CHARS
             - len(result.model_dump_json())
             - (len(texts) - index) * _ITEM_NUMBERS_CHARS,
         )
-        # Pages mode continues only inside its pages; lines mode to the file's end.
         shown.next_start_line = (
-            shown.end_line + 1
-            if shown.end_line < (last if item.mode == "pages" else len(lines))
-            else None
+            shown.end_line + 1 if shown.end_line < bounds.last_readable else None
         )
     return result
 
