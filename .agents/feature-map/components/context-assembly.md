@@ -234,9 +234,11 @@ per image and cap output with `llm/token_budget.py:resolve_token_budget`
 **Compaction.** The runtime summarizes or truncates older history before a model
 call ([[agent-runtime]]). The summary reaches the model as a "Conversation
 summary" system message after the head, and the history after its cutoff
-follows. The summary request is the assembled request with
-`prompts/compression_prompts.py:AGENT_COMPACTION_PROMPT` appended as the last
-user message, so it reads the cached prefix and sees what the model saw. The
+follows. The summary request is the cacheable prefix of the assembled request
+with `prompts/compression_prompts.py:AGENT_COMPACTION_PROMPT` appended as the
+last user message, so it reads the cache and sees the conversation as the model
+saw it. Request-only context, file notices and the reminder are in the uncached
+tail, so they stay out of the summary. The
 batch fallback sends `AGENT_COMPACTION_BATCH_PROMPT` as its system prompt and
 replaces attachment text with the file name and ID
 (`PromptMetadata.compaction_text`). Facts that only an attachment body holds

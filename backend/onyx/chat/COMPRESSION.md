@@ -22,7 +22,7 @@ History loading selects the summary from the chosen branch. The runtime finds it
 It discards the checkpoint and logs the reason if that cutoff is absent or splits a tool-call group.
 Reusing a summary creates no new summary row.
 
-The summary request extends the step's request, so it sees attachment text that is still in the model context.
+The summary request extends the cacheable prefix of the step's request, so it sees attachment text that is still in the model context.
 The batch fallback receives file names and IDs instead of uploaded attachment text.
 Both receive findings discussed in assistant messages and tool results.
 The full attachment text remains in recorded history. Project and persona file text is injected separately from compaction.
@@ -30,7 +30,7 @@ The full attachment text remains in recorded history. Project and persona file t
 A summary records what the agent knew when it was created. Changes to file content do not invalidate it.
 Chat lists files removed from context. The agent can reread them only if its available tools support file access.
 Without those tools, facts found only in the attachment body are unavailable after compaction.
-Compaction selects the cutoff before summarizing. Request-only additional context stays in the trailing prompt suffix of every request, after the summary.
+Compaction selects the cutoff before summarizing. Request-only additional context stays in the trailing prompt suffix and is not summarized.
 
 For chats that retain content, emergency truncation saves its cutoff in a SUMMARY row with empty summary text.
 Later turns reuse that cutoff instead of restoring discarded history.

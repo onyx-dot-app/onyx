@@ -25,7 +25,10 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.llm.multi_llm import LitellmLLM
-from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
+from onyx.prompts.compression_prompts import (
+    AGENT_COMPACTION_BATCH_PROMPT,
+    AGENT_COMPACTION_PROMPT,
+)
 from onyx.tracing.flows import LLMFlow
 from tests.common.models import CI_OPENAI_MODEL
 from tests.unit.onyx.agents.fakes import run_agent
@@ -48,12 +51,13 @@ class SummaryRecordingLLM(LitellmLLM):
 def test_compacted_tool_history_preserves_answer_and_source(
     test_secrets: dict[TestSecret, str],
 ) -> None:
-    model = LitellmLLM(
+    model = SummaryRecordingLLM(
         api_key=test_secrets[TestSecret.OPENAI_API_KEY],
         model_provider="openai",
         model_name=CI_OPENAI_MODEL,
         max_input_tokens=6000,
     )
+    model.summaries = []
     history: list[Message] = [
         UserMessage(
             id="question",
@@ -96,14 +100,21 @@ def test_compacted_tool_history_preserves_answer_and_source(
     )
     result = agent.start(background=False, max_steps=1).result()
     assert agent.state.checkpoint is not None
+    # The history is outside the cacheable prefix, so this summary uses the
+    # transcript batches.
+    assert model.summaries
+    assert all(not request.tools for request, _ in model.summaries)
     assert "731" in result.output.text
     assert "[1]" in result.output.text
     assert agent.state.messages[: len(history)] == history
 
 
 @pytest.mark.secrets(TestSecret.ANTHROPIC_API_KEY)
+@pytest.mark.parametrize(
+    "mid_loop", [False, True], ids=["after-answer", "mid-tool-loop"]
+)
 def test_compaction_reads_the_prompt_cache_of_the_step_request(
-    test_secrets: dict[TestSecret, str],
+    test_secrets: dict[TestSecret, str], mid_loop: bool
 ) -> None:
     def claude(max_input_tokens: int) -> SummaryRecordingLLM:
         model = SummaryRecordingLLM(
@@ -116,6 +127,10 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
         model.summaries = []
         return model
 
+    evidence = "\n".join(
+        f"Archive record {index}: shipment {index * 7919 + 12345} left the north warehouse on schedule."
+        for index in range(1000)
+    )
     search = AgentTool(
         definition=ToolDefinition(
             name="search",
@@ -127,55 +142,67 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
                 "additionalProperties": False,
             },
         ),
-        execute=lambda _: ToolResult(content="No further records."),
+        execute=lambda _: ToolResult(content=evidence),
     )
-    evidence = "\n".join(
-        f"Archive record {index}: shipment {index * 7919 + 12345} left the north warehouse on schedule."
-        for index in range(1000)
-    )
-    # A unique prefix keeps earlier runs' cache entries out of the measurement.
-    history: list[Message] = [
-        UserMessage(
-            id="question",
-            content=f"Session {uuid4().hex}. Find Harbor's shipment records.",
-            cacheable=True,
-        ),
-        AssistantMessage(
-            id="call",
-            content=[
-                ToolCall(id="archive", name="search", arguments={"query": "Harbor"})
-            ],
-            cacheable=True,
-        ),
-        ToolResultMessage(
-            id="result",
-            tool_call_id="archive",
-            tool_name="search",
-            content=evidence,
-            cacheable=True,
-        ),
-        AssistantMessage(
-            id="answer",
-            content=[TextContent(text="The archive lists 1000 Harbor shipments.")],
-            cacheable=True,
-        ),
-        UserMessage(id="followup", content="Which shipment does record 137 list?"),
-    ]
     system_prompt = "You answer from the shipment archive search results."
+    # Thinking stays on, as in a chat step.
     options = GenerationOptions(reasoning_effort=ReasoningEffort.LOW)
 
-    def agent(model: SummaryRecordingLLM) -> Agent:
+    def agent(model: SummaryRecordingLLM, messages: list[Message]) -> Agent:
         return Agent(
             model,
             generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
             system_prompt=system_prompt,
             tools=[search],
             options=options,
-            state=AgentState(messages=[message.model_copy() for message in history]),
+            state=AgentState(messages=[message.model_copy() for message in messages]),
         )
 
-    # The first request writes the cache, as an earlier step of the turn does.
-    run_agent(agent(claude(200_000)), max_steps=1)
+    # A unique prefix keeps earlier runs' cache entries out of the measurement.
+    question = UserMessage(
+        id="question",
+        content=f"Session {uuid4().hex}. Search the archive for Harbor shipments, then say which shipment record 137 lists.",
+        cacheable=True,
+    )
+    history: list[Message]
+    if mid_loop:
+        # A real step leaves signed thinking, the tool call and its result.
+        loop = agent(claude(200_000), [question])
+        run_agent(loop, max_steps=1)
+        history = [
+            message.model_copy(update={"cacheable": True})
+            for message in loop.state.messages
+        ]
+        call = history[-2]
+        assert isinstance(history[-1], ToolResultMessage)
+        assert isinstance(call, AssistantMessage) and call.thinking_blocks
+    else:
+        history = [
+            question,
+            AssistantMessage(
+                id="call",
+                content=[
+                    ToolCall(id="archive", name="search", arguments={"query": "Harbor"})
+                ],
+                cacheable=True,
+            ),
+            ToolResultMessage(
+                id="result",
+                tool_call_id="archive",
+                tool_name="search",
+                content=evidence,
+                cacheable=True,
+            ),
+            AssistantMessage(
+                id="answer",
+                content=[TextContent(text="The archive lists 1000 Harbor shipments.")],
+                cacheable=True,
+            ),
+            UserMessage(id="followup", content="Which shipment does record 137 list?"),
+        ]
+
+    # The step request writes the cache, as an earlier step of the turn does.
+    run_agent(agent(claude(200_000), history), max_steps=1)
 
     # A window where the same request crosses the compaction trigger but still
     # holds the summary instruction and output.
@@ -189,17 +216,28 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
     )
     budget = context_budget(small)
     assert budget.trigger < step_tokens
-    assert step_tokens + 200 + budget.summary <= budget.input_limit
+    assert step_tokens + 300 + budget.summary <= budget.input_limit
 
-    compacting = agent(small)
+    compacting = agent(small, history)
     run_agent(compacting, max_steps=1)
 
     checkpoint = compacting.state.checkpoint
     assert checkpoint is not None and checkpoint.summary
     request, response = small.summaries[0]
-    assert request.tools == [search.definition]
-    assert request.messages[-1].text == AGENT_COMPACTION_PROMPT
     assert response.usage is not None
     print("Compaction usage:", response.usage.model_dump())
+    if mid_loop:
+        # A user message after the loop's thinking makes budget-thinking Claude
+        # drop it, which misses the cache from there, so the summary uses
+        # transcript batches.
+        assert not request.tools
+        assert request.system_prompt == AGENT_COMPACTION_BATCH_PROMPT.format(
+            summary_tokens=budget.summary
+        )
+        return
+    assert request.tools == [search.definition]
+    assert request.messages[-1].text == AGENT_COMPACTION_PROMPT.format(
+        summary_tokens=budget.summary
+    )
     # prompt_tokens includes the cached tokens that were read.
     assert response.usage.cache_read_input_tokens >= 0.8 * response.usage.prompt_tokens

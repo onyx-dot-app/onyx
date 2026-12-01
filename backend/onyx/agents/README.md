@@ -712,16 +712,22 @@ Compaction triggers when a request reaches 85% of that budget. The runtime summa
 messages never change — a checkpoint only changes what the model sees: the retained system
 messages, the summary, the latest user message, and the tail.
 
-The summary request is the step's own request with one instruction message appended.
+The summary request is the cacheable prefix of the step's request with one instruction message appended.
 It keeps the system prompt, tools, tool choice, reasoning settings and output limit,
 so the provider reads the prefix that earlier steps cached.
-The model summarizes the whole working context, including the previous summary, so the summary can repeat part of the kept tail.
+The uncached tail, such as request-only context, file notices and reminders, stays out of the summary.
+The model summarizes the conversation messages in that prefix, including the previous summary, so the summary can repeat part of the kept tail.
+The instruction states the summary target, `ContextBudget.summary` tokens.
 The runtime summarizes the history in transcript batches instead when one of these applies:
 
+- The cacheable prefix ends before the cutoff.
 - The step request cannot hold the instruction and the summary output within the input limit.
-- The step forces a tool call or a response format.
-- The provider rejected the step request for size.
-- The response has tool calls, no text, or an error or aborted stop reason.
+- The step has a required or named tool choice, or a response format.
+- The runtime retries after the provider rejected the request for size.
+- The model uses budget thinking, such as Claude Haiku 4.5, and the step is inside a tool loop with thinking.
+  An appended user message makes the provider drop that loop's thinking, so the cache misses from there.
+- The reply has tool calls, no text, or an error, aborted or length stop reason.
+- The reply is longer than 1.5 times the summary target, or the summary does not make the context smaller.
 
 All summary requests of one compaction share a time budget: the smaller of the caller's total timeout and 180 seconds.
 If this budget expires, context fitting uses its truncation fallback.
@@ -739,7 +745,7 @@ A summary records what the agent knew when it was created. It does not refresh w
 previously pending file becomes available; rereading requires an available file-access tool.
 
 Applications can attach `CompactionMetadata` to a message to provide replacement `compaction_text` for batch summaries.
-The summary request that extends the step request sees the content as the model does.
+The summary request that extends the step's cacheable prefix sees the content as the model does.
 Generation and recorded history keep the original content. Chat uses this for attachment names and IDs instead of full file text.
 Set `allow_compaction_cutoff=False` for messages that disappear when history is reloaded.
 Compaction can include them in a summary, but selects another message as its cutoff.
