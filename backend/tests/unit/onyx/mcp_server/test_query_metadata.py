@@ -58,7 +58,7 @@ async def test_sends_only_the_given_arguments(stub: _Stub) -> None:
         source_type=["jira", "linear"],
         updated_after="2026-11-01",
     )
-    assert payload == {"result": "3 matching documents."}
+    assert payload.model_dump() == {"result": "3 matching documents."}
     assert stub.requests == [
         {
             "arguments": {

@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastmcp import FastMCP
+from mcp.server.lowlevel import NotificationOptions
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.routing import Route
@@ -52,6 +53,9 @@ mcp_server = FastMCP(
     instructions=MCP_SERVER_INSTRUCTIONS,
     auth=build_mcp_server_auth(),
 )
+# FastMCP claims listChanged for tools, prompts and resources. Ours never change
+# at runtime, and a stateless server has no session to notify.
+mcp_server._mcp_server.notification_options = NotificationOptions()
 
 # Import tools and resources AFTER mcp_server is created to avoid circular imports
 # Components register themselves via decorators on the shared mcp_server instance

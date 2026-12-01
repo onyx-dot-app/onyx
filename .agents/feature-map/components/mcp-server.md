@@ -183,9 +183,18 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
    shapes are a client contract.** Clients cache the tool list. A rename, a new
    required argument or a change to `mcp_server/tools/search.py:_to_mcp_dict`
    breaks configured clients with no error until they list tools again.
-   `search_indexed_documents` returns a `ToolResult` with one JSON text block
-   (`mcp_server/tools/search.py:_as_tool_result`), so it has no output schema and no
-   `structuredContent` copy of the results. `_to_mcp_dict` omits empty
+   `search_indexed_documents` and `open_urls` return a `ToolResult` with one
+   JSON text block (`mcp_server/tools/search.py:_as_tool_result`), so they have
+   no output schema and no `structuredContent` copy of the document or page
+   text. The main clients read one channel only (Claude Code and Codex
+   `structuredContent`, Cursor and the Responses API the text), but a client
+   that forwards the whole result pays twice. Every other tool returns
+   a Pydantic model from `mcp_server/models.py`, so it declares a typed output
+   schema that code mode clients turn into result types; a `dict` return gives
+   a bare object schema and no types. `mcp_server/api.py` sets the low-level
+   server's `notification_options` to all false: FastMCP claims `listChanged`
+   for tools, prompts and resources, but these lists never change at runtime
+   and a stateless server has no session to notify. `_to_mcp_dict` omits empty
    `metadata` to keep results small. `search` and `fetch` follow OpenAI's
    search/fetch contract: they return Pydantic models, so FastMCP declares an
    output schema and sends `structuredContent` plus the same JSON as text.
