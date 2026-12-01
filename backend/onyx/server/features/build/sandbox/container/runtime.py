@@ -82,7 +82,7 @@ class ContainerRuntime(abc.ABC):
 
     @property
     @abc.abstractmethod
-    def proxy_address(self) -> str:
+    def egress_proxy_address(self) -> str:
         """host:port of the egress proxy as the container reaches it: the
         address its own proxy environment names."""
 

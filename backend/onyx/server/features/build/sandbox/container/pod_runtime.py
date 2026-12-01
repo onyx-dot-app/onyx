@@ -202,7 +202,7 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
         self._port = daemon_port
 
     @property
-    def proxy_address(self) -> str:
+    def egress_proxy_address(self) -> str:
         # The address the PodTemplate's proxy env names (onyx.sandboxProxyEnv);
         # the pod's host alias resolves it.
         return f"{_PROXY_ALIAS}:{SANDBOX_PROXY_PORT}"

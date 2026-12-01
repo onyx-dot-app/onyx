@@ -122,6 +122,12 @@ class PlacedInstance(RunningInstance):
         self.placed = placed
 
 
+# The guest's egress relay to the host's vsock egress port. The root drive
+# fixes it (deployment/craft-runtime/check-rootfs.sh checks the image's
+# HTTP_PROXY), so it is a constant and not a setting.
+GUEST_EGRESS_PROXY_ADDRESS = "127.0.0.1:3128"
+
+
 class FirecrackerHarnessSandbox(
     DaemonHarnessSandbox[PlacedInstance], SandboxActivityProbe
 ):
@@ -199,8 +205,7 @@ class FirecrackerHarnessSandbox(
         clear_sandbox_daemon_key(tenant_cache, sandbox_id)
 
     def _egress_proxy_address(self) -> str:
-        # The guest relay to the host's vsock egress port.
-        return "127.0.0.1:3128"
+        return GUEST_EGRESS_PROXY_ADDRESS
 
     def _place(self, sandbox: HarnessSandboxKey) -> PlacedVm:
         """The running, initialized VM. Init runs only when the daemon is not

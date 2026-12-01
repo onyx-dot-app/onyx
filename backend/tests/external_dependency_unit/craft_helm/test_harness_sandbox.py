@@ -277,7 +277,7 @@ def test_pod_runtime_builds_a_pod_from_the_rendered_template() -> None:
     # Commands get the proxy the pod's own environment names, with their tag.
     env = {e.name: e.value for e in daemon.env}
     for name in ("HTTPS_PROXY", "HTTP_PROXY"):
-        assert env[name] == f"http://{runtime.proxy_address}"
+        assert env[name] == f"http://{runtime.egress_proxy_address}"
 
 
 @pytest.mark.parametrize(

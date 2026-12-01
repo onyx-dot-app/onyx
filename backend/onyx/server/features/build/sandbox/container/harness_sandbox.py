@@ -463,7 +463,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         clear_sandbox_daemon_key(tenant_cache, sandbox_id)
 
     def _egress_proxy_address(self) -> str:
-        return self.runtime.proxy_address
+        return self.runtime.egress_proxy_address
 
     # Activity
 
