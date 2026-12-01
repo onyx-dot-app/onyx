@@ -37,7 +37,10 @@ from onyx.connectors.smb.models import (
     SmbCredentials,
 )
 from onyx.connectors.smb.security_descriptor import SecurityDescriptor
-from onyx.connectors.smb.source_operations import SmbAccessDeniedError
+from onyx.connectors.smb.source_operations import (
+    SmbAccessDeniedError,
+    SmbNotFoundError,
+)
 
 DIRECTORY_BIND_CHECK_ID = "smb_directory_bind"
 DIRECTORY_USERS_CHECK_ID = "smb_directory_users"
@@ -331,12 +334,39 @@ class _AccessListCheck(_DirectoryCheck):
                     )
                 ],
             )
-        probe(
-            lambda: gateway.read_security_descriptor(path=paths[1]),
-            f"The access list of {paths[1]} could not be read.",
-        )
+        # A file whose access list the account cannot read stays private, so
+        # one such file must not fail the check.
+        unreadable: list[str] = []
+        for path in paths[1:]:
+            try:
+                probe(
+                    lambda path=path: gateway.read_security_descriptor(path=path),
+                    f"The access list of {path} could not be read.",
+                )
+            except (SmbAccessDeniedError, SmbNotFoundError):
+                unreadable.append(path)
+                continue
+            break
+        else:
+            raise ConnectorValidationError(
+                f"The access lists of the {len(unreadable)} sampled files and "
+                "folders could not be read, so all of them would stay private."
+            )
         return CheckOutput(
-            summary="Read the access lists of the top folder and an entry"
+            summary="Read the access lists of the top folder and an entry",
+            advisories=(
+                [
+                    CheckAdvisory(
+                        message=(
+                            f"The access lists of {len(unreadable)} sampled files "
+                            f"and folders could not be read, e.g. {unreadable[0]}. "
+                            "Those files stay private."
+                        )
+                    )
+                ]
+                if unreadable
+                else []
+            ),
         )
 
 
@@ -364,7 +394,9 @@ class _SidResolutionCheck(_DirectoryCheck):
             lambda: _sample_paths(context, config), "The share could not be listed."
         )
         read: int = 0
+        unreadable: list[str] = []
         local_only: list[str] = []
+        no_reader: list[str] = []
         unresolvable_deny: list[str] = []
         unknown_sids: set[str] = set()
         named_sids: set[str] = set()
@@ -374,7 +406,8 @@ class _SidResolutionCheck(_DirectoryCheck):
                     lambda path=path: gateway.read_security_descriptor(path=path),
                     f"The access list of {path} could not be read.",
                 )
-            except SmbAccessDeniedError:
+            except (SmbAccessDeniedError, SmbNotFoundError):
+                unreadable.append(path)
                 continue
             read += 1
             named_sids.update(ace.sid for ace in descriptor.aces)
@@ -387,14 +420,17 @@ class _SidResolutionCheck(_DirectoryCheck):
                 unresolvable_deny.append(path)
                 continue
             unknown_sids.update(readers.unknown_allow_sids)
-            if readers.unknown_allow_sids and not readers.principals:
-                local_only.append(path)
+            if not readers.principals:
+                if readers.unknown_allow_sids:
+                    local_only.append(path)
+                else:
+                    no_reader.append(path)
         if not read:
             raise InconclusiveValidationError(
                 "No access list in the sample was readable.",
                 summary="No access list read",
             )
-        hidden: int = len(local_only) + len(unresolvable_deny)
+        hidden: int = len(local_only) + len(no_reader) + len(unresolvable_deny)
         if hidden == read:
             raise ConnectorValidationError(
                 f"None of the {read} sampled files and folders grants access to "
@@ -425,6 +461,18 @@ class _SidResolutionCheck(_DirectoryCheck):
                     )
                 )
             )
+        if no_reader:
+            advisories.append(
+                CheckAdvisory(
+                    message=(
+                        f"{len(no_reader)} of {read} sampled files and folders "
+                        "do not grant read access to a domain user or group "
+                        "that Onyx can name, e.g. "
+                        f"{no_reader[0] or 'the top folder'}. No user sees "
+                        "them in Onyx."
+                    )
+                )
+            )
         if unresolvable_deny:
             advisories.append(
                 CheckAdvisory(
@@ -433,6 +481,17 @@ class _SidResolutionCheck(_DirectoryCheck):
                         "folders have a deny entry for such a principal, e.g. "
                         f"{unresolvable_deny[0] or 'the top folder'}. They stay "
                         "private."
+                    )
+                )
+            )
+        if unreadable:
+            advisories.append(
+                CheckAdvisory(
+                    message=(
+                        f"The access lists of {len(unreadable)} sampled files "
+                        "and folders could not be read, e.g. "
+                        f"{unreadable[0] or 'the top folder'}. Those files "
+                        "stay private."
                     )
                 )
             )
