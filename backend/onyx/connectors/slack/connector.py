@@ -363,7 +363,9 @@ def thread_to_doc(
         else "Unknown"
     )
 
-    valid_experts = None
+    primary_owners = (
+        [initial_sender_expert_info] if initial_sender_expert_info else None
+    )
     if ENABLE_EXPENSIVE_EXPERT_CALLS:
         all_sender_ids = [m.get("user") for m in thread]
         experts = [
@@ -375,7 +377,7 @@ def thread_to_doc(
             for sender_id in all_sender_ids
             if sender_id
         ]
-        valid_experts = [expert for expert in experts if expert]
+        primary_owners = [expert for expert in experts if expert]
 
     first_message = slack_cleaner.index_clean(thread[0]["text"])
     snippet = (
@@ -409,7 +411,7 @@ def thread_to_doc(
         semantic_identifier=doc_sem_id,
         doc_updated_at=get_latest_message_time(thread),
         doc_created_at=datetime.fromtimestamp(float(thread[0]["ts"]), tz=timezone.utc),
-        primary_owners=valid_experts,
+        primary_owners=primary_owners,
         doc_metadata={
             "hierarchy": {
                 "source_path": [channel_name],
