@@ -164,7 +164,7 @@ processed_prompt = process_with_prompt_cache(
 
 ### Gemini on Vertex AI and OpenRouter
 - **Caching Type**: Implicit
-- **Behavior**: The no-op adapter leaves messages unchanged. Gemini reuses repeated prefixes on a best-effort basis, for up to 24 hours.
+- **Behavior**: The no-op adapter leaves messages unchanged. Gemini reuses repeated prefixes on a best-effort basis. Cache lifetime depends on the route and is not guaranteed.
 - **Limitations**: Explicit Gemini context-cache creation is not implemented.
 
 ## Architecture
