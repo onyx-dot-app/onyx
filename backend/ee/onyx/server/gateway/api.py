@@ -276,14 +276,12 @@ def _prepare_messages(
     if not messages:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "messages must not be empty")
     cacheable_prefix = messages[:-1] or None
-    processed_messages, _ = process_with_prompt_cache(
+    return process_with_prompt_cache(
         llm_config=llm.config,
         cacheable_prefix=cacheable_prefix,
         suffix=messages[-1:],
         continuation=False,
-        with_metadata=False,
     )
-    return processed_messages
 
 
 def _parse_tool_choice(raw: Any) -> ToolChoice | None:

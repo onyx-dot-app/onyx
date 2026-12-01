@@ -109,8 +109,8 @@ message with a 400.
 The notices and reminders change between steps, so they stay after the stable
 prefix. Prompt assembly marks the stable part as cacheable
 (`chat/prompt_formatting.py:prepare_model_messages`), and provider-side prefix
-caching uses it for supported providers. Unsupported providers use the no-op adapter,
-which adds no cache markers. Anthropic breakpoints mark the head, the context before the newest
+caching uses it for supported providers. Unsupported providers and Gemini, which caches implicitly, use the
+no-op adapter, which adds no cache markers. Anthropic breakpoints mark the head, the context before the newest
 user message, and the tail. This lets different questions reuse shared files while
 tool rounds reuse the growing history. List-valued messages carry their breakpoint
 on the final content block so image prefixes reach the provider cache.

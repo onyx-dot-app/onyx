@@ -297,7 +297,7 @@ def test_invoke_applies_prompt_cache_to_contiguous_prefix() -> None:
         ],
     )
     with patch(
-        "onyx.llm.multi_llm.process_with_prompt_cache", return_value=([], None)
+        "onyx.llm.multi_llm.process_with_prompt_cache", return_value=[]
     ) as prepare_cache:
         provider.invoke(request)
 
@@ -312,7 +312,6 @@ def test_invoke_applies_prompt_cache_to_contiguous_prefix() -> None:
         "later context",
     ]
     assert args["continuation"] is False
-    assert args["with_metadata"] is False
     assert provider.calls[0]["prompt"] == []
 
 

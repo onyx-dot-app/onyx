@@ -4,32 +4,36 @@ These tests call LLM providers directly and price each call with Onyx's model ca
 that prompt caching reduces costs.
 """
 
-import json
 import os
-import tempfile
 import time
-from pathlib import Path
 from typing import Any
 
 import pytest
 from sqlalchemy.orm import Session
 
 from onyx.llm.cost import compute_cost_cents
+from onyx.llm.exceptions import ClassifiedLLMError
+from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_request import (
     AssistantMessage,
     ChatCompletionMessage,
     SystemMessage,
     UserMessage,
 )
-from onyx.llm.models import Usage
+from onyx.llm.models import GenerationOptions, GenerationRequest, Usage
+from onyx.llm.models import UserMessage as AppUserMessage
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.llm.prompt_cache.processor import process_with_prompt_cache
+from onyx.tracing.flows import LLMFlow
 from tests.common.models import CI_OPENAI_MODEL
+from tests.utils.secret_names import TestSecret
 
-VERTEX_CREDENTIALS_ENV = "VERTEX_CREDENTIALS"
-VERTEX_LOCATION_ENV = "VERTEX_LOCATION"
-VERTEX_MODEL_ENV = "VERTEX_MODEL_NAME"
-DEFAULT_VERTEX_MODEL = "gemini-2.5-flash"
+VERTEX_CLAUDE_MODEL_ENV = "VERTEX_CLAUDE_PROMPT_CACHE_MODEL"
+DEFAULT_VERTEX_CLAUDE_MODEL = "claude-opus-4-5@20251101"
+# A regional endpoint: the global endpoint can serve the second call from a
+# region that does not hold the first call's cache entry.
+VERTEX_CLAUDE_LOCATION_ENV = "VERTEX_CLAUDE_PROMPT_CACHE_LOCATION"
+DEFAULT_VERTEX_CLAUDE_LOCATION = "us-east5"
 
 
 def _extract_cached_tokens(usage: Usage | None) -> int:
@@ -83,82 +87,6 @@ def _get_usage_value(usage: Any, key: str) -> int:
     else:
         value = getattr(usage, key, None)  # ods: ignore[getattr]
     return int(value or 0)
-
-
-def _resolve_vertex_credentials() -> tuple[Path, bool]:
-    """Return a path to credentials; support inline JSON or filesystem path."""
-    raw_value = os.environ.get(VERTEX_CREDENTIALS_ENV)
-    if not raw_value:
-        raise FileNotFoundError("Vertex credentials environment variable not set.")
-
-    raw_value = raw_value.strip()
-    candidate_path = Path(raw_value)
-    if len(raw_value) < 100 and candidate_path.exists():
-        return candidate_path, False
-
-    try:
-        json.loads(raw_value)
-    except json.JSONDecodeError as exc:
-        raise ValueError(
-            "Vertex credentials must be a valid JSON string or file path."
-        ) from exc
-
-    temp_file = tempfile.NamedTemporaryFile(
-        mode="w", suffix=".json", delete=False, encoding="utf-8"
-    )
-    try:
-        temp_file.write(raw_value)
-        temp_file.flush()
-    finally:
-        temp_file.close()
-    return Path(temp_file.name), True
-
-
-def _validate_vertex_credentials_file(credentials_path: Path) -> None:
-    """Validate that the credentials file contains a usable service account."""
-    try:
-        content = credentials_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise ValueError(f"Failed to read credentials file: {exc}") from exc
-
-    try:
-        data = json.loads(content)
-    except json.JSONDecodeError as exc:
-        raise ValueError("Credentials file does not contain valid JSON.") from exc
-
-    if not isinstance(data, dict):
-        raise ValueError("Credentials JSON must be an object.")
-
-    cred_type = data.get("type")
-    if cred_type != "service_account":
-        raise ValueError(
-            f"Unsupported credential type '{cred_type}'. Provide a service_account JSON blob."
-        )
-
-    missing_fields = [
-        field
-        for field in ("project_id", "client_email", "private_key")
-        if not data.get(field)
-    ]
-    if missing_fields:
-        raise ValueError(
-            "Missing required service account fields: "
-            + ", ".join(sorted(missing_fields))
-        )
-
-    try:
-        from google.oauth2 import service_account
-
-        service_account.Credentials.from_service_account_info(
-            data,
-            scopes=["https://www.googleapis.com/auth/cloud-platform"],
-        )
-    except (
-        Exception
-    ) as exc:  # pragma: no cover - depends on google SDK validation paths
-        raise ValueError(
-            f"Failed to construct service account credentials: {exc}"
-        ) from exc
 
 
 @pytest.mark.skip(reason="OpenAI prompt caching is unreliable")
@@ -216,15 +144,12 @@ def test_openai_prompt_caching_reduces_costs(
         ]
 
         # Apply prompt caching (for OpenAI, this is mostly a no-op but should still work)
-        processed_messages1, _ = process_with_prompt_cache(
+        processed_messages1 = process_with_prompt_cache(
             llm_config=llm.config,
             cacheable_prefix=cacheable_prefix,
             suffix=question1,
             continuation=False,
         )
-        # print(f"Processed messages 1: {processed_messages1}")
-        # print(f"Metadata 1: {metadata1}")
-        # print(f"Cache key 1: {metadata1.cache_key if metadata1 else None}")
 
         # Call litellm directly so we can get the raw response
         response1 = llm.invoke_raw(prompt=processed_messages1)
@@ -246,7 +171,7 @@ def test_openai_prompt_caching_reduces_costs(
         ]
 
         # Apply prompt caching (same cacheable prefix)
-        processed_messages2, _ = process_with_prompt_cache(
+        processed_messages2 = process_with_prompt_cache(
             llm_config=llm.config,
             cacheable_prefix=cacheable_prefix,
             suffix=question2,
@@ -347,7 +272,7 @@ def test_anthropic_prompt_caching_reduces_costs(
             )
         ]
 
-        processed_messages1, _ = process_with_prompt_cache(
+        processed_messages1 = process_with_prompt_cache(
             llm_config=llm.config,
             cacheable_prefix=base_messages,
             suffix=question1,
@@ -384,7 +309,7 @@ def test_anthropic_prompt_caching_reduces_costs(
             )
         ]
 
-        processed_messages2, _ = process_with_prompt_cache(
+        processed_messages2 = process_with_prompt_cache(
             llm_config=llm.config,
             cacheable_prefix=base_messages,
             suffix=question2,
@@ -422,175 +347,70 @@ def test_anthropic_prompt_caching_reduces_costs(
     )
 
 
-@pytest.mark.skipif(
-    not os.environ.get(VERTEX_CREDENTIALS_ENV),
-    reason="Vertex AI credentials file not available",
-)
-@pytest.mark.skipif(
-    not os.environ.get(VERTEX_LOCATION_ENV),
-    reason="VERTEX_LOCATION required for Vertex AI context caching (e.g., 'us-central1')",
-)
-@pytest.mark.skip(reason="Vertex AI prompt caching is disabled for now")
-def test_google_genai_prompt_caching_reduces_costs(
-    db_session: Session,  # noqa: ARG001
+@pytest.mark.secrets(TestSecret.VERTEX_AI_SERVICE_ACCOUNT_JSON)
+def test_vertex_claude_prompt_caching_reads_cache(
+    test_secrets: dict[TestSecret, str],
 ) -> None:
-    """Test that Litellm Gemini prompt caching reduces costs on subsequent calls.
-
-    Vertex AI requires explicit context caching via the Context Caching API,
-    which needs both credentials and a valid location (e.g., us-central1).
-    """
+    """Claude on Vertex AI writes the shared system prompt to the cache on the
+    first call and reads it on a second call with a different question."""
     import random
     import string
 
-    from litellm import exceptions as litellm_exceptions
-
-    try:
-        credentials_path, should_cleanup = _resolve_vertex_credentials()
-    except FileNotFoundError:
-        pytest.skip("Vertex credentials not available for test.")
-    except ValueError as exc:
-        pytest.skip(str(exc))
-
-    vertex_location = os.environ.get(VERTEX_LOCATION_ENV)
-    if not vertex_location:
-        pytest.skip("VERTEX_LOCATION required for Vertex AI context caching")
-    model_name = os.environ.get(VERTEX_MODEL_ENV, DEFAULT_VERTEX_MODEL)
-
-    try:
-        _validate_vertex_credentials_file(credentials_path)
-        os.environ.setdefault("GOOGLE_APPLICATION_CREDENTIALS", str(credentials_path))
-
-        custom_config: dict[str, str] = {"vertex_credentials": str(credentials_path)}
-        if vertex_location:
-            custom_config["vertex_location"] = vertex_location
-
-        llm = LitellmLLM(
-            api_key=None,
-            model_provider="vertex_ai",
-            model_name=model_name,
-            max_input_tokens=1_000_000,
-            custom_config=custom_config,
-        )
-
-        attempts = 4
-        success = False
-        last_metrics: dict[str, Any] = {}
-
-        for attempt in range(attempts):
-            random_prefix = "".join(random.choices(string.ascii_lowercase, k=32))
-            long_context = (
-                random_prefix
-                + "This is a comprehensive document about artificial intelligence and machine learning. "
-                + " ".join(
-                    [
-                        f"Section {i}: This section discusses various aspects of AI technology, "
-                        f"including neural networks, deep learning, natural language processing, "
-                        f"computer vision, and reinforcement learning. These technologies are "
-                        f"revolutionizing how we interact with computers and process information."
-                        for i in range(50)
-                    ]
-                )
+    model_name = os.environ.get(VERTEX_CLAUDE_MODEL_ENV, DEFAULT_VERTEX_CLAUDE_MODEL)
+    llm = LitellmLLM(
+        api_key=None,
+        model_provider="vertex_ai",
+        model_name=model_name,
+        max_input_tokens=200_000,
+        custom_config={
+            "vertex_credentials": test_secrets[
+                TestSecret.VERTEX_AI_SERVICE_ACCOUNT_JSON
+            ],
+            "vertex_location": os.environ.get(
+                VERTEX_CLAUDE_LOCATION_ENV, DEFAULT_VERTEX_CLAUDE_LOCATION
+            ),
+        },
+    )
+    # The random salt keeps earlier runs' cache entries from matching.
+    salt = "".join(random.choices(string.ascii_lowercase, k=32))
+    system_prompt = f"{salt} You answer questions about this document.\n" + " ".join(
+        f"Section {i}: This section discusses neural networks, deep learning, "
+        f"natural language processing, computer vision, and reinforcement "
+        f"learning, and how they change the way people use computers."
+        for i in range(250)
+    )
+    usages: list[Usage] = []
+    for question in (
+        "Reply with exactly one lowercase word: topics",
+        "Reply with exactly one lowercase word: neural",
+    ):
+        try:
+            response = llm.invoke(
+                GenerationRequest(
+                    system_prompt=system_prompt,
+                    messages=[AppUserMessage(content=question)],
+                    options=GenerationOptions(max_tokens=16),
+                ),
+                GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
             )
-
-            cacheable_prefix: list[ChatCompletionMessage] = [
-                SystemMessage(content=long_context)
-            ]
-
-            print(f"\n=== Vertex attempt {attempt + 1} (cache creation) ===")
-            question1: list[ChatCompletionMessage] = [
-                UserMessage(content="What are the main topics discussed?")
-            ]
-
-            processed_messages1, _ = process_with_prompt_cache(
-                llm_config=llm.config,
-                cacheable_prefix=cacheable_prefix,
-                suffix=question1,
-                continuation=False,
+        except ClassifiedLLMError as exc:
+            if exc.error_code != "NOT_FOUND":
+                raise
+            pytest.fail(
+                f"Vertex AI cannot reach {model_name!r}. Set "
+                f"{VERTEX_CLAUDE_MODEL_ENV} to a Claude model that the "
+                f"project can use. Original error: {exc}"
             )
-            # Debug: print processed messages structure
-            first_msg = (
-                processed_messages1[0]
-                if isinstance(processed_messages1, list) and processed_messages1
-                else processed_messages1
-            )
-            print(f"Processed messages structure (first msg): {first_msg}")
+        if response.usage is None:
+            pytest.fail(f"No usage reported for {model_name!r}")
+        print(f"Vertex Claude usage: {response.usage}")
+        usages.append(response.usage)
 
-            response1 = llm.invoke_raw(prompt=processed_messages1)
-            cost1 = _cost_cents(llm, response1.usage)
-            usage1 = response1.usage
-            cache_creation_tokens = _get_usage_value(
-                usage1, "cache_creation_input_tokens"
-            )
-            cached_tokens_1 = _extract_cached_tokens(usage1)
-            cache_read_tokens_1 = _extract_cache_read_tokens(usage1)
-
-            print(f"Vertex response 1 usage: {usage1}")
-            print(f"Vertex cost 1: {cost1:.10f}¢")
-
-            time.sleep(5)
-
-            print(f"\n=== Vertex attempt {attempt + 1} (cache read) ===")
-            question2: list[ChatCompletionMessage] = [
-                UserMessage(content="Can you elaborate on neural networks?")
-            ]
-
-            processed_messages2, _ = process_with_prompt_cache(
-                llm_config=llm.config,
-                cacheable_prefix=cacheable_prefix,
-                suffix=question2,
-                continuation=False,
-            )
-
-            response2 = llm.invoke_raw(prompt=processed_messages2)
-            cost2 = _cost_cents(llm, response2.usage)
-            usage2 = response2.usage
-            cache_read_tokens_2 = _extract_cache_read_tokens(usage2)
-            cached_tokens_2 = _extract_cached_tokens(usage2)
-
-            print(f"Vertex response 2 usage: {usage2}")
-            print(f"Vertex cost 2: {cost2:.10f}¢")
-            print(
-                f"Vertex cache metrics - creation: {cache_creation_tokens}, "
-                f"call1 cached tokens: {cached_tokens_1}, "
-                f"call1 cache read tokens: {cache_read_tokens_1}, "
-                f"call2 cached tokens: {cached_tokens_2}, "
-                f"call2 cache read tokens: {cache_read_tokens_2}"
-            )
-            print(f"Vertex cost delta (1 -> 2): {cost1 - cost2:.10f}¢")
-
-            last_metrics = {
-                "cache_creation_tokens": cache_creation_tokens,
-                "cached_tokens_1": cached_tokens_1,
-                "cache_read_tokens_1": cache_read_tokens_1,
-                "cached_tokens_2": cached_tokens_2,
-                "cache_read_tokens_2": cache_read_tokens_2,
-                "cost_delta": cost1 - cost2,
-            }
-
-            if cache_read_tokens_2 > 0 or cached_tokens_2 > 0 or (cost1 - cost2) > 0:
-                success = True
-                break
-    except ValueError as exc:
-        pytest.fail(f"Invalid Vertex credentials: {exc}")
-    except litellm_exceptions.APIConnectionError as exc:
-        creds_details = json.loads(credentials_path.read_text(encoding="utf-8"))
-        pytest.fail(
-            "Vertex credentials appeared well-formed but failed to mint an access token. "
-            "This typically means the service account lacks the required Vertex AI permissions "
-            "or the key was revoked.\n"
-            f"project_id={creds_details.get('project_id')!r}, "
-            f"client_email={creds_details.get('client_email')!r}\n"
-            f"Original error: {exc}"
-        )
-    finally:
-        if should_cleanup:
-            try:
-                credentials_path.unlink(missing_ok=True)
-            except OSError:
-                pass
-
-    assert success, (
-        f"Expected Gemini prompt caching evidence across attempts. Last observed metrics: {last_metrics}"
+    first, second = usages
+    assert first.cache_creation_input_tokens > 0, first
+    assert second.cache_read_input_tokens >= 0.9 * first.cache_creation_input_tokens, (
+        first,
+        second,
     )
 
 

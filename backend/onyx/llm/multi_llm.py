@@ -816,12 +816,11 @@ def prepare_request_messages(
             messages, cacheable_prefix
         )
     if cacheable_prefix:
-        messages, _ = process_with_prompt_cache(
+        messages = process_with_prompt_cache(
             llm_config=config,
             cacheable_prefix=messages[:cacheable_prefix],
             suffix=messages[cacheable_prefix:],
             continuation=False,
-            with_metadata=False,
         )
     return messages, cache_split_stats(request, request_prefix)
 
