@@ -1160,7 +1160,7 @@ maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
 that screen, its menu the details), Scheduled (`/app/scheduled-tasks/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
-Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`; on `/admin/craft/**` it adds a Craft row back to `/craft/v1`). `AppSidebar` and `AdminSidebar` both pass
+Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`). `AppSidebar` and `AdminSidebar` both pass
 `AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
 and admin pages. Open, the rail's top corner is the close button, and the
 sidebar's header shows the full logo: the mark and the wordmark together, so a
@@ -1188,9 +1188,9 @@ Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;
 `usePinnedAgents` stays loading until the user's pins are in its list. The
 header is `web/src/sections/sidebar/BrandedSidebarHeader.tsx:BrandedSidebarHeader`,
-which the admin and Craft sidebars share: the logo mark and the wordmark from
+which the app and admin sidebars share: the logo mark and the wordmark from
 [[whitelabelling-and-theme]]. Under a rail it shows the mark and the wordmark
-without a fold button. Craft has no rail and keeps the fold button in it. A sidebar renders it rather than setting up its own
+without a fold button. A sidebar renders it rather than setting up its own
 branding.
 
 **Run status on chat rows.** Each chat row (`sections/sidebar/ChatButton.tsx`)
