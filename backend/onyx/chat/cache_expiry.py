@@ -1,0 +1,152 @@
+"""Compact a chat shortly before its prompt cache entry expires, when that
+costs less than the cache write that the next turn saves.
+
+A turn that ends on a model with a known cache lifetime adds a marker to one
+shared set; a beat task drains the set and sends each due chat to a
+compaction task (`background/celery/tasks/chat_compaction`).
+
+A user who returns during compaction only wastes that compaction: the next
+turn loads the summary on its nearest ancestor (find_summary_for_ancestry),
+so a newer summary wins and an edited or regenerated branch never sees this
+one.
+"""
+
+from collections.abc import Iterable
+
+from sqlalchemy.orm import Session
+
+from onyx.agents.compaction import context_budget
+from onyx.agents.models import ContextBudget, RunStatus
+from onyx.cache.factory import get_shared_cache_backend
+from onyx.chat.models import (
+    CacheExpiryMarker,
+    ChatResponseOutcome,
+    ChatTurnSetup,
+    PersistenceStatus,
+)
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.llm.cost import compute_cost_cents
+from onyx.llm.interfaces import LLM, LLMConfig
+from onyx.llm.models import Usage
+from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
+from onyx.server.query_and_chat.models import MessageOrigin
+from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
+
+logger = setup_logger()
+
+CACHE_EXPIRY_MARKERS_KEY = "chat_cache_expiry_markers"
+# The drain runs every 30 s and a compaction needs up to about a minute to
+# start and rebuild its request, so a 300 s entry gets 90 s; longer lifetimes
+# keep the proportion.
+EXPIRY_MARGIN_RATIO = 0.3
+
+
+def compaction_before_expiry_pays(
+    config: LLMConfig,
+    usage: Usage,
+    budget: ContextBudget,
+    db_session: Session | None,
+) -> bool:
+    """Whether compacting now costs at most half of the cache write that it
+    saves the next turn.
+
+    The cached prefix H is what the turn's last request read or wrote. The
+    compaction reads H and writes the summary S and its reasoning, estimated
+    by the last request's output. The next turn then writes S and the kept
+    tail R instead of H. A model without cache prices never qualifies.
+    """
+    cached = usage.cache_read_input_tokens + usage.cache_creation_input_tokens
+    saved = cached - budget.summary - budget.recent
+    if saved <= 0:
+        return False
+
+    def cents(prompt: int, completion: int, *, read: int = 0, write: int = 0) -> float:
+        return sum(
+            compute_cost_cents(
+                config.model_name,
+                config.model_provider,
+                prompt,
+                completion,
+                cache_read_tokens=read,
+                cache_creation_tokens=write,
+                db_session=db_session,
+                model_configuration_id=config.model_configuration_id,
+            )
+        )
+
+    rewrite = cents(saved, 0, write=saved)
+    compaction = cents(cached, budget.summary + usage.completion_tokens, read=cached)
+    return rewrite > 0 and rewrite >= 2 * compaction
+
+
+def schedule_compaction_before_expiry(
+    setup: ChatTurnSetup,
+    llm: LLM,
+    outcome: ChatResponseOutcome,
+    started_at: float | None,
+) -> None:
+    """Mark the chat for compaction before the cache entry of its response's
+    last request, which started at `started_at`, expires, when the response
+    completed and saved and compaction pays. A failure is logged, never
+    raised.
+
+    The compaction rebuilds the next turn as the server starts one, so only a
+    turn with that turn's tools qualifies: a saved single-model chat turn
+    with the question and agent tools, outside the bots.
+    """
+    record = outcome.response.response
+    if (
+        setup.incognito_record_mode is not None
+        or not setup.question_tool
+        or not setup.new_msg_req.accepts_follow_ups
+        or setup.new_msg_req.origin
+        in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
+        or outcome.persistence_status is not PersistenceStatus.SAVED
+        or record is None
+        or record.status is not RunStatus.COMPLETE
+        or not record.steps
+        or started_at is None
+    ):
+        return
+    usage = record.steps[-1].message.usage
+    if usage is None:
+        return
+    try:
+        lifetime = get_provider_adapter(llm.config).cache_lifetime_seconds(llm.config)
+        if lifetime is None:
+            return
+        # Admin price overrides come from a per-tenant snapshot; the session
+        # connects only when the snapshot is stale.
+        with get_session_with_current_tenant() as db_session:
+            if not compaction_before_expiry_pays(
+                llm.config, usage, context_budget(llm), db_session
+            ):
+                return
+        get_shared_cache_backend().set_add(
+            CACHE_EXPIRY_MARKERS_KEY,
+            CacheExpiryMarker(
+                tenant_id=get_current_tenant_id(),
+                chat_session_id=setup.chat_session_id,
+                response_id=int(record.run_id),
+                started_at=int(started_at),
+                lifetime_seconds=lifetime,
+            ).member(),
+        )
+    except Exception:
+        logger.exception("Could not schedule compaction before the cache expires")
+
+
+def triage_expiry_markers(
+    markers: Iterable[CacheExpiryMarker], now: float
+) -> tuple[list[CacheExpiryMarker], list[CacheExpiryMarker]]:
+    """The markers due for compaction, then the expired ones. Markers that
+    are not due yet are in neither list."""
+    due: list[CacheExpiryMarker] = []
+    expired: list[CacheExpiryMarker] = []
+    for marker in markers:
+        if now >= marker.deadline:
+            expired.append(marker)
+        elif now >= marker.deadline - marker.lifetime_seconds * EXPIRY_MARGIN_RATIO:
+            due.append(marker)
+    return due, expired

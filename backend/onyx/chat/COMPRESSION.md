@@ -37,3 +37,21 @@ Later turns reuse that cutoff instead of restoring discarded history.
 Content-free temporary chats keep the root checkpoint with conversation content in the temporary store,
 including empty-summary cutoffs. They never write summary content to PostgreSQL.
 Regeneration validates the cutoff against the selected history before using it.
+
+## Compaction before the prompt cache expires
+
+A user who returns after the provider's cache entry expires makes the next turn write the whole history to the cache again.
+`chat/cache_expiry.py` compacts an idle chat shortly before that happens, when compaction costs at most half of the write it saves:
+
+- The prompt cache adapter gives the cache lifetime of the turn's model (`cache_lifetime_seconds`). Models without one are not compacted.
+- When a turn completes and saves, `schedule_compaction_before_expiry` applies the cost rule to the last request's usage with the model's prices (`llm/cost.py`).
+  It adds a marker to one set in the shared cache: the tenant, chat, response, start time of the last request and lifetime.
+- Only a turn with the tools of a turn that the server starts qualifies: one model, the question and agent tools, no deep research, no bot or incognito chat.
+- A beat task (`background/celery/tasks/chat_compaction`) reads the set every 30 seconds.
+  It sends a compaction for each marker in the last 30% of its lifetime and drops expired markers.
+- The compaction task skips a chat whose selected branch no longer ends with the response, or that has a newer message.
+  It prepares the next turn without a new message (`prepare_chat_turn` with `request_rebuild`), builds its first request (`Agent.step_request`), and checks the chat again.
+  It then summarizes with the cache-reading request only, and saves a SUMMARY row on the response.
+- Failures are logged. Nothing retries, and the user sees no change except the summary that the next turn loads.
+
+A user who returns during compaction only wastes that compaction: the next turn loads the summary on its nearest ancestor, so a newer summary wins and an edited or regenerated branch never sees this one.

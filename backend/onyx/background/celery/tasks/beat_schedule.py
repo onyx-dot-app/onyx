@@ -653,6 +653,27 @@ if not DISABLE_VECTOR_DB:
         tasks_to_schedule.append(_resource_health_task)
 
 
+# Cluster-wide in cloud: one set holds every tenant's markers. No beat
+# multiplier, which would stretch 30 s past the 5-minute Claude cache.
+_chat_cache_expiry_interval = timedelta(seconds=30)
+_chat_cache_expiry_task: dict[str, Any] = {
+    "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_drain-chat-cache-expiry"
+    if MULTI_TENANT
+    else "drain-chat-cache-expiry",
+    "task": OnyxCeleryTask.DRAIN_CHAT_CACHE_EXPIRY,
+    "schedule": _chat_cache_expiry_interval,
+    "options": {
+        "queue": OnyxCeleryQueues.CHAT_COMPACTION,
+        "priority": OnyxCeleryPriority.MEDIUM,
+        "expires": int(_chat_cache_expiry_interval.total_seconds()),
+    },
+}
+if MULTI_TENANT:
+    beat_cloud_tasks.append(_chat_cache_expiry_task)
+else:
+    tasks_to_schedule.append(_chat_cache_expiry_task)
+
+
 def generate_cloud_tasks(
     beat_tasks: list[dict], beat_templates: list[dict], beat_multiplier: float
 ) -> list[dict[str, Any]]:

@@ -626,6 +626,11 @@ class OnyxCeleryQueues:
     # off the primary queue.
     SUGGESTED_QUESTIONS = "suggested_questions"
 
+    # Chat compaction before the prompt cache expires, consumed by the light
+    # worker. A run must start within about a minute of its send, so it does
+    # not wait behind document sync.
+    CHAT_COMPACTION = "chat_compaction"
+
 
 class OnyxCeleryWorker(StrEnum):
     """A Celery worker, named after its onyx.background.celery.versioned_apps
@@ -658,6 +663,7 @@ CELERY_WORKER_QUEUES: dict[OnyxCeleryWorker, tuple[str, ...]] = {
         OnyxCeleryQueues.CHAT_TTL_DELETION,
         OnyxCeleryQueues.CAPABILITY_CHECKS_DRAFT,
         OnyxCeleryQueues.SUGGESTED_QUESTIONS,
+        OnyxCeleryQueues.CHAT_COMPACTION,
     ),
     OnyxCeleryWorker.HEAVY: (
         OnyxCeleryQueues.CONNECTOR_PRUNING,
@@ -827,6 +833,10 @@ class OnyxCeleryTask:
     CHECK_FOR_USER_FILE_DELETE = "check_for_user_file_delete"
     DELETE_SINGLE_USER_FILE = "delete_single_user_file"
     CHECK_FOR_INCOGNITO_FILE_CLEANUP = "check_for_incognito_file_cleanup"
+
+    # Chat compaction before the prompt cache expires
+    DRAIN_CHAT_CACHE_EXPIRY = "drain_chat_cache_expiry"
+    COMPACT_CHAT_BEFORE_CACHE_EXPIRY = "compact_chat_before_cache_expiry"
 
     # Playground suggested questions
     GENERATE_SUGGESTED_QUESTIONS_POOL = "generate_suggested_questions_pool"

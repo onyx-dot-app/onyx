@@ -3233,6 +3233,29 @@ def find_summary_for_branch(
     )
 
 
+def latest_chat_response(
+    db_session: Session, chat_session_id: UUID, response_id: int
+) -> ChatMessage | None:
+    """The response while it ends the selected branch of a live session that
+    has no newer message other than summaries; None otherwise."""
+    _, branch = get_selected_branch(db_session, chat_session_id)
+    if not branch.message_ids or branch.message_ids[0] != response_id:
+        return None
+    newer = db_session.scalar(
+        select(ChatMessage.id)
+        .where(
+            ChatMessage.chat_session_id == chat_session_id,
+            ChatMessage.id > response_id,
+            ChatMessage.message_type != MessageType.SUMMARY,
+        )
+        .limit(1)
+    )
+    response = db_session.get(ChatMessage, response_id)
+    if newer is not None or response is None or response.chat_session.deleted:
+        return None
+    return response
+
+
 def get_selected_branch(
     session: Session, chat_session_id: UUID
 ) -> tuple[ChatMessage | None, ChatBranch]:
