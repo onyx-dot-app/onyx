@@ -412,6 +412,56 @@ def test_remote_entries_count_toward_the_marketplace_limits(
     assert synced_plugins(db_session, marketplace.id) == {}
 
 
+def test_a_remote_repository_past_the_limits_stops_building_early(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    """A worker checks the marketplace limits after each bundle, so many
+    entries of one repository do not all stay in memory first."""
+    owner = users[0]
+    fake_github.push(
+        "acme",
+        "remote",
+        {f"s{index}/SKILL.md": skill_md(f"s{index}") for index in range(10)},
+    )
+    files = plugin_files()
+    files[CLAUDE] = catalog_with(
+        [
+            {
+                "name": f"remote-{index}",
+                "source": {"source": "github", "repo": "acme/remote"},
+                "skills": [f"./s{index}"],
+            }
+            for index in range(10)
+        ]
+    )
+    fake_github.push(OWNER, REPO, files)
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    built: list[str] = []
+    build = sync.build_entry_bundle
+
+    def counting_build(*args: Any, **kwargs: Any) -> Any:
+        built.append(args[3])
+        return build(*args, **kwargs)
+
+    with (
+        patch("onyx.skills.marketplace.reader.GITHUB_SKILL_MAX_COUNT", 1),
+        patch.object(sync, "build_entry_bundle", counting_build),
+    ):
+        result = sync.sync_marketplace(marketplace.id)
+
+    assert result.status == MarketplaceSyncStatus.FAILED
+    assert reload(db_session, marketplace).last_error == (
+        "The marketplace has more than 1 skills."
+    )
+    assert built == ["remote-0", "remote-1"]
+
+
 def test_external_repository_limit_depends_on_the_github_login(
     db_session: Session,
     users: tuple[User, User, User],

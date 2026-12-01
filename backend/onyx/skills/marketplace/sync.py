@@ -91,7 +91,9 @@ def _fetch_remote_entries(
     adapter: GitHubMarketplaceAdapter, remote_entries: list[RemotePlugin]
 ) -> list[ReadyPlugin | BlockedPlugin | UnsupportedPlugin]:
     """The entries of one remote repository, in order. Runs on a worker
-    thread and keeps only the built bundles, not the archive."""
+    thread and keeps only the built bundles, not the archive. Raises
+    ValueError as soon as this repository alone passes the marketplace
+    limits, so a worker never holds more than they allow."""
     source = remote_entries[0].source
     try:
         files = adapter.fetch_remote(source)
@@ -101,8 +103,10 @@ def _fetch_remote_entries(
             BlockedPlugin(entry_key=entry.entry_key, path=None, reason=reason)
             for entry in remote_entries
         ]
-    return [
-        build_entry_bundle(
+    repository_budget = BundleBudget()
+    results: list[ReadyPlugin | BlockedPlugin | UnsupportedPlugin] = []
+    for entry in remote_entries:
+        result = build_entry_bundle(
             files.files,
             entry.source.path or "",
             entry.entry,
@@ -110,8 +114,10 @@ def _fetch_remote_entries(
             files.links,
             listed_skills_only=False,
         )
-        for entry in remote_entries
-    ]
+        if isinstance(result, ReadyPlugin):
+            repository_budget.add(result)
+        results.append(result)
+    return results
 
 
 def _resolve_remote_entries(

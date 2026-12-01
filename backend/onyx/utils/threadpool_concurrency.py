@@ -310,12 +310,16 @@ def _completed_with_poll(
     """Each future as it completes, like as_completed, calling ``poll`` on the
     calling thread about every ``poll_seconds`` while futures still run."""
     pending = set(futures)
-    last_poll = time.monotonic()
+    next_poll = time.monotonic() + poll_seconds
     while pending:
-        done, pending = wait(pending, timeout=poll_seconds, return_when=FIRST_COMPLETED)
-        if time.monotonic() - last_poll >= poll_seconds:
+        done, pending = wait(
+            pending,
+            timeout=max(next_poll - time.monotonic(), 0.0),
+            return_when=FIRST_COMPLETED,
+        )
+        if time.monotonic() >= next_poll:
             poll()
-            last_poll = time.monotonic()
+            next_poll = time.monotonic() + poll_seconds
         yield from done
 
 
@@ -358,6 +362,8 @@ def run_functions_tuples_in_parallel(
     """
     if poll is not None and timeout is not None:
         raise ValueError("poll cannot be combined with timeout")
+    if poll is not None and poll_seconds <= 0:
+        raise ValueError("poll_seconds must be positive")
     workers = (
         min(max_workers, len(functions_with_args))
         if max_workers is not None

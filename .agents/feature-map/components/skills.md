@@ -1004,15 +1004,20 @@ the app from the same rule
     and `REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN` (200) when it has
     (`skills/marketplace/provider.py`). Archive downloads from codeload do not
     count against the API limit; the logged-in `/tarball` API fallback does.
-    Pinned repositories always sync. Entries past the cap are blocked with a
-    `MarketplaceReasonCode`, and the web shows one note for them. The bundle
-    budget applies in entry order, so the same marketplace gives the same
-    error. `utils/github.py:_github_get` retries 429, 5xx, a rate-limited 403
-    and lost connections (`GITHUB_MAX_RETRIES`, waits from Retry-After, the
-    rate limit reset or backoff); a wait over `GITHUB_RETRY_MAX_WAIT_SECONDS`
-    gives the rate-limit error at once. Every wait gets jitter and a 1 s floor.
-    An anonymous attempt that a logged-in request follows is not retried
-    (`login_fallback`), so the fallback is not delayed. A plugin
+    Pinned repositories are not counted toward the cap; a fetch, a bad
+    bundle or the bundle budget can still block them. Entries past the cap
+    are blocked with a `MarketplaceReasonCode`, and the web shows one note
+    for them. Each fetch worker checks the bundle budget after each bundle,
+    and the calling thread applies it to local
+    entries first and then to remote repositories in catalog order, so the
+    same marketplace gives the same error. `utils/github.py:_github_get`
+    retries 429, 500, 502, 503, 504, a rate-limited 403 and lost connections
+    (`GITHUB_MAX_RETRIES`, waits from Retry-After, the rate limit reset or
+    backoff, each with jitter and a 1 s floor); when a rate limit asks for a
+    wait over `GITHUB_RETRY_MAX_WAIT_SECONDS`, it gives the rate-limit error
+    at once. With `login_fallback`, an anonymous attempt that a logged-in
+    request follows returns a failed response at once, while lost
+    connections still retry. A plugin
     with only commands, agents or hooks is not supported with
     `SKILLS_AND_MCP_ONLY`. The web translates `reason_code` and keeps
     `reason` as the fallback (`lib/marketplaces/hooks.ts:useMarketplaceCopy`).
