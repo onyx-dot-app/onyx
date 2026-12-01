@@ -982,12 +982,8 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                     ]}
                   >
                     <PlaygroundCapsNotice
-                      // Editing adds no connector: only the source's own caps apply.
-                      caps={
-                        edit
-                          ? { connector_file_mb: caps.connector_file_mb }
-                          : caps
-                      }
+                      // Editing adds no connector, so its count is left out.
+                      caps={edit ? { ...caps, connectors: null } : caps}
                       source={connector}
                     />
                     {hasFederatedOption && !edit && (

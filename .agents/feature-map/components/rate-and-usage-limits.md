@@ -294,9 +294,10 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   by its declared size, including the zip's metadata file (`ONYX_METADATA_FILENAME`), which is saved
   though its name starts with a dot. A refusal is `PAYLOAD_TOO_LARGE` with a
   sentence that names the file, before anything is saved. Extraction also
-  caps each entry's real size: an entry larger than its declared size is
-  refused there with `INVALID_INPUT` ("Zip member is too large to extract"),
-  and the files saved before it stay. A Google Sites archive uses the same
+  caps each entry's real size: an entry whose real size is over the limit,
+  though its declared size was not, is refused there with `INVALID_INPUT`
+  ("Zip member is too large to extract"), and the files saved before it
+  stay. A Google Sites archive uses the same
   origin with `unzip=false`, so the archive as a whole is held to the limit.
   The caps endpoint returns the limit as `connector_file_mb`; the File
   connector's add form, its edit form and its file manager while editing
