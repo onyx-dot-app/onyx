@@ -73,11 +73,15 @@ class _Directory:
         self,
         settings_by_group: dict[str, dict[str, Any] | HttpError],
         direct_members: list[dict[str, Any]] | None = None,
+        nested_members: list[dict[str, Any]] | None = None,
         unreadable_member_groups: tuple[str, ...] = (),
     ) -> None:
         self.settings_by_group = settings_by_group
         self.direct_members = (
             _DIRECT_MEMBERS if direct_members is None else direct_members
+        )
+        self.nested_members = (
+            _NESTED_MEMBERS if nested_members is None else nested_members
         )
         self.unreadable_member_groups = unreadable_member_groups
         self.settings_service = MagicMock()
@@ -97,7 +101,7 @@ class _Directory:
             return _request(_http_error(403))
         members = [*self.direct_members]
         if includeDerivedMembership:
-            members += _NESTED_MEMBERS
+            members += self.nested_members
         return _request({"members": members})
 
     @property
@@ -166,10 +170,21 @@ def test_role_listings_ask_google_for_the_roles() -> None:
     assert list_kwargs["includeDerivedMembership"] is False
 
 
-def test_a_whole_account_member_makes_every_account_user_a_reader() -> None:
+@pytest.mark.parametrize(
+    ("direct_members", "nested_members"),
+    [
+        ([*_DIRECT_MEMBERS, _WHOLE_ACCOUNT_MEMBER], _NESTED_MEMBERS),
+        (_DIRECT_MEMBERS, [*_NESTED_MEMBERS, _WHOLE_ACCOUNT_MEMBER]),
+    ],
+    ids=["direct member", "member of a nested group"],
+)
+def test_a_whole_account_member_makes_every_account_user_a_reader(
+    direct_members: list[dict[str, Any]], nested_members: list[dict[str, Any]]
+) -> None:
     directory = _Directory(
         {_GROUP: _settings("ALL_MEMBERS_CAN_VIEW")},
-        direct_members=[*_DIRECT_MEMBERS, _WHOLE_ACCOUNT_MEMBER],
+        direct_members=direct_members,
+        nested_members=nested_members,
     )
 
     groups = directory.sync()

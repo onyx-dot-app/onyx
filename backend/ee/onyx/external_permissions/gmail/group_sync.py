@@ -147,7 +147,9 @@ def _get_member_reader_emails(
     reader_emails = _with_account_users(direct_members, account_users)
     # Google does not deliver the group's mail to a nested member from outside
     # the account, so such a member does not read it here either.
-    nested_only_emails = all_members.user_emails - direct_members.user_emails
+    nested_only_emails = (
+        _with_account_users(all_members, account_users) - direct_members.user_emails
+    )
     if nested_only_emails:
         reader_emails |= nested_only_emails & account_users.emails
     return reader_emails
