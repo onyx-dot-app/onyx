@@ -8,11 +8,12 @@ Build the image first (from the repository root):
 
 The tests use `SANDBOX_HARNESS_TEST_IMAGE` (default
 `onyxdotapp/craft-runtime:dev-container`) and skip when Docker or the image
-is missing. Each container dials a published port on 127.0.0.1. A
-documentation address (192.0.2.1) stands in for the egress proxy, so the
-lockdown runs and nothing answers it.
+is missing. Each container dials a published port on 127.0.0.1. A stub
+container on the test network stands in for the egress proxy: it answers
+every proxied request with the request's Proxy-Authorization header.
 """
 
+import base64
 import os
 import threading
 import time
@@ -30,6 +31,7 @@ from onyx.cache.interface import CacheBackend
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.microvm.registry import get_sandbox_daemon_key
+from onyx.server.features.build.configs import SANDBOX_PROXY_PORT
 from onyx.server.features.build.sandbox.container.docker_runtime import DockerRuntime
 from onyx.server.features.build.sandbox.container.harness_sandbox import (
     ContainerHarnessSandbox,
@@ -69,7 +71,23 @@ _IMAGE = os.environ.get(
     "SANDBOX_HARNESS_TEST_IMAGE", "onyxdotapp/craft-runtime:dev-container"
 )
 _TENANT = POSTGRES_DEFAULT_SCHEMA
-_PROXY_HOST = "192.0.2.1"
+_STUB_PROXY_READY_SECONDS = 60.0
+# Answers each proxied request with its Proxy-Authorization header.
+_STUB_PROXY = """
+import http.server, sys
+class Echo(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = (self.headers.get("Proxy-Authorization") or "").encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *args):
+        pass
+server = http.server.ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1])), Echo)
+print("ready", flush=True)
+server.serve_forever()
+"""
 # The image is amd64; on other hosts it runs emulated and starts slowly.
 _START_SECONDS = 180.0
 
@@ -112,6 +130,36 @@ def network(docker_client: DockerClient) -> Generator[str, None, None]:
 
 
 @pytest.fixture(scope="module")
+def stub_proxy(docker_client: DockerClient, network: str) -> Generator[str, None, None]:
+    """The stand-in egress proxy; its container name is the proxy host."""
+    name = f"onyx-harness-test-proxy-{uuid4().hex[:8]}"
+    container = docker_client.containers.run(
+        _IMAGE,
+        name=name,
+        entrypoint=["python3", "-c", _STUB_PROXY, str(SANDBOX_PROXY_PORT)],
+        command=[],
+        network=network,
+        detach=True,
+    )
+    try:
+        # The server prints after it binds.
+        ready = threading.Event()
+
+        def watch() -> None:
+            for line in container.logs(stream=True, follow=True):
+                if b"ready" in line:
+                    ready.set()
+                    return
+
+        threading.Thread(target=watch, daemon=True).start()
+        if not ready.wait(_STUB_PROXY_READY_SECONDS):
+            raise AssertionError(container.logs().decode())
+        yield name
+    finally:
+        container.remove(force=True)
+
+
+@pytest.fixture(scope="module")
 def proxy_ca_volume(docker_client: DockerClient) -> Generator[str, None, None]:
     """A volume with a proxy CA certificate, as the sandbox proxy makes."""
     name = f"onyx-harness-test-ca-{uuid4().hex[:8]}"
@@ -133,13 +181,13 @@ def proxy_ca_volume(docker_client: DockerClient) -> Generator[str, None, None]:
 
 @pytest.fixture(scope="module")
 def runtime(
-    docker_client: DockerClient, network: str, proxy_ca_volume: str
+    docker_client: DockerClient, network: str, stub_proxy: str, proxy_ca_volume: str
 ) -> DockerRuntime:
     return DockerRuntime(
         docker_client=docker_client,
         image=_IMAGE,
         network=network,
-        proxy_host=_PROXY_HOST,
+        proxy_host=stub_proxy,
         proxy_ca_volume=proxy_ca_volume,
         publish_daemon_port=True,
     )
@@ -304,6 +352,26 @@ def test_egress_is_locked_down(
         )
     )
     assert blocked.exit_code not in (None, 0)
+
+
+def test_a_command_reaches_the_egress_proxy_with_its_session(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    result = _run(
+        sandbox.exec_command(
+            ref,
+            "curl -sS -m 30 http://example.test/",
+            yield_time_ms=60_000,
+        )
+    )
+    assert result.exit_code == 0, result.head
+    scheme, _, credentials = result.head.strip().partition(" ")
+    assert scheme == "Basic"
+    user = base64.b64decode(credentials).decode().partition(":")[0]
+    session, _, command = user.partition(".")
+    assert session == str(ref.session_id)
+    assert len(command) == 32
 
 
 def test_idle_stop_saves_and_the_next_call_restores(

@@ -278,7 +278,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    approval to another session of the same user. The comment in
    `GateAddon._extract_session_tag` explains why signing the MCP session header
    adds nothing. Keep the user check. A tag with a command ID is a chat's,
-   and a tag without one is a build session's: each chat VM command sends
+   and a tag without one is a build session's: each chat sandbox command (VM or container) sends
    `<chat session>.<command ID>` as the proxy URL user (`server/features/build/sandbox/daemon_harness.py:command_proxy_user`,
    parsed by `sandbox_proxy/addons/gate.py:parse_session_tag`), and `IdentityResolver.resolve_chat_session`
    accepts a chat of the owner that is not deleted. Such a request takes the

@@ -47,6 +47,9 @@ class _Backend(DaemonHarnessSandbox[RunningInstance]):
         self.calls: list[str] = []
         self.stop_error: Exception | None = None
 
+    def _egress_proxy_address(self) -> str:
+        return "egress.test:8080"
+
     def _current(self) -> RunningInstance:
         return RunningInstance(
             daemon=self.daemon, attempt=1, generation=self.generation
@@ -258,3 +261,19 @@ def test_a_sandbox_purge_forgets_the_sandbox_when_its_stop_fails(
 
     assert backend.calls == ["stop", "forget"]
     assert harness_state.sessions_on_instance(cache, ref.sandbox_id, (1, 1)) == []
+
+
+def test_a_command_uses_the_backends_egress_proxy(
+    cache: FakeCache,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    backend = _Backend(None)
+    backend.daemon.start.side_effect = RuntimeError("started")
+
+    with pytest.raises(RuntimeError, match="started"):
+        list(backend.exec_command(ref, "true"))
+
+    env = backend.daemon.start.call_args.args[0].env
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        assert env[name].startswith(f"http://{ref.session_id}.")
+        assert env[name].endswith(":x@egress.test:8080")
