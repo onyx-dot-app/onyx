@@ -156,13 +156,16 @@ export function usePinnedAgents() {
   const [pinsCopiedFrom, setPinsCopiedFrom] = useState<UserResolution | null>(
     null
   );
+  // Whose pins the list holds, so a user switch never writes another's list.
+  const [pinsCopiedFor, setPinsCopiedFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (agents.length > 0) {
       setLocalPinnedAgents(serverPinnedAgents);
       setPinsCopiedFrom(userResolution);
+      setPinsCopiedFor(user?.id ?? null);
     }
-  }, [serverPinnedAgents, agents.length, userResolution]);
+  }, [serverPinnedAgents, agents.length, userResolution, user?.id]);
   const hasSyncedPins = pinsCopiedFrom !== null && pinsCopiedFrom !== "loading";
 
   // Loading until the agents and the user's pins are both in the list.
@@ -176,7 +179,9 @@ export function usePinnedAgents() {
   const canWritePins =
     !isLoading &&
     userResolution === "resolved" &&
-    pinsCopiedFrom === "resolved";
+    pinsCopiedFrom === "resolved" &&
+    user !== null &&
+    pinsCopiedFor === user.id;
 
   const togglePinnedAgent = useCallback(
     async (agent: MinimalAgent, shouldPin: boolean) => {

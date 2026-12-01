@@ -86,7 +86,9 @@ const [peek, setPeek] = useState<string | null>(null);
 A thin column of window tabs, passed to `Root` as `rail`. Its top corner is
 the fold button while the sidebar is open. Folded, the corner shows the `logo`
 mark, and hovering or focusing anywhere on the rail (or a peek) shows the open button in its place.
-A touch device has no hover, so there the corner is always the open button. The rail's
+A touch device has no hover, so there the corner is always the open button.
+With no `logo` (for example, a whitelabel `name_only` style), the folded corner
+is always the open button too. The rail's
 tabs keep their own spacing and do not line up with the sidebar's rows.
 
 | Prop       | Type        | Default | Description                                       |

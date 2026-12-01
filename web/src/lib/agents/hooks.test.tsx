@@ -28,7 +28,7 @@ function signedIn(userResolution: UserResolution, pinned: number[]) {
   jest.mocked(useUser).mockReturnValue({
     user:
       userResolution === "resolved"
-        ? { preferences: { pinned_assistants: pinned } }
+        ? { id: "user-1", preferences: { pinned_assistants: pinned } }
         : null,
     userResolution,
     refreshUser: jest.fn(),
