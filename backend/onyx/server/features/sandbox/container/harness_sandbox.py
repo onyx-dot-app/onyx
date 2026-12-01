@@ -495,7 +495,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
     async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:  # noqa: ARG002
         raise HarnessSandboxError(_NO_BROWSER)
 
-    # Idle stop and orphans (Celery: tasks/sandbox/harness_containers.py)
+    # Idle stop and orphans (Celery: tasks/sandbox/tasks.py)
 
     def stop_if_idle(self, tenant_id: str, sandbox_id: UUID) -> IdleStopOutcome:
         """Save every session, then delete the container, while it is idle
