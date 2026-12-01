@@ -354,6 +354,7 @@ def save_zip_metadata_to_file_store(
     zf: zipfile.ZipFile,
     file_store: FileStore,
     file_metadata: dict[str, Any] | None = None,
+    max_file_bytes: int | None = None,
 ) -> tuple[str | None, int]:
     """
     Extract .onyx_metadata.json from zip and save to file store.
@@ -364,7 +365,11 @@ def save_zip_metadata_to_file_store(
         metadata_bytes: bytes = read_zip_member(
             zf,
             metadata_file_info,
-            max_bytes=min(MAX_ZIP_MEMBER_DECOMPRESSED_BYTES, MAX_UNZIPPED_BYTES),
+            max_bytes=min(
+                MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
+                MAX_UNZIPPED_BYTES,
+                max_file_bytes or MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
+            ),
         )
         try:
             json.loads(metadata_bytes)
@@ -463,7 +468,12 @@ def _check_connector_file_sizes(
                     sizes = [
                         (os.path.basename(info.filename), info.file_size)
                         for info in zf.infolist()
-                        if not info.is_dir() and _should_process_file(info.filename)
+                        if not info.is_dir()
+                        and (
+                            _should_process_file(info.filename)
+                            # Saved too, though its name starts with a dot.
+                            or info.filename == ONYX_METADATA_FILENAME
+                        )
                     ]
             except zipfile.BadZipFile:
                 # Not a zip after all: the save below reports it.
@@ -523,6 +533,7 @@ def upload_files(
                                 zf,
                                 file_store,
                                 _uploaded_file_metadata(staged_for_cc_pair_id),
+                                max_file_bytes,
                             )
                         )
                         for file_info in zf.namelist():
