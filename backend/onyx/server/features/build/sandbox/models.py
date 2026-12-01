@@ -1,6 +1,5 @@
 """Pydantic models for sandbox module communication."""
 
-from enum import Enum
 from typing import Literal, TypeAlias
 from uuid import UUID
 
@@ -23,14 +22,6 @@ CHAT_SKILLS_PATH = "/var/lib/onyx/skills"
 
 def chat_skill_folder(name: str) -> str:
     return f"{CHAT_SKILLS_PATH}/{name}"
-
-
-class SandboxResourceKind(str, Enum):
-    POD = "pod"
-    SERVICE = "service"
-    SECRET = "secret"
-    CONTAINER = "container"
-    VOLUME = "volume"
 
 
 class SandboxProvisionContentionError(Exception):

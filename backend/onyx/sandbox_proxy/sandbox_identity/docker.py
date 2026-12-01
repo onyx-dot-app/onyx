@@ -31,7 +31,10 @@ from onyx.server.features.build.sandbox.labels import (
     LABEL_DOCKER_COMPONENT,
     LABEL_DOCKER_COMPONENT_SANDBOX,
     LABEL_SANDBOX_ID,
+    LABEL_SANDBOX_KIND,
     LABEL_TENANT_ID,
+    SANDBOX_KIND_HARNESS,
+    is_harness_resource,
 )
 from onyx.utils.logger import setup_logger
 
@@ -64,6 +67,9 @@ def _identity_from_container(
     # Re-check the component label even though the events filter already
     # restricts to it -- belt and braces against a future filter loosen.
     if labels.get(LABEL_DOCKER_COMPONENT) != LABEL_DOCKER_COMPONENT_SANDBOX:
+        return None
+    # Containers without it are leftover Craft sandboxes: no egress identity.
+    if not is_harness_resource(labels):
         return None
 
     sandbox_id_raw = labels.get(LABEL_SANDBOX_ID)
@@ -199,7 +205,10 @@ class DockerEventsLookup(SandboxIPLookup):
     def _initial_sync(self) -> None:
         containers = self._docker.containers.list(
             filters={
-                "label": f"{LABEL_DOCKER_COMPONENT}={LABEL_DOCKER_COMPONENT_SANDBOX}"
+                "label": [
+                    f"{LABEL_DOCKER_COMPONENT}={LABEL_DOCKER_COMPONENT_SANDBOX}",
+                    f"{LABEL_SANDBOX_KIND}={SANDBOX_KIND_HARNESS}",
+                ]
             },
         )
         new_cache: dict[str, SandboxIdentity] = {}
@@ -238,7 +247,10 @@ class DockerEventsLookup(SandboxIPLookup):
             since=since_ts,
             filters={
                 "type": "container",
-                "label": f"{LABEL_DOCKER_COMPONENT}={LABEL_DOCKER_COMPONENT_SANDBOX}",
+                "label": [
+                    f"{LABEL_DOCKER_COMPONENT}={LABEL_DOCKER_COMPONENT_SANDBOX}",
+                    f"{LABEL_SANDBOX_KIND}={SANDBOX_KIND_HARNESS}",
+                ],
             },
         )
         with self._stream_lock:
