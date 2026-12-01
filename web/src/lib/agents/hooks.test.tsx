@@ -1,13 +1,15 @@
-import { act, renderHook } from "@tests/setup/test-utils";
-import { usePinnedAgents } from "@/lib/agents/hooks";
+import { act, renderHook, waitFor } from "@tests/setup/test-utils";
+import { usePinChatAgent, usePinnedAgents } from "@/lib/agents/hooks";
 import { pinAgents } from "@/lib/agents/svc";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
 import type { MinimalAgent } from "@/lib/agents/types";
+import type { ChatSession } from "@/app/app/types";
 
 const agents = [
   { id: 1, name: "One" },
   { id: 2, name: "Two" },
+  { id: 3, name: "Three" },
 ] as unknown as MinimalAgent[];
 
 jest.mock("swr", () => ({
@@ -53,5 +55,21 @@ describe("usePinnedAgents", () => {
     expect(result.current.canWritePins).toBe(true);
     await act(() => result.current.togglePinnedAgent(agents[1]!, true));
     expect(pinAgents).toHaveBeenCalledWith([1, 2]);
+  });
+});
+
+describe("usePinChatAgent", () => {
+  it("keeps the saved pins when a chat waits for /api/me to recover", async () => {
+    signedIn("unavailable", []);
+    const { result, rerender } = renderHook(() => usePinChatAgent());
+
+    await act(() => result.current({ persona_id: 3 } as ChatSession));
+    expect(pinAgents).not.toHaveBeenCalled();
+
+    signedIn("resolved", [1, 2]);
+    rerender();
+
+    await waitFor(() => expect(pinAgents).toHaveBeenCalledTimes(1));
+    expect(pinAgents).toHaveBeenCalledWith([1, 2, 3]);
   });
 });

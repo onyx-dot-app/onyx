@@ -18,6 +18,7 @@ import { buildApiPath } from "@/lib/urlBuilder";
 import { pinAgents } from "@/lib/agents/svc";
 import type { ChatSession } from "@/app/app/types";
 import { useUser } from "@/providers/UserProvider";
+import type { UserResolution } from "@/providers/UserProvider";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSettings } from "@/lib/settings/hooks";
@@ -149,25 +150,33 @@ export function usePinnedAgents() {
       .filter((agent): agent is MinimalAgent => !!agent);
   }, [agents, user?.preferences.pinned_assistants]);
 
-  // Set once the pins have been copied from a resolved user. Until then the
-  // local list can be empty although the user has pins.
-  const [hasSyncedPins, setHasSyncedPins] = useState(false);
+  // The user state the local list was last copied under, set with the list
+  // itself so the two never disagree. Until a copy, the list can be empty
+  // although the user has pins.
+  const [pinsCopiedFrom, setPinsCopiedFrom] = useState<UserResolution | null>(
+    null
+  );
 
   useEffect(() => {
     if (agents.length > 0) {
       setLocalPinnedAgents(serverPinnedAgents);
-      if (userResolution !== "loading") setHasSyncedPins(true);
+      setPinsCopiedFrom(userResolution);
     }
   }, [serverPinnedAgents, agents.length, userResolution]);
+  const hasSyncedPins = pinsCopiedFrom !== null && pinsCopiedFrom !== "loading";
 
   // Loading until the agents and the user's pins are both in the list.
   const isLoading =
     isLoadingAgents ||
     userResolution === "loading" ||
     (agents.length > 0 && !hasSyncedPins);
-  // A write sends the whole list, so it needs the saved pins: with /api/me
-  // unavailable they are unknown and a write could drop them.
-  const canWritePins = !isLoading && userResolution === "resolved";
+  // A write sends the whole list, so it needs the saved pins in it: copied
+  // from a resolved user, not while /api/me is unavailable, and not in the
+  // render where it recovers before the copy lands.
+  const canWritePins =
+    !isLoading &&
+    userResolution === "resolved" &&
+    pinsCopiedFrom === "resolved";
 
   const togglePinnedAgent = useCallback(
     async (agent: MinimalAgent, shouldPin: boolean) => {
