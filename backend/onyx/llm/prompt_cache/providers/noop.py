@@ -7,7 +7,7 @@ from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transfor
 
 class NoOpPromptCacheProvider(PromptCacheProvider):
     """Adds no cache markers: for providers without prompt caching and for
-    providers that cache repeated prefixes implicitly, such as Gemini."""
+    Gemini, which caches repeated prefixes implicitly."""
 
     def prepare_messages_for_caching(
         self,
