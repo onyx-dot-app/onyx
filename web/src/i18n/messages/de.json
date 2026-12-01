@@ -18592,7 +18592,7 @@
     },
     "home": {
       "title": "Aufgabe planen",
-      "description": "Führe einen Prompt nach Zeitplan aus. Jede Ausführung öffnet sich als Chat, den du lesen und fortsetzen kannst.",
+      "description": "Führe einen Prompt nach Zeitplan aus. Eine gestartete Ausführung öffnet sich als Chat, den du lesen und fortsetzen kannst.",
       "sidebarTitle": "Aufgaben",
       "noTasks": "Keine geplanten Aufgaben",
       "loadFailed": "Deine Aufgaben konnten nicht geladen werden.",

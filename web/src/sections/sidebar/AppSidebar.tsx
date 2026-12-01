@@ -77,7 +77,9 @@ import { track, AnalyticsEvent } from "@/lib/analytics/utils";
 import { motion, AnimatePresence } from "motion/react";
 import { NotificationType } from "@/lib/notifications/types";
 import { dismissNotification } from "@/lib/notifications/api";
-import ChatSearchCommandMenu from "@/sections/sidebar/ChatSearchCommandMenu";
+import ChatSearchCommandMenu, {
+  ChatSearchTrigger,
+} from "@/sections/sidebar/ChatSearchCommandMenu";
 import ChatShortcuts, {
   useChatJumpHint,
 } from "@/sections/sidebar/ChatShortcuts";
@@ -448,11 +450,10 @@ export default function AppSidebar() {
   }, []);
 
   return (
-    <>
+    // One menu for every window, so a peek docking or a window switch keeps
+    // an open search; the Chat sidebar shows its trigger.
+    <ChatSearchCommandMenu>
       <ChatShortcuts />
-      {/* The Chat sidebar renders the menu with its trigger. Elsewhere it
-          stays mounted for its ⌘K hotkey. */}
-      {shownWindow !== "chat" && <ChatSearchCommandMenu trigger={() => null} />}
       <createProjectModal.Provider>
         <CreateProjectModal />
       </createProjectModal.Provider>
@@ -574,8 +575,8 @@ export default function AppSidebar() {
                   {t("appSidebar.newSession.label")}
                 </SidebarTab>
               </div>
-              <ChatSearchCommandMenu
-                trigger={(open, isOpen) => (
+              <ChatSearchTrigger>
+                {(open, isOpen) => (
                   <SidebarTab
                     icon={SvgSearchMenu}
                     selected={isOpen}
@@ -584,7 +585,7 @@ export default function AppSidebar() {
                     {t("appSidebar.searchChats.label")}
                   </SidebarTab>
                 )}
-              />
+              </ChatSearchTrigger>
               {(isOnyxCraftEnabled || isOnyxCraftUpsell) && (
                 <div data-testid="AppSidebar/build">
                   <Disabled
@@ -686,6 +687,6 @@ export default function AppSidebar() {
           </>
         )}
       </SidebarLayouts.Root>
-    </>
+    </ChatSearchCommandMenu>
   );
 }

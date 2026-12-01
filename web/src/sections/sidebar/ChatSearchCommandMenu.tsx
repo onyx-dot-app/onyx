@@ -1,6 +1,13 @@
 "use client";
 
-import React, { useState, useMemo, useCallback, useRef } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { Route } from "next";
 import { useQueryController } from "@/providers/QueryControllerProvider";
@@ -63,9 +70,28 @@ function DynamicFooter() {
   );
 }
 
-interface ChatSearchCommandMenuProps {
+interface ChatSearchControls {
+  open: () => void;
+  isOpen: boolean;
+}
+
+const ChatSearchContext = createContext<ChatSearchControls | null>(null);
+
+interface ChatSearchTriggerProps {
   /** Renders the control that opens the menu. `isOpen` lets it show a selected state. */
-  trigger: (open: () => void, isOpen: boolean) => React.ReactNode;
+  children: (open: () => void, isOpen: boolean) => React.ReactNode;
+}
+
+/** A control for the `ChatSearchCommandMenu` around it. */
+export function ChatSearchTrigger({ children }: ChatSearchTriggerProps) {
+  const controls = useContext(ChatSearchContext);
+  if (!controls) return null;
+  return <>{children(controls.open, controls.isOpen)}</>;
+}
+
+interface ChatSearchCommandMenuProps {
+  /** The tree whose `ChatSearchTrigger`s open this menu. */
+  children: React.ReactNode;
 }
 
 interface ShortcutAction {
@@ -77,7 +103,7 @@ interface ShortcutAction {
 }
 
 export default function ChatSearchCommandMenu({
-  trigger,
+  children,
 }: ChatSearchCommandMenuProps) {
   const t = useTranslations("sidebar");
   const locale = useLocale();
@@ -272,9 +298,14 @@ export default function ChatSearchCommandMenu({
         )
       : [];
 
+  const controls = useMemo(
+    () => ({ open: handleOpen, isOpen: open }),
+    [handleOpen, open]
+  );
+
   return (
-    <>
-      {trigger(handleOpen, open)}
+    <ChatSearchContext.Provider value={controls}>
+      {children}
 
       <CommandMenu open={open} onOpenChange={handleOpenChange}>
         <CommandMenu.Content onCloseAutoFocus={handleCloseAutoFocus}>
@@ -380,6 +411,6 @@ export default function ChatSearchCommandMenu({
           <DynamicFooter />
         </CommandMenu.Content>
       </CommandMenu>
-    </>
+    </ChatSearchContext.Provider>
   );
 }

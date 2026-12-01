@@ -18592,7 +18592,7 @@
     },
     "home": {
       "title": "Programar una tarea",
-      "description": "Ejecuta un prompt según un horario. Cada ejecución se abre como un chat que puedes leer y continuar.",
+      "description": "Ejecuta un prompt según un horario. Una ejecución que se inicia se abre como un chat que puedes leer y continuar.",
       "sidebarTitle": "Tareas",
       "noTasks": "No hay tareas programadas",
       "loadFailed": "No se pudieron cargar tus tareas.",

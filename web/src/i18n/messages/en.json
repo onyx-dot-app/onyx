@@ -18592,7 +18592,7 @@
     },
     "home": {
       "title": "Schedule a task",
-      "description": "Run a prompt on a schedule. Each run opens as a chat you can read and continue.",
+      "description": "Run a prompt on a schedule. A run that starts opens as a chat you can read and continue.",
       "sidebarTitle": "Tasks",
       "noTasks": "No scheduled tasks",
       "loadFailed": "Could not load your tasks.",

@@ -18592,7 +18592,7 @@
     },
     "home": {
       "title": "Planifier une tâche",
-      "description": "Exécutez un prompt selon un calendrier. Chaque exécution s’ouvre dans un chat que vous pouvez lire et poursuivre.",
+      "description": "Exécutez un prompt selon un calendrier. Une exécution qui démarre s’ouvre dans un chat que vous pouvez lire et poursuivre.",
       "sidebarTitle": "Tâches",
       "noTasks": "Aucune tâche planifiée",
       "loadFailed": "Impossible de charger vos tâches.",

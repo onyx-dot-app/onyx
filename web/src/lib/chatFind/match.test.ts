@@ -98,6 +98,11 @@ describe("answerPlainText", () => {
     ["5 ** 2 ** 3 and 2 * 3 = 6", "5 ** 2 ** 3 and 2 * 3 = 6"],
     ["\\*production\\*", "*production*"],
     ["See [the docs](https://example.com)", "See the docs"],
+    ["*First\nsecond*", "First second"],
+    [
+      "Chart: ![](https://example.com/c.png) ![Sales](https://example.com/s.png) done",
+      "Chart: done",
+    ],
   ])("%j reads as %j", (input, expected) => {
     expect(answerPlainText(input)).toBe(expected);
   });

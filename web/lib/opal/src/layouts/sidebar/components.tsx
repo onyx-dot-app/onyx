@@ -65,6 +65,7 @@ const PEEK_FADE_MS = 150;
 interface RailPeekHandlers {
   onPointerEnter?: (event: React.PointerEvent<HTMLElement>) => void;
   onPointerLeave?: () => void;
+  onClickCapture?: () => void;
 }
 
 interface RailPeek {
@@ -253,6 +254,15 @@ function useRailPeek({
             onPointerLeave: () => {
               window.clearTimeout(openTimer.current);
               if (peek !== null) closePeekLater();
+            },
+            // A click that unfolds docks the peek, so it must show the
+            // clicked tab's sidebar, even before the hover switch.
+            onClickCapture: () => {
+              window.clearTimeout(openTimer.current);
+              if (peek !== null && peek !== key) {
+                cancelFade(true);
+                onPeekChange?.(key);
+              }
             },
           }
         : {},
@@ -853,6 +863,7 @@ function SidebarRailPeek({
           setHovered(false);
           handlers.onPointerLeave?.();
         }}
+        onClickCapture={handlers.onClickCapture}
       >
         {children}
       </div>
@@ -875,6 +886,7 @@ interface SidebarBodyProps {
 
 function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
 
   useEffect(() => {
@@ -900,6 +912,26 @@ function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
       10
     );
     scrollElement.scrollTop = savedPosition;
+    // Content still loading (rows not in yet) clamps the position; retry as
+    // it grows, until reached or the user scrolls.
+    const content = contentRef.current;
+    if (!content || scrollElement.scrollTop >= savedPosition) return;
+    const listening = new AbortController();
+    const observer = new ResizeObserver(() => {
+      scrollElement.scrollTop = savedPosition;
+      if (scrollElement.scrollTop >= savedPosition) stop();
+    });
+    const stop = () => {
+      observer.disconnect();
+      listening.abort();
+    };
+    observer.observe(content);
+    for (const type of ["wheel", "touchstart", "keydown", "pointerdown"])
+      scrollElement.addEventListener(type, stop, {
+        passive: true,
+        signal: listening.signal,
+      });
+    return stop;
   }, [pathname, scrollKey]);
 
   return (
@@ -912,7 +944,9 @@ function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
       {/* Hidden while folded — see styles.css. The fold state comes from the
           `data-folded` attribute on the root, so folding re-renders nothing
           here. */}
-      <div className="opal-sidebar-body__content">{children}</div>
+      <div ref={contentRef} className="opal-sidebar-body__content">
+        {children}
+      </div>
       <div className="opal-sidebar-body__spacer" />
     </ShadowDiv>
   );

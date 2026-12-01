@@ -18592,7 +18592,7 @@
     },
     "home": {
       "title": "Agendar uma tarefa",
-      "description": "Execute um prompt de acordo com uma programação. Cada execução abre como um chat que você pode ler e continuar.",
+      "description": "Execute um prompt de acordo com uma programação. Uma execução iniciada abre como um chat que você pode ler e continuar.",
       "sidebarTitle": "Tarefas",
       "noTasks": "Nenhuma tarefa agendada",
       "loadFailed": "Não foi possível carregar suas tarefas.",
