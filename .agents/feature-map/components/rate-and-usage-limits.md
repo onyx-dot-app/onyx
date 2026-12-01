@@ -278,7 +278,7 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `sitemap_pages` on the playground, also when sales lifts the connector cap,
   and `PlaygroundCapsNotice` shows it on the web connector's form (`source`
   prop). Not a usage type: no count, no override.
-- **Refusals.** Every refusal is one `OnyxError` `RATE_LIMITED` from
+- **Refusals.** Every usage-limit refusal is one `OnyxError` `RATE_LIMITED` from
   `check_usage_and_raise`. Its body carries `detail`, the sentence written
   once in `_refusal_detail` for all surfaces (chat, Craft, the failed connector
   run, a Slack thread, API clients), and the fields `limit_type`, `scope` and

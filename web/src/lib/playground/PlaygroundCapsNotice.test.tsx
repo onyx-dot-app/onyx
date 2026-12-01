@@ -51,6 +51,7 @@ describe("playground caps notice", () => {
         source={ValidSources.Slack}
       />
     );
+    expect(screen.getByText(/2 of 5 connectors/)).toBeInTheDocument();
     expect(screen.queryByText(/200 pages/)).not.toBeInTheDocument();
   });
 
