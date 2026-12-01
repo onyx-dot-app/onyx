@@ -41,8 +41,9 @@ turn finishes. A Stop in the chat cancels a running run, not a parked one.
 
 A blue dot marks runs the owner has not opened: on each run, on each task row
 in the sidebar, and on the Scheduled tab of the rail, which polls
-`GET /scheduled-tasks/unviewed-count` every 30 seconds and so counts only
-tasks that run in chat (Craft's tasks use `/build/scheduled-tasks`). Opening the run's chat
+`GET /scheduled-tasks/unviewed-count` every 30 seconds. It counts unopened
+runs of every task the user owns, Craft's included
+(`db/scheduled_task.py:unread_run_counts_for_user` has no kind filter). Opening the run's chat
 marks the run viewed. "Mark all viewed" marks every run of the task.
 
 A failed run sends an INFO notification. A fire that overlaps a run that still

@@ -11,6 +11,7 @@ import { UNNAMED_CHAT } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { usePathname } from "@opal/navigation";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
 
 // ---------------------------------------------------------------------------
@@ -37,7 +38,16 @@ export function useSidebarWindow(): SidebarWindow {
  */
 export function useChatPanelShown(): boolean {
   const appPosition = useAppPosition();
-  return appPosition.isChat() && !appPosition.isSharedChat();
+  // The store selects a new chat only after the route does; until then its
+  // current session is the previous chat, whose panel is not on screen.
+  const currentSessionId = useChatSessionStore(
+    (state) => state.currentSessionId
+  );
+  return (
+    appPosition.isChat() &&
+    !appPosition.isSharedChat() &&
+    currentSessionId === appPosition.chat()
+  );
 }
 
 // ---------------------------------------------------------------------------

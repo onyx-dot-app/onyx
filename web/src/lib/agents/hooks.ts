@@ -158,12 +158,16 @@ export function usePinnedAgents() {
   );
   // Whose pins the list holds, so a user switch never writes another's list.
   const [pinsCopiedFor, setPinsCopiedFor] = useState<string | null>(null);
+  // The same, for a write that settles later: its rollback must not put back
+  // a list once the list belongs to another user.
+  const pinsCopiedForRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (agents.length > 0) {
       setLocalPinnedAgents(serverPinnedAgents);
       setPinsCopiedFrom(userResolution);
       setPinsCopiedFor(user?.id ?? null);
+      pinsCopiedForRef.current = user?.id ?? null;
     }
   }, [serverPinnedAgents, agents.length, userResolution, user?.id]);
   const hasSyncedPins = pinsCopiedFrom !== null && pinsCopiedFrom !== "loading";
@@ -186,6 +190,8 @@ export function usePinnedAgents() {
   const togglePinnedAgent = useCallback(
     async (agent: MinimalAgent, shouldPin: boolean) => {
       // A write before the pins sync would send a partial list and drop pins.
+      // Pins here are mostly automatic (opening a chat), so a refused one is
+      // skipped quietly; the pin button is disabled meanwhile.
       if (!canWritePins) return;
       // Shown before the server agrees, so a failed write has to put it back —
       // otherwise callers keep reading a pin that never happened, and the ones
@@ -195,33 +201,36 @@ export function usePinnedAgents() {
         ? [...localPinnedAgents, agent]
         : localPinnedAgents.filter((a) => a.id !== agent.id);
       setLocalPinnedAgents(newPinned);
+      const writer = pinsCopiedFor;
 
       try {
         await pinAgents(newPinned.map((a) => a.id));
         refreshUser();
       } catch (error) {
-        setLocalPinnedAgents(previous);
+        if (pinsCopiedForRef.current === writer) setLocalPinnedAgents(previous);
         throw error;
       }
     },
-    [canWritePins, localPinnedAgents, refreshUser]
+    [canWritePins, localPinnedAgents, pinsCopiedFor, refreshUser]
   );
 
   const updatePinnedAgents = useCallback(
     async (newPinnedAgents: MinimalAgent[]) => {
-      if (!canWritePins) return;
+      // A reorder is a user action, so its caller reports a refused write.
+      if (!canWritePins) throw new Error("Pins are not loaded yet");
       const previous = localPinnedAgents;
       setLocalPinnedAgents(newPinnedAgents);
+      const writer = pinsCopiedFor;
 
       try {
         await pinAgents(newPinnedAgents.map((a) => a.id));
         refreshUser();
       } catch (error) {
-        setLocalPinnedAgents(previous);
+        if (pinsCopiedForRef.current === writer) setLocalPinnedAgents(previous);
         throw error;
       }
     },
-    [canWritePins, localPinnedAgents, refreshUser]
+    [canWritePins, localPinnedAgents, pinsCopiedFor, refreshUser]
   );
 
   return {
