@@ -199,10 +199,19 @@ function useRailPeek({
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
       const target = event.target;
+      // A fading card takes no pointer events, so its bounds tell a return.
+      const bounds = panelRef.current?.getBoundingClientRect();
+      const overCard =
+        bounds !== undefined &&
+        event.clientX >= bounds.left &&
+        event.clientX <= bounds.right &&
+        event.clientY >= bounds.top &&
+        event.clientY <= bounds.bottom;
       if (
-        target instanceof Element &&
-        (target.closest("[data-rail-peek]") ||
-          panelRef.current?.contains(target))
+        overCard ||
+        (target instanceof Element &&
+          (target.closest("[data-rail-peek]") ||
+            panelRef.current?.contains(target)))
       ) {
         keepPeek();
       } else if (
@@ -232,6 +241,9 @@ function useRailPeek({
                   // Something may hold the peek by now (a rename begun
                   // during the delay).
                   if (peek !== null && peek !== key && holdsOpen()) return;
+                  // A hover after Escape reopens; the earlier fade must not
+                  // end this peek.
+                  cancelFade(true);
                   onPeekChange?.(key);
                 },
                 // Moving between tabs while peeking switches sooner.
@@ -244,7 +256,15 @@ function useRailPeek({
             },
           }
         : {},
-    [enabled, peek, onPeekChange, keepPeek, closePeekLater, holdsOpen]
+    [
+      enabled,
+      peek,
+      onPeekChange,
+      keepPeek,
+      closePeekLater,
+      holdsOpen,
+      cancelFade,
+    ]
   );
 
   // Unfolding while peeking docks the peek: the card stays on screen and

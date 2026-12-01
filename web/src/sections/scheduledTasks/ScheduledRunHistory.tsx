@@ -33,7 +33,7 @@ import type {
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 import { RunStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
-import { stripMarkdown } from "@/lib/answerText/utils";
+import { answerPlainText } from "@/lib/chatFind/match";
 
 const RUNS_PAGE_SIZE = 50;
 const RUNS_MAX_PAGE_SIZE = 100;
@@ -179,7 +179,7 @@ export default function ScheduledRunHistory({
 
   function runDetail(run: ScheduledRunSummary): string {
     // The summary is the answer's markdown; one line of it reads as text.
-    if (run.summary) return stripMarkdown(run.summary);
+    if (run.summary) return answerPlainText(run.summary);
     // A generic failure says more with the reason the server saved.
     if (run.error_class === "agent_exception" && run.error_detail)
       return t("errorDetail", { detail: run.error_detail });

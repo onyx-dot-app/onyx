@@ -1,6 +1,7 @@
 import type { Message } from "@/app/app/types";
 import type { Packet } from "@/app/app/services/streamingModels";
 import {
+  answerPlainText,
   answerFindSegments,
   chatFindMatchAt,
   chatFindTexts,
@@ -85,6 +86,20 @@ describe("answerFindSegments", () => {
 
   it("skips math", () => {
     expect(answerFindSegments("Area $$x^2$$ here")).toEqual(["Area ", " here"]);
+  });
+});
+
+describe("answerPlainText", () => {
+  it.each([
+    ["## Done\n\nAll **3** tests passed.", "Done All 3 tests passed."],
+    ["- First\n- Second", "First Second"],
+    ["Use `__init__` and `snake_case`", "Use __init__ and snake_case"],
+    ["#1234 is open", "#1234 is open"],
+    ["5 ** 2 ** 3 and 2 * 3 = 6", "5 ** 2 ** 3 and 2 * 3 = 6"],
+    ["\\*production\\*", "*production*"],
+    ["See [the docs](https://example.com)", "See the docs"],
+  ])("%j reads as %j", (input, expected) => {
+    expect(answerPlainText(input)).toBe(expected);
   });
 });
 

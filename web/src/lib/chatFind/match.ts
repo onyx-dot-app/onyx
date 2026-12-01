@@ -180,6 +180,11 @@ export function answerFindSegments(content: string): string[] {
   return segments;
 }
 
+/** An answer as one line of the text it shows, for a summary. */
+export function answerPlainText(content: string): string {
+  return answerFindSegments(content).join(" ").replace(/\s+/g, " ").trim();
+}
+
 /** One searched text of a message, in the order the message shows them. */
 interface MessagePart {
   turn: number;

@@ -160,8 +160,16 @@ export function usePinnedAgents() {
     }
   }, [serverPinnedAgents, agents.length, userResolution]);
 
+  // Loading until the agents and the user's pins are both in the list.
+  const isLoading =
+    isLoadingAgents ||
+    userResolution === "loading" ||
+    (agents.length > 0 && !hasSyncedPins);
+
   const togglePinnedAgent = useCallback(
     async (agent: MinimalAgent, shouldPin: boolean) => {
+      // A write before the pins sync would send a partial list and drop pins.
+      if (isLoading) return;
       // Shown before the server agrees, so a failed write has to put it back —
       // otherwise callers keep reading a pin that never happened, and the ones
       // that check before pinning refuse to try again.
@@ -179,11 +187,12 @@ export function usePinnedAgents() {
         throw error;
       }
     },
-    [localPinnedAgents, refreshUser]
+    [isLoading, localPinnedAgents, refreshUser]
   );
 
   const updatePinnedAgents = useCallback(
     async (newPinnedAgents: MinimalAgent[]) => {
+      if (isLoading) return;
       const previous = localPinnedAgents;
       setLocalPinnedAgents(newPinnedAgents);
 
@@ -195,18 +204,14 @@ export function usePinnedAgents() {
         throw error;
       }
     },
-    [localPinnedAgents, refreshUser]
+    [isLoading, localPinnedAgents, refreshUser]
   );
 
   return {
     pinnedAgents: localPinnedAgents,
     togglePinnedAgent,
     updatePinnedAgents,
-    // Loading until the agents and the user's pins are both in the list.
-    isLoading:
-      isLoadingAgents ||
-      userResolution === "loading" ||
-      (agents.length > 0 && !hasSyncedPins),
+    isLoading,
   };
 }
 

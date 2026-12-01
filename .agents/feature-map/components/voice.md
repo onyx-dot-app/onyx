@@ -81,11 +81,9 @@ nothing.
 reply ends. If native streaming fails, the socket falls back to chunked
 synthesis. The read-aloud button on a finished message (`hooks/useVoicePlayback.ts`)
 uses `POST /voice/synthesize`. Markdown is stripped on the client for the
-WebSocket (`lib/answerText/utils.ts:stripMarkdown`) and on the server for REST
-(`server/manage/voice/text_utils.py:strip_markdown_for_tts`). The client
-helper also shows scheduled-run summaries as one line, and removes emphasis
-pairs only, so a lone `*` or `_` survives; the server one strips every `*` and
-`_`. Keep the two in step for speech.
+WebSocket (`lib/voice/utils.ts:stripMarkdownForTTS`) and on the server for REST
+(`server/manage/voice/text_utils.py:strip_markdown_for_tts`). Change both
+together.
 
 **Session admission.** A provider with a `session_policy()` (Zoom) runs every
 transcription, REST or WebSocket, under `redis/redis_pool.py:acquire_voice_session`,

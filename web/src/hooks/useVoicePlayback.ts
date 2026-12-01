@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { StreamingTTSPlayer } from "@/lib/streamingTTS";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
-import { stripMarkdown } from "@/lib/answerText/utils";
+import { stripMarkdownForTTS } from "@/lib/voice/utils";
 
 export interface UseVoicePlaybackReturn {
   isPlaying: boolean;
@@ -57,7 +57,7 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
       setIsLoading(true);
 
       // Strip markdown so TTS engines don't read syntax (e.g. "#") aloud literally.
-      const cleanedText = stripMarkdown(text);
+      const cleanedText = stripMarkdownForTTS(text);
 
       try {
         const player = new StreamingTTSPlayer({
