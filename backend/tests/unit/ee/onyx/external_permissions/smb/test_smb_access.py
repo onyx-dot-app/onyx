@@ -99,11 +99,12 @@ def _readers(access: ExternalAccess) -> tuple[set[str], set[str]]:
         ([allow(ALICE, qualified=True)], set(), set()),
         # A disabled user cannot sign in.
         ([allow(DISABLED_DAVE)], set(), set()),
-        # Everyone, Authenticated Users and Domain Users are the domain's
-        # users, and never the public.
+        # Everyone and Authenticated Users are the domain's users, and never
+        # the public.
         ([allow(EVERYONE)], set(), {EVERYONE_GROUP}),
         ([allow(AUTHENTICATED_USERS)], set(), {EVERYONE_GROUP}),
-        ([allow(DOMAIN_USERS)], set(), {EVERYONE_GROUP}),
+        # Domain Users is its group: a user taken out of it gets nothing.
+        ([allow(DOMAIN_USERS)], set(), {DOMAIN_USERS}),
         # Service principals and the file server's local principals grant
         # nothing, which fails closed.
         (

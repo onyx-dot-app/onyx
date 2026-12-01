@@ -172,8 +172,8 @@ Onyx applies these rules:
   Onyx reads the `mail` attribute, then `userPrincipalName` for a user with no `mail`.
 - Onyx applies deny entries in the order in which Windows evaluates them.
 - Onyx expands nested groups. The group sync reads all security groups of the domain.
-- **Everyone**, **Authenticated Users**,
-  and **Domain Users** mean each enabled domain user whose Active Directory email matches an Onyx user.
+- **Everyone** and **Authenticated Users** mean each enabled domain user whose Active Directory email matches an Onyx
+  user. **Domain Users** means its members, which can leave out a user that an admin took out of it.
   A file is never public through this connector.
 - A disabled Active Directory account gets no access.
 

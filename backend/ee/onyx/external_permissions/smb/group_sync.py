@@ -1,6 +1,6 @@
 """The groups the doc sync names: every security group of the domain with its
 users, nested groups included, the domain-everyone group that stands for
-Everyone, Authenticated Users and Domain Users, and the exclusion groups the
+Everyone and Authenticated Users, and the exclusion groups the
 cc-pair's stored access names. Group ids are bare: the source prefix is added
 when the groups are stored."""
 
