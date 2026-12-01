@@ -4,7 +4,6 @@ from collections.abc import Sequence
 from functools import partial
 
 from onyx.llm.model_request import ChatCompletionMessage, UserMessage
-from onyx.llm.prompt_cache.models import CacheMetadata
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transform
 
@@ -93,7 +92,6 @@ class AnthropicPromptCacheProvider(PromptCacheProvider):
         cacheable_prefix: list[ChatCompletionMessage] | None,
         suffix: list[ChatCompletionMessage],
         continuation: bool,
-        cache_metadata: CacheMetadata | None,  # noqa: ARG002
     ) -> list[ChatCompletionMessage]:
         """Prepare messages for Anthropic caching.
 
@@ -104,7 +102,6 @@ class AnthropicPromptCacheProvider(PromptCacheProvider):
             cacheable_prefix: Optional cacheable prefix
             suffix: Non-cacheable suffix
             continuation: Whether to append suffix to last prefix message
-            cache_metadata: Cache metadata (for future explicit caching support)
 
         Returns:
             Combined messages with cache_control on cacheable messages
@@ -119,27 +116,3 @@ class AnthropicPromptCacheProvider(PromptCacheProvider):
                 - sum(_count_cache_breakpoints(message) for message in suffix),
             ),
         )
-
-    def extract_cache_metadata(
-        self,
-        response: dict,  # noqa: ARG002
-        cache_key: str,  # noqa: ARG002
-    ) -> CacheMetadata | None:
-        """Extract cache metadata from Anthropic response.
-
-        Anthropic may return cache identifiers in the response.
-        For now, we don't extract detailed metadata (future explicit caching support).
-
-        Args:
-            response: Anthropic API response dictionary
-            cache_key: Cache key used for this request
-
-        Returns:
-            CacheMetadata if extractable, None otherwise
-        """
-        # TODO: Extract cache identifiers from response when implementing explicit caching
-        return None
-
-    def get_cache_ttl_seconds(self) -> int:
-        """Get cache TTL for Anthropic (5 minutes default)."""
-        return 300

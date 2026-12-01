@@ -24,7 +24,7 @@ def _prepare(
     prefix: list[ChatCompletionMessage],
     suffix: list[ChatCompletionMessage] | None = None,
 ) -> list[ChatCompletionMessage]:
-    prepared, _ = process_with_prompt_cache(
+    prepared = process_with_prompt_cache(
         LLMConfig(
             model_provider="anthropic",
             model_name="claude-haiku-4-5",
@@ -33,7 +33,6 @@ def _prepare(
         ),
         prefix,
         suffix or [],
-        with_metadata=False,
     )
     return prepared
 
@@ -198,7 +197,7 @@ def test_continuation_preserves_prefix_and_suffix_markers_on_wire(
         )
     ]
     original = deepcopy((prefix, suffix))
-    prepared, _ = process_with_prompt_cache(
+    prepared = process_with_prompt_cache(
         LLMConfig(
             model_provider="anthropic",
             model_name="claude-haiku-4-5",
@@ -208,7 +207,6 @@ def test_continuation_preserves_prefix_and_suffix_markers_on_wire(
         prefix,
         suffix,
         continuation=True,
-        with_metadata=False,
     )
     assert len(prepared) == 1
     body: dict[str, Any] = AnthropicConfig().transform_request(

@@ -103,14 +103,7 @@ def _adapter_for_bedrock(llm_config: LLMConfig) -> PromptCacheProvider:
 
 
 def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
-    """Get the appropriate prompt cache provider adapter for a given provider.
-
-    Args:
-        provider: Provider name (e.g., "openai", "anthropic", "vertex_ai")
-
-    Returns:
-        PromptCacheProvider instance for the given provider
-    """
+    """The prompt cache adapter for the config's provider and model."""
     if llm_config.model_provider in (LlmProviderNames.OPENAI, LlmProviderNames.AZURE):
         # Azure serves OpenAI models with the same explicit cache breakpoints.
         return OpenAIPromptCacheProvider()
@@ -125,6 +118,12 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
         # models are not over-marked.
         return _adapter_for_bedrock(llm_config)
     elif llm_config.model_provider == LlmProviderNames.VERTEX_AI:
+        # Claude on Vertex AI takes the Anthropic Messages API, so LiteLLM
+        # forwards cache_control. Gemini caches implicitly.
+        if is_claude_model(
+            model_identity_names(llm_config.model_name, llm_config.deployment_name)
+        ):
+            return AnthropicPromptCacheProvider()
         return VertexAIPromptCacheProvider()
     elif llm_config.model_provider == LlmProviderNames.OPENROUTER:
         model_name = llm_config.model_name or ""

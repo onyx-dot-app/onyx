@@ -8,12 +8,14 @@ from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
 from onyx.llm.prompt_cache.providers.noop import NoOpPromptCacheProvider
 from onyx.llm.prompt_cache.providers.openai import OpenAIPromptCacheProvider
+from onyx.llm.prompt_cache.providers.vertex import VertexAIPromptCacheProvider
 
 
 def _config(
     provider: str,
     model_name: str,
     custom_config: dict[str, str] | None = None,
+    deployment_name: str | None = None,
 ) -> LLMConfig:
     return LLMConfig(
         model_provider=provider,
@@ -21,6 +23,7 @@ def _config(
         temperature=0,
         max_input_tokens=200_000,
         custom_config=custom_config,
+        deployment_name=deployment_name,
     )
 
 
@@ -112,6 +115,35 @@ def test_bedrock_unknown_model_stays_noop() -> None:
     assert isinstance(adapter, NoOpPromptCacheProvider)
 
 
+def test_vertex_claude_models_get_anthropic_adapter() -> None:
+    for config in (
+        _config("vertex_ai", "claude-sonnet-5"),
+        _config("vertex_ai", "claude-opus-4-5@20251101"),
+        _config("vertex_ai", "sonnet-alias", deployment_name="claude-sonnet-5"),
+    ):
+        adapter: PromptCacheProvider = get_provider_adapter(config)
+        assert isinstance(adapter, AnthropicPromptCacheProvider), config
+
+
+def test_vertex_gemini_models_keep_vertex_adapter() -> None:
+    adapter: PromptCacheProvider = get_provider_adapter(
+        _config("vertex_ai", "gemini-3-pro")
+    )
+    assert isinstance(adapter, VertexAIPromptCacheProvider)
+
+
+def test_vertex_claude_messages_get_cache_control() -> None:
+    processed = process_with_prompt_cache(
+        llm_config=_config("vertex_ai", "claude-sonnet-5"),
+        cacheable_prefix=[SystemMessage(content="system prompt")],
+        suffix=[UserMessage(content="new request")],
+        continuation=False,
+    )
+
+    assert processed[0].cache_control == {"type": "ephemeral"}
+    assert processed[1].cache_control is None
+
+
 def test_direct_providers_unchanged() -> None:
     assert isinstance(
         get_provider_adapter(_config("openai", "gpt-6-luna")),
@@ -143,12 +175,11 @@ def test_anthropic_marks_head_context_and_tail_breakpoints() -> None:
     ]
     suffix: list[ChatCompletionMessage] = [UserMessage(content="new request")]
 
-    processed, _ = process_with_prompt_cache(
+    processed = process_with_prompt_cache(
         llm_config=_config("anthropic", "claude-sonnet-5"),
         cacheable_prefix=prefix,
         suffix=suffix,
         continuation=False,
-        with_metadata=False,
     )
 
     assert processed[0].cache_control == {"type": "ephemeral"}
@@ -161,12 +192,11 @@ def test_anthropic_single_message_prefix_marks_one_breakpoint() -> None:
     prefix: list[ChatCompletionMessage] = [SystemMessage(content="system prompt")]
     suffix: list[ChatCompletionMessage] = [UserMessage(content="new request")]
 
-    processed, _ = process_with_prompt_cache(
+    processed = process_with_prompt_cache(
         llm_config=_config("anthropic", "claude-sonnet-5"),
         cacheable_prefix=prefix,
         suffix=suffix,
         continuation=False,
-        with_metadata=False,
     )
 
     assert processed[0].cache_control == {"type": "ephemeral"}
