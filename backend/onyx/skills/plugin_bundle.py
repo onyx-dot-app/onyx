@@ -101,6 +101,16 @@ def declared_skill_folders(
     entries = [declared] if isinstance(declared, str) else declared
     if not isinstance(entries, list):
         return [], [_SKILLS_FIELD_SHAPE]
+    # One pass over the paths, so each entry costs a lookup, not a scan.
+    skill_folders = {
+        path.removesuffix(f"/{SKILL_MD_NAME}")
+        for path in paths
+        if path.endswith(f"/{SKILL_MD_NAME}")
+    }
+    children: dict[str, list[str]] = {}
+    for skill_folder in sorted(skill_folders):
+        parent, _, _ = skill_folder.rpartition("/")
+        children.setdefault(parent, []).append(skill_folder)
     folders: list[str] = []
     warnings: list[str] = []
     seen: set[str] = set()
@@ -113,33 +123,23 @@ def declared_skill_folders(
         except ValueError as exc:
             warnings.append(f"Onyx skips the skill folder '{entry}'. {exc}")
             continue
-        # A repeated entry would scan every path again.
         if folder in seen:
             continue
         seen.add(folder)
-        if folder and join_bundle_path(folder, SKILL_MD_NAME) in paths:
+        if folder in skill_folders:
             folders.append(folder)
             continue
-        prefix = f"{folder}/" if folder else ""
-        children = sorted(
-            {
-                path.removeprefix(prefix).split("/", 1)[0]
-                for path in paths
-                if path.startswith(prefix)
-                and path.removeprefix(prefix).count("/") == 1
-                and path.endswith(f"/{SKILL_MD_NAME}")
-            }
-        )
+        folder_children = children.get(folder, [])
         if not folder and SKILL_MD_NAME in paths:
             warnings.append(
                 f"Onyx skips {SKILL_MD_NAME} at the plugin root. Move it into a "
                 "folder of its own."
             )
-        elif not children:
+        elif not folder_children:
             warnings.append(
                 f"Onyx skips the skill folder '{entry}'. It has no {SKILL_MD_NAME}."
             )
-        folders.extend(join_bundle_path(folder, child) for child in children)
+        folders.extend(folder_children)
     return folders, warnings
 
 

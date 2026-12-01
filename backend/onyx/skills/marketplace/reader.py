@@ -146,10 +146,10 @@ def _plugin_files(
     that the entry or its plugin.json names and Onyx skips.
 
     An entry's `skills` folders add to the folders that plugin.json names, and
-    the built plugin.json names them all. With ``listed_skills_only``, for an
-    entry whose source is the marketplace root, the bundle keeps only those
-    folders and the MCP files; otherwise it keeps every file, so skills/ loads
-    too."""
+    the built plugin.json names them all. When the entry has a `skills` field
+    and ``listed_skills_only`` is set, for an entry whose source is the
+    marketplace root, the bundle keeps only those folders and the MCP files.
+    Otherwise it keeps every file, so skills/ loads too."""
     manifest_path = next(
         (path for path in PLUGIN_MANIFEST_PATHS if path in folder_files), None
     )
@@ -247,13 +247,15 @@ def build_entry_bundle(
         bundle_files, warnings = _plugin_files(folder_files, entry, listed_skills_only)
         bundle = read_plugin_bundle(_deterministic_zip(bundle_files))
     except OnyxError as exc:
-        if exc.detail == NO_SKILL_OR_MCP_SERVER and warnings:
+        # The detail starts with this text and goes on with the warnings.
+        no_skill = exc.detail.startswith(NO_SKILL_OR_MCP_SERVER)
+        if no_skill and warnings:
             return BlockedPlugin(
                 entry_key=entry_key,
                 path=root,
                 reason=" ".join([exc.detail, *warnings]),
             )
-        if exc.detail == NO_SKILL_OR_MCP_SERVER and has_unused_part(folder_files):
+        if no_skill and has_unused_part(folder_files):
             return UnsupportedPlugin(
                 entry_key=entry_key,
                 reason=SKILLS_AND_MCP_ONLY_REASON,
@@ -358,8 +360,9 @@ def _read_entry(
     if source.strip() not in {"", ".", "./"} and "/" not in source:
         relative = join_bundle_path(plugin_root, relative)
     root = join_bundle_path(base, relative)
-    # For compatibility with Claude Code plugins, an entry whose source is
-    # the marketplace root loads only the skill folders that it lists.
+    # For compatibility with Claude Code plugins, an entry with a 'skills'
+    # field whose source is the marketplace root loads only the folders that
+    # it lists.
     return build_entry_bundle(
         files, root, entry, entry_key, links, listed_skills_only=root == base
     )

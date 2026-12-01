@@ -371,6 +371,7 @@ def test_plugin_with_only_commands_is_not_supported() -> None:
         CLAUDE: catalog({"name": "commands-only", "source": "./commands-only"}),
         "commands-only/commands/review.md": b"Review the diff.\n",
         "commands-only/hooks/hooks.json": b"{}",
+        "commands-only/docs/SKILL.md": skill_md("misplaced"),
     }
     (entry,) = _complete(files).entries
     assert entry == UnsupportedPlugin(
