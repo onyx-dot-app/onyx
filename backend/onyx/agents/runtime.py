@@ -18,6 +18,7 @@ from onyx.agents.compaction import (
     CheckpointMismatchError,
     ContextLimitError,
     cached_request_tokens,
+    checkpoint_covers_any,
     compact_history,
     context_budget,
     count_tokens,
@@ -1627,13 +1628,12 @@ class Run:
                     )
                 )
         checkpoint = self._state.checkpoint
-        if checkpoint is None or not amended_ids:
-            return
-        order = [message.id for message in self._state.messages]
-        if checkpoint.covered_through_message_id in order:
-            covered = order[: order.index(checkpoint.covered_through_message_id) + 1]
-            if amended_ids.intersection(covered):
-                self._state.checkpoint = None
+        if (
+            checkpoint
+            and amended_ids
+            and checkpoint_covers_any(checkpoint, self._state.messages, amended_ids)
+        ):
+            self._state.checkpoint = None
 
     def _work_drained(self) -> None:
         """Call the agent's on_drained hook; the run's work has drained."""
