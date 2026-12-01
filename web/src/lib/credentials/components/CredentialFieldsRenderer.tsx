@@ -233,7 +233,7 @@ function CredentialField({
     <InputVertical
       withLabel={name}
       title={label}
-      subDescription={subDescription ?? hint}
+      subDescription={hint ?? subDescription}
     >
       <FormikField<string>
         name={name}
