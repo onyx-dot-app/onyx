@@ -31,12 +31,19 @@ runs:
         ARTIFACT_PREFIX: ${{ inputs.prefix }}
         IMAGE_REPO: ${{ inputs.repository }}
       run: |
-        if [[ -n "$PR_NUMBER" ]] && timeout 15 bash "$GITHUB_ACTION_PATH/restore.sh" "pr-$PR_NUMBER"; then
-          exit 0
+        scopes=(main)
+        if [[ -n "$PR_NUMBER" ]]; then
+          scopes=("pr-$PR_NUMBER" main)
         fi
-        if ! timeout 15 bash "$GITHUB_ACTION_PATH/restore.sh" main; then
-          echo "No reusable image digest found on main."
-        fi
+        for scope in "${scopes[@]}"; do
+          status=0
+          timeout 15 bash "$GITHUB_ACTION_PATH/restore.sh" "$scope" || status=$?
+          case $status in
+            0) exit 0 ;;
+            3) echo "No reusable image digest found for $scope." ;;
+            *) echo "::warning::Could not look up the image digest for $scope (exit $status)." ;;
+          esac
+        done
 
     - name: Prepare the digest for upload
       id: write
