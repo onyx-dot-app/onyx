@@ -1,6 +1,7 @@
 import os
 from collections.abc import Generator
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -262,15 +263,17 @@ def test_kerberos_is_prepared_once_for_each_gateway(kerberos_settings: Path) -> 
     assert resolve.call_count == 1
 
 
+@pytest.mark.parametrize("config", [None, {"port": 445}])
 def test_a_directory_check_without_a_connector_prepares_the_ldap_host(
-    kerberos_settings: Path,
+    kerberos_settings: Path, config: dict[str, Any] | None
 ) -> None:
+    """Also a partial config that names no file server yet."""
     credential = {**KERBEROS_CREDENTIAL, "ldap_host": "DC1.corp.example.com"}
     gateway = SmbSourceOperations(
         credentials_provider=OnyxStaticCredentialsProvider(
             None, DocumentSource.SMB.value, credential
         ),
-        connector_specific_config=None,
+        connector_specific_config=config,
     )
     with (
         patch.object(source_operations, "validate_network_host"),
