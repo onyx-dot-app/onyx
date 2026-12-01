@@ -982,7 +982,7 @@ class SmbSourceOperations(SourceOperations):
         pipe: str = f"\\\\{config.host}\\IPC$\\{srvsvc.PIPE_NAME}"
         target: str = f"the permissions of the share '{config.share}'"
 
-        def call() -> bytes:
+        def call() -> bytes | None:
             with smbclient.open_file(
                 pipe,
                 mode="r+b",
@@ -1004,7 +1004,7 @@ class SmbSourceOperations(SourceOperations):
                 )
 
         try:
-            data: bytes = self._call(call, target)
+            data: bytes | None = self._call(call, target)
         except (SmbAccessDeniedError, srvsvc.SrvsvcAccessDeniedError):
             return None
         except srvsvc.SrvsvcUnsupportedError:
@@ -1019,9 +1019,9 @@ class SmbSourceOperations(SourceOperations):
                 f"The file server '{config.host}' failed on {target}: {e}",
                 status_code=None,
             ) from e
-        if not data:
-            # No descriptor: Windows gives everyone full access.
-            return SecurityDescriptor(dacl_present=False, aces=[])
+        if data is None:
+            logger.info("The file server returned no share permissions")
+            return None
         return parse_security_descriptor(data)
 
     def _directory_host(self, credentials: SmbCredentials) -> str:

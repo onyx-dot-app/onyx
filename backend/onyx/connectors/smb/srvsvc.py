@@ -225,9 +225,10 @@ class _Reader:
         return value
 
 
-def parse_share_info(stub: bytes) -> bytes:
-    """The share's security descriptor, in self-relative form. Empty for a
-    share without one, which Windows reads as full access for everyone."""
+def parse_share_info(stub: bytes) -> bytes | None:
+    """The share's security descriptor, in self-relative form. None when the
+    answer holds none: Samba answers a caller that may not see the
+    descriptor this way, so no descriptor never means an open share."""
     try:
         reader = _Reader(stub)
         level: int = reader.u32()
@@ -244,14 +245,14 @@ def parse_share_info(stub: bytes) -> bytes:
         for pointer in (netname, remark, path, password):
             if pointer:
                 reader.skip_string()
-        security_descriptor: bytes = b""
+        security_descriptor: bytes | None = None
         if descriptor:
             count: int = reader.u32()
             if count != length:
                 raise SrvsvcError("The descriptor length does not match its buffer.")
             security_descriptor = reader.bytes(count)
         _raise_status(reader.u32())
-        return security_descriptor
+        return security_descriptor or None
     except struct.error as e:
         raise SrvsvcError(f"The RPC response is malformed: {e}") from e
 

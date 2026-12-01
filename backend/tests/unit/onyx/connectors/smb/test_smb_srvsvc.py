@@ -46,8 +46,11 @@ def _response(stub: bytes, ptype: int = 2, flags: int = 0x03) -> bytes:
 
 
 def test_parses_the_share_permissions_windows_returns() -> None:
-    plans = parse_security_descriptor(srvsvc.parse_share_info(_PLANS_STUB))
-    hr = parse_security_descriptor(srvsvc.parse_share_info(_HR_STUB))
+    plans_bytes = srvsvc.parse_share_info(_PLANS_STUB)
+    hr_bytes = srvsvc.parse_share_info(_HR_STUB)
+    assert plans_bytes is not None and hr_bytes is not None
+    plans = parse_security_descriptor(plans_bytes)
+    hr = parse_security_descriptor(hr_bytes)
 
     assert [(ace.kind, ace.sid, ace.mask) for ace in plans.aces] == [
         (AceKind.ALLOW, "S-1-5-32-544", 0x1F01FF),
@@ -103,3 +106,11 @@ def test_a_server_without_the_call_is_unsupported_and_a_cut_off_bind_is_malforme
     bind_ack_header_only = _response(b"", ptype=12)[:24]
     with pytest.raises(srvsvc.SrvsvcError, match="malformed|cut off"):
         srvsvc.check_bind_ack(bind_ack_header_only)
+
+
+def test_an_answer_without_a_descriptor_reads_as_unknown_not_open() -> None:
+    """Samba answers a caller that may not see the descriptor with a null
+    pointer and success. That must not read as a share open to everyone."""
+    stub = struct.pack("<II", 502, 0x20000) + b"\0" * 40 + struct.pack("<I", 0)
+
+    assert srvsvc.parse_share_info(stub) is None
