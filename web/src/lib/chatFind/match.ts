@@ -197,12 +197,14 @@ export function answerFindSegments(
 /** An answer as one line of the text it shows, for a summary. Math keeps
  * its source, which reads better than nothing. */
 export function answerPlainText(content: string): string {
-  // A removed citation splits a run, so a run that starts with punctuation
-  // joins the one before it without a space ("Done." not "Done ."). Text
-  // inside a run is left as it is.
+  // A removed citation splits a run, so a run that starts with trailing
+  // punctuation joins the one before it without a space ("Done." not
+  // "Done ."), but ".env" on its own line keeps its space. Text inside a run
+  // is left as it is.
   return answerFindSegments(content, { includeMath: true })
     .reduce(
-      (line, run) => (/^[.,;:!?)]/.test(run) ? line + run : `${line} ${run}`),
+      (line, run) =>
+        /^[.,;:!?)](\s|$)/.test(run) ? line + run : `${line} ${run}`,
       ""
     )
     .replace(/\s+/g, " ")
