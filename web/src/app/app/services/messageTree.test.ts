@@ -2,7 +2,7 @@ import {
   buildEmptyMessage,
   messageTreeAfterRejectedSend,
   type MessageTreeState,
-} from "./messageTree";
+} from "@/app/app/services/messageTree";
 
 test("rolling back a rejected regeneration keeps the live response preference", () => {
   const question = {
