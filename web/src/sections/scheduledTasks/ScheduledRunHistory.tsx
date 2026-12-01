@@ -33,6 +33,7 @@ import type {
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 import { RunStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
+import { answerPlainText } from "@/lib/chatFind/match";
 
 const RUNS_PAGE_SIZE = 50;
 const RUNS_MAX_PAGE_SIZE = 100;
@@ -58,8 +59,10 @@ function ClosedCell({ run, children }: ClosedCellProps) {
   const reason = closedReason(run);
   if (!reason) return <>{children}</>;
   return (
+    // Not dimmed: a run without a chat (queued, skipped or older) is still a
+    // run to read. The tooltip says why it does not open.
     <Tooltip tooltip={t(reason)} side="top">
-      <div data-run-closed className="w-full cursor-not-allowed opacity-60">
+      <div data-run-closed className="w-full cursor-default">
         {children}
       </div>
     </Tooltip>
@@ -174,17 +177,11 @@ export default function ScheduledRunHistory({
     }
   }
 
-  async function markRunViewed(run: ScheduledRunSummary) {
-    try {
-      await markScheduledRunsViewed(taskId, [run]);
-      await Promise.all([revalidateScheduledRunViews(taskId), refreshRuns()]);
-    } catch {
-      toast.error(t("markAllViewedFailed"));
-    }
-  }
-
   function runDetail(run: ScheduledRunSummary): string {
-    if (run.summary) return run.summary;
+    // The summary is the answer's markdown; one line of it reads as text.
+    // One of only images or citations has none, so the rest still apply.
+    const summary = run.summary ? answerPlainText(run.summary) : "";
+    if (summary) return summary;
     // A generic failure says more with the reason the server saved.
     if (run.error_class === "agent_exception" && run.error_detail)
       return t("errorDetail", { detail: run.error_detail });
@@ -259,9 +256,14 @@ export default function ScheduledRunHistory({
       weight: 18,
       cell: (status, row) => (
         <ClosedCell run={row}>
-          <div data-run-status={status}>
+          <Section
+            width="fit"
+            height="auto"
+            alignItems="start"
+            data-run-status={status}
+          >
             <RunStatusBadge status={status} />
-          </div>
+          </Section>
         </ClosedCell>
       ),
     },
@@ -332,9 +334,8 @@ export default function ScheduledRunHistory({
         pageSize={false}
         onRowClick={(row) => {
           if (row.chat_session_id) appPosition.openChat(row.chat_session_id);
-          // A run with no chat clears its unread marker when clicked.
-          else if (isRunUnviewed(row)) void markRunViewed(row);
         }}
+        canClickRow={(row) => Boolean(row.chat_session_id)}
         getRowLabel={(row) =>
           t("open", { time: timeFormat.absolute(row.started_at) })
         }

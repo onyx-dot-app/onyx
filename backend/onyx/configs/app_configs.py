@@ -1133,6 +1133,22 @@ PORT_SWAP_VERIFY_DOCS_PER_UNIT = _non_negative_int_env(
 PORT_SWAP_VERIFY_RETRY_DELAY_S = _non_negative_int_env(
     "PORT_SWAP_VERIFY_RETRY_DELAY_S", 300
 )
+# Pre-swap warm-up on single-tenant deployments: vector queries on the new index load
+# its vectors into memory before the swap. A run stops at the first limit it reaches,
+# or when a batch's median latency is at or under the target. 0 queries turns it off,
+# and so does a value that is not an integer.
+_pre_swap_warmup_max_queries = _int_env("PRE_SWAP_WARMUP_MAX_QUERIES", 500)
+_pre_swap_warmup_max_seconds = _int_env("PRE_SWAP_WARMUP_MAX_SECONDS", 900)
+_pre_swap_warmup_target_ms = _int_env("PRE_SWAP_WARMUP_TARGET_MS", 500)
+PRE_SWAP_WARMUP_MAX_QUERIES = (
+    0
+    if _pre_swap_warmup_max_queries is None
+    or _pre_swap_warmup_max_seconds is None
+    or _pre_swap_warmup_target_ms is None
+    else max(0, _pre_swap_warmup_max_queries)
+)
+PRE_SWAP_WARMUP_MAX_SECONDS = max(0, _pre_swap_warmup_max_seconds or 0)
+PRE_SWAP_WARMUP_TARGET_MS = max(0, _pre_swap_warmup_target_ms or 0)
 
 # Old-index reclamation (post-reindex deletion of the now-PAST index).
 # Master switch: when False the reclaim beat task and every dispatched task no-op.
@@ -1865,40 +1881,6 @@ DEFAULT_LLM_OUTPUT_COST_PER_MTOK = max(
 #####
 # Tool Configs
 #####
-# Code Interpreter Service Configuration
-CODE_INTERPRETER_BASE_URL = os.environ.get(
-    "CODE_INTERPRETER_BASE_URL", "http://localhost:8000"
-)
-
-CODE_INTERPRETER_DEFAULT_TIMEOUT_MS = int(
-    os.environ.get("CODE_INTERPRETER_DEFAULT_TIMEOUT_MS") or 60_000
-)
-
-CODE_INTERPRETER_MAX_OUTPUT_LENGTH = int(
-    os.environ.get("CODE_INTERPRETER_MAX_OUTPUT_LENGTH") or 50_000
-)
-
-# Backstop on per-execution file staging. Session files accumulate over a chat
-# (generated artifacts get carried forward), and staging each one is a blocking
-# object-store read + upload in the request worker; an unbounded set can block
-# longer than the api-server liveness window. Cap by count and cumulative bytes
-# and drop the overflow (oldest first).
-CODE_INTERPRETER_MAX_STAGED_FILES = int(
-    os.environ.get("CODE_INTERPRETER_MAX_STAGED_FILES") or 25
-)
-
-CODE_INTERPRETER_MAX_STAGED_BYTES = int(
-    os.environ.get("CODE_INTERPRETER_MAX_STAGED_BYTES") or 100 * 1024 * 1024
-)
-
-# Bounds the fan-out of both staging phases — reading files from the object
-# store and uploading cache misses to the sandbox — so neither blocks the
-# request worker serially nor overwhelms a backend with a burst. Each I/O call
-# is individually bounded by its own per-request timeout.
-CODE_INTERPRETER_STAGING_CONCURRENCY = int(
-    os.environ.get("CODE_INTERPRETER_STAGING_CONCURRENCY") or 8
-)
-
 # Per-call MCP read timeout; configurable since some tools (e.g. data-agent
 # servers) run longer than the default.
 MCP_TOOL_CALL_TIMEOUT_SECONDS = int(

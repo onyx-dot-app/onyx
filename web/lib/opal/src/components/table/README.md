@@ -72,6 +72,7 @@ function UsersTable({ users }: { users: User[] }) {
 | `initialColumnVisibility` | `VisibilityState`                                  | —                                  | Initial column visibility                                                                               |
 | `draggable`               | `DataTableDraggableConfig`                         | —                                  | Enable drag-and-drop reordering                                                                         |
 | `onRowClick`              | `(row: TData) => void`                             | —                                  | Row click handler                                                                                       |
+| `canClickRow`             | `(row: TData) => boolean`                          | —                                  | With `onRowClick`, rows that return false get no hover, focus or click; a selectable table selects them |
 | `getRowLabel`             | `(row: TData) => string`                           | —                                  | Accessible action label for clickable rows                                                              |
 | `query`                   | `string`                                           | —                                  | Filters rows to data-column values that contain it                                                      |
 | `height`                  | `number \| string`                                 | —                                  | Max scrollable height                                                                                   |
@@ -83,7 +84,7 @@ function UsersTable({ users }: { users: User[] }) {
 
 | `kind`        | Fields                                                                                                                                                                     |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"qualifier"` | `content?` (`"checkbox" \| "icon" \| "image"`), `icon?(row)`, `imageSrc?(row)`, `imageAlt?(row)`, `selectLabel?(row)`, `canSelect?(row)`, `background?`, `avatar?`                              |
+| `"qualifier"` | `content?` (`"checkbox" \| "icon" \| "image"`), `icon?(row)`, `imageSrc?(row)`, `imageAlt?(row)`, `selectLabel?(row)`, `canSelect?(row)`, `background?`, `avatar?`         |
 | `"data"`      | `field` (a key of the row) or `id` + `value(row)`; `title`, `cell?(value, row)`, `sortable?`, `resizable?`, `hideable?`, `sortIcon?`, `weight?`, `alignment?`, `truncate?` |
 | `"display"`   | `id`, `title?`, `cell(row)`, `width` (`{ weight, minWidth? }` or `{ fixed }`), `hideable?`, `alignment?`                                                                   |
 | `"actions"`   | `cell?(row)`, `showColumnVisibility?`, `showSorting?`, `sortingFooterText?`                                                                                                |

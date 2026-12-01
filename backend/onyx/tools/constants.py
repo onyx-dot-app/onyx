@@ -2,7 +2,7 @@
 
 from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 
-# Tool names as referenced by tool results / tool calls
+# The removed Python tool. Saved chats still hold its calls.
 PYTHON_TOOL_NAME = "run_python"
 # The URL reading tool's names (open_url/open_url_tool.py OPEN_URL_SHAPES).
 # Its tool row keeps the name open_url whatever the model calls it.
@@ -13,7 +13,6 @@ WEB_FETCH_TOOL_NAME = "web_fetch"
 SEARCH_TOOL_ID = "SearchTool"
 IMAGE_GENERATION_TOOL_ID = "ImageGenerationTool"
 WEB_SEARCH_TOOL_ID = "WebSearchTool"
-PYTHON_TOOL_ID = "PythonTool"
 OPEN_URL_TOOL_ID = "OpenURLTool"
 FILE_READER_TOOL_ID = "FileReaderTool"
 MEMORY_TOOL_ID = "MemoryTool"

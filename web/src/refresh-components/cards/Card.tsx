@@ -23,7 +23,6 @@
  *          needs no Opal change at all.
  *        - BillingDetailsView, PlansView — entrance animation and payment-card
  *          styling.
- *        - AgentCard — radial gradient and hover shadow.
  *        - CheckoutView — also clickable, so likely `SelectCard`, not `Card`.
  *
  * Provides a consistent card-style container with background, padding, border, and rounded corners.

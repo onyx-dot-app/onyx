@@ -750,6 +750,33 @@
       "temperature": true,
       "tool_call": true
     },
+    "doubao-seed-translation-250915": {
+      "attachment": false,
+      "cost": {
+        "input": 0.17989,
+        "output": 0.53966
+      },
+      "family": "seed-translation",
+      "limit": {
+        "context": 4000,
+        "input": 1000,
+        "output": 3000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Seed Translation",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2025-09-15",
+      "temperature": true,
+      "tool_call": false
+    },
     "glm-5-2-260617": {
       "attachment": false,
       "cost": {

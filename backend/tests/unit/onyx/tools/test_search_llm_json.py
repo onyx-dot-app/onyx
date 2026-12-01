@@ -7,9 +7,9 @@ import pytest
 
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import InferenceChunk, InferenceSection
+from onyx.prompts.sandbox_tools import SEARCH_FILE_GUIDANCE
 from onyx.server.features.build.sandbox.harness_base import search_file_name
 from onyx.tools.tool_implementations.utils import (
-    FILE_ASSOCIATED_GUIDANCE,
     convert_inference_sections_to_llm_string,
 )
 
@@ -98,10 +98,11 @@ def _convert_with_files(
             for chunk in (section.center_chunk for section in sections)
             if chunk.file_id is not None
         },
+        file_guidance=SEARCH_FILE_GUIDANCE,
     )
 
 
-class TestCodeInterpreterFilenameInLLMJson:
+class TestSandboxFilenameInLLMJson:
     def test_filename_embeds_file_id_when_present(self) -> None:
         chunk = _make_chunk(
             "doc-a",
@@ -167,14 +168,14 @@ class TestContentFieldWrappingForFileBearingHits:
         payload = json.loads(llm_string)
         content = payload["results"][0]["content"]
 
-        expected = FILE_ASSOCIATED_GUIDANCE.format(
+        expected = SEARCH_FILE_GUIDANCE.format(
             filename=search_file_name("file-wrap", "data.csv"),
             content="just the center chunk",
         )
         assert content == expected
         assert search_file_name("file-wrap", "data.csv") in content
         assert "just the center chunk" in content
-        assert "code interpreter" in content.lower()
+        assert "shell" in content.lower()
         assert "PLUS adjacent" not in content
 
     def test_non_file_hit_uses_combined_content_unchanged(self) -> None:
@@ -207,7 +208,7 @@ class TestContentFieldWrappingForFileBearingHits:
 
         assert "excerpt" in content.lower()
         assert search_file_name("file-phrasing", "report.pdf") in content
-        assert "python code interpreter" in content.lower()
+        assert "shell commands" in content.lower()
 
     def test_mixed_batch_only_file_hits_get_guidance(self) -> None:
         file_chunk = _make_chunk(
@@ -226,7 +227,7 @@ class TestContentFieldWrappingForFileBearingHits:
         results = json.loads(llm_string)["results"]
 
         assert search_file_name("file-mixed", "sheet.xlsx") in results[0]["content"]
-        assert "code interpreter" in results[0]["content"].lower()
+        assert "shell commands" in results[0]["content"].lower()
         assert results[1]["content"] == "plain combined"
         assert "file_name" not in results[1]
 

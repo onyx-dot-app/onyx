@@ -1,6 +1,5 @@
 import io
-import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import cast
 from uuid import UUID
 
@@ -48,7 +47,6 @@ from onyx.server.features.build.sandbox.harness_base import (
     chat_file_name,
 )
 from onyx.server.query_and_chat.chat_utils import (
-    is_code_interpreter_staged_file,
     mime_type_to_chat_file_type,
 )
 from onyx.tools.models import ChatFile, SearchToolUsage
@@ -102,72 +100,6 @@ def convert_loaded_files_to_chat_files(
                 file_id=loaded_file.file_id,
             )
         )
-    return chat_files
-
-
-def _deduped_filename(filename: str, seen_filenames: set[str], file_id: str) -> str:
-    if filename not in seen_filenames:
-        seen_filenames.add(filename)
-        return filename
-
-    stem, suffix = os.path.splitext(filename)
-    deduped_filename = f"{stem}_{file_id}{suffix}"
-    seen_filenames.add(deduped_filename)
-    return deduped_filename
-
-
-def load_context_user_files_for_tools(
-    user_files: list[UserFileMetadata],
-    existing_filenames: set[str],
-) -> list[ChatFile]:
-    """Stage tabular, Office and code project/persona files for code-interpreter as
-    lazy ChatFile instances.
-
-    Raw bytes are not read here; each ChatFile carries a loader closure that
-    pulls from the file store only when PythonTool actually accesses
-    ``.content`` during staging. This avoids loading every project/persona
-    file into RAM for chats that never invoke the Python tool.
-    """
-    if not user_files:
-        return []
-
-    chat_files: list[ChatFile] = []
-    seen_file_ids: set[str] = set()
-
-    for user_file in user_files:
-        if user_file.file_id in seen_file_ids:
-            continue
-        seen_file_ids.add(user_file.file_id)
-
-        if not is_code_interpreter_staged_file(user_file.name, user_file.file_type):
-            continue
-
-        filename = _deduped_filename(
-            user_file.name or f"file_{user_file.id}",
-            existing_filenames,
-            str(user_file.id),
-        )
-
-        def _load(
-            file_id: str = user_file.file_id, user_file_id: UUID = user_file.id
-        ) -> bytes:
-            # Missing files remain available as empty tool inputs.
-            try:
-                return get_default_file_store().read_file(file_id, mode="b").read()
-            except Exception as e:
-                logger.warning(
-                    "Failed to load context file %s for Python execution: %s",
-                    user_file_id,
-                    e,
-                )
-                return b""
-
-        chat_files.append(
-            ChatFile.lazy_from_filename(
-                filename=filename, loader=_load, file_id=user_file.file_id
-            )
-        )
-
     return chat_files
 
 
@@ -374,9 +306,6 @@ def _build_tool_metadata(user_file: UserFileMetadata) -> FileToolMetadata:
         approx_char_count=(user_file.token_count or 0) * APPROX_CHARS_PER_TOKEN,
     ).tool_metadata.model_copy(
         update={
-            "staged_for_tools": is_code_interpreter_staged_file(
-                user_file.name, user_file.file_type
-            ),
             "indexed": user_file.status != UserFileStatus.SKIPPED,
         }
     )
@@ -435,7 +364,7 @@ def build_file_context(
     if file_type.use_metadata_only():
         message_text: str = (
             f"File: {filename} (id={tool_file_id}){in_vm}\n"
-            "Use the read_file or python tools to access this file's contents."
+            "Use the read_file tool to access this file's contents."
             if DISABLE_VECTOR_DB
             else f"File: {filename}{in_vm}\n"
             "This file's contents are not included here. Use your available "
@@ -532,7 +461,7 @@ def _load_chat_file(
 
         # Use the user_file_id as cache key when available (matches what
         # the celery indexing worker stores), otherwise fall back to the
-        # file store id (covers code-interpreter-generated files, etc.).
+        # file store id (covers tool-generated files, etc.).
         cache_key = user_file_id_str or file_id
 
         try:
@@ -630,25 +559,3 @@ def load_chat_files(
             max_workers=_MAX_PARALLEL_CHAT_FILE_LOADS,
         ),
     )
-
-
-def build_python_chat_files_from_search_docs(
-    file_names: Mapping[str, str],
-) -> list[ChatFile]:
-    """Load search result files for the code interpreter, by file ID, under
-    the names that the search results give them
-    (`SearchDocsResponse.openable_file_names`)."""
-    file_store = get_default_file_store()
-
-    chat_files: list[ChatFile] = []
-    for file_id, filename in file_names.items():
-        try:
-            content = file_store.read_file(file_id, mode="b").read()
-        except Exception as e:
-            logger.warning(
-                "Failed to read bytes for file_id=%r: %s; skipping.", file_id, e
-            )
-            continue
-        chat_files.append(ChatFile(filename=filename, content=content, file_id=file_id))
-
-    return chat_files

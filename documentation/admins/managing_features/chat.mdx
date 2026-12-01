@@ -109,7 +109,11 @@ Turn on the tools that the default chat can use:
   page first.
 - **Web Search**: Searches the web. Configure a provider on the [Web Search](/admins/actions/web_search) page.
 - **Open URL**: Reads the content of a URL that a user pastes.
-- **Code Interpreter**: Writes and runs code. See [Code Interpreter](/admins/actions/code_interpreter).
+
+Where chat sandboxes run, the default chat also gets the sandbox tools. With them,
+the model runs commands and Python code in the user's sandbox. You cannot turn them off here.
+See [chat sandboxes on Docker Compose](/deployment/local/docker#chat-sandboxes)
+and [on Kubernetes](/deployment/local/kubernetes#chat-sandboxes).
 
 To add MCP servers and OpenAPI actions to the default chat, configure them in **Admin Panel → Integrations**.
 See [Plugins](/admins/plugins/overview).

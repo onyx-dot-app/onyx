@@ -1,6 +1,7 @@
 import type { Message } from "@/app/app/types";
 import type { Packet } from "@/app/app/services/streamingModels";
 import {
+  answerPlainText,
   answerFindSegments,
   chatFindMatchAt,
   chatFindTexts,
@@ -85,6 +86,33 @@ describe("answerFindSegments", () => {
 
   it("skips math", () => {
     expect(answerFindSegments("Area $$x^2$$ here")).toEqual(["Area ", " here"]);
+  });
+});
+
+describe("answerPlainText", () => {
+  it.each([
+    ["## Done\n\nAll **3** tests passed.", "Done All 3 tests passed."],
+    ["- First\n- Second", "First Second"],
+    ["Use `__init__` and `snake_case`", "Use __init__ and snake_case"],
+    ["#1234 is open", "#1234 is open"],
+    ["5 ** 2 ** 3 and 2 * 3 = 6", "5 ** 2 ** 3 and 2 * 3 = 6"],
+    ["\\*production\\*", "*production*"],
+    ["See [the docs](https://example.com)", "See the docs"],
+    ["*First\nsecond*", "First second"],
+    ["Done[[1]](https://a.b).", "Done."],
+    ["Use `foo( )` here.", "Use foo( ) here."],
+    ["Configuration:\n\n```\n.env\n```", "Configuration: .env"],
+    ["Configuration:\n\n```\n! warning\n```", "Configuration: ! warning"],
+    ["Shipped [[1]](https://a.b). Next", "Shipped. Next"],
+    ["Run [[1]](https://a.b)`!deploy`", "Run !deploy"],
+    ["Result: $$2 + 2 = 4$$ confirmed.", "Result: 2 + 2 = 4 confirmed."],
+    ["$$\n1\n$$\n\n$$\n2\n$$", "1 2"],
+    [
+      "Chart: ![](https://example.com/c.png) ![Sales](https://example.com/s.png) done",
+      "Chart: done",
+    ],
+  ])("%j reads as %j", (input, expected) => {
+    expect(answerPlainText(input)).toBe(expected);
   });
 });
 

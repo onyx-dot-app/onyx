@@ -117,8 +117,8 @@ kubectl annotate namespace onyx-sandboxes meta.helm.sh/release-namespace="$NAMES
 kubectl label node --all onyx.app/workload=sandbox --overwrite >/dev/null 2>&1
 
 # Use an isolated helm repo config: helm matches chart deps by repo NAME, so a
-# stale dev-global repo with a colliding name (we've seen this with
-# 'code-interpreter') can shadow ours and break the install.
+# stale dev-global repo with a colliding name can shadow ours and break the
+# install.
 echo "preparing isolated helm repo config ..."
 HELM_DEV_HOME="$(mktemp -d -t onyx-dev-helm-XXXXXX)"
 export HELM_REPOSITORY_CONFIG="$HELM_DEV_HOME/repositories.yaml"
@@ -132,7 +132,6 @@ helm repo add opensearch      https://opensearch-project.github.io/helm-charts >
 helm repo add ingress-nginx   https://kubernetes.github.io/ingress-nginx       >/dev/null
 helm repo add redis-ot        https://ot-container-kit.github.io/helm-charts   >/dev/null
 helm repo add minio           https://charts.min.io/                           >/dev/null
-helm repo add code-interpreter https://onyx-dot-app.github.io/python-sandbox/  >/dev/null
 helm repo update >/dev/null
 
 echo "updating chart dependencies ..."

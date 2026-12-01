@@ -130,7 +130,8 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
     - `image_generation_start`, `image_generation_heartbeat`, and `image_generation_final`
 
     **Code Execution**
-    - `python_tool_start` and `python_tool_delta`
+    - `python_tool_start` and `python_tool_delta` show a Python step of an older chat. Onyx no longer has a Python tool,
+    so only a replayed call sends them. Sandbox chats run Python through the shell (see **Sandbox**)
 
     **Sandbox**
     - `exec_command_start` (with `cmd` and `workdir`) or `write_stdin_start` (with `session_id` and `chars`) starts a

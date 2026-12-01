@@ -7,7 +7,10 @@ import type {
   UnviewedTaskCountResponse,
 } from "@/app/craft/v1/tasks/types";
 import { decodeUtcCronToLocalPayload } from "@/app/craft/v1/tasks/schedule";
-import type { ScheduledRunContext } from "@/lib/scheduledTasks/types";
+import type {
+  ScheduledRunContext,
+  ScheduledTaskListResponse,
+} from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 
@@ -63,6 +66,25 @@ export async function revalidateScheduledRunViews(taskId: string) {
 /** How often task pages refetch a task, whose runs and next run move in
  * the background. */
 export const TASK_REFRESH_INTERVAL_MS = 30_000;
+
+/** The user's scheduled tasks that run in chat. A run in flight changes
+ * within seconds, so the list refetches faster while one is. */
+export function useScheduledTasks() {
+  return useSWR<ScheduledTaskListResponse, Error>(
+    SWR_KEYS.chatScheduledTasks,
+    errorHandlingFetcher,
+    {
+      refreshInterval: (latest) =>
+        latest?.items.some(
+          (task) =>
+            task.last_run?.status === "QUEUED" ||
+            task.last_run?.status === "RUNNING"
+        )
+          ? RUN_IN_FLIGHT_REFRESH_INTERVAL_MS
+          : TASK_REFRESH_INTERVAL_MS,
+    }
+  );
+}
 
 /** The scheduled run a chat belongs to; null for a chat that no task
  * created. */

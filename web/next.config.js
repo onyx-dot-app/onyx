@@ -275,7 +275,12 @@ const nextConfig = {
       },
       {
         source: "/admin/configuration/code-interpreter",
-        destination: "/admin/code-interpreter",
+        destination: "/admin/chat-preferences",
+        permanent: true,
+      },
+      {
+        source: "/admin/code-interpreter",
+        destination: "/admin/chat-preferences",
         permanent: true,
       },
       {

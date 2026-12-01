@@ -13,12 +13,17 @@ export interface BrowserDialog {
   origin: string | null;
 }
 
+/** Who drives a tab: a person who took control, else the agent once it
+ * used the tab, else no one. */
+export type BrowserTabController = "human" | "agent" | "none";
+
 /** One of the chat's browser tabs. */
 export interface BrowserTab {
   id: string;
   url: string;
   title: string;
   loading: boolean;
+  controller: BrowserTabController;
   dialog: BrowserDialog | null;
 }
 

@@ -108,7 +108,7 @@ def _extract_referenced_file_descriptors(
     tool_calls: list[ToolCallInfo],
     message_text: str,
 ) -> list[FileDescriptor]:
-    """Extract FileDescriptors for code interpreter files referenced in the message text."""
+    """Extract FileDescriptors for tool-generated files referenced in the message text."""
     descriptors: list[FileDescriptor] = []
     for tool_call_info in tool_calls:
         if not tool_call_info.generated_files:

@@ -30,7 +30,6 @@ class ToolRank(IntEnum):
     OPEN_URL = auto()
     READ_FILE = auto()
     POSTGRES_QUERY = auto()
-    PYTHON = auto()
     IMAGE_GENERATION = auto()
     MEMORY = auto()
     KNOWLEDGE_GRAPH = auto()

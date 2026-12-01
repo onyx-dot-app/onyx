@@ -1,5 +1,33 @@
+import logging
+import math
 import os
 from enum import Enum
+
+_logger = logging.getLogger(__name__)
+
+
+def _env_number[N: (int, float)](
+    name: str, raw: str | None, default: N, kind: type[N]
+) -> N:
+    """An optional numeric setting (`raw`, the value of env `name`); a bad
+    value logs and uses the default, so it cannot break imports."""
+    raw = (raw or "").strip()
+    if not raw:
+        return default
+    try:
+        value = kind(raw)
+    except ValueError:
+        value = None
+    if value is None or not math.isfinite(value) or value < 0:
+        _logger.error(
+            "Ignoring %s=%r: not a finite number of 0 or more. Using %s.",
+            name,
+            raw,
+            default,
+        )
+        return default
+    return value
+
 
 # In-sandbox paths shared by every backend implementation. Kept in sync with
 # the SESSIONS_ROOT constants the individual managers define (those exist
@@ -31,12 +59,25 @@ if _env_sandbox_backend:
 
 
 class SandboxRuntime(str, Enum):
-    """How sandboxes run on a Kubernetes backend. Mirrors Terraform `craft_sandbox_runtime`."""
+    """How harness sandboxes run. Mirrors Helm `craft.sandboxRuntime`; the
+    backend choice per sandbox is `sandbox.harness_factory.harness_backend_for`."""
 
+    # The container backend only (with SANDBOX_CONTAINER_HARNESS=true).
     POD = "pod"
-    # Opt-in. Adds relay-signed VM identity in the egress proxy and host-node
-    # key registration; pod sandboxes keep working beside it.
+    # Adds relay-signed VM identity in the egress proxy and host-node key
+    # registration; pod sandboxes keep working beside it. Chat sandbox tools
+    # are always offered, on Firecracker only.
     FIRECRACKER = "firecracker"
+    # Firecracker while a live registered node has the template
+    # (microvm/availability.py), else the container backend when it is on.
+    # With SANDBOX_BACKEND=docker: the container backend only.
+    AUTO = "auto"
+    # No sandbox parts are deployed: no harness sandboxes.
+    OFF = "off"
+
+    @property
+    def uses_firecracker(self) -> bool:
+        return self in (SandboxRuntime.FIRECRACKER, SandboxRuntime.AUTO)
 
 
 SANDBOX_RUNTIME = SandboxRuntime.POD
@@ -53,7 +94,14 @@ if (
     SANDBOX_RUNTIME is SandboxRuntime.FIRECRACKER
     and SANDBOX_BACKEND is not SandboxBackend.KUBERNETES
 ):
-    raise ValueError("SANDBOX_RUNTIME=firecracker requires SANDBOX_BACKEND=kubernetes.")
+    raise ValueError(
+        f"SANDBOX_RUNTIME={SANDBOX_RUNTIME.value} requires SANDBOX_BACKEND=kubernetes."
+    )
+# Firecracker runs only on Kubernetes: `auto` with SANDBOX_BACKEND=docker
+# (Compose) never uses it.
+SANDBOX_FIRECRACKER_ENABLED = (
+    SANDBOX_RUNTIME.uses_firecracker and SANDBOX_BACKEND is SandboxBackend.KUBERNETES
+)
 
 _disabled_tools_str = os.environ.get("OPENCODE_DISABLED_TOOLS", "question")
 OPENCODE_DISABLED_TOOLS: list[str] = [
@@ -245,6 +293,72 @@ SANDBOX_DOCKER_VOLUME_PREFIX = os.environ.get(
 # headroom to over-commit each sandbox to 10Gi.
 SANDBOX_DOCKER_MEMORY_LIMIT = os.environ.get("SANDBOX_DOCKER_MEMORY_LIMIT", "2g")
 SANDBOX_DOCKER_CPU_LIMIT = float(os.environ.get("SANDBOX_DOCKER_CPU_LIMIT", "1.0"))
+# Processes and threads of one harness sandbox container (Chrome and
+# LibreOffice start many threads).
+SANDBOX_DOCKER_PIDS_LIMIT = _env_number(
+    "SANDBOX_DOCKER_PIDS_LIMIT", os.environ.get("SANDBOX_DOCKER_PIDS_LIMIT"), 2048, int
+)
+# Optional OCI runtime of harness sandbox containers, for example "runsc"
+# (gVisor). Empty: Docker's default runtime.
+SANDBOX_DOCKER_RUNTIME = os.environ.get("SANDBOX_DOCKER_RUNTIME", "").strip()
+
+# ==============================================================================
+# Container harness sandbox (one container per user sandbox, without KVM)
+# ==============================================================================
+
+# The harness gets container sandboxes (pods with SANDBOX_BACKEND=kubernetes,
+# Docker containers with SANDBOX_BACKEND=docker).
+SANDBOX_CONTAINER_HARNESS = (
+    os.environ.get("SANDBOX_CONTAINER_HARNESS", "false").lower() == "true"
+)
+# `firecracker` and `off` never use the container backend.
+CONTAINER_HARNESS_ENABLED = SANDBOX_CONTAINER_HARNESS and SANDBOX_RUNTIME in (
+    SandboxRuntime.AUTO,
+    SandboxRuntime.POD,
+)
+# The craft-runtime `container` image: the harness userspace plus the guest
+# daemon.
+SANDBOX_HARNESS_IMAGE = (
+    os.environ.get("SANDBOX_HARNESS_IMAGE", "").strip()
+    or "onyxdotapp/craft-runtime:latest-container"
+)
+# The PodTemplate in SANDBOX_NAMESPACE that harness pods start from.
+SANDBOX_HARNESS_POD_TEMPLATE = (
+    os.environ.get("SANDBOX_HARNESS_POD_TEMPLATE", "").strip() or "harness-sandbox-pod"
+)
+# The guest daemon's TCP port in the sandbox container.
+SANDBOX_HARNESS_DAEMON_PORT = _env_number(
+    "SANDBOX_HARNESS_DAEMON_PORT",
+    os.environ.get("SANDBOX_HARNESS_DAEMON_PORT"),
+    8052,
+    int,
+)
+# A start (pod or container create, readiness, daemon Init) ends by this time.
+SANDBOX_HARNESS_START_TIMEOUT_SECONDS = _env_number(
+    "SANDBOX_HARNESS_START_TIMEOUT_SECONDS",
+    os.environ.get("SANDBOX_HARNESS_START_TIMEOUT_SECONDS"),
+    120.0,
+    float,
+)
+# An idle stop saves and deletes a container sandbox after this long without
+# activity. The same default as the Firecracker idle stop.
+SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS = _env_number(
+    "SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS",
+    os.environ.get("SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS"),
+    900,
+    int,
+)
+# Harness pod sizes. The defaults match the Craft sandbox PodTemplate.
+SANDBOX_POD_CPU_REQUEST = os.environ.get("SANDBOX_POD_CPU_REQUEST", "1000m")
+SANDBOX_POD_CPU_LIMIT = os.environ.get("SANDBOX_POD_CPU_LIMIT", "2000m")
+SANDBOX_POD_MEMORY_REQUEST = os.environ.get("SANDBOX_POD_MEMORY_REQUEST", "2Gi")
+SANDBOX_POD_MEMORY_LIMIT = os.environ.get("SANDBOX_POD_MEMORY_LIMIT", "10Gi")
+SANDBOX_POD_EPHEMERAL_STORAGE_REQUEST = os.environ.get(
+    "SANDBOX_POD_EPHEMERAL_STORAGE_REQUEST", "5Gi"
+)
+SANDBOX_POD_EPHEMERAL_STORAGE_LIMIT = os.environ.get(
+    "SANDBOX_POD_EPHEMERAL_STORAGE_LIMIT", "20Gi"
+)
 
 # ==============================================================================
 # SSE / opencode-serve

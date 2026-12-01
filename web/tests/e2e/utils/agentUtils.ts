@@ -2,6 +2,7 @@ import { Page } from "@playwright/test";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { expect } from "@playwright/test";
 import { verifyAgentIsChosen } from "./chatActions";
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 
 export type AgentParams = {
   name: string;
@@ -20,7 +21,7 @@ export async function createAgent(page: Page, params: AgentParams) {
   }
 
   // Open Assistants modal/list
-  await page.getByTestId("AppSidebar/more-agents").click();
+  await new AppShellPage(page).clickRailTab("agents");
   await page.getByLabel("AgentsPage/new-agent-button").click();
 
   // Fill required fields

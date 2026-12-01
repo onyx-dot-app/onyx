@@ -31,10 +31,13 @@ The actions button opens a menu where you force or block actions for the current
   Expand it to limit the search to selected sources.
 - **[Web Search](/overview/core_features/web_search)**: Searches the internet.
   Appears after an admin connects a search engine.
-- **[Code Interpreter](/overview/core_features/code_interpreter)**:
-  Runs Python in a sandbox for calculations and data analysis.
 - **[Image Generation](/overview/core_features/image_generation)**: Creates images.
   Appears after an admin connects an image provider.
+
+When the deployment runs chat sandboxes, the LLM can also run commands in your sandbox.
+It uses them to run Python for calculations, data analysis, charts, and file conversions.
+The sandbox has common data libraries, for example pandas, NumPy, Matplotlib, and openpyxl.
+These sandbox tools are not in the actions menu. Chats without a sandbox cannot run code.
 
 Select **Integrations** in the same menu to turn MCP servers and OpenAPI apps on or off for the chat.
 See [Plugins](/overview/core_features/plugins).

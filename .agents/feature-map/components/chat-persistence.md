@@ -574,12 +574,17 @@ Community downgrade clears it ([[billing]]).
    runtime replay; `USAGE_ONLY` sessions still take the legacy path.
    The legacy marker is what
    `db/chat_response.py:save_chat_response_to_db` appends. Legacy dispatch is
-   on the class name ([[tools-framework#replay-by-class-name]]), and its
-   `run_python` builder parses the saved result JSON
+   on the class name ([[tools-framework#replay-by-class-name]]). The removed
+   Python tool has no row (migration `78c400af5cba`), so legacy replay draws
+   a call without a row as a Python step when its saved response is
+   `{stdout, stderr, ...}` and its arguments have `code`
+   (`server/query_and_chat/session_loading.py:create_python_tool_packets`). Runtime replay still
+   draws saved `run_python` results
    ([[code-execution#run-python-result-json]]).
 9. `tool-id-not-foreign-key` **`ToolCall.tool_id` is not a foreign key.**
    Runtime replay skips a call and its child steps when the stored result type
-   is unknown. Legacy replay skips a call when its catalog row is missing.
+   is unknown. Legacy replay skips a call when its catalog row is missing,
+   except a saved call of the removed Python tool.
    Both keep the separately saved assistant answer. Code mode has no tool row: `persistence.tool_ids`
    maps the run and wait tools to None, and their calls save with a
    NULL `tool_id`.

@@ -126,7 +126,6 @@ class ToolKind(str, Enum):
     MCP = "mcp"
     CUSTOM = "custom"
     IMAGE = "image"
-    PYTHON = "python"
     CODE_MODE = "code_mode"
     SANDBOX = "sandbox"
     OTHER = "other"

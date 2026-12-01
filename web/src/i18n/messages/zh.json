@@ -217,9 +217,6 @@
       "openUrl": {
         "label": "打开 URL"
       },
-      "codeInterpreter": {
-        "label": "代码解释器"
-      },
       "fileReader": {
         "label": "文件读取器"
       },
@@ -229,9 +226,6 @@
     },
     "toolsPopover": {
       "configureLinks": {
-        "codeInterpreter": {
-          "tooltip": "配置代码解释器"
-        },
         "imageGeneration": {
           "tooltip": "配置图像生成"
         },
@@ -288,9 +282,6 @@
         },
         "imageGeneration": {
           "description": "根据提示生成图像。"
-        },
-        "python": {
-          "description": "执行代码进行复杂分析。"
         },
         "search": {
           "description": "搜索已连接的知识以支持回答。"
@@ -1457,10 +1448,6 @@
         "unknownError": "发生未知错误"
       },
       "tools": {
-        "codeInterpreter": {
-          "description": "生成并运行代码。",
-          "title": "代码解释器"
-        },
         "description": "对话可以使用的工具和能力。此项不适用于智能体。",
         "pluginsNote": "在[集成]({url})中管理 MCP 服务器和 OpenAPI 应用。",
         "imageGeneration": {
@@ -1485,67 +1472,6 @@
       "browser": {
         "title": "浏览器",
         "description": "允许智能体在其沙盒中使用网页浏览器。用户可以在聊天面板中观看并接管控制。"
-      }
-    },
-    "codeInterpreter": {
-      "card": {
-        "description": "内置 Python 运行时",
-        "disconnectButton": {
-          "tooltip": "断开连接"
-        },
-        "disconnectedTitle": "代码解释器（已断开连接）",
-        "reconnectButton": {
-          "label": "重新连接"
-        },
-        "refreshButton": {
-          "tooltip": "刷新"
-        },
-        "title": "代码解释器"
-      },
-      "disconnectModal": {
-        "body": {
-          "description": "所有连接到 <emphasis>代码解释器</emphasis> 的运行中会话都将停止工作。请注意，这不会删除运行时中的任何数据。如有需要，您稍后可以重新连接到此运行时。"
-        },
-        "header": {
-          "title": "断开代码解释器连接"
-        },
-        "submitButton": {
-          "label": "断开连接"
-        }
-      },
-      "errorCard": {
-        "connectionLost": {
-          "title": "连接丢失错误"
-        },
-        "generic": {
-          "title": "代码解释器错误"
-        }
-      },
-      "header": {
-        "description": "供您的 LLM 使用的安全沙箱化 Python 运行时。详情请参阅文档。",
-        "title": "代码解释器"
-      },
-      "status": {
-        "checking": {
-          "label": "检查中..."
-        },
-        "connectionLost": {
-          "label": "连接已丢失"
-        },
-        "healthy": {
-          "label": "已连接"
-        },
-        "unhealthy": {
-          "label": "状态异常"
-        }
-      },
-      "toggleError": {
-        "disconnect": {
-          "message": "断开代码解释器连接失败"
-        },
-        "reconnect": {
-          "message": "重新连接代码解释器失败"
-        }
       }
     },
     "connector": {
@@ -10925,13 +10851,50 @@
         },
         "dismiss": "忽略"
       }
+    },
+    "sandboxStatus": {
+      "page": {
+        "description": "显示聊天沙箱工具的运行位置，以及聊天无法使用这些工具的原因。",
+        "loadFailed": "无法加载沙箱状态。",
+        "refreshFailed": "无法刷新沙箱状态",
+        "refreshFailedDescription": "页面显示上次读取的状态。每 20 秒重试一次。"
+      },
+      "summary": {
+        "toolsOffered": "聊天沙箱工具已开启",
+        "toolsOff": "聊天沙箱工具已关闭",
+        "toolsOfferedDescription": "至少有一个沙箱节点处于活动状态并具有沙箱模板。",
+        "runtime": "运行时：{runtime}",
+        "template": "模板：{template}",
+        "noTemplate": "模板：未设置",
+        "toolsOfferedAlwaysDescription": "运行时为 firecracker，因此聊天始终可以使用这些工具。没有节点提供服务时，沙箱无法启动。"
+      },
+      "reasons": {
+        "runtimeWithoutFirecracker": "沙箱运行时不是 Firecracker。请在具有 KVM 节点的集群中将运行时设置为 auto 或 firecracker。",
+        "templateNotConfigured": "未设置沙箱模板（SANDBOX_FC_TEMPLATE）。",
+        "noRegisteredNode": "没有已注册的沙箱节点。请添加带有标签 onyx.app/kvm=true 的 KVM 节点。",
+        "noLiveNodeWithTemplate": "没有具有沙箱模板的活动沙箱节点。请检查主机代理 Pod 及其报告。",
+        "nodeStateUnreadable": "无法读取沙箱节点状态。"
+      },
+      "nodes": {
+        "title": "节点",
+        "empty": "没有已注册的沙箱节点。",
+        "live": "活动",
+        "stale": "无报告",
+        "draining": "正在排空",
+        "hasTemplate": "模板就绪",
+        "noTemplate": "无模板",
+        "neverReported": "尚无报告",
+        "lastReport": "上次报告：{seconds, plural, other {# 秒}}前",
+        "agentVersion": "代理版本：{version}",
+        "vms": "{count, plural, other {# 个虚拟机}}",
+        "vmsOfCap": "{count, plural, other {# 个虚拟机}}，上限 {cap}",
+        "templates": "模板：{templates}",
+        "noTemplates": "无模板"
+      }
     }
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {无操作} one {# 个操作} other {# 个操作}}"
-      },
       "edit": {
         "tooltip": "编辑智能体"
       },
@@ -10956,10 +10919,6 @@
     },
     "editor": {
       "actions": {
-        "codeInterpreter": {
-          "description": "生成并运行代码。",
-          "title": "代码解释器"
-        },
         "description": "此智能体可使用的工具和能力。",
         "imageGeneration": {
           "description": "使用 AI 驱动的工具生成和处理图像。",
@@ -11192,7 +11151,8 @@
         },
         "search": {
           "placeholder": "筛选操作..."
-        }
+        },
+        "title": "操作"
       },
       "creator": {
         "all": {
@@ -11209,7 +11169,12 @@
         },
         "single": {
           "label": "由 {email} 创建"
-        }
+        },
+        "title": "创建者"
+      },
+      "label": "筛选",
+      "search": {
+        "placeholder": "搜索人员和操作"
       }
     },
     "modals": {
@@ -11362,16 +11327,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {#智能体} other {#智能体}}"
-      },
       "empty": {
         "description": "你创建的智能体以及与你共享的智能体会显示在这里。",
-        "filteredDescription": "没有智能体符合所选标签页和筛选条件。",
+        "filteredDescription": "没有符合所选筛选条件的智能体。",
         "item": "智能体"
       },
       "header": {
-        "description": "为您和团队的使用场景定制 AI 的行为和知识。",
         "title": "智能体"
       },
       "newAgent": {
@@ -11384,27 +11345,35 @@
         "ariaLabel": "智能体页面"
       },
       "sections": {
-        "all": {
-          "title": "全部智能体"
-        },
         "featured": {
-          "description": "由您的团队精选",
-          "title": "精选智能体"
+          "title": "精选"
+        },
+        "mine": {
+          "title": "由你创建"
+        },
+        "others": {
+          "title": "由他人创建"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "全部智能体"
-        },
-        "your": {
-          "label": "您的智能体"
-        }
+      "search": {
+        "placeholder": "搜索智能体"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "插入用户变量"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "由你创建",
+        "owner": "由 {email} 创建",
+        "group": "由 {group} 创建",
+        "onyx": "由 Onyx 创建"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "{name} 的更多操作",
+      "viewDetails": "查看详情"
     }
   },
   "auth": {
@@ -13636,14 +13605,6 @@
         },
         "title": "创建新项目"
       },
-      "foldedPopover": {
-        "empty": {
-          "title": "未找到项目"
-        },
-        "search": {
-          "placeholder": "搜索项目..."
-        }
-      },
       "folder": {
         "collapse": {
           "ariaLabel": "折叠项目"
@@ -14361,11 +14322,6 @@
     "icons": {
       "logo": {
         "alt": "徽标"
-      }
-    },
-    "initializingLoader": {
-      "initializing": {
-        "text": "正在初始化 {appName}"
       }
     },
     "inputElement": {
@@ -16552,9 +16508,6 @@
       "header": {
         "title": "设置"
       },
-      "sectionSelect": {
-        "placeholder": "选择一个部分"
-      },
       "tabs": {
         "appearance": {
           "label": "外观"
@@ -16849,9 +16802,6 @@
         "chatPreferences": {
           "label": "对话偏好设置"
         },
-        "codeInterpreter": {
-          "label": "代码解释器"
-        },
         "craftAccess": {
           "label": "访问权限"
         },
@@ -16950,6 +16900,9 @@
         },
         "serviceStatus": {
           "label": "服务状态"
+        },
+        "sandboxStatus": {
+          "label": "沙箱状态"
         }
       },
       "sections": {
@@ -16977,14 +16930,19 @@
       }
     },
     "adminSidebar": {
-      "exitAdminPanel": {
-        "label": "退出管理面板"
-      },
-      "search": {
-        "label": "搜索"
-      },
       "searchInput": {
         "placeholder": "搜索…"
+      }
+    },
+    "appRail": {
+      "agents": {
+        "label": "智能体"
+      },
+      "chat": {
+        "label": "聊天"
+      },
+      "scheduled": {
+        "label": "定时任务"
       }
     },
     "appSidebar": {
@@ -16999,9 +16957,6 @@
       },
       "exploreAgents": {
         "label": "探索智能体"
-      },
-      "moreAgents": {
-        "label": "更多智能体"
       },
       "moveChatError": {
         "message": "移动对话失败。请重试。"
@@ -17027,9 +16982,6 @@
       },
       "customize": {
         "label": "自定义"
-      },
-      "scheduledTasks": {
-        "label": "计划任务"
       }
     },
     "chatButton": {
@@ -17159,6 +17111,9 @@
         "title": "快捷键",
         "toggleSidebar": {
           "label": "切换侧边栏"
+        },
+        "toggleOutputPanel": {
+          "label": "切换输出面板"
         }
       }
     },
@@ -17405,7 +17360,7 @@
         },
         "publishWarning": {
           "title": "发布后无法撤销",
-          "description": "保存后，组织中的所有人都可以使用此技能。您无法再将其设为私有。只有管理员可以删除它。",
+          "description": "保存后，组织中的所有人都可以使用此技能。您无法再将其设为私有。只有组织级技能管理员可以删除它。",
           "reviewDescription": "在管理员批准请求之前，技能保持私有。批准后，您无法再将其设为私有。"
         },
         "reviewRequestedToast": {
@@ -17436,7 +17391,7 @@
             "description": "已发布。组织中的所有人都可以使用此插件。"
           },
           "publishWarning": {
-            "description": "保存后，组织中的所有人都可以使用此插件。您无法再将其设为私有。只有管理员可以删除它。",
+            "description": "保存后，组织中的所有人都可以使用此插件。您无法再将其设为私有。只有组织级技能管理员可以删除它。",
             "reviewDescription": "在管理员批准请求之前，插件保持私有。批准后，您无法再将其设为私有。"
           },
           "publishOff": {
@@ -17622,6 +17577,8 @@
       "deleteFailure": "{count, plural, one {# 个技能未能删除} other {# 个技能未能删除}}",
       "deleteTitle": "{count, plural, one {删除 # 个技能？} other {删除 # 个技能？}}",
       "deleteDescription": "{count, plural, one {这会为所有有访问权限的人删除所选技能。此操作无法撤销。} other {这会为所有有访问权限的人删除全部 # 个所选技能。此操作无法撤销。}}",
+      "deleteOneTitle": "删除 {name}？",
+      "deleteOneDescription": "这会为所有有访问权限的人删除此技能。此操作无法撤销。",
       "shareTitle": "{count, plural, one {更新 # 个技能的访问权限} other {更新 # 个技能的访问权限}}",
       "shareDescription": "将这些更改应用于每个所选技能。未更改的设置将保留当前值。",
       "unchanged": "保持不变",
@@ -17631,7 +17588,7 @@
       "moreActions": "更多操作",
       "publishWarning": {
         "title": "发布后无法撤销",
-        "description": "应用后，组织中的所有人都可以使用所选技能。已发布的技能无法再设为私有。只有管理员可以删除它们。"
+        "description": "应用后，组织中的所有人都可以使用所选技能。已发布的技能无法再设为私有。只有组织级技能管理员可以删除它们。"
       },
       "skipped": "{count, plural, other {已跳过 # 个你无法开启或关闭的技能}}"
     },
@@ -17933,12 +17890,14 @@
       "skillOnly": {
         "title": "此上传是一个技能",
         "description": "它没有 plugin.json。继续以将其添加为技能。",
-        "continue": "继续"
+        "continue": "继续",
+        "notAVersion": "此文件是一个技能，没有 plugin.json。请上传插件 .zip 以添加新版本。"
       },
       "version": "plugin.json {version}",
       "target": {
         "newVersion": "将 {name} 更新为 Onyx 版本 {version}",
-        "newPlugin": "新插件：{name}"
+        "newPlugin": "新插件：{name}",
+        "unchanged": "没有更改。{name} 已是 Onyx 版本 {version}。"
       },
       "willBeOff": "插件将以关闭状态保存。{names} 已有同名技能。",
       "willClash": "{names} 已有同名技能。只能开启其中一个。",
@@ -18149,12 +18108,14 @@
       "deleteFailure": "{count, plural, one {# 个插件未能删除} other {# 个插件未能删除}}",
       "deleteTitle": "{count, plural, one {删除 # 个插件？} other {删除 # 个插件？}}",
       "deleteDescription": "{count, plural, one {这会为所有有访问权限的人删除所选插件。此操作无法撤销。} other {这会为所有有访问权限的人删除全部 # 个所选插件。此操作无法撤销。}}",
+      "deleteOneTitle": "删除 {name}？",
+      "deleteOneDescription": "这会为所有有访问权限的人删除此插件。此操作无法撤销。",
       "shareTitle": "{count, plural, one {更新 # 个插件的访问权限} other {更新 # 个插件的访问权限}}",
       "shareDescription": "将这些更改应用于每个所选插件。未更改的设置将保留当前值。",
       "addAccessDescription": "将这些人员和群组添加到每个所选插件。列出的人员和群组将获得所选权限。其他人保持当前访问权限不变。",
       "apply": "{count, plural, one {应用于 # 个插件} other {应用于 # 个插件}}",
       "publishWarning": {
-        "description": "应用后，组织中的所有人都可以使用所选插件。已发布的插件无法再设为私有。只有管理员可以删除它们。"
+        "description": "应用后，组织中的所有人都可以使用所选插件。已发布的插件无法再设为私有。只有组织级技能管理员可以删除它们。"
       },
       "skipped": "{count, plural, other {已跳过 # 个你无法开启或关闭的插件}}"
     }
@@ -18233,7 +18194,6 @@
   "customize": {
     "title": "自定义",
     "tabs": {
-      "label": "自定义分区",
       "skills": "技能",
       "integrations": "集成",
       "plugins": "插件"
@@ -18435,34 +18395,7 @@
       "weekly": "{days} {time}"
     },
     "list": {
-      "title": "计划任务",
-      "description": "按计划运行提示词。每次运行都会作为一个聊天打开，您可以阅读并继续。",
-      "search": "搜索任务",
-      "new": "新建任务",
-      "never": "从未",
-      "notScheduled": "未计划",
-      "loadFailed": "无法加载您的计划任务。",
-      "open": "打开 {name}",
-      "columns": {
-        "name": "名称",
-        "schedule": "计划",
-        "lastRun": "上次运行",
-        "nextRun": "下次运行",
-        "status": "状态"
-      },
-      "empty": {
-        "title": "尚无计划任务",
-        "description": "创建任务以按计划运行提示词。"
-      },
-      "noMatches": {
-        "title": "没有匹配的任务",
-        "description": "请尝试其他搜索词或筛选条件。"
-      },
-      "filter": {
-        "label": "筛选任务",
-        "all": "所有任务",
-        "unviewed": "新结果"
-      }
+      "new": "新建任务"
     },
     "actions": {
       "runNow": "运行一次",
@@ -18576,6 +18509,46 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {此运行正在等待您在下方批准。} other {此运行正在进行中。}}",
       "startedAt": "开始于 {time}",
       "viewTask": "查看任务"
+    },
+    "home": {
+      "title": "安排任务",
+      "description": "按计划运行提示词。已开始的运行会以聊天的形式打开，你可以阅读并继续。",
+      "sidebarTitle": "任务",
+      "noTasks": "没有定时任务",
+      "loadFailed": "无法加载你的任务。",
+      "retry": "重试"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "行业新闻",
+        "description": "每周汇总你所在行业的变化。",
+        "prompt": "在网上搜索过去一周[你的行业]最重要的新闻。用几句话分别总结前五条，说明每条为何重要，并附上来源链接。"
+      },
+      "competitorWatch": {
+        "title": "竞品追踪",
+        "description": "追踪竞争对手的发布、定价和新闻。",
+        "prompt": "在网上搜索过去一周关于[竞争对手名称]的新闻：产品发布、价格变动、合作、招聘和融资。按竞争对手列出变化，并附上来源链接。"
+      },
+      "morningBriefing": {
+        "title": "晨间简报",
+        "description": "每个工作日从需要你关注的事项开始。",
+        "prompt": "为我写一份今天的简短简报。在公司文档中搜索过去一天与我的工作相关的更新，并列出最先需要我关注的事项。"
+      },
+      "teamUpdate": {
+        "title": "团队周报",
+        "description": "起草一份你的团队本周工作总结。",
+        "prompt": "在公司文档中搜索[团队名称]本周的工作内容。写一份简短的更新，分为已完成、进行中和受阻三部分。"
+      },
+      "researchDigest": {
+        "title": "研究摘要",
+        "description": "你关注的主题的新论文和文章。",
+        "prompt": "在网上搜索过去一周关于[主题]的新研究论文和文章。总结最有用的三篇，说明每篇的主要发现，并附上来源链接。"
+      },
+      "customerFeedback": {
+        "title": "客户反馈",
+        "description": "找出本周客户反馈中的主题。",
+        "prompt": "在公司文档中搜索过去一周的客户反馈，例如支持工单、通话记录和调查回复。按主题归类，统计每个主题出现的次数，并为每个主题引用一个例子。"
+      }
     }
   },
   "profile": {

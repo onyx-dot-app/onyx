@@ -198,7 +198,7 @@ export function loadPage(
  * Whether a click is a plain left click on a link that opens in this tab and
  * does not download, which a link may take over.
  */
-function isPlainClick(event: React.MouseEvent<HTMLElement>): boolean {
+export function isPlainClick(event: React.MouseEvent<HTMLElement>): boolean {
   const link = event.currentTarget;
   const target = link.getAttribute("target");
   return (

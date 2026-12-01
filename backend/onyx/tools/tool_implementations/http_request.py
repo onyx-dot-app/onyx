@@ -215,7 +215,7 @@ def fresh_call_credentials(
     its token expires soon."""
     if not credentials_near_expiry(credentials):
         return credentials
-    return resolve_fresh_call_credentials(credentials.integration_id, acting_user_id)
+    return resolve_fresh_call_credentials(credentials, acting_user_id)
 
 
 def note_rejected_credential(

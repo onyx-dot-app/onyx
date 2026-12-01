@@ -1,6 +1,13 @@
 "use client";
 
-import React, { useState, useMemo, useCallback, useRef } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { Route } from "next";
 import { useQueryController } from "@/providers/QueryControllerProvider";
@@ -8,6 +15,7 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { useHotkey } from "@opal/hooks";
 import { Section, useSidebarState } from "@opal/layouts";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
+import { toggleRightPanelInChat } from "@/app/app/stores/useChatSessionStore";
 import { CHAT_SHORTCUTS } from "@/lib/shortcuts/constants";
 import { useChatShortcutActions } from "@/lib/shortcuts/hooks";
 import { formatHotkey, isModalOpen } from "@/lib/shortcuts/utils";
@@ -17,7 +25,9 @@ import CommandMenu, {
 import { Text } from "@opal/components";
 import { timeAgo } from "@opal/time";
 import { highlightMatch } from "@/lib/sidebar/utils";
-import useChatSearchOptimistic from "@/lib/sidebar/hooks";
+import useChatSearchOptimistic, {
+  useChatPanelShown,
+} from "@/lib/sidebar/hooks";
 import {
   SvgEditBig,
   SvgBubbleText,
@@ -60,9 +70,29 @@ function DynamicFooter() {
   );
 }
 
-interface ChatSearchCommandMenuProps {
+interface ChatSearchControls {
+  open: () => void;
+  isOpen: boolean;
+}
+
+const ChatSearchContext = createContext<ChatSearchControls | null>(null);
+
+interface ChatSearchTriggerProps {
   /** Renders the control that opens the menu. `isOpen` lets it show a selected state. */
-  trigger: (open: () => void, isOpen: boolean) => React.ReactNode;
+  children: (open: () => void, isOpen: boolean) => React.ReactNode;
+}
+
+/** A control for the `ChatSearchCommandMenu` around it. */
+export function ChatSearchTrigger({ children }: ChatSearchTriggerProps) {
+  const controls = useContext(ChatSearchContext);
+  if (!controls)
+    throw new Error("ChatSearchTrigger must be inside ChatSearchCommandMenu");
+  return <>{children(controls.open, controls.isOpen)}</>;
+}
+
+interface ChatSearchCommandMenuProps {
+  /** The tree whose `ChatSearchTrigger`s open this menu. */
+  children: React.ReactNode;
 }
 
 interface ShortcutAction {
@@ -74,7 +104,7 @@ interface ShortcutAction {
 }
 
 export default function ChatSearchCommandMenu({
-  trigger,
+  children,
 }: ChatSearchCommandMenuProps) {
   const t = useTranslations("sidebar");
   const locale = useLocale();
@@ -198,6 +228,7 @@ export default function ChatSearchCommandMenu({
 
   // Only a chat whose find bar has mounted can open it.
   const findAvailable = useChatFindStore((state) => state.mounted > 0);
+  const chatShown = useChatPanelShown();
   const shortcutItems: ShortcutAction[] = [
     {
       value: "new-session",
@@ -213,6 +244,18 @@ export default function ChatSearchCommandMenu({
       hotkey: CHAT_SHORTCUTS.toggleSidebar,
       run: () => setFolded((folded) => !folded),
     },
+    // Only over a shown chat, as the shortcut.
+    ...(chatShown
+      ? [
+          {
+            value: "toggle-output-panel",
+            icon: SvgSidebar,
+            label: t("chatSearch.shortcuts.toggleOutputPanel.label"),
+            hotkey: CHAT_SHORTCUTS.toggleOutputPanel,
+            run: toggleRightPanelInChat,
+          },
+        ]
+      : []),
     {
       value: "change-model",
       icon: SvgCpu,
@@ -256,9 +299,14 @@ export default function ChatSearchCommandMenu({
         )
       : [];
 
+  const controls = useMemo(
+    () => ({ open: handleOpen, isOpen: open }),
+    [handleOpen, open]
+  );
+
   return (
-    <>
-      {trigger(handleOpen, open)}
+    <ChatSearchContext.Provider value={controls}>
+      {children}
 
       <CommandMenu open={open} onOpenChange={handleOpenChange}>
         <CommandMenu.Content onCloseAutoFocus={handleCloseAutoFocus}>
@@ -364,6 +412,6 @@ export default function ChatSearchCommandMenu({
           <DynamicFooter />
         </CommandMenu.Content>
       </CommandMenu>
-    </>
+    </ChatSearchContext.Provider>
   );
 }
