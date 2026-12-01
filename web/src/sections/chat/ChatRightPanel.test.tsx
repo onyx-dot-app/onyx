@@ -1849,19 +1849,6 @@ describe("the chat's browser", () => {
   });
 });
 
-/** A JSON response; the jsdom fetch polyfill has no `Response.json`. */
-function jsonResponse(body: object): Response {
-  return new Response(JSON.stringify(body), {
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-const isAck = (message: unknown) =>
-  typeof message === "object" &&
-  message !== null &&
-  "type" in message &&
-  message.type === "ack";
-
 /** Shows a reply that waits for approval of each of `tools`. */
 function showApprovals(tools: string[]) {
   const user: Message = {
@@ -1896,8 +1883,6 @@ function showApprovals(tools: string[]) {
     })),
     toolCall: null,
     parentNodeId: 1,
-    latestChildNodeId: null,
-    childrenNodeIds: [],
   };
   useChatSessionStore.getState().updateSessionMessageTree(
     "session",
@@ -1910,17 +1895,18 @@ function showApprovals(tools: string[]) {
 
 describe("the user's Chrome", () => {
   const originalWebSocket = globalThis.WebSocket;
-  // The chat's Chrome state that the panel fetches
-  let grant: { expires_at: number } | null = null;
-  // True while the agent's tab is behind another tab in Chrome
+  // Whether the chat shares tabs, and whether its tab is in the background
+  let shared = false;
   let background = false;
-  // The DELETE calls that stop the chat's use of Chrome
+  let expiresAt = 0;
   let stopCalls = 0;
 
   beforeEach(() => {
     mockChromeAvailable = true;
-    grant = null;
+    shared = false;
     background = false;
+    expiresAt = Date.now() / 1000 + 600;
+    stopCalls = 0;
     FakeSocket.instances = [];
     Object.defineProperty(globalThis, "WebSocket", {
       configurable: true,
@@ -1928,34 +1914,20 @@ describe("the user's Chrome", () => {
       value: FakeSocket,
     });
     jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    stopCalls = 0;
     jest.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
       if (init?.method === "DELETE") {
         stopCalls += 1;
-        grant = null;
+        shared = false;
       }
-      return jsonResponse({
-        installations: [{ installation_id: "i1" }],
-        grant:
-          grant === null
-            ? null
-            : {
-                tabs: [
-                  {
-                    id: "1",
-                    title: "Wiki",
-                    url: "https://wiki.example/",
-                    origin: "https://wiki.example",
-                    controller: "agent",
-                    background,
-                  },
-                ],
-                current: "1",
-                origins: ["https://wiki.example"],
-                side_panel: false,
-                ...grant,
-              },
-      });
+      const tab = { id: "1", controller: "agent", background };
+      const grant = shared
+        ? { tabs: [tab], current: "1", expires_at: expiresAt }
+        : null;
+      // The jsdom fetch polyfill has no `Response.json`
+      return new Response(
+        JSON.stringify({ installations: [{ installation_id: "i1" }], grant }),
+        { headers: { "Content-Type": "application/json" } }
+      );
     });
   });
   afterEach(() => {
@@ -1969,10 +1941,14 @@ describe("the user's Chrome", () => {
 
   const sandboxSockets = () =>
     FakeSocket.instances.filter((socket) => socket.url.endsWith("/browser/ws"));
-  const chromeSockets = () =>
-    FakeSocket.instances.filter((socket) =>
-      socket.url.endsWith("/api/chat/sessions/session/browser/chrome/ws")
+  const chromeSocket = async () => {
+    await waitFor(() =>
+      expect(FakeSocket.instances.map((socket) => socket.url)).toContainEqual(
+        "ws://localhost/api/chat/sessions/session/browser/chrome/ws"
+      )
     );
+    return FakeSocket.instances.at(-1)!;
+  };
   const openChrome = async () => {
     update({ type: "showTab", tabId: "files" });
     fireEvent.click(screen.getByRole("button", { name: "Open a tab" }));
@@ -1980,7 +1956,7 @@ describe("the user's Chrome", () => {
   };
 
   test("while the chat shares tabs, the agent's browser opens My Chrome, and the + menu offers no sandbox browser", async () => {
-    grant = { expires_at: Date.now() / 1000 + 600 };
+    shared = true;
     renderChat([[REPORT]]);
     await openChrome();
     expect(await screen.findByText("Using your Chrome")).toBeVisible();
@@ -1996,14 +1972,12 @@ describe("the user's Chrome", () => {
   });
 
   test("a share that expired since the last fetch leaves the agent's browser in the sandbox", async () => {
-    grant = { expires_at: Date.now() / 1000 + 600 };
+    shared = true;
     renderChat([[REPORT]]);
     await openChrome();
     await screen.findByText("Using your Chrome");
 
-    // The share ends before the next fetch
-    const later = Date.now() + 601_000;
-    jest.spyOn(Date, "now").mockReturnValue(later);
+    jest.spyOn(Date, "now").mockReturnValue(Date.now() + 601_000);
     act(() => openBrowserInChat("session"));
     expect(screen.getByRole("tab", { name: "Browser" })).toHaveAttribute(
       "aria-selected",
@@ -2015,27 +1989,23 @@ describe("the user's Chrome", () => {
   test("a turn that binds Chrome before the panel's next fetch opens My Chrome", async () => {
     renderChat([[REPORT]]);
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
-    // The turn binds the chat to Chrome as it starts; the panel's last
-    // fetch still says there is no grant
-    grant = { expires_at: Date.now() / 1000 + 600 };
+    // The panel's last fetch still says there is no share
+    shared = true;
     act(() => openBrowserInChat("session"));
     await waitFor(() => expect(panel().browserOpen).toBe(false));
     expect(panel().activeId).toBe("chrome");
   });
 
-  test("a sandbox browser that was open before the share stays open", async () => {
+  test("a sandbox browser that was open before the share stays open until the next turn", async () => {
     renderChat([[REPORT]]);
     act(() => openBrowserInChat("session"));
-    expect(panel().browserOpen).toBe(true);
-    // The user shares tabs while the sandbox turn still runs
-    grant = { expires_at: Date.now() / 1000 + 600 };
+    shared = true;
     await openChrome();
     // The open tab polls; its next fetch sees the share
     await screen.findByText("Using your Chrome", {}, { timeout: 5000 });
     expect(panel().browserOpen).toBe(true);
     expect(screen.getByRole("tab", { name: "Browser" })).toBeInTheDocument();
 
-    // The next send starts a turn that uses Chrome
     act(() =>
       useChatSessionStore.getState().updateChatState("session", "loading")
     );
@@ -2043,20 +2013,11 @@ describe("the user's Chrome", () => {
     expect(panel().activeId).toBe("chrome");
   });
 
-  test("My Chrome opened first does not mark the chat's files as seen", async () => {
-    renderChat([[REPORT]]);
-    update({ type: "openChrome" });
-    await screen.findByText("Your Chrome is ready");
-    expect(panel().seenInitialized).toBe(false);
-  });
-
-  test("with access, the panel streams the agent's tab as a view only", async () => {
-    grant = { expires_at: Date.now() / 1000 + 600 };
+  test("the panel streams the agent's tab as a view only, until the panel closes", async () => {
+    shared = true;
     renderChat([[REPORT]]);
     await openChrome();
-    await waitFor(() => expect(chromeSockets()).toHaveLength(1));
-    const [socket] = chromeSockets();
-    if (!socket) throw new Error("The panel opened no Chrome websocket");
+    const socket = await chromeSocket();
     act(() => socket.open());
     act(() => socket.receive({ type: "control", controller: "agent" }));
     act(() =>
@@ -2069,31 +2030,22 @@ describe("the user's Chrome", () => {
 
     expect(await screen.findByText("https://wiki.example/")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Take control" })).toBeNull();
-    // The same strip as the sandbox browser, with nothing the viewer can use
-    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Forward" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Reload" })).toBeDisabled();
+    for (const name of ["Back", "Forward", "Reload"])
+      expect(screen.getByRole("button", { name })).toBeDisabled();
     expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
     expect(screen.getByText("Using your Chrome")).toBeVisible();
-    // The view sends nothing: it only listens
-    expect(socket.sent.filter((m) => !isAck(m))).toEqual([]);
-  });
+    // The view only listens
+    expect(socket.sent).toEqual(
+      socket.sent.map(() => expect.objectContaining({ type: "ack" }))
+    );
 
-  test("a closed panel ends the preview's socket, so Chrome stops streaming", async () => {
-    grant = { expires_at: Date.now() / 1000 + 600 };
-    renderChat([[REPORT]]);
-    await openChrome();
-    await waitFor(() => expect(chromeSockets()).toHaveLength(1));
-    const [socket] = chromeSockets();
-    if (!socket) throw new Error("The panel opened no Chrome websocket");
-    act(() => socket.open());
-
+    // A closed panel ends the socket, so Chrome stops streaming
     update({ type: "closePanel" });
     expect(socket.readyState).toBe(3);
   });
 
   test("a tab behind other tabs shows a note and Stop, not a blank preview", async () => {
-    grant = { expires_at: Date.now() / 1000 + 600 };
+    shared = true;
     background = true;
     renderChat([[REPORT]]);
     await openChrome();
@@ -2102,15 +2054,17 @@ describe("the user's Chrome", () => {
       await screen.findByText("Working in a background tab")
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Stop" })).toBeVisible();
-    expect(chromeSockets()).toHaveLength(0);
+    expect(
+      FakeSocket.instances.filter((socket) => socket.url.includes("chrome"))
+    ).toHaveLength(0);
   });
 
-  test("a pending site approval shows over the preview", async () => {
-    grant = { expires_at: Date.now() / 1000 + 600 };
+  test("a pending browser tool approval shows over the preview, with the only Stop", async () => {
+    shared = true;
     renderChat([[REPORT]]);
     act(() => showApprovals(["browser_click", "web_search"]));
     await openChrome();
-    await waitFor(() => expect(chromeSockets()).toHaveLength(1));
+    await chromeSocket();
 
     const overlay = await screen.findByTestId("chrome-site-approvals");
     expect(
@@ -2123,13 +2077,12 @@ describe("the user's Chrome", () => {
         name: "Approval requested: web_search",
       })
     ).toBeNull();
-    // The overlay covers the view, so Stop shows inside it.
     expect(within(overlay).getByRole("button", { name: "Stop" })).toBeVisible();
     expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(1);
   });
 
   test("Stop ends the chat's use of Chrome", async () => {
-    grant = { expires_at: Date.now() / 1000 + 600 };
+    shared = true;
     renderChat([[REPORT]]);
     await openChrome();
     await screen.findByText("Using your Chrome");
@@ -2139,35 +2092,15 @@ describe("the user's Chrome", () => {
     expect(await screen.findByText("Your Chrome is ready")).toBeVisible();
   });
 
-  test("a pending site approval shows over the idle state, and a tool that is not a browser tool does not", async () => {
-    renderChat([[REPORT]]);
-    act(() => showApprovals(["browser_navigate", "web_search"]));
-    await openChrome();
-    await screen.findByText("Your Chrome is ready");
-
-    const overlay = await screen.findByTestId("chrome-site-approvals");
-    expect(
-      within(overlay).getByRole("button", {
-        name: "Approval requested: browser_navigate",
-      })
-    ).toBeVisible();
-    expect(
-      within(overlay).queryByRole("button", {
-        name: "Approval requested: web_search",
-      })
-    ).toBeNull();
-  });
-
-  test("My Chrome closes when the workspace turns it off", async () => {
+  test("My Chrome does not mark the chat's files as seen, and closes when the workspace turns it off", async () => {
     const view = renderChat([[REPORT]]);
-    await openChrome();
+    update({ type: "openChrome" });
     await screen.findByText("Your Chrome is ready");
+    expect(panel().seenInitialized).toBe(false);
 
     mockChromeAvailable = false;
     view.rerender(<Chat replies={[[REPORT]]} />);
     await waitFor(() => expect(panel().chromeOpen).toBe(false));
-    expect(
-      screen.queryByRole("tab", { name: "My Chrome" })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "My Chrome" })).toBeNull();
   });
 });

@@ -37,13 +37,13 @@ export function rightPanelFileTab(
   return `${FILE_TAB_PREFIX}${artifactKey(file)}`;
 }
 
-/** The Files list or a file's tab, as opposed to Sources or the browser. */
+/** The Files list or a file's tab, as opposed to Sources or a browser. */
 function isFilesTab(tabId: string): boolean {
-  return (
-    tabId !== RIGHT_PANEL_SOURCES_TAB &&
-    tabId !== RIGHT_PANEL_BROWSER_TAB &&
-    tabId !== RIGHT_PANEL_CHROME_TAB
-  );
+  return ![
+    RIGHT_PANEL_SOURCES_TAB,
+    RIGHT_PANEL_BROWSER_TAB,
+    RIGHT_PANEL_CHROME_TAB,
+  ].includes(tabId);
 }
 
 /**
@@ -122,8 +122,7 @@ export type ChatRightPanelAction =
   // the newest
   | ({ type: "openFile" } & ChatFileTab)
   // Closes a tab. A closed active tab gives way to the last shown Files tab,
-  // else Sources, else the browser, else Chrome; without one, the panel
-  // closes.
+  // else Sources, else the browser, else Chrome; else the panel closes.
   | { type: "closeTab"; tabId: string }
   // Moves a file tab to another file tab's place, as a drop on that tab does
   | { type: "reorderTab"; tabId: string; overTabId: string }
@@ -150,11 +149,7 @@ function activate(
   target: FilesPanelTab
 ): ChatRightPanelState {
   const mode = state.mode === "closed" ? "medium" : state.mode;
-  if (
-    target === RIGHT_PANEL_SOURCES_TAB ||
-    target === RIGHT_PANEL_BROWSER_TAB ||
-    target === RIGHT_PANEL_CHROME_TAB
-  )
+  if (typeof target === "string" && !isFilesTab(target))
     return state.mode === mode &&
       state.activeId === target &&
       (target !== RIGHT_PANEL_SOURCES_TAB || state.sourcesOpen)
@@ -188,8 +183,7 @@ function activate(
 
 /**
  * The panel after its active tab closes: on the last shown Files tab, else
- * the first open one, else Sources, else the browser, else the user's
- * Chrome, else closed.
+ * the first open one, else Sources, the browser, Chrome, or closed.
  */
 function leaveClosedTab(state: ChatRightPanelState): ChatRightPanelState {
   const filesTab = filesPanelTabs(state)[0];

@@ -140,7 +140,6 @@ export function BrowserPanel({
       data-chat-browser
     >
       <PanelUrlBar
-        // The same strip for every browser; only the controller uses it
         leading={
           <>
             <Button
@@ -237,8 +236,13 @@ export function BrowserPanel({
           !selectedTab.dialog &&
           !fileChooser) ? (
           <BrowserStatus
-            status={live && selectedTab !== null ? "blank" : connection}
-            readOnly={readOnly}
+            status={
+              readOnly && live
+                ? "waiting"
+                : live && selectedTab !== null
+                  ? "blank"
+                  : connection
+            }
             onRetry={stream.retry}
             onNewTab={() => send({ type: "newTab" })}
           />
@@ -357,26 +361,18 @@ function ControlBar({ control, onTake, onRelease }: ControlBarProps) {
 }
 
 interface BrowserStatusProps {
-  // The connection's state, or "blank" for a page with no URL yet
-  status: BrowserConnectionState | "blank";
-  // A view only: it waits for the agent and opens no page
-  readOnly: boolean;
+  // The connection's state, "blank" for a page with no URL yet, or "waiting"
+  // for the agent in a view only
+  status: BrowserConnectionState | "blank" | "waiting";
   onRetry: () => void;
   onNewTab: () => void;
 }
 
 /** The view's state while it has no page to show. */
-function BrowserStatus({
-  status,
-  readOnly,
-  onRetry,
-  onNewTab,
-}: BrowserStatusProps) {
+function BrowserStatus({ status, onRetry, onNewTab }: BrowserStatusProps) {
   const t = useTranslations("chat.browser");
   const content = (() => {
-    switch (
-      readOnly && (status === "blank" || status === "live") ? "waiting" : status
-    ) {
+    switch (status) {
       case "waiting":
         return {
           icon: SvgGlobe,

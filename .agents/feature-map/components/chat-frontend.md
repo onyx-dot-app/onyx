@@ -328,10 +328,12 @@
   `settings.chrome_browser_available`). `ChatRightPanel` reads
   `/api/chat/sessions/{id}/browser/chrome` (`useChromeBrowserState`, polled
   while the Chrome tab is open or the chat has access) and passes it to
-  `ChromeBrowserPanel`: connect the extension, an idle note, or, with access,
-  a slim bar (Stop) over a full-panel read-only `BrowserPanel` that streams
-  the agent's tab from `/browser/chrome/ws` (`useBrowserStream` with
-  `chromeBrowserStreamUrl`). Onyx asks per site with the normal tool approval
+  `ChromeBrowserPanel`: connect the extension, an idle note, a note while the
+  agent's tab is behind another tab (`background`; Chrome does not paint it),
+  or a read-only `BrowserPanel` that streams the agent's tab from
+  `/browser/chrome/ws` (`useBrowserStream` with `chrome`), with a Stop pill
+  under the frame. The view mounts only while the panel is open, so closing
+  the panel closes its socket and Chrome stops streaming. Onyx asks per site with the normal tool approval
   card: the panel shows the chat's pending `browser_*` approvals over the
   preview (or over the idle note), and the timeline shows the same cards. A turn picks its browser when it starts
   (`backend/onyx/chat/process_message.py`), so while the chat has access, `ChatRightPanel`

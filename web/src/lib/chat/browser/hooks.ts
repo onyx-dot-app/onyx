@@ -31,6 +31,7 @@ import {
   browserPageTitle,
   type BrowserSocketState,
   browserStreamUrl,
+  chromeBrowserStreamUrl,
   countRunningBrowserPages,
   createBrowserStreamClient,
   createFramePainter,
@@ -188,8 +189,8 @@ interface UseBrowserStreamOptions {
   // Connects while true and the canvas is mounted; the api_server keeps the
   // VM awake for a viewer
   active: boolean;
-  // The websocket to open; the chat's sandbox browser by default
-  url?: string;
+  // The read-only view of the user's Chrome, not the sandbox's browser
+  chrome?: boolean;
   // `sessionId` is the chat whose browser downloaded the file
   onDownload: (download: BrowserDownload, sessionId: string) => void;
   onError: (message: string) => void;
@@ -219,7 +220,7 @@ export interface BrowserStream {
 export function useBrowserStream({
   sessionId,
   active,
-  url,
+  chrome = false,
   onDownload,
   onError,
 }: UseBrowserStreamOptions): BrowserStream {
@@ -253,7 +254,9 @@ export function useBrowserStream({
     let selected: string | null | undefined;
     const client = createBrowserStreamClient({
       url: () =>
-        url === undefined ? browserViewUrl(sessionId, false) : Promise.resolve(url),
+        chrome
+          ? Promise.resolve(chromeBrowserStreamUrl(sessionId, window.location))
+          : browserViewUrl(sessionId, false),
       events: {
         onState: (socketState) => {
           painter.clear();
@@ -287,7 +290,7 @@ export function useBrowserStream({
       setHasFrame(false);
       dispatch({ type: "reset" });
     };
-  }, [active, sessionId, url, generation]);
+  }, [active, sessionId, chrome, generation]);
 
   // Another chat's connection, before its effect stops it, takes nothing
   const send = useCallback(
@@ -552,14 +555,11 @@ export function useChatBrowserTabs({
   };
 }
 
-// The chat's Chrome state changes in Chrome (a bind, a stop), so the
-// panel polls it while it shows, and the chat reads it once otherwise
 const CHROME_POLL_MS = 2_000;
 
 /**
- * The chat's use of the user's own Chrome; no fetch for a null chat. It
- * polls while `polling` and while the chat has Chrome access, so access that
- * starts or ends anywhere shows soon. A failed fetch retries.
+ * The chat's use of the user's own Chrome; no fetch for a null chat. It polls
+ * while `polling` or while the chat has access, as access changes in Chrome.
  */
 export function useChromeBrowserState(
   sessionId: string | null,
@@ -575,13 +575,8 @@ export function useChromeBrowserState(
   );
 }
 
-export type WaitingSiteApproval = Extract<
-  ReturnType<typeof readWaitingToolRequests>[number],
-  { kind: "approval" }
->;
-
 /** The chat's approvals that wait for its browser tools. */
-export function useWaitingSiteApprovals(): WaitingSiteApproval[] {
+export function useWaitingSiteApprovals() {
   const tree = useCurrentMessageTree();
   return useMemo(
     () =>

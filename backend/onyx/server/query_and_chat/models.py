@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -658,8 +658,7 @@ class ChatArtifactFile(PublishedFileView):
     access: ChatArtifactAccess
 
 
-# The Onyx extension's socket and the chat's Chrome state
-# (chrome_browser.py).
+# The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).
 
 
 class ExtensionTokenResponse(BaseModel):
@@ -671,6 +670,10 @@ class ExtensionHello(BaseModel):
     installation_id: UUID
     label: str = Field(default="Chrome", max_length=200)
     version: str = Field(default="", max_length=50)
+
+
+class PingMessage(BaseModel):
+    type: Literal["ping"]
 
 
 class CommandResultMessage(CommandResult):
@@ -696,12 +699,23 @@ class GrantEnded(BaseModel):
     chat_session_id: UUID
 
 
+ExtensionMessage = Annotated[
+    PingMessage
+    | CommandResultMessage
+    | GrantReportMessage
+    | FrameMessage
+    | PointerMessage
+    | GrantEnded,
+    Field(discriminator="type"),
+]
+
+
 class ChromeGrantView(BaseModel):
     """The chat's Chrome access as the web app sees it."""
 
     tabs: list[GrantTab]
     current: str | None
-    # The sites that the chat may use now.
+    # The chat's approved sites; "Approve once" sites last only for their turn.
     origins: list[str]
     expires_at: float
     side_panel: bool

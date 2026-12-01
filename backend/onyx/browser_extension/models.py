@@ -37,16 +37,22 @@ class GrantTab(BaseModel):
     background: bool = False
 
 
-class ChromeGrant(BaseModel):
+class GrantReport(BaseModel):
+    """A grant's tabs as the extension reports them after a bind and after
+    each change."""
+
+    chat_session_id: UUID
+    tabs: list[GrantTab] = Field(max_length=50)
+    current: str | None = None
+
+
+class ChromeGrant(GrantReport):
     """The access of one installation to one chat. The allowed sites are not
     stored: they are the chat's session approvals plus `once_origins`."""
 
     user_id: UUID
     installation_id: UUID
-    chat_session_id: UUID
     chat_title: str = Field(max_length=500)
-    tabs: list[GrantTab] = Field(max_length=50)
-    current: str | None = None
     expires_at: float
     # True when the extension's side panel started the binding; the extension
     # ends it when the panel closes.
@@ -55,15 +61,6 @@ class ChromeGrant(BaseModel):
     # Sites that "Approve once" allowed, for the response with this id.
     once_origins: list[str] = Field(default_factory=list, max_length=50)
     once_response_id: int | None = None
-
-
-class GrantReport(BaseModel):
-    """A grant's tabs as the extension reports them after a bind and after
-    each change."""
-
-    chat_session_id: UUID
-    tabs: list[GrantTab] = Field(max_length=50)
-    current: str | None = None
 
 
 class FrameReport(BaseModel):
@@ -76,6 +73,8 @@ class FrameReport(BaseModel):
     height: int = Field(ge=1, le=20000)
     # Base64 JPEG
     data: str = Field(max_length=3 << 20)
+    # Set when stored; changes with each one.
+    seq: int = 0
 
 
 class PointerReport(BaseModel):
@@ -86,16 +85,8 @@ class PointerReport(BaseModel):
     phase: Literal["move", "click"]
     x: float
     y: float
-
-
-class PreviewFrame(FrameReport):
-    """A stored frame; `seq` changes with each one."""
-
-    seq: int
-
-
-class PreviewPointer(PointerReport):
-    seq: int
+    # Set when stored; changes with each one.
+    seq: int = 0
 
 
 class CommandError(BaseModel):
