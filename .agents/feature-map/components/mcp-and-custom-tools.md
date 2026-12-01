@@ -495,8 +495,7 @@ cannot save Always allow on an action whose admin value is not Ask.
   a company install setting above NOT_AVAILABLE; a change to true deletes the
   shares and sets AVAILABLE. `is_public` false sets NOT_AVAILABLE with `users`
   and `groups` as the shares. `available_in_craft` is the
-  old kind row column; the alias still reads and writes it, and nothing else
-  uses it.
+  old kind row column; only the deprecated alias reads or writes it at runtime.
 
 **Outbound safety.** `server/features/mcp/ssrf.py:mcp_ssrf_httpx_client_factory`
 checks every request the MCP SDK makes, redirects included, at the admin SSRF

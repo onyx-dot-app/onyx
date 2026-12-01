@@ -1,7 +1,8 @@
-"""Shared MCP request attribution.
+"""Shared request attribution for integration endpoints.
 
-The credential resolver and the approval evaluator must agree, exactly, on which
-enabled `MCPServer` (if any) a sandbox request belongs to — otherwise a
+MCP servers and OpenAPI and GraphQL integrations use these helpers. The
+credential resolver and the approval evaluator must agree, exactly, on which
+enabled integration endpoint (if any) a sandbox request belongs to — otherwise a
 request could be gated as one server but injected with another's credentials, or
 gated by one layer and not the other. Both import these pure primitives so the
 attribution is defined once.
@@ -99,7 +100,7 @@ def parse_target(server_id: int, server_url: str) -> CraftMCPTarget | None:
     port = parsed.port if parsed.port is not None else _SCHEME_DEFAULT_PORTS.get(scheme)
     if not scheme or not parsed.hostname or port is None:
         logger.warning(
-            "MCP server %s has an unusable server_url; "
+            "integration %s has an unusable endpoint URL; "
             "it will not be reachable from sandboxes",
             server_id,
         )
@@ -144,10 +145,10 @@ def host_targets(
 def match_request(
     targets: tuple[CraftMCPTarget, ...], request: http.Request
 ) -> CraftMCPTarget | None:
-    """The MCP server owning ``request``, or ``None`` — the single attribution
+    """The integration endpoint owning ``request``, or ``None`` — the single attribution
     the gate evaluator and the credential resolver both key off.
 
-    Longest configured path prefix wins when servers share a host. Raises
+    Longest configured path prefix wins when endpoints share a host. Raises
     ``AmbiguousMCPTargetError`` on a tie at the longest prefix — picking one
     would gate as (or inject credentials of) an arbitrary server.
     """
