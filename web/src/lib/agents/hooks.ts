@@ -162,8 +162,9 @@ export function usePinnedAgents() {
   // nothing replaced the list since it started: not a later write, and not a
   // copy (a refresh, or another user's pins).
   const listGenerationRef = useRef(0);
-  // The pins as last copied from the server: what a failed write restores,
-  // since its own starting list may be an earlier write that never saved.
+  // The pins the server holds, as last copied or written: what a failed write
+  // restores, since its own starting list may be an earlier write that never
+  // saved.
   const savedPinsRef = useRef<MinimalAgent[]>([]);
 
   useEffect(() => {
@@ -209,6 +210,7 @@ export function usePinnedAgents() {
 
       try {
         await pinAgents(newPinned.map((a) => a.id));
+        savedPinsRef.current = newPinned;
         refreshUser();
       } catch (error) {
         if (listGenerationRef.current === generation)
@@ -228,6 +230,7 @@ export function usePinnedAgents() {
 
       try {
         await pinAgents(newPinnedAgents.map((a) => a.id));
+        savedPinsRef.current = newPinnedAgents;
         refreshUser();
       } catch (error) {
         if (listGenerationRef.current === generation)

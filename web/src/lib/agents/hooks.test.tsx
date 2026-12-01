@@ -102,6 +102,24 @@ describe("usePinnedAgents", () => {
     expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([1]);
   });
 
+  it("keeps a saved write when a later one fails", async () => {
+    signedIn("resolved", [1]);
+    jest
+      .mocked(pinAgents)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("failed"));
+    const { result } = renderHook(() => usePinnedAgents());
+
+    await act(() => result.current.togglePinnedAgent(agents[1]!, true));
+    await act(() =>
+      result.current.togglePinnedAgent(agents[2]!, true).catch(() => undefined)
+    );
+
+    expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([
+      1, 2,
+    ]);
+  });
+
   it("writes the full list once the user's pins are in", async () => {
     signedIn("resolved", [1]);
     const { result } = renderHook(() => usePinnedAgents());
