@@ -793,10 +793,8 @@ Secret with the metrics token in the agent namespace (Secrets are namespaced).
 {{- end }}
 
 {{/*
-Sandbox container image and pull policy. Shared by the sandbox-pod PodTemplate
-and the image-prepull DaemonSet: the prepull only pins layers the sandbox pods
-actually use if both resolve to the identical reference, and a drift here is
-invisible (the DaemonSet looks healthy while every sandbox still cold-pulls).
+Image and pull policy of the Firecracker preflight check, unless
+craft.firecrackerPreflight.image sets its own.
 */}}
 {{- define "onyx.sandboxImage" -}}
 {{- (index .Values.configMap "SANDBOX_CONTAINER_IMAGE") | default (printf "onyxdotapp/sandbox:%s" (.Values.global.version | default .Chart.AppVersion)) -}}
