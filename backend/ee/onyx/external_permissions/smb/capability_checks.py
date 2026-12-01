@@ -266,8 +266,12 @@ _SHARE_PERMISSIONS_LOCATION = (
     "Advanced Sharing, Permissions."
 )
 _NARROW_SHARE_FIX = (
-    "Give the share Read for Everyone or Authenticated Users and restrict "
-    "access with NTFS permissions, or index this share without permission sync."
+    "Give the share Read for Everyone, Authenticated Users or Domain Users "
+    "and restrict access with NTFS permissions, or index this share without "
+    "permission sync."
+)
+_PRIVATE_UNTIL_FIXED = (
+    "Until then, permission sync gives no user access to the files of this share."
 )
 _EVERY_USER_NAMES = ("Everyone", "Authenticated Users", "Domain Users")
 
@@ -284,9 +288,9 @@ class _SharePermissionsCheck(_DirectoryCheck):
             check_id=SHARE_PERMISSIONS_CHECK_ID,
             display_name="The share lets in every domain user",
             remediation=(
-                f"{_SHARE_PERMISSIONS_LOCATION} Give Read to Everyone or "
-                "Authenticated Users there, and restrict access with NTFS "
-                "permissions. If Onyx cannot read the share permissions, check "
+                f"{_SHARE_PERMISSIONS_LOCATION} Give Read to Everyone, "
+                "Authenticated Users or Domain Users there, with no deny entry, "
+                "and restrict access with NTFS permissions. If Onyx cannot read the share permissions, check "
                 "them yourself, then turn on 'Share Permissions Confirmed' "
                 "below Path Prefix."
             ),
@@ -328,7 +332,8 @@ class _SharePermissionsCheck(_DirectoryCheck):
             f"{', '.join(access.allowed) or 'nobody'}{denied}. Onyx reads each "
             "file's NTFS permissions, so it would show files to users the share "
             f"refuses. {_NARROW_SHARE_FIX} 'Share Permissions Confirmed' does "
-            "not change this: Onyx read the share permissions itself."
+            "not change this: Onyx read the share permissions itself. "
+            f"{_PRIVATE_UNTIL_FIXED}"
         )
 
     def _confirmed_by_admin(self, config: SmbConnectorConfig) -> CheckOutput:
@@ -337,12 +342,14 @@ class _SharePermissionsCheck(_DirectoryCheck):
                 f"Onyx cannot read the permissions of the share '{config.share}': "
                 "Windows shows them only to an administrator of the file server. "
                 f"Check them yourself. {_SHARE_PERMISSIONS_LOCATION} If they give "
-                "Read to Everyone, Authenticated Users or Domain Users (a new "
-                "share gives Read to Everyone), turn on 'Share Permissions "
+                "Read to Everyone, Authenticated Users or Domain Users with no "
+                "deny entry (a new share gives Read to Everyone), turn on 'Share "
+                "Permissions "
                 "Confirmed' below Path Prefix. Each file's NTFS permissions then "
                 "decide who finds it. If they let in fewer users, for example "
                 "only an HR group, leave it off: Onyx would show the files to "
-                f"users the share refuses. {_NARROW_SHARE_FIX}"
+                f"users the share refuses. {_NARROW_SHARE_FIX} "
+                f"{_PRIVATE_UNTIL_FIXED}"
             )
         return CheckOutput(
             summary="An admin confirmed that the share lets in every domain user",

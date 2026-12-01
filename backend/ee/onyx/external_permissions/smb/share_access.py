@@ -4,7 +4,7 @@ Windows gives a user a file over the network only when both the share
 permissions and the file's NTFS permissions allow it. Permission sync reads
 the NTFS permissions of each file, so its access is right only when the share
 lets in every user: Everyone, Authenticated Users or Domain Users with Read,
-and no deny entry for a user. That is the setup Microsoft recommends.
+and no deny entry for a user.
 """
 
 from pydantic import BaseModel
@@ -21,6 +21,7 @@ from ee.onyx.external_permissions.smb.directory import ActiveDirectory
 from onyx.connectors.smb.models import DirectoryGroup
 from onyx.connectors.smb.security_descriptor import AceKind, SecurityDescriptor
 from onyx.connectors.smb.sid import domain_sid_of, normalize_sid
+from onyx.connectors.smb.source_operations import SmbSourceOperations
 
 _DOMAIN_USERS_RID = 513
 _WELL_KNOWN_NAMES: dict[str, str] = {
@@ -79,3 +80,17 @@ def share_access(
     return ShareAccess(
         admits_every_user=admits_every_user, allowed=allowed, denied=denied
     )
+
+
+def share_lets_in_every_user(
+    ops: SmbSourceOperations,
+    directory: ActiveDirectory,
+    share_permissions_confirmed: bool,
+) -> bool:
+    """Whether permission sync may grant NTFS access on this share. Onyx reads
+    the share permissions when the server shows them; otherwise the admin's
+    confirmation decides."""
+    descriptor: SecurityDescriptor | None = ops.read_share_security_descriptor()
+    if descriptor is None:
+        return share_permissions_confirmed
+    return share_access(descriptor, directory).admits_every_user

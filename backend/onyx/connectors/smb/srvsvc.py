@@ -61,6 +61,11 @@ class SrvsvcShareNotFoundError(SrvsvcError):
     """The server has no share of that name."""
 
 
+class SrvsvcUnsupportedError(SrvsvcError):
+    """The server does not offer the Server Service or this call, e.g. a NAS
+    with its own SMB server."""
+
+
 def _header(ptype: int, body_length: int, call_id: int) -> bytes:
     return _HEADER.pack(
         5,
@@ -117,15 +122,22 @@ def _raise_fault(message: bytes) -> None:
     if status == _NCA_ACCESS_DENIED:
         raise SrvsvcAccessDeniedError("The server refused the call.")
     if status == _NCA_OP_RNG_ERROR:
-        raise SrvsvcError("The server does not offer NetrShareGetInfo.")
+        raise SrvsvcUnsupportedError("The server does not offer NetrShareGetInfo.")
     raise SrvsvcError(f"The server failed the call with RPC fault {status:#010x}.")
 
 
 def check_bind_ack(message: bytes) -> None:
     """Raises unless the server accepted the interface."""
+    try:
+        _check_bind_ack(message)
+    except struct.error as e:
+        raise SrvsvcError(f"The bind answer is malformed: {e}") from e
+
+
+def _check_bind_ack(message: bytes) -> None:
     ptype, _, _ = _parse_header(message)
     if ptype == _PTYPE_BIND_NAK:
-        raise SrvsvcError("The server refused the Server Service interface.")
+        raise SrvsvcUnsupportedError("The server refused the Server Service interface.")
     if ptype != _PTYPE_BIND_ACK:
         raise SrvsvcError(f"The server answered the bind with RPC type {ptype}.")
     offset: int = _HEADER.size + 8  # max_xmit, max_recv, assoc_group_id
@@ -137,7 +149,7 @@ def check_bind_ack(message: bytes) -> None:
         raise SrvsvcError("The server accepted no presentation context.")
     (result,) = _U16.unpack_from(message, offset + 4)
     if result != 0:
-        raise SrvsvcError("The server refused the NDR transfer syntax.")
+        raise SrvsvcUnsupportedError("The server refused the NDR transfer syntax.")
 
 
 def _ndr_string(value: str) -> bytes:

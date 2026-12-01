@@ -29,7 +29,7 @@ CA_CERT_PATH = Path(
 )
 DOMAIN = "ONYXTEST"
 SHARE = "plans"
-# Its share permissions let in Engineering only.
+# Its share permissions let in Administrators and Engineering only.
 NARROW_SHARE = "hr"
 SERVICE_ACCOUNT = "svc-onyx"
 MAIL_DOMAIN = "onyx.test"

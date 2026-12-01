@@ -1000,8 +1000,9 @@ class SmbSourceOperations(SourceOperations):
     )
     def read_share_security_descriptor(self) -> SecurityDescriptor | None:
         """The share's own permissions (the share ACL, not NTFS), through the
-        Server Service RPC. None when the service account may not read them:
-        Windows shows them only to an administrator of the file server."""
+        Server Service RPC. None when the server does not show them: Windows
+        shows them only to an administrator of the file server, and some
+        servers do not offer the call."""
         config: SmbConnectorConfig = self._config()
         pipe: str = f"\\\\{config.host}\\IPC$\\{srvsvc.PIPE_NAME}"
         target: str = f"the permissions of the share '{config.share}'"
@@ -1030,6 +1031,9 @@ class SmbSourceOperations(SourceOperations):
         try:
             data: bytes = self._call(call, target)
         except (SmbAccessDeniedError, srvsvc.SrvsvcAccessDeniedError):
+            return None
+        except srvsvc.SrvsvcUnsupportedError:
+            logger.info("The file server does not offer the share permissions RPC")
             return None
         except srvsvc.SrvsvcShareNotFoundError as e:
             raise ConnectorValidationError(

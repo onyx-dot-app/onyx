@@ -554,7 +554,7 @@ class SmbConnector(
         may list it. The doc sync makes any indexed file this does not list
         private, so the window is ignored."""
         walker: SmbAccessWalker | None = build_access_walker(
-            self.ops, self.email_attribute
+            self.ops, self.email_attribute, self.share_permissions_confirmed
         )
         if walker is None:
             raise RuntimeError(
