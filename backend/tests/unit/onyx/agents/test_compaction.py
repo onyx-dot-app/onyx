@@ -75,16 +75,21 @@ from onyx.llm.models import (
     GenerationRequest,
     ImageContentPart,
     Message,
+    NamedToolChoice,
+    ReasoningEffort,
     SystemMessage,
     TextContent,
     ThinkingDeltaEvent,
     ToolCall,
+    ToolChoice,
+    ToolChoiceOptions,
     ToolDefinition,
     ToolResult,
     ToolResultMessage,
     UserMessage,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
+from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.traces import TraceContentMode
 from tests.unit.onyx.agents.checkpoint_storage import CheckpointStorage, SavedCheckpoint
@@ -94,9 +99,19 @@ TASK = "Compare the evidence and preserve citations."
 
 
 class ContextModel(LLM):
-    def __init__(self, *, tool_rounds: int = 0, reject_first: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        tool_rounds: int = 0,
+        reject_first: bool = False,
+        max_input_tokens: int = 1200,
+        summary_replies: Sequence[AssistantMessage | Exception] = (),
+    ) -> None:
         self.tool_rounds = tool_rounds
         self.reject_first = reject_first
+        self.max_input_tokens = max_input_tokens
+        # Replies to the first summary requests; later ones get a default summary.
+        self.summary_replies = list(summary_replies)
         self.generations: list[GenerationRequest] = []
         self.summaries: list[GenerationRequest] = []
         self.contexts: list[GenerationContext] = []
@@ -107,7 +122,7 @@ class ContextModel(LLM):
         return LLMConfig(
             model_provider="openai",
             model_name="test",
-            max_input_tokens=1200,
+            max_input_tokens=self.max_input_tokens,
             temperature=0,
         )
 
@@ -125,6 +140,11 @@ class ContextModel(LLM):
         if context and context.flow == LLMFlow.CHAT_HISTORY_SUMMARIZATION:
             self.summaries.append(request.model_copy(deep=True))
             assert request_tokens(request) <= context_budget(self).input_limit
+            if self.summary_replies:
+                reply = self.summary_replies.pop(0)
+                if isinstance(reply, Exception):
+                    raise reply
+                return reply
             return AssistantMessage(
                 content=[
                     TextContent(
@@ -960,6 +980,189 @@ def test_image_replay_cost_controls_compaction_and_output_allowance(
     )
     assert history == original
     assert prompt_metadata(history[0]).image_token_count == stored_image_tokens
+
+
+CACHED_PREFIX_TOOLS = (
+    ToolDefinition(name="lookup", description="Search", parameters={}),
+    ToolDefinition(name="fetch", description="Read a page", parameters={}),
+)
+CACHED_PREFIX_STEP = PreparedStep(
+    system_prompt="Answer from the gathered evidence.",
+    allowed_tool_names=frozenset({"lookup"}),
+    options=GenerationOptions(
+        reasoning_effort=ReasoningEffort.HIGH,
+        tool_choice=ToolChoiceOptions.AUTO,
+        max_tokens=512,
+    ),
+)
+
+
+def _history_filling(model: ContextModel, share: float) -> list[Message]:
+    """A completed tool turn and a new task whose step request is about
+    `share` of the model's input limit."""
+    history: list[Message] = [
+        UserMessage(id="question", content="Old question"),
+        AssistantMessage(
+            id="call", content=[ToolCall(id="old", name="lookup", arguments={})]
+        ),
+        ToolResultMessage(
+            id="result", tool_call_id="old", tool_name="lookup", content=""
+        ),
+        AssistantMessage(id="answer", content=[TextContent(text="Old answer")]),
+        UserMessage(id="task", content=TASK),
+    ]
+    unit = "Evidence "
+    base = request_tokens(
+        CACHED_PREFIX_STEP.generation_request(history, tools=CACHED_PREFIX_TOOLS)
+    )
+    target = int(context_budget(model).input_limit * share)
+    history[2] = history[2].model_copy(
+        update={"content": unit * ((target - base) // count_tokens(unit * 100) * 100)}
+    )
+    return history
+
+
+def test_summary_request_extends_the_step_request_with_one_instruction() -> None:
+    model = ContextModel(max_input_tokens=64000)
+    source = _history_filling(model, 0.9)
+    budget = context_budget(model)
+    run = Run(
+        RunState(run_id="run", agent_id="agent", status=RunStatus.RUNNING),
+        CancellationSignal(),
+    )
+    step_request = CACHED_PREFIX_STEP.generation_request(
+        source, tools=CACHED_PREFIX_TOOLS
+    )
+    assert budget.trigger < request_tokens(step_request)
+
+    request = _compact_context(
+        run,
+        model,
+        source,
+        CACHED_PREFIX_STEP,
+        GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=CACHED_PREFIX_TOOLS,
+    )
+
+    # Everything before the instruction matches the step request, so the
+    # provider reads the prefix that earlier steps cached.
+    assert model.summaries == [
+        step_request.model_copy(
+            update={
+                "messages": [
+                    *step_request.messages,
+                    UserMessage(content=AGENT_COMPACTION_PROMPT),
+                ]
+            }
+        )
+    ]
+    assert [context.flow for context in model.contexts] == [
+        LLMFlow.CHAT_HISTORY_SUMMARIZATION
+    ]
+    checkpoint = run.snapshot().checkpoint
+    assert checkpoint is not None
+    assert checkpoint.covered_through_message_id == "result"
+    assert checkpoint.summary.startswith("Summary revision 1")
+    assert request.messages == working_messages(source, checkpoint)
+    assert request_tokens(request) < budget.trigger
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        AssistantMessage(content=[ToolCall(id="new", name="lookup", arguments={})]),
+        AssistantMessage(
+            content=[
+                TextContent(text="Partial summary"),
+                ToolCall(id="new", name="lookup", arguments={}),
+            ]
+        ),
+        AssistantMessage(content=[TextContent(text="  ")]),
+        AssistantMessage(
+            content=[TextContent(text="Partial summary")], stop_reason="error"
+        ),
+        AssistantMessage(
+            content=[TextContent(text="Partial summary")], stop_reason="aborted"
+        ),
+        RuntimeError("Summary provider unavailable"),
+    ],
+    ids=["tool-call", "text-and-tool-call", "empty", "error", "aborted", "raised"],
+)
+def test_unusable_cached_prefix_summary_falls_back_to_batches(
+    reply: AssistantMessage | Exception,
+) -> None:
+    model = ContextModel(max_input_tokens=64000, summary_replies=[reply])
+    source = _history_filling(model, 0.9)
+    run = Run(
+        RunState(run_id="run", agent_id="agent", status=RunStatus.RUNNING),
+        CancellationSignal(),
+    )
+
+    _compact_context(
+        run,
+        model,
+        source,
+        CACHED_PREFIX_STEP,
+        GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=CACHED_PREFIX_TOOLS,
+    )
+
+    cached_prefix, *batches = model.summaries
+    assert cached_prefix.tools == list(CACHED_PREFIX_TOOLS)
+    assert batches
+    for batch in batches:
+        assert not batch.tools
+        assert batch.options.tool_choice == ToolChoiceOptions.NONE
+        assert batch.options.reasoning_effort == ReasoningEffort.OFF
+    checkpoint = run.snapshot().checkpoint
+    assert checkpoint is not None
+    assert checkpoint.summary.startswith(f"Summary revision {len(model.summaries)}")
+    assert checkpoint.covered_through_message_id == "result"
+
+
+@pytest.mark.parametrize(
+    ("share", "force", "tool_choice"),
+    [
+        (0.98, False, ToolChoiceOptions.AUTO),
+        (0.9, True, ToolChoiceOptions.AUTO),
+        (0.9, False, ToolChoiceOptions.REQUIRED),
+        (0.9, False, NamedToolChoice(name="lookup")),
+    ],
+    ids=["no-room-for-summary", "provider-rejected", "required", "named"],
+)
+def test_summary_uses_batches_when_the_step_request_cannot_hold_it(
+    share: float, force: bool, tool_choice: ToolChoice
+) -> None:
+    model = ContextModel(max_input_tokens=64000)
+    source = _history_filling(model, share)
+    prepared = CACHED_PREFIX_STEP.model_copy(
+        update={
+            "options": CACHED_PREFIX_STEP.options.model_copy(
+                update={"tool_choice": tool_choice}
+            )
+        }
+    )
+    run = Run(
+        RunState(run_id="run", agent_id="agent", status=RunStatus.RUNNING),
+        CancellationSignal(),
+    )
+
+    _compact_context(
+        run,
+        model,
+        source,
+        prepared,
+        GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=CACHED_PREFIX_TOOLS,
+        force=force,
+    )
+
+    assert model.summaries
+    assert all(not summary.tools for summary in model.summaries)
+    checkpoint = run.snapshot().checkpoint
+    assert checkpoint is not None
+    assert checkpoint.summary.startswith("Summary revision")
+    assert checkpoint.covered_through_message_id == "result"
 
 
 @pytest.mark.parametrize("reject_first", [False, True])

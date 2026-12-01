@@ -234,9 +234,14 @@ per image and cap output with `llm/token_budget.py:resolve_token_budget`
 **Compaction.** The runtime summarizes or truncates older history before a model
 call ([[agent-runtime]]). The summary reaches the model as a "Conversation
 summary" system message after the head, and the history after its cutoff
-follows. Summary input replaces attachment text with the file name and ID
-(`PromptMetadata.compaction_text`), so facts only in an attachment body survive
-only through the forgotten-files notice and a file tool. In a session that keeps
+follows. The summary request is the assembled request with
+`prompts/compression_prompts.py:AGENT_COMPACTION_PROMPT` appended as the last
+user message, so it reads the cached prefix and sees what the model saw. The
+batch fallback sends `AGENT_COMPACTION_BATCH_PROMPT` as its system prompt and
+replaces attachment text with the file name and ID
+(`PromptMetadata.compaction_text`). Facts that only an attachment body holds
+can be lost with the summarized prefix; the forgotten-files notice and a file
+tool recover them. In a session that keeps
 content, `db/chat_response.py` saves a changed summary as a `SUMMARY` row whose
 parent is the response where compaction ran. The next turn loads the summary of
 the nearest ancestor on its branch (`db/chat.py:find_summary_for_branch`), so a

@@ -30,8 +30,14 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
+from onyx.prompts.compression_prompts import (
+    AGENT_COMPACTION_BATCH_PROMPT,
+    AGENT_COMPACTION_PROMPT,
+)
 from onyx.tracing.flows import LLMFlow
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 COMPACTION_TRIGGER_RATIO = 0.85
 RECENT_CONTEXT_RATIO = 0.2
@@ -297,6 +303,78 @@ class _SummaryInput:
         return "\n\n".join(parts)
 
 
+def _summarize_in_batches(
+    model: LLM,
+    messages: list[Message],
+    summary: str,
+    budget: ContextBudget,
+    generation_context: GenerationContext,
+    token_counter: Callable[[str], int],
+    deadline: float,
+) -> str:
+    """Fold transcript batches of `messages` into `summary` with requests that
+    share no prefix with the agent's requests."""
+    input_budget = (
+        budget.input_limit
+        - budget.summary
+        - token_counter(AGENT_COMPACTION_BATCH_PROMPT)
+    )
+    if input_budget <= 0:
+        raise ContextLimitError("The model input limit is too small for a summary")
+    source = _SummaryInput(messages)
+    for _ in range(MAX_SUMMARY_BATCHES):
+        if source.message is None:
+            break
+        available = (
+            input_budget
+            - token_counter(summary)
+            - MESSAGE_OVERHEAD_TOKENS
+            - token_counter("Previous summary:\n\nHistory:\n")
+        )
+        if available <= 0:
+            raise ContextLimitError("The summary leaves no room for history")
+        batch = source.take(available)
+        if not batch:
+            raise ContextLimitError(
+                "A summary source label exceeds the available input"
+            )
+        if generation_context.cancellation:
+            generation_context.cancellation.check()
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise ContextLimitError("Compaction exceeded its time budget")
+        response = model.invoke(
+            GenerationRequest(
+                system_prompt=AGENT_COMPACTION_BATCH_PROMPT,
+                messages=[
+                    UserMessage(
+                        content=f"Previous summary:\n{summary}\n\nHistory:\n{batch}"
+                    )
+                ],
+                options=GenerationOptions(
+                    max_tokens=budget.summary,
+                    tool_choice=ToolChoiceOptions.NONE,
+                    reasoning_effort=ReasoningEffort.OFF,
+                ),
+            ),
+            generation_context.model_copy(
+                update={
+                    "flow": LLMFlow.CHAT_HISTORY_SUMMARIZATION,
+                    "total_timeout_s": remaining,
+                }
+            ),
+        )
+        if not response.text.strip() or response.stop_reason in {
+            "error",
+            "aborted",
+        }:
+            raise ContextLimitError("The model did not produce a usable summary")
+        summary = response.text.strip()
+    if source.message is not None:
+        raise ContextLimitError("History exceeds the bounded summary workload")
+    return summary
+
+
 def compact_history(
     model: LLM,
     history: list[Message],
@@ -305,7 +383,15 @@ def compact_history(
     token_counter: Callable[[str], int] = count_tokens,
     *,
     input_start: int | None = None,
+    step_request: GenerationRequest | None = None,
 ) -> CompactionCheckpoint:
+    """Summarize history through the selected cutoff.
+
+    `step_request` is the request the step would send. When it can hold the
+    instruction and the summary, the summary request appends one instruction
+    message to it, so the provider reads its cached prefix. Otherwise, or when
+    that attempt gives no usable text, the history is summarized in batches.
+    """
     budget = context_budget(model)
     start = (
         checkpoint_boundary(history, previous, input_start=input_start)
@@ -350,64 +436,67 @@ def compact_history(
     cutoff_message_id = history[cutoff - 1].id
     if cutoff_message_id is None:
         raise ContextLimitError("Compaction source message has no identity")
-    summary = previous.summary if previous else ""
-    input_budget = (
-        budget.input_limit - budget.summary - token_counter(AGENT_COMPACTION_PROMPT)
-    )
-    if input_budget <= 0:
-        raise ContextLimitError("The model input limit is too small for a summary")
     deadline = monotonic() + min(
         generation_context.total_timeout_s or SUMMARY_TIMEOUT_SECONDS,
         SUMMARY_TIMEOUT_SECONDS,
     )
-    source = _SummaryInput(history[start:cutoff])
-    for _ in range(MAX_SUMMARY_BATCHES):
-        if source.message is None:
-            break
-        available = (
-            input_budget
-            - token_counter(summary)
-            - MESSAGE_OVERHEAD_TOKENS
-            - token_counter("Previous summary:\n\nHistory:\n")
-        )
-        if available <= 0:
-            raise ContextLimitError("The summary leaves no room for history")
-        batch = source.take(available)
-        if not batch:
-            raise ContextLimitError(
-                "A summary source label exceeds the available input"
-            )
+    instruction = UserMessage(content=AGENT_COMPACTION_PROMPT)
+    summary = ""
+    # A forced tool call or a response schema leaves no text answer. The
+    # step's options stay unchanged: tool choice and thinking settings,
+    # including a thinking budget derived from max_tokens, are part of the
+    # cache key.
+    if (
+        step_request is not None
+        and step_request.options.tool_choice
+        in (ToolChoiceOptions.AUTO, ToolChoiceOptions.NONE)
+        and step_request.options.structured_response_format is None
+        and request_tokens(step_request, token_counter)
+        + message_tokens(instruction, token_counter)
+        + budget.summary
+        <= budget.input_limit
+    ):
         if generation_context.cancellation:
             generation_context.cancellation.check()
-        remaining = deadline - monotonic()
-        if remaining <= 0:
-            raise ContextLimitError("Compaction exceeded its time budget")
-        response = model.invoke(
-            GenerationRequest(
-                system_prompt=AGENT_COMPACTION_PROMPT,
-                messages=[
-                    UserMessage(
-                        content=f"Previous summary:\n{summary}\n\nHistory:\n{batch}"
-                    )
-                ],
-                options=GenerationOptions(
-                    max_tokens=budget.summary,
-                    tool_choice=ToolChoiceOptions.NONE,
-                    reasoning_effort=ReasoningEffort.OFF,
+        try:
+            response = model.invoke(
+                step_request.model_copy(
+                    update={"messages": [*step_request.messages, instruction]}
                 ),
-            ),
-            generation_context.model_copy(
-                update={
-                    "flow": LLMFlow.CHAT_HISTORY_SUMMARIZATION,
-                    "total_timeout_s": remaining,
-                }
-            ),
+                generation_context.model_copy(
+                    update={
+                        "flow": LLMFlow.CHAT_HISTORY_SUMMARIZATION,
+                        "total_timeout_s": deadline - monotonic(),
+                    }
+                ),
+            )
+        except Exception:
+            logger.warning(
+                "Cached-prefix summary failed; summarizing in batches", exc_info=True
+            )
+        else:
+            if (
+                response.tool_calls
+                or response.stop_reason in {"error", "aborted"}
+                or not response.text.strip()
+            ):
+                logger.warning(
+                    "Cached-prefix summary gave no usable text (stop reason %s, %d tool calls); summarizing in batches",
+                    response.stop_reason,
+                    len(response.tool_calls),
+                )
+            else:
+                summary = response.text.strip()
+    if not summary:
+        summary = _summarize_in_batches(
+            model,
+            history[start:cutoff],
+            previous.summary if previous else "",
+            budget,
+            generation_context,
+            token_counter,
+            deadline,
         )
-        if not response.text.strip() or response.stop_reason in {"error", "aborted"}:
-            raise ContextLimitError("The model did not produce a usable summary")
-        summary = response.text.strip()
-    if source.message is not None:
-        raise ContextLimitError("History exceeds the bounded summary workload")
     checkpoint = CompactionCheckpoint(
         summary=summary,
         covered_through_message_id=cutoff_message_id,
