@@ -90,12 +90,10 @@ def _get_usage_value(usage: Any, key: str) -> int:
 
 
 @pytest.mark.skip(reason="OpenAI prompt caching is unreliable")
-@pytest.mark.skipif(
-    not os.environ.get("OPENAI_API_KEY"),
-    reason="OpenAI API key not available",
-)
+@pytest.mark.secrets(TestSecret.OPENAI_API_KEY)
 def test_openai_prompt_caching_reduces_costs(
     db_session: Session,  # noqa: ARG001
+    test_secrets: dict[TestSecret, str],
 ) -> None:
     """Test that OpenAI prompt caching reduces costs on subsequent calls.
 
@@ -106,7 +104,7 @@ def test_openai_prompt_caching_reduces_costs(
     for _ in range(attempts):
         # Create OpenAI LLM
         llm = LitellmLLM(
-            api_key=os.environ["OPENAI_API_KEY"],
+            api_key=test_secrets[TestSecret.OPENAI_API_KEY],
             model_provider="openai",
             model_name=CI_OPENAI_MODEL,
             max_input_tokens=128000,
@@ -205,12 +203,10 @@ def test_openai_prompt_caching_reduces_costs(
     )
 
 
-@pytest.mark.skipif(
-    not os.environ.get("ANTHROPIC_API_KEY"),
-    reason="Anthropic API key not available",
-)
+@pytest.mark.secrets(TestSecret.ANTHROPIC_API_KEY)
 def test_anthropic_prompt_caching_reduces_costs(
     db_session: Session,  # noqa: ARG001
+    test_secrets: dict[TestSecret, str],
 ) -> None:
     """Test that Anthropic prompt caching reduces costs on subsequent calls.
 
@@ -258,7 +254,7 @@ def test_anthropic_prompt_caching_reduces_costs(
 
     for model_name in candidate_models:
         llm = LitellmLLM(
-            api_key=os.environ["ANTHROPIC_API_KEY"],
+            api_key=test_secrets[TestSecret.ANTHROPIC_API_KEY],
             model_provider="anthropic",
             model_name=model_name,
             max_input_tokens=200000,
@@ -414,12 +410,10 @@ def test_vertex_claude_prompt_caching_reads_cache(
     )
 
 
-@pytest.mark.skipif(
-    not os.environ.get("OPENAI_API_KEY"),
-    reason="OpenAI API key not available",
-)
+@pytest.mark.secrets(TestSecret.OPENAI_API_KEY)
 def test_prompt_caching_with_conversation_history(
     db_session: Session,  # noqa: ARG001
+    test_secrets: dict[TestSecret, str],
 ) -> None:
     """Test that prompt caching works with multi-turn conversations.
 
@@ -427,7 +421,7 @@ def test_prompt_caching_with_conversation_history(
     """
     # Create OpenAI LLM
     llm = LitellmLLM(
-        api_key=os.environ["OPENAI_API_KEY"],
+        api_key=test_secrets[TestSecret.OPENAI_API_KEY],
         model_provider="openai",
         model_name=CI_OPENAI_MODEL,
         max_input_tokens=128000,
@@ -517,12 +511,10 @@ def test_prompt_caching_with_conversation_history(
     ), "Expected caching benefits in multi-turn conversation"
 
 
-@pytest.mark.skipif(
-    not os.environ.get("OPENAI_API_KEY"),
-    reason="OpenAI API key not available",
-)
+@pytest.mark.secrets(TestSecret.OPENAI_API_KEY)
 def test_no_caching_without_process_with_prompt_cache(
     db_session: Session,  # noqa: ARG001
+    test_secrets: dict[TestSecret, str],
 ) -> None:
     """Test baseline: without using process_with_prompt_cache, no special caching occurs.
 
@@ -530,7 +522,7 @@ def test_no_caching_without_process_with_prompt_cache(
     """
     # Create OpenAI LLM
     llm = LitellmLLM(
-        api_key=os.environ["OPENAI_API_KEY"],
+        api_key=test_secrets[TestSecret.OPENAI_API_KEY],
         model_provider="openai",
         model_name=CI_OPENAI_MODEL,
         max_input_tokens=128000,
