@@ -489,7 +489,11 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   sandbox publication, including reuse of an existing context image.
   `.github/workflows/cve-tracking.yml` observes releases independently of pin PRs.
   `.github/workflows/update-sandbox-browser.yml` uses the shared task-PR workflow
-  to update main and the four newest release lines every four hours.
+  to update main and the four newest release lines every four hours. Release
+  lines cut before the sandbox rename keep the image under the old `build/`
+  path, so the browser scripts and the CVE
+  digest check try that path too. Remove the fallback once no supported
+  release line has it.
 
 - **One sandbox per user, not per session.** A user's chat sessions share one
   VM or container, in separate session directories.
