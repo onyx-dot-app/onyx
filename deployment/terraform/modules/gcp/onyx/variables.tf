@@ -160,7 +160,7 @@ variable "bucket_force_destroy" {
 
 variable "enable_sandbox_archive_bucket" {
   type        = bool
-  description = "Create a bucket for chat sandbox session archives, encrypted with its own Cloud KMS key. Enables the Cloud KMS API when enable_project_apis is on. No workload identity gets access to it."
+  description = "Create a bucket for chat sandbox session archives, encrypted with its own Cloud KMS key. Enables the Cloud KMS API when enable_project_apis is on. No workload identity gets access to it. No Onyx service writes to it yet: chat sandbox session saves go to the normal Onyx file store."
   default     = false
 }
 

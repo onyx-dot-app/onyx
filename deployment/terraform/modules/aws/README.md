@@ -269,8 +269,9 @@ Inputs (common):
 - `enable_craft` (default true): the sandbox node group. With the default
   `craft_sandbox_runtime = "auto"` it is a Firecracker group. See "Chat
   sandboxes on Firecracker" below
-- `enable_sandbox_archive_bucket` (default false): a bucket for chat sandbox
-  session archives. See "Sandbox archive bucket" below
+- `enable_sandbox_archive_bucket` (default false): a bucket reserved for chat
+  sandbox session archives. No Onyx service writes to it yet. See "Sandbox
+  archive bucket" below
 
 ### `vpc`
 - Builds a VPC sized for EKS with multiple private and public subnets
@@ -347,7 +348,9 @@ Terraform resource, and Terraform would replace the running CNI.
 #### Sandbox archive bucket
 
 `onyx` creates a second `s3` instance when `enable_sandbox_archive_bucket` is
-true. The bucket holds chat sandbox session archives:
+true. The bucket is reserved for chat sandbox session archives. No Onyx
+service writes to it yet: session saves go to the normal Onyx file store. The
+bucket has:
 
 - Its own KMS key (`create_kms_key = true`), with rotation
 - Public access blocked, TLS required, versioning on

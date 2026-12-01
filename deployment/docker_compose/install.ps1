@@ -154,10 +154,12 @@ function Ensure-OnyxFile {
 }
 
 # ── .env File Helpers ────────────────────────────────────────────────────────
+# Read .env as UTF-8: Windows PowerShell 5.1 reads a file with no BOM in the
+# ANSI code page, and the rewrite would then corrupt non-ASCII values.
 
 function Set-EnvFileValue {
     param([string]$Path, [string]$Key, [string]$Value, [switch]$Uncomment)
-    $lines = Get-Content $Path
+    $lines = Get-Content -Encoding UTF8 $Path
     $found = $false
     $result = @()
     foreach ($line in $lines) {
@@ -174,7 +176,7 @@ function Set-EnvFileValue {
 # Deletes active KEY= lines and keeps commented ones. Returns $true when a line was removed.
 function Remove-EnvFileValue {
     param([string]$Path, [string]$Key)
-    $lines = @(Get-Content $Path)
+    $lines = @(Get-Content -Encoding UTF8 $Path)
     $kept = @($lines | Where-Object { $_ -notmatch "^${Key}=" })
     if ($kept.Count -eq $lines.Count) { return $false }
     Write-Utf8NoBom -Path $Path -Content (($kept -join "`n") + "`n")
@@ -183,9 +185,23 @@ function Remove-EnvFileValue {
 
 function Get-EnvFileValue {
     param([string]$Path, [string]$Key)
-    $match = Select-String -Path $Path -Pattern "^${Key}=(.*)" | Select-Object -First 1
+    $match = Select-String -Encoding UTF8 -Path $Path -Pattern "^${Key}=(.*)" | Select-Object -First 1
     if ($match) { return $match.Matches.Groups[1].Value.Trim().Trim('"', "'") }
     return $null
+}
+
+# Adds or removes one COMPOSE_PROFILES entry and keeps the others, which the
+# user turned on.
+function Set-ComposeProfile {
+    param([string]$Path, [string]$ProfileName, [bool]$Enabled)
+    $current = Get-EnvFileValue -Path $Path -Key "COMPOSE_PROFILES"
+    $profiles = @(($current -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $has = $profiles -contains $ProfileName
+    if ($Enabled -eq $has) { return $false }
+    if ($Enabled) { $profiles += $ProfileName }
+    else { $profiles = @($profiles | Where-Object { $_ -ne $ProfileName }) }
+    Set-EnvFileValue -Path $Path -Key "COMPOSE_PROFILES" -Value ($profiles -join ',')
+    return $true
 }
 
 function New-SecureSecret {
@@ -991,10 +1007,7 @@ function Main {
             Print-Info "Keeping existing configuration"
         }
         if ($script:LiteMode) {
-            $profiles = Get-EnvFileValue -Path $envFile -Key "COMPOSE_PROFILES"
-            if ($profiles -and $profiles -match 's3-filestore') {
-                Set-EnvFileValue -Path $envFile -Key "COMPOSE_PROFILES" -Value ""
-            }
+            [void](Set-ComposeProfile -Path $envFile -ProfileName "s3-filestore" -Enabled $false)
         }
     } else {
         Print-Info "No existing .env file found. Setting up new deployment..."
@@ -1013,10 +1026,15 @@ function Main {
         Print-Info "You can customize .env later for AI models and domain settings."
     }
 
-    # Clean up stale lite overlay if standard mode was selected
+    # Clean up stale lite overlay if standard mode was selected. Lite removed
+    # s3-filestore from COMPOSE_PROFILES; put it back, or the object store
+    # that standard mode uses stays stopped.
     if (-not $script:LiteMode -and (Test-Path $liteOverlayPath)) {
         Remove-Item -Force $liteOverlayPath
         Print-Info "Removed previous lite overlay (switching to standard mode)"
+        if (Set-ComposeProfile -Path $envFile -ProfileName "s3-filestore" -Enabled $true) {
+            Print-Info "Restored s3-filestore in COMPOSE_PROFILES (standard file store)"
+        }
     }
 
     # ── Step 6: Check Ports ───────────────────────────────────────────────

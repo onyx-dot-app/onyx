@@ -257,8 +257,9 @@ name plus an 8-character digest of it. Purge protection keeps the vault name tak
 #### Sandbox archive storage
 
 `onyx` creates a separate storage account when
-`enable_sandbox_archive_storage` is true. It holds chat sandbox session
-archives in the `sandbox-archives` container:
+`enable_sandbox_archive_storage` is true. Its `sandbox-archives` container is
+reserved for chat sandbox session archives. No Onyx service writes to it yet:
+session saves go to the normal Onyx file store. The account has:
 
 - Its own Key Vault key (`create_customer_managed_key = true`)
 - No anonymous access, no shared keys, versioning on
@@ -448,11 +449,25 @@ sandbox_node_vm_size     = "Standard_D8ds_v5" # default
 `"auto"` picks `"firecracker"` on an Intel D or E v5, v6 or v7
 `sandbox_node_vm_size`, and `"pod"` on other sizes. Set `"firecracker"` to make
 the plan fail on a size that cannot run it. Set `"pod"` to keep a pod sandbox
-pool. Set `enable_sandbox_node_pool = false` for no sandbox nodes. With `auto`, a sandbox runs as a pod when no KVM node can serve it.
-To keep those pods on their own nodes, add a pod sandbox pool:
+pool. Set `enable_sandbox_node_pool = false` for no sandbox nodes.
+
+With `auto`, a sandbox runs as a pod when no KVM node can serve it. When the
+module picks `"pod"`, the sandbox pool already runs these pods. When it picks
+`"firecracker"`, the `onyx.app/kvm` taint keeps pods off the sandbox pool, so
+add a pod sandbox pool for them. The flag applies only with the Firecracker
+runtime:
 
 ```hcl
 enable_craft_pod_sandbox_node_pool = true
+```
+
+The pods prefer nodes labeled `onyx.app/workload=sandbox`, but they can also
+run on other nodes. To keep them on the sandbox pools, set this Helm value:
+
+```yaml
+harnessSandbox:
+  nodeSelector:
+    onyx.app/workload: sandbox
 ```
 
 The `craft_sandbox_runtime` output gives the runtime that the module picked.

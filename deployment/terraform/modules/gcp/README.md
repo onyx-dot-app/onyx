@@ -294,7 +294,9 @@ deletes live objects after that many days.
 #### Sandbox archive bucket
 
 `onyx` creates a second `gcs` bucket when `enable_sandbox_archive_bucket` is
-true. It holds chat sandbox session archives:
+true. It is reserved for chat sandbox session archives. No Onyx service
+writes to it yet: session saves go to the normal Onyx file store. The bucket
+has:
 
 - Its own Cloud KMS key (`create_kms_key = true`). The composition enables the
   Cloud KMS API when `enable_project_apis` is on
@@ -651,11 +653,25 @@ craft_sandbox_runtime    = "auto" # default
 `sandbox_node_machine_type` (default `n2-standard-8`) without gVisor, and
 `"pod"` on other pools. Set `"firecracker"` to make the plan fail on a pool
 that cannot run it. Set `"pod"` to keep a pod sandbox pool. Set
-`enable_sandbox_node_pool = false` for no sandbox nodes. With `auto`, a sandbox runs as a pod when no KVM node can serve it.
-To keep those pods on their own nodes, add a pod sandbox pool:
+`enable_sandbox_node_pool = false` for no sandbox nodes.
+
+With `auto`, a sandbox runs as a pod when no KVM node can serve it. When the
+module picks `"pod"`, the sandbox pool already runs these pods. When it picks
+`"firecracker"`, the `onyx.app/kvm` taint keeps pods off the sandbox pool, so
+add a pod sandbox pool for them. The flag applies only with the Firecracker
+runtime:
 
 ```hcl
 enable_craft_pod_sandbox_node_pool = true
+```
+
+The pods prefer nodes labeled `onyx.app/workload=sandbox`, but they can also
+run on other nodes. To keep them on the sandbox pools, set this Helm value:
+
+```yaml
+harnessSandbox:
+  nodeSelector:
+    onyx.app/workload: sandbox
 ```
 
 The `craft_sandbox_runtime` output gives the runtime that the module picked.
