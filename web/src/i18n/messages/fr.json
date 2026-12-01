@@ -10895,9 +10895,6 @@
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {Aucune action} one {# action} other {# actions}}"
-      },
       "edit": {
         "tooltip": "Modifier l'agent"
       },
@@ -11154,7 +11151,8 @@
         },
         "search": {
           "placeholder": "Filtrer les actions..."
-        }
+        },
+        "title": "Actions"
       },
       "creator": {
         "all": {
@@ -11171,7 +11169,12 @@
         },
         "single": {
           "label": "Par {email}"
-        }
+        },
+        "title": "Créé par"
+      },
+      "label": "Filtrer",
+      "search": {
+        "placeholder": "Rechercher des personnes et des actions"
       }
     },
     "modals": {
@@ -11324,16 +11327,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {# Agent} other {# Agents}}"
-      },
       "empty": {
         "description": "Les agents que vous créez et ceux partagés avec vous apparaissent ici.",
-        "filteredDescription": "Aucun agent ne correspond à l’onglet et aux filtres sélectionnés.",
+        "filteredDescription": "Aucun agent ne correspond aux filtres sélectionnés.",
         "item": "agents"
       },
       "header": {
-        "description": "Personnalisez le comportement et les connaissances de l'IA pour vos cas d'usage et ceux de votre équipe.",
         "title": "Agents"
       },
       "newAgent": {
@@ -11346,27 +11345,35 @@
         "ariaLabel": "Page des agents"
       },
       "sections": {
-        "all": {
-          "title": "Tous les agents"
-        },
         "featured": {
-          "description": "Sélectionnés par votre équipe",
-          "title": "Agents à la une"
+          "title": "À la une"
+        },
+        "mine": {
+          "title": "Créés par vous"
+        },
+        "others": {
+          "title": "Créés par d'autres"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "Tous les agents"
-        },
-        "your": {
-          "label": "Vos agents"
-        }
+      "search": {
+        "placeholder": "Rechercher des agents"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "Insérer une variable utilisateur"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "par vous",
+        "owner": "par {email}",
+        "group": "par {group}",
+        "onyx": "par Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "Plus pour {name}",
+      "viewDetails": "Voir les détails"
     }
   },
   "auth": {
@@ -13597,14 +13604,6 @@
           "label": "Créer le projet"
         },
         "title": "Créer un nouveau projet"
-      },
-      "foldedPopover": {
-        "empty": {
-          "title": "Aucun projet trouvé"
-        },
-        "search": {
-          "placeholder": "Rechercher des projets..."
-        }
       },
       "folder": {
         "collapse": {
@@ -16509,9 +16508,6 @@
       "header": {
         "title": "Paramètres"
       },
-      "sectionSelect": {
-        "placeholder": "Sélectionnez une section"
-      },
       "tabs": {
         "appearance": {
           "label": "Apparence"
@@ -16934,14 +16930,19 @@
       }
     },
     "adminSidebar": {
-      "exitAdminPanel": {
-        "label": "Quitter le panneau d'administration"
-      },
-      "search": {
-        "label": "Rechercher"
-      },
       "searchInput": {
         "placeholder": "Rechercher..."
+      }
+    },
+    "appRail": {
+      "agents": {
+        "label": "Agents"
+      },
+      "chat": {
+        "label": "Discussions"
+      },
+      "scheduled": {
+        "label": "Planifiées"
       }
     },
     "appSidebar": {
@@ -16956,9 +16957,6 @@
       },
       "exploreAgents": {
         "label": "Explorer les agents"
-      },
-      "moreAgents": {
-        "label": "Plus d'agents"
       },
       "moveChatError": {
         "message": "Impossible de déplacer la discussion. Veuillez réessayer."
@@ -16984,9 +16982,6 @@
       },
       "customize": {
         "label": "Personnaliser"
-      },
-      "scheduledTasks": {
-        "label": "Tâches planifiées"
       }
     },
     "chatButton": {
@@ -17116,6 +17111,9 @@
         "title": "Raccourcis",
         "toggleSidebar": {
           "label": "Afficher/masquer la barre latérale"
+        },
+        "toggleOutputPanel": {
+          "label": "Afficher ou masquer le panneau de sortie"
         }
       }
     },
@@ -18196,7 +18194,6 @@
   "customize": {
     "title": "Personnaliser",
     "tabs": {
-      "label": "Sections de personnalisation",
       "skills": "Compétences",
       "integrations": "Intégrations",
       "plugins": "Plugins"
@@ -18398,34 +18395,7 @@
       "weekly": "{days} à {time}"
     },
     "list": {
-      "title": "Tâches planifiées",
-      "description": "Exécutez un prompt selon une planification. Chaque exécution s'ouvre comme un chat que vous pouvez lire et poursuivre.",
-      "search": "Rechercher des tâches",
-      "new": "Nouvelle tâche",
-      "never": "Jamais",
-      "notScheduled": "Non planifiée",
-      "loadFailed": "Impossible de charger vos tâches planifiées.",
-      "open": "Ouvrir {name}",
-      "columns": {
-        "name": "Nom",
-        "schedule": "Planification",
-        "lastRun": "Dernière exécution",
-        "nextRun": "Prochaine exécution",
-        "status": "Statut"
-      },
-      "empty": {
-        "title": "Aucune tâche planifiée pour le moment",
-        "description": "Créez une tâche pour exécuter un prompt selon une planification."
-      },
-      "noMatches": {
-        "title": "Aucune tâche correspondante",
-        "description": "Essayez une autre recherche ou un autre filtre."
-      },
-      "filter": {
-        "label": "Filtrer les tâches",
-        "all": "Toutes les tâches",
-        "unviewed": "Nouveaux résultats"
-      }
+      "new": "Nouvelle tâche"
     },
     "actions": {
       "runNow": "Exécuter une fois",
@@ -18539,6 +18509,46 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {Cette exécution attend votre approbation ci-dessous.} other {Cette exécution est en cours.}}",
       "startedAt": "Démarrée {time}",
       "viewTask": "Voir la tâche"
+    },
+    "home": {
+      "title": "Planifier une tâche",
+      "description": "Exécutez un prompt selon un calendrier. Une exécution qui démarre s’ouvre dans un chat que vous pouvez lire et poursuivre.",
+      "sidebarTitle": "Tâches",
+      "noTasks": "Aucune tâche planifiée",
+      "loadFailed": "Impossible de charger vos tâches.",
+      "retry": "Réessayer"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "Actualités du secteur",
+        "description": "Un récapitulatif hebdomadaire de ce qui a changé dans votre secteur.",
+        "prompt": "Recherchez sur le web les actualités les plus importantes de [votre secteur] de la semaine passée. Résumez les cinq principales en quelques phrases chacune, expliquez pourquoi chacune compte et donnez les liens vers les sources."
+      },
+      "competitorWatch": {
+        "title": "Veille concurrentielle",
+        "description": "Suivez les lancements, les prix et l’actualité de vos concurrents.",
+        "prompt": "Recherchez sur le web les actualités de la semaine passée concernant [noms des concurrents] : lancements de produits, changements de prix, partenariats, recrutements et financements. Indiquez ce qui a changé pour chaque concurrent, avec des liens vers les sources."
+      },
+      "morningBriefing": {
+        "title": "Point du matin",
+        "description": "Commencez chaque journée par ce qui demande votre attention.",
+        "prompt": "Fais-moi un point rapide pour aujourd’hui. Recherche dans les documents de l’entreprise les mises à jour de la veille liées à mon travail, et liste ce qui demande mon attention en premier."
+      },
+      "teamUpdate": {
+        "title": "Point hebdomadaire de l’équipe",
+        "description": "Rédigez un résumé de ce que votre équipe a fait cette semaine.",
+        "prompt": "Recherche dans les documents de l’entreprise ce sur quoi [nom de l’équipe] a travaillé cette semaine. Rédige un court point avec des sections pour ce qui est livré, en cours et bloqué."
+      },
+      "researchDigest": {
+        "title": "Veille de recherche",
+        "description": "De nouveaux articles et publications sur un sujet que vous suivez.",
+        "prompt": "Recherchez sur le web les nouveaux articles de recherche et publications de la semaine passée sur [sujet]. Résumez les trois plus utiles, expliquez le principal résultat de chacun et donnez les liens vers les sources."
+      },
+      "customerFeedback": {
+        "title": "Retours clients",
+        "description": "Repérez les thèmes de ce que les clients ont dit cette semaine.",
+        "prompt": "Recherche dans les documents de l’entreprise les retours clients de la semaine passée, comme les tickets de support, les notes d’appel et les réponses aux enquêtes. Regroupe-les par thème, compte la fréquence de chacun et cite un exemple pour chaque thème."
+      }
     }
   },
   "profile": {

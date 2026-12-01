@@ -11,7 +11,11 @@
 
 ## User experience
 
-A user opens "Scheduled Tasks" in the `/app` sidebar, writes a prompt, picks a
+A user opens the Scheduled window of the app rail (`/app/scheduled-tasks`,
+`ScheduledTasksSidebarContent` lists the tasks), selects New Task or one of the
+suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
+`/app/scheduled-tasks/new?template=<id>` with a name, prompt and daily or weekly schedule filled
+in), writes a prompt, picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
 chooses which integrations the task may use. New tasks start with every
 integration off. For each enabled integration the user can set Allow, Ask,
@@ -20,8 +24,7 @@ fires the task at once, even when it is paused. The "Run on schedule" switch
 on the task page (Pause or Resume in the list row menu) stops and starts the
 fires; Resume schedules the next fire from the time of resume, so missed fires
 do not run. Delete hides the task but keeps its runs. A run that is still
-queued is cancelled when the worker picks it up. The task list has a name search and a filter: all, Active, Paused,
-or tasks with new results.
+queued is cancelled when the worker picks it up.
 
 Each fire adds a row to the task's run history. A run opens at
 `/app?chatId=<chat_session_id>`, with a banner that names the task. A running
@@ -37,8 +40,10 @@ approval notification is dismissed when the run stops waiting. Reject skips the 
 turn finishes. A Stop in the chat cancels a running run, not a parked one.
 
 A blue dot marks runs the owner has not opened: on each run, on each task row
-and on the "Scheduled Tasks" sidebar tab, which polls
-`GET /scheduled-tasks/unviewed-count` every 30 seconds. Opening the run's chat
+in the sidebar, and on the Scheduled tab of the rail, which polls
+`GET /scheduled-tasks/unviewed-count` every 30 seconds. It counts unopened
+runs of every task the user owns, Craft's included
+(`db/scheduled_task.py:unread_run_counts_for_user` has no kind filter). Opening the run's chat
 marks the run viewed. "Mark all viewed" marks every run of the task.
 
 A failed run sends an INFO notification. A fire that overlaps a run that still

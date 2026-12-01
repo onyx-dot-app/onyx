@@ -1,3 +1,4 @@
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 import { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
@@ -59,6 +60,9 @@ export async function switchModel(page: Page, modelName: string) {
 }
 
 export async function startNewChat(page: Page) {
+  // An agent's page is in the Agents window; the Chats tab brings back the
+  // Chat sidebar. In Chat, the tab keeps the open chat.
+  await new AppShellPage(page).clickRailTab("chat");
   await page.getByTestId("AppSidebar/new-session").click();
   await expect(page.getByTestId("chat-intro")).toBeVisible();
 }
