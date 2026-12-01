@@ -5,7 +5,7 @@ inputs:
     description: Artifact name prefix for the image or layer manifest.
     required: true
   repository:
-    description: Registry repository that holds the manifest.
+    description: Registry repository that holds the manifest. Required for lookups.
     required: false
   lookup-pr:
     description: Look for a digest from the same PR before checking main.
@@ -31,6 +31,7 @@ runs:
         ARTIFACT_PREFIX: ${{ inputs.prefix }}
         IMAGE_REPO: ${{ inputs.repository }}
       run: |
+        : "${IMAGE_REPO:?The repository input is required to restore a digest}"
         scopes=(main)
         if [[ -n "$PR_NUMBER" ]]; then
           scopes=("pr-$PR_NUMBER" main)
