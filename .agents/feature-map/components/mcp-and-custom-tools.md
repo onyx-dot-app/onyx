@@ -701,8 +701,9 @@ default agent, is Blocked.
    allows one refresh for each integration in that time, in a thread, with
    the chatting user's credential. That refresh passes `keep_missing=True` to
    `replace_integration_actions__no_commit`: it adds and updates actions and
-   removes none, because one user's credential can see fewer tools than the
-   server has, and a removal deletes the action's policies. Only the admin
+   removes no action and no policy, also not a policy that a failed sync kept
+   without its action, because one user's credential can see fewer tools than
+   the server has, and a dropped Blocked row falls back to the default. Only the admin
    refresh removes tools. New tools from the automatic refresh run under the
    admin default row ("Default for New Actions") or their own default, with no
    admin review. Onyx does not handle `notifications/tools/list_changed`: each
