@@ -880,8 +880,6 @@ export const connectorConfigs: Record<
         description:
           "connectors.gmail.fields.collaborative_inbox_groups.description",
         optional: true,
-        visibleCondition: (values, currentCredential) =>
-          !currentCredential?.credential_json?.google_tokens,
       },
     ],
     advanced_values: [],
