@@ -77,6 +77,8 @@ interface RailPeek {
   /** The peek is fading out; it keeps its content until it is gone. */
   closing: boolean;
   handlersFor: (key: string) => RailPeekHandlers;
+  /** Another tab's peek is held open, so this tab's peek cannot open. */
+  isBlocked: (key: string) => boolean;
   onColumnLeave: (() => void) | undefined;
 }
 
@@ -86,6 +88,7 @@ const RailPeekContext = createContext<RailPeek>({
   docking: false,
   closing: false,
   handlersFor: () => ({}),
+  isBlocked: () => false,
   onColumnLeave: undefined,
 });
 
@@ -303,6 +306,10 @@ function useRailPeek({
       cancelFade(true);
       dockingRef.current = true;
       setDocking((count) => count + 1);
+    } else if (folded && dockingRef.current) {
+      // Refolding mid-dock ends the dock, so the card leaves the column.
+      dockingRef.current = false;
+      setDocking(0);
     }
     wasPeekingRef.current = peeking;
   }, [peeking, folded, cancelFade]);
@@ -355,12 +362,20 @@ function useRailPeek({
     { enabled: peeking, whileTyping: true }
   );
 
+  // Read at render, when the pointer enters the tab; the hover handler checks
+  // the same rule before it switches.
+  const isBlocked = useCallback(
+    (key: string) => enabled && peek !== null && peek !== key && holdsOpen(),
+    [enabled, peek, holdsOpen]
+  );
+
   return {
     enabled,
     peeking,
     docking: docking > 0,
     closing,
     handlersFor,
+    isBlocked,
     // Leaving the window from the rail or the card fires no pointer move.
     onColumnLeave: enabled ? closePeekLater : undefined,
   };
@@ -872,7 +887,10 @@ function SidebarRailPeek({
   const [hovered, setHovered] = useState(false);
   const handlers = railPeek.handlersFor(peekKey);
   return (
-    <SidebarLabelTooltipOffContext.Provider value={railPeek.enabled && hovered}>
+    // A tab whose peek cannot open keeps its name tooltip.
+    <SidebarLabelTooltipOffContext.Provider
+      value={railPeek.enabled && hovered && !railPeek.isBlocked(peekKey)}
+    >
       <div
         {...props}
         data-rail-peek={peekKey}
