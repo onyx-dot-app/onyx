@@ -67,21 +67,26 @@ async def test_fragmented_audio_stream_and_final_line() -> None:
     body = b'{"result":{"audioContent":"YWJj"}}\n\n{"result":{"usage":{}}}\n{"result":{"audioContent":"ZGVm"}}'
     session, response = mock_session(body)
 
-    async def feed() -> None:
-        for offset in range(0, len(body), 7):
-            response.content.feed_data(body[offset : offset + 7])
-            await asyncio.sleep(
-                0
-            )  # test-flakes: allow yield between simulated network reads
-        response.content.feed_eof()
+    fragments = iter(body[offset : offset + 7] for offset in range(0, len(body), 7))
+    loop = asyncio.get_running_loop()
+    feed_done = asyncio.Event()
+
+    def feed() -> None:
+        fragment = next(fragments, None)
+        if fragment is None:
+            response.content.feed_eof()
+            feed_done.set()
+            return
+        response.content.feed_data(fragment)
+        loop.call_soon(feed)
 
     with patch(
         "onyx.voice.providers.inworld.aiohttp.ClientSession", return_value=session
     ) as constructor:
-        feeder = asyncio.create_task(feed())
+        loop.call_soon(feed)
         provider = InworldVoiceProvider("test-key")
         audio = [chunk async for chunk in provider.synthesize_stream("Hello")]
-        await feeder
+        await feed_done.wait()
     assert audio == [b"abc", b"def"]
     assert constructor.call_args.kwargs["headers"] == {
         "Authorization": "Basic test-key"
