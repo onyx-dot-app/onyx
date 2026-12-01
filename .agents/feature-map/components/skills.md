@@ -965,7 +965,8 @@ the app from the same rule
     keeps only those folders and the MCP files that the entry names. A
     `skills` folder that is missing or has no SKILL.md is a warning. A bad entry is blocked and the rest go on;
     `github`, `url` and `git-subdir` sources on github.com are fetched from
-    their repository (20 per sync, one repository in memory at a time); other
+    their repository (`REMOTE_REPOSITORY_FETCH_WORKERS` (4) at a time, each
+    worker holding one archive and keeping only the built bundles); other
     sources and hosts are not supported, with a reason that names the source
     kind or the host. `skills/ingest_from_github.py:read_repository_archive`
     records symbolic links, and only an entry whose folder holds one is
@@ -989,18 +990,29 @@ the app from the same rule
     send deletes it) or `marketplace_syncing:{id}` (lock TTL, 5 minutes) is
     set. The run deletes the running key only while it still holds the lock.
     A running sync extends the lock and the key between steps (read, each
-    other repository, each staged bundle, apply) and stops after 30 minutes,
+    batch of other repositories and every `SYNC_HEARTBEAT_SECONDS` while a
+    batch runs, each staged bundle, apply) and stops after 30 minutes,
     so a killed worker frees the marketplace within 5 minutes.
     `request_marketplace_sync` does nothing while `marketplace_syncing` is
     true, and the web turns Sync now off then. A sync whose lock expired writes nothing. A folder URL
     (`.../tree/<ref>/<folder>`) and `github.com/owner/repo` fill the ref and
     the folder. A personal add of a source that a company marketplace has is
     refused with CONFLICT. A missing branch and a missing repository give
-    their own `last_error`. Remote entries read at most `REMOTE_REPOSITORY_MAX_COUNT` (20) other
-    repositories without a GitHub login and
-    `REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN` (200) with one
-    (`skills/marketplace/provider.py`); entries past it are blocked with a
-    `MarketplaceReasonCode`, and the web shows one note for them. A plugin
+    their own `last_error`. The external repository cap counts only repositories with no pinned `sha`, since only
+    those cost a GitHub API call to find their commit: at most
+    `REMOTE_REPOSITORY_MAX_COUNT` (20) when the login has not connected GitHub
+    and `REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN` (200) when it has
+    (`skills/marketplace/provider.py`). Archive downloads from codeload do not
+    count against the API limit; the logged-in `/tarball` API fallback does.
+    Pinned repositories always sync. Entries past the cap are blocked with a
+    `MarketplaceReasonCode`, and the web shows one note for them. The bundle
+    budget applies in entry order, so the same marketplace gives the same
+    error. `utils/github.py:_github_get` retries 429, 5xx, a rate-limited 403
+    and lost connections (`GITHUB_MAX_RETRIES`, waits from Retry-After, the
+    rate limit reset or backoff); a wait over `GITHUB_RETRY_MAX_WAIT_SECONDS`
+    gives the rate-limit error at once. Every wait gets jitter and a 1 s floor.
+    An anonymous attempt that a logged-in request follows is not retried
+    (`login_fallback`), so the fallback is not delayed. A plugin
     with only commands, agents or hooks is not supported with
     `SKILLS_AND_MCP_ONLY`. The web translates `reason_code` and keeps
     `reason` as the fallback (`lib/marketplaces/hooks.ts:useMarketplaceCopy`).

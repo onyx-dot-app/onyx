@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable
+from functools import partial
 from typing import Final
 from uuid import UUID
 
@@ -27,7 +28,7 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.github_auth import github_authorization_for
 from onyx.skills.ingest import delete_bundle_blob, store_version_content
-from onyx.skills.ingest_from_github import RepositoryArchive, read_repository_archive
+from onyx.skills.ingest_from_github import read_repository_archive
 from onyx.skills.marketplace.compare import plan_marketplace_sync
 from onyx.skills.marketplace.models import (
     BlockedPlugin,
@@ -55,6 +56,7 @@ from onyx.skills.marketplace.reader import (
 from onyx.skills.models import PluginVersionContent
 from onyx.utils.github import GITHUB_REPOSITORY_NOT_FOUND
 from onyx.utils.logger import setup_logger
+from onyx.utils.threadpool_concurrency import run_calls_in_parallel
 from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
     get_current_tenant_id,
@@ -72,6 +74,10 @@ LOGIN_GONE_ERROR: Final = (
 )
 SYNC_FAILED_ERROR: Final = "The sync failed. Try again."
 _BUNDLE_CLEANUP = "marketplace bundle cleanup"
+# Remote repositories fetched at once; each worker holds one archive.
+REMOTE_REPOSITORY_FETCH_WORKERS: Final = 4
+# How often a running batch of fetches renews the sync lock.
+SYNC_HEARTBEAT_SECONDS: Final = 30.0
 
 
 Heartbeat = Callable[[], None]
@@ -81,12 +87,39 @@ def _no_heartbeat() -> None:
     return None
 
 
+def _fetch_remote_entries(
+    adapter: GitHubMarketplaceAdapter, remote_entries: list[RemotePlugin]
+) -> list[ReadyPlugin | BlockedPlugin | UnsupportedPlugin]:
+    """The entries of one remote repository, in order. Runs on a worker
+    thread and keeps only the built bundles, not the archive."""
+    source = remote_entries[0].source
+    try:
+        files = adapter.fetch_remote(source)
+    except OnyxError as exc:
+        reason = f"{source.owner}/{source.repo}: {exc.detail}"
+        return [
+            BlockedPlugin(entry_key=entry.entry_key, path=None, reason=reason)
+            for entry in remote_entries
+        ]
+    return [
+        build_entry_bundle(
+            files.files,
+            entry.source.path or "",
+            entry.entry,
+            entry.entry_key,
+            files.links,
+            listed_skills_only=False,
+        )
+        for entry in remote_entries
+    ]
+
+
 def _resolve_remote_entries(
     entries: tuple[ReadyPlugin | BlockedPlugin | UnsupportedPlugin | RemotePlugin, ...],
     adapter: GitHubMarketplaceAdapter,
     heartbeat: Heartbeat,
 ) -> list[ReadyPlugin | BlockedPlugin | UnsupportedPlugin]:
-    """Holds the files of one remote repository at a time. Raises ValueError
+    """Fetches remote repositories in parallel batches. Raises ValueError
     when all ready plugins together pass the marketplace limits."""
     budget = BundleBudget()
     by_repository: dict[GitHubRepoSource, list[tuple[int, RemotePlugin]]] = {}
@@ -110,9 +143,11 @@ def _resolve_remote_entries(
         entry_key="",
         path=None,
         reason=(
-            f"Onyx syncs at most {limit} external repositories for one marketplace."
+            f"In one marketplace, Onyx syncs at most {limit} external "
+            "repositories that do not pin a commit."
             if with_login
-            else f"Connect GitHub to sync more than {limit} external repositories."
+            else f"Connect GitHub to sync more than {limit} external repositories "
+            "that do not pin a commit."
         ),
         reason_code=(
             MarketplaceReasonCode.EXTERNAL_REPOSITORY_LIMIT
@@ -120,37 +155,44 @@ def _resolve_remote_entries(
             else MarketplaceReasonCode.EXTERNAL_REPOSITORY_LIMIT_WITHOUT_LOGIN
         ),
     )
-    for count, remote_entries in enumerate(by_repository.values()):
-        if count >= limit:
-            for index, entry in remote_entries:
-                resolved[index] = past_limit.model_copy(
-                    update={"entry_key": entry.entry_key}
-                )
-            continue
-        source = remote_entries[0][1].source
-        heartbeat()
-        files: RepositoryArchive | str
-        try:
-            files = adapter.fetch_remote(source)
-        except OnyxError as exc:
-            files = f"{source.owner}/{source.repo}: {exc.detail}"
-        for index, entry in remote_entries:
-            if isinstance(files, str):
-                resolved[index] = BlockedPlugin(
-                    entry_key=entry.entry_key, path=None, reason=files
-                )
+    # Only a repository without a pinned commit costs a GitHub API call;
+    # archive downloads do not count against the API limit.
+    to_fetch: list[list[tuple[int, RemotePlugin]]] = []
+    unpinned_count = 0
+    for repository, remote_entries in by_repository.items():
+        if repository.sha is None:
+            unpinned_count += 1
+            if unpinned_count > limit:
+                for index, entry in remote_entries:
+                    resolved[index] = past_limit.model_copy(
+                        update={"entry_key": entry.entry_key}
+                    )
                 continue
-            result = build_entry_bundle(
-                files.files,
-                entry.source.path or "",
-                entry.entry,
-                entry.entry_key,
-                files.links,
-                listed_skills_only=False,
-            )
-            if isinstance(result, ReadyPlugin):
-                budget.add(result)
-            resolved[index] = result
+        to_fetch.append(remote_entries)
+    for start in range(0, len(to_fetch), REMOTE_REPOSITORY_FETCH_WORKERS):
+        heartbeat()
+        batch = to_fetch[start : start + REMOTE_REPOSITORY_FETCH_WORKERS]
+        results = run_calls_in_parallel(
+            [
+                partial(
+                    _fetch_remote_entries,
+                    adapter,
+                    [entry for _, entry in remote_entries],
+                )
+                for remote_entries in batch
+            ],
+            max_workers=REMOTE_REPOSITORY_FETCH_WORKERS,
+            poll=heartbeat,
+            poll_seconds=SYNC_HEARTBEAT_SECONDS,
+        )
+        # Applied in entry order, so the same marketplace gives the same error.
+        for remote_entries, repository_results in zip(batch, results, strict=True):
+            for (index, _), result in zip(
+                remote_entries, repository_results, strict=True
+            ):
+                if isinstance(result, ReadyPlugin):
+                    budget.add(result)
+                resolved[index] = result
     return [resolved[index] for index in range(len(entries))]
 
 

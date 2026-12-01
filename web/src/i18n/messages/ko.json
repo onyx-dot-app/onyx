@@ -16728,8 +16728,8 @@
       "reason": {
         "skills_and_mcp_only": "Onyx는 스킬과 MCP 서버만 실행합니다.",
         "pastLimit": "Onyx가 이 저장소를 읽지 않았습니다.",
-        "external_repository_limit": "Onyx는 마켓플레이스 하나당 외부 저장소를 최대 {limit}개까지 동기화합니다.",
-        "external_repository_limit_without_login": "외부 저장소를 {limit}개보다 많이 동기화하려면 GitHub를 연결하세요.",
+        "external_repository_limit": "Onyx는 마켓플레이스 하나에서 커밋을 고정하지 않은 외부 저장소를 최대 {limit}개까지 동기화합니다.",
+        "external_repository_limit_without_login": "커밋을 고정하지 않은 외부 저장소를 {limit}개보다 많이 동기화하려면 GitHub를 연결하세요.",
         "limitTitle": "일부 플러그인은 Onyx가 읽지 않은 저장소에서 제공됩니다"
       },
       "errors": {

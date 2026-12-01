@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import tarfile
+import threading
 from urllib.parse import unquote, urlparse
 
 import pytest
@@ -40,6 +41,17 @@ class FakeGitHub:
         self.urls: list[str] = []
         # Epoch seconds; every call gets GitHub's rate limit answer until reset.
         self.rate_limit_reset: int | None = None
+        # Scripted answers: a request whose URL contains the key takes the
+        # first queued (status, headers) before the normal answer.
+        self.scripted: dict[str, list[tuple[int, dict[str, str]]]] = {}
+        # A request whose URL contains the key waits at the barrier, so a
+        # test can require that many such requests in flight at once.
+        self.barriers: dict[str, threading.Barrier] = {}
+        # A request whose URL contains the key waits until the event is set.
+        self.gates: dict[str, threading.Event] = {}
+        self.in_flight = 0
+        self.max_in_flight = 0
+        self._lock = threading.Lock()
 
     def push(
         self,
@@ -82,61 +94,86 @@ class FakeGitHub:
         headers: dict[str, str] | None = None,
         **_kwargs: object,
     ) -> requests.Response:
-        self.urls.append(url)
-        if self.rate_limit_reset is not None:
-            return self._response(
-                403,
-                headers={
-                    "X-RateLimit-Remaining": "0",
-                    "X-RateLimit-Reset": str(self.rate_limit_reset),
-                },
+        with self._lock:
+            self.in_flight += 1
+            self.max_in_flight = max(self.max_in_flight, self.in_flight)
+            self.urls.append(url)
+            scripted = next(
+                (
+                    answers.pop(0)
+                    for part, answers in self.scripted.items()
+                    if part in url and answers
+                ),
+                None,
             )
-        authorization = (headers or {}).get("Authorization")
-        if authorization is not None and authorization != GOOD_TOKEN:
-            return self._response(401)
-        parsed = urlparse(url)
-        parts = [part for part in parsed.path.split("/") if part]
-        if url.startswith(ARCHIVE):
-            owner, repo, _, sha = parts[:4]
-            repository = self.repositories.get((owner, repo))
-            signed = parsed.query == "signed"
-            if (
-                repository is None
-                or sha not in repository.commits
-                or (repository.private and not signed)
-            ):
+        try:
+            if scripted is not None:
+                return self._response(scripted[0], headers=scripted[1])
+            for part, barrier in self.barriers.items():
+                if part in url:
+                    barrier.wait(timeout=30)
+            for part, gate in self.gates.items():
+                if part in url:
+                    gate.wait(timeout=30)
+            if self.rate_limit_reset is not None:
+                return self._response(
+                    403,
+                    headers={
+                        "X-RateLimit-Remaining": "0",
+                        "X-RateLimit-Reset": str(self.rate_limit_reset),
+                    },
+                )
+            authorization = (headers or {}).get("Authorization")
+            if authorization is not None and authorization != GOOD_TOKEN:
+                return self._response(401)
+            parsed = urlparse(url)
+            parts = [part for part in parsed.path.split("/") if part]
+            if url.startswith(ARCHIVE):
+                owner, repo, _, sha = parts[:4]
+                repository = self.repositories.get((owner, repo))
+                signed = parsed.query == "signed"
+                if (
+                    repository is None
+                    or sha not in repository.commits
+                    or (repository.private and not signed)
+                ):
+                    return self._response(404)
+                return self._response(200, repository.tarball(owner, repo, sha))
+            if not url.startswith(API) or parts[0] != "repos":
                 return self._response(404)
-            return self._response(200, repository.tarball(owner, repo, sha))
-        if not url.startswith(API) or parts[0] != "repos":
+            owner, repo = parts[1], parts[2]
+            repository = self.repositories.get((owner, repo))
+            if repository is None or (repository.private and authorization is None):
+                return self._response(404)
+            if len(parts) == 3:
+                return self._response(
+                    200,
+                    json.dumps(
+                        {"full_name": f"{owner}/{repo}", "default_branch": "main"}
+                    ).encode(),
+                )
+            kind = parts[3]
+            if kind == "commits":
+                ref = unquote("/".join(parts[4:]))
+                sha = repository.refs.get(ref) or (
+                    ref if ref in repository.commits else None
+                )
+                if sha is None:
+                    # GitHub answers 422 for a ref that names no commit.
+                    return self._response(422)
+                return self._response(200, json.dumps({"sha": sha}).encode())
+            if kind == "tarball":
+                sha = parts[4]
+                return self._response(
+                    302,
+                    headers={
+                        "Location": f"{ARCHIVE}/{owner}/{repo}/tar.gz/{sha}?signed"
+                    },
+                )
             return self._response(404)
-        owner, repo = parts[1], parts[2]
-        repository = self.repositories.get((owner, repo))
-        if repository is None or (repository.private and authorization is None):
-            return self._response(404)
-        if len(parts) == 3:
-            return self._response(
-                200,
-                json.dumps(
-                    {"full_name": f"{owner}/{repo}", "default_branch": "main"}
-                ).encode(),
-            )
-        kind = parts[3]
-        if kind == "commits":
-            ref = unquote("/".join(parts[4:]))
-            sha = repository.refs.get(ref) or (
-                ref if ref in repository.commits else None
-            )
-            if sha is None:
-                # GitHub answers 422 for a ref that names no commit.
-                return self._response(422)
-            return self._response(200, json.dumps({"sha": sha}).encode())
-        if kind == "tarball":
-            sha = parts[4]
-            return self._response(
-                302,
-                headers={"Location": f"{ARCHIVE}/{owner}/{repo}/tar.gz/{sha}?signed"},
-            )
-        return self._response(404)
+        finally:
+            with self._lock:
+                self.in_flight -= 1
 
 
 def install_fake_github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:

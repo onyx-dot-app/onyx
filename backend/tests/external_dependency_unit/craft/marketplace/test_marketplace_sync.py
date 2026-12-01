@@ -1,4 +1,5 @@
 import json
+import threading
 from typing import Any
 from unittest.mock import patch
 
@@ -10,10 +11,14 @@ from onyx.db.models import PluginSkill, PluginVersion, User, UserIntegrationPref
 from onyx.db.skill import list_chat_skills, skill_user_states
 from onyx.skills.marketplace import sync
 from onyx.skills.marketplace.models import (
+    GitHubMarketplaceConfig,
     MarketplaceSyncResult,
     MarketplaceSyncStatus,
+    ReadyPlugin,
 )
-from tests.external_dependency_unit.craft.fake_github import FakeGitHub
+from onyx.skills.marketplace.provider import GitHubMarketplaceAdapter
+from onyx.utils import github
+from tests.external_dependency_unit.craft.fake_github import ARCHIVE, FakeGitHub
 from tests.external_dependency_unit.craft.marketplace.helpers import (
     OWNER,
     REPO,
@@ -33,6 +38,7 @@ from tests.external_dependency_unit.integration_helpers import (
 from tests.unit.onyx.skills.marketplace_fixtures import CLAUDE, skill_md
 
 _MCP_URL = "https://mcp.marketplace-sync.test/mcp"
+_UPSTREAM = "upstream"
 
 
 def _versions(db_session: Session, plugin_id: Any) -> list[int]:
@@ -452,7 +458,10 @@ def test_external_repository_limit_depends_on_the_github_login(
                 "key": "two",
                 "path": None,
                 "status": "blocked",
-                "reason": "Connect GitHub to sync more than 1 external repositories.",
+                "reason": (
+                    "Connect GitHub to sync more than 1 external repositories "
+                    "that do not pin a commit."
+                ),
                 "reason_code": "external_repository_limit_without_login",
             },
         ]
@@ -460,6 +469,173 @@ def test_external_repository_limit_depends_on_the_github_login(
         connections.connected.add(owner.id)
         assert sync.sync_marketplace(marketplace.id).blocked == []
     assert set(synced_plugins(db_session, marketplace.id)) == {"one", "two"}
+
+
+def _push_remote_marketplace(
+    fake_github: FakeGitHub, repos: list[str], *, pinned: set[str]
+) -> None:
+    """One remote entry per repository; the ones in ``pinned`` name a commit."""
+    shas = {
+        repo: fake_github.push(
+            _UPSTREAM, repo, {f"skills/{repo}/SKILL.md": skill_md(repo)}
+        )
+        for repo in repos
+    }
+    fake_github.push(
+        OWNER,
+        REPO,
+        {
+            CLAUDE: catalog_with(
+                [
+                    {
+                        "name": repo,
+                        "source": {"source": "github", "repo": f"{_UPSTREAM}/{repo}"}
+                        | ({"sha": shas[repo]} if repo in pinned else {}),
+                    }
+                    for repo in repos
+                ]
+            )
+        },
+    )
+
+
+def test_pinned_repositories_do_not_count_toward_the_external_repository_limit(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    repos = ["one", "two", "three", "four", "five"]
+    _push_remote_marketplace(fake_github, repos, pinned={"one", "two", "four"})
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+
+    with patch.object(sync, "REMOTE_REPOSITORY_MAX_COUNT", 1):
+        result = sync.sync_marketplace(marketplace.id)
+
+    assert result.blocked == ["five"]
+    stored = reload(db_session, marketplace).last_sync_result or []
+    assert [(item["key"], item["reason_code"]) for item in stored] == [
+        ("one", None),
+        ("two", None),
+        ("three", None),
+        ("four", None),
+        ("five", "external_repository_limit_without_login"),
+    ]
+    assert set(synced_plugins(db_session, marketplace.id)) == {
+        "one",
+        "two",
+        "three",
+        "four",
+    }
+
+
+def test_remote_repositories_are_fetched_in_parallel_in_entry_order(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    repos = ["one", "two", "three", "four"]
+    _push_remote_marketplace(fake_github, repos, pinned=set(repos))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    # Every remote download waits until all four are in flight at once.
+    fake_github.barriers = {f"{ARCHIVE}/{_UPSTREAM}/": threading.Barrier(len(repos))}
+
+    result = sync.sync_marketplace(marketplace.id)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert [
+        (item["key"], item["status"])
+        for item in reload(db_session, marketplace).last_sync_result or []
+    ] == [(repo, "ok") for repo in repos]
+
+
+def test_remote_fetch_retries_github_errors(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner = users[0]
+    _push_remote_marketplace(fake_github, ["one", "two"], pinned={"one"})
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    waits: list[float] = []
+    monkeypatch.setattr(github, "sleep", waits.append)
+    # No login, so no request has a logged-in fallback and each one retries.
+    fake_github.scripted = {
+        f"{ARCHIVE}/{_UPSTREAM}/one/": [(503, {}), (502, {})],
+        f"/repos/{_UPSTREAM}/two/commits/": [(429, {"Retry-After": "7"})],
+    }
+
+    result = sync.sync_marketplace(marketplace.id)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert result.blocked == []
+    assert set(synced_plugins(db_session, marketplace.id)) == {"one", "two"}
+    assert len(waits) == 3
+    assert any(7.0 <= wait < 8.0 for wait in waits)
+
+
+def test_remote_fetches_stay_within_the_worker_count(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    repos = ["one", "two", "three", "four"]
+    _push_remote_marketplace(fake_github, repos, pinned=set(repos))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    # Downloads go through in pairs, so each batch of two fills up.
+    fake_github.barriers = {f"{ARCHIVE}/{_UPSTREAM}/": threading.Barrier(2)}
+
+    with patch.object(sync, "REMOTE_REPOSITORY_FETCH_WORKERS", 2):
+        result = sync.sync_marketplace(marketplace.id)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert fake_github.max_in_flight == 2
+
+
+def test_a_slow_batch_renews_the_sync_lock(
+    fake_github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _push_remote_marketplace(fake_github, ["one"], pinned={"one"})
+    monkeypatch.setattr(sync, "SYNC_HEARTBEAT_SECONDS", 0.01)
+    # The download finishes only after the batch renewed the lock twice.
+    downloaded = threading.Event()
+    fake_github.gates = {f"{ARCHIVE}/{_UPSTREAM}/": downloaded}
+    calls: list[str] = []
+
+    def heartbeat() -> None:
+        # Only the calling thread may renew the lock.
+        calls.append(threading.current_thread().name)
+        if len(calls) >= 5:
+            downloaded.set()
+
+    read = sync.read_marketplace_repository(
+        GitHubMarketplaceAdapter(GitHubMarketplaceConfig(owner=OWNER, repo=REPO), None),
+        None,
+        heartbeat,
+    )
+
+    assert [type(entry) for entry in read.entries] == [ReadyPlugin]
+    assert len(calls) >= 5
+    assert set(calls) == {threading.current_thread().name}
 
 
 def test_login_user_gone(

@@ -16728,8 +16728,8 @@
       "reason": {
         "skills_and_mcp_only": "يشغّل Onyx المهارات وخوادم MCP فقط.",
         "pastLimit": "لم يقرأ Onyx هذا المستودع.",
-        "external_repository_limit": "يزامن Onyx ما لا يزيد عن {limit} مستودعًا خارجيًا لكل سوق.",
-        "external_repository_limit_without_login": "اربط GitHub لمزامنة أكثر من {limit} مستودعًا خارجيًا.",
+        "external_repository_limit": "في السوق الواحد، يزامن Onyx ما لا يزيد عن {limit} مستودعًا خارجيًا لا يثبّت إيداعًا.",
+        "external_repository_limit_without_login": "اربط GitHub لمزامنة أكثر من {limit} مستودعًا خارجيًا لا يثبّت إيداعًا.",
         "limitTitle": "بعض المكونات الإضافية تأتي من مستودعات لم يقرأها Onyx"
       },
       "errors": {

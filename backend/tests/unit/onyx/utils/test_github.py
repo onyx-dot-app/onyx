@@ -1,5 +1,6 @@
 """Unit tests for onyx.utils.github."""
 
+import time
 from collections.abc import Callable, Iterable, Mapping
 from unittest.mock import MagicMock, patch
 
@@ -9,15 +10,27 @@ from requests.structures import CaseInsensitiveDict
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.utils import github
 from onyx.utils.github import (
+    GITHUB_MAX_RETRIES,
+    GITHUB_RETRY_MAX_WAIT_SECONDS,
     GitHubSource,
     download_github_archive,
     github_default_branch,
+    github_retry_wait,
     parse_github_source,
     resolve_github_revision,
 )
 
 _SOURCE = GitHubSource(owner="onyx-dot-app", repo="onyx")
+
+
+@pytest.fixture(autouse=True)
+def waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Records retry waits instead of sleeping."""
+    recorded: list[float] = []
+    monkeypatch.setattr(github, "sleep", recorded.append)
+    return recorded
 
 
 class TestParseGithubSource:
@@ -209,3 +222,178 @@ class TestRateLimitHeaders:
 
         assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
         assert exc_info.value.extra == {"reset_at": "2027-01-15T08:00:00+00:00"}
+
+
+_SHA = "a" * 40
+
+
+def _commit_response() -> MagicMock:
+    response = _mock_response([])
+    response.json.return_value = {"sha": _SHA}
+    return response
+
+
+class TestRetries:
+    def test_near_rate_limit_reset_is_waited_for(self, waits: list[float]) -> None:
+        limited = _mock_response(
+            [],
+            status_code=403,
+            headers=CaseInsensitiveDict(
+                {
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": str(int(time.time()) + 10),
+                }
+            ),
+        )
+        with patch(
+            "onyx.utils.github.ssrf_safe_get",
+            side_effect=[limited, _commit_response()],
+        ):
+            assert resolve_github_revision(_SOURCE).revision == _SHA
+
+        limited.close.assert_called_once()
+        assert len(waits) == 1
+        assert 0 < waits[0] <= 11
+
+    def test_far_rate_limit_reset_fails_at_once(self, waits: list[float]) -> None:
+        limited = _mock_response(
+            [],
+            status_code=403,
+            headers=CaseInsensitiveDict(
+                {
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": str(int(time.time()) + 3600),
+                }
+            ),
+        )
+        with (
+            patch("onyx.utils.github.ssrf_safe_get", return_value=limited) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            resolve_github_revision(_SOURCE)
+
+        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert get.call_count == 1
+        assert waits == []
+
+    @pytest.mark.parametrize("status", [401, 404, 422])
+    def test_client_errors_are_not_retried(
+        self, status: int, waits: list[float]
+    ) -> None:
+        with (
+            patch(
+                "onyx.utils.github.ssrf_safe_get",
+                return_value=_mock_response([], status_code=status),
+            ) as get,
+            pytest.raises(OnyxError),
+        ):
+            resolve_github_revision(_SOURCE)
+
+        assert get.call_count == 1
+        assert waits == []
+
+    @pytest.mark.parametrize("error", [requests.ConnectionError(), requests.Timeout()])
+    def test_lost_connection_is_retried(
+        self, error: requests.RequestException, waits: list[float]
+    ) -> None:
+        with patch(
+            "onyx.utils.github.ssrf_safe_get",
+            side_effect=[error, _commit_response()],
+        ):
+            assert resolve_github_revision(_SOURCE).revision == _SHA
+
+        assert len(waits) == 1
+
+    def test_tls_error_is_not_retried(self, waits: list[float]) -> None:
+        with (
+            patch(
+                "onyx.utils.github.ssrf_safe_get",
+                side_effect=requests.exceptions.SSLError(),
+            ) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            resolve_github_revision(_SOURCE)
+
+        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
+        assert get.call_count == 1
+        assert waits == []
+
+    def test_long_retry_after_fails_at_once(self, waits: list[float]) -> None:
+        limited = _mock_response(
+            [],
+            status_code=429,
+            headers=CaseInsensitiveDict(
+                {"Retry-After": str(int(GITHUB_RETRY_MAX_WAIT_SECONDS) + 60)}
+            ),
+        )
+        with (
+            patch("onyx.utils.github.ssrf_safe_get", return_value=limited) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            resolve_github_revision(_SOURCE)
+
+        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert get.call_count == 1
+        assert waits == []
+
+    @pytest.mark.parametrize("status", [429, 503])
+    def test_anonymous_failure_goes_straight_to_the_login(
+        self, status: int, waits: list[float]
+    ) -> None:
+        failed = _mock_response(
+            [], status_code=status, headers=CaseInsensitiveDict({"Retry-After": "1"})
+        )
+        with patch(
+            "onyx.utils.github.ssrf_safe_get",
+            side_effect=[failed, _commit_response()],
+        ) as get:
+            assert resolve_github_revision(_SOURCE, "Bearer token").revision == _SHA
+
+        assert waits == []
+        assert get.call_args_list[0].kwargs["headers"] is None
+        assert get.call_args_list[1].kwargs["headers"]["Authorization"] == (
+            "Bearer token"
+        )
+
+    def test_server_errors_stop_after_the_last_retry(self, waits: list[float]) -> None:
+        with (
+            patch(
+                "onyx.utils.github.ssrf_safe_get",
+                return_value=_mock_response([], status_code=503),
+            ) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
+
+        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
+        assert get.call_count == GITHUB_MAX_RETRIES + 1
+        assert len(waits) == GITHUB_MAX_RETRIES
+
+
+class TestRetryWait:
+    def test_retry_after_comes_first_with_jitter(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(github.random, "random", lambda: 0.5)
+        headers = CaseInsensitiveDict(
+            {
+                "Retry-After": "5",
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": str(int(time.time()) + 20),
+            }
+        )
+        assert github_retry_wait(0, headers) == 5.5
+
+    def test_past_reset_waits_at_least_the_floor(self) -> None:
+        headers = CaseInsensitiveDict(
+            {
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": str(int(time.time()) - 60),
+            }
+        )
+        assert 1.0 <= github_retry_wait(0, headers) < 2.0
+
+    def test_backoff_grows_with_jitter(self) -> None:
+        empty: CaseInsensitiveDict[str] = CaseInsensitiveDict()
+        assert 1.0 <= github_retry_wait(0, empty) < 2.0
+        assert 4.0 <= github_retry_wait(2, empty) < 5.0

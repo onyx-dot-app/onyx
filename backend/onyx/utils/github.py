@@ -1,6 +1,8 @@
+import random
 import re
 from collections.abc import Mapping
 from datetime import datetime, timezone
+from time import sleep
 from typing import Final
 from urllib.parse import quote, unquote, urlparse
 
@@ -10,11 +12,28 @@ from requests.structures import CaseInsensitiveDict
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.utils.logger import setup_logger
+from onyx.utils.retry_after import parse_retry_after_seconds
 from onyx.utils.url import SSRFException, ssrf_safe_get
+
+logger = setup_logger()
 
 GITHUB_COMMIT_SHA_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[0-9a-fA-F]{40}$")
 
 _GITHUB_FETCH_TIMEOUT_SECONDS: Final[int] = 30
+# Transient GitHub failures are retried with these bounds. A wait longer than
+# the maximum (a rate limit that resets in minutes) fails at once instead.
+GITHUB_MAX_RETRIES: Final = 3
+GITHUB_RETRY_MAX_WAIT_SECONDS: Final = 30.0
+_GITHUB_RETRY_BASE_SECONDS: Final = 1.0
+# Server waits get this floor, so a past reset or a skewed clock still spaces
+# out the retries; every wait also gets up to one base of jitter.
+_GITHUB_RETRY_MIN_SECONDS: Final = 1.0
+_GITHUB_SERVER_ERROR_STATUSES: Final = frozenset({500, 502, 503, 504})
+# An anonymous answer with one of these statuses is retried with the login.
+_GITHUB_LOGIN_FALLBACK_STATUSES: Final = (
+    frozenset({401, 403, 404, 429}) | _GITHUB_SERVER_ERROR_STATUSES
+)
 GITHUB_REPOSITORY_NOT_FOUND: Final = (
     "Repository or branch not found. Check the URL. If the repository is "
     "private, connect GitHub and try again."
@@ -25,6 +44,35 @@ GITHUB_ARCHIVE_BASE_URL = "https://codeload.github.com"
 GITHUB_REPOSITORY_COMPONENT_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"[A-Za-z0-9_.-]+"
 )
+
+
+def github_rate_limit_status(status: int, headers: Mapping[str, str]) -> bool:
+    """Whether a GitHub answer is a rate limit, primary or secondary."""
+    return status == 429 or (
+        status == 403
+        and (headers.get("X-RateLimit-Remaining") == "0" or "Retry-After" in headers)
+    )
+
+
+def github_retry_wait(retry: int, headers: Mapping[str, str]) -> float:
+    """Seconds to wait before retry number ``retry`` (from 0): the server's
+    Retry-After, else the rate limit reset, else exponential backoff. Jitter
+    keeps parallel callers from retrying together."""
+    wait = parse_retry_after_seconds(headers.get("Retry-After"))
+    reset = headers.get("X-RateLimit-Reset")
+    if (
+        wait is None
+        and headers.get("X-RateLimit-Remaining") == "0"
+        and reset is not None
+        and reset.isdigit()
+    ):
+        wait = int(reset) - datetime.now(timezone.utc).timestamp()
+    base = (
+        _GITHUB_RETRY_BASE_SECONDS * 2**retry
+        if wait is None
+        else max(wait, _GITHUB_RETRY_MIN_SECONDS)
+    )
+    return base + _GITHUB_RETRY_BASE_SECONDS * random.random()
 
 
 def github_rate_limited(headers: Mapping[str, str]) -> OnyxError:
@@ -125,7 +173,13 @@ def _github_get(
     authorization: str | None = None,
     stream: bool = False,
     follow_redirects: bool = True,
+    login_fallback: bool = False,
 ) -> requests.Response:
+    """GET with retries for rate limits, server errors and lost connections.
+    Returns the last response when it is not retried, for the caller to map.
+    With ``login_fallback`` (an anonymous attempt that a logged-in request
+    follows), an answer is returned at once so the fallback is not delayed;
+    a lost connection is still retried."""
     headers = (
         {
             "Accept": "application/vnd.github+json",
@@ -134,29 +188,62 @@ def _github_get(
         if authorization is not None
         else None
     )
-    try:
-        return ssrf_safe_get(
-            url,
-            headers=headers,
-            timeout=_GITHUB_FETCH_TIMEOUT_SECONDS,
-            stream=stream,
-            follow_redirects=follow_redirects,
-        )
-    except SSRFException as exc:
-        raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY,
-            "Couldn't securely connect to GitHub. Try again.",
-        ) from exc
-    except requests.Timeout as exc:
-        raise OnyxError(
-            OnyxErrorCode.GATEWAY_TIMEOUT,
-            "GitHub took too long to respond. Try again.",
-        ) from exc
-    except requests.RequestException as exc:
-        raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY,
-            "Could not reach GitHub. Check your connection and try again.",
-        ) from exc
+    retry = 0
+    while True:
+        last_try = retry == GITHUB_MAX_RETRIES
+        try:
+            response = ssrf_safe_get(
+                url,
+                headers=headers,
+                timeout=_GITHUB_FETCH_TIMEOUT_SECONDS,
+                stream=stream,
+                follow_redirects=follow_redirects,
+            )
+        except SSRFException as exc:
+            raise OnyxError(
+                OnyxErrorCode.BAD_GATEWAY,
+                "Couldn't securely connect to GitHub. Try again.",
+            ) from exc
+        except requests.RequestException as exc:
+            transient = isinstance(
+                exc, (requests.ConnectionError, requests.Timeout)
+            ) and not isinstance(exc, requests.exceptions.SSLError)
+            if transient and not last_try:
+                wait = github_retry_wait(retry, CaseInsensitiveDict())
+                logger.info(
+                    "GitHub request failed (%s); retrying in %.1fs",
+                    type(exc).__name__,
+                    wait,
+                )
+                sleep(wait)
+                retry += 1
+                continue
+            if isinstance(exc, requests.Timeout):
+                raise OnyxError(
+                    OnyxErrorCode.GATEWAY_TIMEOUT,
+                    "GitHub took too long to respond. Try again.",
+                ) from exc
+            raise OnyxError(
+                OnyxErrorCode.BAD_GATEWAY,
+                "Could not reach GitHub. Check your connection and try again.",
+            ) from exc
+        status = response.status_code
+        if (
+            last_try
+            or login_fallback
+            or not (
+                status in _GITHUB_SERVER_ERROR_STATUSES
+                or github_rate_limit_status(status, response.headers)
+            )
+        ):
+            return response
+        wait = github_retry_wait(retry, response.headers)
+        if wait > GITHUB_RETRY_MAX_WAIT_SECONDS:
+            return response
+        response.close()
+        logger.info("GitHub answered %s; retrying in %.1fs", status, wait)
+        sleep(wait)
+        retry += 1
 
 
 def _github_failure(
@@ -168,11 +255,7 @@ def _github_failure(
             OnyxErrorCode.UNAUTHENTICATED,
             "Your GitHub connection has expired. Reconnect GitHub, then try again.",
         )
-    if status in {403, 429} and (
-        status == 429
-        or headers.get("X-RateLimit-Remaining") == "0"
-        or "Retry-After" in headers
-    ):
+    if github_rate_limit_status(status, headers):
         return github_rate_limited(headers)
     if status == 403 and used_authorization:
         return OnyxError(
@@ -195,9 +278,9 @@ def github_default_branch(
         f"{GITHUB_API_BASE_URL}/repos/{quote(source.owner, safe='')}/"
         f"{quote(source.repo, safe='')}"
     )
-    response = _github_get(repository_url)
+    response = _github_get(repository_url, login_fallback=bool(authorization_header))
     used_authorization = False
-    if response.status_code in {401, 403, 404, 429} and authorization_header:
+    if response.status_code in _GITHUB_LOGIN_FALLBACK_STATUSES and authorization_header:
         response.close()
         response = _github_get(repository_url, authorization=authorization_header)
         used_authorization = True
@@ -261,8 +344,11 @@ def resolve_github_revision(
             f"{GITHUB_API_BASE_URL}/repos/{encoded_owner}/{encoded_repo}/"
             f"commits/{quote(candidate_ref, safe='')}"
         )
-        response = _github_get(commit_url)
-        if response.status_code in {401, 403, 404, 429} and authorization_header:
+        response = _github_get(commit_url, login_fallback=bool(authorization_header))
+        if (
+            response.status_code in _GITHUB_LOGIN_FALLBACK_STATUSES
+            and authorization_header
+        ):
             response.close()
             response = _github_get(
                 commit_url,
@@ -324,7 +410,11 @@ def download_github_archive(
         f"{GITHUB_ARCHIVE_BASE_URL}/{encoded_owner}/{encoded_repo}/tar.gz/"
         f"{encoded_revision}"
     )
-    response = _github_get(archive_url, stream=True)
+    response = _github_get(
+        archive_url,
+        stream=True,
+        login_fallback=authorization_header is not None,
+    )
     if response.status_code != 200 and authorization_header is not None:
         response.close()
         redirect_response = _github_get(
@@ -339,14 +429,11 @@ def download_github_archive(
                     OnyxErrorCode.UNAUTHENTICATED,
                     "Your GitHub connection has expired. Reconnect GitHub, then try again.",
                 )
-            if redirect_response.status_code in {403, 429}:
-                rate_limited = (
-                    redirect_response.status_code == 429
-                    or redirect_response.headers.get("X-RateLimit-Remaining") == "0"
-                    or "Retry-After" in redirect_response.headers
-                )
-                if rate_limited:
-                    raise github_rate_limited(redirect_response.headers)
+            if github_rate_limit_status(
+                redirect_response.status_code, redirect_response.headers
+            ):
+                raise github_rate_limited(redirect_response.headers)
+            if redirect_response.status_code == 403:
                 raise OnyxError(
                     OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                     "GitHub denied access to this repository. Confirm that your connected account has access and has authorized organization SSO if required.",

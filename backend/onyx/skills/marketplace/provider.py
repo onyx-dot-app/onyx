@@ -19,7 +19,10 @@ from onyx.utils.github import (
     resolve_github_revision,
 )
 
-# Without a GitHub login, each read counts against GitHub's anonymous limit.
+# Caps the remote repositories without a pinned commit, since finding their
+# commit is a GitHub API call. Without a login, each counts against GitHub's
+# anonymous limit. Archive downloads from codeload do not; the logged-in
+# /tarball API fallback does.
 REMOTE_REPOSITORY_MAX_COUNT: Final = 20
 REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN: Final = 200
 

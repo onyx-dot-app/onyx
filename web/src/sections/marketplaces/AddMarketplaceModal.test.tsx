@@ -180,7 +180,8 @@ test("entries past the external repository limit share one note", async () => {
   const limited = {
     path: null,
     status: "blocked" as const,
-    reason: "Connect GitHub to sync more than 20 external repositories.",
+    reason:
+      "Connect GitHub to sync more than 20 external repositories that do not pin a commit.",
     reason_code: "external_repository_limit_without_login" as const,
     description: null,
     version: null,
@@ -214,7 +215,7 @@ test("entries past the external repository limit share one note", async () => {
   ).toBeInTheDocument();
   expect(
     screen.getAllByText(
-      "Connect GitHub to sync more than 20 external repositories."
+      "Connect GitHub to sync more than 20 external repositories that do not pin a commit."
     )
   ).toHaveLength(1);
   await user.click(

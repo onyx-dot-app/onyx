@@ -16728,8 +16728,8 @@
       "reason": {
         "skills_and_mcp_only": "Onyx はスキルと MCP サーバーのみを実行します。",
         "pastLimit": "Onyx はこのリポジトリを読み込みませんでした。",
-        "external_repository_limit": "Onyx が 1 つのマーケットプレイスで同期する外部リポジトリは最大 {limit} 件です。",
-        "external_repository_limit_without_login": "{limit} 件を超える外部リポジトリを同期するには GitHub を接続してください。",
+        "external_repository_limit": "1 つのマーケットプレイスで Onyx が同期する、コミットを固定していない外部リポジトリは最大 {limit} 件です。",
+        "external_repository_limit_without_login": "コミットを固定していない外部リポジトリを {limit} 件を超えて同期するには、GitHub を接続してください。",
         "limitTitle": "一部のプラグインは Onyx が読み込まなかったリポジトリから提供されています"
       },
       "errors": {
