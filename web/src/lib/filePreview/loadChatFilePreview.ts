@@ -1,5 +1,5 @@
 import mime from "mime";
-import { readPreviewChunks } from "@/lib/filePreview/readPreviewChunks";
+import { readBoundedResponseChunks } from "@/lib/fetchUtils";
 import { fetchChatFile } from "@/lib/chat/svc";
 import { FetchError } from "@/lib/fetcher";
 import { parseSpreadsheetPreview } from "@/lib/csv";
@@ -112,7 +112,7 @@ async function readBody(
   format: BodyFormat,
   maxBytes: number
 ): Promise<ChatFilePreviewData> {
-  const body = await readPreviewChunks(response, maxBytes);
+  const body = await readBoundedResponseChunks(response, maxBytes);
   if (body.kind === "tooLarge")
     return { ...identity, kind: "tooLarge", limitMB: maxBytes / MB };
   const { chunks, size } =

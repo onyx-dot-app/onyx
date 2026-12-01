@@ -1,5 +1,5 @@
 import { buildArtifactUrl } from "@/app/craft/services/apiServices";
-import { readPreviewChunks } from "@/lib/filePreview/readPreviewChunks";
+import { readBoundedResponseChunks } from "@/lib/fetchUtils";
 import { FetchError } from "@/lib/fetcher";
 
 export type BinaryPreviewKind = "docx" | "spreadsheet" | "audio" | "video";
@@ -31,7 +31,7 @@ export async function fetchBinaryPreview(
       response.status,
       null
     );
-  const body = await readPreviewChunks(response, maxBytes);
+  const body = await readBoundedResponseChunks(response, maxBytes);
   if (body.kind === "tooLarge") return { tooLarge: true };
   if (body.kind === "noBody") {
     const blob = await response.blob();
