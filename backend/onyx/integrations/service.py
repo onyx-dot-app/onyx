@@ -949,7 +949,10 @@ def _save_mcp_actions(
         keep_missing=keep_missing,
     )
     # The server's own description of itself fills an empty description;
-    # one that an admin wrote stays.
+    # one that an admin wrote stays. Not from the chat refresh: a member's
+    # credential can return instructions about that member's account.
+    if keep_missing:
+        return
     first_line = next(
         (
             line.strip()

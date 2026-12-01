@@ -57,6 +57,7 @@ from onyx.db.persona import upsert_persona
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
+from onyx.integrations import service
 from onyx.integrations.connection_models import (
     ConnectionSecret,
     ConnectionState,
@@ -370,6 +371,37 @@ def test_server_instructions_fill_only_an_empty_description(
     integration = db_session.get(Integration, detail.id)
     assert integration is not None
     assert integration.description == expected
+
+
+def test_the_chat_refresh_does_not_fill_the_description(
+    db_session: Session, scoped: User, created: Created
+) -> None:
+    with patch(
+        "onyx.integrations.service.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
+        detail = admin_api.create_integration(
+            IntegrationCreate(
+                name=f"mcp-{uuid4().hex[:8]}",
+                auth_mode=IntegrationAuthMode.NONE,
+                config=McpServerConfigInput(server_url="https://mcp.example.com/mcp"),
+            ),
+            scoped,
+            db_session,
+        )
+    created.add(detail.id)
+    integration = db_session.get(Integration, detail.id)
+    assert integration is not None and integration.description is None
+
+    with patch(
+        "onyx.integrations.service.fetch_mcp_actions",
+        return_value=McpServerActions(
+            actions=[], instructions="Answers questions about my account."
+        ),
+    ):
+        service._discover_and_sync(integration, scoped, db_session, keep_missing=True)
+
+    assert integration.description is None
 
 
 def test_create_preset_keeps_client_and_host_on_the_oauth_client(

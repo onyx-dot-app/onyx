@@ -249,9 +249,10 @@ each connection needs a reconnect. A new placeholder in the header template has 
 Users must connect again.
 
 If you leave the description empty,
-Onyx fills it with the first line of the description that the server gives of itself, when the server gives one.
-Use the page header to change the name and the description, to turn the server off with the switch, and to delete it.
-**More actions** holds **Edit details** and **Delete**.
+Onyx fills it with the first line of the `instructions` that the server sends when Onyx connects to it.
+Onyx does this when it loads the tools on create, on **Refresh**, and after a change to the server,
+but not in the hourly refresh from chat. Use the page header to change the name and the description,
+to turn the server off with the switch, and to delete it. **More actions** holds **Edit details** and **Delete**.
 
 ## Use MCP tools in custom agents
 

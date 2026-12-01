@@ -452,10 +452,11 @@ cannot save Always allow on an action whose admin value is not Ask.
   the acting user's credential; the refresh writes the result as
   `integration_action` rows. The create of a public server, a refresh, and an
   update that changes the server URL or the transport write MCP actions
-  (`backend/onyx/integrations/service.py:_reload_mcp_actions`). Every tool
-  listing also fills an empty integration description with the first line
-  of the server's `initialize` instructions; a description that an admin
-  wrote stays. If the changed server does not answer
+  (`backend/onyx/integrations/service.py:_reload_mcp_actions`). A create,
+  refresh or reload also fills an empty integration description with the
+  first line of the server's `initialize` instructions; a description that
+  an admin wrote stays. The chat refresh does not: a member's credential can
+  return instructions about that member's account. If the changed server does not answer
   with the acting user's credential, the update saves no actions until a
   refresh, so the old server's actions do not stay. Their admin policies stay
   and apply again when a refresh finds the actions. A refresh that the server
