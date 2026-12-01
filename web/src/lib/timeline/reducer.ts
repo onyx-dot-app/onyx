@@ -15,7 +15,7 @@ import type { OnyxNotification, TimelineEvent } from "@/lib/timeline/events";
 import type { TimelineEntry, TimelineEntryStatus } from "@/lib/timeline/types";
 
 /** A tool call with every ACP field resolved. */
-export interface AcpToolCall {
+interface AcpToolCall {
   toolCallId: string;
   title: string;
   kind: AcpToolKind | null;
@@ -27,7 +27,7 @@ export interface AcpToolCall {
   _meta: AcpMeta | null;
 }
 
-export type AcpTimelinePayload =
+type AcpTimelinePayload =
   /** Agent message content. Adjacent text chunks are joined. */
   | { kind: "message"; content: AcpContentBlock[] }
   | { kind: "thinking"; text: string }
@@ -47,9 +47,9 @@ export type TimelineNotice =
     }
   | { type: "error"; message: string; rateLimit?: RateLimitDetails };
 
-export type AcpTimelineEntry = TimelineEntry<AcpTimelinePayload>;
+type AcpTimelineEntry = TimelineEntry<AcpTimelinePayload>;
 
-export interface TimelineState {
+interface TimelineState {
   /** Messages, thinking blocks, tool calls and notices, in arrival order. */
   entries: AcpTimelineEntry[];
   /** The latest plan. */

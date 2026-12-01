@@ -24,13 +24,13 @@ import type {
 // Validation
 // ---------------------------------------------------------------------------
 
-export interface ScheduleValidationOk {
+interface ScheduleValidationOk {
   ok: true;
   cron: string;
 }
 
 /** Stable validation codes; callers map each to `scheduledTasks.scheduleEditor.errors.<code>`. */
-export type ScheduleErrorCode =
+type ScheduleErrorCode =
   | "intervalNotPositiveInteger"
   | "minutesIntervalTooLong"
   | "hoursIntervalTooLong"
@@ -40,12 +40,12 @@ export type ScheduleErrorCode =
   | "cronRequired"
   | "cronFieldCount";
 
-export interface ScheduleValidationErr {
+interface ScheduleValidationErr {
   ok: false;
   error: ScheduleErrorCode;
 }
 
-export type ScheduleValidation = ScheduleValidationOk | ScheduleValidationErr;
+type ScheduleValidation = ScheduleValidationOk | ScheduleValidationErr;
 
 const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 
@@ -311,7 +311,7 @@ function compileAdvanced(payload: AdvancedPayload): ScheduleValidation {
  * If we can't confidently decode the cron back into the chosen mode, we fall
  * back to ``advanced`` mode so the user sees the raw expression.
  */
-export function decodeCronToPayload(
+function decodeCronToPayload(
   mode: EditorMode,
   cron: string
 ): { mode: EditorMode; payload: EditorPayload } {
@@ -445,13 +445,13 @@ function formatTimeOfDay(hour: number, minute: number): string {
   return `${displayHour}:${String(minute).padStart(2, "0")} ${period}`;
 }
 
-export function humanReadableSchedule(
+function humanReadableSchedule(
   mode: EditorMode,
   payload: EditorPayload | null,
   cron: string | null
 ): string {
-  if (mode === "interval" && payload) {
-    const p = payload as IntervalPayload;
+  if (mode === "interval" && payload && "every" in payload) {
+    const p = payload;
     const every = p.every;
     if (!Number.isFinite(every) || every < 1) return "Invalid interval";
     if (p.unit === "minutes")
@@ -462,8 +462,8 @@ export function humanReadableSchedule(
     const tStr = t ? ` at ${formatTimeOfDay(t.hour, t.minute)}` : "";
     return `Every ${every} day${every === 1 ? "" : "s"}${tStr}`;
   }
-  if (mode === "daily_weekly" && payload) {
-    const p = payload as DailyWeeklyPayload;
+  if (mode === "daily_weekly" && payload && "weekdays" in payload) {
+    const p = payload;
     const t = parseTimeOfDay(p.time_of_day);
     const tStr = t ? formatTimeOfDay(t.hour, t.minute) : "—";
     if (!p.weekdays || p.weekdays.length === 0) return `Every day at ${tStr}`;

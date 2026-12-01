@@ -12,7 +12,7 @@ interface PanelTabsState<T> {
 }
 
 /** The history with `active` first, keeping only open tabs. */
-export function panelTabHistory<T>(
+function panelTabHistory<T>(
   tabs: readonly T[],
   active: string | null,
   history: readonly string[],

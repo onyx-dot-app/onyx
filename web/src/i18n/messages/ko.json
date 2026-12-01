@@ -11956,16 +11956,6 @@
           "tooltip": "중지 · esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "세션이 준비되기를 기다리는 중..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "스킬: {name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "앱"
@@ -11990,11 +11980,6 @@
         },
         "manageSkills": {
           "label": "스킬 관리"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "{label} 제거"
         }
       },
       "microphoneButton": {
@@ -12034,12 +12019,6 @@
           "removeButton": {
             "ariaLabel": "붙여넣은 텍스트 제거"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "추가 메뉴 열기",
-          "tooltip": "추가"
         }
       },
       "queuedMessageBar": {

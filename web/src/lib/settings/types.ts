@@ -176,20 +176,6 @@ export interface EnterpriseSettings {
 }
 
 /**
- * Combined settings shape returned by the server-side `fetchSettingsSS`
- * helper in `lib/settings/svcSS.ts`. Used only for SSR — client
- * components access settings via the SWR hooks in `lib/settings/hooks.ts`.
- */
-export interface CombinedSettings {
-  settings: Settings;
-  enterpriseSettings: EnterpriseSettings | null;
-  customAnalyticsScript: string | null;
-  webVersion: string | null;
-  webDomain: string | null;
-  appName: string;
-}
-
-/**
  * Strip the derived/frontend-only fields from an `AppSettings` object,
  * returning only the plain `Settings` slice safe to send to the backend.
  */

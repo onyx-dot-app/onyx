@@ -38,7 +38,7 @@ const DEFAULT_DAILY_WEEKLY: DailyWeeklyPayload = {
   weekdays: [1, 2, 3, 4, 5],
 };
 
-export interface ScheduleEditorProps {
+interface ScheduleEditorProps {
   mode: EditorMode;
   onModeChange: (mode: EditorMode) => void;
   payload: EditorPayload;

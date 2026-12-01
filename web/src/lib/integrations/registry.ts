@@ -51,7 +51,7 @@ export function getAppTypeLogo(
 }
 
 // Keep in sync with backend Pydantic models in
-// `server/features/build/external_apps/models.py`.
+// `backend/onyx/external_apps/models.py`.
 
 // Mirrors `onyx.db.enums.ActionPolicy` on the backend.
 export type ActionPolicy = "ALWAYS" | "ASK" | "DENY";

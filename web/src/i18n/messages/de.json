@@ -11956,16 +11956,6 @@
           "tooltip": "Stopp · Esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "Warten, bis die Sitzung bereit ist..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "Skill: {name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "Apps"
@@ -11990,11 +11980,6 @@
         },
         "manageSkills": {
           "label": "Skills verwalten"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "{label} entfernen"
         }
       },
       "microphoneButton": {
@@ -12034,12 +12019,6 @@
           "removeButton": {
             "ariaLabel": "Eingefügten Text entfernen"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "Hinzufügen-Menü öffnen",
-          "tooltip": "Hinzufügen"
         }
       },
       "queuedMessageBar": {

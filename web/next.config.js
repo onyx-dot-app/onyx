@@ -233,8 +233,19 @@ const nextConfig = {
         destination: "/app/customize/integrations",
         permanent: false,
       },
-      // Craft was removed. Its other pages go to chat and the admin panel.
-      // The OAuth callback above is a rewrite and must not redirect.
+      // Craft was removed. Its app pages go to Integrations, its admin pages
+      // to Chat Preferences, and the rest to chat. The OAuth callback above
+      // is a rewrite and must not redirect.
+      {
+        source: "/craft/v1/apps",
+        destination: "/app/customize/integrations",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/apps/:page(admin|manage)",
+        destination: "/admin/integrations",
+        permanent: false,
+      },
       {
         source: "/craft",
         destination: "/app",
@@ -247,12 +258,12 @@ const nextConfig = {
       },
       {
         source: "/admin/craft/:path*",
-        destination: "/admin",
+        destination: "/admin/chat-preferences",
         permanent: false,
       },
       {
         source: "/admin/configuration/craft",
-        destination: "/admin",
+        destination: "/admin/chat-preferences",
         permanent: false,
       },
       {

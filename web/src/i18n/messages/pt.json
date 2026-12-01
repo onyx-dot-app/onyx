@@ -11956,16 +11956,6 @@
           "tooltip": "Parar · esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "Aguardando a sessão ficar pronta..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "Habilidade: {name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "Aplicativos"
@@ -11990,11 +11980,6 @@
         },
         "manageSkills": {
           "label": "Gerenciar habilidades"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "Remover {label}"
         }
       },
       "microphoneButton": {
@@ -12034,12 +12019,6 @@
           "removeButton": {
             "ariaLabel": "Remover texto colado"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "Abrir o menu de adição",
-          "tooltip": "Adicionar"
         }
       },
       "queuedMessageBar": {

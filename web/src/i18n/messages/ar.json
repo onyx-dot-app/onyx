@@ -11956,16 +11956,6 @@
           "tooltip": "إيقاف · esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "في انتظار جاهزية الجلسة..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "المهارة: {name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "التطبيقات"
@@ -11990,11 +11980,6 @@
         },
         "manageSkills": {
           "label": "إدارة المهارات"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "إزالة {label}"
         }
       },
       "microphoneButton": {
@@ -12034,12 +12019,6 @@
           "removeButton": {
             "ariaLabel": "إزالة النص الملصق"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "فتح قائمة الإضافة",
-          "tooltip": "إضافة"
         }
       },
       "queuedMessageBar": {

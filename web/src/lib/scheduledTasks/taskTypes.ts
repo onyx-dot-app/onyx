@@ -117,16 +117,6 @@ export interface ScheduledTaskListResponse {
   items: ScheduledTaskListItem[];
 }
 
-export interface ScheduledRunListResponse {
-  items: ScheduledRunSummary[];
-  next_cursor: string | null;
-}
-
-export interface RunNowResponse {
-  run_id: string;
-  status: ScheduledTaskRunStatus;
-}
-
 export interface UnviewedTaskCountResponse {
   count: number;
 }

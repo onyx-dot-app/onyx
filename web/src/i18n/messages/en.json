@@ -11956,16 +11956,6 @@
           "tooltip": "Stop · esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "Waiting for session to be ready..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "Skill: {name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "Apps"
@@ -11990,11 +11980,6 @@
         },
         "manageSkills": {
           "label": "Manage skills"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "Remove {label}"
         }
       },
       "microphoneButton": {
@@ -12034,12 +12019,6 @@
           "removeButton": {
             "ariaLabel": "Remove pasted text"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "Open add menu",
-          "tooltip": "Add"
         }
       },
       "queuedMessageBar": {

@@ -11956,16 +11956,6 @@
           "tooltip": "停止 · esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "正在等待会话就绪..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "技能：{name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "应用"
@@ -11990,11 +11980,6 @@
         },
         "manageSkills": {
           "label": "管理技能"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "移除 {label}"
         }
       },
       "microphoneButton": {
@@ -12034,12 +12019,6 @@
           "removeButton": {
             "ariaLabel": "移除粘贴的文本"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "打开添加菜单",
-          "tooltip": "添加"
         }
       },
       "queuedMessageBar": {

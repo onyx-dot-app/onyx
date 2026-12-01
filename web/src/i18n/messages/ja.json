@@ -11956,16 +11956,6 @@
           "tooltip": "停止 · esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "セッションの準備を待っています..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "スキル: {name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "アプリ"
@@ -11990,11 +11980,6 @@
         },
         "manageSkills": {
           "label": "スキルを管理"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "{label} を削除"
         }
       },
       "microphoneButton": {
@@ -12034,12 +12019,6 @@
           "removeButton": {
             "ariaLabel": "貼り付けたテキストを削除"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "追加メニューを開く",
-          "tooltip": "追加"
         }
       },
       "queuedMessageBar": {
