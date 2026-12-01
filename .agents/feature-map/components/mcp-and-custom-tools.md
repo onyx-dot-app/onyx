@@ -98,8 +98,8 @@ Its neighbours own:
 - [[tools-framework]]: the `Tool` interface and per-turn construction.
 - [[plugins]]: the plugin UI, Default Chat selection and personal preferences.
 - [[auth-and-identity]]: the OAuth attempt store.
-- [[craft-external-apps]]: action policy storage and precedence, and the Craft
-  proxy gate.
+- [[craft-external-apps]]: action policy storage and precedence, and the
+  sandbox proxy gate.
 - [[chat-frontend]]: the approval card.
 - [[mcp-server]]: the opposite direction, Onyx as an MCP server. Check who
   connects to whom before you change "MCP" code.
@@ -216,7 +216,7 @@ decrypts one thing: the admin config of a per-user API key MCP server, to copy
 its header template (or `Authorization: Bearer {api_key}` when it has none)
 into `integration.header_template` and `credential_fields`.
 
-Chat, the sandbox proxy and Craft read only the integration tables. The old
+Chat and the sandbox proxy read only the integration tables. The old
 MCP, OAuth config, user OAuth token, Craft external app and tool status routes
 are removed. The old sign-in, policy and preference tables stay for a
 rollback but have no model (`backend/alembic/env.py` notes it). The models that
@@ -348,8 +348,7 @@ presets, create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
-`db/integration_policy.py`. Chat runs a preset, so an admin can add one when
-Craft is not available. Create refuses the `custom` (URL-pattern) shape. A user
+`db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A user
 cannot save Always allow on an action whose admin value is not Ask.
 - The access routes take the integration id (logic in
   `integrations/access.py`):
@@ -496,7 +495,8 @@ cannot save Always allow on an action whose admin value is not Ask.
   a company install setting above NOT_AVAILABLE; a change to true deletes the
   shares and sets AVAILABLE. `is_public` false sets NOT_AVAILABLE with `users`
   and `groups` as the shares. `available_in_craft` is the
-  old kind row column, which only the alias reads.
+  old kind row column; the alias still reads and writes it, and nothing else
+  uses it.
 
 **Outbound safety.** `server/features/mcp/ssrf.py:mcp_ssrf_httpx_client_factory`
 checks every request the MCP SDK makes, redirects included, at the admin SSRF
@@ -513,7 +513,7 @@ server that sends a few bytes at a time gives a timeout failure.
 rows through `backend/onyx/db/integration.py:set_policy_rows__no_commit` under
 `MANAGE_ACTIONS` with `allow_scope=True`, so a scoped manager of the
 integration can write them. `backend/onyx/integrations/policy.py` resolves
-them. Policy precedence is in [[craft-external-apps]]. The Craft proxy and the chat
+them. Policy precedence is in [[craft-external-apps]]. The sandbox proxy and the chat
 gate below read the same policies.
 
 **Chat approvals.**
@@ -614,7 +614,7 @@ payload (`arguments`) from `Tool.approval_details`. The payload is the tool's
 `ToolApprovalDetails.payload` (`PendingToolInput.display_arguments`), or the
 call's arguments when the tool gives none (`chat/renderer.py`). The live card reads the
 same two values from `PendingToolInput`, so a live card and a replayed card are
-the same, and a built-in tool's card needs no client change. Craft's proxy keeps its own `action_approval` table
+the same, and a built-in tool's card needs no client change. The sandbox proxy keeps its own `action_approval` table
 ([[craft-external-apps]]). The table, the decision route and the card are
 general, so future sandbox-proxy network approvals can reuse them. An
 "approve_session" decision is a session grant: it also approves the action's
@@ -1064,7 +1064,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 
 - **One row per MCP tool, one row per OpenAPI schema.** MCP tools come from a
   live server, so each is stored with its schema and is enabled, attached and
-  given Craft policies on its own. An OpenAPI schema is the admin's own
+  given action policies on its own. An OpenAPI schema is the admin's own
   document: its operations attach as a group, and an edit takes effect on the
   next turn with no sync.
 - **Discover before save.** The create of an MCP server with no sign-in asks

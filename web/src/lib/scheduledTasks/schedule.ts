@@ -118,8 +118,8 @@ export function localPayloadToUtcPayload(
   payload: EditorPayload,
   referenceDate: Date = new Date()
 ): EditorPayload {
-  if (mode === "interval") {
-    const intervalPayload = payload as IntervalPayload;
+  if (mode === "interval" && "unit" in payload) {
+    const intervalPayload = payload;
     if (intervalPayload.unit !== "days") return intervalPayload;
     const utcTime = localTimeOfDayToUtc(
       intervalPayload.time_of_day,
@@ -132,8 +132,8 @@ export function localPayloadToUtcPayload(
     };
   }
 
-  if (mode === "daily_weekly") {
-    const dailyWeeklyPayload = payload as DailyWeeklyPayload;
+  if (mode === "daily_weekly" && "weekdays" in payload) {
+    const dailyWeeklyPayload = payload;
     const localTime = parseTimeOfDay(dailyWeeklyPayload.time_of_day);
     if (!localTime) return dailyWeeklyPayload;
 
@@ -166,8 +166,8 @@ function utcPayloadToLocalPayload(
   payload: EditorPayload,
   referenceDate: Date
 ): EditorPayload {
-  if (mode === "interval") {
-    const intervalPayload = payload as IntervalPayload;
+  if (mode === "interval" && "unit" in payload) {
+    const intervalPayload = payload;
     if (intervalPayload.unit !== "days") return intervalPayload;
     const localTime = utcTimeOfDayToLocal(
       intervalPayload.time_of_day,
@@ -180,8 +180,8 @@ function utcPayloadToLocalPayload(
     };
   }
 
-  if (mode === "daily_weekly") {
-    const dailyWeeklyPayload = payload as DailyWeeklyPayload;
+  if (mode === "daily_weekly" && "weekdays" in payload) {
+    const dailyWeeklyPayload = payload;
     const utcTime = parseTimeOfDay(dailyWeeklyPayload.time_of_day);
     if (!utcTime) return dailyWeeklyPayload;
 
@@ -215,13 +215,20 @@ export function compileToCron(
   mode: EditorMode,
   payload: EditorPayload
 ): ScheduleValidation {
+  // A payload of another mode fails as an empty one of this mode would.
   switch (mode) {
     case "interval":
-      return compileInterval(payload as IntervalPayload);
+      return "unit" in payload
+        ? compileInterval(payload)
+        : { ok: false, error: "intervalNotPositiveInteger" };
     case "daily_weekly":
-      return compileDailyWeekly(payload as DailyWeeklyPayload);
+      return "weekdays" in payload
+        ? compileDailyWeekly(payload)
+        : { ok: false, error: "timeRequired" };
     case "advanced":
-      return compileAdvanced(payload as AdvancedPayload);
+      return "cron" in payload
+        ? compileAdvanced(payload)
+        : { ok: false, error: "cronRequired" };
   }
 }
 
@@ -319,13 +326,7 @@ function decodeCronToPayload(
   if (fields.length !== 5) {
     return { mode: "advanced", payload: { cron } };
   }
-  const [minuteF, hourF, domF, monthF, dowF] = fields as [
-    string,
-    string,
-    string,
-    string,
-    string,
-  ];
+  const [minuteF = "", hourF = "", domF = "", monthF = "", dowF = ""] = fields;
 
   if (mode === "interval") {
     // */N * * * *  →  N minutes

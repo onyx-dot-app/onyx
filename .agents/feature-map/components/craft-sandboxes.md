@@ -13,7 +13,8 @@
 ## User experience
 
 Chat runs agent commands in the user's sandbox (`HarnessSandbox`): a
-Firecracker micro-VM on a KVM node, or a container where there is no KVM. The
+Firecracker micro-VM on a KVM node, or a configured container backend
+(Kubernetes pod or Docker container). The
 user never manages the sandbox. Sessions save to object storage and restore on
 the next use.
 
@@ -94,7 +95,7 @@ Neighbours:
 
 The userspace image in `deployment/craft-runtime/` is the harness image. The
 old `onyxdotapp/sandbox` image (`backend/onyx/server/features/build/sandbox/image/`)
-has no backend caller; the harness image copies
+is not used to start a sandbox; the harness image copies
 `backend/onyx/server/features/build/sandbox/image/firewall-init.sh`,
 `backend/onyx/server/features/build/sandbox/image/install-browser.sh` and the
 pptx templates from it. The harness image is

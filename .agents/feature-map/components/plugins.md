@@ -21,7 +21,7 @@ Group or user restriction needs EE.
   menu (here and on the Customize Integrations tab) has MCP server, Custom API
   and From catalog. From catalog, and "Browse the Catalog" at the foot of both
   lists, open the catalog: presets
-  and suggested MCP servers in one grid, with or without Craft, where a suggested MCP server replaces
+  and suggested MCP servers in one grid, where a suggested MCP server replaces
   the preset of its service
   ([TECH-DEBT.md](../TECH-DEBT.md#linear-and-notion-presets-hidden-from-the-catalog)).
   The modal leaves out a preset whose `preset_id` is in `GET /admin/integrations`,
@@ -149,8 +149,8 @@ Its neighbours own:
 - [[agents-personas]]: the default assistant and its `Persona__Tool` rows.
 - [[chat-preferences]]: Admin > Chat Preferences, the other editor of the
   Default Chat tool list.
-- [[craft-external-apps]]: what a Craft action policy means at request time,
-  and approvals.
+- [[craft-external-apps]]: what an action policy means at request time in the
+  sandbox proxy, and approvals.
 - [[chat-frontend]]: the composer that hosts the plugin menu.
 
 ---
@@ -214,8 +214,7 @@ shares through `/integrations/{id}/access`; it reuses `AddPeoplePicker` with
 no permission menu.
 `sections/plugins/IntegrationConnectModal.tsx` shows the
 status of each integration and its action; the API key form
-(`web/src/sections/plugins/IntegrationCredentialsModal.tsx`, which the Craft
-setup card also opens) renders `CredentialFieldInputs` from `credential_fields`
+(`web/src/sections/plugins/IntegrationCredentialsModal.tsx`) renders `CredentialFieldInputs` from `credential_fields`
 and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the same path.
 `web/src/sections/plugins/AlwaysAllowList.tsx` reads and writes `/action-policies/integration/{id}`.
 
@@ -247,7 +246,7 @@ it loads the provider in the same tab. Each redirect URI
 (`/craft/v1/apps/oauth/callback` for presets, `/oauth-config/callback` for
 manual clients, `/mcp/oauth/callback` for MCP) renders
 `sections/oauth/IntegrationOAuthCallback.tsx`. The preset URI is a
-`next.config.js` rewrite to `/mcp/oauth/callback`, so it works with Craft off.
+`next.config.js` rewrite to `/mcp/oauth/callback`; the Craft page is gone.
 It posts `{code, state}` to
 `POST /integrations/oauth/callback`, reports to the waiting tab, and goes to
 `return_path` (a path of this app) or `/app/customize/integrations`.

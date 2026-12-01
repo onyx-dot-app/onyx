@@ -208,7 +208,7 @@
   A built-in is a built-in plugin in code (`BuiltInSkillDefinition.skills`):
   one skill with SKILL.md at its root, or one skill per
   `skills/<name>/SKILL.md`, as in an uploaded plugin version. Each skill of a
-  built-in plugin is one chat skill, and the push puts each skill in its own
+  built-in plugin is one chat skill, and a chat loads each skill into its own
   folder. Built-ins have no plugin rows; their `ChatSkill.version_id` is the
   `skill` row id, with `built_in_skill_id` set.
   In the chat input, `@` at the start of a word opens a picker of these
@@ -478,8 +478,7 @@ the app from the same rule
    publish, review, versions, delete, bulk) pass `any_plugin=True`. Both read
    the plugin tables through `db/plugin_access.py`: visibility and the install
    setting come only from `db/plugin_access.py:_user_plugin_pairs` (through
-   `visible_plugin_ids`, `load_user_plugin_states` and
-   `affected_user_ids_for_plugins`); edits and Upload New Version use
+   `visible_plugin_ids` and `load_user_plugin_states`); edits and Upload New Version use
    `plugin_editable_by_user`: the author, an EDITOR share, a group manager in
    scope, or an organization-wide MANAGE_PLUGINS holder. A `plugin__user_group`
    row with no permission holds only a group install setting and grants
@@ -521,7 +520,7 @@ the app from the same rule
    writer, such as an auto-enable, must take the same lock.
    The run-time name order (Architecture, Name order) keeps one skill for each name,
    because the name is the sandbox directory, so a duplicate never fails a
-   push. For a custom skill that name is `plugin.name`; for each skill of a
+   load. For a custom skill that name is `plugin.name`; for each skill of a
    plugin version it is `frontmatter->>'name'` of the version the user runs.
 4. `name-immutable` **A skill name never changes.** The frontmatter `name`,
    `Skill.name` and the bundle's wrapper directory, when there is one, must
@@ -584,8 +583,7 @@ the app from the same rule
     passes the plugin with the skill's id. The function locks the plugins in
     id order; checks the rules once for the set;
     writes each plugin in a savepoint, so one failure rolls
-    back that plugin only; and reads the affected users for the whole set
-    before and after. The routes then commit and push once. The skills layer
+    back that plugin only. The routes then commit once. The skills layer
     calls it through `db/skill.py:share_skill__no_commit` (share route, editor
     create, patch visibility, imports with access settings) and
     `db/skill.py:bulk_share_skills__no_commit` (bulk, add-only shares, no
@@ -644,8 +642,7 @@ the app from the same rule
     Agents apply a looser form of the rule
     ([[agents-personas#group-share-needs-manage-agents]]).
     `POST /plugins/bulk` sharing applies one change to every skill the user
-    can edit, reports refusals and failures per skill, and pushes the combined
-    affected audience once after commit. A refusal for the whole set, such as
+    can edit, reports refusals and failures per skill, and commits once. A refusal for the whole set, such as
     a scope or install setting refusal, fails every skill. Bulk delete applies
     each item in a savepoint. Bulk enable and disable change only the caller's preference.
     `POST /plugins/skill-bundles` and GitHub import create each bundle through
@@ -676,7 +673,7 @@ the app from the same rule
     save a larger ZIP is refused, so every saved bundle loads again. They skip
     the ZIP-size
     and file-count limits. `skills/validation.py:validate_stored_custom_skill`
-    returns `is_valid=None` for `PAYLOAD_TOO_LARGE`, so the push skips the Skill
+    returns `is_valid=None` for `PAYLOAD_TOO_LARGE`, so a chat load skips the Skill
     without saving it invalid. Edits that cannot add files (a SKILL.md rewrite, a
     file removal) and the editor's re-ingest use
     `skills/bundle.py:normalize_stored_bundle`, so a saved bundle over the ZIP-size
@@ -756,7 +753,7 @@ the app from the same rule
     stale; it copies `backfill_plugins_from_skills` instead of importing it.
     Reads of bundles,
     validity and content also come from the version: the runtime list, the
-    push, session start and the hash take the version each user runs
+    chat load and the hash take the version each user runs
     (`db/plugin_access.py:version_user_runs`). The editor and the edits read
     the current version. The preview and `is_valid` in responses read the
     version the user runs.
@@ -939,13 +936,15 @@ the app from the same rule
     same-name plugin win the name and moves the user past the limit
     (`db/skill.py:set_skill_enabled_for_user`). Usage counts only plugins
     that win their skill names, so `check_skill_limit` compares whole totals.
-22. `runtime-skill-limit` **A chat VM loads a skill only when it fits in 900 MB
-    and 10,000 files.** `skills/chat_files.py:build_chat_skill_files` builds
-    the files of one skill through `skills/chat_files.py:_assemble_skills`,
+22. `runtime-skill-limit` **A chat VM loads a custom skill only when it fits in
+    900 MB and 10,000 files.** `skills/chat_files.py:build_chat_skill_files` builds
+    the files of one custom skill through `skills/chat_files.py:_assemble_skills`,
     which leaves out a skill past `SKILL_RUNTIME_MAX_BYTES` or
     `SKILL_RUNTIME_MAX_FILES`. A custom skill counts the larger of its
     recorded size and the bytes it sends after `${CLAUDE_SKILL_DIR}`
-    resolution. `GET /plugins/users-over-limit` (`MANAGE_PLUGINS`,
+    resolution. A built-in skill loads its files from code
+    (`_chat_built_in_skill_files`) and skips these limits.
+    `GET /plugins/users-over-limit` (`MANAGE_PLUGINS`,
     `db/skill_limit.py:users_past_write_limit`) lists active users past the
     write limit with their usage. An SQL sum of enabled, not invalid plugins
     (`db/plugin_access.py:users_with_usage_past`) picks the candidates, and
@@ -1034,8 +1033,7 @@ the app from the same rule
     `synced`, so `SkillResponse.can_delete` is false for a synced plugin. A user delete removes the user's personal
     marketplaces and their plugins (`db/users.py:delete_user_from_db__no_commit`
     returns a `UserDeleteCleanup`; after the commit, `finish_user_delete`
-    deletes their bundle files and pushes skills to the users who could see
-    them).
+    deletes their bundle files).
     The routes are in
     `server/features/skill/marketplace_api.py`, under `/marketplaces`;
     they authorize before any GitHub call. The web client is
@@ -1126,10 +1124,10 @@ the app from the same rule
   marketplace sync, the task lock, the API, access and the content lock with
   a fake GitHub (`backend/tests/external_dependency_unit/craft/fake_github.py`).
 - `backend/tests/external_dependency_unit/craft/` (the `test_skill*` files)
-  covers visibility, the fileset, affected users, ownership and push faults.
+  covers visibility, the fileset and ownership.
   `backend/tests/external_dependency_unit/craft/test_skill_version_reads.py` covers the version each user runs (an
   organization-only user runs the published version, a share recipient the
-  current one, also in the push), and that the editor, the preview and the
+  current one, also in a chat load), and that the editor, the preview and the
   list make no file store read for content stored in the database.
 - `backend/tests/external_dependency_unit/db/test_plugin_tables_migration.py`
   covers the plugin backfill,

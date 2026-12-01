@@ -18,8 +18,8 @@ that user on the service: read a channel, create an issue, send a draft. The
 agent can also reach the public internet to install packages or read docs.
 
 When an action is set to Ask, the agent's call waits. An approval card appears
-in the session. The user can approve once, approve that action for the rest of
-the session, or reject. With no decision within the wait window (180 seconds
+in the chat. The user can approve once, approve that action for the rest of
+the command, or reject. With no decision within the wait window (180 seconds
 by default), the request expires and the agent gets an error. When an action
 is Blocked, the call fails at once with a `policy_denied` error that the agent
 can read. When the app is not connected, the call fails with a message that
@@ -53,7 +53,7 @@ This component owns:
 - external-app models, provider catalogs, URL matching and OAuth token
   refresh;
 - action policy resolution and storage, and the personal policy routes,
-  which need Craft for external apps but not for MCP servers;
+  for external apps and MCP servers;
 - the user app routes and OAuth connect;
 - approval rows and the approval decision routes.
 
@@ -64,7 +64,7 @@ Neighbours:
   proxy, the CA trust install, and the rule that general
   internet egress is intentional.
 - [[mcp-and-custom-tools]]: MCP server records, access lists and credential
-  storage. This component only matches and injects for Craft-enabled servers.
+  storage. This component matches and injects for enabled servers.
   Chat applies the same MCP tool policies through its own gate and approval
   rows ([[mcp-and-custom-tools]]). Chat applies the same integration action
   policies to MCP and OpenAPI actions ([[plugins]]).
@@ -105,8 +105,8 @@ sandbox process  --HTTP(S)_PROXY-->  sandbox-proxy (GateAddon, addons/gate.py)
 ```
 
 **Recognition.** `sandbox_proxy/request_evaluator.py:IntegrationRequestEvaluator`
-loads the integrations the sandbox owner can use (`_usable_ids`). For a Craft
-session these are the integrations that are on for the user
+loads the integrations the sandbox owner can use (`_usable_ids`). For a request
+with no chat tag these are the integrations that are on for the user
 ([[mcp-and-custom-tools]] has the access rule).
 `sandbox_proxy/usable_integrations.py:UsableIntegrations`
 caches the integration ids of each user for 30 seconds, and the evaluator and
@@ -209,7 +209,7 @@ when the user has access to the integration of the server
 attempt to the user, app and a fingerprint of the resolved OAuth
 configuration: client, redirect and endpoints. The callback consumes the
 attempt once, rejects it when the configuration changed after the start,
-stores the credential, and pushes the user's skills. Providers with
+and stores the credential. Providers with
 per-account hosts (Zendesk) resolve OAuth endpoints from organization
 credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
 
@@ -434,10 +434,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
 - [[mcp-and-custom-tools]]: MCP server data, access lists and credentials
   (`resolve_mcp_credentials`).
 - [[craft-scheduled-tasks]]: task enablement and task choices.
-- [[skills]]: skill files pushed after connect, disconnect and admin changes.
-- [[notifications]]: the approval-requested notification
-  (`GateAddon._notify_approval_requested`). The dedup key and severity rules
-  of the shared `Notification` table apply to it.
+- [[skills]]: the built-in skill files of each app, which a chat loads.
 
 ---
 
@@ -459,7 +456,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
   OAuth scope. Write a data migration that appends the pattern to existing app
   rows ([[#url-patterns-on-app-row]]). Update the app's built-in skill files
   in `backend/onyx/skills/builtin/`; the agent learns the host and helpers
-  only from them, and [[skills]] owns how they reach running sandboxes. Escape
+  only from them, and [[skills]] owns how a chat loads them. Escape
   every dot in the host: an unescaped dot matches any character, and
   `backend/onyx/integrations/craft.py:craft_service_urls` leaves that pattern
   out of the app's service URLs, with no error.

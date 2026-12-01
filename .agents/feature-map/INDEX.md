@@ -8,8 +8,8 @@ in [TECH-DEBT.md](TECH-DEBT.md).
 
 **Chat and Search** answers questions from connected company data with
 citations. Chat can run code in a per-user sandbox. Both use the platform domain.
-Craft, the old coding-agent product, is retired; its OpenCode sandbox runtimes
-are removed. Chat's sandboxes and the egress proxy stay.
+Craft, the old coding-agent product, is retired; its OpenCode pod and Docker
+managers no longer run. Chat's sandboxes and the egress proxy stay.
 
 ---
 

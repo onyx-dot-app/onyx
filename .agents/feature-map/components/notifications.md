@@ -59,7 +59,7 @@ license state that the expiry warning reads. The admin banner editor sits on the
 producer ── create_notification / batch_create_notifications ── INSERT ... ON CONFLICT DO NOTHING
                                                                   (unique on user, type, additional_data)
 GET /notifications ── page 0: lazy ensures ── feed (caller's own rows only)
-   ├─ unfiltered: build-mode intro, permissions migration, release notes
+   ├─ unfiltered: permissions migration, release notes
    └─ SYSTEM_ANNOUNCEMENT and LICENSE_EXPIRY_WARNING (throttled on the banner poll)
 web: bell (useNotifications) + banner queue (min_severity=warning, buildBannerQueue)
 ```
@@ -153,8 +153,8 @@ banner queue adds it to its list.
    the aggregate text by type. A producer that writes a different shape under
    an existing type breaks the card of that type.
 8. `read-ensure-no-refresh` **A read-path ensure must not refresh
-   `last_shown`.** The ensures in `server/features/notifications/utils.py` and
-   the build-mode intro pass `refresh_existing=False` to `create_notification`,
+   `last_shown`.** The ensures in `server/features/notifications/utils.py`
+   pass `refresh_existing=False` to `create_notification`,
    so repeated GETs return the same response. A new ensure must do the same.
 
 ---

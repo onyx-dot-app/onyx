@@ -454,7 +454,7 @@ artifact of a kept file. The EE task
 hard-deletes in batches the sessions whose last activity, child sessions
 included, is older than the window (`db/chat.py:get_chat_sessions_older_than`).
 It purges no sandbox files itself. When the chain ends, it queues the sweep
-that purges the Firecracker session saves of chats that are gone
+that purges the harness session saves of chats that are gone
 ([[craft-sandboxes]]).
 A change to `maximum_chat_retention_days` needs the Enterprise tier, and the
 Community downgrade clears it ([[billing]]).

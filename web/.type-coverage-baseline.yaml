@@ -97,7 +97,7 @@ packages:
   src/lib/plugins: 100
   src/lib/projects: 99.7
   src/lib/sandbox: 100
-  src/lib/scheduledTasks: 99.2
+  src/lib/scheduledTasks: 100
   src/lib/search: 99.2
   src/lib/searchFilters: 98.4
   src/lib/searchSettings: 99.6

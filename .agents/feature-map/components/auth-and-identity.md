@@ -82,7 +82,7 @@ Neighbours own:
 OAuth-provider bearer (onyx_oat_ prefix)    -> that grant's user; never falls back to the cookie
 session cookie or mobile bearer             -> fastapi-users strategy (AUTH_BACKEND)
 JWT bearer (if a JWT public key URL is set) -> _check_for_saml_and_jwt
-PAT                                         -> its owner; request.state.token_scopes = pat.scopes
+PAT (USER type only)                        -> its owner; request.state.token_scopes = pat.scopes
 API key                                     -> its SERVICE_ACCOUNT user, only if that user is active
 ```
 

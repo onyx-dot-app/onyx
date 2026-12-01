@@ -154,7 +154,7 @@ def test_preflight_drops_privilege_with_a_kvm_device_plugin() -> None:
 
 def test_preflight_does_not_need_craft_enabled() -> None:
     """Operators check nodes before they turn Craft on."""
-    docs = _render([*_ENABLED, "--set-string", "configMap.ENABLE_SANDBOX=false"])
+    docs = _render([*_ENABLED, "--set-string", "configMap.ENABLE_CRAFT=false"])
     assert _by_kind(docs, "DaemonSet")
 
 

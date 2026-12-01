@@ -1183,9 +1183,8 @@ def fetch_all_accessible_llm_providers(
     db_session: Session, user: User
 ) -> list[LLMProviderView]:
     """Every provider the ``user`` can access (is_public / group rules).
-    persona=None below: Craft has no persona context, so a provider restricted
-    to specific personas is intentionally excluded even when otherwise
-    public."""
+    persona=None below: with no persona context, a provider restricted to
+    specific personas is intentionally excluded even when otherwise public."""
     provider_models = db_session.scalars(
         select(LLMProviderModel)
         .order_by(LLMProviderModel.id.asc())
@@ -1415,8 +1414,9 @@ def fetch_default_flows_by_model_id(
     """Which deployment defaults each model configuration currently holds.
 
     One model commonly holds several — the chat default is very often the vision
-    default too — so the value is a set rather than a single flow. A stored
-    Craft default is left out: nothing reads it and no setting clears it.
+    default too — so the value is a set rather than a single flow. Stored
+    Craft defaults stay in the table but are left out: the Craft setting is
+    retired, so they do not block hiding or removing a model.
     """
     rows = db_session.execute(
         select(
@@ -1789,6 +1789,8 @@ def sync_auto_mode_models(
             .where(
                 LLMModelFlow.model_configuration_id == ModelConfiguration.id,
                 LLMModelFlow.is_default == True,  # noqa: E712
+                # A stored Craft default is retired and does not keep a model.
+                LLMModelFlow.llm_model_flow_type != LLMModelFlowType.CRAFT,
             )
             .exists()
         )

@@ -34,7 +34,7 @@ is on (`ee/onyx/server/tenants/provisioning.py`).
 - **With no default config**, the model is not offered the tool. The user sees
   no error. A complete config with a rejected key passes this check and fails
   when the tool runs, with an error that the user can see.
-- **An API caller**, such as `onyx-cli image` inside a Craft sandbox, calls
+- **An API caller**, such as `onyx-cli image` inside a chat sandbox, calls
   `POST /image-generation/generate`. It gets a 404 when no provider is set up,
   and a 429 when too many generations wait.
 
@@ -53,7 +53,7 @@ It does not own:
   ([[file-store-and-user-files]]).
 - How the timeline and the answer show the images ([[chat-frontend]]).
 - The chat cycle and its tool-call limit ([[core-chat-loop]]).
-- The Craft `image-generation` skill, which calls the CLI ([[skills]]). The
+- The built-in `image-generation` skill, which calls the CLI ([[skills]]). The
   skill is offered only when `is_image_generation_configured` is true.
 
 ---

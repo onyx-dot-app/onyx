@@ -40,7 +40,7 @@ inside the Cloud deployment.
 | `query` | Chat turns and search requests: channel, mode, outcome, timing, error category, chat tool usage, LLM cycles | At the end of server execution |
 | `attempt` counters | Indexing: documents fetched, chunks embedded and written, errors, durations | Summed for 30 seconds |
 | `connector`, `tenant_domain`, `license`, `users` | Collector: connector settings and counts, permission and group sync times and cadence of permission-synced connectors, signup email domains, license presence, the number of standard user accounts and how many of them are active | Each item when it changes, and 6 hours after its own last send |
-| `usage`, `setup` | Collector: active users, questions, agent use, uploads and Craft sessions; what is configured | About once an hour |
+| `usage`, `setup` | Collector: active users, questions, agent use and uploads; what is configured | About once an hour |
 | `usage_week` | Collector: one completed week of chat history | A few weeks per read, from the first question; all again about every 30 days |
 | `feedback` | A thumbs up or down on an answer: the vote, the channel, and a digest of the answer id | When a user votes |
 | `failure_counts` | Each API server, Celery worker, and Slack bot process: failed logins by method, and MCP server discovery and setup check failures | With the heartbeat, every 5 minutes, only when a count is not zero |

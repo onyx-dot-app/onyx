@@ -233,9 +233,30 @@ const nextConfig = {
         destination: "/app/customize/integrations",
         permanent: false,
       },
-      // Craft was removed. Its app pages go to Integrations, its admin pages
-      // to Chat Preferences, and the rest to chat. The OAuth callback above
-      // is a rewrite and must not redirect.
+      // Craft was removed. Its task pages go to Scheduled Tasks (a task keeps
+      // its id), its skill and plugin pages to Customize, its app pages to
+      // Integrations, its admin pages to Chat Preferences, and the rest to
+      // chat. The OAuth callback above is a rewrite and must not redirect.
+      {
+        source: "/craft/v1/tasks",
+        destination: "/app/scheduled-tasks",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/new",
+        destination: "/app/scheduled-tasks/new",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/:taskId",
+        destination: "/app/scheduled-tasks/:taskId",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/:taskId/edit",
+        destination: "/app/scheduled-tasks/:taskId/edit",
+        permanent: false,
+      },
       {
         source: "/craft/v1/apps",
         destination: "/app/customize/integrations",
