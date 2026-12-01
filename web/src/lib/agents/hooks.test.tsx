@@ -1,0 +1,57 @@
+import { act, renderHook } from "@tests/setup/test-utils";
+import { usePinnedAgents } from "@/lib/agents/hooks";
+import { pinAgents } from "@/lib/agents/svc";
+import { useUser } from "@/providers/UserProvider";
+import type { UserResolution } from "@/providers/UserProvider";
+import type { MinimalAgent } from "@/lib/agents/types";
+
+const agents = [
+  { id: 1, name: "One" },
+  { id: 2, name: "Two" },
+] as unknown as MinimalAgent[];
+
+jest.mock("swr", () => ({
+  __esModule: true,
+  default: () => ({
+    data: agents,
+    error: undefined,
+    isLoading: false,
+    mutate: jest.fn(),
+  }),
+  useSWRConfig: () => ({ mutate: jest.fn() }),
+}));
+jest.mock("@/providers/UserProvider", () => ({ useUser: jest.fn() }));
+jest.mock("@/lib/agents/svc", () => ({ pinAgents: jest.fn() }));
+
+function signedIn(userResolution: UserResolution, pinned: number[]) {
+  jest.mocked(useUser).mockReturnValue({
+    user:
+      userResolution === "resolved"
+        ? { preferences: { pinned_assistants: pinned } }
+        : null,
+    userResolution,
+    refreshUser: jest.fn(),
+  } as unknown as ReturnType<typeof useUser>);
+}
+
+beforeEach(() => jest.mocked(pinAgents).mockReset());
+
+describe("usePinnedAgents", () => {
+  it("writes nothing while /api/me is unavailable, so saved pins stay", async () => {
+    signedIn("unavailable", []);
+    const { result } = renderHook(() => usePinnedAgents());
+
+    expect(result.current.canWritePins).toBe(false);
+    await act(() => result.current.togglePinnedAgent(agents[1]!, true));
+    expect(pinAgents).not.toHaveBeenCalled();
+  });
+
+  it("writes the full list once the user's pins are in", async () => {
+    signedIn("resolved", [1]);
+    const { result } = renderHook(() => usePinnedAgents());
+
+    expect(result.current.canWritePins).toBe(true);
+    await act(() => result.current.togglePinnedAgent(agents[1]!, true));
+    expect(pinAgents).toHaveBeenCalledWith([1, 2]);
+  });
+});

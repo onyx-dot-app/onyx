@@ -165,11 +165,14 @@ export function usePinnedAgents() {
     isLoadingAgents ||
     userResolution === "loading" ||
     (agents.length > 0 && !hasSyncedPins);
+  // A write sends the whole list, so it needs the saved pins: with /api/me
+  // unavailable they are unknown and a write could drop them.
+  const canWritePins = !isLoading && userResolution === "resolved";
 
   const togglePinnedAgent = useCallback(
     async (agent: MinimalAgent, shouldPin: boolean) => {
       // A write before the pins sync would send a partial list and drop pins.
-      if (isLoading) return;
+      if (!canWritePins) return;
       // Shown before the server agrees, so a failed write has to put it back —
       // otherwise callers keep reading a pin that never happened, and the ones
       // that check before pinning refuse to try again.
@@ -187,12 +190,12 @@ export function usePinnedAgents() {
         throw error;
       }
     },
-    [isLoading, localPinnedAgents, refreshUser]
+    [canWritePins, localPinnedAgents, refreshUser]
   );
 
   const updatePinnedAgents = useCallback(
     async (newPinnedAgents: MinimalAgent[]) => {
-      if (isLoading) return;
+      if (!canWritePins) return;
       const previous = localPinnedAgents;
       setLocalPinnedAgents(newPinnedAgents);
 
@@ -204,7 +207,7 @@ export function usePinnedAgents() {
         throw error;
       }
     },
-    [isLoading, localPinnedAgents, refreshUser]
+    [canWritePins, localPinnedAgents, refreshUser]
   );
 
   return {
@@ -212,6 +215,7 @@ export function usePinnedAgents() {
     togglePinnedAgent,
     updatePinnedAgents,
     isLoading,
+    canWritePins,
   };
 }
 
@@ -233,7 +237,7 @@ export function usePinnedAgents() {
  */
 export function usePinChatAgent() {
   const { agents } = useAgents();
-  const { pinnedAgents, togglePinnedAgent, isLoading } = usePinnedAgents();
+  const { pinnedAgents, togglePinnedAgent, canWritePins } = usePinnedAgents();
 
   const pin = useCallback(
     async (chatSession: ChatSession) => {
@@ -255,20 +259,20 @@ export function usePinChatAgent() {
   const pendingRef = useRef<ChatSession | null>(null);
   useEffect(() => {
     const pending = pendingRef.current;
-    if (isLoading || !pending) return;
+    if (!canWritePins || !pending) return;
     pendingRef.current = null;
     void pin(pending);
-  }, [isLoading, pin]);
+  }, [canWritePins, pin]);
 
   return useCallback(
     async (chatSession: ChatSession) => {
-      if (isLoading) {
+      if (!canWritePins) {
         pendingRef.current = chatSession;
         return;
       }
       await pin(chatSession);
     },
-    [isLoading, pin]
+    [canWritePins, pin]
   );
 }
 

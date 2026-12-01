@@ -147,8 +147,15 @@ export function answerFindSegments(
     text = "";
   };
   const visit = (node: MarkdownAstNode) => {
-    if (includeMath && (node.type === "inlineMath" || node.type === "math")) {
+    if (includeMath && node.type === "inlineMath") {
       text += (node.value ?? "").replace(/\r?\n/g, " ");
+      return;
+    }
+    // Block math is its own run, so two formulas never merge.
+    if (includeMath && node.type === "math") {
+      flush();
+      text += (node.value ?? "").replace(/\r?\n/g, " ");
+      flush();
       return;
     }
     if (SKIPPED_TYPES.has(node.type) || isLinkWithoutText(node)) {

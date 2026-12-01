@@ -74,11 +74,7 @@ export function AgentRow({
   const t = useTranslations("agents");
   const appPosition = useAppPosition();
   const navigation = useNavigation();
-  const {
-    pinnedAgents,
-    togglePinnedAgent,
-    isLoading: pinsLoading,
-  } = usePinnedAgents();
+  const { pinnedAgents, togglePinnedAgent, canWritePins } = usePinnedAgents();
   const pinned = useMemo(
     () => pinnedAgents.some((pinnedAgent) => pinnedAgent.id === agent.id),
     [agent.id, pinnedAgents]
@@ -193,7 +189,7 @@ export function AgentRow({
                     size="sm"
                     icon={RotatingPinIcon}
                     prominence="tertiary"
-                    disabled={pinsLoading}
+                    disabled={!canWritePins}
                     onClick={noProp(() => void setPinned(!pinned))}
                     aria-label={
                       pinned ? t("card.unpin.tooltip") : t("card.pin.tooltip")
