@@ -127,7 +127,7 @@ webserver:
   replicaCount: 3
 
 api:
-  # Generous CPU limit: bursty agent work (deep research, code interpreter)
+  # Generous CPU limit: bursty agent work (deep research, file staging)
   # exhausting the CFS quota stalls /health and causes liveness kills.
   resources:
     requests: {cpu: 1000m, memory: 2Gi}
@@ -175,7 +175,7 @@ opensearch:
   resources:
     requests: {cpu: 2000m, memory: 12Gi}
     limits: {cpu: 4000m, memory: 16Gi}
-  opensearchJavaOpts: "-Xmx6g -Xms6g -XX:-UseBASE64Intrinsics"
+  opensearchJavaOpts: "-Xmx6g -Xms6g"
   persistence:
     size: 512Gi
   # Pin the index to the dedicated document-index node group created by the

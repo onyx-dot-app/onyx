@@ -20,7 +20,7 @@ or use cases where you want to bring your own LLM and tools without ingesting ex
 
 Onyx Lite retains the following capabilities:
 - LLM chat conversations
-- Tools (including code interpreter when its service is enabled)
+- Tools, except the chat sandbox tools: Onyx Lite does not run chat sandboxes
 - User file uploads
 - Projects
 - Agent knowledge
@@ -103,7 +103,6 @@ The key environment variables that drive this are:
     | web_server | Next.js frontend |
     | relational_db | PostgreSQL database |
     | nginx | Reverse proxy |
-    | code-interpreter | Python tool service |
 
     <Note>
       The .env file setup is the same as a standard Docker deployment.
@@ -132,7 +131,7 @@ The key environment variables that drive this are:
 
     The values-lite.yaml file disables vector database access, Redis, Celery workers, and the indexing model server.
     Unlike the Docker Compose overlay, it does not disable OpenSearch, the object store, the inference model server,
-    or the Slack bot. These workloads still start with the chart defaults. The code interpreter also remains enabled.
+    or the Slack bot. These workloads still start with the chart defaults.
 
     For a minimal install that omits those unused workloads, add explicit overrides:
 

@@ -63,9 +63,6 @@ var InfraServices = []ServiceSpec{
 	}},
 	ObjectStore,
 	{Name: "indexing_model_server", Ports: []PortSpec{}},
-	{Name: "code-interpreter", Ports: []PortSpec{
-		{ContainerPort: 8000, DefaultHost: 8000, ComposeVar: "CODE_INTERPRETER_HOST_PORT", AppVar: "CODE_INTERPRETER_BASE_URL", AppFormat: "http://localhost:%d"},
-	}},
 }
 
 // ContainerName is the Docker Compose name of a service's container.

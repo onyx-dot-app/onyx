@@ -224,6 +224,32 @@ describe("rightPanelReducer", () => {
       expect(state.activeId).toBe(FILE_A);
     });
 
+    test("a resumed browser shows only when asked, in an open panel", () => {
+      const files = apply(showFiles);
+      const shown = rightPanelReducer(files, {
+        type: "resumeBrowser",
+        show: true,
+      });
+      expect(shown.browserOpen).toBe(true);
+      expect(shown.activeId).toBe(RIGHT_PANEL_BROWSER_TAB);
+      const kept = rightPanelReducer(files, {
+        type: "resumeBrowser",
+        show: false,
+      });
+      expect(kept.browserOpen).toBe(true);
+      expect(kept.activeId).toBe(RIGHT_PANEL_FILES_TAB);
+      const closed = rightPanelReducer(
+        rightPanelReducer(files, { type: "closePanel" }),
+        { type: "resumeBrowser", show: true }
+      );
+      expect(closed.browserOpen).toBe(true);
+      expect(closed.mode).toBe("closed");
+      // An open browser stays as it is
+      expect(
+        rightPanelReducer(shown, { type: "resumeBrowser", show: false })
+      ).toBe(shown);
+    });
+
     test("open once: opening again shows the open tab", () => {
       const state = apply(showFiles, showSources);
       const files = rightPanelReducer(state, showFiles);

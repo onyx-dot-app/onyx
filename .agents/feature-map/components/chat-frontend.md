@@ -45,7 +45,7 @@
   and for anonymous users. Craft keeps its own queue; only the queue display and
   keyboard navigation are shared.
 - **A user drives the chat from the keyboard.** Cmd/Ctrl+Shift+O starts a
-  new session, Cmd/Ctrl+E folds the sidebar, Cmd/Ctrl+/ opens or closes the
+  new session, Cmd/Ctrl+Shift+S folds the sidebar, Cmd/Ctrl+Shift+E opens or closes the shown chat's right panel (only while a chat is shown: the store keeps the last chat on other windows), Cmd/Ctrl+/ opens or closes the
   model picker, Alt+Up and Alt+Down open the previous or next Recents chat,
   and Cmd+Option on Mac or Ctrl+Alt with 1–9 opens the Nth Recents chat.
   Holding those modifiers shows the shortcut at the end of each chat row. All but
@@ -55,8 +55,10 @@
   `web/src/lib/shortcuts/constants.ts` lists them;
   `sections/sidebar/ChatShortcuts.tsx` binds them with Opal's `useHotkey`.
   Cmd/Ctrl+K opens or closes the sidebar's search menu
-  (`sections/sidebar/ChatSearchCommandMenu.tsx`). The menu shows Recent
-  Sessions and Shortcuts. Search matches chat sessions and shortcut labels.
+  (`sections/sidebar/ChatSearchCommandMenu.tsx`). One menu wraps the
+  sidebar in every app window (`AppSidebar`; Admin has no search menu), and the Chat sidebar's `ChatSearchTrigger` opens
+  it, so a window switch or a docking peek keeps an open search. The menu
+  shows Recent Sessions and Shortcuts. Search matches chat sessions and shortcut labels.
   Shortcuts includes New Session and shows the keys for the user's platform.
   Each shortcut action runs after the menu closes.
 - **A user finds text in the open chat.** Cmd/Ctrl+F opens a find bar
@@ -294,12 +296,23 @@
   agent's `browser_open` tool in the open chat, also on a followed
   continuation (`followChatSession`), but not on reload or replay,
   and from the strip's "+" menu (shown when
-  `settings.chat_browser_available`), which sends `newTab`. It closes when
-  the last page of a live browser closes. `ChatRightPanel` gets the stream
+  `settings.chat_browser_available`), which sends `newTab`. Each time the
+  panel opens on a chat whose browser is closed in the panel, a `resume`
+  connect (`countRunningBrowserPages`) asks for the chat's pages without
+  waking the VM or starting Chrome: if the running browser has pages, `resumeBrowser` opens
+  the browser, and shows it unless the user changed the tab meanwhile. It
+  closes when the last page of a live browser closes. A page tab shows
+  `SvgAgent` while the agent drives it (the `tabs` message's
+  `controller`), else the globe. `ChatRightPanel` gets the stream
   and the page tabs from `useChatBrowserTabs`, which owns the stream
   (`useBrowserStream`) and the download and error toasts: its websocket
-  (`/api/chat/sessions/{id}/browser/ws`, cookie auth, owner only) is open
-  while the panel and the chat's browser are open. One view
+  (`/api/chat/sessions/{id}/browser/ws`, owner only) is open
+  while the panel and the chat's browser are open. It authenticates with
+  the session cookie. A page in a frame (`pageIsFramed`), such as the Chrome
+  extension's side panel, may send no cookie on a websocket, so each of its
+  connects sends a one-use token from `POST /api/voice/ws-token`
+  (`fetchWebSocketToken`) instead. The api_server checks the viewer again
+  by its session cookie when it has one, else by user ID. One view
   (`sections/chat/browser/`, ported from T3 Code) serves all page tabs; only
   the viewer that controls the tab can send input or navigate, and the
   service adds a missing URL scheme. Page dialogs and file choosers name
@@ -1072,7 +1085,7 @@ The card portals into the page column's
 `activitySlot` (`layouts/chromes/AppWorkspace.tsx`) and pins under the header
 at the chat region's top end, so the header keeps its width and buttons. With
 no output panel open it sets `data-activity-docked`, and in a workspace at
-least 64rem wide (`@container/workspace`) the chat's scrolled content, the
+least 60rem wide (`@container/workspace`) the chat's scrolled content, the
 input row (`data-activity-room` in `views/AppPage.tsx`) and the footer make
 room for it: at least its 1rem end gutter, plus what the gutter of the
 centered chat column
@@ -1106,12 +1119,14 @@ ignores keys during IME composition.
 **First-run onboarding.** `AppPage` renders
 `web/src/lib/onboarding/components/OnboardingFlow.tsx`, and
 `web/src/lib/onboarding/hooks.ts:useShowOnboarding` decides whether it shows.
-The welcome screen shows a loader until `isOnboardingResolved` is true, so it
-mounts once in its final layout. A saved dismissal resolves the decision at
+Until `isOnboardingResolved` is true, the welcome screen shows Opal's
+`ChatInputLoader` in the composer row and hides the greeting and suggestions,
+so they mount once in their final layout. A saved dismissal resolves the decision at
 once. Otherwise the hook waits until the provider and chat session requests
 stop loading; a failed request also stops loading. While onboarding shows,
-the grid's bottom row is a fixed 30% of the page, so steps grow upward and the
-input's place does not depend on the previous layout or the load order.
+the grid's bottom row is half the page less half the resting input bar's
+height, so the input is centered as on the plain welcome screen, steps grow upward, and the input's
+place does not depend on the previous layout or the load order.
 The step order is in `web/src/lib/onboarding/constants.ts:STEP_CONFIG`.
 Dismissal and an admin's saved step live in `localStorage`, keyed by user id,
 so another browser starts again. The input lock is a comparison against
@@ -1137,17 +1152,40 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 ---
 
-**The sidebar.** `web/src/sections/sidebar/AppSidebar.tsx:AppSidebar` shows
-its header tabs and section titles at once. Each section (agents, projects,
-recents) shows Opal's `SidebarLoader` until its own data loads, so a fast
-section does not wait for a slow one; `usePinnedAgents` stays loading until the
-user's pins are in its list. Folded, the header keeps the unfolded button
-order. The header is
-`web/src/sections/sidebar/BrandedSidebarHeader.tsx:BrandedSidebarHeader`, which
-the admin and Craft sidebars share: the logo mark and the wordmark from
-[[whitelabelling-and-theme]], and the fold button, which moves with the
-column's edge as the sidebar folds. A sidebar renders it rather than setting
-up its own branding.
+**The rail and the sidebar.** The app shell is a thin rail of windows and a
+sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
+the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. `lib/sidebar/utils.ts:sidebarWindow`
+maps the path to a window, and the sidebar shows that window's content:
+Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
+its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
+that screen, its menu the details), Scheduled (`/app/scheduled-tasks/**`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`; on `/admin/craft/**` it adds a Craft row back to `/craft/v1`). `AppSidebar` and `AdminSidebar` both pass
+`AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
+and admin pages. Open, the rail's top corner is the close button, and the
+sidebar's header shows the full logo: the mark and the wordmark together, so a
+whitelabel logo and name stay side by side (a `logo_only` style shows no name,
+and `name_only` no mark, so its folded corner is always the open button). Fold (⌘⇧S or the button) hides the
+sidebar fully and keeps the rail; the corner then shows the square logo mark,
+and hovering the rail (or a peek) shows the open button in its place. Folded on desktop, hovering a
+window's rail tab peeks its sidebar as a card over the page (`AppSidebar`
+holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
+`peek`/`onPeekChange` and `SidebarLayouts.RailPeek` do the timing). Folded,
+a window tab under the pointer shows its peek and no name tooltip; keyboard focus and an open sidebar show the tooltip. The admin sidebar
+does not peek. Clicking a window's rail tab, or the admin gear, opens the
+sidebar; a click while peeking docks the card in place. In Chat, a plain click
+on Chats keeps the open chat, so an incognito chat does not end; New Session
+starts over. On a shared chat, Chats starts a new session. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
+sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
+and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
+
+Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
+own data loads, so a fast section does not wait for a slow one;
+`usePinnedAgents` stays loading until the user's pins are in its list. The
+header is `web/src/sections/sidebar/BrandedSidebarHeader.tsx:BrandedSidebarHeader`,
+which the admin and Craft sidebars share: the logo mark and the wordmark from
+[[whitelabelling-and-theme]]. Under a rail it shows the mark and the wordmark
+without a fold button. Craft has no rail and keeps the fold button in it. A sidebar renders it rather than setting up its own
+branding.
 
 **Run status on chat rows.** Each chat row (`sections/sidebar/ChatButton.tsx`)
 shows live status from the session store and unseen Done or Failed status

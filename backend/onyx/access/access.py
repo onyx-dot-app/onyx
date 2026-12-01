@@ -285,7 +285,7 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     if user_can_access_chat_message_file(db_session, file_id, user.id):
         return True
 
-    # Generated images never reach ChatMessage.files, a code-interpreter file
+    # Generated images never reach ChatMessage.files, a saved Python tool file
     # reaches it only when the reply cites the id, and a published file only
     # when its response is saved, so the stamp and the artifact are the real
     # access paths for them. Kept above the connector branch so

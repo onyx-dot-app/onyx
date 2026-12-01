@@ -3,7 +3,6 @@ import inspect
 import json
 from collections.abc import Iterator
 from typing import cast
-from uuid import uuid4
 
 import pytest
 from pydantic import BaseModel, Field, JsonValue, create_model
@@ -23,7 +22,6 @@ from onyx.tools.models import (
     CodeModeExposure,
     CodeModeResultKind,
     CodeModeResultSpec,
-    LlmPythonExecutionResult,
 )
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     openapi_to_method_specs,
@@ -52,7 +50,6 @@ from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OPEN_URL_TOOL_NAMES,
 )
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.question.shapes import (
     QUESTION_SHAPES,
     QUESTION_TOOL_NAMES,
@@ -720,18 +717,6 @@ def test_image_generation_returns_typed_images() -> None:
             function,
             ToolResult(content=json.dumps({"error": "content policy"}), is_error=True),
         )
-
-
-def test_python_results_declare_the_fields_of_their_model() -> None:
-    stubs = build_tool_stubs(
-        OPENAI_CODE_MODE, [PythonTool(tool_id=4, chat_session_id=uuid4())]
-    )
-    for name, field in LlmPythonExecutionResult.model_fields.items():
-        if name != "generated_files":
-            assert f"    {name}: " in _full_text(stubs), field
-    assert "    generated_files: list[PythonExecutionFile]" in _full_text(stubs)
-    assert "class PythonExecutionFile(TypedDict):" in _full_text(stubs)
-    assert ") -> LlmPythonExecutionResult:" in stubs.functions["run_python"].stub
 
 
 def test_tool_search_ranks_name_matches_first_and_bounds_the_count() -> None:

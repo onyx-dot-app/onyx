@@ -103,6 +103,8 @@ export type ChatRightPanelAction =
   | { type: "showTab"; tabId: string }
   // Opens the browser and shows it
   | { type: "openBrowser" }
+  // Opens the browser, which already has pages, and shows it on `show`
+  | { type: "resumeBrowser"; show: boolean }
   // Shows the panel on its last shown Files tab: the list or an open file
   | { type: "showFiles" }
   // Opens a file in its artifact's tab, pinned to its version or following
@@ -222,6 +224,13 @@ export function rightPanelReducer(
         state.browserOpen ? state : { ...state, browserOpen: true },
         RIGHT_PANEL_BROWSER_TAB
       );
+    case "resumeBrowser": {
+      if (state.browserOpen) return state;
+      const resumed = { ...state, browserOpen: true };
+      return action.show && open
+        ? activate(resumed, RIGHT_PANEL_BROWSER_TAB)
+        : resumed;
+    }
     case "showFiles":
       // The history leads with the active tab when it is a Files tab
       return activate(state, state.history[0] ?? RIGHT_PANEL_FILES_TAB);

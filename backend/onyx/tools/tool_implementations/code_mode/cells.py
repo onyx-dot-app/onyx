@@ -32,9 +32,7 @@ from onyx.agents.tools import (
     ToolOutcome,
     ToolProgress,
 )
-from onyx.chat.files import build_python_chat_files_from_search_docs
-from onyx.chat.models import StagedChatFiles
-from onyx.chat.tool_results import merged_chat_files, staged_result_details
+from onyx.chat.tool_results import merged_chat_files
 from onyx.context.search.models import SearchDocsResponse
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.llm.models import (
@@ -52,7 +50,6 @@ from onyx.tools.models import (
     ChatFile,
     CustomToolCallSummary,
     FileReadResult,
-    LlmPythonExecutionResult,
     ToolCallException,
     ToolContext,
     ToolExecutionError,
@@ -239,13 +236,6 @@ def _bounded_details(
         if len(text) <= max_chars:
             return details
         return details.model_copy(update={"tool_result": _bounded(text, max_chars)})
-    if isinstance(details, LlmPythonExecutionResult):
-        return details.model_copy(
-            update={
-                "stdout": _bounded(details.stdout, max_chars),
-                "stderr": _bounded(details.stderr, max_chars),
-            }
-        )
     if isinstance(details, SandboxExecResult):
         output = _bounded(details.output, max_chars)
         return details.model_copy(
@@ -1813,16 +1803,6 @@ class CodeCell:
         finally:
             if cites:
                 self._citations.release(used)
-        if context.python_stages_search_files:
-            known = {file.file_id for file in context.chat_files if file.file_id}
-            staged = staged_result_details(
-                result.details, known, build_python_chat_files_from_search_docs
-            )
-            if isinstance(staged, StagedChatFiles):
-                with self._lock:
-                    self._staged_files = merged_chat_files(
-                        self._staged_files, staged.staged_files
-                    )
         # Bounded before the lock; `_record` cuts it further once the cell's
         # budget is spent.
         ended = _bounded_call(

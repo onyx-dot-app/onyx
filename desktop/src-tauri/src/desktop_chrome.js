@@ -198,6 +198,8 @@
     const root = document.documentElement;
     if (!root) return;
     root.setAttribute("data-onyx-fullscreen", String(state.fullscreen));
+    // The web app's own desktop rules size the traffic-light row with this.
+    root.style.setProperty("--onyx-desktop-zoom", String(state.zoom));
     const style = document.getElementById("onyx-desktop-chrome");
     const text = css();
     if (style && text !== rendered) {

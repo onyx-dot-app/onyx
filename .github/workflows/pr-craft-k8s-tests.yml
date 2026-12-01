@@ -141,7 +141,6 @@ jobs:
               # Not craft-fc-*: values-ci.yaml leaves Firecracker off, so those render nothing.
               - 'deployment/helm/charts/onyx/templates/craft-!(fc-*)'
               - 'deployment/helm/charts/onyx/templates/celery-worker-scheduled-tasks*'
-              - 'deployment/helm/charts/onyx/charts/code-interpreter-*'
               - 'deployment/helm/charts/onyx/values-ci.yaml'
               - 'backend/tests/integration/tests/craft/*.py'
               - 'backend/tests/integration/tests/craft/k8s/**'
@@ -266,19 +265,8 @@ jobs:
           retry helm repo add --force-update cloudnative-pg https://cloudnative-pg.github.io/charts
           retry helm repo add --force-update ot-container-kit https://ot-container-kit.github.io/helm-charts
           retry helm repo add --force-update minio https://charts.min.io/
-          retry helm repo add --force-update code-interpreter https://onyx-dot-app.github.io/python-sandbox/
           retry helm repo update
-          if ! retry helm dependency build --skip-refresh deployment/helm/charts/onyx; then
-            echo "helm dependency build failed; pulling disabled code-interpreter dependency directly"
-            code_interpreter_version=$(awk '
-              $1 == "-" && $2 == "name:" && $3 == "code-interpreter" { found = 1 }
-              found && $1 == "version:" { print $2; exit }
-            ' deployment/helm/charts/onyx/Chart.yaml)
-            test -n "${code_interpreter_version}"
-            retry helm pull code-interpreter/code-interpreter \
-              --version "${code_interpreter_version}" \
-              --destination deployment/helm/charts/onyx/charts
-          fi
+          retry helm dependency build --skip-refresh deployment/helm/charts/onyx
           helm dependency list deployment/helm/charts/onyx
           helm dependency list deployment/helm/charts/onyx \
             | awk 'NR > 1 && NF && $4 != "ok" { bad = 1 } END { exit bad }'

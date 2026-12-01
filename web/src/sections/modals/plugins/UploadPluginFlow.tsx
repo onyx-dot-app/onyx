@@ -13,6 +13,8 @@ import UploadPluginModal from "@/sections/modals/plugins/UploadPluginModal";
 
 interface UploadPluginFlowProps {
   open: boolean;
+  /** Upload a new version of this plugin. */
+  pluginId?: string;
   onClose: () => void;
 }
 
@@ -20,6 +22,7 @@ interface UploadPluginFlowProps {
  * plugin page. */
 export default function UploadPluginFlow({
   open,
+  pluginId,
   onClose,
 }: UploadPluginFlowProps) {
   const uploadCopy = useTranslations("plugins.upload");
@@ -30,6 +33,7 @@ export default function UploadPluginFlow({
   return (
     <UploadPluginModal
       open={open}
+      pluginId={pluginId}
       onClose={onClose}
       onContinueSkill={(draft) => {
         onClose();
@@ -44,7 +48,7 @@ export default function UploadPluginFlow({
         // The plugin page can be open already, and the navigation below then
         // keeps it, so refresh its detail and versions here.
         void mutate(SWR_KEYS.userSkill(plugin.id));
-        void mutate(SWR_KEYS.skillVersions(plugin.id));
+        void mutate(SWR_KEYS.pluginVersions(plugin.id));
         const values = {
           name: target.plugin_name,
           version: target.version_number,

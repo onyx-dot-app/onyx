@@ -12,7 +12,7 @@ import MultiModelResponseView from "@/lib/timeline/chat/message/MultiModelRespon
 import { getMultiModelResponses } from "@/lib/timeline/chat/message/multiModel";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
-import OnyxInitializingLoader from "@/components/OnyxInitializingLoader";
+import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
 import { IllustrationContent, RootLayout, Section } from "@opal/layouts";
 import SvgNotFound from "@opal/illustrations/not-found";
 import { Button, Text, useCreateModal } from "@opal/components";
@@ -381,8 +381,14 @@ export default function SharedChatDisplay({
                 })}
               </Section>
             ) : (
-              <Section gap={0}>
-                <OnyxInitializingLoader />
+              <Section
+                justifyContent="start"
+                height="auto"
+                gap={0}
+                padding={4}
+                className="flex-1 min-h-0"
+              >
+                <ChatHistoryLoader className="max-w-200" />
               </Section>
             )}
           </Section>

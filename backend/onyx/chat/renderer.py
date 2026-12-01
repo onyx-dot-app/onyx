@@ -50,7 +50,7 @@ from onyx.server.features.build.sandbox.models import (
 )
 from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
-from onyx.tools.constants import WRITE_STDIN_TOOL_NAME
+from onyx.tools.constants import PYTHON_TOOL_NAME, WRITE_STDIN_TOOL_NAME
 from onyx.tools.interface import parse_tool_arguments
 from onyx.tools.models import (
     CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
@@ -59,7 +59,6 @@ from onyx.tools.models import (
     FileReadResult,
     LlmPythonExecutionResult,
     MemoryUpdated,
-    PythonExecutionDelta,
     ToolCallException,
     ToolExecutionError,
     ToolExecutionException,
@@ -87,7 +86,6 @@ from onyx.tools.tool_implementations.images.models import FinalImageGenerationRe
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.question.models import QuestionToolDetails
 from onyx.tools.tool_implementations.question.shapes import (
     QUESTION_SHAPES_BY_NAME,
@@ -136,7 +134,7 @@ HIDDEN_TOOLS = frozenset(
 # The card's note between the head and the tail of a spilled result.
 SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 # Tools whose code argument streams to the browser while the model writes it.
-CODE_ARGUMENT_TOOLS = frozenset({PythonTool.NAME, *RUN_TOOL_NAMES})
+CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
 # Tools whose prompt argument streams to the browser while the model writes it.
 PROMPT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME})
 
@@ -746,7 +744,6 @@ class ToolRenderer:
         # The content of a result without details that the card shows.
         self._last_content: str | None = None
         self.has_child_output = False
-        self._has_python_output = False
         self._files: set[str] = set()
         self._started = False
         self._finished = False
@@ -883,7 +880,8 @@ class ToolRenderer:
                     urls=_STRINGS.validate_python(args.get("urls", []))
                 ),
             ]
-        elif name == PythonTool.NAME:
+        # Saved chats still hold calls of the removed Python tool.
+        elif name == PYTHON_TOOL_NAME:
             objects = [
                 packets.PythonToolStart(
                     code=_STRING.validate_python(args.get("code", ""))
@@ -1039,16 +1037,6 @@ class ToolRenderer:
             (SandboxOutputDelta, SandboxExecResult, ApplyPatchResult, PublishedFiles),
         ):
             return self._sandbox_packets(details)
-        if isinstance(details, PythonExecutionDelta):
-            self._has_python_output = True
-            return [
-                packets.Packet(
-                    placement=self.placement,
-                    obj=packets.PythonToolDelta(
-                        stdout=details.stdout, stderr=details.stderr
-                    ),
-                )
-            ]
         if isinstance(details, SearchDocsResponse):
             objects.extend(self._search_docs_objects(details))
         elif details is not None and details == self._last_details:
@@ -1075,13 +1063,13 @@ class ToolRenderer:
                 )
             )
         elif isinstance(details, LlmPythonExecutionResult):
-            stderr = "" if self._has_python_output else details.stderr
+            # Saved results of the removed Python tool.
+            stderr = details.stderr
             if details.exit_code == -1 and details.error:
                 stderr = details.error
             objects.append(
                 packets.PythonToolDelta(
-                    # Live output is complete; the saved result may be truncated.
-                    stdout="" if self._has_python_output else details.stdout,
+                    stdout=details.stdout,
                     stderr=stderr,
                     file_ids=[
                         file.file_link.rsplit("/", 1)[-1]

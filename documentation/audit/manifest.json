@@ -734,29 +734,6 @@
       ]
     },
     {
-      "page": "overview/core_features/code_interpreter.mdx",
-      "tab": "Overview",
-      "in_nav": true,
-      "title": "Code Execution",
-      "words": 219,
-      "last_commit": "2026-04-02",
-      "components": [
-        "core-chat-loop",
-        "chat-frontend",
-        "internal-search",
-        "projects",
-        "citations",
-        "file-store-and-user-files",
-        "agents-personas"
-      ],
-      "images": [
-        {
-          "src": "/assets/overview/core_features/code_interpreter.png",
-          "kind": "onyx-ui"
-        }
-      ]
-    },
-    {
       "page": "overview/core_features/connectors.mdx",
       "tab": "Overview",
       "in_nav": true,
@@ -4177,28 +4154,6 @@
       ]
     },
     {
-      "page": "admins/actions/code_interpreter.mdx",
-      "tab": "Admins",
-      "in_nav": true,
-      "title": "Code Execution",
-      "words": 238,
-      "last_commit": "2026-04-16",
-      "components": [
-        "tools-framework",
-        "web-search",
-        "image-generation",
-        "code-execution",
-        "voice",
-        "mcp-and-custom-tools"
-      ],
-      "images": [
-        {
-          "src": "/assets/admins/actions/code_interpreter.png",
-          "kind": "onyx-ui"
-        }
-      ]
-    },
-    {
       "page": "admins/actions/image_generation.mdx",
       "tab": "Admins",
       "in_nav": true,
@@ -4689,16 +4644,6 @@
       "title": "Release Process & Updates",
       "words": 579,
       "last_commit": "2025-09-16",
-      "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
-      "images": []
-    },
-    {
-      "page": "deployment/production/code_interpreter.mdx",
-      "tab": "Deployment",
-      "in_nav": true,
-      "title": "Code Interpreter",
-      "words": 1254,
-      "last_commit": "2026-09-29",
       "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
       "images": []
     },

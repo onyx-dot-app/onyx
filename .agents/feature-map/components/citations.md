@@ -328,7 +328,7 @@ of only markers stays empty.
   `chat/tool_results.py` owns the contract of every details type that carries
   documents: `tool_result_sources` reads documents and numbers,
   `saved_result_details` and `restored_result_details` drop and refill
-  documents on save and reload, and `staged_result_details` stages their files.
+  documents on save and reload.
   The agent, the saved tool history and history restoration call these
   functions. The reminder reads them through
   `chat/citation_utils.py:result_cites_documents`. `tool_result_sources` drops

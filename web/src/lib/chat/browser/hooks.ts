@@ -20,10 +20,12 @@ import {
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
 import { downloadFile } from "@/lib/download";
+import { fetchWebSocketToken, pageIsFramed } from "@/lib/websocketToken";
 import {
   browserPageTitle,
   type BrowserSocketState,
   browserStreamUrl,
+  countRunningBrowserPages,
   createBrowserStreamClient,
   createFramePainter,
   type BrowserStreamClient,
@@ -240,7 +242,7 @@ export function useBrowserStream({
     // Undefined until this connection's first tab list
     let selected: string | null | undefined;
     const client = createBrowserStreamClient({
-      url: browserStreamUrl(sessionId, window.location),
+      url: () => browserViewUrl(sessionId, false),
       events: {
         onState: (socketState) => {
           painter.clear();
@@ -307,6 +309,18 @@ export function useBrowserStream({
   };
 }
 
+/**
+ * A view URL of the chat's browser. A page in a frame sends a new one-use
+ * token, as its websocket may carry no cookie.
+ */
+async function browserViewUrl(
+  sessionId: string,
+  resume: boolean
+): Promise<string> {
+  const token = pageIsFramed() ? await fetchWebSocketToken() : null;
+  return browserStreamUrl(sessionId, window.location, token, resume);
+}
+
 // A browser page's tab in the panel; the browser selects the shown page
 function browserPageTab(pageId: string): string {
   return `${RIGHT_PANEL_BROWSER_TAB}:${pageId}`;
@@ -317,6 +331,8 @@ interface UseChatBrowserTabsOptions {
   sessionId: string | null;
   // The panel is open
   open: boolean;
+  // The user may use the chat's browser
+  available: boolean;
   state: ChatRightPanelState;
   dispatch: (action: ChatRightPanelAction) => void;
   // Called before the hook changes the panel's tab itself
@@ -328,6 +344,8 @@ export interface ChatBrowserTab {
   // The page's title or host. Null for a page with neither, and for the tab
   // that stands for the browser until the stream lists its pages.
   title: string | null;
+  // The agent drives the page
+  agent: boolean;
 }
 
 export interface ChatBrowserTabs {
@@ -350,11 +368,14 @@ export interface ChatBrowserTabs {
 /**
  * The chat's browser in the right panel: its stream while the panel is open
  * on a chat whose browser is open, a tab per page of the browser, and the
- * toasts for its downloads and errors.
+ * toasts for its downloads and errors. A panel that opens on a chat whose
+ * browser is closed in the panel shows the chat's pages of the running
+ * browser, such as the agent's pages from before a reload.
  */
 export function useChatBrowserTabs({
   sessionId,
   open,
+  available,
   state,
   dispatch,
   onInsideChange,
@@ -403,10 +424,11 @@ export function useChatBrowserTabs({
       (page): ChatBrowserTab => ({
         id: browserPageTab(page.id),
         title: browserPageTitle(page),
+        agent: page.controller === "agent",
       })
     ),
     ...(browserOpen && selectedPage === undefined
-      ? [{ id: RIGHT_PANEL_BROWSER_TAB, title: null }]
+      ? [{ id: RIGHT_PANEL_BROWSER_TAB, title: null, agent: false }]
       : []),
   ];
 
@@ -451,6 +473,40 @@ export function useChatBrowserTabs({
       dispatch({ type: "closeTab", tabId: RIGHT_PANEL_BROWSER_TAB });
     }
   }, [browserLive, browserSessionId, pageCount, send, dispatch]);
+  // The panel's tab changes, and whether the browser is open, for the check
+  // below. Declared before it, so that the check sees this render's values.
+  const panelTabRef = useRef({
+    activeId: state.activeId,
+    changes: 0,
+    browserOpen: state.browserOpen,
+  });
+  useEffect(() => {
+    const tab = panelTabRef.current;
+    if (tab.activeId !== state.activeId) tab.changes += 1;
+    tab.activeId = state.activeId;
+    tab.browserOpen = state.browserOpen;
+  }, [state.activeId, state.browserOpen]);
+  const resume = useEffectEvent((show: boolean) => {
+    if (show) insideChange();
+    dispatch({ type: "resumeBrowser", show });
+  });
+  // Once per opening of the panel on a chat whose browser is closed in the
+  // panel. The browser shows unless the user changed the tab meanwhile.
+  useEffect(() => {
+    if (!open || !available || sessionId === null) return;
+    if (panelTabRef.current.browserOpen) return;
+    const changesAtStart = panelTabRef.current.changes;
+    const controller = new AbortController();
+    void countRunningBrowserPages(
+      () => browserViewUrl(sessionId, true),
+      controller.signal
+    ).then((pageCount) => {
+      if (pageCount > 0 && !controller.signal.aborted)
+        resume(panelTabRef.current.changes === changesAtStart);
+    });
+    return () => controller.abort();
+  }, [open, available, sessionId]);
+
   const openPage = () => {
     if (sessionId !== null && !(browserLive && send({ type: "newTab" }))) {
       const pending = newTabPendingRef.current;

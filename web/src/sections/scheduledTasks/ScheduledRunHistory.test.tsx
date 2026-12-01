@@ -98,7 +98,12 @@ it("opens a run's chat and leaves a run without a chat closed", async () => {
   ).toBeInTheDocument();
 
   const rows = screen.getAllByRole("row").slice(1);
+  // A run without a chat is not a click target: no focus, no hover.
+  expect(rows[0]).toHaveAttribute("tabindex", "0");
+  expect(rows[1]).not.toHaveAttribute("tabindex");
+  expect(rows[1]).toHaveAttribute("data-passive");
   await user.click(rows[1]!);
+  expect(markScheduledRunsViewed).not.toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
 
   await user.click(rows[0]!);
@@ -183,36 +188,4 @@ it("keeps updating a run that a new run pushes off the first page", async () => 
       screen.getAllByText(/run( done)?$/).map((cell) => cell.textContent)
     ).toEqual(["newest run", "second run", "first run done", "oldest run"])
   );
-});
-
-it("marks a run without a chat viewed when it is clicked", async () => {
-  const user = setupUser();
-  const failed = run("failed", {
-    status: "FAILED",
-    chat_session_id: null,
-    error_class: "agent_exception",
-    error_detail: "Budget used up",
-    revision: 1,
-    viewed_revision: null,
-  });
-  serverRuns = [failed];
-  jest.mocked(markScheduledRunsViewed).mockImplementation(async () => {
-    serverRuns = [{ ...failed, viewed_revision: 1 }];
-    return { items: [], next_cursor: null };
-  });
-  render(<ScheduledRunHistory taskId="task" />);
-
-  expect(await screen.findByText("Failed: Budget used up")).toBeInTheDocument();
-  const pageFetches = () =>
-    jest
-      .mocked(global.fetch)
-      .mock.calls.filter(([url]) => !String(url).includes("unviewed=true"))
-      .length;
-  const pagesBefore = pageFetches();
-  await user.click(screen.getAllByRole("row")[1]!);
-
-  await waitFor(() =>
-    expect(markScheduledRunsViewed).toHaveBeenCalledWith("task", [failed])
-  );
-  await waitFor(() => expect(pageFetches()).toBeGreaterThan(pagesBefore));
 });

@@ -47,16 +47,14 @@ Both servers run a local, open-source embedding model. Admins can instead select
 
 ### Optional Components
 
-- **Code Interpreter**: a separate container that runs the Python code the LLM writes. Admins can turn
-  it off under **Admin Panel > Code Interpreter**
-- **Craft sandboxes and sandbox proxy**: per-user sandboxes for Craft, plus a proxy that controls their
-  network egress. See [Craft Architecture](/security/architecture/craft)
+- **Sandboxes and sandbox proxy**: per-user sandboxes for Craft and the chat sandbox tools,
+  plus a proxy that controls their network egress. See [Craft Architecture](/security/architecture/craft)
 
 ### Onyx Lite
 
 Onyx Lite is a minimal deployment with only the API server, web server, and Postgres.
 Postgres replaces Redis and the object store. Connectors and internal search are off, but chat, tools, file uploads,
-Projects, and the code interpreter work. See [Deployment Overview](/deployment/overview).
+and Projects work. See [Deployment Overview](/deployment/overview).
 
 ## Component Replacements
 

@@ -10,7 +10,7 @@ from onyx.cache.interface import CacheBackend
 from onyx.db.enums import ActionPolicy
 from onyx.external_apps.matching.engine import MatchedAction
 from onyx.sandbox_proxy import approval_cache
-from onyx.server.features.build.sandbox.firecracker import harness_sandbox
+from onyx.server.features.build.sandbox import daemon_harness
 from onyx.server.features.build.sandbox.firecracker.models import ExecSessionRecord
 from tests.unit.fakes import FakeCache
 
@@ -150,11 +150,11 @@ def test_a_failed_grant_drop_still_ends_the_command(
         raise RedisError("down")
 
     monkeypatch.setattr(
-        harness_sandbox,
+        daemon_harness,
         "remove_exec_session",
         lambda _cache, _sandbox, exec_session_id: removed.append(exec_session_id),
     )
-    monkeypatch.setattr(harness_sandbox.approval_cache, "drop_command_grants", drop)
+    monkeypatch.setattr(daemon_harness.approval_cache, "drop_command_grants", drop)
     record = ExecSessionRecord(
         exec_session_id="exec-1",
         chat_session_id=str(uuid4()),
@@ -166,7 +166,7 @@ def test_a_failed_grant_drop_still_ends_the_command(
     )
 
     cache = FakeCache()
-    harness_sandbox._end_exec_session(cache, uuid4(), record)
+    daemon_harness._end_exec_session(cache, uuid4(), record)
 
     assert dropped == [(record.command_id, cache)]
     assert removed == ["exec-1"]
@@ -181,9 +181,9 @@ def test_a_failed_record_drop_still_ends_the_grants(
     def remove(_cache: CacheBackend, _sandbox: UUID, _exec_session_id: str) -> None:
         raise RedisError("down")
 
-    monkeypatch.setattr(harness_sandbox, "remove_exec_session", remove)
+    monkeypatch.setattr(daemon_harness, "remove_exec_session", remove)
     monkeypatch.setattr(
-        harness_sandbox.approval_cache,
+        daemon_harness.approval_cache,
         "drop_command_grants",
         lambda command_id, _cache: dropped.append(command_id),
     )
@@ -198,6 +198,6 @@ def test_a_failed_record_drop_still_ends_the_grants(
     )
 
     with pytest.raises(RedisError):
-        harness_sandbox._end_exec_session(FakeCache(), uuid4(), record)
+        daemon_harness._end_exec_session(FakeCache(), uuid4(), record)
 
     assert dropped == [record.command_id]

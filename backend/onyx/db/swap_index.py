@@ -71,6 +71,7 @@ from onyx.document_index.opensearch.port_copy import (
     find_documents_missing_from_index,
     find_documents_with_no_chunks,
 )
+from onyx.document_index.opensearch.pre_swap_warmup import pre_swap_warmup_finished
 from onyx.key_value_store.factory import get_kv_store
 from onyx.utils.logger import setup_logger
 
@@ -461,8 +462,9 @@ def _port_swap_ready(
     """Port-flow swap gate.
 
     Returns True once every required cc_pair and user has a SUCCESS port and no active
-    one, nothing is still writing into the new settings, and a sample of ported
-    documents is present in the new index. Nothing waits for FUTURE to catch up
+    one, nothing is still writing into the new settings, a sample of ported
+    documents is present in the new index, and the new index is warmed (AWS managed,
+    single-tenant only; see pre_swap_warmup). Nothing waits for FUTURE to catch up
     with what PRESENT wrote during the port: the swap clears the content hash of
     those documents (_clear_what_future_missed__no_commit) and the next poll on
     the new PRESENT re-indexes them.
@@ -506,7 +508,10 @@ def _port_swap_ready(
     ):
         return False
 
-    # The OpenSearch call above took long enough for an index attempt to start, so
+    if not pre_swap_warmup_finished(new_search_settings):
+        return False
+
+    # The OpenSearch calls above took long enough for an index attempt to start, so
     # check the writers again.
     return _no_writer_left_in_flight(
         db_session, ss_id, required_cc_pairs, required_user_ids

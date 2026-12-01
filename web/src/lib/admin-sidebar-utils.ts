@@ -24,7 +24,6 @@ export type AdminNavItemId =
   | "imageGeneration"
   | "voice"
   | "decisionModels"
-  | "codeInterpreter"
   | "chatPreferences"
   | "llmGateway"
   | "craftAccess"
@@ -57,6 +56,7 @@ export type AdminNavItemId =
   | "tracing"
   | "exportLogs"
   | "serviceStatus"
+  | "sandboxStatus"
   | "upgradePlan";
 
 /**
@@ -85,7 +85,6 @@ export const NAV_ITEM_IDS: Record<
   WEB_SEARCH: "webSearch",
   IMAGE_GENERATION: "imageGeneration",
   VOICE: "voice",
-  CODE_INTERPRETER: "codeInterpreter",
   CHAT_PREFERENCES: "chatPreferences",
   LLM_GATEWAY: "llmGateway",
   CRAFT_ACCESS: "craftAccess",
@@ -121,6 +120,7 @@ export const NAV_ITEM_IDS: Record<
   QUERY_HISTORY: "queryHistory",
   TRACING: "tracing",
   EXPORT_LOGS: "exportLogs",
+  SANDBOX_STATUS: "sandboxStatus",
   SERVICE_STATUS: "serviceStatus",
   STANDARD_ANSWERS: null,
   DOCUMENTS: null,

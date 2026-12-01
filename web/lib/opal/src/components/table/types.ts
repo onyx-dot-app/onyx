@@ -313,6 +313,8 @@ export interface DataTableProps<TData> {
   prominence?: TableProminence;
   /** Called when a row is clicked (replaces the default selection toggle). */
   onRowClick?: (row: TData) => void;
+  /** With `onRowClick`, rows that return false are not clickable or focusable; in a selectable table they select instead. */
+  canClickRow?: (row: TData) => boolean;
   getRowLabel?: (row: TData) => string;
   /** Filters the rows to those whose data-column values contain it (case-insensitive). */
   query?: string;
