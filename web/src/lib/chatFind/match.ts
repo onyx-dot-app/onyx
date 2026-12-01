@@ -135,13 +135,24 @@ function isLinkWithoutText(node: MarkdownAstNode): boolean {
  */
 export function answerFindSegments(
   content: string,
-  { includeMath = false }: { includeMath?: boolean } = {}
+  {
+    includeMath = false,
+    joinInline = false,
+  }: {
+    /** Keep math source as text (find skips it). */
+    includeMath?: boolean;
+    /** A skipped inline node (a citation) does not split the run, and a
+     * space before it goes when punctuation follows: "Done [1]." reads
+     * "Done.". */
+    joinInline?: boolean;
+  } = {}
 ): string[] {
   const tree: MarkdownAstNode = answerParser.runSync(
     answerParser.parse(prepareAnswerMarkdown(stripPartialCitations(content)))
   );
   const segments: string[] = [];
   let text = "";
+  let afterSkip = false;
   const flush = () => {
     if (text) segments.push(text);
     text = "";
@@ -159,6 +170,10 @@ export function answerFindSegments(
       return;
     }
     if (SKIPPED_TYPES.has(node.type) || isLinkWithoutText(node)) {
+      if (joinInline && !BLOCK_TYPES.has(node.type) && node.type !== "math") {
+        afterSkip = true;
+        return;
+      }
       flush();
       return;
     }
@@ -184,7 +199,10 @@ export function answerFindSegments(
       node.type === "inlineCode" ||
       node.type === "html"
     ) {
-      text += (node.value ?? "").replace(/\r?\n/g, " ");
+      const value = (node.value ?? "").replace(/\r?\n/g, " ");
+      if (afterSkip && /^[.,;:!?)]/.test(value)) text = text.trimEnd();
+      afterSkip = false;
+      text += value;
     }
     for (const child of node.children ?? []) visit(child);
     if (block) flush();
@@ -197,16 +215,8 @@ export function answerFindSegments(
 /** An answer as one line of the text it shows, for a summary. Math keeps
  * its source, which reads better than nothing. */
 export function answerPlainText(content: string): string {
-  // A removed citation splits a run, so a run that starts with trailing
-  // punctuation joins the one before it without a space ("Done." not
-  // "Done ."), but ".env" on its own line keeps its space. Text inside a run
-  // is left as it is.
-  return answerFindSegments(content, { includeMath: true })
-    .reduce(
-      (line, run) =>
-        /^[.,;:!?)](\s|$)/.test(run) ? line + run : `${line} ${run}`,
-      ""
-    )
+  return answerFindSegments(content, { includeMath: true, joinInline: true })
+    .join(" ")
     .replace(/\s+/g, " ")
     .trim();
 }
