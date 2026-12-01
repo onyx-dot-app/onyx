@@ -157,3 +157,21 @@ def test_file_read_says_when_there_was_nothing_to_read() -> None:
 
     assert isinstance(output, CheckOutput) and len(output.advisories) == 1
     gateway.read_file.assert_not_called()
+
+
+def test_file_read_tries_the_next_file_when_one_is_restricted() -> None:
+    gateway = _gateway()
+    gateway.list_folder.return_value = [
+        _entry("secret.txt", size=1),
+        _entry("plan.txt", size=2),
+    ]
+    gateway.read_file.side_effect = lambda *, path, max_bytes: (  # noqa: ARG005
+        (_ for _ in ()).throw(SmbAccessDeniedError("denied"))
+        if path == "secret.txt"
+        else None
+    )
+
+    assert _check(FILE_READ_CHECK_ID).run(_context(gateway)) is None
+    gateway.read_file.side_effect = SmbAccessDeniedError("denied")
+    with pytest.raises(SmbAccessDeniedError, match="any of the 2 sampled files"):
+        _check(FILE_READ_CHECK_ID).run(_context(gateway))

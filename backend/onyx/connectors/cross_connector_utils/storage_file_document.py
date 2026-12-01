@@ -84,7 +84,7 @@ def build_storage_file_document(
             file_name=file_name,
             content_type=mime_type or DEFAULT_CONTENT_TYPE,
             raw_file_callback=raw_file_callback,
-            link=link or "",
+            link=link,
             skip_content=SKIP_SPREADSHEET_CONTENT,
         )
         if not result.sections:

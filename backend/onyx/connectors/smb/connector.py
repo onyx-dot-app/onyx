@@ -54,6 +54,8 @@ DOCUMENT_ID_SCHEME = "smb://"
 PATH_METADATA_KEY = "path"
 # Files read per checkpoint step.
 FILES_PER_STEP = 100
+# A walk lists a folder at most about this many times, once per step.
+MAX_LISTINGS_PER_FOLDER = 20
 SLIM_BATCH_SIZE = 1000
 # A deeper folder is a loop. A link that the server itself follows shows as a
 # plain folder, not as a reparse point, so only the depth gives it away.
@@ -258,7 +260,9 @@ class SmbConnector(
             document_id=self.document_id(path),
             source=DocumentSource.SMB,
             link=None,
-            last_modified=entry.last_write_time,
+            # A file copied in keeps its old last write time. The newest
+            # timestamp makes the indexing pipeline see the new content.
+            last_modified=entry.changed_at,
             image_file_id=quote(self.document_id(path), safe=""),
             raw_file_callback=self.raw_file_callback,
             include_embedded_images=self._allow_images,
@@ -326,12 +330,20 @@ class SmbConnector(
         if not checkpoint.started:
             for folder_path in self._folders_to(self.path_prefix):
                 yield self._folder_node(folder_path)
+            root: SmbEntry = self.ops.stat(path=self.path_prefix)
             checkpoint.pending = [
                 SmbPendingFolder(
                     path=self.path_prefix,
-                    last_write_time=self.ops.stat(
-                        path=self.path_prefix
-                    ).last_write_time,
+                    last_write_time=root.last_write_time,
+                    # The path prefix can itself be a folder renamed into place.
+                    index_all=bool(self.path_prefix)
+                    and moved_since(
+                        root,
+                        self.ops.stat(
+                            path=parent_path(self.path_prefix)
+                        ).last_write_time,
+                        window_start,
+                    ),
                 )
             ]
             checkpoint.started = True
@@ -344,7 +356,14 @@ class SmbConnector(
         folder: SmbPendingFolder = checkpoint.current
 
         files_read: int = 0
-        for entry in self._list_sorted(folder.path, quiet_missing=True) or []:
+        entries: list[SmbEntry] = (
+            self._list_sorted(folder.path, quiet_missing=True) or []
+        )
+        # Each step lists the folder again, so a large folder takes larger steps.
+        files_per_step: int = max(
+            FILES_PER_STEP, len(entries) // MAX_LISTINGS_PER_FOLDER
+        )
+        for entry in entries:
             if checkpoint.last_name is not None and entry.name <= checkpoint.last_name:
                 continue
             path: str = join_path(folder.path, entry.name)
@@ -369,7 +388,7 @@ class SmbConnector(
                 yield item
             checkpoint.last_name = entry.name
             files_read += 1
-            if files_read >= FILES_PER_STEP:
+            if files_read >= files_per_step:
                 checkpoint.has_more = True
                 return checkpoint
 
@@ -479,8 +498,18 @@ class SmbConnector(
                 continue
             try:
                 entry: SmbEntry = self.ops.stat(path=path)
+            except _ATTEMPT_ERRORS:
+                raise
             except SmbNotFoundError:
                 logger.info("%s no longer exists", path)
+                continue
+            except SmbAccessDeniedError:
+                logger.info("Skipping %s: the service account may not read it", path)
+                continue
+            except Exception as e:
+                # One file's failure must not stop the other targets.
+                logger.exception("Failed to read %s", path)
+                yield self._failure(path, e)
                 continue
             if self._is_skipped(entry, path) or not self._is_indexable(entry):
                 continue

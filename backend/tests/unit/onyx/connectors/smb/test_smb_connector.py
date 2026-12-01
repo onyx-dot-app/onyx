@@ -236,6 +236,20 @@ def test_the_newest_of_three_timestamps_decides_the_window(
     assert bool(_document_ids(_run(connector))) is indexed
 
 
+def test_a_large_folder_takes_larger_steps(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each step lists the folder again, so the number of listings stays
+    bounded."""
+    monkeypatch.setattr(smb_connector, "FILES_PER_STEP", 2)
+    monkeypatch.setattr(smb_connector, "MAX_LISTINGS_PER_FOLDER", 2)
+    connector, ops = _connector(
+        {"": [_file(f"f{index:02}.txt") for index in range(12)]}
+    )
+
+    assert len(_document_ids(_run(connector))) == 12
+    # One more listing finds nothing left after a step that ended on the last file.
+    assert ops.list_folder.call_count <= 3
+
+
 def test_a_renamed_folder_indexes_its_unchanged_files() -> None:
     """A rename gives every file below a new document id and no new
     timestamp."""
@@ -256,6 +270,17 @@ def test_a_renamed_folder_indexes_its_unchanged_files() -> None:
         f"{ROOT_ID}/Renamed/plan.txt",
         f"{ROOT_ID}/Renamed/Deep/plan.txt",
     }
+
+
+def test_a_path_prefix_folder_renamed_into_place_indexes_its_old_files() -> None:
+    old_file = _file("plan.txt", written=OLD)
+    connector, ops = _connector({"Docs": [old_file]}, path_prefix="Docs")
+    renamed = _folder("Docs", changed=UPDATED)
+    ops.stat.side_effect = lambda *, path: (
+        renamed if path == "Docs" else _folder("", written=UPDATED)
+    )
+
+    assert _document_ids(_run(connector)) == {f"{ROOT_ID}/Docs/plan.txt"}
 
 
 def test_a_folder_renamed_and_then_written_to_still_indexes_its_files() -> None:
@@ -440,6 +465,37 @@ def test_reindex_reads_a_failed_file_again_and_rejects_other_shares() -> None:
         f"{ROOT_ID}/Projects",
         f"{ROOT_ID}/Projects/Alpha",
     ]
+
+
+def test_reindex_skips_an_unreadable_file_and_reports_a_failed_one() -> None:
+    connector, ops = _connector({})
+
+    def stat(*, path: str) -> SmbEntry:
+        if path == "denied.txt":
+            raise SmbAccessDeniedError("denied")
+        if path == "broken.txt":
+            raise SmbRequestError("broken", status_code=None)
+        return _file(path)
+
+    ops.stat.side_effect = stat
+    failures = [
+        ConnectorFailure(
+            failed_document=DocumentFailure(document_id=f"{ROOT_ID}/{name}"),
+            failure_message="failed",
+        )
+        for name in ("denied.txt", "broken.txt", "plan.txt")
+    ]
+
+    items = list(connector.reindex(failures))
+
+    assert [item.id for item in items if isinstance(item, Document)] == [
+        f"{ROOT_ID}/plan.txt"
+    ]
+    assert [
+        item.failed_document.document_id
+        for item in items
+        if isinstance(item, ConnectorFailure) and item.failed_document
+    ] == [f"{ROOT_ID}/broken.txt"]
 
 
 def test_a_folder_loop_stops_at_the_depth_limit() -> None:

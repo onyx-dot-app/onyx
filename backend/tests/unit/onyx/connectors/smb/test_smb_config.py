@@ -1,7 +1,11 @@
 import pytest
 from pydantic import ValidationError
 
-from onyx.connectors.smb.config import SmbConnectorConfig
+from onyx.connectors.smb.config import (
+    MAX_EXCLUDED_PATHS,
+    MAX_PATH_BYTES,
+    SmbConnectorConfig,
+)
 from onyx.connectors.smb.models import SmbCredentials
 
 
@@ -38,6 +42,19 @@ def test_config_normalizes_what_an_admin_pastes() -> None:
 def test_config_rejects_values_that_name_another_place(values: dict) -> None:
     with pytest.raises(ValidationError):
         SmbConnectorConfig.model_validate(values)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"path_prefix": "a" * (MAX_PATH_BYTES + 1)},
+        {"excluded_paths": [f"f{index}" for index in range(MAX_EXCLUDED_PATHS + 1)]},
+        {"excluded_paths": ["a" * (MAX_PATH_BYTES + 1)]},
+    ],
+)
+def test_config_limits_the_size_of_admin_paths(values: dict) -> None:
+    with pytest.raises(ValidationError):
+        SmbConnectorConfig.model_validate({"host": "fs01", "share": "Plans", **values})
 
 
 @pytest.mark.parametrize(
