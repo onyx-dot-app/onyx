@@ -79,7 +79,7 @@ def sample_release_desk() -> ReleaseDesk:
                 response_type="json",
                 tool_result=output,
                 call_result={
-                    "content": [{"type": "text", "text": json.dumps(output)}],
+                    "content": [{"type": "text", "text": json.dumps(release)}],
                     "structuredContent": release,
                     "isError": False,
                 },
