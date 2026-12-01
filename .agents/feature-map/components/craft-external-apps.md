@@ -236,7 +236,10 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
 3. `source-ip-is-identity` **The source IP or the relay-signed token is the
    identity boundary; the session tag is not.** The signed path exists only with
    `SANDBOX_RUNTIME=firecracker` or `auto`; with the default `pod` the proxy ignores
-   `Bearer` headers. Firecracker VMs share the host relay's IP, so the relay
+   `Bearer` headers. The IP path (`backend/onyx/sandbox_proxy/sandbox_identity/kubernetes.py`,
+   `backend/onyx/sandbox_proxy/sandbox_identity/docker.py`) resolves only pods and containers labelled
+   `onyx.app/sandbox-kind=harness`; a new sandbox kind needs that label to get
+   egress. Firecracker VMs share the host relay's IP, so the relay
    stamps an EdDSA token per connection (`backend/onyx/sandbox_proxy/sandbox_identity/signed.py`).
    The proxy holds node public keys only and checks the cache placement record
    (`microvm/registry.py`; no schema change).
