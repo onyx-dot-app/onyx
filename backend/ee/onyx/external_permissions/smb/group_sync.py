@@ -6,6 +6,7 @@ when the groups are stored."""
 
 from collections.abc import Generator
 
+from ee.onyx.connectors.perm_sync_valid import validate_smb_group_sync
 from ee.onyx.db.external_perm import (
     ExternalUserGroup,
     fetch_referenced_external_group_ids_for_cc_pair,
@@ -91,7 +92,7 @@ def smb_group_sync(
     connector: SmbConnector = smb_connector(cc_pair)
     # A service account that lost its directory access would read no members,
     # and the sync would then empty every group without an error.
-    connector.validate_perm_sync()
+    validate_smb_group_sync(connector)
     source_prefix: str = build_ext_group_name_for_onyx("", DocumentSource.SMB)
     with get_session_with_current_tenant() as db_session:
         stored_ids: set[str] = fetch_referenced_external_group_ids_for_cc_pair(

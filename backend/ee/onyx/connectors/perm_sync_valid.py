@@ -342,6 +342,15 @@ def validate_smb_perm_sync(connector: SmbConnector) -> None:
             )
 
 
+def validate_smb_group_sync(connector: SmbConnector) -> None:
+    """The group sync validates the directory only. The file checks read a
+    sample of access lists, and a sample that turned private must not stop
+    the group memberships from being refreshed."""
+    context: CapabilityCheckContext = smb_check_context(connector)
+    for check in build_smb_group_sync_checks():
+        check.run(context)
+
+
 def validate_zoom_perm_sync(connector: ZoomConnector) -> None:
     """
     Permission sync reads each recording's share settings, its registered

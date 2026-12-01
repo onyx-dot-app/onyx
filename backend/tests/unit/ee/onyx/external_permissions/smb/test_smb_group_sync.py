@@ -1,8 +1,9 @@
 import time
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
+from ee.onyx.connectors import perm_sync_valid
 from ee.onyx.external_permissions.microsoft_utils.exclusion_groups import (
     exclusion_group_emails,
 )
@@ -250,3 +251,25 @@ def test_a_mail_of_only_spaces_falls_back_to_the_user_principal_name() -> None:
     )
 
     assert user_email(user, EmailAttribute.MAIL) == "erin@corp"
+
+
+def test_group_sync_validates_the_directory_and_not_the_sampled_files() -> None:
+    """A sample of files that turned private must not stop the refresh of
+    group memberships."""
+    group_check = MagicMock()
+    with (
+        patch.object(perm_sync_valid, "smb_check_context"),
+        patch.object(
+            perm_sync_valid,
+            "build_smb_group_sync_checks",
+            return_value=[group_check],
+        ),
+        patch.object(
+            perm_sync_valid,
+            "build_smb_doc_permission_sync_checks",
+            side_effect=AssertionError("file checks ran"),
+        ),
+    ):
+        perm_sync_valid.validate_smb_group_sync(MagicMock())
+
+    group_check.run.assert_called_once()
