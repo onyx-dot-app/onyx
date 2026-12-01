@@ -281,7 +281,6 @@ export default function MessageToolbar({
           height="fit"
           wrap
           gap={0.5}
-          className="max-w-[calc(100%-0.25rem)] ms-1"
         >
           {includeMessageSwitcher && (
             <div>
