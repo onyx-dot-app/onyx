@@ -141,7 +141,7 @@ Pass `agent` with an agent name to run the search as that Onyx agent. The search
 
 Pass `retrieval_only` to skip every LLM step (query expansion, filter detection, federated Slack search and document selection). The tool then calls `POST /search/raw` and returns up to 10 sections in retrieval order, each with up to 5 chunks of surrounding context on each side. `MCP_SERVER_SEARCH_RETRIEVAL_ONLY=true` turns it on for every search.
 
-Filter values resolve on the search call, so clients do not need a lookup call first. `agent`, `source_types` and `document_set_names` are all validated: a value that does not resolve returns an error naming close matches, or the available values when there are few of them, rather than being dropped. A `time_cutoff` that is not an ISO 8601 date or timestamp fails too. A dropped filter would return a wider result set that looks correctly scoped, so these fail instead.
+Filter values resolve on the search call, so clients do not need a lookup call first. `agent`, `source_types` and `document_set_names` are all validated: a value that does not resolve returns an error naming close matches, or the available values when there are few of them, rather than being dropped. A non-blank `time_cutoff` that is not an ISO 8601 date or timestamp fails too; a blank one means no time filter. A dropped filter would return a wider result set that looks correctly scoped, so these fail instead.
 
 2. `search_web`
 Search the public internet for current events and general knowledge. Returns web search results with titles, URLs, and snippets, with an output schema.
