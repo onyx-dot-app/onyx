@@ -11446,6 +11446,7 @@
       "source": {
         "mine": "por você",
         "owner": "por {email}",
+        "group": "por {group}",
         "onyx": "pela Onyx"
       },
       "subtitle": "{source} · {description}",

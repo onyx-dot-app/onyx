@@ -11446,6 +11446,7 @@
       "source": {
         "mine": "由你创建",
         "owner": "由 {email} 创建",
+        "group": "由 {group} 创建",
         "onyx": "由 Onyx 创建"
       },
       "subtitle": "{source} · {description}",

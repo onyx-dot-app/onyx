@@ -11446,6 +11446,7 @@
       "source": {
         "mine": "작성자: 나",
         "owner": "작성자: {email}",
+        "group": "작성자: {group}",
         "onyx": "작성자: Onyx"
       },
       "subtitle": "{source} · {description}",

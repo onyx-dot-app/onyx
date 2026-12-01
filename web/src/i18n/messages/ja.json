@@ -11446,6 +11446,7 @@
       "source": {
         "mine": "作成者: 自分",
         "owner": "作成者: {email}",
+        "group": "作成者: {group}",
         "onyx": "作成者: Onyx"
       },
       "subtitle": "{source} · {description}",

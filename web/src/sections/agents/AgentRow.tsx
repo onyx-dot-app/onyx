@@ -104,7 +104,9 @@ export function AgentRow({
     ? t("row.source.mine")
     : agent.owner?.email
       ? t("row.source.owner", { email: agent.owner.email })
-      : t("row.source.onyx");
+      : agent.owner_group
+        ? t("row.source.group", { group: agent.owner_group.name })
+        : t("row.source.onyx");
 
   const menu: DropdownMenuItem[] = [
     {

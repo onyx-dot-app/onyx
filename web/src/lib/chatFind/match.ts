@@ -197,10 +197,14 @@ export function answerFindSegments(
 /** An answer as one line of the text it shows, for a summary. Math keeps
  * its source, which reads better than nothing. */
 export function answerPlainText(content: string): string {
-  return answerFindSegments(content, { includeMath: true })
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    answerFindSegments(content, { includeMath: true })
+      .join(" ")
+      .replace(/\s+/g, " ")
+      // A removed citation splits runs, so its join leaves "Done ." behind.
+      .replace(/ ([.,;:!?)])/g, "$1")
+      .trim()
+  );
 }
 
 /** One searched text of a message, in the order the message shows them. */

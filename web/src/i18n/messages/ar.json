@@ -11446,6 +11446,7 @@
       "source": {
         "mine": "بواسطتك",
         "owner": "بواسطة {email}",
+        "group": "بواسطة {group}",
         "onyx": "بواسطة Onyx"
       },
       "subtitle": "{source} · {description}",

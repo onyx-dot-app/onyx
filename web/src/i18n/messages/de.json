@@ -11446,6 +11446,7 @@
       "source": {
         "mine": "von dir",
         "owner": "von {email}",
+        "group": "von {group}",
         "onyx": "von Onyx"
       },
       "subtitle": "{source} · {description}",
