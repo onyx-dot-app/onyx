@@ -1,6 +1,9 @@
 from typing import Any, cast
 from unittest.mock import MagicMock
 
+from onyx.connectors.cross_connector_utils.miscellaneous_utils import (
+    get_experts_stores_representations,
+)
 from onyx.connectors.models import BasicExpertInfo
 from onyx.connectors.slack.connector import thread_to_doc
 from onyx.connectors.slack.models import ChannelType, MessageType, ThreadType
@@ -10,7 +13,11 @@ from onyx.connectors.slack.utils import SlackTextCleaner
 _USERS: dict[str, dict[str, Any]] = {
     "U1": {
         "real_name": "Chris Weaver",
-        "profile": {"first_name": "Chris", "email": "chris@example.com"},
+        "profile": {
+            "first_name": "Chris",
+            "last_name": "Weaver",
+            "email": "chris@example.com",
+        },
     },
     "U2": {
         "real_name": "Pat Doe",
@@ -55,6 +62,7 @@ def test_thread_starter_is_primary_owner() -> None:
     )
     assert owners is not None
     assert [o.email for o in owners] == ["chris@example.com"]
+    assert get_experts_stores_representations(owners) == ["Chris Weaver"]
 
 
 def test_no_owner_when_thread_starter_is_unknown() -> None:
