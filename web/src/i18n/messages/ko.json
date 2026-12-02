@@ -16777,6 +16777,9 @@
     }
   },
   "sidebar": {
+    "brand": {
+      "home": "홈"
+    },
     "adminNav": {
       "hiddenRoutes": {
         "documentExplorer": {

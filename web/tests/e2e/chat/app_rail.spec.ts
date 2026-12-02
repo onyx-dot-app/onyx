@@ -103,6 +103,16 @@ test("a window's tab returns to its last page; the shown window's tab goes home"
   }
 });
 
+test("the logo goes to the shown window's home", async ({ page }) => {
+  const shell = new AppShellPage(page);
+  await shell.goto("/app/customize/plugins");
+  await shell.expectCustomizeSidebar();
+
+  await shell.clickLogo();
+  await shell.expectUrl(/\/app\/customize\/skills$/);
+  await shell.expectCustomizeSidebar();
+});
+
 test("an agent's page stays in the Agents window", async ({ page }) => {
   const api = new OnyxApiClient(page.request);
   // Private, so tests running as other users never see it.

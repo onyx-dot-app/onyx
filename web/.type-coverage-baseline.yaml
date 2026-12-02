@@ -56,7 +56,7 @@ packages:
   src/i18n: 99.2
   src/i18n/messages: 100
   src/layouts: 100
-  src/layouts/chromes: 99.7
+  src/layouts/chromes: 99.8
   src/layouts/craft: 96.1
   src/lib: 99.3
   src/lib/agents: 99.5
@@ -95,7 +95,7 @@ packages:
   src/lib/oauth-provider: 100
   src/lib/onboarding: 99.8
   src/lib/outputPanel: 100
-  src/lib/permissions: 100
+  src/lib/permissions: 99.6
   src/lib/playground: 100
   src/lib/plugins: 100
   src/lib/projects: 99.7

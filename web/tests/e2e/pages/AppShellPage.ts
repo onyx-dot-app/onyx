@@ -59,6 +59,12 @@ export class AppShellPage {
     ).toBeVisible();
   }
 
+  /** Clicks the logo in the sidebar header, which goes to the shown
+   * window's home. */
+  async clickLogo(): Promise<void> {
+    await this.page.getByRole("link", { name: "Home", exact: true }).click();
+  }
+
   async hoverRailTab(window: RailWindow): Promise<void> {
     await this.railTab(window).hover();
   }

@@ -1,3 +1,4 @@
+import type { Route } from "next";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { Permission } from "@/lib/types";
 
@@ -22,14 +23,16 @@ export function hasPermission(
   return required.some((r) => permissions.includes(r));
 }
 
-export function getFirstPermittedAdminRoute(permissions: string[]): string {
+export function getFirstPermittedAdminRoute(permissions: string[]): Route {
   for (const route of Object.values(ADMIN_ROUTES)) {
     if (!route.sidebarLabel) continue;
     if (
       permissions.includes(Permission.FULL_ADMIN_PANEL_ACCESS) ||
       permissions.includes(route.requiredPermission)
     ) {
-      return route.path;
+      // SAFETY: every admin path is a page of this app; the EE ones are
+      // served at /admin by a rewrite, which typed routes cannot see.
+      return route.path as Route;
     }
   }
   // Fallback — should not be reached if hasAdminAccess is checked first

@@ -16,7 +16,17 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { ChatSearchResponse } from "@/app/app/types";
 import { UNNAMED_CHAT } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { usePathname, useSearchParams } from "@opal/navigation";
+import type { Route } from "next";
+import {
+  type LinkProps,
+  useNavigation,
+  usePathname,
+  useSearchParams,
+} from "@opal/navigation";
+import { useUser } from "@/providers/UserProvider";
+import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
+import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
+import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
@@ -48,6 +58,25 @@ export function useSidebarWindow(): SidebarWindow {
   if (pathname === "/app" && appPosition.isAgent()) return "agents";
   if (pathname === "/app" && runTaskId) return "scheduled";
   return sidebarWindow(pathname);
+}
+
+/**
+ * Each window's home: where its rail tab goes while the window is shown, and
+ * where the sidebar's logo goes. Chats' home is a new session.
+ */
+export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
+  const navigation = useNavigation();
+  const appPosition = useAppPosition();
+  const { adminCapabilities } = useUser();
+  const page = (path: Route) => navigation.linkTo(path, { scroll: false });
+  return {
+    chat: appPosition.linkToNewSession(),
+    agents: page("/app/agents"),
+    scheduled: page(SCHEDULED_TASKS_PATH),
+    customize: page(CUSTOMIZE_PATH),
+    settings: page("/app/settings"),
+    admin: page(getFirstPermittedAdminRoute(adminCapabilities)),
+  };
 }
 
 /**
