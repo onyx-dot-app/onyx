@@ -38,11 +38,15 @@ function compactUnitFormatter(
  * With `compact`, it is a narrow unit: "42m", "5h", "12d". Days are the largest
  * unit, since a narrow month reads like minutes. Under a minute it is null, so
  * the caller shows its own word for "now".
+ *
+ * Pass `now` (e.g. from `useNowMinute`) when a component re-renders on a timer,
+ * so a memoized render still reads the new time.
  */
 export function timeAgo(
   dateString: string | undefined | null,
   locale: string,
-  compact = false
+  compact = false,
+  now: number = Date.now()
 ): string | null {
   if (!dateString) {
     return null;
@@ -54,7 +58,7 @@ export function timeAgo(
   }
 
   // Clamped so clock skew on a stored timestamp never reads as "in 5 seconds".
-  const secondsDiff = Math.max(0, Math.floor((Date.now() - time) / 1000));
+  const secondsDiff = Math.max(0, Math.floor((now - time) / 1000));
 
   if (compact) {
     const minutes = Math.floor(secondsDiff / 60);
