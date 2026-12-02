@@ -20,9 +20,6 @@ Usage, from the repo root:
     python3 backend/lint/check_celery_queue_consumers.py [--fix]
 """
 
-# The hook runs the system python3, which can be older than the backend's.
-from __future__ import annotations
-
 import argparse
 import ast
 import re
@@ -318,9 +315,12 @@ def check(files: dict[str, str]) -> list[Problem]:
 
 
 def fix(files: dict[str, str]) -> dict[str, str]:
-    """The Helm templates whose -Q lists change to match the map."""
+    """The Helm templates whose -Q lists change to match the map. A map with
+    problems rewrites nothing; the check reports them."""
     owner = read_owner(files[CONSTANTS_PATH])
     fixed: dict[str, str] = {}
+    if owner.problems:
+        return fixed
     for path, text in files.items():
         if not path.startswith(f"{HELM_TEMPLATES_DIR}/"):
             continue
@@ -338,20 +338,6 @@ def fix(files: dict[str, str]) -> dict[str, str]:
     return fixed
 
 
-def _read_files() -> dict[str, str]:
-    paths = [
-        _REPO_DIR / CONSTANTS_PATH,
-        *(_REPO_DIR / VERSIONED_APPS_DIR).glob("*.py"),
-        *(_REPO_DIR / HELM_TEMPLATES_DIR).glob("*.yaml"),
-        *(_REPO_DIR / path for path in LAUNCHER_PATHS),
-    ]
-    return {
-        path.relative_to(_REPO_DIR).as_posix(): path.read_text()
-        for path in paths
-        if path.is_file()
-    }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -360,7 +346,17 @@ def main(argv: list[str] | None = None) -> int:
         help="rewrite the Helm -Q lists to match CELERY_WORKER_QUEUES",
     )
     args = parser.parse_args(argv)
-    files = _read_files()
+    paths = [
+        _REPO_DIR / CONSTANTS_PATH,
+        *(_REPO_DIR / VERSIONED_APPS_DIR).glob("*.py"),
+        *(_REPO_DIR / HELM_TEMPLATES_DIR).glob("*.yaml"),
+        *(_REPO_DIR / path for path in LAUNCHER_PATHS),
+    ]
+    files = {
+        path.relative_to(_REPO_DIR).as_posix(): path.read_text()
+        for path in paths
+        if path.is_file()
+    }
     if args.fix:
         for path, text in fix(files).items():
             (_REPO_DIR / path).write_text(text)

@@ -113,7 +113,8 @@ def test_ready_logs_one_error_for_a_partial_q(
     )
     assert [r.getMessage() for r in errors] == [
         f"Worker light@test does not consume {','.join(missing)}. Tasks sent there "
-        "stay in the broker. Remove -Q from the worker command."
+        "stay in the broker. Make -Q equal "
+        f"{','.join(CELERY_WORKER_QUEUES['light'])}, or remove -Q."
     ]
     assert [r.getMessage() for r in warnings] == [
         "Worker primary@test consumes periodic_tasks, which CELERY_WORKER_QUEUES "

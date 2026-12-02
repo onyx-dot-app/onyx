@@ -2,6 +2,10 @@
 worker map that names no app, a Helm -Q list that differs from the map, and a
 launcher that repeats a queue list. The shapes come from this codebase."""
 
+from pathlib import Path
+
+import pytest
+from lint import check_celery_queue_consumers
 from lint.check_celery_queue_consumers import (
     CONSTANTS_PATH,
     HELM_TEMPLATES_DIR,
@@ -283,3 +287,26 @@ def test_fix_rewrites_only_the_helm_lists_that_differ() -> None:
         ),
     }
     assert check(files | fixed) == []
+
+
+def test_fix_leaves_helm_alone_when_the_map_has_problems(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = _files() | {
+        CONSTANTS_PATH: _CONSTANTS.replace(
+            '"heavy": (OnyxCeleryQueues.CONNECTOR_PRUNING,)',
+            '"heavy": "connector_pruning"',
+        ),
+        f"{HELM_TEMPLATES_DIR}/celery-worker-primary.yaml": _template(
+            "primary", "celery,periodic_tasks"
+        ),
+    }
+    for path, text in files.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text)
+    monkeypatch.setattr(check_celery_queue_consumers, "_REPO_DIR", tmp_path)
+
+    assert check_celery_queue_consumers.main(["--fix"]) == 1
+    for path in files:
+        if path.startswith(HELM_TEMPLATES_DIR):
+            assert (tmp_path / path).read_text() == files[path]

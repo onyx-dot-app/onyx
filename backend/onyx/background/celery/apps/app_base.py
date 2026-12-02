@@ -459,9 +459,10 @@ def on_worker_ready(sender: Any, **kwargs: Any) -> None:  # noqa: ARG001
     if missing := sorted(configured - consumed):
         logger.error(
             "Worker %s does not consume %s. Tasks sent there stay in the broker. "
-            "Remove -Q from the worker command.",
+            "Make -Q equal %s, or remove -Q.",
             hostname,
             ",".join(missing),
+            ",".join(queue.name for queue in sender.app.conf.task_queues),
         )
     if extra := sorted(consumed - configured):
         logger.warning(
