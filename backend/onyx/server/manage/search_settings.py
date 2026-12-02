@@ -141,6 +141,29 @@ router = APIRouter(
 logger = setup_logger()
 
 
+def _inherit_contextual_rag_model(
+    search_settings_new: SearchSettingsCreationRequest, current: SearchSettings
+) -> SearchSettingsCreationRequest:
+    """A new index that names no Contextual Retrieval model keeps the current
+    one; after the swap, the current index is the new one."""
+    if (
+        not search_settings_new.enable_contextual_rag
+        or search_settings_new.contextual_rag_model_configuration_id is not None
+    ):
+        return search_settings_new
+    inherited = current.contextual_rag_model_configuration_id
+    # A swap can land between validation and the caller's PRESENT lock.
+    if inherited is None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Contextual Retrieval is enabled but no Contextual Retrieval "
+            "model is configured, and the current index has none.",
+        )
+    return search_settings_new.model_copy(
+        update={"contextual_rag_model_configuration_id": inherited}
+    )
+
+
 @router.post("/set-new-search-settings", dependencies=[Depends(require_vector_db)])
 def set_new_search_settings(
     search_settings_new: SearchSettingsCreationRequest,
@@ -215,19 +238,9 @@ def set_new_search_settings(
     # pass the no-FUTURE guard below and the loser trips the FUTURE unique index (raw 500).
     search_settings = get_current_search_settings(db_session, for_update=True)
 
-    # A new index that names no Contextual Retrieval model keeps the current
-    # one; after the swap, the current index is the new one.
-    if (
-        search_settings_new.enable_contextual_rag
-        and search_settings_new.contextual_rag_model_configuration_id is None
-    ):
-        search_settings_new = search_settings_new.model_copy(
-            update={
-                "contextual_rag_model_configuration_id": (
-                    search_settings.contextual_rag_model_configuration_id
-                )
-            }
-        )
+    search_settings_new = _inherit_contextual_rag_model(
+        search_settings_new, search_settings
+    )
 
     # An INSTANT backfill targets the PRESENT (not a secondary), so a new reindex would
     # abandon it — live index left short its un-ported docs, PAST source stuck
@@ -1286,10 +1299,12 @@ def validate_contextual_rag_model(
     enable_contextual_rag: bool = False,
 ) -> None:
     if model_configuration_id is None:
+        # The current index keeps its model while the feature is off, and a
+        # request that names none inherits it.
         current = get_current_search_settings(db_session)
-        if enable_contextual_rag and not (
-            current.enable_contextual_rag
-            and current.contextual_rag_model_configuration_id is not None
+        if (
+            enable_contextual_rag
+            and current.contextual_rag_model_configuration_id is None
         ):
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,

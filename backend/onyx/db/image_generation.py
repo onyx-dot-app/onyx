@@ -1,4 +1,4 @@
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
@@ -37,6 +37,23 @@ def set_default_image_model__no_commit(
             index_elements=[ModelRoleAssignment.role],
             set_={"model_configuration_id": model_configuration_id},
         )
+    )
+
+
+def move_default_image_model__no_commit(
+    db_session: Session,
+    from_model_configuration_id: int,
+    to_model_configuration_id: int,
+) -> None:
+    """Moves the IMAGE_GENERATION role to another model, only if it still holds
+    `from_model_configuration_id`, so a concurrent default change wins."""
+    db_session.execute(
+        update(ModelRoleAssignment)
+        .where(
+            ModelRoleAssignment.role == ModelRole.IMAGE_GENERATION,
+            ModelRoleAssignment.model_configuration_id == from_model_configuration_id,
+        )
+        .values(model_configuration_id=to_model_configuration_id)
     )
 
 
