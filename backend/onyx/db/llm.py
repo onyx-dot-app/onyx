@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, load_only, selectinload
 
 from onyx.auth.permissions import Permission, has_global_permission
-from onyx.db.enums import LLMModelFlowType, ModelRole
+from onyx.db.enums import IndexModelStatus, LLMModelFlowType, ModelRole
 from onyx.db.image_generation import (
     unlink_image_generation_models_for_provider__no_commit,
 )
@@ -457,10 +457,16 @@ def _validate_provider_model_defaults(
     existing_by_name: dict[str, ModelConfiguration],
     roles_by_model_id: dict[int, set[ModelRole]],
     removed_ids: list[int],
+    contextual_rag_model_ids: set[int],
     requested_visibility: dict[str, bool],
     merged_capabilities: dict[str, set[LLMModelFlowType]],
 ) -> None:
     for name, mc in existing_by_name.items():
+        if mc.id in removed_ids and mc.id in contextual_rag_model_ids:
+            raise ValueError(
+                f"Cannot remove '{name}'. Contextual Retrieval uses it. "
+                "Please change the Contextual Retrieval model before removing."
+            )
         held_roles = roles_by_model_id.get(mc.id)
         if not held_roles:
             continue
@@ -489,6 +495,22 @@ def _validate_provider_model_defaults(
                 )
 
 
+def fetch_contextual_rag_model_ids(db_session: Session) -> set[int]:
+    """The models that the current or next index uses for Contextual Retrieval."""
+    return {
+        model_id
+        for model_id in db_session.scalars(
+            select(SearchSettings.contextual_rag_model_configuration_id).where(
+                SearchSettings.status.in_(
+                    [IndexModelStatus.PRESENT, IndexModelStatus.FUTURE]
+                ),
+                SearchSettings.enable_contextual_rag.is_(True),
+            )
+        )
+        if model_id is not None
+    }
+
+
 def _provider_model_capabilities(
     request: LLMProviderUpsertRequest,
     existing_by_name: dict[str, ModelConfiguration],
@@ -508,6 +530,9 @@ def _provider_model_capabilities(
             keeps = sent if sent is not None else capability_flow in stored_flows
             if keeps:
                 merged.add(capability_flow)
+        # A provider save never changes an image model's capability.
+        if LLMModelFlowType.IMAGE_GENERATION in stored_flows:
+            merged.add(LLMModelFlowType.IMAGE_GENERATION)
         capabilities[mc_request.name] = merged
     return capabilities, visibility
 
@@ -718,9 +743,15 @@ def upsert_llm_provider(
     _validate_provider_model_defaults(
         existing_by_name=existing_by_name,
         roles_by_model_id=fetch_roles_by_model_id(db_session),
-        removed_ids=removed_ids + [mc.id for mc in image_only_models],
+        removed_ids=removed_ids,
+        contextual_rag_model_ids=fetch_contextual_rag_model_ids(db_session),
         requested_visibility=requested_visibility,
-        merged_capabilities=merged_capabilities,
+        # An omitted image model keeps its row and only its image capability.
+        merged_capabilities=merged_capabilities
+        | {
+            mc.name: set(mc.llm_model_flow_types) & {LLMModelFlowType.IMAGE_GENERATION}
+            for mc in image_only_models
+        },
     )
 
     if removed_ids:

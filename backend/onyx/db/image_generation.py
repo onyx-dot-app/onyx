@@ -24,7 +24,7 @@ DEFAULT_IMAGE_MODEL_NAME = "gpt-image-2.5-flare"
 DEFAULT_IMAGE_PROVIDER = "openai"
 
 
-def _set_default_image_model__no_commit(
+def set_default_image_model__no_commit(
     db_session: Session, model_configuration_id: int
 ) -> None:
     db_session.execute(
@@ -60,6 +60,21 @@ def fetch_default_image_model_configuration_id(db_session: Session) -> int | Non
     )
 
 
+def add_image_generation_flow__no_commit(
+    db_session: Session, model_configuration_id: int
+) -> None:
+    """Give a model the image generation capability, which every model behind
+    an image generation config needs to hold the IMAGE_GENERATION role."""
+    db_session.execute(
+        insert(LLMModelFlow)
+        .values(
+            llm_model_flow_type=LLMModelFlowType.IMAGE_GENERATION,
+            model_configuration_id=model_configuration_id,
+        )
+        .on_conflict_do_nothing()
+    )
+
+
 def create_image_generation_config__no_commit(
     db_session: Session,
     image_provider_id: str,
@@ -75,8 +90,9 @@ def create_image_generation_config__no_commit(
     )
     db_session.add(new_config)
     db_session.flush()
+    add_image_generation_flow__no_commit(db_session, model_configuration_id)
     if is_default:
-        _set_default_image_model__no_commit(db_session, model_configuration_id)
+        set_default_image_model__no_commit(db_session, model_configuration_id)
     return new_config
 
 
@@ -162,7 +178,7 @@ def set_default_image_generation_config(
             f"ImageGenerationConfig with image_provider_id {image_provider_id} not found"
         )
 
-    _set_default_image_model__no_commit(db_session, new_default.model_configuration_id)
+    set_default_image_model__no_commit(db_session, new_default.model_configuration_id)
     db_session.commit()
 
 
@@ -296,17 +312,6 @@ def link_image_generation_model__no_commit(
         )
         db_session.add(model_configuration)
         db_session.flush()
-
-    if (
-        LLMModelFlowType.IMAGE_GENERATION
-        not in model_configuration.llm_model_flow_types
-    ):
-        db_session.add(
-            LLMModelFlow(
-                llm_model_flow_type=LLMModelFlowType.IMAGE_GENERATION,
-                model_configuration_id=model_configuration.id,
-            )
-        )
 
     return create_image_generation_config__no_commit(
         db_session=db_session,

@@ -215,6 +215,20 @@ def set_new_search_settings(
     # pass the no-FUTURE guard below and the loser trips the FUTURE unique index (raw 500).
     search_settings = get_current_search_settings(db_session, for_update=True)
 
+    # A new index that names no Contextual Retrieval model keeps the current
+    # one; after the swap, the current index is the new one.
+    if (
+        search_settings_new.enable_contextual_rag
+        and search_settings_new.contextual_rag_model_configuration_id is None
+    ):
+        search_settings_new = search_settings_new.model_copy(
+            update={
+                "contextual_rag_model_configuration_id": (
+                    search_settings.contextual_rag_model_configuration_id
+                )
+            }
+        )
+
     # An INSTANT backfill targets the PRESENT (not a secondary), so a new reindex would
     # abandon it — live index left short its un-ported docs, PAST source stuck
     # undeletable. Block until it drains (same condition _resolve_port_target_settings

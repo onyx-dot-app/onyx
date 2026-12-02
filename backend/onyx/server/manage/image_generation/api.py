@@ -8,6 +8,7 @@ from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.image_generation import (
+    add_image_generation_flow__no_commit,
     create_image_generation_config__no_commit,
     delete_image_generation_config__no_commit,
     fetch_default_image_model_configuration_id,
@@ -16,6 +17,7 @@ from onyx.db.image_generation import (
     is_usable_for_image_generation,
     link_image_generation_model__no_commit,
     set_default_image_generation_config,
+    set_default_image_model__no_commit,
     unlink_image_generation_model__no_commit,
     unset_default_image_generation_config,
 )
@@ -544,8 +546,17 @@ def update_config(
             model_name=config_update.model_name,
         )
 
-        # 4. Update the ImageGenerationConfig to point to new model config
+        # 4. Update the ImageGenerationConfig to point to new model config.
+        # The default moves with it; deleting the old model would clear it.
+        old_model_config_id = existing_config.model_configuration_id
+        was_default = (
+            fetch_default_image_model_configuration_id(db_session)
+            == old_model_config_id
+        )
         existing_config.model_configuration_id = new_model_config_id
+        add_image_generation_flow__no_commit(db_session, new_model_config_id)
+        if was_default:
+            set_default_image_model__no_commit(db_session, new_model_config_id)
 
         # 5. Delete old LLM provider (safe now - nothing references it)
         remove_llm_provider(db_session, old_llm_provider_id, commit=False)
