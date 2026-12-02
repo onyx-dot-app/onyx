@@ -17055,6 +17055,7 @@
       "markAllViewedFailed": "Não foi possível marcar as execuções como vistas. Tente novamente.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Executar uma vez} other {Agendamento}}",
       "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução começou antes que alguém respondesse à aprovação.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação.} agent_exception {Falhou: a execução encontrou um erro.} stuck {Falhou: a execução não começou a tempo.} timeout {Falhou: a execução atingiu o limite de uma hora.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar, então a tarefa foi pausada.} rate_limited {Falhou: o limite de uso foi atingido.} other {Falhou: {errorClass}}}",
+      "retiredDetail": "Não está mais disponível",
       "errorDetail": "Falhou: {detail}",
       "columns": {
         "started": "Início",
@@ -17066,7 +17067,9 @@
       "closed": {
         "queued": "Esta execução ainda não começou, então não há chat para abrir.",
         "skipped": "Esta execução foi ignorada, então não há chat para abrir.",
-        "noChat": "Esta execução não tem um chat para abrir."
+        "noChat": "Esta execução não tem um chat para abrir. Ela terminou antes de seu chat começar ou é anterior à mudança das tarefas agendadas para o chat.",
+        "deleted": "O chat desta execução foi excluído, então não há chat para abrir.",
+        "retired": "Esta execução não está mais disponível. Execuções anteriores à mudança das tarefas agendadas para o chat não podem ser abertas."
       },
       "empty": {
         "title": "Nenhuma execução ainda",

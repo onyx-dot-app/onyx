@@ -17055,6 +17055,7 @@
       "markAllViewedFailed": "Impossible de marquer les exécutions comme vues. Réessayez.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Exécuter une fois} other {Planification}}",
       "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution suivante a démarré avant que quiconque réponde à l'approbation.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation.} agent_exception {Échec : l’exécution a rencontré une erreur.} stuck {Échec : l’exécution n’a pas démarré à temps.} timeout {Échec : l’exécution a atteint la limite d’une heure.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter, la tâche est donc en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte.} other {Échouée : {errorClass}}}",
+      "retiredDetail": "N’est plus disponible",
       "errorDetail": "Échec : {detail}",
       "columns": {
         "started": "Début",
@@ -17066,7 +17067,9 @@
       "closed": {
         "queued": "Cette exécution n'a pas encore démarré, il n'y a donc aucun chat à ouvrir.",
         "skipped": "Cette exécution a été ignorée, il n'y a donc aucun chat à ouvrir.",
-        "noChat": "Cette exécution n’a pas de chat à ouvrir."
+        "noChat": "Cette exécution n’a pas de chat à ouvrir. Elle s’est terminée avant le début de son chat, ou elle date d’avant le passage des tâches planifiées dans le chat.",
+        "deleted": "Le chat de cette exécution a été supprimé, il n’y a donc pas de chat à ouvrir.",
+        "retired": "Cette exécution n’est plus disponible. Les exécutions antérieures au passage des tâches planifiées dans le chat ne peuvent pas être ouvertes."
       },
       "empty": {
         "title": "Aucune exécution pour le moment",
