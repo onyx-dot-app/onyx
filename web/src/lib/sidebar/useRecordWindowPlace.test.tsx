@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@tests/setup/test-utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { useWindowPlaces } from "@/lib/sidebar/hooks";
+import { useRailLink, useRecordWindowPlace } from "@/lib/sidebar/hooks";
 import {
   clearWindowPlaces,
   getWindowPlaces,
@@ -49,19 +49,19 @@ function loadChat(chatId: string, incognito: boolean) {
 
 test("the page shown is its window's place", () => {
   at("/app/customize/plugins");
-  renderHook(() => useWindowPlaces());
+  renderHook(() => useRecordWindowPlace());
   expect(getWindowPlaces().customize).toBe("/app/customize/plugins");
 });
 
 test("a place drops the one-shot prompt that opened the page", () => {
   at("/app?agentId=7&user-prompt=hello&submit-on-load=true&skills=a");
-  renderHook(() => useWindowPlaces());
+  renderHook(() => useRecordWindowPlace());
   expect(getWindowPlaces().agents).toBe("/app?agentId=7");
 });
 
 test("a chat becomes the Chats place once it loads as not incognito", async () => {
   at("/app?chatId=own");
-  renderHook(() => useWindowPlaces());
+  renderHook(() => useRecordWindowPlace());
   loadChat("own", false);
   await waitFor(() => expect(getWindowPlaces().chat).toBe("/app?chatId=own"));
 });
@@ -69,7 +69,7 @@ test("a chat becomes the Chats place once it loads as not incognito", async () =
 test("an incognito chat leaves the Chats place as it was", async () => {
   rememberWindowPlace("chat", "/app?chatId=own");
   at("/app?chatId=private");
-  renderHook(() => useWindowPlaces());
+  renderHook(() => useRecordWindowPlace());
   // The run lookup ends before the chat's load says it is incognito.
   await act(async () => {});
   expect(getWindowPlaces().chat).toBe("/app?chatId=own");
@@ -82,7 +82,7 @@ test("a run's chat opened by a plain link leaves the Chats place as it was", asy
   rememberWindowPlace("chat", "/app?chatId=own");
   mockRuns = { run: { task_id: "task" } };
   at("/app?chatId=run");
-  renderHook(() => useWindowPlaces());
+  renderHook(() => useRecordWindowPlace());
   loadChat("run", false);
   await waitFor(() =>
     expect(getWindowPlaces().scheduled).toBe("/app?chatId=run")
@@ -93,6 +93,20 @@ test("a run's chat opened by a plain link leaves the Chats place as it was", asy
 test("a shared chat is not the user's place in Chats", () => {
   rememberWindowPlace("chat", "/app?chatId=own");
   at("/app/shared/someone-elses");
-  renderHook(() => useWindowPlaces());
+  renderHook(() => useRecordWindowPlace());
   expect(getWindowPlaces().chat).toBe("/app?chatId=own");
+});
+
+test("a page without the rail records no place", () => {
+  at("/auth/login");
+  renderHook(() => useRailLink());
+  expect(getWindowPlaces().chat).toBeUndefined();
+});
+
+test("a place that is not a page of this app sends the tab home", () => {
+  at("/app/customize/plugins");
+  // A stored place this app never writes, e.g. edited by hand.
+  rememberWindowPlace("agents", "//evil.example/app");
+  const view = renderHook(() => useRailLink());
+  expect(view.result.current("agents").href).toBe("/app/agents");
 });

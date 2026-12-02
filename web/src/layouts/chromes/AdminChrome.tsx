@@ -87,9 +87,9 @@ export default function AdminChrome({
     // Some reach left → first permitted page; fully revoked → /app (else they'd bounce to an
     // admin page they still can't open).
     navigation.go(
-      (hasAnyAdminPermission(adminCapabilities)
+      hasAnyAdminPermission(adminCapabilities)
         ? getFirstPermittedAdminRoute(adminCapabilities)
-        : "/app") as Route,
+        : "/app",
       { replace: true }
     );
   }, [denied, navigation, adminCapabilities]);
