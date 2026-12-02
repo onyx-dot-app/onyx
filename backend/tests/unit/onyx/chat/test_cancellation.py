@@ -109,9 +109,12 @@ class _MemoryCacheBackend(CacheBackend):
         value = member if isinstance(member, bytes) else member.encode()
         self.sets.setdefault(key, set()).add(value)
 
-    def set_remove(self, key: str, member: str | bytes) -> None:
+    def set_remove(self, key: str, member: str | bytes) -> bool:
         value = member if isinstance(member, bytes) else member.encode()
-        self.sets.get(key, set()).discard(value)
+        members = self.sets.get(key, set())
+        removed = value in members
+        members.discard(value)
+        return removed
 
     def set_contains(self, key: str, member: str | bytes) -> bool:
         value = member if isinstance(member, bytes) else member.encode()

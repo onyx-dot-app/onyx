@@ -140,8 +140,8 @@ class RedisCacheBackend(CacheBackend):
     def set_add(self, key: str, member: str | bytes) -> None:
         self._r.sadd(key, member)
 
-    def set_remove(self, key: str, member: str | bytes) -> None:
-        self._r.srem(key, member)
+    def set_remove(self, key: str, member: str | bytes) -> bool:
+        return bool(self._r.srem(key, member))
 
     def set_contains(self, key: str, member: str | bytes) -> bool:
         return bool(self._r.sismember(key, member))
