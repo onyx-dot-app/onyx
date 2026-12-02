@@ -16,7 +16,7 @@ import { AccountPopover, SidebarLogoMark } from "@/lib/app/components";
 import { useUnviewedChatScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 import { type SidebarWindow } from "@/lib/sidebar/utils";
-import { useSidebarWindow } from "@/lib/sidebar/hooks";
+import { useRecordWindowPlace, useSidebarWindow } from "@/lib/sidebar/hooks";
 import { useRailLink } from "@/sections/sidebar/railLinks";
 import { useUser } from "@/providers/UserProvider";
 
@@ -48,6 +48,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   const activeWindow = useSidebarWindow();
   const { hasAdminAccess } = useUser();
   const railLink = useRailLink();
+  useRecordWindowPlace();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
   // Folded, hovering a window's tab shows its sidebar, and clicking it opens
   // the sidebar.

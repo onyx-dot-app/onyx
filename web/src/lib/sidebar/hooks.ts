@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useState,
-  useEffect,
-  useCallback,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-} from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import useSWRInfinite from "swr/infinite";
 import { useSettings } from "@/lib/settings/hooks";
 import useChatSessions from "@/hooks/useChatSessions";
@@ -33,11 +26,7 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
 import {
   forgetWindowPlace,
-  getServerWindowPlaces,
-  getWindowPlaces,
   rememberWindowPlace,
-  subscribeWindowPlaces,
-  type WindowPlaces,
 } from "@/lib/sidebar/windowPlaces";
 import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
 import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
@@ -91,13 +80,14 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
 }
 
 /**
- * The last page of each rail window in this browser tab, so the window's tab
- * returns there. It records the page shown now, except an incognito chat,
- * which ends once left, and a shared chat, which is not the user's. A chat
- * is recorded once its load and run lookup tell its kind and window. The
- * place drops the page's one-shot params.
+ * Records the page shown now as its rail window's last page in this browser
+ * tab, so the window's tab returns there. It skips an incognito chat, which
+ * ends once left, and a shared chat, which is not the user's. A chat is
+ * recorded once its load and run lookup tell its kind and window. The place
+ * drops the page's one-shot params. The rail mounts it, so pages without the
+ * rail, such as Craft, record nothing.
  */
-export function useWindowPlaces(): WindowPlaces {
+export function useRecordWindowPlace(): void {
   const activeWindow = useSidebarWindow();
   const pathname = usePathname();
   const query = new URLSearchParams(useSearchParams());
@@ -118,11 +108,6 @@ export function useWindowPlaces(): WindowPlaces {
     if (kept) rememberWindowPlace(activeWindow, href);
     else forgetWindowPlace(activeWindow, href);
   }, [activeWindow, href, known, kept]);
-  return useSyncExternalStore(
-    subscribeWindowPlaces,
-    getWindowPlaces,
-    getServerWindowPlaces
-  );
 }
 
 /**
