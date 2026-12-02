@@ -21,7 +21,7 @@ export interface OnboardingData {
 export interface OnboardingState {
   currentStep: OnboardingStep;
   stepIndex: number;
-  /** This user's sequence: admins get every step, members only the name. */
+  /** This user's sequence: admins get every step, members the intro, name, and finish. */
   steps: readonly OnboardingStep[];
   data: OnboardingData;
   isButtonActive: boolean;
