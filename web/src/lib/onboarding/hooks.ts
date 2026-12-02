@@ -95,6 +95,15 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   const userName = getUserAddressedName(user);
   const hasInitializedForUserRef = useRef<string | undefined>(undefined);
 
+  // The sequence follows the role alone, so a failed provider request never
+  // leaves a member in the admin sequence.
+  useEffect(() => {
+    dispatch({
+      type: OnboardingActionType.SET_STEPS,
+      steps: onboardingSteps(isAdmin),
+    });
+  }, [isAdmin]);
+
   // Initialize onboarding to the earliest incomplete step — runs once per user
   // after both user data and provider data have loaded.  After initialization,
   // user actions (Next / Prev / goToStep) drive navigation; the effect never
@@ -112,7 +121,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     }
     hasInitializedForUserRef.current = user.id;
     const steps = onboardingSteps(isAdmin);
-    dispatch({ type: OnboardingActionType.SET_STEPS, steps });
 
     // Pre-populate state with existing data
     if (userName) {
@@ -339,6 +347,7 @@ export function useShowOnboarding({
 
     // Debugging: show it once per user, whatever the user has done.
     if (DEBUG_FORCE_ONBOARDING) {
+      if (isLoadingProviders || isLoadingChatSessions) return;
       if (hasCheckedOnboardingForUserId.current !== userId) {
         hasCheckedOnboardingForUserId.current = userId;
         setShowOnboarding(true);

@@ -90,7 +90,16 @@ export function onboardingReducer(
       };
 
     case OnboardingActionType.SET_STEPS:
-      return { ...state, steps: action.steps };
+      // A step outside the new sequence would leave Next and Back with
+      // nowhere to go.
+      return action.steps.includes(state.currentStep)
+        ? { ...state, steps: action.steps }
+        : {
+            ...state,
+            steps: action.steps,
+            currentStep: OnboardingStep.PreStep,
+            stepIndex: 0,
+          };
 
     case OnboardingActionType.RESET:
       return { ...initialState, steps: state.steps };
