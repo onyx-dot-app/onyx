@@ -17262,6 +17262,40 @@
         "cronRequired": "Introduce una expresión cron.",
         "cronFieldCount": "Cron debe tener exactamente 5 campos (minuto hora día mes día de la semana)."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "Crear la tarea programada “{name}”",
+        "resume": "Reanudar la tarea programada “{name}”"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "nextRuns": {
+        "button": "Mostrar las próximas ejecuciones",
+        "title": "Próximas ejecuciones",
+        "timeZone": "Horas en {timeZone}"
+      },
+      "integrations": {
+        "label": "{count, plural, =0 {Integraciones} other {Integraciones (#)}}",
+        "all": "Todas tus integraciones disponibles",
+        "note": "Puedes cambiarlas en la página de la tarea después de crearla.",
+        "loadFailed": "No se pudieron cargar las integraciones."
+      },
+      "skills": {
+        "label": "{count, plural, =0 {Habilidades} other {Habilidades (#)}}"
+      },
+      "none": "Ninguna",
+      "nextRun": "Próxima ejecución",
+      "approve": {
+        "create": {
+          "button": "Crear",
+          "ariaLabel": "Crear esta tarea programada"
+        },
+        "resume": {
+          "button": "Reanudar",
+          "ariaLabel": "Reanudar esta tarea programada"
+        }
+      },
+      "openTask": "Abrir la página de la tarea"
     }
   },
   "profile": {

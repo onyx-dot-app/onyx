@@ -17262,6 +17262,40 @@
         "cronRequired": "cron 式を入力してください。",
         "cronFieldCount": "cron はちょうど 5 つのフィールド（分 時 日 月 曜日）が必要です。"
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "スケジュールタスク「{name}」を作成",
+        "resume": "スケジュールタスク「{name}」を再開"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "nextRuns": {
+        "button": "次回の実行を表示",
+        "title": "次回の実行",
+        "timeZone": "時刻は {timeZone}"
+      },
+      "integrations": {
+        "label": "{count, plural, =0 {連携} other {連携 (#)}}",
+        "all": "利用可能なすべての連携",
+        "note": "作成後にタスクページで変更できます。",
+        "loadFailed": "連携を読み込めませんでした。"
+      },
+      "skills": {
+        "label": "{count, plural, =0 {スキル} other {スキル (#)}}"
+      },
+      "none": "なし",
+      "nextRun": "次回の実行",
+      "approve": {
+        "create": {
+          "button": "作成",
+          "ariaLabel": "このスケジュールタスクを作成"
+        },
+        "resume": {
+          "button": "再開",
+          "ariaLabel": "このスケジュールタスクを再開"
+        }
+      },
+      "openTask": "タスクページを開く"
     }
   },
   "profile": {

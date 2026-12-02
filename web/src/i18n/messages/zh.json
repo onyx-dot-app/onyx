@@ -17262,6 +17262,40 @@
         "cronRequired": "请输入 cron 表达式。",
         "cronFieldCount": "Cron 必须正好有 5 个字段（分钟 小时 日 月 星期）。"
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "创建计划任务“{name}”",
+        "resume": "恢复计划任务“{name}”"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "nextRuns": {
+        "button": "显示接下来的运行",
+        "title": "接下来的运行",
+        "timeZone": "时间为 {timeZone}"
+      },
+      "integrations": {
+        "label": "{count, plural, =0 {集成} other {集成 (#)}}",
+        "all": "你所有可用的集成",
+        "note": "创建任务后，你可以在任务页面上更改它们。",
+        "loadFailed": "无法加载集成。"
+      },
+      "skills": {
+        "label": "{count, plural, =0 {技能} other {技能 (#)}}"
+      },
+      "none": "无",
+      "nextRun": "下次运行",
+      "approve": {
+        "create": {
+          "button": "创建",
+          "ariaLabel": "创建此计划任务"
+        },
+        "resume": {
+          "button": "恢复",
+          "ariaLabel": "恢复此计划任务"
+        }
+      },
+      "openTask": "打开任务页面"
     }
   },
   "profile": {

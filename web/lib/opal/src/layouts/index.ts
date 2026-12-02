@@ -120,7 +120,11 @@ export type {
 } from "@opal/layouts/auth/components";
 
 /* TagList */
-export { TagList, type TagListProps } from "@opal/layouts/tag-list/components";
+export {
+  TagList,
+  type TagListItem,
+  type TagListProps,
+} from "@opal/layouts/tag-list/components";
 
 /* States: a body that failed to load */
 export {

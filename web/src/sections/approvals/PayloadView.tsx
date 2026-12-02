@@ -1,11 +1,12 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { stripBidiControls } from "@opal/utils";
+import ApprovalDetailList from "@/sections/approvals/ApprovalDetailList";
 
 interface PayloadViewProps {
   payload: Record<string, unknown>;
@@ -138,27 +139,15 @@ export default function PayloadView({ payload }: PayloadViewProps) {
     );
   }
   return (
-    // The key column sizes to the widest key, up to 10rem; a longer key is
-    // cut and shows in full in a tooltip.
-    <dl className="m-0 grid max-h-[18rem] grid-cols-[minmax(0,max-content)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 overflow-y-auto">
-      {entries.map(([key, value]) => (
-        <Fragment key={key}>
-          <dt className="max-w-40 min-w-0">
-            <Text
-              as="p"
-              font="secondary-body"
-              color="text-03"
-              maxLines={1}
-              overflowTooltip
-            >
-              {stripBidiControls(key)}
-            </Text>
-          </dt>
-          <dd className="m-0 min-w-0">
-            <StructuredValue value={value} />
-          </dd>
-        </Fragment>
-      ))}
-    </dl>
+    // A large payload scrolls, so the decisions stay near the header.
+    <div className="max-h-[18rem] overflow-y-auto">
+      <ApprovalDetailList
+        rows={entries.map(([key, value]) => ({
+          id: key,
+          label: stripBidiControls(key),
+          value: <StructuredValue value={value} />,
+        }))}
+      />
+    </div>
   );
 }

@@ -17262,6 +17262,40 @@
         "cronRequired": "Enter a cron expression.",
         "cronFieldCount": "Cron must have exactly 5 fields (minute hour day month weekday)."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "Create the scheduled task “{name}”",
+        "resume": "Resume the scheduled task “{name}”"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "nextRuns": {
+        "button": "Show the next runs",
+        "title": "Next runs",
+        "timeZone": "Times in {timeZone}"
+      },
+      "integrations": {
+        "label": "{count, plural, =0 {Integrations} other {Integrations (#)}}",
+        "all": "All your available integrations",
+        "note": "You can change them on the task page after you create the task.",
+        "loadFailed": "Could not load the integrations."
+      },
+      "skills": {
+        "label": "{count, plural, =0 {Skills} other {Skills (#)}}"
+      },
+      "none": "None",
+      "nextRun": "Next run",
+      "approve": {
+        "create": {
+          "button": "Create",
+          "ariaLabel": "Create this scheduled task"
+        },
+        "resume": {
+          "button": "Resume",
+          "ariaLabel": "Resume this scheduled task"
+        }
+      },
+      "openTask": "Open the task page"
     }
   },
   "profile": {

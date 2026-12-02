@@ -111,7 +111,15 @@
   response shows its model label but cannot be regenerated.
 - **A tool call needs approval.** An approval card shows the payload that
   the tool gives for the call (`ToolApprovalRequest.arguments`), or the call's arguments
-  when the tool gives none. Every card that waits for a decision shows in one region after
+  when the tool gives none. A payload of `kind: "scheduled_task_create"` (a task
+  that the agent wants to create) or `"scheduled_task_resume"` (a paused task
+  that it wants to turn on again) gets its own card
+  (`sections/scheduledTasks/ScheduledTaskApprovalCard.tsx`, chosen by
+  `lib/scheduledTasks/approval.ts:isScheduledTaskApproval`): the schedule
+  and time zone under the headline, the next run, the prompt, and the
+  integrations and skills of the task, with "Create" or "Resume" and "Reject"
+  only. A resume card links to the task page. A payload of either kind that
+  does not match the type shows as the generic payload. Every card that waits for a decision shows in one region after
   the last message (`sections/chat/ToolApprovalsRegion.tsx`, rendered by
   `ChatUI`), oldest response first and in packet order, from the replies and
   from their background subagents alike. A multi-model card names its model;

@@ -153,11 +153,12 @@ export function useScheduledTaskFormat() {
         ),
       });
     },
-    absolute(iso: string): string {
+    /** A date and time in the user's time zone, or in `zone`. */
+    absolute(iso: string, zone: string = timeZone): string {
       return format.dateTime(new Date(iso), {
         dateStyle: "medium",
         timeStyle: "short",
-        timeZone,
+        timeZone: zone,
       });
     },
     relative(iso: string): string {

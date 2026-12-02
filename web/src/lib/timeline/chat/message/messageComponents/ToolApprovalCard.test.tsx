@@ -5,6 +5,7 @@ import {
   screen,
   setupUser,
   waitFor,
+  within,
 } from "@tests/setup/test-utils";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
 import { type ToolApproval, useToolRequestUi } from "@/lib/chat/toolApprovals";
@@ -25,6 +26,8 @@ import type { BackendChatSession, Message } from "@/app/app/types";
 import type { ChatSessionStatus } from "@/lib/chat/types";
 import type { ChatStream } from "@/app/app/types";
 import messages from "@/i18n/messages/en.json";
+import type { ScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
+import { SvgBlocks } from "@opal/icons";
 import useSWR from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
@@ -595,5 +598,379 @@ describe("A command's app request", () => {
     expect(
       screen.queryByRole("button", { name: copy.approveChat.tooltip })
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("A scheduled task's creation request", () => {
+  const taskCopy = messages.scheduledTasks.approval;
+  const zone = "America/New_York";
+  const runs = [
+    "2026-12-07T14:00:00Z",
+    "2026-12-07T16:00:00Z",
+    "2026-12-07T18:00:00Z",
+  ];
+  const prompt = "Summarize the open escalations.\n\nGroup them by customer.";
+  const task: ScheduledTaskApproval = {
+    kind: "scheduled_task_create",
+    name: "Escalations digest",
+    prompt,
+    schedule: "Every 2 hours",
+    editor_state: { mode: "interval", payload: { unit: "hours", every: 2 } },
+    timezone: zone,
+    next_runs: runs,
+    integrations: [
+      {
+        id: 7,
+        name: "Slack",
+        app_type: "SLACK",
+        needs_sign_in: false,
+        allowed: 2,
+        ask: 1,
+        blocked: 0,
+      },
+      {
+        id: 8,
+        name: "Linear",
+        app_type: "LINEAR",
+        needs_sign_in: true,
+        allowed: 0,
+        ask: 3,
+        blocked: 1,
+      },
+    ],
+    skills: [
+      {
+        id: "skill-1",
+        name: "weekly-report",
+        description: "Writes the weekly report",
+        source: "custom",
+      },
+    ],
+  };
+  const taskRequest: ToolApprovalRequest = {
+    ...request,
+    tool_name: "CronCreate",
+    display_name: "Create scheduled task: Escalations digest",
+    arguments: { ...task },
+    can_approve_for_chat: false,
+  };
+  const header =
+    /^Approval requested: Create the scheduled task “Escalations digest”/;
+
+  function renderTask(args: Record<string, unknown> = { ...task }) {
+    return render(
+      <ToolApprovalCard
+        approval={{
+          ...approval,
+          request: { ...taskRequest, arguments: args },
+        }}
+      />
+    );
+  }
+
+  function inZone(iso: string): string {
+    return new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: zone,
+    }).format(new Date(iso));
+  }
+
+  it("shows the schedule in the header, also while collapsed", async () => {
+    renderTask();
+    const trigger = screen.getByRole("button", { name: header });
+    expect(trigger).toHaveAccessibleDescription(
+      "Every 2 hours · America/New_York"
+    );
+
+    await setupUser().click(trigger);
+
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
+  });
+
+  it("shows the server's description for a schedule the editor cannot show", () => {
+    renderTask({ ...task, editor_state: null, schedule: "Every 2nd Monday" });
+    expect(
+      screen.getByText("Every 2nd Monday · America/New_York")
+    ).toBeVisible();
+  });
+
+  it("shows an advanced rule in the server's words, not as cron", () => {
+    renderTask({
+      ...task,
+      editor_state: { mode: "advanced", payload: { cron: "0 9 * * 1-5" } },
+      schedule: "Every weekday at 9:00 AM",
+    });
+    expect(
+      screen.getByText("Every weekday at 9:00 AM · America/New_York")
+    ).toBeVisible();
+    expect(screen.queryByText(/^Cron:/)).not.toBeInTheDocument();
+  });
+
+  it("shows the next run, the prompt, the integrations and the skills", () => {
+    renderTask();
+
+    expect(screen.getByText(taskCopy.nextRun)).toBeVisible();
+    expect(screen.getByText(inZone(runs[0]!))).toBeVisible();
+    expect(screen.getByText(/^Summarize the open escalations\./)).toBeVisible();
+    expect(screen.getByText("Integrations (2)")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Slack" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Linear" })).toBeVisible();
+    expect(screen.getByText(taskCopy.integrations.note)).toBeVisible();
+    expect(screen.getByText("Skills (1)")).toBeVisible();
+    expect(screen.getByRole("button", { name: "weekly-report" })).toBeVisible();
+    expect(
+      screen.getByText(messages.scheduledTasks.editor.description)
+    ).toBeVisible();
+  });
+
+  it("lists the next runs in a popover", async () => {
+    renderTask();
+
+    await setupUser().click(
+      screen.getByRole("button", { name: taskCopy.nextRuns.button })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    for (const run of runs) {
+      expect(within(dialog).getByText(inZone(run))).toBeVisible();
+    }
+    expect(within(dialog).getByText("Times in America/New_York")).toBeVisible();
+  });
+
+  it("opens an integration's policy counts and sign-in state from the keyboard", async () => {
+    const user = setupUser();
+    renderTask();
+
+    screen.getByRole("button", { name: "Linear" }).focus();
+    await user.keyboard("{Enter}");
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("0 allow · 3 ask · 1 blocked")
+    ).toBeVisible();
+    expect(within(dialog).getByText("Linear needs sign-in.")).toBeVisible();
+  });
+
+  it("opens a skill's description on click", async () => {
+    renderTask();
+
+    await setupUser().click(
+      screen.getByRole("button", { name: "weekly-report" })
+    );
+
+    expect(
+      within(await screen.findByRole("dialog")).getByText(
+        "Writes the weekly report"
+      )
+    ).toBeVisible();
+  });
+
+  it("shows all integrations after a click on the +N tag", async () => {
+    const many = Array.from({ length: 8 }, (_, index) => ({
+      id: index + 1,
+      name: `App ${index + 1}`,
+      app_type: null,
+      needs_sign_in: false,
+      allowed: 1,
+      ask: 0,
+      blocked: 0,
+    }));
+    renderTask({ ...task, integrations: many });
+    expect(
+      screen.queryByRole("button", { name: "App 8" })
+    ).not.toBeInTheDocument();
+
+    await setupUser().click(screen.getByRole("button", { name: "+2" }));
+
+    expect(screen.getByRole("button", { name: "App 8" })).toBeVisible();
+  });
+
+  it("clamps a long prompt to three lines until Show more", async () => {
+    jest.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(200);
+    const user = setupUser();
+    renderTask();
+    const text = screen.getByText(/^Summarize the open escalations\./);
+    // The prompt keeps its line breaks.
+    expect(text.textContent).toBe(prompt);
+    expect(text).toHaveClass("overflow-hidden");
+
+    await user.click(
+      screen.getByRole("button", {
+        name: messages.common.payloadView.showMore.button,
+      })
+    );
+
+    expect(text).not.toHaveClass("overflow-hidden");
+    await user.click(
+      screen.getByRole("button", {
+        name: messages.common.payloadView.showLess.button,
+      })
+    );
+    expect(text).toHaveClass("overflow-hidden");
+  });
+
+  it("says when a list is empty and when the server could not read it", () => {
+    const { unmount } = renderTask({ ...task, integrations: [], skills: [] });
+    expect(screen.getByText("Integrations")).toBeVisible();
+    expect(screen.getByText("Skills")).toBeVisible();
+    expect(screen.getAllByText(taskCopy.none)).toHaveLength(2);
+    unmount();
+
+    renderTask({ ...task, integrations: null, skills: null });
+    expect(screen.getByText(taskCopy.integrations.all)).toBeVisible();
+    expect(screen.queryByText(/^Skills/)).not.toBeInTheDocument();
+  });
+
+  it("says that a paused task's integrations could not load", () => {
+    renderTask({
+      ...task,
+      kind: "scheduled_task_resume",
+      task_id: "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+      integrations: null,
+    });
+    expect(screen.getByText(taskCopy.integrations.loadFailed)).toBeVisible();
+    expect(
+      screen.queryByText(taskCopy.integrations.all)
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves a record that opens onto the schedule and the task", async () => {
+    render(
+      <ToolApprovalCard
+        approval={{ ...approval, request: taskRequest, status: "approved" }}
+      />
+    );
+    const recordText =
+      "Approved: Create the scheduled task “Escalations digest”";
+    expect(screen.getByRole("status")).toHaveTextContent(recordText);
+
+    await setupUser().click(
+      screen.getByRole("button", { name: `Expand ${recordText}` })
+    );
+
+    expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Slack" })).toBeVisible();
+    // The note about later changes only helps before the decision.
+    expect(
+      screen.queryByText(taskCopy.integrations.note)
+    ).not.toBeInTheDocument();
+  });
+
+  it("gives a built-in skill the icon that the Customize page shows", () => {
+    renderTask({
+      ...task,
+      skills: [
+        {
+          id: "builtin-1",
+          name: "weekly-report",
+          description: null,
+          source: "builtin",
+        },
+      ],
+    });
+    const tag = screen.getByText("weekly-report").closest(".opal-tag");
+    if (!(tag instanceof HTMLElement)) throw new Error("no skill tag");
+    const tagPaths = Array.from(tag.querySelectorAll("svg path")).map((path) =>
+      path.getAttribute("d")
+    );
+    const { container } = render(<SvgBlocks />);
+    const blockPaths = Array.from(container.querySelectorAll("path")).map(
+      (path) => path.getAttribute("d")
+    );
+    expect(tagPaths).toEqual(blockPaths);
+  });
+
+  it("asks to resume a paused task, with a link to its page", async () => {
+    const taskId = "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
+    const fetchMock = respond(200, decided("APPROVED"));
+    renderTask({ ...task, kind: "scheduled_task_resume", task_id: taskId });
+
+    expect(
+      screen.getByRole("button", {
+        name: /^Approval requested: Resume the scheduled task “Escalations digest”/,
+      })
+    ).toBeInTheDocument();
+    const taskLink = screen.getByRole("link", { name: taskCopy.openTask });
+    expect(taskLink).toHaveAttribute("href", `/app/scheduled-tasks/${taskId}`);
+    // The link reads as an action, as other inline chat actions do.
+    expect(taskLink.querySelector("svg")).not.toBeNull();
+    expect(
+      screen.queryByText(taskCopy.integrations.note)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: copy.approveChat.tooltip })
+    ).not.toBeInTheDocument();
+
+    const resume = screen.getByRole("button", {
+      name: taskCopy.approve.resume.ariaLabel,
+    });
+    expect(resume).toHaveTextContent(taskCopy.approve.resume.button);
+    await setupUser().click(resume);
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/chat/approvals/approval-1/decision",
+        expect.objectContaining({
+          body: JSON.stringify({ decision: "approve_once" }),
+        })
+      )
+    );
+  });
+
+  it.each([
+    [
+      "an integration without counts",
+      { integrations: [{ id: 7, name: "Slack" }] },
+    ],
+    ["a resume request without a task id", { kind: "scheduled_task_resume" }],
+    [
+      "a resume request whose task id is not a UUID",
+      { kind: "scheduled_task_resume", task_id: "../admin" },
+    ],
+    [
+      "a skill without a source",
+      { skills: [{ id: "skill-1", name: "weekly-report", description: null }] },
+    ],
+  ])("shows the generic payload for %s", (_case, change) => {
+    renderTask({ ...task, ...change });
+
+    expect(
+      screen.getByRole("button", {
+        name: /^Approval requested: Create scheduled task: Escalations digest/,
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("kind")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
+    ).toBeVisible();
+  });
+
+  it("creates the task with a one-time approval and offers no approval for the chat", async () => {
+    const fetchMock = respond(200, decided("APPROVED"));
+    renderTask();
+
+    expect(
+      screen.queryByRole("button", { name: copy.approveChat.tooltip })
+    ).not.toBeInTheDocument();
+    const create = screen.getByRole("button", {
+      name: taskCopy.approve.create.ariaLabel,
+    });
+    expect(create).toHaveTextContent(taskCopy.approve.create.button);
+    await setupUser().click(create);
+
+    await waitFor(() =>
+      expect(useToolRequestUi.getState().localStatuses.get("approval-1")).toBe(
+        "approved"
+      )
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/chat/approvals/approval-1/decision",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ decision: "approve_once" }),
+      })
+    );
   });
 });

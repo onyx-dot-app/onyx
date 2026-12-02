@@ -17262,6 +17262,40 @@
         "cronRequired": "Saisissez une expression cron.",
         "cronFieldCount": "Cron doit comporter exactement 5 champs (minute heure jour mois jour de la semaine)."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "Créer la tâche planifiée « {name} »",
+        "resume": "Reprendre la tâche planifiée « {name} »"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "nextRuns": {
+        "button": "Afficher les prochaines exécutions",
+        "title": "Prochaines exécutions",
+        "timeZone": "Heures en {timeZone}"
+      },
+      "integrations": {
+        "label": "{count, plural, =0 {Intégrations} other {Intégrations (#)}}",
+        "all": "Toutes vos intégrations disponibles",
+        "note": "Vous pourrez les modifier sur la page de la tâche après sa création.",
+        "loadFailed": "Impossible de charger les intégrations."
+      },
+      "skills": {
+        "label": "{count, plural, =0 {Compétences} other {Compétences (#)}}"
+      },
+      "none": "Aucune",
+      "nextRun": "Prochaine exécution",
+      "approve": {
+        "create": {
+          "button": "Créer",
+          "ariaLabel": "Créer cette tâche planifiée"
+        },
+        "resume": {
+          "button": "Reprendre",
+          "ariaLabel": "Reprendre cette tâche planifiée"
+        }
+      },
+      "openTask": "Ouvrir la page de la tâche"
     }
   },
   "profile": {

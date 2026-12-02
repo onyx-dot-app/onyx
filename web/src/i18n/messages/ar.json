@@ -17262,6 +17262,40 @@
         "cronRequired": "أدخل تعبير cron.",
         "cronFieldCount": "يجب أن يحتوي cron على 5 حقول بالضبط (الدقيقة الساعة اليوم الشهر يوم الأسبوع)."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "إنشاء المهمة المجدولة «{name}»",
+        "resume": "استئناف المهمة المجدولة «{name}»"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "nextRuns": {
+        "button": "عرض التشغيلات التالية",
+        "title": "التشغيلات التالية",
+        "timeZone": "الأوقات بتوقيت {timeZone}"
+      },
+      "integrations": {
+        "label": "{count, plural, =0 {التكاملات} other {التكاملات (#)}}",
+        "all": "كل التكاملات المتاحة لك",
+        "note": "يمكنك تغييرها في صفحة المهمة بعد إنشائها.",
+        "loadFailed": "تعذّر تحميل التكاملات."
+      },
+      "skills": {
+        "label": "{count, plural, =0 {المهارات} other {المهارات (#)}}"
+      },
+      "none": "لا شيء",
+      "nextRun": "التشغيل التالي",
+      "approve": {
+        "create": {
+          "button": "إنشاء",
+          "ariaLabel": "إنشاء هذه المهمة المجدولة"
+        },
+        "resume": {
+          "button": "استئناف",
+          "ariaLabel": "استئناف هذه المهمة المجدولة"
+        }
+      },
+      "openTask": "فتح صفحة المهمة"
     }
   },
   "profile": {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { Button, Collapsible, Text, Tooltip } from "@opal/components";
@@ -14,7 +14,6 @@ import type {
   ApprovalStatus,
   ApprovalSubmitDecision,
 } from "@/lib/approvals/types";
-import PayloadView from "@/sections/approvals/PayloadView";
 
 export interface ApprovalCardAction {
   id: string;
@@ -27,7 +26,12 @@ export interface ApprovalCardProps {
   actions: ApprovalCardAction[];
   /** Omitted for a single action, the headline is the action name alone. */
   appName?: string;
-  payload: Record<string, unknown>;
+  /** The request's details, below the action descriptions. */
+  body: React.ReactNode;
+  /** A second header line that stays visible while the card is collapsed. */
+  subtitle?: string;
+  /** Replaces "Approve once" for an action with its own verb. */
+  approveLabel?: { button: string; ariaLabel: string };
   /** ISO 8601 deadline shown while the request waits. */
   expiresAt?: string | null;
   /**
@@ -51,7 +55,9 @@ export interface ApprovalCardProps {
 export default function ApprovalCard({
   actions: rawActions,
   appName: rawAppName,
-  payload,
+  body,
+  subtitle,
+  approveLabel,
   expiresAt,
   sessionScope = "session",
   canApproveForSession = true,
@@ -61,6 +67,7 @@ export default function ApprovalCard({
   const t = useTranslations("common.approvalCard");
   const format = useFormatter();
   const [isOpen, setIsOpen] = useState(true);
+  const subtitleId = useId();
   const deadlineTime = expiresAt
     ? format.dateTime(new Date(expiresAt), {
         hour: "numeric",
@@ -142,6 +149,17 @@ export default function ApprovalCard({
 
   const details = (
     <Section gap={1.5} alignItems="stretch" height="auto">
+      {/* A record has no header subtitle, so its details start with it. */}
+      {record !== null && subtitle && (
+        <Text
+          as="p"
+          font="secondary-body"
+          color="text-03"
+          wordWrap="wrap-anywhere"
+        >
+          {subtitle}
+        </Text>
+      )}
       {single
         ? action?.description && (
             <Text
@@ -167,7 +185,7 @@ export default function ApprovalCard({
                 : item.name}
             </Text>
           ))}
-      <PayloadView payload={payload} />
+      {body}
       {error && (
         <Text as="p" role="alert" font="secondary-body" color="status-error-05">
           {t("submitError")}
@@ -203,9 +221,11 @@ export default function ApprovalCard({
                     ? t("header.requiredBy", { headline, time: deadlineTime })
                     : t("header.required", { headline })
                 }
-                className="flex w-full items-center gap-2 px-3 py-2 text-start transition-colors hover:bg-background-tint-02"
+                aria-describedby={subtitle ? subtitleId : undefined}
+                className="flex w-full items-start gap-2 px-3 py-2 text-start transition-colors hover:bg-background-tint-02"
               >
-                <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
+                {/* Icons and the deadline center on the headline's first line. */}
+                <SvgLoader className="mt-0.5 size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
                 <span className="min-w-0 flex-1">
                   <Text
                     font="main-ui-muted"
@@ -214,19 +234,32 @@ export default function ApprovalCard({
                   >
                     {headline}
                   </Text>
+                  {subtitle && (
+                    <span id={subtitleId} className="block leading-none">
+                      <Text
+                        font="secondary-body"
+                        color="text-03"
+                        wordWrap="wrap-anywhere"
+                      >
+                        {subtitle}
+                      </Text>
+                    </span>
+                  )}
                 </span>
                 {deadline && (
-                  <Text
-                    font="secondary-body"
-                    color="text-03"
-                    wordWrap="whitespace-nowrap"
-                  >
-                    {deadline}
-                  </Text>
+                  <span className="mt-0.5">
+                    <Text
+                      font="secondary-body"
+                      color="text-03"
+                      wordWrap="whitespace-nowrap"
+                    >
+                      {deadline}
+                    </Text>
+                  </span>
                 )}
                 <SvgChevronDown
                   className={cn(
-                    "size-4 shrink-0 stroke-text-03 transition-transform duration-150",
+                    "mt-0.5 size-4 shrink-0 stroke-text-03 transition-transform duration-150",
                     !isOpen && "-rotate-90"
                   )}
                 />
@@ -249,9 +282,11 @@ export default function ApprovalCard({
                   size="sm"
                   disabled={submitting}
                   onClick={() => void decide("approve_once")}
-                  aria-label={t("approveOnce.ariaLabel")}
+                  aria-label={
+                    approveLabel?.ariaLabel ?? t("approveOnce.ariaLabel")
+                  }
                 >
-                  {t("approveOnce.button")}
+                  {approveLabel?.button ?? t("approveOnce.button")}
                 </Button>
                 {canApproveForSession && (
                   <Tooltip

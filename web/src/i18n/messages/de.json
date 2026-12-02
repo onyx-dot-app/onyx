@@ -17262,6 +17262,40 @@
         "cronRequired": "Geben Sie einen Cron-Ausdruck ein.",
         "cronFieldCount": "Cron muss genau 5 Felder haben (Minute Stunde Tag Monat Wochentag)."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "Die geplante Aufgabe „{name}“ erstellen",
+        "resume": "Die geplante Aufgabe „{name}“ fortsetzen"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "nextRuns": {
+        "button": "Nächste Ausführungen anzeigen",
+        "title": "Nächste Ausführungen",
+        "timeZone": "Zeiten in {timeZone}"
+      },
+      "integrations": {
+        "label": "{count, plural, =0 {Integrationen} other {Integrationen (#)}}",
+        "all": "Alle Ihre verfügbaren Integrationen",
+        "note": "Sie können sie nach dem Erstellen auf der Aufgabenseite ändern.",
+        "loadFailed": "Die Integrationen konnten nicht geladen werden."
+      },
+      "skills": {
+        "label": "{count, plural, =0 {Skills} other {Skills (#)}}"
+      },
+      "none": "Keine",
+      "nextRun": "Nächste Ausführung",
+      "approve": {
+        "create": {
+          "button": "Erstellen",
+          "ariaLabel": "Diese geplante Aufgabe erstellen"
+        },
+        "resume": {
+          "button": "Fortsetzen",
+          "ariaLabel": "Diese geplante Aufgabe fortsetzen"
+        }
+      },
+      "openTask": "Aufgabenseite öffnen"
     }
   },
   "profile": {
