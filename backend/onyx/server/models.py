@@ -53,8 +53,6 @@ class FullUserSnapshot(BaseModel):
     last_active: datetime.datetime | None = None
     groups: list[UserGroupInfo]
     is_scim_synced: bool
-    # Per-user Craft override; None = follow the workspace default.
-    craft_enabled: bool | None
 
     @classmethod
     def from_user_model(
@@ -79,7 +77,6 @@ class FullUserSnapshot(BaseModel):
             last_active=last_active,
             groups=groups or [],
             is_scim_synced=is_scim_synced,
-            craft_enabled=user.craft_enabled,
         )
 
 

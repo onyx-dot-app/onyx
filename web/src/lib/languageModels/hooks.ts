@@ -396,7 +396,6 @@ function useLanguageModelsRequest(agentId?: number) {
     defaultVision: data?.default_vision ?? null,
     defaultSearchSelection: data?.default_search_selection ?? null,
     defaultChatNaming: data?.default_chat_naming ?? null,
-    defaultCraft: data?.default_craft ?? null,
     isLoading: !error && !data,
     error,
     modelPaging,
@@ -480,8 +479,6 @@ export function useLanguageModelsForCurrentAgent() {
  *    admin model pickers.
  * - `defaultText` — The global default text model.
  * - `defaultVision` — The global default vision model.
- * - `defaultCraft`: the admin-configured default Craft model, or `null` if
- *    unset. Craft then falls back to `defaultText`.
  * - `isLoading` — `true` until the first successful response or error.
  * - `error` — The SWR error object, if any.
  * - `refetch` — SWR `mutate` function to trigger a revalidation.
@@ -515,7 +512,6 @@ export function useAdminLanguageModels({
     defaultVision: data?.default_vision ?? null,
     defaultSearchSelection: data?.default_search_selection ?? null,
     defaultChatNaming: data?.default_chat_naming ?? null,
-    defaultCraft: data?.default_craft ?? null,
     isLoading: !error && !data,
     error,
     modelPaging,

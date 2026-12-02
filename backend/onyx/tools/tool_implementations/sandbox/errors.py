@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from onyx.server.features.build.sandbox.harness_base import HarnessSandboxError
+from onyx.server.features.sandbox.harness_base import HarnessSandboxError
 from onyx.tools.models import ToolCallException
 from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactNotFound,

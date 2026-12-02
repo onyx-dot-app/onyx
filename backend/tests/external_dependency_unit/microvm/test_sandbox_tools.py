@@ -145,27 +145,27 @@ from onyx.microvm.daemon_client import SandboxDaemonErrorReason
 from onyx.microvm.generated.sandboxd.v1 import sandboxd_pb2
 from onyx.prompts.sandbox_tools import ATTACHMENTS_NOT_SAVED_NOTE, CHAT_FILES_LAYOUT
 from onyx.server.features.action_policies.models import ApprovalChoice
-from onyx.server.features.build.sandbox import daemon_harness, harness_factory
-from onyx.server.features.build.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
-from onyx.server.features.build.sandbox.file_copy_state import copy_generation_key
-from onyx.server.features.build.sandbox.firecracker import (
+from onyx.server.features.sandbox import daemon_harness, harness_factory
+from onyx.server.features.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
+from onyx.server.features.sandbox.file_copy_state import copy_generation_key
+from onyx.server.features.sandbox.firecracker import (
     harness_state,
     purge,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_state import (
+from onyx.server.features.sandbox.firecracker.harness_state import (
     EXEC_SESSIONS_PREFIX,
 )
-from onyx.server.features.build.sandbox.firecracker.models import ExecSessionTable
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.firecracker.models import ExecSessionTable
+from onyx.server.features.sandbox.harness_base import (
     ONYX_VM_FILES_ROOT,
     RENDER_PREVIEW_ROOT,
     TOOL_RESULTS_ROOT,
     ExecSessionNotFoundError,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     CHAT_SKILLS_PATH,
     ExecEvent,
     ExecOutputDelta,

@@ -1,5 +1,3 @@
-import type { ExternalAppType } from "@/app/craft/v1/apps/registry";
-import type { CraftApp, CraftMcpServer } from "@/lib/integrations/craft";
 import type { BuiltinSkill, CustomSkill } from "@/lib/skills/types";
 
 export function builtinFixture(over: Partial<BuiltinSkill> = {}): BuiltinSkill {
@@ -84,32 +82,6 @@ export function customFixture(over: Partial<CustomSkill> = {}): CustomSkill {
     plugin: null,
     marketplace: null,
     content_locked: false,
-    ...over,
-  };
-}
-
-export function appFixture(
-  over: Partial<CraftApp> & {
-    app_type: ExternalAppType;
-    id: number;
-  }
-): CraftApp {
-  return {
-    name: `App ${over.id}`,
-    integration_id: over.id,
-    authenticated: true,
-    supports_oauth: false,
-    ...over,
-  };
-}
-
-export function mcpServerFixture(
-  over: Partial<CraftMcpServer> & { id: number }
-): CraftMcpServer {
-  return {
-    name: `MCP ${over.id}`,
-    server_url: `https://mcp-${over.id}.example.com/mcp`,
-    craft_connected: true,
     ...over,
   };
 }

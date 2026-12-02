@@ -8,7 +8,6 @@ components/background-jobs.md: apps/background.py
 components/editions-and-gating.md: backend/onyx/external_permissions/
 components/whitelabelling-and-theme.md: web/src/app/admin/theme/
 components/background-jobs.md: background.py
-components/craft-streaming.md: xterm.js
 
 # Routes relative to a base directory named in the same table.
 components/chat-frontend.md: agents/create/
@@ -16,8 +15,6 @@ components/chat-frontend.md: agents/create/
 # Files the sandbox writes at runtime.
 components/craft-sandboxes.md: opencode.json
 components/craft-sandboxes.md: start-webapp.sh
-components/craft-sessions.md: opencode.json
-components/craft-webapp-proxy.md: start-webapp.sh
 components/skills.md: opencode.json
 
 # Local files that git ignores.

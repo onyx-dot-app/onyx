@@ -1,5 +1,4 @@
 from typing import Any
-from unittest.mock import patch
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,7 +16,6 @@ from onyx.db.plugin_access import plugin_ids_visible_to
 from onyx.db.skill import list_chat_skills
 from onyx.db.users import delete_user_from_db
 from onyx.skills.marketplace import sync
-from tests.external_dependency_unit.craft.db_helpers import make_sandbox
 from tests.external_dependency_unit.craft.fake_github import FakeGitHub
 from tests.external_dependency_unit.craft.marketplace.helpers import (
     OWNER,
@@ -158,7 +156,6 @@ def test_user_delete_removes_their_personal_marketplace(
         None,
         db_session,
     ).raise_first_failure()
-    make_sandbox(db_session, shared)
     db_session.commit()
     bundle_ids = [
         file_id
@@ -174,12 +171,10 @@ def test_user_delete_removes_their_personal_marketplace(
     row = db_session.get(User, owner.id)
     assert row is not None
 
-    with patch("onyx.skills.push.push_skills_and_commit") as push:
-        delete_user_from_db(row, db_session)
+    delete_user_from_db(row, db_session)
 
     db_session.expire_all()
     assert db_session.get(User, owner.id) is None
     assert get_github_marketplace(marketplace.id, db_session) is None
     assert db_session.get(Plugin, plugin.id) is None
     assert existing_files(db_session, bundle_ids) == set()
-    assert [set(call.args[0]) for call in push.call_args_list] == [{shared.id}]

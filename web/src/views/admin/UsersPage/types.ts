@@ -22,8 +22,6 @@ export interface FullUserSnapshot {
   last_active: string | null;
   groups: UserGroupInfo[];
   is_scim_synced: boolean;
-  /** Per-user Craft override; null = follow the workspace default. */
-  craft_enabled: boolean | null;
 }
 
 export interface UserRow {
@@ -34,9 +32,6 @@ export interface UserRow {
   status: UserStatus;
   is_active: boolean;
   is_scim_synced: boolean;
-  /** Per-user Craft override; null = follow the workspace default (also
-   * null for rows that aren't real users: invited/requested, API keys). */
-  craft_enabled: boolean | null;
   personal_name: string | null;
   profile_image_file_id: string | null;
   created_at: string | null;

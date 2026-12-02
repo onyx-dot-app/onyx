@@ -60,12 +60,12 @@ output "storage_container_name" {
 }
 
 output "sandbox_archive_storage_account_name" {
-  description = "Craft sandbox archive storage account. Null unless enable_sandbox_archive_storage is true."
+  description = "Sandbox archive storage account. Null unless enable_sandbox_archive_storage is true."
   value       = var.enable_sandbox_archive_storage ? module.storage_sandbox_archive[0].storage_account_name : null
 }
 
 output "sandbox_archive_container_name" {
-  description = "Craft sandbox archive container. Null unless enable_sandbox_archive_storage is true."
+  description = "Sandbox archive container. Null unless enable_sandbox_archive_storage is true."
   value       = var.enable_sandbox_archive_storage ? module.storage_sandbox_archive[0].container_name : null
 }
 

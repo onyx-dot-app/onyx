@@ -39,14 +39,9 @@ function ScheduledUnseenIcon(props: IconProps) {
   );
 }
 
-interface AppRailProps {
-  /** Opens the Craft intro from the account menu, where Craft is enabled. */
-  onShowBuildIntro?: () => void;
-}
-
 /** The app's window rail: Chats, Agents, Scheduled and Customize, then
  * admin and account. */
-export default function AppRail({ onShowBuildIntro }: AppRailProps) {
+export default function AppRail() {
   const t = useTranslations("sidebar");
   const activeWindow = useSidebarWindow();
   const { hasAdminAccess } = useUser();
@@ -92,7 +87,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
               </SidebarTab>
             </div>
           )}
-          <AccountPopover onShowBuildIntro={onShowBuildIntro} />
+          <AccountPopover />
         </>
       }
     >

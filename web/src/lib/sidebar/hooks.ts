@@ -96,7 +96,7 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
  * ends once left, and a shared chat, which is not the user's. A chat is
  * recorded once its load and run lookup tell its kind and window. The place
  * drops the page's one-shot params. The rail mounts it, so pages without the
- * rail, such as Craft, record nothing.
+ * rail record nothing.
  */
 export function useRecordWindowPlace(): void {
   const activeWindow = useSidebarWindow();

@@ -115,12 +115,14 @@ check themselves and skip the user access check. An admin designation applies
 to every user.
 
 **Setting a default.** `db/llm.py:update_default_model` clears the old default
-and sets the new one in one transaction. CHAT_NAMING, SEARCH_SELECTION and
-CRAFT are pointer flows: `db/llm.py:update_default_pointer_model` requires a
+and sets the new one in one transaction. CHAT_NAMING and SEARCH_SELECTION
+are pointer flows: `db/llm.py:update_default_pointer_model` requires a
 CHAT-capable model and creates the flow row if it is missing. Setting a default
 makes the model visible, except for the flows in `_HIDDEN_DEFAULT_FLOW_TYPES`.
 So a hidden model can be the naming, selection or decision model and stay out
 of the chat picker.
+Stored CRAFT flow rows stay, but `db/llm.py:fetch_default_flows_by_model_id` skips
+them, so they never block hiding or removing a model.
 
 **The wrapper.** `llm/multi_llm.py:LitellmLLM` has two layers. `invoke_raw` and
 `stream_raw` return provider chunks (`ModelResponseStream`). `invoke` and

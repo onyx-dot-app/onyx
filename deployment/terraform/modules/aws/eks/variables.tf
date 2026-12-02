@@ -104,7 +104,7 @@ variable "gpu_node_instance_types" {
 
 variable "enable_craft" {
   type        = bool
-  description = "Create the sandbox node group (label onyx.app/workload=sandbox, taint workload=sandbox:NoSchedule, IMDSv2 hop limit 1). Chat sandbox tools and Craft run their sandboxes there. Set false for no sandbox nodes."
+  description = "Create the sandbox node group (label onyx.app/workload=sandbox, taint workload=sandbox:NoSchedule, IMDSv2 hop limit 1). Chat sandbox tools run their sandboxes there. Set false for no sandbox nodes."
   default     = true
 
   validation {
@@ -120,31 +120,31 @@ variable "enable_craft" {
 
 variable "craft_sandbox_node_instance_types" {
   type        = list(string)
-  description = "Instance types for the Craft sandbox node group."
+  description = "Instance types for the sandbox node group."
   default     = ["m8i.2xlarge"]
 }
 
 variable "craft_sandbox_node_min_size" {
   type        = number
-  description = "Min size of the Craft sandbox node group."
+  description = "Min size of the sandbox node group."
   default     = 1
 }
 
 variable "craft_sandbox_node_max_size" {
   type        = number
-  description = "Max size of the Craft sandbox node group (cluster-autoscaler scales between min and max)."
+  description = "Max size of the sandbox node group (cluster-autoscaler scales between min and max)."
   default     = 7
 }
 
 variable "craft_sandbox_node_desired_size" {
   type        = number
-  description = "Desired size of the Craft sandbox node group."
+  description = "Desired size of the sandbox node group."
   default     = 1
 }
 
 variable "craft_sandbox_node_disk_size_gb" {
   type        = number
-  description = "Root EBS volume (GiB) for Craft sandbox nodes. Size so ephemeral-storage is NOT the binding scheduling dimension: each sandbox pod reserves ~5.5Gi eph, so allow (max_sandboxes_per_node * 5.5Gi) + system/image headroom. The AMI default (~20Gi) caps a node at ~3 sandboxes despite ~7 by CPU."
+  description = "Root EBS volume (GiB) for sandbox nodes. Size so ephemeral-storage is NOT the binding scheduling dimension: each sandbox pod reserves ~5.5Gi eph, so allow (max_sandboxes_per_node * 5.5Gi) + system/image headroom. The AMI default (~20Gi) caps a node at ~3 sandboxes despite ~7 by CPU."
   default     = 200
 
   validation {
@@ -155,7 +155,7 @@ variable "craft_sandbox_node_disk_size_gb" {
 
 variable "craft_sandbox_node_disk_iops" {
   type        = number
-  description = "Provisioned IOPS for the gp3 root volume of Craft sandbox nodes. Null uses 6000 (the tested value) with the Firecracker runtime and 3000 with the pod runtime, because Firecracker sandboxes do much more disk I/O than pods."
+  description = "Provisioned IOPS for the gp3 root volume of sandbox nodes. Null uses 6000 (the tested value) with the Firecracker runtime and 3000 with the pod runtime, because Firecracker sandboxes do much more disk I/O than pods."
   default     = null
 
   validation {
@@ -166,7 +166,7 @@ variable "craft_sandbox_node_disk_iops" {
 
 variable "craft_sandbox_node_disk_throughput" {
   type        = number
-  description = "Provisioned throughput (MiB/s) for the gp3 root volume of Craft sandbox nodes. Null uses 500 (the tested value) with the Firecracker runtime and 125 with the pod runtime."
+  description = "Provisioned throughput (MiB/s) for the gp3 root volume of sandbox nodes. Null uses 500 (the tested value) with the Firecracker runtime and 125 with the pod runtime."
   default     = null
 
   validation {
@@ -217,7 +217,7 @@ variable "craft_sandbox_runtime" {
 
 variable "enable_craft_pod_sandbox_node_group" {
   type        = bool
-  description = "With the Firecracker runtime, also create a small pod sandbox node group (label onyx.app/workload=sandbox, taint workload=sandbox, no onyx.app/kvm). Pod sandboxes and the image prepuller run there, because the Firecracker nodes carry the onyx.app/kvm taint. Ignored when craft_sandbox_runtime = \"auto\" picks \"pod\"."
+  description = "With the Firecracker runtime, also create a small pod sandbox node group (label onyx.app/workload=sandbox, taint workload=sandbox, no onyx.app/kvm). Pod sandboxes run there, because the Firecracker nodes carry the onyx.app/kvm taint. Ignored when craft_sandbox_runtime = \"auto\" picks \"pod\"."
   default     = false
 
   validation {

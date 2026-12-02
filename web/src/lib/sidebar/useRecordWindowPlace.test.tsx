@@ -97,8 +97,8 @@ test("a shared chat is not the user's place in Chats", () => {
   expect(getWindowPlaces().chat).toBe("/app?chatId=own");
 });
 
-test("a page without the rail, such as Craft, records no place", () => {
-  at("/craft/v1");
+test("a page without the rail records no place", () => {
+  at("/auth/login");
   renderHook(() => useRailLink());
   expect(getWindowPlaces().chat).toBeUndefined();
 });

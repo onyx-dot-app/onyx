@@ -13,18 +13,18 @@ import {
 import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { SvgClock } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
-import ScheduleEditor from "@/app/craft/v1/tasks/components/ScheduleEditor";
-import TaskActionPolicies from "@/app/craft/v1/tasks/components/TaskActionPolicies";
+import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
+import TaskActionPolicies from "@/sections/scheduledTasks/TaskActionPolicies";
 import {
   compileLocalPayloadToUtcCron,
   decodeUtcCronToLocalPayload,
   localPayloadToUtcPayload,
-} from "@/app/craft/v1/tasks/schedule";
+} from "@/lib/scheduledTasks/schedule";
 import type {
   EditorMode,
   EditorPayload,
   TaskIntegrationLink,
-} from "@/app/craft/v1/tasks/types";
+} from "@/lib/scheduledTasks/taskTypes";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { revalidateScheduledRunViews } from "@/lib/scheduledTasks/hooks";
 import {
@@ -113,7 +113,7 @@ interface TaskFormProps {
 
 function TaskForm({ task, draft }: TaskFormProps) {
   const t = useTranslations("scheduledTasks.editor");
-  const tScheduleEditor = useTranslations("craft.tasks.scheduleEditor");
+  const tScheduleEditor = useTranslations("scheduledTasks.scheduleEditor");
   const navigation = useNavigation();
   // Daylight saving moves the local time of a stored UTC time. Read and
   // write it at the date of the next fire, so a save keeps the schedule.

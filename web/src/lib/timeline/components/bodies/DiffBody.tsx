@@ -60,7 +60,7 @@ type DiffBodyProps = {
  * side-by-side for changes larger than SIDE_BY_SIDE_AUTO_THRESHOLD.
  */
 export function DiffBody(props: DiffBodyProps) {
-  const t = useTranslations("craft.toolCards.diff");
+  const t = useTranslations("chat.toolCards.diff");
   const { title, copyText, counts } = props;
   const given = "lines" in props ? props.lines : null;
   const oldText = "oldText" in props ? props.oldText : "";

@@ -59,17 +59,17 @@ from onyx.microvm.configs import FIRECRACKER_ENABLED, SANDBOX_FC_TEMPLATE
 from onyx.microvm.lifecycle import VmStopOutcome, stop_sandbox_vm
 from onyx.microvm.placement import PLACEMENT_LOCK_WAIT_SECONDS
 from onyx.microvm.registry import get_sandbox_placement
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_state import (
+from onyx.server.features.sandbox.firecracker.harness_state import (
     get_session_save,
 )
-from onyx.server.features.build.sandbox.harness_base import collect_exec_result
-from onyx.server.features.build.sandbox.harness_factory import (
+from onyx.server.features.sandbox.harness_base import collect_exec_result
+from onyx.server.features.sandbox.harness_factory import (
     get_firecracker_sandbox,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     ExecCommandResult,
     HarnessSandboxRef,
 )
@@ -408,7 +408,7 @@ def delete_smoke_user(tenant_id: str, user_id: UUID) -> None:
         if user is not None:
             cleanup = delete_user_from_db__no_commit(user, db)
             db.commit()
-            finish_user_delete(cleanup, db)
+            finish_user_delete(cleanup)
 
 
 def cleanup_leaked(tenant_id: str) -> str:

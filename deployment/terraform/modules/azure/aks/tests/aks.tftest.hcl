@@ -241,7 +241,7 @@ run "firecracker_pins_the_tested_image_and_labels_the_pool" {
 
   assert {
     condition     = azurerm_kubernetes_cluster_node_pool.this["sandbox"].node_taints == tolist(["workload=sandbox:NoSchedule", "onyx.app/kvm=true:NoSchedule"])
-    error_message = "Firecracker pools must add the onyx.app/kvm taint, so pod sandboxes and the prepuller stay off."
+    error_message = "Firecracker pools must add the onyx.app/kvm taint, so pod sandboxes stay off."
   }
 }
 

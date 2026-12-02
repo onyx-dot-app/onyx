@@ -25,6 +25,10 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from onyx.auth.constants import BEARER_PREFIX
 from onyx.cache.factory import get_shared_cache_backend
+from onyx.configs.sandbox_configs import (
+    SANDBOX_NODE_REGISTRATION_SECRET,
+    SANDBOX_NODE_SIGNING_KEY_ROTATION_OVERLAP_SECONDS,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.microvm.agent_client import MtlsHostAgentClientFactory
@@ -50,10 +54,6 @@ from onyx.microvm.registry import (
 )
 from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
     CachedNodeSigningKeyLookup,
-)
-from onyx.server.features.build.configs import (
-    SANDBOX_NODE_REGISTRATION_SECRET,
-    SANDBOX_NODE_SIGNING_KEY_ROTATION_OVERLAP_SECONDS,
 )
 from onyx.utils.logger import setup_logger
 

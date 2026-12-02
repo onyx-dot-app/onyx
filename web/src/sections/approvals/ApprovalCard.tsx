@@ -31,7 +31,7 @@ export interface ApprovalCardProps {
   /** ISO 8601 deadline shown while the request waits. */
   expiresAt?: string | null;
   /**
-   * What "approve for session" covers: a Craft session, a chat, or the rest of
+   * What "approve for session" covers: a chat, or the rest of
    * a VM command, which submits "approve_command".
    */
   sessionScope?: "session" | "chat" | "command";

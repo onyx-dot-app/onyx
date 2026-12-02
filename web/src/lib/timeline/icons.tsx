@@ -22,7 +22,7 @@ function SpinningLoader({ className, ...props }: IconProps) {
   return <SvgLoader {...props} className={cn(className, "animate-spin")} />;
 }
 
-/** The rail's step icons, one per kind of step, shared by chat and Craft. */
+/** The rail's step icons, one per kind of step. */
 export const STEP_ICONS = {
   thinking: SvgBrain,
   execute: SvgTerminal,

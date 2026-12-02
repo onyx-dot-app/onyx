@@ -55,7 +55,7 @@ from onyx.llm.models import ToolResult
 from onyx.microvm.models import FileType
 from onyx.natural_language_processing.english_stopwords import strip_stopwords
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     ARTIFACT_FILES_DIR,
     CHAT_FILES_DIR,
     RENDER_PREVIEW_BUDGET_SECONDS,
@@ -66,7 +66,7 @@ from onyx.server.features.build.sandbox.harness_base import (
     safe_file_name,
     session_relative_path,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     RenderedPreview,
     RenderSessionFile,
     session_workspace,

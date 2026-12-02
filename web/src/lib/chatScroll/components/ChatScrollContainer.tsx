@@ -213,7 +213,7 @@ const ChatScrollContainer = React.memo(
         finish: () => void;
       } | null>(null);
       // The chat this view was placed for. Unset until the first placement:
-      // a view with no chat yet (Craft's welcome) still needs one.
+      // a view with no chat yet still needs one.
       const placedForRef = useRef<{ key: string | undefined } | null>(null);
       // When the user last gave scroll input, and whether a pointer is held
       // on the view (a scrollbar drag). Only read, never acted on directly.

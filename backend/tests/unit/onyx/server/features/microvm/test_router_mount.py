@@ -7,7 +7,7 @@ import importlib
 import pytest
 from fastapi.routing import APIRoute
 
-from onyx.server.features.build.configs import SandboxRuntime
+from onyx.configs.sandbox_configs import SandboxRuntime
 from onyx.server.features.microvm.api import (
     SANDBOX_NODE_DEREGISTER_PATH,
     SANDBOX_NODE_SIGNING_KEY_PATH,

@@ -8,8 +8,6 @@ from onyx.cache.interface import CacheBackend, CacheLock
 from onyx.db.enums import ApprovalDecision
 from onyx.sandbox_proxy.approval_cache import (
     _wake_key,
-    cache_session_grant_actions,
-    cached_session_grants_cover,
     wait_for_wake,
 )
 
@@ -141,46 +139,3 @@ async def test_wait_for_wake_uses_short_poll_timeout() -> None:
 
     assert decision == ApprovalDecision.APPROVED
     assert cache.blpop_calls == [([_wake_key(approval_id)], 1)]
-
-
-def test_cached_session_grants_cover_requires_every_action() -> None:
-    cache = _MemoryCache()
-    session_id = uuid4()
-    approval_id = uuid4()
-    integration_id = 42
-
-    assert not cached_session_grants_cover(
-        session_id=session_id,
-        integration_id=integration_id,
-        action_types=["slack.chat.post"],
-        cache=cache,
-    )
-
-    cache_session_grant_actions(
-        session_id=session_id,
-        integration_id=integration_id,
-        action_types=["slack.chat.post"],
-        source_approval_id=approval_id,
-        cache=cache,
-    )
-
-    assert cached_session_grants_cover(
-        session_id=session_id,
-        integration_id=integration_id,
-        action_types=["slack.chat.post"],
-        cache=cache,
-    )
-    assert not cached_session_grants_cover(
-        session_id=session_id,
-        integration_id=integration_id,
-        action_types=["slack.chat.post", "slack.files.upload"],
-        cache=cache,
-    )
-    assert not cached_session_grants_cover(
-        session_id=session_id,
-        integration_id=integration_id + 1,
-        action_types=["slack.chat.post"],
-        cache=cache,
-    )
-    assert cache.expirations
-    assert all(seconds == 3600 for _key, seconds in cache.expirations)

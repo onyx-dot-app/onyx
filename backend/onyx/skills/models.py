@@ -327,32 +327,12 @@ class SkillOmission(BaseModel):
     reason: Literal["bytes", "files"]
 
 
-class SkillLimitNotice(BaseModel):
-    """The plugins the run-time limit left out, and that limit."""
-
-    skills: list[SkillOmission]
-    max_bytes: int
-    max_files: int
-
-
-class SandboxSkillsState(BaseModel):
-    """The skill content a sandbox got: its hash and the plugins the run-time
-    skill limit left out of it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    skills_hash: str | None
-    omissions: tuple[SkillOmission, ...]
-
-
 class UserPastWriteLimit(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     user_id: UUID
     email: str
     usage: SkillUsage
-    # Plugins the last push left out of the user's sandbox.
-    skills_not_loaded: int
 
 
 class ChatSkillFiles(BaseModel):

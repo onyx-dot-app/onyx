@@ -32,8 +32,8 @@ func TestAccMCPServerResource(t *testing.T) {
 		CheckDestroy:             testAccCheckMCPServerDestroyed(t),
 		Steps: []resource.TestStep{
 			{
-				// available_in_craft is true from the start: the upsert cannot
-				// carry it, so this proves the follow-up PATCH runs on create.
+				// available_in_craft is deprecated: the provider accepts it,
+				// sends nothing for it and keeps the configured value.
 				Config: fmt.Sprintf(`
 resource "onyx_mcp_server" "test" {
   name               = %q

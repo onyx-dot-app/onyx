@@ -28,7 +28,6 @@ type Status struct {
 	Mode           string    `json:"mode,omitempty"`
 	AccessURL      string    `json:"access_url,omitempty"`
 	Installed      bool      `json:"installed"`
-	IncludeCraft   bool      `json:"include_craft"`
 	IncludeSandbox bool      `json:"include_sandbox"`
 	Dev            bool      `json:"dev"`
 	Healthy        bool      `json:"healthy"`
@@ -94,7 +93,6 @@ func (in *installer) runStatus(ctx context.Context, jsonOut bool) error {
 	} else if manifest != nil {
 		st.ManifestTag = manifest.InstalledTag
 		st.Mode = string(manifest.Mode)
-		st.IncludeCraft = manifest.IncludeCraft
 		st.IncludeSandbox = manifest.IncludeSandbox
 		st.Dev = manifest.Dev
 	}
@@ -145,8 +143,7 @@ func (in *installer) runStatus(ctx context.Context, jsonOut bool) error {
 	}
 
 	in.plainf("Onyx deployment at %s (%s)", st.Dir, st.Source)
-	in.plainf("  Mode: %s%s%s%s", st.Mode,
-		map[bool]string{true: " + craft", false: ""}[st.IncludeCraft],
+	in.plainf("  Mode: %s%s%s", st.Mode,
 		map[bool]string{true: " + sandbox", false: ""}[st.IncludeSandbox],
 		map[bool]string{true: " + dev", false: ""}[st.Dev])
 	in.plainf("  Version (manifest): %s", in.orUnknown(st.ManifestTag))

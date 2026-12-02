@@ -53,7 +53,7 @@ export function ApplyPatchToolRenderer({
     }
     return { start, end, progress };
   }, [packets]);
-  const tRead = useTranslations("craft.toolCards.read");
+  const tRead = useTranslations("chat.toolCards.read");
   const patch = start?.patch ?? "";
   const parsed = useMemo(
     () => (patch === "" ? null : parseApplyPatch(patch)),

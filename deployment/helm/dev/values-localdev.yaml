@@ -92,13 +92,11 @@ monitoring:
   serviceMonitors:
     enabled: false
 
-# ---- Craft / Sandbox ----
+# ---- Sandbox ----
 
 configMap:
-  ENABLE_CRAFT: "true"
   # Code mode: the model calls tools from a Python program in the Monty sandbox.
   CODE_MODE_ENABLED: "true"
-  SANDBOX_CONTAINER_IMAGE: "onyxdotapp/sandbox:dev"
   SANDBOX_IMAGE_PULL_POLICY: "IfNotPresent"
   # Allow the local API to start without USER_AUTH_SECRET.
   DEV_MODE: "true"
@@ -113,12 +111,6 @@ sandboxProxy:
       cpu: 2
       memory: 1Gi
 
-# The sandbox image is `kind load`ed with pullPolicy IfNotPresent, so there is
-# no registry pull to front-run — and without the local image overrides the
-# prepuller would eagerly pull the ~3.3 GB :edge image from Docker Hub.
-sandboxImagePrepull:
-  enabled: false
-
 # ---- Secrets ----
 
 auth:
@@ -128,10 +120,6 @@ auth:
       s3_aws_secret_access_key: "minioadmin"
       rootUser: "minioadmin"
       rootPassword: "minioadmin"
-  sandboxPushSecret:
-    enabled: true
-    values:
-      private_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
   # Must match ENCRYPTION_KEY_SECRET in .vscode/.env.k8s
   encryptionKey:
     enabled: true
@@ -140,17 +128,6 @@ auth:
       ENCRYPTION_KEY_SECRET: encryption_key_secret
     values:
       encryption_key_secret: "6767676767676767"
-
-# ---- Sandbox push NetworkPolicy ----
-#
-# Allow telepresence's traffic-manager (in the `ambassador` namespace) as a
-# permitted ingress source for the per-sandbox push daemon. When an api_server
-# is intercepted, outbound traffic from a developer's laptop enters the cluster
-# as the traffic-manager pod, not the api_server pod, so the prod-strict
-# policy (api_server-only) blocks skills + user-library hydration. Local-dev
-# clusters opt in here; prod overlays leave this off.
-sandboxPushPolicy:
-  allowTelepresenceAmbassador: true
 
 # ---- App pods ----
 #

@@ -2,7 +2,7 @@
 
 How the processes, the data stores and the main flows fit together. Each step
 links to the component that owns its detail. This page owns only the paths that
-cross several components: ingestion, a chat turn, and a Craft turn. For a rule
+cross several components: ingestion and a chat turn. For a rule
 that applies to every new route, table, task or LLM call, read
 [CROSS-CUTTING.md](CROSS-CUTTING.md).
 
@@ -12,15 +12,15 @@ that applies to every new route, table, task or LLM call, read
 
 | Process | Entry point | Job | Owner |
 |---|---|---|---|
-| Web server | `web/` (Next.js) | The browser UI. | [[chat-frontend]], [[craft-frontend]] |
-| API server | `backend/onyx/main.py` | Every `/api` route. A chat turn and a Craft turn runner run in its threads. | [[core-chat-loop]], [[craft-sessions]] |
-| Celery workers and beat | `backend/onyx/background/celery/versioned_apps/` | Ingestion, sync, pruning, deletion, user files, scheduled Craft runs. | [[background-jobs]] |
+| Web server | `web/` (Next.js) | The browser UI. | [[chat-frontend]] |
+| API server | `backend/onyx/main.py` | Every `/api` route. A chat turn runs in its threads. | [[core-chat-loop]] |
+| Celery workers and beat | `backend/onyx/background/celery/versioned_apps/` | Ingestion, sync, pruning, deletion, user files, scheduled task runs. | [[background-jobs]] |
 | Model servers | `backend/model_server/main.py` | Self-hosted embedding models, one deployment for queries and one for indexing. A cloud embedding provider is called directly, not through it. | [[document-index]] |
 | Slack bot | `backend/onyx/onyxbot/slack/listener.py` | Socket Mode listener. Runs the chat turn in its own process. | [[slack-bot]] |
 | Discord bot | `backend/onyx/onyxbot/discord/client.py` | Gateway listener. Calls the API server over HTTP. | [[discord-bot]] |
 | MCP server | `backend/onyx/mcp_server_main.py` | Onyx as an MCP server. No database; forwards each call to the API server. | [[mcp-server]] |
 | Webhook server | `backend/onyx/webhook_server_main.py` | Receives connector events that sources push, under `/webhook`. It serves only `/health` and `/metrics`; no event route exists. Off unless Helm `webhookServer.enabled` or the Compose `webhook` profile turns it on. It refuses to start under `MULTI_TENANT`, because an unauthenticated request carries no tenant. | [[connectors]] |
-| Craft sandbox pods | `deployment/helm/charts/onyx/templates/sandbox-podtemplate.yaml` | One pod per Craft user, or one container with the Docker backend, running `opencode serve`. | [[craft-sandboxes]] |
+| Harness sandboxes | `deployment/helm/charts/onyx/templates/harness-sandbox-podtemplate.yaml` | Container sandboxes of chat's agent harness where there is no KVM (Docker containers on Compose). Firecracker VMs run on KVM nodes through the host agent. | [[craft-sandboxes]] |
 | Sandbox egress proxy | `backend/onyx/sandbox_proxy/` | Every outbound request from a sandbox. | [[craft-external-apps]] |
 | Nginx | `deployment/data/nginx/` | Routes `/api`, SAML and SCIM to the API server, `/mcp` to the MCP server, `/webhook` to the webhook server, the rest to the web server. In Compose, the `/webhook` upstream resolves at request time, so nginx starts when that server is off (`deployment/data/nginx/webhook.conf.inc`). `/mcp/oauth/callback` is an exact match that goes to the web server (`deployment/data/nginx/mcp.conf.inc.template`). | None ([PATHS.md](PATHS.md#not-mapped)). [[mcp-server]] owns the `/mcp` routing. |
 
@@ -52,7 +52,7 @@ that mode a poller in the API server does the small periodic jobs
   [[multi-tenancy]] and [[chat-persistence]].
 - **The file store** (`file_store/file_store.py:get_default_file_store`) is S3
   by default, or GCS, Azure Blob or Postgres large objects. It holds uploads,
-  staged ingestion batches, connector checkpoints and Craft snapshots. See
+  staged ingestion batches, connector checkpoints and sandbox snapshots. See
   [[file-store-and-user-files]].
 
 ---
@@ -88,11 +88,6 @@ states what they see.
   the asker's own access when their email matches an Onyx user. Read
   [[slack-bot]] and [[federated-search]], and the acting-user table in
   [CROSS-CUTTING.md](CROSS-CUTTING.md).
-- **A user builds something in Craft.** The turn runs on the server; a reload
-  attaches to it again. An action that needs permission pauses the turn for
-  approval. Files under `outputs/` appear as cards. A sleeping sandbox wakes on
-  the next turn. Read [[craft-sessions]], [[craft-frontend]],
-  [[craft-sandboxes]] and [[craft-external-apps]]; the trace is Flow 3.
 - **A license expires.** Admins see warnings first, then a grace period. After
   it, pages other than billing and user management show an access-restricted
   screen and API calls get 402. The Slack bot replies that the subscription has expired. The Discord
@@ -219,43 +214,3 @@ generation spans -> user_usage                       [[observability]]
 - **Budgets lag.** Usage reaches `user_usage` from tracing spans in batches, so
   a budget check sees usage a few seconds late
   ([[rate-and-usage-limits#budgets-lag-usage]]).
-
----
-
-## Flow 3: a Craft turn
-
-```
-POST /build/sessions/{id}/send-message               server/features/build/session/messages.py:send_message
-  save the user message, create InteractiveTurn      [[craft-sessions]]
-  start_interactive_turn_runner (daemon thread), return turn_id
-runner:
-  ensure_session_ready -> ensure_sandbox_ready       [[craft-sandboxes]]
-    reserve (ensure the Craft PAT) -> provision or wake the pod -> finalize
-  rebuild the session workspace from its snapshot if the pod lacks it
-  prompt_slot: one prompt per session
-  drive_one_prompt -> opencode serve in the pod      [[craft-streaming]]
-    the agent loop runs inside opencode:
-      model calls  -> /gateway/v1 with the Craft PAT [[llm-gateway]]
-      other HTTP   -> sandbox egress proxy: policy,  [[craft-external-apps]]
-                      approval, credential injection
-    PodEventBus -> translate_opencode_event -> persist_sandbox_event
-      (saves finished blocks and tool results, not each delta)
-  persist_turn_outputs, finish_turn                  [[craft-sessions]]
-GET /build/sessions/{id}/turns/{turn_id}/events      [[craft-streaming]], [[craft-frontend]]
-```
-
-- **The opposite split from chat.** In chat, the API server runs the agent
-  loop and calls each tool. In Craft, the API server sends one prompt and records
-  events. Planning, tools and model calls happen in the sandbox
-  ([[craft-sessions]]).
-- **Attach never drives the turn.** The runner and each browser attach
-  subscribe to the same per-pod event bus. An attach may only restart a stalled
-  runner ([[craft-streaming#attach-never-drives]]). It has no replay buffer; a
-  page that reattaches reads saved history at the end of the turn
-  ([[craft-streaming#no-replay-buffer]]).
-- **The sandbox outlives the turn but not the idle timeout.** Sleep saves
-  `outputs/`, `attachments/` and the opencode history, then removes the pod.
-  The next turn restores them ([[craft-sandboxes]]).
-- **Scheduled runs** create a headless session in the owner's sandbox and run
-  one turn through their own executor on the `scheduled_tasks` worker
-  ([[craft-scheduled-tasks]]).

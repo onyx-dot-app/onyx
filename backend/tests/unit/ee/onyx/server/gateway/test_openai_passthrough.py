@@ -663,7 +663,7 @@ def _non_streaming_run(
             request=_responses_request(stream=False),
             provider=provider,
             model_config=model_config,
-            flow=LLMFlow.CRAFT_LLM_GENERATION,
+            flow=LLMFlow.LLM_GATEWAY,
             user=MagicMock(id="user-1"),
         )
         assert isinstance(result, JSONResponse)
@@ -877,7 +877,7 @@ _STREAM_WORKER_KWARGS = {
     "url": "https://api.openai.com/v1/responses",
     "headers": {"Authorization": "Bearer k"},
     "body": {"model": "gpt-6-luna"},
-    "flow": LLMFlow.CRAFT_LLM_GENERATION,
+    "flow": LLMFlow.LLM_GATEWAY,
     "input_messages": [{"role": "user", "content": "hi"}],
     "tools": None,
     "model": "gpt-6-luna",
@@ -1159,7 +1159,7 @@ def test_gateway_responses_routes_to_passthrough_when_eligible() -> None:
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(gateway_api, "check_token_rate_limits"),
         patch.object(
@@ -1198,7 +1198,7 @@ def test_gateway_responses_uses_translation_path_when_not_eligible() -> None:
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(gateway_api, "check_token_rate_limits"),
         patch.object(

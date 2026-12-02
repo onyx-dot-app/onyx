@@ -86,7 +86,7 @@ from onyx.microvm.registry import (
     unindex_sandbox_placement,
     write_sandbox_placement,
 )
-from onyx.server.features.build.sandbox.models import SandboxProvisionContentionError
+from onyx.server.features.sandbox.models import SandboxProvisionContentionError
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
