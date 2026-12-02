@@ -55,9 +55,9 @@ func runStamp(cmd *cobra.Command, repoName string, args []string) error {
 
 func stampPRNumbers(args []string) ([]string, error) {
 	var numbers []string
-	seen := make(map[int]bool, len(args))
+	seen := make(map[int64]bool, len(args))
 	for _, arg := range args {
-		number, err := strconv.Atoi(arg)
+		number, err := strconv.ParseInt(arg, 10, 32)
 		if err != nil || number < 1 {
 			return nil, fmt.Errorf("invalid PR number %q", arg)
 		}
@@ -65,7 +65,7 @@ func stampPRNumbers(args []string) ([]string, error) {
 			continue
 		}
 		seen[number] = true
-		numbers = append(numbers, strconv.Itoa(number))
+		numbers = append(numbers, strconv.FormatInt(number, 10))
 	}
 	return numbers, nil
 }

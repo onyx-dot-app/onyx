@@ -67,6 +67,7 @@ func TestStampStopsOnError(t *testing.T) {
 		wantCalls int
 	}{
 		{"invalid number after valid number", []string{"1", "zero"}, "", 0},
+		{"number exceeds GraphQL Int", []string{"1", "2147483648"}, "", 0},
 		{"qualified repo", []string{"--repo", "other/repo", "1"}, "", 0},
 		{"lookup failure", []string{"1", "2"}, `"api graphql "*) exit 1 ;;`, 2},
 		{"invalid response", []string{"1", "2"}, `"api graphql "*) echo invalid ;;`, 2},
