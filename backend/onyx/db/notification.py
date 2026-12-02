@@ -25,21 +25,6 @@ def _notification_additional_data_key() -> ColumnElement[dict]:
     )
 
 
-# Stored rows of Craft, which was removed: its intro announcement and its
-# approval requests. They stay stored and are hidden.
-_RETIRED_NOTIFICATION_FILTERS: tuple[ColumnElement[bool], ...] = (
-    Notification.notif_type != NotificationType.APPROVAL_REQUESTED,
-    ~(
-        (Notification.notif_type == NotificationType.FEATURE_ANNOUNCEMENT)
-        # Null-safe: a missing "feature" key gives SQL NULL, which a plain
-        # comparison would turn into a hidden row.
-        & _notification_additional_data_key()["feature"].astext.is_not_distinct_from(
-            "build_mode"
-        )
-    ),
-)
-
-
 def _notification_filters(
     user: User | None,
     notif_type: NotificationType | None = None,
@@ -47,8 +32,7 @@ def _notification_filters(
     min_severity: NotificationSeverity | None = None,
 ) -> list[ColumnElement[bool]]:
     filters = [
-        Notification.user_id == user.id if user else Notification.user_id.is_(None),
-        *_RETIRED_NOTIFICATION_FILTERS,
+        Notification.user_id == user.id if user else Notification.user_id.is_(None)
     ]
     if not include_dismissed:
         filters.append(Notification.dismissed.is_(False))

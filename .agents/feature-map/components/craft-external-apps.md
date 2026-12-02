@@ -191,8 +191,8 @@ resolvers claim a request by host or by the gate's attribution, never by the
 placeholder value. `sandbox_proxy/server.py:build_resolvers` registers the
 resolvers. `backend/onyx/sandbox_proxy/resolvers/onyx_pat.py:OnyxPatResolver` claims the Onyx API host
 and injects `Sandbox.encrypted_pat`. No code writes that column now: only rows
-that Craft stored carry a token, and stored Craft tokens never authenticate
-(`backend/onyx/db/pat.py`). `backend/onyx/sandbox_proxy/resolvers/integration.py:IntegrationResolver`
+that Craft stored carry a token, and migration `d50e6cd658ac` revoked the
+stored Craft tokens. `backend/onyx/sandbox_proxy/resolvers/integration.py:IntegrationResolver`
 injects the credential of the matched integration through
 `integrations/call_credentials.py:resolve_call_credentials`: `resolve_connection`
 (which refreshes a token that expires soon) and `render_headers`; an OAuth

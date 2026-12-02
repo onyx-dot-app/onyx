@@ -57,8 +57,6 @@ async def resolve_pat(
                 .join(PersonalAccessToken.user)
                 .options(contains_eager(PersonalAccessToken.user))
                 .where(PersonalAccessToken.hashed_token == hashed_token)
-                # Sandbox tokens of retired Craft sessions stay stored but never authenticate.
-                .where(PersonalAccessToken.pat_type == PatType.USER)
                 .where(User.is_active)  # ty: ignore[invalid-argument-type]
                 .where(
                     (PersonalAccessToken.expires_at.is_(None))

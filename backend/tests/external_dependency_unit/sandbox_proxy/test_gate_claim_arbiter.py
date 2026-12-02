@@ -18,7 +18,6 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
-from onyx.configs.constants import NotificationType
 from onyx.db.chat import create_chat_session
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import (
@@ -232,12 +231,7 @@ def test_save_parked_approval_commits_before_announce_and_notifies(
     assert persisted.integration_id == app_integration_id(db_session, external_app)
 
     assert (
-        db_session.scalar(
-            select(Notification).where(
-                Notification.user_id == user_id,
-                Notification.notif_type == NotificationType.APPROVAL_REQUESTED,
-            )
-        )
+        db_session.scalar(select(Notification).where(Notification.user_id == user_id))
         is None
     )
 

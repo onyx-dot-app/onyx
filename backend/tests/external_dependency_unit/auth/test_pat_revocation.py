@@ -76,8 +76,6 @@ async def test_admin_reset_revokes_all_user_pats(
     craft_token = _mint_pat(db_session, user, PatType.CRAFT)
     bystander_token = _mint_pat(db_session, bystander, PatType.USER)
     assert await _pat_is_valid(user_token)
-    # Tokens of retired Craft sandboxes never authenticate.
-    assert not await _pat_is_valid(craft_token)
 
     async with get_async_session_context_manager() as async_session:
         user_db = SQLAlchemyUserDatabase(async_session, User, OAuthAccount)
