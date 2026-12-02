@@ -142,6 +142,8 @@ function useTurnCursor(
           return;
         }
         draw(target, now);
+        cursor.style.opacity = "1";
+        shown = true;
         if (glide) frame = requestAnimationFrame(place);
         return;
       }

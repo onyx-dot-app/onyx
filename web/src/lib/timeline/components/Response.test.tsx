@@ -86,6 +86,28 @@ test("a cursor that was hidden appears at its marker instead of gliding there", 
   expect(cursor.style.opacity).toBe("1");
 });
 
+test("a cursor shown again with no marker rests at its last marker while the turn works", async () => {
+  const view = render(
+    <ResponseCursorScope working>
+      <Marker x={40} y={20} />
+    </ResponseCursorScope>
+  );
+  frames(50);
+  view.rerender(
+    <ResponseCursorScope working hidden>
+      {null}
+    </ResponseCursorScope>
+  );
+  await act(async () => {});
+  expect(cursorOf(view.container).style.opacity).toBe("0");
+
+  view.rerender(<ResponseCursorScope working>{null}</ResponseCursorScope>);
+  await act(async () => {});
+  const cursor = cursorOf(view.container);
+  expect(cursor.style.transform).toBe("translate(40px, 20px)");
+  expect(cursor.style.opacity).toBe("1");
+});
+
 test("a marker that goes away mid-glide leaves the cursor at its place while the turn works", () => {
   const view = render(
     <ResponseCursorScope working>
