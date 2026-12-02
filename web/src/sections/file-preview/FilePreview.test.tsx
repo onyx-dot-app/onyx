@@ -74,12 +74,14 @@ jest.mock("react-pdf", () => ({
   Page: ({
     pageNumber,
     scale,
+    width,
     onLoadSuccess,
     onLoadError,
     onRenderError,
   }: {
     pageNumber: number;
     scale?: number;
+    width?: number;
     onLoadSuccess?: (page: MockPdfPage) => void;
     onLoadError?: (error: Error) => void;
     onRenderError?: (error: Error) => void;
@@ -96,6 +98,7 @@ jest.mock("react-pdf", () => ({
       <div
         data-testid={scale === undefined ? "thumbnail" : "pdf-page"}
         data-page={pageNumber}
+        data-width={width}
       />
     );
   },
@@ -712,6 +715,7 @@ describe("documents", () => {
 
   test("a thumbnail takes its page's shape: the first page's until it loads its own", async () => {
     mockPdfLoad.pageSizes = { 1: [1280, 720], 2: [612, 792] };
+    reportWidthOnObserve(600);
     jest
       .mocked(fetchChatFile)
       .mockResolvedValue(
@@ -734,7 +738,49 @@ describe("documents", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go to page 3" }));
     expect(box(2)?.childElementCount).toBe(0);
     expect(box(2)).toHaveStyle({ aspectRatio: String(612 / 792) });
+    jest.restoreAllMocks();
   });
+
+  test("thumbnails draw at the measured width of a thumbnail's box", async () => {
+    const observed = observeResizes();
+    try {
+      await renderPdf();
+      // Not drawn until measured, so no page draws at a wrong width
+      expect(screen.queryAllByTestId("thumbnail")).toHaveLength(0);
+      const firstBox = screen.getByRole("button", { name: "Go to page 1" })
+        .firstElementChild?.firstElementChild;
+      const resized = firstBox ? observed.get(firstBox) : undefined;
+      if (!resized)
+        throw new Error("the first thumbnail's box is not observed");
+      // Fractions round down, so the page never overflows its box
+      act(() =>
+        resized(
+          [{ contentRect: { width: 101.6 } } as ResizeObserverEntry],
+          {} as ResizeObserver
+        )
+      );
+      const thumbnails = screen.getAllByTestId("thumbnail");
+      expect(thumbnails.length).toBeGreaterThan(0);
+      for (const thumbnail of thumbnails)
+        expect(thumbnail).toHaveAttribute("data-width", "101");
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
+  /** Every observed element reports this width as soon as it is observed. */
+  function reportWidthOnObserve(width: number) {
+    jest.spyOn(global, "ResizeObserver").mockImplementation(
+      (callback) =>
+        ({
+          observe: function (this: ResizeObserver) {
+            callback([{ contentRect: { width } } as ResizeObserverEntry], this);
+          },
+          unobserve: () => undefined,
+          disconnect: () => undefined,
+        }) as unknown as ResizeObserver
+    );
+  }
 
   /** Observed elements, each resized through its observer's callback. */
   function observeResizes() {

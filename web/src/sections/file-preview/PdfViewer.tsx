@@ -25,7 +25,7 @@ import {
   DocumentToolbar,
   PreviewSidebar,
 } from "@/sections/file-preview/PreviewControls";
-import { useThumbnailColumn } from "@/lib/filePreview/hooks";
+import { useThumbnailColumn, useThumbnailWidth } from "@/lib/filePreview/hooks";
 import { SvgChevronDown, SvgZoomIn, SvgZoomOut } from "@opal/icons";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -34,16 +34,17 @@ import { PDF_DOCUMENT_OPTIONS } from "@/lib/filePreview/pdfjs";
 const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 3;
-// The thumbnail column's starting width, and its padding and the card's
-// around a thumbnail
+// The thumbnail column's starting width
 const THUMBNAIL_COLUMN_WIDTH = 144;
-const THUMBNAIL_INSET = 24;
 
 type Zoom = "width" | "page" | number;
 
 interface PdfThumbnailProps {
   page: number;
+  // The box's width, which the page draws at; 0 until measured
   width: number;
+  // Measures the box, on one thumbnail of the column
+  observeBox?: (box: HTMLDivElement | null) => void;
   // Width over height, until the page loads its own: the first page's
   defaultAspectRatio: number;
   active: boolean;
@@ -62,6 +63,7 @@ interface PdfThumbnailProps {
 const PdfThumbnail = memo(function PdfThumbnail({
   page,
   width,
+  observeBox,
   defaultAspectRatio,
   active,
   column,
@@ -103,17 +105,17 @@ const PdfThumbnail = memo(function PdfThumbnail({
     >
       <Section gap={1} height="auto">
         <div
+          ref={observeBox}
           className="w-full overflow-hidden bg-background-neutral-00"
           style={{ aspectRatio: aspectRatio ?? defaultAspectRatio }}
         >
-          {drawn && (
+          {drawn && width > 0 && (
             <Page
               pageNumber={page}
               width={width}
               suspense={false}
               renderTextLayer={false}
               renderAnnotationLayer={false}
-              devicePixelRatio={1}
               onLoadSuccess={(loaded) => {
                 // The viewport applies the page's rotation
                 const viewport = loaded.getViewport({ scale: 1 });
@@ -155,6 +157,7 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
   const [pageSize, setPageSize] = useState({ width: 612, height: 792 });
   const [zoom, setZoom] = useState<Zoom>("width");
   const thumbnails = useThumbnailColumn();
+  const thumbnailWidth = useThumbnailWidth();
   const viewportRef = useRef<HTMLDivElement>(null);
   const thumbnailColumn = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -331,7 +334,7 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
               previewWidth={thumbnails.previewWidth}
               hidden={!thumbnails.show}
             >
-              {(width) => (
+              {() => (
                 <div
                   ref={thumbnailColumn}
                   role="toolbar"
@@ -361,7 +364,10 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
                       <PdfThumbnail
                         key={index + 1}
                         page={index + 1}
-                        width={Math.max(40, width - THUMBNAIL_INSET)}
+                        width={thumbnailWidth.width}
+                        observeBox={
+                          index === 0 ? thumbnailWidth.observeBox : undefined
+                        }
                         defaultAspectRatio={firstPageAspectRatio}
                         active={pageNumber === index + 1}
                         column={thumbnailColumn}
