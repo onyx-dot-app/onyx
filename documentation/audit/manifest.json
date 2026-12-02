@@ -5637,17 +5637,9 @@
       "tab": "Overview",
       "in_nav": true,
       "title": "Plugins",
-      "words": 4620,
+      "words": 4633,
       "last_commit": "2026-12-01",
-      "components": [
-        "core-chat-loop",
-        "chat-frontend",
-        "internal-search",
-        "projects",
-        "citations",
-        "file-store-and-user-files",
-        "agents-personas"
-      ],
+      "components": ["plugins", "mcp-and-custom-tools", "chat-frontend"],
       "images": [
         {
           "src": "/assets/overview/core_features/plugins/member_plugins_directory.webp",
@@ -6197,7 +6189,12 @@
       "title": "Data Flows",
       "words": 707,
       "last_commit": "2026-12-01",
-      "components": ["auth-and-identity", "access-control", "observability"],
+      "components": [
+        "craft-sandboxes",
+        "craft-external-apps",
+        "auth-and-identity",
+        "observability"
+      ],
       "images": [
         {
           "src": "/assets/security/OnyxIndexingFlow.webp",
