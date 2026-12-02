@@ -499,7 +499,7 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "Spending Limits",
-      "words": 1016,
+      "words": 1036,
       "last_commit": "2026-12-01",
       "components": [
         "editions-and-gating",
@@ -2848,7 +2848,7 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "Skills",
-      "words": 4986,
+      "words": 5037,
       "last_commit": "2026-12-01",
       "components": ["skills", "editions-and-gating"],
       "images": [
@@ -3814,7 +3814,12 @@
       "title": "Docker",
       "words": 1098,
       "last_commit": "2026-12-01",
-      "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
+      "components": [
+        "craft-sandboxes",
+        "editions-and-gating",
+        "multi-tenancy",
+        "background-jobs"
+      ],
       "images": []
     },
     {
@@ -3824,7 +3829,12 @@
       "title": "Kubernetes",
       "words": 1082,
       "last_commit": "2026-12-01",
-      "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
+      "components": [
+        "craft-sandboxes",
+        "editions-and-gating",
+        "multi-tenancy",
+        "background-jobs"
+      ],
       "images": []
     },
     {
@@ -3932,7 +3942,7 @@
       "tab": "Deployment",
       "in_nav": true,
       "title": "Security Hardening",
-      "words": 1379,
+      "words": 1392,
       "last_commit": "2026-12-01",
       "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
       "images": []
@@ -5527,6 +5537,7 @@
         "citations",
         "file-store-and-user-files",
         "projects",
+        "skills",
         "craft-sandboxes"
       ],
       "images": [
@@ -5666,7 +5677,7 @@
       "tab": "Overview",
       "in_nav": true,
       "title": "Scheduled Tasks",
-      "words": 2105,
+      "words": 2123,
       "last_commit": "2026-12-01",
       "components": [
         "core-chat-loop",
@@ -5689,7 +5700,7 @@
       "tab": "Overview",
       "in_nav": true,
       "title": "Skills",
-      "words": 2323,
+      "words": 2336,
       "last_commit": "2026-12-01",
       "components": ["skills", "core-chat-loop", "chat-frontend"],
       "images": [

@@ -33,8 +33,9 @@ The run can use only the [integrations](/overview/core_features/plugins) that yo
 Tasks can use MCP servers, OpenAPI and GraphQL integrations, and built-in [Apps](/admins/plugins/apps).
 A [URL-pattern App](/admins/plugins/apps#url-pattern-apps) has no tools in chat,
 and you cannot turn it on for a new task. If a task already has one turned on, the task form still shows it,
-but runs cannot use it. Each request to the app needs approval. A command in a run cannot stop for an approval card,
-and the app has no chat tool that could ask instead. Onyx refuses the request.
+but runs cannot use it as a tool. A command in a run can still send a request to the app's URLs.
+Each request stops for an approval card in the run chat, and you approve or deny it there.
+A command that runs in the background cannot show a card, so Onyx refuses its requests.
 
 Each run starts in a new chat,
 so it does **not** inherit the messages or attachments of the chat where you tested the prompt.
