@@ -411,7 +411,9 @@ work over the limit becomes a failed run that its sender sees.
 `POST /chat/chat-session/{session_id}/stop-subagents` takes the chat lock, drops pending work for agents below the root,
 and stops every active background agent on the selected branch. The root turn and its foreground workers keep running.
 A body `{"agent_id": ...}` limits the drop and the stop to that agent and the agents below it.
-A parent's Stop blocks its later spawns. A stopped run records `RunFailureKind.STOPPED_BY_USER`:
+A parent's Stop blocks its later spawns. A stopped run records `RunFailureKind.STOPPED_BY_USER`,
+also when it finishes or reaches its deadline after Stop returns and before its owner's control poll reads the Stop,
+because its terminal save reads the Stop too:
 `list_agents` shows "stopped by the user", and its result wakes no agent; the root reads it as a notice at its next step.
 Return `ChildRunWait` to wait for results without holding a tool thread.
 An agent's path is its parent's path plus its name, and it names one agent on the branch:

@@ -305,7 +305,9 @@ whichever agent's message started it, except a run that `interrupt_agent` stops:
 its row is deleted first (`db/chat_inputs.py:withdraw_agent_result__no_commit`),
 so it wakes no agent. A run that the `stop-subagents` route stops keeps its row for
 its spawner but records `STOPPED_BY_USER`, so it wakes no agent either; the spawner
-reads it as a notice at its next step. Agent messages to the root have no target run; a root run
+reads it as a notice at its next step. A child that finishes, or reaches its deadline, after the route
+returns and before its owner's control poll reads the Stop, records the Stop too:
+`ChatRunStore._save_output` reads the Stop key before it saves a terminal child. Agent messages to the root have no target run; a root run
 reads them at its next step, and dispatch never starts a root run for them. The runtime suspends a subagent before
 completion while its unread results include running children
 (`RunOwnership.delegated_runs`).
