@@ -15,7 +15,7 @@ from onyx.db.models import ChatSession
 from onyx.redis.redis_pool import get_redis_client
 from onyx.server.settings.models import Settings
 from shared_configs.contextvars import get_current_tenant_id
-from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from tests.external_dependency_unit.conftest import MakeTestUser
 
 _TASKS = "ee.onyx.background.celery.tasks.ttl_management.tasks"
 _RETENTION_DAYS = 30
@@ -25,8 +25,9 @@ def test_retention_continues_past_a_session_that_fails_to_delete(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
     monkeypatch: pytest.MonkeyPatch,
+    make_test_user: MakeTestUser,
 ) -> None:
-    user = create_test_user(db_session, "chat_ttl_failing_session")
+    user = make_test_user("chat_ttl_failing_session")
     session_ids = [
         create_chat_session(db_session, None, user.id, None).id for _ in range(4)
     ]
@@ -78,8 +79,3 @@ def test_retention_continues_past_a_session_that_fails_to_delete(
             assert db_session.get(ChatSession, session_id) is None
     finally:
         redis_client.delete(OnyxRedisLocks.CHAT_TTL_CHAIN_ACTIVE)
-        delete_chat_session(
-            user.id, failing_id, db_session, include_deleted=True, hard_delete=True
-        )
-        delete_test_user(db_session, user)
-        db_session.commit()
