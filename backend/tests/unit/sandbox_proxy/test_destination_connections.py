@@ -33,6 +33,7 @@ from onyx.server.security.models import SSRFProtectionLevel
 from tests.unit.sandbox_proxy.conftest import (
     NoMatchedRequest,
     StubResolver,
+    bind_same_port,
     make_resolved_sandbox,
     make_tls_context,
     mcp_targets,
@@ -49,7 +50,7 @@ _HOST: str = "upstream.test"
 
 @asynccontextmanager
 async def _upstream(
-    address: str, port: int = 0, ssl_context: ssl.SSLContext | None = None
+    address: str | socket.socket, ssl_context: ssl.SSLContext | None = None
 ) -> AsyncIterator[tuple[int, list[bytes]]]:
     requests: list[bytes] = []
 
@@ -70,8 +71,10 @@ async def _upstream(
             writer.close()
             await writer.wait_closed()
 
-    upstream: asyncio.Server = await asyncio.start_server(
-        serve, address, port, ssl=ssl_context
+    upstream: asyncio.Server = (
+        await asyncio.start_server(serve, sock=address, ssl=ssl_context)
+        if isinstance(address, socket.socket)
+        else await asyncio.start_server(serve, address, 0, ssl=ssl_context)
     )
     try:
         yield upstream.sockets[0].getsockname()[1], requests
@@ -212,9 +215,10 @@ def test_rebinding_cannot_connect_to_unvalidated_upstream(
 ) -> None:
     async def exercise() -> None:
         rebound: str = "::1" if address == "127.0.0.1" else "127.0.0.1"
+        allowed_socket, rebound_socket = bind_same_port(address, rebound)
         async with (
-            _upstream(address) as (port, requests),
-            _upstream(rebound, port) as (_, forbidden),
+            _upstream(allowed_socket) as (port, requests),
+            _upstream(rebound_socket) as (_, forbidden),
         ):
             unpinned: list[int] = _dns(
                 monkeypatch, lambda _port: (address,), lambda _port: (rebound,)
@@ -235,14 +239,10 @@ def test_proxy_falls_back_to_second_validated_address(
 ) -> None:
     async def exercise() -> None:
         refused: str = "::1" if address == "127.0.0.1" else "127.0.0.1"
-        async with _upstream(address) as (port, requests):
-            # Bind without listening so the first answer deterministically refuses TCP.
-            with socket.socket(
-                socket.AF_INET6 if ":" in refused else socket.AF_INET,
-                socket.SOCK_STREAM,
-            ) as reservation:
-                reservation.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                reservation.bind((refused, port))
+        live_socket, reservation = bind_same_port(address, refused)
+        async with _upstream(live_socket) as (port, requests):
+            # Bound without listening so the first answer deterministically refuses TCP.
+            with reservation:
                 unpinned: list[int] = _dns(
                     monkeypatch,
                     lambda _port: (refused, address),
@@ -289,9 +289,10 @@ def test_concurrent_connections_keep_their_own_pins(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, address: str
 ) -> None:
     async def exercise() -> None:
+        v4_socket, v6_socket = bind_same_port("127.0.0.1", "::1")
         async with (
-            _upstream("127.0.0.1") as (v4_port, v4_requests),
-            _upstream("::1", v4_port) as (_, v6_requests),
+            _upstream(v4_socket) as (v4_port, v4_requests),
+            _upstream(v6_socket) as (_, v6_requests),
         ):
             addresses: _ConnectionAddresses = _ConnectionAddresses()
             unpinned: list[int] = _dns(

@@ -120,7 +120,7 @@ export default function AdminSidebar() {
 
   return (
     <SidebarLayouts.Root rail={<AppRail />}>
-      <BrandedSidebarHeader>
+      <BrandedSidebarHeader railWindow="admin">
         <InputTypeIn
           variant="internal"
           icon="search"
