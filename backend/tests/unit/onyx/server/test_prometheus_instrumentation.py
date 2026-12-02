@@ -140,8 +140,6 @@ async def test_per_tenant_callback_increments_with_tenant_id() -> None:
         mock_counter.labels.assert_called_once_with(
             tenant_id="tenant_abc",
             method="POST",
-            handler="/api/chat",
-            status="200",
         )
         mock_labels.inc.assert_called_once()
 
@@ -165,8 +163,6 @@ async def test_per_tenant_callback_falls_back_to_unknown() -> None:
         mock_counter.labels.assert_called_once_with(
             tenant_id="unknown",
             method="GET",
-            handler="/api/test",
-            status="200",
         )
         mock_labels.inc.assert_called_once()
 
@@ -183,7 +179,7 @@ def _requests_by_tenant_after(
     counter = Counter(
         "onyx_api_requests_by_tenant_total",
         "Total API requests by tenant",
-        ["tenant_id", "method", "handler", "status"],
+        ["tenant_id", "method"],
         registry=registry,
     )
     monkeypatch.setattr(per_tenant, "_requests_by_tenant", counter)
@@ -274,7 +270,7 @@ def _per_tenant_counter(monkeypatch: pytest.MonkeyPatch) -> Counter:
     counter = Counter(
         "onyx_api_requests_by_tenant_total",
         "Total API requests by tenant",
-        ["tenant_id", "method", "handler", "status"],
+        ["tenant_id", "method"],
         registry=registry,
     )
     monkeypatch.setattr(per_tenant, "_requests_by_tenant", counter)

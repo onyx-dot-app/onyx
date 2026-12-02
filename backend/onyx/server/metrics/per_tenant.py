@@ -1,7 +1,8 @@
 """Per-tenant request counter metric.
 
-Increments a counter on every request, labelled by tenant, so Grafana can
-answer "which tenant is generating the most traffic?"
+Increments a counter on every request, labelled by tenant and method, so
+Grafana can answer "which tenant is generating the most traffic?" The
+handler and status breakdown is in http_requests_total, which has no tenant.
 
 Gated tenants (lapsed subscriptions) share the tenant_id "gated". Tenants
 that leave Onyx Cloud then stop adding series while active tenants keep their
@@ -37,7 +38,7 @@ _gated_tenants_next_read: float = 0.0
 _requests_by_tenant = Counter(
     "onyx_api_requests_by_tenant_total",
     "Total API requests by tenant",
-    ["tenant_id", "method", "handler", "status"],
+    ["tenant_id", "method"],
 )
 
 
@@ -69,6 +70,4 @@ async def per_tenant_request_callback(info: Info) -> None:
     _requests_by_tenant.labels(
         tenant_id=tenant_id,
         method=info.method,
-        handler=info.modified_handler,
-        status=info.modified_status,
     ).inc()
