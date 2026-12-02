@@ -1,6 +1,5 @@
 import {
   LLMProviderName,
-  type DefaultModel,
   type LLMProviderView,
   type WellKnownLLMProviderDescriptor,
   type ModelConfiguration,
@@ -118,7 +117,12 @@ export function buildValidationSchema(
     is_auto_mode: Yup.boolean().required(),
     groups: Yup.array().of(Yup.number()),
     personas: Yup.array().of(Yup.number()),
-    test_model_name: Yup.string().required(t("validation.modelNameRequired")),
+    // A provider kept only for image models has no chat model to test with.
+    test_model_name: Yup.string().when("model_configurations", {
+      is: (models: ModelConfiguration[] | undefined) =>
+        (models ?? []).some((m) => m.is_visible),
+      then: (schema) => schema.required(t("validation.modelNameRequired")),
+    }),
     ...providerFields,
   });
 }
@@ -142,29 +146,30 @@ export interface BaseLLMFormValues {
   custom_config?: Record<string, string>;
   /**
    * Image models checked or cleared since the modal opened, by model name.
-   * Absent while nothing changed, so the form stays pristine. Saved after
-   * the provider, and never sent with it.
+   * Absent while nothing changed, so the form stays pristine. Sent with the
+   * provider as `image_models`, in the same save.
    */
   image_model_changes?: Record<string, ImageModelChange>;
   /**
-   * Defaults this save moves or clears, by the backend's flow name, set by
+   * Defaults this save moves or clears, by the backend's role name, set by
    * the confirmation that a save unchecking a default's model asks for.
    * Sent with the provider.
    */
-  default_changes?: Record<string, DefaultModel | null>;
-  /** The image default's new config, null when it is lost; never sent. */
-  image_default_choice?: string | null;
+  default_changes?: Record<string, DefaultModelRequest | null>;
+}
+
+/** A role's new model in a provider save. With no `provider_id`, the model is
+ *  on the provider being saved. */
+export interface DefaultModelRequest {
+  provider_id?: number;
+  model_name: string;
 }
 
 /** A staged change to one image model of the provider. */
 export interface ImageModelChange {
   connect: boolean;
-  /** The config to remove when disconnecting. */
-  imageProviderId: string | null;
-  /** Make it the default image model: the first one connected. */
-  makeDefault: boolean;
   /** A new name: a string, null to restore the catalog name, or undefined
-   *  when unchanged. */
+   *  when unchanged. Saved only if the model is connected. */
   customDisplayName?: string | null;
 }
 

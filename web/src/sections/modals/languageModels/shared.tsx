@@ -1,10 +1,7 @@
 "use client";
 
 import { IconLoader } from "@opal/loaders";
-import {
-  useImageGenerationConfigs,
-  useProviderImageModels,
-} from "@/lib/imageGeneration/hooks";
+import { useProviderImageModels } from "@/lib/imageGeneration/hooks";
 import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
 import React, {
   createContext,
@@ -692,7 +689,8 @@ function ModelRow({
   const toggleFromRow = (e: React.MouseEvent) => {
     if (renamingAtPointerDown.current) return;
     const interactive = (e.target as HTMLElement).closest(
-      'button, input, textarea, [contenteditable="true"]'
+      // The checkbox toggles through its own onCheckedChange.
+      'button, input, textarea, [contenteditable="true"], [role="checkbox"]'
     );
     if (interactive) return;
     toggleVisibility();
@@ -737,7 +735,12 @@ function ModelRow({
             <ContentAction
               font="main-ui-action"
               color="interactive"
-              icon={() => <InputCheckbox checked={isSelected} />}
+              icon={() => (
+                <InputCheckbox
+                  checked={isSelected}
+                  onCheckedChange={toggleVisibility}
+                />
+              )}
               title={displayName}
               description={description}
               badge={roleBadges}
@@ -811,7 +814,8 @@ function ImageModelRow({
   const toggleFromRow = (e: React.MouseEvent) => {
     if (renamingAtPointerDown.current) return;
     const interactive = (e.target as HTMLElement).closest(
-      'button, input, textarea, [contenteditable="true"]'
+      // The checkbox toggles through its own onCheckedChange.
+      'button, input, textarea, [contenteditable="true"], [role="checkbox"]'
     );
     if (interactive) return;
     toggle();
@@ -848,7 +852,9 @@ function ImageModelRow({
             <ContentAction
               font="main-ui-action"
               color="interactive"
-              icon={() => <InputCheckbox checked={checked} />}
+              icon={() => (
+                <InputCheckbox checked={checked} onCheckedChange={toggle} />
+              )}
               title={title}
               description={title === model.name ? undefined : model.name}
               badge={roleBadges}
@@ -889,13 +895,12 @@ function useListedImageModels(): ImageGenerationProviderModel[] {
 }
 
 /**
- * Stages image model changes in the form (`image_model_changes`), which
- * saves them after the provider on Save; the first model connected becomes
- * the default image model.
+ * Stages image model changes in the form (`image_model_changes`), which the
+ * provider save sends with it. A rename stays staged while the model is off
+ * and saves only once the model is connected.
  */
 function useImageModelStaging() {
   const { values, setValues } = useFormikContext<BaseLLMFormValues>();
-  const { defaultConfig } = useImageGenerationConfigs();
   const changes = values.image_model_changes ?? {};
 
   const isChecked = (model: ImageGenerationProviderModel) =>
@@ -913,7 +918,7 @@ function useImageModelStaging() {
     const next = { ...changes };
     for (const update of updates) {
       const { model } = update;
-      const { [model.name]: previous, ...rest } = next;
+      const previous = next[model.name];
       const isConnected = model.image_provider_id !== null;
       const connect = update.connect ?? previous?.connect ?? isConnected;
       const rawName =
@@ -930,12 +935,6 @@ function useImageModelStaging() {
       if (connect !== isConnected || customDisplayName !== undefined) {
         next[model.name] = {
           connect,
-          imageProviderId: model.image_provider_id,
-          makeDefault:
-            connect &&
-            !isConnected &&
-            defaultConfig === null &&
-            !Object.values(rest).some((change) => change.makeDefault),
           ...(customDisplayName !== undefined && { customDisplayName }),
         };
       }
@@ -948,7 +947,7 @@ function useImageModelStaging() {
     );
   }
 
-  return { changes, defaultConfig, isChecked, stage };
+  return { changes, isChecked, stage };
 }
 
 interface ImageModelRowsProps {
@@ -1281,7 +1280,7 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
 }: ModalWrapperProps<T>) {
   const t = useTranslations("admin.languageModels");
   const currentDefaults = useCurrentDefaults();
-  const { configs: imageConfigs } = useImageGenerationConfigs();
+  const imageModels = useProviderImageModels(llmProvider?.id, providerName);
   const confirmModal = useCreateModal();
   // A save waiting for its defaults to be chosen, with what it touches.
   const [pending, setPending] = useState<{
@@ -1292,12 +1291,19 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   const [choices, setChoices] = useState<DefaultChoices>({});
   const [isConfirming, setIsConfirming] = useState(false);
 
+  const stagedImageChanges = pending?.values.image_model_changes ?? {};
   const disconnecting = new Set(
-    Object.entries(pending?.values.image_model_changes ?? {})
+    Object.entries(stagedImageChanges)
       .filter(([, change]) => !change.connect)
       .map(([name]) => name)
   );
-  const candidates = useDefaultCandidates({
+  // A model the save connects can take over the image default it frees.
+  const connecting = (imageModels ?? []).filter(
+    (m) =>
+      m.image_provider_id === null &&
+      stagedImageChanges[m.name]?.connect === true
+  );
+  const { candidates, ready: candidatesReady } = useDefaultCandidates({
     override:
       llmProvider && pending
         ? {
@@ -1306,6 +1312,7 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
           }
         : undefined,
     disconnecting,
+    connecting,
   });
 
   /** The defaults a save takes from their models: a chat-side default whose
@@ -1350,20 +1357,15 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
 
   async function handleConfirm() {
     if (!pending) return;
-    const { defaultChanges, imageDefault } = buildDefaultChanges(
+    const defaultChanges = buildDefaultChanges(
       pending.affected,
       candidates,
-      choices,
-      imageConfigs ?? []
+      choices
     );
     setIsConfirming(true);
     try {
       await onSubmit(
-        {
-          ...pending.values,
-          default_changes: defaultChanges,
-          image_default_choice: imageDefault,
-        },
+        { ...pending.values, default_changes: defaultChanges },
         pending.helpers
       );
     } finally {
@@ -1428,6 +1430,7 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
                       disabled={
                         isConfirming ||
                         !pending ||
+                        !candidatesReady ||
                         !choicesComplete(pending.affected, candidates, choices)
                       }
                       onClick={() => void handleConfirm()}

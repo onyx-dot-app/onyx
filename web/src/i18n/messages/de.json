@@ -6531,12 +6531,9 @@
           "providerEnabled": "Anbieter erfolgreich aktiviert!",
           "providerUpdateFailed": "Der Anbieter konnte nicht aktualisiert werden: {message}",
           "providerUpdated": "Anbieter erfolgreich aktualisiert!",
-          "setDefaultFailed": "Der Anbieter konnte nicht als Standard festgelegt werden",
-          "setNewDefaultFailed": "Der neue Anbieter konnte nicht als Standard festgelegt werden",
           "testApiKeyFailed": "Beim Testen des API-Schlüssels ist ein Fehler aufgetreten.",
           "testCustomProviderFailed": "Beim Testen des benutzerdefinierten Anbieters ist ein Fehler aufgetreten.",
-          "testProviderFailed": "Beim Testen des Anbieters ist ein Fehler aufgetreten.",
-          "imageModelsUpdateFailed": "Der Anbieter wurde gespeichert, aber seine Bildmodelle konnten nicht aktualisiert werden"
+          "testProviderFailed": "Beim Testen des Anbieters ist ein Fehler aufgetreten."
         },
         "validation": {
           "apiBaseRequired": "Die API-Basis-URL ist erforderlich",
@@ -6666,6 +6663,12 @@
           },
           "decision": {
             "lost": "Kein anderes Entscheidungsmodell ist ausgewählt. Entscheidungen werden deaktiviert."
+          },
+          "imageGeneration": {
+            "lost": "Kein anderes Bildmodell ist verbunden. Die Bildgenerierung wird deaktiviert."
+          },
+          "imageProcessing": {
+            "lost": "Kein anderes Vision-Modell ist ausgewählt. Die Bildbeschreibung wird deaktiviert."
           }
         }
       },

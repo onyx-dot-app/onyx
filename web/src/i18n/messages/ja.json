@@ -6531,12 +6531,9 @@
           "providerEnabled": "プロバイダーを有効にしました。",
           "providerUpdateFailed": "プロバイダーを更新できませんでした：{message}",
           "providerUpdated": "プロバイダーを更新しました。",
-          "setDefaultFailed": "プロバイダーをデフォルトに設定できませんでした",
-          "setNewDefaultFailed": "新しいプロバイダーをデフォルトに設定できませんでした",
           "testApiKeyFailed": "API キーのテスト中にエラーが発生しました。",
           "testCustomProviderFailed": "カスタムプロバイダーのテスト中にエラーが発生しました。",
-          "testProviderFailed": "プロバイダーのテスト中にエラーが発生しました。",
-          "imageModelsUpdateFailed": "プロバイダーは保存されましたが、画像モデルを更新できませんでした"
+          "testProviderFailed": "プロバイダーのテスト中にエラーが発生しました。"
         },
         "validation": {
           "apiBaseRequired": "API ベース URL は必須です",
@@ -6666,6 +6663,12 @@
           },
           "decision": {
             "lost": "ほかに選択された判断モデルがありません。判断は無効になります。"
+          },
+          "imageGeneration": {
+            "lost": "ほかに接続されている画像モデルがありません。画像生成はオフになります。"
+          },
+          "imageProcessing": {
+            "lost": "ほかに選択されているビジョンモデルがありません。画像キャプションはオフになります。"
           }
         }
       },

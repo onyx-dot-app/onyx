@@ -18,7 +18,12 @@ const IMAGE_CAPABILITIES: readonly ModelCapability[] = ["image"];
  */
 export function DefaultImageModelSetting() {
   const t = useTranslations("admin.languageModels.imageGeneration");
-  const { configs, defaultConfig, refetch } = useImageGenerationConfigs();
+  const {
+    configs,
+    defaultConfig,
+    error: configsError,
+    refetch,
+  } = useImageGenerationConfigs();
   const { llmProviders, error } = useAdminLanguageModelsWithImageModels();
 
   async function handleChange(modelConfigurationId: number | null) {
@@ -39,7 +44,9 @@ export function DefaultImageModelSetting() {
       }
       await refetch();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t("defaultModel.error"));
+      toast.error(
+        e instanceof Error && e.message ? e.message : t("defaultModel.error")
+      );
     }
   }
 
@@ -63,7 +70,7 @@ export function DefaultImageModelSetting() {
           description: t("defaultModel.noDefault.description"),
         }}
         disabled={!hasModels}
-        isError={error ? true : undefined}
+        isError={error || configsError ? true : undefined}
       />
     </InputHorizontal>
   );
