@@ -17,13 +17,15 @@ suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 `/app/scheduled-tasks/new?template=<id>` with a name, prompt and daily or weekly schedule filled
 in), writes a prompt, picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
-chooses which integrations the task may use. New tasks start with every
-integration off. For each enabled integration the user can set Allow, Ask,
+chooses which integrations the task may use. New tasks start with each
+available integration on, each action inherited. For each enabled integration the user can set Allow, Ask,
 Blocked or Inherit per action, within the limits the admin set. "Run once"
 fires the task at once, even when it is paused. The "Run on schedule" switch
 on the task page (Pause or Resume in the list row menu) stops and starts the
 fires; Resume schedules the next fire from the time of resume, so missed fires
-do not run. Delete hides the task but keeps its runs. A run that is still
+do not run. A task whose rule has no more fires (`COUNT`, `UNTIL`) becomes
+COMPLETED, after its last fire or on a resume after it: it keeps its runs and stays in the list, and it cannot be resumed
+or rescheduled. Delete hides the task but keeps its runs. A run that is still
 queued is cancelled when the worker picks it up.
 
 Each fire adds a row to the task's run history. A run opens at
@@ -88,13 +90,15 @@ Beat (per tenant, every 30 s, primary queue)
     per task: cancel runs AWAITING_APPROVAL (superseded_by_next_fire)
               run QUEUED or RUNNING     -> SKIPPED (prior_in_flight)
               else                      -> QUEUED run row
-              always advance next_run_at (cron fire + per-task offset)
+              always advance next_run_at (rule fire + per-task offset;
+                no next fire -> task COMPLETED)
     commit, send run_scheduled_task(run_id)
 
 run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
   1 run must still be QUEUED (Celery may redeliver)
     owner must be active, hold WRITE_CHAT and be in budget, as a chat send;
-    an owner who cannot chat -> FAILED (owner_cannot_chat), task PAUSED,
+    an owner who cannot chat -> FAILED (owner_cannot_chat), an ACTIVE task
+    PAUSED (a COMPLETED task stays COMPLETED),
     one notification
   2 create the chat (default agent), link run.chat_session_id, RUNNING:
     one commit, under the run's row lock
@@ -119,15 +123,40 @@ SUCCEEDED with a summary, cancelled → CANCELLED, error → FAILED. It notifies
 on FAILED and AWAITING_APPROVAL. It converges, so the executor and every
 dispatch tick can call it.
 
-**Schedules.** `backend/onyx/server/features/scheduled_tasks/schedule.py:compile_to_cron`
-turns the three editor modes into one 5-field cron string, stored and
-evaluated in UTC. The browser converts local times to UTC at the date of the
-next fire (`web/src/lib/scheduledTasks/schedule.ts`). A change to the cron
-rules needs both compilers.
+**Schedules.** A task stores an RFC 5545 rule (`scheduled_task.rrule`: a
+`DTSTART` line with a local time and no `TZID`, then `RRULE` lines that form
+one set) and an IANA `timezone`. `server/features/scheduled_tasks/schedule.py`
+owns the format: `compile_to_rrule` compiles the editor modes in the time
+zone that the request sends (the browser's; when absent, UTC on create and
+the stored zone of the task on a schedule patch), `cron_to_rrule`
+converts cron input (a cron that restricts both day fields, with no ordinal
+weekday, gives two lines),
+`rrule_to_cron` gives the `cron_expression` of the API for a rule that came
+from cron, and `describe_rrule` gives `human_readable_schedule`.
+`validate_rrule` is the one check at save: it rejects a rule that is not
+supported or has no fire in the window, rejects a COUNT whose fires do not
+fit in the window, and stores COUNT as the UTC instant (`UNTIL=...Z`) of its
+last fire.
+Evaluation (`next_fires`) looks `_HORIZON` ahead and checks days itself, so
+its cost does not grow with the age of the rule; a rule with no fire in that
+window is treated as a rule with no future fire. A pure interval (MINUTELY or HOURLY with no BY
+part) counts elapsed time from the instant of DTSTART; other rules run on the
+local wall clock of the task zone, as cron does. The due-task query reads only
+`next_run_at`. The column holds the dispatch time (the fire plus the task
+offset); `dispatch_fire` gives the fire, which the API returns as
+`next_run_at` and which the user sees. `decode_editor_state` gives the editor mode and payload of a
+rule (`editor_state` in the API): the interval and daily/weekly modes from
+the rule, with the stored `editor_mode` as the hint when one rule shape fits
+both modes, and other cron-shaped rules as their cron in the advanced mode. The
+web editor and the task pages use it; a rule with no editor state, and the
+rule of a COMPLETED task, show read-only. A save sends the schedule and
+the browser zone only when the user changed the schedule.
 
 **Routes.** One router, `server/features/scheduled_tasks/api.py`, is
 mounted at `/scheduled-tasks`.
-`GET /scheduled-tasks/action-policies` is the new-task catalog and
+`GET /scheduled-tasks/action-policies` is the new-task catalog (each
+integration enabled); a create with no `integrations` saves a link for each
+catalog integration, and
 `GET /scheduled-tasks/chat-sessions/{id}/run` feeds the banner (null for a
 normal chat).
 
@@ -222,9 +251,10 @@ tools.
 
 ## Known issues
 
-- A daily or weekly time keeps the UTC time of the save. After a
-  daylight-saving change the fire is one hour off in local time; the pages
-  show the true local time of each fire.
+- Each rule except a pure interval fires on the local wall clock, as cron does. In the
+  hour that a daylight-saving change repeats, it fires only in the first
+  instance; in the time that the change skips, a fire moves later by the size
+  of the change.
 - After an approval, the run status follows the resumed turn only at the next
   dispatch tick (up to 30 s late).
 

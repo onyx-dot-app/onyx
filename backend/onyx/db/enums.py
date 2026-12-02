@@ -576,6 +576,8 @@ class QuestionAnsweredVia(str, PyEnum):
 class ScheduledTaskStatus(str, PyEnum):
     ACTIVE = "ACTIVE"
     PAUSED = "PAUSED"
+    # The rule has no more fires (COUNT or UNTIL). The task keeps its runs.
+    COMPLETED = "COMPLETED"
 
 
 class ScheduledTaskRunStatus(str, PyEnum):

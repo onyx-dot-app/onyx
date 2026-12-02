@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from datetime import timedelta
+from datetime import datetime, timedelta
+from itertools import pairwise
 from typing import Any
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -77,6 +79,7 @@ def _create_task(
     status: ScheduledTaskStatus = ScheduledTaskStatus.ACTIVE,
     run_immediately: bool = False,
     integrations: list[dict[str, Any]] | None = None,
+    timezone: str | None = None,
 ) -> httpx.Response:
     body: dict[str, Any] = {
         "name": name or f"task-{uuid4().hex[:8]}",
@@ -88,6 +91,8 @@ def _create_task(
     }
     if integrations is not None:
         body["integrations"] = integrations
+    if timezone is not None:
+        body["timezone"] = timezone
     response = client.post(
         _url(),
         json=body,
@@ -193,21 +198,226 @@ def task_integration() -> Generator[int, None, None]:
             delete_integrations(db_session, [integration_id])
 
 
-def test_create_task_compiles_cron(admin_user: DATestUser) -> None:
+def test_a_schedule_runs_at_local_times_of_its_timezone(
+    admin_user: DATestUser,
+) -> None:
     response = _create_task(
         admin_user,
-        editor_mode="interval",
-        editor_payload={"unit": "hours", "every": 6},
+        editor_mode="daily_weekly",
+        editor_payload={"time_of_day": "09:00", "weekdays": [1, 2, 3, 4, 5]},
+        timezone="America/Los_Angeles",
     )
     response.raise_for_status()
     body = response.json()
-    assert body["editor_mode"] == "interval"
-    cron = body["cron_expression"]
-    assert isinstance(cron, str)
-    assert len(cron.split()) == 5
+
+    assert body["timezone"] == "America/Los_Angeles"
+    assert body["cron_expression"] == "0 9 * * 1-5"
+    assert body["editor_state"] == {
+        "mode": "daily_weekly",
+        "payload": {"time_of_day": "09:00", "weekdays": [1, 2, 3, 4, 5]},
+    }
+    assert body["rrule"].splitlines()[1] == (
+        "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0"
+    )
+    assert body["human_readable_schedule"] == (
+        "Every week on Monday, Tuesday, Wednesday, Thursday and Friday at 9:00 AM"
+    )
+    local_runs = [
+        datetime.fromisoformat(run).astimezone(ZoneInfo("America/Los_Angeles"))
+        for run in body["next_runs"]
+    ]
+    assert len(local_runs) == 3
+    assert all((run.hour, run.minute) == (9, 0) for run in local_runs)
+    assert all(run.isoweekday() <= 5 for run in local_runs)
+    # The next run is the schedule time, not the dispatch time with the
+    # task's offset, in the detail and in the list.
+    assert datetime.fromisoformat(body["next_run_at"]) == datetime.fromisoformat(
+        body["next_runs"][0]
+    )
+    listed = client.get(_url(), headers=admin_user.headers, cookies=admin_user.cookies)
+    listed.raise_for_status()
+    [item] = [i for i in listed.json()["items"] if i["id"] == body["id"]]
+    assert datetime.fromisoformat(item["next_run_at"]) == datetime.fromisoformat(
+        body["next_runs"][0]
+    )
     row = _get_task_row(UUID(body["id"]))
     assert row is not None
-    assert row.cron_expression == cron
+    assert (row.rrule, row.timezone) == (body["rrule"], "America/Los_Angeles")
+
+
+def test_a_request_without_a_timezone_uses_utc(admin_user: DATestUser) -> None:
+    response = _create_task(admin_user)
+    response.raise_for_status()
+
+    assert response.json()["timezone"] == "UTC"
+    assert _create_task(admin_user, timezone="Mars/Olympus_Mons").status_code == 422
+
+
+def test_a_timezone_change_moves_the_next_run(admin_user: DATestUser) -> None:
+    response = _create_task(
+        admin_user,
+        editor_mode="daily_weekly",
+        editor_payload={"time_of_day": "09:00", "weekdays": []},
+    )
+    response.raise_for_status()
+    before = response.json()
+
+    patch = _patch_task(admin_user, UUID(before["id"]), {"timezone": "Asia/Tokyo"})
+    patch.raise_for_status()
+    after = patch.json()
+
+    assert after["timezone"] == "Asia/Tokyo"
+    assert after["rrule"] == before["rrule"]
+    next_run = datetime.fromisoformat(after["next_runs"][0])
+    assert next_run.astimezone(ZoneInfo("Asia/Tokyo")).hour == 9
+    assert after["next_run_at"] != before["next_run_at"]
+
+
+def test_an_interval_counts_from_the_save_time(admin_user: DATestUser) -> None:
+    response = _create_task(
+        admin_user,
+        editor_mode="interval",
+        editor_payload={"unit": "minutes", "every": 90},
+    )
+    response.raise_for_status()
+    body = response.json()
+
+    assert body["rrule"].splitlines()[1] == "RRULE:FREQ=MINUTELY;INTERVAL=90"
+    assert body["cron_expression"] is None
+    assert body["human_readable_schedule"] == "Every 90 minutes"
+    runs = [datetime.fromisoformat(run) for run in body["next_runs"]]
+    assert [b - a for a, b in pairwise(runs)] == [timedelta(minutes=90)] * 2
+    # A save does not fire at once: the first dispatch follows the first fire.
+    assert datetime.fromisoformat(body["next_run_at"]) >= runs[0]
+    created = datetime.fromisoformat(body["created_at"])
+    assert timedelta(0) < runs[0] - created <= timedelta(minutes=90)
+
+
+def test_a_rename_keeps_the_schedule_and_its_timezone(
+    admin_user: DATestUser,
+) -> None:
+    response = _create_task(
+        admin_user,
+        editor_mode="interval",
+        editor_payload={"unit": "minutes", "every": 45},
+        timezone="Asia/Tokyo",
+    )
+    response.raise_for_status()
+    created = response.json()
+
+    patch = _patch_task(admin_user, UUID(created["id"]), {"name": "Renamed"})
+    patch.raise_for_status()
+
+    assert (patch.json()["rrule"], patch.json()["timezone"]) == (
+        created["rrule"],
+        "Asia/Tokyo",
+    )
+    assert patch.json()["next_run_at"] == created["next_run_at"]
+
+
+def test_a_resumed_task_whose_rule_ended_is_completed(admin_user: DATestUser) -> None:
+    response = _create_task(admin_user, status=ScheduledTaskStatus.PAUSED)
+    response.raise_for_status()
+    task_id = UUID(response.json()["id"])
+    with get_session_with_current_tenant() as db_session:
+        task = db_session.get_one(ScheduledTask, task_id)
+        task.rrule = "DTSTART:20260101T090000\nRRULE:FREQ=DAILY;UNTIL=20260103T090000"
+        db_session.commit()
+
+    resume = _patch_task(admin_user, task_id, {"status": "ACTIVE"})
+
+    assert resume.status_code == 200
+    assert resume.json()["status"] == "COMPLETED"
+    assert resume.json()["next_run_at"] is None
+
+
+def test_run_now_on_a_completed_task_keeps_it_completed(
+    admin_user: DATestUser,
+) -> None:
+    response = _create_task(admin_user)
+    response.raise_for_status()
+    task_id = UUID(response.json()["id"])
+    with get_session_with_current_tenant() as db_session:
+        task = db_session.get_one(ScheduledTask, task_id)
+        task.status = ScheduledTaskStatus.COMPLETED
+        task.next_run_at = None
+        db_session.commit()
+
+    run = _run_now(admin_user, task_id)
+    run.raise_for_status()
+
+    assert run.json()["status"] == ScheduledTaskRunStatus.QUEUED.value
+    row = _get_task_row(task_id)
+    assert row is not None
+    assert (row.status, row.next_run_at) == (ScheduledTaskStatus.COMPLETED, None)
+
+
+def test_a_completed_task_stays_listed_and_cannot_be_resumed(
+    admin_user: DATestUser,
+) -> None:
+    response = _create_task(admin_user)
+    response.raise_for_status()
+    task_id = UUID(response.json()["id"])
+    with get_session_with_current_tenant() as db_session:
+        task = db_session.get_one(ScheduledTask, task_id)
+        task.status = ScheduledTaskStatus.COMPLETED
+        task.next_run_at = None
+        db_session.commit()
+
+    listed = client.get(_url(), headers=admin_user.headers, cookies=admin_user.cookies)
+    listed.raise_for_status()
+    [item] = [i for i in listed.json()["items"] if i["id"] == str(task_id)]
+    assert item["status"] == "COMPLETED"
+
+    resume = _patch_task(admin_user, task_id, {"status": "ACTIVE"})
+    assert resume.status_code == 400
+    assert "completed" in resume.json()["detail"]
+    assert _patch_task(admin_user, task_id, {"status": "COMPLETED"}).status_code == 422
+    reschedule = _patch_task(
+        admin_user,
+        task_id,
+        {
+            "editor_mode": "daily_weekly",
+            "editor_payload": {"time_of_day": "09:00", "weekdays": []},
+        },
+    )
+    assert reschedule.status_code == 400
+    renamed = _patch_task(admin_user, task_id, {"name": "Renamed"})
+    renamed.raise_for_status()
+    assert renamed.json()["status"] == "COMPLETED"
+    assert renamed.json()["next_runs"] == []
+
+
+def test_a_new_task_uses_each_available_integration(
+    admin_user: DATestUser, task_integration: int
+) -> None:
+    catalog = client.get(
+        _url("action-policies"),
+        headers=admin_user.headers,
+        cookies=admin_user.cookies,
+    )
+    catalog.raise_for_status()
+    view = next(row for row in catalog.json() if row["id"] == task_integration)
+    inherit = {"default": "inherit", "actions": {}}
+    assert view["enabled"] is True
+    assert view["action_settings"] == inherit
+
+    response = _create_task(admin_user)
+    response.raise_for_status()
+    assert sorted(
+        response.json()["integrations"], key=lambda link: link["integration_id"]
+    ) == sorted(
+        (
+            {"integration_id": row["id"], "action_settings": row["action_settings"]}
+            for row in catalog.json()
+            if row["action_settings"] is not None
+        ),
+        key=lambda link: link["integration_id"],
+    )
+
+    listed = _create_task(admin_user, integrations=[])
+    listed.raise_for_status()
+    assert listed.json()["integrations"] == []
 
 
 def test_create_and_patch_task_integrations(
@@ -317,7 +527,7 @@ def test_patch_task_recomputes_next_run_at_on_schedule_change(
     patch.raise_for_status()
     after = _get_task_row(task_id)
     assert after is not None
-    assert after.cron_expression != before.cron_expression
+    assert after.rrule != before.rrule
     if after.status == ScheduledTaskStatus.ACTIVE:
         assert after.next_run_at is not None
         assert after.next_run_at != before_next
@@ -463,20 +673,6 @@ def test_blank_name_or_prompt_is_rejected_and_values_are_trimmed(
     assert _patch_task(admin_user, UUID(body["id"]), {"name": " "}).status_code == 422
 
 
-@pytest.mark.parametrize(
-    "editor_payload",
-    [
-        {"unit": "minutes", "every": 90},
-        {"unit": "hours", "every": 48},
-        {"unit": "days", "every": 40, "time_of_day": "09:00"},
-    ],
-)
-def test_an_interval_that_cron_cannot_express_is_rejected(
-    admin_user: DATestUser, editor_payload: dict[str, Any]
-) -> None:
-    assert _create_task(admin_user, editor_payload=editor_payload).status_code == 422
-
-
 def _insert_run_with_status(task_id: UUID, *statuses: ScheduledTaskRunStatus) -> UUID:
     with get_session_with_current_tenant() as db_session:
         run = insert_run(
@@ -619,7 +815,7 @@ def test_list_shows_latest_run_of_each_task(admin_user: DATestUser) -> None:
     assert detail.json()["last_run"]["id"] == str(latest_id)
 
 
-def test_a_paused_task_rejects_a_cron_with_no_future_fire(
+def test_a_paused_task_rejects_a_cron_with_no_future_run(
     admin_user: DATestUser,
 ) -> None:
     response = _create_task(admin_user, status=ScheduledTaskStatus.PAUSED)
@@ -631,4 +827,5 @@ def test_a_paused_task_rejects_a_cron_with_no_future_fire(
         task_id,
         {"editor_mode": "advanced", "editor_payload": {"cron": "0 0 30 2 *"}},
     )
-    assert patch.status_code == 422
+    assert patch.status_code == 400
+    assert "no run in the next 10 years" in patch.json()["detail"]

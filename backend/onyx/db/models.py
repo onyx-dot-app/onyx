@@ -8895,11 +8895,14 @@ class ScheduledTask(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
 
-    # Canonical 5-field cron expression. The three UI editor modes (interval,
-    # daily/weekly, advanced) all compile to this string on save.
-    cron_expression: Mapped[str] = mapped_column(String, nullable=False)
-    # UI hint for which editor mode produced this schedule; the cron string
-    # is the source of truth for execution.
+    # RFC 5545 recurrence: a DTSTART line with a local time in `timezone`
+    # and no TZID, then one or more RRULE lines that form one set.
+    rrule: Mapped[str] = mapped_column(Text, nullable=False)
+    # IANA name. The rule runs on the local clock of this zone; a pure MINUTELY
+    # or HOURLY interval counts elapsed time, so the zone does not move it.
+    timezone: Mapped[str] = mapped_column(String, nullable=False, server_default="UTC")
+    # UI hint for which editor mode produced this schedule; the rule is the
+    # source of truth for execution.
     editor_mode: Mapped[str] = mapped_column(String, nullable=False)
 
     status: Mapped[ScheduledTaskStatus] = mapped_column(
@@ -8908,8 +8911,8 @@ class ScheduledTask(Base):
         default=ScheduledTaskStatus.ACTIVE,
         server_default="ACTIVE",
     )
-    # The dispatcher's only read field. NULL when paused; recomputed on
-    # every fire and every schedule edit. Stored UTC.
+    # The dispatcher's only read field. NULL when paused or completed;
+    # recomputed on every fire and every schedule edit. Stored UTC.
     next_run_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
