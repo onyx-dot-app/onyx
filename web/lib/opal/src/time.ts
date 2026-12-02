@@ -39,8 +39,9 @@ function compactUnitFormatter(
  * unit, since a narrow month reads like minutes. Under a minute it is null, so
  * the caller shows its own word for "now".
  *
- * Pass `now` (e.g. from `useNowMinute`) when a component re-renders on a timer,
- * so a memoized render still reads the new time.
+ * Pass `now` when a component re-renders on a timer, so a memoized render still
+ * reads the new time. With `useNowMinute`'s clock minute, the label can read up
+ * to a minute behind.
  */
 export function timeAgo(
   dateString: string | undefined | null,
