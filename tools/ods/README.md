@@ -1210,6 +1210,7 @@ Run `ods stamp <pr-number> [pr-number...]` to approve PRs in `onyx-dot-app/onyx`
 Use `-R onyx-internal` or `--repo onyx-internal` to approve PRs in `onyx-dot-app/onyx-internal`.
 By default, ODS approves PRs authored by Onyx organization members or the Devin, Dependabot, and Mintlify bots.
 Use `--allow-oss` to include external contributors for this invocation.
+You can stamp an open draft PR by number. ODS applies the same author checks to drafts.
 ODS skips approved, closed, and merged PRs. It also skips PRs you already approved at their current commit. If GitHub rejects an approval, ODS stops and reports the PR.
 
 ### `run-ci` - Run CI on Fork PRs
