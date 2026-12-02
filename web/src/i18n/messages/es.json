@@ -3092,7 +3092,13 @@
           }
         },
         "gmail": {
-          "description": "Configurar conector de Gmail"
+          "description": "Configurar conector de Gmail",
+          "fields": {
+            "collaborative_inbox_groups": {
+              "label": "Grupos con bandeja de entrada colaborativa",
+              "description": "Introduce las direcciones de los Grupos de Google que tienen activada la bandeja de entrada colaborativa. El correo de cada grupo se indexa una sola vez. Si los permisos se sincronizan con Gmail, pueden encontrarlo las personas que pueden ver las conversaciones del grupo. Requiere una cuenta de servicio con el permiso de configuración de Grupos."
+            }
+          }
         },
         "bookstack": {
           "description": "Configurar conector de BookStack",
@@ -15795,6 +15801,9 @@
       },
       "loadingMore": {
         "description": "Cargando más..."
+      },
+      "parentHidden": {
+        "description": "Se muestra aquí porque no puede abrir la carpeta que lo contiene."
       },
       "selectedCount": {
         "label": "{count, plural, one {# elemento seleccionado} other {# elementos seleccionados}}"

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from uuid import uuid4
 
 import pytest
@@ -33,11 +32,11 @@ def test_answer_with_only_anthropic_provider(
     db_session: Session,
     full_deployment_setup: None,  # noqa: ARG001
     mock_external_deps: None,  # noqa: ARG001
+    test_secrets: dict[TestSecret, str],
 ) -> None:
     """Ensure chat still streams answers when only an Anthropic provider is configured."""
 
-    anthropic_api_key = os.environ.get("ANTHROPIC_API_KEY")
-    assert anthropic_api_key, "ANTHROPIC_API_KEY environment variable must be set"
+    anthropic_api_key = test_secrets[TestSecret.ANTHROPIC_API_KEY]
 
     # Drop any existing providers so that only Anthropic is available.
     for provider in fetch_existing_llm_providers(db_session, [LLMModelFlowType.CHAT]):

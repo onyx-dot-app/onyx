@@ -43,6 +43,7 @@ from onyx.onyxbot.slack.listener import process_message
 from onyx.onyxbot.slack.models import ChannelType
 from onyx.tools.built_in_tools import SearchTool
 from tests.external_dependency_unit.conftest import create_test_user
+from tests.utils.secret_names import TestSecret
 
 
 def _create_test_persona_with_slack_config(db_session: Session) -> Persona | None:
@@ -247,6 +248,7 @@ def _no_token_budgets() -> Generator[None, None, None]:
         yield
 
 
+@pytest.mark.secrets(TestSecret.OPENAI_API_KEY)
 class TestSlackBotFederatedSearch:
     """Test Slack bot federated search functionality"""
 
@@ -428,7 +430,7 @@ class TestSlackBotFederatedSearch:
 
         mock_get_channel_type_from_id.side_effect = mock_channel_type_response
 
-    def _setup_llm_provider(self, db_session: Session) -> None:
+    def _setup_llm_provider(self, db_session: Session, api_key: str) -> None:
         """Create a default LLM provider in the database for testing with real API key"""
         # Delete any existing default LLM provider to ensure clean state
         # Use SQL-level delete to properly trigger ON DELETE CASCADE
@@ -439,12 +441,6 @@ class TestSlackBotFederatedSearch:
         for provider in existing_providers:
             db_session.execute(delete(LLMProvider).where(LLMProvider.id == provider.id))
         db_session.commit()
-
-        api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key:
-            raise ValueError(
-                "OPENAI_API_KEY environment variable not set - test requires real API key"
-            )
 
         provider_view = upsert_llm_provider(
             LLMProviderUpsertRequest(
@@ -486,9 +482,10 @@ class TestSlackBotFederatedSearch:
         mock_hybrid_retrieval: Mock,  # noqa: ARG002
         mock_gpu_status: Mock,  # noqa: ARG002
         db_session: Session,
+        test_secrets: dict[TestSecret, str],
     ) -> None:
         """Test that slack bot in public channel sees only public channel messages"""
-        self._setup_llm_provider(db_session)
+        self._setup_llm_provider(db_session, test_secrets[TestSecret.OPENAI_API_KEY])
 
         user, persona, federated_connector, slack_bot, slack_channel_config = (
             self._setup_test_environment(db_session)
@@ -546,9 +543,10 @@ class TestSlackBotFederatedSearch:
         mock_hybrid_retrieval: Mock,  # noqa: ARG002
         mock_gpu_status: Mock,  # noqa: ARG002
         db_session: Session,
+        test_secrets: dict[TestSecret, str],
     ) -> None:
         """Test that slack bot in private channel sees private + public channel messages"""
-        self._setup_llm_provider(db_session)
+        self._setup_llm_provider(db_session, test_secrets[TestSecret.OPENAI_API_KEY])
 
         user, persona, federated_connector, slack_bot, slack_channel_config = (
             self._setup_test_environment(db_session)
@@ -606,9 +604,10 @@ class TestSlackBotFederatedSearch:
         mock_hybrid_retrieval: Mock,  # noqa: ARG002
         mock_gpu_status: Mock,  # noqa: ARG002
         db_session: Session,
+        test_secrets: dict[TestSecret, str],
     ) -> None:
         """Test that slack bot in DM sees all messages (no filtering)"""
-        self._setup_llm_provider(db_session)
+        self._setup_llm_provider(db_session, test_secrets[TestSecret.OPENAI_API_KEY])
 
         user, persona, federated_connector, slack_bot, slack_channel_config = (
             self._setup_test_environment(db_session)

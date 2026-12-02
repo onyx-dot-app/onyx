@@ -61,6 +61,7 @@ from onyx.chat.models import (
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import (
     calculate_reserved_tokens,
+    combine_chat_instructions,
     get_default_base_system_prompt,
 )
 from onyx.chat.run_store import (
@@ -744,17 +745,11 @@ def prepare_chat_turn(
             agent_instructions = (
                 persona.system_prompt if persona.id != DEFAULT_PERSONA_ID else None
             )
-            if persona.replace_base_system_prompt:
-                # The agent instructions already appear in the system message.
-                custom_prompt = project_instructions or None
-            elif project_instructions and agent_instructions:
-                custom_prompt = (
-                    f"Project instructions:\n{project_instructions}\n\n"
-                    f"Agent instructions:\n{agent_instructions}\n\n"
-                    "If these instructions conflict, follow the agent instructions."
-                )
-            else:
-                custom_prompt = agent_instructions or project_instructions or None
+            custom_prompt = combine_chat_instructions(
+                project_instructions,
+                agent_instructions,
+                persona.replace_base_system_prompt,
+            )
             base_system_prompt = get_default_base_system_prompt(db_session)
             # The estimate names the tools of the first model's shapes.
             tool_family = selected_models[0][0].config.tool_family
@@ -1233,6 +1228,7 @@ def dispatch_pending_chat_messages(
                     if not has_global_permission(user, Permission.WRITE_CHAT):
                         logger.info("Agent work waits for its owner's write access")
                         return
+                    host_run = hosted_agents[0] if hosted_agents else None
                     unused = None
                     try:
                         host_setup = prepare_chat_turn(
@@ -1247,8 +1243,8 @@ def dispatch_pending_chat_messages(
                             custom_tool_additional_headers=custom_tool_additional_headers,
                             mcp_headers=mcp_headers,
                             agent_host=True,
-                            parked_agent_response_id=hosted_agents[0].response_id
-                            if hosted_agents
+                            parked_agent_response_id=host_run.response_id
+                            if host_run is not None
                             else None,
                             handed_admission=admission,
                         )
@@ -1284,22 +1280,19 @@ def dispatch_pending_chat_messages(
                         # The parked agents saved with the settings that the host
                         # tried end, as a root response that cannot continue
                         # does; others wait for a host with their own settings.
-                        for run in hosted_agents:
-                            if (
-                                run.model_configuration_id,
-                                run.temperature,
-                                run.tool_options,
-                            ) == (
-                                hosted_agents[0].model_configuration_id,
-                                hosted_agents[0].temperature,
-                                hosted_agents[0].tool_options,
-                            ):
-                                fail_suspended_response(
-                                    cache,
-                                    get_current_tenant_id(),
-                                    run.response_id,
-                                    resume_failure(error),
-                                )
+                        if host_run is not None:
+                            for run in hosted_agents:
+                                if run.matches_host_settings(
+                                    model_configuration_id=host_run.model_configuration_id,
+                                    temperature=host_run.temperature,
+                                    tool_options=host_run.tool_options,
+                                ):
+                                    fail_suspended_response(
+                                        cache,
+                                        get_current_tenant_id(),
+                                        run.response_id,
+                                        resume_failure(error),
+                                    )
                         raise
                     host_agent_work(host_setup, user, dispatch)
                     return

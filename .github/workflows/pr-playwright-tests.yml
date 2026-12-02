@@ -160,6 +160,10 @@ jobs:
               - 'uv.lock'
               - '.github/workflows/pr-playwright-tests.yml'
               - '.github/actions/setup-test-license/**'
+              - '.github/actions/prebuilt-image/**'
+              - '.github/actions/build-model-server-image/**'
+              - '.github/actions/build-playwright-image/**'
+              - '.github/actions/playwright-layer-cache/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
               - '.github/actions/dhi-base-images/**'
             airgap:
@@ -188,6 +192,9 @@ jobs:
               - '.github/workflows/pr-airgap-deployment-tests.yml'
               - '.github/workflows/pr-playwright-tests.yml'
               - '.github/actions/build-model-server-image/**'
+              - '.github/actions/prebuilt-image/**'
+              - '.github/actions/build-playwright-image/**'
+              - '.github/actions/playwright-layer-cache/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
               - '.github/actions/dhi-base-images/**'
             mcp_oauth:
@@ -203,6 +210,9 @@ jobs:
               - '.github/workflows/pr-playwright-tests.yml'
 
   build-web-image:
+    permissions:
+      actions: read
+      contents: read
     needs: changes
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -223,20 +233,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Format branch name for cache
-        id: format-branch
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          if [ -n "${PR_NUMBER}" ]; then
-            CACHE_SUFFIX="${PR_NUMBER}"
-          else
-            # shellcheck disable=SC2001
-            CACHE_SUFFIX=$(echo "${REF_NAME}" | sed 's/[^A-Za-z0-9._-]/-/g')
-          fi
-          echo "cache-suffix=${CACHE_SUFFIX}" >> $GITHUB_OUTPUT
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
 
@@ -255,41 +251,25 @@ jobs:
           # A PR test image does not ship; build on the public bases if dhi.io is down.
           required: "false"
 
-      # SKIP_TYPE_CHECK cuts the build time of this image. Types are still checked
-      # by the `typescript-check` prek hook in the Quality Checks PR workflow.
-      - name: Build and push Web Docker image
+      - name: Build web image
         id: build
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
+        uses: ./.github/actions/build-playwright-image
         with:
-          context: ./web
-          file: ./web/Dockerfile
-          platforms: linux/arm64
-          tags: ${{ env.RUNS_ON_ECR_CACHE }}:playwright-test-web-${{ github.run_id }}
-          # Reproducible builds would otherwise retag one digest every run and hit ECR's 1000-tags-per-image cap.
-          labels: ci.run-id=${{ github.run_id }}
-          push: true
-          # Attestations attach as ECR referrers to the image digest, which is
-          # stable across runs and caps out at 100 per subject.
-          provenance: false
-          sbom: false
+          image: web
+          target: runner
+          # The Quality Checks workflow already runs the TypeScript check.
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
             ${{ env.DHI_NODE_BUILD_ARGS }}
             SKIP_TYPE_CHECK=1
-          # Any pull_request job can push to the RunsOn ECR cache, so only fork PR runs,
-          # which get no secrets, import it. Other runs import only the published image.
-          cache-from: |
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:web-cache-{1}', env.RUNS_ON_ECR_CACHE, github.event.pull_request.head.sha) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:web-cache-{1}', env.RUNS_ON_ECR_CACHE, steps.format-branch.outputs.cache-suffix) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:web-cache', env.RUNS_ON_ECR_CACHE) || '' }}
-            type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-web-server:latest
-          cache-to: |
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:web-cache-${{ github.event.pull_request.head.sha || github.sha }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:web-cache-${{ steps.format-branch.outputs.cache-suffix }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:web-cache,mode=max
-          no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
+          published-image: ${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-web-server:latest
+          repository: ${{ env.RUNS_ON_ECR_CACHE }}
+          no-cache: ${{ vars.DOCKER_NO_CACHE }}
 
   build-backend-image:
+    permissions:
+      actions: read
+      contents: read
     needs: changes
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -299,7 +279,7 @@ jobs:
     runs-on:
       [
         runs-on,
-        runner=1cpu-linux-arm64,
+        runner=4cpu-linux-arm64,
         "run-id=${{ github.run_id }}-build-backend-image",
         "extras=ecr-cache",
       ]
@@ -312,20 +292,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Format branch name for cache
-        id: format-branch
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          if [ -n "${PR_NUMBER}" ]; then
-            CACHE_SUFFIX="${PR_NUMBER}"
-          else
-            # shellcheck disable=SC2001
-            CACHE_SUFFIX=$(echo "${REF_NAME}" | sed 's/[^A-Za-z0-9._-]/-/g')
-          fi
-          echo "cache-suffix=${CACHE_SUFFIX}" >> $GITHUB_OUTPUT
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
 
@@ -334,39 +300,22 @@ jobs:
         with:
           ecr-registry: ${{ vars.ECR_REGISTRY }}
 
-      - name: Build and push Backend Docker image
+      - name: Build backend image
         id: build
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
+        uses: ./.github/actions/build-playwright-image
         with:
-          context: ./backend
-          file: ./backend/Dockerfile
-          # The production image; the Dockerfile's default (last) stage is the dev variant.
+          image: backend
           target: runtime
-          platforms: linux/arm64
-          tags: ${{ env.RUNS_ON_ECR_CACHE }}:playwright-test-backend-${{ github.run_id }}
-          # Reproducible builds would otherwise retag one digest every run and hit ECR's 1000-tags-per-image cap.
-          labels: ci.run-id=${{ github.run_id }}
-          push: true
-          # Attestations attach as ECR referrers to the image digest, which is
-          # stable across runs and caps out at 100 per subject.
-          provenance: false
-          sbom: false
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
-          # Any pull_request job can push to the RunsOn ECR cache, so only fork PR runs,
-          # which get no secrets, import it. Other runs import only the published image.
-          cache-from: |
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:backend-cache-{1}', env.RUNS_ON_ECR_CACHE, github.event.pull_request.head.sha) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:backend-cache-{1}', env.RUNS_ON_ECR_CACHE, steps.format-branch.outputs.cache-suffix) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:backend-cache', env.RUNS_ON_ECR_CACHE) || '' }}
-            type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-backend:latest
-          cache-to: |
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:backend-cache-${{ github.event.pull_request.head.sha || github.sha }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:backend-cache-${{ steps.format-branch.outputs.cache-suffix }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:backend-cache,mode=max
-          no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
+          published-image: ${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-backend:latest
+          repository: ${{ env.RUNS_ON_ECR_CACHE }}
+          no-cache: ${{ vars.DOCKER_NO_CACHE }}
 
   build-model-server-image:
+    permissions:
+      actions: read
+      contents: read
     needs: changes
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -399,6 +348,7 @@ jobs:
           github-sha: ${{ github.event.pull_request.head.sha || github.sha }}
           run-id: ${{ github.run_id }}
           tag-prefix: playwright-test-model-server
+          persist-pr-digest: "true"
           platforms: linux/arm64
           ecr-registry: ${{ vars.ECR_REGISTRY }}
           docker-username: ${{ secrets.DOCKER_USERNAME }}

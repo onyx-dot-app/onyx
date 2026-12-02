@@ -6,7 +6,6 @@ from pydantic import BaseModel
 from ee.onyx.db.external_perm import ExternalUserGroup
 from ee.onyx.external_permissions.microsoft_utils.entra_groups import (
     ResolvedEntraGroup,
-    enumerate_entra_groups,
     expand_entra_group,
     list_nested_entra_groups,
     normalize_email,
@@ -433,10 +432,10 @@ def get_hierarchy_node_external_access_from_sharepoint(
 
 
 def get_sharepoint_external_groups(
-    reader: SharepointPermissionReader,
-    site_url: str,
-    enumerate_all_ad_groups: bool = False,
+    reader: SharepointPermissionReader, site_url: str
 ) -> list[ExternalUserGroup]:
+    """The groups that the site's role assignments name, with their members.
+    Groups that only a file or folder names are expanded by the caller."""
     assignments = reader.list_role_assignments(
         site_url=site_url,
         securable=SharepointSecurable(kind=SharepointSecurableKind.SITE),
@@ -450,22 +449,10 @@ def get_sharepoint_external_groups(
     groups_and_members: GroupsResult = _get_groups_and_members_recursively(
         reader, site_url, groups, is_group_sync=True
     )
-
-    external_user_groups: list[ExternalUserGroup] = [
+    return [
         ExternalUserGroup(id=group_name, user_emails=list(emails))
         for group_name, emails in groups_and_members.groups_to_emails.items()
     ]
-
-    if not enumerate_all_ad_groups:
-        logger.info(
-            "Skipping exhaustive Azure AD group enumeration. Only groups found in site role assignments are included."
-        )
-        return external_user_groups
-
-    already_resolved = set(groups_and_members.groups_to_emails.keys())
-    external_user_groups.extend(enumerate_entra_groups(reader, already_resolved))
-
-    return external_user_groups
 
 
 def get_entra_external_groups(

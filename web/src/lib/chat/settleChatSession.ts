@@ -18,6 +18,7 @@ import {
   useChatSessionStore,
   type SessionError,
 } from "@/app/app/stores/useChatSessionStore";
+import { packetRecipient } from "@/lib/chat/packetReads";
 import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
 import { asksUser, readWaitingToolRequests } from "@/lib/chat/toolApprovals";
 import {
@@ -852,12 +853,10 @@ export async function followChatSession({
       // does not
       if (!restoring && isBrowserOpenStart(packet.obj))
         openBrowserInChat(sessionId);
-      const modelIndex = packet.placement.model_index;
-      if (!multiModel) accumulated[0]!.push(packet);
-      // The overall stop has no model and ends every answer.
-      else if (modelIndex == null && packet.obj.type === "stop")
+      const recipient = packetRecipient(packet, responses.length);
+      if (recipient === "all")
         for (const output of accumulated) output.push(packet);
-      else accumulated[modelIndex ?? 0]?.push(packet);
+      else if (recipient !== null) accumulated[recipient]!.push(packet);
     }
   } catch (error) {
     if (error instanceof FetchError && error.status === 404)

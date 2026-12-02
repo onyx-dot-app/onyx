@@ -913,9 +913,12 @@ keeps its `replay` position with the stream ID it belongs to.
 `prepareSavedChat` keeps the local rows only when their `replay` belongs to
 the same stream; other rows reset, and the stream replays from cursor 0.
 `lib/chat/settleChatSession.ts:followChatSession` calls `resumeStream` with
-the stream ID and that cursor. In a multi-model turn it routes each packet to
-the row at `placement.model_index` in `response_ids`, and gives the overall
-stop to every answer. It publishes packets only at each `StreamCursor` line, so the cursor
+the stream ID and that cursor. Live and resumed multi-model streams use the
+same routing rule. An indexed packet goes to the answer at that position in
+`response_ids`. The router drops packets with indices outside the list or
+with non-integer indices. An unindexed stop goes to every answer. Other
+unindexed packets go to the first answer. Resume publishes packets only at
+each `StreamCursor` line, so the cursor
 and the packets it covers are stored together
 ([[streaming-protocol#buffer-gap-ends-resume]]). It holds the backlog until
 `replay_complete`, and marks it with `restoredPacketCount` so that
@@ -1158,7 +1161,7 @@ the fold control, then Chats, Agents, Scheduled and Customize, then the admin ge
 maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
-that screen, its menu the details), Scheduled (`/app/scheduled-tasks/**`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+that screen, its menu the details), Scheduled (`/app/scheduled-tasks/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
 Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`; on `/admin/craft/**` it adds a Craft row back to `/craft/v1`). `AppSidebar` and `AdminSidebar` both pass
 `AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
 and admin pages. Open, the rail's top corner is the close button, and the
@@ -1172,9 +1175,14 @@ holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
 `peek`/`onPeekChange` and `SidebarLayouts.RailPeek` do the timing). Folded,
 a window tab under the pointer shows its peek and no name tooltip; keyboard focus and an open sidebar show the tooltip. The admin sidebar
 does not peek. Clicking a window's rail tab, or the admin gear, opens the
-sidebar; a click while peeking docks the card in place. In Chat, a plain click
-on Chats keeps the open chat, so an incognito chat does not end; New Session
-starts over. On a shared chat, Chats starts a new session. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
+sidebar; a click while peeking docks the card in place. A window's tab returns
+to the page the user last had in that window, and the tab of the window shown
+goes to its home (Chats: a new session); folded, that click only opens the
+sidebar. `lib/sidebar/hooks.ts:useWindowPlaces` records each window's last page
+in `sessionStorage` (`lib/sidebar/windowPlaces.ts`), per browser tab. It records
+a chat once its load and its run lookup end, and skips incognito and shared chats; `app/app/services/lib.tsx:deleteChatSession` and
+`app/app/services/lib.tsx:deleteAllChatSessions` forget deleted chats, and a
+successful `lib/users/svc.ts:logout` forgets every place. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 

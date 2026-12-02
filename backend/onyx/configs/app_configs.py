@@ -1552,14 +1552,6 @@ TEAMS_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD = int(
     os.environ.get("TEAMS_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD", 20 * 1024 * 1024)
 )
 
-# When True, group sync enumerates every Azure AD group in the tenant (expensive).
-# When False (default), only groups found in site role assignments are synced.
-# This is the default; the SharePoint connector's "exhaustive_ad_enumeration"
-# config field overrides it per connector.
-SHAREPOINT_EXHAUSTIVE_AD_ENUMERATION = (
-    os.environ.get("SHAREPOINT_EXHAUSTIVE_AD_ENUMERATION", "").lower() == "true"
-)
-
 AIRTABLE_ATTACHMENT_SIZE_THRESHOLD = int(
     os.environ.get("AIRTABLE_ATTACHMENT_SIZE_THRESHOLD", 10 * 1024 * 1024)
 )

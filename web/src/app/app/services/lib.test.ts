@@ -3,7 +3,17 @@
 import { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { SessionEndReason } from "@/lib/auth/types";
-import { createChatSession, sendMessage } from "@/app/app/services/lib";
+import {
+  createChatSession,
+  deleteAllChatSessions,
+  deleteChatSession,
+  sendMessage,
+} from "@/app/app/services/lib";
+import {
+  clearWindowPlaces,
+  getWindowPlaces,
+  rememberWindowPlace,
+} from "@/lib/sidebar/windowPlaces";
 import { MAX_MENTIONS_PER_MESSAGE } from "@/lib/chat/types";
 
 jest.mock("swr", () => ({ mutate: jest.fn() }));
@@ -108,4 +118,33 @@ test("sendMessage sends each mention once, up to the per-message limit", async (
       .slice(0, MAX_MENTIONS_PER_MESSAGE)
       .map((name) => ({ type: "skill", name }))
   );
+});
+
+test("a deleted chat is no rail window's place", async () => {
+  clearWindowPlaces();
+  rememberWindowPlace("chat", "/app?chatId=gone");
+  const fetchSpy = jest
+    .spyOn(global, "fetch")
+    .mockResolvedValue(new Response(null, { status: 200 }));
+  try {
+    await deleteChatSession("gone");
+  } finally {
+    fetchSpy.mockRestore();
+  }
+  expect(getWindowPlaces().chat).toBeUndefined();
+});
+
+test("deleting all chats keeps only the places that show no chat", async () => {
+  clearWindowPlaces();
+  rememberWindowPlace("chat", "/app?chatId=gone");
+  rememberWindowPlace("customize", "/app/customize/plugins");
+  const fetchSpy = jest
+    .spyOn(global, "fetch")
+    .mockResolvedValue(new Response(null, { status: 200 }));
+  try {
+    await deleteAllChatSessions();
+  } finally {
+    fetchSpy.mockRestore();
+  }
+  expect(getWindowPlaces()).toEqual({ customize: "/app/customize/plugins" });
 });

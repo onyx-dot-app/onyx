@@ -80,6 +80,12 @@ def parse_labels(labels: dict[str, str]) -> tuple[str | None, UUID | None, int |
 class ContainerRuntime(abc.ABC):
     kind: ContainerRuntimeKind
 
+    @property
+    @abc.abstractmethod
+    def egress_proxy_address(self) -> str:
+        """host:port of the egress proxy as the container reaches it: the
+        address its own proxy environment names."""
+
     @abc.abstractmethod
     def prepare(self) -> None:
         """Make what every create needs (for example pull the image) before

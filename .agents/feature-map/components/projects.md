@@ -64,7 +64,7 @@ prepare_chat_turn                        chat/process_message.py
   resolve_context_user_files             project files and custom agent files, apart
                                          (ContextUserFiles); a file in both is the agent's
   capture_user_file_metadata             db/user_file.py: copies rows before the DB session closes
-  custom prompt                          project + agent instructions, built inline
+  custom prompt                          prompt_utils.combine_chat_instructions
   calculate_reserved_tokens
   extract_context_files                  all-or-nothing fit check, after the session closes
      fits    -> file_texts, image_files  -> project message (context-assembly)

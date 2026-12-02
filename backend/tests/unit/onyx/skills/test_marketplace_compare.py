@@ -36,9 +36,14 @@ def _ready(
     )
 
 
-def _current(name: str, content: str = "v1") -> CurrentSyncedPlugin:
+def _current(
+    name: str, content: str = "v1", skill_paths: list[str] | None = None
+) -> CurrentSyncedPlugin:
     return CurrentSyncedPlugin(
-        plugin_id=uuid4(), name=name, file_manifest=_manifest(content)
+        plugin_id=uuid4(),
+        name=name,
+        file_manifest=_manifest(content),
+        skill_paths=skill_paths or [],
     )
 
 
@@ -112,7 +117,16 @@ def test_every_removed_entry_deletes_its_plugin() -> None:
 
 def test_a_version_with_no_file_list_gets_a_new_version() -> None:
     plugin_id = UUID(int=1)
-    current = CurrentSyncedPlugin(plugin_id=plugin_id, name="tool", file_manifest=None)
+    current = CurrentSyncedPlugin(
+        plugin_id=plugin_id, name="tool", file_manifest=None, skill_paths=[]
+    )
     assert plan_marketplace_sync([_ready("tool")], [current]).add_version == {
         "tool": plugin_id
+    }
+
+
+def test_equal_files_with_other_skills_get_a_new_version() -> None:
+    current = _current("tool", skill_paths=["skills/a", "teams/eng/tdd"])
+    assert plan_marketplace_sync([_ready("tool")], [current]).add_version == {
+        "tool": current.plugin_id
     }

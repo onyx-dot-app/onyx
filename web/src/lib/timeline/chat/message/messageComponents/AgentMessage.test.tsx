@@ -1699,3 +1699,27 @@ describe("published files", () => {
     }
   });
 });
+
+test.each([
+  { alwaysShowFooter: true, hidden: false },
+  { alwaysShowFooter: false, hidden: true },
+])(
+  "alwaysShowFooter=$alwaysShowFooter: the time row is hidden until hover = $hidden",
+  async ({ alwaysShowFooter, hidden }) => {
+    seedSessionAwaitingAnswer();
+    render(
+      <AgentMessage
+        rawPackets={answerPackets}
+        chatState={chatState}
+        nodeId={NEW_ANSWER_NODE_ID}
+        llmManager={null}
+        timeSent="2026-01-01T12:00:00Z"
+        hideFooter
+        alwaysShowFooter={alwaysShowFooter}
+        disableTTS
+      />
+    );
+    const time = await screen.findByTestId("message-time");
+    expect(time.closest(".opacity-0") !== null).toBe(hidden);
+  }
+);

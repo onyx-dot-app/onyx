@@ -316,6 +316,10 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
     def _forget_sandbox(self, tenant_cache: CacheBackend, sandbox_id: UUID) -> None:
         """Delete the backend's own records of a purged sandbox."""
 
+    @abc.abstractmethod
+    def _egress_proxy_address(self) -> str:
+        """host:port of the egress proxy as commands in the sandbox reach it."""
+
     # Lifecycle
 
     def ensure_running(self, ref: HarnessSandboxRef) -> None:
@@ -606,11 +610,12 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         command_id = uuid4()
         # The chat session and the command are the user of the proxy URL, so
         # the egress proxy applies the app policies of this chat and can ask
-        # the call that waits on the command. The image sets the same address
-        # with no user (deployment/craft-fc/rootfs/build-rootfs.sh). Some
-        # clients send no proxy user without a password.
+        # the call that waits on the command. The sandbox's own environment
+        # sets the same address with no user. Some clients send no proxy user
+        # without a password.
         proxy_url = (
-            f"http://{command_proxy_user(ref.session_id, command_id)}:x@127.0.0.1:3128"
+            f"http://{command_proxy_user(ref.session_id, command_id)}:x@"
+            f"{self._egress_proxy_address()}"
         )
         if hold is not None:
             hold.begin(command_id)

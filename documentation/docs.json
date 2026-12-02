@@ -979,6 +979,166 @@
     {
       "source": "/overview/onyx_anywhere/mobile_app",
       "destination": "/overview/onyx_anywhere/desktop_app"
+    },
+    {
+      "source": "/connectors/overview",
+      "destination": "/admins/connectors/overview"
+    },
+    {
+      "source": "/admin/connectors/overview",
+      "destination": "/admins/connectors/overview"
+    },
+    {
+      "source": "/connectors",
+      "destination": "/admins/connectors/overview"
+    },
+    {
+      "source": "/admin/connectors",
+      "destination": "/admins/connectors/overview"
+    },
+    {
+      "source": "/introduction",
+      "destination": "/welcome"
+    },
+    {
+      "source": "/connectors/bookstack",
+      "destination": "/admins/connectors/official/bookstack"
+    },
+    {
+      "source": "/admin/connectors/official/bookstack",
+      "destination": "/admins/connectors/official/bookstack"
+    },
+    {
+      "source": "/connectors/slack/slack_indexed",
+      "destination": "/admins/connectors/official/slack/slack_indexed"
+    },
+    {
+      "source": "/connectors/slack-federated",
+      "destination": "/admins/connectors/official/slack/slack_federated"
+    },
+    {
+      "source": "/admin/getting_started/enterprise_edition",
+      "destination": "/admins/getting_started/enterprise_edition"
+    },
+    {
+      "source": "/admin/getting_started/slack_bot_setup",
+      "destination": "/admins/getting_started/slack_bot_setup"
+    },
+    {
+      "source": "/admin/connectors/official/jira",
+      "destination": "/admins/connectors/official/jira"
+    },
+    {
+      "source": "/admin/connectors/official/confluence",
+      "destination": "/admins/connectors/official/confluence"
+    },
+    {
+      "source": "/admin/connectors/official/file",
+      "destination": "/admins/connectors/official/file"
+    },
+    {
+      "source": "/admin/connectors/official/dropbox",
+      "destination": "/admins/connectors/official/dropbox"
+    },
+    {
+      "source": "/admin/connectors/official/gitlab",
+      "destination": "/admins/connectors/official/gitlab"
+    },
+    {
+      "source": "/admin/connectors/official/github",
+      "destination": "/admins/connectors/official/github"
+    },
+    {
+      "source": "/admin/connectors/official/salesforce",
+      "destination": "/admins/connectors/official/salesforce"
+    },
+    {
+      "source": "/admin/connectors/official/web",
+      "destination": "/admins/connectors/official/web"
+    },
+    {
+      "source": "/connectors/gitlab",
+      "destination": "/admins/connectors/official/gitlab"
+    },
+    {
+      "source": "/connectors/confluence",
+      "destination": "/admins/connectors/official/confluence"
+    },
+    {
+      "source": "/connectors/freshdesk",
+      "destination": "/admins/connectors/official/freshdesk"
+    },
+    {
+      "source": "/connectors/jira",
+      "destination": "/admins/connectors/official/jira"
+    },
+    {
+      "source": "/connectors/linear",
+      "destination": "/admins/connectors/official/linear"
+    },
+    {
+      "source": "/connectors/notion",
+      "destination": "/admins/connectors/official/notion"
+    },
+    {
+      "source": "/connectors/zendesk",
+      "destination": "/admins/connectors/official/zendesk"
+    },
+    {
+      "source": "/connectors/egnyte",
+      "destination": "/admins/connectors/official/egnyte"
+    },
+    {
+      "source": "/connectors/highspot",
+      "destination": "/admins/connectors/official/highspot"
+    },
+    {
+      "source": "/admin/ai_models/overview",
+      "destination": "/admins/ai_models/overview"
+    },
+    {
+      "source": "/admin/ai_models/google_ai",
+      "destination": "/admins/ai_models/google_ai"
+    },
+    {
+      "source": "/admin/ai_models/azure_openai",
+      "destination": "/admins/ai_models/azure_openai"
+    },
+    {
+      "source": "/admin/ai_models/custom_inference_provider",
+      "destination": "/admins/ai_models/custom_inference_provider"
+    },
+    {
+      "source": "/admin/agents/overview",
+      "destination": "/admins/agents/overview"
+    },
+    {
+      "source": "/admin/overview",
+      "destination": "/admins/overview"
+    },
+    {
+      "source": "/admin/user_management/users_and_groups",
+      "destination": "/admins/user_management/users_and_groups"
+    },
+    {
+      "source": "/admin/user_management/api_keys",
+      "destination": "/admins/user_management/api_keys"
+    },
+    {
+      "source": "/admins/ai_models/litellm",
+      "destination": "/admins/ai_models/litellm_proxy"
+    },
+    {
+      "source": "/admins/ai_models/lm-studio",
+      "destination": "/admins/ai_models/lm_studio"
+    },
+    {
+      "source": "/admins/ai_models/lmstudio",
+      "destination": "/admins/ai_models/lm_studio"
+    },
+    {
+      "source": "/overview/getting_started/open_source_statement",
+      "destination": "/overview/miscellaneous/open_source_statement"
     }
   ],
   "logo": {

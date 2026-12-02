@@ -67,13 +67,16 @@ export function highlightMatch(text: string, query: string): React.ReactNode {
 }
 
 /** A window of the app rail. Each window has its own sidebar. */
-export type SidebarWindow =
-  | "chat"
-  | "agents"
-  | "scheduled"
-  | "customize"
-  | "settings"
-  | "admin";
+export const SIDEBAR_WINDOWS = [
+  "chat",
+  "agents",
+  "scheduled",
+  "customize",
+  "settings",
+  "admin",
+] as const;
+
+export type SidebarWindow = (typeof SIDEBAR_WINDOWS)[number];
 
 function isUnder(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`);

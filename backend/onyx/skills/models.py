@@ -67,10 +67,9 @@ class SkillMetadata(BaseModel):
     @classmethod
     def validate_description(cls, value: str) -> str:
         value = strip_bidi_controls(value)
+        # The chat catalog cuts a long description, so any length is allowed.
         if not value.strip():
             raise ValueError("must not be empty")
-        if len(value) > 1024:
-            raise ValueError("must be at most 1024 characters")
         if "\x00" in value:
             raise ValueError("must not contain a NUL character")
         return value
@@ -82,8 +81,6 @@ class SkillMetadata(BaseModel):
             return None
         if not value.strip():
             raise ValueError("must not be empty when provided")
-        if len(value) > 500:
-            raise ValueError("must be at most 500 characters")
         return value
 
 

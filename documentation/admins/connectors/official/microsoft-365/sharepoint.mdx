@@ -173,6 +173,8 @@ The group sync starts as soon as the connector exists, and the document sync run
 so permissions are in place before anything becomes searchable.
 A user's access comes from their own account and from the groups they belong to,
 both SharePoint site groups and Entra ID security groups, including nested ones.
+An Entra ID group that only a folder or file grants, and not the site,
+gets its members at the first group sync after the document sync finds it.
 Set `SHAREPOINT_PERMISSION_DOC_SYNC_FREQUENCY` and `SHAREPOINT_PERMISSION_GROUP_SYNC_FREQUENCY` (seconds)
 to change the intervals on a self-hosted deployment.
 

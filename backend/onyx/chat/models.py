@@ -484,6 +484,19 @@ class ParkedRun(BaseModel):
     temperature: float | None = None
     tool_options: ToolOptions | None = None
 
+    def matches_host_settings(
+        self,
+        *,
+        model_configuration_id: int | None,
+        temperature: float | None,
+        tool_options: ToolOptions | None,
+    ) -> bool:
+        return (
+            self.model_configuration_id == model_configuration_id
+            and self.temperature == temperature
+            and self.tool_options == tool_options
+        )
+
     @property
     def is_root(self) -> bool:
         """Whether the run is a root response, which continues in a turn."""

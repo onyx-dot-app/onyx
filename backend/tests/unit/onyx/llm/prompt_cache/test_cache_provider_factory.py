@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_request import ChatCompletionMessage, SystemMessage, UserMessage
 from onyx.llm.prompt_cache.processor import process_with_prompt_cache
@@ -14,6 +16,7 @@ def _config(
     provider: str,
     model_name: str,
     custom_config: dict[str, str] | None = None,
+    deployment_name: str | None = None,
 ) -> LLMConfig:
     return LLMConfig(
         model_provider=provider,
@@ -21,6 +24,7 @@ def _config(
         temperature=0,
         max_input_tokens=200_000,
         custom_config=custom_config,
+        deployment_name=deployment_name,
     )
 
 
@@ -112,6 +116,64 @@ def test_bedrock_unknown_model_stays_noop() -> None:
     assert isinstance(adapter, NoOpPromptCacheProvider)
 
 
+def test_vertex_claude_models_get_anthropic_adapter() -> None:
+    for config in (
+        _config("vertex_ai", "claude-sonnet-5"),
+        _config("vertex_ai", "claude-opus-4-5@20251101"),
+        _config("vertex_ai", "sonnet-alias", deployment_name="claude-sonnet-5"),
+    ):
+        adapter: PromptCacheProvider = get_provider_adapter(config)
+        assert isinstance(adapter, AnthropicPromptCacheProvider), config
+
+
+def test_vertex_gemini_models_add_no_cache_markers() -> None:
+    adapter: PromptCacheProvider = get_provider_adapter(
+        _config("vertex_ai", "gemini-3-pro")
+    )
+    assert isinstance(adapter, NoOpPromptCacheProvider)
+
+
+def test_vertex_claude_request_body_carries_cache_control() -> None:
+    from litellm.llms.vertex_ai.vertex_ai_partner_models.anthropic.transformation import (
+        VertexAIAnthropicConfig,
+    )
+
+    from onyx.llm import models as app
+    from onyx.llm.multi_llm import prepare_request_messages
+
+    request = app.GenerationRequest(
+        system_prompt="shared head",
+        messages=[
+            app.SystemMessage(content="user info", cacheable=True),
+            app.UserMessage(content="earlier question", cacheable=True),
+            app.AssistantMessage(
+                content=[app.TextContent(text="earlier answer")], cacheable=True
+            ),
+            app.UserMessage(content="new question"),
+        ],
+    )
+    messages, _ = prepare_request_messages(
+        request, _config("vertex_ai", "claude-sonnet-5")
+    )
+    body: dict[str, Any] = VertexAIAnthropicConfig().transform_request(
+        model="claude-sonnet-5",
+        messages=[message.model_dump(exclude_none=True) for message in messages],
+        optional_params={"max_tokens": 32},
+        litellm_params={},
+        headers={},
+    )
+
+    ephemeral = {"type": "ephemeral"}
+    assert [block["text"] for block in body["system"]] == ["shared head", "user info"]
+    assert body["system"][0]["cache_control"] == ephemeral
+    # The context breakpoint ends before the newest question in the prefix.
+    assert body["system"][1]["cache_control"] == ephemeral
+    earlier_question, earlier_answer, new_question = body["messages"]
+    assert "cache_control" not in earlier_question["content"][-1]
+    assert earlier_answer["content"][-1]["cache_control"] == ephemeral
+    assert all("cache_control" not in block for block in new_question["content"])
+
+
 def test_direct_providers_unchanged() -> None:
     assert isinstance(
         get_provider_adapter(_config("openai", "gpt-6-luna")),
@@ -143,12 +205,11 @@ def test_anthropic_marks_head_context_and_tail_breakpoints() -> None:
     ]
     suffix: list[ChatCompletionMessage] = [UserMessage(content="new request")]
 
-    processed, _ = process_with_prompt_cache(
+    processed = process_with_prompt_cache(
         llm_config=_config("anthropic", "claude-sonnet-5"),
         cacheable_prefix=prefix,
         suffix=suffix,
         continuation=False,
-        with_metadata=False,
     )
 
     assert processed[0].cache_control == {"type": "ephemeral"}
@@ -161,12 +222,11 @@ def test_anthropic_single_message_prefix_marks_one_breakpoint() -> None:
     prefix: list[ChatCompletionMessage] = [SystemMessage(content="system prompt")]
     suffix: list[ChatCompletionMessage] = [UserMessage(content="new request")]
 
-    processed, _ = process_with_prompt_cache(
+    processed = process_with_prompt_cache(
         llm_config=_config("anthropic", "claude-sonnet-5"),
         cacheable_prefix=prefix,
         suffix=suffix,
         continuation=False,
-        with_metadata=False,
     )
 
     assert processed[0].cache_control == {"type": "ephemeral"}
