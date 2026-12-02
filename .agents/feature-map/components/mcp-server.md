@@ -42,10 +42,10 @@
   a question turn ends on the prefetch alone.
   `extensions/agent-plugin/README.md` is the user-facing description.
 - **A user exports that plugin for claude.ai.** The Connect AI Tools section
-  of Accounts & Access in user settings
+  of 3rd Party Access in user settings
   (`sections/oauth-provider/ConnectAiTools.tsx`) has a Download button, which
   gets a zip from
-  `GET /plugins/onyx-plugin/export`, which any member can call. The zip is the plugin folder
+  `GET /plugins/onyx-plugin/export` (`server/features/skill/api.py`), which any member can call. The zip is the plugin folder
   without the marketplace file and the `*.test.ts` files. The Claude files are edited: the deployment's
   MCP URL is fixed in `.mcp.json`, with no token header and no URL option,
   because claude.ai chat takes no install options. The user
