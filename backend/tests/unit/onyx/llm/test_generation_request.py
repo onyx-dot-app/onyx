@@ -35,6 +35,7 @@ from onyx.llm.models import (
     GenerationOptions,
     GenerationRequest,
     NamedToolChoice,
+    ReasoningEffort,
     SystemMessage,
     TextContent,
     ThinkingBlock,
@@ -658,3 +659,19 @@ def test_bare_argument_recovery_uses_allowed_tools_without_changing_semantic_cho
     assert provider.calls[0]["tool_choice"] == ToolChoiceOptions.AUTO
     assert request.options.tool_choice == ToolChoiceOptions.REQUIRED
     assert [call.name for call in message.tool_calls] == ["search"]
+
+
+def test_head_digest_follows_the_options_that_key_the_prompt_cache() -> None:
+    request = GenerationRequest(
+        system_prompt="Answer briefly.", options=GenerationOptions(max_tokens=100)
+    )
+
+    def with_options(**options: object) -> str:
+        return request.model_copy(
+            update={"options": request.options.model_copy(update=options)}
+        ).head_digest()
+
+    # The output limit does not key the cache.
+    assert with_options(max_tokens=200) == request.head_digest()
+    assert with_options(tool_choice=ToolChoiceOptions.NONE) != request.head_digest()
+    assert with_options(reasoning_effort=ReasoningEffort.HIGH) != request.head_digest()
