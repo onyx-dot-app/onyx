@@ -437,10 +437,7 @@ class Agent:
             self._latest_run = run
         config = RunConfig(
             llm=self.llm,
-            defaults=PreparedStep(
-                system_prompt=self.system_prompt,
-                options=self.options.model_copy(deep=True),
-            ),
+            defaults=self._step_defaults(),
             tools=tools,
             tool_phases=self._tool_phases,
             approval_required=frozenset(
@@ -477,25 +474,34 @@ class Agent:
         no model, so it can rebuild a request that the provider has cached."""
         hooks, tools = self._bind()
         state = self.state
-        prepared = PreparedStep(
-            system_prompt=self.system_prompt, options=self.options.model_copy(deep=True)
+        phase_tools, prepared = _prepare_step(
+            self._step_defaults(),
+            hooks,
+            tools,
+            self._tool_phases,
+            StepInput(
+                history=tuple(state.messages),
+                input_messages=(),
+                messages=(),
+                step=AgentStep(index=0, limit=max_steps),
+            ),
         )
-        if hooks.prepare_step is not None:
-            prepared = hooks.prepare_step(
-                StepInput(
-                    history=tuple(state.messages),
-                    input_messages=(),
-                    messages=(),
-                    step=AgentStep(index=0, limit=max_steps),
-                )
-            )
-        phase_tools, prepared = _resolve_step_tools(tools, self._tool_phases, prepared)
-        request = prepared.generation_request(
-            working_messages(state.messages, state.checkpoint),
+        request, _ = _working_request(
+            prepared,
+            state.messages,
+            state.checkpoint,
             tools=[tool.definition for tool in phase_tools],
+            input_start=None,
         )
         return _limit_output(
             resolve_token_budget(self.llm), request, request_tokens(request)
+        )
+
+    def _step_defaults(self) -> PreparedStep:
+        """The settings of a step that the feature does not prepare."""
+        return PreparedStep(
+            system_prompt=self.system_prompt,
+            options=self.options.model_copy(deep=True),
         )
 
     def resume(
@@ -581,6 +587,10 @@ class Run:
         self._state = state
         self._history = history if history is not None else AgentState()
         self._token_counts: dict[str, int] = {}
+        # The last model request and its epoch start time, which starts the
+        # clock of the provider's cache entry. Read after the run ends.
+        self.last_request: GenerationRequest | None = None
+        self.last_request_started_at: float | None = None
         # Tool call IDs of the conversation and this run; built on the first step.
         self._tool_call_ids: set[str] | None = None
         self.cancellation_signal = cancellation_signal
@@ -1821,37 +1831,35 @@ def _advance_loop(
             if not run.begin_work_cycle():
                 return RunStatus.SUSPENDED
             step = AgentStep(index=progress.step_index, limit=progress.step_limit)
-            prepare = run.config.hooks.prepare_step
-            prepared = run.config.defaults
             ownership = (
                 run.coordination.coordinator.ownership if run.coordination else None
             )
             received = ownership.receive_inputs(run) if ownership is not None else []
-            if prepare is not None:
-                previous = (
-                    _step_result(
-                        run,
-                        progress.previous_options,
-                        progress.step_index - 1,
+            phase_tools, prepared = _prepare_step(
+                run.config.defaults,
+                run.config.hooks,
+                run.config.tools,
+                run.config.tool_phases,
+                # Built from recorded, validated objects: not validated again.
+                StepInput.model_construct(
+                    history=tuple(run._history.messages),
+                    input_messages=tuple(run._state.input_messages),
+                    messages=tuple(run._state.messages),
+                    step=step,
+                    previous=_step_result(
+                        run, progress.previous_options, progress.step_index - 1
                     )
                     if progress.step_index > 0
-                    else None
+                    else None,
+                    received_inputs=tuple(received),
                 )
-                # Built from recorded, validated objects: not validated again.
-                prepared = prepare(
-                    StepInput.model_construct(
-                        history=tuple(run._history.messages),
-                        input_messages=tuple(run._state.input_messages),
-                        messages=tuple(run._state.messages),
-                        step=step,
-                        previous=previous,
-                        received_inputs=tuple(received),
-                    )
-                )
-                cancellation_signal.check()
+                if run.config.hooks.prepare_step is not None
+                else None,
+            )
+            cancellation_signal.check()
             if prepared.input_messages is None:
                 prepared = prepared.model_copy(update={"input_messages": received})
-            if not _advance_step(run, llm, prepared, step):
+            if not _advance_step(run, llm, prepared, phase_tools, step):
                 continue
         if progress.action == RunAction.TOOLS:
             if not _execute_tools(run):
@@ -1861,12 +1869,22 @@ def _advance_loop(
     raise RuntimeError("Run exhausted its steps without a terminal decision")
 
 
-def _resolve_step_tools(
+def _prepare_step(
+    defaults: PreparedStep,
+    hooks: RunHooks,
     tools: Sequence[AgentTool],
     tool_phases: Mapping[str, frozenset[str]],
-    prepared: PreparedStep,
+    step_input: StepInput | None,
 ) -> tuple[tuple[AgentTool, ...], PreparedStep]:
-    """Resolve fixed schemas and validate step permissions before model or tool effects."""
+    """The step's settings, from the feature's preparation of `step_input`
+    or the agent's defaults, and its tools. Resolves fixed schemas and
+    validates step permissions before model or tool effects."""
+    if hooks.prepare_step is None:
+        prepared = defaults
+    elif step_input is None:
+        raise RuntimeError("Bug: a prepared step needs its step input")
+    else:
+        prepared = hooks.prepare_step(step_input)
     phase_names = None
     if prepared.tool_phase is not None:
         phase_names = tool_phases.get(prepared.tool_phase)
@@ -1904,13 +1922,11 @@ def _advance_step(
     run: Run,
     llm: LLM,
     prepared: PreparedStep,
+    phase_tools: tuple[AgentTool, ...],
     step: AgentStep,
 ) -> bool:
     """Record the step and generate; return False when another owner took its input."""
     cancellation_signal = run.cancellation_signal
-    phase_tools, prepared = _resolve_step_tools(
-        run.config.tools, run.config.tool_phases, prepared
-    )
     allowed = prepared.allowed_tool_names
     run._step_tools = [
         tool for tool in phase_tools if allowed is None or tool.name in allowed
@@ -2013,6 +2029,8 @@ def _advance_step(
             "Agent run %s step %d: generation started", run._state.run_id, step.index
         )
         generation_started = time.monotonic()
+        run.last_request = request
+        run.last_request_started_at = time.time()
         completed = False
         try:
             with closing(llm.stream(request, generation_context)) as events:
@@ -2115,16 +2133,13 @@ def _compact_context(
     cancellation_signal = run.cancellation_signal
     previous = run._state.checkpoint
     input_start = len(run._history.messages) if run._state.input_messages else None
-    try:
-        messages = working_messages(source, previous, input_start=input_start)
-    except CheckpointMismatchError as error:
-        logger.info("Ignoring compaction checkpoint: %s", error)
+    request, applied = _working_request(
+        prepared, source, previous, tools=tools, input_start=input_start
+    )
+    if applied is None and previous is not None:
         previous = None
-        messages = list(source)
         with run.execution_lock:
             run._state.checkpoint = None
-    cancellation_signal.check()
-    request = prepared.generation_request(messages, tools=tools)
     cancellation_signal.check()
     budget = context_budget(llm)
     output = resolve_token_budget(llm)
@@ -2196,6 +2211,25 @@ def _compact_context(
         cancellation_signal.check()
         run._state.checkpoint = selected_checkpoint
     return _limit_output(output, candidate_request, candidate_size)
+
+
+def _working_request(
+    prepared: PreparedStep,
+    source: list[Message],
+    checkpoint: CompactionCheckpoint | None,
+    *,
+    tools: Sequence[ToolDefinition],
+    input_start: int | None,
+) -> tuple[GenerationRequest, CompactionCheckpoint | None]:
+    """The step's request over the history that the checkpoint leaves, and
+    the checkpoint it applied. A checkpoint that does not match the history
+    is ignored: the request then holds the whole history, with None."""
+    try:
+        messages = working_messages(source, checkpoint, input_start=input_start)
+    except CheckpointMismatchError as error:
+        logger.info("Ignoring compaction checkpoint: %s", error)
+        return prepared.generation_request(source, tools=tools), None
+    return prepared.generation_request(messages, tools=tools), checkpoint
 
 
 def _truncate_context(

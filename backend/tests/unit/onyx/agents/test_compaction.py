@@ -1416,7 +1416,11 @@ def test_summary_without_batch_fallback_fails_when_the_cache_cannot_be_read() ->
     assert not model.summaries
 
 
-def test_step_request_is_the_first_request_of_a_run_without_input() -> None:
+# A checkpoint whose cutoff is not in the history is ignored by both.
+@pytest.mark.parametrize("cutoff", ["answer", "missing"])
+def test_step_request_is_the_first_request_of_a_run_without_input(
+    cutoff: str,
+) -> None:
     requests: list[GenerationRequest] = []
 
     def reply(request: GenerationRequest, _: CancellationSignal) -> AssistantMessage:
@@ -1435,7 +1439,7 @@ def test_step_request_is_the_first_request_of_a_run_without_input() -> None:
             messages=_cached_history()[:4],
             checkpoint=CompactionCheckpoint(
                 summary="The old question was answered.",
-                covered_through_message_id="answer",
+                covered_through_message_id=cutoff,
             ),
         ),
     )

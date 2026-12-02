@@ -430,6 +430,13 @@ def _summarize_from_step_request(
             "Cached-prefix summary failed; summarizing in batches", exc_info=True
         )
         return ""
+    if response.usage is not None and response.usage.prompt_tokens:
+        logger.info(
+            "Cached-prefix summary read %d of %d prompt tokens from the cache (ratio %.2f)",
+            response.usage.cache_read_input_tokens,
+            response.usage.prompt_tokens,
+            response.usage.cache_read_input_tokens / response.usage.prompt_tokens,
+        )
     summary = _summary_text(response)
     if (
         not summary
