@@ -29,7 +29,7 @@ export interface ChatShortcutActions {
  */
 export function useResetNewSession(): () => void {
   const appPosition = useAppPosition();
-  const { reset, setAppMode } = useQueryController();
+  const { reset } = useQueryController();
   const { user } = useUser();
   // The saved mode as the query provider reads it: Auto and Search stay.
   const savedMode = user?.preferences?.default_app_mode?.toLowerCase();
@@ -37,9 +37,8 @@ export function useResetNewSession(): () => void {
     savedMode === "auto" || savedMode === "search" ? savedMode : "chat";
   return useCallback(() => {
     if (!appPosition.isNewSession()) return;
-    setAppMode(defaultMode);
-    reset();
-  }, [appPosition, defaultMode, reset, setAppMode]);
+    reset(defaultMode);
+  }, [appPosition, defaultMode, reset]);
 }
 
 /** The actions behind the chat shortcuts. */

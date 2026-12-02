@@ -280,14 +280,22 @@ export function QueryControllerProvider({
   /**
    * Reset all state to initial values
    */
-  const reset = useCallback(() => {
-    abortPendingRequests();
-    setQuery(null);
-    setState({ phase: "idle", appMode: appModeRef.current });
-    setSearchResults([]);
-    setLlmSelectedDocIds(null);
-    setError(null);
-  }, [abortPendingRequests]);
+  const reset = useCallback(
+    (appMode?: AppMode) => {
+      abortPendingRequests();
+      // Unlike setAppMode, this applies outside idle too, e.g. from search
+      // results.
+      if (appMode && businessTier && searchUiEnabled) {
+        appModeRef.current = appMode;
+      }
+      setQuery(null);
+      setState({ phase: "idle", appMode: appModeRef.current });
+      setSearchResults([]);
+      setLlmSelectedDocIds(null);
+      setError(null);
+    },
+    [abortPendingRequests, businessTier, searchUiEnabled]
+  );
 
   const value: QueryControllerValue = useMemo(
     () => ({
