@@ -277,7 +277,8 @@ rss: true
     so an air-gapped deployment that keeps another self-hosted model, such as nomic,
     must have it in the model server's cache before the upgrade. On Helm,
     the cache survives a pod replacement only with a persistent volume at `/app/.cache/huggingface`
-    (`inferenceCapability.volumes`); Compose keeps it in the `model_cache_huggingface` volume.
+    (`inferenceCapability.volumes` and `inferenceCapability.volumeMounts`, with a claim that you create);
+    Compose keeps it in the `model_cache_huggingface` volume.
     Otherwise the API server stops after `LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT` (default 1800 seconds);
     set it to `0` to skip the wait.
   - **Owner-only credentials.** Only a credential's owner can edit, share, rename or delete it, also through the admin
