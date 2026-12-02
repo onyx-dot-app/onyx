@@ -128,7 +128,8 @@ it to emails, group SIDs and exclusion groups.
    access when the share is not shown to let in every domain user
    (`external_permissions/smb/access.py:SmbAccessResolver.paths_access`), so a
    narrowed share or a confirmation taken back removes stored access. A path
-   prefix that passes through a junction, a symbolic link or a DFS link counts
+   prefix that passes through a junction, a symbolic link or a DFS link, or
+   through a folder the account can neither list nor read, counts
    as not shown, because its files can come from another share
    (`connectors/smb/connector.py:path_prefix_crosses_link`).
 8. `security-descriptor-uses-internals` **The access list read uses smbclient

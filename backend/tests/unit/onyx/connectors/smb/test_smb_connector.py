@@ -638,3 +638,13 @@ def test_a_parent_too_large_to_list_is_checked_on_its_own() -> None:
     )
 
     assert smb_connector.path_prefix_crosses_link(ops, "Projects") is True
+
+
+def test_a_folder_that_cannot_be_checked_counts_as_a_link() -> None:
+    """The sync then gives the files no access instead of stopping."""
+    connector, ops = _connector(
+        {"": SmbAccessDeniedError("denied")}, path_prefix="Dept/Plans"
+    )
+    ops.stat.side_effect = SmbAccessDeniedError("denied")
+
+    assert smb_connector.path_prefix_crosses_link(ops, "Dept/Plans") is True

@@ -211,7 +211,8 @@ This applies when Onyx read share permissions that let in fewer users,
 and when Onyx cannot read them and the confirmation is off. If the file server fails on the request in another way,
 the permission sync stops with an error and keeps the access it stored before.
 
-The check also fails when a folder on the way to the **Path Prefix** is a junction, a symbolic link or a DFS link.
+The check also fails when a folder on the way to the **Path Prefix** is a junction, a symbolic link or a DFS link,
+or when the service account can neither list nor read such a folder.
 The files below such a folder can come from another share, whose permissions Onyx does not check. Set **File Server**,
 **Share Name** and **Path Prefix** to the place where the files are.
 
