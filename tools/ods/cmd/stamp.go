@@ -15,19 +15,21 @@ var stampRepoName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 func NewStampCommand() *cobra.Command {
 	var repo string
+	var allowOSS bool
 	cmd := &cobra.Command{
 		Use:   "stamp <pr-number> [pr-number...]",
 		Short: "Approve pull requests with your authenticated GitHub CLI account",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runStamp(cmd, repo, args)
+			return runStamp(cmd, repo, args, allowOSS)
 		},
 	}
 	cmd.Flags().StringVarP(&repo, "repo", "R", "onyx", "Repository name within onyx-dot-app")
+	cmd.Flags().BoolVar(&allowOSS, "allow-oss", false, "Also approve PRs from external contributors")
 	return cmd
 }
 
-func runStamp(cmd *cobra.Command, repoName string, args []string) error {
+func runStamp(cmd *cobra.Command, repoName string, args []string, allowOSS bool) error {
 	if !stampRepoName.MatchString(repoName) || repoName == "." || repoName == ".." {
 		return fmt.Errorf("--repo expects a repository name within onyx-dot-app, such as onyx-internal")
 	}
@@ -46,7 +48,7 @@ func runStamp(cmd *cobra.Command, repoName string, args []string) error {
 		return fmt.Errorf("GitHub returned an empty reviewer login")
 	}
 	for _, number := range numbers {
-		if err := stampPR(cmd, repoName, number, login); err != nil {
+		if err := stampPR(cmd, repoName, number, login, allowOSS); err != nil {
 			return err
 		}
 	}
@@ -75,6 +77,7 @@ const stampPRQuery = `query($repo: String!, $number: Int!, $login: String!) {
 	repository(owner: "onyx-dot-app", name: $repo) {
 		pullRequest(number: $number) {
 			state reviewDecision headRefOid
+			authorAssociation author { __typename login }
 			reviews(author: $login, last: 1, states: [APPROVED, CHANGES_REQUESTED, DISMISSED]) {
 				nodes { state commit { oid } }
 			}
@@ -82,7 +85,7 @@ const stampPRQuery = `query($repo: String!, $number: Int!, $login: String!) {
 	}
 }`
 
-func stampPR(cmd *cobra.Command, repoName, number, login string) error {
+func stampPR(cmd *cobra.Command, repoName, number, login string, allowOSS bool) error {
 	repo := "onyx-dot-app/" + repoName
 	view := exec.CommandContext(cmd.Context(), "gh", "api", "graphql", "-f", "query="+stampPRQuery,
 		"-f", "repo="+repoName, "-F", "number="+number, "-f", "login="+login, "--jq", ".data.repository.pullRequest")
@@ -92,8 +95,12 @@ func stampPR(cmd *cobra.Command, repoName, number, login string) error {
 		return fmt.Errorf("look up %s#%s: %w", repo, number, err)
 	}
 	var pr struct {
-		State, ReviewDecision, HeadRefOid string
-		Reviews                           struct {
+		State, ReviewDecision, HeadRefOid, AuthorAssociation string
+		Author                                               struct {
+			Type  string `json:"__typename"`
+			Login string
+		}
+		Reviews struct {
 			Nodes []struct {
 				State  string
 				Commit struct{ Oid string }
@@ -108,6 +115,10 @@ func stampPR(cmd *cobra.Command, repoName, number, login string) error {
 	}
 	if pr.State != "OPEN" {
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Skipping #%s (%s).\n", number, strings.ToLower(pr.State))
+		return err
+	}
+	if !allowOSS && !stampAuthorAllowed(pr.AuthorAssociation, pr.Author.Type, pr.Author.Login) {
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Skipping #%s (external author; use --allow-oss to include).\n", number)
 		return err
 	}
 	if pr.ReviewDecision == "APPROVED" {
@@ -128,4 +139,15 @@ func stampPR(cmd *cobra.Command, repoName, number, login string) error {
 	}
 	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Approved %s#%s.\n", repo, number)
 	return err
+}
+
+func stampAuthorAllowed(association, actorType, login string) bool {
+	switch actorType {
+	case "User":
+		return association == "MEMBER" || association == "OWNER"
+	case "Bot":
+		return login == "devin-ai-integration" || login == "dependabot" || login == "mintlify"
+	default:
+		return false
+	}
 }

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -28,7 +29,7 @@ func TestStampApprovesEligiblePRs(t *testing.T) {
 			cmd := NewStampCommand()
 			var output bytes.Buffer
 			cmd.SetOut(&output)
-			cmd.SetArgs(append(slices.Clone(tc.flags), "1", "2", "3", "4", "01", "5", "6", "7"))
+			cmd.SetArgs(append(slices.Clone(tc.flags), "--allow-oss", "1", "2", "3", "4", "01", "5", "6", "7"))
 			if err := cmd.Execute(); err != nil {
 				t.Fatal(err)
 			}
@@ -77,7 +78,7 @@ func TestStampStopsOnError(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := gitrelFakeGH(t, "\"api user \"*) echo reviewer ;;\n"+tc.gh)
 			cmd := NewStampCommand()
-			cmd.SetArgs(tc.args)
+			cmd.SetArgs(append([]string{"--allow-oss"}, tc.args...))
 			cmd.SetOut(io.Discard)
 			cmd.SetErr(io.Discard)
 			if err := cmd.Execute(); err == nil {
@@ -85,6 +86,44 @@ func TestStampStopsOnError(t *testing.T) {
 			}
 			if got := calls(); len(got) != tc.wantCalls {
 				t.Fatalf("unexpected gh calls: %q", got)
+			}
+		})
+	}
+}
+
+func TestStampAuthorPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		actor, login, association string
+		allowOSS, approve         bool
+	}{
+		{"User", "teammate", "MEMBER", false, true},
+		{"User", "owner", "OWNER", false, true},
+		{"Bot", "devin-ai-integration", "CONTRIBUTOR", false, true},
+		{"Bot", "dependabot", "NONE", false, true},
+		{"Bot", "mintlify", "CONTRIBUTOR", false, true},
+		{"Bot", "other-app", "CONTRIBUTOR", false, false},
+		{"User", "dependabot", "CONTRIBUTOR", false, false},
+		{"User", "outside", "COLLABORATOR", false, false},
+		{"User", "outside", "CONTRIBUTOR", true, true},
+		{"", "", "NONE", false, false},
+	} {
+		t.Run(tc.actor+"-"+tc.login+"-"+tc.association, func(t *testing.T) {
+			calls := gitrelFakeGH(t, fmt.Sprintf(`
+"api user "*) echo reviewer ;;
+"api graphql "*) echo '{"state":"OPEN","authorAssociation":"%s","author":{"__typename":"%s","login":"%s"}}' ;;`, tc.association, tc.actor, tc.login))
+			args := []string{"1"}
+			if tc.allowOSS {
+				args = append(args, "--allow-oss")
+			}
+			cmd := NewStampCommand()
+			cmd.SetArgs(args)
+			cmd.SetOut(io.Discard)
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			reviews := gitrelCallsWithPrefix(calls(), "pr", "review")
+			if (len(reviews) > 0) != tc.approve {
+				t.Fatalf("expected approval %v, got %v", tc.approve, reviews)
 			}
 		})
 	}
