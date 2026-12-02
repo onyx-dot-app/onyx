@@ -104,10 +104,11 @@ def cacheable_message_count(messages: Sequence[app.Message]) -> int:
     )
 
 
-# custom_config keys that hold credentials, such as api keys, AWS secrets,
-# session tokens and Vertex credentials.
+# custom_config keys that hold credentials: a name segment such as key, token
+# or credentials (api_key, AWS_SECRET_ACCESS_KEY, vertex_credentials), not a
+# routing key that only contains one (portkey_api_mode).
 _CREDENTIAL_CONFIG_KEY = re.compile(
-    r"key|secret|token|credential|password", re.IGNORECASE
+    r"(^|_)(key|secret|token|credentials?|password)(_|$)", re.IGNORECASE
 )
 
 

@@ -164,3 +164,19 @@ def test_digest_follows_routing_but_not_credentials_in_custom_config() -> None:
                 update={"custom_config": {**custom, **credentials}}
             )
             assert prompt_cache_digest(request, rotated) == digest
+
+
+def test_digest_keeps_routing_keys_that_contain_a_credential_word() -> None:
+    request = _request()
+    portkey = CONFIG.model_copy(
+        update={
+            "model_provider": "portkey",
+            "custom_config": {"portkey_api_mode": "chat"},
+        }
+    )
+    messages = portkey.model_copy(
+        update={"custom_config": {"portkey_api_mode": "messages"}}
+    )
+    assert prompt_cache_digest(request, portkey) != prompt_cache_digest(
+        request, messages
+    )
