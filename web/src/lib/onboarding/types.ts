@@ -60,7 +60,6 @@ export type OnboardingActions = {
   prevStep: () => void;
   goToStep: (step: OnboardingStep) => void;
   setButtonActive: (active: boolean) => void;
-  updateName: (name: string) => void;
   updateData: (data: Partial<OnboardingData>) => void;
   setLoading: (isLoading: boolean) => void;
   setError: (error: string | undefined) => void;
