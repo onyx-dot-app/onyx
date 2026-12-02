@@ -3,8 +3,9 @@
 Windows gives a user a file over the network only when both the share
 permissions and the file's NTFS permissions allow it. Permission sync reads
 the NTFS permissions of each file, so its access is right only when the share
-lets in every user: Everyone, Authenticated Users or Domain Users with Read,
-and no deny entry for a user.
+lets in every user: Everyone or Authenticated Users with Read (or another
+principal, such as Domain Users, whose members are every user), and no deny
+entry for a user.
 """
 
 from pydantic import BaseModel
