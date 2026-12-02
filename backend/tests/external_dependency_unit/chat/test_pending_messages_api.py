@@ -2805,15 +2805,18 @@ def test_stop_subagents_interrupts_unfinished_agents_without_waking_the_root(
     assert any("The user stopped this agent." in text for text in seen)
 
 
+@pytest.mark.parametrize("deadline_first", [False, True])
 def test_stop_subagents_wins_over_a_finish_before_control_reads_it(
     client: TestClient,
     chat: ChatSession,
     owner: User,
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
+    deadline_first: bool,
 ) -> None:
-    """An agent that finishes after Stop returns, before the turn's control
-    poll reads the Stop, still records the Stop and wakes no agent."""
+    """An agent that finishes, or reaches its deadline, after Stop returns and
+    before the turn's control poll reads the Stop, still records the Stop and
+    wakes no agent."""
     started, release, released = Event(), Event(), Event()
     control_free, control_held = Event(), Event()
     control_free.set()
@@ -2841,12 +2844,15 @@ def test_stop_subagents_wins_over_a_finish_before_control_reads_it(
         return store, view
 
     def generate(
-        request: GenerationRequest, _signal: CancellationSignal
+        request: GenerationRequest, signal: CancellationSignal
     ) -> AssistantMessage:
         texts = [message.text for message in request.messages]
         if "Long task" in texts:
             started.set()
             assert release.wait(30)
+            if deadline_first:
+                signal.cancel("deadline")
+                signal.check()
             return AssistantMessage(content=[TextContent(text="Finished anyway")])
         if any(isinstance(message, ToolResultMessage) for message in request.messages):
             return AssistantMessage(content=[TextContent(text="Started")])
