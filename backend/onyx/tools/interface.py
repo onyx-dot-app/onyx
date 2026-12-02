@@ -17,6 +17,7 @@ from onyx.agents.tools import (
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.configs.constants import MessageType
 from onyx.llm.models import Message, ToolDefinition, ToolResult
+from onyx.tools.action_call_limit import count_action_call
 from onyx.tools.models import (
     DEFAULT_CODE_MODE_RESULT,
     CapabilityEntry,
@@ -260,6 +261,10 @@ class Tool(abc.ABC):
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
+    # True for tools that call out to a service the tenant added: each run
+    # counts toward the playground's action call limit
+    # (onyx/tools/action_call_limit.py).
+    counts_as_action_call: ClassVar[bool] = False
 
     @property
     def execution_mode(self) -> ToolExecutionMode:
@@ -369,6 +374,8 @@ class Tool(abc.ABC):
         def execute() -> ToolOutcome:
             if observation:
                 observation.tool_started(kind)
+            if self.counts_as_action_call:
+                count_action_call()
             return self._run(invocation, context)
 
         result = _invoke_tool(self.name, invocation, execute)

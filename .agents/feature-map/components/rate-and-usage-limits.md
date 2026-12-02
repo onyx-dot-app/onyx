@@ -42,7 +42,10 @@ limits are CE.
   larger file inside a zip, is refused before anything is saved. The
   Integrations page shows what is used of the 5 MCP servers and the 5 custom
   APIs (OpenAPI or GraphQL); at a cap that add option is greyed out with a
-  tooltip, and the server refuses one more either way. A
+  tooltip, and the server refuses one more either way. The AI may make 60
+  action calls (MCP tools, custom APIs, catalog apps) a minute for the team;
+  past that a call is not made, and the AI is told to say it is a playground
+  limit and to try again in a minute. A
   playground team may store 2 GB (`USAGE_LIMIT_STORAGE_MB_PLAYGROUND`) of
   uploaded files, over chat, projects and File connectors; an upload that
   would pass it is refused
@@ -317,6 +320,18 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   (`web/src/sections/integrations/AddIntegrationMenu.tsx`); a link that opens
   the add form of a capped kind shows the cap in place of the form
   (`web/src/sections/integrations/AddIntegrationForm.tsx`).
+- **Action calls a minute.** On the playground a tenant may make
+  `PLAYGROUND_ACTION_CALLS_PER_MINUTE` (60) outbound action calls a minute:
+  `backend/onyx/tools/action_call_limit.py:count_action_call`, called by
+  `Tool.run` (`backend/onyx/tools/interface.py`) before `_run` for tools with
+  `counts_as_action_call` (`MCPTool`, `ApiTool` and so its REST and GraphQL
+  tools, `PresetActionTool`). Every runner goes through `Tool.run`: chat,
+  agents, deep research and code mode. The count is a cache `incr` per tenant
+  per clock minute (`action_calls:<minute>`), atomic on Redis and Postgres,
+  so the limit is exact; a cache error lets the call through. Past it the
+  call raises `ToolCallException`, which the tool runner turns into an error
+  result that tells the AI to explain the limit. Not a usage type: no
+  database row, no tenant override.
 - **Connector file size.** On the playground one file uploaded to a File
   connector may have up to `PLAYGROUND_CONNECTOR_FILE_MAX_MB` (100) MB.
   `backend/onyx/server/documents/connector.py:upload_files`, which the create,
@@ -578,6 +593,9 @@ rejected signup attempt still counts.
 
 ## Known issues
 
+- **Craft's action calls are not counted.** Craft's sandbox reaches MCP
+  servers and apps through its egress proxy, not `Tool.run`, so the
+  playground's action call limit does not see them.
 - **Some uploads never free storage.** Deleting a File connector deletes the
   files in its list, which frees them. A file removed from the list before
   (`files/update` drops it from the list and keeps it stored) and a Google

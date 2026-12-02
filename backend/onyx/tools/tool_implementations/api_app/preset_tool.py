@@ -128,6 +128,8 @@ class PresetActionTool(Tool):
     the other-request action: each request in the URL scope that is no other
     action."""
 
+    counts_as_action_call = True
+
     rank = ToolRank.INTEGRATION
 
     def __init__(

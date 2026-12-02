@@ -365,6 +365,11 @@ USAGE_LIMIT_MCP_SERVERS_PLAYGROUND = int(
 USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND = int(
     os.environ.get("USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND", "5")
 )
+# Outbound action calls (MCP, custom API and catalog app actions) a playground
+# tenant may make in one minute.
+PLAYGROUND_ACTION_CALLS_PER_MINUTE = int(
+    os.environ.get("PLAYGROUND_ACTION_CALLS_PER_MINUTE", "60")
+)
 # Megabytes one file uploaded to a File connector may have on the playground;
 # each file in a zip counts on its own.
 PLAYGROUND_CONNECTOR_FILE_MAX_MB = int(
