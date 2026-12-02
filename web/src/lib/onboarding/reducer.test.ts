@@ -4,6 +4,7 @@ import {
   OnboardingStep,
   OnboardingState,
 } from "@/lib/onboarding/types";
+import { ADMIN_STEPS } from "@/lib/onboarding/constants";
 
 describe("onboardingReducer", () => {
   describe("initial state", () => {
@@ -11,7 +12,7 @@ describe("onboardingReducer", () => {
       expect(initialState).toEqual({
         currentStep: OnboardingStep.PreStep,
         stepIndex: 0,
-        totalSteps: 3,
+        steps: ADMIN_STEPS,
         data: {},
         isButtonActive: true,
         isLoading: false,
@@ -234,7 +235,7 @@ describe("onboardingReducer", () => {
       const state: OnboardingState = {
         currentStep: OnboardingStep.PostStep,
         stepIndex: 4,
-        totalSteps: 3,
+        steps: ADMIN_STEPS,
         data: { userName: "Alice", llmProviders: ["openai"] },
         isButtonActive: false,
         isLoading: true,

@@ -14615,17 +14615,6 @@
       },
       "title": "Wie soll {appName} Sie nennen?"
     },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "Alles bereit!"
-      },
-      "save": {
-        "label": "Speichern"
-      },
-      "toasts": {
-        "saveNameFailed": "Der Name konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "Verbinden Sie ein Modell, um zu chatten."

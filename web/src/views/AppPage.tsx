@@ -8,7 +8,6 @@ import {
 } from "@opal/navigation";
 import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import { loginPath } from "@/lib/auth/paths";
-import { getUserAddressedName } from "@/lib/users/svc";
 import { endIncognitoSession } from "@/app/app/services/lib";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
@@ -830,7 +829,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const onboardingVisible =
     isWelcomeFocus &&
     isOnboardingResolved &&
-    (showOnboarding || !getUserAddressedName(user)) &&
+    showOnboarding &&
     !onboardingDismissed;
 
   // In a chat, the messages scroll under the composer row, so the scrollbar
@@ -847,9 +846,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const hasAgentStarterMessages =
     (activeAgent?.starter_messages?.length ?? 0) > 0;
   // The input bar's disabled rule; suggestion clicks send like it, so they
-  // share it. Intentionally enabled during name-only onboarding
-  // (showOnboarding=false), since LLM providers are already configured and
-  // the user can chat.
+  // share it.
   const composerDisabled =
     (!llmManager.isLoadingProviders && llmManager.hasAnyProvider === false) ||
     // Only while the onboarding steps are on screen.

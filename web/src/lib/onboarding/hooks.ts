@@ -2,7 +2,11 @@
 
 import { useReducer, useCallback, useEffect, useRef, useState } from "react";
 import { onboardingReducer, initialState } from "@/lib/onboarding/reducer";
-import { STEP_CONFIG, STEP_NAVIGATION } from "@/lib/onboarding/constants";
+import {
+  STEP_CONFIG,
+  onboardingSteps,
+  prevStepIn,
+} from "@/lib/onboarding/constants";
 import {
   OnboardingActions,
   OnboardingActionType,
@@ -76,7 +80,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   hasProviders: boolean;
 } {
   const [state, dispatch] = useReducer(onboardingReducer, initialState);
-  const { user, refreshUser } = useUser();
+  const { user, refreshUser, isAdmin } = useUser();
 
   // Get provider data from ProviderContext instead of duplicating the call
   const {
@@ -126,6 +130,8 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       return;
     }
     hasInitializedForUserRef.current = user.id;
+    const steps = onboardingSteps(isAdmin);
+    dispatch({ type: OnboardingActionType.SET_STEPS, steps });
 
     // Pre-populate state with existing data
     if (userName) {
@@ -140,7 +146,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     });
 
     // Resume where the user left off, as long as every earlier step is still
-    // done. Otherwise, fall through to the earliest incomplete step.
+    // done.
     const savedStep = readOnboardingProgress(user.id);
     const furthestReachable = !userName
       ? OnboardingStep.Name
@@ -149,6 +155,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
         : OnboardingStep.PostStep;
     if (
       savedStep !== null &&
+      steps.includes(savedStep) &&
       STEP_CONFIG[savedStep].index <= STEP_CONFIG[furthestReachable].index
     ) {
       dispatch({
@@ -161,39 +168,17 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
               : true,
       });
       dispatch({ type: OnboardingActionType.GO_TO_STEP, step: savedStep });
-      return;
     }
-
-    // Determine the earliest incomplete step
-    // Name step is incomplete if userName is not set
-    if (!userName) {
-      // Stay at the pre-step (no dispatch needed, this is the initial state)
-      return;
-    }
-
-    // LlmSetup step is incomplete if no LLM providers are configured
-    if (!hasLlmProviders) {
-      dispatch({
-        type: OnboardingActionType.SET_BUTTON_ACTIVE,
-        isButtonActive: false,
-      });
-      dispatch({
-        type: OnboardingActionType.GO_TO_STEP,
-        step: OnboardingStep.LlmSetup,
-      });
-      return;
-    }
-
-    // The required steps are done - go to the optional setup step
-    dispatch({
-      type: OnboardingActionType.SET_BUTTON_ACTIVE,
-      isButtonActive: true,
-    });
-    dispatch({
-      type: OnboardingActionType.GO_TO_STEP,
-      step: OnboardingStep.OptionalSetup,
-    });
-  }, [llmProviders, isLoadingProviders, userName, hasLlmProviders, user]);
+    // Otherwise the flow starts at its first step: no step is skipped, even
+    // one that is already done.
+  }, [
+    llmProviders,
+    isLoadingProviders,
+    userName,
+    hasLlmProviders,
+    user,
+    isAdmin,
+  ]);
 
   const nextStep = useCallback(() => {
     dispatch({
@@ -236,7 +221,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 
   const prevStep = useCallback(() => {
     // The step landed on decides whether Next can be pressed there.
-    const target = STEP_NAVIGATION[state.currentStep].prev;
+    const target = prevStepIn(state.steps, state.currentStep);
     if (target !== undefined) {
       const isActive =
         target === OnboardingStep.Name
@@ -396,7 +381,10 @@ export function useShowOnboarding({
   const [resolvedUserId, setResolvedUserId] = useState<string | undefined>(
     undefined
   );
-  const { isAdmin } = useUser();
+  const { isAdmin, user } = useUser();
+  // Everyone sets a name: a user without one gets onboarding, in their own
+  // sequence (members see only the name step).
+  const needsName = !!user && !getUserAddressedName(user);
 
   // Read localStorage once userId is available to check if onboarding was dismissed
   useEffect(() => {
@@ -419,9 +407,9 @@ export function useShowOnboarding({
   // Re-check when userId changes (logout/login, account switching without full reload).
   const hasCheckedOnboardingForUserId = useRef<string | undefined>(undefined);
 
-  // Evaluate onboarding once per user after data loads.
-  // Show onboarding only if no LLM providers are configured.
-  // Skip entirely if user has existing chat sessions.
+  // Evaluate onboarding once per user after data loads. A user without a
+  // name always gets it. Otherwise only an admin does, when no LLM provider
+  // is configured and they have no chat sessions yet.
   useEffect(() => {
     if (userId === undefined) return;
 
@@ -448,6 +436,7 @@ export function useShowOnboarding({
       if (
         showOnboarding &&
         hasAnyProvider &&
+        !needsName &&
         onboardingState.stepIndex === 0 &&
         !hasSavedProgress
       ) {
@@ -458,7 +447,7 @@ export function useShowOnboarding({
     hasCheckedOnboardingForUserId.current = userId;
     setResolvedUserId(userId);
 
-    if (hasSavedProgress) {
+    if (hasSavedProgress || needsName) {
       setShowOnboarding(true);
       return;
     }
@@ -470,8 +459,10 @@ export function useShowOnboarding({
     }
 
     // Show onboarding if no LLM providers are configured.
-    setShowOnboarding(hasAnyProvider === false);
+    setShowOnboarding(isAdmin && hasAnyProvider === false);
   }, [
+    needsName,
+    isAdmin,
     isLoadingProviders,
     isLoadingChatSessions,
     hasAnyProvider,
