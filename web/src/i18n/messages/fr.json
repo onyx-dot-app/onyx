@@ -6647,7 +6647,6 @@
         "description": "Cette modification retire des modèles utilisés par défaut. Choisissez un modèle pour remplacer chacun.",
         "deleteDescription": "Ce fournisseur porte des modèles par défaut. Choisissez un modèle pour remplacer chacun.",
         "confirm": "Continuer",
-        "cleared": "Aucun autre modèle ne peut le remplacer. Le modèle par défaut est retiré.",
         "flows": {
           "chat": {
             "lost": "Aucun autre modèle de chat n'est sélectionné. Le chat est désactivé."
@@ -14296,8 +14295,7 @@
         "imageProcessing": "Traitement d'images par défaut",
         "chatNaming": "Nommage des chats par défaut",
         "searchSelection": "Décision de recherche par défaut",
-        "decision": "Décision par défaut",
-        "craft": "Craft par défaut"
+        "decision": "Décision par défaut"
       },
       "modelTypes": {
         "chat": "Chat",

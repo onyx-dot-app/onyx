@@ -6647,7 +6647,6 @@
         "description": "Diese Änderung entfernt Modelle, die Standards halten. Wählen Sie für jeden ein Ersatzmodell.",
         "deleteDescription": "Dieser Anbieter hält Standards. Wählen Sie für jeden ein Ersatzmodell.",
         "confirm": "Weiter",
-        "cleared": "Kein anderes Modell kann dies übernehmen. Der Standard wird entfernt.",
         "flows": {
           "chat": {
             "lost": "Kein anderes Chatmodell ist ausgewählt. Der Chat wird deaktiviert."
@@ -14296,8 +14295,7 @@
         "imageProcessing": "Standard-Bildverarbeitung",
         "chatNaming": "Standard-Chatbenennung",
         "searchSelection": "Standard-Suchentscheidung",
-        "decision": "Standardentscheidung",
-        "craft": "Standard-Craft"
+        "decision": "Standardentscheidung"
       },
       "modelTypes": {
         "chat": "Chat",

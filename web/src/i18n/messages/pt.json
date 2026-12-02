@@ -6647,7 +6647,6 @@
         "description": "Esta alteração remove modelos que são padrão. Escolha um modelo para substituir cada um.",
         "deleteDescription": "Este provedor tem modelos padrão. Escolha um modelo para substituir cada um.",
         "confirm": "Continuar",
-        "cleared": "Nenhum outro modelo pode substituí-lo. O padrão é removido.",
         "flows": {
           "chat": {
             "lost": "Nenhum outro modelo de chat está selecionado. O chat é desativado."
@@ -14296,8 +14295,7 @@
         "imageProcessing": "Processamento de imagens padrão",
         "chatNaming": "Nomeação de chats padrão",
         "searchSelection": "Decisão de pesquisa padrão",
-        "decision": "Decisão padrão",
-        "craft": "Craft padrão"
+        "decision": "Decisão padrão"
       },
       "modelTypes": {
         "chat": "Chat",

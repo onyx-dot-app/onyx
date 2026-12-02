@@ -6647,7 +6647,6 @@
         "description": "Este cambio quita modelos que son predeterminados. Elige un modelo que sustituya a cada uno.",
         "deleteDescription": "Este proveedor tiene modelos predeterminados. Elige un modelo que sustituya a cada uno.",
         "confirm": "Continuar",
-        "cleared": "Ningún otro modelo puede sustituirlo. Se quita el valor predeterminado.",
         "flows": {
           "chat": {
             "lost": "No hay otro modelo de chat seleccionado. El chat se desactiva."
@@ -14296,8 +14295,7 @@
         "imageProcessing": "Procesamiento de imágenes predeterminado",
         "chatNaming": "Nombres de chat predeterminados",
         "searchSelection": "Decisión de búsqueda predeterminada",
-        "decision": "Decisión predeterminada",
-        "craft": "Craft predeterminado"
+        "decision": "Decisión predeterminada"
       },
       "modelTypes": {
         "chat": "Chat",
