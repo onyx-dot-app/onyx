@@ -116,7 +116,8 @@ The **Actions** tab also sets the approval policy for each tool. The policy appl
   The upgrade sets **Allow** for the tools that exist at upgrade time, so they keep running without a prompt.
   On a deployment where users used the earlier Craft feature, servers that were available in Craft do not get **Allow**.
   On those servers, a tool keeps a policy that an administrator set, and a tool with no setting uses its default policy.
-  The tools of all other servers get **Allow**. Tools with the **Ask** policy now need approval in Chat.
+  The tools of all other servers get **Allow**, unless an administrator already set a policy for the tool.
+  Tools with the **Ask** policy now need approval in Chat.
   The upgrade keeps the policies that an administrator already set. New tools, new servers,
   and new installations use the default policy of each tool, described below.
 
