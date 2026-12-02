@@ -11,6 +11,7 @@ import re
 from typing import TypedDict
 
 from onyx.db.enums import LLMModelFlowType
+from onyx.db.models import ModelConfiguration
 from onyx.llm.constants import (
     BEDROCK_MODEL_NAME_MAPPINGS,
     MODEL_PREFIX_TO_VENDOR,
@@ -317,19 +318,25 @@ def filter_model_configurations(
     """
     from onyx.server.manage.llm.models import ModelConfigurationView
 
-    all_model_names = {mc.name for mc in model_configurations}
+    def is_image_only(mc: ModelConfiguration) -> bool:
+        flows = mc.llm_model_flow_types
+        return (
+            LLMModelFlowType.IMAGE_GENERATION in flows
+            and LLMModelFlowType.CHAT not in flows
+        )
+
+    # Image models are linked one by one, so a dated one is never a duplicate.
+    all_model_names = {mc.name for mc in model_configurations if not is_image_only(mc)}
 
     filtered_configs = []
     for model_configuration in model_configurations:
-        flows = model_configuration.llm_model_flow_types
-        if (
-            not include_image_generation
-            and LLMModelFlowType.IMAGE_GENERATION in flows
-            and LLMModelFlowType.CHAT not in flows
-        ):
-            continue
+        if is_image_only(model_configuration):
+            if not include_image_generation:
+                continue
         # Skip dated duplicates when non-dated version exists
-        if should_filter_as_dated_duplicate(model_configuration.name, all_model_names):
+        elif should_filter_as_dated_duplicate(
+            model_configuration.name, all_model_names
+        ):
             continue
         filtered_configs.append(
             ModelConfigurationView.from_model(

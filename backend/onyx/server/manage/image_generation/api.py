@@ -1,6 +1,3 @@
-import hashlib
-import re
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -16,6 +13,7 @@ from onyx.db.image_generation import (
     get_image_generation_config,
     is_model_used_for_image_generation,
     link_image_generation_model__no_commit,
+    linked_image_provider_id,
     move_default_image_model__no_commit,
     rename_image_generation_model__no_commit,
     set_default_image_generation_config,
@@ -315,12 +313,6 @@ def create_config(
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
 
 
-def _linked_image_provider_id(llm_provider_id: int, model_name: str) -> str:
-    slug = re.sub(r"[^a-z0-9._-]+", "-", model_name.lower()).strip("-")
-    digest = hashlib.sha256(model_name.encode()).hexdigest()[:8]
-    return f"llm-{llm_provider_id}-{slug}-{digest}"
-
-
 @admin_router.get("/llm-providers")
 def list_llm_provider_image_models(
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
@@ -414,7 +406,7 @@ def link_config(
             f"LLM provider {config_link.llm_provider_id} not found",
         )
 
-    image_provider_id = _linked_image_provider_id(llm_provider.id, model_name)
+    image_provider_id = linked_image_provider_id(llm_provider.id, model_name)
     if get_image_generation_config(
         db_session, image_provider_id
     ) or is_model_used_for_image_generation(db_session, llm_provider.id, model_name):
