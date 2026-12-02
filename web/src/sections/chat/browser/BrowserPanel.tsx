@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -45,6 +51,10 @@ interface BrowserPanelProps {
   // The chat's browser stream; the right panel owns it, so that its tab
   // strip lists the browser's pages
   stream: BrowserStream;
+  // A view only: no control, navigation, prompt answers or input
+  readOnly?: boolean;
+  // Shown just under the page's frame
+  footer?: ReactNode;
 }
 
 /**
@@ -53,7 +63,12 @@ interface BrowserPanelProps {
  * page's dialogs and file choosers. The right panel's tab strip lists and
  * switches the pages, as T3 Code's right panel lists its browser tabs.
  */
-export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
+export function BrowserPanel({
+  sessionId,
+  stream,
+  readOnly = false,
+  footer,
+}: BrowserPanelProps) {
   const t = useTranslations("chat.browser");
   const { state, send } = stream;
   const { connection, tabs, selectedTabId, control } = state;
@@ -63,7 +78,7 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
     selectedTab !== null && state.agentPointer?.tab === selectedTab.id
       ? state.agentPointer.pointer
       : null;
-  const controlling = control === "you";
+  const controlling = !readOnly && control === "you";
   // Only the controller answers the page's file chooser
   const fileChooser = controlling ? state.fileChooser : null;
 
@@ -168,33 +183,35 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
         inputLabel={t("urlBar.label")}
         placeholder={t("urlBar.placeholder")}
       >
-        <Dropdown width={50} align="end">
-          <Dropdown.Trigger asChild>
-            <Button
-              icon={SvgMoreHorizontal}
-              prominence="tertiary"
-              size="md"
-              tooltip={t("moreMenu.label")}
-              aria-label={t("moreMenu.label")}
+        {!readOnly && (
+          <Dropdown width={50} align="end">
+            <Dropdown.Trigger asChild>
+              <Button
+                icon={SvgMoreHorizontal}
+                prominence="tertiary"
+                size="md"
+                tooltip={t("moreMenu.label")}
+                aria-label={t("moreMenu.label")}
+              />
+            </Dropdown.Trigger>
+            <Dropdown.Data
+              sizePreset="secondary"
+              label={t("moreMenu.label")}
+              items={[
+                {
+                  kind: "action",
+                  id: "clear",
+                  title: t("clearData.action"),
+                  icon: SvgTrash,
+                  danger: true,
+                  onSelect: () => setConfirmingClear(true),
+                },
+              ]}
             />
-          </Dropdown.Trigger>
-          <Dropdown.Data
-            sizePreset="secondary"
-            label={t("moreMenu.label")}
-            items={[
-              {
-                kind: "action",
-                id: "clear",
-                title: t("clearData.action"),
-                icon: SvgTrash,
-                danger: true,
-                onSelect: () => setConfirmingClear(true),
-              },
-            ]}
-          />
-        </Dropdown>
+          </Dropdown>
+        )}
       </PanelUrlBar>
-      {live && selectedTab !== null && (
+      {live && selectedTab !== null && !readOnly && (
         <ControlBar
           control={control}
           onTake={() => send({ type: "takeControl" })}
@@ -211,6 +228,7 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
           send={send}
           inputRef={surfaceInputRef}
           dropInputRef={stream.dropInputRef}
+          footer={footer}
         />
         {!live ||
         selectedTab === null ||
@@ -218,12 +236,19 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
           !selectedTab.dialog &&
           !fileChooser) ? (
           <BrowserStatus
-            status={live && selectedTab !== null ? "blank" : connection}
+            status={
+              readOnly && live
+                ? "waiting"
+                : live && selectedTab !== null
+                  ? "blank"
+                  : connection
+            }
             onRetry={stream.retry}
             onNewTab={() => send({ type: "newTab" })}
           />
         ) : (
           // Shown only with a prompt, so it blocks no clicks on the page
+          !readOnly &&
           (selectedTab.dialog || fileChooser) && (
             <Section
               height="auto"
@@ -336,8 +361,9 @@ function ControlBar({ control, onTake, onRelease }: ControlBarProps) {
 }
 
 interface BrowserStatusProps {
-  // The connection's state, or "blank" for a page with no URL yet
-  status: BrowserConnectionState | "blank";
+  // The connection's state, "blank" for a page with no URL yet, or "waiting"
+  // for the agent in a view only
+  status: BrowserConnectionState | "blank" | "waiting";
   onRetry: () => void;
   onNewTab: () => void;
 }
@@ -347,6 +373,12 @@ function BrowserStatus({ status, onRetry, onNewTab }: BrowserStatusProps) {
   const t = useTranslations("chat.browser");
   const content = (() => {
     switch (status) {
+      case "waiting":
+        return {
+          icon: SvgGlobe,
+          title: t("status.waiting.title"),
+          description: t("status.waiting.description"),
+        };
       case "blank":
         // As T3 Code's empty preview: the URL bar opens a page
         return {

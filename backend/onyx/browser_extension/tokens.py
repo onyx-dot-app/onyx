@@ -5,8 +5,6 @@ since the websocket learns its tenant from the token."""
 import secrets
 from uuid import UUID
 
-from pydantic import ValidationError
-
 from onyx.browser_extension.models import ExtensionTokenData
 from onyx.cache.factory import get_shared_cache_backend
 
@@ -29,9 +27,4 @@ def issue_extension_token(user_id: UUID, tenant_id: str) -> str:
 
 def redeem_extension_token(token: str) -> ExtensionTokenData | None:
     raw = get_shared_cache_backend().getdel(_token_key(token))
-    if raw is None:
-        return None
-    try:
-        return ExtensionTokenData.model_validate_json(raw)
-    except ValidationError:
-        return None
+    return None if raw is None else ExtensionTokenData.model_validate_json(raw)

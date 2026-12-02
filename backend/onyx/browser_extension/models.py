@@ -33,18 +33,26 @@ class GrantTab(BaseModel):
     origin: str = Field(default="", max_length=300)
     # "human" while the user's own input holds the tab
     controller: Literal["agent", "human"] = "agent"
+    # True while another tab is in front of it; Chrome does not paint it
+    background: bool = False
 
 
-class ChromeGrant(BaseModel):
+class GrantReport(BaseModel):
+    """A grant's tabs as the extension reports them after a bind and after
+    each change."""
+
+    chat_session_id: UUID
+    tabs: list[GrantTab] = Field(max_length=50)
+    current: str | None = None
+
+
+class ChromeGrant(GrantReport):
     """The access of one installation to one chat. The allowed sites are not
     stored: they are the chat's session approvals plus `once_origins`."""
 
     user_id: UUID
     installation_id: UUID
-    chat_session_id: UUID
     chat_title: str = Field(max_length=500)
-    tabs: list[GrantTab] = Field(max_length=50)
-    current: str | None = None
     expires_at: float
     # True when the extension's side panel started the binding; the extension
     # ends it when the panel closes.
@@ -55,13 +63,30 @@ class ChromeGrant(BaseModel):
     once_response_id: int | None = None
 
 
-class GrantReport(BaseModel):
-    """A grant's tabs as the extension reports them after a bind and after
-    each change."""
+class FrameReport(BaseModel):
+    """One JPEG frame of the grant's current tab, from the extension."""
 
     chat_session_id: UUID
-    tabs: list[GrantTab] = Field(max_length=50)
-    current: str | None = None
+    tab_id: str = Field(max_length=50)
+    # Page CSS size
+    width: int = Field(ge=1, le=20000)
+    height: int = Field(ge=1, le=20000)
+    # Base64 JPEG
+    data: str = Field(max_length=3 << 20)
+    # Set when stored; changes with each one.
+    seq: int = 0
+
+
+class PointerReport(BaseModel):
+    """The agent's mouse move or click, in CSS px of the tab."""
+
+    chat_session_id: UUID
+    tab_id: str = Field(max_length=50)
+    phase: Literal["move", "click"]
+    x: float
+    y: float
+    # Set when stored; changes with each one.
+    seq: int = 0
 
 
 class CommandError(BaseModel):

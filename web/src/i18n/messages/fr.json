@@ -13894,6 +13894,10 @@
           "title": "Aucune page n'est ouverte",
           "description": "Les pages que l'agent ouvre s'affichent ici. Vous pouvez aussi ouvrir un nouvel onglet."
         },
+        "waiting": {
+          "title": "En attente de l'agent",
+          "description": "La page que l'agent utilise dans votre Chrome s'affiche ici."
+        },
         "disconnected": {
           "title": "Le navigateur s'est déconnecté",
           "description": "Nouvelle tentative de connexion."
@@ -13949,6 +13953,10 @@
       "idle": {
         "title": "Votre Chrome est prêt",
         "description": "Quand l'agent utilise votre Chrome, vous le regardez ici. Onyx vous demande avant d'utiliser chaque site."
+      },
+      "background": {
+        "title": "Travail dans un onglet en arrière-plan",
+        "description": "Chrome n'affiche pas d'aperçu d'un onglet derrière d'autres onglets. Ouvrez l'onglet de l'agent dans Chrome pour le regarder."
       },
       "using": {
         "title": "Utilisation de votre Chrome",

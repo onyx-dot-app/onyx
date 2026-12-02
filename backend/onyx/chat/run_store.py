@@ -205,6 +205,11 @@ def _ownership_lock(cache: CacheBackend, response_id: int) -> Iterator[None]:
         lock.release()
 
 
+def response_is_running(cache: CacheBackend, response_id: int) -> bool:
+    """Whether an owner runs the response now."""
+    return cache.exists(_owner_key(response_id))
+
+
 def ownerless_response_ids(
     cache: CacheBackend, response_ids: Collection[int]
 ) -> set[int]:

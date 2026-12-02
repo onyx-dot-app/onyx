@@ -102,8 +102,7 @@ interface ChatRightPanelProps {
   browserAvailable?: boolean;
   // The "+" menu offers the user's own Chrome
   chromeAvailable?: boolean;
-  // The turns that this view saw start; a turn picks its browser when it
-  // starts
+  // The turns that this view saw start
   turnCount?: number;
 }
 
@@ -164,66 +163,38 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   );
   // A tab change that the panel makes itself leaves focus where it is
   const insideChangeRef = useRef(false);
-  // While the chat uses the user's Chrome, its browser tools drive Chrome,
-  // so the panel shows Chrome in place of the sandbox's browser
+  // While the chat uses the user's Chrome, the panel shows Chrome in place
+  // of the sandbox's browser
   const chrome = useChromeBrowserState(
     chromeAvailable ? sessionId : null,
     open && state.chromeOpen
   );
-  // A refused refresh (Chrome turned off, or the user's access) ends the
-  // access in the panel; a transient failure keeps the last state
-  const refused =
-    chrome.error !== undefined &&
-    chrome.error.status >= 400 &&
-    chrome.error.status < 500;
-  const grant = refused ? undefined : chrome.data?.grant;
+  // A refused refresh (4xx) ends the access; a transient failure keeps it
+  const status = chrome.error?.status ?? 0;
+  const grant = status >= 400 && status < 500 ? undefined : chrome.data?.grant;
   const chromeShared = !!grant && grant.expires_at * 1000 > Date.now();
-  // A turn picks its browser when it starts. A sandbox browser that was open
-  // before the share began belongs to a turn that still uses the sandbox,
-  // so it stays until the next message starts a turn, which uses Chrome.
-  // The chat and its count of user messages when the sandbox browser was
-  // last open unshared; null: none open.
-  const [sandboxTurn, setSandboxTurn] = useState<{
-    sessionId: string | null;
-    count: number;
-  } | null>(null);
+  // A turn picks its browser when it starts, so a sandbox browser open before
+  // the share stays until the next turn. The chat and turn of the open
+  // sandbox browser, once a fresh read finds no share.
+  const turnKey = `${sessionId}:${turnCount}`;
+  const [sandboxTurn, setSandboxTurn] = useState<string | null>(null);
   if (!state.browserOpen && sandboxTurn !== null) setSandboxTurn(null);
-  const sandboxTurnKnown =
-    sandboxTurn?.sessionId === sessionId && sandboxTurn.count === turnCount;
+  const redirectBrowser = chromeShared && sandboxTurn !== turnKey;
   const refreshChrome = chrome.mutate;
   useEffect(() => {
-    if (!state.browserOpen || chromeShared || sandboxTurnKnown) return;
-    if (!chromeAvailable || sessionId === null) {
-      setSandboxTurn({ sessionId, count: turnCount });
-      return;
-    }
-    // The turn binds Chrome as it starts, and the state above can lag it:
-    // a fresh read decides before the open browser counts as the sandbox's.
+    if (!state.browserOpen || chromeShared || sandboxTurn === turnKey) return;
+    // A turn binds Chrome as it starts, before the panel's next poll
     let live = true;
     void refreshChrome().then(
       (data) => {
-        if (live && !data?.grant)
-          setSandboxTurn({ sessionId, count: turnCount });
+        if (live && !data?.grant) setSandboxTurn(turnKey);
       },
       () => {}
     );
     return () => {
       live = false;
     };
-  }, [
-    state.browserOpen,
-    chromeShared,
-    sandboxTurnKnown,
-    chromeAvailable,
-    sessionId,
-    turnCount,
-    refreshChrome,
-  ]);
-  const redirectBrowser =
-    chromeShared &&
-    (sandboxTurn === null ||
-      sandboxTurn.sessionId !== sessionId ||
-      turnCount > sandboxTurn.count);
+  }, [state.browserOpen, chromeShared, sandboxTurn, turnKey, refreshChrome]);
   const browser = useChatBrowserTabs({
     sessionId,
     open,
@@ -743,7 +714,8 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   {sources}
                 </div>
               )}
-              {chromeShown && sessionId !== null && (
+              {/* Mounted only while open: its socket keeps Chrome streaming */}
+              {open && chromeShown && sessionId !== null && (
                 <div
                   id={panelContentDomId(RIGHT_PANEL_CHROME_TAB)}
                   role="tabpanel"
@@ -881,8 +853,7 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
   const reloadFiles = useCallback(async () => {
     if (sessionId !== null) await reloadChatPublishedFiles(sessionId);
   }, [sessionId]);
-  // A send moves the chat out of "input": a turn starts. Loading older
-  // messages does not.
+  // A send moves the chat out of "input": a turn starts
   const chatState = useCurrentChatState();
   const [turnCount, setTurnCount] = useState(0);
   const [lastChatState, setLastChatState] = useState(chatState);

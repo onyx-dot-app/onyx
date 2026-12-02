@@ -13894,6 +13894,10 @@
           "title": "Nenhuma página aberta",
           "description": "As páginas que o agente abre aparecem aqui. Você também pode abrir uma nova aba."
         },
+        "waiting": {
+          "title": "Aguardando o agente",
+          "description": "A página que o agente usa no seu Chrome aparece aqui."
+        },
         "disconnected": {
           "title": "O navegador foi desconectado",
           "description": "Tentando conectar novamente."
@@ -13949,6 +13953,10 @@
       "idle": {
         "title": "Seu Chrome está pronto",
         "description": "Quando o agente usar o seu Chrome, você o acompanha aqui. O Onyx pergunta antes de usar cada site."
+      },
+      "background": {
+        "title": "Trabalhando em uma aba em segundo plano",
+        "description": "O Chrome não mostra uma prévia de uma aba atrás de outras abas. Abra a aba do agente no Chrome para acompanhá-la."
       },
       "using": {
         "title": "Usando o seu Chrome",

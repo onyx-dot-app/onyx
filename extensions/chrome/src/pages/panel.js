@@ -113,7 +113,7 @@ import { getInstallationId } from "../utils/storage.js";
           getIframeOrigin()
         );
       }
-      void sendActiveTab().catch(() => {});
+      sendActiveTab();
     } else if (event.data.type === CHROME_MESSAGE.AUTH_REQUIRED) {
       authRequired = true;
     } else if (event.data.type === CHROME_MESSAGE.TAB_READING_ENABLED) {
@@ -164,30 +164,26 @@ import { getInstallationId } from "../utils/storage.js";
 
   // Tell the app which window and tab the chat works on.
   let panelWindowId = null;
-  async function sendBrowserContext(tabId) {
-    if (panelWindowId === null || tabId === undefined || !iframe.src) return;
+  async function sendBrowserContext() {
+    if (panelWindowId === null || !iframe.src) return;
+    const [tab] = await chrome.tabs.query({ active: true, windowId: panelWindowId });
+    if (!tab) return;
     iframe.contentWindow?.postMessage(
       {
         type: CHROME_MESSAGE.BROWSER_CONTEXT,
         installation_id: await getInstallationId(),
         window_id: panelWindowId,
-        tab_id: tabId,
+        tab_id: tab.id,
       },
       getIframeOrigin()
     );
   }
-
-  async function sendActiveTab() {
-    const [tab] = await chrome.tabs.query({ active: true, windowId: panelWindowId });
-    await sendBrowserContext(tab?.id);
-  }
+  const sendActiveTab = () => void sendBrowserContext().catch(() => {});
 
   chrome.tabs.onActivated.addListener((info) => {
-    if (info.windowId === panelWindowId) void sendBrowserContext(info.tabId).catch(() => {});
+    if (info.windowId === panelWindowId) sendActiveTab();
   });
-  iframe.addEventListener("load", () => {
-    void sendActiveTab().catch(() => {});
-  });
+  iframe.addEventListener("load", sendActiveTab);
 
   // An open port tells the service worker that this panel lives.
   function connectPort() {
@@ -198,7 +194,7 @@ import { getInstallationId } from "../utils/storage.js";
   chrome.windows.getCurrent().then((win) => {
     panelWindowId = win.id;
     connectPort();
-    void sendActiveTab().catch(() => {});
+    sendActiveTab();
   });
 
   window.addEventListener("message", handleMessage);

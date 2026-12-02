@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -8,9 +8,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from onyx.agents.models import MessageDelivery, RunStatus
 from onyx.browser_extension.models import (
     CommandResult,
+    FrameReport,
     GrantReport,
     GrantTab,
     Installation,
+    PointerReport,
 )
 from onyx.chat.mention_models import Mentions, RecordedMention
 from onyx.configs.constants import DocumentSource, MessageType, SessionType
@@ -656,8 +658,7 @@ class ChatArtifactFile(PublishedFileView):
     access: ChatArtifactAccess
 
 
-# The Onyx extension's socket and the chat's Chrome state
-# (chrome_browser.py).
+# The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).
 
 
 class ExtensionTokenResponse(BaseModel):
@@ -671,6 +672,10 @@ class ExtensionHello(BaseModel):
     version: str = Field(default="", max_length=50)
 
 
+class PingMessage(BaseModel):
+    type: Literal["ping"]
+
+
 class CommandResultMessage(CommandResult):
     type: Literal["result"]
     command_id: str = Field(max_length=64)
@@ -681,9 +686,28 @@ class GrantReportMessage(BaseModel):
     grant: GrantReport
 
 
+class FrameMessage(FrameReport):
+    type: Literal["frame"]
+
+
+class PointerMessage(PointerReport):
+    type: Literal["pointer"]
+
+
 class GrantEnded(BaseModel):
     type: Literal["grant_ended"]
     chat_session_id: UUID
+
+
+ExtensionMessage = Annotated[
+    PingMessage
+    | CommandResultMessage
+    | GrantReportMessage
+    | FrameMessage
+    | PointerMessage
+    | GrantEnded,
+    Field(discriminator="type"),
+]
 
 
 class ChromeGrantView(BaseModel):
@@ -691,7 +715,7 @@ class ChromeGrantView(BaseModel):
 
     tabs: list[GrantTab]
     current: str | None
-    # The sites that the chat may use now.
+    # The chat's approved sites; "Approve once" sites last only for their turn.
     origins: list[str]
     expires_at: float
     side_panel: bool

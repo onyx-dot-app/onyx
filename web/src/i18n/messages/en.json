@@ -13894,6 +13894,10 @@
           "title": "No page is open",
           "description": "Pages the agent opens show here. You can also open a new tab."
         },
+        "waiting": {
+          "title": "Waiting for the agent",
+          "description": "The page that the agent uses in your Chrome shows here."
+        },
         "disconnected": {
           "title": "The browser disconnected",
           "description": "Trying to connect again."
@@ -13949,6 +13953,10 @@
       "idle": {
         "title": "Your Chrome is ready",
         "description": "When the agent uses your Chrome, you watch it here. Onyx asks you before it uses each site."
+      },
+      "background": {
+        "title": "Working in a background tab",
+        "description": "Chrome shows no preview of a tab behind other tabs. Open the agent's tab in Chrome to watch it."
       },
       "using": {
         "title": "Using your Chrome",

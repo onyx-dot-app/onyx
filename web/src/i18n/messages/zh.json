@@ -13894,6 +13894,10 @@
           "title": "没有打开的页面",
           "description": "智能体打开的页面会显示在这里。你也可以打开新标签页。"
         },
+        "waiting": {
+          "title": "正在等待智能体",
+          "description": "智能体在你的 Chrome 中使用的页面会显示在这里。"
+        },
         "disconnected": {
           "title": "浏览器已断开连接",
           "description": "正在尝试重新连接。"
@@ -13949,6 +13953,10 @@
       "idle": {
         "title": "你的 Chrome 已就绪",
         "description": "智能体使用你的 Chrome 时，你可以在这里观看。Onyx 在使用每个网站前会先询问你。"
+      },
+      "background": {
+        "title": "正在后台标签页中工作",
+        "description": "Chrome 不会显示其他标签页后面的标签页的预览。在 Chrome 中打开智能体的标签页即可观看。"
       },
       "using": {
         "title": "正在使用你的 Chrome",
