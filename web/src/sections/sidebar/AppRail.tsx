@@ -1,10 +1,9 @@
 "use client";
 
-import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
 import { SidebarLayouts, useSidebarState } from "@opal/layouts";
-import { isPlainClick, type LinkProps, useNavigation } from "@opal/navigation";
+import { isPlainClick, type LinkProps } from "@opal/navigation";
 import {
   SvgClock,
   SvgBubbleText,
@@ -17,11 +16,8 @@ import { AccountPopover, SidebarLogoMark } from "@/lib/app/components";
 import { useUnviewedChatScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 import { type SidebarWindow } from "@/lib/sidebar/utils";
-import {
-  useSidebarWindow,
-  useWindowHomes,
-  useWindowPlaces,
-} from "@/lib/sidebar/hooks";
+import { useSidebarWindow } from "@/lib/sidebar/hooks";
+import { useRailLink } from "@/sections/sidebar/railLinks";
 import { useUser } from "@/providers/UserProvider";
 
 const RAIL_LOGO_SIZE_PX = 28;
@@ -49,12 +45,10 @@ interface AppRailProps {
  * admin and account. */
 export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   const t = useTranslations("sidebar");
-  const navigation = useNavigation();
   const activeWindow = useSidebarWindow();
   const { hasAdminAccess } = useUser();
-  const homes = useWindowHomes();
+  const railLink = useRailLink();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
-  const places = useWindowPlaces();
   // Folded, hovering a window's tab shows its sidebar, and clicking it opens
   // the sidebar.
   const { folded, setFolded } = useSidebarState();
@@ -63,12 +57,7 @@ export default function AppRail({ onShowBuildIntro }: AppRailProps) {
   // folded, it only opens the sidebar. A modified click is the browser's (a
   // new tab) and leaves this tab as it is.
   const tab = (windowName: SidebarWindow): LinkProps => {
-    const place = places[windowName];
-    const link =
-      activeWindow === windowName || !place
-        ? homes[windowName]
-        : // SAFETY: a place is a page of this app the user had open.
-          navigation.linkTo(place as Route, { scroll: false });
+    const link = railLink(windowName);
     return {
       ...link,
       onClick: (event) => {
