@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import useSWRInfinite from "swr/infinite";
 import { useSettings } from "@/lib/settings/hooks";
 import useChatSessions from "@/hooks/useChatSessions";
@@ -9,10 +16,18 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { ChatSearchResponse } from "@/app/app/types";
 import { UNNAMED_CHAT } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { usePathname } from "@opal/navigation";
+import { usePathname, useSearchParams } from "@opal/navigation";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
+import {
+  forgetWindowPlace,
+  getServerWindowPlaces,
+  getWindowPlaces,
+  rememberWindowPlace,
+  subscribeWindowPlaces,
+  type WindowPlaces,
+} from "@/lib/sidebar/windowPlaces";
 import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
 
 // ---------------------------------------------------------------------------
@@ -32,6 +47,34 @@ export function useSidebarWindow(): SidebarWindow {
   if (pathname === "/app" && appPosition.isAgent()) return "agents";
   if (pathname === "/app" && runTaskId) return "scheduled";
   return sidebarWindow(pathname);
+}
+
+/**
+ * The last page of each rail window in this browser tab, so the window's tab
+ * returns there. It records the page shown now, except an incognito chat,
+ * which ends once left, and a shared chat, which is not the user's.
+ */
+export function useWindowPlaces(): WindowPlaces {
+  const activeWindow = useSidebarWindow();
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  const appPosition = useAppPosition();
+  const chatId = appPosition.chat();
+  const incognito = useChatSessionStore(
+    (state) =>
+      chatId !== null && (state.sessions.get(chatId)?.incognito ?? false)
+  );
+  const href = search ? `${pathname}?${search}` : pathname;
+  const kept = !incognito && !appPosition.isSharedChat();
+  useEffect(() => {
+    if (kept) rememberWindowPlace(activeWindow, href);
+    else forgetWindowPlace(activeWindow, href);
+  }, [activeWindow, href, kept]);
+  return useSyncExternalStore(
+    subscribeWindowPlaces,
+    getWindowPlaces,
+    getServerWindowPlaces
+  );
 }
 
 /**

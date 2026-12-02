@@ -26,6 +26,7 @@ import {
   UserKnowledgeFilePacket,
 } from "@/app/app/types";
 import { SEARCH_PARAM_NAMES } from "./searchParams";
+import { forgetChatPlaces } from "@/lib/sidebar/windowPlaces";
 import { Packet, StreamCursor } from "@/app/app/services/streamingModels";
 import { FetchError, type ErrorResponseBody } from "@/lib/fetcher";
 import { isSessionEndedResponse } from "@/lib/auth/utils";
@@ -479,6 +480,7 @@ export async function deleteChatSession(chatSessionId: string): Promise<void> {
   if (!response.ok) {
     throw new Error(`Failed to delete chat session: ${response.status}`);
   }
+  forgetChatPlaces(chatSessionId);
 }
 
 export async function deleteAllChatSessions() {
@@ -488,6 +490,7 @@ export async function deleteAllChatSessions() {
       "Content-Type": "application/json",
     },
   });
+  if (response.ok) forgetChatPlaces();
   return response;
 }
 

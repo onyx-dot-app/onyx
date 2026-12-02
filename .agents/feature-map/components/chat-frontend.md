@@ -1175,9 +1175,12 @@ holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
 `peek`/`onPeekChange` and `SidebarLayouts.RailPeek` do the timing). Folded,
 a window tab under the pointer shows its peek and no name tooltip; keyboard focus and an open sidebar show the tooltip. The admin sidebar
 does not peek. Clicking a window's rail tab, or the admin gear, opens the
-sidebar; a click while peeking docks the card in place. In Chat, a plain click
-on Chats keeps the open chat, so an incognito chat does not end; New Session
-starts over. On a shared chat, Chats starts a new session. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
+sidebar; a click while peeking docks the card in place. A window's tab returns
+to the page the user last had in that window, and the tab of the window shown
+goes to its home (Chats: a new session); folded, that click only opens the
+sidebar. `lib/sidebar/hooks.ts:useWindowPlaces` records each window's last page
+in `sessionStorage` (`lib/sidebar/windowPlaces.ts`), per browser tab. It skips
+incognito and shared chats, and `deleteChatSession` forgets a deleted chat. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 
