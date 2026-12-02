@@ -528,12 +528,13 @@ def upload_files(
     max_file_bytes = (
         CONNECTOR_FILE_MAX_BYTES if file_origin in _CONNECTOR_UPLOAD_ORIGINS else None
     )
-    sizes = _upload_sizes(files, unzip)
-    if max_file_bytes is not None:
-        _refuse_files_over(sizes, max_file_bytes)
-    check_storage_limit(
-        get_current_tenant_id(), sum(file.size for file in sizes if file.charged)
-    )
+    if IS_PLAYGROUND:
+        sizes = _upload_sizes(files, unzip)
+        if max_file_bytes is not None:
+            _refuse_files_over(sizes, max_file_bytes)
+        check_storage_limit(
+            get_current_tenant_id(), sum(file.size for file in sizes if file.charged)
+        )
 
     hashes_content = file_origin in _CONTENT_HASHED_ORIGINS
     deduped_file_paths = []

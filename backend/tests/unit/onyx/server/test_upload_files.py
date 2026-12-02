@@ -115,6 +115,12 @@ def test_upload_multiple_zips_rejected_when_unzip_false(
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _on_the_playground(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The size checks run on the playground only."""
+    monkeypatch.setattr("onyx.server.documents.connector.IS_PLAYGROUND", True)
+
+
 def _zip_of(members: dict[str, bytes]) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
@@ -320,3 +326,16 @@ def test_a_failed_upload_deletes_what_it_saved(mock_get_store: MagicMock) -> Non
         upload_files([upload], FileOrigin.CONNECTOR)
 
     store.delete_file.assert_called_once_with("id-a", error_on_missing=False)
+
+
+@patch("onyx.server.documents.connector.IS_PLAYGROUND", False)
+@patch("onyx.server.documents.connector.check_storage_limit")
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_off_the_playground_no_size_is_checked(
+    mock_get_store: MagicMock, check: MagicMock
+) -> None:
+    mock_get_store.return_value.save_file.return_value = "id"
+    upload = _make_upload_file(b"x" * 11, "large.txt", "text/plain")
+
+    assert upload_files([upload], FileOrigin.CONNECTOR).file_paths == ["id"]
+    check.assert_not_called()

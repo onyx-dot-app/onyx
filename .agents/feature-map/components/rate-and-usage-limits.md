@@ -291,17 +291,18 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
 - **Connector file size.** On the playground one file uploaded to a File
   connector may have up to `PLAYGROUND_CONNECTOR_FILE_MAX_MB` (100) MB.
   `backend/onyx/server/documents/connector.py:upload_files`, which the create,
-  update and staged-edit routes share, checks connector origins only
-  (`_CONNECTOR_UPLOAD_ORIGINS`; chat files keep their own limit) against
-  `CONNECTOR_FILE_MAX_BYTES` before it saves anything
-  (`_check_connector_file_sizes`): each upload by its size, each file in a zip
-  by its declared size, including the zip's metadata file (`ONYX_METADATA_FILENAME`), which is saved
-  though its name starts with a dot. A refusal is `PAYLOAD_TOO_LARGE` with a
+  update and staged-edit routes share, reads each stored file's size on the
+  playground only (`_upload_sizes`): each upload by its size, each file in a
+  zip by its declared size, read as the extraction reads them, including the
+  zip's metadata file (`ONYX_METADATA_FILENAME`), which is saved though its
+  name starts with a dot. `_refuse_files_over` holds connector origins only
+  (`_CONNECTOR_UPLOAD_ORIGINS`; chat files keep their own limit) to
+  `CONNECTOR_FILE_MAX_BYTES`. A refusal is `PAYLOAD_TOO_LARGE` with a
   sentence that names the file, before anything is saved. Extraction also
   caps each entry's real size: an entry whose real size is over the limit,
   though its declared size was not, is refused there with `INVALID_INPUT`
-  ("Zip member is too large to extract"), and the files saved before it
-  stay. A Google Sites archive uses the same
+  ("Zip member is too large to extract"). A failed upload deletes the files
+  it saved before it failed (`_delete_saved_uploads`). A Google Sites archive uses the same
   origin with `unzip=false`, so the archive as a whole is held to the limit.
   The caps endpoint returns the limit as `connector_file_mb`; the File
   connector's add form, its edit form and its file manager while editing
