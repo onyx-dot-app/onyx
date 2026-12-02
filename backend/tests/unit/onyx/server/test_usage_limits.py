@@ -1303,12 +1303,25 @@ class TestCheckStorageLimit:
         session.assert_not_called()
         check.assert_not_called()
 
-    def test_checks_the_upload_against_the_limit(self) -> None:
+    def test_checks_the_upload_against_the_tenants_limit(self) -> None:
         with (
             patch.object(usage_limits, "IS_PLAYGROUND", True),
-            patch.object(usage_limits, "get_session_with_current_tenant"),
+            patch.object(usage_limits, "get_session_with_current_tenant") as session,
             patch.object(usage_limits, "check_usage_and_raise") as check,
         ):
             usage_limits.check_storage_limit("t", 100)
-        assert check.call_args.kwargs["usage_type"] == UsageType.STORAGE_BYTES
-        assert check.call_args.kwargs["pending_amount"] == 100
+        check.assert_called_once_with(
+            db_session=session.return_value.__enter__.return_value,
+            usage_type=UsageType.STORAGE_BYTES,
+            tenant_id="t",
+            pending_amount=100,
+        )
+
+    @pytest.mark.parametrize(
+        ("megabytes", "expected"),
+        [(2048, 2048 * 1024 * 1024), (NO_LIMIT, NO_LIMIT), (0, 0)],
+    )
+    def test_the_megabyte_setting_keeps_no_limit(
+        self, megabytes: int, expected: int
+    ) -> None:
+        assert usage_limits._megabytes_as_bytes(megabytes) == expected

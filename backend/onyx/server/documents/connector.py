@@ -512,7 +512,12 @@ def upload_files(
     sizes = _upload_sizes(files, unzip)
     if max_file_bytes is not None:
         _refuse_files_over(sizes, max_file_bytes)
-    check_storage_limit(get_current_tenant_id(), sum(size for _, size in sizes))
+    # The zip's metadata file is held to the per-file limit, but the storage
+    # count does not see it (it carries no sha256), so it is not charged here.
+    check_storage_limit(
+        get_current_tenant_id(),
+        sum(size for name, size in sizes if name != ONYX_METADATA_FILENAME),
+    )
 
     hashes_content = file_origin in _CONTENT_HASHED_ORIGINS
     deduped_file_paths = []
