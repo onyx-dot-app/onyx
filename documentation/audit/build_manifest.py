@@ -124,6 +124,7 @@ COMPONENT_MAP = [
             "chat-frontend",
             "craft-scheduled-tasks",
             "craft-external-apps",
+            "skills",
         ],
     ),
     (

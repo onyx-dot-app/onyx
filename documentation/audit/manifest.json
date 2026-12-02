@@ -499,7 +499,7 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "Spending Limits",
-      "words": 1036,
+      "words": 1032,
       "last_commit": "2026-12-01",
       "components": [
         "editions-and-gating",
@@ -5655,7 +5655,8 @@
         "mcp-and-custom-tools",
         "chat-frontend",
         "craft-scheduled-tasks",
-        "craft-external-apps"
+        "craft-external-apps",
+        "skills"
       ],
       "images": [
         {
