@@ -27,7 +27,8 @@ limits are CE.
 - **A cloud tenant** that passes its weekly LLM cost, indexed chunks or API calls
   gets a 429 that names the metric and asks it to upgrade or wait. A trial has
   lower limits than a paid tenant. Its own admin cannot raise the limit.
-- **A playground admin** sees the data caps before hitting them: the catalog,
+- **A playground admin** sees the data caps, all but storage, before hitting
+  them: the catalog,
   the connectors list and the add-connector form carry a "Playground limits"
   notice with what is used of the 5 connectors and a "Talk to sales" link. At
   the cap the notice turns to a warning and the create button is disabled; the
@@ -500,7 +501,9 @@ rejected signup attempt still counts.
   L4 keeps counts out of the chat so a visible count never contradicts the
   invisible spend ceiling. ENG-4480 makes the data caps the one kind an admin
   sees before hitting them, on the pages where things are added, so their
-  notices and refusal sentences carry the number.
+  notices and refusal sentences carry the number. The storage limit is the
+  exception: it is spread over chat, projects, Craft and connectors, no one
+  page owns it, so only its refusal sentence names it.
 - **The playground's per-user limits are soft; the tenant inventory caps are
   strict.** A per-user check reads a count and reserves nothing, and the chat
   lock is per chat, not per user, so two of a user's turns that start together
