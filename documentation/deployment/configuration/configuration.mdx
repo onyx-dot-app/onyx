@@ -242,7 +242,8 @@ METRICS_AUTH_TOKEN="<random-secret>"   # scrapers send: Authorization: Bearer <r
 ```
 
 If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request.
-Set `DISABLE_METRICS_AUTH=true` only on networks where the API server is not reachable from outside.
+Set `DISABLE_METRICS_AUTH=true` only on networks where the API server is not reachable from outside. For the metrics,
+the worker ports, and example alerts, see [Monitoring](/deployment/production/monitoring).
 
 ### Craft
 
@@ -271,6 +272,10 @@ Read [Deploying Craft](/deployment/local/craft) before enabling Craft in self-ho
     `ONYX_AIRGAPPED`: Set to `true` on deployments with no internet access.
     Onyx then skips the outbound fetches for the recommended-model catalog, the model price table,
     and release notes from GitHub.
+
+    `WEBHOOK_PUBLIC_URL`: The public URL where providers reach the webhook server. It defaults to `WEB_DOMAIN`.
+    Set it when the API and web hosts are different, because the Helm webhook ingress is served from the API host.
+    Onyx shows callback URLs built from this value, and you paste them into each provider's console.
   </Accordion>
 
   <Accordion title="Craft Configuration">

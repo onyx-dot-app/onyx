@@ -8,10 +8,6 @@
     "dark": "#0050B4"
   },
   "favicon": "assets/logo/onyx_favicon.svg",
-  "banner": {
-    "content": "**Permissions update:** Onyx now uses group-based permissions. [Understand permissions](/admins/permissions/understanding_permissions) or [review migration details](/admins/permissions/whats_changing)",
-    "dismissible": true
-  },
   "navigation": {
     "tabs": [
       {
@@ -55,18 +51,7 @@
               "overview/onyx_anywhere/website_widget",
               "overview/onyx_anywhere/slack",
               "overview/onyx_anywhere/discord_bot",
-              {
-                "group": "MCP Server",
-                "icon": "plug",
-                "expanded": true,
-                "pages": [
-                  "overview/onyx_anywhere/mcp_server",
-                  "overview/onyx_anywhere/mcp_server/claude",
-                  "overview/onyx_anywhere/mcp_server/chatgpt",
-                  "overview/onyx_anywhere/mcp_server/codex",
-                  "overview/onyx_anywhere/mcp_server/claude_code"
-                ]
-              },
+              "overview/onyx_anywhere/mcp_server",
               "developers/guides/llm_gateway",
               "overview/onyx_anywhere/cli"
             ]
@@ -111,6 +96,7 @@
             "pages": [
               "deployment/production/external_services",
               "deployment/production/high_availability",
+              "deployment/production/monitoring",
               "deployment/production/security",
               "deployment/production/code_interpreter"
             ]
@@ -219,6 +205,7 @@
                   "admins/connectors/official/airtable",
                   "admins/connectors/official/asana",
                   "admins/connectors/official/axero",
+                  "admins/connectors/official/azure_datalake",
                   "admins/connectors/official/bitbucket",
                   "admins/connectors/official/bookstack",
                   "admins/connectors/official/braintrust",
@@ -460,6 +447,7 @@
                 "icon": "magnifying-glass",
                 "pages": [
                   "developers/api_reference/search/search",
+                  "developers/api_reference/search/raw_search",
                   "developers/api_reference/search/handle_send_search_message",
                   "developers/api_reference/search/get_search_history",
                   "developers/api_reference/search/search_flow_classification",
@@ -625,23 +613,6 @@
                 ]
               },
               {
-                "group": "Token Limits",
-                "icon": "gauge",
-                "pages": [
-                  "developers/api_reference/miscellaneous/get_global_token_limit_settings",
-                  "developers/api_reference/miscellaneous/create_global_token_limit_settings",
-                  "developers/api_reference/miscellaneous/update_token_limit_settings",
-                  "developers/api_reference/miscellaneous/delete_token_limit_settings",
-                  "developers/api_reference/miscellaneous/get_all_group_token_limit_settings",
-                  "developers/api_reference/miscellaneous/get_group_token_limit_settings",
-                  "developers/api_reference/miscellaneous/create_group_token_limit_settings",
-                  "developers/api_reference/miscellaneous/update_group_token_limit_settings",
-                  "developers/api_reference/miscellaneous/delete_group_token_limit_settings",
-                  "developers/api_reference/miscellaneous/get_user_token_limit_settings",
-                  "developers/api_reference/miscellaneous/create_user_token_limit_settings"
-                ]
-              },
-              {
                 "group": "Usage & Cost",
                 "icon": "chart-line",
                 "pages": [
@@ -804,6 +775,50 @@
     }
   },
   "redirects": [
+    {
+      "source": "/developers/api_reference/miscellaneous/get_global_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/create_global_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/update_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/delete_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/get_all_group_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/get_group_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/create_group_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/update_group_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/delete_group_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/get_user_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/create_user_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
     {
       "source": "/admins/advanced_configs/doc_processing",
       "destination": "/admins/managing_features/rag_and_search"
