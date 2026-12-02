@@ -14615,17 +14615,6 @@
       },
       "title": "Como o {appName} deve chamar você?"
     },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "Tudo pronto!"
-      },
-      "save": {
-        "label": "Salvar"
-      },
-      "toasts": {
-        "saveNameFailed": "Falha ao salvar o nome. Tente novamente."
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "Conecte um modelo para começar a conversar."

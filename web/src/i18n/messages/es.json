@@ -14615,17 +14615,6 @@
       },
       "title": "¿Cómo quieres que {appName} te llame?"
     },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "¡Todo listo!"
-      },
-      "save": {
-        "label": "Guardar"
-      },
-      "toasts": {
-        "saveNameFailed": "No se pudo guardar el nombre. Inténtalo de nuevo."
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "Conecta un modelo para empezar a chatear."

@@ -14615,17 +14615,6 @@
       },
       "title": "بماذا يناديك {appName}؟"
     },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "كل شيء جاهز!"
-      },
-      "save": {
-        "label": "حفظ"
-      },
-      "toasts": {
-        "saveNameFailed": "فشل حفظ الاسم. يرجى المحاولة مرة أخرى."
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "اربط نموذجًا لبدء المحادثة."

@@ -4,12 +4,17 @@ import {
   OnboardingActionType,
   OnboardingStep,
 } from "@/lib/onboarding/types";
-import { STEP_NAVIGATION, STEP_CONFIG, TOTAL_STEPS } from "./constants";
+import {
+  ADMIN_STEPS,
+  STEP_CONFIG,
+  nextStepIn,
+  prevStepIn,
+} from "@/lib/onboarding/constants";
 
 export const initialState: OnboardingState = {
   currentStep: OnboardingStep.PreStep,
   stepIndex: 0,
-  totalSteps: TOTAL_STEPS,
+  steps: ADMIN_STEPS,
   data: {},
   isButtonActive: true,
   isLoading: false,
@@ -28,7 +33,7 @@ export function onboardingReducer(
 ): OnboardingState {
   switch (action.type) {
     case OnboardingActionType.NEXT_STEP: {
-      const nextStep = STEP_NAVIGATION[state.currentStep].next;
+      const nextStep = nextStepIn(state.steps, state.currentStep);
       if (!nextStep) return state;
       return {
         ...state,
@@ -40,7 +45,7 @@ export function onboardingReducer(
     }
 
     case OnboardingActionType.PREV_STEP: {
-      const prevStep = STEP_NAVIGATION[state.currentStep].prev;
+      const prevStep = prevStepIn(state.steps, state.currentStep);
       if (!prevStep) return state;
 
       return {
@@ -84,8 +89,11 @@ export function onboardingReducer(
         error: action.error,
       };
 
+    case OnboardingActionType.SET_STEPS:
+      return { ...state, steps: action.steps };
+
     case OnboardingActionType.RESET:
-      return initialState;
+      return { ...initialState, steps: state.steps };
 
     default:
       return state;

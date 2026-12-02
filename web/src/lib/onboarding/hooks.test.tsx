@@ -13,10 +13,12 @@ interface MockUser {
 // Mock underlying dependencies used by the inlined useOnboardingState
 let mockUser: MockUser | null = null;
 const mockRefreshUser = jest.fn<Promise<void>, []>();
+// The admin sequence; with no provider, only an admin is shown onboarding.
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: mockUser,
     refreshUser: mockRefreshUser,
+    isAdmin: true,
   }),
 }));
 
