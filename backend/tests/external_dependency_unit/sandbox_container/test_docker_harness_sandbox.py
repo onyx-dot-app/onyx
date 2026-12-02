@@ -28,10 +28,10 @@ from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.configs.sandbox_configs import SANDBOX_PROXY_PORT
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.microvm.registry import get_sandbox_daemon_key
-from onyx.configs.sandbox_configs import SANDBOX_PROXY_PORT
 from onyx.server.features.sandbox.container.docker_runtime import DockerRuntime
 from onyx.server.features.sandbox.container.harness_sandbox import (
     ContainerHarnessSandbox,
