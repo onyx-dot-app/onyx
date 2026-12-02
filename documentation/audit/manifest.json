@@ -2848,7 +2848,7 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "Skills",
-      "words": 4950,
+      "words": 4980,
       "last_commit": "2026-12-01",
       "components": ["skills", "editions-and-gating"],
       "images": [
@@ -5524,10 +5524,9 @@
         "core-chat-loop",
         "chat-frontend",
         "internal-search",
-        "projects",
         "citations",
         "file-store-and-user-files",
-        "agents-personas"
+        "craft-sandboxes"
       ],
       "images": [
         {
@@ -5643,7 +5642,8 @@
         "plugins",
         "mcp-and-custom-tools",
         "chat-frontend",
-        "craft-scheduled-tasks"
+        "craft-scheduled-tasks",
+        "craft-external-apps"
       ],
       "images": [
         {

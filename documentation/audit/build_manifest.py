@@ -118,7 +118,24 @@ COMPONENT_MAP = [
     ("overview/core_features/skills", ["skills", "core-chat-loop", "chat-frontend"]),
     (
         "overview/core_features/plugins",
-        ["plugins", "mcp-and-custom-tools", "chat-frontend", "craft-scheduled-tasks"],
+        [
+            "plugins",
+            "mcp-and-custom-tools",
+            "chat-frontend",
+            "craft-scheduled-tasks",
+            "craft-external-apps",
+        ],
+    ),
+    (
+        "overview/core_features/chat",
+        [
+            "core-chat-loop",
+            "chat-frontend",
+            "internal-search",
+            "citations",
+            "file-store-and-user-files",
+            "craft-sandboxes",
+        ],
     ),
     (
         "overview/core_features",
