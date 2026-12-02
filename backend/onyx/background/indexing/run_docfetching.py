@@ -9,7 +9,10 @@ import sentry_sdk
 from celery import Celery
 from sqlalchemy.orm import Session
 
-from onyx.access.access import source_should_fetch_permissions_during_indexing
+from onyx.access.access import (
+    source_fetches_permissions_on_every_index,
+    source_should_fetch_permissions_during_indexing,
+)
 from onyx.background.indexing.checkpointing_utils import (
     attempt_config_differs,
     check_checkpoint_size,
@@ -809,6 +812,7 @@ def connector_document_extraction(
             # secondary crawl creates before the primary sees it -- is missed for good.
             and (
                 db_connector.source == DocumentSource.ZOOM
+                or source_fetches_permissions_on_every_index(db_connector.source)
                 or (is_primary and (from_beginning or not has_successful_attempt))
             )
         )

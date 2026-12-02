@@ -268,3 +268,15 @@ def test_the_membership_limit_counts_memberships(
     pages = [[ZendeskMembership(user_id=1, container_id=org) for org in (1, 2, 3)]]
     with pytest.raises(RuntimeError, match="most it holds in memory"):
         group_sync._memberships(pages, group_sync._Deadline(), "memberships")
+
+
+def test_zendesk_indexing_reads_access_on_every_run() -> None:
+    """A ticket that gains an internal note after the first index must lose
+    its end users when the note is indexed, not at the next doc sync."""
+    from ee.onyx.external_permissions.sync_params import (
+        source_fetches_permissions_on_every_index,
+    )
+    from onyx.configs.constants import DocumentSource
+
+    assert source_fetches_permissions_on_every_index(DocumentSource.ZENDESK)
+    assert not source_fetches_permissions_on_every_index(DocumentSource.YOUTRACK)

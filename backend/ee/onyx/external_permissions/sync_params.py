@@ -333,6 +333,10 @@ def _load_zoom_group_sync() -> GroupSyncFuncType:
 class DocSyncConfig(BaseModel):
     doc_sync_frequency: int
     initial_index_should_sync: bool
+    # Every indexing run reads each document's access, not only the first. For
+    # sources whose content can change who may read it (a Zendesk ticket that
+    # gains an internal note), so the new content never waits for a doc sync.
+    every_index_should_sync: bool = False
     # Exactly one sync func. The checkpointed one is for crawls long enough that a
     # stopped attempt (stall, stop signal, lost lease) must continue where it stopped.
     doc_sync_func: DocSyncFuncType | None = None
@@ -542,6 +546,9 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             doc_sync_func=_lazy_doc_sync(_load_zendesk_doc_sync),
             # Indexing with permissions sets each article's and ticket's access.
             initial_index_should_sync=True,
+            # A ticket that gains an internal note must lose its end users when
+            # the note is indexed, not at the next doc sync.
+            every_index_should_sync=True,
         ),
         group_sync_config=GroupSyncConfig(
             group_sync_frequency=ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY,
@@ -713,6 +720,12 @@ def get_all_censoring_enabled_sources() -> set[DocumentSource]:
         for source, sync_config in _SOURCE_TO_SYNC_CONFIG.items()
         if sync_config.censoring_config is not None
     }
+
+
+def source_fetches_permissions_on_every_index(source: DocumentSource) -> bool:
+    sync_config = _SOURCE_TO_SYNC_CONFIG.get(source)
+    doc_sync_config = sync_config.doc_sync_config if sync_config else None
+    return doc_sync_config is not None and doc_sync_config.every_index_should_sync
 
 
 def source_should_fetch_permissions_during_indexing(source: DocumentSource) -> bool:
