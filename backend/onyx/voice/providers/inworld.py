@@ -154,10 +154,17 @@ class InworldVoiceProvider(VoiceProviderInterface):
     async def synthesize_stream(
         self, text: str, voice: str | None = None, speed: float = 1.0
     ) -> AsyncIterator[bytes]:
-        if (
-            len(text) > MAX_TOTAL_TEXT_BYTES
-            or len(text.encode("utf-8")) > MAX_TOTAL_TEXT_BYTES
-        ):
+        try:
+            oversized = (
+                len(text) > MAX_TOTAL_TEXT_BYTES
+                or len(text.encode("utf-8")) > MAX_TOTAL_TEXT_BYTES
+            )
+        except UnicodeEncodeError:
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR,
+                "Inworld speech input must be valid UTF-8.",
+            ) from None
+        if oversized:
             raise OnyxError(
                 OnyxErrorCode.VALIDATION_ERROR,
                 "Inworld speech input exceeds the Onyx limit of 64 KiB.",

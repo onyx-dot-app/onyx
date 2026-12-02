@@ -265,6 +265,8 @@ async def synthesize_speech(
         first_chunk = await stream_iter.__anext__()
     except StopAsyncIteration:
         raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "TTS provider returned no audio")
+    except OnyxError:
+        raise
     except Exception as exc:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY, _extract_provider_error(exc)

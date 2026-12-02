@@ -8,6 +8,7 @@ import aiohttp
 import pytest
 
 from onyx.db.models import VoiceProvider
+from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.voice.user_api import get_voice_status
 from onyx.voice.factory import get_voice_provider
@@ -301,3 +302,13 @@ def test_public_socket_preserves_the_resolved_transport() -> None:
         create_socket.assert_called_once_with(
             socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["\ud800", "hello \udfff"])
+async def test_surrogates_are_rejected_before_upstream_requests(text: str) -> None:
+    with patch("onyx.voice.providers.inworld.aiohttp.ClientSession") as session:
+        with pytest.raises(OnyxError, match="valid UTF-8") as exc:
+            await anext(InworldVoiceProvider("test-key").synthesize_stream(text))
+        assert exc.value.error_code is OnyxErrorCode.VALIDATION_ERROR
+        session.assert_not_called()
