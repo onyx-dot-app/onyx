@@ -12,7 +12,10 @@ from ee.onyx.external_permissions.microsoft_utils.principal_sets import (
     group_term,
 )
 from ee.onyx.external_permissions.smb import directory as directory_module
-from ee.onyx.external_permissions.smb.capability_checks import SID_RESOLUTION_CHECK_ID
+from ee.onyx.external_permissions.smb.capability_checks import (
+    ACCESS_LIST_CHECK_ID,
+    SID_RESOLUTION_CHECK_ID,
+)
 from ee.onyx.external_permissions.smb.directory import ActiveDirectory, user_email
 from ee.onyx.external_permissions.smb.exclusion_groups import (
     exclusion_group_id,
@@ -280,7 +283,7 @@ def test_the_sync_gate_leaves_out_the_sid_check() -> None:
     """Files whose readers Onyx cannot name get no access from the sync, so
     that check must not stop the sync."""
     sid_check = MagicMock(check_id=SID_RESOLUTION_CHECK_ID)
-    access_check = MagicMock(check_id="smb_access_lists")
+    access_check = MagicMock(check_id=ACCESS_LIST_CHECK_ID)
     with (
         patch.object(perm_sync_valid, "smb_check_context"),
         patch.object(
