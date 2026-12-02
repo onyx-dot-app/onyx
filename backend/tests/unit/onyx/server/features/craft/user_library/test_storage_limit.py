@@ -114,5 +114,11 @@ def test_a_zip_counts_the_entries_the_extraction_keeps() -> None:
     assert api._declared_zip_bytes(content) == 10
 
 
+def test_a_zip_leaves_out_entries_too_large_to_extract() -> None:
+    content = _zip_of({"docs/a.txt": b"x" * 10, "docs/big.bin": b"x" * 50})
+    with patch(f"{_API}.USER_LIBRARY_MAX_FILE_SIZE_BYTES", 20):
+        assert api._declared_zip_bytes(content) == 10
+
+
 def test_bytes_that_are_not_a_zip_count_zero() -> None:
     assert api._declared_zip_bytes(b"not a zip") == 0

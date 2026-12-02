@@ -544,7 +544,9 @@ rejected signup attempt still counts.
   files in its list, which frees them. A file removed from the list before
   (`files/update` drops it from the list and keeps it stored) and a Google
   Sites archive stay stored after their connector is deleted, so they keep
-  counting against the playground's storage limit.
+  counting against the playground's storage limit. The other way round, an
+  image uploaded to a File connector stops counting once it is indexed:
+  indexing saves it again under its id without the upload's sha256.
 - **Web-search quota has no meter.** The MCP server's `search_web` and
   `open_urls` tools spend web-search provider quota that no check counts
   ([[mcp-server]]).
