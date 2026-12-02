@@ -166,22 +166,25 @@ function navigate<T extends string>(
   runQueryRequest(() => callRouter(router, "replace", href, scroll));
 }
 
-// A stand-in origin: a URL that resolves against it and keeps it is a path
-// of whatever origin serves the app, on the server too.
+// A stand-in origin, so the check needs no window and runs on the server too.
 const APP_ORIGIN = "http://app.invalid";
 
 /**
- * Whether `url` is a page of this app: a path that stays on this origin once
- * parsed. It rejects other schemes (`mailto:`, `javascript:`) and
- * protocol-relative hosts, also when tabs, newlines or backslashes hide them
- * (`/\t/evil.example` parses as `//evil.example`). Use it to type a URL read
- * at runtime (from storage, a query or the server) before `go` or `linkTo`
- * instead of casting it.
+ * Whether `url` is a page of this app, written in canonical form: the URL
+ * parser reads it as a path on this origin and writes it back unchanged. The
+ * parser that navigation uses decides every case (a tab or backslash that
+ * hides a host, another scheme, an encoding), so there is no list of
+ * characters to keep, and a URL that passes is exactly the URL that runs.
+ * Use it to type a URL read at runtime (from storage, a query or the server)
+ * before `go` or `linkTo` instead of casting it.
  */
 export function isAppRoute(url: string): url is Route {
-  if (!url.startsWith("/")) return false;
   try {
-    return new URL(url, APP_ORIGIN).origin === APP_ORIGIN;
+    const parsed = new URL(url, APP_ORIGIN);
+    return (
+      parsed.origin === APP_ORIGIN &&
+      `${parsed.pathname}${parsed.search}${parsed.hash}` === url
+    );
   } catch {
     return false;
   }
