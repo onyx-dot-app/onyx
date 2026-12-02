@@ -16,12 +16,13 @@ from onyx.agents.models import (
     ExecutionCheckpoint,
     PreparedStep,
     RunFailureKind,
+    RunHooks,
     RunStatus,
     StepInput,
     StepResult,
     ToolCallContext,
 )
-from onyx.agents.runtime import Agent, RestorableFeature, Run, RunFailed, RunReleased
+from onyx.agents.runtime import Agent, AgentFeature, Run, RunFailed, RunReleased
 from onyx.agents.tools import (
     AgentTool,
     HumanToolAnswer,
@@ -35,9 +36,11 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import (
     AssistantMessage,
+    GenerationOptions,
     GenerationRequest,
     TextContent,
     ToolCall,
+    ToolChoiceOptions,
     ToolDefinition,
     ToolResult,
     ToolResultMessage,
@@ -46,6 +49,7 @@ from onyx.llm.models import (
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.checkpoint_storage import CheckpointStorage
 from tests.unit.onyx.agents.fakes import FakeModelClient, FakeRunOwnership, FakeRunStore
+from tests.unit.onyx.tools.code_mode.fakes import until
 
 
 def _approve(request_id: str = "permission") -> HumanToolAnswer:
@@ -103,16 +107,24 @@ def test_prepared_tool_selection_survives_json_handoff_without_repreparation() -
 
         def prepare(step: StepInput) -> PreparedStep:
             prepared_steps.append(step.step.index)
-            return PreparedStep(tools=[selected] if step.step.index == 0 else [])
+            return PreparedStep(
+                allowed_tool_names=frozenset({selected.name})
+                if step.step.index == 0
+                else frozenset()
+            )
 
         return Agent(
-            _model([ToolCall(id="effect", name="effect", arguments={})]),
+            _model(
+                [
+                    ToolCall(id="effect", name="effect", arguments={}),
+                    ToolCall(id="unused", name="unused", arguments={}),
+                ]
+            ),
             generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
             agent_id="agent",
             state=state,
             tools=[selected, unselected],
-            prepare_step=prepare,
-            before_tool_call=_gate,
+            feature=RunHooks(prepare_step=prepare, before_tool_call=_gate),
         )
 
     run = make_agent(AgentState()).start(max_steps=2, coordinator=coordinator)
@@ -123,6 +135,12 @@ def test_prepared_tool_selection_survives_json_handoff_without_repreparation() -
             run.handoff().model_dump_json()
         )
         assert not reservations
+        assert checkpoint.run_state.progress is not None
+        assert [tool.name for tool in checkpoint.run_state.progress.tools] == [
+            "effect",
+            "unused",
+        ]
+        assert checkpoint.run_state.progress.allowed_tool_names == frozenset({"effect"})
         restored = make_agent(checkpoint.agent_state).resume(
             checkpoint.run_state, coordinator=coordinator
         )
@@ -146,7 +164,6 @@ def test_prepared_tool_selection_survives_json_handoff_without_repreparation() -
 def test_handoff_release_failure_settles_waiters_after_saving() -> None:
     saved: list[ExecutionCheckpoint] = []
     released: list[str] = []
-    finished = threading.Event()
     failure = RuntimeError("Ownership release failed")
 
     def release(run_id: str) -> None:
@@ -163,34 +180,27 @@ def test_handoff_release_failure_settles_waiters_after_saving() -> None:
                 execute=lambda _: ToolResult(content="sent"),
             )
         ],
-        before_tool_call=_gate,
+        feature=RunHooks(before_tool_call=_gate),
     )
     run = agent.start(max_steps=2, coordinator=coordinator)
     try:
         assert run.wait_until_settled(3).status == RunStatus.SUSPENDED
         assert run.wait_for_idle(3)
-        run.add_done_callback(finished.set)
         with pytest.raises(RuntimeError) as raised:
             run.handoff(save=saved.append)
         assert raised.value is failure
         assert released == [run.id]
         assert len(saved) == 1 and saved[0].run_state.status == RunStatus.SUSPENDED
-        assert finished.is_set() and run.is_done
-        assert coordinator.active_run(agent.id) is None
+        assert run.is_done
+        assert coordinator.newest_run(agent.id) is None
         with pytest.raises(RuntimeError) as result_error:
             run.result(0)
         assert result_error.value is failure
-        assert run._reusable.done()
-        with pytest.raises(RuntimeError) as reuse_error:
-            run.wait_until_reusable(CancellationSignal())
-        assert reuse_error.value is failure
     finally:
         assert coordinator.close(3)
 
 
-@pytest.mark.parametrize("registered", [False, True])
-def test_preparation_rejects_unregistered_implementation_before_generation(
-    registered: bool,
+def test_preparation_rejects_unregistered_permissions_before_generation(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     def unexpected(
@@ -205,14 +215,20 @@ def test_preparation_rejects_unregistered_implementation_before_generation(
     run = Agent(
         FakeModelClient(unexpected),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
-        tools=[tool] if registered else [],
-        prepare_step=lambda _: PreparedStep(tools=[tool.snapshot()]),
+        tools=[tool],
+        feature=RunHooks(
+            prepare_step=lambda _: PreparedStep(
+                allowed_tool_names=frozenset({"unregistered"})
+            )
+        ),
     ).start(background=False, max_steps=1)
     try:
         with pytest.raises(RunFailed):
             run.result(3)
         assert run.snapshot().steps == []
-        assert "must be registered in Agent.tools" in caplog.text
+        assert (
+            "Step permissions must select tools in the configured phase" in caplog.text
+        )
     finally:
         run.cancel()
         assert run.wait_for_idle(3)
@@ -255,7 +271,7 @@ def test_answer_starts_approved_action_while_parallel_sibling_is_running() -> No
                 execute=effect,
             ),
         ],
-        before_tool_call=_gate,
+        feature=RunHooks(before_tool_call=_gate),
     )
     run = agent.start(max_steps=2, on_event=observe)
     try:
@@ -300,7 +316,7 @@ def test_answer_during_suspension_delivery_drain_restarts_exactly_once() -> None
                 execute=effect,
             )
         ],
-        before_tool_call=_gate,
+        feature=RunHooks(before_tool_call=_gate),
     )
     run = agent.start(max_steps=2, on_event=observe)
     try:
@@ -335,7 +351,7 @@ def test_identical_answer_retry_restarts_after_thread_start_failure(
                 execute=effect,
             )
         ],
-        before_tool_call=_gate,
+        feature=RunHooks(before_tool_call=_gate),
     )
     run = agent.start(max_steps=2)
     assert run.wait_until_settled(3).status == RunStatus.SUSPENDED
@@ -417,6 +433,42 @@ def test_cold_question_resume_uses_answer_without_repeating_tool() -> None:
         assert resumed.wait_for_idle(3)
 
 
+def test_stopped_run_keeps_a_supplied_result_as_the_calls_result() -> None:
+    """A Stop that supplies a waiting call's result before it cancels leaves
+    the call with that result, so later runs see it."""
+    agent = Agent(
+        _model([ToolCall(id="question", name="question", arguments={})]),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        agent_id="question-agent",
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(
+                    name="question", description="", parameters={}
+                ),
+                execute=lambda _invocation: PendingToolInput(
+                    request_id="question", prompt="Which?", mode=InputMode.RESULT
+                ),
+            )
+        ],
+    )
+    run = agent.start(max_steps=2)
+    assert run.wait_until_settled(3).status == RunStatus.SUSPENDED
+    with run.execution_lock:
+        run.submit(
+            HumanToolAnswer(
+                request_id="question",
+                decision=InputDecision.RESULT,
+                result=ToolResult(content="stopped before answering"),
+            )
+        )
+        run.cancel("user")
+    assert run.wait_for_idle(3)
+    snapshot = run.snapshot()
+    assert snapshot.status == RunStatus.CANCELLED
+    result = snapshot.steps[0].tools["question"].result
+    assert result is not None and result.text == "stopped before answering"
+
+
 def test_cold_resume_retains_consumed_answer_identity_and_rejects_conflict() -> None:
     effects: list[str] = []
 
@@ -467,7 +519,7 @@ def test_cold_resume_retains_consumed_answer_identity_and_rejects_conflict() -> 
                     execute=question,
                 ),
             ],
-            before_tool_call=_gate,
+            feature=RunHooks(before_tool_call=_gate),
         )
 
     agent = make_agent(AgentState())
@@ -507,7 +559,89 @@ def test_cold_resume_retains_consumed_answer_identity_and_rejects_conflict() -> 
         assert resumed.wait_for_idle(3)
 
 
-class _FailingRestoration(RestorableFeature):
+def test_an_answer_that_changes_only_standing_applies_on_resume() -> None:
+    """The user approves, then approves for the chat, before the run resumes
+    with the saved decision."""
+    effects: list[str] = []
+
+    def make_agent(state: AgentState) -> Agent:
+        def effect(_invocation: ToolInvocation) -> ToolResult:
+            effects.append("sent")
+            return ToolResult(content="sent")
+
+        return Agent(
+            _model(
+                [
+                    ToolCall(id="effect", name="effect", arguments={}),
+                    ToolCall(id="question", name="question", arguments={}),
+                ]
+            ),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            agent_id="agent",
+            state=state,
+            tools=[
+                AgentTool(
+                    definition=ToolDefinition(
+                        name="effect", description="", parameters={}
+                    ),
+                    execute=effect,
+                ),
+                AgentTool(
+                    definition=ToolDefinition(
+                        name="question", description="", parameters={}
+                    ),
+                    execute=lambda _invocation: PendingToolInput(
+                        request_id="question", prompt="Which?", mode=InputMode.RESULT
+                    ),
+                ),
+            ],
+            feature=RunHooks(before_tool_call=_gate),
+        )
+
+    run = make_agent(AgentState()).start(max_steps=3)
+    assert run.wait_until_settled(3).status == RunStatus.SUSPENDED
+    run.submit(_approve())
+    until(lambda: effects == ["sent"])
+    assert run.wait_until_settled(3).status == RunStatus.SUSPENDED
+    assert run.wait_for_idle(3)
+    captured = run.capture()
+
+    standing = _approve().model_copy(update={"standing": True})
+    resumed = make_agent(captured.agent_state).resume(
+        captured.run_state, answers=[standing]
+    )
+    try:
+        assert resumed.wait_until_settled(3).status == RunStatus.SUSPENDED
+        progress = resumed.snapshot().progress
+        assert progress is not None
+        assert progress.human_tool_answers["permission"] == standing
+        # A stale answer without `standing` repeats the recorded one. The lock
+        # keeps the run's own revisions out of the comparison.
+        with resumed.execution_lock:
+            revision = resumed.snapshot().revision
+            resumed.submit(_approve())
+            snapshot = resumed.snapshot()
+        assert snapshot.revision == revision
+        assert snapshot.progress is not None
+        assert snapshot.progress.human_tool_answers["permission"] == standing
+        resumed.submit(
+            HumanToolAnswer(
+                request_id="question",
+                decision=InputDecision.RESULT,
+                result=ToolResult(content="selected"),
+            )
+        )
+        assert resumed.result(timeout=3).output.text == "done"
+        assert effects == ["sent"]
+    finally:
+        resumed.cancel()
+        assert resumed.wait_for_idle(3)
+
+
+class _FailingRestoration(AgentFeature):
+    def bind(self) -> RunHooks:
+        return RunHooks(capture_state=self.capture_state)
+
     def capture_state(self) -> BaseModel:
         raise RuntimeError("Feature state could not be captured")
 
@@ -520,9 +654,12 @@ class _FeatureState(BaseModel):
     sources: dict[str, list[str]] = Field(default_factory=dict)
 
 
-class _StatefulFeature(RestorableFeature):
+class _StatefulFeature(AgentFeature):
     def __init__(self) -> None:
         self.state = _FeatureState()
+
+    def bind(self) -> RunHooks:
+        return RunHooks(before_tool_call=_gate, capture_state=self.capture_state)
 
     def capture_state(self) -> _FeatureState:
         return self.state
@@ -561,8 +698,7 @@ def test_json_checkpoint_restores_feature_fields_before_resuming_tools() -> None
                     execute=feature.execute,
                 )
             ],
-            before_tool_call=_gate,
-            restoration=feature,
+            feature=feature,
         )
 
     original = _StatefulFeature()
@@ -621,7 +757,7 @@ def test_feature_capture_failure_finishes_run_and_releases_work() -> None:
                 execute=question,
             )
         ],
-        restoration=_FailingRestoration(),
+        feature=_FailingRestoration(),
     )
     run = agent.start(max_steps=2)
     snapshot = run.wait_until_settled(3)
@@ -649,7 +785,7 @@ def test_resume_after_completed_step_does_not_repeat_completion_callback() -> No
             lambda *_: AssistantMessage(content=[TextContent(text="finished")])
         ),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
-        after_step=complete,
+        feature=RunHooks(after_step=complete),
     )
     run = agent.start(max_steps=1)
     try:
@@ -673,7 +809,9 @@ def test_resume_after_completed_step_does_not_repeat_completion_callback() -> No
             generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
             state=restored.agent_state,
             agent_id=restored.run_state.agent_id,
-            after_step=lambda _: pytest.fail("Completed callback must not repeat"),
+            feature=RunHooks(
+                after_step=lambda _: pytest.fail("Completed callback must not repeat")
+            ),
         )
         resumed = replacement.resume(restored.run_state)
         assert resumed.result(2).output.text == "finished"
@@ -698,7 +836,7 @@ def test_current_thread_start_returns_on_suspension_and_resumes_on_worker() -> N
                 execute=lambda _: ToolResult(content="sent"),
             )
         ],
-        before_tool_call=_gate,
+        feature=RunHooks(before_tool_call=_gate),
     )
 
     def terminal(_run: Run) -> None:
@@ -732,7 +870,7 @@ def test_released_run_does_not_save_terminal_output() -> None:
                 execute=lambda _: ToolResult(content="sent"),
             )
         ],
-        before_tool_call=_gate,
+        feature=RunHooks(before_tool_call=_gate),
     )
     terminals: list[Run] = []
     coordinator = AgentCoordinator(store=FakeRunStore(save=terminals.append))
@@ -767,7 +905,7 @@ def test_checkpoint_save_precedes_local_release(save_fails: bool) -> None:
                 execute=effect,
             )
         ],
-        before_tool_call=_gate,
+        feature=RunHooks(before_tool_call=_gate),
     )
     run = agent.start(background=False, max_steps=2, coordinator=coordinator)
     assert run.wait_for_idle(3)
@@ -820,7 +958,7 @@ def test_explicit_suspension_blocks_dependency_wakeup_until_resume(
                 execute=effect,
             )
         ],
-        before_tool_call=_gate,
+        feature=RunHooks(before_tool_call=_gate),
     )
     run = agent.start(max_steps=2)
     try:
@@ -858,7 +996,7 @@ def test_run_can_capture_and_release_without_its_creating_agent() -> None:
                 execute=lambda _: ToolResult(content="sent"),
             )
         ],
-        before_tool_call=_gate,
+        feature=RunHooks(before_tool_call=_gate),
     )
     reference = weakref.ref(agent)
     run = agent.start(messages=[UserMessage(content="Send it")], max_steps=2)
@@ -882,3 +1020,150 @@ def test_run_can_capture_and_release_without_its_creating_agent() -> None:
     finally:
         run.cancel()
         assert run.wait_for_idle(3)
+
+
+@pytest.mark.parametrize(
+    "change", ["order", "extra", "inactive_phase", "schema_order", "same"]
+)
+def test_handoff_resumes_when_other_tool_configuration_changes(change: str) -> None:
+    """A waiting call resumes while its tool keeps its parameters, whatever
+    else of the tool configuration changed, such as key order in its schema."""
+    effects: list[str] = []
+
+    def execute(_invocation: ToolInvocation) -> ToolResult:
+        effects.append("sent")
+        return ToolResult(content="sent")
+
+    def make_agent(state: AgentState, *, restored: bool = False) -> Agent:
+        tools = [
+            AgentTool(
+                definition=ToolDefinition(
+                    name=name,
+                    description="",
+                    parameters={"type": "object", "properties": {}}
+                    if not (restored and change == "schema_order")
+                    else {"properties": {}, "type": "object"},
+                ),
+                execute=execute,
+            )
+            for name in ("effect", "unused")
+        ]
+        phases = {"current": ["effect"], "later": ["unused"]}
+        if restored:
+            if change == "order":
+                tools.reverse()
+            elif change == "extra":
+                tools.append(
+                    AgentTool(
+                        definition=ToolDefinition(
+                            name="extra", description="", parameters={}
+                        ),
+                        execute=lambda _: ToolResult(content="unexpected"),
+                    )
+                )
+            elif change == "inactive_phase":
+                phases["later"] = ["effect"]
+            else:
+                phases = dict(reversed(list(phases.items())))
+        return Agent(
+            _model([ToolCall(id="effect", name="effect", arguments={})]),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            agent_id="agent",
+            state=state,
+            tools=tools,
+            tool_phases=phases,
+            feature=RunHooks(
+                prepare_step=lambda _: PreparedStep(tool_phase="current"),
+                before_tool_call=_gate,
+            ),
+        )
+
+    run = make_agent(AgentState()).start(max_steps=2)
+    assert run.wait_until_settled(3).status == RunStatus.SUSPENDED
+    assert run.wait_for_idle(3)
+    saved = run.handoff().model_dump(mode="json")
+    checkpoint = ExecutionCheckpoint.model_validate(saved)
+    rebuilt = make_agent(checkpoint.agent_state, restored=True)
+    resumed = rebuilt.resume(checkpoint.run_state)
+    try:
+        assert resumed.wait_until_settled(3).status == RunStatus.SUSPENDED
+        progress = resumed.snapshot().progress
+        assert progress is not None
+        resumed.submit(_approve())
+        assert resumed.result(3).output.text == "done"
+        assert effects == ["sent"]
+    finally:
+        resumed.cancel()
+        assert resumed.wait_for_idle(3)
+
+
+def test_resume_at_the_extra_step_does_not_take_another() -> None:
+    entered = threading.Event()
+    release = threading.Event()
+    requests: list[GenerationRequest] = []
+    lookup = AgentTool(
+        definition=ToolDefinition(name="lookup", description="", parameters={}),
+        execute=lambda _: pytest.fail("A denied call must not run"),
+    )
+
+    def no_tools(_state: StepInput) -> PreparedStep:
+        return PreparedStep(
+            allowed_tool_names=frozenset(),
+            options=GenerationOptions(tool_choice=ToolChoiceOptions.NONE),
+        )
+
+    def calls(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        requests.append(request)
+        return AssistantMessage(
+            content=[ToolCall(id=f"call-{len(requests)}", name="lookup", arguments={})]
+        )
+
+    def complete(_result: StepResult) -> bool:
+        entered.set()
+        assert release.wait(2)
+        return True
+
+    agent = Agent(
+        FakeModelClient(calls),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[lookup],
+        feature=RunHooks(prepare_step=no_tools, after_step=complete),
+    )
+    run = agent.start(max_steps=1)
+    try:
+        assert entered.wait(2)
+        run.suspend()
+        release.set()
+        assert run.wait_until_settled(2).status == RunStatus.SUSPENDED
+        captured = run.handoff()
+        progress = captured.run_state.progress
+        assert progress is not None
+        assert (progress.step_index, progress.step_limit) == (1, 2)
+        restored = CheckpointStorage({}).load(
+            CheckpointStorage({}).save(
+                captured.run_state,
+                captured.agent_state,
+                CheckpointBinding(
+                    tenant_id="tenant", response_id=captured.run_state.run_id
+                ),
+            )
+        )
+        replacement = Agent(
+            FakeModelClient(calls),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            state=restored.agent_state,
+            agent_id=restored.run_state.agent_id,
+            tools=[lookup],
+            feature=RunHooks(prepare_step=no_tools, after_step=lambda _: True),
+        )
+        resumed = replacement.resume(restored.run_state)
+        with pytest.raises(RunFailed):
+            resumed.result(2)
+        assert resumed.wait_for_idle(2)
+        assert len(requests) == 2
+    finally:
+        release.set()
+        run.cancel()
+        assert run.wait_for_idle(2)

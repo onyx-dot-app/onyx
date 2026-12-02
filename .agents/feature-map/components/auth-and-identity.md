@@ -95,15 +95,26 @@ strategies in `onyx/auth/users.py`. A Redis session value records its own
 expiry. Logout overwrites it with a tombstone
 (`auth/session_tokens.py:build_session_tombstone_value`). The cookie lives a
 grace period past the session, so a dead token still arrives and
-`classify_session_token_value` can name the reason. The web client
-(`web/src/lib/auth/hooks.ts:useSessionWatcher`) turns that 403 into the
-session-ended message.
+`classify_session_token_value` can name the reason. With the Redis backend
+only, a token whose value is missing or unreadable gets
+`SESSION_UNRECOGNIZED`, and the response also expires the cookie, so the
+browser stops sending it (`build_session_rejection_error`). When anonymous
+access is on, the anonymous fallback expires that cookie the same way
+(`clear_unrecognized_session_cookie`). The web client
+(`web/src/lib/auth/hooks.ts:useSessionWatcher`) turns the `SESSION_*` 403
+into the session-ended message.
 
 **SSO.** `SSOProvider` rows hold the OIDC, Google and SAML settings. Login
 routes load the row on each request (`server/oidc_multi.py`,
 `server/saml_multi.py`), so a new provider needs no restart. SAML has one
 callback for all providers and finds the provider from the response issuer
-(`_resolve_saml_provider_by_issuer`). Cloud discovery
+(`_resolve_saml_provider_by_issuer`). The callback only accepts a POST whose
+`InResponseTo` names an AuthnRequest id the authorize route stored in the cache
+backend, consumes the id, records the assertion id until it expires, parks the
+validated login behind a one-time ticket and redirects to `/auth/saml/complete`,
+a same-site GET that must carry the per-request login cookie the authorize
+route set, so IdP-initiated sign-in, login CSRF and replays are refused. Cloud
+discovery
 (`server/sso_discovery.py:discover_sso_providers`) maps the email to a
 workspace, by membership first and verified domain second, and returns a
 short-lived signed workspace token that pins the next authorize call to that
@@ -114,6 +125,46 @@ The custom login's token refresh
 in the enterprise settings router, but it is an identity rule: `_caller_owns_subject`
 binds the subject in the request body to the caller and to the current tenant
 before `oauth_callback` runs.
+
+**Magic link.** `MAGIC_LINK_ENABLED` mounts two public routes
+(`onyx/server/auth/magic_link_api.py`) and `GET /auth/type` reports
+`magic_link_enabled` when an email sender is configured too and SSO is not the
+only way in. With "Disable Password Login & Signup" on, both routes refuse with
+`MAGIC_LINK_USE_SSO` (`onyx/auth/magic_link.py:is_sso_only`), since a link would
+get around the identity provider. The routes read the setting strictly and
+answer 503 when the read fails, because the fallback defaults allow passwords.
+The request route refuses an address on its domain alone: disposable or
+disallowed domains, and free-mail on the playground. For every other address the
+answer does not show whether it has an account, so nothing leaks before the
+inbox is proven. It sends one email per address a minute, whoever asks, and
+answers 429 in between. Redemption reads the security settings strictly too, so
+a failed read cannot fall back to an allowlist that lets every domain in. The
+link carries a random token. The cache keeps the token's hash and what the click
+should do: the address, the `start_new_team` choice and the next URL
+(`onyx/auth/magic_link.py`). A token works once and expires after 15 minutes
+(`MAGIC_LINK_TTL_SECONDS`, a constant). The email never goes to the archive
+copies (`EMAIL_ARCHIVE_BCC_ADDRESSES`), because the link is a credential. The
+sign-in and sign-up pages ask for the link
+(`web/src/app/auth/login/MagicLinkSignIn.tsx`); on multi-tenant it takes the
+password form's place. The link opens a web page
+(`web/src/app/auth/magic-link/MagicLinkRedeem.tsx`) that POSTs the token once,
+so a mail scanner that fetches the link cannot use it up; it shows the
+playground's join-or-new question itself. The request sets an HttpOnly cookie in
+the asking browser and the record keeps its hash
+(`onyx/auth/magic_link.py:opened_where_requested`). Redeeming in that browser
+signs in at once; anywhere else the route answers `confirm_email` without using
+the token, and needs the address the link went to. A wrong address uses the link
+up (`MAGIC_LINK_WRONG_EMAIL`). Without this, a link forwarded to someone would
+sign them in to the sender's account. The playground's join-or-new token is
+marked `proven`, since only the page that passed the check receives it. Nothing
+is created until the token is redeemed
+(`onyx/auth/users.py:UserManager.magic_link_login`). Redeeming resolves the
+tenant, runs the same gates as a password sign-up (invite-only, allowed domains,
+the seat limit), then creates the user, verified, with a random password, or
+signs the existing user in, and sets the session cookie. An account whose SSO
+session has expired (`oidc_expiry`) is sent to SSO with `MAGIC_LINK_USE_SSO`. A
+used or expired token is `MAGIC_LINK_INVALID`. The playground adds its sign-up
+rules through EE hooks; see [[multi-tenancy]].
 
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The
@@ -163,7 +214,7 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`
    before it navigates.
    Take the flags from the admin SSRF protection level:
-   `server/security/models.py:outbound_ssrf_params` for LLM-initiated and
+   `backend/onyx/server/security/models.py:outbound_ssrf_params` for LLM-initiated and
    admin-endpoint paths, `connector_ssrf_enforced` for connector URLs. Most
    callers read the level with the default env fallback; only
    `sandbox_proxy/destination_policy.py` reads it strictly
@@ -226,34 +277,42 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
     security decision must pass `allow_fallback=False`, as
     `sandbox_proxy/destination_policy.py` does for the SSRF level. The default
     can silently apply env values for the tenant.
-11. `action-oauth-config-fingerprint` **Action OAuth rejects a callback after a
-    configuration change.** Initiate stores
-    `server/features/oauth_config/api.py:_oauth_config_fingerprint`, which
-    hashes all of `OAuthFlowParams`, PKCE and the redirect URI. The callback
-    compares it, so a change while authorization is pending fails, and the
-    user must start again. A field that changes the flow must live in
-    `OAuthFlowParams`. A provider failure in the exchange returns 502
-    `BAD_GATEWAY`. Traps: `/pkce-support` needs global `MANAGE_ACTIONS` and
-    sends no client credentials; the test flow discards its tokens but leaves
-    the grant at the provider.
+11. `action-oauth-config-fingerprint` **Integration OAuth rejects a callback
+    after a configuration change.** The start stores
+    `backend/onyx/integrations/oauth.py:_configuration_fingerprint`, and the
+    callback compares it, so a change while authorization is pending fails and
+    the user must start again. The old OAuth config routes are gone.
 12. `seat-lock-on-user-write` **User creation and activation take the seat
     lock.** Call `onyx/auth/users.py:enforce_seat_limit_locked` on the session that
     writes the user, and `_invalidate_license_cache_after_seat_change` after a
     seat change ([[billing#seat-lock-before-write]],
     [[billing#two-seat-counts]]).
-13. `logout-clears-craft-storage` **Logout clears Craft browser storage by
-    prefix.** `web/src/lib/users/svc.ts:logout` removes every `sessionStorage`
-    key that starts with `onyx:craft:` or `onyx:draft:craft:` and clears the
-    Craft thumbnail cache. New Craft browser storage must use the
-    `onyx:craft:` prefix, or it survives logout ([[craft-frontend]]).
+13. `logout-clears-craft-storage` **Logout clears Craft and chat panel
+    browser storage by prefix.** `web/src/lib/users/svc.ts:logout` removes
+    every `sessionStorage` key that starts with `onyx:craft:`,
+    `onyx:draft:craft:` or `onyx:chat:output-panel:v1:` (the chat's right panel
+    width, `web/src/lib/chat/rightPanel.ts:CHAT_PANEL_STORAGE_PREFIX`),
+    every `localStorage` key that starts with `onyx:draft:chat:` (the chat
+    composer's drafts) and the tab's `onyx:unseen-runs:v1` (the sidebar's unseen runs,
+    `web/src/lib/chat/runStatus.ts`), and clears the Craft thumbnail cache. New Craft browser storage must use the
+    `onyx:craft:` prefix, or it survives logout ([[craft-frontend]],
+    [[chat-frontend]]).
 
 ---
 
 ## Known issues
 
 - **User deletion fails while the user owns private skills**
-  (`db/users.py:delete_user_from_db__no_commit`). The admin must transfer or
-  delete them first.
+  (`db/users.py:delete_user_from_db__no_commit`). The delete first moves the
+  user's private integrations to the Organization library as NOT_AVAILABLE,
+  with their shares, then refuses if "My uploads" still holds a plugin, and
+  the `CONFLICT` body lists them. The delete dialog transfers all of them to
+  one user through `POST /manage/admin/transfer-private-plugins`, then
+  deletes. Published plugins stay with no author ([[skills#plugin-tables]]).
+  A personal GitHub marketplace of the user is removed with its plugins
+  (copies of the repository); `delete_user_from_db__no_commit` returns a
+  `UserDeleteCleanup` that `finish_user_delete` runs after the commit
+  ([[skills#github-marketplaces]]).
 - **Anonymous access can turn itself off.** `auth/users.py` reads
   `anonymous_user_enabled` from the same cache key as the settings store, and
   the key expires ([[chat-preferences]] Known issues).
@@ -281,9 +340,15 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
   `request.state.token_scopes` and follow
   [[authorization#scoped-pat-fails-closed]].
 - `new-security-setting` **Add a security setting.** Copy `allow_renamed_account_claim` through
-  `server/security/models.py` and `server/security/store.py`; list the current
+  `backend/onyx/server/security/models.py` and `backend/onyx/server/security/store.py`; list the current
   settings in `SecuritySettings`. Read it with `allow_fallback=False` when it
-  decides access ([[#security-settings-strict-read]]).
+  decides access ([[#security-settings-strict-read]]). The Security & Hardening
+  page also edits workspace `Settings` fields (`invite_only_enabled`,
+  `anonymous_user_enabled`, `query_history_type`,
+  `maximum_chat_retention_days`) through `saveWorkspaceSettings`. Those are not
+  `SecuritySettings`: they have no audit event, and only `query_history_type`
+  has an env default (`ONYX_QUERY_HISTORY_TYPE`, read in
+  `server/settings/store.py:load_settings` when no value is stored).
 - `investigate-unexpected-signout` **Investigate "signed out unexpectedly".** Check `AUTH_BACKEND` first,
   because Postgres and JWT sessions keep no reason. With Redis, read the
   `detail` of the 403 that the browser received:

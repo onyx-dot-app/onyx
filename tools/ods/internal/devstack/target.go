@@ -224,10 +224,14 @@ func (t Target) ServiceEnv() (Env, error) {
 			}
 		}
 	}
-	return HostServiceEnv(ports), nil
+	return HostServiceEnv(t.Project, ports), nil
 }
 
-func HostServiceEnv(ports map[string]int) Env {
+// HostServiceEnv builds the environment of a stack's services. A project also
+// names the auth cookie, so stacks on different ports of localhost keep
+// separate logins. The web and api services read different env files, so only
+// a non-empty shell value replaces this name.
+func HostServiceEnv(project string, ports map[string]int) Env {
 	overrides := map[string]string{}
 	for _, service := range docker.InfraServices {
 		for _, spec := range service.Ports {
@@ -268,6 +272,9 @@ func HostServiceEnv(ports map[string]int) Env {
 		overrides["INDEXING_MODEL_SERVER_HOST"] = "localhost"
 		overrides["MODEL_SERVER_PORT"] = fmt.Sprint(port)
 		overrides["INDEXING_MODEL_SERVER_PORT"] = fmt.Sprint(port)
+	}
+	if project != "" && os.Getenv("AUTH_COOKIE_NAME") == "" {
+		overrides["AUTH_COOKIE_NAME"] = "fastapiusersauth_" + project
 	}
 	base := os.Environ()
 	return Env{Base: base, Overrides: MergeEnv(base, mapToEnv(overrides))}

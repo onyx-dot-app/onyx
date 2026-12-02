@@ -9,6 +9,7 @@ import pytest
 from pydantic import BaseModel, JsonValue
 
 from onyx.configs.chat_configs import LLM_SOCKET_READ_TIMEOUT
+from onyx.llm.cancellation import AgentCancelled
 from onyx.llm.interfaces import GenerationContext, LLMConfig
 from onyx.llm.model_request import ChatCompletionMessage
 from onyx.llm.model_response import (
@@ -36,6 +37,7 @@ from onyx.llm.models import (
     GenerationRequestParams,
     GenerationStartEvent,
     GenerationTextEvent,
+    NamedToolChoice,
     ReasoningEffort,
     TextContent,
     TextDeltaEvent,
@@ -417,8 +419,12 @@ def test_stream_conversion_closes_provider_source(ending: str) -> None:
 
 
 @pytest.mark.parametrize("reasoning", [False, True])
+@pytest.mark.parametrize(
+    "choice", [ToolChoiceOptions.REQUIRED, NamedToolChoice(name="search")]
+)
 def test_buffered_recovery_preserves_content_and_emits_one_call_with_usage(
     reasoning: bool,
+    choice: ToolChoiceOptions | NamedToolChoice,
 ) -> None:
     payload = '{"name":"search","arguments":{"query":"recovered"}}'
     usage = Usage(
@@ -430,7 +436,7 @@ def test_buffered_recovery_preserves_content_and_emits_one_call_with_usage(
     )
     request = GenerationRequest(
         tools=[ToolDefinition(name="search", description="Search", parameters={})],
-        options=GenerationOptions(tool_choice=ToolChoiceOptions.REQUIRED),
+        options=GenerationOptions(tool_choice=choice),
     )
     signed = ThinkingBlock(thinking=payload, signature="provider-signature")
     closed: list[bool] = []
@@ -477,6 +483,123 @@ def test_buffered_recovery_preserves_content_and_emits_one_call_with_usage(
     assert final.thinking == (payload if reasoning else "")
 
 
+@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize(
+    "payload, expected",
+    [
+        ('{"queries":["weather"]}', "web_search"),
+        (
+            '{"name":"internal_search","arguments":{"queries":["weather"]}}',
+            "internal_search",
+        ),
+        ('{"internal_search":{"queries":["weather"]}}', "internal_search"),
+    ],
+)
+def test_named_recovery_infers_only_unnamed_arguments(
+    streaming: bool,
+    payload: str,
+    expected: str,
+) -> None:
+    request = GenerationRequest(
+        tools=[
+            ToolDefinition(
+                name=name,
+                description=name,
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "queries": {"type": "array", "items": {"type": "string"}}
+                    },
+                    "required": ["queries"],
+                },
+            )
+            for name in ("internal_search", "web_search")
+        ],
+        options=GenerationOptions(tool_choice=NamedToolChoice(name="web_search")),
+    )
+    if streaming:
+        client = ScriptedLLM([Delta(content=payload)])
+        result = collect_generation(client.stream(request))
+    else:
+        result = to_assistant_message(
+            ModelResponse(
+                id="response",
+                created="1",
+                choice=Choice(message=ResponseMessage(content=payload)),
+            ),
+            request,
+        )
+    assert [(call.name, call.arguments) for call in result.tool_calls] == [
+        (expected, {"queries": ["weather"]})
+    ]
+    assert [tool.name for tool in request.tools] == ["internal_search", "web_search"]
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize("named", [False, True])
+@pytest.mark.parametrize("wrapper", ["direct", "function", "keyed"])
+def test_recovery_preserves_separate_calls_with_identical_arguments(
+    streaming: bool,
+    named: bool,
+    wrapper: str,
+) -> None:
+    arguments = {"queries": ["weather"]}
+    explicit: dict[str, Any]
+    if wrapper == "direct":
+        explicit = {"name": "internal_search", "arguments": arguments}
+    elif wrapper == "function":
+        explicit = {"function": {"name": "internal_search", "arguments": arguments}}
+    else:
+        explicit = {"internal_search": arguments}
+    payload = (
+        json.dumps(explicit)
+        + "\n"
+        + json.dumps(arguments)
+        + "\n"
+        + json.dumps(arguments)
+    )
+    request = GenerationRequest(
+        tools=[
+            ToolDefinition(
+                name=name,
+                description=name,
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "queries": {"type": "array", "items": {"type": "string"}}
+                    },
+                    "required": ["queries"],
+                },
+            )
+            for name in ("internal_search", "web_search")
+        ],
+        options=GenerationOptions(
+            tool_choice=NamedToolChoice(name="web_search")
+            if named
+            else ToolChoiceOptions.REQUIRED
+        ),
+    )
+    if streaming:
+        result = collect_generation(
+            ScriptedLLM([Delta(content=payload)]).stream(request)
+        )
+    else:
+        result = to_assistant_message(
+            ModelResponse(
+                id="response",
+                created="1",
+                choice=Choice(message=ResponseMessage(content=payload)),
+            ),
+            request,
+        )
+    assert [(call.name, call.arguments) for call in result.tool_calls] == [
+        ("internal_search", arguments),
+        ("web_search" if named else "internal_search", arguments),
+        ("web_search" if named else "internal_search", arguments),
+    ]
+    assert len({call.id for call in result.tool_calls}) == 3
+
+
 def test_stream_failure_recovers_no_call_from_an_unfinished_payload() -> None:
     payload = '{"name":"search","arguments":{"query":"unfinished'
     failure = RuntimeError("provider failed")
@@ -509,6 +632,42 @@ def test_stream_failure_recovers_no_call_from_an_unfinished_payload() -> None:
     assert message.text == payload
     assert message.tool_calls == []
     assert record.call_args.kwargs["tool_calls"] is None
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [RuntimeError("provider failed"), AgentCancelled()],
+    ids=["error", "cancel"],
+)
+def test_interrupted_stream_keeps_prose_after_a_closed_xml_block(
+    failure: BaseException,
+) -> None:
+    def chunks() -> Iterator[ModelResponseStream]:
+        yield _stream_chunk(
+            Delta(
+                content='Before <function_calls><invoke name="search">'
+                "</invoke></function_calls>"
+            )
+        )
+        yield _stream_chunk(Delta(content=" after"))
+        raise failure
+
+    request = GenerationRequest(
+        tools=[ToolDefinition(name="search", description="Search", parameters={})],
+    )
+    client = ScriptedLLM([])
+    events: list[GenerationEvent] = []
+    with (
+        patch.object(client, "stream_raw", return_value=chunks()),
+        patch("onyx.llm.multi_llm.record_llm_span_output") as record,
+        pytest.raises(type(failure)) as caught,
+    ):
+        events.extend(client.stream(request))
+    assert caught.value is failure
+    assert record.call_args.kwargs["output"] == "Before after"
+    assert record.call_args.kwargs["tool_calls"] is None
+    if isinstance(failure, Exception):
+        assert collect_generation(events).text == "Before after"
 
 
 def test_incremental_events_preserve_partial_content_and_snapshot_isolation() -> None:

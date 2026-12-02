@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, Any, Literal
@@ -444,6 +444,18 @@ class SearchDoc(BaseModel):
         return initial_dict
 
 
+def new_or_changed[K](
+    documents: Mapping[K, SearchDoc], earlier: Mapping[K, SearchDoc]
+) -> dict[K, SearchDoc]:
+    """The documents that `earlier` lacks, or holds another copy of: what a
+    step adds to the documents of its run's earlier steps."""
+    return {
+        key: document
+        for key, document in documents.items()
+        if (known := earlier.get(key)) is not document and known != document
+    }
+
+
 class SearchDocsResponse(BaseModel):
     type: Literal["search_result"] = "search_result"
     queries: list[str] = Field(default_factory=list)
@@ -458,6 +470,8 @@ class SearchDocsResponse(BaseModel):
 
     # None uses all retrieved documents; an empty list selects no documents.
     displayed_docs: list[SearchDoc] | None = None
+    # open_url only: the requested URLs that these documents answer.
+    opened_urls: list[str] = Field(default_factory=list)
 
 
 class SavedSearchDoc(SearchDoc):

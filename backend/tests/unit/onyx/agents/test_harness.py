@@ -12,6 +12,7 @@ from onyx.agents.events import AgentEvent, AgentEventType, ToolEndEvent
 from onyx.agents.models import (
     AgentState,
     PreparedStep,
+    RunHooks,
     RunState,
     StepInput,
     StepResult,
@@ -20,6 +21,7 @@ from onyx.agents.models import (
 from onyx.agents.runtime import Agent, Run, RunFailed
 from onyx.agents.tools import (
     AgentTool,
+    ChildRunWait,
     ToolExecutionMode,
     ToolInvocation,
     ToolProgress,
@@ -34,8 +36,10 @@ from onyx.llm.models import (
     AssistantMessage,
     GenerationOptions,
     GenerationRequest,
+    NamedToolChoice,
     TextContent,
     ToolCall,
+    ToolChoiceOptions,
     ToolDefinition,
     ToolResult,
     ToolResultMessage,
@@ -171,7 +175,6 @@ def test_sequential_calls_wait_for_their_tool_without_blocking_other_tools() -> 
     run = Agent(
         scripted(message, answer()),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
-        after_tool_call=finalize,
         tools=[
             echo(execute, sequential=True),
             AgentTool(
@@ -179,6 +182,7 @@ def test_sequential_calls_wait_for_their_tool_without_blocking_other_tools() -> 
                 execute=execute_other,
             ),
         ],
+        feature=RunHooks(after_tool_call=finalize),
     ).start(max_steps=2, on_event=observe)
     try:
         assert other_completed.wait(3)
@@ -356,14 +360,77 @@ def test_invalid_calls_get_paired_errors(invalid: str) -> None:
     assert tool_result.is_error and tool_result.tool_call_id == "0"
 
 
+def test_named_tool_choice_blocks_other_declared_tools() -> None:
+    requests: list[GenerationRequest] = []
+    executed: list[str] = []
+    intercepted: list[str] = []
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        executed.append(invocation.call_id)
+        return ToolResult(content="allowed result")
+
+    tools = [
+        AgentTool(
+            definition=ToolDefinition(
+                name=name, description=name, parameters={"type": "object"}
+            ),
+            execute=execute,
+        )
+        for name in ("selected", "other")
+    ]
+
+    def generate(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        requests.append(request)
+        if len(requests) > 1:
+            return answer()
+        return AssistantMessage(
+            content=[
+                ToolCall(id=name, name=name, arguments={})
+                for name in ("selected", "other")
+            ]
+        )
+
+    def before_tool_call(context: ToolCallContext) -> None:
+        intercepted.append(context.call.name)
+
+    agent = Agent(
+        FakeModelClient(generate),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=tools,
+        options=GenerationOptions(tool_choice=NamedToolChoice(name="selected")),
+        feature=RunHooks(before_tool_call=before_tool_call),
+    )
+    run_agent(agent, runs=[], max_steps=2)
+    assert executed == ["selected"]
+    assert intercepted == ["selected"]
+    assert all(
+        [tool.name for tool in request.tools] == ["selected", "other"]
+        for request in requests
+    )
+    results = [
+        message
+        for message in requests[1].messages
+        if isinstance(message, ToolResultMessage)
+    ]
+    assert [(result.tool_call_id, result.is_error) for result in results] == [
+        ("selected", False),
+        ("other", True),
+    ]
+    assert results[1].content == "Tool other is unavailable for this step."
+
+
 def test_context_transform_does_not_rewrite_durable_history() -> None:
     runs: list[Run] = []
     agent = Agent(
         scripted(answer()),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         state=AgentState(messages=[UserMessage(content="original")]),
-        prepare_step=lambda _state: PreparedStep(
-            assemble_messages=lambda _messages: []
+        feature=RunHooks(
+            prepare_step=lambda _state: PreparedStep(
+                assemble_messages=lambda _messages: []
+            )
         ),
     )
     run_agent(agent, runs=runs, max_steps=1)
@@ -371,7 +438,7 @@ def test_context_transform_does_not_rewrite_durable_history() -> None:
     assert agent.state.messages[0].content == "original"
 
 
-def test_preparation_previous_output_shares_only_detached_callback_messages() -> None:
+def test_preparation_input_shares_the_recorded_history() -> None:
     requests: list[GenerationRequest] = []
     prepared_inputs: list[StepInput] = []
     tool = echo(
@@ -392,22 +459,14 @@ def test_preparation_previous_output_shares_only_detached_callback_messages() ->
             previous = state.previous
             assert previous.message is state.messages[0]
             assert previous.tool_results[0] is state.messages[1]
-            previous.message.content.clear()
-            previous.tool_results[0].content = "callback output"
-            details = previous.tool_results[0].details
-            assert isinstance(details, ToolProgress)
-            details.content = "callback detail"
-            previous.options.max_tokens = 1
-            state.history.clear()
-            state.input_messages.clear()
-        return PreparedStep(tools=[tool], options=GenerationOptions(max_tokens=128))
+        return PreparedStep(options=GenerationOptions(max_tokens=128))
 
     agent = Agent(
         FakeModelClient(generate),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         state=AgentState(messages=[UserMessage(content="history")]),
         tools=[tool],
-        prepare_step=prepare,
+        feature=RunHooks(prepare_step=prepare),
     )
     run = agent.start(max_steps=2, messages=[UserMessage(content="question")])
     assert run.result(3).output.text == "done"
@@ -422,12 +481,47 @@ def test_preparation_previous_output_shares_only_detached_callback_messages() ->
     model_message = requests[1].messages[2]
     assert isinstance(model_message, AssistantMessage)
     assert [call.name for call in model_message.tool_calls] == ["echo"]
+    # The request shares the recorded messages that the hook saw.
+    assert requests[1].messages[0] is prepared_inputs[1].history[0]
+    assert requests[1].messages[3] is prepared_inputs[1].messages[1]
     assert all(request.options.max_tokens == 128 for request in requests)
-    saved_result = run.snapshot().steps[0].tools["0"].result
-    assert saved_result is not None
-    assert saved_result.content == "tool output"
-    assert isinstance(saved_result.details, ToolProgress)
-    assert saved_result.details.content == "detail"
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda state, _previous: state.messages.append(UserMessage(content="new")),
+        lambda _state, previous: setattr(previous, "message", answer("rewritten")),
+    ],
+    ids=["change-tuple", "replace-field"],
+)
+def test_preparation_hook_that_changes_history_fails_the_run(
+    mutate: Callable[[StepInput, StepResult], None],
+) -> None:
+    def prepare(state: StepInput) -> PreparedStep:
+        if state.previous is not None:
+            mutate(state, state.previous)
+        return PreparedStep()
+
+    agent = Agent(
+        FakeModelClient(
+            lambda request, _signal: calls() if len(request.messages) == 2 else answer()
+        ),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        state=AgentState(messages=[UserMessage(content="history")]),
+        tools=[echo()],
+        feature=RunHooks(prepare_step=prepare),
+    )
+    run = agent.start(max_steps=2, messages=[UserMessage(content="question")])
+    with pytest.raises(RunFailed):
+        run.result(3)
+    assert run.wait_for_idle(3)
+    assert [message.text for message in agent.state.messages] == [
+        "history",
+        "question",
+        "",
+        "0",
+    ]
 
 
 def test_tool_hooks_can_block_transform_and_report_progress() -> None:
@@ -441,13 +535,15 @@ def test_tool_hooks_can_block_transform_and_report_progress() -> None:
         scripted(calls(2), answer()),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         tools=[echo(execute)],
-        before_tool_call=lambda context: (
-            ToolResult(content="blocked", is_error=True)
-            if context.call.id == "1"
-            else None
-        ),
-        after_tool_call=lambda _context, result: result.model_copy(
-            update={"content": str(result.content) + "!"}
+        feature=RunHooks(
+            before_tool_call=lambda context: (
+                ToolResult(content="blocked", is_error=True)
+                if context.call.id == "1"
+                else None
+            ),
+            after_tool_call=lambda _context, result: result.model_copy(
+                update={"content": str(result.content) + "!"}
+            ),
         ),
     )
     events: list[AgentEvent] = []
@@ -477,7 +573,7 @@ def test_abort_reaches_nested_agent_and_waits_for_idle() -> None:
             signal.check()
         raise AssertionError("child must cancel")
 
-    def execute(invocation: ToolInvocation) -> ToolResult:
+    def execute(invocation: ToolInvocation) -> ChildRunWait:
         signals.append(invocation.cancellation)
         submission = invocation.agents.spawn_agent(
             Agent(
@@ -489,8 +585,7 @@ def test_abort_reaches_nested_agent_and_waits_for_idle() -> None:
             max_steps=1,
             messages=[UserMessage(content="Child task")],
         )
-        invocation.agents.wait_run(submission.run_id)
-        raise AssertionError("parent must cancel")
+        return ChildRunWait(run_ids=[submission.run_id])
 
     agent = Agent(
         scripted(calls()),
@@ -499,6 +594,9 @@ def test_abort_reaches_nested_agent_and_waits_for_idle() -> None:
             AgentTool(
                 definition=ToolDefinition(name="echo", description="", parameters={}),
                 execute=execute,
+                result_from_children=lambda _invocation, _children: pytest.fail(
+                    "parent must cancel"
+                ),
             )
         ],
     )
@@ -508,7 +606,7 @@ def test_abort_reaches_nested_agent_and_waits_for_idle() -> None:
         run = agent.start(max_steps=2, coordinator=coordinator)
         try:
             assert started.wait(3)
-            assert not run.wait_for_idle(timeout=0)
+            assert not run.status.is_terminal
             with pytest.raises(RuntimeError, match="already running"):
                 agent.start(max_steps=1)
             run.cancel()
@@ -813,8 +911,7 @@ def test_current_thread_start_completes_storage_before_return() -> None:
     run = Agent(
         FakeModelClient(generate),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
-        prepare_step=prepare,
-        after_step=after,
+        feature=RunHooks(prepare_step=prepare, after_step=after),
     ).start(background=False, max_steps=1, coordinator=coordinator)
     assert run.result(0).output.text == "done"
     assert coordinator.completion(run.id).result(0).run_id == run.id
@@ -875,3 +972,117 @@ def test_coordinator_view_inherits_ownership_independently_of_store(
         assert events == [f"{scope}.register", "save", f"{scope}.release"]
     finally:
         assert owner.close(3)
+
+
+@pytest.mark.parametrize("restriction", ["named", "subset", "none"])
+def test_tool_configuration_and_permissions_survive_caller_and_model_mutation(
+    restriction: str,
+) -> None:
+    executed: list[str] = []
+    approved: list[str] = []
+    requests: list[list[ToolDefinition]] = []
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        executed.append(str(invocation.arguments["name"]))
+        return ToolResult(content="ok")
+
+    tools = [
+        AgentTool(
+            definition=ToolDefinition(name=name, description="original", parameters={}),
+            execute=execute,
+        )
+        for name in ("selected", "other")
+    ]
+
+    def generate(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        requests.append([tool.model_copy(deep=True) for tool in request.tools])
+        if len(requests) > 1:
+            return answer()
+        tools[0].definition.parameters["changed"] = "caller"
+        inspection = agent.tools
+        inspection[0].definition.parameters["changed"] = "inspection"
+        request.tools.clear()
+        request.allowed_tool_names = None
+        return AssistantMessage(
+            content=[
+                ToolCall(id=name, name=name, arguments={"name": name})
+                for name in ("selected", "other")
+            ]
+        )
+
+    def prepare(_state: StepInput) -> PreparedStep:
+        return PreparedStep(
+            allowed_tool_names=None
+            if restriction == "named"
+            else (frozenset({"selected"}) if restriction == "subset" else frozenset()),
+            options=GenerationOptions(
+                tool_choice=NamedToolChoice(name="selected")
+                if restriction == "named"
+                else ToolChoiceOptions.AUTO
+            ),
+        )
+
+    def approve(context: ToolCallContext) -> None:
+        approved.append(context.call.name)
+
+    agent = Agent(
+        FakeModelClient(generate),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=tools,
+        feature=RunHooks(prepare_step=prepare, before_tool_call=approve),
+    )
+    run_agent(agent, max_steps=2)
+    assert requests[0] == requests[1]
+    assert [tool.name for tool in requests[0]] == ["selected", "other"]
+    assert all(
+        tool.description == "original" and tool.parameters == {} for tool in requests[0]
+    )
+    assert executed == approved == ([] if restriction == "none" else ["selected"])
+
+
+def test_tool_phases_preserve_configured_order_and_reject_permission_broadening() -> (
+    None
+):
+    requests: list[GenerationRequest] = []
+    tools = [
+        AgentTool(
+            definition=ToolDefinition(name=name, description="", parameters={}),
+            execute=lambda _: ToolResult(content="ok"),
+        )
+        for name in ("first", "second")
+    ]
+
+    def generate(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        requests.append(request)
+        return calls(name="first") if len(requests) == 1 else answer()
+
+    agent = Agent(
+        FakeModelClient(generate),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=tools,
+        tool_phases={"both": ["second", "first"], "finish": ["second"]},
+        feature=RunHooks(
+            prepare_step=lambda state: PreparedStep(
+                tool_phase="both" if state.step.index == 0 else "finish"
+            )
+        ),
+    )
+    run_agent(agent, max_steps=2)
+    assert [[tool.name for tool in request.tools] for request in requests] == [
+        ["first", "second"],
+        ["second"],
+    ]
+    agent.feature = RunHooks(
+        prepare_step=lambda _: PreparedStep(
+            tool_phase="finish", allowed_tool_names=frozenset({"first"})
+        )
+    )
+    run = agent.start(background=False, max_steps=1)
+    with pytest.raises(RunFailed):
+        run.result()
+    assert run.wait_for_idle(3)
+    assert len(requests) == 2

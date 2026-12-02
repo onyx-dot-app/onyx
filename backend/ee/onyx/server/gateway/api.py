@@ -118,7 +118,10 @@ from onyx.server.gateway.models import (
 )
 from onyx.server.gateway.tracing import llm_gateway_trace
 from onyx.server.manage.llm.models import LLMProviderView, ModelConfigurationView
-from onyx.server.query_and_chat.token_limit import check_token_rate_limits
+from onyx.server.query_and_chat.token_limit import (
+    check_model_spend_limits,
+    check_token_rate_limits,
+)
 from onyx.server.settings.store import load_settings
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.tracing.flows import LLMFlow
@@ -273,14 +276,12 @@ def _prepare_messages(
     if not messages:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "messages must not be empty")
     cacheable_prefix = messages[:-1] or None
-    processed_messages, _ = process_with_prompt_cache(
+    return process_with_prompt_cache(
         llm_config=llm.config,
         cacheable_prefix=cacheable_prefix,
         suffix=messages[-1:],
         continuation=False,
-        with_metadata=False,
     )
-    return processed_messages
 
 
 def _parse_tool_choice(raw: Any) -> ToolChoice | None:
@@ -1060,7 +1061,7 @@ def _anthropic_thinking_content_blocks(
     for block in thinking_blocks or []:
         if isinstance(block, RedactedThinkingBlock):
             blocks.append(AnthropicRedactedThinkingBlock.create(data=block.data))
-        elif block.thinking or block.signature:
+        elif isinstance(block, ThinkingBlock) and (block.thinking or block.signature):
             blocks.append(
                 AnthropicThinkingBlock.create(
                     thinking=block.thinking, signature=block.signature or ""
@@ -1194,6 +1195,10 @@ def _anthropic_stream_worker(
                         )
                     ) or not emit(AnthropicContentBlockStopEvent.create(index=index)):
                         return False
+                    continue
+                if not isinstance(block, ThinkingBlock):
+                    # OpenAI reasoning items carry no Anthropic-shaped thinking;
+                    # their summary already streamed as reasoning_content.
                     continue
                 if not ensure_block_open("thinking"):
                     return False
@@ -1429,6 +1434,7 @@ def _resolve_metered_gateway_model(
             tenant_id=get_current_tenant_id(),
             llm_provider_api_key=provider.api_key,
         )
+    check_model_spend_limits(user, model_config.id)
     return provider, model_config
 
 

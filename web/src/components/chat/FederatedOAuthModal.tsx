@@ -11,15 +11,6 @@ import useFederatedOAuthStatus from "@/hooks/useFederatedOAuthStatus";
 import { SvgLink } from "@opal/icons";
 import { ContentAction, Section } from "@opal/layouts";
 
-export interface FederatedConnectorOAuthStatus {
-  federated_connector_id: number;
-  source: string;
-  name: string;
-  has_oauth_token: boolean;
-  oauth_token_expires_at?: string;
-  authorize_url?: string;
-}
-
 const MAX_SKIP_COUNT = 2;
 
 function useFederatedOauthModal() {
@@ -140,11 +131,10 @@ export default function FederatedOAuthModal() {
               >
                 <Section alignItems="start" height="fit">
                   <ContentAction
+                    font="main-content-emphasis"
                     icon={sourceMetadata.icon}
                     title={sourceMetadata.displayName}
                     description={sourceMetadata.category}
-                    sizePreset="main-content"
-                    variant="section"
                     rightChildren={
                       <Button
                         prominence="secondary"

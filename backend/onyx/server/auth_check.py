@@ -63,6 +63,10 @@ PUBLIC_ENDPOINT_SPECS = [
     # no user dependency by design (the code IS the credential), so it must be
     # declared public to satisfy the startup public-route assertion.
     ("/auth/mobile/sso/exchange", {"POST"}),
+    # /request only mails a link and
+    # /redeem is authenticated by the one-time token in its body.
+    ("/auth/magic-link/request", {"POST"}),
+    ("/auth/magic-link/redeem", {"POST"}),
     ("/users/me", {"GET"}),
     ("/users/me", {"PATCH"}),
     ("/users/{id}", {"GET"}),
@@ -94,12 +98,17 @@ PUBLIC_ENDPOINT_SPECS = [
     # issuer-resolved callback)
     ("/auth/saml/authorize", {"GET"}),
     ("/auth/saml/{provider_name}/authorize", {"GET"}),
-    ("/auth/saml/callback", {"GET"}),
     ("/auth/saml/callback", {"POST"}),
+    ("/auth/saml/complete", {"GET"}),
     ("/auth/saml/logout", {"POST"}),
     # anonymous user on cloud
     ("/tenants/anonymous-user", {"POST"}),
     ("/metrics", {"GET"}),  # added by prometheus_fastapi_instrumentator
+    # Firecracker host agents; the handler checks the shared cluster credential.
+    ("/microvm/node/signing-key", {"PUT"}),
+    # Firecracker host agents; the handler checks a JWT from the node's key.
+    ("/microvm/node/state", {"POST"}),
+    ("/microvm/node/deregister", {"POST"}),
     # craft webapp proxy — access enforced per-session via sharing_scope in handler
     ("/build/sessions/{session_id}/webapp", {"GET"}),
     ("/build/sessions/{session_id}/webapp/{path:path}", {"GET"}),

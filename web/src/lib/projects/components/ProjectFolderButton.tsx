@@ -2,9 +2,11 @@
 
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useTranslations } from "next-intl";
@@ -13,6 +15,7 @@ import {
   Button,
   Dropdown,
   SidebarTab,
+  useCreateModal,
   type DropdownMenuItem,
 } from "@opal/components";
 import { ConfirmationModalLayout } from "@opal/layouts";
@@ -138,6 +141,10 @@ export function FolderIconProvider({
  * A project's sidebar row: the folder tab itself plus, when unfolded, the
  * project's chats. Doubles as a drop target for dragging a chat into it.
  */
+// Each project's expansion, kept while its row unmounts: switching the rail's
+// window away from Chat and back remounts the rows.
+const expandedProjects = new Map<number, boolean>();
+
 export interface ProjectFolderButtonProps {
   project: Project;
 }
@@ -150,9 +157,19 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   const urlProjectId = appPosition.project();
   const isOpenProject =
     urlProjectId !== null ? urlProjectId === project.id : isActiveProject;
-  const [open, setOpen] = useState(isActiveProject);
-  const [deleteConfirmationModalOpen, setDeleteConfirmationModalOpen] =
-    useState(false);
+  const [open, setOpenState] = useState(
+    () => expandedProjects.get(project.id) ?? isActiveProject
+  );
+  const setOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) =>
+      setOpenState((prev) => {
+        const value = typeof next === "function" ? next(prev) : next;
+        expandedProjects.set(project.id, value);
+        return value;
+      }),
+    [project.id]
+  );
+  const deleteConfirmationModal = useCreateModal();
   const { renameProject, deleteProject } = useProjectsContext();
   const [isEditing, setIsEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -160,9 +177,16 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   // Unfold whichever project the user moves into, so its chats are visible on
   // arrival. Only ever opens — folding it again while still inside the project
   // sticks, because the effect does not re-run until the active project changes.
+  // A remounted row keeps its saved expansion, even when it is the active
+  // project; only becoming active opens it.
+  const restoredRef = useRef(expandedProjects.has(project.id));
   useEffect(() => {
+    if (restoredRef.current) {
+      restoredRef.current = false;
+      return;
+    }
     if (isActiveProject) setOpen(true);
-  }, [isActiveProject]);
+  }, [isActiveProject, setOpen]);
 
   // Make project droppable
   const dropId = `project-${project.id}`;
@@ -199,7 +223,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
           icon: SvgTrash,
           danger: true,
           title: t("projects.folder.delete.label"),
-          onSelect: () => setDeleteConfirmationModalOpen(true),
+          onSelect: () => deleteConfirmationModal.toggle(true),
         },
       ],
     },
@@ -214,16 +238,16 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
       )}
     >
       {/* Confirmation Modal (only for deletion) */}
-      {deleteConfirmationModalOpen && (
+      <deleteConfirmationModal.Provider>
         <ConfirmationModalLayout
           title={t("projects.folder.deleteModal.title")}
           icon={SvgTrash}
-          onClose={() => setDeleteConfirmationModalOpen(false)}
+          onClose={() => deleteConfirmationModal.toggle(false)}
           submit={
             <Button
               variant="danger"
               onClick={() => {
-                setDeleteConfirmationModalOpen(false);
+                deleteConfirmationModal.toggle(false);
                 deleteProject(project.id);
               }}
             >
@@ -233,7 +257,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
         >
           {t("projects.folder.deleteModal.message")}
         </ConfirmationModalLayout>
-      )}
+      </deleteConfirmationModal.Provider>
 
       {/* Project Folder */}
       <FolderIconProvider open={open} onToggle={() => setOpen((prev) => !prev)}>

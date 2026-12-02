@@ -1,17 +1,21 @@
+import hashlib
 import logging
-import os
+import math
+import re
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from typing import Protocol
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi_users.password import PasswordHelper
-from sqlalchemy import create_engine, delete, or_, select, update
+from sqlalchemy import create_engine, delete, event, or_, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from onyx.db.chat import delete_chat_artifact_files
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.enums import AccountType, LLMModelFlowType, UserFileStatus
 from onyx.db.llm import (
@@ -22,6 +26,8 @@ from onyx.db.llm import (
     upsert_llm_provider,
 )
 from onyx.db.models import (
+    ChatArtifact,
+    ChatArtifactVersion,
     ChatSession,
     MCPServer,
     MCPServer__UserGroup,
@@ -37,15 +43,19 @@ from onyx.db.models import (
     UserFile,
     UserProject,
 )
+from onyx.db.search_settings import get_current_search_settings
 from onyx.db.users import assign_user_to_default_groups__no_commit
+from onyx.document_index.opensearch import pre_swap_warmup
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.constants import LlmProviderNames
+from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
+from shared_configs.model_server_models import EmbedRequest, EmbedResponse
 from tests.common.models import CI_OPENAI_MODEL
 from tests.external_dependency_unit.full_setup import ensure_full_deployment_setup
 from tests.external_dependency_unit.session_state_guard import (
@@ -61,10 +71,14 @@ from tests.utils.pytest_secrets import test_secrets as test_secrets
 
 
 @pytest.fixture
-def audit_stream(caplog: pytest.LogCaptureFixture) -> Generator[None, None, None]:
+def audit_stream(
+    caplog: pytest.LogCaptureFixture,
+    enterprise_audit: None,  # noqa: ARG001
+) -> Generator[None, None, None]:
     """``onyx.audit`` sets ``propagate=False``, so caplog's root handler never sees
     its records; hang caplog's handler below that barrier instead. Not autouse — it
-    would feed audit records to tests that capture logs for other reasons.
+    would feed audit records to tests that capture logs for other reasons. Enables
+    EE and the Enterprise tier, which audit emission needs.
     """
     audit_logger = logging.getLogger("onyx.audit")
     audit_logger.addHandler(caplog.handler)
@@ -88,6 +102,14 @@ def no_leaked_db_session_settings() -> Generator[None, None, None]:
         )
 
 
+@pytest.fixture(autouse=True)
+def no_pre_swap_warmup() -> Generator[None, None, None]:
+    """Turns off the pre-swap warm-up, so swap gate tests do not wait on a warm-up
+    task that no worker runs. Warm-up tests turn it on with their own patch."""
+    with patch.object(pre_swap_warmup, "PRE_SWAP_WARMUP_MAX_QUERIES", 0):
+        yield
+
+
 @pytest.fixture(scope="function")
 def db_session() -> Generator[Session, None, None]:
     """Create a database session for testing using the actual PostgreSQL database"""
@@ -98,6 +120,31 @@ def db_session() -> Generator[Session, None, None]:
     )
     with get_session_with_current_tenant() as session:
         yield session
+
+
+@pytest.fixture
+def executed_sql(db_session: Session) -> Generator[list[str], None, None]:
+    """Every SQL statement run on the test engine while the fixture is active."""
+    statements: list[str] = []
+
+    def capture_statement(statement: str, **_event: object) -> None:
+        # SQLAlchemy supplies the unused connection, cursor, and execution parameters.
+        statements.append(statement)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", capture_statement, named=True)
+    try:
+        yield statements
+    finally:
+        event.remove(engine, "before_cursor_execute", capture_statement)
+
+
+@pytest.fixture(params=[False, True], ids=["direct", "code_mode"])
+def code_mode(request: pytest.FixtureRequest) -> Generator[bool, None, None]:
+    """Run the test with CODE_MODE_ENABLED off and on, for chat flows whose
+    behavior depends on it. CI runs the rest of this suite with it off."""
+    with patch("onyx.chat.agent.CODE_MODE_ENABLED", request.param):
+        yield request.param
 
 
 @pytest.fixture
@@ -221,6 +268,15 @@ def delete_test_users_and_owned_rows(
 ) -> None:
     """Delete test-owned chat resources and their non-cascading links."""
     db_session.rollback()
+    # Published files, thumbnails and previews are file records, which a
+    # chat's delete leaves; a user without any never reaches the file store.
+    artifact_files = db_session.scalars(
+        select(ChatArtifactVersion.file_id)
+        .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
+        .where(ChatArtifact.user_id.in_(user_ids))
+    ).all()
+    if artifact_files:
+        delete_chat_artifact_files(artifact_files)
     persona_ids = select(Persona.id).where(Persona.user_id.in_(user_ids))
     persona_id_list = list(db_session.scalars(persona_ids))
     db_session.execute(delete(ChatSession).where(ChatSession.user_id.in_(user_ids)))
@@ -301,13 +357,15 @@ def make_test_user(db_session: Session) -> Generator[MakeTestUser, None, None]:
             )
 
 
-def ensure_default_llm_provider(db_session: Session, provider_name: str) -> None:
+def ensure_default_llm_provider(
+    db_session: Session, provider_name: str, api_key: str
+) -> None:
     """Make the test provider's model the default chat model."""
     provider = upsert_llm_provider(
         llm_provider_upsert_request=LLMProviderUpsertRequest(
             name=provider_name,
             provider=LlmProviderNames.OPENAI,
-            api_key=os.environ.get("OPENAI_API_KEY", "test"),
+            api_key=api_key,
             is_public=True,
             model_configurations=[
                 ModelConfigurationUpsertRequest(
@@ -325,7 +383,9 @@ def ensure_default_llm_provider(db_session: Session, provider_name: str) -> None
 
 
 @contextmanager
-def temporary_default_llm_provider(db_session: Session) -> Generator[None, None, None]:
+def temporary_default_llm_provider(
+    db_session: Session, api_key: str
+) -> Generator[None, None, None]:
     """Use a private test provider and restore the previous chat default."""
     previous = fetch_default_model(db_session, LLMModelFlowType.CHAT)
     previous_default = (
@@ -333,7 +393,7 @@ def temporary_default_llm_provider(db_session: Session) -> Generator[None, None,
     )
     provider_name = f"test-provider-{uuid4().hex}"
     try:
-        ensure_default_llm_provider(db_session, provider_name)
+        ensure_default_llm_provider(db_session, provider_name, api_key)
         yield
     finally:
         db_session.rollback()
@@ -347,7 +407,8 @@ def temporary_default_llm_provider(db_session: Session) -> Generator[None, None,
 
 @pytest.fixture
 def default_llm_provider(db_session: Session) -> Generator[None, None, None]:
-    with temporary_default_llm_provider(db_session):
+    """A default provider for tests that mock the LLM, so its key is never used."""
+    with temporary_default_llm_provider(db_session, "test"):
         yield
 
 
@@ -360,3 +421,35 @@ def initialize_file_store() -> Generator[None, None, None]:
     """
     get_default_file_store().initialize()
     yield
+
+
+def _word_vector(text: str, dim: int) -> list[float]:
+    """A unit vector of the text's hashed words: texts that share words are
+    close, so semantic search ranks the texts that hold the query's words."""
+    vector = [0.0] * dim
+    vector[0] = 1e-3  # never the zero vector, which cosine similarity rejects
+    for word in re.findall(r"\w+", text.lower()):
+        bucket = int.from_bytes(hashlib.blake2b(word.encode()).digest()[:8], "big")
+        vector[bucket % dim] += 1.0
+    norm = math.sqrt(sum(value * value for value in vector))
+    return [value / norm for value in vector]
+
+
+@pytest.fixture
+def fake_embeddings(db_session: Session) -> Generator[None, None, None]:
+    """Embed indexing passages and search queries in-process, without the
+    model server, at the current search settings' dimension."""
+    dim = get_current_search_settings(db_session).final_embedding_dim
+
+    def _embed(
+        self: EmbeddingModel,  # noqa: ARG001
+        embed_request: EmbedRequest,
+        *args: object,  # noqa: ARG001
+        **kwargs: object,  # noqa: ARG001
+    ) -> EmbedResponse:
+        return EmbedResponse(
+            embeddings=[_word_vector(text, dim) for text in embed_request.texts]
+        )
+
+    with patch.object(EmbeddingModel, "_make_model_server_request", _embed):
+        yield

@@ -10,6 +10,7 @@ import {
   verifyAgentIsChosen,
   verifyDefaultAgentIsChosen,
 } from "@tests/e2e/utils/chatActions";
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 
 test.describe("Live Agent Tests", () => {
   const grantGroupIds: number[] = [];
@@ -40,7 +41,7 @@ test.describe("Live Agent Tests", () => {
     await verifyDefaultAgentIsChosen(page);
 
     // Test creation of a new assistant
-    await page.getByTestId("AppSidebar/more-agents").click();
+    await new AppShellPage(page).clickRailTab("agents");
     await page.getByLabel("AgentsPage/new-agent-button").click();
     await page.locator('input[name="name"]').click();
     await page.locator('input[name="name"]').fill("Test Assistant");

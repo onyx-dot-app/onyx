@@ -5,6 +5,7 @@ import { toast } from "@opal/layouts";
 import { ChatSession } from "@/app/app/types";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
+import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 
 /** Parameters shared by move-operation helpers. */
 export interface MoveOperationParams {
@@ -63,4 +64,28 @@ export function highlightMatch(text: string, query: string): React.ReactNode {
       ? React.createElement("span", { key: i, className: "text-text-05" }, part)
       : React.createElement(React.Fragment, { key: i }, part)
   );
+}
+
+/** A window of the app rail. Each window has its own sidebar. */
+export type SidebarWindow =
+  | "chat"
+  | "agents"
+  | "scheduled"
+  | "customize"
+  | "settings"
+  | "admin";
+
+function isUnder(pathname: string, base: string): boolean {
+  return pathname === base || pathname.startsWith(`${base}/`);
+}
+
+/** The rail window a path belongs to. Paths outside the others are Chat. */
+export function sidebarWindow(pathname: string): SidebarWindow {
+  if (isUnder(pathname, "/admin") || isUnder(pathname, "/ee/admin"))
+    return "admin";
+  if (isUnder(pathname, "/app/agents")) return "agents";
+  if (isUnder(pathname, SCHEDULED_TASKS_PATH)) return "scheduled";
+  if (isUnder(pathname, "/app/customize")) return "customize";
+  if (isUnder(pathname, "/app/settings")) return "settings";
+  return "chat";
 }

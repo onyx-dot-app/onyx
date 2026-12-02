@@ -82,6 +82,14 @@ GOOGLE_DRIVE_PERMISSION_GROUP_SYNC_FREQUENCY = int(
 
 
 #####
+# Gmail
+#####
+
+# In seconds. A removed reader keeps the group's mail until the next sync.
+GMAIL_PERMISSION_GROUP_SYNC_FREQUENCY = 5 * 60
+
+
+#####
 # GitHub
 #####
 # In seconds, default is 5 minutes
@@ -176,6 +184,20 @@ YOUTRACK_PERMISSION_GROUP_SYNC_FREQUENCY = int(
 # or project changed keeps its old readers.
 YOUTRACK_PERMISSION_DOC_SYNC_FREQUENCY = int(
     os.environ.get("YOUTRACK_PERMISSION_DOC_SYNC_FREQUENCY") or 30 * 60
+)
+
+#####
+# Egnyte
+#####
+
+# In seconds, default 6 hours. Each run costs one API call per folder, and
+# Egnyte allows a token about 1,000 calls a day by default.
+EGNYTE_PERMISSION_DOC_SYNC_FREQUENCY = int(
+    os.environ.get("EGNYTE_PERMISSION_DOC_SYNC_FREQUENCY") or 6 * 60 * 60
+)
+# In seconds, default 6 hours. Each run costs one API call per custom group.
+EGNYTE_PERMISSION_GROUP_SYNC_FREQUENCY = int(
+    os.environ.get("EGNYTE_PERMISSION_GROUP_SYNC_FREQUENCY") or 6 * 60 * 60
 )
 
 #####

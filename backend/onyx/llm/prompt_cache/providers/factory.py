@@ -6,11 +6,11 @@ import re
 from onyx.llm.api_surfaces import LlmApiSurface, resolve_api_surface
 from onyx.llm.constants import AGGREGATOR_PROVIDERS, LlmProviderNames
 from onyx.llm.interfaces import LLMConfig
+from onyx.llm.model_capabilities import is_claude_model, model_identity_names
 from onyx.llm.prompt_cache.providers.anthropic import AnthropicPromptCacheProvider
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.providers.noop import NoOpPromptCacheProvider
 from onyx.llm.prompt_cache.providers.openai import OpenAIPromptCacheProvider
-from onyx.llm.prompt_cache.providers.vertex import VertexAIPromptCacheProvider
 
 logger = logging.getLogger(__name__)
 
@@ -34,12 +34,13 @@ def _adapter_for_aggregator(llm_config: LLMConfig) -> PromptCacheProvider:
         == LlmApiSurface.ANTHROPIC_MESSAGES
     ):
         return AnthropicPromptCacheProvider()
-    # Match on name segments only ("anthropic/claude-sonnet", "claude-sonnet-4-5"),
-    # so an unrelated deployment that merely contains the substring
-    # ("claudio-fast", "myanthropic-proxy") is not misclassified.
+    # An "anthropic" name segment ("anthropic/model"), not a substring, so
+    # "myanthropic-proxy" is not misclassified.
     model_name: str = (llm_config.model_name or "").lower()
     segments: frozenset[str] = frozenset(re.split(r"[/._\-\s]+", model_name))
-    if "anthropic" in segments or "claude" in segments:
+    if "anthropic" in segments or is_claude_model(
+        model_identity_names(llm_config.model_name, llm_config.deployment_name)
+    ):
         logger.debug(
             "Prompt caching enabled for gateway Anthropic model: %s (provider=%s)",
             llm_config.model_name,
@@ -101,15 +102,9 @@ def _adapter_for_bedrock(llm_config: LLMConfig) -> PromptCacheProvider:
 
 
 def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
-    """Get the appropriate prompt cache provider adapter for a given provider.
-
-    Args:
-        provider: Provider name (e.g., "openai", "anthropic", "vertex_ai")
-
-    Returns:
-        PromptCacheProvider instance for the given provider
-    """
-    if llm_config.model_provider == LlmProviderNames.OPENAI:
+    """The prompt cache adapter for the config's provider and model."""
+    if llm_config.model_provider in (LlmProviderNames.OPENAI, LlmProviderNames.AZURE):
+        # Azure serves OpenAI models with the same explicit cache breakpoints.
         return OpenAIPromptCacheProvider()
     elif llm_config.model_provider == LlmProviderNames.ANTHROPIC:
         return AnthropicPromptCacheProvider()
@@ -122,7 +117,13 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
         # models are not over-marked.
         return _adapter_for_bedrock(llm_config)
     elif llm_config.model_provider == LlmProviderNames.VERTEX_AI:
-        return VertexAIPromptCacheProvider()
+        # Claude on Vertex AI takes the Anthropic Messages API, so LiteLLM
+        # forwards cache_control. Gemini caches implicitly.
+        if is_claude_model(
+            model_identity_names(llm_config.model_name, llm_config.deployment_name)
+        ):
+            return AnthropicPromptCacheProvider()
+        return NoOpPromptCacheProvider()
     elif llm_config.model_provider == LlmProviderNames.OPENROUTER:
         model_name = llm_config.model_name or ""
         if model_name.startswith(OPENROUTER_ANTHROPIC_PREFIX):
@@ -135,13 +136,8 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
                 "Prompt caching enabled for OpenRouter Google/Gemini model: %s",
                 model_name,
             )
-            # NOTE: Reusing VertexAIPromptCacheProvider is safe today because it
-            # only does implicit caching (no message mutation). These requests go
-            # through OpenRouter, not the Vertex SDK.
-            # TODO: once Vertex explicit caching (context-cache block IDs) lands,
-            # split this out into a dedicated OpenRouter Google provider so the
-            # Vertex-specific behavior doesn't leak into OpenRouter requests.
-            return VertexAIPromptCacheProvider()
+            # Gemini caches implicitly with unchanged messages.
+            return NoOpPromptCacheProvider()
         elif model_name.startswith(OPENROUTER_OPENAI_PREFIX):
             logger.debug(
                 "Prompt caching enabled for OpenRouter OpenAI model: %s", model_name

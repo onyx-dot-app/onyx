@@ -1,6 +1,6 @@
 name: Golang Tests
 concurrency:
-  group: Golang-Tests-${{ github.workflow }}-${{ github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
+  group: Golang-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
   cancel-in-progress: true
 
 on:
@@ -23,12 +23,20 @@ permissions:
   contents: read # needed to checkout the repo on private repos (no-op on public)
 
 env:
-  GO_VERSION: "1.27.1"
+  GO_VERSION: "1.27.4"
   # HTML coverage pages for PR comments, and the coverage snapshots, go next
   # to the playwright reports.
   REPORTS_S3_BUCKET: onyx-playwright-artifacts
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   detect-modules:
     runs-on: ubuntu-latest
     timeout-minutes: 10

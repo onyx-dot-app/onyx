@@ -13,8 +13,11 @@ from ee.onyx.configs.app_configs import (
     CONFLUENCE_PERMISSION_DOC_SYNC_FREQUENCY,
     CONFLUENCE_PERMISSION_GROUP_SYNC_FREQUENCY,
     DEFAULT_PERMISSION_DOC_SYNC_FREQUENCY,
+    EGNYTE_PERMISSION_DOC_SYNC_FREQUENCY,
+    EGNYTE_PERMISSION_GROUP_SYNC_FREQUENCY,
     GITHUB_PERMISSION_DOC_SYNC_FREQUENCY,
     GITHUB_PERMISSION_GROUP_SYNC_FREQUENCY,
+    GMAIL_PERMISSION_GROUP_SYNC_FREQUENCY,
     GOOGLE_DRIVE_PERMISSION_GROUP_SYNC_FREQUENCY,
     HUBSPOT_PERMISSION_DOC_SYNC_FREQUENCY,
     JIRA_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -48,6 +51,7 @@ from onyx.db.enums import ConnectorCredentialPairStatus
 
 if TYPE_CHECKING:
     from ee.onyx.db.external_perm import ExternalUserGroup  # noqa
+    from ee.onyx.external_permissions.models import SyncEntityFailure  # noqa
     from onyx.access.models import DocExternalAccess, ElementExternalAccess  # noqa
     from onyx.context.search.models import InferenceChunk  # noqa
     from onyx.db.models import ConnectorCredentialPair  # noqa
@@ -89,7 +93,7 @@ def _lazy_checkpointed_doc_sync(
 def _lazy_group_sync(load: Callable[[], GroupSyncFuncType]) -> GroupSyncFuncType:
     def run(
         tenant_id: str, cc_pair: "ConnectorCredentialPair"
-    ) -> Generator["ExternalUserGroup", None, None]:
+    ) -> Generator["ExternalUserGroup | SyncEntityFailure", None, None]:
         return load()(tenant_id, cc_pair)
 
     return run
@@ -154,6 +158,18 @@ def _load_confluence_group_sync() -> GroupSyncFuncType:
     return confluence_group_sync
 
 
+def _load_egnyte_doc_sync() -> DocSyncFuncType:
+    from ee.onyx.external_permissions.egnyte.doc_sync import egnyte_doc_sync
+
+    return egnyte_doc_sync
+
+
+def _load_egnyte_group_sync() -> GroupSyncFuncType:
+    from ee.onyx.external_permissions.egnyte.group_sync import egnyte_group_sync
+
+    return egnyte_group_sync
+
+
 def _load_github_doc_sync() -> DocSyncFuncType:
     from ee.onyx.external_permissions.github.doc_sync import github_doc_sync
 
@@ -170,6 +186,12 @@ def _load_gmail_doc_sync() -> DocSyncFuncType:
     from ee.onyx.external_permissions.gmail.doc_sync import gmail_doc_sync
 
     return gmail_doc_sync
+
+
+def _load_gmail_group_sync() -> GroupSyncFuncType:
+    from ee.onyx.external_permissions.gmail.group_sync import gmail_group_sync
+
+    return gmail_group_sync
 
 
 def _load_hubspot_doc_sync() -> DocSyncFuncType:
@@ -423,6 +445,11 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             doc_sync_func=_lazy_doc_sync(_load_gmail_doc_sync),
             initial_index_should_sync=False,
         ),
+        group_sync_config=GroupSyncConfig(
+            group_sync_frequency=GMAIL_PERMISSION_GROUP_SYNC_FREQUENCY,
+            group_sync_func=_lazy_group_sync(_load_gmail_group_sync),
+            group_sync_is_cc_pair_agnostic=False,
+        ),
     ),
     DocumentSource.GITHUB: SyncConfig(
         doc_sync_config=DocSyncConfig(
@@ -492,6 +519,19 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
         group_sync_config=GroupSyncConfig(
             group_sync_frequency=YOUTRACK_PERMISSION_GROUP_SYNC_FREQUENCY,
             group_sync_func=_lazy_group_sync(_load_youtrack_group_sync),
+            group_sync_is_cc_pair_agnostic=False,
+        ),
+    ),
+    DocumentSource.EGNYTE: SyncConfig(
+        doc_sync_config=DocSyncConfig(
+            doc_sync_frequency=EGNYTE_PERMISSION_DOC_SYNC_FREQUENCY,
+            doc_sync_func=_lazy_doc_sync(_load_egnyte_doc_sync),
+            # The crawl reads each folder's permissions with its listing.
+            initial_index_should_sync=True,
+        ),
+        group_sync_config=GroupSyncConfig(
+            group_sync_frequency=EGNYTE_PERMISSION_GROUP_SYNC_FREQUENCY,
+            group_sync_func=_lazy_group_sync(_load_egnyte_group_sync),
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),

@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy.orm import Session
 
+from onyx.agents.tool_execution import NO_TOOL_CAN_RUN_RESULT
 from onyx.chat.models import CreateChatSessionID
 from onyx.configs.constants import DocumentSource
 from onyx.db.models import ToolCall
@@ -46,6 +47,7 @@ from tests.external_dependency_unit.mock_search_pipeline import (
     use_mock_search_pipeline,
 )
 from tests.external_dependency_unit.mock_search_provider import (
+    MockWebProvider,
     MockWebSearchResult,
     use_mock_web_provider,
 )
@@ -309,13 +311,14 @@ def test_parallel_internal_and_web_search_tool_calls(
     assert all(documents)
 
 
+@pytest.mark.parametrize("calls_tool_at_cap", [False, True])
 def test_chat_stops_tools_at_the_step_cap(
-    db_session: Session, make_test_user: MakeTestUser
+    db_session: Session, make_test_user: MakeTestUser, calls_tool_at_cap: bool
 ) -> None:
     user = make_test_user("stream_step_cap")
     session = create_chat_session(db_session, user)
     cap = 4
-    # Every step before the cap searches; the step at the cap offers no tools.
+    # Definitions remain stable, but the final step cannot execute tools.
     queries = [f"topic {index}" for index in range(cap - 1)]
     llm = ScriptedLLM(
         [
@@ -331,11 +334,28 @@ def test_chat_stops_tools_at_the_step_cap(
                 )
                 for index, q in enumerate(queries)
             ),
-            Delta(content="Answered at the cap."),
+            Delta(
+                content="Answered at the cap.",
+                tool_calls=[
+                    tool_call("web_search", "blocked-at-cap", '{"queries":["blocked"]}')
+                ]
+                if calls_tool_at_cap
+                else [],
+            ),
+            *(
+                [Delta(content="Answered after the denied call.")]
+                if calls_tool_at_cap
+                else []
+            ),
         ],
         max_input_tokens=128000,
     )
     with (
+        patch(
+            "tests.external_dependency_unit.mock_search_provider.MockWebProvider.search",
+            autospec=True,
+            side_effect=MockWebProvider.search,
+        ) as search,
         patch("onyx.chat.agent.MAX_LLM_CYCLES", cap),
         patch("onyx.chat.process_message.get_llm_for_persona", return_value=llm),
         use_mock_web_provider(db_session) as web,
@@ -352,22 +372,32 @@ def test_chat_stops_tools_at_the_step_cap(
                 ],
             )
         parts = list(submit_query("Cover every topic.", session.id, user))
-    assert final_answer(parts) == "Answered at the cap."
-    assert len(llm.requests) == cap
+    # A call at the cap is denied, and one extra step writes the answer.
+    assert final_answer(parts) == (
+        "Answered after the denied call."
+        if calls_tool_at_cap
+        else "Answered at the cap."
+    )
+    assert len(llm.requests) == cap + int(calls_tool_at_cap)
     assert all(
         request["tool_choice"] == ToolChoiceOptions.AUTO and request["tools"]
-        for request in llm.requests[:-1]
+        for request in llm.requests[: cap - 1]
     )
-    last = llm.requests[-1]
-    assert not last["tools"]
-    assert last["tool_choice"] == ToolChoiceOptions.NONE
+    assert all(
+        request["tools"] == llm.requests[0]["tools"]
+        and request["tool_choice"] == ToolChoiceOptions.NONE
+        for request in llm.requests[cap - 1 :]
+    )
     assert any(
         isinstance(message, RequestUserMessage)
         and isinstance(message.content, str)
         and LAST_CYCLE_CITATION_REMINDER in message.content
-        for message in last["prompt"]
+        for message in llm.requests[cap - 1]["prompt"]
     )
+    if calls_tool_at_cap:
+        assert NO_TOOL_CAN_RUN_RESULT in str(llm.requests[-1]["prompt"])
     saved_calls = (
         db_session.query(ToolCall).filter(ToolCall.chat_session_id == session.id).all()
     )
-    assert len(saved_calls) == cap - 1
+    assert len(saved_calls) == cap - 1 + int(calls_tool_at_cap)
+    assert [call.args[1] for call in search.call_args_list] == queries

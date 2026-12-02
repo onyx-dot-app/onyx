@@ -3,10 +3,29 @@ locals {
   # separately from every other pool.
   main_pool = var.node_pools["main"]
 
-  sandbox_firecracker = var.enable_sandbox_node_pool && var.craft_sandbox_runtime == "firecracker"
+  # Keep the pattern in sync with the craft_sandbox_runtime validation.
+  sandbox_kvm_capable = can(regex("^standard_[de][0-9]+(-[0-9]+)?[bdilmst]*_v[5-7]$", lower(var.sandbox_node_vm_size)))
+  craft_sandbox_runtime = (
+    var.craft_sandbox_runtime != "auto" ? var.craft_sandbox_runtime :
+    local.sandbox_kvm_capable ? "firecracker" : "pod"
+  )
+  sandbox_firecracker = var.enable_sandbox_node_pool && local.craft_sandbox_runtime == "firecracker"
+  # "auto" picks Firecracker once a node from the KVM pool registers, and
+  # hides chat sandbox tools until then.
+  sandbox_helm_values = yamlencode({
+    craft = {
+      sandboxRuntime = var.enable_sandbox_node_pool && local.craft_sandbox_runtime == "pod" ? "pod" : "auto"
+    }
+  })
   sandbox_node_labels = merge(
     { "onyx.app/workload" = "sandbox" },
     local.sandbox_firecracker ? { "onyx.app/kvm" = "true" } : {},
+  )
+  # Kubelet does not count microVM memory, so a Firecracker pool also carries
+  # the onyx.app/kvm taint. Only the host agent and preflight tolerate it.
+  sandbox_node_taints = concat(
+    ["workload=sandbox:NoSchedule"],
+    local.sandbox_firecracker ? ["onyx.app/kvm=true:NoSchedule"] : [],
   )
 
   gpu_node_pool = var.enable_gpu_node_pool ? {
@@ -31,6 +50,23 @@ locals {
       os_disk_size_gb = var.sandbox_node_disk_size_gb
       os_disk_type    = "Managed"
       node_labels     = local.sandbox_node_labels
+      node_taints     = local.sandbox_node_taints
+      zones           = []
+      mode            = "User"
+    }
+  } : {}
+
+  # Pod sandbox pool beside a Firecracker pool. Same label and workload taint
+  # as a pod-runtime sandbox pool but no onyx.app/kvm, so pod sandboxes and the
+  # image prepuller land here and not on the KVM nodes.
+  craft_pod_sandbox_node_pool = local.sandbox_firecracker && var.enable_craft_pod_sandbox_node_pool ? {
+    sandboxpod = {
+      vm_size         = var.craft_pod_sandbox_node_vm_size
+      min_count       = var.craft_pod_sandbox_node_min_count
+      max_count       = var.craft_pod_sandbox_node_max_count
+      os_disk_size_gb = var.sandbox_node_disk_size_gb
+      os_disk_type    = "Managed"
+      node_labels     = { "onyx.app/workload" = "sandbox" }
       node_taints     = ["workload=sandbox:NoSchedule"]
       zones           = []
       mode            = "User"
@@ -44,6 +80,7 @@ locals {
     },
     local.gpu_node_pool,
     local.sandbox_node_pool,
+    local.craft_pod_sandbox_node_pool,
   )
 
   # Setting the DNS service address from the service range removes the chance
@@ -203,7 +240,8 @@ resource "azurerm_kubernetes_cluster_node_pool" "this" {
   # vm.max_map_count to 1048576. azurerm caps linux_os_config at 262144, so
   # the module pins the image rather than set a lower value. The sandbox pool
   # names "Ubuntu" for "pod": a null os_sku keeps the old value from state.
-  os_sku = each.key == "sandbox" ? (local.sandbox_firecracker ? "Ubuntu2404" : "Ubuntu") : null
+  # The pod sandbox pool runs pods only, so it keeps "Ubuntu".
+  os_sku = each.key == "sandbox" ? (local.sandbox_firecracker ? "Ubuntu2404" : "Ubuntu") : (each.key == "sandboxpod" ? "Ubuntu" : null)
 
   temporary_name_for_rotation = local.rotation_names[each.key]
 

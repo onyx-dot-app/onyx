@@ -1,29 +1,31 @@
 """Tests for file selection, prompt budgets, and search policy.
 
 Covers:
-- resolve_context_user_files: combined project and custom persona files
+- resolve_context_user_files: project and custom persona files
 - extract_context_files: all-or-nothing context window fit check
 - Search filter / search_usage determination in the caller
 """
 
-from io import BytesIO
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
 
 from onyx.chat.files import (
-    _get_or_extract_plaintext,
     collect_available_file_ids,
     determine_search_params,
     extract_context_files,
     load_chat_files,
     resolve_context_user_files,
 )
-from onyx.chat.models import AvailableFiles, SearchParams
+from onyx.chat.models import AvailableFiles, ContextUserFiles, SearchParams
 from onyx.configs.constants import DEFAULT_PERSONA_ID
+from onyx.db.enums import UserFileStatus
 from onyx.db.models import ChatMessage, UserFile
 from onyx.db.user_file import capture_user_file_metadata
+from onyx.file_processing.file_types import (
+    WORD_PROCESSING_MIME_TYPE,
+)
 from onyx.file_store.models import (
     ChatFileInput,
     ChatFileType,
@@ -34,7 +36,7 @@ from onyx.file_store.models import (
 from onyx.tools.models import SearchToolUsage
 
 
-def test_overflow_metadata_only_stages_tabular_files_for_tools() -> None:
+def test_overflow_metadata_lists_files_by_user_file_id() -> None:
     files = [
         UserFileMetadata(
             id=uuid4(),
@@ -43,7 +45,11 @@ def test_overflow_metadata_only_stages_tabular_files_for_tools() -> None:
             file_type=mime,
             token_count=7000,
         )
-        for name, mime in (("data.csv", "text/csv"), ("report.pdf", "application/pdf"))
+        for name, mime in (
+            ("data.csv", "text/csv"),
+            ("report.pdf", "application/pdf"),
+            ("brief.docx", WORD_PROCESSING_MIME_TYPE),
+        )
     ]
     with (
         patch("onyx.chat.files.DISABLE_VECTOR_DB", True),
@@ -54,12 +60,10 @@ def test_overflow_metadata_only_stages_tabular_files_for_tools() -> None:
         )
     load.assert_not_called()
     assert not result.file_texts
-    assert {
-        item.filename: (item.file_id, item.staged_for_tools)
-        for item in result.file_metadata_for_tool
-    } == {
-        "data.csv": (str(files[0].id), True),
-        "report.pdf": (str(files[1].id), False),
+    assert {item.filename: item.file_id for item in result.file_metadata_for_tool} == {
+        "data.csv": str(files[0].id),
+        "report.pdf": str(files[1].id),
+        "brief.docx": str(files[2].id),
     }
 
 
@@ -151,13 +155,15 @@ class TestResolveContextUserFiles:
             "onyx.chat.files.get_user_files_from_project",
             return_value=[project_file],
         ) as get_files:
-            result: list[UserFile] = resolve_context_user_files(
+            result = resolve_context_user_files(
                 persona, 99 if has_project else None, user_id, db_session
             )
-        expected: list[UserFile] = [project_file] if has_project else []
-        if persona_id != DEFAULT_PERSONA_ID and has_persona_files:
-            expected.append(persona_file)
-        assert result == expected
+        assert result == ContextUserFiles(
+            project=[project_file] if has_project else [],
+            agent=[persona_file]
+            if persona_id != DEFAULT_PERSONA_ID and has_persona_files
+            else [],
+        )
         if has_project:
             get_files.assert_called_once_with(
                 project_id=99, user_id=user_id, db_session=db_session
@@ -182,12 +188,13 @@ class TestResolveContextUserFiles:
             "onyx.chat.files.get_user_files_from_project",
             return_value=[shared_file, shared_file],
         ):
-            selected: list[UserFile] = resolve_context_user_files(
-                persona, 99, uuid4(), MagicMock()
-            )
-        assert selected == [shared_file, persona_file]
+            selected = resolve_context_user_files(persona, 99, uuid4(), MagicMock())
+        # A file of both the project and the agent is the agent's.
+        assert selected == ContextUserFiles(
+            project=[], agent=[shared_file, persona_file]
+        )
         available: AvailableFiles = collect_available_file_ids(
-            history, capture_user_file_metadata(selected)
+            history, capture_user_file_metadata([*selected.project, *selected.agent])
         )
         assert set(available.user_file_ids) == {shared_file.id, persona_file.id}
         assert available.chat_file_ids == [attachment_id]
@@ -210,11 +217,11 @@ class TestResolveContextUserFiles:
                 ],
             ) as load,
         ):
-            selected: list[UserFile] = resolve_context_user_files(
-                persona, 99, uuid4(), MagicMock()
-            )
+            selected = resolve_context_user_files(persona, 99, uuid4(), MagicMock())
             extracted: ExtractedContextFiles = extract_context_files(
-                capture_user_file_metadata(selected), 10000, 0
+                capture_user_file_metadata([*selected.project, *selected.agent]),
+                10000,
+                0,
             )
         assert extracted.uncapped_token_count == 2 * tokens_per_file
         if tokens_per_file == 100:
@@ -538,6 +545,22 @@ class TestExtractContextFiles:
         assert len(result.file_metadata_for_tool) == 1
         assert result.file_metadata_for_tool[0].filename == "data.xlsx"
 
+    def test_overflow_with_vector_db_lists_unindexed_code_files(self) -> None:
+        """Search cannot find files that skipped indexing, so overflow lists them."""
+        text_uf = _make_user_file(token_count=7000, name="bigfile.txt")
+        code_uf = _make_user_file(token_count=50, name="analyze.py")
+        code_uf.status = UserFileStatus.SKIPPED
+
+        result = extract_context_files(
+            user_files=capture_user_file_metadata([text_uf, code_uf]),
+            llm_max_context_window=10000,
+            reserved_token_count=0,
+        )
+
+        assert result.use_as_search_filter is True
+        assert [m.filename for m in result.file_metadata_for_tool] == ["analyze.py"]
+        assert result.file_metadata_for_tool[0].indexed is False
+
     @patch("onyx.chat.files.DISABLE_VECTOR_DB", True)
     def test_overflow_no_vector_db_includes_all_files_in_tool_metadata(self) -> None:
         """When vector DB is disabled and files overflow, all files
@@ -696,68 +719,48 @@ def test_file_reader_uses_the_same_combined_file_scope_as_prompt() -> None:
         "onyx.chat.files.get_user_files_from_project", return_value=[project_file]
     ) as project_files:
         selected = resolve_context_user_files(persona, 99, uuid4(), MagicMock())
-        available = collect_available_file_ids([], capture_user_file_metadata(selected))
+        available = collect_available_file_ids(
+            [], capture_user_file_metadata([*selected.project, *selected.agent])
+        )
     assert set(available.user_file_ids) == {persona_file.id, project_file.id}
     project_files.assert_called_once()
 
 
-class TestGetOrExtractPlaintext:
-    """Tests for the plaintext extraction cache used by chat file loading."""
+def test_chat_history_attachment_keeps_its_indexed_state() -> None:
+    """A SKIPPED attachment from an earlier turn is not sent to search."""
+    from onyx.chat.chat_utils import convert_chat_history
+    from onyx.chat.models import ChatHistoryMessage
+    from onyx.configs.constants import MessageType
+    from onyx.file_store.models import ChatFileType, ChatLoadedFile
 
-    def test_cache_hit_skips_extraction(self) -> None:
-        file_store = MagicMock()
-        file_store.read_file.return_value = BytesIO(b"cached text")
-        extract_fn = MagicMock(return_value="should not be called")
+    user_file_id = str(uuid4())
+    loaded = ChatLoadedFile.lazy_loaded(
+        file_id="store-id",
+        file_type=ChatFileType.PLAIN_TEXT,
+        filename="analyze.py",
+        content_text="print(1)",
+        token_count=3,
+        loader=lambda: b"print(1)",
+        indexed=False,
+    )
+    message = ChatHistoryMessage(
+        id=1,
+        message_type=MessageType.USER,
+        message="Run it",
+        token_count=2,
+        files=[
+            {
+                "id": "store-id",
+                "type": ChatFileType.PLAIN_TEXT,
+                "name": "analyze.py",
+                "user_file_id": user_file_id,
+            }
+        ],
+        is_clarification=False,
+        skill_messages=[],
+        response_messages=[],
+    )
 
-        with (
-            patch(
-                "onyx.chat.files.get_default_file_store",
-                return_value=file_store,
-            ),
-            patch("onyx.chat.files.store_plaintext") as store_plaintext,
-        ):
-            result = _get_or_extract_plaintext("file-1", extract_fn)
+    result = convert_chat_history([message], [loaded], vm_paths={})
 
-        assert result == "cached text"
-        extract_fn.assert_not_called()
-        store_plaintext.assert_not_called()
-
-    def test_cache_miss_stores_extracted_text(self) -> None:
-        file_store = MagicMock()
-        file_store.read_file.side_effect = RuntimeError("not in store")
-        extract_fn = MagicMock(return_value="extracted text")
-
-        with (
-            patch(
-                "onyx.chat.files.get_default_file_store",
-                return_value=file_store,
-            ),
-            patch("onyx.chat.files.store_plaintext") as store_plaintext,
-        ):
-            result = _get_or_extract_plaintext("file-2", extract_fn)
-
-        assert result == "extracted text"
-        extract_fn.assert_called_once()
-        store_plaintext.assert_called_once_with("file-2", "extracted text")
-
-    def test_cache_miss_caches_empty_extraction(self) -> None:
-        """Files extract_file_text cannot process (e.g. .zip) return "".
-        We must still cache that result so we don't re-fetch the file from
-        object storage on every subsequent chat turn.
-        """
-        file_store = MagicMock()
-        file_store.read_file.side_effect = RuntimeError("not in store")
-        extract_fn = MagicMock(return_value="")
-
-        with (
-            patch(
-                "onyx.chat.files.get_default_file_store",
-                return_value=file_store,
-            ),
-            patch("onyx.chat.files.store_plaintext") as store_plaintext,
-        ):
-            result = _get_or_extract_plaintext("file-3", extract_fn)
-
-        assert result == ""
-        extract_fn.assert_called_once()
-        store_plaintext.assert_called_once_with("file-3", "")
+    assert result.all_injected_file_metadata[user_file_id].indexed is False

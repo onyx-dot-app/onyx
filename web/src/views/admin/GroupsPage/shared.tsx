@@ -42,6 +42,7 @@ export function apiKeyToMemberRow(
     is_scim_synced: false,
     craft_enabled: null,
     personal_name: key.api_key_name ?? labels.unnamedKey,
+    profile_image_file_id: null,
     created_at: null,
     updated_at: null,
     last_active: null,
@@ -120,13 +121,12 @@ function nameColumn(
     weight: 25,
     cell: (_searchValue, row) => (
       <Content
-        sizePreset="main-ui"
-        variant="section"
+        font="main-ui-action"
         title={row.personal_name ?? row.email}
         description={row.personal_name ? row.email : undefined}
-        tag={
+        badge={
           isManager?.(row)
-            ? { title: labels.manager, color: "blue" }
+            ? { title: labels.manager, color: "info" }
             : undefined
         }
       />

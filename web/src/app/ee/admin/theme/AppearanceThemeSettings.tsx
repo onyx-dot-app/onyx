@@ -1,5 +1,6 @@
 "use client";
 
+import { prefersReducedMotion } from "@opal/utils";
 import { useTranslations } from "next-intl";
 import { FormField } from "@/refresh-components/form/FormField";
 import {
@@ -9,7 +10,7 @@ import {
   InputTypeIn,
   InputSwitch,
   Tabs,
-  Tag,
+  Badge,
 } from "@opal/components";
 import Preview from "@/app/ee/admin/theme/Preview";
 import CharacterCount from "@/refresh-components/CharacterCount";
@@ -134,7 +135,7 @@ export const AppearanceThemeSettings = forwardRef<
           field.ref.current.focus();
           // Scroll into view if needed
           field.ref.current.scrollIntoView({
-            behavior: "smooth",
+            behavior: prefersReducedMotion() ? "auto" : "smooth",
             block: "center",
           });
           break;
@@ -530,7 +531,7 @@ export const AppearanceThemeSettings = forwardRef<
           >
             <FormField.Label>
               {t("helpLink.label")}
-              {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} size="sm" />}
+              {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} />}
             </FormField.Label>
             <FormField.Control asChild>
               <InputTypeIn

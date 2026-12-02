@@ -24,8 +24,7 @@ import "@/app/admin/billing/billing.css";
 import type { IconProps } from "@opal/types";
 import Card from "@/refresh-components/cards/Card";
 import { Button, Text } from "@opal/components";
-
-const SALES_URL = "https://www.onyx.app/contact-sales";
+import { CONTACT_SALES_URL } from "@/lib/constants";
 
 // ----------------------------------------------------------------------------
 // Types
@@ -88,7 +87,7 @@ function PlanCard({
         {/* Title */}
         <Section flexDirection="column" alignItems="start" gap={1} width="full">
           <Icon size={24} />
-          <Text font="heading-h3" color="text-04">
+          <Text font="heading-section" color="text-04">
             {title}
           </Text>
         </Section>
@@ -102,7 +101,7 @@ function PlanCard({
           height="auto"
         >
           {pricing && (
-            <Text font="heading-h2" color="text-04">
+            <Text font="heading-headline" color="text-04">
               {pricing}
             </Text>
           )}
@@ -268,7 +267,7 @@ export default function PlansView({
       description: t("plans.enterprise.description"),
       buttonLabel: t("plans.enterprise.button.label"),
       buttonVariant: "secondary",
-      href: SALES_URL,
+      href: CONTACT_SALES_URL,
       features: enterpriseFeatures,
       featuresPrefix: t("plans.enterprise.featuresPrefix"),
       isCurrentPlan: !!hasLicense && !hasSubscription,

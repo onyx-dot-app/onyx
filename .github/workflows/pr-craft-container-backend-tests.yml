@@ -1,0 +1,438 @@
+# Runs the container harness sandbox tests that skip in the other lanes:
+#   - backend/tests/external_dependency_unit/sandbox_container against real
+#     Docker containers (SANDBOX_HARNESS_TEST_IMAGE) and kind pods
+#     (SANDBOX_HARNESS_KIND_CONTEXT), with the craft-runtime `container` image
+#     built from this commit;
+#   - the backend selection tests next to them.
+# The `gvisor` job runs the Docker tests again under runsc. It reports what
+# works and does not block the PR (gVisor on Compose is not supported yet).
+name: Craft Container Backend Tests
+concurrency:
+  group: Craft-Container-Backend-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+on:
+  schedule:
+    - cron: "30 7 * * *" # 07:30 UTC nightly
+  pull_request:
+    # No `paths:` filter: a stacked tip must see every change in its stack, so
+    # the `changes` job decides. A draft skips the suite.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SANDBOX_HARNESS_TEST_IMAGE: "onyxdotapp/craft-runtime:ci-container"
+  SANDBOX_BACKEND: "docker"
+  PYTHONPATH: ./backend
+  MODEL_SERVER_HOST: "disabled"
+  DISABLE_TELEMETRY: "true"
+  S3_ENDPOINT_URL: "http://localhost:9004"
+  S3_LEGACY_ENDPOINT_URL: "http://localhost:9005"
+  S3_AWS_ACCESS_KEY_ID: "minioadmin"
+  S3_AWS_SECRET_ACCESS_KEY: "minioadmin"
+  KIND_VERSION: "v0.31.0"
+  KUBECTL_VERSION: "v1.35.0"
+  KIND_CLUSTER: "harness"
+  # A pinned gVisor release and the sha512 of its x86_64 gvisor.tar.bz2.
+  GVISOR_RELEASE: "20261116.0"
+  GVISOR_SHA512: "c87d792d5842efb70c38ee822124cfe0821a547715e7abcf3f2b14997cd02784edaa0b91e238ec5c27a25a1b9e00bf98113398eb62a0778d8d20d4e222f8b0e0"
+
+jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # A draft PR, or a PR with an open, ready child PR, skips the suite (see
+      # .github/actions/stack-position). Schedule and dispatch always run.
+      container_backend: ${{ steps.stack.outputs.skip_reason != '' && 'false' || steps.filter.outputs.container_backend || 'true' }}
+    steps:
+      - name: Checkout code
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Find the PR's place in a stack
+        id: stack
+        if: github.event_name == 'pull_request'
+        uses: ./.github/actions/stack-position
+      - uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          # A stacked PR diffs against the base of its whole stack: without a
+          # token, paths-filter runs git diff from `base`. See stack-position.
+          token: ${{ steps.stack.outputs.stack_base == '' && github.token || '' }}
+          base: ${{ steps.stack.outputs.stack_base }}
+          filters: |
+            container_backend:
+              - 'backend/onyx/server/features/build/sandbox/container/**'
+              - 'backend/onyx/server/features/build/sandbox/docker/**'
+              - 'backend/onyx/server/features/build/sandbox/kubernetes/**'
+              - 'backend/onyx/server/features/build/sandbox/daemon_harness.py'
+              - 'backend/onyx/server/features/build/sandbox/harness_*.py'
+              - 'backend/onyx/server/features/build/sandbox/labels.py'
+              - 'backend/onyx/server/features/build/sandbox/locks.py'
+              - 'backend/onyx/server/features/build/sandbox/models.py'
+              - 'backend/onyx/server/features/build/sandbox/firecracker/harness_state.py'
+              - 'backend/onyx/server/features/build/sandbox/firecracker/session_saves.py'
+              - 'backend/onyx/server/features/build/sandbox/image/firewall-init.sh'
+              - 'backend/onyx/server/features/build/sandbox/image/install-browser.sh'
+              - 'backend/onyx/server/features/build/configs.py'
+              - 'backend/onyx/microvm/**'
+              - 'backend/tests/external_dependency_unit/sandbox_container/**'
+              - 'backend/tests/external_dependency_unit/microvm/test_harness_selection.py'
+              - 'deployment/craft-runtime/**'
+              - 'microvm/go.mod'
+              - 'microvm/go.sum'
+              - 'microvm/cmd/guest-daemon/**'
+              - 'microvm/internal/guestd/**'
+              - 'microvm/proto/sandboxd/**'
+              - '.github/workflows/pr-craft-container-backend-tests.yml'
+              - '.github/actions/setup-python-and-install-dependencies/**'
+              - '.github/actions/login-ecr-pullthrough-cache/**'
+
+  container-backend:
+    needs: changes
+    if: needs.changes.outputs.container_backend == 'true'
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - ram=32
+      - volume=100gb
+      - spot=false
+      - run-id=${{ github.run_id }}-craft-container-backend
+      - extras=ecr-cache
+    timeout-minutes: 60
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/login-ecr-pullthrough-cache
+        with:
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
+      - name: Build the container image
+        uses: docker/bake-action@d3418bd7d0e9324001bca92fa8ba175ea7e6dc9b
+        env:
+          IMAGE_VERSION: ${{ github.sha }}
+          TAG: ci
+        with:
+          source: .
+          files: deployment/craft-runtime/docker-bake.hcl
+          targets: container
+          load: true
+          # Read the caches that craft-runtime.yml writes; do not write them.
+          set: |
+            container.cache-from=type=gha,scope=craft-runtime
+            container.cache-from+=type=gha,scope=craft-runtime-container
+      - name: Setup Python and Install Dependencies
+        uses: ./.github/actions/setup-python-and-install-dependencies
+        with:
+          requirements: |
+            backend/requirements/default.txt
+            backend/requirements/dev.txt
+            backend/requirements/ee.txt
+      - name: Start Postgres, Redis and the object stores
+        run: |
+          cat <<EOF > deployment/docker_compose/.env
+          COMPOSE_PROFILES=s3-filestore
+          DISABLE_TELEMETRY=true
+          EOF
+          cd deployment/docker_compose
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml \
+            up -d --wait object-store minio relational_db cache
+      - name: Run migrations
+        working-directory: backend
+        run: alembic upgrade head
+
+      - name: Run the selection tests and the Docker harness tests
+        run: |
+          set -o pipefail
+          py.test --durations=8 -o junit_family=xunit2 -v -rs \
+            backend/tests/external_dependency_unit/microvm/test_harness_selection.py \
+            backend/tests/external_dependency_unit/sandbox_container/test_docker_harness_sandbox.py \
+            | tee "${RUNNER_TEMP}/docker-tests.log"
+          # The module skips without Docker or the image: a skip here is a failure.
+          if grep -q "SKIPPED" "${RUNNER_TEMP}/docker-tests.log"; then
+            echo "::error::Docker harness tests were skipped"
+            exit 1
+          fi
+
+      - name: Create kind cluster
+        uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # ratchet:helm/kind-action@v1.14.0
+        with:
+          version: ${{ env.KIND_VERSION }}
+          kubectl_version: ${{ env.KUBECTL_VERSION }}
+          cluster_name: ${{ env.KIND_CLUSTER }}
+      - name: Load the image into kind
+        # kind writes the image tar to TMPDIR; /tmp can be a small tmpfs.
+        run: TMPDIR="${RUNNER_TEMP}" kind load docker-image "${SANDBOX_HARNESS_TEST_IMAGE}" --name "${KIND_CLUSTER}"
+      - name: Run the pod harness tests
+        env:
+          SANDBOX_HARNESS_KIND_CONTEXT: kind-${{ env.KIND_CLUSTER }}
+        run: |
+          set -o pipefail
+          py.test --durations=8 -o junit_family=xunit2 -v -rs \
+            backend/tests/external_dependency_unit/sandbox_container/test_pod_harness_sandbox.py \
+            | tee "${RUNNER_TEMP}/pod-tests.log"
+          if grep -q "SKIPPED" "${RUNNER_TEMP}/pod-tests.log"; then
+            echo "::error::pod harness tests were skipped"
+            exit 1
+          fi
+
+      - name: Collect logs on failure
+        if: failure()
+        run: |
+          mkdir -p logs
+          for c in $(docker ps -aq); do
+            docker logs "$c" > "logs/$(docker inspect --format='{{.Name}}' "$c" | tr -d /).log" 2>&1 || true
+          done
+          kubectl --context "kind-${KIND_CLUSTER}" get pods -A -o wide > logs/kind-pods.txt 2>&1 || true
+          kubectl --context "kind-${KIND_CLUSTER}" get events -A > logs/kind-events.txt 2>&1 || true
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: craft-container-backend-logs
+          path: logs/
+          retention-days: 7
+
+  gvisor:
+    # Informational: a failure here does not block the PR. Read the job
+    # summary for each runsc mode.
+    needs: changes
+    if: needs.changes.outputs.container_backend == 'true'
+    continue-on-error: true
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - ram=32
+      - volume=100gb
+      - spot=false
+      - run-id=${{ github.run_id }}-craft-container-backend-gvisor
+      - extras=ecr-cache
+    timeout-minutes: 60
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install gVisor
+        run: |
+          set -euo pipefail
+          dir="${RUNNER_TEMP}/gvisor"
+          mkdir -p "${dir}"
+          curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
+            --output "${dir}/gvisor.tar.bz2" \
+            "https://storage.googleapis.com/gvisor/releases/release/${GVISOR_RELEASE}/x86_64/gvisor.tar.bz2"
+          echo "${GVISOR_SHA512}  ${dir}/gvisor.tar.bz2" | sha512sum --check -
+          # runsc runs the sentry and helpers from gvisor-bin/ next to its own
+          # (resolved) path, so keep the tree together.
+          sudo mkdir -p /usr/local/lib/gvisor
+          sudo tar -xjf "${dir}/gvisor.tar.bz2" -C /usr/local/lib/gvisor
+          sudo ln -sf /usr/local/lib/gvisor/runsc /usr/local/bin/runsc
+          sudo ln -sf /usr/local/lib/gvisor/containerd-shim-runsc-v1 /usr/local/bin/containerd-shim-runsc-v1
+          # Two runtimes: gVisor defaults, and --net-raw (raw sockets, which
+          # iptables in gVisor's netstack needs).
+          sudo /usr/local/bin/runsc install --runtime runsc
+          sudo /usr/local/bin/runsc install --runtime runsc-net-raw -- --net-raw
+          sudo systemctl restart docker
+          runsc --version
+      - uses: ./.github/actions/login-ecr-pullthrough-cache
+        with:
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
+      - name: Build the container image
+        uses: docker/bake-action@d3418bd7d0e9324001bca92fa8ba175ea7e6dc9b
+        env:
+          IMAGE_VERSION: ${{ github.sha }}
+          TAG: ci
+        with:
+          source: .
+          files: deployment/craft-runtime/docker-bake.hcl
+          targets: container
+          load: true
+          set: |
+            container.cache-from=type=gha,scope=craft-runtime
+            container.cache-from+=type=gha,scope=craft-runtime-container
+      - name: Setup Python and Install Dependencies
+        uses: ./.github/actions/setup-python-and-install-dependencies
+        with:
+          requirements: |
+            backend/requirements/default.txt
+            backend/requirements/dev.txt
+            backend/requirements/ee.txt
+      - name: Start Postgres, Redis and the object stores
+        run: |
+          cat <<EOF > deployment/docker_compose/.env
+          COMPOSE_PROFILES=s3-filestore
+          DISABLE_TELEMETRY=true
+          EOF
+          cd deployment/docker_compose
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml \
+            up -d --wait object-store minio relational_db cache
+      - name: Run migrations
+        working-directory: backend
+        run: alembic upgrade head
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+      - name: Image check under runsc
+        id: check_runsc
+        continue-on-error: true
+        env:
+          CHECK_CONTAINER_RUNTIME: runsc
+        run: |
+          set -o pipefail
+          bash deployment/craft-runtime/check-container.sh "${SANDBOX_HARNESS_TEST_IMAGE}" 2>&1 | tee "${RUNNER_TEMP}/check-runsc.log"
+      - name: Image check under runsc --net-raw
+        id: check_runsc_net_raw
+        continue-on-error: true
+        env:
+          CHECK_CONTAINER_RUNTIME: runsc-net-raw
+        run: |
+          set -o pipefail
+          bash deployment/craft-runtime/check-container.sh "${SANDBOX_HARNESS_TEST_IMAGE}" 2>&1 | tee "${RUNNER_TEMP}/check-runsc-net-raw.log"
+      # The image's iptables is iptables-nft, and gVisor has no nftables
+      # netlink. This checks the lockdown with the legacy (xtables) backend,
+      # which gVisor serves only with --net-raw and CAP_NET_RAW.
+      - name: Image check with iptables-legacy under runsc --net-raw
+        id: check_legacy
+        continue-on-error: true
+        env:
+          CHECK_CONTAINER_RUNTIME: runsc-net-raw
+          CHECK_CONTAINER_EXTRA_CAPS: NET_RAW
+        run: |
+          set -o pipefail
+          printf '%s\n' "FROM ${SANDBOX_HARNESS_TEST_IMAGE}" "USER 0" \
+            "RUN update-alternatives --set iptables /usr/sbin/iptables-legacy && update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy" \
+            "USER 1000:1000" | docker buildx build --builder default -t "${SANDBOX_HARNESS_TEST_IMAGE}-legacy" -
+          bash deployment/craft-runtime/check-container.sh "${SANDBOX_HARNESS_TEST_IMAGE}-legacy" 2>&1 | tee "${RUNNER_TEMP}/check-legacy.log"
+      - name: iptables probe under runsc
+        continue-on-error: true
+        run: |
+          sudo cat /etc/docker/daemon.json
+          for rt in runsc runsc-net-raw; do
+            for caps in "NET_ADMIN" "NET_ADMIN NET_RAW"; do
+              for bin in iptables-nft iptables-legacy; do
+                args=()
+                for c in ${caps}; do args+=(--cap-add "${c}"); done
+                echo "== ${rt} caps=[${caps}] ${bin}" | tee -a "${RUNNER_TEMP}/iptables-probe.log"
+                docker run --rm --runtime "${rt}" --user 0:0 --cap-drop ALL "${args[@]}" \
+                  --entrypoint sh "${SANDBOX_HARNESS_TEST_IMAGE}" -c \
+                  "${bin} -A OUTPUT -d 192.0.2.1 -j ACCEPT && ${bin} -S OUTPUT" 2>&1 | tail -n 3 \
+                  | tee -a "${RUNNER_TEMP}/iptables-probe.log" || true
+              done
+            done
+          done
+      - name: Docker harness tests under runsc
+        id: runsc
+        continue-on-error: true
+        env:
+          SANDBOX_DOCKER_RUNTIME: runsc
+        run: |
+          set -o pipefail
+          # Each failed start waits for the full start timeout: stop early.
+          py.test -o junit_family=xunit2 -v -rs --maxfail=2 \
+            backend/tests/external_dependency_unit/sandbox_container/test_docker_harness_sandbox.py \
+            | tee "${RUNNER_TEMP}/runsc.log"
+          if grep -q "SKIPPED" "${RUNNER_TEMP}/runsc.log"; then
+            echo "::error::Docker harness tests were skipped"
+            exit 1
+          fi
+      - name: Docker harness tests under runsc --net-raw
+        id: runsc_net_raw
+        continue-on-error: true
+        env:
+          SANDBOX_DOCKER_RUNTIME: runsc-net-raw
+        run: |
+          set -o pipefail
+          py.test -o junit_family=xunit2 -v -rs --maxfail=2 \
+            backend/tests/external_dependency_unit/sandbox_container/test_docker_harness_sandbox.py \
+            | tee "${RUNNER_TEMP}/runsc-net-raw.log"
+          if grep -q "SKIPPED" "${RUNNER_TEMP}/runsc-net-raw.log"; then
+            echo "::error::Docker harness tests were skipped"
+            exit 1
+          fi
+      - name: Headless Chrome under runsc
+        id: chrome
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          docker run --rm --runtime=runsc --network none --shm-size 256m \
+            --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
+            --entrypoint /opt/chrome/chrome "${SANDBOX_HARNESS_TEST_IMAGE}" \
+            --headless --no-sandbox --disable-gpu --dump-dom \
+            'data:text/html,<p id="ok">gvisor</p>' | tee "${RUNNER_TEMP}/chrome.log"
+          grep -q 'id="ok"' "${RUNNER_TEMP}/chrome.log"
+      - name: Cgroups seen by the daemon under runsc
+        id: cgroups
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          docker run --rm --runtime=runsc --user 1000:1000 --entrypoint sh \
+            "${SANDBOX_HARNESS_TEST_IMAGE}" -c \
+            'cat /proc/self/cgroup; stat -fc %T /sys/fs/cgroup; touch /sys/fs/cgroup/x 2>&1 || true' \
+            | tee "${RUNNER_TEMP}/cgroups.log"
+      - name: Summary
+        if: always()
+        env:
+          CHECK_RUNSC: ${{ steps.check_runsc.outcome }}
+          CHECK_RUNSC_NET_RAW: ${{ steps.check_runsc_net_raw.outcome }}
+          CHECK_LEGACY: ${{ steps.check_legacy.outcome }}
+          RUNSC: ${{ steps.runsc.outcome }}
+          RUNSC_NET_RAW: ${{ steps.runsc_net_raw.outcome }}
+          CHROME: ${{ steps.chrome.outcome }}
+          CGROUPS: ${{ steps.cgroups.outcome }}
+        run: |
+          {
+            echo "## gVisor (runsc ${GVISOR_RELEASE})"
+            echo "| Check | Outcome |"
+            echo "|---|---|"
+            echo "| Image check (check-container.sh), runsc | ${CHECK_RUNSC} |"
+            echo "| Image check (check-container.sh), runsc --net-raw | ${CHECK_RUNSC_NET_RAW} |"
+            echo "| Image check, iptables-legacy, runsc --net-raw | ${CHECK_LEGACY} |"
+            echo "| Docker harness tests, runsc | ${RUNSC} |"
+            echo "| Docker harness tests, runsc --net-raw | ${RUNSC_NET_RAW} |"
+            echo "| Headless Chrome --no-sandbox | ${CHROME} |"
+            echo "| cgroup view | ${CGROUPS} |"
+            for log in iptables-probe check-runsc check-runsc-net-raw check-legacy; do
+              if [ -f "${RUNNER_TEMP}/${log}.log" ]; then
+                echo "### ${log}"
+                echo '```'
+                tail -n 40 "${RUNNER_TEMP}/${log}.log"
+                echo '```'
+              fi
+            done
+            for log in runsc runsc-net-raw; do
+              if [ -f "${RUNNER_TEMP}/${log}.log" ]; then
+                echo "### ${log}"
+                echo '```'
+                grep -E "PASSED|FAILED|ERROR|SKIPPED" "${RUNNER_TEMP}/${log}.log" | tail -n 40
+                echo '```'
+              fi
+            done
+            if [ -f "${RUNNER_TEMP}/cgroups.log" ]; then
+              echo "### cgroups"
+              echo '```'
+              cat "${RUNNER_TEMP}/cgroups.log"
+              echo '```'
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"

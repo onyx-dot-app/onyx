@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, Field, JsonValue
 
-from onyx.configs.app_configs import PROMPT_CACHE_CHAT_HISTORY
 from onyx.llm import models as app
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import model_needs_formatting_reenabled
-from onyx.llm.models import AnyThinkingBlock, ContentPart
+from onyx.llm.models import AnyThinkingBlock, ContentPart, ReasoningItemBlock
 from onyx.tools.tool_name import sanitize_tool_name
 
 if TYPE_CHECKING:
@@ -43,6 +43,10 @@ class ToolCall(BaseModel):
 class CacheableMessage(BaseModel):
     # Some providers support prompt caching controls at the message level (passed through via LiteLLM).
     cache_control: dict[str, JsonValue] | None = None
+    # Where a provider that places its own markers (OpenAI's
+    # prompt_cache_breakpoint) ends a cached prefix. Excluded from model_dump;
+    # the LiteLLM wrapper carries it on the serialized message.
+    cache_breakpoint: bool = Field(default=False, exclude=True)
 
 
 class SystemMessage(CacheableMessage):
@@ -55,11 +59,28 @@ class UserMessage(CacheableMessage):
     content: str | list[ContentPart]
 
 
+class ReasoningSummaryText(BaseModel):
+    type: Literal["summary_text"] = "summary_text"
+    text: str
+
+
+class ReasoningItem(BaseModel):
+    """An OpenAI reasoning item as LiteLLM's responses bridge replays it."""
+
+    type: Literal["reasoning"] = "reasoning"
+    id: str
+    summary: list[ReasoningSummaryText]
+    encrypted_content: str
+
+
 class AssistantMessage(CacheableMessage):
     role: Literal["assistant"] = "assistant"
     content: str | None = None
     tool_calls: list[ToolCall] | None = None
+    # Anthropic signed thinking; replayed through `thinking_blocks`.
     thinking_blocks: list[AnyThinkingBlock] | None = None
+    # OpenAI reasoning items; replayed through the responses bridge.
+    reasoning_items: list[ReasoningItem] | None = None
 
 
 class ToolMessage(CacheableMessage):
@@ -72,6 +93,15 @@ class ToolMessage(CacheableMessage):
 ChatCompletionMessage = SystemMessage | UserMessage | AssistantMessage | ToolMessage
 
 
+def cacheable_message_count(messages: Sequence[app.Message]) -> int:
+    """Count the leading cacheable messages, which end the cacheable prefix
+    that provider prompt caching marks."""
+    return next(
+        (index for index, message in enumerate(messages) if not message.cacheable),
+        len(messages),
+    )
+
+
 def serialize_request(
     request: app.GenerationRequest, config: LLMConfig
 ) -> tuple[list[ChatCompletionMessage], int]:
@@ -82,16 +112,9 @@ def serialize_request(
         else []
     ) + request.messages
     messages: list[ChatCompletionMessage] = []
-    # The last message for which cacheable is true
-    # AND is true for all previous messages
-    # (counting from the start of the history)
-    # represents the end of the cacheable prefix
-    # used for prompt caching
-    cacheable_prefix = 0
+    cacheable_prefix = cacheable_message_count(history)
     ollama = config.model_provider == LlmProviderNames.OLLAMA_CHAT
-    for index, message in enumerate(history):
-        if message.cacheable and cacheable_prefix == index:
-            cacheable_prefix += 1
+    for message in history:
         if isinstance(message, app.AssistantMessage):
             content = [
                 block.model_copy(update={"name": sanitize_tool_name(block.name)})
@@ -133,6 +156,23 @@ def serialize_request(
     return messages, cacheable_prefix
 
 
+def merge_leading_system_messages(
+    messages: list[ChatCompletionMessage], cacheable_prefix: int
+) -> tuple[list[ChatCompletionMessage], int]:
+    """Join the leading system messages into one and return the new cacheable
+    prefix length. The prefix is empty when it ended inside the merged block."""
+    contents: list[str] = []
+    for message in messages:
+        if not isinstance(message, SystemMessage):
+            break
+        contents.append(message.content)
+    leading = len(contents)
+    if leading < 2:
+        return messages, cacheable_prefix
+    prefix = cacheable_prefix - (leading - 1) if cacheable_prefix >= leading else 0
+    return [SystemMessage(content="\n\n".join(contents)), *messages[leading:]], prefix
+
+
 def format_provider_message(message: app.Message) -> ChatCompletionMessage:
     """Serialize message content, replaying thinking only when provider signatures exist."""
     if isinstance(message, app.SystemMessage):
@@ -140,9 +180,23 @@ def format_provider_message(message: app.Message) -> ChatCompletionMessage:
     if isinstance(message, app.UserMessage):
         return UserMessage(content=message.content)
     if isinstance(message, app.AssistantMessage):
+        blocks = message.thinking_blocks or []
+        reasoning_items = [
+            ReasoningItem(
+                id=block.id,
+                summary=[ReasoningSummaryText(text=text) for text in block.summary],
+                encrypted_content=block.encrypted_content,
+            )
+            for block in blocks
+            if isinstance(block, ReasoningItemBlock)
+        ]
+        thinking_blocks = [
+            block for block in blocks if not isinstance(block, ReasoningItemBlock)
+        ]
         return AssistantMessage(
             content=message.text or None,
-            thinking_blocks=message.thinking_blocks,
+            thinking_blocks=thinking_blocks or None,
+            reasoning_items=reasoning_items or None,
             tool_calls=[
                 ToolCall(
                     id=call.id,
@@ -162,17 +216,25 @@ def format_provider_message(message: app.Message) -> ChatCompletionMessage:
 
 
 def serialize_tools(tools: Sequence[app.ToolDefinition]) -> list[dict[str, JsonValue]]:
+    """Provider tool declarations that own their schemas: LiteLLM's Vertex AI
+    route changes a schema in place."""
     return [
         {
             "type": "function",
             "function": {
                 "name": tool.name,
                 "description": tool.description,
-                "parameters": tool.parameters,
+                "parameters": copy.deepcopy(tool.parameters),
+                "strict": tool.strict,
             },
         }
         for tool in tools
     ]
+
+
+def estimate_text_tokens(text: str) -> int:
+    """Estimate text size for prompt cache telemetry."""
+    return (len(text) + 3) // 4
 
 
 def cache_split_stats(
@@ -180,7 +242,6 @@ def cache_split_stats(
 ) -> dict[str, str]:
     """Describe the serialized prefix using already resolved image/token estimates."""
     stats = {
-        "prompt_cache_chat_history": "on" if PROMPT_CACHE_CHAT_HISTORY else "off",
         "cacheable_prefix_msgs": str(prefix_length),
         # Counts prepared messages, including notices added during image selection.
         "history_msgs": str(len(request.messages) + bool(request.system_prompt)),
@@ -188,7 +249,7 @@ def cache_split_stats(
     prefix_tokens = 0
     remaining = prefix_length
     if request.system_prompt and remaining:
-        prefix_tokens += (len(request.system_prompt) + 3) // 4
+        prefix_tokens += estimate_text_tokens(request.system_prompt)
         remaining -= 1
     for message in request.messages[:remaining]:
         if message.estimated_tokens is None and (
@@ -203,7 +264,7 @@ def cache_split_stats(
         prefix_tokens += (
             message.estimated_tokens
             if message.estimated_tokens is not None
-            else (len(message.text) + 3) // 4
+            else estimate_text_tokens(message.text)
         )
     stats["cacheable_prefix_tokens"] = str(prefix_tokens)
     return stats

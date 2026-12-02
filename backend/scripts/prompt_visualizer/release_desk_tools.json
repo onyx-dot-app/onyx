@@ -1,0 +1,297 @@
+[
+  {
+    "name": "list_releases",
+    "description": "List releases, newest first. Optionally restrict the list to a service.",
+    "inputSchema": {
+      "properties": {
+        "service": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Service"
+        }
+      },
+      "title": "list_releasesArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "Release": {
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "service": {
+              "title": "Service",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "string"
+            },
+            "stage": {
+              "enum": [
+                "canary",
+                "production"
+              ],
+              "title": "Stage",
+              "type": "string"
+            },
+            "owner": {
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "service",
+            "version",
+            "stage",
+            "owner"
+          ],
+          "title": "Release",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "result": {
+          "items": {
+            "$ref": "#/$defs/Release"
+          },
+          "title": "Result",
+          "type": "array"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "list_releasesOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_release",
+    "description": "Get the rollout stage and owner for a release ID.",
+    "inputSchema": {
+      "properties": {
+        "release_id": {
+          "title": "Release Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "release_id"
+      ],
+      "title": "get_releaseArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "service": {
+          "title": "Service",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "stage": {
+          "enum": [
+            "canary",
+            "production"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "owner": {
+          "title": "Owner",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "service",
+        "version",
+        "stage",
+        "owner"
+      ],
+      "title": "Release",
+      "type": "object"
+    }
+  },
+  {
+    "name": "list_checks",
+    "description": "List rollout checks and their owners for a release.",
+    "inputSchema": {
+      "properties": {
+        "release_id": {
+          "title": "Release Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "release_id"
+      ],
+      "title": "list_checksArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ReleaseCheck": {
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "passed",
+                "pending"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "owner": {
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "status",
+            "owner"
+          ],
+          "title": "ReleaseCheck",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "result": {
+          "items": {
+            "$ref": "#/$defs/ReleaseCheck"
+          },
+          "title": "Result",
+          "type": "array"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "list_checksOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "list_deployments",
+    "description": "List deployments to one environment.",
+    "inputSchema": {
+      "properties": {
+        "environment": {
+          "enum": [
+            "canary",
+            "production"
+          ],
+          "title": "Environment",
+          "type": "string"
+        }
+      },
+      "required": [
+        "environment"
+      ],
+      "title": "list_deploymentsArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "Deployment": {
+          "properties": {
+            "release_id": {
+              "title": "Release Id",
+              "type": "string"
+            },
+            "environment": {
+              "title": "Environment",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          "required": [
+            "release_id",
+            "environment",
+            "version"
+          ],
+          "title": "Deployment",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "result": {
+          "items": {
+            "$ref": "#/$defs/Deployment"
+          },
+          "title": "Result",
+          "type": "array"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "list_deploymentsOutput",
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_on_call",
+    "description": "Get the current primary contact and incident channel for a team.",
+    "inputSchema": {
+      "properties": {
+        "team": {
+          "title": "Team",
+          "type": "string"
+        }
+      },
+      "required": [
+        "team"
+      ],
+      "title": "get_on_callArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "team": {
+          "title": "Team",
+          "type": "string"
+        },
+        "primary": {
+          "title": "Primary",
+          "type": "string"
+        },
+        "channel": {
+          "title": "Channel",
+          "type": "string"
+        }
+      },
+      "required": [
+        "team",
+        "primary",
+        "channel"
+      ],
+      "title": "Contact",
+      "type": "object"
+    }
+  }
+]

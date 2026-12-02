@@ -20,7 +20,6 @@ that applies to every new route, table, task or LLM call, read
 | Discord bot | `backend/onyx/onyxbot/discord/client.py` | Gateway listener. Calls the API server over HTTP. | [[discord-bot]] |
 | MCP server | `backend/onyx/mcp_server_main.py` | Onyx as an MCP server. No database; forwards each call to the API server. | [[mcp-server]] |
 | Webhook server | `backend/onyx/webhook_server_main.py` | Receives connector events that sources push, under `/webhook`. It serves only `/health` and `/metrics`; no event route exists. Off unless Helm `webhookServer.enabled` or the Compose `webhook` profile turns it on. It refuses to start under `MULTI_TENANT`, because an unauthenticated request carries no tenant. | [[connectors]] |
-| Code interpreter | `code-interpreter` service in `deployment/docker_compose/docker-compose.yml` | Runs the Python tool's code. | [[code-execution]] |
 | Craft sandbox pods | `deployment/helm/charts/onyx/templates/sandbox-podtemplate.yaml` | One pod per Craft user, or one container with the Docker backend, running `opencode serve`. | [[craft-sandboxes]] |
 | Sandbox egress proxy | `backend/onyx/sandbox_proxy/` | Every outbound request from a sandbox. | [[craft-external-apps]] |
 | Nginx | `deployment/data/nginx/` | Routes `/api`, SAML and SCIM to the API server, `/mcp` to the MCP server, `/webhook` to the webhook server, the rest to the web server. In Compose, the `/webhook` upstream resolves at request time, so nginx starts when that server is off (`deployment/data/nginx/webhook.conf.inc`). `/mcp/oauth/callback` is an exact match that goes to the web server (`deployment/data/nginx/mcp.conf.inc.template`). | None ([PATHS.md](PATHS.md#not-mapped)). [[mcp-server]] owns the `/mcp` routing. |
@@ -137,9 +136,9 @@ beat: check_for_vespa_sync_task (primary)            [[document-index]]
   membership needs no sync, because the query reads the user's current groups.
 - **Removal.** Pruning (`check_for_pruning`) and connector deletion
   (`check_for_connector_deletion_task`) both fan out
-  `background/celery/tasks/shared/tasks.py:document_by_cc_pair_cleanup_task`. It deletes a
-  document that this pair owned alone, or removes only this pair's link and
-  access ([[background-jobs]], [[connectors]]).
+  `background/celery/tasks/shared/tasks.py:document_batch_by_cc_pair_cleanup_task` over
+  batches of documents. It deletes a document that this pair owned alone, or
+  removes only this pair's link and access ([[background-jobs]], [[connectors]]).
 - **Other ways in.** A user upload runs the same pipeline through
   `UserFileIndexingAdapter` on the `user_file_processing` worker, with no fetch
   phase ([[file-store-and-user-files]]). A push to `/onyx-api/ingestion` runs
@@ -177,12 +176,13 @@ chat/execution.py:start_chat_turn
     to the processing fence (Stop can target the turn from here)
   publish the ID lines, start the chat-control thread, return ChatDelivery.reader
 ChatTurnExecution.run: one chat-response thread per model
-  create_chat_agent -> construct_tools               [[tools-framework]]
+  construct_chat_tools -> construct_tools            [[tools-framework]]
   ChatRunStore: response ownership lease and record  [[agent-runtime]]
     (sessions that keep content only)
-  open the trace, ChatAgent (or DeepResearchAgent)   [[agent-runtime]]
+  open the trace, the agent of ChatFeature           [[agent-runtime]]
+    (or DeepResearchFeature) from its agent()
     .start, each step:
-    ChatAgent._prepare_step: prompt and tool set     [[context-assembly]]
+    ChatFeature._prepare_step: prompt and tool set     [[context-assembly]]
     compaction when history passes the budget        [[agent-runtime]]
     stream from the provider                         [[llm-providers]]
     ToolBatch: search, web, code, MCP, sub-agents    [[internal-search]], [[web-search]],
@@ -213,7 +213,7 @@ generation spans -> user_usage                       [[observability]]
   `handle_stream_message_objects` in its own process, so it skips the route's
   `Depends` checks. It calls `check_token_rate_limits` itself, but no API-call
   cap applies ([[slack-bot]]). The Discord bot, the widget and API callers
-  use the HTTP route. Deep research and the research and coding sub-agents run
+  use the HTTP route. Deep research and its research subagents run
   on the same shared runtime ([[agent-runtime]]). The acting user for each
   caller is in [CROSS-CUTTING.md](CROSS-CUTTING.md).
 - **Budgets lag.** Usage reaches `user_usage` from tracing spans in batches, so

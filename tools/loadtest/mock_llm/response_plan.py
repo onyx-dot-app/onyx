@@ -6,12 +6,15 @@ import json
 import os
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
-from typing import Any, Literal
+from typing import Literal
 
 import tiktoken
 
+from mock_llm import code_mode
+from mock_llm.code_workload import CodePool
 from mock_llm.models import (
     ChatCompletionRequest,
     ChatMessage,
@@ -22,6 +25,7 @@ from mock_llm.models import (
     ToolCallFunction,
     ToolDefinition,
     Usage,
+    content_text,
 )
 from mock_llm.profiles import (
     TurnProfile,
@@ -98,15 +102,20 @@ def fragments(text: str, width: int) -> list[str]:
 
 
 def citation_ids(request: ChatCompletionRequest) -> list[int]:
-    """Read only the tool-result envelope, never citation-like document prose."""
+    """Read only the tool-result envelope, never citation-like document prose.
+
+    Direct search results are JSON. Code mode results are the printed lines of
+    the mock's own programs (mock_llm/code_mode.py)."""
     ids: set[int] = set()
     last_user = _last_user_index(request.messages)
     for message in request.messages[last_user + 1 :]:
-        if message.role != "tool" or not isinstance(message.content, str):
+        text = content_text(message.content)
+        if message.role != "tool" or text is None:
             continue
         try:
-            payload = json.loads(message.content)
+            payload = json.loads(text)
         except ValueError:
+            ids |= code_mode.citation_ids(text)
             continue
         if not isinstance(payload, dict) or not isinstance(
             payload.get("results"), list
@@ -169,7 +178,20 @@ DEFAULT_TTFT_MS = int(os.environ.get("MOCK_TTFT_MS", "300"))
 DEFAULT_ITL_MS = int(os.environ.get("MOCK_ITL_MS", "15"))
 DEFAULT_LEN_TOKENS = int(os.environ.get("MOCK_LEN_TOKENS", "150"))
 
-_KNOB_RE = re.compile(r"-(ttft|itl|len|tools|agents|maxctx|sections|class)(\d+)")
+KNOB_RE = re.compile(r"-(ttft|itl|len|tools|agents|maxctx|sections|class|tail)(\d+)")
+# The first line of each code mode program: its position in the turn's plan.
+_PROGRAM_MARK_RE = re.compile(r"# mock program (\d+)\n")
+# Code profile query suffixes, in order; a turn with more searches repeats them.
+_CODE_QUERY_ASPECTS = (
+    "overview",
+    "details",
+    "implementation",
+    "limitations",
+    "examples",
+    "timeline",
+    "owners",
+    "metrics",
+)
 
 _FILLER_WORDS = (
     "This is deterministic mock answer content used only for load testing "
@@ -197,7 +219,15 @@ class Knobs:
         # >0 makes the mock reject requests whose estimated prompt tokens exceed
         # this, mimicking a provider context-window error (mock-maxctx16000).
         self.max_ctx_tokens: int = 0
-        for name, value in _KNOB_RE.findall(model):
+        # Code mode only: one program runs every planned search round
+        # (mock-profile-search-v1-codebatched) instead of one program per round.
+        self.code_batched: bool = "-codebatched" in model
+        # Code profile only: the observed turns of this tool family, and the
+        # percent of turns that run the long-tail plan (mock-profile-code-v1-tail10).
+        # The family rule mirrors model_capabilities.is_claude_model; keep in sync.
+        self.code_pool: CodePool = "claude" if "claude" in model.lower() else "openai"
+        self.tail_percent: int = 0
+        for name, value in KNOB_RE.findall(model):
             if name == "ttft":
                 self.ttft_s = int(value) / 1000.0
             elif name == "itl":
@@ -216,6 +246,10 @@ class Knobs:
                 self.classification = int(value)
             elif name == "maxctx":
                 self.max_ctx_tokens = int(value)
+            elif name == "tail":
+                if int(value) > 100:
+                    raise ValueError("tail must be between 0 and 100")
+                self.tail_percent = int(value)
 
 
 def _assistant_called(messages: list[ChatMessage], names: tuple[str, ...]) -> bool:
@@ -230,25 +264,13 @@ def _assistant_called(messages: list[ChatMessage], names: tuple[str, ...]) -> bo
     return False
 
 
-def _content_text(content: str | list[Any] | None) -> str | None:
-    """Extract text from message content, which is either a plain string or
-    a list of multimodal content parts."""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        for part in content:
-            if isinstance(part, dict) and part.get("type") == "text":
-                return str(part.get("text", ""))
-    return None
-
-
 def _last_user_index(messages: list[ChatMessage]) -> int:
     """Ignore Onyx's operational reminders when locating the user turn."""
     for index in range(len(messages) - 1, -1, -1):
         message = messages[index]
         if message.role != "user":
             continue
-        text = (_content_text(message.content) or "").strip()
+        text = (content_text(message.content) or "").strip()
         # llm_step.py serializes USER_REMINDER messages with this wrapper.
         if text.startswith("<system-reminder>") and text.endswith("</system-reminder>"):
             continue
@@ -259,7 +281,7 @@ def _last_user_index(messages: list[ChatMessage]) -> int:
 def _last_user_text(messages: list[ChatMessage]) -> str:
     index = _last_user_index(messages)
     if index >= 0:
-        text = _content_text(messages[index].content)
+        text = content_text(messages[index].content)
         if text is not None:
             return text
     return "load test query"
@@ -315,6 +337,151 @@ def _synthesize_arguments(tool: ToolDefinition, snippet: str) -> str:
     return json.dumps(args)
 
 
+def _rounds_called(turn: list[ChatMessage], name: str) -> int:
+    """Assistant messages in the current turn that called `name`."""
+    return sum(
+        any(call.function.name == name for call in message.tool_calls or [])
+        for message in turn
+        if message.role == "assistant"
+    )
+
+
+def _round_queries(snippet: str, round_index: int, profile: TurnProfile) -> list[str]:
+    """The seeded queries of one search round; the same in direct and code mode."""
+    if round_index == 0:
+        keywords = keyword_query(snippet)
+        if keywords == snippet:
+            keywords += " overview"
+        queries = [snippet, keywords, snippet + " supporting details"][
+            : profile.queries
+        ]
+    else:
+        suffix = (" implementation", " limitations", " examples")[
+            min(round_index - 1, 2)
+        ]
+        queries = [snippet + suffix]
+    return list(dict.fromkeys(queries))
+
+
+def _new_call(name: str, arguments: str) -> ToolCall:
+    return ToolCall(
+        id=f"call_mock_{uuid.uuid4().hex[:10]}",
+        function=ToolCallFunction(name=name, arguments=arguments),
+    )
+
+
+def _profile_calls(
+    turn: list[ChatMessage],
+    by_name: dict[str, ToolDefinition],
+    knobs: Knobs,
+    profile: TurnProfile,
+    snippet: str,
+) -> list[ToolCall] | None:
+    """The next step of the seeded search or code plan; None when a search
+    plan has no search tool.
+
+    In code mode each search round is one program, or one program runs every
+    round in parallel when `knobs.code_batched` is set."""
+    if profile.kind == "code":
+        return _code_profile_calls(turn, by_name, profile, snippet)
+    if "internal_search" in by_name:
+        completed_rounds = _rounds_called(turn, "internal_search")
+        if completed_rounds >= profile.search_rounds:
+            return []
+        queries = _round_queries(snippet, completed_rounds, profile)
+        return [_new_call("internal_search", json.dumps({"queries": queries}))]
+    run = code_mode.run_tool(by_name)
+    if run is None or "internal_search" not in code_mode.code_functions(run):
+        return None
+
+    def program(ran: int) -> str | None:
+        if ran >= (1 if knobs.code_batched else profile.search_rounds):
+            return None
+        rounds = range(profile.search_rounds) if knobs.code_batched else [ran]
+        return code_mode.search_program(
+            [("internal_search", _round_queries(snippet, i, profile)) for i in rounds]
+        )
+
+    return _code_mode_step(turn, code_mode.wait_tool(by_name), program)
+
+
+def _code_profile_calls(
+    turn: list[ChatMessage],
+    by_name: dict[str, ToolDefinition],
+    profile: TurnProfile,
+    snippet: str,
+) -> list[ToolCall]:
+    """The next program of the code profile's plan (profile.programs).
+
+    Each search of the turn gets the next query of a fixed sequence, so turns
+    with many searches repeat queries."""
+    run = code_mode.run_tool(by_name)
+    if run is None or "internal_search" not in code_mode.code_functions(run):
+        raise ValueError(
+            "mock-profile-code-v1 needs code mode: offer execute_code with an "
+            "internal_search function"
+        )
+
+    def program(ran: int) -> str | None:
+        if ran >= len(profile.programs):
+            return None
+        planned = profile.programs[ran]
+        first = sum(p.searches for p in profile.programs[:ran]) * profile.queries
+        queries = [
+            snippet
+            if index == 0
+            else f"{snippet} "
+            + _CODE_QUERY_ASPECTS[(index - 1) % len(_CODE_QUERY_ASPECTS)]
+            for index in range(first, first + planned.searches * profile.queries)
+        ]
+        return code_mode.profile_program(
+            [
+                queries[start : start + profile.queries]
+                for start in range(0, len(queries), profile.queries)
+            ],
+            planned.output_chars,
+            planned.failed,
+        )
+
+    return _code_mode_step(turn, code_mode.wait_tool(by_name), program)
+
+
+def _code_mode_step(
+    turn: list[ChatMessage], wait_name: str, program: Callable[[int], str | None]
+) -> list[ToolCall]:
+    """The next code mode step of the current turn: wait for a cell that the
+    latest result left running, else run `program(n)`, where n counts the
+    programs the turn already ran. A None program ends the turn's tool calls.
+
+    Each program's first line marks its position, so n survives history
+    compaction that replaces the turn's earlier run calls with a summary. When
+    compaction keeps no run call of the turn, the plan starts again; that
+    needs an input limit far below that of a real model."""
+    cell = code_mode.running_cell(turn)
+    if cell is not None:
+        return [_new_call(wait_name, json.dumps({"cell_id": cell}))]
+    ran = 0
+    for message in turn:
+        if message.role != "assistant":
+            continue
+        for call in message.tool_calls or []:
+            if call.function.name != code_mode.RUN_TOOL:
+                continue
+            mark = _PROGRAM_MARK_RE.match(
+                json.loads(call.function.arguments).get("code", "")
+            )
+            if mark is not None:
+                ran = int(mark.group(1)) + 1
+    code = program(ran)
+    if code is None:
+        return []
+    return [
+        _new_call(
+            code_mode.RUN_TOOL, json.dumps({"code": f"# mock program {ran}\n{code}"})
+        )
+    ]
+
+
 def _pick_tool(
     request: ChatCompletionRequest,
     knobs: Knobs,
@@ -326,15 +493,12 @@ def _pick_tool(
     by_name = {t.function.name: t for t in tools}
     messages = request.messages
     snippet = question if profile else _last_user_snippet(messages)
-    has_tool_result = any(m.role == "tool" for m in messages)
+    turn = messages[_last_user_index(messages) + 1 :]
+    has_tool_result = any(m.role == "tool" for m in turn)
 
     def make(tool: ToolDefinition, task: str | None = None) -> ToolCall:
-        return ToolCall(
-            id=f"call_mock_{uuid.uuid4().hex[:10]}",
-            function=ToolCallFunction(
-                name=tool.function.name,
-                arguments=_synthesize_arguments(tool, task or snippet),
-            ),
+        return _new_call(
+            tool.function.name, _synthesize_arguments(tool, task or snippet)
         )
 
     # Forced specific function: {"type": "function", "function": {"name": ...}}
@@ -359,39 +523,13 @@ def _pick_tool(
 
     if (
         profile is not None
-        and profile.kind == "search"
+        and profile.kind in ("search", "code")
         and choice == "auto"
-        and "internal_search" in by_name
         and _GENERATE_PLAN not in by_name
     ):
-        last_user = _last_user_index(messages)
-        completed_rounds = sum(
-            any(
-                call.function.name == "internal_search"
-                for call in message.tool_calls or []
-            )
-            for message in messages[last_user + 1 :]
-            if message.role == "assistant"
-        )
-        if completed_rounds >= profile.search_rounds:
-            return []
-        keywords = keyword_query(snippet)
-        if keywords == snippet:
-            keywords += " overview"
-        variants = [snippet, keywords, snippet + " supporting details"]
-        queries = (
-            variants[: profile.queries]
-            if completed_rounds == 0
-            else [
-                snippet
-                + (" implementation", " limitations", " examples")[
-                    min(completed_rounds - 1, 2)
-                ]
-            ]
-        )
-        call = make(by_name["internal_search"])
-        call.function.arguments = json.dumps({"queries": list(dict.fromkeys(queries))})
-        return [call]
+        calls = _profile_calls(turn, by_name, knobs, profile, snippet)
+        if calls is not None:
+            return calls
 
     if choice == "required":
         # DR orchestrator: spawn agents once, then ask for the report.
@@ -418,9 +556,21 @@ def _pick_tool(
     # DR clarification: always proceed to the plan, never ask to clarify.
     if _GENERATE_PLAN in by_name:
         return [make(by_name[_GENERATE_PLAN])]
+    retrieval = [by_name[n] for n in _RETRIEVAL_TOOLS if n in by_name]
+    run = code_mode.run_tool(by_name)
+    if knobs.n_auto_tools > 0 and not retrieval and run is not None:
+        # One program calls up to n_auto_tools query-taking functions in
+        # parallel; then the turn answers.
+        offered = code_mode.code_functions(run)
+        functions = [n for n in code_mode.QUERY_FUNCTIONS if n in offered]
+        searches = [(n, [snippet]) for n in functions[: knobs.n_auto_tools]]
+
+        def program(ran: int) -> str | None:
+            return code_mode.search_program(searches) if ran == 0 and searches else None
+
+        return _code_mode_step(turn, code_mode.wait_tool(by_name), program)
     if knobs.n_auto_tools > 0 and not has_tool_result:
         # Up to n_auto_tools retrieval tools in parallel; else the first tool.
-        retrieval = [by_name[n] for n in _RETRIEVAL_TOOLS if n in by_name]
         chosen = retrieval[: knobs.n_auto_tools]
         if not chosen and tools:
             chosen = [tools[0]]
@@ -496,7 +646,13 @@ def prepare_response(
     user_text = _last_user_text(request.messages)
     question = current_question(user_text)
     profile = (
-        turn_profile(kind, question, int(os.environ.get("MOCK_WORKLOAD_SEED", "0")))
+        turn_profile(
+            kind,
+            question,
+            int(os.environ.get("MOCK_WORKLOAD_SEED", "0")),
+            code_pool=knobs.code_pool,
+            tail_percent=knobs.tail_percent,
+        )
         if kind
         else None
     )
@@ -567,14 +723,14 @@ def prepare_response(
     if profile:
         duration = helper_duration(user_text.strip(), system)
         first_s = (
-            1.05
+            min(1.05, profile.tool_step_s)
             if calls
             else min(0.3, duration)
             if duration is not None
             else profile.first_output_s
         )
         end_s = (
-            1.5
+            profile.tool_step_s
             if calls
             else duration
             if duration is not None

@@ -4,10 +4,12 @@ import time
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, nullcontext
+from datetime import datetime, timezone
 from http import HTTPStatus
 from typing import Any, Generic, NoReturn, TypeVar
 
 from opensearchpy import (
+    ConnectionTimeout,
     NotFoundError,
     OpenSearch,
     TransportError,
@@ -33,15 +35,21 @@ from onyx.configs.app_configs import (
     OPENSEARCH_VERIFY_CERTS,
     PIT_KEEP_ALIVE,
 )
-from onyx.document_index.interfaces import TenantState
+from onyx.configs.constants import OpenSearchAuthMethod
+from onyx.document_index.interfaces import ContentMatchKey, TenantState
 from onyx.document_index.opensearch.constants import (
     DEFAULT_MAX_CHUNK_SIZE,
+    DOCUMENT_ID_AGGREGATION_NAME,
+    DOCUMENT_ID_AGGREGATION_SOURCE,
     RESOURCE_CHECK_TIMEOUT_SECONDS,
-    OpenSearchAuthMethod,
     OpenSearchSearchType,
 )
 from onyx.document_index.opensearch.models import (
+    NodeMemoryStats,
+    NodesMemoryStats,
     NodesResourceStats,
+    NodeVectorBytes,
+    VectorNodeStats,
     VectorResourceStats,
 )
 from onyx.document_index.opensearch.schema import (
@@ -77,6 +85,34 @@ _RETRYABLE_UPDATE_ERROR_TYPES = (
 
 logger = setup_logger(__name__)
 
+# Lucene vector files: float32 vectors, HNSW graph, scalar and binary quantized vectors.
+_VECTOR_FILE_EXTENSIONS: tuple[str, ...] = ("vec", "vex", "veq", "veb")
+
+
+def _file_size(sizes: dict[str, Any], ext: str) -> int:
+    return int(sizes.get(ext, {}).get("size_in_bytes", 0))
+
+
+# What an AWS domain in Elasticsearch compatibility mode reports as its version.
+ELASTICSEARCH_COMPATIBILITY_VERSION = "7.10.2"
+
+
+def _major_minor(version: str) -> tuple[int, int]:
+    major, minor = version.split(".")[:2]
+    return int(major), int(minor)
+
+
+def vector_usage_percent(vector_bytes: int, file_cache_bytes: int) -> float:
+    """Vector bytes as a share of the file cache.
+
+    A node with vectors but no file cache (memory at or below the heap) reads
+    every vector from disk, so it counts as 100%.
+    """
+    if file_cache_bytes <= 0:
+        return 100.0 if vector_bytes > 0 else 0.0
+    return 100 * vector_bytes / file_cache_bytes
+
+
 # One update-by-query can touch thousands of chunks, so it gets longer than the
 # client's default request timeout.
 _UPDATE_BY_QUERY_TIMEOUT_S = 5 * 60
@@ -103,6 +139,14 @@ def _report_written_chunks(written: int, failed: int, started: float) -> None:
         )
 
 
+def _raise_on_shard_failures(result: dict[str, Any]) -> None:
+    """OpenSearch returns partial results when a shard fails. Exhaustive
+    listings and counts must not take a partial result as complete."""
+    shards: dict[str, Any] = result.get("_shards", {})
+    if shards.get("failed", 0):
+        raise RuntimeError(f"Search hit shard failures ({shards}).")
+
+
 class SearchHit(BaseModel, Generic[SchemaDocumentModel]):
     """Represents a hit from OpenSearch in response to a query.
 
@@ -123,6 +167,26 @@ class SearchHit(BaseModel, Generic[SchemaDocumentModel]):
     # Score explanation from OpenSearch when "explain": true is set in the
     # query. Contains detailed breakdown of how the score was calculated.
     explanation: dict[str, Any] | None = None
+
+
+class ChunkKeySearchHit(BaseModel):
+    """A search hit identified by its doc values instead of its stored source."""
+
+    model_config = {"frozen": True}
+
+    document_id: str
+    chunk_index: int
+    max_chunk_size: int
+    score: float | None = None
+
+
+class DocumentIdPage(BaseModel):
+    """One page of a composite aggregation over document IDs."""
+
+    document_ids: list[str]
+    # The start of the next page. None after an empty page; a page shorter
+    # than the requested size is the last one.
+    after_document_id: str | None
 
 
 class IndexInfo(BaseModel):
@@ -187,6 +251,9 @@ _SEARCH_CONTEXT_MISSING_ERROR_TYPE = "search_context_missing"
 # Rejection by an index/cluster block, e.g. the read_only_allow_delete block
 # OpenSearch applies when disk usage crosses the flood-stage watermark.
 _CLUSTER_BLOCK_ERROR_TYPE = "cluster_block_exception"
+# Rejections of a query whose analyzed text exceeds indices.query.bool.max_clause_count.
+# The type appears only in a nested cause, under HTTP 400 or 500.
+_CLAUSE_LIMIT_ERROR_TYPES = frozenset({"too_many_clauses", "too_many_nested_clauses"})
 # Chunks per PIT-scan page. A port doc-batch is small (INDEX_BATCH_SIZE docs), so
 # one page covers a batch; paging still protects against a pathological doc.
 _PIT_SCAN_PAGE_SIZE = 1000
@@ -195,12 +262,39 @@ _PIT_SCAN_PAGE_SIZE = 1000
 _PIT_SCAN_PAGE_SIZE_WITH_VECTORS = 200
 # Ids per mget request, so the body stays under the cluster's http.max_content_length.
 _MGET_BATCH_SIZE = 500
+# Primary shard count per index name. The count is fixed when an index is
+# created, so it is read once per process. Creating or deleting the index in
+# this process clears its entry; another process that recreates the index under
+# the same name leaves a stale entry here until restart, which only chooses the
+# slower hybrid search path, never wrong results.
+_NUMBER_OF_SHARDS_BY_INDEX: dict[str, int] = {}
 
 
 def is_cluster_block_error(e: Exception) -> bool:
     """True when a request was rejected by an index/cluster block rather than a
     problem with the request itself."""
     return isinstance(e, TransportError) and _CLUSTER_BLOCK_ERROR_TYPE in str(e.error)
+
+
+def _contains_error_type(body: object, error_types: frozenset[str]) -> bool:
+    if isinstance(body, dict):
+        return body.get("type") in error_types or any(
+            _contains_error_type(value, error_types) for value in body.values()
+        )
+    if isinstance(body, list):
+        return any(_contains_error_type(item, error_types) for item in body)
+    return False
+
+
+def is_clause_limit_error(e: BaseException) -> bool:
+    """True when a search was rejected because its query has more clauses than
+    the cluster allows."""
+    # TransportError.info reads args[2], which a hand-built error may lack.
+    return (
+        isinstance(e, TransportError)
+        and len(e.args) > 2
+        and _contains_error_type(e.info, _CLAUSE_LIMIT_ERROR_TYPES)
+    )
 
 
 class OpenSearchIndexWriteBlockedError(Exception):
@@ -223,6 +317,14 @@ class OpenSearchServerSideTimeout(Exception):
     """
     A server-side timeout occurred when searching an OpenSearch index.
     """
+
+
+# A search that ran out of time on the server, or that the client stopped
+# waiting for.
+SEARCH_TIMEOUT_ERRORS: tuple[type[Exception], ...] = (
+    OpenSearchServerSideTimeout,
+    ConnectionTimeout,
+)
 
 
 def _summarize_write_errors(errors: list[dict[str, Any]]) -> str:
@@ -409,15 +511,161 @@ class OpenSearchClient(AbstractContextManager):
         return NodesResourceStats.model_validate(response)
 
     def get_vector_resource_stats(self) -> VectorResourceStats:
-        response: dict[str, Any] = self._client.transport.perform_request(
+        """Estimates each data node's vector memory use against its file cache.
+
+        Lucene reads vectors through the OS file cache, so k-NN native graph
+        memory stays 0 for Onyx indexes and cannot show the pressure.
+        """
+        memory: NodesMemoryStats = self.get_node_memory_stats()
+        vectors: dict[str, NodeVectorBytes] = self.get_node_vector_bytes()
+        breaker: dict[str, Any] = self._client.transport.perform_request(
             "GET",
-            "/_plugins/_knn/stats/circuit_breaker_triggered,graph_memory_usage_percentage",
+            "/_plugins/_knn/stats/circuit_breaker_triggered",
             params={
                 "request_timeout": RESOURCE_CHECK_TIMEOUT_SECONDS,
                 "timeout": f"{RESOURCE_CHECK_TIMEOUT_SECONDS}s",
             },
         )
-        return VectorResourceStats.model_validate(response)
+        return VectorResourceStats.model_validate(
+            {
+                # A node that did not answer fails the check, as k-NN stats did.
+                "_nodes": {"failed": memory.failed},
+                "circuit_breaker_triggered": bool(
+                    breaker.get("circuit_breaker_triggered")
+                ),
+                "nodes": {
+                    node_id: VectorNodeStats(
+                        usage_percent=vector_usage_percent(
+                            vectors.get(node_id, NodeVectorBytes()).vector_bytes,
+                            node.file_cache_bytes,
+                        )
+                    )
+                    for node_id, node in memory.nodes.items()
+                },
+            }
+        )
+
+    def get_node_memory_stats(self) -> NodesMemoryStats:
+        """Returns memory, disk, CPU and search queue stats per data node."""
+        response: dict[str, Any] = self._client.nodes.stats(
+            node_id="data:true",
+            metric="os,jvm,fs,thread_pool",
+            params={
+                "request_timeout": RESOURCE_CHECK_TIMEOUT_SECONDS,
+                "timeout": f"{RESOURCE_CHECK_TIMEOUT_SECONDS}s",
+                "filter_path": ",".join(
+                    ["_nodes.failed"]
+                    + [
+                        f"nodes.*.{path}"
+                        for path in (
+                            "name",
+                            "os.mem.total_in_bytes",
+                            "os.cgroup.memory.limit_in_bytes",
+                            "os.cpu.percent",
+                            "os.cpu.load_average.1m",
+                            "jvm.mem.heap_used_in_bytes",
+                            "jvm.mem.heap_max_in_bytes",
+                            "fs.total.total_in_bytes",
+                            "fs.total.available_in_bytes",
+                            "thread_pool.search.queue",
+                            "thread_pool.search.rejected",
+                        )
+                    ]
+                ),
+            },
+        )
+        stats: dict[str, NodeMemoryStats] = {}
+        for node_id, node in response.get("nodes", {}).items():
+            os_stats: dict[str, Any] = node.get("os", {})
+            memory_bytes: int = os_stats["mem"]["total_in_bytes"]
+            # The cgroup limit is a string: "max", or a huge number when unset.
+            limit: str = str(
+                os_stats.get("cgroup", {}).get("memory", {}).get("limit_in_bytes", "")
+            )
+            if limit.isdigit() and 0 < int(limit) < memory_bytes:
+                memory_bytes = int(limit)
+            cpu: dict[str, Any] = os_stats.get("cpu", {})
+            search_pool: dict[str, Any] = node.get("thread_pool", {}).get("search", {})
+            stats[node_id] = NodeMemoryStats(
+                name=node.get("name", node_id),
+                memory_bytes=memory_bytes,
+                heap_max_bytes=node["jvm"]["mem"]["heap_max_in_bytes"],
+                heap_used_bytes=node["jvm"]["mem"]["heap_used_in_bytes"],
+                disk_total_bytes=node["fs"]["total"]["total_in_bytes"],
+                disk_available_bytes=node["fs"]["total"]["available_in_bytes"],
+                cpu_percent=cpu.get("percent", 0),
+                load_average_1m=cpu.get("load_average", {}).get("1m"),
+                search_queue=search_pool.get("queue", 0),
+                search_rejected=search_pool.get("rejected", 0),
+            )
+        return NodesMemoryStats(
+            failed=response.get("_nodes", {}).get("failed", 0), nodes=stats
+        )
+
+    def get_node_vector_bytes(
+        self, index_name: str | None = None
+    ) -> dict[str, NodeVectorBytes]:
+        """Sums the vector files that search reads per node, over all shards.
+
+        index_name limits the sum to one index; None counts every index.
+
+        A shard copy needs its HNSW graph (vex) and the vectors the graph walk
+        compares: the quantized copy (veq, veb) when the field is quantized,
+        else the float32 vectors (vec). A quantized field keeps its float32
+        copy on disk for rescoring a few results, which reads little of it.
+        """
+        response: dict[str, Any] = self._client.indices.stats(
+            index=index_name,
+            metric="segments",
+            params={
+                "level": "shards",
+                "include_segment_file_sizes": "true",
+                "request_timeout": RESOURCE_CHECK_TIMEOUT_SECONDS,
+                "filter_path": ",".join(
+                    ["_shards.failed", "indices.*.shards.*.routing.node"]
+                    + [
+                        f"indices.*.shards.*.segments.file_sizes.{ext}.size_in_bytes"
+                        for ext in _VECTOR_FILE_EXTENSIONS
+                    ]
+                ),
+            },
+        )
+        failed: int = response.get("_shards", {}).get("failed", 0)
+        if failed:
+            # Partial totals would understate the vectors; fail like a timeout.
+            raise RuntimeError(f"{failed} shard copies did not return their stats")
+        per_node: dict[str, NodeVectorBytes] = {}
+        for index in response.get("indices", {}).values():
+            for copies in index.get("shards", {}).values():
+                for copy in copies:
+                    node_id: str | None = copy.get("routing", {}).get("node")
+                    if node_id is None:
+                        continue
+                    sizes: dict[str, Any] = copy.get("segments", {}).get(
+                        "file_sizes", {}
+                    )
+                    quantized: int = _file_size(sizes, "veq") + _file_size(sizes, "veb")
+                    node: NodeVectorBytes = per_node.setdefault(
+                        node_id, NodeVectorBytes()
+                    )
+                    node.vector_bytes += _file_size(sizes, "vex") + (
+                        quantized or _file_size(sizes, "vec")
+                    )
+                    node.shard_count += 1
+        return per_node
+
+    def get_index_summaries(self, index_names: list[str]) -> dict[str, dict[str, str]]:
+        """Returns the _cat/indices row of each named index that exists."""
+        rows: list[dict[str, str]] = self._client.cat.indices(
+            format="json",
+            params={
+                "bytes": "b",
+                "h": "index,health,pri,rep,docs.count,docs.deleted,store.size",
+                "request_timeout": RESOURCE_CHECK_TIMEOUT_SECONDS,
+            },
+        )
+        wanted: set[str] = set(index_names)
+        return {row["index"]: row for row in rows if row.get("index") in wanted}
 
     def __exit__(self, *_: Any) -> None:
         self.close()
@@ -630,15 +878,35 @@ class OpenSearchClient(AbstractContextManager):
     def get_opensearch_version(self) -> tuple[int, int] | None:
         """Returns the (major, minor) OpenSearch version of the cluster.
 
+        An AWS domain in Elasticsearch compatibility mode
+        (override_main_response_version) reports Elasticsearch 7.10.2 on its
+        main endpoint, so its version is read from the nodes instead: the
+        oldest node's, which limits what the cluster can index.
+
         Returns:
-            None if the cluster does not report an OpenSearch version, for
-                example an AWS domain in Elasticsearch compatibility mode.
+            None if the cluster does not report an OpenSearch version, or if a
+            node did not answer, since the oldest version is then unknown.
         """
         version_info: dict[str, Any] = self._client.info()["version"]
-        if version_info.get("distribution") != "opensearch":
+        if version_info.get("distribution") == "opensearch":
+            return _major_minor(version_info["number"])
+        if version_info.get("number") != ELASTICSEARCH_COMPATIBILITY_VERSION:
             return None
-        major, minor = version_info["number"].split(".")[:2]
-        return int(major), int(minor)
+        response: dict[str, Any] = self._client.nodes.info(
+            params={"filter_path": "_nodes.failed,nodes.*.version"}
+        )
+        if response.get("_nodes", {}).get("failed", 0):
+            return None
+        numbers: list[str] = [
+            node["version"]
+            for node in response.get("nodes", {}).values()
+            if node.get("version")
+        ]
+        # Nodes of a real Elasticsearch 7.10.2 cluster report 7.10.2 too;
+        # OpenSearch nodes report their own version.
+        if not numbers or ELASTICSEARCH_COMPATIBILITY_VERSION in numbers:
+            return None
+        return min(_major_minor(number) for number in numbers)
 
     def close(self) -> None:
         """Closes the client.
@@ -746,6 +1014,7 @@ class OpenSearchIndexClient(OpenSearchClient):
             "settings": settings,
         }
         logger.debug("Creating index %s.", self._index_name)
+        _NUMBER_OF_SHARDS_BY_INDEX.pop(self._index_name, None)
         response = self._client.indices.create(index=self._index_name, body=body)
         if not response.get("acknowledged", False):
             raise RuntimeError(f"Failed to create index {self._index_name}.")
@@ -775,6 +1044,7 @@ class OpenSearchIndexClient(OpenSearchClient):
             return False
 
         logger.info("Deleting index %s.", self._index_name)
+        _NUMBER_OF_SHARDS_BY_INDEX.pop(self._index_name, None)
         response = self._client.indices.delete(index=self._index_name)
         if not response.get("acknowledged", False):
             raise RuntimeError(f"Failed to delete index {self._index_name}.")
@@ -892,9 +1162,10 @@ class OpenSearchIndexClient(OpenSearchClient):
         expected_mapping_properties: dict[str, Any] = expected_mappings.get(
             "properties", {}
         )
-        assert expected_mapping_properties, (
-            "Bug: No properties were found in the provided expected mappings."
-        )
+        if not expected_mapping_properties:
+            raise RuntimeError(
+                "Bug: No properties were found in the provided expected mappings."
+            )
 
         for property in expected_mapping_properties:
             if property not in index_mapping_properties:
@@ -908,9 +1179,10 @@ class OpenSearchIndexClient(OpenSearchClient):
             expected_property_type = expected_mapping_properties[property].get(
                 "type", ""
             )
-            assert expected_property_type, (
-                f'Bug: The field "{property}" in the supplied expected schema mappings has no type.'
-            )
+            if not expected_property_type:
+                raise RuntimeError(
+                    f'Bug: The field "{property}" in the supplied expected schema mappings has no type.'
+                )
 
             index_property_type = index_mapping_properties[property].get("type", "")
             if expected_property_type != index_property_type:
@@ -1000,6 +1272,21 @@ class OpenSearchIndexClient(OpenSearchClient):
         return response[self._index_name]["settings"], response[self._index_name].get(
             "defaults", None
         )
+
+    def get_number_of_shards(self) -> int:
+        """Returns the number of primary shards of the index.
+
+        Reads the index settings once per process for each index name.
+
+        Raises:
+            Exception: There was an error getting the settings of the index.
+        """
+        number_of_shards = _NUMBER_OF_SHARDS_BY_INDEX.get(self._index_name)
+        if number_of_shards is None:
+            settings, _ = self.get_settings()
+            number_of_shards = int(settings["index"]["number_of_shards"])
+            _NUMBER_OF_SHARDS_BY_INDEX[self._index_name] = number_of_shards
+        return number_of_shards
 
     @log_function_time(debug_only=True)
     def open_index(self, timeout: float = DEFAULT_INDEX_SETTINGS_TIMEOUT_S) -> None:
@@ -1756,6 +2043,7 @@ class OpenSearchIndexClient(OpenSearchClient):
         body: dict[str, Any],
         search_pipeline_id: str | None,
         search_type: OpenSearchSearchType = OpenSearchSearchType.UNKNOWN,
+        preference: str | None = None,
     ) -> list[SearchHit[DocumentChunkWithoutVectors]]:
         """Searches the index.
 
@@ -1775,6 +2063,8 @@ class OpenSearchIndexClient(OpenSearchClient):
                 the default search pipeline will be used.
             search_type: Label for Prometheus metrics. Does not affect search
                 behavior.
+            preference: Searches with the same preference string read the
+                same shard copies. If None, OpenSearch chooses the copies.
 
         Raises:
             Exception: There was an error searching the index.
@@ -1787,42 +2077,12 @@ class OpenSearchIndexClient(OpenSearchClient):
             self._index_name,
             search_pipeline_id,
         )
-        result: dict[str, Any]
-        params = {"phase_took": "true"}
-        ctx = self._get_emit_metrics_context_manager(search_type)
-        with ctx:
-            try:
-                t0 = time.perf_counter()
-                result = self._client.search(
-                    index=self._index_name,
-                    search_pipeline=search_pipeline_id,
-                    body=body,
-                    params=params,
-                )
-                client_duration_s = time.perf_counter() - t0
-                hits, time_took, timed_out, phase_took, profile = (
-                    self._get_hits_and_profile_from_search_result(result)
-                )
-                # Inside the try/except so that server-side timeouts (which
-                # raise inside this helper) land in
-                # record_opensearch_search_error and never reach
-                # observe_opensearch_search — keeping the latency histograms
-                # clean of timed-out queries.
-                self._log_search_result_perf(
-                    time_took=time_took,
-                    timed_out=timed_out,
-                    phase_took=phase_took,
-                    profile=profile,
-                    body=body,
-                    search_pipeline_id=search_pipeline_id,
-                    raise_on_timeout=True,
-                )
-                if self._emit_metrics:
-                    observe_opensearch_search(search_type, client_duration_s, time_took)
-            except Exception as e:
-                if self._emit_metrics:
-                    record_opensearch_search_error(search_type, e)
-                raise
+        hits = self._run_search(
+            body=body,
+            search_pipeline_id=search_pipeline_id,
+            search_type=search_type,
+            preference=preference,
+        )
 
         search_hits: list[SearchHit[DocumentChunkWithoutVectors]] = []
         for hit in hits:
@@ -1849,6 +2109,231 @@ class OpenSearchIndexClient(OpenSearchClient):
             len(search_hits),
         )
         return search_hits
+
+    def search_for_chunk_keys(
+        self,
+        body: dict[str, Any],
+        search_pipeline_id: str | None,
+        search_type: OpenSearchSearchType = OpenSearchSearchType.UNKNOWN,
+        preference: str | None = None,
+    ) -> list[ChunkKeySearchHit]:
+        """Searches the index and returns only the key fields of each hit.
+
+        The body must request the key fields as doc values and no stored
+        fields (see DocumentQuery.get_hybrid_search_query with
+        chunk_keys_only=True), so the search reads no chunk source.
+
+        Args:
+            body: The body of the search request.
+            search_pipeline_id: The ID of the search pipeline to use. If None,
+                the default search pipeline will be used.
+            search_type: Label for Prometheus metrics. Does not affect search
+                behavior.
+            preference: Searches with the same preference string read the
+                same shard copies. If None, OpenSearch chooses the copies.
+
+        Raises:
+            Exception: There was an error searching the index, or a hit is
+                missing a key field.
+
+        Returns:
+            The key fields and score of each hit, in result order.
+        """
+        if body.get("stored_fields") != "_none_":
+            logger.warning(
+                'The body of the search request for chunk keys is missing the key, value pair of "stored_fields": '
+                '"_none_". This query will therefore read the source of every hit.'
+            )
+        hits = self._run_search(
+            body=body,
+            search_pipeline_id=search_pipeline_id,
+            search_type=search_type,
+            preference=preference,
+        )
+        chunk_key_hits: list[ChunkKeySearchHit] = []
+        for hit in hits:
+            fields: dict[str, list[Any]] = hit.get("fields", {})
+            try:
+                chunk_key_hits.append(
+                    ChunkKeySearchHit(
+                        document_id=fields[DOCUMENT_ID_FIELD_NAME][0],
+                        chunk_index=fields[CHUNK_INDEX_FIELD_NAME][0],
+                        max_chunk_size=fields[MAX_CHUNK_SIZE_FIELD_NAME][0],
+                        score=hit.get("_score"),
+                    )
+                )
+            except (KeyError, IndexError) as e:
+                raise RuntimeError(
+                    f"Search hit is missing a chunk key field: {fields}."
+                ) from e
+        return chunk_key_hits
+
+    def search_for_document_date_keys(
+        self,
+        body: dict[str, Any],
+        date_field_name: str,
+        search_type: OpenSearchSearchType,
+    ) -> list[ContentMatchKey]:
+        """Runs a search whose hits are collapsed to one per document and
+        returns each hit's document ID and date.
+
+        The body must request the document ID and `date_field_name` as doc
+        values, the date in epoch seconds (see
+        DocumentQuery.get_content_match_query).
+
+        Raises:
+            Exception: There was an error searching the index, a shard failed,
+                or a hit is missing its document ID.
+        """
+        result = self._run_search_request(
+            body=body,
+            search_pipeline_id=None,
+            search_type=search_type,
+            raise_on_shard_failures=True,
+        )
+        hits, *_ = self._get_hits_and_profile_from_search_result(result)
+        key_hits: list[ContentMatchKey] = []
+        for hit in hits:
+            fields: dict[str, list[Any]] = hit.get("fields", {})
+            try:
+                document_id = fields[DOCUMENT_ID_FIELD_NAME][0]
+            except (KeyError, IndexError) as e:
+                raise RuntimeError(
+                    f"Search hit is missing its document ID: {fields}."
+                ) from e
+            # A chunk without the date has no doc value for it.
+            dates = fields.get(date_field_name)
+            key_hits.append(
+                ContentMatchKey(
+                    document_id=document_id,
+                    date=(
+                        datetime.fromtimestamp(int(float(dates[0])), tz=timezone.utc)
+                        if dates
+                        else None
+                    ),
+                )
+            )
+        return key_hits
+
+    def search_for_document_id_page(
+        self, body: dict[str, Any], search_type: OpenSearchSearchType
+    ) -> DocumentIdPage:
+        """Runs a composite aggregation over document IDs and returns one page
+        of IDs (see DocumentQuery.get_content_count_query).
+
+        Raises:
+            Exception: There was an error searching the index, a shard failed,
+                or the result has no such aggregation.
+        """
+        result = self._run_search_request(
+            body=body,
+            search_pipeline_id=None,
+            search_type=search_type,
+            raise_on_shard_failures=True,
+        )
+        try:
+            aggregation = result["aggregations"][DOCUMENT_ID_AGGREGATION_NAME]
+        except KeyError as e:
+            raise RuntimeError(
+                f"Search result is missing the {DOCUMENT_ID_AGGREGATION_NAME} aggregation."
+            ) from e
+        buckets: list[dict[str, Any]] = aggregation.get("buckets", [])
+        after_key: dict[str, str] | None = aggregation.get("after_key")
+        return DocumentIdPage(
+            document_ids=[
+                bucket["key"][DOCUMENT_ID_AGGREGATION_SOURCE] for bucket in buckets
+            ],
+            after_document_id=(
+                after_key[DOCUMENT_ID_AGGREGATION_SOURCE]
+                if after_key is not None and buckets
+                else None
+            ),
+        )
+
+    def _run_search(
+        self,
+        body: dict[str, Any],
+        search_pipeline_id: str | None,
+        search_type: OpenSearchSearchType,
+        preference: str | None = None,
+    ) -> list[Any]:
+        """Runs a search, records its metrics, and returns the raw hits.
+
+        Searches with the same preference string read the same shard copies.
+
+        Raises:
+            Exception: There was an error searching the index, or the search
+                timed out.
+        """
+        result = self._run_search_request(
+            body=body,
+            search_pipeline_id=search_pipeline_id,
+            search_type=search_type,
+            preference=preference,
+        )
+        hits, *_ = self._get_hits_and_profile_from_search_result(result)
+        return hits
+
+    def _run_search_request(
+        self,
+        body: dict[str, Any],
+        search_pipeline_id: str | None,
+        search_type: OpenSearchSearchType,
+        preference: str | None = None,
+        raise_on_shard_failures: bool = False,
+    ) -> dict[str, Any]:
+        """Runs a search, records its metrics, and returns the whole result.
+
+        Raises:
+            Exception: There was an error searching the index, the search
+                timed out, or a shard failed and raise_on_shard_failures is set.
+        """
+        result: dict[str, Any]
+        params = {"phase_took": "true"}
+        if preference is not None:
+            params["preference"] = preference
+        ctx = self._get_emit_metrics_context_manager(search_type)
+        with ctx:
+            try:
+                t0 = time.perf_counter()
+                result = self._client.search(
+                    index=self._index_name,
+                    search_pipeline=search_pipeline_id,
+                    body=body,
+                    params=params,
+                )
+                client_duration_s = time.perf_counter() - t0
+                _, time_took, timed_out, phase_took, profile = (
+                    self._get_hits_and_profile_from_search_result(result)
+                )
+                # Inside the try/except so that server-side timeouts (which
+                # raise inside this helper) land in
+                # record_opensearch_search_error and never reach
+                # observe_opensearch_search — keeping the latency histograms
+                # clean of timed-out queries.
+                self._log_search_result_perf(
+                    time_took=time_took,
+                    timed_out=timed_out,
+                    phase_took=phase_took,
+                    profile=profile,
+                    body=body,
+                    search_pipeline_id=search_pipeline_id,
+                    raise_on_timeout=True,
+                )
+                if raise_on_shard_failures:
+                    _raise_on_shard_failures(result)
+                if self._emit_metrics:
+                    observe_opensearch_search(search_type, client_duration_s, time_took)
+            except Exception as e:
+                if self._emit_metrics:
+                    record_opensearch_search_error(
+                        search_type,
+                        "too_many_clauses"
+                        if is_clause_limit_error(e)
+                        else type(e).__name__,
+                    )
+                raise
+        return result
 
     @log_function_time(debug_only=True)
     def search_for_document_ids(
@@ -1920,7 +2405,12 @@ class OpenSearchIndexClient(OpenSearchClient):
                     observe_opensearch_search(search_type, client_duration_s, time_took)
             except Exception as e:
                 if self._emit_metrics:
-                    record_opensearch_search_error(search_type, e)
+                    record_opensearch_search_error(
+                        search_type,
+                        "too_many_clauses"
+                        if is_clause_limit_error(e)
+                        else type(e).__name__,
+                    )
                 raise
 
         # TODO(andrei): Implement scroll/point in time for results so that we
@@ -2245,6 +2735,20 @@ class OpenSearchIndexClient(OpenSearchClient):
                 doc["_id"] for doc in response.get("docs", []) if doc.get("found")
             )
         return found
+
+    def analyze(self, text: str, field: str) -> list[str]:
+        """Runs a field's search analyzer on text.
+
+        Raises:
+            Exception: There was an error analyzing the text.
+
+        Returns:
+            The terms the analyzer produces, in order.
+        """
+        result: dict[str, Any] = self._client.indices.analyze(
+            index=self._index_name, body={"field": field, "text": text}
+        )
+        return [token["token"] for token in result["tokens"]]
 
     @log_function_time(debug_only=True)
     def refresh_index(self) -> None:

@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from onyx.configs import app_configs
 from onyx.configs.constants import DocumentSource
 from onyx.tools.constants import SEARCH_TOOL_ID
+from onyx.tools.models import CapabilityEntry, ToolOptions
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
@@ -329,7 +330,7 @@ def _run_chat_assertions(
                 "then summarize the result in one short sentence."
             ),
             user_performing_action=admin_user,
-            forced_tool_ids=[search_tool_id],
+            tool_options=ToolOptions(preferred=CapabilityEntry(tool_id=search_tool_id)),
         )
 
         if response.error is None:
@@ -343,7 +344,9 @@ def _run_chat_assertions(
             )
             has_answer = bool(response.full_message.strip())
 
-            if used_internal_search and debug_has_internal_search and has_answer:
+            # A preference permits a direct answer. When search runs, both response
+            # projections must record it. Scripted workflow tests require execution.
+            if used_internal_search == debug_has_internal_search and has_answer:
                 return
 
             last_error = (

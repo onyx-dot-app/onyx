@@ -14,15 +14,22 @@ from ee.onyx.external_permissions.google_drive.models import (
 from ee.onyx.external_permissions.google_drive.permission_retrieval import (
     get_permissions_by_ids,
 )
-from ee.onyx.external_permissions.utils import credential_json
+from ee.onyx.external_permissions.models import SyncEntityFailure
+from ee.onyx.external_permissions.utils import (
+    MAX_FAILED_ENTITY_FRACTION,
+    credential_json,
+)
 from onyx.access.utils import build_domain_group_id
 from onyx.configs.app_configs import PERMISSION_SYNC_TIMEOUT
+from onyx.configs.constants import DocumentSource
 from onyx.connectors.factory import build_connector_kwargs
 from onyx.connectors.google_drive.connector import GoogleDriveConnector
 from onyx.connectors.google_drive.source_operations import (
     GoogleDriveHttpError,
     GoogleDriveSourceOperations,
 )
+from onyx.connectors.source_api_limiter import build_source_api_limiter
+from onyx.db.enums import SyncEntityKind
 from onyx.db.models import ConnectorCredentialPair
 from onyx.utils.logger import setup_logger
 
@@ -42,6 +49,13 @@ class FolderInfo(BaseModel):
     permissions: list[GoogleDrivePermission]
 
 
+def _deadline_passed(deadline: float) -> bool:
+    """A stop check for the API limiter: raises the deadline's TimeoutError,
+    so a wait for the budget ends as the other phases do."""
+    _check_sync_deadline(deadline)
+    return False
+
+
 def _check_sync_deadline(deadline: float) -> None:
     """The sync's non-yielding enumeration phases can each run for hours on
     large domains, where consumer-side timeouts (checked between yields) and
@@ -59,7 +73,7 @@ def _get_all_folders(
     google_drive_connector: GoogleDriveConnector,
     skip_folders_without_permissions: bool,
     deadline: float | None = None,
-) -> Generator[FolderInfo, None, None]:
+) -> Generator[FolderInfo | SyncEntityFailure, None, None]:
     """Have to get all folders since the group syncing system assumes all groups
     are returned every time.
 
@@ -68,7 +82,6 @@ def _get_all_folders(
 
     TODO: tweak things so we can fetch deltas.
     """
-    MAX_FAILED_PERCENTAGE = 0.5
     # Skips are counted and logged in aggregate: per-folder lines here produce
     # millions of records on large domains (every folder is revisited for every
     # enumerated user).
@@ -167,8 +180,11 @@ def _get_all_folders(
             else:
                 logger.exception("Error getting folders for user %s", user_email)
             failed_count += 1
+            yield SyncEntityFailure(
+                kind=SyncEntityKind.USER, id=user_email, message=str(e)
+            )
 
-            if failed_count > MAX_FAILED_PERCENTAGE * len(user_emails):
+            if failed_count > MAX_FAILED_ENTITY_FRACTION * len(user_emails):
                 raise RuntimeError("Too many failed folder fetches during group sync")
 
     if skipped_no_permissions or skipped_already_seen:
@@ -249,8 +265,9 @@ def _get_drive_members(
         # the Google Workspace directory — the connector is misconfigured
         # (primary admin is not an admin, or delegation isn't granted).
         # Raise PermissionError so the caller marks the sync attempt as a
-        # clean failure instead of treating this as an unhandled crash.
-        if e.status_code == 403:
+        # clean failure instead of treating this as an unhandled crash. A
+        # 403 for the rate is no such denial: it raises as it is.
+        if e.access_denied and e.status_code == 403:
             raise PermissionError(
                 f"Primary admin {google_drive_connector.primary_admin_email} "
                 "is not authorized on the Google Workspace directory API. "
@@ -280,7 +297,9 @@ def _get_drive_members(
                 elif permission["type"] == PermissionType.USER:
                     user_emails.add(permission["emailAddress"])
         except GoogleDriveHttpError as e:
-            if e.status_code in (403, 404):
+            # Only a denial means "no access". A rate refusal must fail the
+            # sync: a drive with no members would remove its users' access.
+            if e.access_denied:
                 logger.warning(
                     "Error getting permissions for drive id %s. User '%s' likely does not have access to this drive (status=%s). Exception: %s",
                     drive_id,
@@ -370,19 +389,29 @@ def _google_group_to_onyx_group(
 def gdrive_group_sync(
     tenant_id: str,  # noqa: ARG001
     cc_pair: ConnectorCredentialPair,
-) -> Generator[ExternalUserGroup, None, None]:
+) -> Generator[ExternalUserGroup | SyncEntityFailure, None, None]:
     # Initialize connector and build credential/service objects
     google_drive_connector = GoogleDriveConnector(
         **build_connector_kwargs(
             cc_pair.connector.source, cc_pair.connector.connector_specific_config
         )
     )
-    google_drive_connector.load_credentials(credential_json(cc_pair))
-    ops = google_drive_connector.ops
-
     # One budget for the whole sync: every long enumeration phase below checks
     # this deadline, since none of them yield often (or at all) on big domains.
     sync_deadline = time.monotonic() + PERMISSION_SYNC_TIMEOUT
+
+    # Group sync spends the indexing budget of the credential, and reports
+    # Google's rate limits to it. A wait for the budget also checks the
+    # deadline.
+    limiter = build_source_api_limiter(
+        DocumentSource.GOOGLE_DRIVE,
+        cc_pair.credential_id,
+        lambda: _deadline_passed(sync_deadline),
+    )
+    if limiter is not None:
+        google_drive_connector.set_source_api_limiter(limiter)
+    google_drive_connector.load_credentials(credential_json(cc_pair))
+    ops = google_drive_connector.ops
 
     # Get all drive members
     drive_id_to_members_map = _get_drive_members(google_drive_connector, sync_deadline)
@@ -390,11 +419,28 @@ def gdrive_group_sync(
     # Get all group emails
     all_group_emails = _get_all_google_groups(ops, sync_deadline)
 
-    # Each google group is an Onyx group, yield those
+    # Each google group is an Onyx group, yield those. A group whose members
+    # cannot be read is left out of the map, so drives and folders shared
+    # with it grant its members nothing.
     group_email_to_member_emails_map: dict[str, list[str]] = {}
+    failed_group_count: int = 0
     for group_email in all_group_emails:
         _check_sync_deadline(sync_deadline)
-        onyx_group = _google_group_to_onyx_group(ops, group_email, sync_deadline)
+        try:
+            onyx_group = _google_group_to_onyx_group(ops, group_email, sync_deadline)
+        except TimeoutError:
+            raise
+        except Exception as e:
+            logger.exception("Error getting members for group %s", group_email)
+            failed_group_count += 1
+            yield SyncEntityFailure(
+                kind=SyncEntityKind.GROUP, id=group_email, message=str(e)
+            )
+            if failed_group_count > MAX_FAILED_ENTITY_FRACTION * len(all_group_emails):
+                raise RuntimeError(
+                    "Too many failed group member fetches during group sync"
+                )
+            continue
         group_email_to_member_emails_map[group_email] = onyx_group.user_emails
         yield onyx_group
 
@@ -411,6 +457,9 @@ def gdrive_group_sync(
         deadline=sync_deadline,
     )
     for folder in folder_info:
+        if isinstance(folder, SyncEntityFailure):
+            yield folder
+            continue
         yield _drive_folder_to_onyx_group(folder, group_email_to_member_emails_map)
 
     # "Everyone at <domain>" Drive shares resolve to this group. Only this

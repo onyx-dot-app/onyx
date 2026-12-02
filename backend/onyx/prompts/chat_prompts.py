@@ -82,8 +82,8 @@ You are on your last cycle and no longer have any tool calls available. You must
 
 # Reminder message that replaces the usual reminder if web_search was the last tool call
 OPEN_URL_REMINDER = """
-Remember that after using web_search, you are encouraged to open some pages to get more context unless the query is completely answered by the snippets.
-Open the pages that look the most promising and high quality by calling the open_url tool with an array of URLs. Open as many as you want.
+Remember that after using {web_search}, you are encouraged to open some pages to get more context unless the query is completely answered by the snippets.
+Open the pages that look the most promising and high quality by calling the {open_url} tool with an array of URLs. Open as many as you want.
 
 If you do have enough to answer, remember to provide INLINE citations using the "document" field in the format [1], [2], [3], etc.
 """.strip()
@@ -91,12 +91,6 @@ If you do have enough to answer, remember to provide INLINE citations using the 
 
 IMAGE_GEN_REMINDER = """
 Do not link or embed the generated image(s). Continue the task if needed; otherwise briefly describe them.
-""".strip()
-
-
-FILE_REMINDER = """
-Your code execution generated file(s) with download links.
-If you reference or share these files, use the exact markdown format [filename](file_link) with the file_link from the execution result.
 """.strip()
 
 
@@ -113,6 +107,20 @@ Here is some additional context which may be relevant to the user query:
 
 {additional_context}
 """.strip()
+
+
+TOOL_PREFERENCE_REMINDER = (
+    "The user selected these operations for this request: {operations}. "
+    "{guidance} "
+    "If the selected operations are unsuitable or unavailable, explain why."
+)
+TOOL_PREFERENCE_GUIDANCE = (
+    "Prefer them when they help answer the request. "
+    "You may use other available tools or answer without tools."
+)
+TOOL_PREFERENCE_LAST_STEP_GUIDANCE = (
+    "No more tools can run. Answer from the available evidence."
+)
 
 
 TOOL_CALL_RESPONSE_CROSS_MESSAGE = """
@@ -147,3 +155,15 @@ Provide a short name for the conversation. Refer to other messages in the conver
 IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POSSIBLE. NEVER USE MORE THAN 5 WORDS, LESS IS FINE.
 """.strip()
 # ruff: noqa: E501, W605 end
+
+
+SUBAGENT_INSTRUCTIONS = """You are an agent in a team of agents. Your parent agent gave you a task; you do not see the user's conversation. Your final answer goes to your parent.
+You can start your own agents with the same tools. Their results arrive as messages before you give your final answer."""
+
+
+# The root agent's block; `{wait_line}` is the agent shape's
+# (AgentShape.wait_line).
+ROOT_AGENT_INSTRUCTIONS = """Agents you start run in the background. When one finishes, you get an agent notification with its answer. It is not a message from the user.
+Keep doing useful work that doesn't overlap with your agents' tasks, and use their results when they arrive. Don't redo an agent's task yourself.
+Don't predict or invent the results of agents that are still running.
+Before your final answer, wait for the agents whose results you need. Each notification lists the ones still running. {wait_line}"""

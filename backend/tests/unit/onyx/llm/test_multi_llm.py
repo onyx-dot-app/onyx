@@ -23,6 +23,7 @@ import onyx.llm.models
 from onyx.llm.cancellation import CancellationSignal, cancellation_scope
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.cost_overrides import CostOverrideRates
+from onyx.llm.factory import get_llm
 from onyx.llm.interfaces import LLMUserIdentity
 from onyx.llm.model_capabilities import get_max_input_tokens
 from onyx.llm.model_request import (
@@ -35,11 +36,13 @@ from onyx.llm.model_request import (
 )
 from onyx.llm.model_response import ModelResponse, ModelResponseStream
 from onyx.llm.models import (
+    GenerationRequest,
     NamedToolChoice,
     ReasoningEffort,
     ToolChoiceOptions,
     Usage,
 )
+from onyx.llm.models import UserMessage as AppUserMessage
 from onyx.llm.multi_llm import (
     LitellmLLM,
     LLMRateLimitError,
@@ -47,6 +50,7 @@ from onyx.llm.multi_llm import (
     _consume_stream_until_deadline,
     temporary_env_and_lock,
 )
+from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tracing.framework.create import generation_span, trace
 
 VERTEX_OPUS_MODELS_REJECTING_STREAM_OPTIONS = [
@@ -2625,6 +2629,206 @@ def test_strip_tool_content_merges_consecutive_tool_results() -> None:
     assert "headline news" in merged
 
 
+_BEDROCK_CLAUDE = "anthropic.claude-sonnet-4-20250514-v1:0"
+
+
+def _weather_history() -> list[ChatCompletionMessage]:
+    return [
+        UserMessage(content="Weather?"),
+        AssistantMessage(
+            content="Checking",
+            tool_calls=[
+                ToolCall(
+                    id="weather-call",
+                    function=RequestFunctionCall(
+                        name="get_weather", arguments='{"location":"Paris"}'
+                    ),
+                )
+            ],
+        ),
+        ToolMessage(tool_call_id="weather-call", content="Sunny, 20C"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "model_provider, model_name",
+    [
+        (LlmProviderNames.BEDROCK, _BEDROCK_CLAUDE),
+        (LlmProviderNames.BEDROCK_CONVERSE, _BEDROCK_CLAUDE),
+        (LlmProviderNames.OLLAMA, "llama3.2"),
+        (LlmProviderNames.OLLAMA_CHAT, "llama3.2"),
+    ],
+)
+def test_raw_auto_request_keeps_native_tool_history(
+    model_provider: str, model_name: str
+) -> None:
+    llm = LitellmLLM(
+        api_key=None,
+        model_provider=model_provider,
+        model_name=model_name,
+        max_input_tokens=200000,
+    )
+    messages = _weather_history()
+    original = [message.model_dump() for message in messages]
+    with patch("litellm.completion", return_value=[]) as completion:
+        list(
+            llm.stream_raw(
+                messages,
+                tools=_TOOL_CHOICE_DOWNGRADE_TOOLS,
+                tool_choice=ToolChoiceOptions.AUTO,
+            )
+        )
+    sent = completion.call_args.kwargs
+    assert sent["tools"]
+    assert sent["tool_choice"] == ToolChoiceOptions.AUTO
+    calls = [
+        message["tool_calls"]
+        for message in sent["messages"]
+        if message.get("tool_calls")
+    ]
+    assert calls == [
+        [
+            {
+                "id": "weather-call",
+                "type": "function",
+                "function": {
+                    "name": "get_weather",
+                    "arguments": '{"location":"Paris"}',
+                },
+            }
+        ]
+    ]
+    results = [message for message in sent["messages"] if message["role"] == "tool"]
+    assert results == [
+        {"role": "tool", "tool_call_id": "weather-call", "content": "Sunny, 20C"}
+    ]
+    assert [message.model_dump() for message in messages] == original
+
+
+@pytest.mark.parametrize(
+    "model_provider, model_name, keeps_tools",
+    [
+        (LlmProviderNames.BEDROCK, _BEDROCK_CLAUDE, False),
+        (LlmProviderNames.BEDROCK_CONVERSE, _BEDROCK_CLAUDE, False),
+        (LlmProviderNames.OLLAMA, "llama3.2", False),
+        (LlmProviderNames.OLLAMA_CHAT, "llama3.2", False),
+        (LlmProviderNames.OPENROUTER, "z-ai/glm-5.3", True),
+        (LlmProviderNames.OPENROUTER, "qwen/qwen3.7-plus", True),
+    ],
+)
+def test_raw_none_request_omits_schemas_where_the_adapter_cannot_forbid_calls(
+    model_provider: str, model_name: str, keeps_tools: bool
+) -> None:
+    """Gateway requests use the raw layer: NONE omits the schemas where the
+    adapter cannot forbid calls, and goes to other models as sent."""
+    llm = LitellmLLM(
+        api_key="test_key",
+        model_provider=model_provider,
+        model_name=model_name,
+        max_input_tokens=200000,
+    )
+    messages = _weather_history()
+    original = [message.model_dump() for message in messages]
+    with patch("litellm.completion", return_value=[]) as completion:
+        list(
+            llm.stream_raw(
+                messages,
+                tools=_TOOL_CHOICE_DOWNGRADE_TOOLS,
+                tool_choice=ToolChoiceOptions.NONE,
+            )
+        )
+    sent = completion.call_args.kwargs
+    assert [message.model_dump() for message in messages] == original
+    if keeps_tools:
+        assert sent["tools"] == _TOOL_CHOICE_DOWNGRADE_TOOLS
+        assert sent["tool_choice"] == ToolChoiceOptions.NONE
+        return
+    assert not sent.get("tools")
+    assert "tool_choice" not in sent
+    if model_provider in {LlmProviderNames.BEDROCK, LlmProviderNames.BEDROCK_CONVERSE}:
+        assert all(
+            message["role"] != "tool" and not message.get("tool_calls")
+            for message in sent["messages"]
+        )
+    assert all(
+        value in str(sent["messages"]) for value in ("get_weather", "Paris", "Sunny")
+    )
+
+
+@pytest.mark.parametrize(
+    "model_provider, model_name, expected_choice",
+    [
+        (LlmProviderNames.OPENAI, "gpt-4.1", ToolChoiceOptions.NONE),
+        (LlmProviderNames.ANTHROPIC, "claude-sonnet-4-5", ToolChoiceOptions.NONE),
+        (LlmProviderNames.VERTEX_AI, "gemini-2.5-pro", ToolChoiceOptions.NONE),
+        (LlmProviderNames.BEDROCK, _BEDROCK_CLAUDE, ToolChoiceOptions.AUTO),
+        (LlmProviderNames.BEDROCK_CONVERSE, _BEDROCK_CLAUDE, ToolChoiceOptions.AUTO),
+        (LlmProviderNames.OLLAMA_CHAT, "llama3.2", ToolChoiceOptions.AUTO),
+        (LlmProviderNames.OPENROUTER, "z-ai/glm-5.3", ToolChoiceOptions.AUTO),
+        (LlmProviderNames.OPENROUTER, "qwen/qwen3.7-plus", ToolChoiceOptions.AUTO),
+    ],
+)
+def test_final_step_keeps_tool_definitions_and_history(
+    model_provider: str, model_name: str, expected_choice: ToolChoiceOptions
+) -> None:
+    """An agent step with no allowed tools sends the tools and history of the
+    steps before it; providers that cannot send NONE receive AUTO."""
+    llm = LitellmLLM(
+        api_key="test_key",
+        model_provider=model_provider,
+        model_name=model_name,
+        max_input_tokens=200000,
+    )
+    tools = [
+        onyx.llm.models.ToolDefinition(
+            name="get_weather",
+            description="Get the current weather for a location",
+            parameters={
+                "type": "object",
+                "properties": {"location": {"type": "string"}},
+                "required": ["location"],
+            },
+        )
+    ]
+    history: list[onyx.llm.models.Message] = [
+        AppUserMessage(content="Weather in Paris?"),
+        onyx.llm.models.AssistantMessage(
+            content=[
+                onyx.llm.models.ToolCall(
+                    id="weather-call",
+                    name="get_weather",
+                    arguments={"location": "Paris"},
+                )
+            ]
+        ),
+        onyx.llm.models.ToolResultMessage(
+            tool_call_id="weather-call", tool_name="get_weather", content="Sunny, 20C"
+        ),
+    ]
+    sent: list[Mapping[str, Any]] = []
+    for allowed, choice in (
+        (None, ToolChoiceOptions.AUTO),
+        (frozenset[str](), ToolChoiceOptions.NONE),
+    ):
+        with patch("litellm.completion", return_value=[]) as completion:
+            list(
+                llm.stream(
+                    GenerationRequest(
+                        messages=history,
+                        tools=tools,
+                        allowed_tool_names=allowed,
+                        options=onyx.llm.models.GenerationOptions(tool_choice=choice),
+                    )
+                )
+            )
+        sent.append(completion.call_args.kwargs)
+    earlier, final = sent
+    assert [tool["function"]["name"] for tool in final["tools"]] == ["get_weather"]
+    assert final["tools"] == earlier["tools"]
+    assert final["messages"] == earlier["messages"]
+    assert final["tool_choice"] == expected_choice
+
+
 def test_no_tool_choice_sent_when_no_tools(default_multi_llm: LitellmLLM) -> None:
     """Regression test for providers (e.g. Fireworks) that reject tool_choice=null.
 
@@ -3976,3 +4180,44 @@ def test_cancellable_provider_setup_restores_environment_on_failure(
 
     completion.assert_called_once()
     assert os.environ[_ENV_LOCK_TEST_KEY] == "deployment-value"
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "strict"),
+    [
+        (LlmProviderNames.OPENAI, "gpt-5", True),
+        (LlmProviderNames.AZURE, "gpt-5", False),
+        (LlmProviderNames.LITELLM_PROXY, "gpt-5", False),
+        (LlmProviderNames.OPENAI, "ft:gpt-4o:example:test", False),
+        (LlmProviderNames.OPENAI, "unknown-model", False),
+        (LlmProviderNames.ANTHROPIC, "claude-sonnet-4-5", False),
+        # An OpenAI-compatible server, such as vLLM, serving a non-OpenAI model.
+        (LlmProviderNames.OPENAI, "meta-llama/Llama-3.1-8B-Instruct", False),
+    ],
+)
+def test_invoke_sends_strict_tool_schemas_to_openai(
+    provider: str, model: str, strict: bool
+) -> None:
+    search_tool = SearchTool.__new__(SearchTool)
+    llm = get_llm(
+        provider=provider,
+        model=model,
+        deployment_name=None,
+        max_input_tokens=4096,
+        api_key="test_key",
+    )
+    with patch("litellm.completion") as mock_completion:
+        mock_completion.return_value = litellm.ModelResponse(
+            choices=[litellm.Choices(message=litellm.Message(content="ok"))]
+        )
+        llm.invoke(
+            GenerationRequest(
+                messages=[AppUserMessage(content="Find the roadmap")],
+                tools=[search_tool.tool_definition()],
+            )
+        )
+
+    function = mock_completion.call_args.kwargs["tools"][0]["function"]
+    assert function["name"] == search_tool.name
+    assert function.get("strict", False) is strict
+    assert function["parameters"] == search_tool.tool_definition().parameters

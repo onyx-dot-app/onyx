@@ -405,8 +405,8 @@ variable "enable_gpu_node_pool" {
 
 variable "enable_sandbox_node_pool" {
   type        = bool
-  description = "Create a tainted pool for Craft sandbox workloads"
-  default     = false
+  description = "Create the tainted sandbox pool. Chat sandbox tools and Craft run their sandboxes there. Set false for no sandbox nodes."
+  default     = true
 }
 
 # Defaults match the aks module's, so passing them through changes nothing.
@@ -436,8 +436,33 @@ variable "sandbox_node_disk_size_gb" {
 
 variable "craft_sandbox_runtime" {
   type        = string
-  description = "Prepares the sandbox pool for Craft Firecracker: \"pod\" or \"firecracker\". Craft still runs sandboxes as pods until its Firecracker backend ships. See \"Craft sandboxes on Firecracker\" in the azure module README for the node requirements."
-  default     = "pod"
+  description = "How sandboxes run on the sandbox pool: \"auto\" (default), \"pod\" or \"firecracker\". \"auto\" picks \"firecracker\" on Intel D or E v5, v6 or v7 sizes, else \"pod\". Opencode sessions still run as pods; see enable_craft_pod_sandbox_node_pool. See \"Craft sandboxes on Firecracker\" in the azure module README for the node requirements."
+  default     = "auto"
+}
+
+variable "enable_craft_pod_sandbox_node_pool" {
+  type        = bool
+  description = "With the Firecracker runtime, also create a small pod sandbox pool next to the Firecracker pool, for pod sandboxes and the image prepuller. See \"Craft sandboxes on Firecracker\" in the azure module README."
+  default     = false
+}
+
+# Defaults match the aks module's, so passing them through changes nothing.
+variable "craft_pod_sandbox_node_vm_size" {
+  type        = string
+  description = "VM size for the pod sandbox pool next to a Firecracker pool"
+  default     = "Standard_D4ds_v5"
+}
+
+variable "craft_pod_sandbox_node_min_count" {
+  type        = number
+  description = "Minimum nodes in the pod sandbox pool"
+  default     = 1
+}
+
+variable "craft_pod_sandbox_node_max_count" {
+  type        = number
+  description = "Maximum nodes in the pod sandbox pool"
+  default     = 2
 }
 
 variable "log_analytics_workspace_id" {

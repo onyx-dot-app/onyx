@@ -84,6 +84,13 @@ one pass with a finished checkpoint, so a failure restarts the window.
 `connectors/factory.py:_validate_connector_supports_input_type` accepts a
 checkpointed connector for `InputType.POLL` and rejects `InputType.EVENT`.
 
+**Checkpointed slim listing.** `CheckpointedSlimConnector` is optional. It lists
+ids with the contract of `CheckpointedConnector`, so a long listing resumes. A
+connector can yield `SlimDocumentStub` (`connectors/models.py`): a slim document
+with the modified time, mime type, size and a `ListingPayload` that a later
+conversion step reads. No worker calls this interface yet. Google Drive is the
+only implementer ([[google-drive]]).
+
 **Permission fetching.** Two interfaces return `external_access` for EE
 permission sync ([[permission-sync]]). `SlimConnectorWithPermSync` lists every
 id with its access. Doc sync needs it
@@ -94,6 +101,10 @@ Docfetching asks for it on a perm-synced pair's first index or a run from the
 beginning, when the source's doc sync config sets `initial_index_should_sync`.
 `connectors/connector_runner.py:ConnectorRunner` then raises when the connector
 does not implement it.
+A run that does not read permissions gives `external_access=None` on its
+hierarchy nodes, never an invented public or empty access.
+`onyx/db/hierarchy.py:upsert_hierarchy_node` then keeps the stored node
+access. A new node is private, or public on a PUBLIC pair.
 
 **Checkpoints.** `background/indexing/run_docfetching.py` loops while `checkpoint.has_more`. It
 starts from `build_dummy_checkpoint` for a run from the beginning, a backfill,
@@ -129,7 +140,19 @@ cannot run a window. A SCOPE field that narrows needs a prune, and an unknown
 direction makes the admin pick. A planning rule (`connectors/planning_rule_registry.py`)
 handles mode fields that change what other fields mean. `connectors/edit_plan/apply.py`
 writes the state and the steps in one transaction, and beat tasks run the
-steps. A stored plan applies only to the pair state it was computed from
+steps. During a port-flow reindex, a Full Re-index or a backfill is refused with
+CONFLICT. Such a run fetches documents with old source timestamps into PRESENT,
+and the incremental FUTURE polls never ask for those, so they would be missing
+from the new index ([[document-index]]). The check is
+`db/search_settings.py:raise_if_port_reindex_in_progress`, on an edit plan
+with a full re-index or backfill step and on a run-once from the beginning
+(`server/documents/connector.py:trigger_indexing_for_cc_pair`). A request that
+is already queued waits in the beat, untouched, until the swap
+(`background/celery/tasks/docprocessing/tasks.py:_kickoff_indexing_tasks` and
+`_try_creating_pending_backfill`), and then runs on the new index. A reindex
+cannot start while such a run is in progress
+(`db/search_settings.py:cc_pairs_with_full_run_in_progress`). A stored plan
+applies only to the pair state it was computed from
 (`connectors/edit_plan/store.py:ensure_base_state_matches`).
 
 **Pushed events.** A source that pushes instead of being polled declares one
@@ -178,6 +201,14 @@ attempt was deleted is released for the same reason -- nothing else would
 ever settle it, and `claim_events` reads only PENDING rows. An attempt that
 ends `COMPLETED_WITH_ERRORS` completes the rows whose documents stored and
 retries the rest the same bounded way, by its `IndexAttemptError` rows.
+
+Every write of a connector for a registered event source stores `input_type`
+as `EVENT` whatever the caller sent
+(`onyx/db/connector.py:_settle_event_input_type`, called from both
+`create_connector` and `update_connector`), because the registry settles it
+and a client cannot know. A pair stored as `poll` would never drain its
+queue, and would look healthy doing it, whether it was created that way or
+edited into it.
 
 **Source gateways.** A source can put every remote call in one
 `SourceOperations` subclass in `<source>/source_operations.py`, which indexing,
@@ -241,7 +272,12 @@ downloaded file with
    (`connectors/interfaces.py:prune_listing_honors_indexing_start`). A dated
    listing omits unchanged folders, so
    `background/celery/tasks/pruning/tasks.py:_get_live_hierarchy_node_ids` keeps the hierarchy nodes
-   above each kept document.
+   above each kept document. A source filter with only day precision must
+   filter exact times on the client. IMAP `SEARCH SINCE/BEFORE` compares
+   only the date of `INTERNALDATE`, in the server's timezone.
+   `connectors/imap/connector.py:_fetch_email_ids_in_mailbox` searches one
+   extra day on each side, then keeps messages whose `INTERNALDATE` is in
+   `[start, end)`.
 7. `one-credential-path` **Pick one credential path.**
    `connectors/factory.py:instantiate_connector` calls `set_credentials_provider` for a `CredentialsConnector` and
    `load_credentials` for the others. A connector that implements the provider

@@ -1,5 +1,7 @@
 {{/*
-Opt-in check that sandbox nodes can run Craft Firecracker. Render tests in
+Check that the Firecracker nodes can run Craft Firecracker. On by default
+with craft.sandboxRuntime auto or firecracker, also when the chart renders
+no host agent. Render tests in
 backend/tests/external_dependency_unit/craft_helm/test_craft_fc_preflight.py.
 
 - A DaemonSet, not a Job: a Job cannot place one pod on each node, and a
@@ -7,8 +9,11 @@ backend/tests/external_dependency_unit/craft_helm/test_craft_fc_preflight.py.
   start, then idles so the log stays readable.
 - No readiness probe tied to the result. A failing node must not make
   `helm upgrade --wait` hang. Read the RESULT line in the pod log.
-- Scheduling follows sandboxPod.nodeSelector and tolerations, but NOT
-  sandboxPod.runtimeClassName: gVisor or Kata hides the host /dev/kvm.
+- Scheduling follows sandboxPod.nodeSelector and tolerations, plus
+  onyx.app/kvm=true and its toleration. So a cluster without KVM nodes has
+  no preflight pods, and a pod sandbox group next to the Firecracker group
+  is not checked. It never uses sandboxPod.runtimeClassName: gVisor or
+  Kata hides the host /dev/kvm.
 - Lives in the release namespace, not the sandbox namespace, so the
   privileged pod is not next to user sandboxes and a Pod Security label on the
   sandbox namespace does not block it.
@@ -21,12 +26,14 @@ backend/tests/external_dependency_unit/craft_helm/test_craft_fc_preflight.py.
   are visible from inside the container.
 */}}
 {{- $preflight := (.Values.craft | default dict).firecrackerPreflight | default dict }}
-{{- if $preflight.enabled }}
+{{- if and (ne (toString $preflight.enabled) "false") (has (include "onyx.craftSandboxRuntime" .) (list "auto" "firecracker")) }}
 {{- $sandboxPod := .Values.sandboxPod | default dict }}
 {{- $name := include "onyx.resourceName" (list . "craft-fc-preflight") }}
 {{- $image := $preflight.image | default (include "onyx.sandboxImage" .) }}
-{{- $scratchHostPath := $preflight.scratchHostPath | default "/var/lib/onyx-craft-fc-preflight" }}
+{{- $scratchHostPath := $preflight.scratchHostPath | default (dig "hostAgent" "dataDir" "" (.Values.craft | default dict)) | default "/var/lib/craft-fc" }}
 {{- $kvmResource := $preflight.kvmDeviceResource }}
+{{- $nodeSelector := deepCopy (index $sandboxPod "nodeSelector" | default (dict "onyx.app/workload" "sandbox")) }}
+{{- $_ := set $nodeSelector "onyx.app/kvm" "true" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -59,9 +66,9 @@ spec:
         checksum/script: {{ .Files.Get "scripts/craft-fc-preflight.sh" | sha256sum }}
     spec:
       nodeSelector:
-        {{- (index $sandboxPod "nodeSelector" | default (dict "onyx.app/workload" "sandbox")) | toYaml | nindent 8 }}
+        {{- $nodeSelector | toYaml | nindent 8 }}
       tolerations:
-        {{- (index $sandboxPod "tolerations" | default (list (dict "key" "workload" "operator" "Equal" "value" "sandbox" "effect" "NoSchedule"))) | toYaml | nindent 8 }}
+        {{- include "onyx.craftKvmNodeTolerations" (dict "ctx" .) | nindent 8 }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
