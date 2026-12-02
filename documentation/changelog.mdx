@@ -70,8 +70,8 @@ rss: true
     Failing document permission syncs back off from 5 minutes up to 6 hours; a manual sync ignores the backoff.
     Pausing a connector cancels its permission syncs instead of failing them,
     and a manual sync on a paused connector returns 409.
-    User files are marked failed after 3 processing attempts (`USER_FILE_PROCESSING_MAX_ATTEMPTS`)
-    instead of retrying forever.
+    A user file gets at most 3 processing attempts (`USER_FILE_PROCESSING_MAX_ATTEMPTS`);
+    its next pickup marks it failed instead of retrying forever.
   - **LLM Auto Update changes.** Auto Update now adds newly released models and removes retired ones. It no longer
     hides models, locks selections or moves the default,
     and it never removes a model that holds a default or an image config. Only OpenAI,
@@ -92,7 +92,7 @@ rss: true
     and `eks` needs the EKS module `~> 21.23`; the `s3` and `postgres` modules still accept AWS provider 5.x.
     The default OpenSearch engine version is now 3.7, so a domain on the default upgrades on its next `apply`;
     set `opensearch_engine_version` to keep yours. Terraform provider 0.4.0 supports Onyx v4.8.0 and later;
-    pin `~> 0.3` for older versions.
+    pin `~> 0.3.0` for older versions.
   - **Versions and migrations.** Dependency updates include `joserfc` 1.7.6. 16 database migrations run on upgrade;
     usage-table indexes are rebuilt concurrently. During a rolling upgrade, the usage (tokens and cost)
     of requests that old API server pods serve between the index rebuild and their replacement is not recorded,
@@ -448,7 +448,8 @@ rss: true
   ### LLM Providers
 
   - Bedrock can call a model in another AWS account with **Role ARN to assume** and **External ID**.
-  - The system prompt is the same for every user, so prompt caching works across users.
+  - User information moves out of the system prompt into its own message, so users of the same agent share a cached
+    prompt prefix.
   - Gemini models behind an OpenAI-compatible provider no longer fail tool calls, and self-hosted templates such as Qwen
     on vLLM no longer fail with "System message must be at the beginning".
   - Gemini 4 honors the reasoning setting, and Vertex no longer fails when thinking uses the whole output budget.
