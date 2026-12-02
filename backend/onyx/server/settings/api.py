@@ -275,18 +275,16 @@ def fetch_settings(
     from onyx.server.features.build.configs import ENABLE_OPENCODE_DEBUGGING
 
     build_info = get_build_info()
+    onyx_mcp_url = (
+        OAUTH_PROVIDER_SETTINGS.mcp_resource_url
+        if OAUTH_PROVIDER_SETTINGS is not None
+        else None
+    )
     return UserSettings(
         **general_settings.model_dump(),
         oauth_provider_enabled=OAUTH_PROVIDER_SETTINGS is not None,
-        # The exported plugin signs in through the OAuth provider.
-        onyx_plugin_export_enabled=(
-            OAUTH_PROVIDER_SETTINGS is not None and PLUGIN_DIR is not None
-        ),
-        onyx_mcp_url=(
-            OAUTH_PROVIDER_SETTINGS.mcp_resource_url
-            if OAUTH_PROVIDER_SETTINGS is not None
-            else None
-        ),
+        onyx_plugin_export_enabled=onyx_mcp_url is not None and PLUGIN_DIR is not None,
+        onyx_mcp_url=onyx_mcp_url,
         notifications=settings_notifications,
         needs_reindexing=needs_reindexing,
         onyx_craft_enabled=onyx_craft_enabled_for_user,

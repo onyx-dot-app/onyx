@@ -365,6 +365,7 @@ covers new files that match it.
 | `web/src/sections/marketplaces/`, `web/src/lib/marketplaces/` | skills, plugins |
 | `web/src/sections/actions/`, `web/src/lib/mcp/`, `web/src/app/mcp/oauth/` | plugins, mcp-and-custom-tools |
 | `web/src/app/mcp/[[...path]]/` | mcp-server |
+| `web/src/sections/oauth-provider/ConnectAiTools.tsx`, `web/src/sections/oauth-provider/ConnectAiTools.test.tsx` | mcp-server |
 | `web/src/app/admin/bots/`, `web/src/lib/updateSlackBotField.ts` | slack-bot |
 | `web/src/app/admin/discord-bot/` | discord-bot |
 | `web/src/views/admin/SpendingLimitsPage/`, `web/src/lib/spendingLimits/`, `web/src/app/ee/admin/spending-limits/` | rate-and-usage-limits |

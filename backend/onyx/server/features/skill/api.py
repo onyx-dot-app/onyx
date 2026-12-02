@@ -74,6 +74,7 @@ from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore, get_default_file_store
+from onyx.file_store.serving import build_content_disposition
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.plugin_needs import (
     integrations_for_needs,
@@ -559,7 +560,9 @@ def export_onyx_plugin(
         content=build_plugin_bundle(PLUGIN_DIR, settings),
         media_type="application/zip",
         headers={
-            "Content-Disposition": f'attachment; filename="{ONYX_PLUGIN_FILENAME}"'
+            "Content-Disposition": build_content_disposition(
+                "attachment", ONYX_PLUGIN_FILENAME
+            )
         },
     )
 

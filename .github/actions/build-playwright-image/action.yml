@@ -15,7 +15,7 @@ inputs:
     required: false
     default: ""
   extra-paths:
-    description: Files outside the build context that the image copies, such as named build contexts.
+    description: Space-separated paths outside the build context that the image copies. They are part of the prebuilt image key.
     required: false
     default: ""
   published-image:

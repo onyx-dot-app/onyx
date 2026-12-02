@@ -44,11 +44,12 @@
 - **A user exports that plugin for claude.ai.** The Connect AI Tools section
   of 3rd Party Access in user settings
   (`sections/oauth-provider/ConnectAiTools.tsx`) has a Download button, which
-  gets a zip from
-  `GET /plugins/onyx-plugin/export` (`server/features/skill/api.py`), which any member can call. The zip is the plugin folder
-  without the marketplace file and the `*.test.ts` files. The Claude files are edited: the deployment's
-  MCP URL is fixed in `.mcp.json`, with no token header and no URL option,
-  because claude.ai chat takes no install options. The user
+  gets a zip from `GET /plugins/onyx-plugin/export`
+  (`server/features/skill/api.py`), which any member can call. The zip is the
+  plugin folder without the marketplace file and the `*.test.ts` files. The
+  Claude files are edited, because claude.ai chat takes no install options:
+  the deployment's MCP URL is fixed in `.mcp.json` with no token header, and
+  the manifest drops the URL option and makes the token optional. The user
   uploads it in Claude and signs in through OAuth. The section also shows
   the deployment's MCP URL with a copy button and links the setup guides. The
   URL is the `onyx_mcp_url` setting, which is set only with the Onyx OAuth
