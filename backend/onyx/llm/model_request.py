@@ -93,6 +93,15 @@ class ToolMessage(CacheableMessage):
 ChatCompletionMessage = SystemMessage | UserMessage | AssistantMessage | ToolMessage
 
 
+def cacheable_message_count(messages: Sequence[app.Message]) -> int:
+    """Count the leading cacheable messages, which end the cacheable prefix
+    that provider prompt caching marks."""
+    return next(
+        (index for index, message in enumerate(messages) if not message.cacheable),
+        len(messages),
+    )
+
+
 def serialize_request(
     request: app.GenerationRequest, config: LLMConfig
 ) -> tuple[list[ChatCompletionMessage], int]:
@@ -103,16 +112,9 @@ def serialize_request(
         else []
     ) + request.messages
     messages: list[ChatCompletionMessage] = []
-    # The last message for which cacheable is true
-    # AND is true for all previous messages
-    # (counting from the start of the history)
-    # represents the end of the cacheable prefix
-    # used for prompt caching
-    cacheable_prefix = 0
+    cacheable_prefix = cacheable_message_count(history)
     ollama = config.model_provider == LlmProviderNames.OLLAMA_CHAT
-    for index, message in enumerate(history):
-        if message.cacheable and cacheable_prefix == index:
-            cacheable_prefix += 1
+    for message in history:
         if isinstance(message, app.AssistantMessage):
             content = [
                 block.model_copy(update={"name": sanitize_tool_name(block.name)})

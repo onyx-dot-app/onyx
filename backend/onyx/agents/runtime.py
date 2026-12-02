@@ -2123,6 +2123,11 @@ def _compact_context(
             generation_context,
             partial(count_tokens, cached_counts=run._token_counts),
             input_start=input_start,
+            # The provider rejected the forced request, so it cannot hold the
+            # summary instruction either.
+            step_request=None
+            if force
+            else _limit_output(output, request, original_size),
         )
         cancellation_signal.check()
     except Exception:
