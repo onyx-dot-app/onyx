@@ -92,10 +92,36 @@ func TestSourceEditMakesCopyStaleAgain(t *testing.T) {
 	}
 }
 
-func TestCheckFailsWhenSourceMissing(t *testing.T) {
+func TestCheckFailsWhenDeploymentDirMissing(t *testing.T) {
 	repoRoot := t.TempDir()
 	if _, err := Check(repoRoot); err == nil {
-		t.Fatal("expected error for missing source files")
+		t.Fatal("expected error for a missing deployment directory")
+	}
+}
+
+// A listed file that the repo deleted is skipped instead of failing the sync.
+func TestWriteSkipsDeletedSource(t *testing.T) {
+	repoRoot := t.TempDir()
+	seedSources(t, repoRoot)
+	deleted := "docker_compose/docker-compose.dev.yml"
+	if err := os.Remove(filepath.Join(SourceDir(repoRoot), filepath.FromSlash(deleted))); err != nil {
+		t.Fatal(err)
+	}
+
+	results, err := Write(repoRoot)
+	if err != nil {
+		t.Fatalf("Write failed: %v", err)
+	}
+	if len(results) != len(RelPaths)-1 {
+		t.Fatalf("got %d results, want %d", len(results), len(RelPaths)-1)
+	}
+	for _, r := range results {
+		if r.RelPath == deleted {
+			t.Fatalf("%s: expected the deleted source to be skipped", deleted)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(DestDir(repoRoot), filepath.FromSlash(deleted))); !os.IsNotExist(err) {
+		t.Fatalf("expected no embedded copy of %s, got %v", deleted, err)
 	}
 }
 
