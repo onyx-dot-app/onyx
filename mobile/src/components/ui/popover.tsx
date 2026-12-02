@@ -8,7 +8,7 @@
  * wrap a row in `Popover.Close` to dismiss the panel when that row is pressed.
  */
 import type { ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { type Insets, StyleSheet } from "react-native";
 import * as PopoverPrimitive from "@rn-primitives/popover";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -42,22 +42,30 @@ interface PopoverTriggerProps {
   children: ReactNode;
   className?: string;
   accessibilityLabel?: string;
+  hitSlop?: Insets;
+  // The one child is the pressable and takes the trigger's props, press handler and ref.
+  asChild?: boolean;
 }
 
 /*
- * Pass presentational children only. The trigger is itself the pressable, so handing it another
- * one (a Button, a SelectButton) means the inner control swallows the press and the panel never
- * opens. It also has to stay a real pressable for the primitive to measure it and anchor to it.
+ * Without `asChild`, pass presentational children only. The trigger is itself the pressable, so
+ * handing it another one (a Button, a SelectButton) means the inner control swallows the press and
+ * the panel never opens. It also has to stay a real pressable for the primitive to measure it and
+ * anchor to it; an `asChild` child forwards its ref to a pressable for the same reason.
  */
 function PopoverTrigger({
   children,
   className,
   accessibilityLabel,
+  hitSlop,
+  asChild,
 }: PopoverTriggerProps) {
   return (
     <PopoverPrimitive.Trigger
       accessibilityLabel={accessibilityLabel}
       className={className}
+      hitSlop={hitSlop}
+      asChild={asChild}
     >
       {children}
     </PopoverPrimitive.Trigger>
