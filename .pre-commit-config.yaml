@@ -145,12 +145,11 @@ repos:
         # tools/, …) would get type-checked against the backend venv it was
         # never meant to run in.
         files: ^backend/
-        # sandbox_daemon ships in the sandbox image (own runtime); skills/builtin
-        # are sandbox-only scripts importing deps absent from the backend venv
-        # (lxml, PIL, office.*). Both are excluded from the full ty run via
-        # [tool.ty.src] in pyproject; repeat here because the explicit filenames
-        # bypass that discovery-time exclude too.
-        exclude: ^backend/onyx/(server/features/sandbox/image/sandbox_daemon/|skills/builtin/|microvm/generated/)
+        # skills/builtin are sandbox-only scripts importing deps absent from the
+        # backend venv (lxml, PIL, office.*). They are excluded from the full ty
+        # run via [tool.ty.src] in pyproject; repeat here because the explicit
+        # filenames bypass that discovery-time exclude too.
+        exclude: ^backend/onyx/(skills/builtin/|microvm/generated/)
       - id: ruff
         name: ruff
         language: system

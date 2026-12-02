@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 15
     outputs:
-      build-sandbox: ${{ steps.classify.outputs.build-sandbox }}
+      build-craft-runtime: ${{ steps.classify.outputs.build-craft-runtime }}
       is-stable: ${{ steps.classify.outputs.is-stable }}
       is-beta: ${{ steps.classify.outputs.is-beta }}
       is-latest: ${{ steps.classify.outputs.is-latest }}
@@ -50,7 +50,7 @@ jobs:
 
   publish:
     needs: determine-builds
-    if: needs.determine-builds.outputs.build-sandbox == 'true'
+    if: needs.determine-builds.outputs.build-craft-runtime == 'true'
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64

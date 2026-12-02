@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Prints the image that holds everything the component's runtime image ships
 # outside its lockfiles: the pinned hardened runtime base for web and
-# model-server, for backend and the sandbox their apt stage, built here
-# from the checked-out Dockerfile, and the Craft Firecracker host agent image
-# built here (its Debian packages and its Go binary).
+# model-server, for backend and the craft runtime their apt stage (the craft
+# runtime's also holds the pinned browser), built here from the checked-out
+# Dockerfile, and the Craft Firecracker host agent image built here (its
+# Debian packages and its Go binary).
 #
-# usage: base-image-ref.sh <web|model-server|backend|sandbox|craft-fc-host-agent>
+# usage: base-image-ref.sh <web|model-server|backend|craft-runtime|craft-fc-host-agent>
 #
 # The hardened digests come from the environment the dhi-base-images action
 # exports in CI, or straight from that action's file otherwise (a local run),
@@ -29,9 +30,9 @@ case "${component}" in
     docker build --quiet --target os --tag onyx-backend-os:audit backend >&2
     ref="onyx-backend-os:audit"
     ;;
-  sandbox)
-    docker build --quiet --target os --tag onyx-sandbox-os:audit backend/onyx/server/features/sandbox/image >&2
-    ref="onyx-sandbox-os:audit"
+  craft-runtime)
+    docker buildx bake --file deployment/craft-runtime/docker-bake.hcl --progress=plain --load os >&2
+    ref="onyx-craft-runtime-os:audit"
     ;;
   craft-fc-host-agent)
     docker build --quiet --platform linux/amd64 --tag onyx-craft-fc-host-agent:audit microvm >&2

@@ -22,9 +22,8 @@ For the Docker backend, see [docker/README.md](docker/README.md).
   container backend uses.
 - `snapshot_manager.py`: deletes the snapshot blobs that Craft stored in the
   file store, when a user is deleted.
-- `image/`: the `onyxdotapp/sandbox` image and the guest daemon
-  (`image/sandbox_daemon/`). The `craft-runtime` image in
-  `deployment/craft-runtime/` copies the daemon and some image files.
+- `image/`: files that the `craft-runtime` image in
+  `deployment/craft-runtime/` copies (see "Image files").
 
 ## IPv6-only clusters
 
@@ -104,46 +103,25 @@ set `SANDBOX_PROXY_ALLOW_GLOBAL_CLIENTS=true` only when host firewall rules rest
 Known sandbox identity, destination validation, and both firewall chains remain required.
 IPv6 internet access also requires working routing on the Docker host.
 
-## Sandbox Image Design Notes
+## Image files
 
-These notes explain choices in `image/Dockerfile` that the diff alone does not show.
+`image/` holds the files that the `craft-runtime` image
+(`deployment/craft-runtime/Dockerfile`) copies:
 
-### Build choices
-
-- Base and helper images are pinned by tag and SHA digest. Update the tag and
-  the digest in the same commit.
-- `bun` is copied from the `oven/bun` stage, not installed from bun.sh.
-- The image has no object-store client. Do not add AWS CLI or other storage
-  CLIs: they would give the sandbox storage credentials.
-
-### Python packages (`initial-requirements.in`)
-
-The venv holds only the libraries most sessions need: numeric and plotting
-libraries, Office format libraries, the guest daemon dependencies, and the
-runtime dependencies of built-in skills. Heavy ML and CV packages are excluded.
-The agent can `pip install` them during a session. If a built-in skill starts to
-import one, add it to `initial-requirements.in`.
-
-### Build arguments
-
-- `ENABLE_SKILLS` (default `true`) installs LibreOffice, poppler, fonts, and
-  pptxgenjs for skill scripts (about 700 MB). CI builds use `false`. Put a new
-  heavy system dependency for a skill inside the `ENABLE_SKILLS` block.
-- `ENABLE_BROWSER` (default `true`) installs Chrome for Testing, `certutil`, and
-  `agent-browser` (about 400 MB). The runtime `ENABLE_BROWSER` setting in
-  `configs.py` gates the built-in `browser` skill and must match the build
-  argument. Otherwise the skill is advertised without its runtime.
+- `install-browser.sh`: installs the pinned Chrome for Testing.
+- `firewall-init.sh`: the egress lockdown of container sandboxes.
+- `templates/pptx/`: presentation templates, copied to `/workspace/templates/pptx/`.
 
 ### Browser runtime
 
 `image/install-browser.sh` pins Chrome for Testing and verifies the archive hash
 for amd64 or arm64. Update the version and both hashes together. The browser
-lives at `/opt/chrome/chrome`; Debian supplies its shared libraries and `certutil`.
+lives at `/opt/chrome/chrome`; Debian supplies its shared libraries.
 The build checks the installed version and writes `/opt/chrome/browser.cdx.json`.
 
 ODS scans the explicit inventory with Grype alongside the image's OSV scan.
 Both scanners use the same reports, advisory exceptions, and CVE alert workflow.
-Critical findings and scanner errors block publication.
+Critical findings and scanner errors block publication of the `craft-runtime` image.
 
 Update deadlines use separate state at `s3://onyx-internal-tools/audit/updates.json`.
 Routine updates warn immediately, alert after 24 hours, and block after 72 hours.
@@ -154,9 +132,10 @@ A failed upstream lookup leaves recorded deadlines intact. Stale observations al
 PR audits scan vulnerabilities without update-policy access. Deployment audits also enforce freshness.
 Missing policy fails deployment; missing required inventory fails every audit.
 
-Deployment applies the sandbox result before publication, including cached image reuse.
-Other components can continue. CVE collection disables freshness checks and still collects vulnerabilities.
-Backport the gate to supported release branches; existing tags retain their original audit code.
+The deployment audit gate scans the `os` stage of the `craft-runtime` image
+(`docker buildx bake -f deployment/craft-runtime/docker-bake.hcl --load os`).
+A failure there does not block the other images. It dispatches CVE Alerts.
+CVE collection disables freshness checks and still collects vulnerabilities.
 
 The updater uses the shared task-PR workflow for main and four supported release lines.
 The shared workflow owns script execution and PR publication.
@@ -174,16 +153,3 @@ Run the policy and publication tests from the repository root:
 uv run python -m unittest discover -s .github/scripts -p test_base_image_ref.py -v
 uv run python -m unittest discover -s .github/scripts -p test_browser_update_pr.py -v
 ```
-
-`image/browser-cli.sh` installs as `/usr/local/bin/browser`, a PATH executable,
-because the agent's `bash` tool does not read aliases. It pins the browser
-session to the session directory and passes the egress proxy to Chromium as a flag.
-`entrypoint.sh` imports the proxy CA bundle into Chromium's NSS database.
-Browser state lives in `/home/sandbox/.agent-browser/`, outside the session
-workspace, so snapshots do not capture cookies or logins. This is intentional.
-
-### Measure image changes
-
-After you change the Dockerfile or `initial-requirements.txt`, run
-`kubernetes/scripts/bench-sandbox-spinup.sh` against kind and put the result table
-in the PR. The script header lists its options and limits.

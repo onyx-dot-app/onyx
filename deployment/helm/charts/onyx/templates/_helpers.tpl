@@ -430,6 +430,10 @@ otherwise.
 {{- printf "%s:%s" ($image.repository | default "onyxdotapp/craft-runtime") ($image.tag | default (printf "%s-container" (toString (.Values.global.version | default .Chart.AppVersion)))) -}}
 {{- end }}
 
+{{- define "onyx.harnessSandboxImagePullPolicy" -}}
+{{- ((.Values.harnessSandbox | default dict).image | default dict).pullPolicy | default .Values.global.pullPolicy -}}
+{{- end }}
+
 {{- define "onyx.harnessSandboxDaemonPort" -}}
 {{- (.Values.harnessSandbox | default dict).daemonPort | default 8052 | int -}}
 {{- end }}
@@ -790,18 +794,6 @@ Secret with the metrics token in the agent namespace (Secrets are namespaced).
 */}}
 {{- define "onyx.craftHostAgentMetricsSecret" -}}
 {{- (dig "hostAgent" "metrics" "authExistingSecret" "" (.Values.craft | default dict)) | default (printf "%s-metrics-auth" (include "onyx.resourceName" (list . "craft-fc-host-agent"))) -}}
-{{- end }}
-
-{{/*
-Image and pull policy of the Firecracker preflight check, unless
-craft.firecrackerPreflight.image sets its own.
-*/}}
-{{- define "onyx.sandboxImage" -}}
-{{- (index .Values.configMap "SANDBOX_CONTAINER_IMAGE") | default (printf "onyxdotapp/sandbox:%s" (.Values.global.version | default .Chart.AppVersion)) -}}
-{{- end }}
-
-{{- define "onyx.sandboxImagePullPolicy" -}}
-{{- (index .Values.configMap "SANDBOX_IMAGE_PULL_POLICY") | default .Values.global.pullPolicy -}}
 {{- end }}
 
 {{/* Sandbox callbacks stay inside Kubernetes unless the operator sets a URL. */}}

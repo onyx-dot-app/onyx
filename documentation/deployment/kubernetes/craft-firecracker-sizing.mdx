@@ -113,7 +113,8 @@ Clusters without access to Docker Hub must pull the images from a private regist
 | --- | --- | --- |
 | `onyxdotapp/craft-fc-host-agent` | `<onyx version>`, for example `v5.2.0` | Includes Firecracker, the jailer, and the guest kernel |
 | `onyxdotapp/craft-fc-artifacts` | `rootfs-<onyx version>`, for example `rootfs-v5.2.0` | The root drive. About 4 GiB. |
-| The Onyx images | `<onyx version>` | Backend, web server, model server, and the pod sandbox image. See [Kubernetes](/deployment/local/kubernetes). |
+| `onyxdotapp/craft-runtime` | `<onyx version>-container`, for example `v5.2.0-container` | Sandbox pods and the preflight check. Set `harnessSandbox.image.repository`. |
+| The Onyx images | `<onyx version>` | Backend, web server, and model server. See [Kubernetes](/deployment/local/kubernetes). |
 
 Copy each image with its digest, for example with `crane copy` or `skopeo copy --all`. Then set the repositories:
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Converts the Craft sandbox image into a read-only ext4 root drive for
+# Converts the craft-runtime image into a read-only ext4 root drive for
 # Firecracker VMs, and writes manifest.json next to it.
 #
 # Usage (Linux, as root, with Docker):
@@ -26,7 +26,7 @@
 #
 # Host tools: Docker, GNU tar, e2fsprogs, OpenSSL, Python 3.9 or later.
 #
-# The sandbox image itself does not change. The pod runtime keeps using it.
+# The source image itself does not change.
 # The build fetches zstd and xvfb with apt (network at build time only).
 set -euo pipefail
 
@@ -205,7 +205,8 @@ cat >"${ctx}/Dockerfile" <<EOF
 FROM ${pinned}
 USER root
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
-# Pod-only parts: the iptables lockdown, its init script, the sidecar, gosu.
+# Pod-only parts of an old onyxdotapp/sandbox source: the iptables lockdown,
+# its init script, the sidecar, gosu.
 # busybox-static gives /craft-fc/bin/busybox: the static tools that init and
 # attach run after the overlays exist. The package itself is removed again.
 RUN apt-get update \\

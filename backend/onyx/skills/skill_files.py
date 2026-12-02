@@ -18,9 +18,6 @@ from onyx.db.skill import (
     persist_skill_validity,
 )
 from onyx.file_store.file_store import FileStore, get_default_file_store
-from onyx.server.features.sandbox.image.sandbox_daemon.extract import (
-    MAX_FILE_BYTES,
-)
 from onyx.server.features.sandbox.models import CHAT_SKILLS_PATH, FileSet
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
@@ -36,6 +33,7 @@ from onyx.skills.bundle import (
     open_bundle_zip,
 )
 from onyx.skills.limits import (
+    MAX_FILE_BYTES,
     SKILL_RUNTIME_MAX_BYTES,
     SKILL_RUNTIME_MAX_FILES,
 )

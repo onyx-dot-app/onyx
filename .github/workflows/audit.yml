@@ -26,9 +26,9 @@ on:
       - ".github/scripts/test_base_image_ref.py"
       - ".github/scripts/*supported*release*"
       - ".github/scripts/update-sandbox-browser.sh"
-      - "backend/onyx/server/features/sandbox/image/Dockerfile"
       - "backend/onyx/server/features/sandbox/image/install-browser.sh"
-      - "backend/onyx/server/features/sandbox/image/browser-cli.sh"
+      - "deployment/craft-runtime/Dockerfile"
+      - "deployment/craft-runtime/docker-bake.hcl"
   schedule:
     # Nightly at 09:00 UTC.
     - cron: "0 9 * * *"
@@ -165,16 +165,19 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p test_browser_update_pr.py -v
           python3 -m unittest discover -s .github/scripts -p test_supported_release_branches.py -v
 
+      # The craft runtime's os stage holds the pinned browser. The bake file
+      # reads BASE_IMAGE_REGISTRY from the environment.
       - name: Build browser OS stage
+        env:
+          ARCH: ${{ matrix.arch }}
         run: >-
-          docker build --target os --build-arg ENABLE_SKILLS=false
-          --build-arg "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}"
-          --tag onyx-sandbox-browser:audit
-          backend/onyx/server/features/sandbox/image
+          docker buildx bake --file deployment/craft-runtime/docker-bake.hcl
+          --set "os.platform=linux/${ARCH}"
+          --progress=plain --load os
 
       - name: Verify browser rendering and screenshots
         run: |
-          docker run --rm --network none onyx-sandbox-browser:audit bash -e -c '
+          docker run --rm --network none onyx-craft-runtime-os:audit bash -e -c '
             /opt/chrome/chrome --headless --no-sandbox --disable-dev-shm-usage \
               --dump-dom "data:text/html,<body><script>document.write(1+1)</script></body>" | grep -q "</script>2"
             /opt/chrome/chrome --headless --no-sandbox --disable-dev-shm-usage \
@@ -189,4 +192,4 @@ jobs:
 
       - name: Scan image and supplemental inventory through ODS
         working-directory: tools/ods
-        run: go run ./odsaudit image onyx-sandbox-browser:audit --sbom /opt/chrome/browser.cdx.json --sbom-only --strict
+        run: go run ./odsaudit image onyx-craft-runtime-os:audit --sbom /opt/chrome/browser.cdx.json --sbom-only --strict

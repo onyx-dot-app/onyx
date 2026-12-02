@@ -49,9 +49,3 @@ jobs:
           VERSION: ${{ github.event.inputs.version }}
         run: |
           docker buildx imagetools create -t onyxdotapp/onyx-model-server:beta onyxdotapp/onyx-model-server:${VERSION}
-
-      - name: Pull, Tag and Push Sandbox Image
-        env:
-          VERSION: ${{ github.event.inputs.version }}
-        run: |
-          docker buildx imagetools create -t onyxdotapp/sandbox:beta onyxdotapp/sandbox:${VERSION}

@@ -30,13 +30,11 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BASELINE_PATH = Path(__file__).resolve().with_name("no_http_exception_baseline.txt")
-# Apps with no OnyxError handler are out of scope: model_server, and the sandbox
-# daemon, which runs in the sandbox image without the onyx package.
+# Apps with no OnyxError handler are out of scope: model_server.
 SCAN_ROOTS = ("backend/onyx", "backend/ee")
 # The FOSS mirror removes the enterprise code, so its baseline rows do not apply there.
 ENTERPRISE_ROOT = "backend/ee/"
 ENTERPRISE_PACKAGE = "backend/ee/onyx"
-SKIP_PREFIXES = ("backend/onyx/server/features/sandbox/image/sandbox_daemon/",)
 # A deliberate exception goes on or directly above the violation and must give a reason.
 ALLOW_MARKER = "http-exception: allow"
 _ALLOW_WITH_REASON = re.compile(rf"{re.escape(ALLOW_MARKER)}\b[\s:(—-]*\w")
@@ -224,8 +222,6 @@ def scan(repo_root: Path) -> dict[str, list[int]]:
     for root in SCAN_ROOTS:
         for path in sorted((repo_root / root).rglob("*.py")):
             relative = path.relative_to(repo_root).as_posix()
-            if relative.startswith(SKIP_PREFIXES):
-                continue
             try:
                 lines = find_violations(path.read_text(encoding="utf-8"))
             except SyntaxError as e:

@@ -64,6 +64,41 @@ def test_preflight_renders_nothing_without_firecracker(args: list[str]) -> None:
     assert _render(args) == []
 
 
+@pytest.mark.parametrize(
+    ("args", "image", "pull_policy"),
+    [
+        (
+            ["--set-string", "global.version=v6.2.0"],
+            "onyxdotapp/craft-runtime:v6.2.0-container",
+            "IfNotPresent",
+        ),
+        (
+            [
+                "--set-string",
+                "harnessSandbox.image.repository=registry.example/runtime",
+                "--set-string",
+                "harnessSandbox.image.tag=custom",
+                "--set-string",
+                "harnessSandbox.image.pullPolicy=Always",
+            ],
+            "registry.example/runtime:custom",
+            "Always",
+        ),
+        (
+            ["--set-string", "craft.firecrackerPreflight.image=busybox:1.37"],
+            "busybox:1.37",
+            "IfNotPresent",
+        ),
+    ],
+)
+def test_preflight_runs_harness_sandbox_image(
+    args: list[str], image: str, pull_policy: str
+) -> None:
+    container = _pod_spec(args)["containers"][0]
+    assert container["image"] == image
+    assert container["imagePullPolicy"] == pull_policy
+
+
 def test_preflight_schedules_like_sandbox_pods_without_runtime_class() -> None:
     """Same nodes as the sandboxes, but never the sandbox RuntimeClass: gVisor
     and Kata hide the host /dev/kvm, so every check would read the wrong
