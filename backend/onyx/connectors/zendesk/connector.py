@@ -338,11 +338,13 @@ class ZendeskConnector(
         )
         return None
 
-    def _is_help_center_public(self, article_id: int) -> bool:
+    def _is_help_center_public(self, article: dict[str, Any]) -> bool:
         """One anonymous read per run: whether the Help Center serves articles
         visible to everyone without sign-in."""
         if self._help_center_public is None:
-            self._help_center_public = self.ops.is_article_public(article_id=article_id)
+            self._help_center_public = self.ops.is_article_public(
+                article_id=article["id"], locale=article.get("locale")
+            )
         return self._help_center_public
 
     def _article_access(self, article: dict[str, Any]) -> ExternalAccess | None:
@@ -352,7 +354,7 @@ class ZendeskConnector(
             article.get("user_segment_ids") or article.get("user_segment_id")
         )
         help_center_public: bool = not has_segments and self._is_help_center_public(
-            article["id"]
+            article
         )
         return get_article_access(self.subdomain, article, help_center_public)
 

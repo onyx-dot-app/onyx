@@ -282,7 +282,7 @@ def test_skipped_articles_are_not_listed_or_probed(
 
     assert [doc.id for doc in docs if isinstance(doc, SlimDocument)] == ["article:3"]
     assert len(docs) == 1
-    probe.assert_called_once_with(article_id=3)
+    probe.assert_called_once_with(article_id=3, locale=None)
 
 
 def test_missing_comments_count_as_internal_note(

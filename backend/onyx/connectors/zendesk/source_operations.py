@@ -379,13 +379,16 @@ class ZendeskSourceOperations(SourceOperations):
         capabilities=(CredentialCapability.DOC_PERMISSION_SYNC,),
         consumes=OperationConsumes.CREDENTIAL,
     )
-    def is_article_public(self, *, article_id: int) -> bool:
+    def is_article_public(self, *, article_id: int, locale: str | None) -> bool:
         """Whether anyone on the internet can read the article: Zendesk serves
         it to a request without credentials. A Help Center that requires
         sign-in answers 401, 403 or 404."""
         try:
             response = _anonymous_get(
-                f"{self._base_url()}/help_center/articles/{article_id}"
+                # Anonymous reads need the article's locale in the path.
+                f"{self._base_url()}/help_center/{locale}/articles/{article_id}"
+                if locale
+                else f"{self._base_url()}/help_center/articles/{article_id}"
             )
         except requests.exceptions.RequestException as e:
             raise ZendeskRequestError(None, str(e)) from e

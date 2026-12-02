@@ -71,7 +71,9 @@ class _ArticleAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
         def read_first_article_access() -> None:
             page = gateway.get_article_page(start_time=0, page_size=PROBE_PAGE_SIZE)
             if page.data:
-                gateway.is_article_public(article_id=page.data[0]["id"])
+                gateway.is_article_public(
+                    article_id=page.data[0]["id"], locale=page.data[0].get("locale")
+                )
 
         probe(read_first_article_access, "The token cannot read articles.")
 

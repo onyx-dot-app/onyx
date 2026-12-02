@@ -293,7 +293,7 @@ def test_is_article_public(status_code: int, payload: Any, expected: bool) -> No
         "onyx.connectors.zendesk.source_operations.requests.Session.get",
         return_value=_response(status_code, payload),
     ) as get:
-        assert _gateway().is_article_public(article_id=7) is expected
+        assert _gateway().is_article_public(article_id=7, locale="en-us") is expected
     assert get.call_args.kwargs["allow_redirects"] is False
 
 
@@ -316,5 +316,14 @@ def test_is_article_public_sends_no_netrc_credentials(
         requests.sessions, "get_netrc_auth", lambda *_a, **_k: ("user", "secret")
     )
     monkeypatch.setattr(requests.Session, "send", send)
-    assert _gateway().is_article_public(article_id=7) is False
+    assert _gateway().is_article_public(article_id=7, locale="en-us") is False
     assert "Authorization" not in sent[0].headers
+
+
+def test_the_anonymous_probe_reads_the_localized_article() -> None:
+    with patch(
+        "onyx.connectors.zendesk.source_operations.requests.Session.get",
+        return_value=_response(200, {"article": {"id": 7}}),
+    ) as get:
+        _gateway().is_article_public(article_id=7, locale="en-us")
+    assert get.call_args.args[0].endswith("/help_center/en-us/articles/7")
