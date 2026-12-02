@@ -1,16 +1,23 @@
 """Unit tests for Prometheus instrumentation module."""
 
 import threading
+from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-from fastapi import FastAPI
+import pytest
+from cachetools import TTLCache
+from fastapi import FastAPI, Request, Response
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from prometheus_client import CollectorRegistry, Gauge
+from prometheus_client import CollectorRegistry, Counter, Gauge
+from prometheus_fastapi_instrumentator import Instrumentator
 
+from onyx.server.metrics import per_tenant
 from onyx.server.metrics.per_tenant import per_tenant_request_callback
 from onyx.server.metrics.prometheus_setup import setup_prometheus_metrics
 from onyx.server.metrics.slow_requests import slow_request_callback
+from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 
 def _make_info(
@@ -102,14 +109,17 @@ def test_setup_attaches_instrumentator_to_app() -> None:
                 10.0,
             ),
         )
-        mock_instance.expose.assert_called_once()
-        expose_args, expose_kwargs = mock_instance.expose.call_args
-        assert expose_args == (app,)
-        assert list(expose_kwargs) == ["dependencies"]
-        assert len(expose_kwargs["dependencies"]) == 1
+        metrics_routes = [
+            route
+            for route in app.routes
+            if isinstance(route, APIRoute) and route.path == "/metrics"
+        ]
+        assert len(metrics_routes) == 1
+        assert len(metrics_routes[0].dependencies) == 1
 
 
-def test_per_tenant_callback_increments_with_tenant_id() -> None:
+@pytest.mark.asyncio
+async def test_per_tenant_callback_increments_with_tenant_id() -> None:
     """Verify per-tenant callback reads tenant from contextvar and increments."""
     with (
         patch(
@@ -124,7 +134,7 @@ def test_per_tenant_callback_increments_with_tenant_id() -> None:
         info = _make_info(
             duration=0.1, method="POST", handler="/api/chat", status="200"
         )
-        per_tenant_request_callback(info)
+        await per_tenant_request_callback(info)
 
         mock_counter.labels.assert_called_once_with(
             tenant_id="tenant_abc",
@@ -135,7 +145,8 @@ def test_per_tenant_callback_increments_with_tenant_id() -> None:
         mock_labels.inc.assert_called_once()
 
 
-def test_per_tenant_callback_falls_back_to_unknown() -> None:
+@pytest.mark.asyncio
+async def test_per_tenant_callback_falls_back_to_unknown() -> None:
     """Verify per-tenant callback uses 'unknown' when contextvar is None."""
     with (
         patch(
@@ -148,7 +159,7 @@ def test_per_tenant_callback_falls_back_to_unknown() -> None:
         mock_ctx.get.return_value = None
 
         info = _make_info(duration=0.1)
-        per_tenant_request_callback(info)
+        await per_tenant_request_callback(info)
 
         mock_counter.labels.assert_called_once_with(
             tenant_id="unknown",
@@ -157,6 +168,103 @@ def test_per_tenant_callback_falls_back_to_unknown() -> None:
             status="200",
         )
         mock_labels.inc.assert_called_once()
+
+
+def _requests_by_tenant_after(
+    monkeypatch: pytest.MonkeyPatch,
+    multi_tenant: bool,
+    gated_tenants: set[str],
+    request_tenants: list[str],
+) -> tuple[dict[str, float], int]:
+    """Send one request per tenant through the instrumented app. Returns the
+    exported count per tenant_id label and the number of gated-set reads."""
+    registry = CollectorRegistry()
+    counter = Counter(
+        "onyx_api_requests_by_tenant_total",
+        "Total API requests by tenant",
+        ["tenant_id", "method", "handler", "status"],
+        registry=registry,
+    )
+    monkeypatch.setattr(per_tenant, "_requests_by_tenant", counter)
+    monkeypatch.setattr(per_tenant, "MULTI_TENANT", multi_tenant)
+    gated_reads: list[None] = []
+
+    def get_gated_tenants() -> set[str]:
+        gated_reads.append(None)
+        return gated_tenants
+
+    monkeypatch.setattr(
+        per_tenant,
+        "fetch_ee_implementation_or_noop",
+        lambda *_args: get_gated_tenants,
+    )
+    monkeypatch.setattr(per_tenant, "_gated_tenants_cache", TTLCache(maxsize=1, ttl=60))
+
+    app = FastAPI()
+
+    @app.get("/api/ping")
+    def ping() -> dict[str, str]:
+        return {}
+
+    instrumentator = Instrumentator(registry=CollectorRegistry())
+    instrumentator.add(per_tenant_request_callback)
+    instrumentator.instrument(app)
+
+    @app.middleware("http")
+    async def set_tenant(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        token = CURRENT_TENANT_ID_CONTEXTVAR.set(request.headers["x-tenant"])
+        try:
+            return await call_next(request)
+        finally:
+            CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+
+    with TestClient(app) as client:
+        for tenant_id in request_tenants:
+            assert client.get("/api/ping", headers={"x-tenant": tenant_id}).is_success
+
+    exported: dict[str, float] = {}
+    for family in registry.collect():
+        for sample in family.samples:
+            if sample.name == "onyx_api_requests_by_tenant_total":
+                tenant_label = sample.labels["tenant_id"]
+                exported[tenant_label] = exported.get(tenant_label, 0) + sample.value
+    return exported, len(gated_reads)
+
+
+def test_per_tenant_counter_folds_gated_tenants(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gated = {f"tenant_gated_{index}" for index in range(1000)}
+    exported, gated_reads = _requests_by_tenant_after(
+        monkeypatch,
+        multi_tenant=True,
+        gated_tenants=gated,
+        request_tenants=[*sorted(gated), "tenant_active_a", "tenant_active_b"],
+    )
+
+    assert exported == {
+        "gated": 1000,
+        "tenant_active_a": 1,
+        "tenant_active_b": 1,
+    }
+    # One read of the gated set serves every request in its refresh window.
+    assert gated_reads == 1
+
+
+def test_per_tenant_counter_keeps_tenant_ids_in_single_tenant_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    exported, gated_reads = _requests_by_tenant_after(
+        monkeypatch,
+        multi_tenant=False,
+        gated_tenants={"public"},
+        request_tenants=["public", "public"],
+    )
+
+    assert exported == {"public": 2}
+    assert gated_reads == 0
 
 
 def test_inprogress_gauge_increments_during_request() -> None:
