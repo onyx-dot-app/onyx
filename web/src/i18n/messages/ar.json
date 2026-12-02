@@ -6522,12 +6522,9 @@
           "providerEnabled": "تم تفعيل الموفر بنجاح!",
           "providerUpdateFailed": "فشل تحديث الموفر: {message}",
           "providerUpdated": "تم تحديث الموفر بنجاح!",
-          "setDefaultFailed": "فشل تعيين الموفر كافتراضي",
-          "setNewDefaultFailed": "فشل تعيين الموفر الجديد كافتراضي",
           "testApiKeyFailed": "حدث خطأ أثناء اختبار مفتاح API.",
           "testCustomProviderFailed": "حدث خطأ أثناء اختبار الموفر المخصص.",
-          "testProviderFailed": "حدث خطأ أثناء اختبار الموفر.",
-          "imageModelsUpdateFailed": "تم حفظ المزوّد، لكن تعذّر تحديث نماذج الصور الخاصة به"
+          "testProviderFailed": "حدث خطأ أثناء اختبار الموفر."
         },
         "validation": {
           "apiBaseRequired": "عنوان URL الأساسي لـ API مطلوب",
@@ -6657,6 +6654,12 @@
           },
           "decision": {
             "lost": "لا يوجد نموذج قرارات آخر محدد. تتوقف القرارات."
+          },
+          "imageGeneration": {
+            "lost": "لا يوجد نموذج صور آخر متصل. يتوقف توليد الصور."
+          },
+          "imageProcessing": {
+            "lost": "لم يتم تحديد نموذج رؤية آخر. يتوقف وصف الصور."
           }
         }
       },

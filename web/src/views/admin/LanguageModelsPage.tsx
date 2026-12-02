@@ -9,6 +9,7 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
   useAdminLanguageModel,
   useAdminLanguageModels,
+  useAdminLanguageModelsWithImageModels,
 } from "@/lib/languageModels/hooks";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import { DropdownLoader } from "@opal/loaders";
@@ -66,7 +67,6 @@ import {
   SearchDecisionModelSetting,
 } from "@/views/admin/ChatTaskModelSettings";
 import { DefaultImageModelSetting } from "@/lib/imageGeneration/components";
-import { setDefaultImageGenerationConfig } from "@/lib/imageGeneration/svc";
 import {
   DefaultChoiceRows,
   buildDefaultChanges,
@@ -162,32 +162,37 @@ function ExistingProviderCard({
   const affectedDefaults = useCurrentDefaults().filter(
     (current) => current.providerId === provider.id
   );
-  const defaultCandidates = useDefaultCandidates({ exclude: provider.id });
+  const { candidates: defaultCandidates, ready: candidatesReady } =
+    useDefaultCandidates({ exclude: provider.id });
   const [defaultChoices, setDefaultChoices] = useState<DefaultChoices>({});
-  const { configs: imageConfigs } = useImageGenerationConfigs();
-  const canDelete = choicesComplete(
-    affectedDefaults,
-    defaultCandidates,
-    defaultChoices
-  );
+  const canDelete =
+    affectedDefaults.length === 0 ||
+    (candidatesReady &&
+      choicesComplete(affectedDefaults, defaultCandidates, defaultChoices));
+
+  function openDeleteModal() {
+    // Choices from an earlier visit may name models that are gone.
+    setDefaultChoices({});
+    deleteModal.toggle(true);
+  }
 
   const handleDelete = async () => {
     try {
-      const { defaultChanges, imageDefault } = buildDefaultChanges(
+      const defaultChanges = buildDefaultChanges(
         affectedDefaults,
         defaultCandidates,
-        defaultChoices,
-        imageConfigs ?? []
+        defaultChoices
       );
       if (Object.keys(defaultChanges).length > 0) {
         await updateDefaults(defaultChanges);
       }
-      if (imageDefault) await setDefaultImageGenerationConfig(imageDefault);
       // The defaults are moved or cleared, so nothing holds the delete.
       await deleteLlmProvider(provider.id, true);
       await refreshLlmProviderCaches(mutate);
       deleteModal.toggle(false);
     } catch (e) {
+      // The defaults may have moved before the delete failed.
+      void refreshLlmProviderCaches(mutate);
       const message = e instanceof Error ? e.message : t("toasts.unknownError");
       toast.error(t("toasts.providerDeleteFailed", { message }));
     }
@@ -291,7 +296,7 @@ function ExistingProviderCard({
                     })}
                     onClick={(e) => {
                       e.stopPropagation();
-                      deleteModal.toggle(true);
+                      openDeleteModal();
                     }}
                   />
                 </Hoverable.Item>
@@ -468,6 +473,8 @@ export default function LanguageModelsPage() {
   } = useAdminLanguageModels();
   const { configs: imageConfigs, defaultConfig: defaultImageConfig } =
     useImageGenerationConfigs();
+  const { llmProviders: imageModelProviders } =
+    useAdminLanguageModelsWithImageModels();
   // While loading, the sections stay enabled rather than flash disabled.
   const hasImageModels = imageConfigs?.length !== 0;
   const isConfigurationDisabled = usePHFeatureFlag(
@@ -583,8 +590,26 @@ export default function LanguageModelsPage() {
   const chatProviderCount = chatProviders.length;
   const isFirstProvider = chatProviderCount === 0;
 
+  // Providers made for an image model with its own key (legacy) are not in
+  // the paged listing. They get a card too, with their image models left out
+  // of the chat model list, as the other cards have.
+  const imageOnlyProviders = (imageModelProviders ?? [])
+    .filter(
+      (provider) =>
+        !(existingLlmProviders ?? []).some((p) => p.id === provider.id)
+    )
+    .map((provider) => ({
+      ...provider,
+      model_configurations: provider.model_configurations.filter(
+        (m) => m.supports_image_generation !== true || m.supports_chat === true
+      ),
+    }));
+
   // Every connected provider, decision-only ones too, the default first.
-  const sortedProviders = [...(existingLlmProviders ?? [])].sort((a, b) => {
+  const sortedProviders = [
+    ...(existingLlmProviders ?? []),
+    ...imageOnlyProviders,
+  ].sort((a, b) => {
     const aIsDefault = defaultText?.provider_id === a.id;
     const bIsDefault = defaultText?.provider_id === b.id;
     if (aIsDefault && !bIsDefault) return -1;

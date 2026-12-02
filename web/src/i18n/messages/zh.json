@@ -6522,12 +6522,9 @@
           "providerEnabled": "提供商已成功启用！",
           "providerUpdateFailed": "更新提供商失败：{message}",
           "providerUpdated": "提供商已成功更新！",
-          "setDefaultFailed": "无法将提供商设为默认",
-          "setNewDefaultFailed": "无法将新提供商设为默认",
           "testApiKeyFailed": "测试 API 密钥时出错。",
           "testCustomProviderFailed": "测试自定义提供商时出错。",
-          "testProviderFailed": "测试提供商时出错。",
-          "imageModelsUpdateFailed": "已保存提供商，但无法更新其图像模型"
+          "testProviderFailed": "测试提供商时出错。"
         },
         "validation": {
           "apiBaseRequired": "API 基础 URL 为必填项",
@@ -6657,6 +6654,12 @@
           },
           "decision": {
             "lost": "没有选中其他决策模型。决策功能将关闭。"
+          },
+          "imageGeneration": {
+            "lost": "没有其他已连接的图像模型。图像生成将关闭。"
+          },
+          "imageProcessing": {
+            "lost": "没有选择其他视觉模型。图像描述将关闭。"
           }
         }
       },

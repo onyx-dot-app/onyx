@@ -444,12 +444,6 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       }),
     } as Response);
 
-    // Mock POST /api/admin/llm/default
-    fetchSpy.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({}),
-    } as Response);
-
     render(<CustomModal shouldMarkAsDefault={true} onOpenChange={() => {}} />);
 
     await fillBasicFields(user, {
@@ -462,21 +456,18 @@ describe("Custom LLM Provider Configuration Workflow", () => {
     const submitButton = screen.getByRole("button", { name: /connect/i });
     await user.click(submitButton);
 
-    // Verify set as default API was called with correct endpoint and body
+    // The provider save carries the model to make the chat default.
     await waitFor(() => {
-      const defaultCall = fetchSpy.mock.calls.find(
-        ([url]) => url === "/api/admin/llm/default"
+      const saveCall = fetchSpy.mock.calls.find(([url]) =>
+        String(url).startsWith("/api/admin/llm/provider")
       );
-      expect(defaultCall).toBeDefined();
-
-      const [, options] = defaultCall!;
-      expect(options.method).toBe("POST");
-      expect(options.headers).toEqual({ "Content-Type": "application/json" });
-
-      const body = JSON.parse(options.body);
-      expect(body.provider_id).toBe(5);
-      expect(body).toHaveProperty("model_name");
+      expect(saveCall).toBeDefined();
+      const body = JSON.parse(saveCall![1].body);
+      expect(body.chat_default_candidate).toBe("gpt-4");
     });
+    expect(
+      fetchSpy.mock.calls.some(([url]) => url === "/api/admin/llm/default")
+    ).toBe(false);
   });
 
   test("never makes a decision-only provider the chat default", async () => {
