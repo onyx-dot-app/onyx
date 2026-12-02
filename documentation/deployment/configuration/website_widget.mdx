@@ -172,12 +172,27 @@ so `include-citations="false"` also turns them on. Omit the attribute to turn ci
 
 ## Authentication
 
-The widget runs in the browser, so the visitor can read any credential in the page. Pick one of two modes.
+The widget runs in the browser, so the visitor can read any credential in the page. Pick one of three modes.
 
 ### API key
 
 All visitors share one service account. Use a limited-scope API key (see below).
 This mode works on Onyx Cloud and on self-hosted Onyx.
+
+### Widget proxy
+
+A small server that you host checks each visitor with your own auth code,
+then calls Onyx with an API key that only the server knows. No Onyx credential goes in the page.
+This mode works on Onyx Cloud and on self-hosted Onyx.
+
+The proxy can also add per-visitor text to each message, such as the visitor's ID in a product-analytics tool.
+It forwards only the requests that the widget makes, and it can pin every chat to one agent.
+
+All visitors share the API key's Onyx user, so they have the same document access.
+
+The proxy is in [`examples/widget-proxy`](https://github.com/onyx-dot-app/onyx/tree/main/examples/widget-proxy).
+Its README covers the auth hook, the settings, and deployment. On the page, leave out `api-key`,
+set `backend-url` to the proxy's URL, and return your app's session token from `tokenProvider` (see the next section).
 
 ### JWT passthrough (self-hosted only)
 
