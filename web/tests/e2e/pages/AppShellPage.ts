@@ -79,6 +79,22 @@ export class AppShellPage {
     await expect(this.page).toHaveURL(pattern);
   }
 
+  /** Waits until the window's tab returns to a page that matches `pattern`.
+   * A chat becomes a place once it loads. */
+  async expectWindowPlace(
+    windowName: RailWindow,
+    pattern: RegExp
+  ): Promise<void> {
+    await expect
+      .poll(() =>
+        this.page.evaluate(
+          (key) => window.sessionStorage.getItem(key),
+          `onyx:sidebarWindowPlace:${windowName}`
+        )
+      )
+      .toMatch(pattern);
+  }
+
   async expectRailTabVisible(window: RailWindow): Promise<void> {
     await expect(this.railTab(window)).toBeVisible();
   }

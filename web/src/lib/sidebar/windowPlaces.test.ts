@@ -60,6 +60,20 @@ test("clearing forgets every place, also after a reload", () => {
   expect(freshStore().getWindowPlaces()).toEqual({});
 });
 
+test("a failed write still removes the places that change with it", () => {
+  const store = freshStore();
+  store.rememberWindowPlace("scheduled", "/app?chatId=run");
+  jest.spyOn(Storage.prototype, "setItem").mockImplementation((key: string) => {
+    throw new DOMException(`full: ${key}`, "QuotaExceededError");
+  });
+  try {
+    store.rememberWindowPlace("chat", "/app?chatId=run");
+  } finally {
+    jest.restoreAllMocks();
+  }
+  expect(freshStore().getWindowPlaces()).toEqual({});
+});
+
 test("blocked storage keeps places for the page and does not throw", () => {
   const store = freshStore();
   jest.spyOn(window, "sessionStorage", "get").mockImplementation(() => {

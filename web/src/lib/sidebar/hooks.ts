@@ -52,7 +52,8 @@ export function useSidebarWindow(): SidebarWindow {
 /**
  * The last page of each rail window in this browser tab, so the window's tab
  * returns there. It records the page shown now, except an incognito chat,
- * which ends once left, and a shared chat, which is not the user's.
+ * which ends once left, and a shared chat, which is not the user's. A chat
+ * is recorded once its load and run lookup tell its kind and window.
  */
 export function useWindowPlaces(): WindowPlaces {
   const activeWindow = useSidebarWindow();
@@ -60,16 +61,19 @@ export function useWindowPlaces(): WindowPlaces {
   const search = useSearchParams().toString();
   const appPosition = useAppPosition();
   const chatId = appPosition.chat();
-  const incognito = useChatSessionStore(
-    (state) =>
-      chatId !== null && (state.sessions.get(chatId)?.incognito ?? false)
+  // Undefined until the chat's load sets it.
+  const incognito = useChatSessionStore((state) =>
+    chatId === null ? false : state.sessions.get(chatId)?.incognito
   );
+  const { isLoading: runLoading } = useScheduledRunOfChat(chatId);
   const href = search ? `${pathname}?${search}` : pathname;
-  const kept = !incognito && !appPosition.isSharedChat();
+  const known = incognito !== undefined && !runLoading;
+  const kept = incognito === false && !appPosition.isSharedChat();
   useEffect(() => {
+    if (!known) return;
     if (kept) rememberWindowPlace(activeWindow, href);
     else forgetWindowPlace(activeWindow, href);
-  }, [activeWindow, href, kept]);
+  }, [activeWindow, href, known, kept]);
   return useSyncExternalStore(
     subscribeWindowPlaces,
     getWindowPlaces,

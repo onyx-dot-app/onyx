@@ -4,6 +4,7 @@ import { mutate } from "swr";
 import { logout } from "@/lib/users/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
+  clearWindowPlaces,
   getWindowPlaces,
   rememberWindowPlace,
 } from "@/lib/sidebar/windowPlaces";
@@ -58,6 +59,8 @@ beforeEach(() => {
     "user",
     createOutputThumbnailCache(128, 16 * 1024 * 1024, "user")
   );
+  // The store caches places in memory, which outlives the storage clear.
+  clearWindowPlaces();
   rememberWindowPlace("chat", "/app?chatId=private-chat");
 });
 

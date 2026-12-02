@@ -81,6 +81,7 @@ test("a window's tab returns to its last page; the shown window's tab goes home"
   const shell = new AppShellPage(page);
   try {
     await shell.goto(`/app?chatId=${chatId}`);
+    await shell.expectWindowPlace("chat", new RegExp(`chatId=${chatId}`));
     await shell.clickRailTab("customize");
     await shell.expectUrl(/\/app\/customize\/skills$/);
     await shell.goto("/app/customize/plugins");

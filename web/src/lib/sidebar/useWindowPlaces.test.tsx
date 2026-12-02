@@ -1,7 +1,11 @@
-import { act, renderHook } from "@tests/setup/test-utils";
+import { act, renderHook, waitFor } from "@tests/setup/test-utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { useWindowPlaces } from "@/lib/sidebar/hooks";
-import { clearWindowPlaces, getWindowPlaces } from "@/lib/sidebar/windowPlaces";
+import {
+  clearWindowPlaces,
+  getWindowPlaces,
+  rememberWindowPlace,
+} from "@/lib/sidebar/windowPlaces";
 
 let mockPathname = "/app";
 let mockSearch = new URLSearchParams();
@@ -20,10 +24,28 @@ function at(url: string) {
   mockSearch = new URLSearchParams(search);
 }
 
+// The scheduled run of each chat; a chat with none is not a run.
+let mockRuns: Record<string, { task_id: string }> = {};
+
 beforeEach(() => {
   clearWindowPlaces();
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  mockRuns = {};
+  jest.spyOn(global, "fetch").mockImplementation(async (input) => {
+    const chatId = /chat-sessions\/([^/]+)\/run/.exec(String(input))?.[1];
+    return new Response(
+      JSON.stringify(chatId ? (mockRuns[chatId] ?? null) : null)
+    );
+  });
 });
+
+afterEach(() => jest.restoreAllMocks());
+
+function loadChat(chatId: string, incognito: boolean) {
+  act(() => {
+    useChatSessionStore.getState().createSession(chatId, { incognito });
+  });
+}
 
 test("the page shown is its window's place", () => {
   at("/app/customize/plugins");
@@ -31,24 +53,40 @@ test("the page shown is its window's place", () => {
   expect(getWindowPlaces().customize).toBe("/app/customize/plugins");
 });
 
-test("a chat stops being a place once it turns incognito", () => {
+test("a chat becomes the Chats place once it loads as not incognito", async () => {
+  at("/app?chatId=own");
+  renderHook(() => useWindowPlaces());
+  loadChat("own", false);
+  await waitFor(() => expect(getWindowPlaces().chat).toBe("/app?chatId=own"));
+});
+
+test("an incognito chat leaves the Chats place as it was", async () => {
+  rememberWindowPlace("chat", "/app?chatId=own");
   at("/app?chatId=private");
   renderHook(() => useWindowPlaces());
-  expect(getWindowPlaces().chat).toBe("/app?chatId=private");
+  // The run lookup ends before the chat's load says it is incognito.
+  await act(async () => {});
+  expect(getWindowPlaces().chat).toBe("/app?chatId=own");
 
-  act(() => {
-    useChatSessionStore.getState().createSession("private", {
-      incognito: true,
-    });
-  });
-  // No place: the Chats tab opens its home, a new session.
-  expect(getWindowPlaces().chat).toBeUndefined();
+  loadChat("private", true);
+  expect(getWindowPlaces().chat).toBe("/app?chatId=own");
+});
+
+test("a run's chat opened by a plain link leaves the Chats place as it was", async () => {
+  rememberWindowPlace("chat", "/app?chatId=own");
+  mockRuns = { run: { task_id: "task" } };
+  at("/app?chatId=run");
+  renderHook(() => useWindowPlaces());
+  loadChat("run", false);
+  await waitFor(() =>
+    expect(getWindowPlaces().scheduled).toBe("/app?chatId=run")
+  );
+  expect(getWindowPlaces().chat).toBe("/app?chatId=own");
 });
 
 test("a shared chat is not the user's place in Chats", () => {
-  at("/app?chatId=own");
-  const view = renderHook(() => useWindowPlaces());
+  rememberWindowPlace("chat", "/app?chatId=own");
   at("/app/shared/someone-elses");
-  view.rerender();
+  renderHook(() => useWindowPlaces());
   expect(getWindowPlaces().chat).toBe("/app?chatId=own");
 });

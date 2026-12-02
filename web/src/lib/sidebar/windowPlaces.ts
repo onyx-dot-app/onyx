@@ -57,15 +57,15 @@ function update(
   );
   if (changed.length === 0) return;
   places = next;
-  try {
-    for (const windowName of changed) {
-      const href = next[windowName];
-      const key = STORAGE_KEY_PREFIX + windowName;
+  for (const windowName of changed) {
+    const href = next[windowName];
+    const key = STORAGE_KEY_PREFIX + windowName;
+    try {
       if (href) window.sessionStorage.setItem(key, href);
       else window.sessionStorage.removeItem(key);
+    } catch {
+      // Blocked or full storage: this place holds for this page only.
     }
-  } catch {
-    // Blocked or full storage: the places hold for this page only.
   }
   for (const listener of listeners) listener();
 }
