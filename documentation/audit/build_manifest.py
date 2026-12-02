@@ -117,6 +117,10 @@ COMPONENT_MAP = [
     ("admins/getting_started", ["auth-and-identity", "llm-providers", "connectors"]),
     ("overview/core_features/skills", ["skills", "core-chat-loop", "chat-frontend"]),
     (
+        "overview/core_features/plugins",
+        ["plugins", "mcp-and-custom-tools", "chat-frontend"],
+    ),
+    (
         "overview/core_features",
         [
             "core-chat-loop",
@@ -145,6 +149,15 @@ COMPONENT_MAP = [
     ("deployment/authentication", ["auth-and-identity"]),
     ("deployment/kubernetes/craft-firecracker", ["craft-sandboxes", "background-jobs"]),
     ("deployment", ["editions-and-gating", "multi-tenancy", "background-jobs"]),
+    (
+        "security/architecture/data_flows",
+        [
+            "craft-sandboxes",
+            "craft-external-apps",
+            "auth-and-identity",
+            "observability",
+        ],
+    ),
     ("security", ["auth-and-identity", "access-control", "observability"]),
     (
         "agent-wiki",
