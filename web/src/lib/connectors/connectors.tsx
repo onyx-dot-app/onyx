@@ -1131,6 +1131,52 @@ export const connectorConfigs: Record<
     ],
     advanced_values: [],
   },
+  jira_service_management: {
+    description: "connectors.jiraServiceManagement.description",
+    subtext: "connectors.jiraServiceManagement.subtext",
+    values: [
+      {
+        type: "text",
+        label: "connectors.jiraServiceManagement.fields.jsm_base_url.label",
+        name: "jsm_base_url",
+        optional: false,
+        placeholder:
+          "connectors.jiraServiceManagement.fields.jsm_base_url.placeholder",
+        subDescription: "siteUrl",
+      },
+      ATLASSIAN_SCOPED_TOKEN_FIELD,
+      {
+        type: "text",
+        label:
+          "connectors.jiraServiceManagement.fields.service_desk_project_key.label",
+        name: "service_desk_project_key",
+        optional: true,
+        description:
+          "connectors.jiraServiceManagement.fields.service_desk_project_key.description",
+      },
+      {
+        type: "checkbox",
+        label:
+          "connectors.jiraServiceManagement.fields.include_internal_comments.label",
+        name: "include_internal_comments",
+        optional: true,
+        default: false,
+        asCheckbox: true,
+        description:
+          "connectors.jiraServiceManagement.fields.include_internal_comments.description",
+      },
+      {
+        type: "list",
+        label:
+          "connectors.jiraServiceManagement.fields.comment_email_blacklist.label",
+        name: "comment_email_blacklist",
+        description:
+          "connectors.jiraServiceManagement.fields.comment_email_blacklist.description",
+        optional: true,
+      },
+    ],
+    advanced_values: [],
+  },
   salesforce: {
     description: "connectors.salesforce.description",
     values: [

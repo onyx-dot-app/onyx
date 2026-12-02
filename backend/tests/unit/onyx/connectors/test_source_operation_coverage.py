@@ -57,6 +57,11 @@ from onyx.connectors.google_drive.models import (
 )
 from onyx.connectors.google_utils.shared_constants import GoogleCredentialKind
 from onyx.connectors.jira.models import JiraGroupPage
+from onyx.connectors.jira_service_management.models import (
+    JsmComment,
+    JsmCustomerRequest,
+    JsmServiceDesk,
+)
 from onyx.connectors.microsoft_utils.drive_delta import (
     DriveDeltaFetchResult,
     DriveDeltaPage,
@@ -357,6 +362,35 @@ def _configure_youtrack_spy(spy: MagicMock) -> None:
     )
 
 
+def _configure_jsm_spy(spy: MagicMock) -> None:
+    desk = JsmServiceDesk.model_validate(
+        {
+            "id": "10",
+            "projectId": "10010",
+            "projectName": "IT Help",
+            "projectKey": "IT",
+        }
+    )
+    spy.verify_auth.return_value = [desk]
+    spy.list_service_desks.return_value = [desk]
+    spy.iterate_requests.side_effect = lambda **_kwargs: iter(
+        [
+            [
+                JsmCustomerRequest.model_validate(
+                    {
+                        "issueId": "2001",
+                        "issueKey": "IT-1",
+                        "serviceDeskId": "10",
+                    }
+                )
+            ]
+        ]
+    )
+    spy.list_request_comments.return_value = [
+        JsmComment.model_validate({"id": "c1", "body": "Public reply", "public": True})
+    ]
+
+
 def _configure_azure_datalake_spy(spy: MagicMock) -> None:
     """A container holding one file, so the read check reaches the download,
     in an account that Azure Resource Manager lists with one role assignment,
@@ -459,6 +493,7 @@ _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     DocumentSource.YOUTRACK: [_configure_youtrack_spy],
     DocumentSource.AZURE_DATALAKE: [_configure_azure_datalake_spy],
     DocumentSource.EGNYTE: [_configure_egnyte_spy],
+    DocumentSource.JIRA_SERVICE_MANAGEMENT: [_configure_jsm_spy],
 }
 
 # The connector config the checks read, per source (default: empty). Every
@@ -490,6 +525,13 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
         {"account_name": "onyxtest", "container_name": "docs", "path_prefix": "docs"}
     ],
     DocumentSource.EGNYTE: [{"folder_path": "/Shared/Docs"}],
+    DocumentSource.JIRA_SERVICE_MANAGEMENT: [
+        {
+            "jsm_base_url": "https://example.atlassian.net",
+            "service_desk_project_key": "IT",
+        },
+        {"jsm_base_url": "https://example.atlassian.net", "scoped_token": True},
+    ],
 }
 
 

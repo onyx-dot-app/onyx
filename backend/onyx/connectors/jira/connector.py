@@ -20,6 +20,7 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
 from onyx.connectors.cross_connector_utils.miscellaneous_utils import (
     is_atlassian_date_error,
+    rich_text,
     time_str_to_utc,
 )
 from onyx.connectors.exceptions import (
@@ -50,7 +51,6 @@ from onyx.connectors.jira.utils import (
     get_comment_strs,
     get_issue_field,
     get_named_field,
-    rich_text,
 )
 from onyx.connectors.models import (
     ConnectorCheckpoint,

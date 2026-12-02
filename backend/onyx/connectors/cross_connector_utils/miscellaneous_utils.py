@@ -209,3 +209,28 @@ def scoped_url(url: str, product: str) -> str:
     base_url = parsed.scheme + "://" + parsed.netloc
     cloud_id = get_cloudId(base_url)
     return f"https://api.atlassian.com/ex/{product}/{cloud_id}{parsed.path}"
+
+
+def extract_text_from_adf(adf: dict[str, Any] | None) -> str:
+    """Extracts plain text from Atlassian Document Format (ADF)."""
+    texts: list[str] = []
+
+    def _extract(node: dict[str, Any]) -> None:
+        if node.get("type") == "text":
+            text = node.get("text", "")
+            if text:
+                texts.append(text)
+        for child in node.get("content", []):
+            if isinstance(child, dict):
+                _extract(child)
+
+    if adf is not None:
+        _extract(adf)
+    return " ".join(texts)
+
+
+def rich_text(value: Any) -> str:
+    """Plain text of an Atlassian rich-text value: string or ADF document."""
+    if isinstance(value, str):
+        return value
+    return extract_text_from_adf(value if isinstance(value, dict) else None)

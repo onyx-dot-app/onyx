@@ -589,6 +589,9 @@
         },
         "federatedSlack": {
           "description": "クエリ時に Slack を検索"
+        },
+        "jiraServiceManagement": {
+          "description": "Atlassian サービスデスク"
         }
       }
     },
@@ -3916,6 +3919,28 @@
               "none": "このアプリ登録で 1 分あたりの RU を設定している他のコネクタはありません。",
               "hidden": "{count, plural, other {表示できないコネクタ # 件}}",
               "unavailable": "このアプリ登録を使用する他のコネクタの 1 分あたりの RU を読み込めませんでした。"
+            }
+          }
+        },
+        "jiraServiceManagement": {
+          "description": "Jira Service Management コネクターを設定",
+          "subtext": "インデックスを作成する Jira Service Management のサービスデスクとカスタマーリクエストを設定します。",
+          "fields": {
+            "jsm_base_url": {
+              "label": "サイト URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "service_desk_project_key": {
+              "label": "サービスデスク プロジェクトキー",
+              "description": "任意。インデックスを作成する特定のサービスデスクのプロジェクトキー（例: 'ITSM'）。空欄にすると、アクセス可能なすべてのサービスデスクがインデックスされます。"
+            },
+            "include_internal_comments": {
+              "label": "内部コメントを含める",
+              "description": "有効にすると、エージェント専用の内部メモが公開カスタマーポータルのコメントと一緒にインデックスされます。デフォルトでは無効です。"
+            },
+            "comment_email_blacklist": {
+              "label": "コメントのメール除外リスト",
+              "description": "インデックス作成からコメントを除外するメールアドレスの任意リスト（自動ボットの除外に便利です）。"
             }
           }
         }

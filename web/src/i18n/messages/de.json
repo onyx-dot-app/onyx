@@ -589,6 +589,9 @@
         },
         "federatedSlack": {
           "description": "Slack zur Abfragezeit durchsuchen"
+        },
+        "jiraServiceManagement": {
+          "description": "Atlassian Service Desk"
         }
       }
     },
@@ -3916,6 +3919,28 @@
               "none": "Kein anderer Connector mit dieser App-Registrierung legt RU pro Minute fest.",
               "hidden": "{count, plural, one {# Connector, den Sie nicht sehen können} other {# Connectors, die Sie nicht sehen können}}",
               "unavailable": "Die RU pro Minute der anderen Connectors mit dieser App-Registrierung konnten nicht geladen werden."
+            }
+          }
+        },
+        "jiraServiceManagement": {
+          "description": "Jira Service Management-Konnektor konfigurieren",
+          "subtext": "Legen Sie fest, welche Jira Service Management-Service Desks und Kundenanfragen indexiert werden.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Site-URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "service_desk_project_key": {
+              "label": "Service Desk-Projektschlüssel",
+              "description": "Optional. Projektschlüssel eines bestimmten Service Desks zur Indexierung (z. B. 'ITSM'). Leer lassen, um alle zugänglichen Service Desks zu indexieren."
+            },
+            "include_internal_comments": {
+              "label": "Interne Kommentare einschließen",
+              "description": "Wenn aktiviert, werden interne Agentennotizen zusammen mit öffentlichen Kundenportal-Kommentaren indexiert. Standardmäßig deaktiviert."
+            },
+            "comment_email_blacklist": {
+              "label": "Kommentar-E-Mail-Sperrliste",
+              "description": "Optionale Liste von E-Mail-Adressen, deren Kommentare von der Indexierung ausgeschlossen werden sollen (nützlich für automatisierte Bots)."
             }
           }
         }

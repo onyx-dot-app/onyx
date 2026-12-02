@@ -589,6 +589,9 @@
         },
         "federatedSlack": {
           "description": "查询时搜索 Slack"
+        },
+        "jiraServiceManagement": {
+          "description": "Atlassian 服务台"
         }
       }
     },
@@ -3916,6 +3919,28 @@
               "none": "此应用注册上没有其他连接器设置每分钟 RU。",
               "hidden": "{count, plural, other {# 个您无法查看的连接器}}",
               "unavailable": "无法加载此应用注册上其他连接器的每分钟 RU。"
+            }
+          }
+        },
+        "jiraServiceManagement": {
+          "description": "配置 Jira Service Management 连接器",
+          "subtext": "配置要索引的 Jira Service Management 服务台和客户请求。",
+          "fields": {
+            "jsm_base_url": {
+              "label": "站点 URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "service_desk_project_key": {
+              "label": "服务台项目键",
+              "description": "可选。要索引的特定服务台的项目键（例如 'ITSM'）。留空则索引所有可访问的服务台。"
+            },
+            "include_internal_comments": {
+              "label": "包含内部评论",
+              "description": "启用后，仅限代理查看的内部备注将与公开的客户门户评论一起索引。默认禁用。"
+            },
+            "comment_email_blacklist": {
+              "label": "评论邮箱黑名单",
+              "description": "可选的邮箱地址列表，其发表的评论将从索引中排除（适用于排除自动机器人）。"
             }
           }
         }

@@ -589,6 +589,9 @@
         },
         "federatedSlack": {
           "description": "البحث في Slack عند الاستعلام"
+        },
+        "jiraServiceManagement": {
+          "description": "مكتب خدمة Atlassian"
         }
       }
     },
@@ -3916,6 +3919,28 @@
               "none": "لا يوجد موصل آخر على تسجيل التطبيق هذا يحدد RU في الدقيقة.",
               "hidden": "{count, plural, one {موصل واحد لا يمكنك رؤيته} two {موصلان لا يمكنك رؤيتهما} few {# موصلات لا يمكنك رؤيتها} many {# موصلًا لا يمكنك رؤيته} other {# موصل لا يمكنك رؤيته}}",
               "unavailable": "تعذر تحميل RU في الدقيقة للموصلات الأخرى على تسجيل التطبيق هذا."
+            }
+          }
+        },
+        "jiraServiceManagement": {
+          "description": "تهيئة موصل Jira Service Management",
+          "subtext": "حدّد مكاتب خدمة Jira Service Management وطلبات العملاء المراد فهرستها.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "عنوان URL للموقع",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "service_desk_project_key": {
+              "label": "مفتاح مشروع مكتب الخدمة",
+              "description": "اختياري. مفتاح مشروع مكتب خدمة محدد للفهرسة (مثل 'ITSM'). اتركه فارغًا لفهرسة جميع مكاتب الخدمة المتاحة."
+            },
+            "include_internal_comments": {
+              "label": "تضمين التعليقات الداخلية",
+              "description": "عند التمكين، تتم فهرسة الملاحظات الداخلية الخاصة بالوكلاء إلى جانب تعليقات بوابة العملاء العامة. معطّل افتراضيًا."
+            },
+            "comment_email_blacklist": {
+              "label": "قائمة حظر البريد الإلكتروني للتعليقات",
+              "description": "قائمة اختيارية بعناوين البريد الإلكتروني التي ينبغي استبعاد تعليقاتها من الفهرسة (مفيدة للروبوتات الآلية)."
             }
           }
         }

@@ -15,6 +15,8 @@ _CONFLUENCE_ACCESS_TOKEN_KEY = "confluence_access_token"
 _CONFLUENCE_REFRESH_TOKEN_KEY = "confluence_refresh_token"
 _JIRA_USER_EMAIL_KEY = "jira_user_email"
 _JIRA_API_TOKEN_KEY = "jira_api_token"
+_JSM_USER_EMAIL_KEY = "jsm_user_email"
+_JSM_API_TOKEN_KEY = "jsm_api_token"
 
 
 class AtlassianOAuth(BaseModel):
@@ -95,4 +97,25 @@ class JiraCredentialCodec(FamilyCredentialCodec[AtlassianCredential]):
 
     def accepts(self, family_credential: AtlassianCredential) -> bool:
         # Jira cannot use or refresh a Confluence Cloud OAuth (3LO) token.
+        return family_credential.oauth is None
+
+
+class JsmCredentialCodec(FamilyCredentialCodec[AtlassianCredential]):
+    family = CredentialFamily.ATLASSIAN
+    family_model = AtlassianCredential
+
+    def to_family(self, source_json: dict[str, Any]) -> AtlassianCredential:
+        return AtlassianCredential(
+            email=source_json.get(_JSM_USER_EMAIL_KEY) or None,
+            token=source_json[_JSM_API_TOKEN_KEY],
+        )
+
+    def from_family(self, family_credential: AtlassianCredential) -> dict[str, Any]:
+        # JSM picks Cloud vs. Data Center by whether the email key is present.
+        source_json: dict[str, Any] = {_JSM_API_TOKEN_KEY: family_credential.token}
+        if family_credential.email:
+            source_json[_JSM_USER_EMAIL_KEY] = family_credential.email
+        return source_json
+
+    def accepts(self, family_credential: AtlassianCredential) -> bool:
         return family_credential.oauth is None

@@ -589,6 +589,9 @@
         },
         "federatedSlack": {
           "description": "Rechercher dans Slack à la requête"
+        },
+        "jiraServiceManagement": {
+          "description": "Centre de services Atlassian"
         }
       }
     },
@@ -3916,6 +3919,28 @@
               "none": "Aucun autre connecteur de cette inscription d’application ne définit de RU par minute.",
               "hidden": "{count, plural, one {# connecteur que vous ne pouvez pas voir} other {# connecteurs que vous ne pouvez pas voir}}",
               "unavailable": "Impossible de charger les RU par minute des autres connecteurs de cette inscription d’application."
+            }
+          }
+        },
+        "jiraServiceManagement": {
+          "description": "Configurer le connecteur Jira Service Management",
+          "subtext": "Configurez les centres de services Jira Service Management et les demandes clients à indexer.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "URL du site",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "service_desk_project_key": {
+              "label": "Clé de projet Service Desk",
+              "description": "Facultatif. Clé de projet d'un Service Desk spécifique à indexer (par exemple, 'ITSM'). Laissez vide pour indexer tous les Service Desks accessibles."
+            },
+            "include_internal_comments": {
+              "label": "Inclure les commentaires internes",
+              "description": "Lorsqu'elle est activée, les notes internes réservées aux agents sont indexées avec les commentaires publics du portail client. Désactivée par défaut."
+            },
+            "comment_email_blacklist": {
+              "label": "Liste noire des e-mails de commentaires",
+              "description": "Liste facultative d'adresses e-mail dont les commentaires doivent être exclus de l'indexation (utile pour les bots automatisés)."
             }
           }
         }

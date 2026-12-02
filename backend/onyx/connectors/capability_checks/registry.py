@@ -33,6 +33,9 @@ from onyx.connectors.google_drive.capability_checks import (
 )
 from onyx.connectors.hubspot.capability_checks import build_hubspot_indexing_checks
 from onyx.connectors.jira.capability_checks import build_jira_indexing_checks
+from onyx.connectors.jira_service_management.capability_checks import (
+    build_jsm_indexing_checks,
+)
 from onyx.connectors.linear.capability_checks import build_linear_indexing_checks
 from onyx.connectors.notion.capability_checks import build_notion_indexing_checks
 from onyx.connectors.onedrive.capability_checks import build_onedrive_indexing_checks
@@ -66,6 +69,7 @@ _INDEXING_CHECKS_BY_SOURCE: dict[DocumentSource, list[CapabilityCheck]] = {
     DocumentSource.ASANA: build_asana_indexing_checks(),
     DocumentSource.AZURE_DATALAKE: build_azure_datalake_indexing_checks(),
     DocumentSource.EGNYTE: build_egnyte_indexing_checks(),
+    DocumentSource.JIRA_SERVICE_MANAGEMENT: build_jsm_indexing_checks(),
 }
 
 
