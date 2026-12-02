@@ -835,6 +835,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // finished flow leaves instead of snapping away.
   const [onboardingLaidOut, setOnboardingLaidOut] = useState(onboardingVisible);
   if (onboardingVisible && !onboardingLaidOut) setOnboardingLaidOut(true);
+  // The page loader unmounts the panel with no exit, so `onExited` never comes.
+  if (!isReady && !onboardingVisible && onboardingLaidOut)
+    setOnboardingLaidOut(false);
   const noProvider =
     !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false;
   // Onboarding that showed without a provider keeps the input locked through
