@@ -187,17 +187,13 @@ def list_task_integration_views(
     return sorted(views, key=lambda view: (view.name.lower(), view.id))
 
 
-def replace_task_integrations__no_commit(
+def validate_task_links(
     db_session: Session,
     user: User,
-    task_id: UUID,
     integrations: list[IntegrationLinkConfiguration],
 ) -> None:
-    """Save the integrations of a task with their action settings. The owner
-    must have access to each integration, and each action key must be an
-    action of its integration. A stored link that the owner lost access to
-    is not in the catalog, so the editor cannot send it: it stays, and the
-    run blocks it until the access comes back."""
+    """The owner has access to each integration once, and each action key is
+    an action of its integration."""
     ids = [link.integration_id for link in integrations]
     if len(set(ids)) != len(ids):
         raise OnyxError(
@@ -216,6 +212,20 @@ def replace_task_integrations__no_commit(
         }
         if link.action_settings.actions.keys() - keys:
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Unknown integration action")
+
+
+def replace_task_integrations__no_commit(
+    db_session: Session,
+    user: User,
+    task_id: UUID,
+    integrations: list[IntegrationLinkConfiguration],
+) -> None:
+    """Save the integrations of a task with their action settings. The owner
+    must have access to each integration, and each action key must be an
+    action of its integration. A stored link that the owner lost access to
+    is not in the catalog, so the editor cannot send it: it stays, and the
+    run blocks it until the access comes back."""
+    validate_task_links(db_session, user, integrations)
     stored = {
         link.integration_id: link.action_settings
         for link in list_task_integration_links(db_session, task_id)

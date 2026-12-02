@@ -712,7 +712,20 @@ def inspect_plugin_upload(
     db_session: Session = Depends(get_session),
 ) -> PluginUploadPreview:
     new_name = _requested_name(name)
-    plugin_bundle = _read_plugin_upload(bundle)
+    return preview_plugin_upload(
+        _read_plugin_upload(bundle), save_as_new, plugin_id, new_name, user, db_session
+    )
+
+
+def preview_plugin_upload(
+    plugin_bundle: PluginBundle,
+    save_as_new: bool,
+    plugin_id: UUID | None,
+    new_name: str | None,
+    user: User,
+    db_session: Session,
+) -> PluginUploadPreview:
+    """What an upload of the plugin would save, without saving it."""
     target = _upload_target(
         plugin_bundle, save_as_new, plugin_id, new_name, user, db_session
     )

@@ -10,6 +10,7 @@ from onyx.file_store.file_store import FileStore
 from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
+    NormalizedSkillBundle,
     build_single_file_bundle,
     check_skill_md_size,
     compute_bundle_manifest,
@@ -26,6 +27,7 @@ from onyx.skills.models import (
     PluginNeed,
     PluginSkillContent,
     PluginVersionContent,
+    SkillDocument,
 )
 from onyx.utils.logger import setup_logger
 
@@ -55,6 +57,40 @@ def save_skill_bundle_bytes(
     )
 
 
+class CheckedSkillBundle(NamedTuple):
+    bundle: NormalizedSkillBundle
+    raw_skill_md: bytes
+    document: SkillDocument
+
+
+def check_skill_bundle(
+    bundle_bytes: bytes, filename: str | None, *, upload_limits: bool = True
+) -> CheckedSkillBundle:
+    """The checks of ``ingest_skill_bundle`` that store nothing: the files,
+    the size of ``SKILL.md``, its frontmatter and a name that no built-in
+    skill holds. A standalone ``SKILL.md``
+    becomes a one-file bundle."""
+    if filename is not None and filename.lower() == "skill.md":
+        bundle_bytes = build_single_file_bundle(SKILL_MD_NAME, bundle_bytes)
+    normalized = (
+        normalize_custom_bundle(bundle_bytes)
+        if upload_limits
+        else normalize_stored_bundle(bundle_bytes)
+    )
+    with open_bundle_zip(normalized.content) as bundle_zip:
+        raw_skill_md = bundle_zip.read(SKILL_MD_NAME)
+    check_skill_md_size(raw_skill_md)
+    document = parse_skill_document(
+        raw_skill_md, directory_name=normalized.source_directory
+    )
+    if document.metadata.name in BUILT_IN_SKILLS:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"skill name '{document.metadata.name}' is reserved",
+        )
+    return CheckedSkillBundle(normalized, raw_skill_md, document)
+
+
 def ingest_skill_bundle(
     bundle_bytes: bytes,
     filename: str | None,
@@ -79,21 +115,8 @@ def ingest_skill_bundle(
     for an edit of a saved bundle whose producer already applied the limits
     that fit the edit.
     """
-    is_standalone_skill_md = filename is not None and filename.lower() == "skill.md"
-    if is_standalone_skill_md:
-        bundle_bytes = build_single_file_bundle(SKILL_MD_NAME, bundle_bytes)
-
-    normalized = (
-        normalize_custom_bundle(bundle_bytes)
-        if upload_limits
-        else normalize_stored_bundle(bundle_bytes)
-    )
-    with open_bundle_zip(normalized.content) as bundle_zip:
-        raw_skill_md = bundle_zip.read(SKILL_MD_NAME)
-    check_skill_md_size(raw_skill_md)
-    document = parse_skill_document(
-        raw_skill_md,
-        directory_name=normalized.source_directory,
+    normalized, raw_skill_md, document = check_skill_bundle(
+        bundle_bytes, filename, upload_limits=upload_limits
     )
     name = document.metadata.name
     description = document.metadata.description
@@ -111,11 +134,6 @@ def ingest_skill_bundle(
         check_skill_md_size(raw_skill_md)
         document = parse_skill_document(raw_skill_md)
         name = expected_name
-    if name in BUILT_IN_SKILLS:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            f"skill name '{name}' is reserved",
-        )
     content = store_version_content(
         bundle_content,
         display_name=f"{name}.zip",
