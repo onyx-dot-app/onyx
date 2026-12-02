@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.12.0
+version: 0.12.1
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,15 +20,10 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: removed
-      description: Onyx Craft. configMap.ENABLE_CRAFT is no longer read, and
-        the chart fails to render when it is "true". The Craft sandbox pod
-        template, the sandbox image prepuller, the Craft Kubernetes version
-        check, the sandbox push Secret (auth.sandboxPushSecret) and its
-        NetworkPolicy (sandboxPushPolicy) are removed.
-        craft.sandboxRuntime still selects the chat sandbox runtime.
-    - kind: changed
-      description: The scheduled-tasks worker no longer depends on ENABLE_CRAFT.
+    - kind: added
+      description: configMap values ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY and
+        ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY set how often Zendesk permission
+        sync runs, in seconds. Empty keeps the 6-hour default.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it
