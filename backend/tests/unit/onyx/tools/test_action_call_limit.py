@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
 import pytest
+from redis.exceptions import RedisError
 
 from onyx.agents.tools import ToolInvocation
 from onyx.llm.cancellation import CancellationSignal
@@ -64,12 +65,27 @@ def test_each_minute_counts_on_its_own(cache: _FakeCache) -> None:
     assert sorted(cache.counts.values()) == [1, 3]
 
 
-def test_a_cache_error_lets_the_call_through() -> None:
+def test_a_cache_outage_lets_the_call_through() -> None:
     broken = MagicMock()
-    broken.incr.side_effect = RuntimeError("cache down")
+    broken.incr.side_effect = RedisError("cache down")
+    with (
+        patch.object(action_call_limit, "ACTION_CALLS_PER_MINUTE", 3),
+        patch.object(
+            action_call_limit, "get_cache_backend", return_value=broken
+        ) as backend,
+    ):
+        action_call_limit.count_action_call()
+    backend.assert_called_once_with(operation_timeout_s=1.0)
+
+
+def test_any_other_error_surfaces() -> None:
+    """Only a cache outage turns the limit off; a bug does not hide."""
+    broken = MagicMock()
+    broken.incr.side_effect = RuntimeError("bug")
     with (
         patch.object(action_call_limit, "ACTION_CALLS_PER_MINUTE", 3),
         patch.object(action_call_limit, "get_cache_backend", return_value=broken),
+        pytest.raises(RuntimeError),
     ):
         action_call_limit.count_action_call()
 

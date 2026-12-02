@@ -19,6 +19,25 @@ def _int_env_or_default(name: str, default: int) -> int:
         return default
 
 
+def _positive_int_env_or_none(name: str, default: int) -> int | None:
+    """Parse a positive int env var: ``default`` when unset, ``None`` when it
+    is not a positive integer. A bad value is logged, so it does not stop the
+    import of this module; the caller reads ``None`` as no limit."""
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value > 0:
+        return value
+    logging.getLogger(__name__).error(
+        "%s=%r is not a positive integer; the limit is off", name, raw
+    )
+    return None
+
+
 # Used for logging
 SLACK_CHANNEL_ID = "channel_id"
 
@@ -367,8 +386,8 @@ USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND = int(
 )
 # Outbound action calls (MCP, custom API and catalog app actions) a playground
 # tenant may make in one minute.
-PLAYGROUND_ACTION_CALLS_PER_MINUTE = int(
-    os.environ.get("PLAYGROUND_ACTION_CALLS_PER_MINUTE", "60")
+PLAYGROUND_ACTION_CALLS_PER_MINUTE = _positive_int_env_or_none(
+    "PLAYGROUND_ACTION_CALLS_PER_MINUTE", 60
 )
 # Megabytes one file uploaded to a File connector may have on the playground;
 # each file in a zip counts on its own.

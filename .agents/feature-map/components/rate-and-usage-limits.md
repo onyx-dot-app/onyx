@@ -314,14 +314,16 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `PlaygroundCapsNotice` and greys out the add option at a cap
   (`web/src/sections/integrations/AddIntegrationMenu.tsx`).
 - **Action calls a minute.** On the playground a tenant may make
-  `PLAYGROUND_ACTION_CALLS_PER_MINUTE` (60) outbound action calls a minute:
+  `PLAYGROUND_ACTION_CALLS_PER_MINUTE` (60; a value that is not a positive
+  integer is logged and turns the limit off) outbound action calls a minute:
   `backend/onyx/tools/action_call_limit.py:count_action_call`, called by
   `Tool.run` (`backend/onyx/tools/interface.py`) before `_run` for tools with
   `counts_as_action_call` (`MCPTool`, `ApiTool` and so its REST and GraphQL
   tools, `PresetActionTool`). Every runner goes through `Tool.run`: chat,
   agents, deep research and code mode. The count is a cache `incr` per tenant
   per clock minute (`action_calls:<minute>`), atomic on Redis and Postgres,
-  so the limit is exact; a cache error lets the call through. Past it the
+  so the limit is exact; a cache outage (`CACHE_TRANSIENT_ERRORS`, within a
+  1 s operation timeout) lets the call through. Past it the
   call raises `ToolCallException`, which the tool runner turns into an error
   result that tells the AI to explain the limit. Not a usage type: no
   database row, no tenant override.
