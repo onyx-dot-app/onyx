@@ -12,6 +12,7 @@ from onyx.llm.constants import LlmProviderNames
 from onyx.llm.interfaces import GenerationContext, LLMConfig
 from onyx.llm.model_request import (
     CODE_BLOCK_MARKDOWN,
+    merge_leading_system_messages,
     serialize_request,
 )
 from onyx.llm.model_request import AssistantMessage as ProviderAssistantMessage
@@ -227,6 +228,36 @@ def test_invoke_merges_leading_system_messages_unless_cached_separately(
     assert prompt[: len(system_messages)] == system_messages
     assert isinstance(prompt[-1], ProviderUserMessage)
     assert prompt[-1].content == "question"
+
+
+@pytest.mark.parametrize(
+    "cacheable_prefix,expected_prefix",
+    [
+        (0, 0),
+        (1, 0),
+        (2, 1),
+        (3, 2),
+    ],
+    ids=["none", "ends_inside_system_block", "whole_system_block", "user_after"],
+)
+def test_merge_leading_system_messages_adjusts_cacheable_prefix(
+    cacheable_prefix: int, expected_prefix: int
+) -> None:
+    question = ProviderUserMessage(content="question")
+    messages, prefix = merge_leading_system_messages(
+        [
+            ProviderSystemMessage(content="shared head"),
+            ProviderSystemMessage(content="user info"),
+            question,
+        ],
+        cacheable_prefix,
+    )
+
+    assert messages == [
+        ProviderSystemMessage(content="shared head\n\nuser info"),
+        question,
+    ]
+    assert prefix == expected_prefix
 
 
 def test_serialize_request_reenables_formatting_for_openai_reasoning_models() -> None:
