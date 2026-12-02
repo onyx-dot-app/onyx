@@ -623,6 +623,7 @@ type SidebarHeaderBrandingProps =
       renderAppLogo: (folded: boolean) => IconFunctionComponent;
       logo?: never;
       wordmark?: never;
+      home?: never;
     }
   | {
       renderAppLogo?: never;
@@ -636,6 +637,11 @@ type SidebarHeaderBrandingProps =
        * row is the mark and the name only; the rail holds the fold button.
        */
       wordmark: React.ReactNode;
+      /**
+       * Under a rail, the brand row (the mark and the name) links here, e.g.
+       * to the shown window's home. `label` names the link.
+       */
+      home?: { link: LinkProps; label: string };
     };
 
 type SidebarHeaderProps = SidebarHeaderBrandingProps & {
@@ -645,11 +651,6 @@ type SidebarHeaderProps = SidebarHeaderBrandingProps & {
    * when folded.
    */
   showLogoWhenFolded?: boolean;
-  /**
-   * Under a rail, the brand row (the mark and the name) links here, e.g. to
-   * the shown window's home. `label` names the link.
-   */
-  home?: { link: LinkProps; label: string };
   children?: React.ReactNode;
 };
 

@@ -527,12 +527,12 @@ export default function AppSidebar() {
       >
         {shownWindow === "agents" ? (
           <>
-            <BrandedSidebarHeader />
+            <BrandedSidebarHeader railWindow="agents" />
             <AgentsSidebarContent sensors={sensors} />
           </>
         ) : shownWindow === "scheduled" ? (
           <>
-            <BrandedSidebarHeader>
+            <BrandedSidebarHeader railWindow="scheduled">
               <div data-testid="new-scheduled-task">
                 <SidebarTab
                   icon={SvgPlus}
@@ -549,17 +549,17 @@ export default function AppSidebar() {
           </>
         ) : shownWindow === "customize" ? (
           <>
-            <BrandedSidebarHeader />
+            <BrandedSidebarHeader railWindow="customize" />
             <CustomizeSidebarContent />
           </>
         ) : shownWindow === "settings" ? (
           <>
-            <BrandedSidebarHeader />
+            <BrandedSidebarHeader railWindow="settings" />
             <SettingsSidebarContent />
           </>
         ) : (
           <>
-            <BrandedSidebarHeader>
+            <BrandedSidebarHeader railWindow="chat">
               <div data-testid="AppSidebar/new-session">
                 <SidebarTab
                   icon={SvgEditBig}

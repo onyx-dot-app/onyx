@@ -38,6 +38,7 @@ jest.mock("@/providers/UnsavedChangesNavigationProvider", () => ({
   }),
 }));
 jest.mock("@/lib/sidebar/hooks", () => ({
+  ...jest.requireActual("@/lib/sidebar/hooks"),
   useShowLogoWhenFolded: () => false,
 }));
 jest.mock("@/lib/app/components", () => ({

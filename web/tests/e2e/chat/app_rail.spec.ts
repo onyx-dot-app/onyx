@@ -111,6 +111,13 @@ test("the logo goes to the shown window's home", async ({ page }) => {
   await shell.clickLogo();
   await shell.expectUrl(/\/app\/customize\/skills$/);
   await shell.expectCustomizeSidebar();
+
+  // A peeked sidebar's logo goes to the peeked window's home.
+  await shell.foldSidebar();
+  await shell.hoverRailTab("agents");
+  await shell.expectAgentsSidebar();
+  await shell.clickLogo();
+  await shell.expectUrl(/\/app\/agents$/);
 });
 
 test("an agent's page stays in the Agents window", async ({ page }) => {
