@@ -188,8 +188,11 @@ def set_default_image_generation_config(
     Raises:
         ValueError: If config not found
     """
-    # Get the config to set as default
-    new_default = db_session.get(ImageGenerationConfig, image_provider_id)
+    # Locked, so a concurrent update_config commits first and its new model is
+    # read here, not the model it deletes.
+    new_default = db_session.get(
+        ImageGenerationConfig, image_provider_id, with_for_update=True
+    )
     if not new_default:
         raise ValueError(
             f"ImageGenerationConfig with image_provider_id {image_provider_id} not found"
@@ -204,7 +207,9 @@ def unset_default_image_generation_config(
     image_provider_id: str,
 ) -> None:
     """Unset a config as the default."""
-    config = db_session.get(ImageGenerationConfig, image_provider_id)
+    config = db_session.get(
+        ImageGenerationConfig, image_provider_id, with_for_update=True
+    )
     if not config:
         raise ValueError(
             f"ImageGenerationConfig with image_provider_id {image_provider_id} not found"
@@ -307,6 +312,28 @@ def create_default_image_gen_config_from_api_key(
             "Failed to create default image generation config %s", image_provider_id
         )
         return None
+
+
+def is_model_used_for_image_generation(
+    db_session: Session, llm_provider_id: int, model_name: str
+) -> bool:
+    """Whether an image generation config already points at this model. The
+    default is held per model, so two configs must not share one."""
+    return (
+        db_session.scalar(
+            select(ImageGenerationConfig.image_provider_id)
+            .join(
+                ModelConfiguration,
+                ModelConfiguration.id == ImageGenerationConfig.model_configuration_id,
+            )
+            .where(
+                ModelConfiguration.llm_provider_id == llm_provider_id,
+                ModelConfiguration.name == model_name,
+            )
+            .limit(1)
+        )
+        is not None
+    )
 
 
 def link_image_generation_model__no_commit(
