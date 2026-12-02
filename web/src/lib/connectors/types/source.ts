@@ -72,6 +72,7 @@ export enum ValidSources {
   AzureDatalake = "azure_datalake",
   Canvas = "canvas",
   Zoom = "zoom",
+  Shortcut = "shortcut",
 
   // Files of the former user library, kept for stored documents
   CraftFile = "craft_file",
