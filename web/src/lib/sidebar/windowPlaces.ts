@@ -14,11 +14,15 @@ const listeners = new Set<() => void>();
 export function getWindowPlaces(): WindowPlaces {
   if (places === null) {
     places = {};
-    for (const windowName of SIDEBAR_WINDOWS) {
-      const href = window.sessionStorage.getItem(
-        STORAGE_KEY_PREFIX + windowName
-      );
-      if (href) places[windowName] = href;
+    try {
+      for (const windowName of SIDEBAR_WINDOWS) {
+        const href = window.sessionStorage.getItem(
+          STORAGE_KEY_PREFIX + windowName
+        );
+        if (href) places[windowName] = href;
+      }
+    } catch {
+      // Blocked storage: the places hold for this page only.
     }
   }
   return places;
@@ -36,48 +40,63 @@ export function subscribeWindowPlaces(listener: () => void): () => void {
   };
 }
 
-function save(next: WindowPlaces) {
+/** Keeps the places that `keep` accepts, and stores only what changed. */
+function update(
+  keep: (windowName: SidebarWindow, href: string) => boolean,
+  add?: { windowName: SidebarWindow; href: string }
+) {
+  const current = getWindowPlaces();
+  const next: WindowPlaces = {};
+  for (const windowName of SIDEBAR_WINDOWS) {
+    const href = current[windowName];
+    if (href !== undefined && keep(windowName, href)) next[windowName] = href;
+  }
+  if (add) next[add.windowName] = add.href;
+  const changed = SIDEBAR_WINDOWS.filter(
+    (windowName) => next[windowName] !== current[windowName]
+  );
+  if (changed.length === 0) return;
   places = next;
   try {
-    for (const windowName of SIDEBAR_WINDOWS) {
+    for (const windowName of changed) {
       const href = next[windowName];
       const key = STORAGE_KEY_PREFIX + windowName;
       if (href) window.sessionStorage.setItem(key, href);
       else window.sessionStorage.removeItem(key);
     }
   } catch {
-    // Storage can be full or blocked; the places still hold for this page.
+    // Blocked or full storage: the places hold for this page only.
   }
   for (const listener of listeners) listener();
 }
 
+/** Makes `href` the window's place. A page is one window's place, so a page
+ * that moves to another window (a scheduled run's chat, once its run is
+ * known) leaves the first. */
 export function rememberWindowPlace(windowName: SidebarWindow, href: string) {
-  const current = getWindowPlaces();
-  if (current[windowName] !== href) save({ ...current, [windowName]: href });
+  update((_, place) => place !== href, { windowName, href });
 }
 
 /** Forgets the window's place if it is `href`. */
 export function forgetWindowPlace(windowName: SidebarWindow, href: string) {
-  const { [windowName]: place, ...rest } = getWindowPlaces();
-  if (place === href) save(rest);
+  update((name, place) => name !== windowName || place !== href);
 }
 
 /** Forgets every place that shows the chat (any chat, with no id), e.g.
  * once it is deleted. */
 export function forgetChatPlaces(chatSessionId?: string) {
-  const current = getWindowPlaces();
-  const kept: WindowPlaces = {};
-  for (const windowName of SIDEBAR_WINDOWS) {
-    const href = current[windowName];
-    if (href === undefined) continue;
+  update((_, href) => {
     const chatId = new URL(href, window.location.origin).searchParams.get(
       SEARCH_PARAM_NAMES.CHAT_ID
     );
-    if (
+    return (
       chatId === null ||
       (chatSessionId !== undefined && chatId !== chatSessionId)
-    )
-      kept[windowName] = href;
-  }
-  if (Object.keys(kept).length !== Object.keys(current).length) save(kept);
+    );
+  });
+}
+
+/** Forgets every place, e.g. on logout, so the next user starts fresh. */
+export function clearWindowPlaces() {
+  update(() => false);
 }

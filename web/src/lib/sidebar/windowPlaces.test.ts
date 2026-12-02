@@ -46,3 +46,30 @@ test("a deleted chat leaves every window that shows it", () => {
     customize: "/app/customize/skills",
   });
 });
+
+test("a page moves to the window that remembers it last", () => {
+  const store = freshStore();
+  store.rememberWindowPlace("chat", "/app?chatId=run");
+  store.rememberWindowPlace("scheduled", "/app?chatId=run");
+  expect(store.getWindowPlaces()).toEqual({ scheduled: "/app?chatId=run" });
+});
+
+test("clearing forgets every place, also after a reload", () => {
+  freshStore().rememberWindowPlace("agents", "/app/agents/7");
+  freshStore().clearWindowPlaces();
+  expect(freshStore().getWindowPlaces()).toEqual({});
+});
+
+test("blocked storage keeps places for the page and does not throw", () => {
+  const store = freshStore();
+  jest.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+    throw new DOMException("blocked", "SecurityError");
+  });
+  try {
+    expect(store.getWindowPlaces()).toEqual({});
+    store.rememberWindowPlace("customize", "/app/customize/plugins");
+    expect(store.getWindowPlaces().customize).toBe("/app/customize/plugins");
+  } finally {
+    jest.restoreAllMocks();
+  }
+});

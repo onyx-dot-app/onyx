@@ -9,6 +9,7 @@ import {
   sendMessage,
 } from "@/app/app/services/lib";
 import {
+  clearWindowPlaces,
   getWindowPlaces,
   rememberWindowPlace,
 } from "@/lib/sidebar/windowPlaces";
@@ -119,6 +120,7 @@ test("sendMessage sends each mention once, up to the per-message limit", async (
 });
 
 test("a deleted chat is no rail window's place", async () => {
+  clearWindowPlaces();
   rememberWindowPlace("chat", "/app?chatId=gone");
   const fetchSpy = jest
     .spyOn(global, "fetch")

@@ -1180,7 +1180,8 @@ to the page the user last had in that window, and the tab of the window shown
 goes to its home (Chats: a new session); folded, that click only opens the
 sidebar. `lib/sidebar/hooks.ts:useWindowPlaces` records each window's last page
 in `sessionStorage` (`lib/sidebar/windowPlaces.ts`), per browser tab. It skips
-incognito and shared chats, and `deleteChatSession` forgets a deleted chat. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
+incognito and shared chats; `deleteChatSession` and `deleteAllChatSessions`
+forget deleted chats, and `logout` forgets every place. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 

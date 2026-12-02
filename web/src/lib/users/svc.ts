@@ -1,4 +1,5 @@
 import { mutate } from "swr";
+import { clearWindowPlaces } from "@/lib/sidebar/windowPlaces";
 import { User, UserPersonalization } from "@/lib/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { CustomRefreshTokenResponse } from "@/lib/users/types";
@@ -64,6 +65,7 @@ export async function logout(): Promise<Response> {
     ]);
     useChatSessionStore.getState().suppressRunMarkers();
     useUnseenRuns.getState().clearAll();
+    clearWindowPlaces();
     removeStorageKeys("local", [draftKey("chat", "")]);
     // Drop the cached /api/me so any subsequent useCurrentUser read does not
     // hand callers the just-signed-out user from the SWR dedup window.

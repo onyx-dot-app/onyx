@@ -1,7 +1,7 @@
 import { act, renderHook } from "@tests/setup/test-utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { useWindowPlaces } from "@/lib/sidebar/hooks";
-import { getWindowPlaces } from "@/lib/sidebar/windowPlaces";
+import { clearWindowPlaces, getWindowPlaces } from "@/lib/sidebar/windowPlaces";
 
 let mockPathname = "/app";
 let mockSearch = new URLSearchParams();
@@ -21,6 +21,7 @@ function at(url: string) {
 }
 
 beforeEach(() => {
+  clearWindowPlaces();
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
 });
 
