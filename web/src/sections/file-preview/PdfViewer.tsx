@@ -334,49 +334,47 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
               previewWidth={thumbnails.previewWidth}
               hidden={!thumbnails.show}
             >
-              {() => (
-                <div
-                  ref={thumbnailColumn}
-                  role="toolbar"
-                  aria-orientation="vertical"
-                  // Not a tab stop: its current page is
-                  tabIndex={-1}
-                  className="h-full overflow-y-auto overscroll-contain p-2"
-                  aria-label={t("pdf.thumbnails.label")}
-                  onKeyDown={(event) => {
-                    // Up and the reading direction's back arrow go back one
-                    // page; Down and its forward arrow go on one
-                    const back = rtl ? "ArrowRight" : "ArrowLeft";
-                    const forward = rtl ? "ArrowLeft" : "ArrowRight";
-                    const step =
-                      event.key === "ArrowUp" || event.key === back
-                        ? -1
-                        : event.key === "ArrowDown" || event.key === forward
-                          ? 1
-                          : 0;
-                    if (event.defaultPrevented || step === 0) return;
-                    event.preventDefault();
-                    selectPage(pageNumber + step);
-                  }}
-                >
-                  <Section gap={2} height="auto">
-                    {Array.from({ length: pageCount }, (_, index) => (
-                      <PdfThumbnail
-                        key={index + 1}
-                        page={index + 1}
-                        width={thumbnailWidth.width}
-                        observeBox={
-                          index === 0 ? thumbnailWidth.observeBox : undefined
-                        }
-                        defaultAspectRatio={firstPageAspectRatio}
-                        active={pageNumber === index + 1}
-                        column={thumbnailColumn}
-                        onSelect={selectPage}
-                      />
-                    ))}
-                  </Section>
-                </div>
-              )}
+              <div
+                ref={thumbnailColumn}
+                role="toolbar"
+                aria-orientation="vertical"
+                // Not a tab stop: its current page is
+                tabIndex={-1}
+                className="h-full overflow-y-auto overscroll-contain p-2"
+                aria-label={t("pdf.thumbnails.label")}
+                onKeyDown={(event) => {
+                  // Up and the reading direction's back arrow go back one
+                  // page; Down and its forward arrow go on one
+                  const back = rtl ? "ArrowRight" : "ArrowLeft";
+                  const forward = rtl ? "ArrowLeft" : "ArrowRight";
+                  const step =
+                    event.key === "ArrowUp" || event.key === back
+                      ? -1
+                      : event.key === "ArrowDown" || event.key === forward
+                        ? 1
+                        : 0;
+                  if (event.defaultPrevented || step === 0) return;
+                  event.preventDefault();
+                  selectPage(pageNumber + step);
+                }}
+              >
+                <Section gap={2} height="auto">
+                  {Array.from({ length: pageCount }, (_, index) => (
+                    <PdfThumbnail
+                      key={index + 1}
+                      page={index + 1}
+                      width={thumbnailWidth.width}
+                      observeBox={
+                        index === 0 ? thumbnailWidth.observeBox : undefined
+                      }
+                      defaultAspectRatio={firstPageAspectRatio}
+                      active={pageNumber === index + 1}
+                      column={thumbnailColumn}
+                      onSelect={selectPage}
+                    />
+                  ))}
+                </Section>
+              </div>
             </PreviewSidebar>
             <div
               ref={observeViewport}

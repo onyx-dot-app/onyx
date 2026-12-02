@@ -253,7 +253,7 @@ func TestRunInstallFreshLiteNoPrompt(t *testing.T) {
 	if err != nil || m == nil {
 		t.Fatalf("manifest: %v, %v", m, err)
 	}
-	if m.InstalledTag != "edge" || m.Mode != state.ModeLite || m.IncludeCraft {
+	if m.InstalledTag != "edge" || m.Mode != state.ModeLite {
 		t.Errorf("manifest = %+v", m)
 	}
 	if len(m.Files) < 6 {
@@ -634,9 +634,9 @@ func TestFreshStandardInstallStartsWithoutMinIO(t *testing.T) {
 	shimDockerOnPath(t)
 	root := t.TempDir()
 	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
-	// --include-craft implies standard mode without a prompt.
+	// --standard selects standard mode without a prompt.
 	if err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, IncludeCraft: true, Tag: "edge", Dir: root, NoWait: true,
+		NoPrompt: true, Standard: true, Tag: "edge", Dir: root, NoWait: true,
 	}); err != nil {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
@@ -928,42 +928,16 @@ func TestInstallPullFailureRemovesFreshEnv(t *testing.T) {
 	}
 }
 
-// Craft binds the docker socket, so it is something to opt into rather than
-// something to be shown. --include-craft still installs it; the mode question
-// must not put it in front of someone who didn't ask.
-func TestModeQuestionDoesNotOfferCraft(t *testing.T) {
-	isolateEnv(t)
-	shimDockerOnPath(t)
-	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
-	deps.IOS.IsStdinTTY, deps.IOS.IsStdoutTTY = true, true
-	deps.IOS.In = bytes.NewBufferString(strings.Repeat("\n", 8)) // accept every default
-
-	if err := RunInstall(context.Background(), deps, Options{
-		Dir: t.TempDir(), NoWait: true, Local: true,
-	}); err != nil {
-		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
-	}
-	out := outBuf(deps).String()
-	_, asked, found := strings.Cut(out, "Deployment mode")
-	if !found {
-		t.Fatalf("the mode question was never asked:\n%s", out)
-	}
-	options, _, _ := strings.Cut(asked, "Choose an option")
-	if strings.Contains(options, "Craft") {
-		t.Errorf("the mode question still offers Craft:%s", options)
-	}
-}
-
 // Leaving lite mode has to undo lite's .env adjustments, or the "standard"
 // deployment keeps storing files in Postgres and never starts the object store.
 func TestInstallRestoresStandardFileStoreWhenLeavingLite(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
 	root := installFixture(t, runner, "v4.0.0") // lite
 
-	// --include-craft implies standard mode on a rerun.
+	// --standard leaves lite mode on a rerun.
 	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
 	if err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, IncludeCraft: true, Dir: root, NoWait: true,
+		NoPrompt: true, Standard: true, Dir: root, NoWait: true,
 	}); err != nil {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
@@ -1003,7 +977,7 @@ func TestLeavingLiteRestoresTheLegacyStoreAnInstallRanOn(t *testing.T) {
 
 	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
 	if err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, IncludeCraft: true, Dir: root, NoWait: true,
+		NoPrompt: true, Standard: true, Dir: root, NoWait: true,
 	}); err != nil {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
@@ -1107,7 +1081,7 @@ func TestInstallModeSwitchKeepsUserProfiles(t *testing.T) {
 	// And back out: s3-filestore returns alongside it.
 	deps = testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
 	if err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, IncludeCraft: true, Dir: root, NoWait: true,
+		NoPrompt: true, Standard: true, Dir: root, NoWait: true,
 	}); err != nil {
 		t.Fatalf("switch back to standard: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
@@ -1127,9 +1101,9 @@ func TestInstallMissingFileAtRefDoesNotDisableFetching(t *testing.T) {
 		if r.Method == http.MethodHead {
 			return
 		}
-		// The craft overlay is fetched before the nginx files but after the
+		// The README is fetched before the nginx files but after the
 		// compose file; only it is absent at this ref.
-		if strings.HasSuffix(r.URL.Path, "docker-compose.craft.yml") {
+		if strings.HasSuffix(r.URL.Path, "README.md") {
 			http.NotFound(w, r)
 			return
 		}
@@ -1140,12 +1114,12 @@ func TestInstallMissingFileAtRefDoesNotDisableFetching(t *testing.T) {
 	root := t.TempDir()
 	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, raw)
 	if err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, IncludeCraft: true, Tag: "v4.2.0", Dir: root, NoWait: true,
+		NoPrompt: true, Standard: true, Tag: "v4.2.0", Dir: root, NoWait: true,
 	}); err != nil {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
 
-	// Fetched after the missing overlay: still sourced from the ref.
+	// Fetched after the missing README: still sourced from the ref.
 	nginx, err := os.ReadFile(filepath.Join(root, "data", "nginx", "app.conf.template"))
 	if err != nil {
 		t.Fatal(err)
@@ -1153,12 +1127,12 @@ func TestInstallMissingFileAtRefDoesNotDisableFetching(t *testing.T) {
 	if string(nginx) != upstream {
 		t.Errorf("nginx config fell back to embedded after an unrelated 404:\n%s", nginx)
 	}
-	craft, err := os.ReadFile(filepath.Join(root, "deployment", "docker-compose.craft.yml"))
+	readme, err := os.ReadFile(filepath.Join(root, "README.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(craft) == upstream {
-		t.Error("craft overlay should have come from the embedded copy")
+	if string(readme) == upstream {
+		t.Error("README should have come from the embedded copy")
 	}
 }
 

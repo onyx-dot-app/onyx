@@ -7,11 +7,11 @@ from pydantic import JsonValue
 from onyx.agents.tools import ToolInvocation
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     HarnessSandbox,
     HarnessSandboxError,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
     session_workspace,
 )

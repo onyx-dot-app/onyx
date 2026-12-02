@@ -20,7 +20,7 @@ import (
 // leaves out the README: prod installs are typically adopted in place
 // (sometimes inside a checked-out source tree), and dropping a README into
 // someone's root is not adoption.
-func managedFiles(prod, lite, craft, dev bool) []deployfiles.File {
+func managedFiles(prod, lite, dev bool) []deployfiles.File {
 	var files []deployfiles.File
 	if prod {
 		files = []deployfiles.File{
@@ -48,9 +48,6 @@ func managedFiles(prod, lite, craft, dev bool) []deployfiles.File {
 	if lite {
 		files = append(files, deployfiles.LiteOverlay)
 	}
-	if craft {
-		files = append(files, deployfiles.CraftOverlay)
-	}
 	if dev {
 		files = append(files, deployfiles.DevOverlay)
 	}
@@ -60,7 +57,7 @@ func managedFiles(prod, lite, craft, dev bool) []deployfiles.File {
 // managedFileSet is managedFiles for this run's mode, plus the sandbox
 // overlay when it is on.
 func (in *installer) managedFileSet() []deployfiles.File {
-	files := managedFiles(in.prod, in.lite, in.craft, in.dev)
+	files := managedFiles(in.prod, in.lite, in.dev)
 	if in.sandbox {
 		files = append(files, deployfiles.SandboxOverlay)
 	}
@@ -197,19 +194,48 @@ func (in *installer) materializeFiles(
 }
 
 // removeOverlayIfPresent deletes a deselected overlay (e.g. switching from
-// lite to standard) and drops it from the manifest.
-func (in *installer) removeOverlayIfPresent(f deployfiles.File, manifest *state.Manifest, reason string) error {
-	dest := filepath.Join(in.root.Dir, filepath.FromSlash(f.DestRel))
+// lite to standard) and drops it from the manifest. A copy the CLI cannot
+// vouch for (hand-edited, or from before the manifest) is backed up first.
+// It reports whether it removed a file.
+func (in *installer) removeOverlayIfPresent(destRel string, manifest *state.Manifest, reason string) (bool, error) {
+	dest := filepath.Join(in.root.Dir, filepath.FromSlash(destRel))
 	if _, err := os.Stat(dest); os.IsNotExist(err) {
-		return nil
+		return false, nil
+	}
+	edited, err := manifest.UserEdited(in.root.Dir, destRel)
+	if err != nil {
+		return false, err
+	}
+	if edited {
+		if err := in.backupFile(dest, destRel, manifest); err != nil {
+			return false, err
+		}
 	}
 	if err := os.Remove(dest); err != nil {
-		return fmt.Errorf("failed to remove %s: %w", f.DestRel, err)
+		return false, fmt.Errorf("failed to remove %s: %w", destRel, err)
 	}
-	if err := manifest.ForgetFile(in.root.Dir, f.DestRel); err != nil {
+	if err := manifest.ForgetFile(in.root.Dir, destRel); err != nil {
+		return false, err
+	}
+	in.infof("Removed %s (%s)", destRel, reason)
+	return true, nil
+}
+
+// craftOverlayRel is the overlay of the removed Onyx Craft feature. Install
+// and upgrade remove it from earlier deployments.
+const craftOverlayRel = "deployment/docker-compose.craft.yml"
+
+// retireCraftOverlay removes the Craft overlay. Without the sandbox overlay,
+// the next `up` gets --remove-orphans so the Craft sandbox-proxy container
+// stops. With the sandbox overlay, its own sandbox-proxy service replaces it.
+func (in *installer) retireCraftOverlay(manifest *state.Manifest) error {
+	removed, err := in.removeOverlayIfPresent(craftOverlayRel, manifest, "Onyx Craft was removed")
+	if err != nil {
 		return err
 	}
-	in.infof("Removed %s (%s)", f.DestRel, reason)
+	if removed && !in.sandbox {
+		in.removeOrphans = true
+	}
 	return nil
 }
 
@@ -236,11 +262,16 @@ func (in *installer) backupFile(dest, destRel string, manifest *state.Manifest) 
 		fromTag = manifest.InstalledTag
 	}
 	backup := fmt.Sprintf("%s.bak-%s-%d", dest, fromTag, time.Now().Unix())
+	info, err := os.Stat(dest)
+	if err != nil {
+		return err
+	}
 	data, err := os.ReadFile(dest)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(backup, data, 0644); err != nil {
+	// Keep the original's mode: an overlay can hold credentials.
+	if err := os.WriteFile(backup, data, info.Mode().Perm()); err != nil {
 		return fmt.Errorf("failed to back up %s: %w", destRel, err)
 	}
 	in.infof("Backed up %s to %s", destRel, filepath.Base(backup))

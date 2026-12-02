@@ -19,14 +19,12 @@ ROOT = Path(__file__).resolve().parents[3]
 LABEL = "app.onyx.dev.image"
 SOURCE_LABEL = "app.onyx.dev.source"
 OWNER_LABEL = "app.onyx.dev.checkout"
+# The chart's chat sandbox PodTemplate (harness-sandbox-podtemplate.yaml).
+HARNESS_POD_TEMPLATE = "harness-sandbox-pod"
 IMAGES = {
     "backend": (
         os.environ.get("BACKEND_IMAGE", "onyxdotapp/onyx-backend:dev"),
         "backend",
-    ),
-    "sandbox": (
-        os.environ.get("SANDBOX_IMAGE", "onyxdotapp/sandbox:dev"),
-        "backend/onyx/server/features/build/sandbox/image",
     ),
 }
 
@@ -240,57 +238,6 @@ def images(args: argparse.Namespace) -> int:
                     "--request-timeout=200s",
                     timeout=210,
                 )
-        else:
-            template = json.loads(
-                run(
-                    "kubectl",
-                    "--context",
-                    f"kind-{args.cluster_name}",
-                    "--request-timeout=30s",
-                    "-n",
-                    args.sandbox_namespace,
-                    "get",
-                    "podtemplate",
-                    "sandbox-pod",
-                    "-o",
-                    "json",
-                    capture=True,
-                )
-            )
-            spec = template["template"]["spec"]
-            patches = []
-            for group in ("containers", "initContainers"):
-                for index, container in enumerate(spec.get(group, [])):
-                    if container["name"] not in {"sandbox", "sandbox-init", "sidecar"}:
-                        continue
-                    for field, value in (
-                        ("image", image),
-                        ("imagePullPolicy", "IfNotPresent"),
-                    ):
-                        patches.append(
-                            {
-                                "op": "add",
-                                "path": f"/template/spec/{group}/{index}/{field}",
-                                "value": value,
-                            }
-                        )
-            if not patches:
-                raise ValueError("Sandbox PodTemplate has no recognized containers")
-            run(
-                "kubectl",
-                "--context",
-                f"kind-{args.cluster_name}",
-                "--request-timeout=30s",
-                "-n",
-                args.sandbox_namespace,
-                "patch",
-                "podtemplate",
-                "sandbox-pod",
-                "--type=json",
-                "-p",
-                json.dumps(patches),
-            )
-            print("Existing sandboxes retain their image. No live sandbox was deleted.")
         kube(
             args,
             "get",
@@ -431,33 +378,19 @@ def doctor(args: argparse.Namespace) -> int:
             args.sandbox_namespace,
             "get",
             "podtemplate",
-            "sandbox-pod",
+            HARNESS_POD_TEMPLATE,
             "-o",
-            "json",
+            "name",
         )
-        if result is not None and result.returncode == 0:
-            spec = json.loads(result.stdout)["template"]["spec"]
-            containers = [
-                c
-                for group in ("containers", "initContainers")
-                for c in spec.get(group, [])
-                if c["name"] in {"sandbox", "sandbox-init", "sidecar"}
-            ]
-            matches = {c["name"] for c in containers} == {
-                "sandbox",
-                "sandbox-init",
-                "sidecar",
-            } and all(
-                c["image"] == IMAGES["sandbox"][0]
-                and c.get("imagePullPolicy") in {"IfNotPresent", "Never"}
-                for c in containers
-            )
-            report(
-                "PASS" if matches else "FAIL",
-                "Sandbox PodTemplate uses the selected local image without registry pulls; repair with make craft-sandbox-image",
-            )
-        else:
-            report("FAIL", "Sandbox PodTemplate unavailable; run make craft-up")
+        rendered = result is not None and result.returncode == 0
+        report(
+            "PASS" if rendered else "FAIL",
+            f"Chat sandbox PodTemplate {HARNESS_POD_TEMPLATE} is rendered"
+            if rendered
+            else f"Chat sandbox PodTemplate {HARNESS_POD_TEMPLATE} is missing; "
+            "run make craft-up, and keep harnessSandbox.enabled and "
+            "vectorDB.enabled on with craft.sandboxRuntime auto or pod",
+        )
 
     if available["telepresence"]:
         result = probe("telepresence", "status", "--output", "json")
@@ -523,11 +456,10 @@ sys.path.insert(0, sys.argv[1])
 from runtime import Cluster
 cluster = Cluster(Path(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5])
 env = cluster.environment()
-required = ('POSTGRES_HOST', 'SANDBOX_PROXY_HOST', 'SANDBOX_CONTAINER_IMAGE', 'ONYX_SERVER_URL', 'ONYX_SANDBOX_PUSH_PRIVATE_KEY')
+required = ('POSTGRES_HOST', 'SANDBOX_PROXY_HOST', 'ONYX_SERVER_URL')
 print(json.dumps({
     'missing': [key for key in required if not env.get(key) or env[key].startswith('<')],
     'model_key': bool(env.get('GEN_AI_API_KEY')),
-    'image': env.get('SANDBOX_CONTAINER_IMAGE') == sys.argv[6],
 }))
 """
         result = probe(
@@ -539,7 +471,6 @@ print(json.dumps({
             args.cluster_name,
             args.namespace,
             args.sandbox_namespace,
-            IMAGES["sandbox"][0],
         )
         if result is None or result.returncode:
             report(
@@ -553,10 +484,6 @@ print(json.dumps({
                 "FAIL" if missing else "PASS",
                 "Effective Craft configuration"
                 + (f": fill {', '.join(missing)}" if missing else " is available"),
-            )
-            report(
-                "PASS" if env_status["image"] else "FAIL",
-                "Effective sandbox image matches the selected local image",
             )
             report(
                 "PASS" if env_status["model_key"] else "WARN",

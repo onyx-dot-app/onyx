@@ -24,7 +24,7 @@ Stores:
 - Chat sessions and query history
 - Credentials for LLM providers, connectors, and actions
 - Document metadata and document access control information
-- Craft sessions, approvals, and scheduled tasks
+- Approvals and scheduled tasks
 
 **Encryption**: Relies on the disk encryption of the deployment.
 Onyx also encrypts stored credentials with AES when you set `ENCRYPTION_KEY_SECRET` (Enterprise Edition).
@@ -61,7 +61,7 @@ or any S3-compatible service. Onyx Lite stores files in Postgres instead.
 Stores:
 - Original documents from connectors and user uploads (PDFs, Word documents, and so on)
 - Document attachments and media files
-- Chat attachments, generated images, Craft sandbox snapshots, and branding assets
+- Chat attachments, generated images, sandbox snapshots, and branding assets
 - Temporary files during document processing
 
 **Encryption**: Relies on the disk encryption of the deployment.

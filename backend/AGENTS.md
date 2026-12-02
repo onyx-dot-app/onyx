@@ -75,7 +75,7 @@ adds an import across one of these boundaries. The contracts are in `lint/import
 | `model_server` | `ee`, `scripts`, `lint`, `tests`, and `onyx` except the modules that `Dockerfile.model_server` copies |
 | `onyx`, `ee` | `model_server`, `scripts`, `lint` |
 | `ee`, `model_server`, `shared_configs`, `scripts`, `lint`, `alembic` | `tests` |
-| `onyx/server/features/build/sandbox/image` (sandbox daemon) | Any backend package |
+| `onyx/server/features/sandbox/image` (sandbox daemon) | Any backend package |
 | `onyx/skills/builtin` | Any backend package. `onyx` and `ee` must not import it |
 | `onyx`, `ee` | The entry points `onyx.main`, `ee.onyx.main`, `onyx.mcp_server_main`, `onyx.webhook_server_main` |
 | `onyx`, `ee` | `onyx.mcp_server` and `onyx.webhook_server`, except from their entry points |
@@ -113,7 +113,7 @@ Onyx uses Celery for asynchronous task processing. Worker apps live in
 | `heavy` | Resource-intensive ops: pruning, document permissions sync, external group sync, CSV generation |
 | `monitoring` | System health monitoring & metrics collection |
 | `user_file_processing` | User-uploaded file indexing & project synchronization |
-| `scheduled_tasks` | Executes user-scheduled (Craft) task runs |
+| `scheduled_tasks` | Executes user-scheduled task runs |
 | `beat` | Scheduler for periodic tasks; uses `DynamicTenantScheduler` for multi-tenant support |
 
 Key facts:

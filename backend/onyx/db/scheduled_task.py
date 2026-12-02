@@ -43,7 +43,7 @@ from onyx.db.notification import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.craft import replace_task_integrations__no_commit
-from onyx.server.features.build.scheduled_tasks.schedule import (
+from onyx.server.features.scheduled_tasks.schedule import (
     EditorMode,
     compute_next_dispatch_at,
 )

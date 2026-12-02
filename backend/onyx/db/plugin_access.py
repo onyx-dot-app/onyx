@@ -60,7 +60,6 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     PluginInstallationPolicy,
-    SandboxStatus,
     SkillSharePermission,
 )
 from onyx.db.models import (
@@ -71,7 +70,6 @@ from onyx.db.models import (
     Plugin__UserGroup,
     PluginSkill,
     PluginVersion,
-    Sandbox,
     User,
     User__UserGroup,
     UserGroup,
@@ -855,20 +853,6 @@ def active_skill_user() -> ColumnElement[bool]:
     return and_(
         user.is_active.is_(True), user.account_type.not_in(_NO_SKILL_DISK_ACCOUNTS)
     )
-
-
-def affected_user_ids_for_plugins(
-    plugin_ids: Iterable[UUID], db_session: Session
-) -> set[UUID]:
-    """Users with a running sandbox who can see at least one of the plugins.
-    Ignores user choices, so a change that removes access still reaches the
-    users who had it (read it before and after the change)."""
-    ids = sorted(set(plugin_ids))
-    if not ids:
-        return set()
-    running = select(Sandbox.user_id).where(Sandbox.status == SandboxStatus.RUNNING)
-    pairs = _user_plugin_pairs(User.__table__.c.id.in_(running), ids)
-    return set(db_session.scalars(select(pairs.c.user_id).distinct()))
 
 
 def name_order_key(state: UserPluginState) -> tuple[SkillNameRank, datetime, UUID]:

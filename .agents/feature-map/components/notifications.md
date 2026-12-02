@@ -12,7 +12,7 @@
 ## User experience
 
 - **A user** sees a feed of notifications: a new release, a shared agent,
-  files ready, a Craft task that failed or waits for approval, an
+  files ready, a scheduled task that failed or waits for approval, an
   announcement. The user dismisses one or all of them. A dismissed
   notification stays dismissed after a reload.
 - **A WARNING or ERROR notification** also stays in view until the user
@@ -44,8 +44,9 @@ Producers own the decision to notify. [[cc-pairs-and-creds]] and
 [[indexing-pipeline]] raise and clear connector alerts. [[agents-personas]]
 notifies on sharing. [[file-store-and-user-files]] notifies when files are
 ready. [[craft-scheduled-tasks]] notifies when a run fails or waits for approval.
-[[craft-external-apps]] notifies on a pending approval (`APPROVAL_REQUESTED`,
-from the egress proxy). [[document-index]] notifies full admins of critical
+Migration `d50e6cd658ac` deleted the stored Craft approval requests and the
+Craft feature announcement.
+[[document-index]] notifies full admins of critical
 OpenSearch cluster issues (`OPENSEARCH_CLUSTER_ISSUE`). [[billing]] owns the
 license state that the expiry warning reads. The admin banner editor sits on the theme page
 ([[whitelabelling-and-theme]]).
@@ -58,7 +59,7 @@ license state that the expiry warning reads. The admin banner editor sits on the
 producer ── create_notification / batch_create_notifications ── INSERT ... ON CONFLICT DO NOTHING
                                                                   (unique on user, type, additional_data)
 GET /notifications ── page 0: lazy ensures ── feed (caller's own rows only)
-   ├─ unfiltered: build-mode intro, permissions migration, release notes
+   ├─ unfiltered: permissions migration, release notes
    └─ SYSTEM_ANNOUNCEMENT and LICENSE_EXPIRY_WARNING (throttled on the banner poll)
 web: bell (useNotifications) + banner queue (min_severity=warning, buildBannerQueue)
 ```
@@ -152,8 +153,8 @@ banner queue adds it to its list.
    the aggregate text by type. A producer that writes a different shape under
    an existing type breaks the card of that type.
 8. `read-ensure-no-refresh` **A read-path ensure must not refresh
-   `last_shown`.** The ensures in `server/features/notifications/utils.py` and
-   the build-mode intro pass `refresh_existing=False` to `create_notification`,
+   `last_shown`.** The ensures in `server/features/notifications/utils.py`
+   pass `refresh_existing=False` to `create_notification`,
    so repeated GETs return the same response. A new ensure must do the same.
 
 ---

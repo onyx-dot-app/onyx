@@ -213,7 +213,6 @@ describe("ChatTaskModelSettings", () => {
             default_vision: null,
             default_chat_naming: defaultChatNaming,
             default_search_selection: defaultSearchSelection,
-            default_craft: null,
           }),
           { headers: { "Content-Type": "application/json" } }
         );
@@ -245,7 +244,6 @@ describe("ChatTaskModelSettings", () => {
             default_vision: null,
             default_chat_naming: null,
             default_search_selection: null,
-            default_craft: null,
           })
         )
       )

@@ -76,20 +76,13 @@ const nextConfig = {
   },
   async rewrites() {
     return [
-      // Preset sign-ins return here with Craft off too, so serve the
-      // callback outside the gated /craft layout. Proxy still sees this path.
+      // Integration OAuth apps are registered with this redirect URI, so it
+      // stays. Proxy still sees this path.
       {
         source: "/craft/v1/apps/oauth/callback",
         destination: "/mcp/oauth/callback",
       },
-      {
-        source:
-          "/api/build/sessions/:sessionId/webapp/_next/:hmrEndpoint(hmr|webpack-hmr)",
-        destination: `${
-          process.env.INTERNAL_URL || "http://localhost:8080"
-        }/build/sessions/:sessionId/webapp/_next/:hmrEndpoint`,
-      },
-      // The chat browser's websocket, as Craft's HMR above: in dev the page's
+      // The chat browser's websocket: in dev the page's
       // origin passes the upgrade and the auth cookie on to the backend
       {
         source: "/api/chat/sessions/:sessionId/browser/ws",
@@ -171,11 +164,6 @@ const nextConfig = {
         destination: "/admin/agents",
         permanent: true,
       },
-      {
-        source: "/admin/craft/instructions",
-        destination: "/admin/craft/preferences",
-        permanent: true,
-      },
       // Old plugin and action pages. Their ids are not integration ids.
       {
         source: "/admin/mcp-actions/:path*",
@@ -243,6 +231,60 @@ const nextConfig = {
       {
         source: "/craft/v1/plugins",
         destination: "/app/customize/integrations",
+        permanent: false,
+      },
+      // Craft was removed. Its task pages go to Scheduled Tasks (a task keeps
+      // its id), its skill and plugin pages to Customize, its app pages to
+      // Integrations, its admin pages to Chat Preferences, and the rest to
+      // chat. The OAuth callback above is a rewrite and must not redirect.
+      {
+        source: "/craft/v1/tasks",
+        destination: "/app/scheduled-tasks",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/new",
+        destination: "/app/scheduled-tasks/new",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/:taskId",
+        destination: "/app/scheduled-tasks/:taskId",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/:taskId/edit",
+        destination: "/app/scheduled-tasks/:taskId/edit",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/apps",
+        destination: "/app/customize/integrations",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/apps/:page(admin|manage)",
+        destination: "/admin/integrations",
+        permanent: false,
+      },
+      {
+        source: "/craft",
+        destination: "/app",
+        permanent: false,
+      },
+      {
+        source: "/craft/:path((?!v1/apps/oauth/callback$).*)",
+        destination: "/app",
+        permanent: false,
+      },
+      {
+        source: "/admin/craft/:path*",
+        destination: "/admin/chat-preferences",
+        permanent: false,
+      },
+      {
+        source: "/admin/configuration/craft",
+        destination: "/admin/chat-preferences",
         permanent: false,
       },
       {
@@ -325,13 +367,6 @@ const nextConfig = {
       {
         source: "/admin/indexing/status",
         destination: "/admin/indexing-status",
-        permanent: true,
-      },
-      // Replaces the redirect page that used to live at
-      // /admin/configuration/craft, kept for /admin/craft/access bookmarks.
-      {
-        source: "/admin/configuration/craft",
-        destination: "/admin/craft/access",
         permanent: true,
       },
       // Legacy /admin/actions/* → /admin/*. Only `mcp` and `open-api` held a

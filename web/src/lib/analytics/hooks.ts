@@ -33,8 +33,6 @@ import { EE_ENABLED } from "@/lib/constants";
  * `/api/settings` response instead.
  */
 export enum PHFeatureFlag {
-  /** Disables the Onyx Craft (Build Mode) sidebar intro animation. */
-  CRAFT_ANIMATION_DISABLED = "craft-animation-disabled",
   /** Disables adding or modifying LLM providers on the admin Language Models page. */
   LANGUAGE_MODEL_CONFIGURATION_DISABLED = "language-model-configuration-disabled",
   /** Disables new account creation on the signup page. */
@@ -50,7 +48,6 @@ export enum PHFeatureFlag {
  * by the flag.
  */
 const PHFeatureFlagDefaults: Record<PHFeatureFlag, boolean> = {
-  [PHFeatureFlag.CRAFT_ANIMATION_DISABLED]: true,
   [PHFeatureFlag.LANGUAGE_MODEL_CONFIGURATION_DISABLED]: false,
   [PHFeatureFlag.SIGNUP_DISABLED]: false,
 };
@@ -72,7 +69,6 @@ const PHFeatureFlagDefaults: Record<PHFeatureFlag, boolean> = {
  *   greppable.
  *
  * @example
- * const animationDisabled = usePHFeatureFlag(PHFeatureFlag.CRAFT_ANIMATION_DISABLED);
  * const configEnabled = usePHFeatureFlag(PHFeatureFlag.LANGUAGE_MODEL_CONFIGURATION_ENABLED);
  */
 export function usePHFeatureFlag(flag: PHFeatureFlag): boolean {

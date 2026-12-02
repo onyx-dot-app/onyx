@@ -2,7 +2,9 @@ package install
 
 import (
 	"context"
+	"path/filepath"
 
+	"github.com/onyx-dot-app/onyx/cli/internal/deploy/deployfiles"
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/dockercmd"
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/paths"
 	"github.com/onyx-dot-app/onyx/cli/internal/exitcodes"
@@ -42,6 +44,10 @@ func (in *installer) runStop(ctx context.Context) error {
 		in.errorf("Failed to stop containers")
 		return exitcodes.Newf(exitcodes.General, "docker compose stop failed: %v", err)
 	}
+	if err := in.stopRetiredCraftProxy(ctx); err != nil {
+		in.errorf("Failed to stop the sandbox-proxy container that Onyx Craft left")
+		return exitcodes.Newf(exitcodes.General, "docker stop failed: %v", err)
+	}
 	in.successf("Onyx containers stopped (paused)")
 	in.plainf("")
 	in.infof("Start them again with: %s", in.paint.Accent("onyx-cli deploy install"))
@@ -63,5 +69,31 @@ func (in *installer) attachDockerCompose(ctx context.Context) error {
 		return exitcodes.New(exitcodes.General, "Docker Compose not found.\n  Visit: https://docs.docker.com/compose/install/")
 	}
 	in.compose.Project = in.projectName()
+	return nil
+}
+
+// stopRetiredCraftProxy stops a sandbox-proxy container that the removed Craft
+// overlay left running. A run that removed the overlay can fail before `up`,
+// and `compose stop` no longer knows that service. With the sandbox overlay on
+// disk, Compose stopped the container as that overlay's own service.
+// A failed `docker ps` is a warning: the proxy may not exist. A failed stop
+// is an error.
+func (in *installer) stopRetiredCraftProxy(ctx context.Context) error {
+	if in.overlayOnDisk(filepath.Base(deployfiles.SandboxOverlay.DestRel)) {
+		return nil
+	}
+	running, err := in.listRunningContainers(ctx)
+	if err != nil {
+		in.warnf("Could not check for a sandbox-proxy container that Onyx Craft left: %v", err)
+		return nil
+	}
+	id, ok := running[craftProxyService]
+	if !ok {
+		return nil
+	}
+	if _, err := in.deps.Runner.Run(ctx, in.docker.Command(nil, "stop", id)); err != nil {
+		return err
+	}
+	in.infof("Stopped the sandbox-proxy container that Onyx Craft left")
 	return nil
 }

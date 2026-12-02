@@ -61,8 +61,8 @@ locals {
   } : {}
 
   # Pod sandbox pool beside a Firecracker pool. Same label and workload taint
-  # as a pod-runtime sandbox pool but no onyx.app/kvm, so pod sandboxes and the
-  # image prepuller land here and not on the KVM nodes.
+  # as a pod-runtime sandbox pool but no onyx.app/kvm, so pod sandboxes
+  # land here and not on the KVM nodes.
   craft_pod_sandbox_node_pool = local.sandbox_firecracker && var.enable_craft_pod_sandbox_node_pool ? {
     sandboxpod = {
       machine_type   = var.craft_pod_sandbox_node_machine_type
@@ -280,10 +280,11 @@ resource "google_container_node_pool" "this" {
   # makes one node in each zone of an untainted pool. A tainted pool starts
   # empty: only pods that ask for it can use it, and those pods make the
   # autoscaler add a node. That keeps a regional GPU pool from asking for a
-  # GPU in every zone before it settles to one. The Craft pools beside
-  # Firecracker are the exception: their first workloads are DaemonSets (host
-  # agent, image prepuller), which never make the autoscaler add a node, and
-  # GKE does not scale an empty pool up to its minimum.
+  # GPU in every zone before it settles to one. The sandbox pools are the
+  # exception: the Firecracker pool's first workload is the host agent
+  # DaemonSet, which never makes the autoscaler add a node, and the pod sandbox
+  # pool keeps a node so the first sandbox pod does not wait for one. GKE does
+  # not scale an empty pool up to its minimum.
   initial_node_count = each.value.min_count > 0 && (length(each.value.taints) == 0 || contains(local.daemonset_first_pools, each.key)) ? 1 : 0
 
   # The totals count the whole pool. The per-zone form would triple every

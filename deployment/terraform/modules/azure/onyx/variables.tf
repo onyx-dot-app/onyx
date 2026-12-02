@@ -166,7 +166,7 @@ variable "restrict_storage_to_cluster" {
 
 variable "enable_sandbox_archive_storage" {
   type        = bool
-  description = "Create a storage account for Craft sandbox session archives, encrypted with its own Key Vault key. No identity gets a data role on it."
+  description = "Create a storage account for chat sandbox session archives, encrypted with its own Key Vault key. No identity gets a data role on it. No Onyx service writes to it yet: chat sandbox session saves go to the normal Onyx file store."
   default     = false
 }
 
@@ -405,44 +405,44 @@ variable "enable_gpu_node_pool" {
 
 variable "enable_sandbox_node_pool" {
   type        = bool
-  description = "Create the tainted sandbox pool. Chat sandbox tools and Craft run their sandboxes there. Set false for no sandbox nodes."
+  description = "Create the tainted sandbox pool. Chat sandbox tools run their sandboxes there. Set false for no sandbox nodes."
   default     = true
 }
 
 # Defaults match the aks module's, so passing them through changes nothing.
 variable "sandbox_node_vm_size" {
   type        = string
-  description = "VM size for the Craft sandbox pool"
+  description = "VM size for the sandbox pool"
   default     = "Standard_D8ds_v5"
 }
 
 variable "sandbox_node_min_count" {
   type        = number
-  description = "Minimum nodes in the Craft sandbox pool"
+  description = "Minimum nodes in the sandbox pool"
   default     = 1
 }
 
 variable "sandbox_node_max_count" {
   type        = number
-  description = "Maximum nodes in the Craft sandbox pool"
+  description = "Maximum nodes in the sandbox pool"
   default     = 7
 }
 
 variable "sandbox_node_disk_size_gb" {
   type        = number
-  description = "OS disk for Craft sandbox nodes. Each sandbox pod reserves about 5.5 GiB of ephemeral storage."
+  description = "OS disk for sandbox nodes. Each sandbox pod reserves about 5.5 GiB of ephemeral storage."
   default     = 200
 }
 
 variable "craft_sandbox_runtime" {
   type        = string
-  description = "How sandboxes run on the sandbox pool: \"auto\" (default), \"pod\" or \"firecracker\". \"auto\" picks \"firecracker\" on Intel D or E v5, v6 or v7 sizes, else \"pod\". Opencode sessions still run as pods; see enable_craft_pod_sandbox_node_pool. See \"Craft sandboxes on Firecracker\" in the azure module README for the node requirements."
+  description = "How sandboxes run on the sandbox pool: \"auto\" (default), \"pod\" or \"firecracker\". \"auto\" picks \"firecracker\" on Intel D or E v5, v6 or v7 sizes, else \"pod\". With \"auto\", a sandbox runs as a pod when no KVM node can serve it; see enable_craft_pod_sandbox_node_pool. See \"Chat sandboxes on Firecracker\" in the azure module README for the node requirements."
   default     = "auto"
 }
 
 variable "enable_craft_pod_sandbox_node_pool" {
   type        = bool
-  description = "With the Firecracker runtime, also create a small pod sandbox pool next to the Firecracker pool, for pod sandboxes and the image prepuller. See \"Craft sandboxes on Firecracker\" in the azure module README."
+  description = "With the Firecracker runtime, also create a small pod sandbox pool next to the Firecracker pool, for sandbox pods. See \"Chat sandboxes on Firecracker\" in the azure module README."
   default     = false
 }
 

@@ -21,7 +21,6 @@ packages:
   src/app/components: 100
   src/app/config: 100
   src/app/connector: 100
-  src/app/craft: 99.4
   src/app/ee: 95.6
   src/app/federated: 97
   src/app/mcp: 100
@@ -57,19 +56,17 @@ packages:
   src/i18n/messages: 100
   src/layouts: 100
   src/layouts/chromes: 99.7
-  src/layouts/craft: 96.1
   src/lib: 99.3
   src/lib/agents: 99.5
   src/lib/analytics: 99.6
   src/lib/answerText: 100
-  src/lib/app: 99.9
+  src/lib/app: 100
   src/lib/appearance: 98.4
   src/lib/approvals: 100
   src/lib/auth: 98.5
   src/lib/badges: 100
   src/lib/banner: 99.3
   src/lib/billing: 100
-  src/lib/build: 100
   src/lib/chat: 99.7
   src/lib/chatFind: 100
   src/lib/chatScroll: 100
@@ -85,9 +82,9 @@ packages:
   src/lib/hierarchy: 100
   src/lib/hooks: 96
   src/lib/integrations: 100
-  src/lib/languageModels: 99.1
+  src/lib/languageModels: 99.3
   src/lib/marketplaces: 100
-  src/lib/mcp: 99.3
+  src/lib/mcp: 100
   src/lib/multiModel: 100
   src/lib/navigation: 100
   src/lib/notifications: 99.3
@@ -108,12 +105,12 @@ packages:
   src/lib/settings: 96.9
   src/lib/shortcuts: 100
   src/lib/sidebar: 100
-  src/lib/skills: 98.9
+  src/lib/skills: 98.8
   src/lib/spendingLimits: 100
   src/lib/sso: 99.2
   src/lib/suggestedQuestions: 100
   src/lib/tiers: 100
-  src/lib/timeline: 99.4
+  src/lib/timeline: 99.3
   src/lib/tools: 99.8
   src/lib/tracing: 98.7
   src/lib/usage: 97.9

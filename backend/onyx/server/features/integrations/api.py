@@ -30,7 +30,6 @@ from onyx.integrations.service import (
     list_member_integrations,
     member_detail,
     member_view,
-    reload_craft_sessions,
     save_connection_fields__no_commit,
     set_action_grants__no_commit,
 )
@@ -122,7 +121,6 @@ def set_integration_enabled(
         user, integration_id, request.enabled, db_session
     )
     db_session.commit()
-    reload_craft_sessions({user.id}, db_session)
     return member_view(
         user, get_member_integration(user, integration_id, db_session), db_session
     )
@@ -150,11 +148,10 @@ def set_integration_shares(
         user, integration_id, db_session, lock=True
     )
     check_private(integration)
-    affected = share_integration__no_commit(
+    share_integration__no_commit(
         user, integration, request.user_ids, request.group_ids, db_session
     )
     db_session.commit()
-    reload_craft_sessions(affected, db_session)
     return integration_shares_view(integration, db_session)
 
 
@@ -168,7 +165,6 @@ def save_member_connection(
     integration = get_member_integration(user, integration_id, db_session)
     save_connection_fields__no_commit(integration, user, request.fields, db_session)
     db_session.commit()
-    reload_craft_sessions({user.id}, db_session)
     return integration_status(integration, user, db_session)
 
 
@@ -181,7 +177,6 @@ def delete_member_connection(
     integration = get_member_integration(user, integration_id, db_session)
     delete_connection__no_commit(db_session, integration.id, user.id)
     db_session.commit()
-    reload_craft_sessions({user.id}, db_session)
     return integration_status(integration, user, db_session)
 
 

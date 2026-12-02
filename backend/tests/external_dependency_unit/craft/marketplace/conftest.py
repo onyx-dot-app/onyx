@@ -85,7 +85,7 @@ def marketplace_ids(db_session: Session) -> Iterator[list[UUID]]:
     for marketplace_id in ids:
         if get_github_marketplace(marketplace_id, db_session) is None:
             continue
-        _, file_ids = delete_github_marketplace__no_commit(marketplace_id, db_session)
+        file_ids = delete_github_marketplace__no_commit(marketplace_id, db_session)
         db_session.commit()
         for file_id in file_ids:
             delete_bundle_blob(file_store, file_id)

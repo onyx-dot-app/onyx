@@ -23,12 +23,12 @@ from onyx.chat.citation_utils import CITEABLE_TOOLS_NAMES
 from onyx.llm.cancellation import current_cancellation, wait_for_future
 from onyx.llm.models import ToolResult
 from onyx.microvm.models import FileListing, FileType
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     TOOL_RESULTS_ROOT,
     HarnessSandbox,
     session_tool_results,
 )
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.tools.constants import (
     FILE_READER_TOOL_NAME,
     WRITE_STDIN_TOOL_NAME,

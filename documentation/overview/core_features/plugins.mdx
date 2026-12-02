@@ -1,6 +1,6 @@
 ---
 title: "Plugins"
-description: "Use MCP servers, OpenAPI plugins, and Craft Apps to work with live data and take actions"
+description: "Use MCP servers, OpenAPI plugins, and Apps to work with live data and take actions"
 icon: "plug"
 ---
 
@@ -14,7 +14,7 @@ Each integration has its own access: your admin makes it available to everyone, 
 You turn each integration on, and you connect your account to each integration that needs it.
 
 <Note>
-  MCP servers, OpenAPI apps and Craft Apps are integrations. Find them in **Customize → Integrations** in the sidebar,
+  MCP servers, OpenAPI apps and Apps are integrations. Find them in **Customize → Integrations** in the sidebar,
   and in Chat under **Actions → Integrations**.
 </Note>
 
@@ -22,11 +22,9 @@ You turn each integration on, and you connect your account to each integration t
 
 | Type | What it does | Where you can use it |
 | --- | --- | --- |
-| **MCP** | Connects to a [Model Context Protocol](https://modelcontextprotocol.io/) server, such as Linear, Notion, or Atlassian | Chat, custom agents, and Craft |
-| **OpenAPI** | Calls a REST API that your admin describes with an OpenAPI schema | Chat, custom agents, and Craft |
-| **Craft App** | Lets the agent act as you in Slack, Gmail, Google Calendar, Google Drive, Notion, Linear, GitHub, HubSpot, or Zendesk | Chat, custom agents, and Craft |
-
-For Craft Apps, see [Craft Apps](/overview/core_features/craft_apps).
+| **MCP** | Connects to a [Model Context Protocol](https://modelcontextprotocol.io/) server, such as Linear, Notion, or Atlassian | Chat, custom agents and Scheduled Tasks |
+| **OpenAPI** | Calls a REST API that your admin describes with an OpenAPI schema | Chat, custom agents and Scheduled Tasks |
+| **App** | Lets the agent act as you in Slack, Gmail, Google Calendar, Google Drive, Notion, Linear, GitHub, HubSpot, or Zendesk | Chat, custom agents and Scheduled Tasks |
 
 ### Integrations and Onyx knowledge
 
@@ -40,11 +38,11 @@ Integrations and [connectors](/overview/core_features/connectors) give agents di
 
 ## Find a plugin
 
-Select **Customize** in the rail, the thin column at the far left, or in the Craft sidebar.
-The Customize sidebar has three pages: **Skills**, **Integrations** and **Plugins**. It opens on **Skills**.
-A plugin packages skills that you turn on together. Each skill that you add comes in its own plugin.
-You can also [upload a plugin](#upload-a-plugin) from Claude Code or Codex, or [add a marketplace](#add-a-marketplace)
-from GitHub. A plugin can name the integrations that it needs, but it does not hold them.
+Select **Customize** in the rail, the thin column at the far left. The Customize sidebar has three pages: **Skills**,
+**Integrations** and **Plugins**. It opens on **Skills**. A plugin packages skills that you turn on together.
+Each skill that you add comes in its own plugin. You can also [upload a plugin](#upload-a-plugin)
+from Claude Code or Codex, or [add a marketplace](#add-a-marketplace) from GitHub.
+A plugin can name the integrations that it needs, but it does not hold them.
 Integrations are on the **Integrations** page. The **Plugins** page shows each plugin that you can use, in these groups:
 
 | Group | Plugins |
@@ -111,7 +109,7 @@ The upload shows these parts under **Not used in Onyx**. A plugin with no skill 
 </Steps>
 
 A zip that holds a `SKILL.md` and no `plugin.json` is a skill. The dialog shows **This upload is a skill**.
-Click **Continue** to add it with the skill flow. See [Craft Skills](/overview/core_features/craft_skills).
+Click **Continue** to add it with the skill flow. See [Skills](/overview/core_features/skills).
 
 ### Upload a new version
 
@@ -143,7 +141,7 @@ The **Integrations** tab of the plugin page shows one state and one action for e
 | State | What you see |
 | --- | --- |
 | **On** | Nothing to do. The agent can use the integration. |
-| **Off** | **Turn on** turns the integration on for you, everywhere. |
+| **Off** | **Turn on** turns the integration on for you in default Chat. A scheduled task needs it turned on separately. See [Scheduled Tasks](/overview/core_features/scheduled_tasks). |
 | **Not signed in** | **Connect** opens the sign-in of the integration. |
 | **No access** | **Ask an admin**. The integration is not shared with you. |
 | **Turned off** | **Turned off by your admin**. |
@@ -289,16 +287,17 @@ Select **Customize → Integrations**. Each row shows one state:
 
 | State | What you see |
 | --- | --- |
-| **On** | The switch is on. You can use the integration in Chat and in Craft. |
+| **On** | The switch is on. You can use the integration in Chat. |
 | **Turn on** | The switch is off. Turn it on to use the integration. |
 | **Sign in** | The switch is on, and **Connect** shows. Connect your account to use the integration. |
 | **Turned off** | **Turned off by an admin.** Nobody can use the integration until an admin turns it on again. |
 
-An integration that is on is on everywhere: in default Chat and in Craft.
-Your admin sets an install setting for each integration. A **Required** integration is always on,
-and its switch is locked. An **Installed** integration is on until you turn it off.
-An **Available** integration is off until you turn it on. A custom agent uses each integration that it links to,
-with the switch on or off, if you have access and are signed in.
+Turning an integration on here makes it available in default Chat. For a scheduled task,
+turn it on separately in the task's **Integrations** section.
+See [Scheduled Tasks](/overview/core_features/scheduled_tasks). Your admin sets an install setting for each integration.
+A **Required** integration is always on, and its switch is locked.
+An **Installed** integration is on until you turn it off. An **Available** integration is off until you turn it on.
+A custom agent uses each integration that it links to, with the switch on or off, if you have access and are signed in.
 
 Click an integration to open its page, with the tabs **Overview** (the type, the sign-in, the owner,
 and the **Use This Integration** switch) and **Actions** (how each action runs).
@@ -458,7 +457,7 @@ Onyx also includes built-in actions that do not need a plugin:
     Add plugins and set workspace availability.
   </Card>
 
-  <Card title="Craft Apps" icon="hammer" href="/overview/core_features/craft_apps">
-    Let Craft act as you in Slack, Gmail, Notion, and more.
+  <Card title="Manage Apps" icon="hammer" href="/admins/plugins/apps">
+    Let agents act as each user in Slack, Gmail, Notion, and more.
   </Card>
 </CardGroup>

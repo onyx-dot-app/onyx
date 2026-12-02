@@ -34,11 +34,6 @@ from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
 from onyx.oauth_provider.config import OAUTH_PROVIDER_SETTINGS
-from onyx.server.features.build.utils import (
-    is_craft_available_for_deployment,
-    is_craft_enabled_for_user,
-    is_craft_locked_by_tier,
-)
 from onyx.server.features.notifications.models import NotificationResponse
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
 from onyx.server.playground import (
@@ -179,15 +174,6 @@ def admin_patch_settings(
 
         store_settings(merged)
 
-        if merged.craft_default_enabled != existing.craft_default_enabled:
-            emit_audit_event(
-                AuditAction.CRAFT_DEFAULT_CHANGE,
-                AuditOutcome.SUCCESS,
-                actor=actor_from_user(current_user),
-                resource_type="settings",
-                extra={"craft_default_enabled": merged.craft_default_enabled},
-            )
-
         if merged.default_language != existing.default_language:
             emit_audit_event(
                 AuditAction.DEFAULT_LANGUAGE_CHANGE,
@@ -247,42 +233,12 @@ def fetch_settings(
         general_settings.tier if global_version.is_ee_version() else Tier.COMMUNITY
     )
 
-    # Craft workspace instructions are visible to authenticated users (they
-    # appear in sandbox AGENTS.md anyway) but not to anonymous visitors.
-    if user is None:
-        general_settings.craft_instructions = None
-
-    # Check if Onyx Craft is enabled for this user (used for server-side
-    # redirects). The deployment gate and already-loaded settings are shared.
-    onyx_craft_available = is_craft_available_for_deployment(user) if user else False
-    onyx_craft_enabled_for_user = (
-        is_craft_enabled_for_user(
-            user,
-            deployment_available=onyx_craft_available,
-            workspace_default=general_settings.craft_default_enabled,
-        )
-        if user
-        else False
-    )
-    onyx_craft_requires_upgrade = (
-        user is not None and not onyx_craft_available and is_craft_locked_by_tier(user)
-    )
-
-    # Dev/debug flag: tail-the-pod-logs button gated by an env var. Same
-    # check happens on the SSE endpoint so flipping the env var off
-    # immediately closes the surface, not just the UI.
-    from onyx.server.features.build.configs import ENABLE_OPENCODE_DEBUGGING
-
     build_info = get_build_info()
     return UserSettings(
         **general_settings.model_dump(),
         oauth_provider_enabled=OAUTH_PROVIDER_SETTINGS is not None,
         notifications=settings_notifications,
         needs_reindexing=needs_reindexing,
-        onyx_craft_enabled=onyx_craft_enabled_for_user,
-        onyx_craft_available=onyx_craft_available,
-        onyx_craft_requires_upgrade=onyx_craft_requires_upgrade,
-        opencode_debugging_enabled=ENABLE_OPENCODE_DEBUGGING,
         vector_db_enabled=not DISABLE_VECTOR_DB,
         hide_onyx_branding=HIDE_ONYX_BRANDING
         and tier_at_least(resolved_tier, Tier.ENTERPRISE),

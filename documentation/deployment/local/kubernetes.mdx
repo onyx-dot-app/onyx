@@ -127,11 +127,18 @@ Before you run Onyx in production, read these guides:
 ## Chat sandboxes
 
 Chat sandbox tools (run commands, read and write files, built-in skills) need a sandbox for each user.
-In Onyx v6 and later, the chart default `craft.sandboxRuntime: auto` gives each new sandbox one of these runtimes:
+If your values set `configMap.ENABLE_CRAFT`, remove it before `helm upgrade`.
+The chart refuses to render while it is `"true"`, and nothing replaces it. In Onyx v6 and later,
+the chart default `craft.sandboxRuntime: auto` gives each new sandbox one of these runtimes:
 
-- A Firecracker microVM, when at least one node with KVM serves the sandbox template.
+- A Firecracker microVM, when at least one live node with KVM has the sandbox template and accepts new sandboxes.
+  When every such node is full, the new sandbox fails with a capacity error.
   See [Firecracker on Kubernetes](/deployment/kubernetes/craft-firecracker).
-- Else a sandbox pod in the `onyx-sandboxes` namespace. This needs no KVM and no Craft.
+- Else a sandbox pod in the `onyx-sandboxes` namespace. This needs no KVM.
+
+<Card title="Firecracker sandboxes" icon="microchip" href="/deployment/kubernetes/craft-firecracker">
+  Prepare KVM nodes, configure Helm, and verify the runtime.
+</Card>
 
 Onyx Lite has no sandbox pods: the chart renders them only with `vectorDB.enabled: true`.
 
@@ -200,13 +207,9 @@ To run sandbox pods on gVisor:
   </Step>
 </Steps>
 
-## Enabling Onyx Craft
-
-Craft adds per-user sandbox pods, scoped RBAC, NetworkPolicies, an egress proxy,
-and a Scheduled Task worker to the Helm release. Craft requires a Business or Enterprise license.
-
-<Card title="Deploy Craft on Kubernetes" icon="dharmachakra" href="/deployment/local/craft_kubernetes">
-  Prepare sandbox nodes and authentication, configure Helm, plan capacity, and verify the runtime.
-</Card>
+If the cluster ran Onyx Craft, its old sandbox pods stay after the upgrade, and no Onyx service removes them.
+To remove them,
+see the "Remove the old Craft sandbox pods" step in [Add Firecracker to an existing
+installation](/deployment/kubernetes/craft-firecracker#add-firecracker-to-an-existing-installation).
 
 <DeploymentNextSteps />

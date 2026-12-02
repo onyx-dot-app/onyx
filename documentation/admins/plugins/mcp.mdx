@@ -1,15 +1,14 @@
 ---
 title: "MCP"
-description: "Connect Model Context Protocol servers to Chat, custom agents, and Craft"
+description: "Connect Model Context Protocol servers to Chat and custom agents"
 icon: "server"
 ---
 
 An MCP plugin connects Onyx to a server that uses the [Model Context Protocol](https://modelcontextprotocol.io/).
 Onyx is the MCP client. It discovers the tools on the server, and agents call those tools during a conversation.
 
-MCP plugins work in default Chat, in custom agents, and in Craft.
-Use an MCP plugin when a vendor publishes an MCP server, when you run your own server,
-or when no built-in [Craft App](/admins/plugins/craft_apps) exists for the application.
+MCP plugins work in default Chat and in custom agents. Use an MCP plugin when a vendor publishes an MCP server,
+when you run your own server, or when no built-in [App](/admins/plugins/apps) exists for the application.
 
 <Info>
   To let other MCP clients use Onyx as a server, see [Onyx MCP Server](/overview/onyx_anywhere/mcp_server).
@@ -110,18 +109,15 @@ removes, or changes tools. Save or discard pending changes first. For a server w
 Onyx lists the tools with your own connection.
 Connect your account in [Customize → Integrations](/overview/core_features/plugins) first.
 
-The **Actions** tab also sets the approval policy for each tool. The policy applies in Chat, in custom agents,
-and in Craft.
+The **Actions** tab also sets the approval policy for each tool. The policy applies in Chat and in custom agents.
 
 <Warning>
-  **Upgrade note.** Before this release, approval policies applied only in Craft.
-  The upgrade sets **Allow** for the tools that exist at upgrade time, so they keep running without a prompt,
-  on these MCP servers:
-
-  - all servers, if no one in the workspace has used Craft
-  - servers that are not available in Craft, if someone has used Craft
-
-  The other servers keep their Craft policies, so their tools with the **Ask** policy now need approval in Chat too.
+  **Upgrade note.** Before this release, Chat ran MCP tools without approval.
+  The upgrade sets **Allow** for the tools that exist at upgrade time, so they keep running without a prompt.
+  On a deployment where users used the earlier Craft feature, servers that were available in Craft do not get **Allow**.
+  On those servers, a tool keeps a policy that an administrator set, and a tool with no setting uses its default policy.
+  The tools of all other servers get **Allow**, unless an administrator already set a policy for the tool.
+  Tools with the **Ask** policy now need approval in Chat.
   The upgrade keeps the policies that an administrator already set. New tools, new servers,
   and new installations use the default policy of each tool, described below.
 
@@ -134,11 +130,11 @@ and in Craft.
 
 **Default for New Actions** applies to each tool with no setting of its own, also to tools that the server adds later.
 
-| Policy | Effect in Chat and custom agents | Effect in Craft |
-| --- | --- | --- |
-| **Allow** | The tool runs without a prompt. | The tool runs without a prompt. |
-| **Ask** | The answer pauses until the user approves the call. See [Approvals in Chat](#approvals-in-chat). | Craft asks the user to approve each call. |
-| **Blocked** | The agent does not get the tool. | Craft never runs the tool. |
+| Policy | Effect in Chat and custom agents |
+| --- | --- |
+| **Allow** | The tool runs without a prompt. |
+| **Ask** | The answer pauses until the user approves the call. See [Approvals in Chat](#approvals-in-chat). |
+| **Blocked** | The agent does not get the tool. |
 
 Each tool starts at **Ask**. A tool that the server marks as read-only (`readOnlyHint`) starts at **Allow**.
 Onyx cannot confirm that a tool is read-only. If you do not trust the server, set its tools to **Ask**.
@@ -231,7 +227,7 @@ and the agent gets an error that explains why:
 | --- | --- |
 | **Server URL** | The URL of the MCP server. |
 | **Sign-in** | The sign-in mode and method. See [Sign-in](#sign-in). |
-| **Users Can Save Always Allow** | Lets each user skip the approval prompt for a tool with the **Ask** policy, in Chat and Craft. When you turn this setting off, the policies on the **Actions** tab are final for all users. |
+| **Users Can Save Always Allow** | Lets each user skip the approval prompt for a tool with the **Ask** policy. When you turn this setting off, the policies on the **Actions** tab are final for all users. |
 | **Organization Connection** | Shows only for one account for the organization. Click **Connect** to connect the account. |
 
 If you change the server URL, the sign-in method, the client, the URLs, or the scopes,

@@ -12,10 +12,10 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from onyx.db.models import Sandbox, User
+from onyx.db.models import User
 from onyx.db.plugin_access import (
     active_skill_user,
     load_user_plugin_states,
@@ -95,7 +95,7 @@ def check_skill_limit(db_session: Session, user_id: UUID) -> Iterator[None]:
 
 def users_past_write_limit(db_session: Session) -> list[UserPastWriteLimit]:
     """Active users past the write limit (500 MB or 5,000 files), largest
-    first, with how many plugins the last push left out of their sandbox."""
+    first."""
     room = (
         SkillUsage(
             bytes=limits.SKILL_WRITE_MAX_BYTES, files=limits.SKILL_WRITE_MAX_FILES
@@ -113,24 +113,15 @@ def users_past_write_limit(db_session: Session) -> list[UserPastWriteLimit]:
     if not over:
         return []
     user = User.__table__.c
-    rows = db_session.execute(
-        select(
-            user.id,
-            user.email,
-            func.coalesce(func.jsonb_array_length(Sandbox.skill_omissions), 0),
-        )
-        .outerjoin(Sandbox, Sandbox.user_id == user.id)
-        .where(user.id.in_(over))
-    )
+    rows = db_session.execute(select(user.id, user.email).where(user.id.in_(over)))
     return sorted(
         (
             UserPastWriteLimit(
                 user_id=user_id,
                 email=email,
                 usage=over[user_id],
-                skills_not_loaded=not_loaded,
             )
-            for user_id, email, not_loaded in rows
+            for user_id, email in rows
         ),
         key=lambda item: (-item.usage.bytes, item.email),
     )

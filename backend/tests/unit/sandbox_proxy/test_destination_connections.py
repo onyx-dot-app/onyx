@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import socket
 import ssl
 from collections.abc import AsyncIterator, Callable
@@ -104,7 +105,7 @@ async def _proxy(
         GateAddon(
             integration_resolver=integration_resolver,
             identity=StubResolver(
-                sandbox=make_resolved_sandbox(), session_by_id=session_id
+                sandbox=make_resolved_sandbox(), chat_session=session_id
             ),
             request_evaluator=evaluator or NoMatchedRequest(),
             cache_factory=unused_cache,
@@ -474,6 +475,9 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
                 integration_resolver, "fetch_user_by_id", lambda *_args: user
             )
             session_id = uuid4()
+            session_tag = base64.b64encode(
+                f"{session_id}.{uuid4().hex}:x".encode()
+            ).decode()
             monkeypatch.setattr(gate, "get_session_with_tenant", MagicMock())
             monkeypatch.setattr(
                 gate,
@@ -518,7 +522,7 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
                 ).encode()
                 try:
                     writer.write(
-                        f"POST http://{_HOST}:{port}{path} HTTP/1.1\r\nHost: {_HOST}:{port}\r\nContent-Type: application/json\r\nX-Onyx-Mcp-Session: {session_id}\r\nAuthorization: Bearer placeholder\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode()
+                        f"POST http://{_HOST}:{port}{path} HTTP/1.1\r\nHost: {_HOST}:{port}\r\nContent-Type: application/json\r\nProxy-Authorization: Basic {session_tag}\r\nAuthorization: Bearer placeholder\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode()
                         + body
                     )
                     await writer.drain()
