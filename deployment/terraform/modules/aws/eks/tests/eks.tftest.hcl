@@ -267,7 +267,7 @@ run "firecracker_nested_plan" {
       "workload=sandbox:NO_SCHEDULE",
       "onyx.app/kvm=true:NO_SCHEDULE",
     ]
-    error_message = "Firecracker sandbox nodes must add the onyx.app/kvm taint, so pod sandboxes and the prepuller stay off."
+    error_message = "Firecracker sandbox nodes must add the onyx.app/kvm taint, so pod sandboxes stay off."
   }
 
   assert {

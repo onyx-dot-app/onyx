@@ -388,8 +388,8 @@ def doctor(args: argparse.Namespace) -> int:
             f"Chat sandbox PodTemplate {HARNESS_POD_TEMPLATE} is rendered"
             if rendered
             else f"Chat sandbox PodTemplate {HARNESS_POD_TEMPLATE} is missing; "
-            "run make craft-up, and keep harnessSandbox.enabled on with "
-            "craft.sandboxRuntime auto or pod",
+            "run make craft-up, and keep harnessSandbox.enabled and "
+            "vectorDB.enabled on with craft.sandboxRuntime auto or pod",
         )
 
     if available["telepresence"]:

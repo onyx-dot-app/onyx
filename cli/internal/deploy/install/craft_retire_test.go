@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -266,5 +267,38 @@ func TestStopLeavesSandboxProxyToCompose(t *testing.T) {
 		if strings.HasSuffix(argv(c), " stop abc") {
 			t.Errorf("stop stopped the sandbox overlay's own proxy by ID: %s", argv(c))
 		}
+	}
+}
+
+// A leftover proxy that does not stop fails `deploy stop`.
+func TestStopFailsWhenLeftoverCraftProxyDoesNotStop(t *testing.T) {
+	root := installFixture(t, &fakeRunner{handler: healthyDockerHandler}, "v4.0.0")
+	runner := &fakeRunner{handler: func(c dockercmd.Command) (dockercmd.Result, error) {
+		if strings.HasSuffix(argv(c), " stop abc") {
+			return dockercmd.Result{}, errors.New("boom")
+		}
+		return proxyRunningHandler(c)
+	}}
+	deps := testDeps(t, runner, notFoundServer(t))
+	if err := RunStop(context.Background(), deps, Options{Dir: root}); err == nil {
+		t.Fatalf("RunStop succeeded although the proxy did not stop\noutput:\n%s", outBuf(deps).String())
+	}
+}
+
+// A failed `docker ps` warns and does not fail `deploy stop`.
+func TestStopWarnsWhenTheProxyProbeFails(t *testing.T) {
+	root := installFixture(t, &fakeRunner{handler: healthyDockerHandler}, "v4.0.0")
+	runner := &fakeRunner{handler: func(c dockercmd.Command) (dockercmd.Result, error) {
+		if a := argv(c); strings.Contains(a, " ps ") && strings.Contains(a, "{{.Names}}") {
+			return dockercmd.Result{}, errors.New("daemon gone")
+		}
+		return healthyDockerHandler(c)
+	}}
+	deps := testDeps(t, runner, notFoundServer(t))
+	if err := RunStop(context.Background(), deps, Options{Dir: root}); err != nil {
+		t.Fatalf("RunStop: %v\noutput:\n%s", err, outBuf(deps).String())
+	}
+	if out := outBuf(deps).String(); !strings.Contains(out, "Could not check for a sandbox-proxy") {
+		t.Errorf("no warning for the failed probe; output:\n%s", out)
 	}
 }

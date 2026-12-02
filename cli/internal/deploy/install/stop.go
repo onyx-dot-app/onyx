@@ -44,7 +44,10 @@ func (in *installer) runStop(ctx context.Context) error {
 		in.errorf("Failed to stop containers")
 		return exitcodes.Newf(exitcodes.General, "docker compose stop failed: %v", err)
 	}
-	in.stopRetiredCraftProxy(ctx)
+	if err := in.stopRetiredCraftProxy(ctx); err != nil {
+		in.errorf("Failed to stop the sandbox-proxy container that Onyx Craft left")
+		return exitcodes.Newf(exitcodes.General, "docker stop failed: %v", err)
+	}
 	in.successf("Onyx containers stopped (paused)")
 	in.plainf("")
 	in.infof("Start them again with: %s", in.paint.Accent("onyx-cli deploy install"))
@@ -73,17 +76,24 @@ func (in *installer) attachDockerCompose(ctx context.Context) error {
 // overlay left running. A run that removed the overlay can fail before `up`,
 // and `compose stop` no longer knows that service. With the sandbox overlay on
 // disk, Compose stopped the container as that overlay's own service.
-func (in *installer) stopRetiredCraftProxy(ctx context.Context) {
+// A failed `docker ps` is a warning: the proxy may not exist. A failed stop
+// is an error.
+func (in *installer) stopRetiredCraftProxy(ctx context.Context) error {
 	if in.overlayOnDisk(filepath.Base(deployfiles.SandboxOverlay.DestRel)) {
-		return
+		return nil
 	}
-	id, ok := in.runningContainers(ctx)[craftProxyService]
+	running, err := in.listRunningContainers(ctx)
+	if err != nil {
+		in.warnf("Could not check for a sandbox-proxy container that Onyx Craft left: %v", err)
+		return nil
+	}
+	id, ok := running[craftProxyService]
 	if !ok {
-		return
+		return nil
 	}
 	if _, err := in.deps.Runner.Run(ctx, in.docker.Command(nil, "stop", id)); err != nil {
-		in.warnf("Failed to stop the sandbox-proxy container that Onyx Craft left (%s): %v", id, err)
-		return
+		return err
 	}
 	in.infof("Stopped the sandbox-proxy container that Onyx Craft left")
+	return nil
 }

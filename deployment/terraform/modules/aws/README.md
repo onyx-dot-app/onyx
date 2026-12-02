@@ -580,8 +580,8 @@ With the Firecracker runtime, the `eks` module:
 - keeps IMDSv2 with hop limit 1.
 
 Kubelet does not count microVM memory, so only the Firecracker host agent and
-the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes and the
-sandbox image prepuller do not run on these nodes. To keep pod sandboxes, add a
+the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes do not run
+on these nodes. To keep pod sandboxes, add a
 small pod sandbox group next to the Firecracker group:
 
 ```hcl
@@ -596,9 +596,8 @@ This group has the label `onyx.app/workload=sandbox` and the taint
 `craft_sandbox_node_disk_size_gb` with baseline gp3 (3000 IOPS, 125 MiB/s).
 EKS updates the taints of an existing node group in place; it does not replace
 the nodes. `NoSchedule` does not evict running pods, and the new pod group does
-not move them. Pod sandboxes and the prepuller pod that already run on a
-Firecracker node stay there until they stop. Let those sandboxes finish, delete
-the prepuller pod on that node, and check that no such pod is left:
+not move them. Pod sandboxes that already run on a Firecracker node stay there
+until they stop. Let those sandboxes finish, and check that no such pod is left:
 
 ```bash
 kubectl get pods -n onyx-sandboxes -o wide --field-selector spec.nodeName=<firecracker node>

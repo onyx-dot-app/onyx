@@ -437,8 +437,8 @@ system pool and skip this.
 
 ## Chat sandboxes on Firecracker
 
-Chat sandbox tools run each sandbox as a Firecracker microVM, which
-needs `/dev/kvm`. The defaults make a Firecracker sandbox pool:
+With the Firecracker runtime, chat sandbox tools run each sandbox as a
+Firecracker microVM, which needs `/dev/kvm`. The defaults make a Firecracker sandbox pool:
 
 ```hcl
 enable_sandbox_node_pool = true               # default
@@ -498,9 +498,8 @@ With the Firecracker runtime, the `aks` module:
 - adds the label `onyx.app/kvm=true` and the taint `onyx.app/kvm=true:NoSchedule`.
 
 Kubelet does not count microVM memory, so only the Firecracker host agent and
-the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes and the
-sandbox image prepuller do not run on the sandbox pool. They run on the pod
-sandbox pool:
+the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes do not run
+on the sandbox pool. They run on the pod sandbox pool:
 
 ```hcl
 enable_craft_pod_sandbox_node_pool = true

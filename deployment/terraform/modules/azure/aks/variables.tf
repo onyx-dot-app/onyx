@@ -291,7 +291,7 @@ variable "craft_sandbox_runtime" {
 
 variable "enable_craft_pod_sandbox_node_pool" {
   type        = bool
-  description = "With the Firecracker runtime, also create a small pod sandbox pool named \"sandboxpod\" (label onyx.app/workload=sandbox, taint workload=sandbox, no onyx.app/kvm). Pod sandboxes and the image prepuller run there, because the Firecracker pool carries the onyx.app/kvm taint."
+  description = "With the Firecracker runtime, also create a small pod sandbox pool named \"sandboxpod\" (label onyx.app/workload=sandbox, taint workload=sandbox, no onyx.app/kvm). Pod sandboxes run there, because the Firecracker pool carries the onyx.app/kvm taint."
   default     = false
 
   validation {
