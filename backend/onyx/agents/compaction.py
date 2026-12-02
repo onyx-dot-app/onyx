@@ -586,10 +586,10 @@ def cached_summary_source_tokens(
     budget: ContextBudget,
     token_counter: Callable[[str], int],
 ) -> int | None:
-    """The tokens of the history that `compact_history` would summarize with
-    a cache-reading request after the history's final message; None when
-    nothing can be compacted or the range holds no model output for that
-    request to anchor on."""
+    """The tokens that a summary from `compact_history` would replace, with
+    a cache-reading request after the history's final message: the range it
+    summarizes and the previous summary. None when nothing can be compacted
+    or the range holds no model output for that request to anchor on."""
     try:
         start, cutoff = compaction_range(history, previous, budget, token_counter)
     except (ContextLimitError, CheckpointMismatchError):
@@ -598,7 +598,9 @@ def cached_summary_source_tokens(
     last_output = _last_output(summarized)
     if last_output is None or summarized[last_output].id is None:
         return None
-    return sum(message_tokens(message, token_counter) for message in summarized)
+    return sum(message_tokens(message, token_counter) for message in summarized) + (
+        token_counter(previous.summary) if previous is not None else 0
+    )
 
 
 def compact_history(

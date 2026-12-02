@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Callable, Generator, Sequence
+from functools import partial
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -256,7 +257,9 @@ def test_rebuilt_prompts_reuse_counts_and_recount_changed_content() -> None:
             assert run.wait_for_idle(timeout=5)
             assert len(model.generations) == 3
             assert not model.summaries
-            assert not run._token_counts
+            # The run keeps the counts of its last request's texts only.
+            assert revised_evidence in run.token_counts
+            assert evidence not in run.token_counts
             assert [
                 message.content
                 for message in model.generations[-1].messages
@@ -1504,6 +1507,74 @@ def test_no_cache_reading_source_without_a_model_output_to_anchor() -> None:
         cached_summary_source_tokens(history, None, context_budget(model), count_tokens)
         is None
     )
+
+
+def test_cache_reading_source_counts_the_previous_summary_it_replaces() -> None:
+    model = ContextModel(max_input_tokens=64000)
+    history = [
+        *_cached_history(),
+        AssistantMessage(
+            id="final", content=[TextContent(text="Final answer")], cacheable=True
+        ),
+    ]
+    source = _fill(model, history, 0.9)
+    budget = context_budget(model)
+    previous = CompactionCheckpoint(
+        summary="The old question asked for evidence. " * 20,
+        covered_through_message_id="question",
+    )
+
+    without = cached_summary_source_tokens(source, None, budget, count_tokens)
+    with_previous = cached_summary_source_tokens(source, previous, budget, count_tokens)
+
+    assert without is not None and with_previous is not None
+    # The new summary replaces the old one, and its range starts after it.
+    assert with_previous == (
+        without - message_tokens(source[0]) + count_tokens(previous.summary)
+    )
+
+
+def test_cache_reading_source_reuses_the_counts_of_the_run_that_ended() -> None:
+    answer = "The ledger holds twenty entries."
+
+    def reply(_: GenerationRequest, __: CancellationSignal) -> AssistantMessage:
+        return AssistantMessage(content=[TextContent(text=answer)])
+
+    model = FakeModelClient(reply)
+    # Longer than the trigger by its byte bound, so the run counts its texts.
+    history: list[Message] = [
+        UserMessage(id="question", content="ledger entry " * 1500),
+        AssistantMessage(id="answer", content=[TextContent(text="Noted.")]),
+        UserMessage(id="follow-up", content="How many entries are there?"),
+    ]
+    agent = Agent(
+        model,
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        state=AgentState(messages=history),
+    )
+    run = agent.start(background=False, max_steps=1)
+    run.result()
+    assert run.wait_for_idle(timeout=5)
+    assert run.token_counts
+
+    encoded: list[str] = []
+    encoder = tiktoken.get_encoding("cl100k_base")
+
+    class CountingEncoder:
+        def encode(self, text: str, **_: object) -> list[int]:
+            encoded.append(text)
+            return encoder.encode(text, disallowed_special=())
+
+    with patch("onyx.agents.compaction._encoder", return_value=CountingEncoder()):
+        cached_summary_source_tokens(
+            agent.state.messages,
+            None,
+            context_budget(model),
+            partial(count_tokens, cached_counts=run.token_counts),
+        )
+
+    # Only the run's answer, which no request held, is encoded again.
+    assert set(encoded) <= {answer}
 
 
 def test_summary_timeout_leaves_no_time_for_batches(

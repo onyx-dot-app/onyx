@@ -148,7 +148,9 @@ def schedule_compaction_before_expiry(
             usage.cache_read_input_tokens + usage.cache_creation_input_tokens,
         ):
             return
-        # The cutoff that compaction picks on the next turn's history.
+        # The cutoff that compaction picks on the next turn's history. Its
+        # tokens are cl100k counts, which run below Claude's own counts for the
+        # cached prefix and the prices, so the saved write is underestimated.
         conversation = run.conversation()
         summarized = cached_summary_source_tokens(
             conversation.messages,

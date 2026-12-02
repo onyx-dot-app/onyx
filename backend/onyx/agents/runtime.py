@@ -1695,7 +1695,8 @@ class Run:
             logger.exception("Run on_drained hook failed: %s", self.id)
 
     def _clear_execution_config(self) -> None:
-        self._token_counts.clear()
+        # The token counts stay: they cover only the last request's texts, and
+        # the run's owner reads them after the run ends (`token_counts`).
         self._step_tools = None
         self._config = None
 
@@ -1773,6 +1774,7 @@ class Run:
                 save(checkpoint)
             self._released = True
             self._clear_execution_config()
+            self._token_counts.clear()
             coordination = self.coordination
             self.coordination = None
             delivery = self.event_delivery
