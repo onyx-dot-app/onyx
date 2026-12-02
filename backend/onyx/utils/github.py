@@ -180,13 +180,15 @@ def _github_get(
     stream: bool = False,
     follow_redirects: bool = True,
     login_fallback: bool = False,
-    max_retries: int = GITHUB_MAX_RETRIES,
-) -> requests.Response:
-    """GET with up to ``max_retries`` retries for rate limits, server errors
-    and lost connections. Returns the last response when it is not retried,
-    for the caller to map. With ``login_fallback`` (an anonymous attempt that
-    a logged-in request follows), an answer is returned at once so the
-    fallback is not delayed; a lost connection is still retried."""
+    retry: int = 0,
+) -> tuple[requests.Response, int]:
+    """GET with retries for rate limits, server errors and lost connections,
+    up to ``GITHUB_MAX_RETRIES`` counting the ``retry`` retries that the
+    caller already spent. Returns the last response when it is not retried,
+    for the caller to map, and the retries spent so far. With
+    ``login_fallback`` (an anonymous attempt that a logged-in request
+    follows), an answer is returned at once so the fallback is not delayed;
+    a lost connection is still retried."""
     headers = (
         {
             "Accept": "application/vnd.github+json",
@@ -195,9 +197,8 @@ def _github_get(
         if authorization is not None
         else None
     )
-    retry = 0
     while True:
-        last_try = retry >= max_retries
+        last_try = retry >= GITHUB_MAX_RETRIES
         try:
             response = ssrf_safe_get(
                 url,
@@ -245,10 +246,10 @@ def _github_get(
             or login_fallback
             or not (status in _GITHUB_SERVER_ERROR_STATUSES or rate_limited)
         ):
-            return response
+            return response, retry
         wait = github_retry_wait(retry, response.headers, rate_limited=rate_limited)
         if wait is None or wait > GITHUB_RETRY_MAX_WAIT_SECONDS:
-            return response
+            return response, retry
         response.close()
         logger.info("GitHub answered %s; retrying in %.1fs", status, wait)
         sleep(wait)
@@ -287,11 +288,11 @@ def github_default_branch(
         f"{GITHUB_API_BASE_URL}/repos/{quote(source.owner, safe='')}/"
         f"{quote(source.repo, safe='')}"
     )
-    response = _github_get(repository_url, login_fallback=bool(authorization_header))
+    response, _ = _github_get(repository_url, login_fallback=bool(authorization_header))
     used_authorization = False
     if response.status_code in _GITHUB_LOGIN_FALLBACK_STATUSES and authorization_header:
         response.close()
-        response = _github_get(repository_url, authorization=authorization_header)
+        response, _ = _github_get(repository_url, authorization=authorization_header)
         used_authorization = True
     with response:
         if response.status_code != 200:
@@ -353,13 +354,13 @@ def resolve_github_revision(
             f"{GITHUB_API_BASE_URL}/repos/{encoded_owner}/{encoded_repo}/"
             f"commits/{quote(candidate_ref, safe='')}"
         )
-        response = _github_get(commit_url, login_fallback=bool(authorization_header))
+        response, _ = _github_get(commit_url, login_fallback=bool(authorization_header))
         if (
             response.status_code in _GITHUB_LOGIN_FALLBACK_STATUSES
             and authorization_header
         ):
             response.close()
-            response = _github_get(
+            response, _ = _github_get(
                 commit_url,
                 authorization=authorization_header,
             )
@@ -390,10 +391,11 @@ def resolve_github_revision(
 
     if last_status == 404 and source.tree_tail:
         repository_url = f"{GITHUB_API_BASE_URL}/repos/{encoded_owner}/{encoded_repo}"
-        with _github_get(
+        response, _ = _github_get(
             repository_url,
             authorization=authorization_header if used_authorization else None,
-        ) as response:
+        )
+        with response:
             repository_found = response.status_code == 200
         if repository_found:
             raise OnyxError(
@@ -412,31 +414,31 @@ def download_github_archive(
     max_size_bytes: int,
 ) -> bytes:
     """Download a bounded tarball without forwarding credentials to archive hosts."""
-    # An interrupted read starts the download again. Only the first attempt's
-    # requests retry on their own, so the retries do not multiply.
-    for attempt in range(GITHUB_MAX_RETRIES + 1):
-        max_retries = GITHUB_MAX_RETRIES if attempt == 0 else 0
-        encoded_owner = quote(source.owner, safe="")
-        encoded_repo = quote(source.repo, safe="")
-        encoded_revision = quote(revision, safe="")
+    encoded_owner = quote(source.owner, safe="")
+    encoded_repo = quote(source.repo, safe="")
+    encoded_revision = quote(revision, safe="")
+    # Failed requests and interrupted reads spend one retry count, so an
+    # interrupted read starts the download again within the same limit.
+    retry = 0
+    while True:
         archive_url = (
             f"{GITHUB_ARCHIVE_BASE_URL}/{encoded_owner}/{encoded_repo}/tar.gz/"
             f"{encoded_revision}"
         )
-        response = _github_get(
+        response, retry = _github_get(
             archive_url,
             stream=True,
             login_fallback=authorization_header is not None,
-            max_retries=max_retries,
+            retry=retry,
         )
         if response.status_code != 200 and authorization_header is not None:
             response.close()
-            redirect_response = _github_get(
+            redirect_response, retry = _github_get(
                 f"{GITHUB_API_BASE_URL}/repos/{encoded_owner}/{encoded_repo}"
                 f"/tarball/{encoded_revision}",
                 authorization=authorization_header,
                 follow_redirects=False,
-                max_retries=max_retries,
+                retry=retry,
             )
             with redirect_response:
                 if redirect_response.status_code not in {301, 302, 307, 308}:
@@ -451,7 +453,7 @@ def download_github_archive(
                         OnyxErrorCode.BAD_GATEWAY,
                         "GitHub didn't provide a repository download. Try again.",
                     )
-            response = _github_get(archive_url, stream=True, max_retries=max_retries)
+            response, retry = _github_get(archive_url, stream=True, retry=retry)
 
         with response:
             if response.status_code != 200:
@@ -473,7 +475,7 @@ def download_github_archive(
                     archive_chunks.append(chunk)
             except requests.RequestException as exc:
                 # A TLS failure does not heal on a new request.
-                if attempt == GITHUB_MAX_RETRIES or isinstance(
+                if retry >= GITHUB_MAX_RETRIES or isinstance(
                     exc, requests.exceptions.SSLError
                 ):
                     raise OnyxError(
@@ -481,7 +483,7 @@ def download_github_archive(
                         "The GitHub repository download was interrupted. Try again.",
                     ) from exc
                 wait = github_retry_wait(
-                    attempt, CaseInsensitiveDict(), rate_limited=False
+                    retry, CaseInsensitiveDict(), rate_limited=False
                 )
                 if wait is None:
                     raise RuntimeError("Bug: only a rate limit has no retry wait")
@@ -489,7 +491,7 @@ def download_github_archive(
                     "GitHub archive download interrupted; retrying in %.1fs", wait
                 )
                 sleep(wait)
+                retry += 1
                 continue
             return b"".join(archive_chunks)
-
     raise RuntimeError("Bug: the download loop always returns or raises")

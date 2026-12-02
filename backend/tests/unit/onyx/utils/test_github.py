@@ -460,17 +460,36 @@ class TestRetries:
         assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
         assert waits == []
 
-    def test_interrupted_downloads_do_not_multiply_retries(
+    def test_interrupted_download_shares_the_request_retries(
         self, waits: list[float]
     ) -> None:
-        """After an interrupted read, the new request does not retry on its
-        own, so the two retry loops do not multiply."""
+        """Failed requests and interrupted reads spend one retry count."""
+        interrupted = _mock_response([], status_code=200)
+        interrupted.iter_content.side_effect = (
+            requests.exceptions.ChunkedEncodingError()
+        )
+        responses = [
+            _mock_response([], status_code=503) for _ in range(GITHUB_MAX_RETRIES)
+        ] + [interrupted, _mock_response([b"archive"], status_code=200)]
+        with (
+            patch("onyx.utils.github.ssrf_safe_get", side_effect=responses) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
+
+        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
+        assert get.call_count == GITHUB_MAX_RETRIES + 1
+        assert len(waits) == GITHUB_MAX_RETRIES
+
+    def test_requests_after_an_interrupted_read_keep_the_remaining_retries(
+        self, waits: list[float]
+    ) -> None:
         interrupted = _mock_response([], status_code=200)
         interrupted.iter_content.side_effect = (
             requests.exceptions.ChunkedEncodingError()
         )
         responses = [interrupted] + [
-            _mock_response([], status_code=503) for _ in range(GITHUB_MAX_RETRIES + 1)
+            _mock_response([], status_code=503) for _ in range(GITHUB_MAX_RETRIES)
         ]
         with (
             patch("onyx.utils.github.ssrf_safe_get", side_effect=responses) as get,
@@ -479,8 +498,8 @@ class TestRetries:
             download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
 
         assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
-        assert get.call_count == 2
-        assert len(waits) == 1
+        assert get.call_count == GITHUB_MAX_RETRIES + 1
+        assert len(waits) == GITHUB_MAX_RETRIES
 
     def test_server_errors_stop_after_the_last_retry(self, waits: list[float]) -> None:
         with (
