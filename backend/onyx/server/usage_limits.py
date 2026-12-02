@@ -958,8 +958,8 @@ def check_storage_limit(tenant_id: str, pending_bytes: int) -> None:
     """On the playground, refuse an upload that would take the tenant's stored
     uploads past its storage limit, before anything is saved. The check takes
     no lock, so an upload never waits for another: uploads at the same moment
-    can each pass and together end over the limit by up to their own sizes,
-    a few hundred MB, which the limit accepts."""
+    can each pass and together end over the limit by up to the sum of their
+    sizes, which the limit accepts."""
     if not IS_PLAYGROUND:
         return
     with get_session_with_current_tenant() as db_session:

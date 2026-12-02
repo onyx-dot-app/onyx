@@ -500,6 +500,19 @@ def _refuse_files_over(sizes: list[StoredFileSize], max_bytes: int) -> None:
             )
 
 
+def _delete_saved_uploads(file_ids: list[str | None]) -> None:
+    """Deletes the files a failed upload saved before it failed. The caller
+    never learns their ids, and they would count toward the storage limit."""
+    file_store = get_default_file_store()
+    for file_id in file_ids:
+        if file_id is None:
+            continue
+        try:
+            file_store.delete_file(file_id, error_on_missing=False)
+        except Exception:
+            logger.exception("Could not delete %s after a failed upload", file_id)
+
+
 def upload_files(
     files: list[UploadFile],
     file_origin: FileOrigin = FileOrigin.CONNECTOR,
@@ -616,9 +629,14 @@ def upload_files(
             deduped_file_names.append(file.filename)
 
     except ZipSizeLimitError as e:
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
     except ValueError as e:
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
+    except Exception:
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
+        raise
     return FileUploadResponse(
         file_paths=deduped_file_paths,
         file_names=deduped_file_names,

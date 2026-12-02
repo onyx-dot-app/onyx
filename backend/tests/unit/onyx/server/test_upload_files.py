@@ -304,3 +304,19 @@ def test_a_refused_upload_saves_nothing(
         upload_files([upload], FileOrigin.USER_FILE)
 
     mock_get_store.return_value.save_file.assert_not_called()
+
+
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_a_failed_upload_deletes_what_it_saved(mock_get_store: MagicMock) -> None:
+    """The caller never learns the ids of a failed upload's files, and they
+    would count toward the storage limit."""
+    store = mock_get_store.return_value
+    store.save_file.side_effect = ["id-a", RuntimeError("store down")]
+    upload = _make_upload_file(
+        _zip_of({"a.txt": b"x", "b.txt": b"y"}), "bundle.zip", "application/zip"
+    )
+
+    with pytest.raises(RuntimeError):
+        upload_files([upload], FileOrigin.CONNECTOR)
+
+    store.delete_file.assert_called_once_with("id-a", error_on_missing=False)
