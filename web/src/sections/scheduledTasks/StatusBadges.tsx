@@ -7,13 +7,10 @@ import {
   SvgCheckCircle,
   SvgClock,
   SvgLoader,
-  SvgPauseCircle,
-  SvgPlayCircle,
   SvgShield,
   SvgXCircle,
 } from "@opal/icons";
 import type { IconFunctionComponent, StatusColor } from "@opal/types";
-import type { ScheduledTaskStatus } from "@/lib/scheduledTasks/taskTypes";
 import type { ScheduledRunStatus } from "@/lib/scheduledTasks/types";
 
 const RUN_STATUS_DISPLAY = {
@@ -41,21 +38,6 @@ export function RunStatusBadge({ status }: RunStatusBadgeProps) {
       icon={display.icon}
       color={display.color}
       title={t("runStatus", { status })}
-    />
-  );
-}
-
-interface TaskStatusBadgeProps {
-  status: ScheduledTaskStatus;
-}
-
-export function TaskStatusBadge({ status }: TaskStatusBadgeProps) {
-  const t = useTranslations("scheduledTasks");
-  return (
-    <Badge
-      icon={status === "ACTIVE" ? SvgPlayCircle : SvgPauseCircle}
-      color={status === "ACTIVE" ? "success" : "default"}
-      title={t("taskStatus", { status })}
     />
   );
 }

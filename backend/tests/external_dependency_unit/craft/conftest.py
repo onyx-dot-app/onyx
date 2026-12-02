@@ -6,7 +6,6 @@ import hashlib
 import io
 import zipfile
 from collections.abc import Callable, Generator, Iterable
-from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -19,9 +18,7 @@ from onyx.configs.constants import FileOrigin
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.enums import (
     AccountType,
-    BuildSessionStatus,
     LLMModelFlowType,
-    SandboxStatus,
 )
 from onyx.db.llm import (
     fetch_default_model,
@@ -31,14 +28,11 @@ from onyx.db.llm import (
     upsert_llm_provider,
 )
 from onyx.db.models import (
-    BuildSession,
     Plugin,
-    Sandbox,
     ScheduledTask,
     User,
     UserGroup,
 )
-from onyx.db.sandbox import create_sandbox__no_commit
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.constants import LlmProviderNames
 from onyx.server.manage.llm.models import (
@@ -180,83 +174,6 @@ def test_user(
     db_session.execute(delete(ScheduledTask).where(ScheduledTask.user_id == user_id))
     db_session.commit()
     _best_effort_delete(User, [user_id])
-
-
-@pytest.fixture(scope="function")
-def build_session(
-    db_session: Session,
-    test_user: User,
-    tenant_context: None,  # noqa: ARG001
-) -> BuildSession:
-    session = BuildSession(
-        id=uuid4(),
-        user_id=test_user.id,
-        name="Test Build Session",
-        status=BuildSessionStatus.ACTIVE,
-    )
-    db_session.add(session)
-    db_session.commit()
-    db_session.refresh(session)
-    return session
-
-
-@pytest.fixture(scope="function")
-def sandbox(
-    db_session: Session,
-    test_user: User,
-    tenant_context: None,  # noqa: ARG001
-) -> Callable[..., Sandbox]:
-    """Factory: create a ``Sandbox`` row for a user (default owner test_user, status RUNNING)."""
-
-    def _make(
-        user: User | None = None,
-        status: SandboxStatus = SandboxStatus.RUNNING,
-    ) -> Sandbox:
-        owner = user or test_user
-        row = create_sandbox__no_commit(db_session=db_session, user_id=owner.id)
-        if status != SandboxStatus.PROVISIONING:
-            # Raw seed of an arbitrary lifecycle state; production writes go
-            # through the attempt-numbered helpers.
-            row.status = status
-            if status == SandboxStatus.RUNNING:
-                row.last_heartbeat = datetime.now(timezone.utc)
-        db_session.commit()
-        db_session.refresh(row)
-        return row
-
-    return _make
-
-
-@pytest.fixture(scope="function")
-def build_session_with_user(
-    db_session: Session,
-    test_user: User,
-    sandbox: Callable[..., Sandbox],
-    tenant_context: None,  # noqa: ARG001
-) -> Callable[..., BuildSession]:
-    """Factory: create a ``BuildSession`` tied to a user (and optional sandbox)."""
-
-    def _make(
-        user: User | None = None,
-        status: BuildSessionStatus = BuildSessionStatus.ACTIVE,
-        provision_sandbox: bool = False,
-        name: str | None = None,
-    ) -> BuildSession:
-        owner = user or test_user
-        if provision_sandbox:
-            sandbox(user=owner)
-        session_row = BuildSession(
-            id=uuid4(),
-            user_id=owner.id,
-            name=name or "Test Build Session",
-            status=status,
-        )
-        db_session.add(session_row)
-        db_session.commit()
-        db_session.refresh(session_row)
-        return session_row
-
-    return _make
 
 
 def _build_zip(files: dict[str, bytes | str]) -> bytes:

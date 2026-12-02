@@ -115,9 +115,6 @@ SANDBOX_NAMESPACE = os.environ.get("SANDBOX_NAMESPACE", "onyx-sandboxes")
 # tag. Non-dev deployments should use app-aligned immutable tags.
 SANDBOX_IMAGE_PULL_POLICY = os.environ.get("SANDBOX_IMAGE_PULL_POLICY", "IfNotPresent")
 
-SANDBOX_SERVICE_ACCOUNT_NAME = os.environ.get("SANDBOX_SERVICE_ACCOUNT_NAME", "sandbox")
-
-
 # Gates the built-in `browser` skill. Defaults on to match the sandbox image's
 # build-time ENABLE_BROWSER ARG (also on); a browserless sandbox build must set
 # this false too, else the skill is advertised without its runtime.

@@ -59,11 +59,6 @@ export interface ToolSnapshot {
   permissions?: PermissionsOf<"Action">;
 }
 
-export interface ApiResponse<T> {
-  data: T | null;
-  error: string | null;
-}
-
 /**
  * What a chat has been told to do about one tool.
  *

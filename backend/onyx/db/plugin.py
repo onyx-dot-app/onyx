@@ -862,7 +862,6 @@ def publish_or_request_review__no_commit(
     plugin: Plugin,
     version_id: UUID,
     actor: User | None,
-    on_name_clash: NameClashAction,
     db_session: Session,
 ) -> None:
     """Publish a version of a locked plugin, or make it the pending request
@@ -886,7 +885,7 @@ def publish_or_request_review__no_commit(
             plugin.pending_version_id = version_id
             db_session.flush()
             return
-    publish_plugin__no_commit(plugin.id, on_name_clash, db_session)
+    publish_plugin__no_commit(plugin.id, "raise", db_session)
     plugin.published_version_id = version_id
     plugin.pending_version_id = None
     db_session.flush()
@@ -1021,8 +1020,7 @@ class PluginAccessChange(BaseModel):
 
     ``company_installation_policy``: UNSET keeps it, None means "use the
     marketplace default", and a value sets that value. ``group_settings`` apply
-    after ``group_grants``. ``on_name_clash`` applies when ``publish`` moves a
-    plugin to the Organization library."""
+    after ``group_grants``."""
 
     model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
 
@@ -1030,7 +1028,6 @@ class PluginAccessChange(BaseModel):
     group_grants: tuple[PluginGroupGrant, ...] | None = None
     group_settings: tuple[PluginGroupSetting, ...] | None = None
     publish: bool = False
-    on_name_clash: NameClashAction = "raise"
     company_installation_policy: PluginInstallationPolicy | None | UnsetType = UNSET
     mode: PluginAccessMode = PluginAccessMode.REPLACE
 
@@ -1486,7 +1483,6 @@ def _apply_to_plugin__no_commit(
                 plugin,
                 plugin.current_version_id,
                 actor,
-                change.on_name_clash,
                 db_session,
             )
 

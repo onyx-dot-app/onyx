@@ -10703,9 +10703,6 @@
       "share": {
         "tooltip": "Share Agent"
       },
-      "startChat": {
-        "label": "Start Chat"
-      },
       "unpin": {
         "tooltip": "Unpin from Sidebar"
       },
@@ -17018,7 +17015,6 @@
   "scheduledTasks": {
     "unviewedResults": "New results",
     "runStatus": "{status, select, QUEUED {Queued} RUNNING {Running} AWAITING_APPROVAL {Awaiting approval} SUCCEEDED {Succeeded} FAILED {Failed} CANCELLED {Cancelled} SKIPPED {Skipped} other {Unknown}}",
-    "taskStatus": "{status, select, ACTIVE {Active} other {Paused}}",
     "schedule": {
       "cron": "Cron (UTC): {cron}",
       "everyMinutes": "{count, plural, one {Every minute} other {Every # minutes}}",

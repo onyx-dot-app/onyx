@@ -3018,7 +3018,7 @@ async def current_user_from_websocket_cookie(
     """WebSocket authentication dependency using the session cookie.
 
     For same-origin browser flows where the page's session carries over to a
-    websocket (e.g. the craft webapp HMR proxy). Validates the session cookie
+    websocket (e.g. the chat browser live view). Validates the session cookie
     and yields the User. Raises WebSocketException if authentication fails.
     """
     _check_websocket_origin(websocket)

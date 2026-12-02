@@ -10703,9 +10703,6 @@
       "share": {
         "tooltip": "Compartir el agente"
       },
-      "startChat": {
-        "label": "Iniciar un chat"
-      },
       "unpin": {
         "tooltip": "Quitar de la barra lateral"
       },
@@ -17018,7 +17015,6 @@
   "scheduledTasks": {
     "unviewedResults": "Resultados nuevos",
     "runStatus": "{status, select, QUEUED {En cola} RUNNING {En ejecución} AWAITING_APPROVAL {Esperando aprobación} SUCCEEDED {Completada} FAILED {Fallida} CANCELLED {Cancelada} SKIPPED {Omitida} other {Desconocido}}",
-    "taskStatus": "{status, select, ACTIVE {Activa} other {En pausa}}",
     "schedule": {
       "cron": "Cron (UTC): {cron}",
       "everyMinutes": "{count, plural, one {Cada minuto} other {Cada # minutos}}",
