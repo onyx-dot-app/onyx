@@ -28,6 +28,11 @@ jest.mock("@/lib/permissions/hooks", () => ({
     isScopedManager: !mockGlobalHolder,
   }),
 }));
+// The modal reads the playground caps, which need the settings; off the
+// playground nothing is fetched.
+jest.mock("@/lib/settings/hooks", () => ({
+  useSettings: () => ({}),
+}));
 jest.mock("@/lib/mcp/svc", () => ({
   streamMCPServerProbe: (...args: unknown[]) => mockProbe(...args),
 }));

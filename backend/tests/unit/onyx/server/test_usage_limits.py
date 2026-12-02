@@ -1348,9 +1348,11 @@ class TestIntegrationCaps:
             (UsageType.CUSTOM_APIS, "count_custom_apis", "custom APIs"),
         ],
     )
+    @pytest.mark.parametrize("refused", [False, True])
     def test_refuses_the_one_past_the_cap(
-        self, usage_type: UsageType, count: str, noun: str
+        self, usage_type: UsageType, count: str, noun: str, refused: bool
     ) -> None:
+        """At the limit the next is refused; one below it, the next fits."""
         limit = PLAYGROUND.allowances[usage_type].limit
         with (
             patch.object(usage_limits, "IS_PLAYGROUND", True),
@@ -1358,14 +1360,25 @@ class TestIntegrationCaps:
             patch.object(usage_limits, "tenant_limit_override_fn", return_value=None),
             patch.object(usage_limits, "mt_cloud_telemetry"),
             patch.object(usage_limits, "get_cache_backend"),
-            patch.object(usage_limits.tenant_usage_db, count, return_value=limit),
-            pytest.raises(OnyxError) as exc_info,
+            patch.object(
+                usage_limits.tenant_usage_db,
+                count,
+                return_value=limit if refused else limit - 1,
+            ),
         ):
-            check_usage_and_raise(MagicMock(), usage_type, "t", pending_amount=1)
+            call = partial(
+                check_usage_and_raise, MagicMock(), usage_type, "t", pending_amount=1
+            )
+            if not refused:
+                call()
+                return
+            with pytest.raises(OnyxError) as exc_info:
+                call()
         assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
         assert exc_info.value.detail == (
             f"Your team has reached the playground's limit of {limit} {noun}. "
-            "Remove one, or talk to sales to raise it."
+            "Your own Onyx has no such limit. Remove one, or talk to sales to "
+            "raise it."
         )
 
     def test_locks_then_checks_one_more(self) -> None:

@@ -14272,7 +14272,7 @@
         "connectorFileSize": "في الـ playground، يمكن أن يصل حجم كل ملف مرفوع إلى {limit} ميغابايت، ويُحسب كل ملف داخل ملف zip على حدة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد.",
         "mcpServers": "خوادم MCP: تمت إضافة {used} من {limit}.",
         "customApis": "واجهات API مخصصة (OpenAPI أو GraphQL): تمت إضافة {used} من {limit}.",
-        "integrationsFooter": "عند بلوغ حد، احذف عنصرًا لإضافة آخر. نسخة Onyx الخاصة بك لا تحتوي على هذه الحدود. [تحدث إلى المبيعات]({salesUrl})",
+        "integrationsFooter": "عندما تبلغ حدًا، احذف عنصرًا كي تضيف آخر. نسخة Onyx الخاصة بك لا تحتوي على هذه الحدود. [تحدث إلى المبيعات]({salesUrl})",
         "mcpServersTooltip": "تم بلوغ حد خوادم MCP في الـ playground. احذف واحدًا أو تحدث إلى المبيعات.",
         "customApisTooltip": "تم بلوغ حد واجهات API المخصصة في الـ playground. احذف واحدة أو تحدث إلى المبيعات."
       },

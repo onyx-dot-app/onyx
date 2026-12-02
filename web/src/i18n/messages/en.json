@@ -14272,7 +14272,7 @@
         "connectorFileSize": "On the playground, each uploaded file may be up to {limit} MB, and each file in a zip counts on its own. Your own Onyx has no such limit.",
         "mcpServers": "MCP servers: {used} of {limit} added.",
         "customApis": "Custom APIs (OpenAPI or GraphQL): {used} of {limit} added.",
-        "integrationsFooter": "Remove one to add another at a limit. Your own Onyx has no such limits. [Talk to sales]({salesUrl})",
+        "integrationsFooter": "When you reach a limit, remove one to add another. Your own Onyx has no such limits. [Talk to sales]({salesUrl})",
         "mcpServersTooltip": "The playground's limit of MCP servers is reached. Remove one, or talk to sales.",
         "customApisTooltip": "The playground's limit of custom APIs is reached. Remove one, or talk to sales."
       },

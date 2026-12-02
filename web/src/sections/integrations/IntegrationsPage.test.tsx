@@ -317,29 +317,87 @@ test("the catalog section at the foot opens the catalog", async () => {
 
 // ── Playground caps ──────────────────────────────────────────────────────────
 
-test("on the playground, shows the caps and disables an add option at its cap", async () => {
+const capsCopy = messages.common.playground.caps;
+
+/** A message with its ICU arguments filled in. */
+function filled(message: string, values: Record<string, number>): string {
+  return Object.entries(values).reduce(
+    (text, [key, value]) => text.replaceAll(`{${key}}`, String(value)),
+    message
+  );
+}
+
+function escaped(text: string): RegExp {
+  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+}
+
+function mockAtMcpCap() {
   mockPlayground = true;
-  mockList({
+  return mockList({
+    "/api/admin/integrations/presets": [],
     "/api/manage/admin/playground-caps": {
       mcp_servers: { used: 5, limit: 5 },
       custom_apis: { used: 1, limit: 5 },
     },
   });
+}
+
+test("on the playground, shows the caps and disables an add option at its cap", async () => {
+  mockAtMcpCap();
   render(<IntegrationsPage />);
 
   expect(
-    await screen.findByText(/MCP servers: 5 of 5 added/)
+    await screen.findByText(
+      escaped(filled(capsCopy.mcpServers, { used: 5, limit: 5 }))
+    )
   ).toBeInTheDocument();
-  expect(screen.getByText(/1 of 5 added/)).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      escaped(filled(capsCopy.customApis, { used: 1, limit: 5 }))
+    )
+  ).toBeInTheDocument();
 
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  await user.click(screen.getByRole("button", { name: "Add" }));
+  await user.click(screen.getByRole("button", { name: copy.add.label }));
+  const mcp = await screen.findByRole("menuitem", {
+    name: new RegExp(copy.add.menu.mcpServer),
+  });
+  expect(mcp).toHaveAttribute("aria-disabled", "true");
   expect(
-    await screen.findByRole("menuitem", { name: /MCP server/ })
-  ).toHaveAttribute("aria-disabled", "true");
-  expect(
-    screen.getByRole("menuitem", { name: /Custom API/ })
+    screen.getByRole("menuitem", { name: new RegExp(copy.add.menu.customApi) })
   ).not.toHaveAttribute("aria-disabled", "true");
+
+  await user.hover(mcp);
+  expect(
+    (await screen.findAllByText(capsCopy.mcpServersTooltip))[0]
+  ).toBeInTheDocument();
+});
+
+test("at the MCP cap, the catalog's suggested MCP servers are disabled", async () => {
+  mockAtMcpCap();
+  render(<IntegrationsPage />);
+  await screen.findByText("Reports API");
+
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  await user.click(
+    screen.getByRole("button", { name: copy.add.catalog.browse })
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: new RegExp(`^${copy.add.modal.catalog.title}`),
+  });
+  expect(
+    within(dialog).getByRole("button", { name: "Sentry" })
+  ).toHaveAttribute("aria-disabled", "true");
+});
+
+test("at the MCP cap, a link that opens the MCP form shows the cap instead", async () => {
+  mockAtMcpCap();
+  render(<IntegrationsPage openAdd />);
+
+  expect(
+    await screen.findByText(capsCopy.mcpServersTooltip)
+  ).toBeInTheDocument();
+  expect(mockProbe).not.toHaveBeenCalled();
 });
 
 test("off the playground, neither caps nor a notice", async () => {

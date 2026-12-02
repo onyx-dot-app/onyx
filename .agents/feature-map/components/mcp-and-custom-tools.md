@@ -1069,8 +1069,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
     `db/integration.py:list_integration_actions` sees no actions for that
     integration, so chat offers no tools and every action falls back to Ask.
 22. `playground-integration-caps` **On the playground, adds are capped.**
-   `create_integration__no_commit` refuses a sixth MCP server or custom API
-   (OpenAPI or GraphQL) through `check_integration_cap`, which locks and
+   `create_integration__no_commit` refuses the MCP server or custom API
+   (OpenAPI or GraphQL) past the tenant's playground cap through
+   `check_integration_cap`, which locks and
    counts in the caller's transaction, so the caller must insert and commit
    in that transaction. Catalog presets are not capped
    ([[rate-and-usage-limits]]).

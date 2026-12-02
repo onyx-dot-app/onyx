@@ -29,13 +29,28 @@ def playground() -> Iterator[None]:
         yield
 
 
-def _caps_for(*permissions: Permission) -> playground_caps.PlaygroundCaps:
-    with patch.object(
-        playground_caps,
-        "has_global_permission",
-        side_effect=lambda _user, permission: permission in permissions,
+def _caps_for(
+    *permissions: Permission, token: tuple[Permission, ...] | None = None
+) -> playground_caps.PlaygroundCaps:
+    """The caps for a user who holds ``permissions``, through a session, or a
+    token scoped to ``token`` when given."""
+    with (
+        patch.object(
+            playground_caps,
+            "has_global_permission",
+            side_effect=lambda _user, permission: permission in permissions,
+        ),
+        patch.object(
+            playground_caps,
+            "token_allows",
+            side_effect=lambda _request, permission: (
+                token is None or permission in token
+            ),
+        ),
     ):
-        return playground_caps.get_playground_caps(MagicMock(), MagicMock())
+        return playground_caps.get_playground_caps(
+            MagicMock(), MagicMock(), MagicMock()
+        )
 
 
 @pytest.mark.usefixtures("playground")
@@ -60,6 +75,18 @@ def test_an_action_manager_gets_the_integration_caps() -> None:
 def test_an_admin_of_both_gets_both() -> None:
     caps = _caps_for(Permission.MANAGE_CONNECTORS, Permission.MANAGE_ACTIONS)
     assert caps.connectors is not None and caps.mcp_servers is not None
+
+
+@pytest.mark.usefixtures("playground")
+def test_a_token_gets_only_the_caps_its_scope_allows() -> None:
+    """An admin of both, through a token scoped to connectors only."""
+    caps = _caps_for(
+        Permission.MANAGE_CONNECTORS,
+        Permission.MANAGE_ACTIONS,
+        token=(Permission.MANAGE_CONNECTORS,),
+    )
+    assert caps.connectors is not None
+    assert caps.mcp_servers is None and caps.custom_apis is None
 
 
 @pytest.mark.usefixtures("playground")

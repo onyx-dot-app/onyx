@@ -761,12 +761,14 @@ def _playground_refusal_detail(
     if usage_type == UsageType.MCP_SERVERS:
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
-            "MCP servers. Remove one, or talk to sales to raise it."
+            "MCP servers. Your own Onyx has no such limit. Remove one, or talk to "
+            "sales to raise it."
         )
     if usage_type == UsageType.CUSTOM_APIS:
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
-            "custom APIs. Remove one, or talk to sales to raise it."
+            "custom APIs. Your own Onyx has no such limit. Remove one, or talk to "
+            "sales to raise it."
         )
     if usage_type == UsageType.STORAGE_BYTES:
         return (
