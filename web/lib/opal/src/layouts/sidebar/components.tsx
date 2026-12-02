@@ -507,8 +507,11 @@ function SidebarRoot({
   // Under a rail the column clips the panel away whole, so its contents never
   // fold.
   const panelFolded = !railed && effectiveFolded && !peeking;
-  // Its unfolded rows would otherwise keep their actions in the tab order.
-  const panelHidden = railed && effectiveFolded && !peeking && !docking;
+  // Its unfolded rows would otherwise keep their actions in the tab order. The
+  // overlays hide through `visibility` instead, which leaves a host-shown fold
+  // button usable.
+  const panelHidden =
+    railed && !overlaid && effectiveFolded && !peeking && !docking;
 
   // The same value in two forms: context for the parts that need JS (the
   // folded-only tooltip), and `data-folded` for the parts CSS can do on its
