@@ -15,7 +15,6 @@ import {
 import { useUser } from "@/providers/UserProvider";
 
 type OnboardingFlowProps = {
-  showOnboarding: boolean;
   handleHideOnboarding: () => void;
   handleFinishOnboarding: () => void;
   state: OnboardingState;
@@ -44,7 +43,6 @@ function StepContent({ step, state, actions }: StepContentProps) {
 }
 
 const OnboardingFlowInner = ({
-  showOnboarding,
   handleHideOnboarding,
   handleFinishOnboarding,
   state: onboardingState,
@@ -65,7 +63,9 @@ const OnboardingFlowInner = ({
     setLastStep(onboardingState.currentStep);
   }
 
-  if (!user || !showOnboarding) return null;
+  // The parent decides when the flow shows, and keeps it rendered while it
+  // animates out.
+  if (!user) return null;
 
   return (
     <div

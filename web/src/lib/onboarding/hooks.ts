@@ -3,6 +3,7 @@
 import { useReducer, useCallback, useEffect, useRef, useState } from "react";
 import { onboardingReducer, initialState } from "@/lib/onboarding/reducer";
 import {
+  DEBUG_FORCE_ONBOARDING,
   STEP_CONFIG,
   onboardingSteps,
   prevStepIn,
@@ -14,13 +15,9 @@ import {
   OnboardingState,
   OnboardingStep,
 } from "@/lib/onboarding/types";
-import {
-  getUserAddressedName,
-  updateUserPersonalization,
-} from "@/lib/users/svc";
+import { getUserAddressedName } from "@/lib/users/svc";
 import { useUser } from "@/providers/UserProvider";
 import { MinimalAgent } from "@/lib/agents/types";
-import type { UserPersonalization } from "@/lib/types";
 import { useLanguageModelsForAgent } from "@/lib/languageModels/hooks";
 import { useProviderStatus } from "@/components/chat/ProviderContext";
 
@@ -80,7 +77,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   hasProviders: boolean;
 } {
   const [state, dispatch] = useReducer(onboardingReducer, initialState);
-  const { user, refreshUser, isAdmin } = useUser();
+  const { user, isAdmin } = useUser();
 
   // Get provider data from ProviderContext instead of duplicating the call
   const {
@@ -96,22 +93,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   );
 
   const userName = getUserAddressedName(user);
-  // Decided once per user: the first save gives the user a full name, and
-  // later edits in this flow must keep filling it.
-  const fillsFullNameRef = useRef<{ userId: string; fills: boolean } | null>(
-    null
-  );
-  useEffect(() => {
-    if (!user || fillsFullNameRef.current?.userId === user.id) return;
-    fillsFullNameRef.current = {
-      userId: user.id,
-      fills: !user.personalization?.name,
-    };
-  }, [user]);
-
-  const nameUpdateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
   const hasInitializedForUserRef = useRef<string | undefined>(undefined);
 
   // Initialize onboarding to the earliest incomplete step — runs once per user
@@ -256,56 +237,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     [state]
   );
 
-  const updateName = useCallback(
-    (name: string) => {
-      dispatch({
-        type: OnboardingActionType.UPDATE_DATA,
-        payload: { userName: name },
-      });
-
-      if (nameUpdateTimeoutRef.current) {
-        clearTimeout(nameUpdateTimeoutRef.current);
-      }
-
-      if (name === "") {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: false,
-        });
-      } else {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: true,
-        });
-      }
-
-      nameUpdateTimeoutRef.current = setTimeout(async () => {
-        try {
-          const personalization: Partial<UserPersonalization> = {
-            preferred_name: name,
-          };
-          // Admin views, search and sharing show the full name, so
-          // onboarding fills it when the user has none.
-          if (fillsFullNameRef.current?.fills) personalization.name = name;
-          const response = await updateUserPersonalization(personalization);
-          if (!response.ok) {
-            throw new Error(`Saving the name failed: ${response.status}`);
-          }
-          await refreshUser();
-        } catch (_e) {
-          dispatch({
-            type: OnboardingActionType.SET_BUTTON_ACTIVE,
-            isButtonActive: false,
-          });
-          console.error("Error updating user name:", _e);
-        } finally {
-          nameUpdateTimeoutRef.current = null;
-        }
-      }, 500);
-    },
-    [refreshUser]
-  );
-
   const updateData = useCallback((data: Partial<OnboardingData>) => {
     dispatch({ type: OnboardingActionType.UPDATE_DATA, payload: data });
   }, []);
@@ -329,14 +260,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     dispatch({ type: OnboardingActionType.RESET });
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (nameUpdateTimeoutRef.current) {
-        clearTimeout(nameUpdateTimeoutRef.current);
-      }
-    };
-  }, []);
-
   return {
     state,
     actions: {
@@ -344,7 +267,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       prevStep,
       goToStep,
       setButtonActive,
-      updateName,
       updateData,
       setLoading,
       setError,
@@ -375,7 +297,9 @@ export function useShowOnboarding({
     undefined
   );
   const onboardingDismissed =
-    userId !== undefined && dismissedUserId === userId;
+    !DEBUG_FORCE_ONBOARDING &&
+    userId !== undefined &&
+    dismissedUserId === userId;
   // The user whose onboarding decision is final. Until it matches `userId`,
   // `showOnboarding` and `onboardingDismissed` can still change.
   const [resolvedUserId, setResolvedUserId] = useState<string | undefined>(
@@ -412,6 +336,16 @@ export function useShowOnboarding({
   // is configured and they have no chat sessions yet.
   useEffect(() => {
     if (userId === undefined) return;
+
+    // Debugging: show it once per user, whatever the user has done.
+    if (DEBUG_FORCE_ONBOARDING) {
+      if (hasCheckedOnboardingForUserId.current !== userId) {
+        hasCheckedOnboardingForUserId.current = userId;
+        setShowOnboarding(true);
+        setResolvedUserId(userId);
+      }
+      return;
+    }
 
     // If onboarding was previously dismissed, never show it again. Storage is
     // read here too: the effect above sets the state one render later.
