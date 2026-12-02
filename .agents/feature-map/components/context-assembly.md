@@ -240,7 +240,8 @@ last user message. A provider with prompt caching reads the cached prefix, and
 the model sees the conversation as it saw it. Request-only context, file notices
 and the reminder are in the uncached tail, so they stay out of the summary. When
 that request does not apply or gives no usable summary,
-`agents/compaction.py:compact_history` summarizes transcript batches instead. The
+`agents/compaction.py:compact_history` summarizes transcript batches instead,
+unless the caller passes `batch_fallback=False` and gets `ContextLimitError`. The
 batch fallback sends `AGENT_COMPACTION_BATCH_PROMPT` as its system prompt and
 replaces attachment text with the file name and ID
 (`PromptMetadata.compaction_text`). Facts that only an attachment body holds
@@ -258,7 +259,8 @@ An idle chat on a model with a known cache lifetime can also get a summary
 shortly before its prompt cache entry expires (`chat/cache_expiry.py`): a
 Celery task rebuilds the next turn's first request without a new message
 (`Agent.step_request`) and saves the summary on the latest response, when that
-costs less than the cache write it saves.
+costs no more than half the cache write it saves. It passes
+`batch_fallback=False`, so it never summarizes uncached transcript batches.
 
 **Images in history.** `chat/prompt_formatting.py:prepare_model_messages` runs
 on each request. It takes `LLMConfig.supports_images`, or the model catalog when

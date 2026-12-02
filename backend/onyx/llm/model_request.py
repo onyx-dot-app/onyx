@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal
@@ -100,6 +101,47 @@ def cacheable_message_count(messages: Sequence[app.Message]) -> int:
         (index for index, message in enumerate(messages) if not message.cacheable),
         len(messages),
     )
+
+
+def prompt_cache_digest(request: app.GenerationRequest, config: LLMConfig) -> str:
+    """A short digest of what decides whether `request` can read the prompt
+    cache entry of an earlier request: the model configuration and endpoint,
+    the system prompt, the tools and the options that key the cache (all but
+    the output limit), and the cacheable messages before the first model
+    output. Those messages hold the instructions and files that assembly
+    places before the conversation, which can change while the chat is idle.
+    A change in any of them makes the cache miss."""
+    cacheable = request.messages[: cacheable_message_count(request.messages)]
+    head = next(
+        (
+            cacheable[:index]
+            for index, message in enumerate(cacheable)
+            if isinstance(message, app.AssistantMessage)
+        ),
+        cacheable,
+    )
+    payload = json.dumps(
+        [
+            [
+                config.model_provider,
+                config.model_name,
+                config.deployment_name,
+                config.endpoint,
+                config.api_version,
+                config.model_configuration_id,
+            ],
+            request.system_prompt,
+            # Identities are not sent to the provider.
+            [message.model_dump(mode="json", exclude={"id"}) for message in head],
+            [tool.model_dump(mode="json") for tool in request.tools],
+            sorted(request.allowed_tool_names)
+            if request.allowed_tool_names is not None
+            else None,
+            request.options.model_dump(mode="json", exclude={"max_tokens"}),
+        ],
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
 def serialize_request(

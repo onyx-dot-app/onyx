@@ -1574,7 +1574,7 @@ def test_cache_reading_source_reuses_the_counts_of_the_run_that_ended() -> None:
         )
 
     # Only the run's answer, which no request held, is encoded again.
-    assert set(encoded) <= {answer}
+    assert set(encoded) == {answer}
 
 
 def test_summary_timeout_leaves_no_time_for_batches(

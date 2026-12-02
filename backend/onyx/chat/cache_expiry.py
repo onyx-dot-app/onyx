@@ -5,10 +5,10 @@ A turn that ends on a model with a known cache lifetime adds a marker to one
 shared set; a beat task drains the set and sends each due chat to a
 compaction task (`background/celery/tasks/chat_compaction`).
 
-A user who returns during compaction only wastes that compaction: the next
-turn loads the summary on its nearest ancestor (find_summary_for_ancestry),
-so a newer summary wins and an edited or regenerated branch never sees this
-one.
+A user who returns during compaction gets no saving on that turn, which
+starts without the summary. A later turn on the branch loads the summary of
+its nearest ancestor (find_summary_for_ancestry), so a newer summary wins and
+an edited or regenerated branch never sees this one.
 """
 
 from collections.abc import Iterable
@@ -33,6 +33,7 @@ from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.llm.cost import compute_cost_cents
 from onyx.llm.interfaces import LLM, LLMConfig
+from onyx.llm.model_request import prompt_cache_digest
 from onyx.llm.models import Usage
 from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
 from onyx.server.query_and_chat.models import MessageOrigin
@@ -110,8 +111,8 @@ def schedule_compaction_before_expiry(
     compaction pays. A failure is logged, never raised.
 
     The compaction rebuilds the next turn as the server starts one, so only a
-    turn with that turn's tools qualifies: a saved single-model chat turn
-    with the question and agent tools, outside the bots. A deployment
+    turn that the server starts with the question tool qualifies: one model,
+    no deep research, no bot or incognito chat. A deployment
     without Celery has no drain, so it records nothing.
     """
     record = outcome.response.response
@@ -170,7 +171,7 @@ def schedule_compaction_before_expiry(
                 response_id=int(record.run_id),
                 started_at=int(run.last_request_started_at),
                 lifetime_seconds=lifetime,
-                request_digest=run.last_request.head_digest(),
+                request_digest=prompt_cache_digest(run.last_request, llm.config),
             ).member(),
         )
     except Exception:

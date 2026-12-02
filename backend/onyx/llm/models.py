@@ -1,5 +1,3 @@
-import hashlib
-import json
 from enum import Enum
 from typing import Annotated, Literal
 
@@ -351,21 +349,6 @@ class GenerationRequest(BaseModel):
     # Tool call IDs that the conversation uses outside `messages`, such as calls
     # that compaction left out. New calls get other IDs.
     reserved_tool_call_ids: frozenset[str] = frozenset()
-
-    def head_digest(self) -> str:
-        """A short digest of the request's head: the system prompt, the
-        leading system messages, the tool definitions and the options that key
-        the provider's prompt cache (all but the output limit). A change there
-        makes the cache miss."""
-        head = [self.system_prompt]
-        for message in self.messages:
-            if not isinstance(message, SystemMessage):
-                break
-            head.append(message.text)
-        tools = [tool.model_dump(mode="json") for tool in self.tools]
-        options = self.options.model_dump(mode="json", exclude={"max_tokens"})
-        payload = json.dumps([head, tools, options], sort_keys=True)
-        return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
 class GenerationRequestParams(BaseModel):

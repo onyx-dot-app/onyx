@@ -49,7 +49,8 @@ class SandboxTurn:
     background copy; the root chat agent adds its status line to sandbox and
     code mode results (`chat/agent.py`). `search_files` copies the files of
     the turn's search results (`file_copies.py`). Creating the turn takes the
-    chat's next copy generation, which both copies use.
+    chat's next copy generation, which both copies use, unless it only
+    declares its tools (`takes_copy_generation`).
     """
 
     def __init__(
@@ -80,7 +81,8 @@ class SandboxTurn:
         # The user's sandbox, resolved once, by a call or a copy.
         self._ref: HarnessSandboxRef | None = None
         # The turn's copy generation (the Generations rule in
-        # file_copies.py). None: the cache failed, and the turn copies nothing.
+        # file_copies.py). None: the turn takes no generation, or the cache
+        # failed, and the turn copies nothing.
         self._generation: int | None = None
         if takes_copy_generation:
             try:

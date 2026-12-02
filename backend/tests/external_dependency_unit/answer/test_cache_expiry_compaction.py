@@ -25,11 +25,7 @@ from onyx.chat.execution import construct_chat_tools
 from onyx.chat.models import AnswerStreamPart, CacheExpiryMarker
 from onyx.chat.process_message import handle_stream_message_objects, prepare_chat_turn
 from onyx.configs.constants import MessageType, OnyxCeleryQueues, OnyxCeleryTask
-from onyx.db.chat import (
-    delete_chat_session,
-    find_summary_for_branch,
-    load_message_branch,
-)
+from onyx.db.chat import find_summary_for_branch, load_message_branch
 from onyx.db.models import ChatMessage, ChatSession, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -59,7 +55,7 @@ from tests.external_dependency_unit.answer.stream_test_utils import (
     create_chat_session,
     final_answer,
 )
-from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 from tests.utils.secret_names import TestSecret
 
@@ -83,13 +79,18 @@ class CachedClaude(ScriptedLLM):
         super().__init__(steps, max_input_tokens=200_000, family=ToolFamily.CLAUDE)
         self.summary = summary
         self.model_name = model_name
+        self.model_configuration_id = 1
         self.summaries: list[GenerationRequest] = []
         self.summary_contexts: list[tuple[str | None, float | None]] = []
 
     @property
     def config(self) -> LLMConfig:
         return super().config.model_copy(
-            update={"model_provider": "anthropic", "model_name": self.model_name}
+            update={
+                "model_provider": "anthropic",
+                "model_name": self.model_name,
+                "model_configuration_id": self.model_configuration_id,
+            }
         )
 
     def stream_raw(
@@ -169,20 +170,17 @@ def _run_task(marker: CacheExpiryMarker, **overrides: Any) -> None:
     task.run(**{**kwargs, **overrides})
 
 
-def _cleanup(db_session: Session, session: ChatSession, user: User) -> None:
+def _remove_markers(chat_session_id: UUID) -> None:
+    # make_test_user's teardown deletes the chat.
     cache = get_shared_cache_backend()
-    for marker in _markers(session.id):
+    for marker in _markers(chat_session_id):
         cache.set_remove(CACHE_EXPIRY_MARKERS_KEY, marker.member())
-    db_session.rollback()
-    session.deleted = False
-    db_session.commit()
-    delete_chat_session(user.id, session.id, db_session, hard_delete=True)
-    delete_test_user(db_session, user)
-    db_session.commit()
 
 
-def _chat(db_session: Session, name: str) -> tuple[User, ChatSession]:
-    user = create_test_user(db_session, name)
+def _chat(
+    db_session: Session, make_test_user: MakeTestUser, name: str
+) -> tuple[User, ChatSession]:
+    user = make_test_user(name)
     session = create_chat_session(db_session, user)
     # A named chat is not auto-named, so no other request reads the model.
     session.description = "Launch planning"
@@ -225,9 +223,9 @@ def _model(*answers: str) -> CachedClaude:
 @pytest.mark.usefixtures("mock_external_deps", "initialize_file_store")
 @pytest.mark.parametrize("moved_on", [False, True], ids=["idle", "moved-on"])
 def test_idle_chat_is_compacted_before_its_cache_expires(
-    db_session: Session, moved_on: bool
+    db_session: Session, make_test_user: MakeTestUser, moved_on: bool
 ) -> None:
-    user, session = _chat(db_session, "cache-expiry")
+    user, session = _chat(db_session, make_test_user, "cache-expiry")
     model = _model("The plan is ready.", "The code is CEDAR-7919.")
     try:
         with patch("onyx.chat.process_message.get_llm_for_persona", return_value=model):
@@ -279,7 +277,7 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
             assert model.summary in prompt
             assert EARLIER_ANSWER not in prompt
     finally:
-        _cleanup(db_session, session, user)
+        _remove_markers(session.id)
 
 
 @pytest.mark.usefixtures("mock_external_deps", "initialize_file_store")
@@ -289,6 +287,8 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
         "deleted",
         "branch-switch",
         "model-switch",
+        "provider-switch",
+        "instructions",
         "request-head",
         "deadline",
         "uncacheable",
@@ -296,12 +296,24 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
     ],
 )
 def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
-    db_session: Session, change: str, caplog: pytest.LogCaptureFixture
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    change: str,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    user, session = _chat(db_session, "cache-expiry-skip")
+    user, session = _chat(db_session, make_test_user, "cache-expiry-skip")
     model = _model("The plan is ready.", "The revised plan is ready.")
+    # Project and agent instructions reach the request as a user message
+    # before the conversation.
+    instructions = "Write for the launch team."
     try:
-        with patch("onyx.chat.process_message.get_llm_for_persona", return_value=model):
+        with (
+            patch("onyx.chat.process_message.get_llm_for_persona", return_value=model),
+            patch(
+                "onyx.chat.process_message.combine_chat_instructions",
+                side_effect=lambda *_: instructions,
+            ),
+        ):
             final_answer(_send(EARLIER_QUESTION, session, user))
             latest = _send("Prepare the launch plan.", session, user)
             final_answer(latest)
@@ -336,6 +348,11 @@ def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
                 overrides["deadline"] = int(time.time())
             if change == "model-switch":
                 model.model_name = "claude-sonnet-4-5"
+            elif change == "provider-switch":
+                # The same model through another saved provider configuration.
+                model.model_configuration_id = 2
+            elif change == "instructions":
+                instructions = "Write for the finance team."
             with (
                 patch.object(
                     tasks,
@@ -357,14 +374,14 @@ def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
         # An expected outcome, not a failure.
         assert not [record for record in caplog.records if record.levelname == "ERROR"]
     finally:
-        _cleanup(db_session, session, user)
+        _remove_markers(session.id)
 
 
 @pytest.mark.usefixtures("mock_external_deps", "initialize_file_store")
 def test_no_marker_when_compaction_would_summarize_only_the_first_question(
-    db_session: Session,
+    db_session: Session, make_test_user: MakeTestUser
 ) -> None:
-    user, session = _chat(db_session, "cache-expiry-short-tail")
+    user, session = _chat(db_session, make_test_user, "cache-expiry-short-tail")
     # A long first question and a short exchange after it: the kept tail
     # holds everything after the question, so the summary would hold no
     # model output to anchor the cache-reading request.
@@ -378,12 +395,14 @@ def test_no_marker_when_compaction_would_summarize_only_the_first_question(
             final_answer(_send("Which entry is first?", session, user))
         assert not _markers(session.id)
     finally:
-        _cleanup(db_session, session, user)
+        _remove_markers(session.id)
 
 
 @pytest.mark.usefixtures("mock_external_deps", "initialize_file_store")
-def test_a_deployment_without_celery_records_no_marker(db_session: Session) -> None:
-    user, session = _chat(db_session, "cache-expiry-lite")
+def test_a_deployment_without_celery_records_no_marker(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user, session = _chat(db_session, make_test_user, "cache-expiry-lite")
     model = _model()
     try:
         with (
@@ -393,12 +412,14 @@ def test_a_deployment_without_celery_records_no_marker(db_session: Session) -> N
             final_answer(_send(EARLIER_QUESTION, session, user))
         assert not _markers(session.id)
     finally:
-        _cleanup(db_session, session, user)
+        _remove_markers(session.id)
 
 
 @pytest.mark.usefixtures("mock_external_deps", "initialize_file_store")
-def test_a_rebuild_keeps_the_sandbox_copy_generation(db_session: Session) -> None:
-    user, session = _chat(db_session, "cache-expiry-sandbox")
+def test_a_rebuild_keeps_the_sandbox_copy_generation(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user, session = _chat(db_session, make_test_user, "cache-expiry-sandbox")
     model = _model()
     cache = get_cache_backend()
     key = copy_generation_key(session.id)
@@ -431,11 +452,13 @@ def test_a_rebuild_keeps_the_sandbox_copy_generation(db_session: Session) -> Non
         assert cache.get(key) != before
     finally:
         cache.delete(key)
-        _cleanup(db_session, session, user)
+        _remove_markers(session.id)
 
 
 def test_drain_claims_each_due_marker_once() -> None:
     cache = get_shared_cache_backend()
+    # Another chat's due marker in the shared set stays out of this drain.
+    key = f"{CACHE_EXPIRY_MARKERS_KEY}_test_{uuid4().hex}"
     now = int(time.time())
 
     def marker(started_at: int) -> CacheExpiryMarker:
@@ -450,9 +473,8 @@ def test_drain_claims_each_due_marker_once() -> None:
 
     due, expired, waiting = marker(now - 250), marker(now - 400), marker(now)
     unreadable = b"not-a-marker:" + uuid4().hex.encode()
-    ours = {due.chat_session_id, expired.chat_session_id, waiting.chat_session_id}
     for member in (due.member(), expired.member(), waiting.member(), unreadable):
-        cache.set_add(CACHE_EXPIRY_MARKERS_KEY, member)
+        cache.set_add(key, member)
     triage = tasks.triage_expiry_markers
     drained = False
 
@@ -473,15 +495,11 @@ def test_drain_claims_each_due_marker_once() -> None:
         with (
             patch.object(task.app, "send_task", send),
             patch.object(tasks, "triage_expiry_markers", concurrent_drain),
+            patch.object(tasks, "CACHE_EXPIRY_MARKERS_KEY", key),
         ):
             task.run()
-        sends = [
-            call
-            for call in send.call_args_list
-            if UUID(call.kwargs["kwargs"]["chat_session_id"]) in ours
-        ]
-        assert len(sends) == 1
-        call = sends[0]
+        assert send.call_count == 1
+        call = send.call_args
         assert call.args == (OnyxCeleryTask.COMPACT_CHAT_BEFORE_CACHE_EXPIRY,)
         assert call.kwargs["kwargs"] == {
             "tenant_id": due.tenant_id,
@@ -492,14 +510,10 @@ def test_drain_claims_each_due_marker_once() -> None:
         }
         assert call.kwargs["queue"] == OnyxCeleryQueues.CHAT_COMPACTION
         assert call.kwargs["expires"] == datetime.fromtimestamp(due.deadline, UTC)
-        members = set(cache.set_members(CACHE_EXPIRY_MARKERS_KEY, limit=10_000))
-        assert waiting.member().encode() in members
-        assert due.member().encode() not in members
-        assert expired.member().encode() not in members
-        assert unreadable not in members
+        assert set(cache.set_members(key, limit=10_000)) == {waiting.member().encode()}
     finally:
         for member in (due.member(), expired.member(), waiting.member(), unreadable):
-            cache.set_remove(CACHE_EXPIRY_MARKERS_KEY, member)
+            cache.set_remove(key, member)
 
 
 class SummaryRecordingClaude(LitellmLLM):
@@ -517,12 +531,11 @@ class SummaryRecordingClaude(LitellmLLM):
 @pytest.mark.secrets(TestSecret.ANTHROPIC_API_KEY)
 @pytest.mark.usefixtures("mock_external_deps", "initialize_file_store")
 def test_rebuilt_request_reads_the_prompt_cache_of_the_last_turn(
-    db_session: Session, test_secrets: dict[TestSecret, str]
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    test_secrets: dict[TestSecret, str],
 ) -> None:
-    user = create_test_user(db_session, "cache-expiry-live")
-    session = create_chat_session(db_session, user)
-    session.description = "Customs ledgers"
-    db_session.commit()
+    user, session = _chat(db_session, make_test_user, "cache-expiry-live")
     # The kept tail is a fifth of the limit, so the second ledger keeps the
     # first exchange out of it.
     model = SummaryRecordingClaude(
@@ -574,4 +587,4 @@ def test_rebuilt_request_reads_the_prompt_cache_of_the_last_turn(
         assert usage.cache_read_input_tokens >= 0.8 * usage.prompt_tokens
         assert len(_summaries(db_session, session.id)) == 1
     finally:
-        _cleanup(db_session, session, user)
+        _remove_markers(session.id)

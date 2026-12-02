@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 from pydantic import JsonValue
 
+from onyx.llm.constants import LlmProviderNames
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import model_identity_names
 from onyx.llm.model_request import ChatCompletionMessage, UserMessage
@@ -28,7 +29,8 @@ EXPLICIT_CACHE_LIFETIME_SECONDS = 1800
 def uses_explicit_cache_breakpoints(
     model_names: Iterable[str], api_base: str | None, *, azure: bool = False
 ) -> bool:
-    """Check model and endpoint support while holding the environment lock."""
+    """Check model and endpoint support. Dispatch holds the environment lock,
+    so the environment it reads is the request's own."""
     if not _supports_breakpoint(tuple(model_names)):
         return False
     import litellm
@@ -153,12 +155,13 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
     """
 
     def cache_lifetime_seconds(self, llm_config: LLMConfig) -> int | None:
-        """Models with explicit breakpoints keep entries for a known time;
-        implicit caching gives no lifetime."""
-        if _supports_breakpoint(
-            tuple(
-                model_identity_names(llm_config.model_name, llm_config.deployment_name)
-            )
+        """Requests with explicit breakpoints keep entries for a known time;
+        implicit caching gives no lifetime. The model and the endpoint decide,
+        as they do when a request is sent (`multi_llm.py`)."""
+        if uses_explicit_cache_breakpoints(
+            model_identity_names(llm_config.model_name, llm_config.deployment_name),
+            llm_config.endpoint,
+            azure=llm_config.model_provider == LlmProviderNames.AZURE,
         ):
             return EXPLICIT_CACHE_LIFETIME_SECONDS
         return None

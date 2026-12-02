@@ -27,6 +27,7 @@ from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.model_request import prompt_cache_digest
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.settings.store import load_settings
 from onyx.tracing.framework.create import ChatTraceMetadata, trace
@@ -110,17 +111,15 @@ def compact_chat_before_cache_expiry(
     """Save a summary of the chat on its latest response, from the request
     that the chat's next turn would send, so the summary reads the prompt
     cache entry before it expires at `deadline` (epoch seconds). Best
-    effort: the task skips a chat that moved on or a request whose head
-    differs from `request_digest`, and a failure is logged and ends it."""
+    effort: the task skips a chat that moved on or a request whose
+    `prompt_cache_digest` differs from `request_digest`, and a failure is
+    logged and ends it."""
     session_id = UUID(chat_session_id)
     try:
         with get_session_with_current_tenant() as db_session:
             response = latest_chat_response(db_session, session_id, response_id)
             owner_id = response.chat_session.user_id if response else None
             user = fetch_user_by_id(db_session, owner_id) if owner_id else None
-            model_name = (
-                (response.request_params or {}).get("model_name") if response else None
-            )
         if user is None or not user.is_active:
             task_logger.info("Chat %s moved on or has no active owner", session_id)
             return
@@ -139,10 +138,6 @@ def compact_chat_before_cache_expiry(
                 request_rebuild=True,
             )
             llm = setup.responses[0].llm
-            # Another model has no cache entry of this chat to read.
-            if llm.config.model_name != model_name:
-                task_logger.info("Chat %s now runs another model", session_id)
-                return
             agent, feature = create_chat_agent(
                 setup,
                 user,
@@ -154,10 +149,12 @@ def compact_chat_before_cache_expiry(
             if not isinstance(feature, ChatFeature):
                 raise RuntimeError("Bug: a request rebuild prepares no deep research")
             step_request = agent.step_request(max_steps=feature.max_steps)
-            if step_request.head_digest() != request_digest:
+            # Another model configuration, endpoint or request head would
+            # not read the cache entry.
+            if prompt_cache_digest(step_request, llm.config) != request_digest:
                 task_logger.info(
-                    "Chat %s would send another request head; its cache entry "
-                    "does not apply",
+                    "Chat %s would send another request head or model; its cache "
+                    "entry does not apply",
                     session_id,
                 )
                 return

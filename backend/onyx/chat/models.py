@@ -913,8 +913,8 @@ class CacheExpiryMarker(BaseModel):
     # provider's cache lifetime counts from there.
     started_at: int
     lifetime_seconds: int = Field(gt=0)
-    # `GenerationRequest.head_digest` of the last request: a rebuilt request
-    # with another head would not read the cache entry.
+    # `prompt_cache_digest` of the last request: a rebuilt request with
+    # another head or model configuration would not read the cache entry.
     request_digest: str = Field(min_length=1, pattern=r"^[0-9a-f]+$")
 
     @property

@@ -654,7 +654,8 @@ if not DISABLE_VECTOR_DB:
 
 
 # Cluster-wide in cloud: one set holds every tenant's markers. No beat
-# multiplier, which would stretch 30 s past the 5-minute Claude cache.
+# multiplier: at the default 8x, a 240 s interval outruns the 90 s due window
+# of a 300 s Claude entry.
 _chat_cache_expiry_interval = timedelta(seconds=30)
 _chat_cache_expiry_task: dict[str, Any] = {
     "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_drain-chat-cache-expiry"
