@@ -900,46 +900,6 @@ class ChatResponseOutcome(BaseModel):
         return "\n".join(error for error in errors if error) or None
 
 
-class CacheExpiryMarker(BaseModel):
-    """A completed chat turn whose prompt cache entry expires, so the chat can
-    be compacted shortly before (`chat/cache_expiry.py`)."""
-
-    model_config = ConfigDict(frozen=True)
-
-    tenant_id: str
-    chat_session_id: UUID
-    response_id: int
-    # When the turn's last model request started, in epoch seconds; the
-    # provider's cache lifetime counts from there.
-    started_at: int
-    lifetime_seconds: int = Field(gt=0)
-    # `prompt_cache_digest` of the last request: a rebuilt request with
-    # another head or model configuration would not read the cache entry.
-    request_digest: str = Field(min_length=1, pattern=r"^[0-9a-f]+$")
-
-    @property
-    def deadline(self) -> int:
-        return self.started_at + self.lifetime_seconds
-
-    def member(self) -> str:
-        # The tenant ID goes last, so a separator in it cannot shift a field.
-        return f"{self.chat_session_id}:{self.response_id}:{self.started_at}:{self.lifetime_seconds}:{self.request_digest}:{self.tenant_id}"
-
-    @classmethod
-    def from_member(cls, member: bytes) -> "CacheExpiryMarker":
-        session, response, started_at, lifetime, digest, tenant_id = (
-            member.decode().split(":", 5)
-        )
-        return cls(
-            tenant_id=tenant_id,
-            chat_session_id=UUID(session),
-            response_id=int(response),
-            started_at=int(started_at),
-            lifetime_seconds=int(lifetime),
-            request_digest=digest,
-        )
-
-
 class AvailableFiles(BaseModel):
     """Separated file IDs for the FileReaderTool so it knows which loader to use."""
 

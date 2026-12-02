@@ -1,9 +1,9 @@
 """Compact a chat shortly before its prompt cache entry expires, when that
-costs less than the cache write that the next turn saves.
+costs at most half of the cache write that the next turn saves.
 
-A turn that ends on a model with a known cache lifetime adds a marker to one
-shared set; a beat task drains the set and sends each due chat to a
-compaction task (`background/celery/tasks/chat_compaction`).
+A turn that ends on a model with a known cache lifetime sends a delayed
+compaction task (`background/celery/tasks/chat_compaction`) that runs shortly
+before the entry expires and rechecks the chat when it starts.
 
 A user who returns during compaction gets no saving on that turn, which
 starts without the summary. A later turn on the branch loads the summary of
@@ -12,8 +12,9 @@ a branch that forks before the response, such as a regenerated answer, never
 sees this one.
 """
 
-from collections.abc import Iterable
+import time
 from contextlib import nullcontext
+from datetime import UTC, datetime
 from functools import partial
 
 from onyx.agents.compaction import (
@@ -23,14 +24,9 @@ from onyx.agents.compaction import (
 )
 from onyx.agents.models import ContextBudget, RunStatus
 from onyx.agents.runtime import Run
-from onyx.cache.factory import get_shared_cache_backend
-from onyx.chat.models import (
-    CacheExpiryMarker,
-    ChatResponseOutcome,
-    ChatTurnSetup,
-    PersistenceStatus,
-)
+from onyx.chat.models import ChatResponseOutcome, ChatTurnSetup, PersistenceStatus
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
+from onyx.configs.constants import OnyxCeleryPriority, OnyxCeleryQueues, OnyxCeleryTask
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.llm.cost import compute_cost_cents
 from onyx.llm.interfaces import LLM, LLMConfig
@@ -43,11 +39,9 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-CACHE_EXPIRY_MARKERS_KEY = "chat_cache_expiry_markers"
-# The drain runs every 30 s and a compaction needs up to about a minute to
-# start and rebuild its request, so a 300 s entry gets 90 s; longer lifetimes
-# keep the proportion.
-EXPIRY_MARGIN_RATIO = 0.3
+# The compaction starts this long before the entry expires: a task needs up to
+# about a minute to start and rebuild the next turn's request.
+COMPACTION_LEAD_SECONDS = 60
 
 
 def compaction_before_expiry_pays(
@@ -107,14 +101,14 @@ def schedule_compaction_before_expiry(
     outcome: ChatResponseOutcome,
     run: Run | None,
 ) -> None:
-    """Mark the chat for compaction before the cache entry of its response's
-    last request expires, when the response completed and saved and
-    compaction pays. A failure is logged, never raised.
+    """Send a compaction of the chat that runs shortly before the cache entry
+    of its response's last request expires, when the response completed and
+    saved and compaction pays. A failure is logged, never raised.
 
     The compaction rebuilds the next turn as the server starts one, so only a
     turn that the server starts with the question tool qualifies: one model,
-    no deep research, no bot or incognito chat. A deployment
-    without Celery has no drain, so it records nothing.
+    no deep research, no bot or incognito chat. A deployment without Celery
+    workers sends nothing.
     """
     record = outcome.response.response
     if (
@@ -164,31 +158,23 @@ def schedule_compaction_before_expiry(
             llm.config, usage, budget, summarized
         ):
             return
-        get_shared_cache_backend().set_add(
-            CACHE_EXPIRY_MARKERS_KEY,
-            CacheExpiryMarker(
-                tenant_id=get_current_tenant_id(),
-                chat_session_id=setup.chat_session_id,
-                response_id=int(record.run_id),
-                started_at=int(run.last_request_started_at),
-                lifetime_seconds=lifetime,
-                request_digest=prompt_cache_digest(run.last_request, llm.config),
-            ).member(),
+        from onyx.background.celery.versioned_apps.client import app
+
+        deadline = int(run.last_request_started_at) + lifetime
+        app.send_task(
+            OnyxCeleryTask.COMPACT_CHAT_BEFORE_CACHE_EXPIRY,
+            kwargs={
+                "tenant_id": get_current_tenant_id(),
+                "chat_session_id": str(setup.chat_session_id),
+                "response_id": int(record.run_id),
+                "request_digest": prompt_cache_digest(run.last_request, llm.config),
+                "deadline": deadline,
+            },
+            queue=OnyxCeleryQueues.CHAT_COMPACTION,
+            priority=OnyxCeleryPriority.MEDIUM,
+            countdown=max(0, deadline - COMPACTION_LEAD_SECONDS - time.time()),
+            # After the entry expires, the compaction no longer reads it.
+            expires=datetime.fromtimestamp(deadline, UTC),
         )
     except Exception:
         logger.exception("Could not schedule compaction before the cache expires")
-
-
-def triage_expiry_markers(
-    markers: Iterable[CacheExpiryMarker], now: float
-) -> tuple[list[CacheExpiryMarker], list[CacheExpiryMarker]]:
-    """The markers due for compaction, then the expired ones. Markers that
-    are not due yet are in neither list."""
-    due: list[CacheExpiryMarker] = []
-    expired: list[CacheExpiryMarker] = []
-    for marker in markers:
-        if now >= marker.deadline:
-            expired.append(marker)
-        elif now >= marker.deadline - marker.lifetime_seconds * EXPIRY_MARGIN_RATIO:
-            due.append(marker)
-    return due, expired

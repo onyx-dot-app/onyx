@@ -436,22 +436,10 @@ class PostgresCacheBackend(CacheBackend):
             session.execute(stmt)
             session.commit()
 
-    def set_remove(self, key: str, member: str | bytes) -> bool:
-        from onyx.db.engine.sql_engine import get_session_with_tenant
-
-        member_key: str = (
+    def set_remove(self, key: str, member: str | bytes) -> None:
+        self.delete(
             _set_key_prefix(key) + hashlib.sha256(_to_bytes(member)).hexdigest()
         )
-        stmt = (
-            delete(CacheStore)
-            .where(CacheStore.key == member_key)
-            .returning(CacheStore.key)
-        )
-        with get_session_with_tenant(tenant_id=self._tenant_id) as session:
-            _set_statement_timeout(session, self._statement_timeout_ms)
-            removed: str | None = session.execute(stmt).scalar_one_or_none()
-            session.commit()
-        return removed is not None
 
     def set_contains(self, key: str, member: str | bytes) -> bool:
         return self.exists(

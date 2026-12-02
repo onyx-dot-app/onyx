@@ -118,6 +118,7 @@ def test_digest_follows_the_settings_that_shape_the_provider_request() -> None:
     )
     assert prompt_cache_digest(request, responses) != prompt_cache_digest(request, chat)
 
+
 def test_digest_follows_routing_but_not_credentials_in_custom_config() -> None:
     request = _request()
     vertex = CONFIG.model_copy(

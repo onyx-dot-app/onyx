@@ -1,19 +1,13 @@
-"""The cost rule for compaction before the prompt cache expires, the expiry
-marker, and the drain's choice of markers."""
+"""The cost rule for compaction before the prompt cache expires."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from uuid import uuid4
 
 import pytest
 
 from onyx.agents.models import ContextBudget
 from onyx.chat import cache_expiry
-from onyx.chat.cache_expiry import (
-    compaction_before_expiry_pays,
-    triage_expiry_markers,
-)
-from onyx.chat.models import CacheExpiryMarker
+from onyx.chat.cache_expiry import compaction_before_expiry_pays
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.models import Usage
 from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
@@ -103,55 +97,6 @@ def test_rewrite_must_cost_twice_the_compaction(
     config = _config("anthropic", "claude-haiku-4-5")
     assert compaction_before_expiry_pays(config, _usage(1250, 50), budget, 250)
     assert not compaction_before_expiry_pays(config, _usage(1250, 50), budget, 249)
-
-
-def test_marker_round_trip() -> None:
-    marker = CacheExpiryMarker(
-        tenant_id="tenant:with:separators",
-        chat_session_id=uuid4(),
-        response_id=42,
-        started_at=1_700_000_000,
-        lifetime_seconds=300,
-        request_digest="0123abcd",
-    )
-    assert CacheExpiryMarker.from_member(marker.member().encode()) == marker
-    with pytest.raises(ValueError):
-        CacheExpiryMarker.from_member(b"not-a-marker")
-
-
-def _marker(started_at: int, lifetime: int) -> CacheExpiryMarker:
-    return CacheExpiryMarker(
-        tenant_id="public",
-        chat_session_id=uuid4(),
-        response_id=1,
-        started_at=started_at,
-        lifetime_seconds=lifetime,
-        request_digest="0123abcd",
-    )
-
-
-@pytest.mark.parametrize(
-    ("lifetime", "elapsed", "outcome"),
-    [
-        (300, 0, "waiting"),
-        (300, 209, "waiting"),
-        (300, 210, "due"),
-        (300, 299, "due"),
-        (300, 300, "expired"),
-        (1800, 1259, "waiting"),
-        (1800, 1260, "due"),
-        (1800, 1800, "expired"),
-    ],
-)
-def test_drain_selects_due_and_expired_markers(
-    lifetime: int, elapsed: int, outcome: str
-) -> None:
-    marker = _marker(1_700_000_000, lifetime)
-    due, expired = triage_expiry_markers([marker], 1_700_000_000 + elapsed)
-    assert (marker in due, marker in expired) == (
-        outcome == "due",
-        outcome == "expired",
-    )
 
 
 def test_openai_explicit_cache_model_qualifies_with_its_lifetime() -> None:

@@ -627,8 +627,8 @@ class OnyxCeleryQueues:
     SUGGESTED_QUESTIONS = "suggested_questions"
 
     # Chat compaction before the prompt cache expires, consumed by the light
-    # worker. A run must start within about a minute of its send, so it does
-    # not wait behind document sync.
+    # worker. A delayed task must start near its countdown, before the cache
+    # entry expires, so it does not wait behind document sync.
     CHAT_COMPACTION = "chat_compaction"
 
 
@@ -835,7 +835,6 @@ class OnyxCeleryTask:
     CHECK_FOR_INCOGNITO_FILE_CLEANUP = "check_for_incognito_file_cleanup"
 
     # Chat compaction before the prompt cache expires
-    DRAIN_CHAT_CACHE_EXPIRY = "drain_chat_cache_expiry"
     COMPACT_CHAT_BEFORE_CACHE_EXPIRY = "compact_chat_before_cache_expiry"
 
     # Playground suggested questions

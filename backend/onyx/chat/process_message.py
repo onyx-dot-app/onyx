@@ -355,13 +355,13 @@ def prepare_chat_turn(
             "A request rebuild starts nothing, so it takes no queued turn, "
             "agent host, resume or admission"
         )
+    # An agent host and a request rebuild accept no question: the parent's
+    # conversation is all history.
+    parent_is_history = agent_host or request_rebuild
     results_turn = queued_turn is not None and queued_turn.message is None
     # Turns that the server starts use the chat's current tools and model.
     server_started = (
-        queued_turn is not None
-        or agent_host
-        or request_rebuild
-        or resumed_response_id is not None
+        queued_turn is not None or parent_is_history or resumed_response_id is not None
     )
     admission = handed_admission or ChatTurnAdmission(
         get_cache_backend(operation_timeout_s=ADMISSION_CACHE_TIMEOUT_S)
@@ -505,14 +505,13 @@ def prepare_chat_turn(
                     db_session, filters.document_set if filters else None, user
                 )
                 check_token_rate_limits(user)
-            elif agent_host or request_rebuild:
+            elif parent_is_history:
                 # Hosted agents spend the owner's budget for every model.
                 check_token_rate_limits(user)
                 response_ids = [parent_message.id]
             if (
                 not results_turn
-                and not agent_host
-                and not request_rebuild
+                and not parent_is_history
                 and resumed_response_id is None
             ):
                 persona = chat_session.persona
@@ -630,8 +629,7 @@ def prepare_chat_turn(
             # A question records its picks when it is accepted, after the
             # checks that can reject it; regeneration reuses the record.
             accepts_question = queued_turn is not None or (
-                not agent_host
-                and not request_rebuild
+                not parent_is_history
                 and parent_message.message_type != MessageType.USER
             )
             picks = (
@@ -666,8 +664,7 @@ def prepare_chat_turn(
             # Regeneration reuses the user message and its accepted query.
             if (
                 queued_turn is None
-                and not agent_host
-                and not request_rebuild
+                and not parent_is_history
                 and resumed_response_id is None
                 and parent_message.message_type != MessageType.USER
             ):
@@ -747,10 +744,7 @@ def prepare_chat_turn(
             # Clients render no question for a follow-up response.
             user_message_id = (
                 None
-                if results_turn
-                or agent_host
-                or request_rebuild
-                or resumed_response_id is not None
+                if results_turn or parent_is_history or resumed_response_id is not None
                 else response_parent_id
             )
             context_files = resolve_context_user_files(

@@ -24,8 +24,8 @@ def test_set_members_are_atomic_bounded_and_isolated_by_name(
             member.encode() for member in members
         }
         assert cache.set_members(nested_key, limit=100) == [b"separate"]
-        assert cache.set_remove(key, members[0]) is True
-        assert cache.set_remove(key, members[0]) is False
+        cache.set_remove(key, members[0])
+        cache.set_remove(key, members[0])
         assert set(cache.set_members(key, limit=100)) == {
             member.encode() for member in members[1:]
         }

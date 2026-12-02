@@ -106,7 +106,9 @@ def cacheable_message_count(messages: Sequence[app.Message]) -> int:
 
 # custom_config keys that hold credentials, such as api keys, AWS secrets,
 # session tokens and Vertex credentials.
-_CREDENTIAL_CONFIG_KEY = re.compile(r"key|secret|token|credential|password", re.I)
+_CREDENTIAL_CONFIG_KEY = re.compile(
+    r"key|secret|token|credential|password", re.IGNORECASE
+)
 
 
 def prompt_cache_digest(request: app.GenerationRequest, config: LLMConfig) -> str:

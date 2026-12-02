@@ -2,22 +2,16 @@
 (`chat/cache_expiry.py`)."""
 
 import time
-from datetime import UTC, datetime
 from uuid import UUID
 
-from celery import Task, shared_task
+from celery import shared_task
 from celery.utils.log import get_task_logger
 
 from onyx.agents.compaction import ContextLimitError, compact_history
-from onyx.cache.factory import get_shared_cache_backend
 from onyx.chat.agent import ChatFeature
-from onyx.chat.cache_expiry import CACHE_EXPIRY_MARKERS_KEY, triage_expiry_markers
 from onyx.chat.execution import create_chat_agent
-from onyx.chat.models import CacheExpiryMarker
 from onyx.chat.process_message import prepare_chat_turn
 from onyx.configs.constants import (
-    OnyxCeleryPriority,
-    OnyxCeleryQueues,
     OnyxCeleryTask,
 )
 from onyx.db.chat import latest_chat_response
@@ -35,65 +29,9 @@ from shared_configs.contextvars import CURRENT_USER_ID_CONTEXTVAR
 
 task_logger = get_task_logger(__name__)
 
-# One drain reads at most this many markers. Each drain scans from the start
-# of the set, so markers past the limit wait until earlier ones leave it.
-MAX_DRAINED_MARKERS = 10_000
 # The summary request must reach the provider before the entry expires, and
 # a request can wait this long in the client before it is sent.
 COMPACTION_START_MARGIN_SECONDS = 10
-
-
-@shared_task(  # ty: ignore[invalid-argument-type]
-    name=OnyxCeleryTask.DRAIN_CHAT_CACHE_EXPIRY,
-    bind=True,
-    ignore_result=True,
-)
-def drain_chat_cache_expiry(
-    self: Task,
-    *,
-    tenant_id: str | None = None,  # noqa: ARG001
-) -> None:
-    """Send a compaction for each chat whose cache entry expires soon, and
-    drop the markers of entries that expired. Markers of every tenant share
-    one set; a marker goes to the drain whose removal claims it."""
-    cache = get_shared_cache_backend()
-    members = cache.set_members(CACHE_EXPIRY_MARKERS_KEY, limit=MAX_DRAINED_MARKERS)
-    markers: list[CacheExpiryMarker] = []
-    for member in members:
-        try:
-            markers.append(CacheExpiryMarker.from_member(member))
-        except ValueError:
-            task_logger.warning("Dropping an unreadable cache expiry marker")
-            cache.set_remove(CACHE_EXPIRY_MARKERS_KEY, member)
-    due, expired = triage_expiry_markers(markers, time.time())
-    task_logger.info(
-        "Cache expiry markers: read=%d (limit %d) due=%d expired=%d",
-        len(members),
-        MAX_DRAINED_MARKERS,
-        len(due),
-        len(expired),
-    )
-    for marker in expired:
-        cache.set_remove(CACHE_EXPIRY_MARKERS_KEY, marker.member())
-    for marker in due:
-        # Removed before the send: a lost send skips one compaction, and a
-        # repeated send would pay for two.
-        if not cache.set_remove(CACHE_EXPIRY_MARKERS_KEY, marker.member()):
-            continue
-        self.app.send_task(
-            OnyxCeleryTask.COMPACT_CHAT_BEFORE_CACHE_EXPIRY,
-            kwargs={
-                "tenant_id": marker.tenant_id,
-                "chat_session_id": str(marker.chat_session_id),
-                "response_id": marker.response_id,
-                "request_digest": marker.request_digest,
-                "deadline": marker.deadline,
-            },
-            queue=OnyxCeleryQueues.CHAT_COMPACTION,
-            priority=OnyxCeleryPriority.MEDIUM,
-            # After the entry expires, the compaction no longer reads it.
-            expires=datetime.fromtimestamp(marker.deadline, UTC),
-        )
 
 
 @shared_task(

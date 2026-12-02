@@ -162,9 +162,7 @@ class CacheBackend(abc.ABC):
         raise NotImplementedError
 
     @abc.abstractmethod
-    def set_remove(self, key: str, member: str | bytes) -> bool:
-        """Remove a member atomically. Returns whether this call removed it,
-        so concurrent removers can tell which one claimed the member."""
+    def set_remove(self, key: str, member: str | bytes) -> None:
         raise NotImplementedError
 
     @abc.abstractmethod
