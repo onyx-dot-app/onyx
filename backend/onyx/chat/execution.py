@@ -12,7 +12,6 @@ from uuid import UUID
 
 from onyx.agents.agent_coordination import AgentCoordinator, RunStore
 from onyx.agents.concurrency import WorkTracker
-from onyx.agents.events import AgentEvent, MessageStartEvent
 from onyx.agents.models import (
     AgentInfo,
     AgentState,
@@ -342,9 +341,6 @@ class ChatTurnExecution:
         self._deadline_at = datetime.now(timezone.utc) + timedelta(
             seconds=CHAT_EXECUTION_TIMEOUT_S
         )
-        # The epoch time of each root response's last model request, which
-        # starts the clock of its prompt cache entry.
-        self._request_started_at: dict[int, float] = {}
 
     def reject(self, error: BaseException) -> None:
         if self._query_observation is not None:
@@ -548,10 +544,7 @@ class ChatTurnExecution:
                         snapshot.status, snapshot.failure
                     )
                 schedule_compaction_before_expiry(
-                    self.setup,
-                    persistence.llm,
-                    outcome,
-                    self._request_started_at.get(persistence.model_index),
+                    self.setup, persistence.llm, outcome, run
                 )
                 # A parked run writes its event when it resumes and ends.
                 if snapshot is None or snapshot.status != RunStatus.SUSPENDED:
@@ -764,12 +757,6 @@ class ChatTurnExecution:
             presenter = ResponsePresenter(
                 emitter, tool_ids={tool.name: tool.id for tool in tools}
             )
-
-            def on_event(event: AgentEvent) -> None:
-                if isinstance(event, MessageStartEvent) and event.parent_run_id is None:
-                    self._request_started_at[index] = time.time()
-                presenter.consume(event)
-
             store: ChatRunStore | None = None
             if record_mode_persists_content(self.setup.incognito_record_mode):
                 store, coordinator = bind_run_store(
@@ -813,7 +800,7 @@ class ChatTurnExecution:
                     deadline_at=self._deadline_at,
                     coordinator=coordinator,
                     event_dispatcher=self.delivery.events,
-                    on_event=on_event,
+                    on_event=presenter.consume,
                 )
             elif resumed_id is not None and store is not None:
                 # The saved output first, then the run with the saved decisions.
@@ -830,7 +817,7 @@ class ChatTurnExecution:
                         checkpoint=self.setup.checkpoint,
                     ),
                     deadline_at=self._deadline_at,
-                    on_event=on_event,
+                    on_event=presenter.consume,
                     event_dispatcher=self.delivery.events,
                 )
                 if resumed is None:
@@ -1189,6 +1176,7 @@ def construct_chat_tools(
             vm_chat_files=setup.vm_chat_files,
             copy_vm_chat_files=setup.copy_vm_chat_files,
             shell=sandbox.shell,
+            takes_copy_generation=not setup.request_rebuild,
         )
         sandbox_tools = [
             tool(turn)

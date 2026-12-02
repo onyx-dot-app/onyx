@@ -345,6 +345,16 @@ def prepare_chat_turn(
     its question and responses are saved with their content, so a later
     preparation failure can still name the saved turn.
     """
+    if request_rebuild and (
+        agent_host
+        or queued_turn is not None
+        or resumed_response_id is not None
+        or handed_admission is not None
+    ):
+        raise ValueError(
+            "A request rebuild starts nothing, so it takes no queued turn, "
+            "agent host, resume or admission"
+        )
     results_turn = queued_turn is not None and queued_turn.message is None
     # Turns that the server starts use the chat's current tools and model.
     server_started = (
@@ -1045,6 +1055,7 @@ def prepare_chat_turn(
             mcp_headers=mcp_headers,
             approval_mode=approval_mode,
             resumed_response_id=resumed_response_id,
+            request_rebuild=request_rebuild,
         )
     except BaseException:
         try:

@@ -1,6 +1,8 @@
 """The cost rule for compaction before the prompt cache expires, the expiry
 marker, and the drain's choice of markers."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from uuid import uuid4
 
 import pytest
@@ -14,6 +16,7 @@ from onyx.chat.cache_expiry import (
 from onyx.chat.models import CacheExpiryMarker
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.models import Usage
+from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
 
 BUDGET = ContextBudget(
     input_limit=190_000, trigger=161_500, recent=38_000, summary=2048
@@ -59,7 +62,6 @@ def test_claude_cost_rule(cached: int, output: int, pays: bool) -> None:
             _config("anthropic", "claude-haiku-4-5"),
             _usage(cached, output),
             BUDGET,
-            None,
         )
         is pays
     )
@@ -74,7 +76,7 @@ def test_claude_cost_rule(cached: int, output: int, pays: bool) -> None:
     ],
 )
 def test_models_without_cache_prices_never_qualify(config: LLMConfig) -> None:
-    assert not compaction_before_expiry_pays(config, _usage(150_000), BUDGET, None)
+    assert not compaction_before_expiry_pays(config, _usage(150_000), BUDGET)
 
 
 def test_rewrite_must_cost_twice_the_compaction(
@@ -98,8 +100,8 @@ def test_rewrite_must_cost_twice_the_compaction(
     budget = ContextBudget(input_limit=10_000, trigger=9000, recent=1000, summary=100)
     # L = 2 * (H - 1100) and C = 100 + 50, so L = 2C exactly at H = 1250.
     config = _config("anthropic", "claude-haiku-4-5")
-    assert compaction_before_expiry_pays(config, _usage(1250, 50), budget, None)
-    assert not compaction_before_expiry_pays(config, _usage(1249, 50), budget, None)
+    assert compaction_before_expiry_pays(config, _usage(1250, 50), budget)
+    assert not compaction_before_expiry_pays(config, _usage(1249, 50), budget)
 
 
 def test_marker_round_trip() -> None:
@@ -109,6 +111,7 @@ def test_marker_round_trip() -> None:
         response_id=42,
         started_at=1_700_000_000,
         lifetime_seconds=300,
+        request_digest="0123abcd",
     )
     assert CacheExpiryMarker.from_member(marker.member().encode()) == marker
     with pytest.raises(ValueError):
@@ -122,6 +125,7 @@ def _marker(started_at: int, lifetime: int) -> CacheExpiryMarker:
         response_id=1,
         started_at=started_at,
         lifetime_seconds=lifetime,
+        request_digest="0123abcd",
     )
 
 
@@ -147,3 +151,56 @@ def test_drain_selects_due_and_expired_markers(
         outcome == "due",
         outcome == "expired",
     )
+
+
+def test_openai_explicit_cache_model_qualifies_with_its_lifetime() -> None:
+    # GPT-5.6 and later keep explicit cache entries for 1800 s, and the
+    # catalog prices their cache reads and writes.
+    config = _config("openai", "gpt-5.6-luna")
+    assert get_provider_adapter(config).cache_lifetime_seconds(config) == 1800
+    assert compaction_before_expiry_pays(config, _usage(150_000), BUDGET)
+    assert not compaction_before_expiry_pays(config, _usage(50_000), BUDGET)
+
+
+def test_cost_rule_opens_a_session_only_for_a_saved_model_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sessions: list[object] = []
+
+    @contextmanager
+    def session() -> Iterator[object]:
+        sessions.append(object())
+        yield sessions[-1]
+
+    monkeypatch.setattr(cache_expiry, "get_session_with_current_tenant", session)
+    config = _config("anthropic", "claude-haiku-4-5")
+    compaction_before_expiry_pays(config, _usage(150_000), BUDGET)
+    # The kept tail and summary alone make it pointless; no prices are read.
+    compaction_before_expiry_pays(
+        config.model_copy(update={"model_configuration_id": 7}),
+        _usage(BUDGET.summary + BUDGET.recent),
+        BUDGET,
+    )
+    assert not sessions
+    compaction_before_expiry_pays(
+        config.model_copy(update={"model_configuration_id": 7}),
+        _usage(150_000),
+        BUDGET,
+    )
+    assert len(sessions) == 1
+
+
+def test_unpriced_model_looks_up_its_price_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+
+    def cents(model: str, *_: object, **__: object) -> tuple[float, float]:
+        calls.append(model)
+        return 0.0, 0.0
+
+    monkeypatch.setattr(cache_expiry, "compute_cost_cents", cents)
+    assert not compaction_before_expiry_pays(
+        _config("anthropic", "claude-unpriced-test-model"), _usage(150_000), BUDGET
+    )
+    assert len(calls) == 1

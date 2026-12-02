@@ -1,30 +1,37 @@
-"""A chat turn on a model with a cache lifetime marks the chat, and the
-compaction task saves a summary that the next turn loads, unless the chat
-moved on."""
+"""A chat turn on a model with a cache lifetime marks the chat; the drain
+claims due markers once; and the compaction task saves a summary that the
+next turn loads, unless the chat moved on."""
 
+import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from onyx.agents.compaction import ContextLimitError
+from onyx.background.celery.tasks.chat_compaction import tasks
 from onyx.background.celery.tasks.chat_compaction.tasks import (
     compact_chat_before_cache_expiry,
+    drain_chat_cache_expiry,
 )
-from onyx.cache.factory import get_shared_cache_backend
+from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.chat.cache_expiry import CACHE_EXPIRY_MARKERS_KEY
+from onyx.chat.execution import construct_chat_tools
 from onyx.chat.models import AnswerStreamPart, CacheExpiryMarker
-from onyx.chat.process_message import handle_stream_message_objects
-from onyx.configs.constants import MessageType
+from onyx.chat.process_message import handle_stream_message_objects, prepare_chat_turn
+from onyx.configs.constants import MessageType, OnyxCeleryQueues, OnyxCeleryTask
 from onyx.db.chat import (
     delete_chat_session,
     find_summary_for_branch,
     load_message_branch,
 )
 from onyx.db.models import ChatMessage, ChatSession, User
+from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext, LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.model_request import ChatCompletionMessage
@@ -39,12 +46,13 @@ from onyx.llm.models import (
 )
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
+from onyx.server.features.build.sandbox.file_copy_state import copy_generation_key
 from onyx.server.query_and_chat.models import (
     MessageResponseIDInfo,
     SendMessageRequest,
 )
 from onyx.tracing.flows import LLMFlow
-from shared_configs.contextvars import get_current_tenant_id
+from shared_configs.contextvars import get_current_tenant_id, get_current_user_id
 from tests.external_dependency_unit.answer.stream_test_utils import (
     create_chat_session,
     final_answer,
@@ -64,15 +72,22 @@ class CachedClaude(ScriptedLLM):
     """Claude whose chat requests report a long cached prefix, and whose
     summaries the test scripts."""
 
-    def __init__(self, steps: list[Delta], summary: str) -> None:
+    def __init__(
+        self,
+        steps: list[Delta],
+        summary: str,
+        model_name: str = "claude-haiku-4-5",
+    ) -> None:
         super().__init__(steps, max_input_tokens=200_000, family=ToolFamily.CLAUDE)
         self.summary = summary
+        self.model_name = model_name
         self.summaries: list[GenerationRequest] = []
+        self.summary_contexts: list[tuple[str | None, float | None]] = []
 
     @property
     def config(self) -> LLMConfig:
         return super().config.model_copy(
-            update={"model_provider": "anthropic", "model_name": "claude-haiku-4-5"}
+            update={"model_provider": "anthropic", "model_name": self.model_name}
         )
 
     def stream_raw(
@@ -101,9 +116,13 @@ class CachedClaude(ScriptedLLM):
     def invoke(
         self,
         request: GenerationRequest,
-        context: GenerationContext | None = None,  # noqa: ARG002
+        context: GenerationContext | None = None,
     ) -> AssistantMessage:
         self.summaries.append(request)
+        # Who the usage records charge, and the call's time budget.
+        self.summary_contexts.append(
+            (get_current_user_id(), context.total_timeout_s if context else None)
+        )
         return AssistantMessage(content=[TextContent(text=self.summary)])
 
 
@@ -119,10 +138,54 @@ def _send(text: str, session: ChatSession, user: User) -> list[AnswerStreamPart]
     )
 
 
+def _ids(parts: list[AnswerStreamPart]) -> MessageResponseIDInfo:
+    return next(part for part in parts if isinstance(part, MessageResponseIDInfo))
+
+
 def _response_id(parts: list[AnswerStreamPart]) -> int:
+    return _ids(parts).reserved_assistant_message_id
+
+
+def _marker(chat_session_id: UUID, response_id: int) -> CacheExpiryMarker:
     return next(
-        part for part in parts if isinstance(part, MessageResponseIDInfo)
-    ).reserved_assistant_message_id
+        marker
+        for marker in _markers(chat_session_id)
+        if marker.response_id == response_id
+    )
+
+
+def _run_task(marker: CacheExpiryMarker, **overrides: Any) -> None:
+    kwargs: dict[str, Any] = {
+        "tenant_id": marker.tenant_id,
+        "chat_session_id": str(marker.chat_session_id),
+        "response_id": marker.response_id,
+        "request_digest": marker.request_digest,
+        "deadline": marker.deadline,
+    }
+    # Typed loosely: celery's stubs do not know the task's keyword arguments.
+    task: Any = compact_chat_before_cache_expiry
+    task.run(**{**kwargs, **overrides})
+
+
+def _cleanup(db_session: Session, session: ChatSession, user: User) -> None:
+    cache = get_shared_cache_backend()
+    for marker in _markers(session.id):
+        cache.set_remove(CACHE_EXPIRY_MARKERS_KEY, marker.member())
+    db_session.rollback()
+    session.deleted = False
+    db_session.commit()
+    delete_chat_session(user.id, session.id, db_session, hard_delete=True)
+    delete_test_user(db_session, user)
+    db_session.commit()
+
+
+def _chat(db_session: Session, name: str) -> tuple[User, ChatSession]:
+    user = create_test_user(db_session, name)
+    session = create_chat_session(db_session, user)
+    # A named chat is not auto-named, so no other request reads the model.
+    session.description = "Launch planning"
+    db_session.commit()
+    return user, session
 
 
 def _markers(chat_session_id: UUID) -> list[CacheExpiryMarker]:
@@ -150,24 +213,20 @@ def _summaries(db_session: Session, chat_session_id: UUID) -> list[ChatMessage]:
     )
 
 
+def _model(*answers: str) -> CachedClaude:
+    return CachedClaude(
+        [Delta(content=EARLIER_ANSWER), *(Delta(content=text) for text in answers)],
+        summary="The user gave launch code CEDAR-7919 with long background.",
+    )
+
+
 @pytest.mark.usefixtures("mock_external_deps", "initialize_file_store")
 @pytest.mark.parametrize("moved_on", [False, True], ids=["idle", "moved-on"])
 def test_idle_chat_is_compacted_before_its_cache_expires(
     db_session: Session, moved_on: bool
 ) -> None:
-    user = create_test_user(db_session, "cache-expiry")
-    session = create_chat_session(db_session, user)
-    # A named chat is not auto-named, so no other request reads the model.
-    session.description = "Launch planning"
-    db_session.commit()
-    model = CachedClaude(
-        [
-            Delta(content=EARLIER_ANSWER),
-            Delta(content="The plan is ready."),
-            Delta(content="The code is CEDAR-7919."),
-        ],
-        summary="The user gave launch code CEDAR-7919 with long background.",
-    )
+    user, session = _chat(db_session, "cache-expiry")
+    model = _model("The plan is ready.", "The code is CEDAR-7919.")
     try:
         with patch("onyx.chat.process_message.get_llm_for_persona", return_value=model):
             assert (
@@ -176,12 +235,7 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
             latest = _send("Prepare the launch plan.", session, user)
             assert final_answer(latest) == "The plan is ready."
             response_id = _response_id(latest)
-
-            marker = next(
-                marker
-                for marker in _markers(session.id)
-                if marker.response_id == response_id
-            )
+            marker = _marker(session.id, response_id)
             assert marker.lifetime_seconds == 300
             assert marker.tenant_id == get_current_tenant_id()
 
@@ -190,11 +244,8 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
                     final_answer(_send("What is the code?", session, user))
                     == "The code is CEDAR-7919."
                 )
-            compact_chat_before_cache_expiry.run(
-                tenant_id=get_current_tenant_id(),
-                chat_session_id=str(session.id),
-                response_id=response_id,
-            )
+            # The entry expires in 40 s, which bounds the summary call.
+            _run_task(marker, deadline=int(time.time()) + 40)
             summaries = _summaries(db_session, session.id)
             if moved_on:
                 assert not model.summaries
@@ -203,6 +254,9 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
 
             # The summary request extends the next turn's request.
             assert len(model.summaries) == 1
+            charged_user, timeout = model.summary_contexts[0]
+            assert charged_user == str(user.id)
+            assert timeout is not None and timeout <= 30
             request = model.summaries[0]
             assert request.tools
             assert request.messages[-1].text == AGENT_COMPACTION_PROMPT.format(
@@ -223,13 +277,197 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
             assert model.summary in prompt
             assert EARLIER_ANSWER not in prompt
     finally:
-        cache = get_shared_cache_backend()
-        for marker in _markers(session.id):
-            cache.set_remove(CACHE_EXPIRY_MARKERS_KEY, marker.member())
-        db_session.rollback()
-        delete_chat_session(user.id, session.id, db_session, hard_delete=True)
-        delete_test_user(db_session, user)
-        db_session.commit()
+        _cleanup(db_session, session, user)
+
+
+@pytest.mark.usefixtures("mock_external_deps", "initialize_file_store")
+@pytest.mark.parametrize(
+    "change",
+    [
+        "deleted",
+        "branch-switch",
+        "model-switch",
+        "request-head",
+        "deadline",
+        "uncacheable",
+    ],
+)
+def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
+    db_session: Session, change: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    user, session = _chat(db_session, "cache-expiry-skip")
+    model = _model("The plan is ready.", "The revised plan is ready.")
+    try:
+        with patch("onyx.chat.process_message.get_llm_for_persona", return_value=model):
+            final_answer(_send(EARLIER_QUESTION, session, user))
+            latest = _send("Prepare the launch plan.", session, user)
+            final_answer(latest)
+            marker = _marker(session.id, _response_id(latest))
+            overrides: dict[str, Any] = {}
+            if change == "deleted":
+                session.deleted = True
+                db_session.commit()
+            elif change == "branch-switch":
+                question_id = _ids(latest).user_message_id
+                regenerated = list(
+                    handle_stream_message_objects(
+                        new_msg_req=SendMessageRequest(
+                            message="Prepare the launch plan.",
+                            chat_session_id=session.id,
+                            parent_message_id=question_id,
+                            accepts_follow_ups=True,
+                        ),
+                        user=user,
+                    )
+                )
+                final_answer(regenerated)
+                marker = _marker(session.id, _response_id(regenerated))
+                # The user selects the first answer again.
+                question = db_session.get(ChatMessage, question_id)
+                assert question is not None
+                question.latest_child_message_id = _response_id(latest)
+                db_session.commit()
+            elif change == "request-head":
+                overrides["request_digest"] = "0" * 16
+            elif change == "deadline":
+                overrides["deadline"] = int(time.time())
+            if change == "model-switch":
+                model.model_name = "claude-sonnet-4-5"
+            with patch.object(
+                tasks,
+                "compact_history",
+                side_effect=ContextLimitError("The cache cannot be read")
+                if change == "uncacheable"
+                else tasks.compact_history,
+            ):
+                _run_task(marker, **overrides)
+        assert not model.summaries
+        assert not _summaries(db_session, session.id)
+        # An expected outcome, not a failure.
+        assert not [record for record in caplog.records if record.levelname == "ERROR"]
+    finally:
+        _cleanup(db_session, session, user)
+
+
+@pytest.mark.usefixtures("mock_external_deps", "initialize_file_store")
+def test_a_deployment_without_celery_records_no_marker(db_session: Session) -> None:
+    user, session = _chat(db_session, "cache-expiry-lite")
+    model = _model()
+    try:
+        with (
+            patch("onyx.chat.process_message.get_llm_for_persona", return_value=model),
+            patch("onyx.chat.cache_expiry.DISABLE_VECTOR_DB", True),
+        ):
+            final_answer(_send(EARLIER_QUESTION, session, user))
+        assert not _markers(session.id)
+    finally:
+        _cleanup(db_session, session, user)
+
+
+@pytest.mark.usefixtures("mock_external_deps", "initialize_file_store")
+def test_a_rebuild_keeps_the_sandbox_copy_generation(db_session: Session) -> None:
+    user, session = _chat(db_session, "cache-expiry-sandbox")
+    model = _model()
+    cache = get_cache_backend()
+    key = copy_generation_key(session.id)
+    try:
+        with patch("onyx.chat.process_message.get_llm_for_persona", return_value=model):
+            latest = _send(EARLIER_QUESTION, session, user)
+            setup = prepare_chat_turn(
+                new_msg_req=SendMessageRequest(
+                    message="",
+                    chat_session_id=session.id,
+                    parent_message_id=_response_id(latest),
+                    accepts_follow_ups=True,
+                ),
+                user=user,
+                llm_overrides=None,
+                request_rebuild=True,
+            ).model_copy(update={"sandbox_tools": True})
+        before = cache.get(key)
+        tools, turn = construct_chat_tools(setup, user, 0, CancellationSignal(), False)
+        assert turn is not None and any(tool.name for tool in tools)
+        assert cache.get(key) == before
+        # A turn that runs its tools takes the next generation.
+        construct_chat_tools(
+            setup.model_copy(update={"request_rebuild": False}),
+            user,
+            0,
+            CancellationSignal(),
+            False,
+        )
+        assert cache.get(key) != before
+    finally:
+        cache.delete(key)
+        _cleanup(db_session, session, user)
+
+
+def test_drain_claims_each_due_marker_once() -> None:
+    cache = get_shared_cache_backend()
+    now = int(time.time())
+
+    def marker(started_at: int) -> CacheExpiryMarker:
+        return CacheExpiryMarker(
+            tenant_id=get_current_tenant_id(),
+            chat_session_id=uuid4(),
+            response_id=1,
+            started_at=started_at,
+            lifetime_seconds=300,
+            request_digest="0123abcd",
+        )
+
+    due, expired, waiting = marker(now - 250), marker(now - 400), marker(now)
+    unreadable = b"not-a-marker:" + uuid4().hex.encode()
+    ours = {due.chat_session_id, expired.chat_session_id, waiting.chat_session_id}
+    for member in (due.member(), expired.member(), waiting.member(), unreadable):
+        cache.set_add(CACHE_EXPIRY_MARKERS_KEY, member)
+    triage = tasks.triage_expiry_markers
+    drained = False
+
+    def concurrent_drain(
+        markers: list[CacheExpiryMarker], at: float
+    ) -> tuple[list[CacheExpiryMarker], list[CacheExpiryMarker]]:
+        # Another drain read the same members and claims them first.
+        nonlocal drained
+        selection = triage(markers, at)
+        if not drained:
+            drained = True
+            task.run()
+        return selection
+
+    task: Any = drain_chat_cache_expiry
+    send = MagicMock()
+    try:
+        with (
+            patch.object(task.app, "send_task", send),
+            patch.object(tasks, "triage_expiry_markers", concurrent_drain),
+        ):
+            task.run()
+        sends = [
+            call
+            for call in send.call_args_list
+            if UUID(call.kwargs["kwargs"]["chat_session_id"]) in ours
+        ]
+        assert len(sends) == 1
+        call = sends[0]
+        assert call.args == (OnyxCeleryTask.COMPACT_CHAT_BEFORE_CACHE_EXPIRY,)
+        assert call.kwargs["kwargs"] == {
+            "tenant_id": due.tenant_id,
+            "chat_session_id": str(due.chat_session_id),
+            "response_id": due.response_id,
+            "request_digest": due.request_digest,
+            "deadline": due.deadline,
+        }
+        assert call.kwargs["queue"] == OnyxCeleryQueues.CHAT_COMPACTION
+        assert call.kwargs["expires"] == datetime.fromtimestamp(due.deadline, UTC)
+        members = set(cache.set_members(CACHE_EXPIRY_MARKERS_KEY, limit=10_000))
+        assert waiting.member().encode() in members
+        assert due.member().encode() not in members
+        assert expired.member().encode() not in members
+        assert unreadable not in members
+    finally:
+        for member in (due.member(), expired.member(), waiting.member(), unreadable):
+            cache.set_remove(CACHE_EXPIRY_MARKERS_KEY, member)
 
 
 class SummaryRecordingClaude(LitellmLLM):
@@ -273,7 +511,14 @@ def test_rebuilt_request_reads_the_prompt_cache_of_the_last_turn(
         )
 
     try:
-        with patch("onyx.chat.process_message.get_llm_for_persona", return_value=model):
+        with (
+            patch("onyx.chat.process_message.get_llm_for_persona", return_value=model),
+            # Too short to pay; the marker still records the last request.
+            patch(
+                "onyx.chat.cache_expiry.compaction_before_expiry_pays",
+                return_value=True,
+            ),
+        ):
             final_answer(
                 _send(
                     f"{ledger('North', 300)}\n\nHow many North entries are there? One sentence.",
@@ -287,11 +532,8 @@ def test_rebuilt_request_reads_the_prompt_cache_of_the_last_turn(
                 user,
             )
             final_answer(latest)
-            compact_chat_before_cache_expiry.run(
-                tenant_id=get_current_tenant_id(),
-                chat_session_id=str(session.id),
-                response_id=_response_id(latest),
-            )
+            # The rebuilt request's head matches the head the turn sent.
+            _run_task(_marker(session.id, _response_id(latest)))
         assert len(model.summaries) == 1
         usage = model.summaries[0].usage
         assert usage is not None
@@ -300,10 +542,4 @@ def test_rebuilt_request_reads_the_prompt_cache_of_the_last_turn(
         assert usage.cache_read_input_tokens >= 0.8 * usage.prompt_tokens
         assert len(_summaries(db_session, session.id)) == 1
     finally:
-        cache = get_shared_cache_backend()
-        for marker in _markers(session.id):
-            cache.set_remove(CACHE_EXPIRY_MARKERS_KEY, marker.member())
-        db_session.rollback()
-        delete_chat_session(user.id, session.id, db_session, hard_delete=True)
-        delete_test_user(db_session, user)
-        db_session.commit()
+        _cleanup(db_session, session, user)

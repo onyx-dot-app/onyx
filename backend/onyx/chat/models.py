@@ -913,6 +913,9 @@ class CacheExpiryMarker(BaseModel):
     # provider's cache lifetime counts from there.
     started_at: int
     lifetime_seconds: int = Field(gt=0)
+    # `GenerationRequest.head_digest` of the last request: a rebuilt request
+    # with another head would not read the cache entry.
+    request_digest: str = Field(min_length=1, pattern=r"^[0-9a-f]+$")
 
     @property
     def deadline(self) -> int:
@@ -920,12 +923,12 @@ class CacheExpiryMarker(BaseModel):
 
     def member(self) -> str:
         # The tenant ID goes last, so a separator in it cannot shift a field.
-        return f"{self.chat_session_id}:{self.response_id}:{self.started_at}:{self.lifetime_seconds}:{self.tenant_id}"
+        return f"{self.chat_session_id}:{self.response_id}:{self.started_at}:{self.lifetime_seconds}:{self.request_digest}:{self.tenant_id}"
 
     @classmethod
     def from_member(cls, member: bytes) -> "CacheExpiryMarker":
-        session, response, started_at, lifetime, tenant_id = member.decode().split(
-            ":", 4
+        session, response, started_at, lifetime, digest, tenant_id = (
+            member.decode().split(":", 5)
         )
         return cls(
             tenant_id=tenant_id,
@@ -933,6 +936,7 @@ class CacheExpiryMarker(BaseModel):
             response_id=int(response),
             started_at=int(started_at),
             lifetime_seconds=int(lifetime),
+            request_digest=digest,
         )
 
 
@@ -1106,6 +1110,9 @@ class ChatTurnSetup(BaseModel):
     # The suspended response that this turn continues after its approvals,
     # under a new stream ID; None for a turn that starts a response.
     resumed_response_id: int | None = None
+    # Prepared only to rebuild the next turn's request (`prepare_chat_turn`'s
+    # `request_rebuild`): its tools declare themselves and run nothing.
+    request_rebuild: bool = False
 
     @property
     def is_deep_research(self) -> bool:
