@@ -6647,7 +6647,6 @@
         "description": "이 변경으로 기본값인 모델이 빠집니다. 각각을 대신할 모델을 선택하세요.",
         "deleteDescription": "이 제공자에 기본값인 모델이 있습니다. 각각을 대신할 모델을 선택하세요.",
         "confirm": "계속",
-        "cleared": "대신할 모델이 없습니다. 기본값이 해제됩니다.",
         "flows": {
           "chat": {
             "lost": "선택된 다른 채팅 모델이 없습니다. 채팅이 꺼집니다."
@@ -14296,8 +14295,7 @@
         "imageProcessing": "기본 이미지 처리",
         "chatNaming": "기본 채팅 이름 지정",
         "searchSelection": "기본 검색 결정",
-        "decision": "기본 결정",
-        "craft": "기본 Craft"
+        "decision": "기본 결정"
       },
       "modelTypes": {
         "chat": "채팅",

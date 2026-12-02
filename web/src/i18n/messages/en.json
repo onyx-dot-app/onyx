@@ -6647,7 +6647,6 @@
         "description": "This change removes models that hold defaults. Choose a model to take over each one.",
         "deleteDescription": "This provider holds defaults. Choose a model to take over each one.",
         "confirm": "Continue",
-        "cleared": "No other model can take this over. The default is cleared.",
         "flows": {
           "chat": {
             "lost": "No other chat model is selected. Chat turns off."
@@ -14296,8 +14295,7 @@
         "imageProcessing": "Default Image Processing",
         "chatNaming": "Default Chat Naming",
         "searchSelection": "Default Search Decision",
-        "decision": "Default Decision",
-        "craft": "Default Craft"
+        "decision": "Default Decision"
       },
       "modelTypes": {
         "chat": "Chat",
