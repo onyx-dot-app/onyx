@@ -99,7 +99,7 @@ class _ArticlesCheck(CapabilityCheck[ZendeskConnectorConfig]):
             return None
 
         advisory: str | None = probe(
-            read_first_article, "The token cannot read articles."
+            read_first_article, "Zendesk did not return the articles."
         )
         if advisory is None:
             return None
@@ -136,7 +136,7 @@ class _TicketsCheck(CapabilityCheck[ZendeskConnectorConfig]):
             gateway.list_ticket_comments(ticket_id=page.data[0]["id"])
             return True
 
-        if probe(read_first_ticket, "The token cannot read tickets."):
+        if probe(read_first_ticket, "Zendesk did not return the tickets."):
             return None
         return CheckOutput(
             advisories=[

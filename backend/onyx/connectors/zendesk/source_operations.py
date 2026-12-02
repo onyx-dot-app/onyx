@@ -16,6 +16,7 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.capabilities import CredentialCapability
 from onyx.connectors.cross_connector_utils.rate_limit_wrapper import rate_limit_builder
 from onyx.connectors.exceptions import (
+    ConnectorValidationError,
     CredentialExpiredError,
     InsufficientPermissionsError,
 )
@@ -26,12 +27,17 @@ from onyx.connectors.source_operations import (
     source_operation,
 )
 from onyx.connectors.zendesk.models import ZendeskPageResponse, ZendeskUser
+from onyx.utils.logger import setup_logger
 from onyx.utils.retry_after import parse_retry_after_seconds
 from onyx.utils.retry_wrapper import retry_builder
+
+logger = setup_logger()
 
 MAX_PAGE_SIZE = 30  # Zendesk API maximum
 # Zendesk's maximum for comment listings.
 _COMMENT_PAGE_SIZE = 100
+# A listing held in memory (one ticket's comments, the content tags) fails past this.
+MAX_LISTED_ITEMS = 100_000
 # Upper bound on how long we'll honor a server-provided Retry-After.
 _MAX_RETRY_AFTER_SLEEP_SECONDS = 60
 
@@ -40,7 +46,7 @@ ZENDESK_EMAIL: str = "zendesk_email"
 ZENDESK_TOKEN: str = "zendesk_token"
 
 
-class ZendeskSupportInactiveError(ValueError):
+class ZendeskSupportInactiveError(ConnectorValidationError):
     """The account has no active Support product, so it has no tickets."""
 
 
@@ -62,6 +68,14 @@ def next_cursor(meta: dict[str, Any], current: str | None) -> str:
     return cursor
 
 
+def _check_listing_size(count: int, what: str) -> None:
+    """Listings are held in memory, so one past the limit fails loudly."""
+    if count > MAX_LISTED_ITEMS:
+        raise ZendeskRequestError(
+            None, f"more than {MAX_LISTED_ITEMS} {what}, the most a listing holds"
+        )
+
+
 def subdomain_from_credential(value: str) -> str:
     """The credential field holds a subdomain or the account's whole URL."""
     host: str = value.strip().split("://")[-1].split("/")[0]
@@ -77,6 +91,15 @@ def _is_transient(error: BaseException) -> bool:
         )
         return status_code is None or status_code == 429 or status_code >= 500
     return isinstance(error, requests.exceptions.RequestException)
+
+
+def _error_code(response: requests.Response) -> str | None:
+    """The `error` field of a JSON error body, if the body has one."""
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    return body.get("error") if isinstance(body, dict) else None
 
 
 def _make_request_function(
@@ -102,11 +125,13 @@ def _make_request_function(
                 # Sleep for the duration indicated by the Retry-After header
                 time.sleep(min(retry_after, _MAX_RETRY_AFTER_SLEEP_SECONDS))
 
-        elif (
-            response.status_code == 403
-            and response.json().get("error") == "SupportProductInactive"
+        elif response.status_code == 403 and _error_code(response) == (
+            "SupportProductInactive"
         ):
-            return response.json()
+            # Permanent, so raised outside the HTTP errors that are retried.
+            raise ZendeskSupportInactiveError(
+                "Zendesk Support Product is not active for this account, No tickets to index"
+            )
 
         response.raise_for_status()
         return response.json()
@@ -198,6 +223,7 @@ class ZendeskSourceOperations(SourceOperations):
             pages += 1
             for tag in data.get("records", []):
                 content_tags[tag["id"]] = tag["name"]
+            _check_listing_size(len(content_tags), "content tags")
             if not data.get("meta", {}).get("has_more", False) or (
                 max_pages is not None and pages >= max_pages
             ):
@@ -248,10 +274,6 @@ class ZendeskSourceOperations(SourceOperations):
         if per_page is not None:
             params["per_page"] = per_page
         data = self._request("incremental/tickets.json", params)
-        if data.get("error") == "SupportProductInactive":
-            raise ZendeskSupportInactiveError(
-                "Zendesk Support Product is not active for this account, No tickets to index"
-            )
         return ZendeskPageResponse(
             data=data["tickets"],
             meta={"end_time": data["end_time"]},
@@ -263,11 +285,22 @@ class ZendeskSourceOperations(SourceOperations):
         consumes=OperationConsumes.CREDENTIAL,
     )
     def get_user(self, *, user_id: str | int) -> ZendeskUser | None:
-        """One user, or None when Zendesk cannot return them."""
+        """One user, or None when Zendesk cannot return them. Indexing then
+        leaves the document without an owner, so failures other than a deleted
+        user are logged."""
         try:
             data = self._request_raw(f"users/{user_id}", {})
-        except requests.exceptions.HTTPError:
+        except requests.exceptions.HTTPError as e:
+            status_code: int | None = (
+                e.response.status_code if e.response is not None else None
+            )
+            if status_code != 404:
+                logger.warning(
+                    "Zendesk user %s could not be read (HTTP %s)", user_id, status_code
+                )
             return None
+        except requests.exceptions.RequestException as e:
+            raise ZendeskRequestError(None, str(e)) from e
         user: dict[str, Any] | None = data.get("user")
         return ZendeskUser.model_validate(user) if user else None
 
@@ -282,6 +315,7 @@ class ZendeskSourceOperations(SourceOperations):
         while True:
             data = self._request(f"tickets/{ticket_id}/comments", params)
             comments.extend(data.get("comments", []))
+            _check_listing_size(len(comments), f"comments of ticket {ticket_id}")
             if not data.get("meta", {}).get("has_more", False):
                 return comments
             params["page[after]"] = next_cursor(data["meta"], params.get("page[after]"))

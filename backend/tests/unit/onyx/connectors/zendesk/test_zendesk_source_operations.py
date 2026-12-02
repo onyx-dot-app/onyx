@@ -6,7 +6,11 @@ from requests.exceptions import HTTPError
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
-from onyx.connectors.exceptions import CredentialExpiredError
+from onyx.connectors.exceptions import (
+    ConnectorValidationError,
+    CredentialExpiredError,
+    InsufficientPermissionsError,
+)
 from onyx.connectors.zendesk.connector import ZendeskConnector
 from onyx.connectors.zendesk.source_operations import (
     ZendeskRequestError,
@@ -165,3 +169,70 @@ def test_article_indexing_fails_on_a_cursor_that_does_not_advance(
 
     with pytest.raises(ZendeskRequestError):
         load_everything_from_checkpoint_connector(connector, 0, 2_000_000_000)
+
+
+def test_an_inactive_support_product_is_a_validation_error() -> None:
+    """Permanent, so not retried, and reported as a validation error."""
+    with patch(
+        "onyx.connectors.zendesk.source_operations.requests.get",
+        return_value=_response(403, {"error": "SupportProductInactive"}),
+    ) as get:
+        connector = ZendeskConnector(content_type="tickets")
+        connector.load_credentials(CREDENTIALS)
+        with pytest.raises(ConnectorValidationError, match="not active"):
+            connector.validate_connector_settings()
+    assert get.call_count == 1
+
+
+def test_a_non_json_403_is_a_permission_error() -> None:
+    response = _response(403, {})
+    response.json.side_effect = ValueError("not json")
+    with patch(
+        "onyx.connectors.zendesk.source_operations.requests.get",
+        return_value=response,
+    ) as get:
+        with pytest.raises(InsufficientPermissionsError):
+            _gateway().get_me()
+    assert get.call_count == 1
+
+
+@pytest.mark.parametrize("status_code", [404, 403])
+def test_get_user_returns_none_when_zendesk_refuses(status_code: int) -> None:
+    with patch(
+        "onyx.connectors.zendesk.source_operations.requests.get",
+        return_value=_response(status_code, {}),
+    ):
+        assert _gateway().get_user(user_id=5) is None
+
+
+def test_get_user_raises_when_zendesk_is_unreachable() -> None:
+    import requests
+
+    with (
+        patch(
+            "onyx.connectors.zendesk.source_operations.requests.get",
+            side_effect=requests.exceptions.ConnectionError("down"),
+        ),
+        patch("time.sleep"),
+    ):
+        with pytest.raises(ZendeskRequestError):
+            _gateway().get_user(user_id=5)
+
+
+def test_a_listing_past_the_limit_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    import onyx.connectors.zendesk.source_operations as source_operations
+
+    monkeypatch.setattr(source_operations, "MAX_LISTED_ITEMS", 1)
+    connector = ZendeskConnector(content_type="tickets")
+    set_request_function(
+        monkeypatch,
+        connector,
+        MagicMock(
+            return_value={
+                "comments": [{"id": 1}, {"id": 2}],
+                "meta": {"has_more": False},
+            }
+        ),
+    )
+    with pytest.raises(ZendeskRequestError, match="most a listing holds"):
+        connector.ops.list_ticket_comments(ticket_id=5)
