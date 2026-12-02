@@ -59,12 +59,23 @@ runs is recorded as skipped. There are no automatic retries.
 
 Runs from before the move to chat have no chat and do not open.
 
+The chat agent can also create, find, change, run and delete the user's tasks
+with tools, when the user asks in a chat. Creating a task and turning a
+paused task back on each wait for the user's approval in the chat; the card
+shows the task as it will run, its schedule and next runs, and the
+integrations and skills that its runs get. The user approves each one: the
+card offers no approval for the whole chat. A new task gets the time zone that
+the chat sends (the client's; UTC when absent) and each available
+integration. The card of each tool call names the task, its schedule and next
+run, and links to the task page.
+
 ---
 
 ## Scope
 
 This component owns:
-- the task API and schedule compilation;
+- the task API, the task operations and schedule compilation;
+- the agent tools that manage tasks, and their approval card payload;
 - the dispatcher, the sweeper and the executor;
 - task and run storage, and the run history;
 - the task pages in `/app` and the run banner.
@@ -125,7 +136,7 @@ dispatch tick can call it.
 
 **Schedules.** A task stores an RFC 5545 rule (`scheduled_task.rrule`: a
 `DTSTART` line with a local time and no `TZID`, then `RRULE` lines that form
-one set) and an IANA `timezone`. `server/features/scheduled_tasks/schedule.py`
+one set) and an IANA `timezone`. `scheduled_tasks/schedule.py`
 owns the format: `compile_to_rrule` compiles the editor modes in the time
 zone that the request sends (the browser's; when absent, UTC on create and
 the stored zone of the task on a schedule patch), `cron_to_rrule`
@@ -153,7 +164,10 @@ rule of a COMPLETED task, show read-only. A save sends the schedule and
 the browser zone only when the user changed the schedule.
 
 **Routes.** One router, `server/features/scheduled_tasks/api.py`, is
-mounted at `/scheduled-tasks`.
+mounted at `/scheduled-tasks`. It compiles the editor payload to a rule and
+calls `scheduled_tasks/operations.py` (create, list, get, update, delete, run
+now), which the agent tools call too; each operation commits its own change
+and raises `OnyxError`.
 `GET /scheduled-tasks/action-policies` is the new-task catalog (each
 integration enabled); a create with no `integrations` saves a link for each
 catalog integration, and
@@ -172,6 +186,50 @@ catalog (`list_task_integration_views`) lists what chat can run
 (`integrations/craft.py:_has_chat_tools`): MCP, OpenAPI and GraphQL
 integrations and built-in apps, not URL-pattern apps, which have no chat
 tools.
+
+**Agent tools.** `tools/tool_implementations/scheduled_tasks/` gives the
+root chat agent one tool per operation in the shape of its tool family
+(`SCHEDULE_SHAPES`; [[tools-framework]] "Tool shapes"): `CronCreate`,
+`CronList`, `CronDelete` for Claude models, and `automations_create`,
+`automations_update`, `automations_peek`, `automations_run_now` for the
+others. Cron input converts with `schedule.cron_schedule_rrule` (not
+recurring: `COUNT=1` at the first match after the model's call); RRULE or
+VEVENT text with `schedule.calendar_schedule_rrule` (a `TZID` on `DTSTART`
+sets the zone, no `DTSTART` starts at the call). The create runs after its
+approval with the call's time, the `created_at` of its approved request
+(`db/approval_request.py:approved_call_asked_at`, in the chat session); a
+one-time task whose time has passed then creates nothing, and
+`schedule.validate_rrule` asks for a new time. The zone is the call's, else the chat's
+(`SendMessageRequest.timezone`, kept in `ChatFeatureState.timezone` so a
+resumed response keeps it), else UTC; the system prompt's date uses the same
+zone. The create tools carry `SCHEDULED_TASK_CREATE_APPROVAL`
+(`onyx:scheduled_tasks.create`, in
+`integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, so it always asks); their
+`approval_details` gives `operations.create_approval`, the typed
+`scheduled_task_create` payload that `approval_request.arguments` stores.
+`automations_update` carries `SCHEDULED_TASK_RESUME_APPROVAL`
+(`onyx:scheduled_tasks.resume`, also always asks): a call that turns a paused
+task on waits for `operations.resume_approval`, the `scheduled_task_resume`
+payload (the task as the update leaves it, its own integrations, and
+`task_id`); other updates run, and a read that fails asks with the call's
+arguments. As for each action that always asks, only a turn with a person to
+ask (`ApprovalMode.INTERACTIVE`) gets the create and update tools; a turn
+with no approver or an eval run (`RUN_WITHOUT_ASKING`) gets only the tools
+that never ask. `ChatFeature` adds the tools to the root only; the turn's
+`adopt_root` (`chat/execution.py`) gates the root's own tools in its run
+store (`ChatRunStore.add_gated_tools`), new or restored. The chat of a
+scheduled run (`get_run_of_chat_session`, read in `prepare_chat_turn`) and an
+anonymous user get no tools, so a run makes no tasks. `operations.update_task`
+compiles a new schedule (an editor payload, or calendar text from a tool) in
+the request's zone, else the task's, with one locked read of the task. The
+operations give `next_run_at` as the fire of the next run
+(`schedule.dispatch_fire` of the stored dispatch time), for a paused task the
+next fire after now, and none for a COMPLETED task; the API and the tool
+results read it. The web
+timeline finds the calls by name and by their built-in start packet (no tool
+id) (`web/src/lib/timeline/chat/renderers/scheduledTasks/`) and refreshes the
+task list after a change. The web, mobile and widget clients send the
+timezone; the CLI and the desktop app send none (UTC).
 
 ---
 
@@ -302,5 +360,8 @@ tools.
 - Dispatch, run sync, next-fire cancel, approval timeout, task authority and
   the hidden history: `backend/tests/external_dependency_unit/scheduled_tasks/`.
 - The API: `backend/tests/integration/tests/scheduled_tasks/test_scheduled_tasks_api.py`.
+- The agent tools of both families, the approval and the root-only rule:
+  `backend/tests/integration/tests/scheduled_tasks/test_scheduled_task_tools.py`;
+  each shape's `request()`: `backend/tests/unit/onyx/tools/tool_implementations/scheduled_tasks/test_shapes.py`.
 - Playwright: `web/tests/e2e/scheduled-tasks/` needs the `scheduled_tasks`
   Celery worker (the `full` ODS profile).

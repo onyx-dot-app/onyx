@@ -43,7 +43,7 @@ from onyx.db.notification import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.craft import replace_task_integrations__no_commit
-from onyx.server.features.scheduled_tasks.schedule import (
+from onyx.scheduled_tasks.schedule import (
     EditorMode,
     compute_next_dispatch_at,
     validate_rrule,
@@ -162,8 +162,8 @@ def list_scheduled_tasks_for_user(
 def update_scheduled_task(
     *,
     db_session: Session,
-    task_id: UUID,
-    user_id: UUID,
+    task: ScheduledTask,
+    user: User,
     name: str | None = None,
     prompt: str | None = None,
     rrule: str | None = None,
@@ -173,21 +173,17 @@ def update_scheduled_task(
     integrations: list[IntegrationLinkConfiguration] | None = None,
     now: datetime | None = None,
 ) -> ScheduledTask:
-    """Apply a partial update to a scheduled task.
+    """Apply a partial update to a task of ``user`` that the caller locked
+    (``get_scheduled_task(lock=True)``).
 
     A schedule change, a pause or a resume recomputes ``next_run_at`` from ``now``. A resumed
     task whose rule has no more fires becomes COMPLETED. A COMPLETED task
     keeps its schedule and status.
 
     Raises:
-        OnyxError(NOT_FOUND): the task does not exist or is not owned by
-            the caller.
         OnyxError(INVALID_INPUT): the new rule is not valid or has no future
             fire, or the task is COMPLETED and the update changes its schedule or status.
     """
-    task = get_scheduled_task(
-        db_session=db_session, task_id=task_id, user_id=user_id, lock=True
-    )
     new_rrule = rrule if rrule != task.rrule else None
     new_timezone = timezone if timezone != task.timezone else None
     schedule_changed = new_rrule is not None or new_timezone is not None
@@ -229,9 +225,6 @@ def update_scheduled_task(
         )
 
     if integrations is not None:
-        user = db_session.get(User, user_id)
-        if user is None:
-            raise OnyxError(OnyxErrorCode.NOT_FOUND, "User not found")
         replace_task_integrations__no_commit(db_session, user, task.id, integrations)
     db_session.flush()
     return task

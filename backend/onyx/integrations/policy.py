@@ -45,6 +45,7 @@ from onyx.db.persona import user_can_access_persona
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.actions import integration_actions
 from onyx.integrations.models import (
+    ALWAYS_ASK_BUILTIN_ACTIONS,
     ActionSettings,
     ApprovalMode,
     EffectivePolicy,
@@ -94,21 +95,24 @@ def parse_action_settings(raw: Mapping[str, object] | None) -> ActionSettings:
         return ActionSettings(default=LinkValue.BLOCKED)
 
 
-def always_asks(kind: IntegrationKind, action_key: str) -> bool:
-    """A request to an API app that matches no action (the request tool)
-    asks each time, unless the policy is Blocked. No setting, chat grant or
-    run mode makes it Allow. An MCP tool with the same name is a usual
-    action."""
+def always_asks(kind: IntegrationKind | None, action_key: str) -> bool:
+    """The action asks each time: no chat grant makes it Allow. A request
+    to an API app that matches no action (the request tool) also asks under
+    each setting and run mode, unless the policy is Blocked; an MCP tool with
+    the same name is a usual action. `kind` None is a built-in action (no
+    integration): one of ALWAYS_ASK_BUILTIN_ACTIONS."""
+    if kind is None:
+        return action_key in ALWAYS_ASK_BUILTIN_ACTIONS
     return kind is IntegrationKind.API and action_key == OTHER_REQUEST_ACTION_KEY
 
 
 def integration_action_always_asks(
     db_session: Session, integration_id: int | None, action_key: str
 ) -> bool:
-    """``always_asks`` for the integration with the ID. False for a built-in
-    action (no integration) and for a deleted integration."""
+    """``always_asks`` for the integration with the ID, or for the built-in
+    action when the ID is None. False for a deleted integration."""
     if integration_id is None:
-        return False
+        return always_asks(None, action_key)
     integration = get_integration_by_id(integration_id, db_session)
     return integration is not None and always_asks(integration.kind, action_key)
 
@@ -144,9 +148,8 @@ def admin_blocked_actions(db_session: Session, integration_id: int) -> set[str]:
     }
 
 
-def _with_link(
-    admin: EffectivePolicy, locked: bool, link: LinkValue
-) -> EffectivePolicy:
+def with_link(admin: EffectivePolicy, locked: bool, link: LinkValue) -> EffectivePolicy:
+    """The policy of an action under the value of an agent or task link."""
     if link is LinkValue.BLOCKED:
         return EffectivePolicy.BLOCKED
     if link is LinkValue.ASK:
@@ -180,7 +183,7 @@ def decide_action_policy(
         return EffectivePolicy.BLOCKED
     admin = admin_policy(rows.admin, key, action)
     locked = admin is EffectivePolicy.BLOCKED or not users_can_save_always_allow
-    policy = _with_link(admin, locked, link.value_for(key))
+    policy = with_link(admin, locked, link.value_for(key))
     if always_asks(kind, key) and policy is not EffectivePolicy.BLOCKED:
         return (
             EffectivePolicy.ASK

@@ -18,6 +18,7 @@ from onyx.db.models import ChatSession
 from onyx.file_store.models import FileDescriptor
 from onyx.llm.models import GenerationRequestParams
 from onyx.llm.override_models import LLMOverride
+from onyx.scheduled_tasks.schedule import KNOWN_TIMEZONES
 from onyx.server.features.action_policies.models import DecisionBody
 from onyx.server.query_and_chat.streaming_models import Packet, StreamingError
 from onyx.tools.models import ToolOptions
@@ -218,6 +219,21 @@ class SendMessageRequest(BaseModel):
     # (not shown in chat history). Used e.g. by the Chrome extension to pass
     # the current tab URL when "Read this tab" is enabled.
     additional_context: str | None = None
+
+    timezone: str | None = Field(
+        default=None,
+        description=(
+            "The user's IANA time zone, such as America/Los_Angeles. The date "
+            "in the model's instructions and the schedules of the tasks that "
+            "the chat creates use it. No time zone, or a name that the server "
+            "does not know, uses UTC."
+        ),
+    )
+
+    @field_validator("timezone")
+    @classmethod
+    def known_timezone(cls, value: str | None) -> str | None:
+        return value if value in KNOWN_TIMEZONES else None
 
     @model_validator(mode="before")
     @classmethod

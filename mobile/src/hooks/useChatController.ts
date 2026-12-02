@@ -613,6 +613,7 @@ export function useChatController(
           file_descriptors: fileDescriptors,
           deep_research: toolOptions?.deepResearch ?? false,
           origin: "mobile",
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           tool_options: {
             allowed: toolOptions?.allowed ?? null,
             preferred:

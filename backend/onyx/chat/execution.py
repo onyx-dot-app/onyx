@@ -109,6 +109,10 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LoadSkillTool,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import (
+    scheduled_task_tools,
+)
+from onyx.tools.tool_implementations.scheduled_tasks.shapes import ScheduleShape
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
@@ -708,6 +712,11 @@ class ChatTurnExecution:
             )
 
             def adopt_root(feature: ChatFeature | DeepResearchFeature) -> None:
+                """Adopt a new or restored root, once its run store is bound."""
+                # The root's own tools, such as the scheduled task tools, can
+                # wait for approval too.
+                if store is not None:
+                    store.add_gated_tools(feature.application_tools)
                 # Persistence saves only the calls of the tools the root offers.
                 persistence.tool_ids = {
                     tool.name: tool.id for tool in feature.application_tools
@@ -735,7 +744,6 @@ class ChatTurnExecution:
             )
             if new_root is not None:
                 _, feature = new_root
-                adopt_root(feature)
                 # Restored and child agents build their own tools from these.
                 # Deep research offers its tools unchanged.
                 tools = (
@@ -781,6 +789,7 @@ class ChatTurnExecution:
                 coordinator = persistence.coordinator.view(store=persistence)
             if new_root is not None:
                 chat_agent, feature = new_root
+                adopt_root(feature)
                 coordinator.register(
                     AgentInfo(
                         id=chat_agent.id,
@@ -965,8 +974,8 @@ def bind_run_store(
 ) -> tuple[ChatRunStore, AgentCoordinator]:
     """Bind the run store of a response's branch and register the visible
     agents. A restored root gets `on_root_drained` as its on_drained hook, and
-    the question tool when its saved step declared it; `on_root_restored`
-    receives its feature."""
+    the question tool and the scheduled task tools when its saved step
+    declared them; `on_root_restored` receives its feature."""
     tenant_id = get_current_tenant_id()
     branch = load_chat_branch(response_id)
     if branch.chat_session_id != setup.chat_session_id:
@@ -998,6 +1007,7 @@ def bind_run_store(
         # them with its own, and None would fall back to the chat's options.
         tool_options=setup.new_msg_req.tool_options or ToolOptions(),
     )
+
     view = store.bind(
         coordinator,
         build_agent=partial(
@@ -1013,6 +1023,7 @@ def bind_run_store(
                 chat_session_id=setup.chat_session_id,
                 response_id=response_id,
             ),
+            schedule_tools=_schedule_tools(setup, user),
             subagent_factory=lambda depth: chat_subagent_factory(
                 setup=setup,
                 llm=llm,
@@ -1193,6 +1204,20 @@ def construct_chat_tools(
         return tools, turn
 
 
+def _schedule_tools(
+    setup: ChatTurnSetup, user: User
+) -> Callable[[ScheduleShape, str], list[Tool]]:
+    """Builds the scheduled task tools of the user's root agent. The tools
+    whose calls can ask always ask, so only a turn with a person to ask gets
+    them."""
+    return partial(
+        scheduled_task_tools,
+        user_id=user.id,
+        chat_session_id=setup.chat_session_id,
+        can_ask=setup.approval_mode is ApprovalMode.INTERACTIVE,
+    )
+
+
 def create_chat_agent(
     setup: ChatTurnSetup,
     user: User,
@@ -1273,5 +1298,6 @@ def create_chat_agent(
         )
         if setup.question_tool
         else None,
+        schedule_tools=_schedule_tools(setup, user) if setup.schedule_tools else None,
         preferred_tool=preferred_tool,
     )

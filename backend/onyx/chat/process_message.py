@@ -101,6 +101,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import HookPoint, Permission, record_mode_persists_content
 from onyx.db.memory import get_memories
 from onyx.db.models import ChatSession, User
+from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
 from onyx.db.tools import capture_persona_tool_configuration, get_tools
 from onyx.db.user_file import capture_user_file_metadata, prepare_chat_file_inputs
@@ -623,6 +624,18 @@ def prepare_chat_turn(
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research
             )
+            # The scheduled task tools; only a turn with a person to ask gets
+            # the create and update tools, whose calls can ask
+            # (chat/execution.py). The chat of a scheduled run gets none, so a
+            # run makes no tasks.
+            schedule_tools = (
+                not user.is_anonymous
+                and not agent_host
+                and len(selected_models) == 1
+                and not new_msg_req.deep_research
+                and get_run_of_chat_session(db_session, chat_session.id, user.id)
+                is None
+            )
             # One read serves the catalog's context reservation and the skills
             # that an accepted question picked.
             chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
@@ -1006,6 +1019,7 @@ def prepare_chat_turn(
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,
+            schedule_tools=schedule_tools,
             research_tool_id=research_tool_id,
             checkpoint=checkpoint,
             user_message_id=user_message_id,

@@ -214,12 +214,19 @@ which titles those calls with the agent's name and shows the text sent),
 `tools/tool_implementations/skills/skill_tools.py:SKILL_READ_SHAPES` (`skill(skill)` or
 `skills_read(name)`), and `tools/tool_implementations/open_url/open_url_tool.py:OPEN_URL_SHAPES`
 (`web_fetch` or `open_url`, same arguments), and
-`tools/tool_implementations/question/shapes.py:QUESTION_SHAPES`. Tool rows,
+`tools/tool_implementations/question/shapes.py:QUESTION_SHAPES`, and
+`tools/tool_implementations/scheduled_tasks/shapes.py:SCHEDULE_SHAPES`
+(`CronCreate`, `CronList` and `CronDelete`, or `automations_create`,
+`automations_update`, `automations_peek` and `automations_run_now`; a family
+leaves out the operations that it has no tool for, and the web timeline keeps
+a copy of the names in
+`web/src/lib/timeline/chat/renderers/scheduledTasks/ScheduledTaskToolRenderer.tsx`;
+[[craft-scheduled-tasks]]). Tool rows,
 `in_code_tool_id`, persona assignments and approval action ids do not change
 with the family. Each module also derives the names across families
 (`SHELL_TOOL_NAMES`, `SPAWN_TOOL_NAMES`, `AGENT_START_TOOL_NAMES`,
 `WAIT_AGENT_TOOL_NAMES`, `SKILLS_READ_TOOL_NAMES`, `OPEN_URL_TOOL_NAMES`,
-`QUESTION_TOOL_NAMES`), which the name-keyed sites
+`QUESTION_TOOL_NAMES`, `SCHEDULE_TOOL_NAMES`), which the name-keyed sites
 use, because a chat's history holds calls of both families. A shape also
 names the arguments that other code reads by name, as fields: the shell
 card's `command_argument` and `workdir_argument`, and the spawn errors'

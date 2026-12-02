@@ -1,6 +1,7 @@
 """Approval requests of chat actions and the user's decisions."""
 
 from collections.abc import Collection
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -69,6 +70,23 @@ def get_approval_request_for_user(
             ChatSession.user_id == user_id,
             ChatSession.deleted.is_(False),
         )
+    )
+
+
+def approved_call_asked_at(
+    db_session: Session, chat_session_id: UUID, tool_call_id: str
+) -> datetime | None:
+    """When the approved request of a tool call in the chat was made; None
+    when the call has no approved request."""
+    return db_session.scalar(
+        select(ApprovalRequest.created_at)
+        .where(
+            ApprovalRequest.chat_session_id == chat_session_id,
+            ApprovalRequest.tool_call_id == tool_call_id,
+            ApprovalRequest.decision == ApprovalDecision.APPROVED,
+        )
+        .order_by(ApprovalRequest.created_at.desc())
+        .limit(1)
     )
 
 
