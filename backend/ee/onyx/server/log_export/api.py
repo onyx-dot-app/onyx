@@ -38,6 +38,7 @@ from onyx.configs.constants import (
     OnyxCeleryPriority,
     OnyxCeleryQueues,
     OnyxCeleryTask,
+    OnyxCeleryWorker,
 )
 from onyx.db.enums import Permission
 from onyx.db.models import User
@@ -112,17 +113,18 @@ class _ExpiringLock:
 API_SERVER_WORKER_NAME = "api_server"
 
 # One collector task per worker type, routed to the first queue that worker
-# consumes. The docconversion worker runs only with the conversion stage. An
-# export waits for each worker that it asks, so it asks this one only then. On
-# Kubernetes, the API server does not get the setting; the Kubernetes
-# collection reads that worker's logs.
-WORKER_COLLECT_QUEUES: dict[str, str] = {
+# consumes, except heavy below. The docconversion worker runs only with the
+# conversion stage. An export waits for each worker that it asks, so it asks
+# this one only then. On Kubernetes, the API server does not get the setting;
+# the Kubernetes collection reads that worker's logs.
+WORKER_COLLECT_QUEUES: dict[OnyxCeleryWorker, str] = {
     worker: queues[0]
     for worker, queues in CELERY_WORKER_QUEUES.items()
-    if worker != "docconversion" or ENABLE_CONVERSION_STAGE
+    if worker != OnyxCeleryWorker.DOCCONVERSION or ENABLE_CONVERSION_STAGE
 } | {
-    # A pruning backlog would delay the collector; CSV exports are short.
-    "heavy": OnyxCeleryQueues.CSV_GENERATION,
+    # The heavy worker's first queue, connector_pruning, can hold a long
+    # backlog. csv_generation usually holds less.
+    OnyxCeleryWorker.HEAVY: OnyxCeleryQueues.CSV_GENERATION,
 }
 
 # Covers every replica, stdout, and crashed containers, which file collection

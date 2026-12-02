@@ -26,8 +26,9 @@ that applies to every new route, table, task or LLM call, read
 
 `backend/AGENTS.md` lists the Celery workers and their roles.
 `backend/onyx/configs/constants.py:CELERY_WORKER_QUEUES` decides which worker
-reads which queue. A deployment with `DISABLE_VECTOR_DB` runs no Celery. In
-that mode a poller in the API server does the small periodic jobs
+reads which queue. The Helm worker templates keep `-Q` lists equal to it, and
+an explicit `-Q` wins over the map. A deployment with `DISABLE_VECTOR_DB` runs
+no Celery. In that mode a poller in the API server does the small periodic jobs
 (`background/periodic_poller.py:start_periodic_poller`).
 
 ---

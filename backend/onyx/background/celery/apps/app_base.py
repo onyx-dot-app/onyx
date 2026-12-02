@@ -453,9 +453,9 @@ def on_worker_ready(sender: Any, **kwargs: Any) -> None:  # noqa: ARG001
     path.touch()
     logger.info("Readiness signal touched at %s.", path)
 
-    # Only a worker command that passes -Q can differ from its configuration.
-    configured = {queue.name for queue in sender.app.conf.task_queues}
-    consumed = set(sender.app.amqp.queues.consume_from)
+    # Only a worker command that passes -Q or -X can differ from its configuration.
+    configured: set[str] = {queue.name for queue in sender.app.conf.task_queues}
+    consumed: set[str] = set(sender.app.amqp.queues.consume_from)
     if missing := sorted(configured - consumed):
         logger.error(
             "Worker %s does not consume %s. Tasks sent there stay in the broker. "

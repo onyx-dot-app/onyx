@@ -342,7 +342,8 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
   `python3 backend/lint/check_celery_queue_consumers.py --fix` to update the Helm
   `-Q` list, and bump the chart version.
 - `add-worker` **A worker.** Copy the light worker: its app, versioned app and
-  config modules (the config reads `CELERY_WORKER_QUEUES[<worker>]`), a
+  config modules (the config reads `CELERY_WORKER_QUEUES[OnyxCeleryWorker.<NAME>]`),
+  an `OnyxCeleryWorker` member named after the versioned app, a
   `CELERY_WORKER_QUEUES` entry, a supervisord program, and a Helm template with
   `-Q`. Update the worker table in the backend AGENTS file. Then add the worker
   to each list of workers, or it is missing from dev, EE and monitoring:

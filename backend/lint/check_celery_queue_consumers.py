@@ -3,8 +3,8 @@
 the queue list.
 
 `CELERY_WORKER_QUEUES` in `backend/onyx/configs/constants.py` gives each
-worker its queues, and each worker config reads it. A task sent to a queue that
-no worker consumes stays in the broker with no error anywhere. The check reads
+`OnyxCeleryWorker` its queues, and each worker config reads it. A task sent to
+a queue that no worker consumes stays in the broker with no error anywhere. The check reads
 the files only and flags:
 
 - Q1: an `OnyxCeleryQueues` value in no worker, or in more than one.
@@ -61,7 +61,6 @@ class Owner(NamedTuple):
     queues: dict[str, tuple[str, int]]
     # worker -> queue values, in map order
     workers: dict[str, list[str]]
-    line: int
     problems: list[Problem]
 
 
@@ -69,28 +68,39 @@ def _line(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
 
 
-def read_owner(source: str) -> Owner:
-    """The declared queues and the worker map of constants.py."""
-    tree = ast.parse(source)
-    queues: dict[str, tuple[str, int]] = {}
-    names: dict[str, str] = {}
+def read_owner(files: dict[str, str]) -> Owner:
+    """The declared queues and the worker map of constants.py, with the map's
+    problems (Q1, Q2)."""
+    tree = ast.parse(files[CONSTANTS_PATH])
+    # class -> member name -> (value, line)
+    members: dict[str, dict[str, tuple[str, int]]] = {
+        "OnyxCeleryQueues": {},
+        "OnyxCeleryWorker": {},
+    }
     workers: dict[str, list[str]] = {}
     problems: list[Problem] = []
     mapping: ast.expr | None = None
     mapping_line = 0
     for node in tree.body:
-        if isinstance(node, ast.ClassDef) and node.name == "OnyxCeleryQueues":
+        if isinstance(node, ast.ClassDef) and node.name in members:
             for statement in node.body:
+                target = (
+                    statement.target
+                    if isinstance(statement, ast.AnnAssign)
+                    else statement.targets[0]
+                    if isinstance(statement, ast.Assign) and len(statement.targets) == 1
+                    else None
+                )
                 if (
-                    isinstance(statement, ast.Assign)
-                    and len(statement.targets) == 1
-                    and isinstance(statement.targets[0], ast.Name)
+                    isinstance(target, ast.Name)
+                    and isinstance(statement, ast.Assign | ast.AnnAssign)
                     and isinstance(statement.value, ast.Constant)
                     and isinstance(statement.value.value, str)
                 ):
-                    name = statement.targets[0].id
-                    names[name] = statement.value.value
-                    queues[statement.value.value] = (name, statement.lineno)
+                    members[node.name][target.id] = (
+                        statement.value.value,
+                        statement.lineno,
+                    )
         target = node.target if isinstance(node, ast.AnnAssign) else None
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
             target = node.targets[0]
@@ -101,26 +111,37 @@ def read_owner(source: str) -> Owner:
         ):
             mapping = node.value
             mapping_line = node.lineno
+    names = {name: value for name, (value, _) in members["OnyxCeleryQueues"].items()}
+    queues = {
+        value: (name, line)
+        for name, (value, line) in members["OnyxCeleryQueues"].items()
+    }
     if not isinstance(mapping, ast.Dict):
         problems.append(
             Problem(
                 location=CONSTANTS_PATH,
                 message="CELERY_WORKER_QUEUES is missing or is not a dict literal "
-                "of worker name to a tuple of OnyxCeleryQueues values.",
+                "of OnyxCeleryWorker members to tuples of OnyxCeleryQueues values.",
             )
         )
-        return Owner(queues=queues, workers=workers, line=0, problems=problems)
+        return Owner(queues=queues, workers=workers, problems=problems)
     for key, value in zip(mapping.keys, mapping.values, strict=True):
         location = f"{CONSTANTS_PATH}:{value.lineno}"
-        if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
+        if not (
+            isinstance(key, ast.Attribute)
+            and isinstance(key.value, ast.Name)
+            and key.value.id == "OnyxCeleryWorker"
+            and key.attr in members["OnyxCeleryWorker"]
+        ):
             problems.append(
                 Problem(
                     location=location,
-                    message="each CELERY_WORKER_QUEUES key must be a worker name string.",
+                    message="each CELERY_WORKER_QUEUES key must be a declared "
+                    "OnyxCeleryWorker.<NAME> member with a string value.",
                 )
             )
             continue
-        worker = key.value
+        worker = members["OnyxCeleryWorker"][key.attr][0]
         if not isinstance(value, ast.Tuple | ast.List) or not value.elts:
             problems.append(
                 Problem(
@@ -154,7 +175,60 @@ def read_owner(source: str) -> Owner:
                 )
             else:
                 workers[worker].append(names[element.attr])
-    return Owner(queues=queues, workers=workers, line=mapping_line, problems=problems)
+    # Q1
+    consumers: dict[str, list[str]] = {queue: [] for queue in queues}
+    for worker, worker_queues in workers.items():
+        for queue in worker_queues:
+            consumers[queue].append(worker)
+    for queue, owners in consumers.items():
+        name, line = queues[queue]
+        location = f"{CONSTANTS_PATH}:{line}"
+        if not owners:
+            problems.append(
+                Problem(
+                    location=location,
+                    message=f"queue {queue} (OnyxCeleryQueues.{name}) has no worker "
+                    "in CELERY_WORKER_QUEUES. Tasks sent to it stay in the broker. "
+                    "Add it to one worker, or delete the constant if nothing sends "
+                    "to it.",
+                )
+            )
+        elif len(owners) > 1:
+            problems.append(
+                Problem(
+                    location=location,
+                    message=f"queue {queue} (OnyxCeleryQueues.{name}) is listed for "
+                    f"workers {', '.join(owners)}. Give each queue exactly one "
+                    "worker, the one whose app registers its tasks.",
+                )
+            )
+
+    # Q2
+    apps = {
+        Path(path).stem
+        for path in files
+        if path.startswith(f"{VERSIONED_APPS_DIR}/") and path.endswith(".py")
+    }
+    problems.extend(
+        Problem(
+            location=f"{CONSTANTS_PATH}:{mapping_line}",
+            message=f"CELERY_WORKER_QUEUES has worker {worker}, but "
+            f"{VERSIONED_APPS_DIR}/{worker}.py does not exist. Name each "
+            "OnyxCeleryWorker member after its versioned app module.",
+        )
+        for worker in workers
+        if worker not in apps
+    )
+    problems.extend(
+        Problem(
+            location=f"{VERSIONED_APPS_DIR}/{app}.py",
+            message=f"worker {app} has no entry in CELERY_WORKER_QUEUES. "
+            "Add its queues there.",
+        )
+        for app in sorted(apps - set(workers) - set(_NOT_WORKERS))
+    )
+
+    return Owner(queues=queues, workers=workers, problems=problems)
 
 
 def _helm_lists(text: str) -> list[tuple[str, int, re.Match[str] | None]]:
@@ -170,62 +244,8 @@ def _helm_lists(text: str) -> list[tuple[str, int, re.Match[str] | None]]:
 
 def check(files: dict[str, str]) -> list[Problem]:
     """`files` maps a path relative to the repo root to its text."""
-    owner = read_owner(files[CONSTANTS_PATH])
+    owner = read_owner(files)
     problems = list(owner.problems)
-    owner_location = f"{CONSTANTS_PATH}:{owner.line}"
-
-    # Q1
-    consumers: dict[str, list[str]] = {queue: [] for queue in owner.queues}
-    for worker, queues in owner.workers.items():
-        for queue in queues:
-            consumers[queue].append(worker)
-    for queue, workers in consumers.items():
-        name, line = owner.queues[queue]
-        location = f"{CONSTANTS_PATH}:{line}"
-        if not workers:
-            problems.append(
-                Problem(
-                    location=location,
-                    message=f"queue {queue} (OnyxCeleryQueues.{name}) has no worker "
-                    "in CELERY_WORKER_QUEUES. Tasks sent to it stay in the broker. "
-                    "Add it to one worker, or delete the constant if nothing sends "
-                    "to it.",
-                )
-            )
-        elif len(workers) > 1:
-            problems.append(
-                Problem(
-                    location=location,
-                    message=f"queue {queue} (OnyxCeleryQueues.{name}) is listed for "
-                    f"workers {', '.join(workers)}. Give each queue exactly one "
-                    "worker, the one whose app registers its tasks.",
-                )
-            )
-
-    # Q2
-    apps = {
-        Path(path).stem
-        for path in files
-        if path.startswith(f"{VERSIONED_APPS_DIR}/") and path.endswith(".py")
-    }
-    problems.extend(
-        Problem(
-            location=owner_location,
-            message=f"CELERY_WORKER_QUEUES has worker {worker}, but "
-            f"{VERSIONED_APPS_DIR}/{worker}.py does not exist. Use the "
-            "versioned app module name as the key.",
-        )
-        for worker in owner.workers
-        if worker not in apps
-    )
-    problems.extend(
-        Problem(
-            location=f"{VERSIONED_APPS_DIR}/{app}.py",
-            message=f"worker {app} has no entry in CELERY_WORKER_QUEUES. "
-            "Add its queues there.",
-        )
-        for app in sorted(apps - set(owner.workers) - set(_NOT_WORKERS))
-    )
 
     # Q3
     templated: set[str] = set()
@@ -317,7 +337,7 @@ def check(files: dict[str, str]) -> list[Problem]:
 def fix(files: dict[str, str]) -> dict[str, str]:
     """The Helm templates whose -Q lists change to match the map. A map with
     problems rewrites nothing; the check reports them."""
-    owner = read_owner(files[CONSTANTS_PATH])
+    owner = read_owner(files)
     fixed: dict[str, str] = {}
     if owner.problems:
         return fixed

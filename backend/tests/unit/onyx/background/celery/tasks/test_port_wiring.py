@@ -4,18 +4,20 @@ The port logic itself is covered by the external_dependency_unit `db/test_*port*
 suites (which run against real Postgres/OpenSearch). Those mock the celery app, so
 nothing there proves a beat-enqueued port task actually reaches a worker. These
 unit tests guard exactly that transport seam — the part a dropped autodiscover line
-would silently break with every other test still green:
+or queue assignment would silently break with every other test still green:
 
-  beat schedules check_for_port  ->  docprocessing worker has run_port_attempt
-  registered to execute it.
-
-backend/lint/check_celery_queue_consumers.py checks that a worker consumes the
-`port` queue.
+  beat schedules check_for_port  ->  docprocessing worker consumes the `port` queue
+  ->  docprocessing worker has run_port_attempt registered to execute it.
 """
 
 from onyx.background.celery.tasks.beat_schedule import beat_task_templates
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
-from onyx.configs.constants import OnyxCeleryTask
+from onyx.configs.constants import (
+    CELERY_WORKER_QUEUES,
+    OnyxCeleryQueues,
+    OnyxCeleryTask,
+    OnyxCeleryWorker,
+)
 
 
 def test_check_for_port_scheduled_in_beat() -> None:
@@ -27,6 +29,12 @@ def test_check_for_port_scheduled_in_beat() -> None:
         assert OnyxCeleryTask.CHECK_FOR_PORT not in scheduled
     else:
         assert OnyxCeleryTask.CHECK_FOR_PORT in scheduled
+
+
+def test_docprocessing_worker_consumes_port_queue() -> None:
+    # run_port_attempt is sent to the port queue. Another worker would reject it
+    # as unknown.
+    assert OnyxCeleryQueues.PORT in CELERY_WORKER_QUEUES[OnyxCeleryWorker.DOCPROCESSING]
 
 
 def test_docprocessing_worker_registers_port_tasks() -> None:

@@ -3,7 +3,7 @@ import os
 import platform
 import re
 import socket
-from enum import Enum, auto
+from enum import Enum, StrEnum, auto
 
 ONYX_DEFAULT_APPLICATION_NAME = "Onyx"
 ONYX_DISCORD_URL = "https://discord.gg/4NA5SbzrWb"
@@ -627,14 +627,28 @@ class OnyxCeleryQueues:
     SUGGESTED_QUESTIONS = "suggested_questions"
 
 
-# The queues that each Celery worker consumes, keyed by its
-# onyx.background.celery.versioned_apps module. A worker started without -Q
+class OnyxCeleryWorker(StrEnum):
+    """A Celery worker, named after its onyx.background.celery.versioned_apps
+    module and its celery/configs module."""
+
+    PRIMARY = "primary"
+    LIGHT = "light"
+    HEAVY = "heavy"
+    DOCPROCESSING = "docprocessing"
+    DOCCONVERSION = "docconversion"
+    DOCFETCHING = "docfetching"
+    USER_FILE_PROCESSING = "user_file_processing"
+    SCHEDULED_TASKS = "scheduled_tasks"
+    MONITORING = "monitoring"
+
+
+# The queues that each Celery worker consumes. A worker started without -Q
 # reads its entry from its config. Each OnyxCeleryQueues value belongs to
 # exactly one worker; backend/lint/check_celery_queue_consumers.py enforces
 # this and keeps the Helm worker templates equal to this map.
-CELERY_WORKER_QUEUES: dict[str, tuple[str, ...]] = {
-    "primary": (OnyxCeleryQueues.PRIMARY,),
-    "light": (
+CELERY_WORKER_QUEUES: dict[OnyxCeleryWorker, tuple[str, ...]] = {
+    OnyxCeleryWorker.PRIMARY: (OnyxCeleryQueues.PRIMARY,),
+    OnyxCeleryWorker.LIGHT: (
         OnyxCeleryQueues.VESPA_METADATA_SYNC,
         OnyxCeleryQueues.CONNECTOR_DELETION,
         OnyxCeleryQueues.DOC_PERMISSIONS_UPSERT,
@@ -645,7 +659,7 @@ CELERY_WORKER_QUEUES: dict[str, tuple[str, ...]] = {
         OnyxCeleryQueues.CAPABILITY_CHECKS_DRAFT,
         OnyxCeleryQueues.SUGGESTED_QUESTIONS,
     ),
-    "heavy": (
+    OnyxCeleryWorker.HEAVY: (
         OnyxCeleryQueues.CONNECTOR_PRUNING,
         OnyxCeleryQueues.CONNECTOR_DOC_PERMISSIONS_SYNC,
         OnyxCeleryQueues.CONNECTOR_EXTERNAL_GROUP_SYNC,
@@ -654,17 +668,20 @@ CELERY_WORKER_QUEUES: dict[str, tuple[str, ...]] = {
         OnyxCeleryQueues.CONNECTOR_HIERARCHY_FETCHING,
         OnyxCeleryQueues.CAPABILITY_CHECKS,
     ),
-    "docprocessing": (OnyxCeleryQueues.DOCPROCESSING, OnyxCeleryQueues.PORT),
-    "docconversion": (OnyxCeleryQueues.DOCCONVERSION,),
-    "docfetching": (OnyxCeleryQueues.CONNECTOR_DOC_FETCHING,),
-    "user_file_processing": (
+    OnyxCeleryWorker.DOCPROCESSING: (
+        OnyxCeleryQueues.DOCPROCESSING,
+        OnyxCeleryQueues.PORT,
+    ),
+    OnyxCeleryWorker.DOCCONVERSION: (OnyxCeleryQueues.DOCCONVERSION,),
+    OnyxCeleryWorker.DOCFETCHING: (OnyxCeleryQueues.CONNECTOR_DOC_FETCHING,),
+    OnyxCeleryWorker.USER_FILE_PROCESSING: (
         OnyxCeleryQueues.USER_FILE_PROCESSING,
         OnyxCeleryQueues.USER_FILE_PROJECT_SYNC,
         OnyxCeleryQueues.USER_FILE_DELETE,
         OnyxCeleryQueues.USER_FILE_PORT,
     ),
-    "scheduled_tasks": (OnyxCeleryQueues.SCHEDULED_TASKS,),
-    "monitoring": (OnyxCeleryQueues.MONITORING,),
+    OnyxCeleryWorker.SCHEDULED_TASKS: (OnyxCeleryQueues.SCHEDULED_TASKS,),
+    OnyxCeleryWorker.MONITORING: (OnyxCeleryQueues.MONITORING,),
 }
 
 

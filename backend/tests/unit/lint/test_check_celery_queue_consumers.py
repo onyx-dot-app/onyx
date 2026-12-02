@@ -23,13 +23,19 @@ class OnyxCeleryQueues:
     CONNECTOR_PRUNING = "connector_pruning"
 
 
-CELERY_WORKER_QUEUES: dict[str, tuple[str, ...]] = {
-    "primary": (OnyxCeleryQueues.PRIMARY,),
-    "light": (
+class OnyxCeleryWorker(StrEnum):
+    PRIMARY = "primary"
+    LIGHT = "light"
+    HEAVY = "heavy"
+
+
+CELERY_WORKER_QUEUES: dict[OnyxCeleryWorker, tuple[str, ...]] = {
+    OnyxCeleryWorker.PRIMARY: (OnyxCeleryQueues.PRIMARY,),
+    OnyxCeleryWorker.LIGHT: (
         OnyxCeleryQueues.VESPA_METADATA_SYNC,
         OnyxCeleryQueues.CONNECTOR_DELETION,
     ),
-    "heavy": (OnyxCeleryQueues.CONNECTOR_PRUNING,),
+    OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_PRUNING,),
 }
 """
 
@@ -122,38 +128,56 @@ def test_a_declared_queue_with_no_worker_fails() -> None:
 
 def test_a_queue_with_two_workers_fails() -> None:
     constants = _CONSTANTS.replace(
-        '"heavy": (OnyxCeleryQueues.CONNECTOR_PRUNING,)',
-        '"heavy": (OnyxCeleryQueues.CONNECTOR_PRUNING, OnyxCeleryQueues.CONNECTOR_DELETION)',
+        "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_PRUNING,)",
+        "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_PRUNING, OnyxCeleryQueues.CONNECTOR_DELETION)",
     )
     files = _files() | {CONSTANTS_PATH: constants}
-    files.update(fix(files))
 
     assert _messages(check(files)) == [
         f"{CONSTANTS_PATH}:4: queue connector_deletion "
         "(OnyxCeleryQueues.CONNECTOR_DELETION) is listed for workers light, heavy. "
-        "Give each queue exactly one worker, the one whose app registers its tasks."
+        "Give each queue exactly one worker, the one whose app registers its tasks.",
+        f"{HELM_TEMPLATES_DIR}/celery-worker-heavy.yaml:17: the -Q list for worker "
+        "heavy differs from CELERY_WORKER_QUEUES. Missing: connector_deletion. "
+        "Extra: none. Run python3 backend/lint/check_celery_queue_consumers.py --fix.",
+    ]
+
+
+def test_an_annotated_queue_with_no_worker_fails() -> None:
+    constants = _CONSTANTS.replace(
+        '    CONNECTOR_PRUNING = "connector_pruning"\n',
+        '    CONNECTOR_PRUNING = "connector_pruning"\n'
+        '    CONNECTOR_HIERARCHY_FETCHING: str = "connector_hierarchy_fetching"\n',
+    )
+
+    assert _messages(check(_files() | {CONSTANTS_PATH: constants})) == [
+        f"{CONSTANTS_PATH}:6: queue connector_hierarchy_fetching "
+        "(OnyxCeleryQueues.CONNECTOR_HIERARCHY_FETCHING) has no worker in "
+        "CELERY_WORKER_QUEUES. Tasks sent to it stay in the broker. Add it to one "
+        "worker, or delete the constant if nothing sends to it."
     ]
 
 
 def test_a_map_entry_that_is_not_a_declared_queue_fails() -> None:
     constants = _CONSTANTS.replace(
-        '"heavy": (OnyxCeleryQueues.CONNECTOR_PRUNING,)',
-        '"heavy": (OnyxCeleryQueues.CONNECTOR_PRUNING, OnyxCeleryQueues.SANDBOX)',
+        "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_PRUNING,)",
+        "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_PRUNING, OnyxCeleryQueues.SANDBOX)",
     )
 
     assert _messages(check(_files() | {CONSTANTS_PATH: constants})) == [
-        f"{CONSTANTS_PATH}:14: CELERY_WORKER_QUEUES['heavy'] lists "
+        f"{CONSTANTS_PATH}:20: CELERY_WORKER_QUEUES['heavy'] lists "
         "OnyxCeleryQueues.SANDBOX, which is not declared."
     ]
 
 
 def test_a_malformed_map_entry_fails() -> None:
     constants = _CONSTANTS.replace(
-        '"heavy": (OnyxCeleryQueues.CONNECTOR_PRUNING,)', '"heavy": "connector_pruning"'
+        "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_PRUNING,)",
+        'OnyxCeleryWorker.HEAVY: "connector_pruning"',
     )
 
     assert (
-        f"{CONSTANTS_PATH}:14: CELERY_WORKER_QUEUES['heavy'] must be a non-empty "
+        f"{CONSTANTS_PATH}:20: CELERY_WORKER_QUEUES['heavy'] must be a non-empty "
         "tuple of OnyxCeleryQueues.<NAME> values."
     ) in _messages(check(_files() | {CONSTANTS_PATH: constants}))
 
@@ -163,9 +187,9 @@ def test_a_worker_without_a_versioned_app_fails() -> None:
     del files[f"{VERSIONED_APPS_DIR}/heavy.py"]
 
     assert _messages(check(files)) == [
-        f"{CONSTANTS_PATH}:8: CELERY_WORKER_QUEUES has worker heavy, but "
-        f"{VERSIONED_APPS_DIR}/heavy.py does not exist. Use the versioned app module "
-        "name as the key."
+        f"{CONSTANTS_PATH}:14: CELERY_WORKER_QUEUES has worker heavy, but "
+        f"{VERSIONED_APPS_DIR}/heavy.py does not exist. Name each OnyxCeleryWorker "
+        "member after its versioned app module."
     ]
 
 
@@ -289,13 +313,23 @@ def test_fix_rewrites_only_the_helm_lists_that_differ() -> None:
     assert check(files | fixed) == []
 
 
+@pytest.mark.parametrize(
+    "heavy",
+    [
+        # Malformed entry.
+        'OnyxCeleryWorker.HEAVY: "connector_pruning"',
+        # A queue with two workers.
+        "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_PRUNING, OnyxCeleryQueues.CONNECTOR_DELETION)",
+        # A queue with no worker.
+        "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_DELETION,)",
+    ],
+)
 def test_fix_leaves_helm_alone_when_the_map_has_problems(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    heavy: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     files = _files() | {
         CONSTANTS_PATH: _CONSTANTS.replace(
-            '"heavy": (OnyxCeleryQueues.CONNECTOR_PRUNING,)',
-            '"heavy": "connector_pruning"',
+            "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_PRUNING,)", heavy
         ),
         f"{HELM_TEMPLATES_DIR}/celery-worker-primary.yaml": _template(
             "primary", "celery,periodic_tasks"

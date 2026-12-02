@@ -1,10 +1,21 @@
-"""Guards the transport seam of suggested-question runs: the light worker,
-which consumes the suggested_questions queue, must register both tasks.
-backend/lint/check_celery_queue_consumers.py checks that it consumes the
-queue."""
+"""Guards the transport seam of suggested-question runs: the light worker
+consumes the suggested_questions queue and registers both tasks."""
 
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
-from onyx.configs.constants import OnyxCeleryTask
+from onyx.configs.constants import (
+    CELERY_WORKER_QUEUES,
+    OnyxCeleryQueues,
+    OnyxCeleryTask,
+    OnyxCeleryWorker,
+)
+
+
+def test_the_light_worker_consumes_the_queue() -> None:
+    # Another worker would reject the tasks as unknown.
+    assert (
+        OnyxCeleryQueues.SUGGESTED_QUESTIONS
+        in CELERY_WORKER_QUEUES[OnyxCeleryWorker.LIGHT]
+    )
 
 
 def test_the_light_worker_registers_both_tasks() -> None:
