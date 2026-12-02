@@ -39,7 +39,8 @@ limits are CE.
   connector is created, with a sentence that gives both numbers. The File
   connector's form says a file may be up to 100 MB; a larger upload, or a
   larger file inside a zip, is refused before anything is saved. A
-  playground team may store 2 GB of uploaded files, over chat, projects, the
+  playground team may store 2 GB (`USAGE_LIMIT_STORAGE_MB_PLAYGROUND`) of
+  uploaded files, over chat, projects, the
   Craft library and File connectors; an upload that would pass it is refused
   with a sentence that names the limit. No page shows the total beforehand.
 - **A playground user** may send 100 messages and start 3 deep research runs
@@ -526,7 +527,7 @@ rejected signup attempt still counts.
   lock would be held while the files are written to storage, up to seconds
   for a large batch, and every upload from the tenant would wait on it. The
   storage check takes no lock, so uploads at the same moment can each pass
-  and end over 2 GB by up to their own sizes, a few hundred MB, which costs
+  and end over the limit by up to the sum of their sizes, which costs
   little. The connector cap's lock covers one short database transaction.
 - **Only EE can create a budget.** The admin router lives in the EE server code
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE
