@@ -13,8 +13,9 @@ jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => mockAppPosition,
 }));
 jest.mock("@/lib/tiers/hooks", () => ({ useTierAtLeast: () => true }));
+let mockSearchAvailable = true;
 jest.mock("@/lib/settings/hooks", () => ({
-  useIsSearchModeAvailable: () => true,
+  useIsSearchModeAvailable: () => mockSearchAvailable,
 }));
 let mockSavedMode = "SEARCH";
 jest.mock("@/providers/UserProvider", () => ({
@@ -36,6 +37,7 @@ let resetNewSession: () => void = () => undefined;
 
 beforeEach(() => {
   mockSavedMode = "SEARCH";
+  mockSearchAvailable = true;
 });
 
 function Probe() {
@@ -181,4 +183,27 @@ test("resetting a new session from search results returns to the saved mode", as
 
   act(() => resetNewSession());
   expect(controller!.state).toEqual({ phase: "idle", appMode: "auto" });
+});
+
+test("a change in search availability leaves a running search alone", async () => {
+  jest
+    .mocked(searchDocuments)
+    .mockImplementationOnce(() => new Promise<SearchFullResponse>(() => {}));
+  const { rerender } = render(
+    <QueryControllerProvider>
+      <Probe />
+    </QueryControllerProvider>
+  );
+  await act(async () => {
+    void controller!.submit("find the docs", jest.fn());
+  });
+  expect(screen.getByLabelText("Query phase")).toHaveTextContent("searching:0");
+
+  mockSearchAvailable = false;
+  rerender(
+    <QueryControllerProvider>
+      <Probe />
+    </QueryControllerProvider>
+  );
+  expect(screen.getByLabelText("Query phase")).toHaveTextContent("searching:0");
 });
