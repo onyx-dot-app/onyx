@@ -166,14 +166,25 @@ function navigate<T extends string>(
   runQueryRequest(() => callRouter(router, "replace", href, scroll));
 }
 
+// A stand-in origin: a URL that resolves against it and keeps it is a path
+// of whatever origin serves the app, on the server too.
+const APP_ORIGIN = "http://app.invalid";
+
 /**
- * Whether `url` is a page of this app: an absolute path. It rejects other
- * schemes (`mailto:`, `javascript:`) and protocol-relative `//host` values.
- * Use it to type a URL read at runtime (from storage, a query or the server)
- * before `go` or `linkTo` instead of casting it.
+ * Whether `url` is a page of this app: a path that stays on this origin once
+ * parsed. It rejects other schemes (`mailto:`, `javascript:`) and
+ * protocol-relative hosts, also when tabs, newlines or backslashes hide them
+ * (`/\t/evil.example` parses as `//evil.example`). Use it to type a URL read
+ * at runtime (from storage, a query or the server) before `go` or `linkTo`
+ * instead of casting it.
  */
 export function isAppRoute(url: string): url is Route {
-  return url.startsWith("/") && !url.startsWith("//");
+  if (!url.startsWith("/")) return false;
+  try {
+    return new URL(url, APP_ORIGIN).origin === APP_ORIGIN;
+  } catch {
+    return false;
+  }
 }
 
 function isOtherOrigin(href: string): boolean {
