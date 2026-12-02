@@ -267,6 +267,9 @@ def monitor_celery_queues_helper(
     )
     n_monitoring = celery_get_queue_length(OnyxCeleryQueues.MONITORING, r_celery)
     n_sandbox = celery_get_queue_length(OnyxCeleryQueues.SANDBOX, r_celery)
+    n_chat_compaction = celery_get_queue_length(
+        OnyxCeleryQueues.CHAT_COMPACTION, r_celery
+    )
 
     n_docfetching_prefetched = celery_get_unacked_task_ids(
         OnyxCeleryQueues.CONNECTOR_DOC_FETCHING, r_celery
@@ -306,6 +309,7 @@ def monitor_celery_queues_helper(
         f"capability_checks_draft={n_capability_checks_draft} "
         f"monitoring={n_monitoring} "
         f"sandbox={n_sandbox} "
+        f"chat_compaction={n_chat_compaction} "
     )
     _report_queue_depths(r_celery)
 
