@@ -2973,9 +2973,14 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "Apps",
-      "words": 2281,
+      "words": 2305,
       "last_commit": "2026-12-01",
-      "components": ["plugins", "mcp-and-custom-tools", "craft-external-apps"],
+      "components": [
+        "plugins",
+        "mcp-and-custom-tools",
+        "craft-external-apps",
+        "craft-scheduled-tasks"
+      ],
       "images": []
     },
     {
@@ -2985,7 +2990,12 @@
       "title": "MCP",
       "words": 2268,
       "last_commit": "2026-12-01",
-      "components": ["plugins", "mcp-and-custom-tools", "craft-external-apps"],
+      "components": [
+        "plugins",
+        "mcp-and-custom-tools",
+        "craft-external-apps",
+        "craft-scheduled-tasks"
+      ],
       "images": [
         {
           "src": "/assets/admins/plugins/integrations_add_type.webp",
@@ -3012,7 +3022,12 @@
       "title": "OpenAPI",
       "words": 1806,
       "last_commit": "2026-12-01",
-      "components": ["plugins", "mcp-and-custom-tools", "craft-external-apps"],
+      "components": [
+        "plugins",
+        "mcp-and-custom-tools",
+        "craft-external-apps",
+        "craft-scheduled-tasks"
+      ],
       "images": [
         {
           "src": "/assets/admins/plugins/integration_openapi_actions_tab.webp",
@@ -3027,7 +3042,12 @@
       "title": "Overview",
       "words": 2228,
       "last_commit": "2026-12-01",
-      "components": ["plugins", "mcp-and-custom-tools", "craft-external-apps"],
+      "components": [
+        "plugins",
+        "mcp-and-custom-tools",
+        "craft-external-apps",
+        "craft-scheduled-tasks"
+      ],
       "images": []
     },
     {
@@ -6175,7 +6195,7 @@
       "tab": "Security",
       "in_nav": true,
       "title": "Data Flows",
-      "words": 681,
+      "words": 707,
       "last_commit": "2026-12-01",
       "components": ["auth-and-identity", "access-control", "observability"],
       "images": [

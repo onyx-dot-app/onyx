@@ -85,7 +85,12 @@ COMPONENT_MAP = [
     ("admins/agents", ["agents-personas", "chat-preferences"]),
     (
         "admins/plugins",
-        ["plugins", "mcp-and-custom-tools", "craft-external-apps"],
+        [
+            "plugins",
+            "mcp-and-custom-tools",
+            "craft-external-apps",
+            "craft-scheduled-tasks",
+        ],
     ),
     (
         "admins/user_management",

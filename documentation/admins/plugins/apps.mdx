@@ -229,6 +229,8 @@ A URL-pattern App gives credentials for an HTTP API, but it has no action catalo
 and agents in Chat get no tools for them. A command in the chat's sandbox can still send a request to the App's URLs.
 The request uses the **Any other request** action, which asks each time. After the user approves it,
 Onyx adds the App's credentials to the request.
+A command that runs in the background has no call that can show the approval card,
+so Onyx refuses its requests to the App.
 An existing URL-pattern App shows a note on its **Overview** tab that asks you to replace it.
 
 You can still change the sign-in of an existing URL-pattern App on its **Configuration** tab. In a header value,
