@@ -14,8 +14,7 @@ rss: true
   so a closed tab or a dropped connection no longer loses a response. Spending Limits replace token rate limits,
   image generation works with any connected LLM provider, and prompts are built so providers can cache them.
   Connectors get Azure Data Lake Storage and clearer status pages. Read the Deployment Changes before upgrading:
-  this release removes two APIs and changes SAML sign-in.
-  Thank you to our contributors for helping make this release possible!
+  this release removes two APIs. Thank you to our contributors for helping make this release possible!
 
   ## [Update] Deployment Changes
 
@@ -27,11 +26,6 @@ rss: true
     and group limits with no group (never enforced) are deleted.
     The usage APIs return `period` and `budget_period` instead of `period_hours` and `budget_period_hours`.
     Update scripts and Terraform that call the old endpoints or read the old fields.
-  - **IdP-initiated SAML sign-in no longer works.** The SAML callback now accepts only a response to a request that
-    Onyx sent, accepts it once, and rejects replayed assertions. Sign-in must finish in the browser that started it,
-    through the new `/auth/saml/complete` step. The backend GET callback is removed,
-    so a `SAMLResponse` in the query string returns 405.
-    Users who start sign-in from the identity provider's portal must start it from Onyx instead.
   - **Chat API: `forced_tool_id` is now `preferred_tool_id`.** The API rejects a non-null `forced_tool_id`, and rejects
     a tool preference combined with Deep Research. A selected Action is now a preference:
     the model can use another tool or answer without one.
@@ -77,9 +71,6 @@ rss: true
     and it never removes a model that holds a default or an image config. Only OpenAI,
     Anthropic and Vertex AI keep Auto Update; it turns off for every other provider.
     The first sync after the upgrade only records a baseline.
-  - **Security fixes.** A stored embedding API key can no longer be reused with a new API URL (enter the key again to
-    change the URL). Google OAuth cookies are `Secure` when `WEB_DOMAIN` uses HTTPS. Image extraction turns off,
-    instead of on, when workspace settings fail to load.
   - **Craft.** With Helm `customCACerts`, the sandbox proxy trusts
     private CAs for MCP OAuth refresh and upstream TLS. Firecracker sandboxes are an opt-in preview, off by default.
   - **Operations.** Code Interpreter moves to 0.4.10 (security release; `import cv2` works again).
@@ -284,7 +275,9 @@ rss: true
     the API server waits until the model server can embed with the self-hosted model in use,
     and the model server downloads it first if it is not cached. The image bundles only Granite,
     so an air-gapped deployment that keeps another self-hosted model, such as nomic,
-    must have it in the model server's cache before the upgrade.
+    must have it in the model server's cache before the upgrade. On Helm,
+    the cache survives a pod replacement only with a persistent volume at `/app/.cache/huggingface`
+    (`inferenceCapability.volumes`); Compose keeps it in the `model_cache_huggingface` volume.
     Otherwise the API server stops after `LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT` (default 1800 seconds);
     set it to `0` to skip the wait.
   - **Owner-only credentials.** Only a credential's owner can edit, share, rename or delete it, also through the admin
@@ -332,8 +325,6 @@ rss: true
     Image builds behind a TLS-inspection proxy can pass a BuildKit CA secret.
     The sandbox image adds LibreOffice Writer and Calc. nginx keeps the incoming host and port for HTML previews,
     so check custom nginx configs.
-  - **Migrations.** 7 database migrations run on upgrade. Installs with a custom `POSTGRES_DEFAULT_SCHEMA` get their OAuth
-    client registrations moved from `public` to the app schema, keeping client IDs.
 
   ## Key Improvements
 
@@ -442,7 +433,6 @@ rss: true
 
   ### Authentication and Users
 
-  - Azure AD B2C SSO login, broken since v4.4, works again.
   - Signed-out pages, such as login, use the workspace default language.
 
   ### LLM Providers
