@@ -253,8 +253,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           # Find all leaf-level directories in both test directories.
-          # ``craft`` excluded: needs sandbox infra this lane doesn't set up;
-          tests_dirs=$(find backend/tests/integration/tests -mindepth 1 -maxdepth 1 -type d ! -name "__pycache__" ! -name "mcp" ! -name "no_vectordb" ! -name "migrations" ! -name "craft" ! -name "gateway_clients" ! -name "reindex_port" -exec basename {} \; | sort)
+          tests_dirs=$(find backend/tests/integration/tests -mindepth 1 -maxdepth 1 -type d ! -name "__pycache__" ! -name "mcp" ! -name "no_vectordb" ! -name "migrations" ! -name "gateway_clients" ! -name "reindex_port" -exec basename {} \; | sort)
           if [[ "$GATEWAY_CHANGED" == "true" ]]; then
             tests_dirs="$tests_dirs gateway_clients"
           fi
@@ -519,14 +518,8 @@ jobs:
           MCP_SERVER_ALLOW_PRIVATE_NETWORK=true
           MCP_SERVER_ALLOW_LOOPBACK=true
           AUTO_LLM_UPDATE_INTERVAL_SECONDS=10
-          ENABLE_CRAFT=true
-          # Lowered upload/bundle caps so cap-enforcement tests can use
-          # small payloads instead of multi-MiB allocations.
-          BUILD_MAX_UPLOAD_FILE_SIZE_MB=2
-          BUILD_MAX_TOTAL_UPLOAD_SIZE_MB=4
-          BUILD_MAX_UPLOAD_FILES_PER_SESSION=5
+          # Lowered caps so cap-enforcement tests can use small payloads.
           MAX_EMBEDDED_IMAGES_PER_FILE=50
-          USER_LIBRARY_MAX_FILES_PER_UPLOAD=5
           EOF
 
           # EE-only config
@@ -647,7 +640,6 @@ jobs:
               -e MOCK_CONNECTOR_SERVER_HOST=mock_connector_server \
               -e MOCK_CONNECTOR_SERVER_PORT=8001 \
               -e RUN_EE_TESTS=${{ matrix.edition == 'ee' && 'true' || 'false' }} \
-              -e ENABLE_CRAFT=true \
               -e ONYX_DEV_LICENSE \
               ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }} \
               $RUN_CMD

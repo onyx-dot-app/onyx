@@ -19,7 +19,6 @@ from onyx.db.enums import (
     UserFileStatus,
 )
 from onyx.db.models import (
-    BuildSession,
     ChatMessage,
     ChatSession,
     Connector,
@@ -726,12 +725,6 @@ def usage_counts(db_session: Session, now: datetime) -> dict[str, Any]:
             .label("failed_uploads_7d"),
         ).where(UserFile.created_at >= week_ago)
     ).one()
-    craft = db_session.execute(
-        select(
-            func.count().filter(BuildSession.created_at >= week_ago),
-            func.count(),
-        )
-    ).one()
     return {
         "active_users_1d": totals.active_users_1d,
         "active_users_7d": totals.active_users_7d,
@@ -743,8 +736,6 @@ def usage_counts(db_session: Session, now: datetime) -> dict[str, Any]:
         "agents_used_7d": totals.agents_used_7d,
         "uploads_7d": uploads.uploads_7d,
         "failed_uploads_7d": uploads.failed_uploads_7d,
-        "craft_sessions_7d": craft[0],
-        "craft_sessions_total": craft[1],
     }
 
 

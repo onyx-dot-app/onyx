@@ -261,13 +261,14 @@ released Onyx yet, so the provider keeps its workaround and the limitation still
 - **Only servers needing no interactive sign-in are managed.** `NONE` and `API_TOKEN` work;
   `OAUTH` and `PT_OAUTH` need a browser round-trip and are refused at plan time.
 - **Which tools a server exposes is not managed.** Onyx learns them by calling the server and
-  rejects a tool selection or Craft policy naming one it has never seen, so a server Terraform
-  just created has none to name.
+  rejects a tool selection naming one it has never seen, so a server Terraform just created
+  has none to name.
 - **An omitted `description` is cleared, not kept**, because Onyx reads a missing one as
   "leave alone" and the provider therefore always sends the field. The same rule applies to
   `groups` and `users`: removing either from the configuration clears it on the server,
-  including entries added from the admin panel. `available_in_craft` lives on another
-  endpoint, so setting it costs a second call.
+  including entries added from the admin panel.
+- **`available_in_craft` is deprecated and has no effect.** Onyx Craft was removed. The provider
+  sends nothing for it and keeps the configured value in state.
 - **A server added from the admin panel but never configured imports with empty strings.**
   `auth_type` and `transport` are unset there, so the first plan after import moves them to
   the schema defaults. It settles in one apply.

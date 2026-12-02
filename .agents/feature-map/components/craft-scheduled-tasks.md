@@ -48,17 +48,14 @@ turn finishes. A Stop in the chat cancels a running run, not a parked one.
 A blue dot marks runs the owner has not opened: on each run, on each task row
 in the sidebar, and on the Scheduled tab of the rail, which polls
 `GET /scheduled-tasks/unviewed-count` every 30 seconds. It counts unopened
-runs of every task the user owns, Craft's included
+runs of every task the user owns
 (`db/scheduled_task.py:unread_run_counts_for_user` has no kind filter). Opening the run's chat
 marks the run viewed. "Mark all viewed" marks every run of the task.
 
 A failed run sends an INFO notification. A fire that overlaps a run that still
 runs is recorded as skipped. There are no automatic retries.
 
-The Craft task pages (`/craft/v1/tasks`) read the same tasks through
-`/build/scheduled-tasks` and stay until Craft is removed. A run row there
-opens the run's chat. Runs from before the move to chat have no chat and do
-not open.
+Runs from before the move to chat have no chat and do not open.
 
 ---
 
@@ -68,7 +65,7 @@ This component owns:
 - the task API and schedule compilation;
 - the dispatcher, the sweeper and the executor;
 - task and run storage, and the run history;
-- the task pages in `/app` and in Craft, and the run banner.
+- the task pages in `/app` and the run banner.
 
 Neighbours:
 - [[core-chat-loop]]: `run_chat_turn`, the headless turn the executor runs.
@@ -125,11 +122,11 @@ dispatch tick can call it.
 **Schedules.** `backend/onyx/server/features/build/scheduled_tasks/schedule.py:compile_to_cron`
 turns the three editor modes into one 5-field cron string, stored and
 evaluated in UTC. The browser converts local times to UTC at the date of the
-next fire (`web/src/app/craft/v1/tasks/schedule.ts`). A change to the cron
+next fire (`web/src/lib/scheduledTasks/schedule.ts`). A change to the cron
 rules needs both compilers.
 
 **Routes.** One router, `server/features/build/scheduled_tasks/api.py`, is
-mounted at `/scheduled-tasks` and under `/build` behind the Craft gate.
+mounted at `/scheduled-tasks`.
 `GET /scheduled-tasks/action-policies` is the new-task catalog and
 `GET /scheduled-tasks/chat-sessions/{id}/run` feeds the banner (null for a
 normal chat).
@@ -144,7 +141,7 @@ the agent's integrations. Tool construction, the approval check and the
 sandbox proxy all read it. The
 catalog (`list_task_integration_views`) lists what chat can run
 (`integrations/craft.py:_has_chat_tools`): MCP, OpenAPI and GraphQL
-integrations and built-in Craft Apps, not URL-pattern apps, which have no chat
+integrations and built-in apps, not URL-pattern apps, which have no chat
 tools.
 
 ---
@@ -254,8 +251,7 @@ tools.
   `ScheduledTaskRunStatus` or `ScheduledTaskErrorClass` in
   `backend/onyx/db/enums.py`, to `_RUN_STATUS_BY_RESPONSE_STATUS` if a
   response status maps to it, and to the web types and status badges
-  (`web/src/sections/scheduledTasks/StatusBadges.tsx`,
-  `web/src/app/craft/v1/tasks/components/StatusBadge.tsx`).
+  (`web/src/sections/scheduledTasks/StatusBadges.tsx`).
 - `investigate-task-did-not-run` **Investigate "my task did not run".** Read
   the task's run rows. A `SKIPPED` row names the reason. A `QUEUED` row that
   never starts means the `scheduled_tasks` worker is not running or the
@@ -275,6 +271,6 @@ tools.
 
 - Dispatch, run sync, next-fire cancel, approval timeout, task authority and
   the hidden history: `backend/tests/external_dependency_unit/scheduled_tasks/`.
-- The API: `backend/tests/integration/tests/craft/test_scheduled_tasks_api.py`.
+- The API: `backend/tests/integration/tests/scheduled_tasks/test_scheduled_tasks_api.py`.
 - Playwright: `web/tests/e2e/scheduled-tasks/` needs the `scheduled_tasks`
   Celery worker (the `full` ODS profile).

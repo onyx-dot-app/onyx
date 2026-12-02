@@ -6,16 +6,10 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import DocumentSource, DocumentSourceDescription
-from onyx.db.connector import _INTERNAL_ONLY_SOURCES
-from onyx.db.connector_credential_pair import (
-    CCPairAccessLevel,
-    get_connector_credential_pairs_for_user,
-)
 from onyx.db.enums import ExternalAppType
 from onyx.db.external_app import get_external_app_by_id
 from onyx.db.integration import get_integration_by_kind_row
-from onyx.db.models import ExternalApp, Integration, User
+from onyx.db.models import ExternalApp, Integration
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.providers.registry import (
     get_endpoint_catalog,
@@ -61,69 +55,9 @@ _CLOUD_DESCRIPTION_RE = re.compile(
 )
 _DESCRIPTION_RE = re.compile(r"^description:[^\n]*\n", re.MULTILINE)
 
-# Claude Code replaces this in a skill's text with the skill's folder. OpenCode
-# does not, so bash expands it to an empty string.
+# Claude Code replaces this in a skill's text with the skill's folder. Chat
+# replaces it in the files that it sends to a sandbox.
 CLAUDE_SKILL_DIR_PLACEHOLDER = "${CLAUDE_SKILL_DIR}"
-
-
-def build_available_sources_section(
-    db_session: Session,
-    user: User,
-) -> str:
-    """Build the available sources section for the company-search SKILL.md."""
-    cc_pairs = get_connector_credential_pairs_for_user(
-        db_session,
-        user,
-        access_level=CCPairAccessLevel.READ,
-        eager_load_connector=True,
-    )
-
-    if not cc_pairs:
-        return "No connected sources available for this user."
-
-    seen: set[str] = set()
-    for cc_pair in cc_pairs:
-        source = cc_pair.connector.source
-        if source in _INTERNAL_ONLY_SOURCES:
-            continue
-        source_value = (
-            source.value if isinstance(source, DocumentSource) else str(source)
-        )
-        seen.add(source_value)
-
-    if not seen:
-        return "No connected sources available for this user."
-
-    lines: list[str] = []
-    for source_value in sorted(seen):
-        try:
-            source_enum = DocumentSource(source_value)
-        except ValueError:
-            source_enum = None
-        fallback = source_value.replace("_", " ").title()
-        description = (
-            DocumentSourceDescription.get(source_enum, fallback)
-            if source_enum
-            else fallback
-        )
-        lines.append(f"- `{source_value}` — {description}")
-
-    return "\n".join(lines)
-
-
-def render_company_search_skill(
-    db_session: Session,
-    user: User,
-    skills_dir: Path,
-) -> str:
-    """Render the company-search SKILL.md with the user's available sources.
-
-    ``skills_dir`` is the parent directory of ``company-search/``.
-    """
-    template_path = skills_dir / "company-search" / "SKILL.md.template"
-    template = template_path.read_text()
-    sources_section = build_available_sources_section(db_session, user)
-    return template.replace("{{AVAILABLE_SOURCES_SECTION}}", sources_section)
 
 
 def build_action_availability_section(

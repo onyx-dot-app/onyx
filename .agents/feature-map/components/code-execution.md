@@ -111,7 +111,7 @@ the shared reader of result documents belongs to [[citations]].
 It does not own:
 - Access to generated and published files. They use the chat-session stamp
   and the `chat_artifact` versions that [[file-store-and-user-files]] defines.
-- The Craft sandboxes ([[craft-sandboxes]]). They are a separate system. The sandbox tools call their
+- The sandbox runtimes ([[craft-sandboxes]]). They are a separate system. The sandbox tools call their
   `HarnessSandbox` client, which [[craft-sandboxes]] owns.
 
 ---
@@ -381,7 +381,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         DEFERRED; only for users with chat skills):
                                         skills/chat.py:load_chat_skill_files resolves the
                                         skill at the version the user runs now and builds its
-                                        files (skills/push.py:build_chat_skill_files);
+                                        files (skills/chat_files.py:build_chat_skill_files);
                                         HarnessSandbox.install_skill then sends them as one tar
                                         to the daemon's InstallSkill and waits (guest-daemon
                                         README "Skills").

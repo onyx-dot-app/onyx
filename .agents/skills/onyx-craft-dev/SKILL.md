@@ -1,9 +1,9 @@
 ---
 name: onyx-craft-dev
-description: Start, debug, refresh images, run migrations, and clean up the local Onyx Craft Kubernetes environment with kind, Telepresence, and Make. Use for Craft sandbox development; use the Compose guide when testing the Docker sandbox backend.
+description: Start, debug, refresh images, run migrations, and clean up the local sandbox Kubernetes environment with kind, Telepresence, and Make. Use for pod and Firecracker sandbox development; use the Compose guide when testing the Docker sandbox backend.
 ---
 
-# Onyx Craft development
+# Onyx sandbox development
 
 Run commands from the checkout being tested. Use the existing Make targets and VS Code tasks.
 The implementation lives in [dev.py](../../../deployment/helm/dev/dev.py); do not replace it with ad hoc lifecycle scripts.
@@ -118,9 +118,7 @@ A failed migration is a failed operation; inspect the error before retrying.
 Check workloads with `kubectl --context "kind-${CLUSTER_NAME:-onyx-dev}" -n "${NAMESPACE:-onyx}" get pods`.
 For sandbox failures, inspect pods, events, and container logs in `onyx-sandboxes`.
 Use the frontend URL for API verification, as required by the repository instructions.
-Report separately whether infrastructure, application services, and a real Craft operation were verified.
-Craft API operations require a valid Business or Enterprise license; use a development license for local smoke tests.
-The `ENABLE_CRAFT` flag alone does not grant access.
+Report separately whether infrastructure, application services, and a real sandbox operation were verified.
 
 ## Preserve data and control disk use
 

@@ -1,16 +1,14 @@
-"""Docker steps shared by the sandbox container backends.
+"""Docker steps of the harness Docker runtime.
 
-The Craft ``DockerSandboxManager`` and the harness Docker runtime both label,
-harden, and clean up sandbox containers through these helpers. The mixin
-methods dispatch through ``self`` so a backend can override one step.
+The runtime labels, hardens, and cleans up sandbox containers through these
+helpers. The mixin methods dispatch through ``self`` so the runtime can
+override one step.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
 from threading import Lock
-from typing import NamedTuple
 from uuid import UUID
 
 from docker import DockerClient
@@ -30,7 +28,6 @@ from onyx.server.features.build.sandbox.labels import (
     LABEL_SANDBOX_ID,
     LABEL_TENANT_ID,
 )
-from onyx.server.features.build.sandbox.models import SandboxResourceKind
 from onyx.server.features.build.sandbox.resources import remaining_request_timeout
 from onyx.server.features.build.timeouts import POLL_INTERVAL_SECONDS
 from onyx.utils.logger import setup_logger
@@ -53,40 +50,6 @@ PROXY_CA_BUNDLE_FILE = f"{_PROXY_CA_BUNDLE_DIR}/ca-bundle.crt"
 
 _MUTABLE_SANDBOX_IMAGE_TAGS = {"latest", "beta", "edge"}
 
-_COMPOSE_INTERNAL_HOSTNAMES = {
-    "api_server",
-    "background",
-    "relational_db",
-    "cache",
-    "minio",
-    "object-store",
-    "model_server",
-    "indexing_model_server",
-    "inference_model_server",
-    "web_server",
-    "opensearch",
-}
-
-
-def looks_like_internal_compose_host(url: str) -> bool:
-    """Heuristic: Does ``url`` reference a compose-internal service hostname?
-
-    Used to warn deployers that pointed ONYX_SERVER_URL at a service available
-    only on Compose's default network. Sandboxes can resolve the dedicated
-    ``onyx-craft-api`` alias, but not these unrelated service names.
-    """
-    if not url:
-        return False
-    lowered = url.lower()
-    for host in _COMPOSE_INTERNAL_HOSTNAMES:
-        if (
-            f"//{host}:" in lowered
-            or f"//{host}/" in lowered
-            or lowered.endswith(f"//{host}")
-        ):
-            return True
-    return False
-
 
 def detect_compose_project(docker_client: DockerClient) -> str | None:
     """Best-effort lookup of the calling container's compose project name.
@@ -94,7 +57,7 @@ def detect_compose_project(docker_client: DockerClient) -> str | None:
     We inspect the container we're currently running in (matched by hostname,
     which Docker sets to the container short-ID) and pull
     ``com.docker.compose.project`` off its labels. Returns None when running
-    outside compose (e.g. local tests) so the manager falls back to "ungrouped"
+    outside compose (e.g. local tests) so the runtime falls back to "ungrouped"
     sandbox containers.
     """
     import socket as _socket
@@ -118,8 +81,8 @@ def build_sandbox_labels(
 
     ``compose_project`` is added as ``com.docker.compose.project`` so Docker
     Desktop groups sandbox containers under the same "onyx" stack header as
-    api_server/postgres/redis/etc. Auto-detected by ``DockerSandboxManager``
-    from its own container's labels.
+    api_server/postgres/redis/etc. Auto-detected by the runtime from its own
+    container's labels.
 
     ``provisioning_attempt_number`` is stamped on containers (not the per-sandbox
     volume, which persists across generations) for attribution.
@@ -141,9 +104,7 @@ def build_sandbox_labels(
 
 
 # Sandbox should reach loopback directly; everything else (api server included)
-# goes through the proxy.
-IPV4_LISTEN_HOST = "0.0.0.0"  # noqa: S104 — isolated sandbox bridge listener
-# Node needs the bracketed "[::1]" form to bypass the proxy for IPv6 loopback.
+# goes through the proxy. Node needs the bracketed "[::1]" form to bypass the proxy for IPv6 loopback.
 _NO_PROXY_LIST = "127.0.0.1,localhost,::1,[::1]"
 
 
@@ -187,16 +148,6 @@ def proxy_env_vars(
         "GH_TOKEN": SANDBOX_PROXY_INJECTED_PLACEHOLDER,
         "GH_NO_UPDATE_NOTIFIER": "1",
     }
-
-
-class OwnedDockerItem(NamedTuple):
-    """A sandbox container or volume whose deployment ownership was verified."""
-
-    kind: SandboxResourceKind
-    name: str
-    instance_id: str
-    created_at: str
-    labels: dict[str, str]
 
 
 class DockerSandboxOps:
@@ -308,76 +259,20 @@ class DockerSandboxOps:
                 e,
             )
 
-    def _iter_owned_items(
+    def _owned_container_ids(
         self, extra_labels: list[str], deadline: float
-    ) -> Iterator[OwnedDockerItem]:
-        """Yield this deployment's sandbox containers, then volumes, with labels."""
+    ) -> list[str]:
+        """IDs of this deployment's sandbox containers: the ones labelled with its
+        sandbox network, so another Onyx deployment on the same Docker host keeps
+        its containers."""
         filters: dict[str, str | list[str] | bool] = {
             "label": [
                 f"{LABEL_COMPONENT}={LABEL_COMPONENT_VALUE}",
                 f"{LABEL_K8S_MANAGED_BY}={LABEL_K8S_MANAGED_BY_ONYX}",
+                f"{LABEL_DOCKER_NETWORK}={self._network_name}",
                 *extra_labels,
             ]
         }
-        verified_volumes: dict[str, str] = {}
-        for kind in (
-            SandboxResourceKind.CONTAINER,
-            SandboxResourceKind.VOLUME,
-        ):
-            remaining_request_timeout(deadline)
-            items = (
-                self._cleanup_docker.containers.list(all=True, filters=filters)
-                if kind == SandboxResourceKind.CONTAINER
-                else self._cleanup_docker.volumes.list(filters=filters)
-            )
-            remaining_request_timeout(deadline)
-            for item in items:
-                remaining_request_timeout(deadline)
-                labels = (
-                    item.attrs.get("Labels")
-                    if kind == SandboxResourceKind.VOLUME
-                    else item.labels
-                )
-                labels = labels or {}
-                resource_network = labels.get(LABEL_DOCKER_NETWORK)
-                if (
-                    resource_network is not None
-                    and resource_network != self._network_name
-                ):
-                    continue
-                if resource_network is None:
-                    project_matches = (
-                        bool(self._compose_project)
-                        and labels.get("com.docker.compose.project")
-                        == self._compose_project
-                    )
-                    network_matches = (
-                        kind == SandboxResourceKind.CONTAINER
-                        and self._network_name
-                        in (item.attrs.get("NetworkSettings", {}).get("Networks") or {})
-                    )
-                    volume_matches = kind == SandboxResourceKind.VOLUME and (
-                        verified_volumes.get(item.name) == labels.get(LABEL_SANDBOX_ID)
-                    )
-                    if not (project_matches or network_matches or volume_matches):
-                        logger.warning(
-                            "Retaining Docker resource %s without verified deployment ownership",
-                            item.name,
-                        )
-                        continue
-                sandbox_label = labels.get(LABEL_SANDBOX_ID)
-                if kind == SandboxResourceKind.CONTAINER and sandbox_label:
-                    for mount in item.attrs.get("Mounts") or []:
-                        if mount.get("Type") == "volume" and mount.get("Name"):
-                            verified_volumes[mount["Name"]] = sandbox_label
-                yield OwnedDockerItem(
-                    kind=kind,
-                    name=item.name,
-                    instance_id=item.id
-                    if kind == SandboxResourceKind.CONTAINER
-                    else item.attrs["CreatedAt"],
-                    created_at=item.attrs["Created"]
-                    if kind == SandboxResourceKind.CONTAINER
-                    else item.attrs["CreatedAt"],
-                    labels=labels,
-                )
+        remaining_request_timeout(deadline)
+        containers = self._cleanup_docker.containers.list(all=True, filters=filters)
+        return [container.id for container in containers if container.id]

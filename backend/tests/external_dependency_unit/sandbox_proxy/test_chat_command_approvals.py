@@ -367,9 +367,9 @@ def test_approve_for_the_command_covers_the_same_action_until_the_command_exits(
         reports.wait_for(lambda: len(reports.outcomes()) == 2)
         assert set(reports.outcomes().values()) == {"approved_for_command"}
         # A later request of the action needs no card; another action does.
-        assert gate._session_grant(db_session, ctx, matched)
-        assert not gate._session_grant(
-            db_session, ctx, _matched(chat.integration_id, "issues.delete")
+        assert gate._command_grant(ctx, matched)
+        assert not gate._command_grant(
+            ctx, _matched(chat.integration_id, "issues.delete")
         )
     finally:
         approvals.end(cancelled=False)

@@ -15,11 +15,11 @@ owns the rules.
 | Default assistant | `DEFAULT_PERSONA_ID` (0) | The built-in Persona that a chat with no named agent uses. See [[agents-personas]]. |
 | Default Chat | the default assistant's `Persona__Tool` rows | The chat with no custom agent. Its plugin tools are tool rows of the default assistant. See [[plugins#default-chat-is-persona-tool]]. |
 | Onyx | Danswer | Some identifiers and comments say Danswer. It is the same product. |
-| Craft | `build` | The product is Craft. The backend directory `backend/onyx/server/features/build/`, the `/build` API paths and `BUILD_MODE_FEATURE_ID` say build. |
+| Craft (retired) | `build` | The retired coding-agent product. The backend directory `backend/onyx/server/features/build/` keeps the shared sandbox, scheduled-task and app code. No `/build` API route remains. |
 | Action | `Tool` | Some UI text calls tools "Actions". The code calls them Tools. |
-| Plugin | MCP server, OpenAPI `Tool`, or Craft external app | The UI word for all three. See [[plugins]]. The `plugin` table (`db/models.py:Plugin`) is different: a package of custom skills. Access reads for custom skills come from it. See [[skills#plugin-tables]]. |
+| Plugin | MCP server, OpenAPI `Tool`, or external app | The UI word for all three. See [[plugins]]. The `plugin` table (`db/models.py:Plugin`) is different: a package of custom skills. Access reads for custom skills come from it. See [[skills#plugin-tables]]. |
 | Free plan | `Tier.COMMUNITY` | The web UI shows the Community tier as the Free plan. |
-| Workspace | the tenant | The tenant-wide scope, as in workspace setting, workspace default and workspace policy. An admin sets it. Not the session workspace (see Craft vocabulary). See [[multi-tenancy]]. |
+| Workspace | the tenant | The tenant-wide scope, as in workspace setting, workspace default and workspace policy. An admin sets it. Not the per-chat session workspace in a sandbox. See [[multi-tenancy]] and [[craft-sandboxes]]. |
 
 ## The collisions
 
@@ -40,14 +40,11 @@ owns the rules.
   `AgentTool` objects only, with no `Tool` class and no table row. See
   [[tools-framework]].
 
-**"Turn"** means three things.
+**"Turn"** means two things.
 - Chat backend: one user message plus everything the assistant does before it
   finishes.
 - `Placement.turn_index`: a rendering block, not a backend turn. See
   [[streaming-protocol#turn-index-is-not-a-turn]].
-- Craft: one user message and the agent's response in a Craft session, tracked
-  by an interactive turn record with a `turn_id`. Craft's `turn_index` is not
-  chat's. See [[craft-streaming#no-chat-packet-placement]].
 
 **"Search"** covers four mechanisms.
 - `internal_search`: the tool over your indexed company data. See [[internal-search]].
@@ -93,7 +90,7 @@ assistant in general.
   See [[billing]].
 - `gated_tenants`: the cloud set of tenants whose subscription lapsed. See
   [[billing]].
-- `GatedApp`: the Craft action-policy identity of one external app or one MCP
+- `GatedApp`: the action-policy identity of one external app or one MCP
   server. It has nothing to do with billing. See [[craft-external-apps]].
 
 **"Public" (API)** means two unrelated things. `PUBLIC_API_TAGS` marks a route that
@@ -109,9 +106,8 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
 ([[observability]]); `DISABLE_TELEMETRY` does not turn it off.
 
 **"Approval"** exists twice, and both read the same action policy.
-- Craft: `ActionApproval` rows (`action_approval`) that the sandbox proxy writes and waits on
-  (`SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS`), with "approve for session" scoped
-  to a Craft session. See [[craft-external-apps]].
+- Sandbox proxy: `ActionApproval` rows (`action_approval`) that the sandbox proxy writes and waits on
+  (`SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS`). Rows of retired Craft sessions stay stored. See [[craft-external-apps]].
 - Chat: `ApprovalRequest` rows (`approval_request`) for paused MCP, OpenAPI and
   built-in tool calls (a built-in action has no integration and an `onyx:` key), with no
   deadline; the response is saved while they wait. "Approve for this chat" is
@@ -119,15 +115,14 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
   The root agent's questions (`QuestionRequest`, "tool question") wait the
   same way.
 
-**"Sandbox"** means four things.
+**"Sandbox"** means three things.
 - Code mode's sandbox: Monty worker processes that run code mode programs
   programs, with no files or network. See [[code-execution]].
-- A Craft sandbox: the pod or Docker container of opencode sessions. See
-  [[craft-sandboxes]].
-- A harness sandbox: the user's Firecracker VM behind `HarnessSandbox`, which
+- A harness sandbox: the user's Firecracker VM, or a pod or Docker container
+  where there is no KVM, behind `HarnessSandbox`, which
   the chat sandbox tools (`tools/tool_implementations/sandbox/sandbox_tools.py:SANDBOX_TOOLS`) use. See [[craft-sandboxes]] and [[code-execution]].
-- The `sandbox` table: one row per user, which Craft and harness sandboxes
-  share.
+- The `sandbox` table: one row per user. Craft's pod sandboxes also used it;
+  their stored columns stay.
 
 **MCP** goes both ways. Onyx is an MCP client of servers that an admin connects
 ([[mcp-and-custom-tools]]), and an MCP server for external clients
@@ -204,7 +199,7 @@ mobile code checks for it. See [[streaming-protocol]].
 
 | Term | Meaning |
 |---|---|
-| Timeline entry | One item on the shared timeline rail (`web/src/lib/timeline/types.ts:TimelineEntry`): a chat packet group or a Craft tool call or thinking block. It is not a step or a section. See [[chat-frontend]] and [[craft-frontend]]. |
+| Timeline entry | One item on the shared timeline rail (`web/src/lib/timeline/types.ts:TimelineEntry`): a chat packet group. It is not a step or a section. See [[chat-frontend]]. |
 | Step / cycle | One model generation and the tool calls it requests. A chat response has up to `MAX_LLM_CYCLES` of them (default 30; when code mode applies, `CODE_MODE_MAX_LLM_CYCLES`, a safety cap of 100 or `MAX_LLM_CYCLES` when higher); the last one offers no tools, so the model must answer. See [[agent-runtime]] and [[core-chat-loop]]. |
 | Cell / observation (code mode) | A cell is one running code mode program; it can outlive the tool call that started it, but not its response. An observation is one run or wait call on a cell (`execute_code`, then `wait`, or `poll` for Claude models): it reports what the cell did in one time window and saves one `CodeModeExecutionResult` (`cell_id`, `observation` 0, 1, ...). See [[code-execution]]. |
 | Run | One execution of an agent on the shared runtime (`agents/runtime.py:Run`). Its `RunState` records the input, steps, outcome and child runs. In a session that keeps content, a chat response's root run ID is its assistant `ChatMessage` ID. A content-free incognito run uses generated IDs. See [[agent-runtime#run-id-is-message-id]]. |
@@ -238,17 +233,12 @@ mobile code checks for it. See [[streaming-protocol]].
 | Discord service API key | One `ApiKey` per tenant, named `DISCORD_SERVICE_API_KEY_NAME`, that the Discord bot uses for every member. See [[discord-bot]]. |
 | Logotype | The wordmark variant of the custom logo. See [[whitelabelling-and-theme]]. |
 
-## Craft vocabulary
+## Sandbox and app vocabulary
 
 | Term | Meaning |
 |---|---|
-| Session workspace | The sandbox directory of one Craft session (`/workspace/sessions/<id>`), with its outputs, attachments and agent config. Not the tenant-wide workspace. See [[craft-sandboxes]]. |
 | Action policy | `ALWAYS` (Allow), `ASK` (Ask) or `DENY` (Blocked); the integration API writes `allow`, `ask` or `blocked` for each catalog action or MCP tool. Chat applies it to MCP tools too. See [[craft-external-apps]]. |
 | Workspace policy, personal choice, task choice | The three policy layers. See [[craft-external-apps]]. |
 | `unspecified` | The other-request action (`OTHER_REQUEST_ACTION_KEY`), shown as "Any other request": a request to an API app that matches no other action. It asks unless it is Blocked. A preset sends it with the chat tool `app__<id>__request`; a REST or GraphQL app has no chat tool for it. See [[craft-external-apps]]. |
-| Session grant | "Approve for session" for specific Ask actions in one Craft session. Chat has its own, "Approve for this chat" ([[mcp-and-custom-tools]]). See [[craft-external-apps]]. |
 | Sandbox sleep | Snapshot, then remove the pod. See [[craft-sandboxes]]. |
-| Prompt slot | A renewable per-session cache lease (`server/features/build/sandbox/serve_transport.py`) that serializes the work on one opencode session. It is not the active-turn lock. See [[craft-sessions]]. |
-| `turn_completed` | The Craft packet that the attach endpoint sends after the turn finishes. It is not opencode's `prompt_response`. See [[craft-streaming]]. |
-| Settlement (Craft) | The browser step that replaces the live transcript with saved history after the turn ends, and then releases the prompt queue. See [[craft-frontend]]. |
 | Built-in skill and custom skill | A built-in skill's files are on disk. A custom skill is a plugin whose version holds one uploaded skill. See [[skills]]. |

@@ -160,24 +160,22 @@ def make_flow(
 
 
 class StubResolver(SandboxIdentityResolver):
-    """`SandboxIdentityResolver` stub with canned returns (resolves sandbox + session)."""
+    """`SandboxIdentityResolver` stub with canned returns (resolves sandbox + chat)."""
 
     def __init__(
         self,
         *,
         sandbox: ResolvedSandbox | None = None,
         sandbox_exc: Exception | None = None,
-        session_by_id: UUID | None = None,
-        session_by_id_exc: Exception | None = None,
         chat_session: UUID | None = None,
+        chat_session_exc: Exception | None = None,
     ) -> None:
         self._sandbox = sandbox
         self._sandbox_exc = sandbox_exc
-        self._session_by_id = session_by_id
-        self._session_by_id_exc = session_by_id_exc
         self._chat_session = chat_session
+        self._chat_session_exc = chat_session_exc
         self.resolve_sandbox_calls = 0
-        self.resolve_session_by_id_calls: list[tuple[UUID, UUID, str]] = []
+        self.resolve_chat_session_calls: list[tuple[UUID, UUID, str]] = []
 
     def resolve_sandbox(
         self,
@@ -188,23 +186,15 @@ class StubResolver(SandboxIdentityResolver):
             raise self._sandbox_exc
         return self._sandbox
 
-    def resolve_session_by_id(
+    def resolve_chat_session(
         self,
         session_id: UUID,
         user_id: UUID,
         tenant_id: str,
     ) -> UUID | None:
-        self.resolve_session_by_id_calls.append((session_id, user_id, tenant_id))
-        if self._session_by_id_exc is not None:
-            raise self._session_by_id_exc
-        return self._session_by_id
-
-    def resolve_chat_session(
-        self,
-        session_id: UUID,  # noqa: ARG002
-        user_id: UUID,  # noqa: ARG002
-        tenant_id: str,  # noqa: ARG002
-    ) -> UUID | None:
+        self.resolve_chat_session_calls.append((session_id, user_id, tenant_id))
+        if self._chat_session_exc is not None:
+            raise self._chat_session_exc
         return self._chat_session
 
 

@@ -270,14 +270,13 @@ interface AnswerMarkdownProps {
   /** Show the streaming cursor after the last character. */
   cursor?: boolean;
   /**
-   * The app's own renderers, such as chat's citation links or Craft's output
-   * file links. They replace the shared ones of the same tag.
+   * The app's own renderers, such as chat's citation links. They replace the shared ones of the same tag.
    */
   components?: Components;
 }
 
 /**
- * Answer text, the same in chat and Craft: one markdown pipeline (GFM, `$$`
+ * Answer text: one markdown pipeline (GFM, `$$`
  * math, per-block direction), one look (`prose prose-onyx` on the main
  * content font), code blocks as `CodeBlockBody`, and the streaming cursor.
  * Each block renders on its own, so while streaming only the last block

@@ -24,7 +24,7 @@ from onyx.skills.built_in import (
     BUILTIN_SKILLS_PATH,
     BuiltInSkillDefinition,
 )
-from onyx.skills.push import _add_static_builtin
+from onyx.skills.chat_files import _add_static_builtin
 from onyx.skills.rendering import (
     render_external_app_files,
     render_external_app_skill,

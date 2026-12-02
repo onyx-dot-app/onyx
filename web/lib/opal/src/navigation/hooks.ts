@@ -220,7 +220,7 @@ export class Navigation {
   ) {}
 
   // Generic like Next's `router.push`, so a dynamic path such as
-  // `/craft/v1/tasks/${id}` type-checks against its route.
+  // `/app/scheduled-tasks/${id}` type-checks against its route.
 
   /** Goes to a page of the app. */
   go<T extends string>(href: Route<T>, options?: NavigationOptions) {

@@ -181,7 +181,6 @@ def harness_pod_labels(spec: ContainerSpec) -> dict[str, str]:
 
 class PodRuntime(SandboxPodOps, ContainerRuntime):
     kind = ContainerRuntimeKind.POD
-    _ready_container_name = DAEMON_CONTAINER_NAME
 
     def __init__(
         self,

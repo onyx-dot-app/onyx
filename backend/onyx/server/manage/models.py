@@ -356,13 +356,6 @@ class UserAdminAccessUpdateRequest(BaseModel):
     is_admin: bool
 
 
-class UserCraftAccessUpdateRequest(BaseModel):
-    user_emails: list[str] = Field(min_length=1)
-    # True/False = explicit override; None = clear the override (follow the
-    # workspace default).
-    craft_enabled: bool | None
-
-
 class BoostDoc(BaseModel):
     document_id: str
     semantic_id: str

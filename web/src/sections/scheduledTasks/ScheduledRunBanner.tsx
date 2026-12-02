@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button, MessageCard } from "@opal/components";
 import { SvgClock } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
-import { isRunUnviewed } from "@/app/craft/v1/tasks/utils";
+import { isRunUnviewed } from "@/lib/scheduledTasks/utils";
 import { CHAT_COLUMN_ROW, CHAT_GUTTER } from "@/lib/chat/layout";
 import {
   revalidateScheduledRunViews,

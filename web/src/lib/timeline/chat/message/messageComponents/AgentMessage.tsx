@@ -726,7 +726,7 @@ const AgentMessage = React.memo(function AgentMessage({
                               ? toolRequests.awaiting
                               : null;
                             // Before its first step, a working response shows
-                            // the cursor, as in Craft. A wait for the user and a
+                            // the cursor. A wait for the user and a
                             // running program keep their card.
                             if (
                               segment.turnGroups.length === 0 &&
@@ -934,7 +934,7 @@ function packetTurn(group: TurnGroup): number {
 const LIVE_RUN_KEY = "live";
 
 /**
- * Lays out one response section the way Craft lays out a turn: steps, text,
+ * Lays out one response section as a turn: steps, text,
  * generated images, and approval and question cards in arrival (turn) order.
  * Consecutive steps form one run; an image ends its step's run, so it shows
  * exactly where it was generated. Text between steps shows once every earlier step of the

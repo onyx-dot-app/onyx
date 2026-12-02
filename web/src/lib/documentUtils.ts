@@ -3,7 +3,7 @@ import { OnyxDocument } from "@/lib/search/types";
 export function removeDuplicateDocs(
   documents: OnyxDocument[],
   agentic?: boolean,
-  relevance?: any
+  relevance?: Record<string, boolean>
 ) {
   const seen = new Set<string>();
   const output: OnyxDocument[] = [];

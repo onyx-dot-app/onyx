@@ -7,8 +7,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select, update
-from sqlalchemy.orm import Session, load_only, selectinload
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
     POLICY_SEVERITY,
@@ -16,7 +16,7 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
 )
-from onyx.db.models import ActionApproval, BuildSession, ChatSession
+from onyx.db.models import ActionApproval, ChatSession
 from onyx.server.features.build.configs import SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS
 from onyx.utils.logger import setup_logger
 
@@ -39,15 +39,14 @@ def wait_deadline(created_at: datetime) -> datetime:
 def insert_action_approval(
     db_session: Session,
     *,
-    session_id: UUID | None,
     actions: list[dict[str, Any]],
     app_name: str,
     payload: dict[str, Any],
     integration_id: int | None = None,
     decision: ApprovalDecision | None = None,
     decided_via: ApprovalDecidedVia | None = None,
-    chat_session_id: UUID | None = None,
-    command_id: UUID | None = None,
+    chat_session_id: UUID,
+    command_id: UUID,
 ) -> ActionApproval:
     """Commit an approval row. ``actions`` is the JSONB list of
     ``MatchedAction``-shaped dicts; must be non-empty. Re-sorted
@@ -55,8 +54,8 @@ def insert_action_approval(
     ``integration_id`` attributes the row to an integration; a row with no
     integration (e.g. a bash gate) leaves it NULL.
 
-    The row belongs to the Craft session ``session_id``, or to the chat VM
-    command ``command_id`` of ``chat_session_id``.
+    The row belongs to the chat VM command ``command_id`` of
+    ``chat_session_id``.
 
     Defaults to a pending row (``decision IS NULL``). Passing ``decision``
     inserts it pre-decided — safe to bypass ``try_record_decision``'s
@@ -64,17 +63,12 @@ def insert_action_approval(
     """
     if not actions:
         raise ValueError("actions must be non-empty")
-    if (session_id is None) == (chat_session_id is None) or (
-        chat_session_id is None
-    ) != (command_id is None):
-        raise ValueError("set session_id, or chat_session_id and command_id")
     sorted_actions = sorted(
         actions,
         key=lambda a: POLICY_SEVERITY[ActionPolicy(a["policy"])],
         reverse=True,
     )
     row = ActionApproval(
-        session_id=session_id,
         chat_session_id=chat_session_id,
         command_id=command_id,
         actions=sorted_actions,
@@ -129,117 +123,6 @@ def get_action_approval(
     db_session: Session, approval_id: UUID
 ) -> ActionApproval | None:
     return db_session.get(ActionApproval, approval_id)
-
-
-def get_action_approval_for_user(
-    db_session: Session, approval_id: UUID, user_id: UUID, *, lock_session: bool = False
-) -> ActionApproval | None:
-    """Row only if the caller owns the parent build_session.
-
-    `None` for both missing-row and wrong-owner so existence isn't leaked.
-    """
-    stmt = (
-        select(ActionApproval)
-        .join(BuildSession, BuildSession.id == ActionApproval.session_id)
-        .where(ActionApproval.approval_id == approval_id)
-        .where(BuildSession.user_id == user_id)
-    )
-    if lock_session:
-        # Serialize grants before either request locks its own approval row.
-        stmt = stmt.with_for_update(of=BuildSession)
-    return db_session.scalar(stmt)
-
-
-def list_session_action_approvals(
-    db_session: Session,
-    session_id: UUID,
-    *,
-    created_after: datetime,
-    status_only: bool = False,
-) -> list[ActionApproval]:
-    """All live requests and the 50 most recent completed or expired requests."""
-    is_live = and_(
-        ActionApproval.decision.is_(None),
-        ActionApproval.created_at >= created_after,
-    )
-    recent_outcomes = (
-        select(ActionApproval.approval_id)
-        .where(ActionApproval.session_id == session_id, ~is_live)
-        .order_by(ActionApproval.created_at.desc(), ActionApproval.approval_id.desc())
-        .limit(50)
-    )
-    return list(
-        db_session.scalars(
-            select(ActionApproval)
-            .where(
-                ActionApproval.session_id == session_id,
-                or_(is_live, ActionApproval.approval_id.in_(recent_outcomes)),
-            )
-            .options(
-                load_only(
-                    ActionApproval.approval_id,
-                    ActionApproval.created_at,
-                    ActionApproval.decision,
-                    raiseload=True,
-                )
-                if status_only
-                else selectinload(ActionApproval.integration)
-            )
-            .order_by(
-                ActionApproval.created_at.desc(), ActionApproval.approval_id.desc()
-            )
-        )
-    )
-
-
-def list_session_pending_action_approvals(
-    db_session: Session,
-    session_id: UUID,
-    *,
-    created_after: datetime | None = None,
-    load_target: bool = False,
-) -> list[ActionApproval]:
-    """Undecided rows for the session.
-
-    `created_after` excludes rows older than the proxy's wait window
-    (likely orphaned by a crashed proxy that couldn't write EXPIRED).
-
-    `load_target` eager-loads each row's ``integration`` in one batched SELECT —
-    set it when the caller inspects the target per row (else it stays lazy and a
-    caller that never touches it pays nothing).
-    """
-    stmt = (
-        select(ActionApproval)
-        .where(ActionApproval.session_id == session_id)
-        .where(ActionApproval.decision.is_(None))
-    )
-    if load_target:
-        stmt = stmt.options(selectinload(ActionApproval.integration))
-    if created_after is not None:
-        stmt = stmt.where(ActionApproval.created_at >= created_after)
-    stmt = stmt.order_by(ActionApproval.created_at.desc())
-    return list(db_session.scalars(stmt))
-
-
-def list_session_grant_action_approvals(
-    db_session: Session,
-    session_id: UUID,
-    *,
-    integration_id: int | None,
-) -> list[ActionApproval]:
-    """Approved rows covered by a durable session-scope grant for one
-    integration. ``None`` (an integration that was deleted) has no grants."""
-    if integration_id is None:
-        return []
-    stmt = (
-        select(ActionApproval)
-        .where(ActionApproval.session_id == session_id)
-        .where(ActionApproval.integration_id == integration_id)
-        .where(ActionApproval.decision == ApprovalDecision.APPROVED)
-        .where(ActionApproval.decided_via == ApprovalDecidedVia.SESSION_GRANT)
-        .order_by(ActionApproval.decided_at.desc())
-    )
-    return list(db_session.scalars(stmt))
 
 
 def get_chat_action_approval_for_user(

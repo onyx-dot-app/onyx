@@ -6,9 +6,8 @@ a resolvable session:
 
 - `resolve_sandbox()` — pod IP -> sandbox + user + tenant; enforces "only known
   sandbox pods may egress".
-- `resolve_session_by_id()` — validate the in-band session tag against its owner
-  to route the approval card.
-- `resolve_chat_session()` — validate the tag of a command of a chat.
+- `resolve_chat_session()` — validate the chat that the in-band tag of a chat
+  VM command names, to route the approval card.
 
 There is deliberately no most-recent-active fallback: a gated request with no
 verifiable session tag fails closed rather than routing to a guessed session.
@@ -19,7 +18,6 @@ from typing import Protocol
 from uuid import UUID
 
 from onyx.auth.permissions import has_global_permission
-from onyx.db.build_session import get_build_session_id_for_user
 from onyx.db.chat import get_chat_session_for_user
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import Permission
@@ -70,10 +68,6 @@ class SandboxIdentityResolver(Protocol):
 
     def resolve_sandbox(self, src_ip: str) -> ResolvedSandbox | None: ...
 
-    def resolve_session_by_id(
-        self, session_id: UUID, user_id: UUID, tenant_id: str
-    ) -> UUID | None: ...
-
     def resolve_chat_session(
         self, session_id: UUID, user_id: UUID, tenant_id: str
     ) -> UUID | None: ...
@@ -107,22 +101,6 @@ class IdentityResolver(SandboxIdentityResolver):
             sandbox_name=identity.sandbox_name,
             sandbox_ip=identity.sandbox_ip,
         )
-
-    def resolve_session_by_id(
-        self, session_id: UUID, user_id: UUID, tenant_id: str
-    ) -> UUID | None:
-        """Validates a sandbox-supplied `BuildSession` id against its owner.
-
-        The id arrives in-band (the `Proxy-Authorization` username, set by the
-        `session-proxy-tag` opencode plugin) and is forgeable, so it is trusted
-        only if its `user_id` matches the user resolved from the source IP. This
-        bounds a tampered tag to the same user; mismatches fail closed.
-
-        Status is intentionally not filtered: this is the session that
-        originated the egress regardless of its current status.
-        """
-        with get_session_with_tenant(tenant_id=tenant_id) as db:
-            return get_build_session_id_for_user(db, session_id, user_id)
 
     def resolve_chat_session(
         self, session_id: UUID, user_id: UUID, tenant_id: str

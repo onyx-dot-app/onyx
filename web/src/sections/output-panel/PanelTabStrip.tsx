@@ -146,8 +146,7 @@ function SortableTab({
 }
 
 /**
- * The tab strip of an output panel: Craft's workspace panel and the chat's
- * right panel. Tabs can close and reorder, and a "+" menu can open more.
+ * The tab strip of an output panel such as the chat's right panel. Tabs can close and reorder, and a "+" menu can open more.
  */
 export function PanelTabStrip({
   tabs,

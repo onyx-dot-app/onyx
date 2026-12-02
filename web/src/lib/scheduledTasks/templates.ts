@@ -7,7 +7,7 @@ import {
   SvgUsers,
 } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
-import type { DailyWeeklyPayload } from "@/app/craft/v1/tasks/types";
+import type { DailyWeeklyPayload } from "@/lib/scheduledTasks/taskTypes";
 
 export const SCHEDULED_TASK_TEMPLATE_IDS = [
   "industryNews",

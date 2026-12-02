@@ -1,8 +1,8 @@
-"""Pod steps shared by the sandbox pod backends.
+"""Pod steps of the harness pod runtime.
 
-The Craft ``KubernetesSandboxManager`` and the harness pod runtime both build
-pods from a Helm PodTemplate, wait for readiness, and clean up through these
-methods. They dispatch through ``self`` so a backend can override one step.
+The runtime builds pods from a Helm PodTemplate, waits for readiness, and
+cleans up through these methods. They dispatch through ``self`` so the runtime
+can override one step.
 """
 
 import copy
@@ -40,12 +40,10 @@ def require_container(
 
 
 class SandboxPodOps:
-    """Pod lifecycle steps. Subclasses set ``_core_api``, ``_namespace`` and
-    ``_ready_container_name`` (the container whose readiness counts)."""
+    """Pod lifecycle steps. Subclasses set ``_core_api`` and ``_namespace``."""
 
     _core_api: client.CoreV1Api
     _namespace: str
-    _ready_container_name: str
 
     def _build_pod_from_template(
         self,
@@ -67,7 +65,7 @@ class SandboxPodOps:
                 raise RuntimeError(
                     f"Sandbox PodTemplate '{template_name}' not found in "
                     f"namespace '{self._namespace}'. It must be applied to the "
-                    f"cluster (by the deploy tooling when Craft is enabled) "
+                    f"cluster (by the Helm chart) "
                     f"before sandboxes can be provisioned."
                 ) from e
             raise
@@ -181,18 +179,6 @@ class SandboxPodOps:
                     return True
         return False
 
-    @staticmethod
-    def _container_is_ready(pod: client.V1Pod, container_name: str) -> bool:
-        """Return True only when the named container is running and ready."""
-        for status in pod.status.container_statuses or []:
-            if status.name != container_name:
-                continue
-            state = status.state
-            return bool(
-                status.ready and state is not None and state.running is not None
-            )
-        return False
-
     def _wait_for_pod_ready(
         self,
         pod_name: str,
@@ -277,63 +263,6 @@ class SandboxPodOps:
 
         logger.warning("Timeout waiting for pod %s to become ready", pod_name)
         return False
-
-    def _wait_for_pod_ip(self, pod_name: str, deadline: float) -> bool:
-        """Poll until the pod is assigned an IP, or the monotonic deadline.
-
-        Waits for IP assignment only, never readiness: the init sidecar serves
-        the restore endpoint while its startup probe stays blocked, so waiting
-        for readiness here would deadlock the restore handshake.
-        """
-        while time.monotonic() < deadline:
-            try:
-                pod = self._core_api.read_namespaced_pod(
-                    name=pod_name, namespace=self._namespace
-                )
-            except ApiException as e:
-                if e.status == 404:
-                    raise RuntimeError(f"Pod {pod_name} was deleted")
-                raise
-            if pod.status.pod_ip:
-                logger.info("Pod %s assigned IP %s", pod_name, pod.status.pod_ip)
-                return True
-            time.sleep(POLL_INTERVAL_SECONDS)
-
-        logger.warning("Timeout waiting for pod %s to be assigned an IP", pod_name)
-        return False
-
-    def _pod_exists_and_healthy(self, pod_name: str) -> bool:
-        """Check if a pod exists and the sandbox app container is ready.
-
-        Args:
-            pod_name: Name of the pod to check
-
-        Returns:
-            True if pod exists and is running/ready, False otherwise
-        """
-        try:
-            pod = self._core_api.read_namespaced_pod(
-                name=pod_name,
-                namespace=self._namespace,
-            )
-            phase = pod.status.phase
-
-            # Check if running and ready
-            if phase == "Running":
-                conditions = pod.status.conditions or []
-                for condition in conditions:
-                    if (
-                        condition.type == "Ready"
-                        and condition.status == "True"
-                        and self._container_is_ready(pod, self._ready_container_name)
-                    ):
-                        return True
-
-            return False
-        except ApiException as e:
-            if e.status == 404:
-                return False
-            raise
 
     def _wait_for_resource_deletion(
         self,

@@ -3993,207 +3993,6 @@
         "unknownError": "خطأ غير معروف"
       }
     },
-    "craft": {
-      "accessCell": {
-        "error": {
-          "message": "فشل تحديث صلاحية الوصول إلى Craft"
-        }
-      },
-      "accessSummary": {
-        "description": "حاليًا: {enabledCount} من {total} مستخدمين لديهم صلاحية الوصول"
-      },
-      "confirmModal": {
-        "disableBody": {
-          "description": "تُزال صلاحية الوصول للجميع. الجلسات الجارية لا تتأثر.",
-          "withExceptions": {
-            "description": "تُزال صلاحية الوصول للجميع باستثناء {enabledCount} مستخدمين المفعّلين أدناه. الجلسات الجارية لا تتأثر."
-          }
-        },
-        "disableButton": {
-          "label": "تعطيل افتراضيًا"
-        },
-        "disableHeader": {
-          "title": "تعطيل Craft افتراضيًا؟"
-        },
-        "enableBody": {
-          "description": "يحصل جميع المستخدمين البالغ عددهم {total} على صلاحية الوصول. تعمل وكلاء Craft في بيئات معزولة ويمكنها التصرف نيابة عنك بتفويضك وموافقاتك.",
-          "withExclusions": {
-            "description": "يحصل جميع المستخدمين البالغ عددهم {total} على صلاحية الوصول، باستثناء {excludedCount} المعطّلين أدناه. تعمل وكلاء Craft في بيئات معزولة ويمكنها التصرف نيابة عنك بتفويضك وموافقاتك."
-          }
-        },
-        "enableButton": {
-          "label": "تفعيل للجميع"
-        },
-        "enableHeader": {
-          "title": "تفعيل Craft لجميع المستخدمين؟"
-        }
-      },
-      "defaultToggle": {
-        "disabled": {
-          "description": "Craft معطّل للجميع. بدّل مستخدمين أفرادًا أدناه."
-        },
-        "disabledSuccess": {
-          "message": "Craft الآن معطّل افتراضيًا"
-        },
-        "enabled": {
-          "description": "Craft مفعّل للجميع. بدّل مستخدمين أفرادًا أدناه."
-        },
-        "enabledSuccess": {
-          "message": "Craft الآن مفعّل افتراضيًا"
-        },
-        "title": "تفعيل Craft افتراضيًا"
-      },
-      "emptyState": {
-        "description": "لا يوجد مستخدمون مطابقون لبحثك.",
-        "title": "لم يتم العثور على مستخدمين"
-      },
-      "header": {
-        "description": "تحكم فيمن يمكنه استخدام Craft، منشئ التطبيقات الوكيلي من Onyx.",
-        "title": "الوصول"
-      },
-      "perUserAccess": {
-        "description": "المستخدمون الذين تبدّلهم بعيدًا عن الإعداد الافتراضي لمساحة العمل يحتفظون بإعدادهم إذا تغيّر الافتراضي.",
-        "title": "وصول لكل مستخدم"
-      },
-      "saveError": {
-        "message": "فشل تحديث الإعدادات"
-      },
-      "search": {
-        "placeholder": "البحث في المستخدمين..."
-      },
-      "settingsLoadError": {
-        "description": "فشل تحميل الإعدادات. يرجى تحديث الصفحة."
-      },
-      "table": {
-        "accessColumn": {
-          "header": "الوصول"
-        },
-        "footer": {
-          "units": "مستخدمين"
-        },
-        "groupsColumn": {
-          "header": "المجموعات"
-        },
-        "userColumn": {
-          "header": "المستخدم"
-        }
-      },
-      "unavailable": {
-        "description": "يُفعَّل Craft لكل نشر بواسطة Onyx. تواصل مع ممثل Onyx الخاص بك للحصول على صلاحية الوصول.",
-        "title": "Craft غير متاح في هذا النشر"
-      },
-      "usersLoadError": {
-        "description": "فشل تحميل المستخدمين. يرجى تحديث الصفحة."
-      }
-    },
-    "craftPreferences": {
-      "baseInstructions": {
-        "description": "المطالبة المدمجة التي تُلحق بها تعليماتك. تُملأ الأقسام الديناميكية لكل جلسة.",
-        "loadError": {
-          "description": "فشل تحميل التعليمات الأساسية."
-        },
-        "title": "عرض التعليمات الأساسية"
-      },
-      "defaultModel": {
-        "clearButton": {
-          "label": "مسح"
-        },
-        "help": {
-          "description": "يستخدم Craft هذا النموذج للجلسات الجديدة والمهام المجدولة. وعند عدم تعيينه، يعود Craft إلى نموذج المحادثة الافتراضي لمساحة العمل."
-        },
-        "inheritedTag": {
-          "label": "الافتراضي لمساحة العمل"
-        },
-        "label": "النموذج الافتراضي",
-        "placeholder": "اختر نموذجًا",
-        "resetError": {
-          "message": "تعذّر مسح النموذج الافتراضي"
-        },
-        "saveError": {
-          "message": "تعذّر حفظ النموذج الافتراضي"
-        }
-      },
-      "header": {
-        "description": "تعليمات على مستوى مساحة العمل يتبعها كل وكيل Craft، فوق سلوك Craft المدمج.",
-        "title": "التعليمات"
-      },
-      "instructions": {
-        "charCount": {
-          "label": "{count} / {max}"
-        },
-        "help": {
-          "description": "تسري التغييرات عند بدء الجلسة أو استعادتها، ولا تصل إلى الجلسات أثناء تشغيلها."
-        },
-        "label": "تعليمات مساحة العمل",
-        "placeholder": "مثال: اتبع دائمًا إرشادات علامتنا التجارية وفضّل الصياغة الموجزة الرسمية."
-      },
-      "resetButton": {
-        "label": "إعادة التعيين إلى الافتراضي"
-      },
-      "resetModal": {
-        "body": {
-          "description": "ستعمل جلسات Craft الجديدة بالتعليمات المدمجة فقط. يزيل هذا تعليمات مساحة العمل للجميع."
-        },
-        "header": {
-          "title": "إعادة تعيين تعليمات Craft؟"
-        },
-        "resettingLabel": "جارٍ إعادة التعيين…",
-        "submitButton": {
-          "label": "إعادة تعيين"
-        }
-      },
-      "saveButton": {
-        "label": "حفظ",
-        "savingLabel": "جارٍ الحفظ…"
-      },
-      "saveError": {
-        "message": "فشل حفظ التعليمات"
-      },
-      "saveSuccess": {
-        "message": "تم حفظ تعليمات Craft"
-      },
-      "settingsLoadError": {
-        "description": "فشل تحميل الإعدادات. يرجى تحديث الصفحة."
-      },
-      "tryInCraftButton": {
-        "label": "جرّب في Craft"
-      },
-      "unavailable": {
-        "description": "يُفعَّل Craft لكل نشر بواسطة Onyx. تواصل مع ممثل Onyx الخاص بك للحصول على صلاحية الوصول.",
-        "title": "Craft غير متاح في هذا النشر"
-      },
-      "publishing": {
-        "title": "نشر المهارات",
-        "open": {
-          "label": "مفتوح",
-          "description": "ينشر مؤلفو المهارات في المؤسسة فورًا."
-        },
-        "requiresReview": {
-          "label": "يتطلب مراجعة",
-          "description": "يوافق مسؤول على كل نشر وكل تحديث."
-        },
-        "off": {
-          "label": "متوقف",
-          "description": "المسؤولون فقط ينشرون المهارات في المؤسسة."
-        },
-        "saveSuccess": {
-          "message": "تم حفظ الإعداد."
-        },
-        "saveError": {
-          "message": "تعذر حفظ الإعداد."
-        },
-        "defaultAccess": {
-          "title": "الوصول الافتراضي",
-          "description": "ينطبق على كل مهارة منشورة ليس لها إعداد خاص، بما في ذلك المهارات المنشورة لاحقًا.",
-          "loadFailed": "تعذّر تحميل الوصول الافتراضي.",
-          "retry": "إعادة المحاولة"
-        },
-        "sharing": {
-          "title": "المشاركة",
-          "description": "يمكن للأعضاء مشاركة المهارات مع الأشخاص والمجموعات. يمكن لمديري المهارات المشاركة دائمًا."
-        }
-      }
-    },
     "credentials": {
       "card": {
         "createdOn": {
@@ -4949,50 +4748,6 @@
         "missedDeadline": {
           "label": "لم يقدم تقريرًا قبل الموعد النهائي"
         }
-      }
-    },
-    "externalApps": {
-      "apps": {
-        "empty": {
-          "addButton": {
-            "label": "إضافة تطبيق"
-          },
-          "description": "أضف تطبيقًا لإتاحته للجميع في مؤسستك.",
-          "title": "لا توجد تطبيقات بعد"
-        },
-        "tab": {
-          "label": "التطبيقات"
-        }
-      },
-      "card": {
-        "deleteAction": {
-          "label": "حذف"
-        },
-        "deleteModal": {
-          "description": "يحذف هذا التطبيق لمؤسستك بأكملها: تهيئته واتصال كل عضو وأي مهارات يديرها الموفر.",
-          "submit": {
-            "label": "حذف التطبيق"
-          },
-          "title": "حذف “{name}”؟"
-        },
-        "toasts": {
-          "deleteFailed": "فشل حذف \"{name}\""
-        }
-      },
-      "loading": {
-        "label": "جارٍ التحميل…"
-      },
-      "mcpServers": {
-        "empty": {
-          "description": "اربط خادمًا في الإجراءات، ثم فعّله هنا لمؤسستك.",
-          "title": "لا توجد خوادم MCP بعد"
-        },
-        "tab": {
-          "label": "خوادم MCP"
-        }
-      },
-      "page": {
-        "description": "أعدّ التطبيقات التي يمكن لوكيل Craft في مؤسستك استخدامها. يربط كل عضو حسابه الخاص من صفحة تطبيقات Craft."
       }
     },
     "federated": {
@@ -9825,7 +9580,7 @@
         "description": "يسمح للمستخدمين باستدعاء نماذج اللغة الخاصة بمساحة العمل من أدوات خارجية مثل Claude Code أو Cursor باستخدام رموز وصول محددة النطاق. تُحتسب المكالمات على المزودين المُعدّين لديك.",
         "toggle": {
           "title": "تفعيل بوابة LLM",
-          "description": "عند إيقافه، ترفض جميع نقاط نهاية البوابة الطلبات، وتتوقف الرموز الموجودة عن العمل، ويُخفى نطاق البوابة من منتقي الرموز. تتم السيطرة على حركة بيئة Craft المعزولة بشكل منفصل عبر إعدادات Craft."
+          "description": "عند إيقافه، ترفض جميع نقاط نهاية البوابة الطلبات، وتتوقف الرموز الموجودة عن العمل، ويُخفى نطاق البوابة من منتقي الرموز."
         }
       },
       "tierTooltip": "تتطلب بوابة LLM خطة Business أو Enterprise.",
@@ -10739,7 +10494,7 @@
         "title": "إعداد التثبيت",
         "description": "من يحصل على هذا التكامل في المؤسسة.",
         "notAvailable": "خاص. لا يستخدمه إلا المالك والأشخاص الذين تمت مشاركته معهم.",
-        "required": "يجب على الأعضاء الذين يسجّلون الدخول بحساباتهم الخاصة ربطه قبل استخدام الدردشة وCraft."
+        "required": "يجب على الأعضاء الذين يسجّلون الدخول بحساباتهم الخاصة ربطه قبل استخدام الدردشة."
       },
       "ownedBy": "يملكه {owner}",
       "groupAccess": {
@@ -10896,6 +10651,37 @@
         "vmsOfCap": "{count, plural, zero {# جهاز افتراضي} one {جهاز افتراضي واحد} two {جهازان افتراضيان} few {# أجهزة افتراضية} many {# جهازًا افتراضيًا} other {# جهاز افتراضي}} من {cap}",
         "templates": "القوالب: {templates}",
         "noTemplates": "لا توجد قوالب"
+      }
+    },
+    "skillPublishing": {
+      "title": "نشر المهارات",
+      "open": {
+        "label": "مفتوح",
+        "description": "ينشر مؤلفو المهارات في المؤسسة فورًا."
+      },
+      "requiresReview": {
+        "label": "يتطلب مراجعة",
+        "description": "يوافق مسؤول على كل نشر وكل تحديث."
+      },
+      "off": {
+        "label": "متوقف",
+        "description": "المسؤولون فقط ينشرون المهارات في المؤسسة."
+      },
+      "saveSuccess": {
+        "message": "تم حفظ الإعداد."
+      },
+      "saveError": {
+        "message": "تعذر حفظ الإعداد."
+      },
+      "defaultAccess": {
+        "title": "الوصول الافتراضي",
+        "description": "ينطبق على كل مهارة منشورة ليس لها إعداد خاص، بما في ذلك المهارات المنشورة لاحقًا.",
+        "loadFailed": "تعذّر تحميل الوصول الافتراضي.",
+        "retry": "إعادة المحاولة"
+      },
+      "sharing": {
+        "title": "المشاركة",
+        "description": "يمكن للأعضاء مشاركة المهارات مع الأشخاص والمجموعات. يمكن لمديري المهارات المشاركة دائمًا."
       }
     }
   },
@@ -12170,16 +11956,6 @@
           "tooltip": "إيقاف · esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "في انتظار جاهزية الجلسة..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "المهارة: {name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "التطبيقات"
@@ -12204,11 +11980,6 @@
         },
         "manageSkills": {
           "label": "إدارة المهارات"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "إزالة {label}"
         }
       },
       "microphoneButton": {
@@ -12248,12 +12019,6 @@
           "removeButton": {
             "ariaLabel": "إزالة النص الملصق"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "فتح قائمة الإضافة",
-          "tooltip": "إضافة"
         }
       },
       "queuedMessageBar": {
@@ -13927,6 +13692,31 @@
         "error": "تعذّر رفع الملفات. حاول مرة أخرى."
       },
       "answerError": "تعذّر الرد على الصفحة. حاول مرة أخرى."
+    },
+    "toolCards": {
+      "read": {
+        "emptyFile": {
+          "label": "(ملف فارغ)"
+        },
+        "moreLines": {
+          "label": "{count, plural, one {سطر إضافي واحد (#)} other {# أسطر إضافية}}"
+        },
+        "showAll": {
+          "button": "عرض الكل"
+        }
+      },
+      "diff": {
+        "stat": {
+          "label": "{added, plural, one {# إضافة} other {# إضافات}}، {removed, plural, one {# حذف} other {# عمليات حذف}}"
+        },
+        "unchangedLines": {
+          "label": "{count, plural, one {# سطر دون تغيير} other {# أسطر دون تغيير}}"
+        },
+        "viewToggle": {
+          "sideBySideTooltip": "التبديل إلى العرض جنبًا إلى جنب",
+          "unifiedTooltip": "التبديل إلى العرض الموحد"
+        }
+      }
     }
   },
   "common": {
@@ -14586,1164 +14376,6 @@
       },
       "submitError": "تعذر إرسال قرارك. حاول مرة أخرى.",
       "actionWithDescription": "{action}: {description}"
-    }
-  },
-  "craft": {
-    "agentSwitcher": {
-      "mainAgent": {
-        "label": "الوكيل الرئيسي"
-      },
-      "subagentFallback": {
-        "label": "وكيل فرعي"
-      },
-      "switch": {
-        "ariaLabel": "تبديل الوكيل"
-      }
-    },
-    "apps": {},
-    "artifactsTab": {
-      "download": {
-        "button": "تنزيل"
-      },
-      "empty": {
-        "description": "ستظهر ملفات الإخراج وتطبيقات الويب هنا",
-        "title": "لا توجد مخرجات بعد"
-      },
-      "nextjsApp": {
-        "label": "تطبيق Next.js"
-      },
-      "openItem": {
-        "ariaLabel": "فتح {name}"
-      },
-      "toggleItem": {
-        "ariaLabel": "تبديل {name}"
-      },
-      "status": {
-        "loading": "جارٍ تحميل المخرجات…",
-        "incomplete": "تعذر عرض بعض المخرجات. افتح الملفات لتصفح مساحة العمل.",
-        "error": "تعذر تحديث المخرجات. حاول مرة أخرى."
-      }
-    },
-    "chatPanel": {
-      "input": {
-        "continuePlaceholder": "تابع المحادثة...",
-        "subagentPlaceholder": "بدّل إلى الوكيل الرئيسي لإرسال رسالة"
-      },
-      "openSidebar": {
-        "ariaLabel": "فتح الشريط الجانبي"
-      },
-      "outputPanel": {
-        "closeTooltip": "إغلاق لوحة الإخراج",
-        "openTooltip": "فتح لوحة الإخراج"
-      },
-      "responseStopped": {
-        "label": "تم إيقاف الاستجابة"
-      },
-      "scrollToBottom": {
-        "label": "الانتقال إلى الأسفل"
-      },
-      "toast": {
-        "operationWait": "يرجى الانتظار حتى تكتمل العملية الحالية.",
-        "sandboxWait": "يرجى الانتظار حتى تتم تهيئة بيئة الاختبار"
-      },
-      "loadError": {
-        "title": "تعذر تحميل الجلسة",
-        "retry": "حاول مرة أخرى"
-      },
-      "queuedSendError": {
-        "title": "تعذر إرسال الرسالة الموجودة في قائمة الانتظار"
-      },
-      "settlementError": {
-        "title": "تعذر تأكيد اكتمال المهمة",
-        "description": "حاول مرة أخرى للتحقق من المهمة وتحميل ردها المحفوظ."
-      }
-    },
-    "compaction": {
-      "marker": {
-        "label": "تم ضغط السياق لتوفير مساحة"
-      }
-    },
-    "connectDataBanner": {
-      "cta": {
-        "label": "اربط بياناتك"
-      }
-    },
-    "debugLogs": {
-      "clear": {
-        "tooltip": "مسح"
-      },
-      "copy": {
-        "doneTooltip": "تم النسخ",
-        "tooltip": "نسخ الظاهر"
-      },
-      "empty": {
-        "noLines": "لا توجد أسطر بعد.",
-        "noMatch": "لا توجد أسطر تطابق \"{filter}\"",
-        "waiting": "في انتظار أول سطر من السجل…"
-      },
-      "error": {
-        "endpointDisabled": "نقطة نهاية التصحيح معطلة (ENABLE_OPENCODE_DEBUGGING=false)",
-        "http": "HTTP {status}",
-        "noSandbox": "لا توجد بيئة اختبار قيد التشغيل لمتابعة سجلاتها"
-      },
-      "filter": {
-        "placeholder": "تصفية…"
-      },
-      "lines": {
-        "count": "{count, plural, one {# سطر} other {# أسطر}}",
-        "filteredCount": "{visible, number} / {total, number} سطر"
-      },
-      "modal": {
-        "description": "متابعة مباشرة لحاوية بيئة الاختبار — للتطوير/التصحيح فقط.",
-        "title": "سجلات حاوية Opencode"
-      },
-      "newSincePaused": {
-        "button": "+{count, number} جديد · انتقال"
-      },
-      "open": {
-        "button": "سجلات الحاوية"
-      },
-      "status": {
-        "closed": "مغلق",
-        "connecting": "جارٍ الاتصال",
-        "error": "خطأ",
-        "paused": "متوقف مؤقتًا",
-        "streaming": "بث مباشر"
-      }
-    },
-    "entryMenu": {
-      "addFiles": {
-        "label": "إضافة ملفات أو صور"
-      },
-      "apps": {
-        "label": "التطبيقات"
-      },
-      "browseSkills": {
-        "label": "تصفح المهارات"
-      },
-      "connect": {
-        "hint": "ربط"
-      },
-      "connectApp": {
-        "label": "ربط تطبيق"
-      },
-      "library": {
-        "label": "المكتبة"
-      },
-      "manageLibrary": {
-        "label": "إدارة المكتبة…"
-      },
-      "mcpServer": {
-        "description": "خادم MCP"
-      },
-      "skills": {
-        "label": "المهارات"
-      }
-    },
-    "filePreview": {
-      "cannotPreview": {
-        "title": "معاينة هذا النوع من الملفات غير مدعومة حاليًا"
-      },
-      "error": {
-        "inline": "خطأ: {message}",
-        "title": "تعذّر تحميل المعاينة",
-        "description": "تعذّر تحميل المعاينة. حاول مجددًا أو نزّل الملف لفتحه."
-      },
-      "loading": {
-        "label": "جارٍ تحميل الملف..."
-      },
-      "noContent": {
-        "label": "لا يوجد محتوى"
-      },
-      "csv": {
-        "truncated": "المعاينة محدودة بـ {rows, number} صف و{columns, number} عمود و{cells, number} خلية. نزّل الملف الأصلي للحصول على جميع البيانات.",
-        "malformed": "يحتوي ملف CSV هذا على حقل غير صالح بين علامتي اقتباس. نزّل الملف الأصلي لفحصه."
-      },
-      "imageTooLarge": {
-        "description": "يمكن معاينة الصور حتى 10 ميغابايت. نزّل الملف لفتحه.",
-        "title": "الصورة كبيرة جدًا للمعاينة"
-      },
-      "unsupported": {
-        "description": "نزّل الملف لعرض محتوياته."
-      },
-      "download": {
-        "label": "تنزيل الملف"
-      },
-      "tooLarge": {
-        "title": "الملف كبير جدًا للمعاينة",
-        "description": "يمكن معاينة الملفات حتى {size, number} ميغابايت هنا. نزّل الملف لفتحه."
-      },
-      "playback": {
-        "title": "التشغيل غير مدعوم",
-        "description": "لا يستطيع متصفحك تشغيل هذا الملف. نزّل الملف لفتحه."
-      }
-    },
-    "filesTab": {
-      "empty": {
-        "description": "ستظهر الملفات المُنشأة أثناء البناء هنا",
-        "title": "لا توجد ملفات بعد"
-      },
-      "error": {
-        "title": "خطأ في تحميل الملفات"
-      },
-      "loading": {
-        "label": "جارٍ تحميل الملفات..."
-      },
-      "preparing": {
-        "description": "جارٍ إعداد بيئة التطوير الخاصة بك",
-        "title": "جارٍ تجهيز بيئة الاختبار..."
-      },
-      "download": {
-        "label": "تنزيل"
-      },
-      "partial": {
-        "label": "تعذر تحميل بعض المجلدات. حدّث للمحاولة مرة أخرى."
-      },
-      "noMatches": {
-        "label": "لا توجد ملفات مطابقة"
-      },
-      "previousPage": {
-        "label": "الصفحة السابقة"
-      },
-      "nextPage": {
-        "label": "الصفحة التالية"
-      },
-      "page": {
-        "label": "الصفحة {page} من {total}"
-      },
-      "upload": {
-        "label": "رفع ملفات",
-        "error": "تعذر رفع الملفات. حاول مرة أخرى."
-      },
-      "emptyDirectory": {
-        "label": "لا توجد ملفات في هذا المجلد"
-      }
-    },
-    "imagePreview": {
-      "background": {
-        "contrast": "خلفية متباينة"
-      },
-      "error": {
-        "description": "تعذّر عرض الصورة",
-        "title": "فشل تحميل الصورة"
-      },
-      "loading": {
-        "label": "جارٍ تحميل الصورة..."
-      },
-      "preview": {
-        "ariaLabel": "معاينة {name}"
-      }
-    },
-    "inputBar": {
-      "entryInfo": {
-        "connected": "متصل",
-        "connectionRequired": "الاتصال مطلوب"
-      },
-      "plusMenu": {
-        "tooltip": "إضافة ملفات أو مهارات"
-      },
-      "contextRing": {
-        "label": "استخدام نافذة السياق",
-        "tooltip": "تم استخدام {percent}% من السياق"
-      }
-    },
-    "interruptHint": {
-      "stopping": {
-        "label": "جارٍ الإيقاف…"
-      },
-      "toInterrupt": {
-        "label": "للمقاطعة"
-      }
-    },
-    "intro": {
-      "returnHome": {
-        "button": "العودة إلى الرئيسية"
-      },
-      "startCrafting": {
-        "button": "ابدأ الصنع"
-      },
-      "wordmark": {
-        "label": "Craft"
-      }
-    },
-    "llmPopover": {
-      "noModels": {
-        "label": "لم يتم العثور على نماذج"
-      },
-      "recommended": {
-        "label": "موصى به"
-      },
-      "recommendedOnly": {
-        "label": "النماذج الموصى بها فقط"
-      }
-    },
-    "messageList": {
-      "turnFailed": {
-        "message": "فشل الدور."
-      }
-    },
-    "onboarding": {
-      "livingMap": {
-        "examplePrompts": {
-          "flakyRetryTest": "«أصلح اختبار إعادة المحاولة غير المستقر وافتح طلب دمج (PR).»",
-          "launchDeck": "«أنشئ عرض إطلاق الربيع من الموجز الموجود على Drive.»",
-          "rfpSecurity": "«املأ طلب العروض (RFP) الموجود في بريدي بتفاصيل الأمان لدينا.»",
-          "slackToLinear": "«اختصر نقاشنا على Slack في تذاكر Linear.»",
-          "vendorSpend": "«لخّص إنفاقنا على المورّدين للربع الثاني في مستند على Drive.»"
-        },
-        "modal": {
-          "backButton": "رجوع",
-          "ctaButton": "ضع Craft في العمل",
-          "nextButton": "التالي",
-          "title": "تعرّف على Craft"
-        },
-        "outputs": {
-          "ariaLabel": "الناتج: {name}",
-          "githubPr": {
-            "caption": "مفتوح للمراجعة",
-            "label": "طلب دمج على GitHub"
-          },
-          "googleDoc": {
-            "caption": "محفوظ في Drive الخاص بك",
-            "label": "مستند Google"
-          },
-          "liveApp": {
-            "caption": "مستضاف، شاركه عبر رابط",
-            "label": "تطبيق مباشر"
-          }
-        },
-        "prompt": {
-          "label": "موجّهك"
-        },
-        "schedule": {
-          "ariaLabel": "مهمة مجدولة: تعيد تشغيل هذا الموجّه وفق مؤقّت",
-          "caption": "يعمل أثناء غيابك",
-          "label": "كل يوم اثنين، 8:00"
-        },
-        "sources": {
-          "connectedAriaLabel": "مصدر متصل: {name}",
-          "yourFiles": {
-            "ariaLabel": "ملفاتك المرفوعة",
-            "label": "ملفاتك"
-          }
-        },
-        "stages": {
-          "constellation": {
-            "caption": "انقر على أي جزء من الخريطة لإعادة زيارته.",
-            "title": "هذا هو Craft. حان دورك."
-          },
-          "machine": {
-            "caption": "يقرأ ما يمكنك رؤيته. وليس أسرارك أبدًا.",
-            "title": "يعمل على جهازه الخاص."
-          },
-          "output": {
-            "caption": "عند الطلب، أو وفق جدول أثناء غيابك.",
-            "title": "يخرج العمل مكتملًا."
-          },
-          "prompt": {
-            "caption": "صف النتيجة المطلوبة، وسيتولى Craft الباقي.",
-            "title": "أوكل إلى Craft عملًا حقيقيًا."
-          }
-        },
-        "team": {
-          "ariaLabel": "فريقك: رابط واحد يشارك عمل Craft",
-          "caption": "رابط واحد يكفي للمشاركة",
-          "label": "فريقك"
-        },
-        "workspace": {
-          "approvalPill": "في انتظار موافقتك",
-          "label": "مساحة عمل Craft",
-          "sandboxBadge": "بيئة معزولة (Sandbox)"
-        }
-      },
-      "llmLocked": {
-        "backToChatButton": "العودة إلى الدردشة",
-        "description": "يحتاج Onyx Craft إلى مزوّد نماذج، ولا يمكن إعداده إلا من قبل المسؤولين. اطلب من المسؤول توصيل Anthropic أو OpenAI أو OpenRouter.",
-        "title": "مطلوب مزوّد LLM"
-      },
-      "llmSetup": {
-        "description": "يحتاج وكلاء Craft إلى مزوّد نماذج للبناء.",
-        "title": "توصيل مزوّد نماذج"
-      },
-      "welcomeMock": {
-        "input": {
-          "placeholder": "حلّل بياناتي وأنشئ لوحة معلومات..."
-        },
-        "modelPill": {
-          "label": "Claude Opus 4.8"
-        },
-        "promptPills": {
-          "engineering": "الهندسة",
-          "marketing": "التسويق",
-          "product": "المنتج",
-          "sales": "المبيعات"
-        }
-      }
-    },
-    "outputPanel": {
-      "closeTab": {
-        "ariaLabel": "إغلاق {fileName}"
-      },
-      "artifactsEmpty": {
-        "tooltip": "ابدأ ببناء شيء ما لرؤية المخرجات!"
-      },
-      "devServerStarting": {
-        "tooltip": "جارٍ تشغيل خادم التطوير..."
-      },
-      "noWebapp": {
-        "label": "لا يوجد تطبيق ويب في هذه الجلسة بعد"
-      }
-    },
-    "pdfPreview": {
-      "controls": {
-        "label": "عناصر التحكم في PDF"
-      },
-      "thumbnails": {
-        "toggle": "إظهار الصور المصغّرة للصفحات أو إخفاؤها",
-        "resize": "تغيير حجم الصور المصغّرة للصفحات",
-        "label": "الصور المصغّرة للصفحات"
-      },
-      "page": {
-        "previous": "الصفحة السابقة",
-        "next": "الصفحة التالية",
-        "counter": "{current} / {total}",
-        "preview": "معاينة الصفحة {page}",
-        "select": "الانتقال إلى الصفحة {page}"
-      },
-      "zoom": {
-        "out": "تصغير",
-        "in": "تكبير",
-        "label": "التكبير",
-        "fitWidth": "ملاءمة العرض",
-        "fitPage": "ملاءمة الصفحة"
-      },
-      "error": {
-        "description": "تعذّر تحميل ملف PDF.",
-        "title": "تعذّرت معاينة ملف PDF"
-      },
-      "frame": {
-        "title": "معاينة PDF"
-      },
-      "loading": {
-        "label": "جارٍ تحميل PDF..."
-      }
-    },
-    "pptxPreview": {
-      "controls": {
-        "label": "عناصر التحكم في العرض التقديمي"
-      },
-      "thumbnails": {
-        "toggle": "إظهار الصور المصغّرة للشرائح أو إخفاؤها"
-      },
-      "resize": {
-        "ariaLabel": "تغيير حجم الصور المصغّرة للشرائح"
-      },
-      "slides": {
-        "label": "الشرائح"
-      },
-      "previous": {
-        "label": "الشريحة السابقة"
-      },
-      "next": {
-        "label": "الشريحة التالية"
-      },
-      "converting": {
-        "label": "جارٍ إعداد المعاينة..."
-      },
-      "empty": {
-        "label": "لا توجد شرائح في هذا العرض التقديمي"
-      },
-      "error": {
-        "title": "تعذّرت معاينة العرض التقديمي"
-      },
-      "loadingSlide": {
-        "label": "جارٍ تحميل الشريحة..."
-      },
-      "slide": {
-        "counter": "الشريحة {current} من {total}"
-      }
-    },
-    "previewTab": {
-      "empty": {
-        "description": "ستظهر معاينة مباشرة هنا بمجرد تشغيل تطبيق ويب."
-      },
-      "frame": {
-        "title": "معاينة تطبيق الويب"
-      },
-      "starting": {
-        "description": "جارٍ تثبيت التبعيات وبدء التشغيل.",
-        "title": "جارٍ تشغيل خادم التطوير..."
-      }
-    },
-    "redirect": {
-      "redirecting": {
-        "label": "جارٍ إعادة التوجيه..."
-      }
-    },
-    "sandboxAsleep": {
-      "dismiss": {
-        "button": "تجاهل"
-      },
-      "modal": {
-        "description": "دخلت في وضع السكون بعد فترة من عدم النشاط. عملك محفوظ. أيقظها للمتابعة.",
-        "title": "دخلت بيئة الاختبار في وضع السكون"
-      },
-      "wake": {
-        "button": "إيقاظ بيئة الاختبار"
-      }
-    },
-    "setupCard": {
-      "appFallback": {
-        "label": "تطبيق خارجي {id}"
-      },
-      "connect": {
-        "title": "ربط {app}"
-      },
-      "connected": {
-        "title": "تم ربط {app}."
-      },
-      "error": {
-        "generic": "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
-        "notConfigurable": "لا يمكن إعداد هذا التطبيق من هنا.",
-        "startFailed": "فشل بدء الإعداد"
-      },
-      "loading": {
-        "button": "جارٍ التحميل…"
-      },
-      "notNow": {
-        "button": "ليس الآن"
-      },
-      "reason": {
-        "fallback": "يحتاج الوكيل إلى {app} لمتابعة هذه المهمة."
-      },
-      "skipped": {
-        "title": "تم تخطي ربط {app}."
-      },
-      "waiting": {
-        "button": "في الانتظار…"
-      }
-    },
-    "share": {
-      "copyLink": {
-        "ariaLabel": "نسخ الرابط"
-      },
-      "organization": {
-        "description": "يمكن لأي شخص مسجّل الدخول إلى {appName} لديك عرض هذا التطبيق.",
-        "label": "المؤسسة"
-      },
-      "private": {
-        "description": "أنت وحدك من يمكنه عرض هذا التطبيق.",
-        "label": "خاص"
-      },
-      "share": {
-        "label": "مشاركة"
-      },
-      "shared": {
-        "label": "تمت المشاركة"
-      },
-      "trigger": {
-        "ariaLabel": "مشاركة تطبيق الويب"
-      }
-    },
-    "sideBar": {
-      "apps": {
-        "label": "التطبيقات"
-      },
-      "backToChat": {
-        "label": "العودة إلى الدردشة"
-      },
-      "delete": {
-        "label": "حذف"
-      },
-      "deleteModal": {
-        "body": "سيؤدي هذا إلى إزالة جلسة Craft وجميع بياناتها نهائيًا. لا يمكن التراجع عن هذا الإجراء.",
-        "confirm": "حذف",
-        "deleting": "جارٍ الحذف...",
-        "title": "هل تريد حذف \"{title}\"؟"
-      },
-      "newSession": {
-        "label": "جلسة جديدة"
-      },
-      "options": {
-        "label": "خيارات الجلسة"
-      },
-      "rename": {
-        "label": "إعادة تسمية"
-      },
-      "scheduledTasks": {
-        "label": "المهام المجدولة"
-      },
-      "sessions": {
-        "empty": "ابدأ البناء! سيظهر سجل الجلسات هنا.",
-        "title": "الجلسات"
-      },
-      "toast": {
-        "deleteFailed": "فشل حذف الجلسة",
-        "deleted": "تم حذف \"{title}\"."
-      },
-      "customize": {
-        "label": "التخصيص"
-      }
-    },
-    "skillsStale": {
-      "notice": {
-        "description": "أعد تحميل هذه الجلسة لتطبيق أحدث المهارات وصلاحيات التطبيقات.",
-        "title": "تغيّرت قدرات وكيلك"
-      },
-      "reload": {
-        "button": "إعادة تحميل",
-        "inProgress": "جارٍ إعادة التحميل…"
-      },
-      "toast": {
-        "reloadFailed": "فشل إعادة تحميل الجلسة"
-      }
-    },
-    "subagentView": {
-      "notFound": {
-        "label": "لم يتم العثور على الوكيل الفرعي."
-      }
-    },
-    "suggestedPrompts": {
-      "close": {
-        "ariaLabel": "إغلاق الاقتراحات"
-      }
-    },
-    "tasks": {
-      "detailPage": {
-        "confirmDelete": {
-          "deleteButton": "حذف",
-          "deletingButton": "جارٍ الحذف...",
-          "description": "سيوقف هذا عمليات التشغيل المستقبلية ويزيل المهمة. سيتم الاحتفاظ بسجل التشغيل السابق (والجلسات المرتبطة به) لأغراض التدقيق.",
-          "title": "هل تريد حذف «{name}»؟"
-        },
-        "deleteButton": "حذف",
-        "editButton": "تعديل",
-        "fallbackTitle": "المهمة المجدولة",
-        "loadFailed": "فشل تحميل المهمة المجدولة.",
-        "missingTaskId": "معرّف المهمة مفقود.",
-        "pauseButton": "إيقاف مؤقت",
-        "resumeButton": "استئناف",
-        "runHistoryTab": "سجل التشغيل",
-        "runNowButton": "تشغيل مرة واحدة",
-        "toasts": {
-          "deleteFailed": "فشل حذف المهمة",
-          "deleted": "تم حذف «{name}».",
-          "paused": "تم إيقاف المهمة مؤقتًا.",
-          "resumed": "تم استئناف المهمة.",
-          "runQueued": "تمت إضافة تشغيل «{name}» إلى قائمة الانتظار.",
-          "runStartFailed": "فشل بدء التشغيل",
-          "statusUpdateFailed": "فشل تحديث الحالة"
-        }
-      },
-      "editPage": {
-        "fallbackTitle": "تعديل المهمة المجدولة",
-        "loadFailed": "فشل تحميل المهمة المجدولة.",
-        "missingTaskId": "معرّف المهمة مفقود.",
-        "title": "تعديل «{name}»"
-      },
-      "form": {
-        "errors": {
-          "nameRequired": "الاسم مطلوب.",
-          "promptRequired": "الموجّه مطلوب."
-        },
-        "fields": {
-          "name": {
-            "label": "الاسم",
-            "placeholder": "مثال: ملخص أسبوعي لتصعيدات العملاء"
-          },
-          "prompt": {
-            "description": "تُرسل هذه الرسالة إلى Craft في كل مرة تنطلق فيها المهمة.",
-            "label": "الموجّه",
-            "placeholder": "صف ما ينبغي أن يفعله Craft في كل تشغيل..."
-          },
-          "schedule": {
-            "label": "الجدولة"
-          }
-        },
-        "saveAndRunNowButton": "الحفظ والتشغيل الآن",
-        "saveButton": "حفظ",
-        "saveChangesButton": "حفظ التغييرات",
-        "savingLabel": "جارٍ الحفظ...",
-        "toasts": {
-          "created": "تم إنشاء المهمة المجدولة.",
-          "createdAndQueued": "تم إنشاء المهمة المجدولة ووضعها في قائمة الانتظار.",
-          "saveFailed": "فشل حفظ المهمة المجدولة",
-          "updated": "تم تحديث المهمة المجدولة."
-        }
-      },
-      "listPage": {
-        "columns": {
-          "lastRun": "آخر تشغيل",
-          "name": "الاسم",
-          "nextRun": "التشغيل التالي",
-          "schedule": "الجدولة",
-          "status": "الحالة"
-        },
-        "confirmDelete": {
-          "deleteButton": "حذف",
-          "deletingButton": "جارٍ الحذف...",
-          "description": "سيوقف هذا عمليات التشغيل المستقبلية ويزيل المهمة. سيتم الاحتفاظ بسجل التشغيل السابق (والجلسات المرتبطة به) لأغراض التدقيق.",
-          "title": "هل تريد حذف «{name}»؟"
-        },
-        "empty": {
-          "description": "لم يتم إنشاء أي مهام مجدولة بعد.",
-          "title": "لم يتم العثور على مهام مجدولة"
-        },
-        "errors": {
-          "loadFailed": "فشل تحميل المهام المجدولة.",
-          "tryAgainButton": "إعادة المحاولة"
-        },
-        "header": {
-          "description": "شغّل موجّهات Craft وفق مؤقّت. كل انطلاقة تنشئ جلسة جديدة تعمل في الخلفية.",
-          "title": "المهام المجدولة"
-        },
-        "newTaskButton": "مهمة مجدولة جديدة",
-        "rowActions": {
-          "deleteTooltip": "حذف"
-        },
-        "toasts": {
-          "deleteFailed": "فشل حذف المهمة",
-          "deleted": "تم حذف «{name}»."
-        }
-      },
-      "newPage": {
-        "description": "احفظ موجّهًا وجدولًا. سيشغّله Craft وفق مؤقّت.",
-        "title": "مهمة مجدولة جديدة"
-      },
-      "runHistory": {
-        "columns": {
-          "duration": "المدة",
-          "started": "البدء",
-          "status": "الحالة",
-          "summary": "الملخص",
-          "trigger": "المشغّل"
-        },
-        "empty": {
-          "label": "لا توجد عمليات تشغيل بعد. ستنشئ المهمة واحدة في كل مرة تنطلق فيها، أو استخدم «تشغيل مرة واحدة» أعلاه."
-        },
-        "errors": {
-          "loadFailed": "فشل تحميل سجل التشغيل.",
-          "tryAgainButton": "إعادة المحاولة"
-        },
-        "loadMore": {
-          "button": "تحميل المزيد",
-          "loadingButton": "جارٍ التحميل..."
-        },
-        "nonClickable": {
-          "noSession": "لم ينشئ هذا التشغيل جلسة بعد.",
-          "queued": "لم يبدأ هذا التشغيل بعد، لذا لا توجد جلسة لفتحها.",
-          "skipped": "تم تخطي هذا التشغيل لأن تشغيلًا سابقًا كان لا يزال جاريًا، لذا لم تُنشأ جلسة."
-        },
-        "status": {
-          "notOpenableAriaLabel": "لا يمكن فتحه"
-        },
-        "trigger": {
-          "runNow": "تشغيل مرة واحدة",
-          "schedule": "الجدولة"
-        },
-        "markAllViewed": {
-          "label": "وضع علامة تمت المشاهدة على الكل",
-          "error": "تعذر وضع علامة على عمليات التشغيل كمعروضة. حاول مرة أخرى."
-        }
-      },
-      "scheduleEditor": {
-        "localTimeHint": "تستخدم الأوقات منطقتك الزمنية المحلية.",
-        "dailyWeekly": {
-          "atLabel": "الوقت",
-          "daysLabel": "الأيام",
-          "runsEveryDay": "يعمل كل يوم",
-          "runsOn": "يعمل أيام {days}"
-        },
-        "interval": {
-          "everyLabel": "التكرار كل"
-        },
-        "intervalUnits": {
-          "days": "أيام",
-          "hours": "ساعات",
-          "minutes": "دقائق"
-        },
-        "tabs": {
-          "dailyWeekly": "يومي / أسبوعي",
-          "interval": "الفاصل الزمني",
-          "advanced": "متقدم"
-        },
-        "weekdays": {
-          "fri": "الجمعة",
-          "mon": "الاثنين",
-          "sat": "السبت",
-          "sun": "الأحد",
-          "thu": "الخميس",
-          "tue": "الثلاثاء",
-          "wed": "الأربعاء"
-        },
-        "advanced": {
-          "cronLabel": "تعبير cron",
-          "hint": "خمسة حقول: الدقيقة، الساعة، اليوم، الشهر، يوم الأسبوع. يعمل التعبير بتوقيت UTC.",
-          "placeholder": "على سبيل المثال، 0 9 * * 1-5"
-        },
-        "errors": {
-          "intervalNotPositiveInteger": "يجب أن يكون الفاصل الزمني عددًا صحيحًا لا يقل عن 1.",
-          "minutesIntervalTooLong": "استخدم الساعات للفواصل الزمنية التي تزيد على 59 دقيقة.",
-          "hoursIntervalTooLong": "استخدم جدولًا يوميًا للفواصل الزمنية التي تزيد على 23 ساعة.",
-          "dayIntervalTimeRequired": "اختر وقتًا من اليوم للفواصل الزمنية بالأيام.",
-          "timeRequired": "اختر وقتًا من اليوم.",
-          "weekdayOutOfRange": "يجب أن تكون قيم أيام الأسبوع بين 0 و6 (الأحد..السبت).",
-          "cronRequired": "أدخل تعبير cron.",
-          "cronFieldCount": "يجب أن يحتوي cron على 5 حقول بالضبط (الدقيقة الساعة اليوم الشهر يوم الأسبوع)."
-        }
-      },
-      "unviewedResults": "نتائج جديدة"
-    },
-    "todoList": {
-      "empty": {
-        "label": "لا توجد مهام"
-      },
-      "header": {
-        "title": "المهام"
-      },
-      "progress": {
-        "label": "اكتمل {completed}/{total}"
-      }
-    },
-    "toolCards": {
-      "bash": {
-        "noOutput": {
-          "label": "لا يوجد إخراج"
-        }
-      },
-      "diff": {
-        "stat": {
-          "label": "{added, plural, one {# إضافة} other {# إضافات}}، {removed, plural, one {# حذف} other {# عمليات حذف}}"
-        },
-        "unchangedLines": {
-          "label": "{count, plural, one {# سطر دون تغيير} other {# أسطر دون تغيير}}"
-        },
-        "viewToggle": {
-          "sideBySideTooltip": "التبديل إلى العرض جنبًا إلى جنب",
-          "unifiedTooltip": "التبديل إلى العرض الموحد"
-        }
-      },
-      "generic": {
-        "noOutput": {
-          "label": "لا توجد مخرجات بعد..."
-        }
-      },
-      "group": {
-        "working": {
-          "label": "قيد العمل..."
-        }
-      },
-      "read": {
-        "emptyFile": {
-          "label": "(ملف فارغ)"
-        },
-        "moreLines": {
-          "label": "{count, plural, one {سطر إضافي واحد (#)} other {# أسطر إضافية}}"
-        },
-        "showAll": {
-          "button": "عرض الكل"
-        }
-      },
-      "search": {
-        "noMatches": {
-          "label": "لا توجد نتائج مطابقة"
-        }
-      }
-    },
-    "uploadFiles": {
-      "errors": {
-        "fileTooLarge": "الملف كبير جدًا ({size}). الحد الأقصى هو {max}.",
-        "network": "خطأ في الشبكة",
-        "notFound": "المورد غير موجود",
-        "server": "خطأ في الخادم",
-        "sessionExpired": "انتهت صلاحية الجلسة",
-        "tooManyFiles": "عدد الملفات كبير جدًا. الحد الأقصى هو {max} ملفًا لكل جلسة.",
-        "totalSizeExceeded": "الحجم الإجمالي يتجاوز الحد. الحد الأقصى هو {max} لكل جلسة.",
-        "uploadFailed": "فشل الرفع"
-      }
-    },
-    "urlBar": {
-      "back": {
-        "ariaLabel": "رجوع"
-      },
-      "copyUrl": {
-        "ariaLabel": "نسخ الرابط: {url}"
-      },
-      "downloadFile": {
-        "tooltip": "تنزيل الملف",
-        "label": "تنزيل"
-      },
-      "export": {
-        "button": "تصدير إلى ‎.docx",
-        "inProgress": "جارٍ التصدير..."
-      },
-      "forward": {
-        "ariaLabel": "تقدّم"
-      },
-      "openInNewTab": {
-        "tooltip": "فتح في تبويب جديد"
-      },
-      "refresh": {
-        "ariaLabel": "تحديث"
-      }
-    },
-    "userLibrary": {
-      "delete": {
-        "action": "حذف",
-        "button": "حذف",
-        "entityTypeFile": "ملف",
-        "entityTypeFolder": "مجلد",
-        "fileDetails": "ستتم إزالة هذا الملف من مكتبتك.",
-        "folderDetails": "سيؤدي هذا إلى حذف المجلد وجميع محتوياته."
-      },
-      "dropzone": {
-        "formats": "Excel أو Word أو PowerPoint أو PDF أو ZIP",
-        "title": "اسحب الملفات إلى هنا أو انقر للرفع"
-      },
-      "errors": {
-        "createFolderFailed": "فشل إنشاء المجلد",
-        "deleteFailed": "فشل الحذف",
-        "loadFailed": "فشل تحميل الملفات",
-        "uploadFailed": "فشل الرفع"
-      },
-      "loading": {
-        "label": "جارٍ تحميل الملفات…"
-      },
-      "modal": {
-        "description": "الملفات التي يمكن لوكيلك قراءتها في كل جلسة.",
-        "doneButton": "تم",
-        "title": "المكتبة"
-      },
-      "newFolder": {
-        "cancelButton": "إلغاء",
-        "createButton": "إنشاء",
-        "label": "مجلد جديد",
-        "nameLabel": "اسم المجلد",
-        "namePlaceholder": "أدخل اسم المجلد"
-      },
-      "search": {
-        "noResults": "لا توجد ملفات مطابقة لبحثك",
-        "placeholder": "البحث في الملفات..."
-      },
-      "tree": {
-        "collapseTooltip": "طي",
-        "deleteTooltip": "حذف",
-        "expandTooltip": "توسيع",
-        "toggleAriaLabel": "تبديل {name}",
-        "uploadToFolderTooltip": "الرفع إلى هذا المجلد"
-      },
-      "upload": {
-        "button": "رفع",
-        "dropOverlay": "أفلت الملفات لرفعها",
-        "uploadingButton": "جارٍ الرفع…"
-      }
-    },
-    "welcome": {
-      "input": {
-        "placeholder": "حلّل بياناتي وأنشئ لوحة معلومات..."
-      }
-    },
-    "resourceTabs": {
-      "files": {
-        "label": "كل الملفات"
-      },
-      "browser": {
-        "label": "التطبيقات"
-      },
-      "outputs": {
-        "label": "المخرجات"
-      }
-    },
-    "browserTab": {
-      "localApp": {
-        "label": "عاين تطبيقك"
-      },
-      "home": {
-        "title": "التطبيقات",
-        "action": "التطبيقات"
-      },
-      "checking": {
-        "label": "جارٍ التحقق من تطبيقات الويب"
-      },
-      "failed": {
-        "description": "تعذر التحقق من تطبيقات الويب المحلية. أعد التحميل للمحاولة مرة أخرى."
-      },
-      "unavailable": {
-        "description": "تطبيق الويب غير متاح. استعد البيئة المعزولة أو أعد التحميل للمحاولة مرة أخرى.",
-        "label": "غير متاح"
-      },
-      "empty": {
-        "title": "لا توجد تطبيقات ويب متاحة",
-        "description": "تظهر التطبيقات المحلية هنا عند تشغيلها."
-      },
-      "starting": {
-        "label": "جارٍ بدء تطبيق الويب"
-      },
-      "loading": {
-        "label": "جارٍ تحميل تطبيق الويب"
-      }
-    },
-    "outputWorkspace": {
-      "open": {
-        "ariaLabel": "فتح المخرجات"
-      },
-      "close": {
-        "ariaLabel": "إغلاق المخرجات"
-      },
-      "expand": {
-        "ariaLabel": "توسيع المخرجات"
-      },
-      "restore": {
-        "ariaLabel": "استعادة حجم المخرجات"
-      },
-      "resize": {
-        "ariaLabel": "تغيير حجم المخرجات"
-      },
-      "files": {
-        "search": {
-          "placeholder": "البحث عن ملفات"
-        },
-        "location": {
-          "label": "كل الملفات في بيئة الاختبار"
-        }
-      },
-      "browser": {
-        "placeholder": "تطبيقات الويب في مساحة الاختبار"
-      },
-      "reload": {
-        "file": "إعادة تحميل الملف",
-        "files": "تحديث الملفات",
-        "browser": "تحديث تطبيقات الويب",
-        "unavailable": "استعد البيئة المعزولة للتحديث"
-      },
-      "export": {
-        "failed": "تعذر تصدير هذا الملف. حاول مرة أخرى."
-      },
-      "empty": {
-        "title": "اختر عرض مساحة العمل"
-      },
-      "status": {
-        "provisioning": "جارٍ تهيئة البيئة المعزولة",
-        "running": "البيئة المعزولة قيد التشغيل",
-        "sleeping": "البيئة المعزولة في وضع السكون",
-        "restoring": "جارٍ استعادة الجلسة",
-        "terminated": "انتهت البيئة المعزولة",
-        "failed": "فشلت البيئة المعزولة",
-        "ready": "البيئة المعزولة جاهزة",
-        "loading": "جارٍ البحث عن البيئة المعزولة"
-      }
-    },
-    "outputsTab": {
-      "markAllViewed": {
-        "label": "وضع علامة تمت المشاهدة على الكل",
-        "error": "تعذّر وضع علامة تمت المشاهدة على المخرجات. حاول مرة أخرى."
-      },
-      "home": {
-        "description": "الملفات التي أنشأها وكيلك"
-      },
-      "empty": {
-        "description": "ستظهر هنا الملفات التي ينشئها وكيلك."
-      },
-      "loading": {
-        "label": "جارٍ تحميل المخرجات…"
-      },
-      "unavailable": {
-        "description": "ستظهر المخرجات عندما تصبح بيئة الاختبار جاهزة."
-      },
-      "error": {
-        "description": "تعذر تحديث المخرجات. حاول مرة أخرى."
-      },
-      "incomplete": {
-        "description": "تعذر تحميل بعض المخرجات."
-      },
-      "filter": {
-        "label": "نوع الملف",
-        "all": "الكل",
-        "folders": "المجلدات",
-        "noExtension": "بدون امتداد"
-      },
-      "folders": {
-        "ariaLabel": "مجلدات المخرجات",
-        "root": "المخرجات"
-      },
-      "filtered": {
-        "empty": "لا توجد مخرجات مطابقة"
-      },
-      "search": {
-        "placeholder": "البحث في المخرجات"
-      },
-      "scope": {
-        "turn": "مخرجات الجولة {turn, number}",
-        "all": "جميع المخرجات"
-      }
-    },
-    "turnOutputs": {
-      "showAll": "عرض كل المخرجات ({count})",
-      "app": "تطبيق",
-      "unavailable": "لم يعد متاحًا",
-      "appTitle": "معاينة تطبيقك"
-    },
-    "upgrade": {
-      "title": "يتطلب Craft خطة الأعمال",
-      "adminDescription": "يتوفر Craft في خطتي الأعمال والمؤسسات. لا يتم دعمه في إصدار المجتمع حتى يتم دمج Craft في الدردشة الرئيسية.",
-      "userDescription": "يتوفر Craft في خطتي الأعمال والمؤسسات. اطلب من المسؤول الترقية لاستخدام Craft.",
-      "backToChat": {
-        "label": "العودة إلى الدردشة"
-      },
-      "viewPlans": {
-        "label": "عرض الخطط"
-      }
-    },
-    "actionPolicies": {
-      "appTitle": "إعدادات الموافقة لـ {name}",
-      "title": "إعدادات الموافقة",
-      "personalDescription": "تحدد هذه الإعدادات ما إذا كانت الإجراءات تُنفّذ تلقائيًا أو تتطلب موافقة في محادثات Craft والمهام الجديدة واستدعاءات أدوات MCP في الدردشة؛ وتحتفظ المهام الحالية بإعداداتها الخاصة.",
-      "taskDescription": "اختر التكاملات التي يمكن لهذه المهمة استخدامها، ثم حدد الإجراءات التي تعمل تلقائيًا. تنطبق التغييرات على هذه المهمة فقط.",
-      "userManagement": "السماح للمستخدمين بإدارة إعدادات الموافقة",
-      "userManagementDescription": "يمكن للمستخدمين تغيير إعدادات الموافقة للإجراءات المتاحة.",
-      "loading": "جارٍ تحميل إعدادات الموافقة…",
-      "loadError": "تعذّر تحميل إعدادات الموافقة.",
-      "retry": "إعادة المحاولة",
-      "saving": "جارٍ الحفظ…",
-      "cancel": "إلغاء",
-      "emptyActions": "لا توجد إجراءات معروفة. تتطلب الإجراءات غير المعروفة الموافقة.",
-      "agentPermissionRequired": "توقف هذا التشغيل لأن إجراءً احتاج إلى موافقة. راجع الأذونات ثم شغّل المهمة مجددًا.",
-      "enableForTask": "تفعيل لهذه المهمة",
-      "enableAppForTask": "تفعيل {app} لهذه المهمة",
-      "enabledForTask": "مفعّل لهذه المهمة",
-      "disabledForTask": "معطّل لهذه المهمة",
-      "taskAppsTitle": "التكاملات",
-      "taskAccessTitle": "الوصول إلى التكاملات",
-      "noEnabledApps": "لا توجد تكاملات مفعّلة لهذه المهمة.",
-      "actionPolicies": "إعدادات الموافقة",
-      "manageActions": "إدارة الإجراءات",
-      "taskModalDescription": "تُطبّق التغييرات عند حفظ المهمة. تسري قيود مساحة العمل دائمًا.",
-      "searchActions": "البحث عن إجراءات",
-      "setPermissions": "تعيين الأذونات",
-      "applyMatching": "{count} من الإجراءات المطابقة القابلة للتعديل",
-      "close": "إغلاق",
-      "saveChanges": "حفظ التغييرات",
-      "resetDefaults": "إعادة تعيين الكل إلى الإعدادات الافتراضية",
-      "resetAll": "إعادة تعيين الكل إلى إعدادات مساحة العمل الافتراضية",
-      "needsSignIn": "يتطلب {name} تسجيل الدخول.",
-      "taskPolicyCounts": "{allow} سماح · {ask} سؤال · {blocked} محظور",
-      "actionSetting": "إعداد {action}",
-      "lockedAllow": "تنطبق إعدادات مساحة العمل على هذا الإجراء، لذا لا يكون للسماح أي تأثير.",
-      "value": {
-        "inherit": "استخدام إعداد التكامل ({policy})",
-        "allow": "سماح",
-        "ask": "سؤال",
-        "blocked": "محظور"
-      },
-      "newTaskIntegrationsDescription": "فعّل التكاملات التي يمكن لهذه المهمة استخدامها. يستخدم كل إجراء إعداد التكامل حتى تغيره.",
-      "emptyIntegrations": "لا تتوفر أي تكاملات.",
-      "notRunnable": "لا يمكن لـ Craft تشغيل {name} الآن، لذلك تتخطاه المهمة."
-    },
-    "skillRuntimeNotice": {
-      "title": "{count, plural, zero {لم يتم تحميل أي مهارة} one {لم يتم تحميل مهارة واحدة} two {لم يتم تحميل مهارتين} few {لم يتم تحميل # مهارات} many {لم يتم تحميل # مهارة} other {لم يتم تحميل # مهارة}}",
-      "description": "لا يمكن لهذه الجلسة استخدام {names}. يجب أن تتسع مهاراتك في {maxSize} و{maxFiles, number} ملف. أوقف تشغيل المهارات التي لا تحتاجها لإفساح المجال.",
-      "manage": "إدارة المهارات",
-      "dismiss": "تجاهل"
     }
   },
   "outputPanel": {
@@ -16811,15 +15443,6 @@
         "chatPreferences": {
           "label": "تفضيلات المحادثة"
         },
-        "craftAccess": {
-          "label": "الوصول"
-        },
-        "craftApps": {
-          "label": "التطبيقات"
-        },
-        "craftPreferences": {
-          "label": "التفضيلات"
-        },
         "customAnalytics": {
           "label": "تحليلات مخصصة"
         },
@@ -16915,9 +15538,6 @@
         }
       },
       "sections": {
-        "craft": {
-          "label": "Craft"
-        },
         "documentsAndKnowledge": {
           "label": "المستندات والمعرفة"
         },
@@ -16960,9 +15580,6 @@
       },
       "agents": {
         "title": "الوكلاء"
-      },
-      "craft": {
-        "label": "Craft"
       },
       "exploreAgents": {
         "label": "استكشاف الوكلاء"
@@ -17669,7 +16286,7 @@
       "banner": {
         "title": "{count, plural, zero {لا يوجد مستخدمون فوق حد المهارات} one {مستخدم واحد فوق حد المهارات} two {مستخدمان فوق حد المهارات} few {# مستخدمين فوق حد المهارات} many {# مستخدمًا فوق حد المهارات} other {# مستخدم فوق حد المهارات}}",
         "description": "قد تجعل إعدادات المجموعات والمشاركات مهارات المستخدم تتجاوز {maxSize} أو {maxFiles, number} ملفًا. قد لا يتم تحميل بعض مهاراته عندئذٍ. غيّر إعدادات المجموعات، أو اطلب من المستخدمين إيقاف تشغيل بعض المهارات.",
-        "user": "{email}: {size}، {files, plural, zero {لا ملفات} one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}، {notLoaded, plural, zero {لا مهارات غير محمّلة} one {مهارة واحدة لم تُحمَّل} two {مهارتان لم تُحمَّلا} few {# مهارات لم تُحمَّل} many {# مهارة لم تُحمَّل} other {# مهارة لم تُحمَّل}}",
+        "user": "{email}: {size}، {files, plural, zero {لا ملفات} one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}",
         "more": "و{count, number} آخرون."
       }
     },
@@ -18378,7 +16995,7 @@
         "organization": "المؤسسة",
         "switch": {
           "title": "استخدام هذا التكامل",
-          "description": "عند تفعيل هذا، يمكنك استخدامه في المحادثات وفي Craft.",
+          "description": "عند تفعيل هذا، يمكنك استخدامه في المحادثات.",
           "required": "جعل المسؤول هذا التكامل مطلوبًا. لا يمكنك إيقاف تشغيله."
         }
       }
@@ -18558,6 +17175,52 @@
         "description": "اكتشف المواضيع في ما قاله العملاء هذا الأسبوع.",
         "prompt": "ابحث في مستندات الشركة عن ملاحظات العملاء من الأسبوع الماضي، مثل تذاكر الدعم وملاحظات المكالمات وإجابات الاستبيانات. جمّعها حسب الموضوع، واحسب عدد مرات ظهور كل موضوع، واقتبس مثالًا واحدًا لكل موضوع."
       }
+    },
+    "scheduleEditor": {
+      "localTimeHint": "تستخدم الأوقات منطقتك الزمنية المحلية.",
+      "dailyWeekly": {
+        "atLabel": "الوقت",
+        "daysLabel": "الأيام",
+        "runsEveryDay": "يعمل كل يوم",
+        "runsOn": "يعمل أيام {days}"
+      },
+      "interval": {
+        "everyLabel": "التكرار كل"
+      },
+      "intervalUnits": {
+        "days": "أيام",
+        "hours": "ساعات",
+        "minutes": "دقائق"
+      },
+      "tabs": {
+        "dailyWeekly": "يومي / أسبوعي",
+        "interval": "الفاصل الزمني",
+        "advanced": "متقدم"
+      },
+      "weekdays": {
+        "fri": "الجمعة",
+        "mon": "الاثنين",
+        "sat": "السبت",
+        "sun": "الأحد",
+        "thu": "الخميس",
+        "tue": "الثلاثاء",
+        "wed": "الأربعاء"
+      },
+      "advanced": {
+        "cronLabel": "تعبير cron",
+        "hint": "خمسة حقول: الدقيقة، الساعة، اليوم، الشهر، يوم الأسبوع. يعمل التعبير بتوقيت UTC.",
+        "placeholder": "على سبيل المثال، 0 9 * * 1-5"
+      },
+      "errors": {
+        "intervalNotPositiveInteger": "يجب أن يكون الفاصل الزمني عددًا صحيحًا لا يقل عن 1.",
+        "minutesIntervalTooLong": "استخدم الساعات للفواصل الزمنية التي تزيد على 59 دقيقة.",
+        "hoursIntervalTooLong": "استخدم جدولًا يوميًا للفواصل الزمنية التي تزيد على 23 ساعة.",
+        "dayIntervalTimeRequired": "اختر وقتًا من اليوم للفواصل الزمنية بالأيام.",
+        "timeRequired": "اختر وقتًا من اليوم.",
+        "weekdayOutOfRange": "يجب أن تكون قيم أيام الأسبوع بين 0 و6 (الأحد..السبت).",
+        "cronRequired": "أدخل تعبير cron.",
+        "cronFieldCount": "يجب أن يحتوي cron على 5 حقول بالضبط (الدقيقة الساعة اليوم الشهر يوم الأسبوع)."
+      }
     }
   },
   "profile": {
@@ -18602,5 +17265,49 @@
         "label": "القيادة"
       }
     }
+  },
+  "actionPolicies": {
+    "appTitle": "إعدادات الموافقة لـ {name}",
+    "title": "إعدادات الموافقة",
+    "taskDescription": "اختر التكاملات التي يمكن لهذه المهمة استخدامها، ثم حدد الإجراءات التي تعمل تلقائيًا. تنطبق التغييرات على هذه المهمة فقط.",
+    "userManagement": "السماح للمستخدمين بإدارة إعدادات الموافقة",
+    "userManagementDescription": "يمكن للمستخدمين تغيير إعدادات الموافقة للإجراءات المتاحة.",
+    "loading": "جارٍ تحميل إعدادات الموافقة…",
+    "loadError": "تعذّر تحميل إعدادات الموافقة.",
+    "retry": "إعادة المحاولة",
+    "saving": "جارٍ الحفظ…",
+    "cancel": "إلغاء",
+    "emptyActions": "لا توجد إجراءات معروفة. تتطلب الإجراءات غير المعروفة الموافقة.",
+    "agentPermissionRequired": "توقف هذا التشغيل لأن إجراءً احتاج إلى موافقة. راجع الأذونات ثم شغّل المهمة مجددًا.",
+    "enableForTask": "تفعيل لهذه المهمة",
+    "enableAppForTask": "تفعيل {app} لهذه المهمة",
+    "enabledForTask": "مفعّل لهذه المهمة",
+    "disabledForTask": "معطّل لهذه المهمة",
+    "taskAppsTitle": "التكاملات",
+    "taskAccessTitle": "الوصول إلى التكاملات",
+    "noEnabledApps": "لا توجد تكاملات مفعّلة لهذه المهمة.",
+    "actionPolicies": "إعدادات الموافقة",
+    "manageActions": "إدارة الإجراءات",
+    "taskModalDescription": "تُطبّق التغييرات عند حفظ المهمة. تسري قيود مساحة العمل دائمًا.",
+    "searchActions": "البحث عن إجراءات",
+    "setPermissions": "تعيين الأذونات",
+    "applyMatching": "{count} من الإجراءات المطابقة القابلة للتعديل",
+    "close": "إغلاق",
+    "saveChanges": "حفظ التغييرات",
+    "resetDefaults": "إعادة تعيين الكل إلى الإعدادات الافتراضية",
+    "resetAll": "إعادة تعيين الكل إلى إعدادات مساحة العمل الافتراضية",
+    "needsSignIn": "يتطلب {name} تسجيل الدخول.",
+    "taskPolicyCounts": "{allow} سماح · {ask} سؤال · {blocked} محظور",
+    "actionSetting": "إعداد {action}",
+    "lockedAllow": "تنطبق إعدادات مساحة العمل على هذا الإجراء، لذا لا يكون للسماح أي تأثير.",
+    "value": {
+      "inherit": "استخدام إعداد التكامل ({policy})",
+      "allow": "سماح",
+      "ask": "سؤال",
+      "blocked": "محظور"
+    },
+    "newTaskIntegrationsDescription": "فعّل التكاملات التي يمكن لهذه المهمة استخدامها. يستخدم كل إجراء إعداد التكامل حتى تغيره.",
+    "emptyIntegrations": "لا تتوفر أي تكاملات.",
+    "notRunnable": "تتخطى المهمة {name} لأنه لا يمكن تشغيله الآن."
   }
 }

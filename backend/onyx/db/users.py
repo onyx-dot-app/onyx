@@ -51,7 +51,7 @@ from onyx.db.models import (
 from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.sandbox import (
     get_sandbox_purge_targets,
-    get_user_sandbox_blob_paths,
+    get_user_sandbox_blob_prefixes,
 )
 from onyx.db.utils import is_check_violation, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -999,22 +999,17 @@ class UserDeleteCleanup(BaseModel):
     """What the caller does after the user delete commits."""
 
     file_ids: list[str] = []
-    affected_user_ids: set[UUID] = set()
     # Their search documents match the user's email, which a new account can
     # take.
     chat_artifact_ids: list[UUID] = []
 
 
-def finish_user_delete(cleanup: UserDeleteCleanup, db_session: Session) -> None:
-    # onyx.skills.push imports this module, and the index module imports it
-    # through onyx.db.connector_alerts.
+def finish_user_delete(cleanup: UserDeleteCleanup) -> None:
+    # The index module imports this module through onyx.db.connector_alerts.
     from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
-    from onyx.skills.push import push_skills_and_commit
 
     delete_chat_artifacts_from_index(cleanup.chat_artifact_ids)
     delete_files_best_effort(cleanup.file_ids, "user delete cleanup")
-    if cleanup.affected_user_ids:
-        push_skills_and_commit(cleanup.affected_user_ids, db_session)
 
 
 def delete_user_from_db__no_commit(
@@ -1085,11 +1080,9 @@ def delete_user_from_db__no_commit(
         )
         .order_by(Marketplace.id)
     ).all():
-        affected, file_ids = delete_github_marketplace__no_commit(
-            marketplace_id, db_session
+        cleanup.file_ids.extend(
+            delete_github_marketplace__no_commit(marketplace_id, db_session)
         )
-        cleanup.file_ids.extend(file_ids)
-        cleanup.affected_user_ids |= affected - {user_to_delete.id}
     for oauth_account in user_to_delete.oauth_accounts:
         db_session.delete(oauth_account)
 
@@ -1138,12 +1131,14 @@ def delete_user_from_db(
     db_session: Session,
 ) -> None:
     # Collect before the cascade removes the rows; delete only after commit.
-    sandbox_blob_paths = get_user_sandbox_blob_paths(db_session, user_to_delete.id)
+    sandbox_blob_prefixes = get_user_sandbox_blob_prefixes(
+        db_session, user_to_delete.id
+    )
     purge_targets = get_sandbox_purge_targets(db_session, user_to_delete.id)
     cleanup = delete_user_from_db__no_commit(user_to_delete, db_session)
     db_session.commit()
-    finish_user_delete(cleanup, db_session)
-    delete_sandbox_blobs_best_effort(sandbox_blob_paths)
+    finish_user_delete(cleanup)
+    delete_sandbox_blobs_best_effort(sandbox_blob_prefixes)
     purge_harness_sandboxes_in_background(purge_targets)
 
     # NOTE: edge case may exist with race conditions

@@ -19,7 +19,6 @@ from mitmproxy.proxy import server_hooks
 from sqlalchemy.orm import Session
 
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
-from onyx.configs.constants import NotificationType
 from onyx.db import action_approval
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import (
@@ -28,7 +27,6 @@ from onyx.db.enums import (
     ApprovalDecision,
 )
 from onyx.db.integration import get_integration_by_id
-from onyx.db.notification import create_notification
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import (
@@ -37,11 +35,9 @@ from onyx.external_apps.matching.engine import (
     actions_requiring_approval,
 )
 from onyx.external_apps.presentation.decode import decode_payload
-from onyx.integrations.actions import integration_actions
-from onyx.integrations.craft import resolve_craft_action_policies
 from onyx.integrations.kinds.api import chat_tool_name
 from onyx.integrations.models import EffectivePolicy
-from onyx.integrations.policy import always_asks, resolve_chat_action_policies
+from onyx.integrations.policy import resolve_chat_action_policies
 from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
 from onyx.sandbox_proxy.destination_policy import (
@@ -86,7 +82,6 @@ from onyx.sandbox_proxy.sandbox_identity.signed import (
     parse_signed_identity_header,
 )
 from onyx.server.features.build.configs import (
-    MCP_SESSION_TAG_HEADER,
     SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
 )
 from onyx.tools.tool_name import connect_tool_name
@@ -116,39 +111,25 @@ def resolve_gate_policies(
     *,
     recognized_actions: AllMatchedActions,
     user_id: UUID,
-    chat_session_id: UUID | None = None,
+    chat_session_id: UUID,
 ) -> dict[str, ActionPolicy]:
-    """The stored policy of each recognized action, as the gate applies it.
-    With ``chat_session_id``, the policies are those of the agent of the
-    chat, with no chat grant and no run mode: an Ask stays Ask."""
+    """The stored policy of each recognized action, as the gate applies it:
+    the policies of the agent of the chat, with no chat grant and no run
+    mode, so an Ask stays Ask."""
     integration = get_integration_by_id(
         recognized_actions.target.integration_id, db_session
     )
     if integration is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration no longer exists")
     action_keys = {action.action_type for action in recognized_actions.actions}
-    if chat_session_id is not None:
-        resolved = resolve_chat_action_policies(
-            db_session,
-            integration=integration,
-            action_keys=action_keys,
-            user_id=user_id,
-            chat_session_id=chat_session_id,
-        )
-    else:
-        resolved = resolve_craft_action_policies(
-            db_session,
-            integration=integration,
-            actions=integration_actions(integration.id, db_session),
-            action_keys=action_keys,
-            user_id=user_id,
-        )
+    resolved = resolve_chat_action_policies(
+        db_session,
+        integration=integration,
+        action_keys=action_keys,
+        user_id=user_id,
+        chat_session_id=chat_session_id,
+    )
     return {key: _GATE_POLICY[policy] for key, policy in resolved.items()}
-
-
-# Relative deep link routed through the Next router by NotificationsPopover.tsx;
-# must mirror the frontend's CRAFT_PATH + sessionId search param.
-_CRAFT_SESSION_LINK_TEMPLATE = "/craft/v1?sessionId={session_id}"
 
 
 class ParkedApprovals:
@@ -435,7 +416,6 @@ class GateAddon:
         flow.request.headers.pop("Proxy-Authorization", None)
         if self._signed_identity is not None:
             flow.request.headers.pop(SESSION_HINT_HEADER, None)
-        flow.request.headers.pop(MCP_SESSION_TAG_HEADER, None)
         if gate_target is None:
             return
         ctx, matched_actions = gate_target
@@ -444,7 +424,7 @@ class GateAddon:
         approval_id: UUID | None = None
         try:
             if matched_actions.governing_action.policy is ActionPolicy.ASK:
-                payload = _approval_payload(flow, ctx, matched_actions)
+                payload = _approval_payload(flow, matched_actions)
                 approval_id = await asyncio.to_thread(
                     self._apply_session_grant, ctx, matched_actions, payload
                 )
@@ -465,7 +445,7 @@ class GateAddon:
                             is not None
                         ):
                             decision = ApprovalDecision.APPROVED
-                        elif ctx.chat_command_id is not None and not (
+                        elif not (
                             await asyncio.to_thread(self._command_in_foreground, ctx)
                         ):
                             # The command's call ended during persistence, so no
@@ -566,10 +546,9 @@ class GateAddon:
         approval_id: UUID,
     ) -> AllMatchedActions | None:
         """Recheck the original execution and persisted decision before forwarding."""
-        from_chat = ctx.chat_command_id is not None
         # The owner may lose the chat (deactivation, no Chat access) while
         # the request waits.
-        if from_chat and (
+        if (
             self._identity.resolve_chat_session(
                 ctx.session_id, ctx.user_id, ctx.tenant_id
             )
@@ -581,7 +560,7 @@ class GateAddon:
             flow.request,
             ctx.tenant_id,
             ctx.user_id,
-            ctx.session_id if from_chat else None,
+            ctx.session_id,
         )
         if (
             not isinstance(recognized, AllMatchedActions)
@@ -597,13 +576,10 @@ class GateAddon:
             return None
         with get_session_with_tenant(tenant_id=ctx.tenant_id) as db:
             approval = action_approval.get_action_approval(db, approval_id)
-            owned = approval is not None and (
-                (
-                    approval.chat_session_id == ctx.session_id
-                    and approval.command_id == ctx.chat_command_id
-                )
-                if from_chat
-                else approval.session_id == ctx.session_id
+            owned = (
+                approval is not None
+                and approval.chat_session_id == ctx.session_id
+                and approval.command_id == ctx.chat_command_id
             )
             if (
                 approval is None
@@ -612,20 +588,14 @@ class GateAddon:
             ):
                 flow.response = http_403(SandboxProxyError.NOT_AUTHORIZED)
                 return None
-            # A grant covers only the actions that asked when it was given. A
-            # command approval covers the Ask actions of its own row, so the
+            # A command approval covers the Ask actions of its own row, so the
             # request needs no saved grant (the grant serves later requests).
-            if current_actions.governing_action.policy is ActionPolicy.ASK and (
-                (
-                    approval.decided_via is ApprovalDecidedVia.SESSION_GRANT
-                    and not self._session_grant(db, ctx, current_actions)
-                )
-                or (
-                    approval.decided_via is ApprovalDecidedVia.COMMAND_GRANT
-                    and not set(
-                        actions_requiring_approval(current_actions.actions)
-                    ).issubset(actions_requiring_approval(approval.actions))
-                )
+            if (
+                current_actions.governing_action.policy is ActionPolicy.ASK
+                and approval.decided_via is ApprovalDecidedVia.COMMAND_GRANT
+                and not set(
+                    actions_requiring_approval(current_actions.actions)
+                ).issubset(actions_requiring_approval(approval.actions))
             ):
                 flow.response = http_403(SandboxProxyError.NOT_AUTHORIZED)
                 return None
@@ -758,8 +728,7 @@ class GateAddon:
             flow.response = http_403(SandboxProxyError.POLICY_DENIED)
             return None
         if (
-            ctx.chat_command_id is not None
-            and matched_actions.governing_action.policy is ActionPolicy.ASK
+            matched_actions.governing_action.policy is ActionPolicy.ASK
             and not await asyncio.to_thread(self._command_in_foreground, ctx)
             and not await asyncio.to_thread(self._command_grant, ctx, matched_actions)
         ):
@@ -814,9 +783,7 @@ class GateAddon:
                 db,
                 recognized_actions=recognized_actions,
                 user_id=ctx.user_id,
-                chat_session_id=ctx.session_id
-                if ctx.chat_command_id is not None
-                else None,
+                chat_session_id=ctx.session_id,
             )
         if MCP_UNCLASSIFIABLE_ACTION_TYPE in effective_policies:
             effective_policies[MCP_UNCLASSIFIABLE_ACTION_TYPE] = ActionPolicy.DENY
@@ -834,8 +801,6 @@ class GateAddon:
     def _command_in_foreground(self, ctx: SessionContext) -> bool:
         """A call of the chat's run waits on the command that sent the
         request, so a card can show it. False on a cache error."""
-        if ctx.chat_command_id is None:
-            return False
         try:
             return approval_cache.command_in_foreground(
                 ctx.chat_command_id, ctx.session_id, self._cache_factory(ctx.tenant_id)
@@ -855,7 +820,7 @@ class GateAddon:
         """The user approved these actions for the rest of the command."""
         command_id = ctx.chat_command_id
         action_types = approval_cache.command_grant_actions(matched_actions.actions)
-        if command_id is None or not action_types:
+        if not action_types:
             return False
         try:
             return approval_cache.command_grants_cover(
@@ -877,56 +842,6 @@ class GateAddon:
             )
             return False
 
-    def _session_grant(
-        self, db: Session, ctx: SessionContext, matched_actions: AllMatchedActions
-    ) -> bool:
-        """The user approved these identified actions for the session, or
-        for the rest of the command of a chat request."""
-        if ctx.chat_command_id is not None:
-            return self._command_grant(ctx, matched_actions)
-        if any(
-            always_asks(matched_actions.target.kind, action.action_type)
-            for action in matched_actions.actions
-        ):
-            return False
-        action_types = actions_requiring_approval(matched_actions.actions)
-        if not action_types:
-            return False
-        target = matched_actions.target
-        cache: CacheBackend | None = None
-        try:
-            cache = self._cache_factory(ctx.tenant_id)
-            if approval_cache.cached_session_grants_cover(
-                session_id=ctx.session_id,
-                integration_id=target.integration_id,
-                action_types=action_types,
-                cache=cache,
-            ):
-                return True
-        except CACHE_TRANSIENT_ERRORS as e:
-            logger.warning(
-                "approval_grant_cache_error tenant=%s session=%s "
-                "integration=%s operation=%s error=%r",
-                ctx.tenant_id,
-                short_log_id(ctx.session_id),
-                target.integration_id,
-                "check",
-                str(e),
-            )
-
-        grant_source_rows = action_approval.list_session_grant_action_approvals(
-            db,
-            session_id=ctx.session_id,
-            integration_id=target.integration_id,
-        )
-        granted_action_types = approval_cache.hydrate_session_grants(
-            session_id=ctx.session_id,
-            integration_id=target.integration_id,
-            rows=grant_source_rows,
-            cache=cache,
-        )
-        return set(action_types).issubset(granted_action_types)
-
     def _apply_session_grant(
         self,
         ctx: SessionContext,
@@ -935,24 +850,17 @@ class GateAddon:
         *,
         approval_id: UUID | None = None,
     ) -> UUID | None:
-        """Apply an existing session grant (or, for a chat request, command
-        grant) in the caller's worker thread. ``payload`` is what the row
-        stores, as for a row that shows a card."""
-        from_chat = ctx.chat_command_id is not None
-        grant = (
-            ApprovalDecidedVia.COMMAND_GRANT
-            if from_chat
-            else ApprovalDecidedVia.SESSION_GRANT
-        )
+        """Apply an existing command grant in the caller's worker thread.
+        ``payload`` is what the row stores, as for a row that shows a card."""
+        grant = ApprovalDecidedVia.COMMAND_GRANT
         try:
+            if not self._command_grant(ctx, matched_actions):
+                return None
             with get_session_with_tenant(tenant_id=ctx.tenant_id) as db:
-                if not self._session_grant(db, ctx, matched_actions):
-                    return None
                 if approval_id is None:
                     row = action_approval.insert_action_approval(
                         db,
-                        session_id=None if from_chat else ctx.session_id,
-                        chat_session_id=ctx.session_id if from_chat else None,
+                        chat_session_id=ctx.session_id,
                         command_id=ctx.chat_command_id,
                         actions=[
                             a.model_dump(mode="json") for a in matched_actions.actions
@@ -1056,12 +964,10 @@ class GateAddon:
         command's row is announced to the call that waits on the command.
         """
         actions_payload = [a.model_dump(mode="json") for a in matched_actions.actions]
-        from_chat = ctx.chat_command_id is not None
         with get_session_with_tenant(tenant_id=ctx.tenant_id) as db:
             row = action_approval.insert_action_approval(
                 db,
-                session_id=None if from_chat else ctx.session_id,
-                chat_session_id=ctx.session_id if from_chat else None,
+                chat_session_id=ctx.session_id,
                 command_id=ctx.chat_command_id,
                 actions=actions_payload,
                 app_name=matched_actions.app_name,
@@ -1074,7 +980,7 @@ class GateAddon:
         try:
             approval_cache.announce_approval(
                 approval_id,
-                ctx.chat_command_id or ctx.session_id,
+                ctx.chat_command_id,
                 self._cache_factory(ctx.tenant_id),
             )
         except Exception as e:
@@ -1101,19 +1007,6 @@ class GateAddon:
             full_log_id(ctx.session_id),
             full_log_id(approval_id),
         )
-
-        try:
-            # The chat already shows the card on the call that waits.
-            if ctx.chat_command_id is None:
-                self._notify_approval_requested(approval_id, ctx, matched_actions)
-        except Exception as e:
-            logger.warning(
-                "approval_notify_error approval=%s error=%r approval_id=%s",
-                short_log_id(approval_id),
-                str(e),
-                full_log_id(approval_id),
-            )
-
         return approval_id
 
     async def _await_decision(
@@ -1176,7 +1069,7 @@ class GateAddon:
                 return ApprovalDecision.EXPIRED
             existing = action_approval.get_action_approval(db, approval_id)
             if existing is None or existing.decision is None:
-                # FK cascade dropped the row (build_session deleted).
+                # FK cascade dropped the row (chat session deleted).
                 # Treat as expired so the upstream call is rejected.
                 logger.error(
                     "approval_row_missing tenant=%s approval=%s approval_id=%s",
@@ -1318,37 +1211,6 @@ class GateAddon:
         if pending:
             logger.info("drain_wait requests=%s", len(pending))
             await asyncio.wait(pending)
-
-    # --------------------------------------------------------------------------
-    # Notification dispatch
-    # --------------------------------------------------------------------------
-
-    def _notify_approval_requested(
-        self, approval_id: UUID, ctx: SessionContext, matched_actions: AllMatchedActions
-    ) -> None:
-        """Best-effort APPROVAL_REQUESTED notification dispatch.
-
-        Body carries no PII; the full payload lives on the action_approval row,
-        which the popover fetches when the chat loads.
-        """
-        with get_session_with_tenant(tenant_id=ctx.tenant_id) as db:
-            create_notification(
-                user_id=ctx.user_id,
-                notif_type=NotificationType.APPROVAL_REQUESTED,
-                db_session=db,
-                title="Craft is requesting approval",
-                additional_data={
-                    "approval_id": str(approval_id),
-                    "session_id": str(ctx.session_id),
-                    "action_type": matched_actions.governing_action.action_type,
-                    "action_count": len(matched_actions.actions),
-                    "app_name": matched_actions.app_name,
-                    "link": _CRAFT_SESSION_LINK_TEMPLATE.format(
-                        session_id=ctx.session_id
-                    ),
-                },
-                autocommit=True,
-            )
 
     # --------------------------------------------------------------------------
     # internal helpers
@@ -1507,10 +1369,9 @@ class GateAddon:
 
     def _resolve_gated_session(
         self, flow: http.HTTPFlow, sandbox: ResolvedSandbox, tag: str | None
-    ) -> tuple[UUID, UUID | None] | None:
-        """Resolves the originating session from the Proxy-Authorization tag:
-        the session id, and the chat VM command that the tag names. A tag
-        with a command is a chat's, a tag without one a Craft session's.
+    ) -> tuple[UUID, UUID] | None:
+        """Resolves the originating chat and chat VM command from the
+        Proxy-Authorization tag.
 
         Returns None (caller fails closed) if the tag is absent, malformed, or
         doesn't resolve to one of this user's sessions. DB errors propagate to
@@ -1534,14 +1395,8 @@ class GateAddon:
                 flow.request.host,
             )
             return None
-        exact = (
-            self._identity.resolve_session_by_id(
-                tagged_id, sandbox.user_id, sandbox.tenant_id
-            )
-            if command_id is None
-            else self._identity.resolve_chat_session(
-                tagged_id, sandbox.user_id, sandbox.tenant_id
-            )
+        exact = self._identity.resolve_chat_session(
+            tagged_id, sandbox.user_id, sandbox.tenant_id
         )
         if exact is None:
             # Stale, foreign, or tampered tag. Fail closed — do not guess.
@@ -1554,11 +1409,10 @@ class GateAddon:
             )
             return None
         logger.debug(
-            "session_verified tenant=%s sandbox=%s session=%s chat=%s host=%s",
+            "session_verified tenant=%s sandbox=%s session=%s host=%s",
             sandbox.tenant_id,
             sandbox_log_label(sandbox),
             short_log_id(exact),
-            command_id is not None,
             flow.request.host,
         )
         return exact, command_id
@@ -1576,25 +1430,18 @@ class GateAddon:
         direct = self._session_hint(flow) or _parse_proxy_auth_username(
             flow.request.headers.get("Proxy-Authorization")
         )
-        # opencode's in-process MCP client can't ride the proxy-userinfo tag
-        # (shared process, untagged base proxy), so it carries the session id in a
-        # header stamped by the per-session opencode.json, which wins for MCP
-        # requests. This is a same-user attribution hint, not a security boundary:
-        # the sandbox is one trust domain per user, so a compromised process can
-        # read any of its sessions' tags and forge this header — signing it buys
-        # nothing (the value is stored in-sandbox in plaintext). Cross-user is
-        # still blocked by the src-IP-pinned sandbox identity in resolve_sandbox.
-        mcp_header = flow.request.headers.get(MCP_SESSION_TAG_HEADER)
-        return mcp_header or cached or direct
+        return cached or direct
 
 
-def parse_session_tag(tag: str) -> tuple[UUID, UUID | None]:
-    """The session of a tag, and the chat VM command that it names. A chat
-    command sends `<chat session>.<command hex>`
-    (`daemon_harness.py:command_proxy_user`); a Craft tag is the session
-    alone. Raises ValueError for a malformed tag."""
+def parse_session_tag(tag: str) -> tuple[UUID, UUID]:
+    """The chat session of a tag, and the chat VM command that it names. A
+    chat command sends `<chat session>.<command hex>`
+    (`daemon_harness.py:command_proxy_user`). Raises ValueError for a
+    malformed tag, including a tag with no command."""
     session, separator, command = tag.partition(".")
-    return UUID(session), UUID(command) if separator else None
+    if not separator:
+        raise ValueError("session tag names no command")
+    return UUID(session), UUID(command)
 
 
 # The CLI reads a stream line of at most 1 MiB, and the card is one line.
@@ -1602,13 +1449,10 @@ _CARD_BODY_MAX_BYTES = 64 * 1024
 
 
 def _approval_payload(
-    flow: http.HTTPFlow, ctx: SessionContext, matched_actions: AllMatchedActions
+    flow: http.HTTPFlow, matched_actions: AllMatchedActions
 ) -> dict[str, Any]:
-    """What the card shows. A chat card also names the method, origin and
-    path, since one app can send to several hosts, and shows the size of a
-    body it does not show."""
-    if ctx.chat_command_id is None:
-        return matched_actions.payload
+    """What the card shows: the method, origin and path, since one app can
+    send to several hosts, and the size of a body it does not show."""
     request = flow.request
     host = f"[{request.host}]" if ":" in request.host else request.host
     payload: dict[str, Any] = {
@@ -1696,10 +1540,9 @@ def _chat_tool_hint(matched_actions: AllMatchedActions) -> str:
 def _parse_proxy_auth_username(header_value: str | None) -> str | None:
     """Extracts the basic-auth username from a `Proxy-Authorization` header.
 
-    The proxy-tag plugin encodes the BuildSession id as the username and uses a
-    placeholder password (the password is required for Python's
-    `urllib.request.ProxyHandler` to emit the header at all, but the proxy
-    treats it as discardable — see session-proxy-tag.ts). Never raises.
+    The chat VM command's proxy URL carries the session tag as the username
+    and a placeholder password (`daemon_harness.py:command_proxy_user`).
+    Never raises.
     """
     if not header_value:
         return None

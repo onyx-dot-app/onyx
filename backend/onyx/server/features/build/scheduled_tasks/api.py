@@ -6,9 +6,7 @@ Thin HTTP layer over ``onyx.db.scheduled_task``. Every handler:
 2. Calls a DB op (which enforces ownership + raises ``OnyxError``).
 3. Optionally enqueues the executor task on the ``scheduled_tasks`` queue.
 
-The router is mounted twice: at ``/scheduled-tasks`` for the chat app, and
-under ``/build`` (``backend/onyx/server/features/build/api.py``) behind the
-Craft gate for the Craft pages.
+The router is mounted at ``/scheduled-tasks``.
 """
 
 from __future__ import annotations

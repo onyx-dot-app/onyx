@@ -15,7 +15,7 @@ import { Section, toast } from "@opal/layouts";
 import { SvgLongWait } from "@opal/illustrations";
 import { useScreenSize } from "@opal/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
-import { formatRunDuration, isRunUnviewed } from "@/app/craft/v1/tasks/utils";
+import { formatRunDuration, isRunUnviewed } from "@/lib/scheduledTasks/utils";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import {

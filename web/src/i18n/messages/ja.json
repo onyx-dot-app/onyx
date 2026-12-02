@@ -3993,207 +3993,6 @@
         "unknownError": "不明なエラー"
       }
     },
-    "craft": {
-      "accessCell": {
-        "error": {
-          "message": "Craft のアクセス権を更新できませんでした"
-        }
-      },
-      "accessSummary": {
-        "description": "現在、{total} 人中 {enabledCount} 人のユーザーがアクセスできます"
-      },
-      "confirmModal": {
-        "disableBody": {
-          "description": "全員のアクセス権が解除されます。進行中のセッションには影響しません。",
-          "withExceptions": {
-            "description": "下でオンにした {enabledCount} 人のユーザーを除き、全員のアクセス権が解除されます。進行中のセッションには影響しません。"
-          }
-        },
-        "disableButton": {
-          "label": "既定で無効にする"
-        },
-        "disableHeader": {
-          "title": "Craft を既定で無効にしますか？"
-        },
-        "enableBody": {
-          "description": "{total} 人すべてのユーザーがアクセスできるようになります。Craft のエージェントはサンドボックスで実行され、あなたの認可と承認のもとで代理として動作します。",
-          "withExclusions": {
-            "description": "下でオフにした {excludedCount} 人を除き、{total} 人すべてのユーザーがアクセスできるようになります。Craft のエージェントはサンドボックスで実行され、あなたの認可と承認のもとで代理として動作します。"
-          }
-        },
-        "enableButton": {
-          "label": "全員に対して有効にする"
-        },
-        "enableHeader": {
-          "title": "すべてのユーザーで Craft を有効にしますか？"
-        }
-      },
-      "defaultToggle": {
-        "disabled": {
-          "description": "Craft は全員に対してオフです。下で個別のユーザーを切り替えられます。"
-        },
-        "disabledSuccess": {
-          "message": "Craft は既定で無効になりました"
-        },
-        "enabled": {
-          "description": "Craft は全員に対してオンです。下で個別のユーザーを切り替えられます。"
-        },
-        "enabledSuccess": {
-          "message": "Craft は既定で有効になりました"
-        },
-        "title": "Craft を既定で有効にする"
-      },
-      "emptyState": {
-        "description": "検索条件に一致するユーザーはいません。",
-        "title": "ユーザーが見つかりません"
-      },
-      "header": {
-        "description": "Onyx のエージェント型アプリビルダーである Craft を使えるユーザーを管理します。",
-        "title": "アクセス"
-      },
-      "perUserAccess": {
-        "description": "ワークスペースの既定値から変更したユーザーは、既定値が変わっても個別の設定を保持します。",
-        "title": "ユーザーごとのアクセス"
-      },
-      "saveError": {
-        "message": "設定を更新できませんでした"
-      },
-      "search": {
-        "placeholder": "ユーザーを検索..."
-      },
-      "settingsLoadError": {
-        "description": "設定の読み込みに失敗しました。ページを再読み込みしてください。"
-      },
-      "table": {
-        "accessColumn": {
-          "header": "アクセス"
-        },
-        "footer": {
-          "units": "ユーザー"
-        },
-        "groupsColumn": {
-          "header": "グループ"
-        },
-        "userColumn": {
-          "header": "ユーザー"
-        }
-      },
-      "unavailable": {
-        "description": "Craft はデプロイごとに Onyx が有効にします。利用するには、Onyx の担当者にお問い合わせください。",
-        "title": "このデプロイでは Craft を利用できません"
-      },
-      "usersLoadError": {
-        "description": "ユーザーの読み込みに失敗しました。ページを再読み込みしてください。"
-      }
-    },
-    "craftPreferences": {
-      "baseInstructions": {
-        "description": "入力した指示が追加される、組み込みのプロンプトです。動的な部分はセッションごとに埋められます。",
-        "loadError": {
-          "description": "基本の指示を読み込めませんでした。"
-        },
-        "title": "基本の指示を表示"
-      },
-      "defaultModel": {
-        "clearButton": {
-          "label": "クリア"
-        },
-        "help": {
-          "description": "Craft は新しいセッションとスケジュール済みタスクにこのモデルを使います。未設定の場合、Craft はワークスペースの既定のチャットモデルに戻ります。"
-        },
-        "inheritedTag": {
-          "label": "ワークスペースの既定値"
-        },
-        "label": "既定のモデル",
-        "placeholder": "モデルを選択",
-        "resetError": {
-          "message": "既定のモデルをクリアできませんでした"
-        },
-        "saveError": {
-          "message": "既定のモデルを保存できませんでした"
-        }
-      },
-      "header": {
-        "description": "Craft の組み込み動作に加えて、すべての Craft エージェントが従う既定のモデルとワークスペース全体の指示です。",
-        "title": "設定"
-      },
-      "instructions": {
-        "charCount": {
-          "label": "{count} / {max}"
-        },
-        "help": {
-          "description": "変更はセッションの開始時または復元時に適用されます。実行中のセッションには反映されません。"
-        },
-        "label": "ワークスペースの指示",
-        "placeholder": "例: 常に当社のブランドガイドラインに従い、簡潔で丁寧な文章にする。"
-      },
-      "resetButton": {
-        "label": "既定値に戻す"
-      },
-      "resetModal": {
-        "body": {
-          "description": "新しい Craft セッションは、組み込みの指示だけで実行されます。ワークスペースの指示は全員から削除されます。"
-        },
-        "header": {
-          "title": "Craft の指示をリセットしますか？"
-        },
-        "resettingLabel": "リセットしています…",
-        "submitButton": {
-          "label": "リセット"
-        }
-      },
-      "saveButton": {
-        "label": "保存",
-        "savingLabel": "保存しています…"
-      },
-      "saveError": {
-        "message": "指示を保存できませんでした"
-      },
-      "saveSuccess": {
-        "message": "Craft の指示を保存しました"
-      },
-      "settingsLoadError": {
-        "description": "設定の読み込みに失敗しました。ページを再読み込みしてください。"
-      },
-      "tryInCraftButton": {
-        "label": "Craft で試す"
-      },
-      "unavailable": {
-        "description": "Craft はデプロイごとに Onyx が有効にします。利用するには、Onyx の担当者にお問い合わせください。",
-        "title": "このデプロイでは Craft を利用できません"
-      },
-      "publishing": {
-        "title": "スキルの公開",
-        "open": {
-          "label": "オープン",
-          "description": "スキルの作成者はすぐに組織に公開できます。"
-        },
-        "requiresReview": {
-          "label": "レビューが必要",
-          "description": "管理者が各公開と各更新を承認します。"
-        },
-        "off": {
-          "label": "オフ",
-          "description": "管理者だけがスキルを組織に公開できます。"
-        },
-        "saveSuccess": {
-          "message": "設定を保存しました。"
-        },
-        "saveError": {
-          "message": "設定を保存できませんでした。"
-        },
-        "defaultAccess": {
-          "title": "デフォルトのアクセス",
-          "description": "独自の設定がない公開済みスキルすべてに適用されます。後から公開されるスキルも含みます。",
-          "loadFailed": "デフォルトのアクセスを読み込めませんでした。",
-          "retry": "再試行"
-        },
-        "sharing": {
-          "title": "共有",
-          "description": "メンバーはスキルをユーザーやグループと共有できます。スキル管理者は常に共有できます。"
-        }
-      }
-    },
     "credentials": {
       "card": {
         "createdOn": {
@@ -4949,50 +4748,6 @@
         "missedDeadline": {
           "label": "期限までに報告がありませんでした"
         }
-      }
-    },
-    "externalApps": {
-      "apps": {
-        "empty": {
-          "addButton": {
-            "label": "アプリを追加"
-          },
-          "description": "アプリを追加すると、組織の全員が使用できるようになります。",
-          "title": "アプリがまだありません"
-        },
-        "tab": {
-          "label": "アプリ"
-        }
-      },
-      "card": {
-        "deleteAction": {
-          "label": "削除"
-        },
-        "deleteModal": {
-          "description": "組織全体からこのアプリを削除します。設定、すべてのメンバーの接続、プロバイダー管理のスキルがすべて削除されます。",
-          "submit": {
-            "label": "アプリを削除"
-          },
-          "title": "「{name}」を削除しますか？"
-        },
-        "toasts": {
-          "deleteFailed": "「{name}」を削除できませんでした"
-        }
-      },
-      "loading": {
-        "label": "読み込んでいます…"
-      },
-      "mcpServers": {
-        "empty": {
-          "description": "アクションでサーバーを接続してから、ここで組織向けに有効にしてください。",
-          "title": "MCP サーバーがまだありません"
-        },
-        "tab": {
-          "label": "MCP サーバー"
-        }
-      },
-      "page": {
-        "description": "組織の Craft エージェントが使用できるアプリを設定します。各メンバーは Craft のアプリページで自分のアカウントを接続します。"
       }
     },
     "federated": {
@@ -9825,7 +9580,7 @@
         "description": "ワークスペースの言語モデルを Claude Code や Cursor などの外部ツールからスコープ付きアクセストークンで呼び出せるようにします。呼び出しは設定済みのプロバイダーに課金されます。",
         "toggle": {
           "title": "LLM ゲートウェイを有効化",
-          "description": "オフにすると、すべてのゲートウェイエンドポイントがリクエストを拒否し、既存のトークンは動作しなくなり、トークン選択からゲートウェイスコープが非表示になります。Craft サンドボックスのトラフィックは Craft 設定で個別に制御されます。"
+          "description": "オフにすると、すべてのゲートウェイエンドポイントがリクエストを拒否し、既存のトークンは動作しなくなり、トークン選択からゲートウェイスコープが非表示になります。"
         }
       },
       "tierTooltip": "LLM ゲートウェイには Business プランまたは Enterprise プランが必要です。",
@@ -10739,7 +10494,7 @@
         "title": "インストール設定",
         "description": "組織内でこの連携を使える人。",
         "notAvailable": "非公開。所有者と共有相手だけが使えます。",
-        "required": "自分のアカウントでサインインするメンバーは、チャットと Craft を使う前に接続する必要があります。"
+        "required": "自分のアカウントでサインインするメンバーは、チャットを使う前に接続する必要があります。"
       },
       "ownedBy": "所有者: {owner}",
       "groupAccess": {
@@ -10896,6 +10651,37 @@
         "vmsOfCap": "{count, plural, other {# 台の VM}} / {cap}",
         "templates": "テンプレート: {templates}",
         "noTemplates": "テンプレートなし"
+      }
+    },
+    "skillPublishing": {
+      "title": "スキルの公開",
+      "open": {
+        "label": "オープン",
+        "description": "スキルの作成者はすぐに組織に公開できます。"
+      },
+      "requiresReview": {
+        "label": "レビューが必要",
+        "description": "管理者が各公開と各更新を承認します。"
+      },
+      "off": {
+        "label": "オフ",
+        "description": "管理者だけがスキルを組織に公開できます。"
+      },
+      "saveSuccess": {
+        "message": "設定を保存しました。"
+      },
+      "saveError": {
+        "message": "設定を保存できませんでした。"
+      },
+      "defaultAccess": {
+        "title": "デフォルトのアクセス",
+        "description": "独自の設定がない公開済みスキルすべてに適用されます。後から公開されるスキルも含みます。",
+        "loadFailed": "デフォルトのアクセスを読み込めませんでした。",
+        "retry": "再試行"
+      },
+      "sharing": {
+        "title": "共有",
+        "description": "メンバーはスキルをユーザーやグループと共有できます。スキル管理者は常に共有できます。"
       }
     }
   },
@@ -12170,16 +11956,6 @@
           "tooltip": "停止 · esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "セッションの準備を待っています..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "スキル: {name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "アプリ"
@@ -12204,11 +11980,6 @@
         },
         "manageSkills": {
           "label": "スキルを管理"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "{label} を削除"
         }
       },
       "microphoneButton": {
@@ -12248,12 +12019,6 @@
           "removeButton": {
             "ariaLabel": "貼り付けたテキストを削除"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "追加メニューを開く",
-          "tooltip": "追加"
         }
       },
       "queuedMessageBar": {
@@ -13927,6 +13692,31 @@
         "error": "ファイルをアップロードできませんでした。もう一度お試しください。"
       },
       "answerError": "ページに応答できませんでした。もう一度お試しください。"
+    },
+    "toolCards": {
+      "read": {
+        "emptyFile": {
+          "label": "（空のファイル）"
+        },
+        "moreLines": {
+          "label": "{count, plural, one {残り #行} other {残り #行}}"
+        },
+        "showAll": {
+          "button": "すべて表示"
+        }
+      },
+      "diff": {
+        "stat": {
+          "label": "{added, plural, other {#行追加}}、{removed, plural, other {#行削除}}"
+        },
+        "unchangedLines": {
+          "label": "{count, plural, one {変更なしの行 #行} other {変更なしの行 #行}}"
+        },
+        "viewToggle": {
+          "sideBySideTooltip": "並列表示に切り替え",
+          "unifiedTooltip": "統合表示に切り替え"
+        }
+      }
     }
   },
   "common": {
@@ -14586,1164 +14376,6 @@
       },
       "submitError": "決定を送信できませんでした。もう一度お試しください。",
       "actionWithDescription": "{action}: {description}"
-    }
-  },
-  "craft": {
-    "agentSwitcher": {
-      "mainAgent": {
-        "label": "メインエージェント"
-      },
-      "subagentFallback": {
-        "label": "サブエージェント"
-      },
-      "switch": {
-        "ariaLabel": "エージェントを切り替える"
-      }
-    },
-    "apps": {},
-    "artifactsTab": {
-      "download": {
-        "button": "ダウンロード"
-      },
-      "empty": {
-        "description": "出力ファイルとウェブアプリがここに表示されます",
-        "title": "まだアーティファクトがありません"
-      },
-      "nextjsApp": {
-        "label": "Next.js アプリケーション"
-      },
-      "openItem": {
-        "ariaLabel": "{name} を開く"
-      },
-      "toggleItem": {
-        "ariaLabel": "{name} を開閉"
-      },
-      "status": {
-        "loading": "出力を読み込み中…",
-        "incomplete": "一部の出力を表示できませんでした。「ファイル」を開いてワークスペースを確認してください。",
-        "error": "出力を更新できませんでした。もう一度お試しください。"
-      }
-    },
-    "chatPanel": {
-      "input": {
-        "continuePlaceholder": "会話を続ける...",
-        "subagentPlaceholder": "メッセージを送るにはメインエージェントに切り替えてください"
-      },
-      "openSidebar": {
-        "ariaLabel": "サイドバーを開く"
-      },
-      "outputPanel": {
-        "closeTooltip": "出力パネルを閉じる",
-        "openTooltip": "出力パネルを開く"
-      },
-      "responseStopped": {
-        "label": "応答を停止しました"
-      },
-      "scrollToBottom": {
-        "label": "一番下へ移動"
-      },
-      "toast": {
-        "operationWait": "現在の操作が完了するまでお待ちください。",
-        "sandboxWait": "サンドボックスの初期化をお待ちください"
-      },
-      "loadError": {
-        "title": "セッションを読み込めませんでした",
-        "retry": "再試行"
-      },
-      "queuedSendError": {
-        "title": "待機中のメッセージを送信できませんでした"
-      },
-      "settlementError": {
-        "title": "タスクの完了を確認できませんでした",
-        "description": "もう一度試して、タスクを確認し、保存された回答を読み込んでください。"
-      }
-    },
-    "compaction": {
-      "marker": {
-        "label": "スペース確保のためコンテキストを圧縮しました"
-      }
-    },
-    "connectDataBanner": {
-      "cta": {
-        "label": "データを接続"
-      }
-    },
-    "debugLogs": {
-      "clear": {
-        "tooltip": "クリア"
-      },
-      "copy": {
-        "doneTooltip": "コピーしました",
-        "tooltip": "表示中の行をコピー"
-      },
-      "empty": {
-        "noLines": "まだ行がありません。",
-        "noMatch": "\"{filter}\" に一致する行はありません",
-        "waiting": "最初のログ行を待っています…"
-      },
-      "error": {
-        "endpointDisabled": "デバッグエンドポイントが無効です (ENABLE_OPENCODE_DEBUGGING=false)",
-        "http": "HTTP {status}",
-        "noSandbox": "ログを取得できる実行中のサンドボックスがありません"
-      },
-      "filter": {
-        "placeholder": "フィルター…"
-      },
-      "lines": {
-        "count": "{count, plural, one {# 行} other {# 行}}",
-        "filteredCount": "{visible, number} / {total, number} 行"
-      },
-      "modal": {
-        "description": "サンドボックスコンテナのライブテール — 開発/デバッグ専用。",
-        "title": "Opencode Pod ログ"
-      },
-      "newSincePaused": {
-        "button": "+{count, number} 件の新着 · 移動"
-      },
-      "open": {
-        "button": "Pod ログ"
-      },
-      "status": {
-        "closed": "終了",
-        "connecting": "接続中",
-        "error": "エラー",
-        "paused": "一時停止中",
-        "streaming": "ストリーミング中"
-      }
-    },
-    "entryMenu": {
-      "addFiles": {
-        "label": "ファイルや写真を追加"
-      },
-      "apps": {
-        "label": "アプリ"
-      },
-      "browseSkills": {
-        "label": "スキルを見る"
-      },
-      "connect": {
-        "hint": "接続"
-      },
-      "connectApp": {
-        "label": "アプリを接続"
-      },
-      "library": {
-        "label": "ライブラリ"
-      },
-      "manageLibrary": {
-        "label": "ライブラリを管理…"
-      },
-      "mcpServer": {
-        "description": "MCP サーバー"
-      },
-      "skills": {
-        "label": "スキル"
-      }
-    },
-    "filePreview": {
-      "cannotPreview": {
-        "title": "このファイル形式のプレビューは現在サポートされていません"
-      },
-      "error": {
-        "inline": "エラー: {message}",
-        "title": "プレビューを読み込めませんでした",
-        "description": "もう一度お試しいただくか、ファイルをダウンロードして開いてください。"
-      },
-      "loading": {
-        "label": "ファイルを読み込んでいます..."
-      },
-      "noContent": {
-        "label": "コンテンツがありません"
-      },
-      "csv": {
-        "truncated": "プレビューは{rows, number}行、{columns, number}列、{cells, number}セルまでです。すべてのデータを見るには元のファイルをダウンロードしてください。",
-        "malformed": "このCSVには引用符で囲まれた無効なフィールドがあります。確認するには元のファイルをダウンロードしてください。"
-      },
-      "imageTooLarge": {
-        "description": "10 MBまでの画像をプレビューできます。ファイルをダウンロードして開いてください。",
-        "title": "画像が大きすぎるためプレビューできません"
-      },
-      "unsupported": {
-        "description": "ファイルをダウンロードして内容を確認してください。"
-      },
-      "download": {
-        "label": "ファイルをダウンロード"
-      },
-      "tooLarge": {
-        "title": "ファイルが大きすぎるためプレビューできません",
-        "description": "ここでは{size, number} MBまでのファイルをプレビューできます。ファイルをダウンロードして開いてください。"
-      },
-      "playback": {
-        "title": "再生は未対応です",
-        "description": "お使いのブラウザーではこのファイルを再生できません。ダウンロードして開いてください。"
-      }
-    },
-    "filesTab": {
-      "empty": {
-        "description": "ビルド中に作成されたファイルがここに表示されます",
-        "title": "まだファイルがありません"
-      },
-      "error": {
-        "title": "ファイルの読み込みエラー"
-      },
-      "loading": {
-        "label": "ファイルを読み込んでいます..."
-      },
-      "preparing": {
-        "description": "開発環境をセットアップしています",
-        "title": "サンドボックスを準備しています..."
-      },
-      "download": {
-        "label": "ダウンロード"
-      },
-      "partial": {
-        "label": "一部のフォルダーを読み込めませんでした。更新してもう一度お試しください。"
-      },
-      "noMatches": {
-        "label": "一致するファイルはありません"
-      },
-      "previousPage": {
-        "label": "前のページ"
-      },
-      "nextPage": {
-        "label": "次のページ"
-      },
-      "page": {
-        "label": "{total}ページ中{page}ページ"
-      },
-      "upload": {
-        "label": "ファイルをアップロード",
-        "error": "ファイルをアップロードできませんでした。もう一度お試しください。"
-      },
-      "emptyDirectory": {
-        "label": "このディレクトリにはファイルがありません"
-      }
-    },
-    "imagePreview": {
-      "background": {
-        "contrast": "コントラスト背景"
-      },
-      "error": {
-        "description": "画像を表示できませんでした",
-        "title": "画像を読み込めませんでした"
-      },
-      "loading": {
-        "label": "画像を読み込んでいます..."
-      },
-      "preview": {
-        "ariaLabel": "{name} のプレビュー"
-      }
-    },
-    "inputBar": {
-      "entryInfo": {
-        "connected": "接続済み",
-        "connectionRequired": "接続が必要です"
-      },
-      "plusMenu": {
-        "tooltip": "ファイルやスキルを追加"
-      },
-      "contextRing": {
-        "label": "コンテキストウィンドウの使用量",
-        "tooltip": "コンテキストの {percent}% を使用"
-      }
-    },
-    "interruptHint": {
-      "stopping": {
-        "label": "停止しています…"
-      },
-      "toInterrupt": {
-        "label": "で中断"
-      }
-    },
-    "intro": {
-      "returnHome": {
-        "button": "ホームに戻る"
-      },
-      "startCrafting": {
-        "button": "クラフトを始める"
-      },
-      "wordmark": {
-        "label": "Craft"
-      }
-    },
-    "llmPopover": {
-      "noModels": {
-        "label": "モデルが見つかりません"
-      },
-      "recommended": {
-        "label": "おすすめ"
-      },
-      "recommendedOnly": {
-        "label": "おすすめのモデルのみ"
-      }
-    },
-    "messageList": {
-      "turnFailed": {
-        "message": "ターンが失敗しました。"
-      }
-    },
-    "onboarding": {
-      "livingMap": {
-        "examplePrompts": {
-          "flakyRetryTest": "「不安定なリトライテストを直して PR を作成して。」",
-          "launchDeck": "「Drive のブリーフから春のローンチ資料を作って。」",
-          "rfpSecurity": "「メールにある RFP に当社のセキュリティ情報を記入して。」",
-          "slackToLinear": "「Slack での議論を Linear のチケットにまとめて。」",
-          "vendorSpend": "「第2四半期のベンダー支出を Drive のドキュメントにまとめて。」"
-        },
-        "modal": {
-          "backButton": "戻る",
-          "ctaButton": "Craft に仕事を任せる",
-          "nextButton": "次へ",
-          "title": "Craft の紹介"
-        },
-        "outputs": {
-          "ariaLabel": "成果物: {name}",
-          "githubPr": {
-            "caption": "レビュー待ち",
-            "label": "GitHub PR"
-          },
-          "googleDoc": {
-            "caption": "あなたの Drive に保存",
-            "label": "Google ドキュメント"
-          },
-          "liveApp": {
-            "caption": "ホスト済み、リンクで共有",
-            "label": "ライブアプリ"
-          }
-        },
-        "prompt": {
-          "label": "あなたのプロンプト"
-        },
-        "schedule": {
-          "ariaLabel": "スケジュール済みタスク: このプロンプトをタイマーで再実行します",
-          "caption": "不在の間も実行されます",
-          "label": "毎週月曜 8:00"
-        },
-        "sources": {
-          "connectedAriaLabel": "接続済みソース: {name}",
-          "yourFiles": {
-            "ariaLabel": "アップロードしたファイル",
-            "label": "あなたのファイル"
-          }
-        },
-        "stages": {
-          "constellation": {
-            "caption": "マップの任意の場所をクリックすると、もう一度見られます。",
-            "title": "これが Craft です。次はあなたの番です。"
-          },
-          "machine": {
-            "caption": "あなたが見えるものだけを読み取り、秘密には触れません。",
-            "title": "専用のマシンで動作します。"
-          },
-          "output": {
-            "caption": "オンデマンドでも、不在の間のスケジュール実行でも。",
-            "title": "完成した成果物が出てきます。"
-          },
-          "prompt": {
-            "caption": "結果を伝えるだけで、あとは Craft が引き受けます。",
-            "title": "Craft に実際の仕事を任せましょう。"
-          }
-        },
-        "team": {
-          "ariaLabel": "あなたのチーム: リンク 1 つで Craft の成果を共有",
-          "caption": "リンク 1 つで共有",
-          "label": "あなたのチーム"
-        },
-        "workspace": {
-          "approvalPill": "あなたの承認を待っています",
-          "label": "Craft のワークスペース",
-          "sandboxBadge": "隔離されたサンドボックス"
-        }
-      },
-      "llmLocked": {
-        "backToChatButton": "チャットに戻る",
-        "description": "Onyx Craft にはモデルプロバイダーが必要で、設定できるのは管理者のみです。管理者に Anthropic、OpenAI、または OpenRouter の接続を依頼してください。",
-        "title": "LLM プロバイダーが必要です"
-      },
-      "llmSetup": {
-        "description": "Craft エージェントがビルドするにはモデルプロバイダーが必要です。",
-        "title": "モデルプロバイダーを接続"
-      },
-      "welcomeMock": {
-        "input": {
-          "placeholder": "データを分析してダッシュボードを作成..."
-        },
-        "modelPill": {
-          "label": "Claude Opus 4.8"
-        },
-        "promptPills": {
-          "engineering": "エンジニアリング",
-          "marketing": "マーケティング",
-          "product": "プロダクト",
-          "sales": "営業"
-        }
-      }
-    },
-    "outputPanel": {
-      "closeTab": {
-        "ariaLabel": "{fileName} を閉じる"
-      },
-      "artifactsEmpty": {
-        "tooltip": "何かを作り始めるとアーティファクトが表示されます！"
-      },
-      "devServerStarting": {
-        "tooltip": "開発サーバーを起動しています..."
-      },
-      "noWebapp": {
-        "label": "このセッションにはまだWebアプリがありません"
-      }
-    },
-    "pdfPreview": {
-      "controls": {
-        "label": "PDFの操作"
-      },
-      "thumbnails": {
-        "toggle": "ページのサムネイルを表示・非表示",
-        "resize": "ページのサムネイルの幅を変更",
-        "label": "ページのサムネイル"
-      },
-      "page": {
-        "previous": "前のページ",
-        "next": "次のページ",
-        "counter": "{current} / {total}",
-        "preview": "ページ{page}のプレビュー",
-        "select": "ページ{page}に移動"
-      },
-      "zoom": {
-        "out": "縮小",
-        "in": "拡大",
-        "label": "ズーム",
-        "fitWidth": "幅に合わせる",
-        "fitPage": "ページに合わせる"
-      },
-      "error": {
-        "description": "PDF ファイルを読み込めませんでした。",
-        "title": "PDF をプレビューできません"
-      },
-      "frame": {
-        "title": "PDF プレビュー"
-      },
-      "loading": {
-        "label": "PDF を読み込んでいます..."
-      }
-    },
-    "pptxPreview": {
-      "controls": {
-        "label": "プレゼンテーションの操作"
-      },
-      "thumbnails": {
-        "toggle": "スライドのサムネイルを表示・非表示"
-      },
-      "resize": {
-        "ariaLabel": "スライドのサムネイルの幅を変更"
-      },
-      "slides": {
-        "label": "スライド"
-      },
-      "previous": {
-        "label": "前のスライド"
-      },
-      "next": {
-        "label": "次のスライド"
-      },
-      "converting": {
-        "label": "プレビューを準備中..."
-      },
-      "empty": {
-        "label": "このプレゼンテーションにはスライドがありません"
-      },
-      "error": {
-        "title": "プレゼンテーションをプレビューできません"
-      },
-      "loadingSlide": {
-        "label": "スライドを読み込んでいます..."
-      },
-      "slide": {
-        "counter": "スライド {current} / {total}"
-      }
-    },
-    "previewTab": {
-      "empty": {
-        "description": "ウェブアプリが起動すると、ここにライブプレビューが表示されます。"
-      },
-      "frame": {
-        "title": "ウェブアプリのプレビュー"
-      },
-      "starting": {
-        "description": "依存関係をインストールして起動しています。",
-        "title": "開発サーバーを起動しています..."
-      }
-    },
-    "redirect": {
-      "redirecting": {
-        "label": "リダイレクト中..."
-      }
-    },
-    "sandboxAsleep": {
-      "dismiss": {
-        "button": "閉じる"
-      },
-      "modal": {
-        "description": "しばらく操作がなかったためスリープしました。作業内容は保存されています。再開するには起動してください。",
-        "title": "サンドボックスがスリープしました"
-      },
-      "wake": {
-        "button": "サンドボックスを起動"
-      }
-    },
-    "setupCard": {
-      "appFallback": {
-        "label": "外部アプリ {id}"
-      },
-      "connect": {
-        "title": "{app} を接続"
-      },
-      "connected": {
-        "title": "{app} を接続しました。"
-      },
-      "error": {
-        "generic": "問題が発生しました。もう一度お試しください。",
-        "notConfigurable": "このアプリはここからは設定できません。",
-        "startFailed": "設定を開始できませんでした"
-      },
-      "loading": {
-        "button": "読み込み中…"
-      },
-      "notNow": {
-        "button": "今はしない"
-      },
-      "reason": {
-        "fallback": "このタスクを続けるにはエージェントに {app} が必要です。"
-      },
-      "skipped": {
-        "title": "{app} の接続をスキップしました。"
-      },
-      "waiting": {
-        "button": "待機中…"
-      }
-    },
-    "share": {
-      "copyLink": {
-        "ariaLabel": "リンクをコピー"
-      },
-      "organization": {
-        "description": "あなたの {appName} にログインしている人は誰でもこのアプリを表示できます。",
-        "label": "組織"
-      },
-      "private": {
-        "description": "このアプリを表示できるのはあなただけです。",
-        "label": "非公開"
-      },
-      "share": {
-        "label": "共有"
-      },
-      "shared": {
-        "label": "共有中"
-      },
-      "trigger": {
-        "ariaLabel": "ウェブアプリを共有"
-      }
-    },
-    "sideBar": {
-      "apps": {
-        "label": "アプリ"
-      },
-      "backToChat": {
-        "label": "チャットに戻る"
-      },
-      "delete": {
-        "label": "削除"
-      },
-      "deleteModal": {
-        "body": "Craft セッションとそのすべてのデータが完全に削除されます。この操作は元に戻せません。",
-        "confirm": "削除",
-        "deleting": "削除しています...",
-        "title": "「{title}」を削除しますか？"
-      },
-      "newSession": {
-        "label": "新しいセッション"
-      },
-      "options": {
-        "label": "セッションのオプション"
-      },
-      "rename": {
-        "label": "名前を変更"
-      },
-      "scheduledTasks": {
-        "label": "スケジュールされたタスク"
-      },
-      "sessions": {
-        "empty": "さあ、作り始めましょう！セッション履歴がここに表示されます。",
-        "title": "セッション"
-      },
-      "toast": {
-        "deleteFailed": "セッションを削除できませんでした",
-        "deleted": "「{title}」を削除しました。"
-      },
-      "customize": {
-        "label": "カスタマイズ"
-      }
-    },
-    "skillsStale": {
-      "notice": {
-        "description": "最新のスキルとアプリアクセスを適用するには、このセッションを再読み込みしてください。",
-        "title": "エージェントの機能が変更されました"
-      },
-      "reload": {
-        "button": "再読み込み",
-        "inProgress": "再読み込み中…"
-      },
-      "toast": {
-        "reloadFailed": "セッションを再読み込みできませんでした"
-      }
-    },
-    "subagentView": {
-      "notFound": {
-        "label": "サブエージェントが見つかりません。"
-      }
-    },
-    "suggestedPrompts": {
-      "close": {
-        "ariaLabel": "候補を閉じる"
-      }
-    },
-    "tasks": {
-      "detailPage": {
-        "confirmDelete": {
-          "deleteButton": "削除",
-          "deletingButton": "削除中...",
-          "description": "今後の実行を停止し、タスクを削除します。過去の実行履歴（および関連セッション）は監査のため保持されます。",
-          "title": "「{name}」を削除しますか？"
-        },
-        "deleteButton": "削除",
-        "editButton": "編集",
-        "fallbackTitle": "スケジュール済みタスク",
-        "loadFailed": "スケジュール済みタスクを読み込めませんでした。",
-        "missingTaskId": "タスク ID がありません。",
-        "pauseButton": "一時停止",
-        "resumeButton": "再開",
-        "runHistoryTab": "実行履歴",
-        "runNowButton": "1回実行",
-        "toasts": {
-          "deleteFailed": "タスクを削除できませんでした",
-          "deleted": "「{name}」を削除しました。",
-          "paused": "タスクを一時停止しました。",
-          "resumed": "タスクを再開しました。",
-          "runQueued": "「{name}」の実行をキューに追加しました。",
-          "runStartFailed": "実行を開始できませんでした",
-          "statusUpdateFailed": "ステータスを更新できませんでした"
-        }
-      },
-      "editPage": {
-        "fallbackTitle": "スケジュール済みタスクを編集",
-        "loadFailed": "スケジュール済みタスクを読み込めませんでした。",
-        "missingTaskId": "タスク ID がありません。",
-        "title": "「{name}」を編集"
-      },
-      "form": {
-        "errors": {
-          "nameRequired": "名前は必須です。",
-          "promptRequired": "プロンプトは必須です。"
-        },
-        "fields": {
-          "name": {
-            "label": "名前",
-            "placeholder": "例: 週次の顧客エスカレーションまとめ"
-          },
-          "prompt": {
-            "description": "このメッセージはタスクが発火するたびに Craft に送信されます。",
-            "label": "プロンプト",
-            "placeholder": "各実行で Craft が行うべきことを記述..."
-          },
-          "schedule": {
-            "label": "スケジュール"
-          }
-        },
-        "saveAndRunNowButton": "保存して今すぐ実行",
-        "saveButton": "保存",
-        "saveChangesButton": "変更を保存",
-        "savingLabel": "保存中...",
-        "toasts": {
-          "created": "スケジュール済みタスクを作成しました。",
-          "createdAndQueued": "スケジュール済みタスクを作成し、キューに追加しました。",
-          "saveFailed": "スケジュール済みタスクを保存できませんでした",
-          "updated": "スケジュール済みタスクを更新しました。"
-        }
-      },
-      "listPage": {
-        "columns": {
-          "lastRun": "前回の実行",
-          "name": "名前",
-          "nextRun": "次回の実行",
-          "schedule": "スケジュール",
-          "status": "ステータス"
-        },
-        "confirmDelete": {
-          "deleteButton": "削除",
-          "deletingButton": "削除中...",
-          "description": "今後の実行を停止し、タスクを削除します。過去の実行履歴（および関連セッション）は監査のため保持されます。",
-          "title": "「{name}」を削除しますか？"
-        },
-        "empty": {
-          "description": "スケジュール済みタスクはまだ作成されていません。",
-          "title": "スケジュール済みタスクが見つかりません"
-        },
-        "errors": {
-          "loadFailed": "スケジュール済みタスクを読み込めませんでした。",
-          "tryAgainButton": "再試行"
-        },
-        "header": {
-          "description": "Craft のプロンプトをタイマーで実行します。発火するたびに新しいセッションが作成され、バックグラウンドで実行されます。",
-          "title": "スケジュール済みタスク"
-        },
-        "newTaskButton": "新しいスケジュール済みタスク",
-        "rowActions": {
-          "deleteTooltip": "削除"
-        },
-        "toasts": {
-          "deleteFailed": "タスクを削除できませんでした",
-          "deleted": "「{name}」を削除しました。"
-        }
-      },
-      "newPage": {
-        "description": "プロンプトとスケジュールを保存すると、Craft がタイマーで実行します。",
-        "title": "新しいスケジュール済みタスク"
-      },
-      "runHistory": {
-        "columns": {
-          "duration": "所要時間",
-          "started": "開始",
-          "status": "ステータス",
-          "summary": "概要",
-          "trigger": "トリガー"
-        },
-        "empty": {
-          "label": "まだ実行はありません。タスクは発火のたびに実行を作成します。上の「1回実行」も使えます。"
-        },
-        "errors": {
-          "loadFailed": "実行履歴を読み込めませんでした。",
-          "tryAgainButton": "再試行"
-        },
-        "loadMore": {
-          "button": "さらに読み込む",
-          "loadingButton": "読み込み中..."
-        },
-        "nonClickable": {
-          "noSession": "この実行はまだセッションを作成していません。",
-          "queued": "この実行はまだ開始されていないため、開くセッションがありません。",
-          "skipped": "前の実行がまだ進行中だったためこの実行はスキップされ、セッションは作成されませんでした。"
-        },
-        "status": {
-          "notOpenableAriaLabel": "開けません"
-        },
-        "trigger": {
-          "runNow": "1回実行",
-          "schedule": "スケジュール"
-        },
-        "markAllViewed": {
-          "label": "すべて閲覧済みにする",
-          "error": "実行を閲覧済みにできませんでした。もう一度お試しください。"
-        }
-      },
-      "scheduleEditor": {
-        "localTimeHint": "時刻にはローカルのタイムゾーンを使用します。",
-        "dailyWeekly": {
-          "atLabel": "時刻",
-          "daysLabel": "曜日",
-          "runsEveryDay": "毎日実行されます",
-          "runsOn": "{days} に実行されます"
-        },
-        "interval": {
-          "everyLabel": "繰り返し間隔"
-        },
-        "intervalUnits": {
-          "days": "日",
-          "hours": "時間",
-          "minutes": "分"
-        },
-        "tabs": {
-          "dailyWeekly": "毎日 / 毎週",
-          "interval": "間隔",
-          "advanced": "詳細"
-        },
-        "weekdays": {
-          "fri": "金",
-          "mon": "月",
-          "sat": "土",
-          "sun": "日",
-          "thu": "木",
-          "tue": "火",
-          "wed": "水"
-        },
-        "advanced": {
-          "cronLabel": "cron 式",
-          "hint": "5 つのフィールド: 分、時、日、月、曜日。式は UTC で実行されます。",
-          "placeholder": "例: 0 9 * * 1-5"
-        },
-        "errors": {
-          "intervalNotPositiveInteger": "間隔は 1 以上の整数である必要があります。",
-          "minutesIntervalTooLong": "59 分を超える間隔には時間単位を使用してください。",
-          "hoursIntervalTooLong": "23 時間を超える間隔には毎日のスケジュールを使用してください。",
-          "dayIntervalTimeRequired": "日単位の間隔には時刻を選択してください。",
-          "timeRequired": "時刻を選択してください。",
-          "weekdayOutOfRange": "曜日の値は 0〜6（日〜土）である必要があります。",
-          "cronRequired": "cron 式を入力してください。",
-          "cronFieldCount": "cron はちょうど 5 つのフィールド（分 時 日 月 曜日）が必要です。"
-        }
-      },
-      "unviewedResults": "新しい結果"
-    },
-    "todoList": {
-      "empty": {
-        "label": "タスクはありません"
-      },
-      "header": {
-        "title": "タスク"
-      },
-      "progress": {
-        "label": "{completed}/{total} 完了"
-      }
-    },
-    "toolCards": {
-      "bash": {
-        "noOutput": {
-          "label": "出力はありません"
-        }
-      },
-      "diff": {
-        "stat": {
-          "label": "{added, plural, other {#行追加}}、{removed, plural, other {#行削除}}"
-        },
-        "unchangedLines": {
-          "label": "{count, plural, one {変更なしの行 #行} other {変更なしの行 #行}}"
-        },
-        "viewToggle": {
-          "sideBySideTooltip": "並列表示に切り替え",
-          "unifiedTooltip": "統合表示に切り替え"
-        }
-      },
-      "generic": {
-        "noOutput": {
-          "label": "まだ出力はありません..."
-        }
-      },
-      "group": {
-        "working": {
-          "label": "作業中..."
-        }
-      },
-      "read": {
-        "emptyFile": {
-          "label": "（空のファイル）"
-        },
-        "moreLines": {
-          "label": "{count, plural, one {残り #行} other {残り #行}}"
-        },
-        "showAll": {
-          "button": "すべて表示"
-        }
-      },
-      "search": {
-        "noMatches": {
-          "label": "一致なし"
-        }
-      }
-    },
-    "uploadFiles": {
-      "errors": {
-        "fileTooLarge": "ファイルが大きすぎます（{size}）。上限は {max} です。",
-        "network": "ネットワークエラー",
-        "notFound": "リソースが見つかりません",
-        "server": "サーバーエラー",
-        "sessionExpired": "セッションの有効期限が切れました",
-        "tooManyFiles": "ファイルが多すぎます。1 セッションあたり最大 {max} 件です。",
-        "totalSizeExceeded": "合計サイズが上限を超えています。1 セッションあたり最大 {max} です。",
-        "uploadFailed": "アップロードに失敗しました"
-      }
-    },
-    "urlBar": {
-      "back": {
-        "ariaLabel": "戻る"
-      },
-      "copyUrl": {
-        "ariaLabel": "URL をコピー: {url}"
-      },
-      "downloadFile": {
-        "tooltip": "ファイルをダウンロード",
-        "label": "ダウンロード"
-      },
-      "export": {
-        "button": ".docx にエクスポート",
-        "inProgress": "エクスポートしています..."
-      },
-      "forward": {
-        "ariaLabel": "進む"
-      },
-      "openInNewTab": {
-        "tooltip": "新しいタブで開く"
-      },
-      "refresh": {
-        "ariaLabel": "更新"
-      }
-    },
-    "userLibrary": {
-      "delete": {
-        "action": "削除",
-        "button": "削除",
-        "entityTypeFile": "ファイル",
-        "entityTypeFolder": "フォルダ",
-        "fileDetails": "このファイルはライブラリから削除されます。",
-        "folderDetails": "フォルダとその中身がすべて削除されます。"
-      },
-      "dropzone": {
-        "formats": "Excel、Word、PowerPoint、PDF、ZIP のいずれか",
-        "title": "ここにファイルをドラッグするか、クリックしてアップロード"
-      },
-      "errors": {
-        "createFolderFailed": "フォルダの作成に失敗しました",
-        "deleteFailed": "削除に失敗しました",
-        "loadFailed": "ファイルの読み込みに失敗しました",
-        "uploadFailed": "アップロードに失敗しました"
-      },
-      "loading": {
-        "label": "ファイルを読み込み中…"
-      },
-      "modal": {
-        "description": "エージェントがすべてのセッションで読み取れるファイルです。",
-        "doneButton": "完了",
-        "title": "ライブラリ"
-      },
-      "newFolder": {
-        "cancelButton": "キャンセル",
-        "createButton": "作成",
-        "label": "新しいフォルダ",
-        "nameLabel": "フォルダ名",
-        "namePlaceholder": "フォルダ名を入力"
-      },
-      "search": {
-        "noResults": "検索に一致するファイルがありません",
-        "placeholder": "ファイルを検索..."
-      },
-      "tree": {
-        "collapseTooltip": "折りたたむ",
-        "deleteTooltip": "削除",
-        "expandTooltip": "展開する",
-        "toggleAriaLabel": "{name} を開閉",
-        "uploadToFolderTooltip": "このフォルダにアップロード"
-      },
-      "upload": {
-        "button": "アップロード",
-        "dropOverlay": "ファイルをドロップしてアップロード",
-        "uploadingButton": "アップロード中…"
-      }
-    },
-    "welcome": {
-      "input": {
-        "placeholder": "データを分析してダッシュボードを作成..."
-      }
-    },
-    "resourceTabs": {
-      "files": {
-        "label": "すべてのファイル"
-      },
-      "browser": {
-        "label": "アプリ"
-      },
-      "outputs": {
-        "label": "出力"
-      }
-    },
-    "browserTab": {
-      "localApp": {
-        "label": "アプリをプレビュー"
-      },
-      "home": {
-        "title": "アプリ",
-        "action": "アプリ"
-      },
-      "checking": {
-        "label": "Webアプリを確認中"
-      },
-      "failed": {
-        "description": "ローカルWebアプリを確認できませんでした。再読み込みしてもう一度お試しください。"
-      },
-      "unavailable": {
-        "description": "Webアプリを利用できません。サンドボックスを復元するか、再読み込みしてお試しください。",
-        "label": "利用不可"
-      },
-      "empty": {
-        "title": "利用可能なWebアプリはありません",
-        "description": "ローカルアプリが実行中になると、ここに表示されます。"
-      },
-      "starting": {
-        "label": "Webアプリを起動中"
-      },
-      "loading": {
-        "label": "Webアプリを読み込み中"
-      }
-    },
-    "outputWorkspace": {
-      "open": {
-        "ariaLabel": "出力を開く"
-      },
-      "close": {
-        "ariaLabel": "出力を閉じる"
-      },
-      "expand": {
-        "ariaLabel": "出力を拡大"
-      },
-      "restore": {
-        "ariaLabel": "出力を元のサイズに戻す"
-      },
-      "resize": {
-        "ariaLabel": "出力のサイズを変更"
-      },
-      "files": {
-        "search": {
-          "placeholder": "ファイルを検索"
-        },
-        "location": {
-          "label": "サンドボックス内のすべてのファイル"
-        }
-      },
-      "browser": {
-        "placeholder": "サンドボックス内のウェブアプリ"
-      },
-      "reload": {
-        "file": "ファイルを再読み込み",
-        "files": "ファイルを更新",
-        "browser": "Webアプリを更新",
-        "unavailable": "更新するにはサンドボックスを復元してください"
-      },
-      "export": {
-        "failed": "ファイルをエクスポートできませんでした。もう一度お試しください。"
-      },
-      "empty": {
-        "title": "ワークスペースの表示を選択"
-      },
-      "status": {
-        "provisioning": "サンドボックスを初期化中",
-        "running": "サンドボックス実行中",
-        "sleeping": "サンドボックス休止中",
-        "restoring": "セッションを復元中",
-        "terminated": "サンドボックス終了",
-        "failed": "サンドボックスでエラー",
-        "ready": "サンドボックス準備完了",
-        "loading": "サンドボックスを検索中"
-      }
-    },
-    "outputsTab": {
-      "markAllViewed": {
-        "label": "すべて閲覧済みにする",
-        "error": "出力を閲覧済みにできませんでした。もう一度お試しください。"
-      },
-      "home": {
-        "description": "エージェントが作成したファイル"
-      },
-      "empty": {
-        "description": "エージェントが作成したファイルはここに表示されます。"
-      },
-      "loading": {
-        "label": "出力を読み込み中…"
-      },
-      "unavailable": {
-        "description": "サンドボックスの準備ができると出力が表示されます。"
-      },
-      "error": {
-        "description": "出力を更新できませんでした。もう一度お試しください。"
-      },
-      "incomplete": {
-        "description": "一部の出力を読み込めませんでした。"
-      },
-      "filter": {
-        "label": "ファイルの種類",
-        "all": "すべて",
-        "folders": "フォルダー",
-        "noExtension": "拡張子なし"
-      },
-      "folders": {
-        "ariaLabel": "出力フォルダー",
-        "root": "出力"
-      },
-      "filtered": {
-        "empty": "一致する出力がありません"
-      },
-      "search": {
-        "placeholder": "出力を検索"
-      },
-      "scope": {
-        "turn": "ターン {turn, number} の出力",
-        "all": "すべての出力"
-      }
-    },
-    "turnOutputs": {
-      "showAll": "{count}件の出力をすべて表示",
-      "app": "アプリ",
-      "unavailable": "利用できなくなりました",
-      "appTitle": "アプリをプレビュー"
-    },
-    "upgrade": {
-      "title": "Craft には Business プランが必要です",
-      "adminDescription": "Craft は Business プランと Enterprise プランで利用できます。Craft がメインチャットに統合されるまで、Community Edition ではサポートされません。",
-      "userDescription": "Craft は Business プランと Enterprise プランで利用できます。Craft を使用するには、管理者にアップグレードを依頼してください。",
-      "backToChat": {
-        "label": "チャットに戻る"
-      },
-      "viewPlans": {
-        "label": "プランを表示"
-      }
-    },
-    "actionPolicies": {
-      "appTitle": "{name} の承認設定",
-      "title": "承認設定",
-      "personalDescription": "これらの設定は、Craftの会話、新しいタスク、チャットでのMCPツール呼び出しでアクションを自動実行するか承認を必要とするかを制御し、既存のタスクは独自の設定を保持します。",
-      "taskDescription": "このタスクで使える統合を選び、自動で実行するアクションを管理します。変更はこのタスクにのみ適用されます。",
-      "userManagement": "ユーザーによる承認設定の管理を許可",
-      "userManagementDescription": "ユーザーは利用可能なアクションの承認設定を変更できます。",
-      "loading": "承認設定を読み込み中…",
-      "loadError": "承認設定を読み込めませんでした。",
-      "retry": "再試行",
-      "saving": "保存中…",
-      "cancel": "キャンセル",
-      "emptyActions": "既知のアクションがありません。不明なアクションには承認が必要です。",
-      "agentPermissionRequired": "アクションに承認が必要なため、この実行は停止しました。権限を確認してタスクを再実行してください。",
-      "enableForTask": "このタスクで有効にする",
-      "enableAppForTask": "このタスクで{app}を有効にする",
-      "enabledForTask": "このタスクで有効",
-      "disabledForTask": "このタスクで無効",
-      "taskAppsTitle": "統合",
-      "taskAccessTitle": "統合へのアクセス",
-      "noEnabledApps": "このタスクでオンになっている統合はありません。",
-      "actionPolicies": "承認設定",
-      "manageActions": "アクションを管理",
-      "taskModalDescription": "変更はタスクの保存時に適用されます。ワークスペースの制限は常に適用されます。",
-      "searchActions": "アクションを検索",
-      "setPermissions": "権限を設定",
-      "applyMatching": "一致する編集可能なアクション {count} 件",
-      "close": "閉じる",
-      "saveChanges": "変更を保存",
-      "resetDefaults": "すべて既定値に戻す",
-      "resetAll": "すべてワークスペースの既定値に戻す",
-      "needsSignIn": "{name} にはサインインが必要です。",
-      "taskPolicyCounts": "許可 {allow} · 確認 {ask} · ブロック {blocked}",
-      "actionSetting": "{action} の設定",
-      "lockedAllow": "このアクションにはワークスペースの設定が適用されるため、許可は効果がありません。",
-      "value": {
-        "inherit": "連携の設定を使用 ({policy})",
-        "allow": "許可",
-        "ask": "確認",
-        "blocked": "ブロック"
-      },
-      "newTaskIntegrationsDescription": "このタスクで使える統合をオンにします。変更するまで、各アクションは統合の設定を使います。",
-      "emptyIntegrations": "利用できる統合はありません。",
-      "notRunnable": "Craft は現在 {name} を実行できないため、タスクはこれをスキップします。"
-    },
-    "skillRuntimeNotice": {
-      "title": "{count, plural, other {# 件のスキルを読み込めませんでした}}",
-      "description": "このセッションでは {names} を使用できません。スキルは {maxSize} かつ {maxFiles, number} ファイル以内に収める必要があります。不要なスキルをオフにして空きを作ってください。",
-      "manage": "スキルを管理",
-      "dismiss": "閉じる"
     }
   },
   "outputPanel": {
@@ -16811,15 +15443,6 @@
         "chatPreferences": {
           "label": "チャット設定"
         },
-        "craftAccess": {
-          "label": "アクセス"
-        },
-        "craftApps": {
-          "label": "アプリ"
-        },
-        "craftPreferences": {
-          "label": "設定"
-        },
         "customAnalytics": {
           "label": "カスタム分析"
         },
@@ -16915,9 +15538,6 @@
         }
       },
       "sections": {
-        "craft": {
-          "label": "Craft"
-        },
         "documentsAndKnowledge": {
           "label": "ドキュメントとナレッジ"
         },
@@ -16960,9 +15580,6 @@
       },
       "agents": {
         "title": "エージェント"
-      },
-      "craft": {
-        "label": "Craft"
       },
       "exploreAgents": {
         "label": "エージェントを探す"
@@ -17669,7 +16286,7 @@
       "banner": {
         "title": "{count, plural, other {# 人のユーザーがスキルの上限を超えています}}",
         "description": "グループ設定と共有により、ユーザーのスキルが {maxSize} または {maxFiles, number} ファイルを超えることがあります。その場合、一部のスキルが読み込まれないことがあります。グループ設定を変更するか、ユーザーにスキルをオフにするよう依頼してください。",
-        "user": "{email}: {size}、{files, plural, other {# ファイル}}、読み込まれなかったスキル {notLoaded, plural, other {# 件}}",
+        "user": "{email}: {size}、{files, plural, other {# ファイル}}",
         "more": "ほか {count, number} 人。"
       }
     },
@@ -18378,7 +16995,7 @@
         "organization": "組織",
         "switch": {
           "title": "この統合を使用",
-          "description": "オンにすると、チャットと Craft で使えます。",
+          "description": "オンにすると、チャットで使えます。",
           "required": "管理者がこの統合を必須にしました。オフにすることはできません。"
         }
       }
@@ -18558,6 +17175,52 @@
         "description": "今週の顧客の声からテーマを見つけます。",
         "prompt": "社内ドキュメントから、サポートチケット、通話メモ、アンケート回答など、過去1週間の顧客フィードバックを検索してください。テーマごとにまとめ、それぞれの出現回数を数え、各テーマの例を1つ引用してください。"
       }
+    },
+    "scheduleEditor": {
+      "localTimeHint": "時刻にはローカルのタイムゾーンを使用します。",
+      "dailyWeekly": {
+        "atLabel": "時刻",
+        "daysLabel": "曜日",
+        "runsEveryDay": "毎日実行されます",
+        "runsOn": "{days} に実行されます"
+      },
+      "interval": {
+        "everyLabel": "繰り返し間隔"
+      },
+      "intervalUnits": {
+        "days": "日",
+        "hours": "時間",
+        "minutes": "分"
+      },
+      "tabs": {
+        "dailyWeekly": "毎日 / 毎週",
+        "interval": "間隔",
+        "advanced": "詳細"
+      },
+      "weekdays": {
+        "fri": "金",
+        "mon": "月",
+        "sat": "土",
+        "sun": "日",
+        "thu": "木",
+        "tue": "火",
+        "wed": "水"
+      },
+      "advanced": {
+        "cronLabel": "cron 式",
+        "hint": "5 つのフィールド: 分、時、日、月、曜日。式は UTC で実行されます。",
+        "placeholder": "例: 0 9 * * 1-5"
+      },
+      "errors": {
+        "intervalNotPositiveInteger": "間隔は 1 以上の整数である必要があります。",
+        "minutesIntervalTooLong": "59 分を超える間隔には時間単位を使用してください。",
+        "hoursIntervalTooLong": "23 時間を超える間隔には毎日のスケジュールを使用してください。",
+        "dayIntervalTimeRequired": "日単位の間隔には時刻を選択してください。",
+        "timeRequired": "時刻を選択してください。",
+        "weekdayOutOfRange": "曜日の値は 0〜6（日〜土）である必要があります。",
+        "cronRequired": "cron 式を入力してください。",
+        "cronFieldCount": "cron はちょうど 5 つのフィールド（分 時 日 月 曜日）が必要です。"
+      }
     }
   },
   "profile": {
@@ -18602,5 +17265,49 @@
         "label": "経営"
       }
     }
+  },
+  "actionPolicies": {
+    "appTitle": "{name} の承認設定",
+    "title": "承認設定",
+    "taskDescription": "このタスクで使える統合を選び、自動で実行するアクションを管理します。変更はこのタスクにのみ適用されます。",
+    "userManagement": "ユーザーによる承認設定の管理を許可",
+    "userManagementDescription": "ユーザーは利用可能なアクションの承認設定を変更できます。",
+    "loading": "承認設定を読み込み中…",
+    "loadError": "承認設定を読み込めませんでした。",
+    "retry": "再試行",
+    "saving": "保存中…",
+    "cancel": "キャンセル",
+    "emptyActions": "既知のアクションがありません。不明なアクションには承認が必要です。",
+    "agentPermissionRequired": "アクションに承認が必要なため、この実行は停止しました。権限を確認してタスクを再実行してください。",
+    "enableForTask": "このタスクで有効にする",
+    "enableAppForTask": "このタスクで{app}を有効にする",
+    "enabledForTask": "このタスクで有効",
+    "disabledForTask": "このタスクで無効",
+    "taskAppsTitle": "統合",
+    "taskAccessTitle": "統合へのアクセス",
+    "noEnabledApps": "このタスクでオンになっている統合はありません。",
+    "actionPolicies": "承認設定",
+    "manageActions": "アクションを管理",
+    "taskModalDescription": "変更はタスクの保存時に適用されます。ワークスペースの制限は常に適用されます。",
+    "searchActions": "アクションを検索",
+    "setPermissions": "権限を設定",
+    "applyMatching": "一致する編集可能なアクション {count} 件",
+    "close": "閉じる",
+    "saveChanges": "変更を保存",
+    "resetDefaults": "すべて既定値に戻す",
+    "resetAll": "すべてワークスペースの既定値に戻す",
+    "needsSignIn": "{name} にはサインインが必要です。",
+    "taskPolicyCounts": "許可 {allow} · 確認 {ask} · ブロック {blocked}",
+    "actionSetting": "{action} の設定",
+    "lockedAllow": "このアクションにはワークスペースの設定が適用されるため、許可は効果がありません。",
+    "value": {
+      "inherit": "連携の設定を使用 ({policy})",
+      "allow": "許可",
+      "ask": "確認",
+      "blocked": "ブロック"
+    },
+    "newTaskIntegrationsDescription": "このタスクで使える統合をオンにします。変更するまで、各アクションは統合の設定を使います。",
+    "emptyIntegrations": "利用できる統合はありません。",
+    "notRunnable": "{name} は現在実行できないため、タスクはこれをスキップします。"
   }
 }

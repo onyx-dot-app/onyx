@@ -3993,207 +3993,6 @@
         "unknownError": "未知错误"
       }
     },
-    "craft": {
-      "accessCell": {
-        "error": {
-          "message": "更新 Craft 访问权限失败"
-        }
-      },
-      "accessSummary": {
-        "description": "当前：{total} 位用户中有 {enabledCount} 位拥有访问权限"
-      },
-      "confirmModal": {
-        "disableBody": {
-          "description": "将移除所有人的访问权限。进行中的会话不受影响。",
-          "withExceptions": {
-            "description": "将移除所有人的访问权限，下方已开启的 {enabledCount} 位用户除外。进行中的会话不受影响。"
-          }
-        },
-        "disableButton": {
-          "label": "默认禁用"
-        },
-        "disableHeader": {
-          "title": "默认禁用 Craft？"
-        },
-        "enableBody": {
-          "description": "全部 {total} 位用户都将获得访问权限。Craft 智能体在沙箱中运行，可在您的授权和批准下代表您执行操作。",
-          "withExclusions": {
-            "description": "全部 {total} 位用户都将获得访问权限，下方已关闭的 {excludedCount} 位除外。Craft 智能体在沙箱中运行，可在您的授权和批准下代表您执行操作。"
-          }
-        },
-        "enableButton": {
-          "label": "为所有人启用"
-        },
-        "enableHeader": {
-          "title": "为所有用户启用 Craft？"
-        }
-      },
-      "defaultToggle": {
-        "disabled": {
-          "description": "Craft 对所有人关闭。可在下方逐个用户切换。"
-        },
-        "disabledSuccess": {
-          "message": "Craft 现已默认禁用"
-        },
-        "enabled": {
-          "description": "Craft 对所有人开启。可在下方逐个用户切换。"
-        },
-        "enabledSuccess": {
-          "message": "Craft 现已默认启用"
-        },
-        "title": "默认启用 Craft"
-      },
-      "emptyState": {
-        "description": "没有与搜索匹配的用户。",
-        "title": "未找到用户"
-      },
-      "header": {
-        "description": "控制谁可以使用 Craft，即 Onyx 的智能体式应用构建器。",
-        "title": "访问权限"
-      },
-      "perUserAccess": {
-        "description": "如果您把某位用户设为与工作区默认值不同，即使默认值变更，该用户也会保留自己的设置。",
-        "title": "按用户访问权限"
-      },
-      "saveError": {
-        "message": "更新设置失败"
-      },
-      "search": {
-        "placeholder": "搜索用户…"
-      },
-      "settingsLoadError": {
-        "description": "加载设置失败。请尝试刷新页面。"
-      },
-      "table": {
-        "accessColumn": {
-          "header": "访问权限"
-        },
-        "footer": {
-          "units": "位用户"
-        },
-        "groupsColumn": {
-          "header": "群组"
-        },
-        "userColumn": {
-          "header": "用户"
-        }
-      },
-      "unavailable": {
-        "description": "Craft 由 Onyx 按部署逐一启用。请联系您的 Onyx 客户代表以获取访问权限。",
-        "title": "此部署不提供 Craft"
-      },
-      "usersLoadError": {
-        "description": "加载用户失败。请尝试刷新页面。"
-      }
-    },
-    "craftPreferences": {
-      "baseInstructions": {
-        "description": "您的指令会追加到这段内置提示词之后。动态部分会在每个会话中分别填充。",
-        "loadError": {
-          "description": "加载基础指令失败。"
-        },
-        "title": "查看基础指令"
-      },
-      "defaultModel": {
-        "clearButton": {
-          "label": "清除"
-        },
-        "help": {
-          "description": "Craft 将此模型用于新会话和计划任务。未设置时，Craft 将使用工作区默认聊天模型。"
-        },
-        "inheritedTag": {
-          "label": "工作区默认值"
-        },
-        "label": "默认模型",
-        "placeholder": "选择模型",
-        "resetError": {
-          "message": "清除默认模型失败"
-        },
-        "saveError": {
-          "message": "保存默认模型失败"
-        }
-      },
-      "header": {
-        "description": "在 Craft 内置行为之上，每个 Craft 智能体都会遵循的默认模型和工作区级指令。",
-        "title": "偏好设置"
-      },
-      "instructions": {
-        "charCount": {
-          "label": "{count} / {max}"
-        },
-        "help": {
-          "description": "更改在会话启动或恢复时生效 — 不会影响运行中的会话。"
-        },
-        "label": "工作区指令",
-        "placeholder": "例如：始终遵循我们的品牌规范，并优先使用简洁、正式的文案。"
-      },
-      "resetButton": {
-        "label": "重置为默认"
-      },
-      "resetModal": {
-        "body": {
-          "description": "新的 Craft 会话将仅使用内置指令运行。此操作会为所有人移除您的工作区指令。"
-        },
-        "header": {
-          "title": "重置 Craft 指令？"
-        },
-        "resettingLabel": "正在重置…",
-        "submitButton": {
-          "label": "重置"
-        }
-      },
-      "saveButton": {
-        "label": "保存",
-        "savingLabel": "正在保存…"
-      },
-      "saveError": {
-        "message": "保存指令失败"
-      },
-      "saveSuccess": {
-        "message": "已保存 Craft 指令"
-      },
-      "settingsLoadError": {
-        "description": "加载设置失败。请尝试刷新页面。"
-      },
-      "tryInCraftButton": {
-        "label": "在 Craft 中试用"
-      },
-      "unavailable": {
-        "description": "Craft 由 Onyx 按部署逐一启用。请联系您的 Onyx 客户代表以获取访问权限。",
-        "title": "此部署不提供 Craft"
-      },
-      "publishing": {
-        "title": "技能发布",
-        "open": {
-          "label": "开放",
-          "description": "技能作者可以立即发布到组织。"
-        },
-        "requiresReview": {
-          "label": "需要审核",
-          "description": "管理员批准每次发布和每次更新。"
-        },
-        "off": {
-          "label": "关闭",
-          "description": "只有管理员可以将技能发布到组织。"
-        },
-        "saveSuccess": {
-          "message": "设置已保存。"
-        },
-        "saveError": {
-          "message": "无法保存设置。"
-        },
-        "defaultAccess": {
-          "title": "默认访问权限",
-          "description": "适用于每个没有自身设置的已发布技能，包括以后发布的技能。",
-          "loadFailed": "无法加载默认访问权限。",
-          "retry": "重试"
-        },
-        "sharing": {
-          "title": "共享",
-          "description": "成员可以与他人和群组共享技能。技能管理员始终可以共享。"
-        }
-      }
-    },
     "credentials": {
       "card": {
         "createdOn": {
@@ -4949,50 +4748,6 @@
         "missedDeadline": {
           "label": "未在截止时间前报告"
         }
-      }
-    },
-    "externalApps": {
-      "apps": {
-        "empty": {
-          "addButton": {
-            "label": "添加应用"
-          },
-          "description": "添加应用，让组织中的所有人都可以使用。",
-          "title": "暂无应用"
-        },
-        "tab": {
-          "label": "应用"
-        }
-      },
-      "card": {
-        "deleteAction": {
-          "label": "删除"
-        },
-        "deleteModal": {
-          "description": "此操作会为整个组织删除该应用：包括它的配置、每位成员的连接，以及所有由提供商管理的技能。",
-          "submit": {
-            "label": "删除应用"
-          },
-          "title": "删除“{name}”？"
-        },
-        "toasts": {
-          "deleteFailed": "删除“{name}”失败"
-        }
-      },
-      "loading": {
-        "label": "正在加载…"
-      },
-      "mcpServers": {
-        "empty": {
-          "description": "先在“操作”中连接服务器，然后在此处为您的组织启用它。",
-          "title": "暂无 MCP 服务器"
-        },
-        "tab": {
-          "label": "MCP 服务器"
-        }
-      },
-      "page": {
-        "description": "设置组织的 Craft 智能体可以使用的应用。每位成员在 Craft 的“应用”页面连接自己的账户。"
       }
     },
     "federated": {
@@ -9825,7 +9580,7 @@
         "description": "允许工作区成员通过 Claude Code 或 Cursor 等外部工具，使用限定范围的访问令牌调用工作区的语言模型。调用将计入您配置的提供商。",
         "toggle": {
           "title": "启用 LLM 网关",
-          "description": "关闭后，所有网关端点都会拒绝请求，现有令牌将失效，令牌选择器中也会隐藏网关范围。Craft 沙箱流量由 Craft 设置单独控制。"
+          "description": "关闭后，所有网关端点都会拒绝请求，现有令牌将失效，令牌选择器中也会隐藏网关范围。"
         }
       },
       "tierTooltip": "LLM 网关需要商业版或企业版套餐。",
@@ -10739,7 +10494,7 @@
         "title": "安装设置",
         "description": "组织中谁可以使用此集成。",
         "notAvailable": "私有。只有所有者和共享对象可以使用。",
-        "required": "使用自己账号登录的成员必须先连接它，才能使用聊天和 Craft。"
+        "required": "使用自己账号登录的成员必须先连接它，才能使用聊天。"
       },
       "ownedBy": "所有者：{owner}",
       "groupAccess": {
@@ -10896,6 +10651,37 @@
         "vmsOfCap": "{count, plural, other {# 个虚拟机}}，上限 {cap}",
         "templates": "模板：{templates}",
         "noTemplates": "无模板"
+      }
+    },
+    "skillPublishing": {
+      "title": "技能发布",
+      "open": {
+        "label": "开放",
+        "description": "技能作者可以立即发布到组织。"
+      },
+      "requiresReview": {
+        "label": "需要审核",
+        "description": "管理员批准每次发布和每次更新。"
+      },
+      "off": {
+        "label": "关闭",
+        "description": "只有管理员可以将技能发布到组织。"
+      },
+      "saveSuccess": {
+        "message": "设置已保存。"
+      },
+      "saveError": {
+        "message": "无法保存设置。"
+      },
+      "defaultAccess": {
+        "title": "默认访问权限",
+        "description": "适用于每个没有自身设置的已发布技能，包括以后发布的技能。",
+        "loadFailed": "无法加载默认访问权限。",
+        "retry": "重试"
+      },
+      "sharing": {
+        "title": "共享",
+        "description": "成员可以与他人和群组共享技能。技能管理员始终可以共享。"
       }
     }
   },
@@ -12170,16 +11956,6 @@
           "tooltip": "停止 · esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "正在等待会话就绪..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "技能：{name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "应用"
@@ -12204,11 +11980,6 @@
         },
         "manageSkills": {
           "label": "管理技能"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "移除 {label}"
         }
       },
       "microphoneButton": {
@@ -12248,12 +12019,6 @@
           "removeButton": {
             "ariaLabel": "移除粘贴的文本"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "打开添加菜单",
-          "tooltip": "添加"
         }
       },
       "queuedMessageBar": {
@@ -13927,6 +13692,31 @@
         "error": "无法上传文件。请重试。"
       },
       "answerError": "无法响应该页面。请重试。"
+    },
+    "toolCards": {
+      "read": {
+        "emptyFile": {
+          "label": "（空文件）"
+        },
+        "moreLines": {
+          "label": "{count, plural, one {还有 # 行} other {还有 # 行}}"
+        },
+        "showAll": {
+          "button": "显示全部"
+        }
+      },
+      "diff": {
+        "stat": {
+          "label": "{added, plural, other {新增 # 行}}，{removed, plural, other {删除 # 行}}"
+        },
+        "unchangedLines": {
+          "label": "{count, plural, one {# 行未更改} other {# 行未更改}}"
+        },
+        "viewToggle": {
+          "sideBySideTooltip": "切换为并排视图",
+          "unifiedTooltip": "切换为统一视图"
+        }
+      }
     }
   },
   "common": {
@@ -14586,1164 +14376,6 @@
       },
       "submitError": "无法提交你的决定。请重试。",
       "actionWithDescription": "{action}：{description}"
-    }
-  },
-  "craft": {
-    "agentSwitcher": {
-      "mainAgent": {
-        "label": "主代理"
-      },
-      "subagentFallback": {
-        "label": "子代理"
-      },
-      "switch": {
-        "ariaLabel": "切换代理"
-      }
-    },
-    "apps": {},
-    "artifactsTab": {
-      "download": {
-        "button": "下载"
-      },
-      "empty": {
-        "description": "输出文件和 Web 应用将显示在这里",
-        "title": "暂无产物"
-      },
-      "nextjsApp": {
-        "label": "Next.js 应用"
-      },
-      "openItem": {
-        "ariaLabel": "打开 {name}"
-      },
-      "toggleItem": {
-        "ariaLabel": "展开或折叠 {name}"
-      },
-      "status": {
-        "loading": "正在加载输出…",
-        "incomplete": "部分输出无法列出。请打开“文件”浏览工作区。",
-        "error": "无法刷新输出。请重试。"
-      }
-    },
-    "chatPanel": {
-      "input": {
-        "continuePlaceholder": "继续对话...",
-        "subagentPlaceholder": "切换到主代理以发送消息"
-      },
-      "openSidebar": {
-        "ariaLabel": "打开侧边栏"
-      },
-      "outputPanel": {
-        "closeTooltip": "关闭输出面板",
-        "openTooltip": "打开输出面板"
-      },
-      "responseStopped": {
-        "label": "响应已停止"
-      },
-      "scrollToBottom": {
-        "label": "滚动到底部"
-      },
-      "toast": {
-        "operationWait": "请等待当前操作完成。",
-        "sandboxWait": "请等待沙箱初始化"
-      },
-      "loadError": {
-        "title": "无法加载会话",
-        "retry": "重试"
-      },
-      "queuedSendError": {
-        "title": "无法发送排队中的消息"
-      },
-      "settlementError": {
-        "title": "无法确认任务是否完成",
-        "description": "请重试以检查任务并加载已保存的回复。"
-      }
-    },
-    "compaction": {
-      "marker": {
-        "label": "已压缩上下文以释放空间"
-      }
-    },
-    "connectDataBanner": {
-      "cta": {
-        "label": "连接您的数据"
-      }
-    },
-    "debugLogs": {
-      "clear": {
-        "tooltip": "清空"
-      },
-      "copy": {
-        "doneTooltip": "已复制",
-        "tooltip": "复制可见内容"
-      },
-      "empty": {
-        "noLines": "暂无日志行。",
-        "noMatch": "没有与 \"{filter}\" 匹配的行",
-        "waiting": "正在等待第一条日志…"
-      },
-      "error": {
-        "endpointDisabled": "调试端点已禁用 (ENABLE_OPENCODE_DEBUGGING=false)",
-        "http": "HTTP {status}",
-        "noSandbox": "没有正在运行的沙箱可读取日志"
-      },
-      "filter": {
-        "placeholder": "筛选…"
-      },
-      "lines": {
-        "count": "{count, plural, one {# 行} other {# 行}}",
-        "filteredCount": "{visible, number} / {total, number} 行"
-      },
-      "modal": {
-        "description": "沙箱容器的实时日志 — 仅限开发/调试。",
-        "title": "Opencode Pod 日志"
-      },
-      "newSincePaused": {
-        "button": "+{count, number} 条新日志 · 跳转"
-      },
-      "open": {
-        "button": "Pod 日志"
-      },
-      "status": {
-        "closed": "已关闭",
-        "connecting": "连接中",
-        "error": "错误",
-        "paused": "已暂停",
-        "streaming": "流式传输中"
-      }
-    },
-    "entryMenu": {
-      "addFiles": {
-        "label": "添加文件或照片"
-      },
-      "apps": {
-        "label": "应用"
-      },
-      "browseSkills": {
-        "label": "浏览技能"
-      },
-      "connect": {
-        "hint": "连接"
-      },
-      "connectApp": {
-        "label": "连接应用"
-      },
-      "library": {
-        "label": "库"
-      },
-      "manageLibrary": {
-        "label": "管理库…"
-      },
-      "mcpServer": {
-        "description": "MCP 服务器"
-      },
-      "skills": {
-        "label": "技能"
-      }
-    },
-    "filePreview": {
-      "cannotPreview": {
-        "title": "暂不支持预览此文件类型"
-      },
-      "error": {
-        "inline": "错误：{message}",
-        "title": "无法加载预览",
-        "description": "未能加载预览。请重试或下载文件后打开。"
-      },
-      "loading": {
-        "label": "正在加载文件..."
-      },
-      "noContent": {
-        "label": "无内容"
-      },
-      "csv": {
-        "truncated": "预览最多显示 {rows, number} 行、{columns, number} 列和 {cells, number} 个单元格。下载原文件可查看全部数据。",
-        "malformed": "此 CSV 包含一个无效的引号字段。请下载原文件进行检查。"
-      },
-      "imageTooLarge": {
-        "description": "支持预览最大 10 MB 的图片。请下载文件后打开。",
-        "title": "图片过大，无法预览"
-      },
-      "unsupported": {
-        "description": "下载文件以查看其内容。"
-      },
-      "download": {
-        "label": "下载文件"
-      },
-      "tooLarge": {
-        "title": "文件过大，无法预览",
-        "description": "此处支持预览最大 {size, number} MB 的文件。请下载文件后打开。"
-      },
-      "playback": {
-        "title": "暂不支持播放",
-        "description": "您的浏览器无法播放此文件。请下载文件后打开。"
-      }
-    },
-    "filesTab": {
-      "empty": {
-        "description": "构建过程中创建的文件将显示在这里",
-        "title": "暂无文件"
-      },
-      "error": {
-        "title": "加载文件出错"
-      },
-      "loading": {
-        "label": "正在加载文件..."
-      },
-      "preparing": {
-        "description": "正在设置您的开发环境",
-        "title": "正在准备沙箱..."
-      },
-      "download": {
-        "label": "下载"
-      },
-      "partial": {
-        "label": "部分文件夹无法加载。请刷新后重试。"
-      },
-      "noMatches": {
-        "label": "没有匹配的文件"
-      },
-      "previousPage": {
-        "label": "上一页"
-      },
-      "nextPage": {
-        "label": "下一页"
-      },
-      "page": {
-        "label": "第{page}页，共{total}页"
-      },
-      "upload": {
-        "label": "上传文件",
-        "error": "无法上传文件。请重试。"
-      },
-      "emptyDirectory": {
-        "label": "此目录中没有文件"
-      }
-    },
-    "imagePreview": {
-      "background": {
-        "contrast": "对比背景"
-      },
-      "error": {
-        "description": "无法显示该图片",
-        "title": "图片加载失败"
-      },
-      "loading": {
-        "label": "正在加载图片..."
-      },
-      "preview": {
-        "ariaLabel": "{name} 的预览"
-      }
-    },
-    "inputBar": {
-      "entryInfo": {
-        "connected": "已连接",
-        "connectionRequired": "需要连接"
-      },
-      "plusMenu": {
-        "tooltip": "添加文件或技能"
-      },
-      "contextRing": {
-        "label": "上下文窗口用量",
-        "tooltip": "已使用 {percent}% 的上下文"
-      }
-    },
-    "interruptHint": {
-      "stopping": {
-        "label": "正在停止…"
-      },
-      "toInterrupt": {
-        "label": "以中断"
-      }
-    },
-    "intro": {
-      "returnHome": {
-        "button": "返回首页"
-      },
-      "startCrafting": {
-        "button": "开始创作"
-      },
-      "wordmark": {
-        "label": "Craft"
-      }
-    },
-    "llmPopover": {
-      "noModels": {
-        "label": "未找到模型"
-      },
-      "recommended": {
-        "label": "推荐"
-      },
-      "recommendedOnly": {
-        "label": "仅显示推荐模型"
-      }
-    },
-    "messageList": {
-      "turnFailed": {
-        "message": "本轮失败。"
-      }
-    },
-    "onboarding": {
-      "livingMap": {
-        "examplePrompts": {
-          "flakyRetryTest": "“修复不稳定的重试测试并提交 PR。”",
-          "launchDeck": "“根据 Drive 中的简报制作春季发布演示文稿。”",
-          "rfpSecurity": "“用我们的安全信息填写我邮件里的 RFP。”",
-          "slackToLinear": "“把我们的 Slack 讨论整理成 Linear 工单。”",
-          "vendorSpend": "“把我们第二季度的供应商支出总结成 Drive 中的文档。”"
-        },
-        "modal": {
-          "backButton": "返回",
-          "ctaButton": "让 Craft 开始工作",
-          "nextButton": "下一步",
-          "title": "认识 Craft"
-        },
-        "outputs": {
-          "ariaLabel": "产出：{name}",
-          "githubPr": {
-            "caption": "待审核",
-            "label": "GitHub PR"
-          },
-          "googleDoc": {
-            "caption": "已写入您的 Drive",
-            "label": "Google 文档"
-          },
-          "liveApp": {
-            "caption": "已托管，可通过链接分享",
-            "label": "在线应用"
-          }
-        },
-        "prompt": {
-          "label": "您的提示词"
-        },
-        "schedule": {
-          "ariaLabel": "计划任务：按定时器重新运行此提示词",
-          "caption": "在您离开时运行",
-          "label": "每周一 8:00"
-        },
-        "sources": {
-          "connectedAriaLabel": "已连接的来源：{name}",
-          "yourFiles": {
-            "ariaLabel": "您上传的文件",
-            "label": "您的文件"
-          }
-        },
-        "stages": {
-          "constellation": {
-            "caption": "点击地图的任意部分即可重新查看。",
-            "title": "这就是 Craft。轮到您了。"
-          },
-          "machine": {
-            "caption": "只读取您可见的内容，绝不读取您的机密。",
-            "title": "它在自己的机器上工作。"
-          },
-          "output": {
-            "caption": "既可按需运行，也可在您离开时按计划运行。",
-            "title": "产出的是完成的工作成果。"
-          },
-          "prompt": {
-            "caption": "描述您想要的结果，其余交给 Craft。",
-            "title": "把真正的工作交给 Craft。"
-          }
-        },
-        "team": {
-          "ariaLabel": "您的团队：一个链接即可分享 Craft 的工作成果",
-          "caption": "一个链接即可分享",
-          "label": "您的团队"
-        },
-        "workspace": {
-          "approvalPill": "等待您的批准",
-          "label": "Craft 的工作区",
-          "sandboxBadge": "隔离沙箱"
-        }
-      },
-      "llmLocked": {
-        "backToChatButton": "返回聊天",
-        "description": "Onyx Craft 需要模型提供商，且只有管理员可以设置。请让您的管理员连接 Anthropic、OpenAI 或 OpenRouter。",
-        "title": "需要 LLM 提供商"
-      },
-      "llmSetup": {
-        "description": "Craft 智能体需要模型提供商才能构建。",
-        "title": "连接模型提供商"
-      },
-      "welcomeMock": {
-        "input": {
-          "placeholder": "分析我的数据并创建仪表板..."
-        },
-        "modelPill": {
-          "label": "Claude Opus 4.8"
-        },
-        "promptPills": {
-          "engineering": "工程",
-          "marketing": "市场营销",
-          "product": "产品",
-          "sales": "销售"
-        }
-      }
-    },
-    "outputPanel": {
-      "closeTab": {
-        "ariaLabel": "关闭 {fileName}"
-      },
-      "artifactsEmpty": {
-        "tooltip": "开始构建内容即可查看产物！"
-      },
-      "devServerStarting": {
-        "tooltip": "正在启动开发服务器..."
-      },
-      "noWebapp": {
-        "label": "此会话中还没有 Web 应用"
-      }
-    },
-    "pdfPreview": {
-      "controls": {
-        "label": "PDF 控件"
-      },
-      "thumbnails": {
-        "toggle": "显示或隐藏页面缩略图",
-        "resize": "调整页面缩略图宽度",
-        "label": "页面缩略图"
-      },
-      "page": {
-        "previous": "上一页",
-        "next": "下一页",
-        "counter": "{current} / {total}",
-        "preview": "第 {page} 页预览",
-        "select": "转到第 {page} 页"
-      },
-      "zoom": {
-        "out": "缩小",
-        "in": "放大",
-        "label": "缩放",
-        "fitWidth": "适合宽度",
-        "fitPage": "适合页面"
-      },
-      "error": {
-        "description": "无法加载该 PDF 文件。",
-        "title": "无法预览 PDF"
-      },
-      "frame": {
-        "title": "PDF 预览"
-      },
-      "loading": {
-        "label": "正在加载 PDF..."
-      }
-    },
-    "pptxPreview": {
-      "controls": {
-        "label": "演示文稿控件"
-      },
-      "thumbnails": {
-        "toggle": "显示或隐藏幻灯片缩略图"
-      },
-      "resize": {
-        "ariaLabel": "调整幻灯片缩略图宽度"
-      },
-      "slides": {
-        "label": "幻灯片"
-      },
-      "previous": {
-        "label": "上一张幻灯片"
-      },
-      "next": {
-        "label": "下一张幻灯片"
-      },
-      "converting": {
-        "label": "正在准备预览..."
-      },
-      "empty": {
-        "label": "此演示文稿中没有幻灯片"
-      },
-      "error": {
-        "title": "无法预览演示文稿"
-      },
-      "loadingSlide": {
-        "label": "正在加载幻灯片..."
-      },
-      "slide": {
-        "counter": "幻灯片 {current} / {total}"
-      }
-    },
-    "previewTab": {
-      "empty": {
-        "description": "Web 应用运行后，实时预览将显示在这里。"
-      },
-      "frame": {
-        "title": "Web 应用预览"
-      },
-      "starting": {
-        "description": "正在安装依赖并启动。",
-        "title": "正在启动开发服务器..."
-      }
-    },
-    "redirect": {
-      "redirecting": {
-        "label": "正在重定向..."
-      }
-    },
-    "sandboxAsleep": {
-      "dismiss": {
-        "button": "关闭"
-      },
-      "modal": {
-        "description": "由于一段时间未活动，沙箱已休眠。您的工作已保存。唤醒它即可继续。",
-        "title": "您的沙箱已休眠"
-      },
-      "wake": {
-        "button": "唤醒沙箱"
-      }
-    },
-    "setupCard": {
-      "appFallback": {
-        "label": "外部应用 {id}"
-      },
-      "connect": {
-        "title": "连接 {app}"
-      },
-      "connected": {
-        "title": "已连接 {app}。"
-      },
-      "error": {
-        "generic": "出了点问题。请重试。",
-        "notConfigurable": "无法从此处设置该应用。",
-        "startFailed": "无法开始设置"
-      },
-      "loading": {
-        "button": "加载中…"
-      },
-      "notNow": {
-        "button": "暂不"
-      },
-      "reason": {
-        "fallback": "代理需要 {app} 才能继续此任务。"
-      },
-      "skipped": {
-        "title": "已跳过连接 {app}。"
-      },
-      "waiting": {
-        "button": "等待中…"
-      }
-    },
-    "share": {
-      "copyLink": {
-        "ariaLabel": "复制链接"
-      },
-      "organization": {
-        "description": "登录您的 {appName} 的任何人都可以查看此应用。",
-        "label": "组织"
-      },
-      "private": {
-        "description": "只有您可以查看此应用。",
-        "label": "私密"
-      },
-      "share": {
-        "label": "分享"
-      },
-      "shared": {
-        "label": "已分享"
-      },
-      "trigger": {
-        "ariaLabel": "分享 Web 应用"
-      }
-    },
-    "sideBar": {
-      "apps": {
-        "label": "应用"
-      },
-      "backToChat": {
-        "label": "返回聊天"
-      },
-      "delete": {
-        "label": "删除"
-      },
-      "deleteModal": {
-        "body": "这将永久删除该 Craft 会话及其所有数据。此操作无法撤销。",
-        "confirm": "删除",
-        "deleting": "正在删除...",
-        "title": "删除\"{title}\"？"
-      },
-      "newSession": {
-        "label": "新会话"
-      },
-      "options": {
-        "label": "会话选项"
-      },
-      "rename": {
-        "label": "重命名"
-      },
-      "scheduledTasks": {
-        "label": "计划任务"
-      },
-      "sessions": {
-        "empty": "开始构建吧！会话历史将显示在这里。",
-        "title": "会话"
-      },
-      "toast": {
-        "deleteFailed": "删除会话失败",
-        "deleted": "已删除\"{title}\"。"
-      },
-      "customize": {
-        "label": "自定义"
-      }
-    },
-    "skillsStale": {
-      "notice": {
-        "description": "重新加载此会话以应用最新的技能和应用访问权限。",
-        "title": "您的代理能力已发生变化"
-      },
-      "reload": {
-        "button": "重新加载",
-        "inProgress": "正在重新加载…"
-      },
-      "toast": {
-        "reloadFailed": "重新加载会话失败"
-      }
-    },
-    "subagentView": {
-      "notFound": {
-        "label": "未找到子代理。"
-      }
-    },
-    "suggestedPrompts": {
-      "close": {
-        "ariaLabel": "关闭建议"
-      }
-    },
-    "tasks": {
-      "detailPage": {
-        "confirmDelete": {
-          "deleteButton": "删除",
-          "deletingButton": "正在删除...",
-          "description": "这将停止未来的运行并删除该任务。过去的运行历史（及底层会话）将保留以供审计。",
-          "title": "删除“{name}”？"
-        },
-        "deleteButton": "删除",
-        "editButton": "编辑",
-        "fallbackTitle": "计划任务",
-        "loadFailed": "无法加载计划任务。",
-        "missingTaskId": "缺少任务 ID。",
-        "pauseButton": "暂停",
-        "resumeButton": "恢复",
-        "runHistoryTab": "运行历史",
-        "runNowButton": "运行一次",
-        "toasts": {
-          "deleteFailed": "删除任务失败",
-          "deleted": "已删除“{name}”。",
-          "paused": "任务已暂停。",
-          "resumed": "任务已恢复。",
-          "runQueued": "已将“{name}”的运行加入队列。",
-          "runStartFailed": "启动运行失败",
-          "statusUpdateFailed": "更新状态失败"
-        }
-      },
-      "editPage": {
-        "fallbackTitle": "编辑计划任务",
-        "loadFailed": "无法加载计划任务。",
-        "missingTaskId": "缺少任务 ID。",
-        "title": "编辑“{name}”"
-      },
-      "form": {
-        "errors": {
-          "nameRequired": "名称为必填项。",
-          "promptRequired": "提示词为必填项。"
-        },
-        "fields": {
-          "name": {
-            "label": "名称",
-            "placeholder": "例如：每周客户升级问题摘要"
-          },
-          "prompt": {
-            "description": "每次任务触发时，此消息都会发送给 Craft。",
-            "label": "提示词",
-            "placeholder": "描述 Craft 每次运行时应执行的操作..."
-          },
-          "schedule": {
-            "label": "计划"
-          }
-        },
-        "saveAndRunNowButton": "保存并立即运行",
-        "saveButton": "保存",
-        "saveChangesButton": "保存更改",
-        "savingLabel": "正在保存...",
-        "toasts": {
-          "created": "计划任务已创建。",
-          "createdAndQueued": "计划任务已创建并加入队列。",
-          "saveFailed": "保存计划任务失败",
-          "updated": "计划任务已更新。"
-        }
-      },
-      "listPage": {
-        "columns": {
-          "lastRun": "上次运行",
-          "name": "名称",
-          "nextRun": "下次运行",
-          "schedule": "计划",
-          "status": "状态"
-        },
-        "confirmDelete": {
-          "deleteButton": "删除",
-          "deletingButton": "正在删除...",
-          "description": "这将停止未来的运行并删除该任务。过去的运行历史（及底层会话）将保留以供审计。",
-          "title": "删除“{name}”？"
-        },
-        "empty": {
-          "description": "尚未创建任何计划任务。",
-          "title": "未找到计划任务"
-        },
-        "errors": {
-          "loadFailed": "无法加载计划任务。",
-          "tryAgainButton": "重试"
-        },
-        "header": {
-          "description": "按定时器运行 Craft 提示词。每次触发都会创建一个在后台运行的新会话。",
-          "title": "计划任务"
-        },
-        "newTaskButton": "新建计划任务",
-        "rowActions": {
-          "deleteTooltip": "删除"
-        },
-        "toasts": {
-          "deleteFailed": "删除任务失败",
-          "deleted": "已删除“{name}”。"
-        }
-      },
-      "newPage": {
-        "description": "保存提示词和计划。Craft 会按定时器运行它。",
-        "title": "新建计划任务"
-      },
-      "runHistory": {
-        "columns": {
-          "duration": "时长",
-          "started": "开始时间",
-          "status": "状态",
-          "summary": "摘要",
-          "trigger": "触发方式"
-        },
-        "empty": {
-          "label": "尚无运行记录。任务每次触发都会创建一条，也可以使用上方的“运行一次”。"
-        },
-        "errors": {
-          "loadFailed": "无法加载运行历史。",
-          "tryAgainButton": "重试"
-        },
-        "loadMore": {
-          "button": "加载更多",
-          "loadingButton": "正在加载..."
-        },
-        "nonClickable": {
-          "noSession": "此运行尚未创建会话。",
-          "queued": "此运行尚未开始，因此没有可打开的会话。",
-          "skipped": "由于先前的运行仍在进行中，此运行被跳过，因此未创建会话。"
-        },
-        "status": {
-          "notOpenableAriaLabel": "无法打开"
-        },
-        "trigger": {
-          "runNow": "运行一次",
-          "schedule": "计划"
-        },
-        "markAllViewed": {
-          "label": "全部标为已查看",
-          "error": "无法将运行标记为已查看。请重试。"
-        }
-      },
-      "scheduleEditor": {
-        "localTimeHint": "时间使用您所在的本地时区。",
-        "dailyWeekly": {
-          "atLabel": "运行时间",
-          "daysLabel": "日期",
-          "runsEveryDay": "每天运行",
-          "runsOn": "在{days}运行"
-        },
-        "interval": {
-          "everyLabel": "重复间隔"
-        },
-        "intervalUnits": {
-          "days": "天",
-          "hours": "小时",
-          "minutes": "分钟"
-        },
-        "tabs": {
-          "dailyWeekly": "每日 / 每周",
-          "interval": "间隔",
-          "advanced": "高级"
-        },
-        "weekdays": {
-          "fri": "周五",
-          "mon": "周一",
-          "sat": "周六",
-          "sun": "周日",
-          "thu": "周四",
-          "tue": "周二",
-          "wed": "周三"
-        },
-        "advanced": {
-          "cronLabel": "Cron 表达式",
-          "hint": "五个字段：分钟、小时、日、月、星期。表达式按 UTC 运行。",
-          "placeholder": "例如 0 9 * * 1-5"
-        },
-        "errors": {
-          "intervalNotPositiveInteger": "间隔必须是不小于 1 的整数。",
-          "minutesIntervalTooLong": "超过 59 分钟的间隔请使用小时。",
-          "hoursIntervalTooLong": "超过 23 小时的间隔请使用每日计划。",
-          "dayIntervalTimeRequired": "请为按天的间隔选择一天中的时间。",
-          "timeRequired": "请选择一天中的时间。",
-          "weekdayOutOfRange": "星期值必须为 0-6（周日..周六）。",
-          "cronRequired": "请输入 cron 表达式。",
-          "cronFieldCount": "Cron 必须正好有 5 个字段（分钟 小时 日 月 星期）。"
-        }
-      },
-      "unviewedResults": "新结果"
-    },
-    "todoList": {
-      "empty": {
-        "label": "无任务"
-      },
-      "header": {
-        "title": "任务"
-      },
-      "progress": {
-        "label": "已完成 {completed}/{total}"
-      }
-    },
-    "toolCards": {
-      "bash": {
-        "noOutput": {
-          "label": "无输出"
-        }
-      },
-      "diff": {
-        "stat": {
-          "label": "{added, plural, other {新增 # 行}}，{removed, plural, other {删除 # 行}}"
-        },
-        "unchangedLines": {
-          "label": "{count, plural, one {# 行未更改} other {# 行未更改}}"
-        },
-        "viewToggle": {
-          "sideBySideTooltip": "切换为并排视图",
-          "unifiedTooltip": "切换为统一视图"
-        }
-      },
-      "generic": {
-        "noOutput": {
-          "label": "暂无输出..."
-        }
-      },
-      "group": {
-        "working": {
-          "label": "处理中..."
-        }
-      },
-      "read": {
-        "emptyFile": {
-          "label": "（空文件）"
-        },
-        "moreLines": {
-          "label": "{count, plural, one {还有 # 行} other {还有 # 行}}"
-        },
-        "showAll": {
-          "button": "显示全部"
-        }
-      },
-      "search": {
-        "noMatches": {
-          "label": "无匹配项"
-        }
-      }
-    },
-    "uploadFiles": {
-      "errors": {
-        "fileTooLarge": "文件过大（{size}）。上限为 {max}。",
-        "network": "网络错误",
-        "notFound": "未找到资源",
-        "server": "服务器错误",
-        "sessionExpired": "会话已过期",
-        "tooManyFiles": "文件过多。每个会话最多 {max} 个文件。",
-        "totalSizeExceeded": "总大小超出限制。每个会话最多 {max}。",
-        "uploadFailed": "上传失败"
-      }
-    },
-    "urlBar": {
-      "back": {
-        "ariaLabel": "后退"
-      },
-      "copyUrl": {
-        "ariaLabel": "复制 URL：{url}"
-      },
-      "downloadFile": {
-        "tooltip": "下载文件",
-        "label": "下载"
-      },
-      "export": {
-        "button": "导出为 .docx",
-        "inProgress": "正在导出..."
-      },
-      "forward": {
-        "ariaLabel": "前进"
-      },
-      "openInNewTab": {
-        "tooltip": "在新标签页中打开"
-      },
-      "refresh": {
-        "ariaLabel": "刷新"
-      }
-    },
-    "userLibrary": {
-      "delete": {
-        "action": "删除",
-        "button": "删除",
-        "entityTypeFile": "文件",
-        "entityTypeFolder": "文件夹",
-        "fileDetails": "此文件将从您的资料库中移除。",
-        "folderDetails": "这将删除该文件夹及其所有内容。"
-      },
-      "dropzone": {
-        "formats": "Excel、Word、PowerPoint、PDF 或 ZIP",
-        "title": "将文件拖到此处或点击上传"
-      },
-      "errors": {
-        "createFolderFailed": "创建文件夹失败",
-        "deleteFailed": "删除失败",
-        "loadFailed": "加载文件失败",
-        "uploadFailed": "上传失败"
-      },
-      "loading": {
-        "label": "正在加载文件…"
-      },
-      "modal": {
-        "description": "您的智能体在每个会话中都可以读取的文件。",
-        "doneButton": "完成",
-        "title": "资料库"
-      },
-      "newFolder": {
-        "cancelButton": "取消",
-        "createButton": "创建",
-        "label": "新建文件夹",
-        "nameLabel": "文件夹名称",
-        "namePlaceholder": "输入文件夹名称"
-      },
-      "search": {
-        "noResults": "没有与搜索匹配的文件",
-        "placeholder": "搜索文件..."
-      },
-      "tree": {
-        "collapseTooltip": "折叠",
-        "deleteTooltip": "删除",
-        "expandTooltip": "展开",
-        "toggleAriaLabel": "切换 {name}",
-        "uploadToFolderTooltip": "上传到此文件夹"
-      },
-      "upload": {
-        "button": "上传",
-        "dropOverlay": "拖放文件以上传",
-        "uploadingButton": "正在上传…"
-      }
-    },
-    "welcome": {
-      "input": {
-        "placeholder": "分析我的数据并创建仪表板..."
-      }
-    },
-    "resourceTabs": {
-      "files": {
-        "label": "所有文件"
-      },
-      "browser": {
-        "label": "应用"
-      },
-      "outputs": {
-        "label": "输出"
-      }
-    },
-    "browserTab": {
-      "localApp": {
-        "label": "预览你的应用"
-      },
-      "home": {
-        "title": "应用",
-        "action": "应用"
-      },
-      "checking": {
-        "label": "正在检查网页应用"
-      },
-      "failed": {
-        "description": "无法检查本地网页应用。请重新加载后重试。"
-      },
-      "unavailable": {
-        "description": "网页应用不可用。请恢复沙盒或重新加载后重试。",
-        "label": "不可用"
-      },
-      "empty": {
-        "title": "没有可用的网页应用",
-        "description": "本地应用运行后会显示在这里。"
-      },
-      "starting": {
-        "label": "正在启动网页应用"
-      },
-      "loading": {
-        "label": "正在加载网页应用"
-      }
-    },
-    "outputWorkspace": {
-      "open": {
-        "ariaLabel": "打开输出"
-      },
-      "close": {
-        "ariaLabel": "关闭输出"
-      },
-      "expand": {
-        "ariaLabel": "展开输出"
-      },
-      "restore": {
-        "ariaLabel": "还原输出"
-      },
-      "resize": {
-        "ariaLabel": "调整输出大小"
-      },
-      "files": {
-        "search": {
-          "placeholder": "搜索文件"
-        },
-        "location": {
-          "label": "沙盒中的所有文件"
-        }
-      },
-      "browser": {
-        "placeholder": "沙箱中的网页应用"
-      },
-      "reload": {
-        "file": "重新加载文件",
-        "files": "刷新文件",
-        "browser": "刷新网页应用",
-        "unavailable": "请恢复沙盒以刷新"
-      },
-      "export": {
-        "failed": "无法导出此文件。请重试。"
-      },
-      "empty": {
-        "title": "选择工作区视图"
-      },
-      "status": {
-        "provisioning": "正在初始化沙盒",
-        "running": "沙盒正在运行",
-        "sleeping": "沙盒正在休眠",
-        "restoring": "正在恢复会话",
-        "terminated": "沙盒已终止",
-        "failed": "沙盒发生故障",
-        "ready": "沙盒已就绪",
-        "loading": "正在查找沙盒"
-      }
-    },
-    "outputsTab": {
-      "markAllViewed": {
-        "label": "全部标为已查看",
-        "error": "无法将输出标为已查看。请重试。"
-      },
-      "home": {
-        "description": "智能体创建的文件"
-      },
-      "empty": {
-        "description": "智能体创建的文件将显示在这里。"
-      },
-      "loading": {
-        "label": "正在加载输出…"
-      },
-      "unavailable": {
-        "description": "沙盒准备就绪后将显示输出。"
-      },
-      "error": {
-        "description": "无法刷新输出，请重试。"
-      },
-      "incomplete": {
-        "description": "部分输出无法加载。"
-      },
-      "filter": {
-        "label": "文件类型",
-        "all": "全部",
-        "folders": "文件夹",
-        "noExtension": "无扩展名"
-      },
-      "folders": {
-        "ariaLabel": "输出文件夹",
-        "root": "输出"
-      },
-      "filtered": {
-        "empty": "没有匹配的输出"
-      },
-      "search": {
-        "placeholder": "搜索输出"
-      },
-      "scope": {
-        "turn": "第 {turn, number} 轮输出",
-        "all": "所有输出"
-      }
-    },
-    "turnOutputs": {
-      "showAll": "查看全部 {count} 个输出",
-      "app": "应用",
-      "unavailable": "已不可用",
-      "appTitle": "预览你的应用"
-    },
-    "upgrade": {
-      "title": "Craft 需要商业版套餐",
-      "adminDescription": "Craft 适用于商业版和企业版套餐。在 Craft 并入主聊天之前，社区版不支持 Craft。",
-      "userDescription": "Craft 适用于商业版和企业版套餐。请联系管理员升级以使用 Craft。",
-      "backToChat": {
-        "label": "返回聊天"
-      },
-      "viewPlans": {
-        "label": "查看套餐"
-      }
-    },
-    "actionPolicies": {
-      "appTitle": "{name} 审批设置",
-      "title": "审批设置",
-      "personalDescription": "这些设置决定 Craft 对话、新任务和聊天中的 MCP 工具调用是自动运行还是需要批准；现有任务保留各自的设置。",
-      "taskDescription": "选择此任务可以使用的集成，然后管理哪些操作自动运行。更改仅适用于此任务。",
-      "userManagement": "允许用户管理审批设置",
-      "userManagementDescription": "用户可以更改可用操作的审批设置。",
-      "loading": "正在加载审批设置…",
-      "loadError": "无法加载审批设置。",
-      "retry": "重试",
-      "saving": "正在保存…",
-      "cancel": "取消",
-      "emptyActions": "没有已知操作。未知操作需要审批。",
-      "agentPermissionRequired": "某项操作需要审批，因此本次运行已停止。请检查权限，然后重新运行任务。",
-      "enableForTask": "为此任务启用",
-      "enableAppForTask": "为此任务启用 {app}",
-      "enabledForTask": "已为此任务启用",
-      "disabledForTask": "已为此任务禁用",
-      "taskAppsTitle": "集成",
-      "taskAccessTitle": "集成访问",
-      "noEnabledApps": "此任务未开启任何集成。",
-      "actionPolicies": "审批设置",
-      "manageActions": "管理操作",
-      "taskModalDescription": "更改将在保存任务时生效。工作区限制始终适用。",
-      "searchActions": "搜索操作",
-      "setPermissions": "设置权限",
-      "applyMatching": "{count} 个匹配的可编辑操作",
-      "close": "关闭",
-      "saveChanges": "保存更改",
-      "resetDefaults": "全部重置为默认值",
-      "resetAll": "全部重置为工作区默认值",
-      "needsSignIn": "{name} 需要登录。",
-      "taskPolicyCounts": "允许 {allow} · 询问 {ask} · 已阻止 {blocked}",
-      "actionSetting": "{action} 的设置",
-      "lockedAllow": "此操作适用工作区设置，因此“允许”无效。",
-      "value": {
-        "inherit": "使用集成设置（{policy}）",
-        "allow": "允许",
-        "ask": "询问",
-        "blocked": "已阻止"
-      },
-      "newTaskIntegrationsDescription": "开启此任务可以使用的集成。在你更改之前，每个操作都使用其集成的设置。",
-      "emptyIntegrations": "没有可用的集成。",
-      "notRunnable": "Craft 目前无法运行 {name}，因此任务会跳过它。"
-    },
-    "skillRuntimeNotice": {
-      "title": "{count, plural, other {# 个技能未加载}}",
-      "description": "此会话无法使用 {names}。你的技能必须在 {maxSize} 和 {maxFiles, number} 个文件以内。关闭不需要的技能以腾出空间。",
-      "manage": "管理技能",
-      "dismiss": "关闭"
     }
   },
   "outputPanel": {
@@ -16811,15 +15443,6 @@
         "chatPreferences": {
           "label": "对话偏好设置"
         },
-        "craftAccess": {
-          "label": "访问权限"
-        },
-        "craftApps": {
-          "label": "应用"
-        },
-        "craftPreferences": {
-          "label": "偏好设置"
-        },
         "customAnalytics": {
           "label": "自定义分析"
         },
@@ -16915,9 +15538,6 @@
         }
       },
       "sections": {
-        "craft": {
-          "label": "Craft"
-        },
         "documentsAndKnowledge": {
           "label": "文档与知识"
         },
@@ -16960,9 +15580,6 @@
       },
       "agents": {
         "title": "智能体"
-      },
-      "craft": {
-        "label": "Craft"
       },
       "exploreAgents": {
         "label": "探索智能体"
@@ -17669,7 +16286,7 @@
       "banner": {
         "title": "{count, plural, other {# 位用户超出技能上限}}",
         "description": "群组设置和共享可能使用户的技能超过 {maxSize} 或 {maxFiles, number} 个文件。此时其部分技能可能无法加载。请更改群组设置，或请用户关闭技能。",
-        "user": "{email}：{size}，{files, plural, other {# 个文件}}，{notLoaded, plural, other {# 个技能未加载}}",
+        "user": "{email}：{size}，{files, plural, other {# 个文件}}",
         "more": "另有 {count, number} 人。"
       }
     },
@@ -18378,7 +16995,7 @@
         "organization": "组织",
         "switch": {
           "title": "使用此集成",
-          "description": "开启后，你可以在对话和 Craft 中使用它。",
+          "description": "开启后，你可以在对话中使用它。",
           "required": "管理员已将此集成设为必需。你无法将其关闭。"
         }
       }
@@ -18558,6 +17175,52 @@
         "description": "找出本周客户反馈中的主题。",
         "prompt": "在公司文档中搜索过去一周的客户反馈，例如支持工单、通话记录和调查回复。按主题归类，统计每个主题出现的次数，并为每个主题引用一个例子。"
       }
+    },
+    "scheduleEditor": {
+      "localTimeHint": "时间使用您所在的本地时区。",
+      "dailyWeekly": {
+        "atLabel": "运行时间",
+        "daysLabel": "日期",
+        "runsEveryDay": "每天运行",
+        "runsOn": "在{days}运行"
+      },
+      "interval": {
+        "everyLabel": "重复间隔"
+      },
+      "intervalUnits": {
+        "days": "天",
+        "hours": "小时",
+        "minutes": "分钟"
+      },
+      "tabs": {
+        "dailyWeekly": "每日 / 每周",
+        "interval": "间隔",
+        "advanced": "高级"
+      },
+      "weekdays": {
+        "fri": "周五",
+        "mon": "周一",
+        "sat": "周六",
+        "sun": "周日",
+        "thu": "周四",
+        "tue": "周二",
+        "wed": "周三"
+      },
+      "advanced": {
+        "cronLabel": "Cron 表达式",
+        "hint": "五个字段：分钟、小时、日、月、星期。表达式按 UTC 运行。",
+        "placeholder": "例如 0 9 * * 1-5"
+      },
+      "errors": {
+        "intervalNotPositiveInteger": "间隔必须是不小于 1 的整数。",
+        "minutesIntervalTooLong": "超过 59 分钟的间隔请使用小时。",
+        "hoursIntervalTooLong": "超过 23 小时的间隔请使用每日计划。",
+        "dayIntervalTimeRequired": "请为按天的间隔选择一天中的时间。",
+        "timeRequired": "请选择一天中的时间。",
+        "weekdayOutOfRange": "星期值必须为 0-6（周日..周六）。",
+        "cronRequired": "请输入 cron 表达式。",
+        "cronFieldCount": "Cron 必须正好有 5 个字段（分钟 小时 日 月 星期）。"
+      }
     }
   },
   "profile": {
@@ -18602,5 +17265,49 @@
         "label": "管理层"
       }
     }
+  },
+  "actionPolicies": {
+    "appTitle": "{name} 审批设置",
+    "title": "审批设置",
+    "taskDescription": "选择此任务可以使用的集成，然后管理哪些操作自动运行。更改仅适用于此任务。",
+    "userManagement": "允许用户管理审批设置",
+    "userManagementDescription": "用户可以更改可用操作的审批设置。",
+    "loading": "正在加载审批设置…",
+    "loadError": "无法加载审批设置。",
+    "retry": "重试",
+    "saving": "正在保存…",
+    "cancel": "取消",
+    "emptyActions": "没有已知操作。未知操作需要审批。",
+    "agentPermissionRequired": "某项操作需要审批，因此本次运行已停止。请检查权限，然后重新运行任务。",
+    "enableForTask": "为此任务启用",
+    "enableAppForTask": "为此任务启用 {app}",
+    "enabledForTask": "已为此任务启用",
+    "disabledForTask": "已为此任务禁用",
+    "taskAppsTitle": "集成",
+    "taskAccessTitle": "集成访问",
+    "noEnabledApps": "此任务未开启任何集成。",
+    "actionPolicies": "审批设置",
+    "manageActions": "管理操作",
+    "taskModalDescription": "更改将在保存任务时生效。工作区限制始终适用。",
+    "searchActions": "搜索操作",
+    "setPermissions": "设置权限",
+    "applyMatching": "{count} 个匹配的可编辑操作",
+    "close": "关闭",
+    "saveChanges": "保存更改",
+    "resetDefaults": "全部重置为默认值",
+    "resetAll": "全部重置为工作区默认值",
+    "needsSignIn": "{name} 需要登录。",
+    "taskPolicyCounts": "允许 {allow} · 询问 {ask} · 已阻止 {blocked}",
+    "actionSetting": "{action} 的设置",
+    "lockedAllow": "此操作适用工作区设置，因此“允许”无效。",
+    "value": {
+      "inherit": "使用集成设置（{policy}）",
+      "allow": "允许",
+      "ask": "询问",
+      "blocked": "已阻止"
+    },
+    "newTaskIntegrationsDescription": "开启此任务可以使用的集成。在你更改之前，每个操作都使用其集成的设置。",
+    "emptyIntegrations": "没有可用的集成。",
+    "notRunnable": "{name} 目前无法运行，因此任务会跳过它。"
   }
 }

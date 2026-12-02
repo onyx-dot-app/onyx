@@ -53,7 +53,7 @@ interface RetrievalBodyProps {
 
 /**
  * The body of a retrieval step (search, fetch): the queries, then the sources
- * it read. Shared by chat and Craft.
+ * it read.
  */
 export function RetrievalBody({
   queries,

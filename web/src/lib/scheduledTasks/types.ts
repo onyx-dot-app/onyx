@@ -1,13 +1,13 @@
 import type {
-  ScheduledRunSummary as CraftScheduledRunSummary,
+  ScheduledRunSummary as BaseScheduledRunSummary,
   ScheduledTaskRunStatus,
-} from "@/app/craft/v1/tasks/types";
+} from "@/lib/scheduledTasks/taskTypes";
 
 export type {
   ScheduledTaskDetail,
   ScheduledTaskListItem,
   ScheduledTaskListResponse,
-} from "@/app/craft/v1/tasks/types";
+} from "@/lib/scheduledTasks/taskTypes";
 
 export type ScheduledRunStatus = ScheduledTaskRunStatus;
 
@@ -22,7 +22,7 @@ export interface ScheduledRunContext {
   viewed_revision: number | null;
 }
 
-export interface ScheduledRunSummary extends CraftScheduledRunSummary {
+export interface ScheduledRunSummary extends BaseScheduledRunSummary {
   /** Why the run failed or stopped, in words the owner can read. */
   error_detail: string | null;
 }

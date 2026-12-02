@@ -1,6 +1,5 @@
 # Validates the compose merge + exercises DockerEventsLookup against a real
-# docker socket. Full compose-flavored Craft integration lives in
-# pr-craft-compose-integration.yml; this lane stays narrow and fast.
+# docker socket. This lane stays narrow and fast.
 name: Craft Docker-Compose Sandbox Tests
 concurrency:
   group: Craft-Compose-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
@@ -15,10 +14,7 @@ on:
       - "backend/onyx/server/features/build/sandbox/image/Dockerfile"
       - "backend/onyx/server/features/build/sandbox/image/firewall-init.sh"
       - "backend/onyx/server/features/build/sandbox/labels.py"
-      - "backend/onyx/server/features/build/sandbox/util/opencode_config.py"
       - "backend/tests/unit/sandbox_proxy/**"
-      - "backend/tests/unit/onyx/server/features/craft/sandbox/test_docker_manager_config.py"
-      - "backend/tests/unit/onyx/server/features/craft/sandbox/test_opencode_config.py"
       - "backend/tests/external_dependency_unit/sandbox_proxy/**"
       - "deployment/docker_compose/docker-compose.yml"
       - "deployment/docker_compose/docker-compose.craft.yml"
@@ -68,9 +64,8 @@ jobs:
             backend/requirements/dev.txt
             backend/requirements/ee.txt
 
-      # The compose merge is what install.sh --include-craft renders for
-      # self-hosters. If this fails, the operator's first `compose up` silently
-      # breaks.
+      # The compose merge of the base file and the sandbox overlay. If this
+      # fails, the operator's first `compose up` silently breaks.
       - name: Validate compose merge
         working-directory: deployment/docker_compose
         run: |
@@ -101,11 +96,7 @@ jobs:
             echo "$sandbox" | grep -q "image: onyxdotapp/craft-runtime:.*-container"
           done
 
-      # Pins the contract install.sh --include-craft's `inspect`-guarded block
-      # relies on: after `create`, `inspect` exits 0 for both network and
-      # volume. The earlier shape grepped docker's error string on re-create;
-      # that wording varies across docker versions and isn't what install.sh
-      # uses (install.sh checks `inspect` first, then creates if missing).
+      # After `create`, `inspect` exits 0 for both network and volume.
       - name: Pre-create compose-external resources
         run: |
           docker network create onyx_craft_sandbox
@@ -125,9 +116,7 @@ jobs:
             -xvs \
             --durations=8 \
             backend/tests/unit/sandbox_proxy/ \
-            backend/tests/unit/onyx/server/features/craft/sandbox/test_docker_manager_config.py \
-            backend/tests/unit/onyx/server/features/craft/sandbox/test_harness_compose_overlay.py \
-            backend/tests/unit/onyx/server/features/craft/sandbox/test_opencode_config.py
+            backend/tests/unit/onyx/server/features/craft/sandbox/test_harness_compose_overlay.py
 
       - name: Run DockerEventsLookup external-dep tests
         shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"

@@ -1,4 +1,4 @@
-import type { ActionPolicy } from "@/app/craft/v1/apps/registry";
+import type { ActionPolicy } from "@/lib/integrations/registry";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
 import type {
   SearchFiltersRequest,

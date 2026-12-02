@@ -266,27 +266,18 @@ function useAboutView(): DropdownView {
   };
 }
 
-interface NotificationsPageProps {
-  onShowBuildIntro?: () => void;
-}
-
 /** The notifications page, one row holding the panel; back pops, a pick closes. */
-function NotificationsPage({ onShowBuildIntro }: NotificationsPageProps) {
+function NotificationsPage() {
   const views = useDropdownViews();
   return (
     <NotificationsPopover
       onClose={() => views.pop()}
       onNavigate={() => views.close()}
-      onShowBuildIntro={onShowBuildIntro}
     />
   );
 }
 
-export interface SettingsProps {
-  onShowBuildIntro?: () => void;
-}
-
-export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
+export default function AccountPopover() {
   const t = useTranslations("accountPopover");
   const tSidebar = useTranslations("sidebar");
   const folded = useSidebarFolded();
@@ -335,7 +326,7 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
         onSecondary: focusNotificationsPage,
         render: ({ props }) => (
           <div {...props} ref={notificationsPageRef}>
-            <NotificationsPage onShowBuildIntro={onShowBuildIntro} />
+            <NotificationsPage />
           </div>
         ),
       },

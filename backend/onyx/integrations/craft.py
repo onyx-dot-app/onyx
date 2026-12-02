@@ -10,8 +10,6 @@ from sqlalchemy.orm import Session
 
 from onyx.db.enums import ExternalAppType, IntegrationKind
 from onyx.db.integration import (
-    get_external_app_for_integration,
-    list_enabled_integrations_by_id,
     list_external_apps_by_integration,
     list_integrations_by_ids,
 )
@@ -24,7 +22,6 @@ from onyx.db.models import ExternalApp, Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.actions import integration_actions
-from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import integration_status
 from onyx.integrations.models import (
     ActionSettings,
@@ -42,20 +39,6 @@ from onyx.server.features.build.models import TaskActionView, TaskIntegrationVie
 from onyx.tools.models import IntegrationLinkConfiguration
 
 
-def list_turned_on_integrations(
-    db_session: Session, user_id: UUID
-) -> list[Integration]:
-    """The integrations that are on for the user, in integration order."""
-    return list_enabled_integrations_by_id(
-        db_session,
-        [
-            state.integration_id
-            for state in load_user_integration_states([user_id], db_session)
-            if state.on
-        ],
-    )
-
-
 def load_usable_integration_ids(
     db_session: Session, user_id: UUID
 ) -> UsableIntegrationIds:
@@ -68,23 +51,6 @@ def load_usable_integration_ids(
         on=frozenset(state.integration_id for state in states if state.on),
         accessible=frozenset(state.integration_id for state in states),
     )
-
-
-def list_connectable_apps(db_session: Session, user: User) -> list[ExternalApp]:
-    """The external apps of the integrations the user runs that the user can
-    still connect: Not connected or Needs reconnect. The agent offers to
-    connect them."""
-    apps: list[ExternalApp] = []
-    for integration in list_turned_on_integrations(db_session, user.id):
-        if integration.kind is not IntegrationKind.API:
-            continue
-        app = get_external_app_for_integration(integration.id, db_session)
-        if app is None:
-            continue
-        state = integration_status(integration, user, db_session).state
-        if state in (ConnectionState.NOT_CONNECTED, ConnectionState.NEEDS_RECONNECT):
-            apps.append(app)
-    return apps
 
 
 def _interactive_policies(
@@ -104,22 +70,6 @@ def _interactive_policies(
         link_settings=link_settings,
         approval_mode=ApprovalMode.INTERACTIVE,
         chat_session_id=None,
-    )
-
-
-def resolve_craft_action_policies(
-    db_session: Session,
-    *,
-    integration: Integration,
-    actions: Sequence[IntegrationAction],
-    action_keys: Collection[str],
-    user_id: UUID,
-) -> dict[str, EffectivePolicy]:
-    """The policies of a Craft session: ``actions`` are the stored actions
-    of the integration, and the saved Always allow choices of ``user_id``
-    apply."""
-    return _interactive_policies(
-        db_session, integration, actions, action_keys, user_id, ActionSettings()
     )
 
 

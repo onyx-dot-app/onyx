@@ -3993,207 +3993,6 @@
         "unknownError": "Error desconocido"
       }
     },
-    "craft": {
-      "accessCell": {
-        "error": {
-          "message": "No se pudo actualizar el acceso a Craft"
-        }
-      },
-      "accessSummary": {
-        "description": "Ahora mismo: {enabledCount} de {total} usuarios tienen acceso"
-      },
-      "confirmModal": {
-        "disableBody": {
-          "description": "Se retira el acceso a todos. Las sesiones en curso no cambian.",
-          "withExceptions": {
-            "description": "Se retira el acceso a todos, salvo a los {enabledCount} usuarios activados abajo. Las sesiones en curso no cambian."
-          }
-        },
-        "disableButton": {
-          "label": "Desactivar de forma predeterminada"
-        },
-        "disableHeader": {
-          "title": "¿Desactivar Craft de forma predeterminada?"
-        },
-        "enableBody": {
-          "description": "Los {total} usuarios obtienen acceso. Los agentes de Craft se ejecutan en entornos aislados y pueden actuar en tu nombre con tu autorización y tus aprobaciones.",
-          "withExclusions": {
-            "description": "Los {total} usuarios obtienen acceso, salvo los {excludedCount} desactivados abajo. Los agentes de Craft se ejecutan en entornos aislados y pueden actuar en tu nombre con tu autorización y tus aprobaciones."
-          }
-        },
-        "enableButton": {
-          "label": "Activar para todos"
-        },
-        "enableHeader": {
-          "title": "¿Activar Craft para todos los usuarios?"
-        }
-      },
-      "defaultToggle": {
-        "disabled": {
-          "description": "Craft está desactivado para todos. Actívalo o desactívalo por usuario abajo."
-        },
-        "disabledSuccess": {
-          "message": "Craft ahora está desactivado de forma predeterminada"
-        },
-        "enabled": {
-          "description": "Craft está activado para todos. Actívalo o desactívalo por usuario abajo."
-        },
-        "enabledSuccess": {
-          "message": "Craft ahora está activado de forma predeterminada"
-        },
-        "title": "Activar Craft de forma predeterminada"
-      },
-      "emptyState": {
-        "description": "Ningún usuario coincide con tu búsqueda.",
-        "title": "No se encontraron usuarios"
-      },
-      "header": {
-        "description": "Controla quién puede usar Craft, el creador de apps agéntico de Onyx.",
-        "title": "Acceso"
-      },
-      "perUserAccess": {
-        "description": "Los usuarios que cambies respecto al valor predeterminado del espacio de trabajo mantienen su ajuste aunque cambie el predeterminado.",
-        "title": "Acceso por usuario"
-      },
-      "saveError": {
-        "message": "No se pudo actualizar la configuración"
-      },
-      "search": {
-        "placeholder": "Buscar usuarios..."
-      },
-      "settingsLoadError": {
-        "description": "No se pudo cargar la configuración. Prueba a actualizar la página."
-      },
-      "table": {
-        "accessColumn": {
-          "header": "Acceso"
-        },
-        "footer": {
-          "units": "usuarios"
-        },
-        "groupsColumn": {
-          "header": "Grupos"
-        },
-        "userColumn": {
-          "header": "Usuario"
-        }
-      },
-      "unavailable": {
-        "description": "Onyx activa Craft en cada instalación. Contacta con tu representante de Onyx para obtener acceso.",
-        "title": "Craft no está disponible en esta instalación"
-      },
-      "usersLoadError": {
-        "description": "No se pudieron cargar los usuarios. Prueba a actualizar la página."
-      }
-    },
-    "craftPreferences": {
-      "baseInstructions": {
-        "description": "El prompt integrado al que se añaden tus instrucciones. Las secciones dinámicas se rellenan en cada sesión.",
-        "loadError": {
-          "description": "No se pudieron cargar las instrucciones base."
-        },
-        "title": "Ver las instrucciones base"
-      },
-      "defaultModel": {
-        "clearButton": {
-          "label": "Borrar"
-        },
-        "help": {
-          "description": "Craft usa este modelo para las sesiones nuevas y las tareas programadas. Si no se define, Craft recurre al modelo de chat predeterminado del espacio de trabajo."
-        },
-        "inheritedTag": {
-          "label": "Predeterminado del espacio de trabajo"
-        },
-        "label": "Modelo predeterminado",
-        "placeholder": "Seleccionar modelo",
-        "resetError": {
-          "message": "No se pudo borrar el modelo predeterminado"
-        },
-        "saveError": {
-          "message": "No se pudo guardar el modelo predeterminado"
-        }
-      },
-      "header": {
-        "description": "El modelo predeterminado y las instrucciones para todo el espacio de trabajo que sigue cada agente de Craft, además del comportamiento integrado de Craft.",
-        "title": "Preferencias"
-      },
-      "instructions": {
-        "charCount": {
-          "label": "{count} / {max}"
-        },
-        "help": {
-          "description": "Los cambios se aplican cuando una sesión empieza o se restaura: no afectan a las sesiones en curso."
-        },
-        "label": "Instrucciones del espacio de trabajo",
-        "placeholder": "p. ej., Sigue siempre nuestras pautas de marca y prefiere textos breves y formales."
-      },
-      "resetButton": {
-        "label": "Restablecer los valores predeterminados"
-      },
-      "resetModal": {
-        "body": {
-          "description": "Las sesiones nuevas de Craft se ejecutarán solo con las instrucciones integradas. Esto elimina tus instrucciones del espacio de trabajo para todos."
-        },
-        "header": {
-          "title": "¿Restablecer las instrucciones de Craft?"
-        },
-        "resettingLabel": "Restableciendo…",
-        "submitButton": {
-          "label": "Restablecer"
-        }
-      },
-      "saveButton": {
-        "label": "Guardar",
-        "savingLabel": "Guardando…"
-      },
-      "saveError": {
-        "message": "No se pudieron guardar las instrucciones"
-      },
-      "saveSuccess": {
-        "message": "Instrucciones de Craft guardadas"
-      },
-      "settingsLoadError": {
-        "description": "No se pudo cargar la configuración. Prueba a actualizar la página."
-      },
-      "tryInCraftButton": {
-        "label": "Probar en Craft"
-      },
-      "unavailable": {
-        "description": "Onyx activa Craft en cada instalación. Contacta con tu representante de Onyx para obtener acceso.",
-        "title": "Craft no está disponible en esta instalación"
-      },
-      "publishing": {
-        "title": "Publicación de habilidades",
-        "open": {
-          "label": "Abierta",
-          "description": "Los autores publican en la organización al instante."
-        },
-        "requiresReview": {
-          "label": "Requiere revisión",
-          "description": "Un administrador aprueba cada publicación y cada actualización."
-        },
-        "off": {
-          "label": "Desactivada",
-          "description": "Solo los administradores publican habilidades en la organización."
-        },
-        "saveSuccess": {
-          "message": "Configuración guardada."
-        },
-        "saveError": {
-          "message": "No se pudo guardar la configuración."
-        },
-        "defaultAccess": {
-          "title": "Acceso predeterminado",
-          "description": "Se aplica a cada skill publicado que no tiene su propia configuración, incluidos los que se publiquen después.",
-          "loadFailed": "No se pudo cargar el acceso predeterminado.",
-          "retry": "Reintentar"
-        },
-        "sharing": {
-          "title": "Compartir",
-          "description": "Los miembros pueden compartir skills con personas y grupos. Los administradores de skills siempre pueden compartir."
-        }
-      }
-    },
     "credentials": {
       "card": {
         "createdOn": {
@@ -4949,50 +4748,6 @@
         "missedDeadline": {
           "label": "no informó antes del plazo límite"
         }
-      }
-    },
-    "externalApps": {
-      "apps": {
-        "empty": {
-          "addButton": {
-            "label": "Añadir app"
-          },
-          "description": "Añade una app para ponerla a disposición de toda tu organización.",
-          "title": "Todavía no hay apps"
-        },
-        "tab": {
-          "label": "Apps"
-        }
-      },
-      "card": {
-        "deleteAction": {
-          "label": "Eliminar"
-        },
-        "deleteModal": {
-          "description": "Esto elimina la app para toda tu organización: su configuración, la conexión de cada miembro y todas las habilidades gestionadas por el proveedor.",
-          "submit": {
-            "label": "Eliminar la app"
-          },
-          "title": "¿Eliminar “{name}”?"
-        },
-        "toasts": {
-          "deleteFailed": "No se pudo eliminar \"{name}\""
-        }
-      },
-      "loading": {
-        "label": "Cargando…"
-      },
-      "mcpServers": {
-        "empty": {
-          "description": "Conecta un servidor en Acciones y actívalo aquí para tu organización.",
-          "title": "Todavía no hay servidores MCP"
-        },
-        "tab": {
-          "label": "Servidores MCP"
-        }
-      },
-      "page": {
-        "description": "Configura las apps que puede usar el agente de Craft de tu organización. Cada miembro conecta su propia cuenta en la página Apps de Craft."
       }
     },
     "federated": {
@@ -9825,7 +9580,7 @@
         "description": "Permite que los usuarios llamen a los modelos de lenguaje del workspace desde herramientas externas como Claude Code o Cursor. Las llamadas usan tokens de acceso con ámbito y se facturan a tus proveedores configurados.",
         "toggle": {
           "title": "Activar LLM Gateway",
-          "description": "Cuando está desactivado, todos los endpoints de la puerta de enlace rechazan las solicitudes, los tokens existentes dejan de funcionar y el ámbito de la puerta de enlace se oculta del selector de tokens. El tráfico del sandbox de Craft se controla por separado en la configuración de Craft."
+          "description": "Cuando está desactivado, todos los endpoints de la puerta de enlace rechazan las solicitudes, los tokens existentes dejan de funcionar y el ámbito de la puerta de enlace se oculta del selector de tokens."
         }
       },
       "tierTooltip": "LLM Gateway requiere el plan Business o Enterprise.",
@@ -10739,7 +10494,7 @@
         "title": "Configuración de Instalación",
         "description": "Quién recibe esta integración en la organización.",
         "notAvailable": "Privada. Solo la usan el propietario y las personas con quienes se comparte.",
-        "required": "Los miembros que inician sesión con su propia cuenta deben conectarla antes de usar el chat y Craft."
+        "required": "Los miembros que inician sesión con su propia cuenta deben conectarla antes de usar el chat."
       },
       "ownedBy": "Propiedad de {owner}",
       "groupAccess": {
@@ -10896,6 +10651,37 @@
         "vmsOfCap": "{count, plural, one {# VM} other {# VM}} de {cap}",
         "templates": "Plantillas: {templates}",
         "noTemplates": "Sin plantillas"
+      }
+    },
+    "skillPublishing": {
+      "title": "Publicación de habilidades",
+      "open": {
+        "label": "Abierta",
+        "description": "Los autores publican en la organización al instante."
+      },
+      "requiresReview": {
+        "label": "Requiere revisión",
+        "description": "Un administrador aprueba cada publicación y cada actualización."
+      },
+      "off": {
+        "label": "Desactivada",
+        "description": "Solo los administradores publican habilidades en la organización."
+      },
+      "saveSuccess": {
+        "message": "Configuración guardada."
+      },
+      "saveError": {
+        "message": "No se pudo guardar la configuración."
+      },
+      "defaultAccess": {
+        "title": "Acceso predeterminado",
+        "description": "Se aplica a cada skill publicado que no tiene su propia configuración, incluidos los que se publiquen después.",
+        "loadFailed": "No se pudo cargar el acceso predeterminado.",
+        "retry": "Reintentar"
+      },
+      "sharing": {
+        "title": "Compartir",
+        "description": "Los miembros pueden compartir skills con personas y grupos. Los administradores de skills siempre pueden compartir."
       }
     }
   },
@@ -12170,16 +11956,6 @@
           "tooltip": "Detener · esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "Esperando a que la sesión esté lista..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "Habilidad: {name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "Aplicaciones"
@@ -12204,11 +11980,6 @@
         },
         "manageSkills": {
           "label": "Gestionar habilidades"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "Quitar {label}"
         }
       },
       "microphoneButton": {
@@ -12248,12 +12019,6 @@
           "removeButton": {
             "ariaLabel": "Quitar texto pegado"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "Abrir el menú de añadir",
-          "tooltip": "Añadir"
         }
       },
       "queuedMessageBar": {
@@ -13927,6 +13692,31 @@
         "error": "No se pudieron subir los archivos. Inténtalo de nuevo."
       },
       "answerError": "No se pudo responder a la página. Inténtalo de nuevo."
+    },
+    "toolCards": {
+      "read": {
+        "emptyFile": {
+          "label": "(archivo vacío)"
+        },
+        "moreLines": {
+          "label": "{count, plural, one {# línea más} other {# líneas más}}"
+        },
+        "showAll": {
+          "button": "Mostrar todo"
+        }
+      },
+      "diff": {
+        "stat": {
+          "label": "{added, plural, one {# adición} other {# adiciones}}, {removed, plural, one {# eliminación} other {# eliminaciones}}"
+        },
+        "unchangedLines": {
+          "label": "{count, plural, one {# línea sin cambios} other {# líneas sin cambios}}"
+        },
+        "viewToggle": {
+          "sideBySideTooltip": "Cambiar a vista en paralelo",
+          "unifiedTooltip": "Cambiar a vista unificada"
+        }
+      }
     }
   },
   "common": {
@@ -14586,1164 +14376,6 @@
       },
       "submitError": "No se pudo enviar tu decisión. Inténtalo de nuevo.",
       "actionWithDescription": "{action}: {description}"
-    }
-  },
-  "craft": {
-    "agentSwitcher": {
-      "mainAgent": {
-        "label": "Agente principal"
-      },
-      "subagentFallback": {
-        "label": "subagente"
-      },
-      "switch": {
-        "ariaLabel": "Cambiar de agente"
-      }
-    },
-    "apps": {},
-    "artifactsTab": {
-      "download": {
-        "button": "Descargar"
-      },
-      "empty": {
-        "description": "Los archivos de salida y las aplicaciones web aparecerán aquí",
-        "title": "Aún no hay artefactos"
-      },
-      "nextjsApp": {
-        "label": "Aplicación Next.js"
-      },
-      "openItem": {
-        "ariaLabel": "Abrir {name}"
-      },
-      "toggleItem": {
-        "ariaLabel": "Alternar {name}"
-      },
-      "status": {
-        "loading": "Cargando resultados…",
-        "incomplete": "No se pudieron listar algunos resultados. Abre Archivos para explorar el espacio de trabajo.",
-        "error": "No se pudieron actualizar los resultados. Inténtalo de nuevo."
-      }
-    },
-    "chatPanel": {
-      "input": {
-        "continuePlaceholder": "Continúa la conversación...",
-        "subagentPlaceholder": "Cambia al agente principal para enviar un mensaje"
-      },
-      "openSidebar": {
-        "ariaLabel": "Abrir barra lateral"
-      },
-      "outputPanel": {
-        "closeTooltip": "Cerrar panel de salida",
-        "openTooltip": "Abrir panel de salida"
-      },
-      "responseStopped": {
-        "label": "Respuesta detenida"
-      },
-      "scrollToBottom": {
-        "label": "Ir al final"
-      },
-      "toast": {
-        "operationWait": "Espera a que se complete la operación actual.",
-        "sandboxWait": "Espera a que se inicialice el sandbox"
-      },
-      "loadError": {
-        "title": "No se pudo cargar la sesión",
-        "retry": "Volver a intentar"
-      },
-      "queuedSendError": {
-        "title": "No se pudo enviar el mensaje en cola"
-      },
-      "settlementError": {
-        "title": "No se pudo confirmar que la tarea terminó",
-        "description": "Vuelve a intentarlo para comprobar la tarea y cargar su respuesta guardada."
-      }
-    },
-    "compaction": {
-      "marker": {
-        "label": "Contexto compactado para liberar espacio"
-      }
-    },
-    "connectDataBanner": {
-      "cta": {
-        "label": "Conecta tus datos"
-      }
-    },
-    "debugLogs": {
-      "clear": {
-        "tooltip": "Limpiar"
-      },
-      "copy": {
-        "doneTooltip": "Copiado",
-        "tooltip": "Copiar visible"
-      },
-      "empty": {
-        "noLines": "Aún no hay líneas.",
-        "noMatch": "Ninguna línea coincide con \"{filter}\"",
-        "waiting": "Esperando la primera línea de registro…"
-      },
-      "error": {
-        "endpointDisabled": "Endpoint de depuración deshabilitado (ENABLE_OPENCODE_DEBUGGING=false)",
-        "http": "HTTP {status}",
-        "noSandbox": "No hay sandbox en ejecución del cual leer registros"
-      },
-      "filter": {
-        "placeholder": "Filtrar…"
-      },
-      "lines": {
-        "count": "{count, plural, one {# línea} other {# líneas}}",
-        "filteredCount": "{visible, number} / {total, number} líneas"
-      },
-      "modal": {
-        "description": "Seguimiento en vivo del contenedor sandbox — solo dev/depuración.",
-        "title": "Registros del pod de Opencode"
-      },
-      "newSincePaused": {
-        "button": "+{count, number} nuevas · ir"
-      },
-      "open": {
-        "button": "Registros del pod"
-      },
-      "status": {
-        "closed": "Cerrado",
-        "connecting": "Conectando",
-        "error": "Error",
-        "paused": "Pausado",
-        "streaming": "Transmitiendo"
-      }
-    },
-    "entryMenu": {
-      "addFiles": {
-        "label": "Añadir archivos o fotos"
-      },
-      "apps": {
-        "label": "Aplicaciones"
-      },
-      "browseSkills": {
-        "label": "Explorar habilidades"
-      },
-      "connect": {
-        "hint": "Conectar"
-      },
-      "connectApp": {
-        "label": "Conectar una aplicación"
-      },
-      "library": {
-        "label": "Biblioteca"
-      },
-      "manageLibrary": {
-        "label": "Gestionar biblioteca…"
-      },
-      "mcpServer": {
-        "description": "Servidor MCP"
-      },
-      "skills": {
-        "label": "Habilidades"
-      }
-    },
-    "filePreview": {
-      "cannotPreview": {
-        "title": "La vista previa de este tipo de archivo no está disponible actualmente"
-      },
-      "error": {
-        "inline": "Error: {message}",
-        "title": "No se pudo cargar la vista previa",
-        "description": "No se pudo cargar la vista previa. Inténtalo de nuevo o descarga el archivo para abrirlo."
-      },
-      "loading": {
-        "label": "Cargando archivo..."
-      },
-      "noContent": {
-        "label": "Sin contenido"
-      },
-      "csv": {
-        "truncated": "Vista previa limitada a {rows, number} filas, {columns, number} columnas y {cells, number} celdas. Descarga el original para ver todos los datos.",
-        "malformed": "Este CSV contiene un campo entre comillas no válido. Descarga el original para revisarlo."
-      },
-      "imageTooLarge": {
-        "description": "Se pueden previsualizar imágenes de hasta 10 MB. Descarga el archivo para abrirlo.",
-        "title": "Imagen demasiado grande para la vista previa"
-      },
-      "unsupported": {
-        "description": "Descarga el archivo para ver su contenido."
-      },
-      "download": {
-        "label": "Descargar archivo"
-      },
-      "tooLarge": {
-        "title": "Archivo demasiado grande para la vista previa",
-        "description": "Aquí se pueden previsualizar archivos de hasta {size, number} MB. Descarga el archivo para abrirlo."
-      },
-      "playback": {
-        "title": "Reproducción no compatible",
-        "description": "Tu navegador no puede reproducir este archivo. Descárgalo para abrirlo."
-      }
-    },
-    "filesTab": {
-      "empty": {
-        "description": "Los archivos creados durante la compilación aparecerán aquí",
-        "title": "Aún no hay archivos"
-      },
-      "error": {
-        "title": "Error al cargar los archivos"
-      },
-      "loading": {
-        "label": "Cargando archivos..."
-      },
-      "preparing": {
-        "description": "Configurando tu entorno de desarrollo",
-        "title": "Preparando sandbox..."
-      },
-      "download": {
-        "label": "Descargar"
-      },
-      "partial": {
-        "label": "No se pudieron cargar algunas carpetas. Actualiza para volver a intentarlo."
-      },
-      "noMatches": {
-        "label": "No hay archivos coincidentes"
-      },
-      "previousPage": {
-        "label": "Página anterior"
-      },
-      "nextPage": {
-        "label": "Página siguiente"
-      },
-      "page": {
-        "label": "Página {page} de {total}"
-      },
-      "upload": {
-        "label": "Subir archivos",
-        "error": "No se pudieron subir los archivos. Vuelve a intentarlo."
-      },
-      "emptyDirectory": {
-        "label": "No hay archivos en este directorio"
-      }
-    },
-    "imagePreview": {
-      "background": {
-        "contrast": "Fondo de contraste"
-      },
-      "error": {
-        "description": "No se pudo mostrar la imagen",
-        "title": "No se pudo cargar la imagen"
-      },
-      "loading": {
-        "label": "Cargando imagen..."
-      },
-      "preview": {
-        "ariaLabel": "Vista previa de {name}"
-      }
-    },
-    "inputBar": {
-      "entryInfo": {
-        "connected": "Conectado",
-        "connectionRequired": "Conexión requerida"
-      },
-      "plusMenu": {
-        "tooltip": "Añadir archivos o habilidades"
-      },
-      "contextRing": {
-        "label": "Uso de la ventana de contexto",
-        "tooltip": "{percent} % del contexto usado"
-      }
-    },
-    "interruptHint": {
-      "stopping": {
-        "label": "Deteniendo…"
-      },
-      "toInterrupt": {
-        "label": "para interrumpir"
-      }
-    },
-    "intro": {
-      "returnHome": {
-        "button": "Volver al inicio"
-      },
-      "startCrafting": {
-        "button": "Empezar a crear"
-      },
-      "wordmark": {
-        "label": "Craft"
-      }
-    },
-    "llmPopover": {
-      "noModels": {
-        "label": "No se encontraron modelos"
-      },
-      "recommended": {
-        "label": "Recomendado"
-      },
-      "recommendedOnly": {
-        "label": "Solo modelos recomendados"
-      }
-    },
-    "messageList": {
-      "turnFailed": {
-        "message": "El turno falló."
-      }
-    },
-    "onboarding": {
-      "livingMap": {
-        "examplePrompts": {
-          "flakyRetryTest": "«Arregla el test de reintentos inestable y abre un PR.»",
-          "launchDeck": "«Crea la presentación del lanzamiento de primavera a partir del brief en Drive.»",
-          "rfpSecurity": "«Completa la RFP de mi correo con nuestros datos de seguridad.»",
-          "slackToLinear": "«Convierte nuestra conversación de Slack en tickets de Linear.»",
-          "vendorSpend": "«Resume nuestro gasto en proveedores del T2 como un documento en Drive.»"
-        },
-        "modal": {
-          "backButton": "Atrás",
-          "ctaButton": "Pon Craft a trabajar",
-          "nextButton": "Siguiente",
-          "title": "Conoce Craft"
-        },
-        "outputs": {
-          "ariaLabel": "Resultado: {name}",
-          "githubPr": {
-            "caption": "Abierto para revisión",
-            "label": "PR de GitHub"
-          },
-          "googleDoc": {
-            "caption": "Guardado en tu Drive",
-            "label": "Documento de Google"
-          },
-          "liveApp": {
-            "caption": "Alojada, se comparte por enlace",
-            "label": "App en vivo"
-          }
-        },
-        "prompt": {
-          "label": "Tu prompt"
-        },
-        "schedule": {
-          "ariaLabel": "Tarea programada: vuelve a ejecutar este prompt según un temporizador",
-          "caption": "Se ejecuta mientras no estás",
-          "label": "Cada lunes a las 8:00"
-        },
-        "sources": {
-          "connectedAriaLabel": "Fuente conectada: {name}",
-          "yourFiles": {
-            "ariaLabel": "Tus archivos subidos",
-            "label": "Tus archivos"
-          }
-        },
-        "stages": {
-          "constellation": {
-            "caption": "Haz clic en cualquier parte del mapa para volver a verla.",
-            "title": "Eso es Craft. Te toca."
-          },
-          "machine": {
-            "caption": "Lee lo que tú puedes ver. Nunca tus secretos.",
-            "title": "Trabaja en su propia máquina."
-          },
-          "output": {
-            "caption": "Bajo demanda, o según un horario mientras no estás.",
-            "title": "El trabajo sale terminado."
-          },
-          "prompt": {
-            "caption": "Describe el resultado, Craft hace el resto.",
-            "title": "Dale a Craft trabajo real."
-          }
-        },
-        "team": {
-          "ariaLabel": "Tu equipo: un solo enlace comparte el trabajo de Craft",
-          "caption": "Un enlace lo comparte",
-          "label": "Tu equipo"
-        },
-        "workspace": {
-          "approvalPill": "Esperando tu aprobación",
-          "label": "Espacio de trabajo de Craft",
-          "sandboxBadge": "Sandbox aislado"
-        }
-      },
-      "llmLocked": {
-        "backToChatButton": "Volver al chat",
-        "description": "Onyx Craft necesita un proveedor de modelos y solo los administradores pueden configurarlo. Pide a tu administrador que conecte Anthropic, OpenAI u OpenRouter.",
-        "title": "Se requiere un proveedor de LLM"
-      },
-      "llmSetup": {
-        "description": "Los agentes de Craft necesitan un proveedor de modelos para construir.",
-        "title": "Conecta un proveedor de modelos"
-      },
-      "welcomeMock": {
-        "input": {
-          "placeholder": "Analiza mis datos y crea un panel..."
-        },
-        "modelPill": {
-          "label": "Claude Opus 4.8"
-        },
-        "promptPills": {
-          "engineering": "Ingeniería",
-          "marketing": "Marketing",
-          "product": "Producto",
-          "sales": "Ventas"
-        }
-      }
-    },
-    "outputPanel": {
-      "closeTab": {
-        "ariaLabel": "Cerrar {fileName}"
-      },
-      "artifactsEmpty": {
-        "tooltip": "¡Empieza a construir algo para ver artefactos!"
-      },
-      "devServerStarting": {
-        "tooltip": "Iniciando el servidor de desarrollo..."
-      },
-      "noWebapp": {
-        "label": "Aún no hay ninguna aplicación web en esta sesión"
-      }
-    },
-    "pdfPreview": {
-      "controls": {
-        "label": "Controles de PDF"
-      },
-      "thumbnails": {
-        "toggle": "Mostrar u ocultar miniaturas",
-        "resize": "Cambiar el tamaño de las miniaturas",
-        "label": "Miniaturas de páginas"
-      },
-      "page": {
-        "previous": "Página anterior",
-        "next": "Página siguiente",
-        "counter": "{current} / {total}",
-        "preview": "Vista previa de la página {page}",
-        "select": "Ir a la página {page}"
-      },
-      "zoom": {
-        "out": "Alejar",
-        "in": "Acercar",
-        "label": "Zoom",
-        "fitWidth": "Ajustar al ancho",
-        "fitPage": "Ajustar a la página"
-      },
-      "error": {
-        "description": "No se pudo cargar el archivo PDF.",
-        "title": "No se puede previsualizar el PDF"
-      },
-      "frame": {
-        "title": "Vista previa de PDF"
-      },
-      "loading": {
-        "label": "Cargando PDF..."
-      }
-    },
-    "pptxPreview": {
-      "controls": {
-        "label": "Controles de presentación"
-      },
-      "thumbnails": {
-        "toggle": "Mostrar u ocultar miniaturas de diapositivas"
-      },
-      "resize": {
-        "ariaLabel": "Cambiar el tamaño de las miniaturas"
-      },
-      "slides": {
-        "label": "Diapositivas"
-      },
-      "previous": {
-        "label": "Diapositiva anterior"
-      },
-      "next": {
-        "label": "Diapositiva siguiente"
-      },
-      "converting": {
-        "label": "Preparando la vista previa..."
-      },
-      "empty": {
-        "label": "Esta presentación no tiene diapositivas"
-      },
-      "error": {
-        "title": "No se puede previsualizar la presentación"
-      },
-      "loadingSlide": {
-        "label": "Cargando diapositiva..."
-      },
-      "slide": {
-        "counter": "Diapositiva {current} de {total}"
-      }
-    },
-    "previewTab": {
-      "empty": {
-        "description": "Aquí aparecerá una vista previa en vivo cuando una aplicación web esté en ejecución."
-      },
-      "frame": {
-        "title": "Vista previa de la aplicación web"
-      },
-      "starting": {
-        "description": "Instalando dependencias e iniciando.",
-        "title": "Iniciando el servidor de desarrollo..."
-      }
-    },
-    "redirect": {
-      "redirecting": {
-        "label": "Redirigiendo..."
-      }
-    },
-    "sandboxAsleep": {
-      "dismiss": {
-        "button": "Descartar"
-      },
-      "modal": {
-        "description": "Se durmió tras un período de inactividad. Tu trabajo está guardado. Despiértalo para continuar.",
-        "title": "Tu sandbox se durmió"
-      },
-      "wake": {
-        "button": "Despertar sandbox"
-      }
-    },
-    "setupCard": {
-      "appFallback": {
-        "label": "Aplicación externa {id}"
-      },
-      "connect": {
-        "title": "Conectar {app}"
-      },
-      "connected": {
-        "title": "{app} conectado."
-      },
-      "error": {
-        "generic": "Algo salió mal. Inténtalo de nuevo.",
-        "notConfigurable": "Esta aplicación no se puede configurar desde aquí.",
-        "startFailed": "No se pudo iniciar la configuración"
-      },
-      "loading": {
-        "button": "Cargando…"
-      },
-      "notNow": {
-        "button": "Ahora no"
-      },
-      "reason": {
-        "fallback": "El agente necesita {app} para continuar con esta tarea."
-      },
-      "skipped": {
-        "title": "Se omitió la conexión de {app}."
-      },
-      "waiting": {
-        "button": "Esperando…"
-      }
-    },
-    "share": {
-      "copyLink": {
-        "ariaLabel": "Copiar enlace"
-      },
-      "organization": {
-        "description": "Cualquier persona con sesión iniciada en {appName} puede ver esta aplicación.",
-        "label": "Organización"
-      },
-      "private": {
-        "description": "Solo tú puedes ver esta aplicación.",
-        "label": "Privado"
-      },
-      "share": {
-        "label": "Compartir"
-      },
-      "shared": {
-        "label": "Compartido"
-      },
-      "trigger": {
-        "ariaLabel": "Compartir aplicación web"
-      }
-    },
-    "sideBar": {
-      "apps": {
-        "label": "Aplicaciones"
-      },
-      "backToChat": {
-        "label": "Volver al chat"
-      },
-      "delete": {
-        "label": "Eliminar"
-      },
-      "deleteModal": {
-        "body": "Esto elimina permanentemente la sesión de Craft y todos sus datos. Esta acción no se puede deshacer.",
-        "confirm": "Eliminar",
-        "deleting": "Eliminando...",
-        "title": "¿Eliminar \"{title}\"?"
-      },
-      "newSession": {
-        "label": "Nueva sesión"
-      },
-      "options": {
-        "label": "Opciones de sesión"
-      },
-      "rename": {
-        "label": "Renombrar"
-      },
-      "scheduledTasks": {
-        "label": "Tareas programadas"
-      },
-      "sessions": {
-        "empty": "¡Empieza a construir! El historial de sesiones aparecerá aquí.",
-        "title": "Sesiones"
-      },
-      "toast": {
-        "deleteFailed": "No se pudo eliminar la sesión",
-        "deleted": "Se eliminó \"{title}\"."
-      },
-      "customize": {
-        "label": "Personalizar"
-      }
-    },
-    "skillsStale": {
-      "notice": {
-        "description": "Recarga esta sesión para aplicar las últimas habilidades y accesos a aplicaciones.",
-        "title": "Las capacidades de tu agente han cambiado"
-      },
-      "reload": {
-        "button": "Recargar",
-        "inProgress": "Recargando…"
-      },
-      "toast": {
-        "reloadFailed": "No se pudo recargar la sesión"
-      }
-    },
-    "subagentView": {
-      "notFound": {
-        "label": "Subagente no encontrado."
-      }
-    },
-    "suggestedPrompts": {
-      "close": {
-        "ariaLabel": "Cerrar sugerencias"
-      }
-    },
-    "tasks": {
-      "detailPage": {
-        "confirmDelete": {
-          "deleteButton": "Eliminar",
-          "deletingButton": "Eliminando...",
-          "description": "Esto detiene las ejecuciones futuras y elimina la tarea. El historial de ejecuciones pasadas (y las sesiones subyacentes) se conservará para auditoría.",
-          "title": "¿Eliminar «{name}»?"
-        },
-        "deleteButton": "Eliminar",
-        "editButton": "Editar",
-        "fallbackTitle": "Tarea programada",
-        "loadFailed": "No se pudo cargar la tarea programada.",
-        "missingTaskId": "Falta el id de la tarea.",
-        "pauseButton": "Pausar",
-        "resumeButton": "Reanudar",
-        "runHistoryTab": "Historial de ejecuciones",
-        "runNowButton": "Ejecutar una vez",
-        "toasts": {
-          "deleteFailed": "No se pudo eliminar la tarea",
-          "deleted": "«{name}» eliminada.",
-          "paused": "Tarea pausada.",
-          "resumed": "Tarea reanudada.",
-          "runQueued": "Ejecución de «{name}» puesta en cola.",
-          "runStartFailed": "No se pudo iniciar la ejecución",
-          "statusUpdateFailed": "No se pudo actualizar el estado"
-        }
-      },
-      "editPage": {
-        "fallbackTitle": "Editar tarea programada",
-        "loadFailed": "No se pudo cargar la tarea programada.",
-        "missingTaskId": "Falta el id de la tarea.",
-        "title": "Editar «{name}»"
-      },
-      "form": {
-        "errors": {
-          "nameRequired": "El nombre es obligatorio.",
-          "promptRequired": "El prompt es obligatorio."
-        },
-        "fields": {
-          "name": {
-            "label": "Nombre",
-            "placeholder": "p. ej., Resumen semanal de escalaciones de clientes"
-          },
-          "prompt": {
-            "description": "Este mensaje se envía a Craft cada vez que la tarea se dispara.",
-            "label": "Prompt",
-            "placeholder": "Describe qué debe hacer Craft en cada ejecución..."
-          },
-          "schedule": {
-            "label": "Programación"
-          }
-        },
-        "saveAndRunNowButton": "Guardar y ejecutar ahora",
-        "saveButton": "Guardar",
-        "saveChangesButton": "Guardar cambios",
-        "savingLabel": "Guardando...",
-        "toasts": {
-          "created": "Tarea programada creada.",
-          "createdAndQueued": "Tarea programada creada y puesta en cola.",
-          "saveFailed": "No se pudo guardar la tarea programada",
-          "updated": "Tarea programada actualizada."
-        }
-      },
-      "listPage": {
-        "columns": {
-          "lastRun": "Última ejecución",
-          "name": "Nombre",
-          "nextRun": "Próxima ejecución",
-          "schedule": "Programación",
-          "status": "Estado"
-        },
-        "confirmDelete": {
-          "deleteButton": "Eliminar",
-          "deletingButton": "Eliminando...",
-          "description": "Esto detiene las ejecuciones futuras y elimina la tarea. El historial de ejecuciones pasadas (y las sesiones subyacentes) se conservará para auditoría.",
-          "title": "¿Eliminar «{name}»?"
-        },
-        "empty": {
-          "description": "Aún no se ha creado ninguna tarea programada.",
-          "title": "No se encontraron tareas programadas"
-        },
-        "errors": {
-          "loadFailed": "No se pudieron cargar las tareas programadas.",
-          "tryAgainButton": "Reintentar"
-        },
-        "header": {
-          "description": "Ejecuta prompts de Craft según un temporizador. Cada disparo crea una sesión nueva que se ejecuta en segundo plano.",
-          "title": "Tareas programadas"
-        },
-        "newTaskButton": "Nueva tarea programada",
-        "rowActions": {
-          "deleteTooltip": "Eliminar"
-        },
-        "toasts": {
-          "deleteFailed": "No se pudo eliminar la tarea",
-          "deleted": "«{name}» eliminada."
-        }
-      },
-      "newPage": {
-        "description": "Guarda un prompt y una programación. Craft lo ejecutará según un temporizador.",
-        "title": "Nueva tarea programada"
-      },
-      "runHistory": {
-        "columns": {
-          "duration": "Duración",
-          "started": "Inicio",
-          "status": "Estado",
-          "summary": "Resumen",
-          "trigger": "Origen"
-        },
-        "empty": {
-          "label": "Aún no hay ejecuciones. La tarea creará una cada vez que se dispare, o usa Ejecutar una vez arriba."
-        },
-        "errors": {
-          "loadFailed": "No se pudo cargar el historial de ejecuciones.",
-          "tryAgainButton": "Reintentar"
-        },
-        "loadMore": {
-          "button": "Cargar más",
-          "loadingButton": "Cargando..."
-        },
-        "nonClickable": {
-          "noSession": "Esta ejecución aún no ha creado una sesión.",
-          "queued": "Esta ejecución aún no ha comenzado, así que no hay sesión que abrir.",
-          "skipped": "Esta ejecución se omitió porque una anterior seguía en curso, así que no se creó ninguna sesión."
-        },
-        "status": {
-          "notOpenableAriaLabel": "No se puede abrir"
-        },
-        "trigger": {
-          "runNow": "Ejecutar una vez",
-          "schedule": "Programación"
-        },
-        "markAllViewed": {
-          "label": "Marcar todos como vistos",
-          "error": "No se pudieron marcar las ejecuciones como vistas. Inténtalo de nuevo."
-        }
-      },
-      "scheduleEditor": {
-        "localTimeHint": "Las horas usan tu zona horaria local.",
-        "dailyWeekly": {
-          "atLabel": "Hora",
-          "daysLabel": "Días",
-          "runsEveryDay": "Se ejecuta todos los días",
-          "runsOn": "Se ejecuta los {days}"
-        },
-        "interval": {
-          "everyLabel": "Repetir cada"
-        },
-        "intervalUnits": {
-          "days": "días",
-          "hours": "horas",
-          "minutes": "minutos"
-        },
-        "tabs": {
-          "dailyWeekly": "Diario / Semanal",
-          "interval": "Intervalo",
-          "advanced": "Avanzado"
-        },
-        "weekdays": {
-          "fri": "Vie",
-          "mon": "Lun",
-          "sat": "Sáb",
-          "sun": "Dom",
-          "thu": "Jue",
-          "tue": "Mar",
-          "wed": "Mié"
-        },
-        "advanced": {
-          "cronLabel": "Expresión cron",
-          "hint": "Cinco campos: minuto, hora, día, mes, día de la semana. La expresión se ejecuta en UTC.",
-          "placeholder": "Por ejemplo, 0 9 * * 1-5"
-        },
-        "errors": {
-          "intervalNotPositiveInteger": "El intervalo debe ser un número entero de al menos 1.",
-          "minutesIntervalTooLong": "Usa horas para intervalos de más de 59 minutos.",
-          "hoursIntervalTooLong": "Usa una programación diaria para intervalos de más de 23 horas.",
-          "dayIntervalTimeRequired": "Elige una hora del día para los intervalos en días.",
-          "timeRequired": "Elige una hora del día.",
-          "weekdayOutOfRange": "Los días de la semana deben ser 0-6 (dom..sáb).",
-          "cronRequired": "Introduce una expresión cron.",
-          "cronFieldCount": "Cron debe tener exactamente 5 campos (minuto hora día mes día de la semana)."
-        }
-      },
-      "unviewedResults": "Resultados nuevos"
-    },
-    "todoList": {
-      "empty": {
-        "label": "Sin tareas"
-      },
-      "header": {
-        "title": "Tareas"
-      },
-      "progress": {
-        "label": "{completed}/{total} completadas"
-      }
-    },
-    "toolCards": {
-      "bash": {
-        "noOutput": {
-          "label": "Sin salida"
-        }
-      },
-      "diff": {
-        "stat": {
-          "label": "{added, plural, one {# adición} other {# adiciones}}, {removed, plural, one {# eliminación} other {# eliminaciones}}"
-        },
-        "unchangedLines": {
-          "label": "{count, plural, one {# línea sin cambios} other {# líneas sin cambios}}"
-        },
-        "viewToggle": {
-          "sideBySideTooltip": "Cambiar a vista en paralelo",
-          "unifiedTooltip": "Cambiar a vista unificada"
-        }
-      },
-      "generic": {
-        "noOutput": {
-          "label": "Aún no hay resultados..."
-        }
-      },
-      "group": {
-        "working": {
-          "label": "Trabajando..."
-        }
-      },
-      "read": {
-        "emptyFile": {
-          "label": "(archivo vacío)"
-        },
-        "moreLines": {
-          "label": "{count, plural, one {# línea más} other {# líneas más}}"
-        },
-        "showAll": {
-          "button": "Mostrar todo"
-        }
-      },
-      "search": {
-        "noMatches": {
-          "label": "Sin coincidencias"
-        }
-      }
-    },
-    "uploadFiles": {
-      "errors": {
-        "fileTooLarge": "Archivo demasiado grande ({size}). El máximo es {max}.",
-        "network": "Error de red",
-        "notFound": "Recurso no encontrado",
-        "server": "Error del servidor",
-        "sessionExpired": "La sesión expiró",
-        "tooManyFiles": "Demasiados archivos. El máximo es {max} archivos por sesión.",
-        "totalSizeExceeded": "El tamaño total supera el límite. El máximo es {max} por sesión.",
-        "uploadFailed": "Error al subir"
-      }
-    },
-    "urlBar": {
-      "back": {
-        "ariaLabel": "Ir atrás"
-      },
-      "copyUrl": {
-        "ariaLabel": "Copiar URL: {url}"
-      },
-      "downloadFile": {
-        "tooltip": "Descargar archivo",
-        "label": "Descargar"
-      },
-      "export": {
-        "button": "Exportar a .docx",
-        "inProgress": "Exportando..."
-      },
-      "forward": {
-        "ariaLabel": "Ir adelante"
-      },
-      "openInNewTab": {
-        "tooltip": "abrir en una pestaña nueva"
-      },
-      "refresh": {
-        "ariaLabel": "Actualizar"
-      }
-    },
-    "userLibrary": {
-      "delete": {
-        "action": "eliminar",
-        "button": "Eliminar",
-        "entityTypeFile": "archivo",
-        "entityTypeFolder": "carpeta",
-        "fileDetails": "Este archivo se eliminará de tu biblioteca.",
-        "folderDetails": "Esto eliminará la carpeta y todo su contenido."
-      },
-      "dropzone": {
-        "formats": "Excel, Word, PowerPoint, PDF o ZIP",
-        "title": "Arrastra archivos aquí o haz clic para subirlos"
-      },
-      "errors": {
-        "createFolderFailed": "No se pudo crear la carpeta",
-        "deleteFailed": "No se pudo eliminar",
-        "loadFailed": "No se pudieron cargar los archivos",
-        "uploadFailed": "Error al subir"
-      },
-      "loading": {
-        "label": "Cargando archivos…"
-      },
-      "modal": {
-        "description": "Archivos que tu agente puede leer en cada sesión.",
-        "doneButton": "Listo",
-        "title": "Biblioteca"
-      },
-      "newFolder": {
-        "cancelButton": "Cancelar",
-        "createButton": "Crear",
-        "label": "Nueva carpeta",
-        "nameLabel": "Nombre de la carpeta",
-        "namePlaceholder": "Escribe el nombre de la carpeta"
-      },
-      "search": {
-        "noResults": "Ningún archivo coincide con tu búsqueda",
-        "placeholder": "Buscar archivos..."
-      },
-      "tree": {
-        "collapseTooltip": "Contraer",
-        "deleteTooltip": "Eliminar",
-        "expandTooltip": "Expandir",
-        "toggleAriaLabel": "Alternar {name}",
-        "uploadToFolderTooltip": "Subir a esta carpeta"
-      },
-      "upload": {
-        "button": "Subir",
-        "dropOverlay": "Suelta los archivos para subirlos",
-        "uploadingButton": "Subiendo…"
-      }
-    },
-    "welcome": {
-      "input": {
-        "placeholder": "Analiza mis datos y crea un panel..."
-      }
-    },
-    "resourceTabs": {
-      "files": {
-        "label": "Todos los archivos"
-      },
-      "browser": {
-        "label": "Apps"
-      },
-      "outputs": {
-        "label": "Resultados"
-      }
-    },
-    "browserTab": {
-      "localApp": {
-        "label": "Previsualiza tu app"
-      },
-      "home": {
-        "title": "Apps",
-        "action": "Apps"
-      },
-      "checking": {
-        "label": "Comprobando aplicaciones web"
-      },
-      "failed": {
-        "description": "No se pudieron comprobar las aplicaciones web locales. Recarga para volver a intentarlo."
-      },
-      "unavailable": {
-        "description": "La aplicación web no está disponible. Restaura el entorno aislado o recarga para volver a intentarlo.",
-        "label": "No disponible"
-      },
-      "empty": {
-        "title": "No hay aplicaciones web disponibles",
-        "description": "Las aplicaciones locales aparecen aquí cuando están en ejecución."
-      },
-      "starting": {
-        "label": "Iniciando aplicación web"
-      },
-      "loading": {
-        "label": "Cargando aplicación web"
-      }
-    },
-    "outputWorkspace": {
-      "open": {
-        "ariaLabel": "Abrir resultados"
-      },
-      "close": {
-        "ariaLabel": "Cerrar resultados"
-      },
-      "expand": {
-        "ariaLabel": "Ampliar resultados"
-      },
-      "restore": {
-        "ariaLabel": "Restaurar resultados"
-      },
-      "resize": {
-        "ariaLabel": "Cambiar tamaño de resultados"
-      },
-      "files": {
-        "search": {
-          "placeholder": "Buscar archivos"
-        },
-        "location": {
-          "label": "Todos los archivos de tu entorno"
-        }
-      },
-      "browser": {
-        "placeholder": "Aplicaciones web en tu sandbox"
-      },
-      "reload": {
-        "file": "Recargar archivo",
-        "files": "Actualizar archivos",
-        "browser": "Actualizar aplicaciones web",
-        "unavailable": "Restaura el entorno aislado para actualizar"
-      },
-      "export": {
-        "failed": "No se pudo exportar este archivo. Vuelve a intentarlo."
-      },
-      "empty": {
-        "title": "Elige una vista del espacio de trabajo"
-      },
-      "status": {
-        "provisioning": "Inicializando entorno aislado",
-        "running": "Entorno aislado en ejecución",
-        "sleeping": "Entorno aislado en reposo",
-        "restoring": "Restaurando sesión",
-        "terminated": "Entorno aislado terminado",
-        "failed": "Error en el entorno aislado",
-        "ready": "Entorno aislado listo",
-        "loading": "Buscando entorno aislado"
-      }
-    },
-    "outputsTab": {
-      "markAllViewed": {
-        "label": "Marcar todos como vistos",
-        "error": "No se pudieron marcar los resultados como vistos. Inténtalo de nuevo."
-      },
-      "home": {
-        "description": "Archivos creados por tu agente"
-      },
-      "empty": {
-        "description": "Los archivos que cree tu agente aparecerán aquí."
-      },
-      "loading": {
-        "label": "Cargando resultados…"
-      },
-      "unavailable": {
-        "description": "Los resultados aparecerán cuando tu entorno esté listo."
-      },
-      "error": {
-        "description": "No se pudieron actualizar los resultados. Inténtalo de nuevo."
-      },
-      "incomplete": {
-        "description": "No se pudieron cargar algunos resultados."
-      },
-      "filter": {
-        "label": "Tipo de archivo",
-        "all": "Todos",
-        "folders": "Carpetas",
-        "noExtension": "Sin extensión"
-      },
-      "folders": {
-        "ariaLabel": "Carpetas de resultados",
-        "root": "Resultados"
-      },
-      "filtered": {
-        "empty": "No hay resultados coincidentes"
-      },
-      "search": {
-        "placeholder": "Buscar resultados"
-      },
-      "scope": {
-        "turn": "Resultados del turno {turn, number}",
-        "all": "Todos los resultados"
-      }
-    },
-    "turnOutputs": {
-      "showAll": "Ver los {count} resultados",
-      "app": "Aplicación",
-      "unavailable": "Ya no está disponible",
-      "appTitle": "Vista previa de tu aplicación"
-    },
-    "upgrade": {
-      "title": "Craft requiere un plan Business",
-      "adminDescription": "Craft está disponible en los planes Business y Enterprise. No es compatible con Community Edition hasta que Craft se integre en el chat principal.",
-      "userDescription": "Craft está disponible en los planes Business y Enterprise. Pide a tu administrador que actualice el plan para usar Craft.",
-      "backToChat": {
-        "label": "Volver al chat"
-      },
-      "viewPlans": {
-        "label": "Ver planes"
-      }
-    },
-    "actionPolicies": {
-      "appTitle": "Ajustes de aprobación de {name}",
-      "title": "Ajustes de aprobación",
-      "personalDescription": "Estos ajustes determinan si las acciones se ejecutan automáticamente o requieren aprobación en las conversaciones de Craft, las tareas nuevas y las llamadas a herramientas MCP en el chat; las tareas existentes conservan sus propios ajustes.",
-      "taskDescription": "Elige las integraciones que puede usar esta tarea y luego administra qué acciones se ejecutan automáticamente. Los cambios solo se aplican a esta tarea.",
-      "userManagement": "Permitir que los usuarios administren las ajustes de aprobación",
-      "userManagementDescription": "Los usuarios pueden cambiar la aprobación de las acciones disponibles.",
-      "loading": "Cargando ajustes de aprobación…",
-      "loadError": "No se pudieron cargar las ajustes de aprobación.",
-      "retry": "Reintentar",
-      "saving": "Guardando…",
-      "cancel": "Cancelar",
-      "emptyActions": "No hay acciones conocidas. Las acciones desconocidas requieren aprobación.",
-      "agentPermissionRequired": "Esta ejecución se detuvo porque una acción requería aprobación. Revisa los permisos y vuelve a ejecutar la tarea.",
-      "enableForTask": "Activar para esta tarea",
-      "enableAppForTask": "Activar {app} para esta tarea",
-      "enabledForTask": "Activada para esta tarea",
-      "disabledForTask": "Desactivada para esta tarea",
-      "taskAppsTitle": "Integraciones",
-      "taskAccessTitle": "Acceso a Integraciones",
-      "noEnabledApps": "No hay integraciones activadas para esta tarea.",
-      "actionPolicies": "Ajustes de aprobación",
-      "manageActions": "Gestionar acciones",
-      "taskModalDescription": "Los cambios se aplican al guardar la tarea. Las restricciones del espacio de trabajo siempre se aplican.",
-      "searchActions": "Buscar acciones",
-      "setPermissions": "Establecer permisos",
-      "applyMatching": "{count} acciones editables coincidentes",
-      "close": "Cerrar",
-      "saveChanges": "Guardar cambios",
-      "resetDefaults": "Restablecer todos los valores predeterminados",
-      "resetAll": "Restablecer todo a los valores del espacio de trabajo",
-      "needsSignIn": "{name} requiere iniciar sesión.",
-      "taskPolicyCounts": "{allow} permitir · {ask} preguntar · {blocked} bloqueadas",
-      "actionSetting": "Configuración de {action}",
-      "lockedAllow": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Permitir no tiene efecto.",
-      "value": {
-        "inherit": "Usar la configuración de la integración ({policy})",
-        "allow": "Permitir",
-        "ask": "Preguntar",
-        "blocked": "Bloqueada"
-      },
-      "newTaskIntegrationsDescription": "Activa las integraciones que puede usar esta tarea. Cada acción usa la configuración de su integración hasta que la cambies.",
-      "emptyIntegrations": "No hay integraciones disponibles.",
-      "notRunnable": "Craft no puede ejecutar {name} ahora, así que la tarea lo omite."
-    },
-    "skillRuntimeNotice": {
-      "title": "{count, plural, one {# skill no se cargó} other {# skills no se cargaron}}",
-      "description": "Esta sesión no puede usar {names}. Tus skills deben caber en {maxSize} y {maxFiles, number} archivos. Desactiva los skills que no necesites para liberar espacio.",
-      "manage": "Gestionar skills",
-      "dismiss": "Descartar"
     }
   },
   "outputPanel": {
@@ -16811,15 +15443,6 @@
         "chatPreferences": {
           "label": "Preferencias del chat"
         },
-        "craftAccess": {
-          "label": "Acceso"
-        },
-        "craftApps": {
-          "label": "Apps"
-        },
-        "craftPreferences": {
-          "label": "Preferencias"
-        },
         "customAnalytics": {
           "label": "Analíticas personalizadas"
         },
@@ -16915,9 +15538,6 @@
         }
       },
       "sections": {
-        "craft": {
-          "label": "Craft"
-        },
         "documentsAndKnowledge": {
           "label": "Documentos y conocimiento"
         },
@@ -16960,9 +15580,6 @@
       },
       "agents": {
         "title": "Agentes"
-      },
-      "craft": {
-        "label": "Craft"
       },
       "exploreAgents": {
         "label": "Explorar agentes"
@@ -17669,7 +16286,7 @@
       "banner": {
         "title": "{count, plural, one {# usuario supera el límite de skills} other {# usuarios superan el límite de skills}}",
         "description": "La configuración de grupos y los elementos compartidos pueden llevar a un usuario por encima de {maxSize} o {maxFiles, number} archivos de habilidades. Es posible que algunas de sus habilidades no se carguen. Cambie la configuración de los grupos o pida a los usuarios que desactiven habilidades.",
-        "user": "{email}: {size}, {files, plural, one {# archivo} other {# archivos}}, {notLoaded, plural, one {# skill no se cargó} other {# skills no se cargaron}}",
+        "user": "{email}: {size}, {files, plural, one {# archivo} other {# archivos}}",
         "more": "Y {count, number} más."
       }
     },
@@ -18378,7 +16995,7 @@
         "organization": "Organización",
         "switch": {
           "title": "Usar Esta Integración",
-          "description": "Cuando está activada, puedes usarla en los chats y en Craft.",
+          "description": "Cuando está activada, puedes usarla en los chats.",
           "required": "Tu administrador hizo obligatoria esta integración. No puedes desactivarla."
         }
       }
@@ -18558,6 +17175,52 @@
         "description": "Encuentra temas en lo que dijeron los clientes esta semana.",
         "prompt": "Busca en los documentos de nuestra empresa comentarios de clientes de la última semana, como tickets de soporte, notas de llamadas y respuestas de encuestas. Agrúpalos por temas, cuenta cuántas veces aparece cada uno y cita un ejemplo de cada uno."
       }
+    },
+    "scheduleEditor": {
+      "localTimeHint": "Las horas usan tu zona horaria local.",
+      "dailyWeekly": {
+        "atLabel": "Hora",
+        "daysLabel": "Días",
+        "runsEveryDay": "Se ejecuta todos los días",
+        "runsOn": "Se ejecuta los {days}"
+      },
+      "interval": {
+        "everyLabel": "Repetir cada"
+      },
+      "intervalUnits": {
+        "days": "días",
+        "hours": "horas",
+        "minutes": "minutos"
+      },
+      "tabs": {
+        "dailyWeekly": "Diario / Semanal",
+        "interval": "Intervalo",
+        "advanced": "Avanzado"
+      },
+      "weekdays": {
+        "fri": "Vie",
+        "mon": "Lun",
+        "sat": "Sáb",
+        "sun": "Dom",
+        "thu": "Jue",
+        "tue": "Mar",
+        "wed": "Mié"
+      },
+      "advanced": {
+        "cronLabel": "Expresión cron",
+        "hint": "Cinco campos: minuto, hora, día, mes, día de la semana. La expresión se ejecuta en UTC.",
+        "placeholder": "Por ejemplo, 0 9 * * 1-5"
+      },
+      "errors": {
+        "intervalNotPositiveInteger": "El intervalo debe ser un número entero de al menos 1.",
+        "minutesIntervalTooLong": "Usa horas para intervalos de más de 59 minutos.",
+        "hoursIntervalTooLong": "Usa una programación diaria para intervalos de más de 23 horas.",
+        "dayIntervalTimeRequired": "Elige una hora del día para los intervalos en días.",
+        "timeRequired": "Elige una hora del día.",
+        "weekdayOutOfRange": "Los días de la semana deben ser 0-6 (dom..sáb).",
+        "cronRequired": "Introduce una expresión cron.",
+        "cronFieldCount": "Cron debe tener exactamente 5 campos (minuto hora día mes día de la semana)."
+      }
     }
   },
   "profile": {
@@ -18602,5 +17265,49 @@
         "label": "Dirección"
       }
     }
+  },
+  "actionPolicies": {
+    "appTitle": "Ajustes de aprobación de {name}",
+    "title": "Ajustes de aprobación",
+    "taskDescription": "Elige las integraciones que puede usar esta tarea y luego administra qué acciones se ejecutan automáticamente. Los cambios solo se aplican a esta tarea.",
+    "userManagement": "Permitir que los usuarios administren los ajustes de aprobación",
+    "userManagementDescription": "Los usuarios pueden cambiar la aprobación de las acciones disponibles.",
+    "loading": "Cargando ajustes de aprobación…",
+    "loadError": "No se pudieron cargar los ajustes de aprobación.",
+    "retry": "Reintentar",
+    "saving": "Guardando…",
+    "cancel": "Cancelar",
+    "emptyActions": "No hay acciones conocidas. Las acciones desconocidas requieren aprobación.",
+    "agentPermissionRequired": "Esta ejecución se detuvo porque una acción requería aprobación. Revisa los permisos y vuelve a ejecutar la tarea.",
+    "enableForTask": "Activar para esta tarea",
+    "enableAppForTask": "Activar {app} para esta tarea",
+    "enabledForTask": "Activada para esta tarea",
+    "disabledForTask": "Desactivada para esta tarea",
+    "taskAppsTitle": "Integraciones",
+    "taskAccessTitle": "Acceso a Integraciones",
+    "noEnabledApps": "No hay integraciones activadas para esta tarea.",
+    "actionPolicies": "Ajustes de aprobación",
+    "manageActions": "Gestionar acciones",
+    "taskModalDescription": "Los cambios se aplican al guardar la tarea. Las restricciones del espacio de trabajo siempre se aplican.",
+    "searchActions": "Buscar acciones",
+    "setPermissions": "Establecer permisos",
+    "applyMatching": "{count} acciones editables coincidentes",
+    "close": "Cerrar",
+    "saveChanges": "Guardar cambios",
+    "resetDefaults": "Restablecer todos los valores predeterminados",
+    "resetAll": "Restablecer todo a los valores del espacio de trabajo",
+    "needsSignIn": "{name} requiere iniciar sesión.",
+    "taskPolicyCounts": "{allow} permitir · {ask} preguntar · {blocked} bloqueadas",
+    "actionSetting": "Configuración de {action}",
+    "lockedAllow": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Permitir no tiene efecto.",
+    "value": {
+      "inherit": "Usar la configuración de la integración ({policy})",
+      "allow": "Permitir",
+      "ask": "Preguntar",
+      "blocked": "Bloqueada"
+    },
+    "newTaskIntegrationsDescription": "Activa las integraciones que puede usar esta tarea. Cada acción usa la configuración de su integración hasta que la cambies.",
+    "emptyIntegrations": "No hay integraciones disponibles.",
+    "notRunnable": "La tarea omite {name} porque ahora no se puede ejecutar."
   }
 }

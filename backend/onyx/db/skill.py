@@ -86,7 +86,6 @@ from onyx.db.plugin import (
 )
 from onyx.db.plugin_access import (
     UserPluginState,
-    affected_user_ids_for_plugins,
     holds_one_root_skill,
     load_user_plugin_states,
     name_order_key,
@@ -106,6 +105,7 @@ from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
     CHAT_BUILT_IN_SKILL_IDS,
     EXTERNAL_APP_SKILL_ID_TO_APP_TYPE,
+    RETIRED_BUILT_IN_SKILL_IDS,
     BuiltInSkillDefinition,
 )
 from onyx.skills.ingest import IngestedBundle
@@ -264,7 +264,10 @@ def _built_in_skill_select(
     codified ``is_available(db)`` returns False (admins see all rows)."""
     stmt = (
         select(Skill)
-        .where(Skill.built_in_skill_id.is_not(None))
+        .where(
+            Skill.built_in_skill_id.is_not(None),
+            Skill.built_in_skill_id.notin_(RETIRED_BUILT_IN_SKILL_IDS),
+        )
         .order_by(Skill.name, Skill.id)
     )
     if include_unavailable:
@@ -548,20 +551,18 @@ def create_custom_skill__no_commit(
     db_session: Session,
     *,
     change: "SkillSharingChange | None" = None,
-) -> tuple[Plugin, set[UUID]]:
+) -> Plugin:
     """Create a custom skill: its plugin, version 1 and plugin_skill row, in
-    the caller's transaction. The skill starts in the author's "My uploads".
-    Returns the plugin and the users the access change affects."""
+    the caller's transaction. The skill starts in the author's "My uploads"."""
     plugin_id = uuid4()
     with check_skill_limit(db_session, user.id):
         plugin = create_plugin__no_commit(
             plugin_id, ingested.canonical_name, ingested.content, user, db_session
         )
-        affected: set[UUID] = set()
         # Inside the check: publishing can turn the skill on for its author.
         if change is not None:
-            affected = share_skill__no_commit(plugin, change, user, db_session)
-    return plugin, affected
+            share_skill__no_commit(plugin, change, user, db_session)
+    return plugin
 
 
 def create_uploaded_plugin__no_commit(
@@ -1025,7 +1026,6 @@ def transfer_private_plugins__no_commit(
     ).all()
     plugins = sorted(locked, key=lambda plugin: (plugin.name, plugin.id))
     plugin_ids = [plugin.id for plugin in plugins]
-    affected_user_ids = affected_user_ids_for_plugins(plugin_ids, db_session)
     renames: list[PluginRename] = []
     for plugin in plugins:
         old_name = plugin.name
@@ -1041,10 +1041,7 @@ def transfer_private_plugins__no_commit(
                     plugin_id=plugin.id, old_name=old_name, new_name=plugin.name
                 )
             )
-    affected_user_ids |= affected_user_ids_for_plugins(plugin_ids, db_session)
-    return PrivatePluginsTransfer(
-        plugin_ids=plugin_ids, renames=renames, affected_user_ids=affected_user_ids
-    )
+    return PrivatePluginsTransfer(plugin_ids=plugin_ids, renames=renames)
 
 
 def delete_skill(skill: Plugin, db_session: Session) -> list[str]:
@@ -1200,21 +1197,19 @@ def publish_skill__no_commit(
     base_version_id: UUID | None,
     user: User,
     db_session: Session,
-) -> set[UUID]:
+) -> None:
     """Publish the current version of a skill: a first publish for a private
     skill, a publish update for a published one. Only the author or an
     organization-wide manager publishes. Under the Publishing setting this can
     make a review request instead, or be refused. The caller holds the plugin
-    row lock. Returns the affected users."""
+    row lock."""
     ensure_can_edit_org_visibility(plugin, user)
     check_base_version(plugin, base_version_id)
     if plugin.published_version_id == plugin.current_version_id:
-        return set()
-    before = affected_user_ids_for_plugins([plugin.id], db_session)
+        return
     publish_or_request_review__no_commit(
         plugin, plugin.current_version_id, user, "raise", db_session
     )
-    return before | affected_user_ids_for_plugins([plugin.id], db_session)
 
 
 def _check_pending(plugin: Plugin, version_id: UUID, db_session: Session) -> None:
@@ -1228,15 +1223,12 @@ def _check_pending(plugin: Plugin, version_id: UUID, db_session: Session) -> Non
 
 def approve_skill_review__no_commit(
     plugin: Plugin, version_id: UUID, db_session: Session
-) -> set[UUID]:
+) -> None:
     """Publish the pending version of a skill. A first publish moves the skill
     to the Organization library, and a name clash there is refused with
-    CONFLICT. The caller holds the plugin row lock. Returns the affected
-    users."""
+    CONFLICT. The caller holds the plugin row lock."""
     _check_pending(plugin, version_id, db_session)
-    before = affected_user_ids_for_plugins([plugin.id], db_session)
     publish_or_request_review__no_commit(plugin, version_id, None, "raise", db_session)
-    return before | affected_user_ids_for_plugins([plugin.id], db_session)
 
 
 def deny_skill_review__no_commit(
@@ -1277,10 +1269,9 @@ def share_skill__no_commit(
     user: User,
     db_session: Session,
     on_name_clash: NameClashAction = "raise",
-) -> set[UUID]:
-    """Apply an access change to one skill through its plugin and return
-    every user whose sandbox is affected, before or after the change. Supplied
-    user and group shares replace the current ones."""
+) -> None:
+    """Apply an access change to one skill through its plugin. Supplied user
+    and group shares replace the current ones."""
     _check_skill_access_change(plugin, change, user, db_session)
     result = apply_plugin_access_change__no_commit(
         [plugin.id],
@@ -1289,7 +1280,6 @@ def share_skill__no_commit(
         db_session,
     )
     result.raise_first_failure()
-    return result.affected_user_ids
 
 
 class SkillBulkShareResult(BaseModel):
@@ -1298,7 +1288,6 @@ class SkillBulkShareResult(BaseModel):
     succeeded: list[UUID]
     # Skill id and the reason, in skill id order.
     failed: list[tuple[UUID, str]]
-    affected_user_ids: set[UUID]
 
 
 def bulk_share_skills__no_commit(
@@ -1331,7 +1320,6 @@ def bulk_share_skills__no_commit(
             continue
         candidates.append(skill_id)
 
-    affected: set[UUID] = set()
     if candidates:
         try:
             with db_session.begin_nested():
@@ -1347,11 +1335,9 @@ def bulk_share_skills__no_commit(
             failed |= {
                 skill_id: exc.detail for skill_id, exc in result.failures.items()
             }
-            affected = result.affected_user_ids
     return SkillBulkShareResult(
         succeeded=[skill_id for skill_id in candidates if skill_id not in failed],
         failed=sorted(failed.items()),
-        affected_user_ids=affected,
     )
 
 
@@ -1372,10 +1358,10 @@ def may_delete_skill(
 
 def delete_skill_for_user__no_commit(
     plugin: Plugin, user: User, db_session: Session
-) -> tuple[set[UUID], list[str]]:
+) -> list[str]:
     """Delete a skill the user may edit. Only a user with organization-wide
-    MANAGE_PLUGINS can delete a published skill. Returns the affected users and
-    the bundle file ids for caller cleanup."""
+    MANAGE_PLUGINS can delete a published skill. Returns the bundle file ids
+    for caller cleanup."""
     refuse_if_synced(plugin)
     published = is_published(plugin, db_session)
     required_for_anyone = bool(
@@ -1402,8 +1388,7 @@ def delete_skill_for_user__no_commit(
             if published
             else "Only an organization-wide skill manager can delete a required skill.",
         )
-    affected = affected_user_ids_for_plugins([plugin.id], db_session)
-    return affected, delete_skill(plugin, db_session)
+    return delete_skill(plugin, db_session)
 
 
 def create_skill_from_bundle__no_commit(
@@ -1412,20 +1397,18 @@ def create_skill_from_bundle__no_commit(
     auto_enable: bool,
     user: User,
     db_session: Session,
-) -> tuple[Plugin, bool, set[UUID]]:
+) -> tuple[Plugin, bool]:
     """Create a skill from a stored bundle inside a savepoint, so a name
     conflict or a rejected access change rolls back this skill only. Returns
-    the plugin, whether it was enabled for the user, and the affected users."""
+    the plugin and whether it was enabled for the user."""
     with db_session.begin_nested():
-        plugin, affected = create_custom_skill__no_commit(
+        plugin = create_custom_skill__no_commit(
             ingested, user, db_session, change=change
         )
         enabled = auto_enable and enable_new_skill_if_name_available__no_commit(
             plugin, user.id, db_session
         )
-        if enabled:
-            affected.add(user.id)
-    return plugin, enabled, affected
+    return plugin, enabled
 
 
 def bulk_update_skill__no_commit(
@@ -1433,11 +1416,11 @@ def bulk_update_skill__no_commit(
     action: SkillBulkAction,
     user: User,
     db_session: Session,
-) -> tuple[set[UUID], list[str]]:
+) -> list[str]:
     """Apply one bulk enable, disable or delete to one skill inside a
-    savepoint, so a failure rolls back this skill only. Returns the affected
-    users and, for a delete, the bundle file ids for caller cleanup. Bulk
-    sharing uses ``bulk_share_skills__no_commit``."""
+    savepoint, so a failure rolls back this skill only. Returns, for a
+    delete, the bundle file ids for caller cleanup. Bulk sharing uses
+    ``bulk_share_skills__no_commit``."""
     with db_session.begin_nested():
         if action in ("enable", "disable"):
             set_skill_enabled_for_user(
@@ -1446,7 +1429,7 @@ def bulk_update_skill__no_commit(
                 user=user,
                 db_session=db_session,
             )
-            return {user.id}, []
+            return []
         plugin = fetch_editable_skill(
             skill_id,
             user=user,

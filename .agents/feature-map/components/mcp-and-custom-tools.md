@@ -98,8 +98,8 @@ Its neighbours own:
 - [[tools-framework]]: the `Tool` interface and per-turn construction.
 - [[plugins]]: the plugin UI, Default Chat selection and personal preferences.
 - [[auth-and-identity]]: the OAuth attempt store.
-- [[craft-external-apps]]: action policy storage and precedence, and the Craft
-  proxy gate.
+- [[craft-external-apps]]: action policy storage and precedence, and the
+  sandbox proxy gate.
 - [[chat-frontend]]: the approval card.
 - [[mcp-server]]: the opposite direction, Onyx as an MCP server. Check who
   connects to whom before you change "MCP" code.
@@ -216,7 +216,7 @@ decrypts one thing: the admin config of a per-user API key MCP server, to copy
 its header template (or `Authorization: Bearer {api_key}` when it has none)
 into `integration.header_template` and `credential_fields`.
 
-Chat, the sandbox proxy and Craft read only the integration tables. The old
+Chat and the sandbox proxy read only the integration tables. The old
 MCP, OAuth config, user OAuth token, Craft external app and tool status routes
 are removed. The old sign-in, policy and preference tables stay for a
 rollback but have no model (`backend/alembic/env.py` notes it). The models that
@@ -348,8 +348,7 @@ presets, create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
-`db/integration_policy.py`. Chat runs a preset, so an admin can add one when
-Craft is not available. Create refuses the `custom` (URL-pattern) shape. A user
+`db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A user
 cannot save Always allow on an action whose admin value is not Ask.
 - The access routes take the integration id (logic in
   `integrations/access.py`):
@@ -496,9 +495,7 @@ cannot save Always allow on an action whose admin value is not Ask.
   a company install setting above NOT_AVAILABLE; a change to true deletes the
   shares and sets AVAILABLE. `is_public` false sets NOT_AVAILABLE with `users`
   and `groups` as the shares. `available_in_craft` is the
-  old kind row column, which only the alias reads.
-- Changes call `backend/onyx/integrations/service.py:reload_craft_sessions` after the commit so running
-  Craft sandboxes pick them up.
+  old kind row column; only the deprecated alias reads or writes it at runtime.
 
 **Outbound safety.** `server/features/mcp/ssrf.py:mcp_ssrf_httpx_client_factory`
 checks every request the MCP SDK makes, redirects included, at the admin SSRF
@@ -515,7 +512,7 @@ server that sends a few bytes at a time gives a timeout failure.
 rows through `backend/onyx/db/integration.py:set_policy_rows__no_commit` under
 `MANAGE_ACTIONS` with `allow_scope=True`, so a scoped manager of the
 integration can write them. `backend/onyx/integrations/policy.py` resolves
-them. Policy precedence is in [[craft-external-apps]]. The Craft proxy and the chat
+them. Policy precedence is in [[craft-external-apps]]. The sandbox proxy and the chat
 gate below read the same policies.
 
 **Chat approvals.**
@@ -616,7 +613,7 @@ payload (`arguments`) from `Tool.approval_details`. The payload is the tool's
 `ToolApprovalDetails.payload` (`PendingToolInput.display_arguments`), or the
 call's arguments when the tool gives none (`chat/renderer.py`). The live card reads the
 same two values from `PendingToolInput`, so a live card and a replayed card are
-the same, and a built-in tool's card needs no client change. Craft's proxy keeps its own `action_approval` table
+the same, and a built-in tool's card needs no client change. The sandbox proxy keeps its own `action_approval` table
 ([[craft-external-apps]]). The table, the decision route and the card are
 general, so future sandbox-proxy network approvals can reuse them. An
 "approve_session" decision is a session grant: it also approves the action's
@@ -765,15 +762,7 @@ default agent, is Blocked.
     records the access token that got the 401, which can be a token that the
     call renewed, and the mark compares that token instead. A failed refresh or
     a 403 does not mark the connection.
-13. `craft-sessions-bake-mcp-config` **Craft sessions bake MCP config.** A change
-    to an integration or a new connection (also the OAuth callback,
-    `server/features/integrations/connections_api.py:oauth_callback`) must call
-    `backend/onyx/integrations/service.py:reload_craft_sessions`. Take
-    `craft_users_of_integration` before a delete; users who lose access are not
-    in the set afterwards. The reload restamps `mcp_config_hash` and pushes the
-    skill files of the affected users.
-
-14. `cancel-in-flight-request` **Chat cancellation stops an active MCP request.**
+13. `cancel-in-flight-request` **Chat cancellation stops an active MCP request.**
     `tools/tool_implementations/mcp/mcp_tool.py:MCPTool._run` passes its
     invocation signal to `server/features/mcp/client.py:call_mcp_tool`.
     The synchronous client cancels and drains the request coroutine before
@@ -784,7 +773,7 @@ default agent, is Blocked.
     A result that already completed wins a concurrent cancellation. Discovery
     calls that have no signal keep the existing synchronous behavior. Stopping
     the local request cannot undo work already performed by the remote server.
-15. `chat-approval-needs-waiting-client` **Every client handles approvals;
+14. `chat-approval-needs-waiting-client` **Every client handles approvals;
     any run of a signed-in owner's chat can wait.**
     `chat/run_store.py:ChatRunStore.request_approval` opens the request for
     the root run and for agent runs alike. An anonymous user and a
@@ -814,7 +803,7 @@ default agent, is Blocked.
     name, which no key can be renamed to) on `request.state`, so the send
     route opens no extra session. The client-supplied
     `SendMessageRequest.origin` never changes it.
-16. `chat-approval-durable-wait` **A waiting response is saved, not held.**
+15. `chat-approval-durable-wait` **A waiting response is saved, not held.**
     A run parks when it is suspended and idle and all of its waits are on
     people (`chat/run_store.py:ChatRunStore.may_park`): its approval requests
     in `Run.pending_inputs`, its questions there (a `RESULT` request that no
@@ -987,7 +976,7 @@ default agent, is Blocked.
     An `approve_session` on a row the user approved once upgrades it
     to a session grant; every request that a grant decides ends with the
     outcome `approved_for_chat` (`HumanToolAnswer.standing`).
-17. `chat-approval-records-replay` **A saved response shows the records its
+16. `chat-approval-records-replay` **A saved response shows the records its
     stream showed.** `db/chat_response.py:read_response_replay_data` loads the
     `approval_request` rows of an ended or suspended response and the child
     runs it shows, and the rows of the background agents that its
@@ -1021,7 +1010,7 @@ default agent, is Blocked.
     `tool_question_request`, then `tool_question_resolved` for an ended row,
     with the card's answers or the typed `message`, at the asking call
     (`chat/renderer.py:question_resolved`).
-18. `program-call-waits-in-cell` **A program's Ask call parks its
+17. `program-call-waits-in-cell` **A program's Ask call parks its
     program.** MCP tools stay program functions in code mode. A gated call
     opens its request through `ToolInvocation.nested_calls`
     (`agents/tools.py:NestedCallGate`), and its card shows at once on the
@@ -1036,13 +1025,13 @@ default agent, is Blocked.
     program too large to park fails the waiting call with
     `tools/tool_implementations/code_mode/cells.py:PARK_REFUSED_MESSAGE` and
     continues; the request ends `cancelled`. The events carry `nested_call`.
-19. `policy-fixed-per-turn` **The policy is read once per turn.**
+18. `policy-fixed-per-turn` **The policy is read once per turn.**
     `integrations/chat_tools.py:build_integration_chat_tools` resolves every
     action's policy when it builds the response's tools. A change applies from
     the next response; within it, only a session grant rechecks for Blocked
     (`chat/tool_approvals.py:open_tool_approval`), and the decision route
     rejects an approval of a now-blocked action.
-20. `waiting-approval-blocks-send` **A chat that waits for the user starts
+19. `waiting-approval-blocks-send` **A chat that waits for the user starts
     no user turn.** `server/query_and_chat/chat_backend.py:_reject_while_user_input_waits`
     rejects `send-chat-message` and the pending-message submit and interrupt
     routes with `APPROVAL_PENDING` (409) while the chat's selected response is
@@ -1074,7 +1063,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 
 - **One row per MCP tool, one row per OpenAPI schema.** MCP tools come from a
   live server, so each is stored with its schema and is enabled, attached and
-  given Craft policies on its own. An OpenAPI schema is the admin's own
+  given action policies on its own. An OpenAPI schema is the admin's own
   document: its operations attach as a group, and an edit takes effect on the
   next turn with no sync.
 - **Discover before save.** The create of an MCP server with no sign-in asks
@@ -1155,7 +1144,6 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   `NestedCallGate`, `Agent.resume(answers=...)`, which continues a parked
   run with its saved decisions, and `Run.submit`, which gives a live run a
   Stop's rejection.
-- [[craft-sessions]]: the `mcp_config_hash` restamp that the hot reload calls.
 
 ---
 
@@ -1176,8 +1164,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   `server/features/mcp/setup_probe.py`.
 - `mcp-server-setting` **A server-level setting.** Copy `oauth_cimd_enabled`. Store it through
   `_upsert_mcp_server`, add it to `_mcp_setup_configuration_fingerprint`
-  ([[#setup-fingerprint]]), and reload Craft sessions if a session uses it
-  ([[#craft-sessions-bake-mcp-config]]).
+  ([[#setup-fingerprint]]).
 - `local-mcp-server` **Run a local MCP server to test against.** Start one of the FastMCP scripts
   in `backend/tests/integration/mock_services/mcp_test_server/` (list them with
   `ls`). Copy

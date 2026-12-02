@@ -64,7 +64,6 @@ from onyx.server.features.build.sandbox.labels import (
     LABEL_SANDBOX_KIND,
     SANDBOX_KIND_HARNESS,
 )
-from onyx.server.features.build.sandbox.models import SandboxResourceKind
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -310,13 +309,11 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
 
     def list_containers(self, deadline: float) -> list[RuntimeContainer]:
         found: list[RuntimeContainer] = []
-        for item in self._iter_owned_items(
+        for container_id in self._owned_container_ids(
             [f"{LABEL_SANDBOX_KIND}={SANDBOX_KIND_HARNESS}"], deadline
         ):
-            if item.kind is not SandboxResourceKind.CONTAINER:
-                continue
             try:
-                container = self._docker.containers.get(item.instance_id)
+                container = self._docker.containers.get(container_id)
             except NotFound:
                 continue
             found.append(self._runtime_container(container))

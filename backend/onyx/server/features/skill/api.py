@@ -34,7 +34,6 @@ from onyx.db.plugin import (
     version_is_skill,
 )
 from onyx.db.plugin_access import (
-    affected_user_ids_for_plugins,
     get_version_user_runs,
     get_versions_user_runs,
 )
@@ -55,7 +54,6 @@ from onyx.db.skill import (
     fetch_editable_skill,
     fetch_new_skill_owner,
     fetch_skill,
-    is_published,
     list_chat_skills,
     list_review_requests,
     list_skills,
@@ -81,7 +79,6 @@ from onyx.integrations.plugin_needs import (
     needs_of_versions,
     turn_on_needed_integrations__no_commit,
 )
-from onyx.integrations.service import reload_craft_sessions
 from onyx.microvm.availability import sandbox_tools_available
 from onyx.server.features.skill.models import (
     GitHubImportedSkill,
@@ -162,11 +159,6 @@ from onyx.skills.models import (
     SkillBundleFile,
 )
 from onyx.skills.plugin_bundle import read_plugin_bundle
-from onyx.skills.push import (
-    commit_push_state,
-    push_skill_to_affected_sandboxes,
-    push_skills_and_commit,
-)
 
 plugin_router = APIRouter(prefix="/plugins")
 
@@ -196,12 +188,11 @@ def _import_skill_bundles(
     user: User,
     db_session: Session,
 ) -> GitHubSkillsImportResponse:
-    """Store each bundle and create its skill in its own savepoint, commit once,
-    then push to the affected sandboxes. A rejected skill drops its blob and
-    lands in not_imported; a failed commit drops every blob."""
+    """Store each bundle and create its skill in its own savepoint, then
+    commit once. A rejected skill drops its blob and lands in not_imported; a
+    failed commit drops every blob."""
     file_store = get_default_file_store()
     created: list[tuple[Plugin, bool]] = []
-    affected: set[UUID] = set()
     bundle_file_ids: list[str] = []
     try:
         for source in sources:
@@ -216,7 +207,7 @@ def _import_skill_bundles(
                 continue
             bundle_file_ids.append(ingested.bundle_file_id)
             try:
-                skill, enabled, item_affected = create_skill_from_bundle__no_commit(
+                skill, enabled = create_skill_from_bundle__no_commit(
                     ingested, change, auto_enable, user, db_session
                 )
             except OnyxError as exc:
@@ -228,14 +219,12 @@ def _import_skill_bundles(
                 )
                 continue
             created.append((skill, enabled))
-            affected |= item_affected
         db_session.commit()
     except Exception:
         # Nothing references the stored blobs once the import fails.
         for file_id in bundle_file_ids:
             delete_bundle_blob(file_store, file_id)
         raise
-    push_skills_and_commit(affected, db_session)
     return _import_response(created, not_imported, auto_enable, user, db_session)
 
 
@@ -262,12 +251,6 @@ def _import_response(
             )
         )
     return GitHubSkillsImportResponse(imported=imported, not_imported=not_imported)
-
-
-def _push_skill_and_commit(skill: Plugin, db_session: Session) -> None:
-    """Push the skill after the caller committed its change."""
-    push_skill_to_affected_sandboxes(skill, db_session)
-    commit_push_state(db_session)
 
 
 def _enable_new_skill__no_commit(
@@ -378,7 +361,6 @@ def _replace_skill_bundle_from_editor(
         delete_bundle_blob(file_store, ingested.bundle_file_id)
         return _editable_skill_response(skill, user, db_session, base_version_id)
     db_session.expire(skill)
-    _push_skill_and_commit(skill, db_session)
     return _editable_skill_response(skill, user, db_session, created_version_id)
 
 
@@ -412,9 +394,7 @@ def bulk_update_skills(
 ) -> SkillBulkResponse:
     succeeded: list[UUID] = []
     failed: list[SkillBulkFailure] = []
-    affected: set[UUID] = set()
     deleted_file_ids: list[str] = []
-    integrations_changed = False
     if isinstance(request, SkillBulkShareRequest):
         shared = bulk_share_skills__no_commit(
             request.skill_ids, request.sharing.to_change(), user, db_session
@@ -424,27 +404,21 @@ def bulk_update_skills(
             SkillBulkFailure(skill_id=skill_id, detail=detail)
             for skill_id, detail in shared.failed
         ]
-        affected = shared.affected_user_ids
     else:
         for skill_id in sorted(set(request.skill_ids)):
             try:
                 with db_session.begin_nested():
-                    item_affected, item_file_ids = bulk_update_skill__no_commit(
+                    item_file_ids = bulk_update_skill__no_commit(
                         skill_id, request.action, user, db_session
                     )
             except OnyxError as exc:
                 failed.append(SkillBulkFailure(skill_id=skill_id, detail=exc.detail))
                 continue
             succeeded.append(skill_id)
-            affected |= item_affected
             deleted_file_ids.extend(item_file_ids)
-        integrations_changed = request.action == "enable" and _turn_on_needs__no_commit(
-            succeeded, user, db_session
-        )
+        if request.action == "enable":
+            _turn_on_needs__no_commit(succeeded, user, db_session)
     db_session.commit()
-    push_skills_and_commit(affected, db_session)
-    if integrations_changed:
-        reload_craft_sessions({user.id}, db_session)
     delete_files_best_effort(deleted_file_ids, context=_BUNDLE_CLEANUP)
     return SkillBulkResponse(succeeded=succeeded, failed=failed)
 
@@ -463,13 +437,9 @@ def set_skill_enabled_for_current_user(
         user=user,
         db_session=db_session,
     )
-    integrations_changed = request.enabled and _turn_on_needs__no_commit(
-        [skill.id], user, db_session
-    )
+    if request.enabled:
+        _turn_on_needs__no_commit([skill.id], user, db_session)
     db_session.commit()
-    push_skills_and_commit({user.id}, db_session)
-    if integrations_changed:
-        reload_craft_sessions({user.id}, db_session)
     return skill_response_for_user(
         skill, user, db_session, include_plugin_detail=isinstance(skill, Plugin)
     )
@@ -519,11 +489,10 @@ def set_organization_library_default_access(
     _: User = Depends(require_permission(Permission.MANAGE_PLUGINS)),
     db_session: Session = Depends(get_session),
 ) -> OrganizationLibraryDefaultAccess:
-    affected = set_marketplace_default__no_commit(
+    set_marketplace_default__no_commit(
         ORGANIZATION_LIBRARY_ID, request.installation_policy, db_session
     )
     db_session.commit()
-    push_skills_and_commit(affected, db_session)
     return OrganizationLibraryDefaultAccess(
         installation_policy=request.installation_policy
     )
@@ -602,13 +571,10 @@ def create_custom_skill(
         bundle.filename,
         file_store,
     ) as ingested:
-        skill, _ = create_custom_skill__no_commit(ingested, user, db_session)
+        skill = create_custom_skill__no_commit(ingested, user, db_session)
         if auto_enable:
             _enable_new_skill__no_commit(skill, ingested, user, db_session)
         db_session.commit()
-
-    if auto_enable:
-        _push_skill_and_commit(skill, db_session)
 
     return skill_response_for_user(
         skill,
@@ -842,20 +808,13 @@ def save_plugin_upload(
                     user,
                     db_session,
                 )
-        integrations_changed = (
-            added
-            and enabled
-            and _turn_on_needs__no_commit([plugin.id], user, db_session)
-        )
+        if added and enabled:
+            _turn_on_needs__no_commit([plugin.id], user, db_session)
         db_session.commit()
     if not added:
         delete_bundle_blob(file_store, content.bundle_file_id)
 
     db_session.expire(plugin)
-    if added:
-        _push_skill_and_commit(plugin, db_session)
-    if integrations_changed:
-        reload_craft_sessions({user.id}, db_session)
     return PluginUploadResponse(
         target=target,
         plugin=skill_response_for_user(
@@ -923,7 +882,7 @@ def create_custom_skill_from_editor(
         file_store,
         expected_name=canonical_name,
     ) as ingested:
-        skill, _ = create_custom_skill__no_commit(
+        skill = create_custom_skill__no_commit(
             ingested,
             user,
             db_session,
@@ -932,9 +891,6 @@ def create_custom_skill_from_editor(
         if auto_enable:
             _enable_new_skill__no_commit(skill, ingested, user, db_session)
         db_session.commit()
-
-    if auto_enable or share_request is not None:
-        _push_skill_and_commit(skill, db_session)
 
     return _editable_skill_response(skill, user, db_session)
 
@@ -1127,7 +1083,6 @@ def _restore_plugin_version(
         delete_bundle_blob(file_store, content.bundle_file_id)
         return _editable_skill_response(plugin, user, db_session, base_version_id)
     db_session.expire(plugin)
-    _push_skill_and_commit(plugin, db_session)
     return _editable_skill_response(plugin, user, db_session, created_version_id)
 
 
@@ -1144,12 +1099,9 @@ def publish_current_user_skill(
     skill = _editable_skill(
         plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
-    affected = publish_skill__no_commit(
-        skill, request.base_version_id, user, db_session
-    )
+    publish_skill__no_commit(skill, request.base_version_id, user, db_session)
     db_session.commit()
     db_session.expire(skill)
-    push_skills_and_commit(affected, db_session)
     return skill_response_for_user(skill, user, db_session, include_share_details=True)
 
 
@@ -1163,10 +1115,9 @@ def approve_skill_review(
     skill = _editable_skill(
         plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
-    affected = approve_skill_review__no_commit(skill, version_id, db_session)
+    approve_skill_review__no_commit(skill, version_id, db_session)
     db_session.commit()
     db_session.expire(skill)
-    push_skills_and_commit(affected, db_session)
     return skill_response_for_user(skill, user, db_session, include_share_details=True)
 
 
@@ -1215,7 +1166,6 @@ def replace_current_user_skill_bundle(
         db_session.commit()
 
     db_session.expire(skill)
-    _push_skill_and_commit(skill, db_session)
     return skill_response_for_user(
         skill,
         user,
@@ -1283,8 +1233,6 @@ def patch_current_user_skill(
             include_share_details=True,
         )
 
-    was_published = is_published(skill, db_session)
-    before_affected = affected_user_ids_for_plugins([skill.id], db_session)
     file_store = get_default_file_store() if patch_req.has_details_update else None
     new_bundle_file_id: str | None = None
     files_changed = False
@@ -1359,11 +1307,6 @@ def patch_current_user_skill(
         delete_bundle_blob(file_store, new_bundle_file_id)
 
     db_session.expire(skill)
-    visibility_changed = was_published != is_published(skill, db_session)
-    if files_changed or visibility_changed:
-        after_affected = affected_user_ids_for_plugins([skill.id], db_session)
-        push_skills_and_commit(before_affected | after_affected, db_session)
-
     return skill_response_for_user(
         skill,
         user,
@@ -1407,10 +1350,9 @@ def share_current_user_skill(
             include_share_details=True,
         )
 
-    affected = share_skill__no_commit(skill, share_req.to_change(), user, db_session)
+    share_skill__no_commit(skill, share_req.to_change(), user, db_session)
     db_session.commit()
     db_session.expire(skill)
-    push_skills_and_commit(affected, db_session)
     return skill_response_for_user(
         skill,
         user,
@@ -1462,7 +1404,6 @@ def transfer_current_user_skill_ownership(
     if not has_global_permission(user, Permission.MANAGE_PLUGINS):
         check_sharing_allowed()
 
-    before_affected = affected_user_ids_for_plugins([skill.id], db_session)
     transfer_skill_ownership(
         skill=skill,
         new_owner_user_id=target.id,
@@ -1470,10 +1411,8 @@ def transfer_current_user_skill_ownership(
         name=_requested_name(transfer_req.name),
     )
 
-    after_affected = affected_user_ids_for_plugins([skill.id], db_session)
     db_session.commit()
     db_session.expire(skill)
-    push_skills_and_commit(before_affected | after_affected, db_session)
     return skill_response_for_user(
         skill,
         user,
@@ -1492,8 +1431,7 @@ def delete_current_user_skill(
         plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
 
-    affected, file_ids = delete_skill_for_user__no_commit(skill, user, db_session)
+    file_ids = delete_skill_for_user__no_commit(skill, user, db_session)
     db_session.commit()
 
-    push_skills_and_commit(affected, db_session)
     delete_files_best_effort(file_ids, context=_BUNDLE_CLEANUP)

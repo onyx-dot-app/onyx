@@ -30,7 +30,6 @@ import {
   SvgSearchMenu,
   SvgServer,
   SvgShield,
-  SvgSliders,
   SvgThumbsUp,
   SvgUser,
   SvgUserCheck,
@@ -53,7 +52,6 @@ export interface FeatureFlags {
   isPlayground: boolean;
   hooksEnabled: boolean;
   queryHistoryEnabled: boolean;
-  craftAvailable: boolean;
 }
 
 /**
@@ -181,37 +179,6 @@ export const ADMIN_ROUTES = {
     section: "",
     requiredTier: Tier.BUSINESS,
     visibleWhen: null,
-  },
-  // ── Craft ─────────────────────────────────────────────────────────
-  CRAFT_ACCESS: {
-    path: "/admin/craft/access",
-    icon: SvgUserCheck,
-    title: "Access",
-    sidebarLabel: "Access",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "Craft",
-    requiredTier: null,
-    visibleWhen: (f: FeatureFlags) => f.craftAvailable,
-  },
-  CRAFT_APPS: {
-    path: "/admin/craft/apps",
-    icon: SvgPlug,
-    title: "Apps",
-    sidebarLabel: "",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "Craft",
-    requiredTier: null,
-    visibleWhen: (f: FeatureFlags) => f.craftAvailable,
-  },
-  CRAFT_PREFERENCES: {
-    path: "/admin/craft/preferences",
-    icon: SvgSliders,
-    title: "Preferences",
-    sidebarLabel: "Preferences",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "Craft",
-    requiredTier: null,
-    visibleWhen: (f: FeatureFlags) => f.craftAvailable,
   },
   CUSTOM_ANALYTICS: {
     path: "/admin/performance/custom-analytics",

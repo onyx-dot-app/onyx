@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import LLMModelFlowType
@@ -19,6 +20,7 @@ from onyx.db.llm import (
     sync_auto_mode_models,
     update_default_model,
 )
+from onyx.db.models import LLMModelFlow
 from onyx.db.models import LLMProvider as LLMProviderModel
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.well_known_providers.auto_update_service import (
@@ -157,6 +159,63 @@ def test_sync_does_not_change_the_global_default(
         "gpt-old": True,
         "gpt-new": True,
     }
+
+
+def test_a_stored_craft_default_does_not_keep_a_retired_model(
+    db_session: Session, provider_name: str
+) -> None:
+    """The Craft setting is retired, so its stored default must not stop
+    auto-update from removing the model."""
+    provider = _create_provider(
+        db_session,
+        provider_name,
+        LlmProviderNames.OPENAI,
+        is_auto_mode=True,
+        models={"gpt-a": True, "gpt-old": True},
+    )
+    old_model = next(mc for mc in provider.model_configurations if mc.name == "gpt-old")
+    # One default per flow type: park any existing Craft default first.
+    parked = list(
+        db_session.scalars(
+            select(LLMModelFlow.id).where(
+                LLMModelFlow.llm_model_flow_type == LLMModelFlowType.CRAFT,
+                LLMModelFlow.is_default == True,  # noqa: E712
+            )
+        )
+    )
+    try:
+        if parked:
+            db_session.execute(
+                update(LLMModelFlow)
+                .where(LLMModelFlow.id.in_(parked))
+                .values(is_default=False)
+            )
+        db_session.add(
+            LLMModelFlow(
+                llm_model_flow_type=LLMModelFlowType.CRAFT,
+                model_configuration_id=old_model.id,
+                is_default=True,
+            )
+        )
+        db_session.commit()
+
+        sync_auto_mode_models(
+            db_session=db_session,
+            provider=provider,
+            released_model_names=[],
+            retired_model_names={"gpt-old"},
+        )
+
+        assert _visibility(db_session, provider_name) == {"gpt-a": True}
+    finally:
+        db_session.rollback()
+        if parked:
+            db_session.execute(
+                update(LLMModelFlow)
+                .where(LLMModelFlow.id.in_(parked))
+                .values(is_default=True)
+            )
+            db_session.commit()
 
 
 def test_turning_auto_update_on_records_a_new_baseline(
