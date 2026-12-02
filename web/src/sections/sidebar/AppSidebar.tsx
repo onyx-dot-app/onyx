@@ -86,7 +86,7 @@ import ChatShortcuts, {
 import { JUMP_TO_CHAT_SHORTCUTS } from "@/lib/shortcuts/constants";
 import { formatHotkey } from "@/lib/shortcuts/utils";
 import { useChatShortcutActions } from "@/lib/shortcuts/hooks";
-import { useSidebarWindow } from "@/lib/sidebar/hooks";
+import { useSidebarWindow, useUnfoldForSettings } from "@/lib/sidebar/hooks";
 import AppRail from "@/sections/sidebar/AppRail";
 import AgentsSidebarContent from "@/sections/sidebar/AgentsSidebarContent";
 import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
@@ -427,6 +427,7 @@ export default function AppSidebar() {
   const { isAdmin } = useUser();
   const pathname = usePathname();
   const activeWindow = useSidebarWindow();
+  useUnfoldForSettings();
   // The rail tab whose sidebar peeks while the sidebar is folded.
   const [peekWindow, setPeekWindow] = useState<string | null>(null);
   const shownWindow = peekWindow ?? activeWindow;

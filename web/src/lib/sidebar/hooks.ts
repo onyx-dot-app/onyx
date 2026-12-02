@@ -17,6 +17,8 @@ import { ChatSearchResponse } from "@/app/app/types";
 import { UNNAMED_CHAT } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { usePathname, useSearchParams } from "@opal/navigation";
+import { useScreenSize } from "@opal/hooks";
+import { useSidebarState } from "@opal/layouts";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
@@ -114,6 +116,45 @@ export function useChatPanelShown(): boolean {
     !appPosition.isSharedChat() &&
     currentSessionId === appPosition.chat()
   );
+}
+
+// ---------------------------------------------------------------------------
+// useUnfoldForSettings
+// ---------------------------------------------------------------------------
+
+/**
+ * Opens a folded desktop sidebar when the Settings window opens, so its tabs
+ * are in view, and folds it again when the user leaves Settings. If the user
+ * folds the sidebar while in Settings, the sidebar keeps the user's choice.
+ */
+export function useUnfoldForSettings(): void {
+  const inSettings = useSidebarWindow() === "settings";
+  const { folded, setFolded } = useSidebarState();
+  const { isMounted, isSmallScreen } = useScreenSize();
+  const wasInSettingsRef = useRef(false);
+  const unfoldedRef = useRef(false);
+
+  useEffect(() => {
+    // Before mount the screen size reports desktop. Small screens show the
+    // sidebar as an overlay that covers the page, so it stays closed there.
+    if (!isMounted) return;
+    const entered = inSettings && !wasInSettingsRef.current;
+    const left = !inSettings && wasInSettingsRef.current;
+    wasInSettingsRef.current = inSettings;
+    if (isSmallScreen) {
+      unfoldedRef.current = false;
+      return;
+    }
+    if (entered && folded) {
+      unfoldedRef.current = true;
+      setFolded(false);
+    } else if (left && unfoldedRef.current) {
+      unfoldedRef.current = false;
+      setFolded(true);
+    } else if (inSettings && folded) {
+      unfoldedRef.current = false;
+    }
+  }, [inSettings, folded, isMounted, isSmallScreen, setFolded]);
 }
 
 // ---------------------------------------------------------------------------
