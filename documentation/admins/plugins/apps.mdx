@@ -219,9 +219,9 @@ A [Scheduled Task](/overview/core_features/scheduled_tasks) runs in chat and can
 and OpenAPI and GraphQL integrations. When a run reaches an action that uses **Ask**,
 the run stops with the **Awaiting approval** status until the task owner approves the action in the run chat.
 A URL-pattern App has no tools in chat, and users cannot turn it on for a new task. If a task already has one turned on,
-the task form still shows it, but runs cannot use it as a tool.
-A command in a run can still send a request to the App's URLs.
-Each such request stops for an approval card in the run chat, and the task owner approves or denies it.
+the task form still shows it, but runs cannot use it as a tool. A command in a run can send a request to the App's URLs,
+but each request needs approval. A run has no client that shows an approval card for a command,
+and the App has no chat tool that could ask instead. Onyx refuses the request.
 
 ## URL-pattern Apps
 
