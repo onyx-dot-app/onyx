@@ -6522,12 +6522,9 @@
           "providerEnabled": "¡Proveedor activado correctamente!",
           "providerUpdateFailed": "No se pudo actualizar el proveedor: {message}",
           "providerUpdated": "¡Proveedor actualizado correctamente!",
-          "setDefaultFailed": "No se pudo establecer el proveedor como predeterminado",
-          "setNewDefaultFailed": "No se pudo establecer el nuevo proveedor como predeterminado",
           "testApiKeyFailed": "Ocurrió un error al probar la clave de API.",
           "testCustomProviderFailed": "Ocurrió un error al probar el proveedor personalizado.",
-          "testProviderFailed": "Ocurrió un error al probar el proveedor.",
-          "imageModelsUpdateFailed": "Se guardó el proveedor, pero no se pudieron actualizar sus modelos de imagen"
+          "testProviderFailed": "Ocurrió un error al probar el proveedor."
         },
         "validation": {
           "apiBaseRequired": "La URL base de la API es obligatoria",
@@ -6657,6 +6654,12 @@
           },
           "decision": {
             "lost": "No hay otro modelo de decisión seleccionado. Las decisiones se desactivan."
+          },
+          "imageGeneration": {
+            "lost": "No hay otro modelo de imagen conectado. La generación de imágenes se desactiva."
+          },
+          "imageProcessing": {
+            "lost": "No hay otro modelo de visión seleccionado. La descripción de imágenes se desactiva."
           }
         }
       },

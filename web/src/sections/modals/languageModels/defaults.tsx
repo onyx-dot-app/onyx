@@ -19,7 +19,7 @@ import type {
 } from "@/lib/languageModels/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
-import type { ImageGenerationConfigView } from "@/lib/imageGeneration/types";
+import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
 
 /** A deployment default: the backend's `ModelRole`. */
 export type DefaultRole = ModelRoleName;
@@ -29,12 +29,11 @@ export interface CurrentDefault {
   role: DefaultRole;
   providerId: number;
   modelName: string;
-  /** The image default's config, to clear or replace it. */
-  imageProviderId?: string;
 }
 
-/** A replacement picked in a role's select: a model configuration id, or
- *  null for the role's "no model" choice (Chat Default, No Default). */
+/** A replacement picked in a role's select: a model configuration id (or a
+ *  stand-in for a model the save connects), or null for the role's "no
+ *  model" choice (Chat Default). */
 export interface DefaultChoice {
   id: number | null;
   /** Search Decision only: picked from the decision-models section. */
@@ -84,7 +83,6 @@ export function useCurrentDefaults(): CurrentDefault[] {
             role,
             providerId: imageDefault.llm_provider_id,
             modelName: imageDefault.model_name,
-            imageProviderId: imageDefault.image_provider_id,
           });
         }
         continue;
@@ -120,6 +118,14 @@ function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
   return role !== "image_processing" || model.supports_image_input;
 }
 
+/** The candidates for each affected default, and whether they are known. */
+export interface DefaultCandidates {
+  candidates: (role: DefaultRole) => LLMProviderView[];
+  /** Both candidate lists loaded. Until then, a default must not be moved or
+   *  cleared: an empty list would read as "no other model". */
+  ready: boolean;
+}
+
 /**
  * The providers whose models can take over each affected default.
  * `exclude` drops a provider being deleted; `override` replaces a provider
@@ -129,16 +135,22 @@ export function useDefaultCandidates({
   exclude,
   override,
   disconnecting,
+  connecting,
 }: {
   exclude?: number;
   override?: LLMProviderView;
   /** Image models of `override` that the save disconnects. */
   disconnecting?: ReadonlySet<string>;
-}): (role: DefaultRole) => LLMProviderView[] {
-  const { llmProviders } = useAdminLanguageModelsWithImageModels();
-  const { providers: decisionProviders } = useDecisionModel();
+  /** Image models of `override` that the save connects. They have no id
+   *  yet, so each gets a negative stand-in. */
+  connecting?: readonly ImageGenerationProviderModel[];
+}): DefaultCandidates {
+  const { llmProviders, error: llmProvidersError } =
+    useAdminLanguageModelsWithImageModels();
+  const { providers: decisionProviders, error: decisionProvidersError } =
+    useDecisionModel();
 
-  return (role: DefaultRole) => {
+  const candidates = (role: DefaultRole) => {
     const source =
       role === "decision" ? (decisionProviders ?? []) : (llmProviders ?? []);
     return source
@@ -155,6 +167,7 @@ export function useDefaultCandidates({
                     m.supports_image_generation === true &&
                     !disconnecting?.has(m.name)
                 ),
+                ...(connecting ?? []).map(stagedImageModel),
               ],
             }
           : provider
@@ -166,6 +179,35 @@ export function useDefaultCandidates({
         ),
       }))
       .filter((provider) => provider.model_configurations.length > 0);
+  };
+
+  return {
+    candidates,
+    ready:
+      llmProviders !== undefined &&
+      decisionProviders !== undefined &&
+      !llmProvidersError &&
+      !decisionProvidersError,
+  };
+}
+
+/** An image model the save connects, as a candidate. Its id is a negative
+ *  stand-in: the model has no row yet, and the backend takes it by name. */
+function stagedImageModel(
+  model: ImageGenerationProviderModel,
+  index: number
+): ModelConfiguration {
+  return {
+    id: -(index + 1),
+    name: model.name,
+    display_name: model.display_name ?? undefined,
+    effectiveDisplayName: model.display_name || model.name,
+    is_visible: false,
+    max_input_tokens: null,
+    supports_image_input: false,
+    supports_reasoning: false,
+    supports_chat: false,
+    supports_image_generation: true,
   };
 }
 
@@ -183,48 +225,60 @@ export function choiceToDefault(
   return null;
 }
 
+/** Every model that can take over `role`. */
+function candidateModels(
+  candidates: (role: DefaultRole) => LLMProviderView[],
+  role: DefaultRole
+): ModelConfiguration[] {
+  return candidates(role).flatMap((provider) => provider.model_configurations);
+}
+
 /**
- * The backend's role changes for the chosen replacements (a
- * model, or null to clear), and the image default's new config: its
- * `image_provider_id`, null when it is lost, or undefined when untouched.
+ * The model that takes over `role`: the admin's pick while it is still a
+ * candidate, or the only candidate. With more candidates and no pick, there
+ * is none yet; with no candidates, the role is cleared.
  */
+function effectiveChoice(
+  role: DefaultRole,
+  candidates: (role: DefaultRole) => LLMProviderView[],
+  choices: DefaultChoices
+): number | null {
+  const models = candidateModels(candidates, role);
+  const picked = choices[role]?.id;
+  if (picked != null && models.some((m) => m.id === picked)) return picked;
+  if (OPTIONAL_ROLES.has(role)) return null;
+  return models.length === 1 ? (models[0]?.id ?? null) : null;
+}
+
+/** The backend's role changes for the chosen replacements: a model, or null
+ *  to clear the role. */
 export function buildDefaultChanges(
   affected: CurrentDefault[],
   candidates: (role: DefaultRole) => LLMProviderView[],
-  choices: DefaultChoices,
-  imageConfigs: ImageGenerationConfigView[]
-): {
-  defaultChanges: Record<string, DefaultModel | null>;
-  imageDefault: string | null | undefined;
-} {
+  choices: DefaultChoices
+): Record<string, DefaultModel | null> {
   const defaultChanges: Record<string, DefaultModel | null> = {};
-  let imageDefault: string | null | undefined;
   for (const current of affected) {
     const choice = choices[current.role];
-    const id = choice?.id ?? null;
-    if (current.role === "image_generation") {
-      imageDefault =
-        id === null
-          ? null
-          : (imageConfigs.find((c) => c.model_configuration_id === id)
-              ?.image_provider_id ?? null);
-      continue;
-    }
     // A decision model picked for Search Decision holds the decision role,
     // as the Search Decision setting saves it.
     if (current.role === "search_selection" && choice?.fromDecision) {
       defaultChanges.decision =
-        id === null ? null : choiceToDefault(candidates("decision"), id);
+        choice.id === null
+          ? null
+          : choiceToDefault(candidates("decision"), choice.id);
       defaultChanges.search_selection = null;
       continue;
     }
+    const id = effectiveChoice(current.role, candidates, choices);
     defaultChanges[current.role] =
       id === null ? null : choiceToDefault(candidates(current.role), id);
   }
-  return { defaultChanges, imageDefault };
+  return defaultChanges;
 }
 
-/** Whether every affected default with a possible replacement has one. */
+/** Whether every affected default that has a choice to make has made it:
+ *  a role with two or more candidates needs the admin's pick. */
 export function choicesComplete(
   affected: CurrentDefault[],
   candidates: (role: DefaultRole) => LLMProviderView[],
@@ -232,9 +286,9 @@ export function choicesComplete(
 ): boolean {
   return affected.every(
     (d) =>
-      NULLABLE_ROLES.has(d.role) ||
-      candidates(d.role).length === 0 ||
-      choices[d.role]?.id != null
+      OPTIONAL_ROLES.has(d.role) ||
+      candidateModels(candidates, d.role).length < 2 ||
+      effectiveChoice(d.role, candidates, choices) !== null
   );
 }
 
@@ -261,10 +315,12 @@ function useRoleCopy(): Record<
     image_generation: {
       title: languageModels("imageGeneration.defaultModel.title"),
       description: languageModels("imageGeneration.defaultModel.description"),
+      lost: t("flows.imageGeneration.lost"),
     },
     image_processing: {
       title: indexSettings("captioningModel.title"),
       description: indexSettings("captioningModel.description"),
+      lost: t("flows.imageProcessing.lost"),
     },
     chat_naming: {
       title: chatPreferences("chatNaming.title"),
@@ -286,13 +342,13 @@ function useRoleCopy(): Record<
   };
 }
 
-/** Roles whose setting offers a "no model" choice (Chat Default, No Default),
- *  so their select always shows. */
-const NULLABLE_ROLES: ReadonlySet<DefaultRole> = new Set([
+/** Roles that work with no model of their own: unset, a task runs on the
+ *  chat model (Chat Default). Every other role's feature needs a model, so
+ *  its replacement is the only candidate, the admin's pick among several,
+ *  or nothing, which turns the feature off. */
+const OPTIONAL_ROLES: ReadonlySet<DefaultRole> = new Set([
   "chat_naming",
   "search_selection",
-  "image_generation",
-  "image_processing",
 ]);
 
 const CHAT: readonly ModelCapability[] = ["chat"];
@@ -303,6 +359,8 @@ const IMAGE: readonly ModelCapability[] = ["image"];
 interface RoleSelectProps {
   role: DefaultRole;
   providers: LLMProviderView[];
+  /** Shows the only candidate, already chosen. */
+  disabled?: boolean;
   /** Decision models, for Search Decision's decision section. */
   decisionProviders: LLMProviderView[];
   choice: DefaultChoice | undefined;
@@ -313,14 +371,12 @@ interface RoleSelectProps {
 function RoleSelect({
   role,
   providers,
+  disabled,
   decisionProviders,
   choice,
   onChange,
 }: RoleSelectProps) {
   const chatPreferences = useTranslations("admin.chatPreferences");
-  const imageGeneration = useTranslations(
-    "admin.languageModels.imageGeneration"
-  );
   const settings = useSettings();
   const grouped = !settings.hide_provider_grouping;
   const value = choice?.id ?? null;
@@ -356,25 +412,21 @@ function RoleSelect({
     case "image_generation":
       return (
         <SimpleModelSelector
-          nullable
           capabilities={IMAGE}
-          globalDefault={{
-            label: imageGeneration("defaultModel.noDefault.label"),
-            description: imageGeneration("defaultModel.noDefault.description"),
-          }}
           providers={providers}
           value={value}
+          disabled={disabled}
           onChange={pick}
         />
       );
     case "image_processing":
       return (
         <SimpleModelSelector
-          nullable
           capabilities={VISION}
           providers={providers}
           value={value}
           grouped={grouped}
+          disabled={disabled}
           onChange={pick}
         />
       );
@@ -385,6 +437,7 @@ function RoleSelect({
           providers={providers}
           value={value}
           grouped={grouped}
+          disabled={disabled}
           onChange={pick}
         />
       );
@@ -396,6 +449,7 @@ function RoleSelect({
           providers={providers}
           value={value}
           grouped={grouped}
+          disabled={disabled}
           onChange={pick}
         />
       );
@@ -410,8 +464,8 @@ interface DefaultChoiceRowsProps {
 }
 
 /**
- * One row per affected default: a picker for its new model, or, when no
- * other model can take it over, what turns off.
+ * One row per affected default: the only model that can take it over, a
+ * picker when there are several, or, when there is none, what turns off.
  */
 export function DefaultChoiceRows({
   affected,
@@ -424,6 +478,8 @@ export function DefaultChoiceRows({
     <Section alignItems="stretch" gap={4} height="fit">
       {affected.map((current) => {
         const options = candidates(current.role);
+        const count = candidateModels(candidates, current.role).length;
+        const optional = OPTIONAL_ROLES.has(current.role);
         return (
           <InputHorizontal
             key={current.role}
@@ -433,13 +489,21 @@ export function DefaultChoiceRows({
             withLabel
             fillInput
           >
-            {/* A role with a "no model" choice always has a select. */}
-            {NULLABLE_ROLES.has(current.role) || options.length > 0 ? (
+            {/* A role that works unset always has a select. */}
+            {optional || count > 0 ? (
               <RoleSelect
                 role={current.role}
                 providers={options}
+                disabled={!optional && count === 1}
                 decisionProviders={candidates("decision")}
-                choice={choices[current.role]}
+                choice={
+                  optional
+                    ? choices[current.role]
+                    : {
+                        id: effectiveChoice(current.role, candidates, choices),
+                        fromDecision: false,
+                      }
+                }
                 onChange={(choice) => onChange(current.role, choice)}
               />
             ) : (

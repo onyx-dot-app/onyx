@@ -14,44 +14,22 @@ import {
   LlmModalsTranslator,
   TestApiKeyResult,
 } from "@/sections/modals/languageModels/utils";
-import type { ErrorResponseBody } from "@/lib/fetcher";
-import {
-  deleteImageGenerationConfig,
-  linkImageGenerationModel,
-  renameImageGenerationConfig,
-  setDefaultImageGenerationConfig,
-} from "@/lib/imageGeneration/svc";
 
-/**
- * Applies a provider's staged image model changes. Disconnects run first,
- * so swapping models never leaves two defaults.
- */
-async function saveImageModelChanges(
-  llmProviderId: number,
-  changes: Record<string, ImageModelChange>
-): Promise<void> {
-  const entries = Object.entries(changes);
-  for (const [, change] of entries) {
-    if (!change.connect && change.imageProviderId) {
-      await deleteImageGenerationConfig(change.imageProviderId);
-    }
-  }
-  for (const [modelName, change] of entries) {
-    if (!change.connect) continue;
-    if (change.imageProviderId === null) {
-      await linkImageGenerationModel(
-        llmProviderId,
-        modelName,
-        change.makeDefault,
-        change.customDisplayName
-      );
-    } else if (change.customDisplayName !== undefined) {
-      await renameImageGenerationConfig(
-        change.imageProviderId,
-        change.customDisplayName
-      );
-    }
-  }
+/** The staged image model changes, as the provider save's `image_models`. */
+function imageModelsRequest(
+  changes: Record<string, ImageModelChange> | undefined
+): {
+  name: string;
+  connected: boolean;
+  custom_display_name?: string | null;
+}[] {
+  return Object.entries(changes ?? {}).map(([name, change]) => ({
+    name,
+    connected: change.connect,
+    ...(change.customDisplayName !== undefined && {
+      custom_display_name: change.customDisplayName,
+    }),
+  }));
 }
 
 // ─── Test helpers ─────────────────────────────────────────────────────────
@@ -177,7 +155,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     api_key,
     name: rawName,
     image_model_changes: imageModelChanges,
-    image_default_choice: imageDefaultChoice,
+    default_changes: defaultChanges,
     ...rest
   } = values;
   const testModelName =
@@ -250,6 +228,11 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   }
 
   // ── Create/update provider ──────────────────────────────────────────
+  // One request: the provider, its image models and the defaults it moves
+  // save in one transaction, or not at all.
+  // The backend makes it the chat default only if it can serve chat.
+  const chatDefaultCandidate =
+    shouldMarkAsDefault && testModelName !== "" ? testModelName : undefined;
   const response = await fetch(
     `${SWR_KEYS.adminLlmProviders}${
       existingLlmProvider ? "" : "?is_creation=true"
@@ -261,6 +244,9 @@ export async function submitProvider<T extends BaseLLMFormValues>({
         provider: providerName,
         ...finalValues,
         id: existingLlmProvider?.id,
+        default_changes: defaultChanges ?? {},
+        chat_default_candidate: chatDefaultCandidate,
+        image_models: imageModelsRequest(imageModelChanges),
       }),
     }
   );
@@ -273,62 +259,6 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     toast.error(fullErrorMsg);
     setSubmitting(false);
     return;
-  }
-
-  const savedProvider: LLMProviderView | null = await response
-    .json()
-    .catch(() => null);
-
-  // ── Set as default ──────────────────────────────────────────────────
-  if (shouldMarkAsDefault && testModelName) {
-    try {
-      if (
-        savedProvider?.id != null &&
-        !savedProvider.model_configurations.some(
-          (model) =>
-            model.name === testModelName && model.supports_chat === false
-        )
-      ) {
-        const setDefaultResponse = await fetch("/api/admin/llm/default", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            provider_id: savedProvider.id,
-            model_name: testModelName,
-          }),
-        });
-        if (!setDefaultResponse.ok) {
-          const err: ErrorResponseBody = await setDefaultResponse
-            .json()
-            .catch(() => ({}));
-          toast.error(err?.detail ?? t("toasts.setDefaultFailed"));
-          setSubmitting(false);
-          return;
-        }
-      }
-    } catch {
-      toast.error(t("toasts.setNewDefaultFailed"));
-    }
-  }
-
-  // ── Image models ────────────────────────────────────────────────────
-  // A new provider's image models link to the id its save returned.
-  const savedProviderId = existingLlmProvider?.id ?? savedProvider?.id;
-  if (savedProviderId != null && (imageModelChanges || imageDefaultChoice)) {
-    try {
-      if (imageModelChanges) {
-        await saveImageModelChanges(savedProviderId, imageModelChanges);
-      }
-      if (imageDefaultChoice) {
-        await setDefaultImageGenerationConfig(imageDefaultChoice);
-      }
-    } catch (e) {
-      toast.error(
-        e instanceof Error ? e.message : t("toasts.imageModelsUpdateFailed")
-      );
-      setSubmitting(false);
-      return;
-    }
   }
 
   // ── Post-success ────────────────────────────────────────────────────

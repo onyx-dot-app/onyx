@@ -33,22 +33,24 @@ Imagen, and the Bedrock image models.
 
   <Step title="Select an Image Model">
     On the **AI Models** page, open the settings of the provider. Under **Models**, select an image model,
-    then click **Update**. Image models have the **Image Generation** tag.
+    then click **Update**. Image models have the **Image** tag.
     You can also select image models when you connect a new provider. If no default image model is set,
-    the model becomes the default. Clear the model and click **Update** to disconnect it.
-    This does not disconnect the LLM provider.
+    the first model you connect becomes the default. Clear the model and click **Update** to disconnect it.
+    This does not disconnect the LLM provider. If the model is the default, Onyx asks which model takes over.
   </Step>
 
   <Step title="Set the Default Model">
     Select the model in **Image Model** on the **AI Models** page. Only one model can be the default.
     The provider card of the default model shows the **Default Image** tag.
 
-    To turn image generation off, select **No Default**. Image generation stays off until you set another default.
+    To turn image generation off, select **No Default**. Image generation stays off until you set another default,
+    or until you connect an image model. That model becomes the default.
   </Step>
 </Steps>
 
 Image models that you connected with their own credentials in an earlier Onyx version keep working,
-and you can select them as the default.
+and you can select them as the default. Each one shows as a provider card under **Available Providers**.
+Open the card to change its API key, or delete the card to disconnect the model.
 
 ## Enable Image Generation for Agents
 

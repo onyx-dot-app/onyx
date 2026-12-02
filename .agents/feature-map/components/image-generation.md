@@ -23,12 +23,14 @@ is on (`ee/onyx/server/tenants/provisioning.py`).
 - **An admin** opens the AI Models page (`/admin/ai-models`).
   A provider's modal lists its recommended catalog image models and any
   connected ones in its Models list, after the chat models, each with an
-  Image Generation tag. A new provider's modal reads them from
+  Image tag. A new provider's modal reads them from
   `/admin/image-generation/catalog/{provider}`. A click stages
-  the change in the form (`image_model_changes`); the save stores the
-  provider, then links or unlinks the staged models with the provider's
-  credentials (`sections/modals/languageModels/svc.ts:submitProvider`). The
-  first linked model becomes the default. The page's "Image Model" select picks the
+  the change in the form (`image_model_changes`); Update sends the staged
+  models with the provider as `image_models`, and one transaction saves both
+  (`sections/modals/languageModels/svc.ts:submitProvider`,
+  [[llm-providers]] "One save"). When no default is set, the first model
+  connected becomes the default. A save that disconnects the default asks which
+  model takes over (`sections/modals/languageModels/defaults.tsx`). The page's "Image Model" select picks the
   default, and "No Default" turns image generation off. Provider cards tag the
   default text and image providers. Any provider can serve image models. The
   default image model follows its provider's access: the tool and
@@ -36,8 +38,9 @@ is on (`ee/onyx/server/tenants/provisioning.py`).
   `db/llm.py:can_user_generate_images`, the rule a chat model
   uses, so a user outside a private provider's groups, or an agent outside its
   agent list, cannot generate images. Configs made with their own credentials
-  before linking (legacy) keep working and can be the default, but have no
-  edit form. Onyx does not switch a saved config by itself.
+  before linking (legacy) keep working and can be the default. Their providers
+  show as provider cards, whose modal edits the key or disconnects the model.
+  Onyx does not switch a saved config by itself.
 - **With no default config**, the model is not offered the tool. The user sees
   no error. A complete config with a rejected key passes this check and fails
   when the tool runs, with an error that the user can see.
@@ -111,8 +114,9 @@ stored model of the provider for the unfiltered view. A linked config has the ID
 settings live on the AI Models page (`/admin/ai-models`):
 `web/src/lib/imageGeneration/components.tsx` holds the default image model
 select; `web/src/sections/modals/languageModels/shared.tsx:ImageModelRows`
-holds the image rows of each provider modal's Models list (`ModelSelectionField`). Legacy own-key configs have no edit form; they stay hidden
-from the provider list and can only be chosen as the default.
+holds the image rows of each provider modal's Models list (`ModelSelectionField`). The page adds a
+card for each legacy own-key provider, from the `include_image_gen` listing,
+because the paged provider listing leaves them out.
 
 **Ownership.** `ImageGenerationConfig.llm_provider_owned` is true for legacy
 configs, which own a hidden LLM provider copy. Deleting a linked config removes

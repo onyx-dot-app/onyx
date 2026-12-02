@@ -13,13 +13,13 @@ export class AdminDecisionModelsPage {
   }
 
   async expectUnsetModel(): Promise<void> {
-    await expect(this.page.getByPlaceholder("Not configured")).toHaveValue("");
+    // The select's label; "Decisions" also names an Add Provider group.
+    const select = this.page.getByLabel("Decision Model", { exact: true });
+    await expect(select).toBeVisible();
+    await expect(select).toHaveValue("");
     await expect(
       this.page.getByRole("button", { name: "Clear", exact: true })
     ).toHaveCount(0);
-    await expect(
-      this.page.getByText("Decisions", { exact: true })
-    ).toBeVisible();
   }
 
   async openZoomSetup(): Promise<void> {
