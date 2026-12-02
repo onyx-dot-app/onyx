@@ -540,10 +540,11 @@ rejected signup attempt still counts.
 
 ## Known issues
 
-- **Removing files from a File connector does not free storage.** The
-  `files/update` route drops the files from the connector's list but keeps
-  them stored, so they count against the playground's storage limit until
-  the connector is deleted.
+- **Some uploads never free storage.** Deleting a File connector deletes the
+  files in its list, which frees them. A file removed from the list before
+  (`files/update` drops it from the list and keeps it stored) and a Google
+  Sites archive stay stored after their connector is deleted, so they keep
+  counting against the playground's storage limit.
 - **Web-search quota has no meter.** The MCP server's `search_web` and
   `open_urls` tools spend web-search provider quota that no check counts
   ([[mcp-server]]).

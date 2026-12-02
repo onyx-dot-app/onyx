@@ -235,6 +235,24 @@ def test_the_upload_is_checked_for_the_bytes_it_stores(
     assert check.call_args.args[1] == 10 + 5 + 7
 
 
+@patch("onyx.server.documents.connector.check_storage_limit")
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_the_zip_metadata_file_is_not_charged(
+    mock_get_store: MagicMock, check: MagicMock
+) -> None:
+    """The storage count does not see it, so the check leaves it out."""
+    mock_get_store.return_value.save_file.return_value = "id"
+    upload = _make_upload_file(
+        _zip_of({".onyx_metadata.json": b"[" + b" " * 28 + b"]", "a.txt": b"x" * 10}),
+        "bundle.zip",
+        "application/zip",
+    )
+
+    upload_files([upload], FileOrigin.CONNECTOR)
+
+    assert check.call_args.args[1] == 10
+
+
 @patch(
     "onyx.server.documents.connector.check_storage_limit",
     side_effect=OnyxError(OnyxErrorCode.RATE_LIMITED, "full"),

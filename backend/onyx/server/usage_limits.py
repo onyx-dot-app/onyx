@@ -98,6 +98,12 @@ _BYTES_PER_GB = 1024 * _BYTES_PER_MB
 # Special value meaning "no limit" (unlimited)
 NO_LIMIT = -1
 
+
+def _megabytes_as_bytes(megabytes: int) -> int:
+    """A limit set in MB, in bytes; NO_LIMIT stays NO_LIMIT."""
+    return NO_LIMIT if megabytes == NO_LIMIT else megabytes * _BYTES_PER_MB
+
+
 # Collect all Onyx-managed default API keys for comparison
 _ONYX_MANAGED_API_KEYS: set[str] = set()
 for key in [
@@ -216,7 +222,7 @@ PLAYGROUND = LimitPolicy(
             limit=USAGE_LIMIT_CONNECTORS_PLAYGROUND, measure=LimitMeasure.DERIVED
         ),
         UsageType.STORAGE_BYTES: Allowance(
-            limit=USAGE_LIMIT_STORAGE_MB_PLAYGROUND * _BYTES_PER_MB,
+            limit=_megabytes_as_bytes(USAGE_LIMIT_STORAGE_MB_PLAYGROUND),
             measure=LimitMeasure.DERIVED,
         ),
     },
