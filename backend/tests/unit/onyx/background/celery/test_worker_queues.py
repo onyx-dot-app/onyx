@@ -12,7 +12,7 @@ import pytest
 from celery import Celery
 from celery.app import trace as celery_trace
 from celery.apps import worker as celery_worker
-from celery.signals import celeryd_init
+from celery.signals import celeryd_init, worker_init
 
 from onyx.background.celery.apps import app_base
 from onyx.configs.constants import (
@@ -36,6 +36,9 @@ def startup(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(celery_trace, "setup_worker_optimizations", _noop)
     # It configures process-wide logging and sets CELERY_LOG_* variables.
     monkeypatch.setattr(celery_worker.Worker, "setup_logging", _noop)
+    # Imported worker apps connect worker_init handlers that wait for Redis and
+    # the database.
+    monkeypatch.setattr(worker_init, "send", _noop)
     celeryd_init.connect(app_base.on_celeryd_init)
     yield
     celeryd_init.disconnect(app_base.on_celeryd_init)
