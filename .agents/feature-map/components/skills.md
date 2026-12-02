@@ -966,7 +966,8 @@ the app from the same rule
     `skills` folder that is missing or has no SKILL.md is a warning. A bad entry is blocked and the rest go on;
     `github`, `url` and `git-subdir` sources on github.com are fetched from
     their repository (`REMOTE_REPOSITORY_FETCH_WORKERS` at a time; a worker
-    downloads and extracts one archive, and the calling thread builds it); other
+    downloads and extracts one archive, and the calling thread builds it and
+    frees it before the next batch downloads); other
     sources and hosts are not supported, with a reason that names the source
     kind or the host. `skills/ingest_from_github.py:read_repository_archive`
     records symbolic links, and only an entry whose folder holds one is

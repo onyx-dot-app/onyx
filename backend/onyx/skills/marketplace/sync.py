@@ -154,7 +154,10 @@ def _resolve_remote_entries(
             poll_seconds=SYNC_HEARTBEAT_SECONDS,
         )
         # Built in entry order, so the same marketplace gives the same error.
-        for (_, remote_entries), files in zip(batch, archives, strict=True):
+        for _, remote_entries in batch:
+            # Each archive is freed once its entries are built, so the next
+            # batch downloads with none of these in memory.
+            files = archives.pop(0)
             for index, entry in remote_entries:
                 if isinstance(files, str):
                     resolved[index] = BlockedPlugin(
@@ -172,6 +175,7 @@ def _resolve_remote_entries(
                 if isinstance(result, ReadyPlugin):
                     budget.add(result)
                 resolved[index] = result
+            del files
     return [resolved[index] for index in range(len(entries))]
 
 
@@ -182,10 +186,11 @@ def read_marketplace_repository(
 ) -> MarketplaceRead:
     revision = adapter.resolve_revision()
     heartbeat()
-    archive = adapter.fetch(revision)
+    repository = read_repository_archive(adapter.fetch(revision))
     heartbeat()
-    repository = read_repository_archive(archive)
     read = read_marketplace(repository.files, folder, repository.links)
+    # The marketplace files are not needed past the local entries.
+    del repository
     if not isinstance(read, CompleteMarketplace):
         return MarketplaceRead(
             revision=revision, name=None, failure=read.reason, entries=[]

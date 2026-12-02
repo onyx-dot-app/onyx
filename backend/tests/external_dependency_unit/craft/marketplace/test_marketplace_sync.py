@@ -1,3 +1,4 @@
+import gc
 import json
 import threading
 from typing import Any
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from onyx.db.models import PluginSkill, PluginVersion, User, UserIntegrationPreference
 from onyx.db.skill import list_chat_skills, skill_user_states
+from onyx.skills.ingest_from_github import RepositoryArchive
 from onyx.skills.marketplace import sync
 from onyx.skills.marketplace.models import (
     GitHubMarketplaceConfig,
@@ -572,6 +574,38 @@ def test_remote_fetches_stay_within_the_worker_count(
 
     assert result.status == MarketplaceSyncStatus.APPLIED
     assert fake_github.max_in_flight == 2
+
+
+def test_a_batch_downloads_with_no_earlier_archive_in_memory(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    _push_remote_marketplace(fake_github, ["one", "two"], pinned={"one", "two"})
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    live_at_second_fetch: list[int] = []
+    real_fetch = sync._fetch_remote
+
+    def counting_fetch(*args: Any) -> Any:
+        if args[1].repo == "two":
+            gc.collect()
+            live_at_second_fetch.append(
+                sum(isinstance(item, RepositoryArchive) for item in gc.get_objects())
+            )
+        return real_fetch(*args)
+
+    with (
+        patch.object(sync, "REMOTE_REPOSITORY_FETCH_WORKERS", 1),
+        patch.object(sync, "_fetch_remote", counting_fetch),
+    ):
+        assert sync.sync_marketplace(marketplace.id).blocked == []
+
+    assert live_at_second_fetch == [0]
 
 
 def test_a_slow_batch_renews_the_sync_lock(
