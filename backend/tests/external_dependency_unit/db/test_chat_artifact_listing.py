@@ -42,8 +42,8 @@ from onyx.file_store.file_store import (
 )
 from onyx.file_store.utils import save_chat_output_file
 from onyx.llm.cancellation import CancellationSignal
-from onyx.server.features.build.sandbox.harness_base import chat_file_name
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.harness_base import chat_file_name
+from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
     session_workspace,
 )

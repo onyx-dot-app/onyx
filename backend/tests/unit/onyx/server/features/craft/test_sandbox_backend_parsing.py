@@ -2,7 +2,7 @@ import runpy
 
 import pytest
 
-from onyx.server.features.build import configs
+from onyx.configs import sandbox_configs as configs
 
 
 @pytest.mark.parametrize(

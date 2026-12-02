@@ -12,8 +12,8 @@ import pytest
 import yaml
 from kubernetes import client
 
-from onyx.server.features.build.sandbox.container.models import ContainerSpec
-from onyx.server.features.build.sandbox.container.pod_runtime import (
+from onyx.server.features.sandbox.container.models import ContainerSpec
+from onyx.server.features.sandbox.container.pod_runtime import (
     DAEMON_CONTAINER_NAME,
     PodRuntime,
 )

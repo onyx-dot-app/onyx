@@ -4,8 +4,8 @@
 # `{materialize}` and `{replace}`.
 
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
-from onyx.server.features.build.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
+from onyx.server.features.sandbox.harness_base import (
     AGENT_FILES_DIR,
     ARTIFACT_FILES_DIR,
     CHAT_FILES_DIR,

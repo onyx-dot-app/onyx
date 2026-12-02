@@ -21,13 +21,13 @@ from docker.models.containers import Container
 from docker.types.daemon import CancellableStream
 from requests.exceptions import ConnectionError as RequestsConnectionError
 
-from onyx.sandbox_proxy.sandbox_identity.models import SandboxIdentity
-from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIPLookup
-from onyx.server.features.build.configs import (
+from onyx.configs.sandbox_configs import (
     SANDBOX_DOCKER_NETWORK,
     SANDBOX_DOCKER_SOCKET,
 )
-from onyx.server.features.build.sandbox.labels import (
+from onyx.sandbox_proxy.sandbox_identity.models import SandboxIdentity
+from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIPLookup
+from onyx.server.features.sandbox.labels import (
     LABEL_DOCKER_COMPONENT,
     LABEL_DOCKER_COMPONENT_SANDBOX,
     LABEL_SANDBOX_ID,

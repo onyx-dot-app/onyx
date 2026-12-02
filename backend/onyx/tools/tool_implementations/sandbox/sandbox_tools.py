@@ -1,5 +1,5 @@
 """Tools that run commands, edit files and publish files in the user's
-private sandbox (`server/features/build/sandbox/harness_base.py:HarnessSandbox`).
+private sandbox (`server/features/sandbox/harness_base.py:HarnessSandbox`).
 `SANDBOX_TOOLS` gives the set that a turn's model gets.
 
 They have no tool row: a chat turn builds them when it offers the sandbox
@@ -44,13 +44,13 @@ from onyx.prompts.sandbox_tools import (
     WRITE_DESCRIPTION,
     WRITE_STDIN_DESCRIPTION,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     CHAT_FILES_DIR,
     HarnessSandbox,
     SandboxPathError,
     session_relative_path,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     CHAT_SKILLS_PATH,
     ExecCommandResult,
     ExecEvent,

@@ -44,7 +44,7 @@ from onyx.file_store.file_store import (
     get_default_file_store,
 )
 from onyx.file_store.utils import save_chat_output_file
-from onyx.server.features.build.sandbox.models import session_workspace
+from onyx.server.features.sandbox.models import session_workspace
 from onyx.server.query_and_chat import chat_backend
 from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath, PublishedFile
 from onyx.utils.threadpool_concurrency import (

@@ -58,10 +58,10 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.constants import ARTIFACT_TEXT_FILE_PREFIX
 from onyx.file_store.staging import delete_files_best_effort
-from onyx.server.features.build.sandbox.firecracker.purge import (
+from onyx.server.features.sandbox.firecracker.purge import (
     purge_harness_sandboxes_in_background,
 )
-from onyx.server.features.build.sandbox.snapshot_manager import (
+from onyx.server.features.sandbox.snapshot_manager import (
     delete_sandbox_blobs_best_effort,
 )
 from onyx.server.models import UserGroupInfo

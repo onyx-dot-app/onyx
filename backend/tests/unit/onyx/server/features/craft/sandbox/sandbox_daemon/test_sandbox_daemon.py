@@ -31,7 +31,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
-from onyx.server.features.build.sandbox.image.sandbox_daemon.models import (
+from onyx.server.features.sandbox.image.sandbox_daemon.models import (
     SIDECAR_FILESYSTEM_LIST_PATH,
     SIDECAR_HEALTH_PATH,
     SIDECAR_OPENCODE_HISTORY_CREATE_PATH,
@@ -45,9 +45,7 @@ from onyx.server.features.build.sandbox.image.sandbox_daemon.models import (
 from tests.common.paths import find_ancestor_containing
 
 _REPO_ROOT = find_ancestor_containing("backend/onyx")
-_DAEMON_DIR = (
-    _REPO_ROOT / "backend/onyx/server/features/build/sandbox/image/sandbox_daemon"
-)
+_DAEMON_DIR = _REPO_ROOT / "backend/onyx/server/features/sandbox/image/sandbox_daemon"
 
 
 def _new_keypair() -> tuple[Ed25519PrivateKey, str]:

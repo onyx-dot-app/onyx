@@ -28,6 +28,7 @@ from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.cache.postgres_backend import PostgresCacheBackend
 from onyx.configs.constants import DEFAULT_PERSONA_ID
+from onyx.configs.sandbox_configs import SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS
 from onyx.db import action_approval
 from onyx.db.chat import create_chat_session, delete_chat_session
 from onyx.db.engine.sql_engine import get_session_with_tenant
@@ -60,7 +61,6 @@ from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatche
 from onyx.sandbox_proxy.destination_policy import parse_destination_policy
 from onyx.sandbox_proxy.sandbox_identity.models import SessionContext
 from onyx.server.features.action_policies.models import ApprovalChoice
-from onyx.server.features.build.configs import SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS
 from onyx.server.query_and_chat import command_approvals
 from onyx.server.query_and_chat.chat_backend import decide_approval
 from onyx.server.query_and_chat.models import ChatApprovalDecisionRequest

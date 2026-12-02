@@ -183,6 +183,7 @@ covers new files that match it.
 | `web/src/lib/badges/` | editions-and-gating |
 | `backend/onyx/configs/llm_configs.py`, `backend/onyx/configs/model_configs.py` | llm-providers |
 | `backend/onyx/configs/onyxbot_configs.py` | slack-bot |
+| `backend/onyx/configs/sandbox_configs.py` | craft-sandboxes |
 | `backend/onyx/tracing/`, `backend/ee/onyx/tracing/`, `backend/onyx/server/manage/tracing/`, `backend/onyx/db/tracing.py`, `backend/onyx/server/metrics/` | observability |
 | `backend/onyx/server/metrics/mcp_server.py` | mcp-server, observability |
 | `backend/onyx/server/metrics/mcp_client.py` | mcp-and-custom-tools, observability |
@@ -236,17 +237,16 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `backend/onyx/server/features/build/` | craft-sandboxes |
 | `backend/onyx/db/action_approval.py` | craft-external-apps |
 | `web/src/sections/actions/PolicyEditor.tsx` | craft-external-apps |
 | `web/src/sections/approvals/`, `web/src/lib/approvals/` | chat-frontend |
-| `backend/onyx/server/features/build/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
-| `backend/onyx/server/features/build/sandbox/` | craft-sandboxes |
+| `backend/onyx/server/features/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
+| `backend/onyx/server/features/sandbox/` | craft-sandboxes |
 | `deployment/craft-runtime/`, `deployment/craft-fc/rootfs/` | craft-sandboxes |
-| `backend/onyx/server/features/build/sandbox/file_copy_state.py` | craft-sandboxes, code-execution |
-| `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/models.py` | craft-sandboxes |
-| `backend/onyx/db/sandbox.py`, `backend/onyx/background/celery/tasks/build/tasks.py` | craft-sandboxes |
-| `backend/onyx/server/features/build/sandbox/image/opencode-plugins/webapp.ts`, `backend/onyx/server/features/build/sandbox/image/templates/outputs/web/` | craft-sandboxes |
+| `backend/onyx/server/features/sandbox/file_copy_state.py` | craft-sandboxes, code-execution |
+| `backend/onyx/server/features/sandbox/image/sandbox_daemon/models.py` | craft-sandboxes |
+| `backend/onyx/db/sandbox.py`, `backend/onyx/background/celery/tasks/sandbox/tasks.py` | craft-sandboxes |
+| `backend/onyx/server/features/sandbox/image/opencode-plugins/webapp.ts`, `backend/onyx/server/features/sandbox/image/templates/outputs/web/` | craft-sandboxes |
 | `backend/onyx/sandbox_proxy/`, `deployment/helm/charts/onyx/templates/sandbox-proxy/` | craft-external-apps |
 | `backend/onyx/server/features/microvm/api.py`, `backend/onyx/microvm/registry.py` | craft-external-apps |
 | `backend/onyx/microvm/`, `backend/onyx/server/features/microvm/admin_api.py` | craft-sandboxes |
@@ -395,6 +395,7 @@ the admin routes and check that each has a row above, run
 | `deployment/data/nginx/`, `cli/internal/deploy/deployfiles/embedded/data/nginx/` | Reverse-proxy templates. The `cli/` copies are generated: run `ods generate-compose --write` after you change `deployment/data/nginx/`. |
 | `cli/` | The Onyx CLI client. Only its packet parser has an owner (streaming-protocol). |
 | `tools/`, `backend/scripts/`, `backend/lint/`, `backend/requirements/`, `backend/pytest.ini`, `.vscode/env.web_template.txt` | Developer tooling and dependency files. |
+| `.vscode/launch.json`, `.vscode/tasks.json`, `.zed/debug.json`, `.zed/tasks.json` | Editor run and debug configurations for local development. |
 | `web/src/lib/common/` | App components meant for any feature: the list states `NoResults` and `NoItems`, and `GridSearchInput`. The agents catalog is their only caller so far. Check the callers. |
 | `web/.oxlintrc.json` | Lint config for `web/`, with the design-system, layout and navigation baselines. A file in a baseline only warns. When you move a baselined file, change its path; never add a new file (`web/AGENTS.md`). |
 | `AGENTS.md` | Repository-wide standards for agents. Read it before changing the repository. |

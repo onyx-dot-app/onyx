@@ -28,37 +28,37 @@ from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.configs.sandbox_configs import SANDBOX_PROXY_PORT
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.microvm.registry import get_sandbox_daemon_key
-from onyx.server.features.build.configs import SANDBOX_PROXY_PORT
-from onyx.server.features.build.sandbox.container.docker_runtime import DockerRuntime
-from onyx.server.features.build.sandbox.container.harness_sandbox import (
+from onyx.server.features.sandbox.container.docker_runtime import DockerRuntime
+from onyx.server.features.sandbox.container.harness_sandbox import (
     ContainerHarnessSandbox,
     IdleStopOutcome,
 )
-from onyx.server.features.build.sandbox.container.models import (
+from onyx.server.features.sandbox.container.models import (
     ContainerSpec,
 )
-from onyx.server.features.build.sandbox.container.runtime import container_name
-from onyx.server.features.build.sandbox.container.state import (
+from onyx.server.features.sandbox.container.runtime import container_name
+from onyx.server.features.sandbox.container.state import (
     get_container_record,
     update_container_record,
 )
-from onyx.server.features.build.sandbox.container.tls import new_daemon_credentials
-from onyx.server.features.build.sandbox.container.transfer import FileStoreArchives
-from onyx.server.features.build.sandbox.firecracker.harness_state import (
+from onyx.server.features.sandbox.container.tls import new_daemon_credentials
+from onyx.server.features.sandbox.container.transfer import FileStoreArchives
+from onyx.server.features.sandbox.firecracker.harness_state import (
     WANTED_PREFIX,
     get_session_save,
     set_mark,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     ExecSessionEndedError,
     SandboxFileNotFoundError,
     collect_exec_result,
 )
-from onyx.server.features.build.sandbox.labels import LABEL_SANDBOX_ID
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.labels import LABEL_SANDBOX_ID
+from onyx.server.features.sandbox.models import (
     ExecCommandResult,
     ExecEvent,
     HarnessSandboxRef,

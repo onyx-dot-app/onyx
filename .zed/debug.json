@@ -51,7 +51,7 @@
       "--reload-exclude",
       "$ZED_WORKTREE_ROOT/backend/onyx/skills/builtin",
       "--reload-exclude",
-      "$ZED_WORKTREE_ROOT/backend/onyx/server/features/build/sandbox/image",
+      "$ZED_WORKTREE_ROOT/backend/onyx/server/features/sandbox/image",
       "--port",
       "8080",
     ],

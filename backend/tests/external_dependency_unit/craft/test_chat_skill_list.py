@@ -33,14 +33,14 @@ from onyx.db.skill import (
 )
 from onyx.db.users import delete_user_from_db__no_commit
 from onyx.file_store.file_store import get_default_file_store
-from onyx.server.features.build.sandbox.models import CHAT_SKILLS_PATH
+from onyx.server.features.sandbox.models import CHAT_SKILLS_PATH
 from onyx.server.features.skill.api import replace_current_user_skill_bundle
 from onyx.server.features.skill.response_helpers import skill_response_for_user
 from onyx.skills.built_in import CHAT_BUILT_IN_SKILL_IDS
-from onyx.skills.chat_files import build_chat_skill_files
 from onyx.skills.content import read_chat_skills_md, read_versions_skill_md
 from onyx.skills.ingest import delete_bundle_blob, ingest_skill_bundle
 from onyx.skills.models import ChatSkill, ChatSkillFiles
+from onyx.skills.skill_files import build_chat_skill_files
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,

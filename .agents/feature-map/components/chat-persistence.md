@@ -416,7 +416,7 @@ pending set (`retry_incognito_teardowns`).
 parked responses, which nothing can decide anymore
 (`server/query_and_chat/chat_backend.py:_end_parked_responses`): their
 requests, checkpoints and program dumps go. After the commit, both delete
-routes call `server/features/build/sandbox/firecracker/purge.py:purge_deleted_chat_sessions`:
+routes call `server/features/sandbox/firecracker/purge.py:purge_deleted_chat_sessions`:
 when the user has a sandbox row, it purges each chat's sandbox directory and
 saves. A single delete purges before it returns; delete-all purges in a
 background thread. The purge is best effort: a failure is logged and the

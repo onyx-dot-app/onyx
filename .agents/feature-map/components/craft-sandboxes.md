@@ -19,7 +19,7 @@ user never manages the sandbox. Sessions save to object storage and restore on
 the next use.
 
 Craft's OpenCode pod and Docker managers were removed. The old
-`onyxdotapp/sandbox` image (`backend/onyx/server/features/build/sandbox/image/`)
+`onyxdotapp/sandbox` image (`backend/onyx/server/features/sandbox/image/`)
 and its Python sidecar daemon stay in the repository and CI still builds the
 image, but no backend code starts it.
 
@@ -94,10 +94,10 @@ Neighbours:
 ## Architecture
 
 The userspace image in `deployment/craft-runtime/` is the harness image. The
-old `onyxdotapp/sandbox` image (`backend/onyx/server/features/build/sandbox/image/`)
+old `onyxdotapp/sandbox` image (`backend/onyx/server/features/sandbox/image/`)
 is not used to start a sandbox; the harness image copies
-`backend/onyx/server/features/build/sandbox/image/firewall-init.sh`,
-`backend/onyx/server/features/build/sandbox/image/install-browser.sh` and the
+`backend/onyx/server/features/sandbox/image/firewall-init.sh`,
+`backend/onyx/server/features/sandbox/image/install-browser.sh` and the
 pptx templates from it. The harness image is
 an input to `deployment/craft-fc/rootfs/build-rootfs.sh`. It includes execution tools and
 assets, without OpenCode or the Python sidecar. The existing converter
@@ -140,12 +140,12 @@ The agent reads the sandbox-proxy CA ConfigMap at each Create and sends it with
 `SetKey`; the guest daemon installs it at `Init`. So one drive and one template
 key serve every deployment CA.
 
-Operator guides: `backend/onyx/server/features/build/sandbox/README.md` (layout,
-IPv6, image notes), `backend/onyx/server/features/build/sandbox/docker/README.md`
+Operator guides: `backend/onyx/server/features/sandbox/README.md` (layout,
+IPv6, image notes), `backend/onyx/server/features/sandbox/docker/README.md`
 (Docker backend), `deployment/helm/dev/README.md` (local kind cluster), and
 `microvm/RUNBOOKS.md` (Firecracker host agent alerts and node procedures).
 
-**Network lockdown.** `backend/onyx/server/features/build/sandbox/image/firewall-init.sh` sets IPv4 and IPv6
+**Network lockdown.** `backend/onyx/server/features/sandbox/image/firewall-init.sh` sets IPv4 and IPv6
 OUTPUT policy to DROP and allows only loopback, established connections, TCP
 to the proxy, and the ICMPv6 types that IPv6 neighbour discovery needs. The
 craft-runtime `container` target installs it as `firewall-init`, and the
@@ -154,10 +154,10 @@ Docker runtime runs it as the container entrypoint. Network policies in
 enforces them. A change to these settings reaches new containers only;
 running ones keep their lockdown.
 
-**Skill size caps.** `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/extract.py`
+**Skill size caps.** `backend/onyx/server/features/sandbox/image/sandbox_daemon/extract.py`
 holds `MAX_BUNDLE_BYTES` (900 MiB), which sets the run-time skill limit
 (`backend/onyx/skills/limits.py:SKILL_RUNTIME_MAX_BYTES`), and `MAX_FILE_BYTES`
-(25 MiB per file), which `backend/onyx/skills/chat_files.py` uses. Chat
+(25 MiB per file), which `backend/onyx/skills/skill_files.py` uses. Chat
 imports them, so the caps cannot drift.
 
 **Firecracker runtime (in progress, `SANDBOX_RUNTIME=firecracker` or `auto` only).**
@@ -221,7 +221,7 @@ Agents become reachable when their signing-key registration carries
 `agent_address`.
 
 Harness sandboxes (the agent harness runs outside the sandbox):
-- `backend/onyx/server/features/build/sandbox/harness_base.py:HarnessSandbox`
+- `backend/onyx/server/features/sandbox/harness_base.py:HarnessSandbox`
   is the narrow interface the new harness calls: `ensure_running`, the
   `exec_command` / `write_stdin` contract (yield time, head and tail output
   caps, "\x03" sends SIGINT; the exec limits live in
@@ -257,7 +257,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `read_file`, `write_file`,
   `delete_file` and `delete_listed_files` also take an absolute path under
   `ONYX_VM_FILES_ROOT` (`/tmp/onyx`,
-  `server/features/build/sandbox/harness_base.py:onyx_vm_path`), which the
+  `server/features/sandbox/harness_base.py:onyx_vm_path`), which the
   daemon confines to its onyx root with no session: the call wakes the VM but
   restores no session, and session saves never include the path. They refuse
   every other path outside the session directory. A publish (`library_create_library_file`) reads
@@ -341,7 +341,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   An unusable container is replaced by the next attempt. Saves stream CaptureSession into the file store and back
   (`.../container/transfer.py:FileStoreSessionTransfer`). The Celery sweep
   (`SWEEP_HARNESS_CONTAINERS`, beat only with
-  `backend/onyx/server/features/build/configs.py:CONTAINER_HARNESS_ENABLED`) deletes containers without a
+  `backend/onyx/configs/sandbox_configs.py:CONTAINER_HARNESS_ENABLED`) deletes containers without a
   record after the resource grace time and sends
   `STOP_IDLE_HARNESS_CONTAINER`, which saves every session and deletes the
   container. `.../sandbox/harness_factory.py:get_container_harness_sandbox`
@@ -413,7 +413,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `delete_all_chat_sessions` purges in a background thread) does the same for
   the chat session: no one can restore a soft-deleted chat. A chat purge
   also deletes the chat's tool results directory, by the purge rule at
-  `backend/onyx/server/features/build/sandbox/harness_base.py:TOOL_RESULTS_ROOT`
+  `backend/onyx/server/features/sandbox/harness_base.py:TOOL_RESULTS_ROOT`
   ([[code-execution]]). The API routes
   purge, not `db/chat.py`: a VM purge needs the host agent client
   certificates, which the light worker that runs chat retention lacks. A
@@ -423,7 +423,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   delete stop the VM and delete every save and record of the
   sandbox. A user delete also removes the blobs that Craft stored under the
   sandbox's file store prefix
-  (`server/features/build/sandbox/snapshot_manager.py:sandbox_blob_prefix`). At the end of each chat retention chain
+  (`server/features/sandbox/snapshot_manager.py:sandbox_blob_prefix`). At the end of each chat retention chain
   (`backend/ee/onyx/background/celery/tasks/ttl_management/tasks.py`),
   `purge_expired_harness_sessions_task` runs on the `sandbox` queue (the
   heavy worker has the host agent client certificates). It purges up to
@@ -457,13 +457,13 @@ Harness sandboxes (the agent harness runs outside the sandbox):
    product decision: package installs depend on it.
 3. `pod-fields-in-helm` **Put pod fields in Helm, not Python.** Harness pods
    start from the `SANDBOX_HARNESS_POD_TEMPLATE` PodTemplate;
-   `backend/onyx/server/features/build/sandbox/container/pod_runtime.py:overlay_harness_pod`
+   `backend/onyx/server/features/sandbox/container/pod_runtime.py:overlay_harness_pod`
    adds only per-pod values and the daemon contract. A field set in Python outside the overlay drifts
    from the chart.
-   `server/features/build/sandbox/kubernetes/pods.py:require_container` raises
+   `server/features/sandbox/kubernetes/pods.py:require_container` raises
    a version-skew error when the template lacks an expected container.
 4. `pods-watch-rbac` **`pods:watch` is required.**
-   `server/features/build/sandbox/kubernetes/pods.py:SandboxPodOps._wait_for_pod_ready` uses
+   `server/features/sandbox/kubernetes/pods.py:SandboxPodOps._wait_for_pod_ready` uses
    `kubernetes.watch.Watch()`. Python never names the verb, so a search for
    RBAC needs misses it. Without it, a start fails whenever the pod is not
    ready at the first read, with no polling fallback. Only a real cluster test
@@ -474,7 +474,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 ## Decisions
 
 - **Browser security updates do not wait for Debian.**
-  `backend/onyx/server/features/build/sandbox/image/install-browser.sh` pins
+  `backend/onyx/server/features/sandbox/image/install-browser.sh` pins
   Chrome for Testing and verifies the selected archive with its architecture's
   checksum. `ods audit image --sbom /opt/chrome/browser.cdx.json` scans the
   explicit browser inventory with Grype alongside the OSV image scan. Findings
@@ -489,7 +489,11 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   sandbox publication, including reuse of an existing context image.
   `.github/workflows/cve-tracking.yml` observes releases independently of pin PRs.
   `.github/workflows/update-sandbox-browser.yml` uses the shared task-PR workflow
-  to update main and the four newest release lines every four hours.
+  to update main and the four newest release lines every four hours. Release
+  lines cut before the sandbox rename keep the image under the old `build/`
+  path, so the browser scripts and the CVE
+  digest check try that path too. Remove the fallback once no supported
+  release line has it.
 
 - **One sandbox per user, not per session.** A user's chat sessions share one
   VM or container, in separate session directories.
@@ -501,7 +505,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 - Docker mode mounts the host Docker socket in the API server and background
   worker. Only enable it on hosts you control (see the sandbox `README.md`).
 - The old `onyxdotapp/sandbox` image, its Python sidecar daemon
-  (`backend/onyx/server/features/build/sandbox/image/sandbox_daemon/`) and its
+  (`backend/onyx/server/features/sandbox/image/sandbox_daemon/`) and its
   OpenCode files are still built by CI with no backend caller.
 
 ---
@@ -509,7 +513,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 ## Dependencies
 
 - [[craft-external-apps]]: the proxy all sandbox traffic goes through; its CA
-  is installed by `backend/onyx/server/features/build/sandbox/image/firewall-init.sh`.
+  is installed by `backend/onyx/server/features/sandbox/image/firewall-init.sh`.
 - [[file-store-and-user-files]]: snapshot archives under
   `FileOrigin.SANDBOX_SNAPSHOT`.
 - [[background-jobs]]: the harness session purge task on the `sandbox` queue.
@@ -551,7 +555,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   builds that image and runs `backend/tests/external_dependency_unit/sandbox_container`
   against Docker and kind. Its `gvisor` job does not block; the results are in
   `deployment/craft-runtime/README.md`.
-- Unit: `backend/tests/unit/onyx/server/features/build/sandbox/` and
+- Unit: `backend/tests/unit/onyx/server/features/sandbox/` and
   `backend/tests/unit/onyx/server/features/craft/sandbox/` (the image's
   firewall, guest-side sidecar daemon and Compose overlay).
 - Helm callbacks and pod specs: `backend/tests/external_dependency_unit/craft_helm/`.

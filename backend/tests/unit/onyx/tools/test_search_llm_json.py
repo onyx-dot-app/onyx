@@ -8,7 +8,7 @@ import pytest
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import InferenceChunk, InferenceSection
 from onyx.prompts.sandbox_tools import SEARCH_FILE_GUIDANCE
-from onyx.server.features.build.sandbox.harness_base import search_file_name
+from onyx.server.features.sandbox.harness_base import search_file_name
 from onyx.tools.tool_implementations.utils import (
     convert_inference_sections_to_llm_string,
 )

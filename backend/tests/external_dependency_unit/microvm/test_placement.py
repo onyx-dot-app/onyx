@@ -29,11 +29,11 @@ from onyx.microvm.registry import (
     list_registered_nodes,
     reserve_sandbox,
 )
-from onyx.server.features.build.sandbox.models import SandboxProvisionContentionError
 from onyx.server.features.microvm.api import (
     SandboxNodeSigningKeyRegistration,
     register_sandbox_node_signing_key,
 )
+from onyx.server.features.sandbox.models import SandboxProvisionContentionError
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
     AddNode,

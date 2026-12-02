@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 
 from onyx.chat.agent import build_chat_agent
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     ExecCommandResult,
     HarnessSandboxRef,
 )

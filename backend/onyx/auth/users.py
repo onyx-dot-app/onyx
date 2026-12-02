@@ -180,10 +180,10 @@ from onyx.redis.redis_pool import (
     retrieve_auth_token_data,
     retrieve_ws_token_data,
 )
-from onyx.server.features.build.sandbox.firecracker.purge import (
+from onyx.server.features.sandbox.firecracker.purge import (
     purge_harness_sandboxes,
 )
-from onyx.server.features.build.sandbox.snapshot_manager import (
+from onyx.server.features.sandbox.snapshot_manager import (
     delete_sandbox_blobs_best_effort,
 )
 from onyx.server.playground import (

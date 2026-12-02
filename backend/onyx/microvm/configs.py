@@ -6,7 +6,7 @@ error and uses the default, so it cannot break imports on other runtimes.
 
 import os
 
-from onyx.server.features.build.configs import (
+from onyx.configs.sandbox_configs import (
     CONTAINER_HARNESS_ENABLED,
     SANDBOX_FIRECRACKER_ENABLED,
 )

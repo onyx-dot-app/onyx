@@ -286,7 +286,7 @@ Neighbours own the rest:
 ```
 chat turn: load_skill            tools/tool_implementations/sandbox/sandbox_tools.py
   -> load_chat_skill_files       skills/chat.py: the user's chat skill by name
-       build_chat_skill_files    skills/chat_files.py
+       build_chat_skill_files    skills/skill_files.py
          list_runtime_skills_for_user    db/skill.py: the one runtime gate, in keep
                                          order; each custom skill comes with the plugin
                                          version the user runs and its recorded size
@@ -654,7 +654,7 @@ the app from the same rule
     warning, a `skill` row whose `built_in_skill_id` is not in
     `skills/built_in.py:_REGISTRY`, so the rows otherwise stay.
 11. `skill-dir-placeholder` **Skill paths resolve to the sandbox folder.**
-    `skills/chat_files.py:_resolve_skill_dir` replaces each `${CLAUDE_SKILL_DIR}` in
+    `skills/skill_files.py:_resolve_skill_dir` replaces each `${CLAUDE_SKILL_DIR}` in
     a skill's root SKILL.md with `<root>/<name>`: `/var/lib/onyx/skills`
     (`CHAT_SKILLS_PATH`) for a chat VM copy. In a turn
     with the sandbox tools, `skills/content.py:read_chat_skills_md` resolves
@@ -937,8 +937,8 @@ the app from the same rule
     (`db/skill.py:set_skill_enabled_for_user`). Usage counts only plugins
     that win their skill names, so `check_skill_limit` compares whole totals.
 22. `runtime-skill-limit` **A chat VM loads a custom skill only when it fits in
-    900 MB and 10,000 files.** `skills/chat_files.py:build_chat_skill_files` builds
-    the files of one custom skill through `skills/chat_files.py:_assemble_skills`,
+    900 MB and 10,000 files.** `skills/skill_files.py:build_chat_skill_files` builds
+    the files of one custom skill through `skills/skill_files.py:_assemble_skills`,
     which leaves out a skill past `SKILL_RUNTIME_MAX_BYTES` or
     `SKILL_RUNTIME_MAX_FILES`. A custom skill counts the larger of its
     recorded size and the bytes it sends after `${CLAUDE_SKILL_DIR}`
@@ -1109,7 +1109,7 @@ the app from the same rule
   (`order_skill_names`: another skill may hold the name), `plugin_version.is_valid` of the
   version the user runs (`version_user_runs`), and built-in availability.
   For a built-in app skill, check `db/app_skill.py:built_in_app_skills`. Then
-  check that `skills/chat_files.py:build_chat_skill_files` returns files for
+  check that `skills/skill_files.py:build_chat_skill_files` returns files for
   it: a skill past the run-time caps loads nothing ([[#runtime-skill-limit]]).
 - `test-skill-setup` **Set up skills for a test.** Use the integration manager
   `backend/tests/integration/common_utils/managers/skill.py`.
