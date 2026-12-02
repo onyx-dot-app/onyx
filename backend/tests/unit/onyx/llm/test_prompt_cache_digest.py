@@ -93,3 +93,27 @@ def test_digest_follows_the_model_configuration() -> None:
         )
         == digest
     )
+
+
+def test_digest_follows_the_settings_that_shape_the_provider_request() -> None:
+    request = _request()
+    digest = prompt_cache_digest(request, CONFIG)
+
+    # Reasoning settings resolve AUTO into the provider's thinking settings.
+    for update in (
+        {"reasoning_effort_default": ReasoningEffort.HIGH},
+        {"reasoning_effort_user_default": ReasoningEffort.LOW},
+        {"reasoning_effort_max": ReasoningEffort.MEDIUM},
+        {"supports_reasoning": True},
+        {"supports_images": False},
+    ):
+        assert prompt_cache_digest(request, CONFIG.model_copy(update=update)) != digest
+
+    gateway = CONFIG.model_copy(update={"model_provider": "bifrost"})
+    responses = gateway.model_copy(
+        update={"custom_config": {"bifrost_api_mode": "responses"}}
+    )
+    chat = gateway.model_copy(
+        update={"custom_config": {"bifrost_api_mode": "chat_completions"}}
+    )
+    assert prompt_cache_digest(request, responses) != prompt_cache_digest(request, chat)

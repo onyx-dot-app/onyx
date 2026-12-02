@@ -257,10 +257,11 @@ row; its temporary state retains the root checkpoint for later turns.
 Regeneration validates the cutoff against the selected history. `chat/COMPRESSION.md` describes the stored form.
 An idle chat on a model with a known cache lifetime can also get a summary
 shortly before its prompt cache entry expires (`chat/cache_expiry.py`): a
-Celery task rebuilds the next turn's first request without a new message
-(`Agent.step_request`) and saves the summary on the latest response, when that
-costs no more than half the cache write it saves. It passes
-`batch_fallback=False`, so it never summarizes uncached transcript batches.
+turn that ends records a marker when compaction costs no more than half the
+cache write it saves. A Celery task then rebuilds the next turn's first request
+without a new message (`Agent.step_request`) and saves the summary on the latest
+response. It passes `batch_fallback=False`, so it never summarizes uncached
+transcript batches.
 
 **Images in history.** `chat/prompt_formatting.py:prepare_model_messages` runs
 on each request. It takes `LLMConfig.supports_images`, or the model catalog when
