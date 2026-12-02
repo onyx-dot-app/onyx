@@ -231,10 +231,14 @@ class TestDownloadGithubArchive:
                     max_size_bytes=500 * 1024 * 1024,
                 )
 
-        assert exc_info.value.error_code == error_code
-        assert exc_info.value.detail == (
-            github._github_failure(status, redirect_response.headers, True).detail
+        failure = github._github_failure(status, redirect_response.headers, True)
+        expected = (
+            failure.error
+            if isinstance(failure, github._GitHubTransientError)
+            else failure
         )
+        assert exc_info.value.error_code == error_code
+        assert exc_info.value.detail == expected.detail
 
 
 class TestRateLimitHeaders:
@@ -268,90 +272,102 @@ def _commit_response() -> MagicMock:
     return response
 
 
+def _interrupted() -> MagicMock:
+    response = _mock_response([], status_code=200)
+    response.iter_content.side_effect = requests.exceptions.ChunkedEncodingError()
+    return response
+
+
+def _redirect() -> MagicMock:
+    return _mock_response(
+        [],
+        status_code=302,
+        headers=CaseInsensitiveDict({"Location": "https://codeload.github.com/x"}),
+    )
+
+
+def _rate_limited(reset_in_seconds: int) -> MagicMock:
+    return _mock_response(
+        [],
+        status_code=403,
+        headers=CaseInsensitiveDict(
+            {
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": str(int(time.time()) + reset_in_seconds),
+            }
+        ),
+    )
+
+
+def _download(authorization: str | None = None) -> bytes:
+    return download_github_archive(_SOURCE, _SHA, authorization, max_size_bytes=1024)
+
+
 class TestRetries:
-    def test_near_rate_limit_reset_is_waited_for(self, waits: list[float]) -> None:
-        limited = _mock_response(
-            [],
-            status_code=403,
-            headers=CaseInsensitiveDict(
-                {
-                    "X-RateLimit-Remaining": "0",
-                    "X-RateLimit-Reset": str(int(time.time()) + 10),
-                }
-            ),
-        )
-        with patch(
-            "onyx.utils.github.ssrf_safe_get",
-            side_effect=[limited, _commit_response()],
-        ):
-            assert resolve_github_revision(_SOURCE).revision == _SHA
+    """Each operation runs at most ``GITHUB_MAX_RETRIES + 1`` times; a run is
+    every request it makes plus the archive read."""
 
-        limited.close.assert_called_once()
-        assert len(waits) == 1
-        assert 0 < waits[0] <= 11
-
-    def test_far_rate_limit_reset_fails_at_once(self, waits: list[float]) -> None:
-        limited = _mock_response(
-            [],
-            status_code=403,
-            headers=CaseInsensitiveDict(
-                {
-                    "X-RateLimit-Remaining": "0",
-                    "X-RateLimit-Reset": str(int(time.time()) + 3600),
-                }
-            ),
-        )
+    @pytest.mark.parametrize(
+        ("authorization", "requests_per_attempt"), [(None, 1), ("Bearer token", 2)]
+    )
+    def test_server_errors_stop_after_the_last_attempt(
+        self,
+        authorization: str | None,
+        requests_per_attempt: int,
+        waits: list[float],
+    ) -> None:
         with (
-            patch("onyx.utils.github.ssrf_safe_get", return_value=limited) as get,
+            patch(
+                "onyx.utils.github.ssrf_safe_get",
+                side_effect=lambda *_a, **_k: _mock_response([], status_code=503),
+            ) as get,
             pytest.raises(OnyxError) as exc_info,
         ):
-            resolve_github_revision(_SOURCE)
+            _download(authorization)
 
-        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
-        assert get.call_count == 1
-        assert waits == []
+        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
+        assert get.call_count == (GITHUB_MAX_RETRIES + 1) * requests_per_attempt
+        assert len(waits) == GITHUB_MAX_RETRIES
 
-    @pytest.mark.parametrize("status", [401, 404, 422])
-    def test_client_errors_are_not_retried(
-        self, status: int, waits: list[float]
+    def test_revision_server_errors_stop_after_the_last_attempt(
+        self, waits: list[float]
     ) -> None:
         with (
             patch(
                 "onyx.utils.github.ssrf_safe_get",
-                return_value=_mock_response([], status_code=status),
-            ) as get,
-            pytest.raises(OnyxError),
-        ):
-            resolve_github_revision(_SOURCE)
-
-        assert get.call_count == 1
-        assert waits == []
-
-    @pytest.mark.parametrize("error", [requests.ConnectionError(), requests.Timeout()])
-    def test_lost_connection_is_retried(
-        self, error: requests.RequestException, waits: list[float]
-    ) -> None:
-        with patch(
-            "onyx.utils.github.ssrf_safe_get",
-            side_effect=[error, _commit_response()],
-        ):
-            assert resolve_github_revision(_SOURCE).revision == _SHA
-
-        assert len(waits) == 1
-
-    def test_tls_error_is_not_retried(self, waits: list[float]) -> None:
-        with (
-            patch(
-                "onyx.utils.github.ssrf_safe_get",
-                side_effect=requests.exceptions.SSLError(),
+                side_effect=lambda *_a, **_k: _mock_response([], status_code=503),
             ) as get,
             pytest.raises(OnyxError) as exc_info,
         ):
             resolve_github_revision(_SOURCE)
 
         assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
-        assert get.call_count == 1
-        assert waits == []
+        assert get.call_count == GITHUB_MAX_RETRIES + 1
+        assert len(waits) == GITHUB_MAX_RETRIES
+
+    def test_server_error_then_success(self, waits: list[float]) -> None:
+        with patch(
+            "onyx.utils.github.ssrf_safe_get",
+            side_effect=[_mock_response([], status_code=503), _commit_response()],
+        ) as get:
+            assert resolve_github_revision(_SOURCE).revision == _SHA
+
+        assert get.call_count == 2
+        assert len(waits) == 1
+
+    def test_retry_after_is_waited_for(self, waits: list[float]) -> None:
+        limited = _mock_response(
+            [], status_code=429, headers=CaseInsensitiveDict({"Retry-After": "5"})
+        )
+        with patch(
+            "onyx.utils.github.ssrf_safe_get",
+            side_effect=[limited, _mock_response([b"archive"])],
+        ) as get:
+            assert _download() == b"archive"
+
+        assert get.call_count == 2
+        assert len(waits) == 1
+        assert 5.0 <= waits[0] < 6.0
 
     def test_long_retry_after_fails_at_once(self, waits: list[float]) -> None:
         limited = _mock_response(
@@ -371,20 +387,193 @@ class TestRetries:
         assert get.call_count == 1
         assert waits == []
 
+    def test_near_rate_limit_reset_is_waited_for(self, waits: list[float]) -> None:
+        with patch(
+            "onyx.utils.github.ssrf_safe_get",
+            side_effect=[_rate_limited(10), _commit_response()],
+        ) as get:
+            assert resolve_github_revision(_SOURCE).revision == _SHA
+
+        assert get.call_count == 2
+        assert len(waits) == 1
+        assert 0 < waits[0] <= 11
+
+    @pytest.mark.parametrize("operation", ["revision", "download"])
+    def test_far_rate_limit_reset_gives_the_rate_limit_error(
+        self, operation: str, waits: list[float]
+    ) -> None:
+        with (
+            patch(
+                "onyx.utils.github.ssrf_safe_get", return_value=_rate_limited(3600)
+            ) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            if operation == "revision":
+                resolve_github_revision(_SOURCE)
+            else:
+                _download()
+
+        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert "It resets at" in exc_info.value.detail
+        assert get.call_count == 1
+        assert waits == []
+
     def test_rate_limit_without_a_wait_header_fails_at_once(
         self, waits: list[float]
     ) -> None:
         """GitHub asks for a minute before retrying a secondary rate limit,
         which is past the wait cap, so the rate-limit error comes at once."""
-        limited = _mock_response([], status_code=429)
         with (
-            patch("onyx.utils.github.ssrf_safe_get", return_value=limited) as get,
+            patch(
+                "onyx.utils.github.ssrf_safe_get",
+                return_value=_mock_response([], status_code=429),
+            ) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            _download()
+
+        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert get.call_count == 1
+        assert waits == []
+
+    def test_interrupted_read_starts_the_download_again(
+        self, waits: list[float]
+    ) -> None:
+        with patch(
+            "onyx.utils.github.ssrf_safe_get",
+            side_effect=[_interrupted(), _mock_response([b"archive"])],
+        ) as get:
+            assert _download() == b"archive"
+
+        assert get.call_count == 2
+        assert len(waits) == 1
+
+    def test_interrupted_reads_stop_after_the_last_attempt(
+        self, waits: list[float]
+    ) -> None:
+        with (
+            patch(
+                "onyx.utils.github.ssrf_safe_get",
+                side_effect=lambda *_a, **_k: _interrupted(),
+            ) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            _download()
+
+        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
+        assert "interrupted" in exc_info.value.detail
+        assert get.call_count == GITHUB_MAX_RETRIES + 1
+        assert len(waits) == GITHUB_MAX_RETRIES
+
+    def test_interrupted_logged_in_read_runs_the_whole_download_again(
+        self, waits: list[float]
+    ) -> None:
+        refused = _mock_response([], status_code=404)
+        responses = [refused, _redirect(), _interrupted()] + [
+            _mock_response([], status_code=404),
+            _redirect(),
+            _mock_response([b"archive"]),
+        ]
+        with patch("onyx.utils.github.ssrf_safe_get", side_effect=responses) as get:
+            assert _download("Bearer token") == b"archive"
+
+        assert get.call_count == 6
+        assert len(waits) == 1
+
+    def test_interrupted_reads_and_server_errors_share_the_attempts(
+        self, waits: list[float]
+    ) -> None:
+        responses = [_interrupted()] + [
+            _mock_response([], status_code=503) for _ in range(GITHUB_MAX_RETRIES)
+        ]
+        with (
+            patch("onyx.utils.github.ssrf_safe_get", side_effect=responses) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            _download()
+
+        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
+        assert get.call_count == GITHUB_MAX_RETRIES + 1
+        assert len(waits) == GITHUB_MAX_RETRIES
+
+    @pytest.mark.parametrize("error", [requests.ConnectionError(), requests.Timeout()])
+    def test_lost_connection_is_retried(
+        self, error: requests.RequestException, waits: list[float]
+    ) -> None:
+        with patch(
+            "onyx.utils.github.ssrf_safe_get",
+            side_effect=[error, _commit_response()],
+        ) as get:
+            assert resolve_github_revision(_SOURCE).revision == _SHA
+
+        assert get.call_count == 2
+        assert len(waits) == 1
+
+    def test_tls_error_is_not_retried(self, waits: list[float]) -> None:
+        with (
+            patch(
+                "onyx.utils.github.ssrf_safe_get",
+                side_effect=requests.exceptions.SSLError(),
+            ) as get,
             pytest.raises(OnyxError) as exc_info,
         ):
             resolve_github_revision(_SOURCE)
 
-        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
         assert get.call_count == 1
+        assert waits == []
+
+    def test_tls_failure_during_the_read_is_not_retried(
+        self, waits: list[float]
+    ) -> None:
+        broken = _mock_response([], status_code=200)
+        broken.iter_content.side_effect = requests.exceptions.SSLError()
+        with (
+            patch("onyx.utils.github.ssrf_safe_get", return_value=broken) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            _download()
+
+        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
+        assert get.call_count == 1
+        assert waits == []
+
+    @pytest.mark.parametrize(
+        ("status", "authorization", "request_count"),
+        [(404, None, 1), (404, "Bearer token", 2), (422, "Bearer token", 1)],
+    )
+    def test_missing_revision_is_not_retried(
+        self,
+        authorization: str | None,
+        request_count: int,
+        status: int,
+        waits: list[float],
+    ) -> None:
+        with (
+            patch(
+                "onyx.utils.github.ssrf_safe_get",
+                side_effect=lambda *_a, **_k: _mock_response([], status_code=status),
+            ) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            resolve_github_revision(_SOURCE, authorization)
+
+        assert exc_info.value.error_code == OnyxErrorCode.NOT_FOUND
+        assert get.call_count == request_count
+        assert waits == []
+
+    def test_expired_login_is_not_retried(self, waits: list[float]) -> None:
+        with (
+            patch(
+                "onyx.utils.github.ssrf_safe_get",
+                return_value=_mock_response([], status_code=401),
+            ) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            resolve_github_revision(_SOURCE, "Bearer token")
+
+        assert exc_info.value.error_code == OnyxErrorCode.UNAUTHENTICATED
+        assert get.call_count == 2
         assert waits == []
 
     @pytest.mark.parametrize("status", [429, 503])
@@ -401,119 +590,11 @@ class TestRetries:
             assert resolve_github_revision(_SOURCE, "Bearer token").revision == _SHA
 
         assert waits == []
+        assert get.call_count == 2
         assert get.call_args_list[0].kwargs["headers"] is None
         assert get.call_args_list[1].kwargs["headers"]["Authorization"] == (
             "Bearer token"
         )
-
-    def test_interrupted_download_starts_again(self, waits: list[float]) -> None:
-        interrupted = _mock_response([], status_code=200)
-        interrupted.iter_content.side_effect = (
-            requests.exceptions.ChunkedEncodingError()
-        )
-        complete = _mock_response([b"archive"], status_code=200)
-        with patch(
-            "onyx.utils.github.ssrf_safe_get", side_effect=[interrupted, complete]
-        ) as get:
-            assert (
-                download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
-                == b"archive"
-            )
-
-        assert get.call_count == 2
-        assert len(waits) == 1
-
-    def test_tls_failure_during_download_is_not_retried(
-        self, waits: list[float]
-    ) -> None:
-        broken = _mock_response([], status_code=200)
-        broken.iter_content.side_effect = requests.exceptions.SSLError()
-        with (
-            patch("onyx.utils.github.ssrf_safe_get", return_value=broken) as get,
-            pytest.raises(OnyxError) as exc_info,
-        ):
-            download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
-
-        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
-        assert get.call_count == 1
-        assert waits == []
-
-    def test_rate_limited_download_gives_the_rate_limit_error(
-        self, waits: list[float]
-    ) -> None:
-        limited = _mock_response(
-            [],
-            status_code=403,
-            headers=CaseInsensitiveDict(
-                {
-                    "X-RateLimit-Remaining": "0",
-                    "X-RateLimit-Reset": str(int(time.time()) + 3600),
-                }
-            ),
-        )
-        with (
-            patch("onyx.utils.github.ssrf_safe_get", return_value=limited),
-            pytest.raises(OnyxError) as exc_info,
-        ):
-            download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
-
-        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
-        assert waits == []
-
-    def test_interrupted_download_shares_the_request_retries(
-        self, waits: list[float]
-    ) -> None:
-        """Failed requests and interrupted reads spend one retry count."""
-        interrupted = _mock_response([], status_code=200)
-        interrupted.iter_content.side_effect = (
-            requests.exceptions.ChunkedEncodingError()
-        )
-        responses = [
-            _mock_response([], status_code=503) for _ in range(GITHUB_MAX_RETRIES)
-        ] + [interrupted, _mock_response([b"archive"], status_code=200)]
-        with (
-            patch("onyx.utils.github.ssrf_safe_get", side_effect=responses) as get,
-            pytest.raises(OnyxError) as exc_info,
-        ):
-            download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
-
-        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
-        assert get.call_count == GITHUB_MAX_RETRIES + 1
-        assert len(waits) == GITHUB_MAX_RETRIES
-
-    def test_requests_after_an_interrupted_read_keep_the_remaining_retries(
-        self, waits: list[float]
-    ) -> None:
-        interrupted = _mock_response([], status_code=200)
-        interrupted.iter_content.side_effect = (
-            requests.exceptions.ChunkedEncodingError()
-        )
-        responses = [interrupted] + [
-            _mock_response([], status_code=503) for _ in range(GITHUB_MAX_RETRIES)
-        ]
-        with (
-            patch("onyx.utils.github.ssrf_safe_get", side_effect=responses) as get,
-            pytest.raises(OnyxError) as exc_info,
-        ):
-            download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
-
-        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
-        assert get.call_count == GITHUB_MAX_RETRIES + 1
-        assert len(waits) == GITHUB_MAX_RETRIES
-
-    def test_server_errors_stop_after_the_last_retry(self, waits: list[float]) -> None:
-        with (
-            patch(
-                "onyx.utils.github.ssrf_safe_get",
-                return_value=_mock_response([], status_code=503),
-            ) as get,
-            pytest.raises(OnyxError) as exc_info,
-        ):
-            download_github_archive(_SOURCE, _SHA, max_size_bytes=1024)
-
-        assert exc_info.value.error_code == OnyxErrorCode.BAD_GATEWAY
-        assert get.call_count == GITHUB_MAX_RETRIES + 1
-        assert len(waits) == GITHUB_MAX_RETRIES
 
 
 class TestRetryWait:

@@ -1,6 +1,6 @@
 import random
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from time import sleep
 from typing import Final
@@ -8,7 +8,6 @@ from urllib.parse import quote, unquote, urlparse
 
 import requests
 from pydantic import BaseModel, ConfigDict
-from requests.structures import CaseInsensitiveDict
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -173,22 +172,53 @@ def parse_github_source(source: str) -> GitHubSource:
     return GitHubSource(owner=owner, repo=repo, tree_tail=tree_tail)
 
 
+class _GitHubTransientError(Exception):
+    """A GitHub failure that a new attempt of the operation can avoid.
+    ``error`` is the user-facing error when no attempt is left."""
+
+    def __init__(
+        self, error: OnyxError, headers: Mapping[str, str] | None = None
+    ) -> None:
+        super().__init__(error.detail)
+        self.error = error
+        self.headers: Mapping[str, str] = headers if headers is not None else {}
+
+
+def _with_github_retries[T](attempt: Callable[[], T]) -> T:
+    """Run a whole GitHub operation, and run it again after a transient
+    failure, up to ``GITHUB_MAX_RETRIES`` more times. A rate limit without a
+    usable wait, or one that asks for a wait over
+    ``GITHUB_RETRY_MAX_WAIT_SECONDS``, fails at once."""
+    retry = 0
+    while True:
+        try:
+            return attempt()
+        except _GitHubTransientError as exc:
+            wait = (
+                github_retry_wait(
+                    retry,
+                    exc.headers,
+                    rate_limited=exc.error.error_code == OnyxErrorCode.RATE_LIMITED,
+                )
+                if retry < GITHUB_MAX_RETRIES
+                else None
+            )
+            if wait is None or wait > GITHUB_RETRY_MAX_WAIT_SECONDS:
+                raise exc.error from exc
+            logger.info("%s Retrying in %.1fs", exc.error.detail, wait)
+            sleep(wait)
+            retry += 1
+
+
 def _github_get(
     url: str,
     *,
     authorization: str | None = None,
     stream: bool = False,
     follow_redirects: bool = True,
-    login_fallback: bool = False,
-    retry: int = 0,
-) -> tuple[requests.Response, int]:
-    """GET with retries for rate limits, server errors and lost connections,
-    up to ``GITHUB_MAX_RETRIES`` counting the ``retry`` retries that the
-    caller already spent. Returns the last response when it is not retried,
-    for the caller to map, and the retries spent so far. With
-    ``login_fallback`` (an anonymous attempt that a logged-in request
-    follows), an answer is returned at once so the fallback is not delayed;
-    a lost connection is still retried."""
+) -> requests.Response:
+    """One GET. Returns any answer for the caller to map; a lost connection
+    raises a transient error."""
     headers = (
         {
             "Accept": "application/vnd.github+json",
@@ -197,76 +227,51 @@ def _github_get(
         if authorization is not None
         else None
     )
-    while True:
-        last_try = retry >= GITHUB_MAX_RETRIES
-        try:
-            response = ssrf_safe_get(
-                url,
-                headers=headers,
-                timeout=_GITHUB_FETCH_TIMEOUT_SECONDS,
-                stream=stream,
-                follow_redirects=follow_redirects,
+    try:
+        return ssrf_safe_get(
+            url,
+            headers=headers,
+            timeout=_GITHUB_FETCH_TIMEOUT_SECONDS,
+            stream=stream,
+            follow_redirects=follow_redirects,
+        )
+    except SSRFException as exc:
+        raise OnyxError(
+            OnyxErrorCode.BAD_GATEWAY,
+            "Couldn't securely connect to GitHub. Try again.",
+        ) from exc
+    except requests.RequestException as exc:
+        error = (
+            OnyxError(
+                OnyxErrorCode.GATEWAY_TIMEOUT,
+                "GitHub took too long to respond. Try again.",
             )
-        except SSRFException as exc:
-            raise OnyxError(
-                OnyxErrorCode.BAD_GATEWAY,
-                "Couldn't securely connect to GitHub. Try again.",
-            ) from exc
-        except requests.RequestException as exc:
-            transient = isinstance(
-                exc, (requests.ConnectionError, requests.Timeout)
-            ) and not isinstance(exc, requests.exceptions.SSLError)
-            if transient and not last_try:
-                wait = github_retry_wait(
-                    retry, CaseInsensitiveDict(), rate_limited=False
-                )
-                if wait is None:
-                    raise RuntimeError("Bug: only a rate limit has no retry wait")
-                logger.info(
-                    "GitHub request failed (%s); retrying in %.1fs",
-                    type(exc).__name__,
-                    wait,
-                )
-                sleep(wait)
-                retry += 1
-                continue
-            if isinstance(exc, requests.Timeout):
-                raise OnyxError(
-                    OnyxErrorCode.GATEWAY_TIMEOUT,
-                    "GitHub took too long to respond. Try again.",
-                ) from exc
-            raise OnyxError(
+            if isinstance(exc, requests.Timeout)
+            else OnyxError(
                 OnyxErrorCode.BAD_GATEWAY,
                 "Could not reach GitHub. Check your connection and try again.",
-            ) from exc
-        status = response.status_code
-        rate_limited = github_rate_limit_status(status, response.headers)
-        if (
-            last_try
-            or login_fallback
-            or not (status in _GITHUB_SERVER_ERROR_STATUSES or rate_limited)
-        ):
-            return response, retry
-        wait = github_retry_wait(retry, response.headers, rate_limited=rate_limited)
-        if wait is None or wait > GITHUB_RETRY_MAX_WAIT_SECONDS:
-            return response, retry
-        response.close()
-        logger.info("GitHub answered %s; retrying in %.1fs", status, wait)
-        sleep(wait)
-        retry += 1
+            )
+        )
+        # A TLS failure does not heal on a new attempt.
+        if isinstance(
+            exc, (requests.ConnectionError, requests.Timeout)
+        ) and not isinstance(exc, requests.exceptions.SSLError):
+            raise _GitHubTransientError(error) from exc
+        raise error from exc
 
 
 def _github_failure(
     status: int, headers: Mapping[str, str], used_authorization: bool
-) -> OnyxError:
-    """The error for a GitHub repository request that did not succeed."""
+) -> OnyxError | _GitHubTransientError:
+    """The error for a GitHub repository request that did not succeed. Rate
+    limits and server errors are transient."""
     if status == 401:
         return OnyxError(
             OnyxErrorCode.UNAUTHENTICATED,
             "Your GitHub connection has expired. Reconnect GitHub, then try again.",
         )
     if github_rate_limit_status(status, headers):
-        return github_rate_limited(headers)
+        return _GitHubTransientError(github_rate_limited(headers), headers)
     if status == 403 and used_authorization:
         return OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
@@ -274,10 +279,33 @@ def _github_failure(
         )
     if status in {403, 404}:
         return OnyxError(OnyxErrorCode.NOT_FOUND, GITHUB_REPOSITORY_NOT_FOUND)
-    return OnyxError(
+    error = OnyxError(
         OnyxErrorCode.BAD_GATEWAY,
         "Couldn't load the repository from GitHub. Try again in a few minutes.",
     )
+    if status in _GITHUB_SERVER_ERROR_STATUSES:
+        return _GitHubTransientError(error, headers)
+    return error
+
+
+def _github_api_get(
+    url: str, authorization_header: str | None
+) -> requests.Response | None:
+    """A successful API answer, anonymous first and then with the login when
+    one exists and the anonymous answer failed. None when GitHub has no such
+    resource (404, or 422 for a ref that names no commit)."""
+    response = _github_get(url)
+    used_authorization = False
+    if response.status_code in _GITHUB_LOGIN_FALLBACK_STATUSES and authorization_header:
+        response.close()
+        response = _github_get(url, authorization=authorization_header)
+        used_authorization = True
+    if response.status_code == 200:
+        return response
+    response.close()
+    if response.status_code in {404, 422}:
+        return None
+    raise _github_failure(response.status_code, response.headers, used_authorization)
 
 
 def github_default_branch(
@@ -288,27 +316,24 @@ def github_default_branch(
         f"{GITHUB_API_BASE_URL}/repos/{quote(source.owner, safe='')}/"
         f"{quote(source.repo, safe='')}"
     )
-    response, _ = _github_get(repository_url, login_fallback=bool(authorization_header))
-    used_authorization = False
-    if response.status_code in _GITHUB_LOGIN_FALLBACK_STATUSES and authorization_header:
-        response.close()
-        response, _ = _github_get(repository_url, authorization=authorization_header)
-        used_authorization = True
-    with response:
-        if response.status_code != 200:
-            raise _github_failure(
-                response.status_code, response.headers, used_authorization
+
+    def attempt() -> str:
+        response = _github_api_get(repository_url, authorization_header)
+        if response is None:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, GITHUB_REPOSITORY_NOT_FOUND)
+        with response:
+            try:
+                branch = response.json().get("default_branch")
+            except (requests.JSONDecodeError, ValueError, AttributeError):
+                branch = None
+        if not isinstance(branch, str) or not branch:
+            raise OnyxError(
+                OnyxErrorCode.BAD_GATEWAY,
+                "GitHub returned an unreadable repository. Try again.",
             )
-        try:
-            branch = response.json().get("default_branch")
-        except (requests.JSONDecodeError, ValueError, AttributeError):
-            branch = None
-    if not isinstance(branch, str) or not branch:
-        raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY,
-            "GitHub returned an unreadable repository. Try again.",
-        )
-    return branch
+        return branch
+
+    return _with_github_retries(attempt)
 
 
 def resolve_github_revision(
@@ -339,71 +364,51 @@ def resolve_github_revision(
             subpath=normalized_subpath,
         )
 
-    encoded_owner = quote(source.owner, safe="")
-    encoded_repo = quote(source.repo, safe="")
+    repository_url = (
+        f"{GITHUB_API_BASE_URL}/repos/{quote(source.owner, safe='')}/"
+        f"{quote(source.repo, safe='')}"
+    )
     ref_parts = source.tree_tail or ("HEAD",)
     candidates = [
         ("/".join(ref_parts[:index]), "/".join(ref_parts[index:]) or None)
         for index in range(len(ref_parts), 0, -1)
     ]
-    last_status = 404
-    last_headers: Mapping[str, str] = CaseInsensitiveDict()
-    used_authorization = False
-    for candidate_ref, candidate_subpath in candidates:
-        commit_url = (
-            f"{GITHUB_API_BASE_URL}/repos/{encoded_owner}/{encoded_repo}/"
-            f"commits/{quote(candidate_ref, safe='')}"
-        )
-        response, _ = _github_get(commit_url, login_fallback=bool(authorization_header))
-        if (
-            response.status_code in _GITHUB_LOGIN_FALLBACK_STATUSES
-            and authorization_header
-        ):
-            response.close()
-            response, _ = _github_get(
-                commit_url,
-                authorization=authorization_header,
+
+    def attempt() -> GitHubRevision:
+        for candidate_ref, candidate_subpath in candidates:
+            response = _github_api_get(
+                f"{repository_url}/commits/{quote(candidate_ref, safe='')}",
+                authorization_header,
             )
-            used_authorization = True
-        with response:
-            # GitHub answers 422 for a branch, tag or commit that does not exist.
-            last_status = 404 if response.status_code == 422 else response.status_code
-            last_headers = response.headers
-            if response.status_code != 200:
+            if response is None:
                 continue
-            try:
-                response_body = response.json()
-                sha = response_body.get("sha")
-            except (requests.JSONDecodeError, ValueError, AttributeError) as exc:
-                raise OnyxError(
-                    OnyxErrorCode.BAD_GATEWAY,
-                    "GitHub returned an unreadable repository revision. Try again.",
-                ) from exc
+            with response:
+                try:
+                    sha = response.json().get("sha")
+                except (requests.JSONDecodeError, ValueError, AttributeError) as exc:
+                    raise OnyxError(
+                        OnyxErrorCode.BAD_GATEWAY,
+                        "GitHub returned an unreadable repository revision. Try again.",
+                    ) from exc
             if not isinstance(sha, str) or not GITHUB_COMMIT_SHA_PATTERN.fullmatch(sha):
                 raise OnyxError(
                     OnyxErrorCode.BAD_GATEWAY,
                     "GitHub returned an invalid repository revision. Try again.",
                 )
-            return GitHubRevision(
-                revision=sha.lower(),
-                subpath=candidate_subpath,
-            )
+            return GitHubRevision(revision=sha.lower(), subpath=candidate_subpath)
 
-    if last_status == 404 and source.tree_tail:
-        repository_url = f"{GITHUB_API_BASE_URL}/repos/{encoded_owner}/{encoded_repo}"
-        response, _ = _github_get(
-            repository_url,
-            authorization=authorization_header if used_authorization else None,
-        )
-        with response:
-            repository_found = response.status_code == 200
-        if repository_found:
-            raise OnyxError(
-                OnyxErrorCode.NOT_FOUND,
-                f"The branch or folder '{'/'.join(source.tree_tail)}' is not in "
-                f"{source.owner}/{source.repo}.",
-            )
-    raise _github_failure(last_status, last_headers, used_authorization)
+        if source.tree_tail:
+            repository = _github_api_get(repository_url, authorization_header)
+            if repository is not None:
+                repository.close()
+                raise OnyxError(
+                    OnyxErrorCode.NOT_FOUND,
+                    f"The branch or folder '{'/'.join(source.tree_tail)}' is not in "
+                    f"{source.owner}/{source.repo}.",
+                )
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, GITHUB_REPOSITORY_NOT_FOUND)
+
+    return _with_github_retries(attempt)
 
 
 def download_github_archive(
@@ -413,34 +418,27 @@ def download_github_archive(
     *,
     max_size_bytes: int,
 ) -> bytes:
-    """Download a bounded tarball without forwarding credentials to archive hosts."""
+    """Download a bounded tarball without forwarding credentials to archive
+    hosts. A failed or interrupted download starts again from the first
+    request."""
     encoded_owner = quote(source.owner, safe="")
     encoded_repo = quote(source.repo, safe="")
     encoded_revision = quote(revision, safe="")
-    # Failed requests and interrupted reads spend one retry count, so an
-    # interrupted read starts the download again within the same limit.
-    retry = 0
-    while True:
-        archive_url = (
+
+    def attempt() -> bytes:
+        response = _github_get(
             f"{GITHUB_ARCHIVE_BASE_URL}/{encoded_owner}/{encoded_repo}/tar.gz/"
-            f"{encoded_revision}"
-        )
-        response, retry = _github_get(
-            archive_url,
+            f"{encoded_revision}",
             stream=True,
-            login_fallback=authorization_header is not None,
-            retry=retry,
         )
         if response.status_code != 200 and authorization_header is not None:
             response.close()
-            redirect_response, retry = _github_get(
+            with _github_get(
                 f"{GITHUB_API_BASE_URL}/repos/{encoded_owner}/{encoded_repo}"
                 f"/tarball/{encoded_revision}",
                 authorization=authorization_header,
                 follow_redirects=False,
-                retry=retry,
-            )
-            with redirect_response:
+            ) as redirect_response:
                 if redirect_response.status_code not in {301, 302, 307, 308}:
                     raise _github_failure(
                         redirect_response.status_code,
@@ -448,12 +446,12 @@ def download_github_archive(
                         used_authorization=True,
                     )
                 archive_url = redirect_response.headers.get("Location", "")
-                if not archive_url:
-                    raise OnyxError(
-                        OnyxErrorCode.BAD_GATEWAY,
-                        "GitHub didn't provide a repository download. Try again.",
-                    )
-            response, retry = _github_get(archive_url, stream=True, retry=retry)
+            if not archive_url:
+                raise OnyxError(
+                    OnyxErrorCode.BAD_GATEWAY,
+                    "GitHub didn't provide a repository download. Try again.",
+                )
+            response = _github_get(archive_url, stream=True)
 
         with response:
             if response.status_code != 200:
@@ -474,24 +472,14 @@ def download_github_archive(
                         )
                     archive_chunks.append(chunk)
             except requests.RequestException as exc:
-                # A TLS failure does not heal on a new request.
-                if retry >= GITHUB_MAX_RETRIES or isinstance(
-                    exc, requests.exceptions.SSLError
-                ):
-                    raise OnyxError(
-                        OnyxErrorCode.BAD_GATEWAY,
-                        "The GitHub repository download was interrupted. Try again.",
-                    ) from exc
-                wait = github_retry_wait(
-                    retry, CaseInsensitiveDict(), rate_limited=False
+                interrupted = OnyxError(
+                    OnyxErrorCode.BAD_GATEWAY,
+                    "The GitHub repository download was interrupted. Try again.",
                 )
-                if wait is None:
-                    raise RuntimeError("Bug: only a rate limit has no retry wait")
-                logger.info(
-                    "GitHub archive download interrupted; retrying in %.1fs", wait
-                )
-                sleep(wait)
-                retry += 1
-                continue
+                # A TLS failure does not heal on a new attempt.
+                if isinstance(exc, requests.exceptions.SSLError):
+                    raise interrupted from exc
+                raise _GitHubTransientError(interrupted) from exc
             return b"".join(archive_chunks)
-    raise RuntimeError("Bug: the download loop always returns or raises")
+
+    return _with_github_retries(attempt)

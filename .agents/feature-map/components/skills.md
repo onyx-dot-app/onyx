@@ -1009,16 +1009,17 @@ the app from the same rule
     which does not count against GitHub's API limit; when a login exists, any
     repository that codeload refuses uses the logged-in `/tarball` API. The
     calling thread builds remote entries in catalog order, so the same
-    marketplace gives the same error. `utils/github.py:_github_get`
-    retries 429, 500, 502, 503, 504, a rate-limited 403 and lost connections
-    (`GITHUB_MAX_RETRIES`, waits from Retry-After, the rate limit reset when
-    no quota remains, or backoff, each with jitter and a floor); a rate limit with neither
+    marketplace gives the same error. `utils/github.py:_with_github_retries`
+    runs each whole GitHub operation (a lookup, or an archive download with
+    its login fallback and body read) again after a transient failure: 429,
+    500, 502, 503, 504, a rate-limited 403, a lost connection or an
+    interrupted read. It runs an operation at most `GITHUB_MAX_RETRIES` + 1
+    times and waits from Retry-After, the rate limit reset when no quota
+    remains, or backoff, each with jitter and a floor. A rate limit with neither
     header, or one that asks for a wait over `GITHUB_RETRY_MAX_WAIT_SECONDS`,
-    gives the rate-limit error at once. `download_github_archive` also starts
-    an interrupted archive read again; its requests and interrupted reads
-    share one count of `GITHUB_MAX_RETRIES` retries. With `login_fallback`, an anonymous attempt that a logged-in
-    request follows returns a failed response at once, while lost
-    connections still retry. A plugin
+    gives the rate-limit error at once; TLS failures and other 4xx answers
+    are not retried. A failed anonymous request goes to the logged-in request
+    at once when a login exists. A plugin
     with only commands, agents or hooks is not supported with
     `SKILLS_AND_MCP_ONLY`. The web translates `reason_code` and keeps
     `reason` as the fallback (`lib/marketplaces/hooks.ts:useMarketplaceCopy`).
