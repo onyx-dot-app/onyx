@@ -51,7 +51,6 @@ const ROLE_ORDER: DefaultRole[] = [
   "chat_naming",
   "search_selection",
   "decision",
-  "craft",
 ];
 
 /** Every default the deployment holds, chat first. */
@@ -61,7 +60,6 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultVision,
     defaultChatNaming,
     defaultSearchSelection,
-    defaultCraft,
   } = useAdminLanguageModels();
   const { model: decision } = useDecisionModel();
   const { defaultConfig: imageDefault } = useImageGenerationConfigs();
@@ -73,7 +71,6 @@ export function useCurrentDefaults(): CurrentDefault[] {
       chat_naming: defaultChatNaming,
       search_selection: defaultSearchSelection,
       decision,
-      craft: defaultCraft,
     };
     const defaults: CurrentDefault[] = [];
     for (const role of ROLE_ORDER) {
@@ -102,7 +99,6 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultVision,
     defaultChatNaming,
     defaultSearchSelection,
-    defaultCraft,
     decision,
     imageDefault,
   ]);
@@ -305,7 +301,6 @@ function useRoleCopy(): Record<
   const chatPreferences = useTranslations("admin.chatPreferences");
   const decisionModels = useTranslations("admin.decisionModels");
   const indexSettings = useTranslations("admin.indexSettings");
-  const craftPreferences = useTranslations("admin.craftPreferences");
   return {
     chat: {
       title: languageModels("defaultModel.title"),
@@ -334,10 +329,6 @@ function useRoleCopy(): Record<
       title: decisionModels("decisionModel.title"),
       description: decisionModels("decisionModel.description"),
       lost: t("flows.decision.lost"),
-    },
-    craft: {
-      title: craftPreferences("defaultModel.label"),
-      lost: t("cleared"),
     },
   };
 }
@@ -442,7 +433,6 @@ function RoleSelect({
         />
       );
     case "chat":
-    case "craft":
       return (
         <SimpleModelSelector
           capabilities={CHAT}
