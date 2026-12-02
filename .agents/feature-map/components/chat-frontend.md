@@ -1226,18 +1226,19 @@ height, so the input is centered as on the plain welcome screen, steps grow upwa
 place does not depend on the previous layout or the load order. That layout
 follows `onboardingLaidOut`, not `onboardingVisible`: it holds until the
 panel's `Presence` exit ends, so a finished flow animates out instead of
-snapping. `web/src/lib/onboarding/constants.ts:DEBUG_FORCE_ONBOARDING` shows the flow on every
+snapping. When `web/src/lib/onboarding/constants.ts:DEBUG_FORCE_ONBOARDING` is true, the flow shows on every
 load for debugging.
 There are two fixed sequences in `web/src/lib/onboarding/constants.ts`:
 `ADMIN_STEPS` (intro, name, connect LLM, optional setup, finish) and
-`MEMBER_STEPS` (intro, name, finish). An admin gets onboarding with no
-provider or no name, a member only with no name, and either one always starts
-at the intro: a step is never skipped because it is already done (Connect LLM
-then shows done, with Next on). Only a saved step resumes mid-way.
+`MEMBER_STEPS` (intro, name, finish). A user without a name always gets
+onboarding; otherwise, only an admin with no provider and no chat sessions does.
+Without saved progress, either flow starts at the intro: a step is never skipped
+because it is already done (Connect LLM then shows done, with Next on). Only a
+saved step resumes mid-way.
 Dismissal and an admin's saved step live in `localStorage`, keyed by user id,
-so another browser starts again. The input lock is a comparison against
-`STEP_CONFIG[OnboardingStep.OptionalSetup].index` in the input bar's
-`disabled` prop in `AppPage`; a change to the step order must keep it.
+so another browser starts again. The input lock holds only for onboarding that showed without a provider. It is
+a comparison against `STEP_CONFIG[OnboardingStep.OptionalSetup].index` in
+`AppPage`'s `composerDisabled`; a change to the step order must keep it.
 
 **Action preference.** At send time `onSubmit` filters the selected Action through
 `web/src/lib/tools/chat.ts:effectiveChatPreference`, which keeps a built-in

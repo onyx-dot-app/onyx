@@ -835,6 +835,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // finished flow leaves instead of snapping away.
   const [onboardingLaidOut, setOnboardingLaidOut] = useState(onboardingVisible);
   if (onboardingVisible && !onboardingLaidOut) setOnboardingLaidOut(true);
+  const noProvider =
+    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false;
+  // Onboarding that showed without a provider keeps the input locked through
+  // Connect LLM, even after a provider is connected there.
+  const [onboardingNeedsProvider, setOnboardingNeedsProvider] = useState(false);
+  if (onboardingVisible && noProvider && !onboardingNeedsProvider)
+    setOnboardingNeedsProvider(true);
 
   // In a chat, the messages scroll under the composer row, so the scrollbar
   // spans the page. The row's height keeps the last message clear of it.
@@ -852,9 +859,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // The input bar's disabled rule; suggestion clicks send like it, so they
   // share it.
   const composerDisabled =
-    (!llmManager.isLoadingProviders && llmManager.hasAnyProvider === false) ||
+    noProvider ||
     // Only while the onboarding steps are on screen.
-    (onboardingVisible &&
+    (onboardingNeedsProvider &&
+      onboardingVisible &&
       showOnboarding &&
       !isLoadingOnboarding &&
       onboardingState.stepIndex <
@@ -1217,19 +1225,21 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
                     {/* OnboardingUI */}
                     {onboardingLaidOut && (
-                      <Presence
-                        show={onboardingVisible}
-                        appear={false}
-                        // The height closes after the fade, so the greeting
-                        // settles instead of jumping when the panel goes.
-                        grow
-                        onExited={() => setOnboardingLaidOut(false)}
+                      // The scroll container stays the column's flex child, so
+                      // a short screen scrolls the steps instead of overflowing.
+                      <ShadowDiv
+                        variant="mask"
+                        // 8px of side room: onboarding steps slide in from the
+                        // end side without being clipped or scrolling sideways.
+                        className="overscroll-contain -mx-2 px-2 overflow-x-hidden"
                       >
-                        <ShadowDiv
-                          variant="mask"
-                          // 8px of side room: onboarding steps slide in from the
-                          // end side without being clipped or scrolling sideways.
-                          className="overscroll-contain -mx-2 px-2 overflow-x-hidden"
+                        <Presence
+                          show={onboardingVisible}
+                          appear={false}
+                          // The height closes after the fade, so the greeting
+                          // settles instead of jumping when the panel goes.
+                          grow
+                          onExited={() => setOnboardingLaidOut(false)}
                         >
                           <OnboardingFlow
                             handleHideOnboarding={hideOnboarding}
@@ -1237,10 +1247,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             state={onboardingState}
                             actions={onboardingActions}
                           />
-                        </ShadowDiv>
-                        {/* Inside the panel, so `grow` closes it too. */}
-                        <Spacer rem={1.5} />
-                      </Presence>
+                          {/* Inside the panel, so `grow` closes it too. */}
+                          <Spacer rem={1.5} />
+                        </Presence>
+                      </ShadowDiv>
                     )}
 
                     {/*

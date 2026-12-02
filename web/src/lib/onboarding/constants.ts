@@ -7,7 +7,7 @@ import { LLMProviderName } from "@/lib/languageModels/types";
 
 // Change to `true` to show onboarding on every page load, whatever the user
 // has done, to debug it. Keep it `false` in commits.
-export const DEBUG_FORCE_ONBOARDING = false;
+export const DEBUG_FORCE_ONBOARDING: boolean = false;
 
 // Modules cannot call hooks, so the configs below hold message keys (inside the
 // `onboarding` namespace) and the consuming components resolve them with `t`.
