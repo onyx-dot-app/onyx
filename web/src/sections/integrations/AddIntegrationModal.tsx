@@ -248,7 +248,15 @@ export default function AddIntegrationModal({
     }
     // Only the cap can change: the prefill is where this modal starts.
   }, [flowAtCap]);
-  useEffect(() => () => run.current?.abort(), []);
+  useEffect(
+    () => () => {
+      run.current?.abort();
+      // An aborted check did not happen: development's Strict Mode replays
+      // the setup after this cleanup, and the replay must check again.
+      prefillChecked.current = false;
+    },
+    []
+  );
 
   const shape: Exclude<IntegrationShape, "custom"> =
     detection === null
