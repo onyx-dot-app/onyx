@@ -139,6 +139,7 @@
     "whatwg-fetch": "^3.6.20"
   },
   "overrides": {
+    "cross-spawn": "7.1.0",
     "react-is": "^19.0.0-rc-69d4b800-20241021",
     "tinypool": "2.1.2",
     "dompurify": "3.4.17"
