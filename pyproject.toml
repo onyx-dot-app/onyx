@@ -227,6 +227,7 @@ model_server = [
 ]
 
 [tool.uv]
+required-version = "==0.13.8"
 # uv is used for dependency management only. The onyx "project" is never built
 # or installed as a package: Docker images copy the source tree and install
 # deps from the requirements exports, and local imports resolve via cwd /

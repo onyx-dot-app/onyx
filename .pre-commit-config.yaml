@@ -8,8 +8,7 @@ default_install_hook_types:
 exclude: ^\.agents/skills/greptile/
 repos:
   - repo: https://github.com/astral-sh/uv-pre-commit
-    # From: https://github.com/astral-sh/uv-pre-commit/pull/53/commits/d30b4298e4fb63ce8609e29acdbcf4c9018a483c
-    rev: d30b4298e4fb63ce8609e29acdbcf4c9018a483c
+    rev: b9d5257d60a86c20fd9a3919d548e08ba5ab905b # frozen: 0.13.8
     hooks:
       - id: uv-sync
       # The Go CLIs build as wheels in an isolated PEP 517 environment whose
@@ -79,9 +78,12 @@ repos:
             "backend/requirements/model_server.txt",
           ]
         files: ^(pyproject\.toml|uv\.lock|backend/requirements/.*\.txt)$
-      - id: uv-run
-        alias: check-getattr
+  - repo: local
+    hooks:
+      - id: check-getattr
         name: Check getattr
+        language: system
+        entry: uv run --no-active
         # `--only-group ods` installs ods from uv.lock, so the wheel is
         # hash-verified and pyproject.toml holds the only pin. Every `ods` hook
         # below works the same way. `uv run` syncs inexactly, unlike `uv sync`:
@@ -90,15 +92,17 @@ repos:
         args: ["--frozen", "--only-group", "ods", "ods", "check-getattr"]
         pass_filenames: true
         files: ^backend/.*\.py$
-      - id: uv-run
-        alias: check-lazy-imports
+      - id: check-lazy-imports
         name: Check lazy imports
+        language: system
+        entry: uv run --no-active
         args: ["--frozen", "--only-group", "ods", "ods", "check-lazy-imports"]
         pass_filenames: true
         files: ^backend/(?!\.venv/|scripts/).*\.py$
-      - id: uv-run
-        alias: docker-compose-sync
+      - id: docker-compose-sync
         name: sync docker compose files from template
+        language: system
+        entry: uv run --no-active
         # Regenerates docker-compose.yml / docker-compose.prod.yml /
         # docker-compose.prod-no-letsencrypt.yml from docker-compose.template.yml,
         # then refreshes the copies of the guided-install deployment files that
@@ -127,9 +131,10 @@ repos:
             |deployment/data/nginx/(app\.conf\.template|app\.conf\.template\.prod|run-nginx\.sh)
             |cli/internal/deploy/deployfiles/embedded/.+
           )$
-      - id: uv-run
-        alias: ty
+      - id: ty
         name: ty
+        language: system
+        entry: uv run --no-active
         args: ["ty", "check"]
         pass_filenames: true
         types_or: [python]
@@ -146,9 +151,10 @@ repos:
         # [tool.ty.src] in pyproject; repeat here because the explicit filenames
         # bypass that discovery-time exclude too.
         exclude: ^backend/onyx/(server/features/sandbox/image/sandbox_daemon/|skills/builtin/|microvm/generated/)
-      - id: uv-run
-        alias: ruff
+      - id: ruff
         name: ruff
+        language: system
+        entry: uv run --no-active
         # Same pattern as the `ods` hooks above: a one-tool group, so the hook
         # installs one package rather than the 450+ of a full project sync.
         args: ["--frozen", "--only-group", "ruff", "ruff", "check", "--fix"]
@@ -156,17 +162,19 @@ repos:
         types_or: [python]
         # protoc output (backend/onyx/microvm/generated/regenerate.sh).
         exclude: ^backend/onyx/microvm/generated/
-      - id: uv-run
-        alias: ruff-format
+      - id: ruff-format
         name: ruff format
+        language: system
+        entry: uv run --no-active
         args: ["--frozen", "--only-group", "ruff", "ruff", "format"]
         pass_filenames: true
         types_or: [python]
         # protoc output (backend/onyx/microvm/generated/regenerate.sh).
         exclude: ^backend/onyx/microvm/generated/
-      - id: uv-run
-        alias: terraform-fmt
+      - id: terraform-fmt
         name: terraform fmt
+        language: system
+        entry: uv run --no-active
         # Applies hclwrite.Format, the routine `terraform fmt` itself uses, so
         # the result matches terraform byte for byte without needing the
         # binary on PATH. Replaces the pre-commit-terraform terraform_fmt hook.
@@ -177,9 +185,10 @@ repos:
         args: ["--frozen", "--only-group", "ods", "ods", "fmt", "tf"]
         pass_filenames: true
         files: \.tf$
-      - id: uv-run
-        alias: terraform-public-safe
+      - id: terraform-public-safe
         name: terraform public-safe values
+        language: system
+        entry: uv run --no-active
         # These modules are published but stay in sync with what Onyx runs, so
         # an internal value can travel across by accident. Fails on account
         # ids, access key ids, routable IPv4 CIDRs, and email addresses.
@@ -187,9 +196,10 @@ repos:
         args: ["--frozen", "--only-group", "ods", "ods", "lint", "tf"]
         pass_filenames: true
         files: ^deployment/terraform/.*\.tf$
-      - id: uv-run
-        alias: typescript-check
+      - id: typescript-check
         name: TypeScript type check and coverage
+        language: system
+        entry: uv run --no-active
         # Type-checks web/ with TypeScript 7 and fails when a web/ directory
         # drops below its type coverage floor in web/.type-coverage-baseline.yaml.
         # Raise the floors with `ods type-coverage typescript --update`.
@@ -198,9 +208,10 @@ repos:
         # The i18n catalogs are part of the type graph: keyParity.ts turns a
         # missing or extra locale key into a compile error.
         files: ^web/(.*\.(ts|tsx)|src/i18n/messages/.*\.json|package\.json|bun\.lock|tsconfig.*\.json|\.type-coverage-baseline\.yaml)$
-      - id: uv-run
-        alias: zizmor
+      - id: zizmor
         name: zizmor
+        language: system
+        entry: uv run --no-active
         # Same pattern. zizmor's online audits (impostor-commit,
         # known-vulnerable-actions, ...) need a GitHub API token: Quality Checks
         # PR passes one, and zizmor skips those audits and still passes when no
@@ -543,7 +554,7 @@ repos:
         types_or: [javascript, ts, tsx]
 
       # Type checks with the native TypeScript compiler (~10x faster than classic
-      # tsc). web/ is checked by the `typescript-check` uv-run hook above. web/lib/shared
+      # tsc). web/ is checked by the `typescript-check` hook above. web/lib/shared
       # uses the stable typescript@7 release; the widget hooks below still use
       # tsgo from @typescript/native-preview in the root workspace.
       - id: widget-typescript-check
