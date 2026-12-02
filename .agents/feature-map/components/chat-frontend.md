@@ -1223,7 +1223,11 @@ once. Otherwise the hook waits until the provider and chat session requests
 stop loading; a failed request also stops loading. While onboarding shows,
 the grid's bottom row is half the page less half the resting input bar's
 height, so the input is centered as on the plain welcome screen, steps grow upward, and the input's
-place does not depend on the previous layout or the load order.
+place does not depend on the previous layout or the load order. That layout
+follows `onboardingLaidOut`, not `onboardingVisible`: it holds until the
+panel's `Presence` exit ends, so a finished flow animates out instead of
+snapping. `web/src/lib/onboarding/constants.ts:DEBUG_FORCE_ONBOARDING` shows the flow on every
+load for debugging.
 There are two fixed sequences in `web/src/lib/onboarding/constants.ts`:
 `ADMIN_STEPS` (intro, name, connect LLM, optional setup, finish) and
 `MEMBER_STEPS` (intro, name, finish). An admin gets onboarding with no
