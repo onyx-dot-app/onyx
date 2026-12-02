@@ -156,6 +156,23 @@ it.each([
   }
 );
 
+it("shows why a run cannot open on a tap and over its detail text", async () => {
+  const user = setupUser();
+  serverRuns = [run("closed", { status: "SUCCEEDED", chat_session_id: null })];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  const detail = await screen.findByText("No longer available");
+  await user.hover(detail);
+  expect((await screen.findAllByText(RETIRED)).length).toBeGreaterThan(0);
+  await user.unhover(detail);
+  await waitFor(() => expect(screen.queryAllByText(RETIRED)).toHaveLength(0));
+
+  await user.pointer({ keys: "[TouchA]", target: detail });
+  expect((await screen.findAllByText(RETIRED)).length).toBeGreaterThan(0);
+  await user.pointer({ keys: "[TouchA]", target: document.body });
+  await waitFor(() => expect(screen.queryAllByText(RETIRED)).toHaveLength(0));
+});
+
 it("marks every unviewed run viewed", async () => {
   const user = setupUser();
   const unviewed = run("new", { revision: 2, viewed_revision: 1 });
