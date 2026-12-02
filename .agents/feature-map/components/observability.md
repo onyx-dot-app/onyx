@@ -236,6 +236,11 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
    metric needs a `tenant_id` label or a single-tenant guard
    (`server/metrics/per_tenant.py`, `server/metrics/connector_state_metrics.py`).
    Never label a per-task series with a user string such as a connector name.
+   Tenant-keyed series must stay bounded as tenants churn:
+   `server/metrics/postgres_connection_pool.py:HeldConnectionsCollector`
+   exports only connections held now, and `server/metrics/per_tenant.py`
+   counts new requests of gated tenants under `tenant_id="gated"` (series
+   that a tenant made before it was gated stay until the process ends).
    A scrape-time collector must bound its read
    (`server/metrics/indexing_pipeline.py:_CachedCollector`). The metrics README
    gives the detail.

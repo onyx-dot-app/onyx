@@ -7,17 +7,22 @@ Provides production-grade visibility into database connection pool state:
 - Per-endpoint connection attribution (which endpoints hold connections, for how long)
 
 Metrics are collected via two mechanisms:
-1. A custom Prometheus Collector that reads pool snapshots on each /metrics scrape
+1. Custom Prometheus Collectors that read pool state and held connections on
+   each /metrics scrape
 2. SQLAlchemy pool event listeners (checkout, checkin, connect, invalidate) for
    counters, histograms, and attribution
 """
 
+import json
+import os
 import threading
 import time
+import uuid
+from pathlib import Path
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
-from prometheus_client import Counter, Gauge, Histogram
+from prometheus_client import Counter, Histogram
 from prometheus_client.core import GaugeMetricFamily
 from prometheus_client.registry import REGISTRY, Collector
 from sqlalchemy import event
@@ -26,6 +31,7 @@ from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import ConnectionPoolEntry, PoolProxiedConnection, QueuePool
 
+from onyx.configs.app_configs import PROMETHEUS_MULTIPROC_DIR
 from onyx.db.engine.async_sql_engine import async_engine_hooks
 from onyx.db.engine.shard_registry import is_default_shard, shard_engine_hooks
 from onyx.utils.logger import setup_logger
@@ -74,11 +80,105 @@ _checkout_timeout_total.labels(engine=_TIMEOUT_ENGINE_LABEL)
 
 # --- Per-endpoint attribution (event-driven) ---
 
-_connections_held = Gauge(
-    "onyx_db_connections_held_by_endpoint",
-    "Number of DB connections currently held, by endpoint and engine",
-    ["handler", "engine", "tenant_id"],
+# (handler, engine, tenant_id)
+_HeldKey = tuple[str, str, str]
+
+# Under multiprocess mode each worker process writes the connections it holds
+# to a file in this subdirectory of PROMETHEUS_MULTIPROC_DIR.
+HELD_SNAPSHOT_SUBDIR = "db_connections_held"
+_HELD_SNAPSHOT_INTERVAL_SECONDS = 5.0
+# A worker whose file is older than this has ended; its connections no longer
+# count.
+_HELD_SNAPSHOT_STALE_SECONDS = 30.0
+
+
+class HeldConnectionsCollector(Collector):
+    """Exports onyx_db_connections_held_by_endpoint: connections checked out
+    now, by handler, engine and tenant.
+
+    Only keys with held connections are kept, so a handler or tenant whose
+    connections return to the pool leaves no series. With a snapshot
+    directory (multiprocess mode), the scrape adds the snapshots of the other
+    worker processes to this process's live counts.
+    """
+
+    def __init__(self, snapshot_dir: Path | None) -> None:
+        self._held: dict[_HeldKey, int] = {}
+        self._lock = threading.Lock()
+        self._snapshot_dir = snapshot_dir
+        # The id keeps a new process with a reused PID apart from an old file.
+        self._snapshot_path = (
+            snapshot_dir / f"{os.getpid()}-{uuid.uuid4().hex}.json"
+            if snapshot_dir is not None
+            else None
+        )
+
+    def add(self, key: _HeldKey, delta: int) -> None:
+        with self._lock:
+            count = self._held.get(key, 0) + delta
+            if count > 0:
+                self._held[key] = count
+            else:
+                self._held.pop(key, None)
+
+    def write_snapshots_forever(self) -> None:
+        """Writes this process's held connections at an interval, so the
+        worker that serves a scrape can add them."""
+        if self._snapshot_dir is None or self._snapshot_path is None:
+            raise RuntimeError("Bug: snapshots need a snapshot directory")
+        temporary = self._snapshot_path.with_suffix(".tmp")
+        while True:
+            with self._lock:
+                rows = [[*key, count] for key, count in self._held.items()]
+            try:
+                self._snapshot_dir.mkdir(parents=True, exist_ok=True)
+                temporary.write_text(json.dumps(rows))
+                os.replace(temporary, self._snapshot_path)
+            except OSError:
+                # Other workers drop this worker's connections until a write
+                # succeeds.
+                logger.warning("Could not write the held connections", exc_info=True)
+            time.sleep(_HELD_SNAPSHOT_INTERVAL_SECONDS)
+
+    def collect(self) -> list[GaugeMetricFamily]:
+        with self._lock:
+            totals = dict(self._held)
+        if self._snapshot_dir is not None:
+            now = time.time()
+            for path in self._snapshot_dir.glob("*.json"):
+                if path == self._snapshot_path:
+                    continue
+                try:
+                    if now - path.stat().st_mtime > _HELD_SNAPSHOT_STALE_SECONDS:
+                        path.unlink(missing_ok=True)
+                        continue
+                    rows: list[tuple[str, str, str, int]] = json.loads(path.read_text())
+                except (OSError, ValueError):
+                    continue
+                for handler, engine, tenant_id, count in rows:
+                    key = (handler, engine, tenant_id)
+                    totals[key] = totals.get(key, 0) + count
+
+        held = GaugeMetricFamily(
+            "onyx_db_connections_held_by_endpoint",
+            "Number of DB connections currently held, by endpoint and engine",
+            labels=["handler", "engine", "tenant_id"],
+        )
+        for key, count in totals.items():
+            held.add_metric(list(key), count)
+        return [held]
+
+    def describe(self) -> list[GaugeMetricFamily]:
+        # Unchecked collector: the series depend on runtime state.
+        return []
+
+
+HELD_CONNECTIONS = HeldConnectionsCollector(
+    Path(PROMETHEUS_MULTIPROC_DIR) / HELD_SNAPSHOT_SUBDIR
+    if PROMETHEUS_MULTIPROC_DIR
+    else None
 )
+REGISTRY.register(HELD_CONNECTIONS)
 
 _hold_seconds = Histogram(
     "onyx_db_connection_hold_seconds",
@@ -180,9 +280,7 @@ def _register_pool_events(engine: Engine, label: str) -> None:
         conn_record.info["_metrics_tenant_id"] = tenant_id
         conn_record.info["_metrics_checkout_time"] = time.monotonic()
         _checkout_total.labels(engine=label).inc()
-        _connections_held.labels(
-            handler=handler, engine=label, tenant_id=tenant_id
-        ).inc()
+        HELD_CONNECTIONS.add((handler, label, tenant_id), 1)
 
     @event.listens_for(engine, "checkin")
     def on_checkin(
@@ -197,9 +295,7 @@ def _register_pool_events(engine: Engine, label: str) -> None:
         # while registration raced) carries no marker; decrementing would leave
         # the gauge negative forever.
         if handler is not None:
-            _connections_held.labels(
-                handler=handler, engine=label, tenant_id=tenant_id
-            ).dec()
+            HELD_CONNECTIONS.add((handler, label, tenant_id), -1)
         if start is not None:
             _hold_seconds.labels(handler=handler or "unknown", engine=label).observe(
                 time.monotonic() - start
@@ -225,9 +321,7 @@ def _register_pool_events(engine: Engine, label: str) -> None:
         tenant_id = conn_record.info.pop("_metrics_tenant_id", "unknown")
         start = conn_record.info.pop("_metrics_checkout_time", None)
         if handler:
-            _connections_held.labels(
-                handler=handler, engine=label, tenant_id=tenant_id
-            ).dec()
+            HELD_CONNECTIONS.add((handler, label, tenant_id), -1)
         if start is not None:
             _hold_seconds.labels(handler=handler or "unknown", engine=label).observe(
                 time.monotonic() - start
@@ -306,3 +400,9 @@ def setup_postgres_connection_pool_metrics(
         _collector_registered = True
     if first_setup:
         REGISTRY.register(_collector)
+        if PROMETHEUS_MULTIPROC_DIR:
+            threading.Thread(
+                target=HELD_CONNECTIONS.write_snapshots_forever,
+                daemon=True,
+                name="held-connections-snapshots",
+            ).start()

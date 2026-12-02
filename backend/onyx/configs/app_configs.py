@@ -416,6 +416,11 @@ METRICS_AUTH_TOKEN = os.environ.get("METRICS_AUTH_TOKEN") or ""
 # deliberate choice, since auth is otherwise required by default.
 DISABLE_METRICS_AUTH = os.environ.get("DISABLE_METRICS_AUTH", "").lower() == "true"
 
+# Prometheus multiprocess mode: set it when one server runs several worker
+# processes (for example uvicorn --workers). prometheus_client keeps each
+# process's metrics in files there, and /metrics merges all of them.
+PROMETHEUS_MULTIPROC_DIR = os.environ.get("PROMETHEUS_MULTIPROC_DIR") or None
+
 # Explicit opt-in: serve the interactive API docs and schema (/openapi.json,
 # /docs, /redoc) publicly with no authentication. Default off so the API surface
 # is not exposed on a fresh deployment. When disabled the routes are not
