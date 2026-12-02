@@ -24,8 +24,9 @@ deployment, and a file server on a private network needs a lowered SSRF
 protection level.
 
 With EE permission sync, a user sees a file when the file's NTFS access list
-lets the user in, as far as Onyx can evaluate it: an entry with a condition,
-or for a principal Onyx cannot name, grants nothing (fail closed). The admin must confirm that the share permissions are not
+lets the user in, as far as Onyx can evaluate it: an allow entry with a
+condition, or for a principal Onyx cannot name, grants nothing, and a deny
+entry with a condition counts in full (fail closed). The admin must confirm that the share permissions are not
 narrower than the NTFS permissions, or the sync does not run. A file that only
 local groups of the file server can read is visible to nobody.
 
