@@ -48,8 +48,8 @@ _HELM_WORKER = re.compile(
 )
 _HELM_QUEUES = re.compile(r'"-Q",\s*"([^"]*)"')
 _QUEUE_FLAG = re.compile(r"(?<![\w-])(?:-Q|--queues)(?![\w-])")
-# The end of a Helm command array.
-_COMMAND_END = re.compile(r"\n\s*\]")
+# A quoted string or the "]" that ends a Helm command array.
+_COMMAND_TOKEN = re.compile(r'"(?:[^"\\\n]|\\.)*"|\]')
 _QUEUE_LIST = re.compile(r"[a-z0-9_]+(?:,[a-z0-9_]+)*")
 _FIX = "Run python3 backend/lint/check_celery_queue_consumers.py --fix."
 
@@ -241,8 +241,10 @@ def _helm_lists(text: str) -> list[tuple[str, int, re.Match[str] | None, int]]:
     result: list[tuple[str, int, re.Match[str] | None, int]] = []
     for index, command in enumerate(commands):
         end = commands[index + 1].start() if index + 1 < len(commands) else len(text)
-        if closing := _COMMAND_END.search(text, command.end(), end):
-            end = closing.start()
+        for token in _COMMAND_TOKEN.finditer(text, command.end(), end):
+            if token.group(0) == "]":
+                end = token.start()
+                break
         queues = _HELM_QUEUES.search(text, command.end(), end)
         flags = len(_QUEUE_FLAG.findall(text, command.end(), end))
         result.append((command.group(1), _line(text, command.start()), queues, flags))

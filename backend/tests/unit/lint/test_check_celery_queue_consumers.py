@@ -287,6 +287,22 @@ def test_a_queue_flag_after_the_worker_command_is_not_its_list() -> None:
     assert check(files) == []
 
 
+def test_a_queue_flag_after_an_inline_worker_command_is_not_its_list() -> None:
+    template = """\
+spec:
+  template:
+    spec:
+      containers:
+        - name: celery-worker-light
+          command: ["celery", "-A", "onyx.background.celery.versioned_apps.light", "worker", "-Q", "vespa_metadata_sync,connector_deletion"]
+        - name: sidecar
+          command: ["tool", "-Q", "other"]
+"""
+    files = _files() | {f"{HELM_TEMPLATES_DIR}/celery-worker-light.yaml": template}
+
+    assert check(files) == []
+
+
 def test_a_launcher_that_passes_queues_fails() -> None:
     supervisord = _SUPERVISORD.replace(
         "--hostname=light@%%n\n",
