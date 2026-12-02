@@ -55,7 +55,7 @@ packages:
   src/i18n: 99.2
   src/i18n/messages: 100
   src/layouts: 100
-  src/layouts/chromes: 99.7
+  src/layouts/chromes: 99.8
   src/lib: 99.3
   src/lib/agents: 99.5
   src/lib/analytics: 99.6

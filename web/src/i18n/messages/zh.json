@@ -15413,6 +15413,9 @@
     }
   },
   "sidebar": {
+    "brand": {
+      "home": "主页"
+    },
     "adminNav": {
       "hiddenRoutes": {
         "documentExplorer": {

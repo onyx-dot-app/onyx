@@ -15413,6 +15413,9 @@
     }
   },
   "sidebar": {
+    "brand": {
+      "home": "الرئيسية"
+    },
     "adminNav": {
       "hiddenRoutes": {
         "documentExplorer": {

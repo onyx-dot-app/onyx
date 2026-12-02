@@ -1,10 +1,9 @@
 "use client";
 
-import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
 import { SidebarLayouts, useSidebarState } from "@opal/layouts";
-import { isPlainClick, type LinkProps, useNavigation } from "@opal/navigation";
+import { isPlainClick, type LinkProps } from "@opal/navigation";
 import {
   SvgClock,
   SvgBubbleText,
@@ -14,14 +13,14 @@ import {
 } from "@opal/icons";
 import type { IconProps } from "@opal/types";
 import { AccountPopover, SidebarLogoMark } from "@/lib/app/components";
-import { useAppPosition } from "@/lib/navigation/hooks";
-import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
-import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
 import { useUnviewedChatScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
-import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 import { type SidebarWindow } from "@/lib/sidebar/utils";
-import { useSidebarWindow, useWindowPlaces } from "@/lib/sidebar/hooks";
+import {
+  useRailLink,
+  useRecordWindowPlace,
+  useSidebarWindow,
+} from "@/lib/sidebar/hooks";
 import { useUser } from "@/providers/UserProvider";
 
 const RAIL_LOGO_SIZE_PX = 28;
@@ -44,13 +43,11 @@ function ScheduledUnseenIcon(props: IconProps) {
  * admin and account. */
 export default function AppRail() {
   const t = useTranslations("sidebar");
-  const navigation = useNavigation();
-  const appPosition = useAppPosition();
   const activeWindow = useSidebarWindow();
-  const { hasAdminAccess, adminCapabilities } = useUser();
-  const newSession = appPosition.linkToNewSession();
+  const { hasAdminAccess } = useUser();
+  const railLink = useRailLink();
+  useRecordWindowPlace();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
-  const places = useWindowPlaces();
   // Folded, hovering a window's tab shows its sidebar, and clicking it opens
   // the sidebar.
   const { folded, setFolded } = useSidebarState();
@@ -58,13 +55,8 @@ export default function AppRail() {
   // the window shown goes to the window's home (Chats: a new session); while
   // folded, it only opens the sidebar. A modified click is the browser's (a
   // new tab) and leaves this tab as it is.
-  const tab = (home: LinkProps, windowName: SidebarWindow): LinkProps => {
-    const place = places[windowName];
-    const link =
-      activeWindow === windowName || !place
-        ? home
-        : // SAFETY: a place is a page of this app the user had open.
-          navigation.linkTo(place as Route, { scroll: false });
+  const tab = (windowName: SidebarWindow): LinkProps => {
+    const link = railLink(windowName);
     return {
       ...link,
       onClick: (event) => {
@@ -88,14 +80,7 @@ export default function AppRail() {
             <div data-testid="AppRail/admin">
               <SidebarTab
                 icon={SvgSettings}
-                {...tab(
-                  navigation.linkTo(
-                    // SAFETY: the first permitted admin route is a page of this app.
-                    getFirstPermittedAdminRoute(adminCapabilities) as Route,
-                    { scroll: false }
-                  ),
-                  "admin"
-                )}
+                {...tab("admin")}
                 selected={activeWindow === "admin"}
               >
                 {t("appSidebar.adminPanel.label")}
@@ -109,7 +94,7 @@ export default function AppRail() {
       <SidebarLayouts.RailPeek peekKey="chat" data-testid="AppRail/chat">
         <SidebarTab
           icon={SvgBubbleText}
-          {...tab(newSession, "chat")}
+          {...tab("chat")}
           selected={activeWindow === "chat"}
         >
           {t("appRail.chat.label")}
@@ -118,10 +103,7 @@ export default function AppRail() {
       <SidebarLayouts.RailPeek peekKey="agents" data-testid="AppRail/agents">
         <SidebarTab
           icon={SvgOnyxOctagon}
-          {...tab(
-            navigation.linkTo("/app/agents", { scroll: false }),
-            "agents"
-          )}
+          {...tab("agents")}
           selected={activeWindow === "agents"}
         >
           {t("appRail.agents.label")}
@@ -133,10 +115,7 @@ export default function AppRail() {
       >
         <SidebarTab
           icon={unviewedTaskCount > 0 ? ScheduledUnseenIcon : SvgClock}
-          {...tab(
-            navigation.linkTo(SCHEDULED_TASKS_PATH, { scroll: false }),
-            "scheduled"
-          )}
+          {...tab("scheduled")}
           selected={activeWindow === "scheduled"}
         >
           {t("appRail.scheduled.label")}
@@ -148,10 +127,7 @@ export default function AppRail() {
       >
         <SidebarTab
           icon={SvgSliders}
-          {...tab(
-            navigation.linkTo(CUSTOMIZE_PATH, { scroll: false }),
-            "customize"
-          )}
+          {...tab("customize")}
           selected={activeWindow === "customize"}
         >
           {t("appSidebar.customize.label")}
