@@ -8,8 +8,7 @@ default_install_hook_types:
 exclude: ^\.agents/skills/greptile/
 repos:
   - repo: https://github.com/astral-sh/uv-pre-commit
-    # From: https://github.com/astral-sh/uv-pre-commit/pull/53/commits/d30b4298e4fb63ce8609e29acdbcf4c9018a483c
-    rev: d30b4298e4fb63ce8609e29acdbcf4c9018a483c
+    rev: b9d5257d60a86c20fd9a3919d548e08ba5ab905b # frozen: 0.13.8
     hooks:
       - id: uv-sync
       # The Go CLIs build as wheels in an isolated PEP 517 environment whose
@@ -79,6 +78,11 @@ repos:
             "backend/requirements/model_server.txt",
           ]
         files: ^(pyproject\.toml|uv\.lock|backend/requirements/.*\.txt)$
+  # The upstream release does not include the uv-run hook.
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    # From: https://github.com/astral-sh/uv-pre-commit/pull/53/commits/d30b4298e4fb63ce8609e29acdbcf4c9018a483c
+    rev: d30b4298e4fb63ce8609e29acdbcf4c9018a483c
+    hooks:
       - id: uv-run
         alias: check-getattr
         name: Check getattr

@@ -89,11 +89,14 @@ jobs:
           ref: main
           token: ${{ steps.app-token.outputs.token }}
 
-      - name: Install the latest version of uv
+      - name: Set up uv to install prek
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
         with:
           enable-cache: false
           version: "0.13.8"
+
+      - name: Install the repository's hook runner
+        run: uv sync --locked --only-group prek
 
       - name: Configure git identity as App
         env:
@@ -132,13 +135,16 @@ jobs:
             exit 0
           fi
 
+          # Use the hook's uv for both generated files so CI reproduces the export.
+          hook_uv() { .venv/bin/prek exec uv-lock -- uv "$@"; }
+
           # Regenerate the lockfile so pyproject.toml and uv.lock stay consistent.
           # Both packages release under one version from this tag, so refresh
           # both: the `[audit]` extra resolves onyx-devtools-audit, and a stale
           # cached index entry for it would hold the lock on the old version.
           # Retry to tolerate PyPI index propagation lag right after publish.
           for attempt in 1 2 3 4 5; do
-            if uv lock --refresh-package onyx-devtools \
+            if hook_uv lock --refresh-package onyx-devtools \
               --refresh-package onyx-devtools-audit; then
               break
             fi
@@ -152,7 +158,7 @@ jobs:
 
           # Re-export the pinned dev requirements consumed by the Python CI
           # workflows so they don't install a stale onyx-devtools version.
-          uv export --no-emit-project --no-default-groups --group dev \
+          hook_uv export --no-emit-project --no-default-groups --group dev \
             -o "${DEV_REQUIREMENTS_FILE}"
 
           branch="devtools-upgrade/${new_version}"
