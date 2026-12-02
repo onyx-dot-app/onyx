@@ -46,7 +46,7 @@ A user who returns after the provider's cache entry expires makes the next turn 
 - The prompt cache adapter gives the cache lifetime of the turn's model (`cache_lifetime_seconds`). Models without one are not compacted.
 - When a turn completes and saves, `schedule_compaction_before_expiry` applies the cost rule to the last request's usage with the model's prices (`llm/cost.py`).
   It adds a marker to one set in the shared cache: the tenant, chat, response, start time and cache digest (`llm/model_request.py:prompt_cache_digest`) of the last request, and the lifetime.
-  The digest covers the model configuration and endpoint, the system prompt, tools and options, and the cacheable messages before the first model output, such as project and agent instructions and files.
+  The digest covers the model configuration and endpoint, the system prompt, the tools, the options that key the cache (all but the output limit), and the cacheable messages before the first model output, such as project and agent instructions and files.
   A deployment without Celery workers (`DISABLE_VECTOR_DB`) records no markers.
 - Only a turn that the server starts with the question tool qualifies: one model, no deep research, no bot or incognito chat.
 - A beat task (`background/celery/tasks/chat_compaction`) reads the set every 30 seconds.
@@ -61,4 +61,4 @@ A user who returns after the provider's cache entry expires makes the next turn 
 - Failures are logged. Nothing retries, and the user sees no change except the summary that the next turn loads.
 
 A user who returns during compaction gets no saving on that turn, which starts without the summary.
-A later turn on the branch loads the summary of its nearest ancestor, so a newer summary wins and an edited or regenerated branch never sees this one.
+A later turn on the branch loads the summary of its nearest ancestor, so a newer summary wins and a branch that forks before the response, such as a regenerated answer, never sees this one.

@@ -29,8 +29,8 @@ EXPLICIT_CACHE_LIFETIME_SECONDS = 1800
 def uses_explicit_cache_breakpoints(
     model_names: Iterable[str], api_base: str | None, *, azure: bool = False
 ) -> bool:
-    """Check model and endpoint support. Dispatch holds the environment lock,
-    so the environment it reads is the request's own."""
+    """Check model and endpoint support. Dispatch calls it under the
+    environment lock; other callers read the process environment as it is."""
     if not _supports_breakpoint(tuple(model_names)):
         return False
     import litellm

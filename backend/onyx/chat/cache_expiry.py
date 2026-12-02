@@ -8,7 +8,8 @@ compaction task (`background/celery/tasks/chat_compaction`).
 A user who returns during compaction gets no saving on that turn, which
 starts without the summary. A later turn on the branch loads the summary of
 its nearest ancestor (find_summary_for_ancestry), so a newer summary wins and
-an edited or regenerated branch never sees this one.
+a branch that forks before the response, such as a regenerated answer, never
+sees this one.
 """
 
 from collections.abc import Iterable
