@@ -137,6 +137,7 @@ def _resolve_remote_entries(
             else MarketplaceReasonCode.EXTERNAL_REPOSITORY_LIMIT_WITHOUT_LOGIN
         ),
     )
+    # Bounds the downloads of one sync, whether pinned to a commit or not.
     groups = list(by_repository.items())
     for _, remote_entries in groups[limit:]:
         for index, entry in remote_entries:
@@ -164,6 +165,7 @@ def _resolve_remote_entries(
                         entry_key=entry.entry_key, path=None, reason=files
                     )
                     continue
+                heartbeat()
                 result = build_entry_bundle(
                     files.files,
                     entry.source.path or "",
@@ -186,7 +188,15 @@ def read_marketplace_repository(
 ) -> MarketplaceRead:
     revision = adapter.resolve_revision()
     heartbeat()
-    repository = read_repository_archive(adapter.fetch(revision))
+    # Downloaded on a worker, so this thread renews the lock meanwhile.
+    [archive] = run_calls_in_parallel(
+        [partial(adapter.fetch, revision)],
+        poll=heartbeat,
+        poll_seconds=SYNC_HEARTBEAT_SECONDS,
+    )
+    heartbeat()
+    repository = read_repository_archive(archive)
+    del archive
     heartbeat()
     read = read_marketplace(repository.files, folder, repository.links)
     # The marketplace files are not needed past the local entries.

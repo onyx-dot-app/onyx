@@ -1,10 +1,12 @@
 import gc
 import json
 import threading
+from collections.abc import Mapping
 from typing import Any
 from unittest.mock import patch
 
 import pytest
+from pydantic import JsonValue
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -13,10 +15,13 @@ from onyx.db.skill import list_chat_skills, skill_user_states
 from onyx.skills.ingest_from_github import RepositoryArchive
 from onyx.skills.marketplace import sync
 from onyx.skills.marketplace.models import (
+    BlockedPlugin,
     GitHubMarketplaceConfig,
+    GitHubRepoSource,
     MarketplaceSyncResult,
     MarketplaceSyncStatus,
     ReadyPlugin,
+    UnsupportedPlugin,
 )
 from onyx.skills.marketplace.provider import GitHubMarketplaceAdapter
 from onyx.utils import github
@@ -591,13 +596,15 @@ def test_a_batch_downloads_with_no_earlier_archive_in_memory(
     live_at_second_fetch: list[int] = []
     real_fetch = sync._fetch_remote
 
-    def counting_fetch(*args: Any) -> Any:
-        if args[1].repo == "two":
+    def counting_fetch(
+        adapter: GitHubMarketplaceAdapter, source: GitHubRepoSource
+    ) -> RepositoryArchive | str:
+        if source.repo == "two":
             gc.collect()
             live_at_second_fetch.append(
                 sum(isinstance(item, RepositoryArchive) for item in gc.get_objects())
             )
-        return real_fetch(*args)
+        return real_fetch(adapter, source)
 
     with (
         patch.object(sync, "REMOTE_REPOSITORY_FETCH_WORKERS", 1),
@@ -633,6 +640,69 @@ def test_a_slow_batch_renews_the_sync_lock(
     assert [type(entry) for entry in read.entries] == [ReadyPlugin]
     assert len(calls) >= 5
     assert set(calls) == {threading.current_thread().name}
+
+
+def test_the_marketplace_download_and_each_build_renew_the_sync_lock(
+    fake_github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _push_remote_marketplace(fake_github, ["one", "two"], pinned={"one", "two"})
+    monkeypatch.setattr(sync, "SYNC_HEARTBEAT_SECONDS", 0.01)
+    # The marketplace download finishes only after the lock was renewed.
+    downloaded = threading.Event()
+    fake_github.gates = {f"{ARCHIVE}/{OWNER}/{REPO}/": downloaded}
+    events: list[str] = []
+    real_build = sync.build_entry_bundle
+
+    adapter = GitHubMarketplaceAdapter(
+        GitHubMarketplaceConfig(owner=OWNER, repo=REPO), None
+    )
+    real_fetch = adapter.fetch
+
+    def heartbeat() -> None:
+        events.append("heartbeat")
+        if events.count("heartbeat") >= 2:
+            downloaded.set()
+
+    def recording_fetch(revision: str) -> bytes:
+        archive = real_fetch(revision)
+        events.append("downloaded")
+        return archive
+
+    def recording_build(
+        files: Mapping[str, bytes],
+        root: str,
+        entry: Mapping[str, JsonValue],
+        entry_key: str,
+        links: frozenset[str],
+        *,
+        listed_skills_only: bool,
+    ) -> ReadyPlugin | BlockedPlugin | UnsupportedPlugin:
+        events.append("build")
+        return real_build(
+            files,
+            root,
+            entry,
+            entry_key,
+            links,
+            listed_skills_only=listed_skills_only,
+        )
+
+    with (
+        patch.object(sync, "build_entry_bundle", recording_build),
+        patch.object(adapter, "fetch", recording_fetch),
+    ):
+        read = sync.read_marketplace_repository(
+            adapter,
+            None,
+            heartbeat,
+        )
+
+    assert [type(entry) for entry in read.entries] == [ReadyPlugin, ReadyPlugin]
+    # The lock was renewed while the marketplace archive downloaded.
+    assert events[: events.index("downloaded")].count("heartbeat") >= 2
+    builds = [index for index, event in enumerate(events) if event == "build"]
+    assert len(builds) == 2
+    assert all(events[index - 1] == "heartbeat" for index in builds)
 
 
 def test_every_public_remote_repository_syncs_without_api_calls(

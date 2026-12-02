@@ -991,8 +991,9 @@ the app from the same rule
     send deletes it) or `marketplace_syncing:{id}` (lock TTL, 5 minutes) is
     set. The run deletes the running key only while it still holds the lock.
     A running sync extends the lock and the key between steps (read, each
-    batch of other repositories and every `SYNC_HEARTBEAT_SECONDS` while a
-    batch runs, each staged bundle, apply) and stops after 30 minutes,
+    batch of other repositories, each built remote entry, each staged bundle,
+    apply) and every `SYNC_HEARTBEAT_SECONDS` while a download runs on a
+    worker, and stops after 30 minutes,
     so a killed worker frees the marketplace within 5 minutes.
     `request_marketplace_sync` does nothing while `marketplace_syncing` is
     true, and the web turns Sync now off then. A sync whose lock expired writes nothing. A folder URL
