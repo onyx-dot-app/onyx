@@ -2850,12 +2850,7 @@
       "title": "Skills",
       "words": 4950,
       "last_commit": "2026-12-01",
-      "components": [
-        "editions-and-gating",
-        "whitelabelling-and-theme",
-        "notifications",
-        "chat-preferences"
-      ],
+      "components": ["skills", "editions-and-gating"],
       "images": [
         {
           "src": "/assets/admins/skills/publish_warning.webp",
@@ -2978,7 +2973,7 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "Apps",
-      "words": 2277,
+      "words": 2281,
       "last_commit": "2026-12-01",
       "components": ["plugins", "mcp-and-custom-tools", "craft-external-apps"],
       "images": []
@@ -3694,7 +3689,7 @@
       "title": "Firecracker on Azure AKS",
       "words": 1595,
       "last_commit": "2026-12-01",
-      "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
+      "components": ["craft-sandboxes", "background-jobs"],
       "images": []
     },
     {
@@ -3704,7 +3699,7 @@
       "title": "Firecracker on Bare-Metal Kubernetes",
       "words": 1006,
       "last_commit": "2026-12-01",
-      "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
+      "components": ["craft-sandboxes", "background-jobs"],
       "images": []
     },
     {
@@ -3714,7 +3709,7 @@
       "title": "Firecracker on Amazon EKS",
       "words": 1251,
       "last_commit": "2026-12-01",
-      "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
+      "components": ["craft-sandboxes", "background-jobs"],
       "images": []
     },
     {
@@ -3724,7 +3719,7 @@
       "title": "Firecracker on Google GKE",
       "words": 1545,
       "last_commit": "2026-12-01",
-      "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
+      "components": ["craft-sandboxes", "background-jobs"],
       "images": []
     },
     {
@@ -3734,7 +3729,7 @@
       "title": "Firecracker Monitoring",
       "words": 1075,
       "last_commit": "2026-12-01",
-      "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
+      "components": ["craft-sandboxes", "background-jobs"],
       "images": []
     },
     {
@@ -3744,7 +3739,7 @@
       "title": "Firecracker Operations",
       "words": 4714,
       "last_commit": "2026-12-01",
-      "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
+      "components": ["craft-sandboxes", "background-jobs"],
       "images": []
     },
     {
@@ -3754,7 +3749,7 @@
       "title": "Firecracker Sizing and Images",
       "words": 1247,
       "last_commit": "2026-12-01",
-      "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
+      "components": ["craft-sandboxes", "background-jobs"],
       "images": []
     },
     {
@@ -3764,7 +3759,7 @@
       "title": "Firecracker sandboxes",
       "words": 4705,
       "last_commit": "2026-12-01",
-      "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
+      "components": ["craft-sandboxes", "background-jobs"],
       "images": []
     },
     {
@@ -3807,7 +3802,7 @@
       "tab": "Deployment",
       "in_nav": true,
       "title": "Kubernetes",
-      "words": 1059,
+      "words": 1082,
       "last_commit": "2026-12-01",
       "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
       "images": []
@@ -3827,7 +3822,7 @@
       "tab": "Deployment",
       "in_nav": true,
       "title": "Onyx CLI",
-      "words": 2051,
+      "words": 2068,
       "last_commit": "2026-12-01",
       "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
       "images": []
@@ -3917,7 +3912,7 @@
       "tab": "Deployment",
       "in_nav": true,
       "title": "Security Hardening",
-      "words": 1362,
+      "words": 1379,
       "last_commit": "2026-12-01",
       "components": ["editions-and-gating", "multi-tenancy", "background-jobs"],
       "images": []
@@ -5678,15 +5673,7 @@
       "title": "Skills",
       "words": 2297,
       "last_commit": "2026-12-01",
-      "components": [
-        "core-chat-loop",
-        "chat-frontend",
-        "internal-search",
-        "projects",
-        "citations",
-        "file-store-and-user-files",
-        "agents-personas"
-      ],
+      "components": ["skills", "core-chat-loop", "chat-frontend"],
       "images": [
         {
           "src": "/assets/overview/core_features/skills.webp",
@@ -6227,7 +6214,7 @@
       "tab": "Security",
       "in_nav": true,
       "title": "System Description",
-      "words": 453,
+      "words": 468,
       "last_commit": "2026-12-01",
       "components": ["auth-and-identity", "access-control", "observability"],
       "images": [

@@ -1145,11 +1145,11 @@
     },
     {
       "source": "/deployment/local/craft_kubernetes",
-      "destination": "/deployment/overview"
+      "destination": "/deployment/local/kubernetes#chat-sandboxes"
     },
     {
       "source": "/deployment/local/craft_docker_compose",
-      "destination": "/deployment/overview"
+      "destination": "/deployment/local/docker#chat-sandboxes"
     },
     {
       "source": "/security/architecture/craft",

@@ -48,8 +48,9 @@ Both servers run a local, open-source embedding model. Admins can instead select
 ### Optional Components
 
 - **Sandboxes and sandbox proxy**: per-user sandboxes for chat, plus a proxy that controls their
-  network egress. Sandboxes run as pods ([chat sandboxes](/deployment/local/kubernetes#chat-sandboxes))
-  or as [Firecracker microVMs](/deployment/kubernetes/craft-firecracker).
+  network egress. On Kubernetes, sandboxes run as pods ([chat sandboxes](/deployment/local/kubernetes#chat-sandboxes))
+  or as [Firecracker microVMs](/deployment/kubernetes/craft-firecracker). With Docker Compose,
+  they run as Docker containers on the host ([chat sandboxes](/deployment/local/docker#chat-sandboxes)).
 
 ### Onyx Lite
 

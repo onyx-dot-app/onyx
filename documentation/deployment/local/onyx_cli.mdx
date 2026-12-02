@@ -161,7 +161,9 @@ The upgrade is designed to preserve your customizations:
 - Downgrades to an older version warn and require confirmation or `--allow-downgrade`.
 - On a deployment that used the old Craft overlay (`docker-compose.craft.yml`), install and upgrade remove the overlay
   and its leftover `sandbox-proxy` container. If you edited the overlay, the CLI keeps a backup copy.
-  The CLI no longer accepts `--include-craft`. Use `--include-sandbox` to keep chat sandboxes.
+  The CLI no longer accepts `--include-craft`. To keep chat sandboxes,
+  run `onyx-cli deploy install --include-sandbox` with the same `--dir`, `--project` and `--tag` values.
+  `deploy upgrade` does not take `--include-sandbox`.
 - The old Craft sandbox containers stay after the upgrade, and no Onyx service removes them.
   List them with this command. Replace `onyx` with your Compose project name if it is different:
 
