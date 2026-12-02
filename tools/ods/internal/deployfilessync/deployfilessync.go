@@ -18,7 +18,9 @@ import (
 // exact set the guided installer ships (base + prod compose files, the
 // lite/craft/sandbox/dev overlays, env templates, nginx config, install-root README)
 // and are mirrored at the same relative paths under
-// cli/internal/deploy/deployfiles/embedded/.
+// cli/internal/deploy/deployfiles/embedded/. A listed file that is missing
+// under deployment/ is skipped, so a released ods keeps working after the
+// repo deletes one of these files.
 //
 // docker-compose.yml and docker-compose.prod.yml are themselves generated
 // from docker-compose.template.yml, which is why the sync runs as the second
@@ -62,9 +64,15 @@ type Result struct {
 
 // Check compares every embedded copy against its source file.
 func Check(repoRoot string) ([]Result, error) {
+	if _, err := os.Stat(SourceDir(repoRoot)); err != nil {
+		return nil, fmt.Errorf("failed to find deployment directory: %w", err)
+	}
 	results := make([]Result, 0, len(RelPaths))
 	for _, rel := range RelPaths {
 		source, err := os.ReadFile(filepath.Join(SourceDir(repoRoot), filepath.FromSlash(rel)))
+		if os.IsNotExist(err) {
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to read source %s: %w", rel, err)
 		}

@@ -122,6 +122,20 @@ it("offers fit and zoom controls and a collapsible resizeable sidebar", async ()
 
 // Thumbnail retention
 it("retains rendered thumbnails without starting hidden page previews", async () => {
+  // Thumbnails draw once their box is measured
+  jest.spyOn(global, "ResizeObserver").mockImplementation(
+    (callback) =>
+      ({
+        observe: function (this: ResizeObserver) {
+          callback(
+            [{ contentRect: { width: 600 } } as ResizeObserverEntry],
+            this
+          );
+        },
+        unobserve: () => undefined,
+        disconnect: () => undefined,
+      }) as unknown as ResizeObserver
+  );
   const blob = new Blob(["pdf"]);
   const view = (isActive: boolean) => (
     <PdfDocumentViewer blob={blob} isActive={isActive} onDownload={jest.fn()} />
@@ -135,6 +149,7 @@ it("retains rendered thumbnails without starting hidden page previews", async ()
   expect(screen.getByTestId("thumbnail")).toBe(thumbnail);
   rerender(view(true));
   expect(screen.getByTestId("thumbnail")).toBe(thumbnail);
+  jest.restoreAllMocks();
 });
 
 // Source replacement and asynchronous ownership
