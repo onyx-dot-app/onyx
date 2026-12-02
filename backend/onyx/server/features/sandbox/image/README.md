@@ -36,8 +36,7 @@ manifest. If the content tag does not exist, it builds multi-arch once, pushes
 
 Use that workflow manually only to backfill or repair a supplied application
 tag. Do not publish sandbox-only `v0.1.x` tags or a Docker Hub
-`onyxdotapp/sandbox:dev` tag for new builds. Local development can still build
-`onyxdotapp/sandbox:dev` and load it directly into kind.
+`onyxdotapp/sandbox:dev` tag for new builds.
 
 ### Building locally
 
