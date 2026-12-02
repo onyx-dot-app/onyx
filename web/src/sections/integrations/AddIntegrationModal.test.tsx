@@ -1,5 +1,6 @@
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
+import type { PlaygroundCaps } from "@/lib/playground/caps";
 import AddIntegrationModal, {
   type AddIntegrationStart,
 } from "@/sections/integrations/AddIntegrationModal";
@@ -32,6 +33,11 @@ jest.mock("@/lib/permissions/hooks", () => ({
 // playground nothing is fetched.
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({}),
+}));
+let mockCaps: PlaygroundCaps = {};
+jest.mock("@/lib/playground/hooks", () => ({
+  ...jest.requireActual("@/lib/playground/hooks"),
+  usePlaygroundCaps: () => ({ caps: mockCaps, isLoading: false }),
 }));
 jest.mock("@/lib/mcp/svc", () => ({
   streamMCPServerProbe: (...args: unknown[]) => mockProbe(...args),
@@ -69,6 +75,7 @@ function failure(status: number): Response {
 beforeEach(() => {
   window.history.replaceState(null, "", "/admin/integrations");
   mockProbe.mockReset();
+  mockCaps = {};
   mockGlobalHolder = true;
 });
 afterEach(() => jest.restoreAllMocks());
@@ -454,6 +461,33 @@ describe("MCP server", () => {
     expect(
       screen.queryByRole("combobox", { name: add.owner.title })
     ).not.toBeInTheDocument();
+  });
+
+  test("a deep link opened at the MCP cap checks the server once the cap clears", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    mockCaps = { mcp_servers: { used: 5, limit: 5 } };
+    const start = {
+      kind: "prefill",
+      prefill: {
+        name: "Linear",
+        serverUrl: "https://mcp.example.com/mcp",
+        transport: "STREAMABLE_HTTP",
+        returnTo: "/app/customize/plugins/7?tab=integrations",
+      },
+    } as const;
+    const { rerender } = render(
+      <AddIntegrationModal from="admin" start={start} onClose={jest.fn()} />
+    );
+    expect(
+      await screen.findByText(messages.common.playground.caps.mcpServersTooltip)
+    ).toBeInTheDocument();
+    expect(mockProbe).not.toHaveBeenCalled();
+
+    mockCaps = { mcp_servers: { used: 4, limit: 5 } };
+    rerender(
+      <AddIntegrationModal from="admin" start={start} onClose={jest.fn()} />
+    );
+    await waitFor(() => expect(mockProbe).toHaveBeenCalledTimes(1));
   });
 
   test("a deep link with a bad URL shows the URL error and checks nothing", async () => {

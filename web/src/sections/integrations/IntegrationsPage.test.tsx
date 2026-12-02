@@ -356,6 +356,12 @@ test("on the playground, shows the caps and disables an add option at its cap", 
       escaped(filled(capsCopy.customApis, { used: 1, limit: 5 }))
     )
   ).toBeInTheDocument();
+  // The markdown source, since react-markdown is stubbed above.
+  expect(
+    screen.getByText(
+      /\[Talk to sales\]\(https:\/\/www\.onyx\.app\/contact-sales\)/
+    )
+  ).toBeInTheDocument();
 
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   await user.click(screen.getByRole("button", { name: copy.add.label }));

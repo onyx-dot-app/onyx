@@ -238,13 +238,17 @@ export default function AddIntegrationModal({
   // The owner belongs to the draft of one catalog item.
   const pickedTile = useRef<string | null>(null);
 
+  // The prefill's server is checked once: when the modal opens below the MCP
+  // cap, or later if the cap clears while it is open.
+  const prefillChecked = useRef(false);
   useEffect(() => {
-    if (prefill && !badPrefillUrl && !flowAtCap) {
+    if (prefill && !badPrefillUrl && !flowAtCap && !prefillChecked.current) {
+      prefillChecked.current = true;
       void probeMcp(prefill.name, prefill.serverUrl);
     }
-    return () => run.current?.abort();
-    // Runs once: the prefill is where this modal starts.
-  }, []);
+    // Only the cap can change: the prefill is where this modal starts.
+  }, [flowAtCap]);
+  useEffect(() => () => run.current?.abort(), []);
 
   const shape: Exclude<IntegrationShape, "custom"> =
     detection === null
