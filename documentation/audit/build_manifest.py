@@ -134,6 +134,7 @@ COMPONENT_MAP = [
             "internal-search",
             "citations",
             "file-store-and-user-files",
+            "projects",
             "craft-sandboxes",
         ],
     ),
