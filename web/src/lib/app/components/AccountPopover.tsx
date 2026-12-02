@@ -6,7 +6,9 @@ import { LOGOUT_DISABLED } from "@/lib/constants";
 import { preload } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
+  buildUserProfileImageUrl,
   checkUserIsNoAuthUser,
+  getUserAddressedName,
   getUserDisplayName,
   getUserEmail,
   logout,
@@ -103,7 +105,7 @@ function useSettingsItems({
       render: ({ props }) => (
         <div {...props} ref={userRowRef}>
           <ContentAction
-            sizePreset="main-ui"
+            font="main-ui-action"
             title={
               userResolution === "unavailable"
                 ? t("profileUnavailable.title")
@@ -137,11 +139,10 @@ function useSettingsItems({
           onActivate: (views) => views.push("notifications"),
           render: ({ highlighted, props }) => (
             <LineItemButton
+              font="main-ui-action"
               presentational
               selectVariant="select-heavy"
               interaction={highlighted ? "hover" : "rest"}
-              sizePreset="main-ui"
-              variant="section"
               rounding={2}
               icon={SvgBell}
               title={t("notifications.label")}
@@ -287,6 +288,7 @@ export interface SettingsProps {
 
 export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
   const t = useTranslations("accountPopover");
+  const tSidebar = useTranslations("sidebar");
   const folded = useSidebarFolded();
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, userResolution } = useUser();
@@ -358,9 +360,30 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
         <div id="onyx-user-dropdown">
           <SidebarTab
             icon={(props) => (
-              <div className="w-[16px] flex flex-col justify-center items-center">
-                <UserAvatar user={user} {...props} size={props.size} />
-              </div>
+              <Section width={1} height="auto" className="relative">
+                <UserAvatar
+                  {...props}
+                  name={getUserAddressedName(user)}
+                  email={getUserEmail(user)}
+                  imageUrl={buildUserProfileImageUrl(user)}
+                  size={props.size}
+                />
+                {/* Folded, the label and its count are hidden; a dot on the
+                    avatar keeps unread notifications visible. */}
+                {folded && undismissedCount > 0 && (
+                  <Section
+                    width="auto"
+                    height="auto"
+                    className="absolute -top-0.5 -end-0.5"
+                    role="img"
+                    aria-label={tSidebar("notifications.unreadCount.label", {
+                      count: undismissedCount,
+                    })}
+                  >
+                    <SvgNotificationBubble size={6} />
+                  </Section>
+                )}
+              </Section>
             )}
             rightChildren={
               undismissedCount ? (

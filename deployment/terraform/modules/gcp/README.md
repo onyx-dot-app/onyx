@@ -258,8 +258,9 @@ for it.
 
 A regional GKE Standard cluster with Dataplane V2, private nodes, Workload
 Identity and the Gateway API. The nodes run as a dedicated service account with
-the minimum roles. It creates a main pool, a tainted document-index pool, and
-optional GPU and Craft sandbox pools. It also creates the `onyx` namespace and
+the minimum roles. It creates a main pool, a tainted document-index pool, a
+sandbox pool (on by default, Firecracker on the default machine type), and an
+optional GPU pool. It also creates the `onyx` namespace and
 the `onyx-workload-access` service account.
 
 ### `postgres`
@@ -382,7 +383,9 @@ chart's OpenSearch subchart runs on the tainted index pool.
 Federation lets IAM name a Kubernetes service account directly. The bucket
 grant goes to the `workload_identity_principal` output. There is no Google
 service account to impersonate and no annotation on the Kubernetes service
-account. Use the same output to grant access to other resources.
+account. Use the same output to grant access to other resources. The exception
+is the Firecracker runtime, which is the default; see [Craft sandboxes on
+Firecracker](#craft-sandboxes-on-firecracker).
 
 **Cloud Armor attaches only to an L7 load balancer.** The chart's
 ingress-nginx controller sits behind a Service of type `LoadBalancer`, which is
@@ -404,7 +407,9 @@ it keeps them off.
 **The composition enables the project APIs.** A new project has most of them
 off. `enable_project_apis` turns on Compute, GKE, Cloud SQL Admin, Memorystore,
 Service Networking, Storage, Monitoring, Logging, IAM and Resource Manager.
-With `enable_l7_ingress` it also turns on Certificate Manager. It never turns
+With `enable_l7_ingress` it also turns on Certificate Manager. With the
+sandbox pool on and a runtime other than `"pod"` it also turns on IAM
+Credentials, for GCS signed URLs. It never turns
 them off on destroy, because other workloads may use them.
 
 ## Installing the Onyx Helm chart (after Terraform)
@@ -634,26 +639,136 @@ and limits stay.
 
 ## Craft sandboxes on Firecracker
 
-`craft_sandbox_runtime = "firecracker"` prepares the sandbox nodes for Craft
-Firecracker microVMs, which need `/dev/kvm`. It does not change how Craft runs
-sandboxes: Craft still runs pods until its Firecracker backend ships. Set it
-when you create the pool:
+Chat sandbox tools and Craft run each sandbox as a Firecracker microVM, which
+needs `/dev/kvm`. The defaults make a Firecracker sandbox pool:
 
 ```hcl
-enable_sandbox_node_pool = true
-craft_sandbox_runtime    = "firecracker"
+enable_sandbox_node_pool = true   # default
+craft_sandbox_runtime    = "auto" # default
 ```
 
-With `"firecracker"`, the `gke` module:
+`"auto"` picks `"firecracker"` on an Intel `n2` or `c3`
+`sandbox_node_machine_type` (default `n2-standard-8`) without gVisor, and
+`"pod"` on other pools. Set `"firecracker"` to make the plan fail on a pool
+that cannot run it. Set `"pod"` to keep a pod sandbox pool. Set
+`enable_sandbox_node_pool = false` for no sandbox nodes. Opencode Craft
+sessions still run as pods, so add a pod sandbox pool if you use them:
+
+```hcl
+enable_craft_pod_sandbox_node_pool = true
+```
+
+The `craft_sandbox_runtime` output gives the runtime that the module picked.
+The `sandbox_helm_values` output gives the Onyx chart values that match it, so
+you set the runtime in Terraform only. Expose it in your root module:
+
+```hcl
+output "sandbox_helm_values" {
+  value = module.onyx.sandbox_helm_values
+}
+```
+
+Then pass it to Helm:
+
+```bash
+terraform output -raw sandbox_helm_values > sandbox-values.yaml
+helm upgrade --install onyx onyx/onyx -n onyx -f values.yaml -f sandbox-values.yaml
+```
+
+For a Firecracker pool the output is `craft.sandboxRuntime: auto`, the chart
+default. The chart then runs the host agent on the `onyx.app/kvm=true` nodes.
+The chart defaults select and tolerate the labels and taints below, so you set
+no node values.
+
+With the Firecracker runtime, the `gke` module:
 
 - turns on nested virtualization for the sandbox pool;
 - sets `vm.max_map_count` to `1048576` (COS ships `65530`);
-- adds the label `onyx.app/kvm=true`;
-- keeps Shielded VM secure boot on.
+- adds the label `onyx.app/kvm=true` and the taint `onyx.app/kvm=true:NoSchedule`;
+- keeps Shielded VM secure boot on;
+- creates a Google service account for the Onyx workloads (see below).
 
-The default, `"pod"`, leaves the pool as it is. GCP turns on nested
-virtualization only when it creates a pool, so a change to
-`craft_sandbox_runtime` replaces the sandbox pool.
+Kubelet does not count microVM memory, so only the Firecracker host agent and
+the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes and the
+sandbox image prepuller do not run on the sandbox pool. They run on the pod
+sandbox pool:
+
+```hcl
+enable_craft_pod_sandbox_node_pool  = true
+craft_pod_sandbox_node_machine_type = "n2-standard-4" # default
+craft_pod_sandbox_node_min_count    = 1               # default
+craft_pod_sandbox_node_max_count    = 2               # default
+```
+
+The `gke` module adds this pool under the key `sandboxpod`. It has the label
+`onyx.app/workload=sandbox` and the taint `workload=sandbox:NO_SCHEDULE`, but no
+`onyx.app/kvm` label or taint, and no nested virtualization. These match the
+chart's `sandboxPod` defaults, so you set no extra values. The boot disk is
+`sandbox_node_disk_size_gb`. One pod sandbox requests about 1.1 vCPU, 2.3 GiB
+of memory and 5.5 GiB of ephemeral storage. The flag needs
+`enable_sandbox_node_pool = true` and a runtime other than `"pod"`. When
+`"auto"` picks `"pod"`, the module does not make this pool.
+The `onyx` composition passes only `enable_craft_pod_sandbox_node_pool`; call
+the `gke` module directly to change the size.
+
+Unlike the other tainted pools, the Firecracker pool and the pod sandbox pool
+start with one node in each zone of the cluster (when their minimum is above 0).
+Their first workloads are DaemonSets (the host agent and the sandbox image
+prepuller), and a DaemonSet never makes the autoscaler add a node. GKE does not
+grow an empty pool to its minimum. Later, the autoscaler scales each pool
+between its minimum and maximum. The start size applies only when the module
+creates a pool. On a Firecracker pool that has no nodes, resize it by hand.
+Use the cluster location (the `location` output: the region, or the zone of a
+zonal cluster). `--num-nodes` counts the nodes in each zone. The autoscaler
+then keeps the pool between its minimum and maximum:
+
+```bash
+gcloud container clusters resize <cluster> --node-pool <sandbox pool> \
+  --num-nodes 1 --location <cluster location>
+```
+
+### Signed GCS URLs
+
+Craft Firecracker gives sandboxes signed GCS URLs. Without a key file, a signed
+URL is signed through the IAM `signBlob` API, which needs a Google service
+account. The direct Workload Identity principal has none, so with the Firecracker
+runtime the `gke` module:
+
+- creates the Google service account `<cluster name>-workload` (shortened with
+  a digest for long names);
+- maps `onyx-workload-access` to it: the
+  `iam.gke.io/gcp-service-account` annotation and
+  `roles/iam.workloadIdentityUser` for that Kubernetes service account only;
+- grants the account `roles/iam.serviceAccountTokenCreator` on itself, which
+  holds `iam.serviceAccounts.signBlob`.
+
+The pods then act as the Google service account, so `workload_identity_principal`
+becomes `serviceAccount:<email>` and the file store bucket grant moves to it.
+The `workload_google_service_account_email` output names the account. It is
+null with `"pod"`. Grants that you made to the old `principal://` member on
+other resources do not move; grant them again to the new member.
+
+If you set `create_workload_service_account = false` on the `gke` module, the
+chart creates the Kubernetes service account. Add the annotation in the values:
+
+```yaml
+serviceAccount:
+  annotations:
+    iam.gke.io/gcp-service-account: <workload_google_service_account_email output>
+```
+
+GCP turns on nested virtualization only when it creates a pool, so a change of
+the picked runtime replaces the sandbox pool. The replacement pool comes
+up before the old one drains. Pod sandboxes on the old pool stop when GKE
+drains it, and new pod sandboxes go to the pod sandbox pool.
+
+**Onyx v6: the sandbox pool is on by default.** `enable_sandbox_node_pool` now
+defaults to true and `craft_sandbox_runtime` to `"auto"`. Before you apply:
+
+- For no sandbox nodes, set `enable_sandbox_node_pool = false`.
+- To keep an existing pod sandbox pool, set `craft_sandbox_runtime = "pod"`.
+  Otherwise GKE replaces the pool, and the file store grant moves to the
+  Google service account (see "Signed GCS URLs" below).
 
 Node requirements:
 
@@ -664,8 +779,9 @@ Node requirements:
 | Image | `COS_CONTAINERD` (fixed) | — |
 | Pool | — | `sandbox_gvisor_enabled = true` |
 
-The module refuses a blocked machine type, and gVisor with Firecracker on the
-same pool. These setups must keep `craft_sandbox_runtime = "pod"`:
+With `"firecracker"`, the module refuses a blocked machine type, and gVisor
+with Firecracker on the same pool. With `"auto"`, these setups get the pod
+runtime:
 
 - Autopilot. It blocks privileged pods and nested virtualization.
 - AMD or Arm machine types. GCP gives them no nested virtualization.

@@ -1,7 +1,7 @@
 import json
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -49,6 +49,7 @@ from onyx.db.enums import (
 from onyx.db.index_attempt import create_synthetic_seed_attempt, expire_index_attempts
 from onyx.db.llm import (
     fetch_default_model,
+    fetch_model_configuration_by_id,
     update_default_contextual_model,
     update_no_default_contextual_rag_provider,
 )
@@ -64,6 +65,7 @@ from onyx.db.port_attempt import (
     port_backfill_has_pending_work,
 )
 from onyx.db.search_settings import (
+    cc_pairs_with_full_run_in_progress,
     clear_reclaim_intent__no_commit,
     create_search_settings,
     delete_search_settings,
@@ -109,6 +111,7 @@ from onyx.server.manage.models import (
     VectorQuantizationSupport,
 )
 from onyx.server.models import IdReturn
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.runtime.onyx_runtime import OnyxRuntime
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.utils.audit import (
@@ -134,7 +137,12 @@ from shared_configs.embedding_models import (
 from shared_configs.enums import EmbeddingProvider
 from shared_configs.utils import clean_model_name
 
-router = APIRouter(prefix="/search-settings")
+router = APIRouter(
+    prefix="/search-settings",
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.EMBEDDING))
+    ],
+)
 logger = setup_logger()
 
 
@@ -149,6 +157,8 @@ def set_new_search_settings(
     Only one re-index runs at a time. This raises CONFLICT instead of superseding an
     existing one: either a secondary FUTURE is already in flight, or an INSTANT
     switchover is still backfilling the live index. Cancel the running re-index first.
+    It also raises CONFLICT while a connector runs a full re-index or a backfill on
+    PRESENT (see cc_pairs_with_full_run_in_progress).
 
     Embedding models only move forward: legacy models are refused as a new target,
     except for a re-index with the PRESENT model (see _check_embedding_model_target).
@@ -232,6 +242,22 @@ def set_new_search_settings(
             OnyxErrorCode.CONFLICT,
             "A re-index is already in progress. Cancel it before starting a new one.",
         )
+
+    # A connector that crawls from the beginning or backfills during the port adds
+    # documents FUTURE's incremental catch-up never fetches. The connector
+    # endpoints refuse such runs once the reindex exists and the beat holds queued
+    # ones until the swap; refuse the reindex while one is already running.
+    if search_settings_new.switchover_type != SwitchoverType.INSTANT:
+        running_full_runs = cc_pairs_with_full_run_in_progress(
+            db_session, search_settings.id
+        )
+        if running_full_runs:
+            names = ", ".join(f"'{name}'" for _, name in running_full_runs[:5])
+            raise OnyxError(
+                OnyxErrorCode.CONFLICT,
+                f"A full re-index or backfill is running or queued for {names}. "
+                "Wait for it to finish before starting a re-index.",
+            )
 
     # Upgrade-only: a new target must be the PRESENT model or a selectable model.
     # Runs before anything below writes or commits.
@@ -786,7 +812,7 @@ def delete_search_settings_endpoint(
             search_settings_id=deletion_request.search_settings_id,
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
 
 
 @router.get("/vector-quantization-support", dependencies=[Depends(require_vector_db)])
@@ -1262,9 +1288,7 @@ def validate_contextual_rag_model(
                 "model is configured, and no tenant default exists.",
             )
         return
-    from onyx.db.models import ModelConfiguration
-
-    model = db_session.get(ModelConfiguration, model_configuration_id)
+    model = fetch_model_configuration_by_id(db_session, model_configuration_id)
     if model is None:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,

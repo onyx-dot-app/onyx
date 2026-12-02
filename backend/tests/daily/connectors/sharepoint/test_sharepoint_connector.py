@@ -109,26 +109,24 @@ EXPECTED_PAGES = [
 EXPECTED_HIERARCHY_ACCESS = ExternalAccess(
     external_user_emails=set(),
     external_user_group_ids={
-        "sharepoint_https://danswerai.sharepoint.com/sites/sharepoint-tests::sharepoint-tests members",
-        "sharepoint_https://danswerai.sharepoint.com/sites/sharepoint-tests::sharepoint-tests owners",
-        "sharepoint_https://danswerai.sharepoint.com/sites/sharepoint-tests::sharepoint-tests visitors",
-        "sharepoint_sharepoint-tests members_b1e591ce-fda6-4f5f-8ef3-eac8296a5b1d",
-        "sharepoint_sharepoint-tests owners_b1e591ce-fda6-4f5f-8ef3-eac8296a5b1d",
+        "https://danswerai.sharepoint.com/sites/sharepoint-tests::sharepoint-tests members",
+        "https://danswerai.sharepoint.com/sites/sharepoint-tests::sharepoint-tests owners",
+        "https://danswerai.sharepoint.com/sites/sharepoint-tests::sharepoint-tests visitors",
+        "b1e591ce-fda6-4f5f-8ef3-eac8296a5b1d",
     },
     is_public=False,
 )
 EXPECTED_PERMISSION_SYNC_HIERARCHY_ACCESS = ExternalAccess(
     external_user_emails=set(),
     external_user_group_ids={
-        "sharepoint_https://danswerai.sharepoint.com/sites/permisisonsync::permisison sync members",
-        "sharepoint_https://danswerai.sharepoint.com/sites/permisisonsync::permisison sync owners",
-        "sharepoint_https://danswerai.sharepoint.com/sites/permisisonsync::permisison sync visitors",
-        "sharepoint_https://danswerai.sharepoint.com/sites/permisisonsync::test group",
-        "sharepoint_inner group test_4054a013-e061-43fc-95ed-103c3a8c94d5",
-        "sharepoint_permisison sync members_5c0de9c9-6d58-452d-8b35-e5a18f583799",
-        "sharepoint_permisison sync owners_5c0de9c9-6d58-452d-8b35-e5a18f583799",
-        "sharepoint_sharepoint group sync 365 group members_757ef1f5-0bfb-44b4-8d03-3b0dc5c862d1",
-        "sharepoint_sharepoint group sync test_3ae47611-eadb-45b0-89c8-ad454fc04b12",
+        "https://danswerai.sharepoint.com/sites/permisisonsync::permisison sync members",
+        "https://danswerai.sharepoint.com/sites/permisisonsync::permisison sync owners",
+        "https://danswerai.sharepoint.com/sites/permisisonsync::permisison sync visitors",
+        "https://danswerai.sharepoint.com/sites/permisisonsync::test group",
+        "4054a013-e061-43fc-95ed-103c3a8c94d5",
+        "5c0de9c9-6d58-452d-8b35-e5a18f583799",
+        "757ef1f5-0bfb-44b4-8d03-3b0dc5c862d1",
+        "3ae47611-eadb-45b0-89c8-ad454fc04b12",
     },
     is_public=False,
 )
@@ -447,6 +445,11 @@ def test_sharepoint_connector_poll(
         )
         doc = found_documents[0]
         assert doc.semantic_identifier == "test1.docx"
+        assert (
+            doc.source_mime_type
+            == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
+        assert doc.source_size_bytes is not None and doc.source_size_bytes > 0
         verify_document_content(
             doc,
             next(

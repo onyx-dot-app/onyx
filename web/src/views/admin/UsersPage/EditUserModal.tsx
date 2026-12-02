@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Divider } from "@opal/components";
 import { SvgUsers, SvgUser, SvgLogOut } from "@opal/icons";
@@ -37,7 +37,11 @@ export default function EditUserModal({
 }: EditUserModalProps) {
   const t = useTranslations("admin.users");
   // defaults included; backend rejects the unsafe removals (last admin, self)
-  const { data: allGroups, isLoading: groupsLoading } = useGroups(true);
+  const {
+    data: allGroups,
+    isLoading: groupsLoading,
+    refreshGroups,
+  } = useGroups(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -115,10 +119,13 @@ export default function EditUserModal({
       }
 
       onMutate();
+      refreshGroups();
       toast.success(t("editModal.toasts.updated"));
       onClose();
     } catch (err) {
-      onMutate(); // refresh to show partially-applied state
+      // refresh to show partially-applied state
+      onMutate();
+      refreshGroups();
       toast.error(
         err instanceof Error ? err.message : t("editModal.toasts.error")
       );
@@ -128,17 +135,13 @@ export default function EditUserModal({
   };
 
   const displayName = user.personal_name ?? user.email;
-  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
-  const contentRef = useCallback((node: HTMLDivElement | null) => {
-    setContentEl(node);
-  }, []);
 
   return (
     <Modal
       open
       onOpenChange={(isOpen) => !isOpen && !isSubmitting && onClose()}
     >
-      <Modal.Content width="sm" ref={contentRef}>
+      <Modal.Content width="sm">
         <Modal.Header
           icon={SvgUsers}
           title={t("editModal.title")}
@@ -159,11 +162,7 @@ export default function EditUserModal({
               justifyContent="start"
               className="bg-background-tint-02 rounded-08"
             >
-              <Dropdown
-                open={popoverOpen}
-                onOpenChange={setPopoverOpen}
-                container={contentEl}
-              >
+              <Dropdown open={popoverOpen} onOpenChange={setPopoverOpen}>
                 <Dropdown.Trigger asChild typeIn behavior="open">
                   <InputTypeIn
                     value={searchTerm}
@@ -173,7 +172,7 @@ export default function EditUserModal({
                       setPopoverOpen(true);
                     }}
                     placeholder={t("editModal.search.placeholder")}
-                    searchIcon
+                    icon="search"
                     aria-label={t("editModal.search.placeholder")}
                   />
                 </Dropdown.Trigger>

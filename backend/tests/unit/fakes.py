@@ -4,6 +4,7 @@ import builtins
 from collections.abc import Collection
 
 from onyx.cache.interface import CacheBackend, CacheLock
+from onyx.integrations.models import CallCredentials
 
 
 class FakeLock(CacheLock):
@@ -67,9 +68,36 @@ class FakeCache(CacheBackend):
         self.set(key, value, ex=ex)
         return True
 
+    def replace_if_value(
+        self,
+        key: str,
+        expected: bytes,
+        value: str | bytes | int | float,
+        ex: int | None = None,
+    ) -> bool:
+        if self.store.get(key) != expected:
+            return False
+        self.expiries.pop(key, None)
+        self.set(key, value, ex=ex)
+        return True
+
+    def incr(self, key: str, ex: int | None = None) -> int:
+        count = int(self.store.get(key, b"0")) + 1
+        self.store[key] = str(count).encode()
+        if ex is not None:
+            self.expiries[key] = ex
+        return count
+
     def delete(self, key: str) -> None:
         self.store.pop(key, None)
+        self.sets.pop(key, None)
         self.expiries.pop(key, None)
+
+    def delete_if_value(self, key: str, expected: bytes) -> bool:
+        if self.store.get(key) != expected:
+            return False
+        self.delete(key)
+        return True
 
     def delete_prefix(self, prefix: str) -> None:
         if not prefix:
@@ -88,6 +116,16 @@ class FakeCache(CacheBackend):
     def set_remove(self, key: str, member: str | bytes) -> None:
         value = member if isinstance(member, bytes) else member.encode()
         self.sets.get(key, set()).discard(value)
+
+    def set_contains(self, key: str, member: str | bytes) -> bool:
+        value = member if isinstance(member, bytes) else member.encode()
+        return value in self.sets.get(key, set())
+
+    def set_replace(self, key: str, members: Collection[str | bytes]) -> None:
+        self.sets[key] = {
+            member if isinstance(member, bytes) else member.encode()
+            for member in members
+        }
 
     def set_members(self, key: str, *, limit: int) -> list[bytes]:
         if limit < 1:
@@ -118,3 +156,13 @@ class FakeCache(CacheBackend):
 
     def blpop(self, keys: list[str], timeout: int = 0) -> tuple[bytes, bytes] | None:
         raise NotImplementedError
+
+
+# The credential of an integration with no sign-in.
+NO_CREDENTIALS = CallCredentials(
+    integration_id=0,
+    auth_method=None,
+    connection_id=None,
+    connection_user_id=None,
+    headers={},
+)

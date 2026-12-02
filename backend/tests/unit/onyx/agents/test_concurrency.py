@@ -17,23 +17,18 @@ from onyx.agents.events import (
     MessageUpdateEvent,
     ToolUpdateEvent,
 )
-from onyx.agents.models import RunStatus, ToolCallContext
+from onyx.agents.models import RunHooks, RunStatus, ToolCallContext
 from onyx.agents.runtime import Agent, RunFailed
-from onyx.agents.tools import AgentTool, ToolInvocation, ToolProgress
+from onyx.agents.tools import AgentTool, ChildRunWait, ToolInvocation, ToolProgress
 from onyx.context.search.models import SearchDocsResponse
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import (
     AssistantMessage,
     GenerationContentEvent,
-    GenerationRequestParams,
-    ReasoningEffort,
     TextContent,
     TextDeltaEvent,
-    ThinkingBlock,
-    ThinkingDeltaEvent,
     ToolCall,
-    ToolCallDeltaEvent,
     ToolCallEndEvent,
     ToolDefinition,
     ToolResult,
@@ -119,7 +114,7 @@ def test_nested_parallel_children_and_grandchildren_keep_context() -> None:
             observed.append(tenant.get())
         return AssistantMessage(content=[TextContent(text=tenant.get())])
 
-    def delegate(invocation: ToolInvocation) -> ToolResult:
+    def delegate(invocation: ToolInvocation) -> ChildRunWait:
         token = tenant.set(invocation.call_id)
         try:
             child = Agent(
@@ -129,13 +124,11 @@ def test_nested_parallel_children_and_grandchildren_keep_context() -> None:
             spawned = invocation.agents.spawn_agent(
                 child, name=invocation.call_id, description="", messages=[], max_steps=1
             )
-            result = invocation.agents.wait_run(spawned.run_id, timeout=4)
-            assert result is not None
-            return ToolResult(content=result.output.text)
+            return ChildRunWait(run_ids=[spawned.run_id])
         finally:
             tenant.reset(token)
 
-    def parent_tool(invocation: ToolInvocation) -> ToolResult:
+    def parent_tool(invocation: ToolInvocation) -> ChildRunWait:
         child = Agent(
             FakeModelClient(
                 lambda *_: AssistantMessage(
@@ -154,14 +147,16 @@ def test_nested_parallel_children_and_grandchildren_keep_context() -> None:
                         name="leaf", description="", parameters={}
                     ),
                     execute=delegate,
+                    result_from_children=lambda _invocation, _children: ToolResult(
+                        content="done"
+                    ),
                 )
             ],
         )
         spawned = invocation.agents.spawn_agent(
             child, name=invocation.call_id, description="", messages=[], max_steps=1
         )
-        assert invocation.agents.wait_run(spawned.run_id, timeout=5) is not None
-        return ToolResult(content="done")
+        return ChildRunWait(run_ids=[spawned.run_id])
 
     root = Agent(
         FakeModelClient(
@@ -176,6 +171,9 @@ def test_nested_parallel_children_and_grandchildren_keep_context() -> None:
             AgentTool(
                 definition=ToolDefinition(name="parent", description="", parameters={}),
                 execute=parent_tool,
+                result_from_children=lambda _invocation, _children: ToolResult(
+                    content="done"
+                ),
             )
         ],
     )
@@ -214,7 +212,7 @@ def test_child_thread_start_failure_rolls_back_registration(
     coordinator = AgentCoordinator()
     original = runtime.start_thread_with_context
 
-    def delegate(invocation: ToolInvocation) -> ToolResult:
+    def delegate(invocation: ToolInvocation) -> ChildRunWait:
         def fail(*_args: object, **_kwargs: object) -> None:
             raise RuntimeError("cannot start child")
 
@@ -225,13 +223,12 @@ def test_child_thread_start_failure_rolls_back_registration(
                     child, name="child", description="", messages=[], max_steps=1
                 )
         assert coordinator.registration(child.id) is None
-        assert coordinator.active_run(child.id) is None
+        assert coordinator.newest_run(child.id) is None
         assert child.id not in coordinator._state.latest
         spawned = invocation.agents.spawn_agent(
             child, name="child", description="", messages=[], max_steps=1
         )
-        assert invocation.agents.wait_run(spawned.run_id, timeout=2) is not None
-        return ToolResult(content="recovered")
+        return ChildRunWait(run_ids=[spawned.run_id])
 
     root = Agent(
         FakeModelClient(
@@ -246,6 +243,9 @@ def test_child_thread_start_failure_rolls_back_registration(
                     name="delegate", description="", parameters={}
                 ),
                 execute=delegate,
+                result_from_children=lambda _invocation, _children: ToolResult(
+                    content="recovered"
+                ),
             )
         ],
     )
@@ -289,7 +289,7 @@ def test_terminal_snapshot_rejects_late_tool_result() -> None:
             ),
         ],
     )
-    agent.before_tool_call = before_call
+    agent.feature = RunHooks(before_tool_call=before_call)
     run = agent.start(max_steps=1)
     try:
         with pytest.raises(RunFailed):
@@ -342,7 +342,7 @@ def test_discovery_reads_run_status_without_holding_coordinator_lock(
 
     monkeypatch.setattr(Run, "status", property(status))
     discovery = start_thread_future(
-        lambda: coordinator.discover_children("root"), name="test-discovery"
+        lambda: coordinator.discover_agents(), name="test-discovery"
     )
     try:
         assert status_entered.wait(2)
@@ -609,100 +609,36 @@ def test_child_events_use_one_queue_entry_and_reach_late_parent_listener() -> No
         dispatcher.close()
 
 
-def test_progress_delivery_isolates_producer_and_listeners() -> None:
-    dispatcher = concurrency.EventDispatcher()
-    delivery = concurrency.EventDelivery(dispatcher)
-    entered = threading.Event()
-    release = threading.Event()
-    received: list[list[str]] = []
-
-    def mutate(event: AgentEvent) -> None:
-        if isinstance(event, AgentStartEvent):
-            entered.set()
-            assert release.wait(3)
-        if isinstance(event, ToolUpdateEvent):
-            details = event.progress.details
-            assert isinstance(details, SearchDocsResponse)
-            details.queries.append("listener mutation")
-
-    def observe(event: AgentEvent) -> None:
-        if isinstance(event, ToolUpdateEvent):
-            details = event.progress.details
-            assert isinstance(details, SearchDocsResponse)
-            received.append(list(details.queries))
-
-    delivery.subscribe(mutate)
-    delivery.subscribe(observe)
-    try:
-        delivery.publish(AgentStartEvent(run_id="run"))
-        assert entered.wait(2)
-        details = SearchDocsResponse(
-            search_docs=[], citation_mapping={}, queries=["first"]
-        )
-        delivery.publish(
-            ToolUpdateEvent(
-                run_id="run",
-                message_id="message",
-                step_index=0,
-                tool_call=ToolCall(id="call", name="search", arguments={}),
-                progress=ToolProgress(details=details),
-            )
-        )
-        details.queries.append("producer mutation")
-        release.set()
-        delivery.close()
-        assert delivery.tracker.wait_idle(2)
-        assert received == [["first"]]
-        assert details.queries == ["first", "producer mutation"]
-    finally:
-        release.set()
-        delivery.close()
-        dispatcher.close()
-
-
-def test_child_delivery_copies_only_for_actual_listeners() -> None:
-    dispatcher = concurrency.EventDispatcher()
-    parent = concurrency.EventDelivery(dispatcher)
-    child = concurrency.EventDelivery(parent=parent)
-    grandchild = concurrency.EventDelivery(parent=child)
-    received: list[str] = []
-    parent.subscribe(lambda event: received.append(event.run_id))
-    try:
-        with patch.object(
-            AgentStartEvent,
-            "model_copy",
-            autospec=True,
-            side_effect=AgentStartEvent.model_copy,
-        ) as copy_event:
-            grandchild.publish(AgentStartEvent(run_id="grandchild"))
-            assert grandchild.tracker.wait_idle(2)
-            assert child.tracker.wait_idle(2)
-            assert parent.tracker.wait_idle(2)
-            assert received == ["grandchild"]
-            # Queue ownership requires one copy; empty delivery channels require none.
-            assert copy_event.call_count == 1
-    finally:
-        grandchild.close()
-        child.close()
-        parent.close()
-        dispatcher.close()
+def _update(generation_event: GenerationContentEvent) -> MessageUpdateEvent:
+    return MessageUpdateEvent(
+        run_id="child",
+        message_id="message",
+        step_index=0,
+        generation_event=generation_event,
+    )
 
 
 @pytest.mark.parametrize(
-    "update",
+    "event",
     [
-        TextDeltaEvent(content_index=0, text="Answer"),
-        TextDeltaEvent(content_index=0, text=""),
-        ThinkingDeltaEvent(content_index=0, text="Reasoning"),
-        ToolCallDeltaEvent(content_index=0, arguments_delta='{"query":'),
+        _update(TextDeltaEvent(content_index=0, text="Answer")),
+        ToolUpdateEvent(
+            run_id="child",
+            message_id="message",
+            step_index=0,
+            tool_call=ToolCall(id="call", name="search", arguments={}),
+            progress=ToolProgress(
+                details=SearchDocsResponse(
+                    search_docs=[], citation_mapping={}, queries=["first"]
+                )
+            ),
+        ),
     ],
+    ids=["delta", "progress"],
 )
-def test_deltas_are_shared_across_listeners_and_ancestors(
-    update: GenerationContentEvent,
-) -> None:
-    event = MessageUpdateEvent(
-        run_id="child", message_id="message", step_index=0, generation_event=update
-    )
+def test_events_are_shared_across_listeners_and_ancestors(event: AgentEvent) -> None:
+    """Published events are immutable, so every listener gets the published
+    object, without a copy or serialization."""
     dispatcher = concurrency.EventDispatcher()
     parent = concurrency.EventDelivery(dispatcher)
     child = concurrency.EventDelivery(parent=parent)
@@ -732,143 +668,6 @@ def test_deltas_are_shared_across_listeners_and_ancestors(
         child.close()
         parent.close()
         dispatcher.close()
-
-
-@pytest.mark.parametrize(
-    "update",
-    [
-        TextDeltaEvent(
-            content_index=0,
-            text="Answer",
-            request_params=GenerationRequestParams(
-                model_name="test",
-                model_provider="test",
-                reasoning_effort=ReasoningEffort.AUTO,
-                max_tokens=None,
-                sent_kwargs={"temperature": 0},
-            ),
-        ),
-        ThinkingDeltaEvent(content_index=0, text="Reasoning", blocks=[]),
-        ThinkingDeltaEvent(
-            content_index=0,
-            blocks=[ThinkingBlock(thinking="Reasoning", signature="signature")],
-        ),
-        ToolCallEndEvent(
-            content_index=0, tool_call=ToolCall(id="call", name="search", arguments={})
-        ),
-    ],
-)
-def test_mutable_generation_payloads_are_isolated(
-    update: GenerationContentEvent,
-) -> None:
-    event = MessageUpdateEvent(
-        run_id="child", message_id="message", step_index=0, generation_event=update
-    )
-    expected = event.model_copy(deep=True)
-    dispatcher = concurrency.EventDispatcher()
-    parent = concurrency.EventDelivery(dispatcher)
-    child = concurrency.EventDelivery(parent=parent)
-    entered = threading.Event()
-    release = threading.Event()
-    received: list[MessageUpdateEvent] = []
-
-    def mutate_payload(event: MessageUpdateEvent, value: str) -> None:
-        payload = event.generation_event
-        if isinstance(payload, TextDeltaEvent):
-            assert payload.request_params is not None
-            payload.request_params.sent_kwargs["mutation"] = value
-        elif isinstance(payload, ThinkingDeltaEvent):
-            assert payload.blocks is not None
-            payload.blocks.append(ThinkingBlock(thinking=value))
-        else:
-            assert isinstance(payload, ToolCallEndEvent)
-            payload.tool_call.arguments["mutation"] = value
-
-    def mutate(event: AgentEvent) -> None:
-        if isinstance(event, AgentStartEvent):
-            entered.set()
-            assert release.wait(3)
-        elif isinstance(event, MessageUpdateEvent):
-            mutate_payload(event, "listener")
-
-    def observe(event: AgentEvent) -> None:
-        if isinstance(event, MessageUpdateEvent):
-            received.append(event)
-
-    child.subscribe(mutate)
-    child.subscribe(observe)
-    parent.subscribe(observe)
-    try:
-        child.publish(AgentStartEvent(run_id="blocked"))
-        assert entered.wait(2)
-        child.publish(event)
-        mutate_payload(event, "producer")
-        release.set()
-        assert child.tracker.wait_idle(2)
-        assert parent.tracker.wait_idle(2)
-        assert not child.failed.is_set()
-        assert not parent.failed.is_set()
-        assert received == [expected, expected]
-        assert received[0] is not received[1]
-    finally:
-        release.set()
-        child.close()
-        parent.close()
-        dispatcher.close()
-
-
-@pytest.mark.parametrize("extend_envelope", [False, True])
-def test_extended_events_keep_snapshot_isolation(extend_envelope: bool) -> None:
-    class AnnotatedDelta(TextDeltaEvent):
-        notes: list[str]
-
-    class AnnotatedUpdate(MessageUpdateEvent):
-        notes: list[str]
-
-    event: MessageUpdateEvent
-    if extend_envelope:
-        extended = AnnotatedUpdate(
-            run_id="run",
-            message_id="message",
-            step_index=0,
-            generation_event=TextDeltaEvent(content_index=0, text="Answer"),
-            notes=[],
-        )
-        event = extended
-        notes = extended.notes
-    else:
-        update = AnnotatedDelta(content_index=0, text="Answer", notes=[])
-        event = MessageUpdateEvent(
-            run_id="run", message_id="message", step_index=0, generation_event=update
-        )
-        notes = update.notes
-    expected = event.model_copy(deep=True)
-    delivery = concurrency.EventDelivery()
-    entered = threading.Event()
-    release = threading.Event()
-    received: list[AgentEvent] = []
-
-    def observe(event: AgentEvent) -> None:
-        if isinstance(event, AgentStartEvent):
-            entered.set()
-            assert release.wait(3)
-        else:
-            received.append(event)
-
-    delivery.subscribe(observe)
-    try:
-        delivery.publish(AgentStartEvent(run_id="blocked"))
-        assert entered.wait(2)
-        delivery.publish(event)
-        notes.append("producer mutation")
-        release.set()
-        assert delivery.tracker.wait_idle(2)
-        assert not delivery.failed.is_set()
-        assert received == [expected]
-        assert received[0] is not event
-    finally:
-        release.set()
-        delivery.close()
 
 
 def test_empty_event_remains_pending_until_ancestor_delivery_finishes() -> None:

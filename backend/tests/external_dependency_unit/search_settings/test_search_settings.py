@@ -140,13 +140,14 @@ def _run_indexing_pipeline_with_mocks(
 
     run_indexing_pipeline(
         document_batch=[],
-        request_id=None,
         embedder=MagicMock(),
         document_index=MagicMock(),
         db_session=db_session,
         tenant_id="public",
         adapter=MagicMock(),
         chunker=MagicMock(chunk_token_limit=512),
+        # What a caller resolves when its batch starts: the live PRESENT row.
+        written_search_settings_id=get_current_search_settings(db_session).id,
     )
 
 

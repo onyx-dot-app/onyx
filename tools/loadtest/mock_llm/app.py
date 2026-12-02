@@ -101,6 +101,11 @@ def list_models() -> JSONResponse:
                 for name in (
                     "mock-profile-chat-v1",
                     "mock-profile-search-v1",
+                    "mock-profile-search-v1-codebatched",
+                    "mock-profile-code-v1",
+                    "mock-profile-code-v1-claude",
+                    "mock-profile-code-v1-tail100",
+                    "mock-profile-code-v1-claude-tail100",
                     "mock-profile-research-v1-agents2",
                     "mock-profile-held-v1",
                     "mock-model",

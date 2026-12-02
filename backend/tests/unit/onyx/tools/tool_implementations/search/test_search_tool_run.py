@@ -1,15 +1,18 @@
 import threading
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from threading import Barrier
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from opensearchpy import AuthorizationException, RequestError, TransportError
 
+from onyx.agents.models import RunHooks
 from onyx.agents.runtime import Agent
 from onyx.agents.tools import ToolInvocation, ToolProgress
-from onyx.configs.constants import DocumentSource
+from onyx.configs.constants import DocumentSource, FederatedConnectorSource
 from onyx.context.search.models import (
     BaseFilters,
     DocumentTimeField,
@@ -17,10 +20,15 @@ from onyx.context.search.models import (
     InferenceSection,
     SearchCycle,
     SearchDocsResponse,
+    Tag,
     TimeFilter,
     UserAccessFilters,
 )
-from onyx.document_index.interfaces import DocumentIndex
+from onyx.document_index.interfaces import (
+    DocumentIndex,
+    DocumentSectionRequest,
+    KeywordTermCounts,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.feature_flags.interface import NoOpFeatureFlagProvider
@@ -35,6 +43,16 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.tools.models import ToolContext
+from onyx.tools.tool_implementations.search.constants import (
+    ANALYZED_QUERY_MAX_CHARS,
+    LLM_NON_CUSTOM_QUERY_WEIGHT,
+    LLM_SEMANTIC_QUERY_WEIGHT,
+    MAX_QUERIES_PER_CALL,
+    MAX_SELECTED_SECTIONS,
+    QUERY_MAX_DISTINCT_TERMS,
+    QUERY_MAX_TERMS,
+    UNANALYZED_QUERY_MAX_CHARS,
+)
 from onyx.tools.tool_implementations.search.models import (
     SearchContext,
     SearchPlanningResult,
@@ -42,6 +60,9 @@ from onyx.tools.tool_implementations.search.models import (
 from onyx.tools.tool_implementations.search.search_tool import (
     SearchTool,
     update_search_context,
+)
+from onyx.tools.tool_implementations.utils import (
+    convert_inference_sections_to_llm_string,
 )
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
@@ -57,6 +78,8 @@ def _make_tool(
     auto_detect_filters: bool = True,
     selection_llm_factory: MagicMock | None = None,
     primary_llm_cost_checked: bool = True,
+    retrieval_only: bool = False,
+    retrieval_context_chunks: int = 0,
 ) -> SearchTool:
     """Instantiate SearchTool with non-DB deps mocked; DB/LLM calls are patched in _run."""
     return SearchTool(
@@ -71,6 +94,8 @@ def _make_tool(
         auto_detect_filters=auto_detect_filters,
         selection_llm_factory=selection_llm_factory,
         primary_llm_cost_checked=primary_llm_cost_checked,
+        retrieval_only=retrieval_only,
+        retrieval_context_chunks=retrieval_context_chunks,
     )
 
 
@@ -84,12 +109,30 @@ def _run(
     progress: list[ToolProgress] | None = None,
     sections: list[InferenceSection] | None = None,
     context: ToolContext | None = None,
+    queries: list[str] | None = None,
+    federated_mock: MagicMock | None = None,
+    search_pipeline_mock: MagicMock | None = None,
+    fusion_mock: MagicMock | None = None,
+    results: list[ToolResult] | None = None,
+    user_message: str = "resolve the ticket",
+    published: list[tuple[ToolProgress, str]] | None = None,
 ) -> MagicMock:
     """Mock retrieval and scope selection; supplied sections exercise context expansion."""
-    mock_search_pipeline = MagicMock(return_value=[])
+    mock_search_pipeline = (
+        search_pipeline_mock
+        if search_pipeline_mock is not None
+        else MagicMock(return_value=[])
+    )
     decide = (
         decide_mock if decide_mock is not None else MagicMock(return_value=decision)
     )
+
+    def record(item: ToolProgress) -> None:
+        if progress is not None:
+            progress.append(item.model_copy(deep=True))
+        if published is not None:
+            published.append((item, item.model_dump_json()))
+
     with (
         patch(f"{MODULE}.get_session_with_current_tenant") as mock_session_ctx,
         patch(
@@ -98,7 +141,12 @@ def _run(
         ),
         patch(f"{MODULE}.get_current_search_settings", return_value=MagicMock()),
         patch(f"{MODULE}.EmbeddingModel"),
-        patch(f"{MODULE}.get_federated_retrieval_functions", return_value=[]),
+        patch(
+            f"{MODULE}.get_federated_retrieval_functions",
+            federated_mock
+            if federated_mock is not None
+            else MagicMock(return_value=[]),
+        ),
         patch(
             f"{MODULE}.fetch_unique_document_sources", return_value=connected_sources
         ),
@@ -106,7 +154,10 @@ def _run(
         patch(f"{MODULE}.keyword_query_expansion", return_value=[]),
         patch(f"{MODULE}.decide_search_scope", decide),
         patch(f"{MODULE}.decide_time_filter", MagicMock(return_value=None)),
-        patch(f"{MODULE}.weighted_reciprocal_rank_fusion", return_value=[]),
+        patch(
+            f"{MODULE}.weighted_reciprocal_rank_fusion",
+            fusion_mock if fusion_mock is not None else MagicMock(return_value=[]),
+        ),
         patch(f"{MODULE}.merge_individual_chunks", return_value=sections or []),
         patch(f"{MODULE}.search_pipeline", mock_search_pipeline),
     ):
@@ -115,20 +166,18 @@ def _run(
         result = tool.run(
             invocation=ToolInvocation(
                 call_id="search",
-                arguments={"queries": ["ticket"]},
+                arguments={"queries": queries or ["ticket"]},
                 cancellation=CancellationSignal(),
-                update=lambda item: (
-                    progress.append(item.model_copy(deep=True))
-                    if progress is not None
-                    else None
-                ),
-                messages=[UserMessage(content="resolve the ticket")],
+                update=record,
+                messages=[UserMessage(content=user_message)],
             ),
             context=(context or ToolContext()).model_copy(
                 update={"skip_search_query_expansion": skip_query_expansion}
             ),
         )
     assert isinstance(result, ToolResult)
+    if results is not None:
+        results.append(result)
     if context is not None:
         context.search_context = update_search_context(
             context.search_context,
@@ -143,6 +192,65 @@ def _run(
             ],
         )
     return mock_search_pipeline
+
+
+@pytest.mark.parametrize(
+    ("selected", "expected"),
+    [(["Engineering Wiki"], ["Engineering Wiki"]), (None, ["Persona Set"])],
+)
+def test_federated_retrieval_uses_selected_document_sets(
+    selected: list[str] | None, expected: list[str]
+) -> None:
+    """Selected document sets replace the persona's sets, as for indexed search."""
+    tool = _make_tool(user_selected_filters=BaseFilters(document_set=selected))
+    tool.persona_search_info.document_set_names = ["Persona Set"]
+    federated = MagicMock(return_value=[])
+
+    with patch(
+        "onyx.db.document_set.filter_document_set_names_by_user_access",
+        return_value=set(selected or []),
+    ):
+        _run(
+            tool,
+            connected_sources=[],
+            skip_query_expansion=True,
+            federated_mock=federated,
+        )
+
+    assert federated.call_args.kwargs["document_set_names"] == expected
+
+
+def _slack_oauth_token(connector_id: int) -> MagicMock:
+    token = MagicMock(federated_connector_id=connector_id)
+    token.federated_connector.source = FederatedConnectorSource.FEDERATED_SLACK
+    token.federated_connector.config = {"channels": ["eng"]}
+    token.token.get_value.return_value = f"slack-token-{connector_id}"
+    return token
+
+
+@pytest.mark.parametrize(
+    ("linked_connector_id", "expected_token"),
+    [(7, "slack-token-7"), (9, "slack-token-9"), (8, None)],
+)
+def test_slack_oauth_search_requires_link_to_selected_document_sets(
+    linked_connector_id: int, expected_token: str | None
+) -> None:
+    tool = _make_tool(user_selected_filters=BaseFilters(document_set=["Eng"]))
+    with (
+        patch(
+            f"{MODULE}.list_federated_connector_oauth_tokens",
+            return_value=[_slack_oauth_token(7), _slack_oauth_token(9)],
+        ),
+        patch(
+            f"{MODULE}.get_federated_connector_document_set_mappings_by_document_set_names",
+            return_value=[MagicMock(federated_connector_id=linked_connector_id)],
+        ) as mappings,
+    ):
+        access_token, _, _ = tool._prefetch_slack_data(MagicMock())
+
+    mappings.assert_called_once()
+    assert mappings.call_args.args[1] == ["Eng"]
+    assert access_token == expected_token
 
 
 def test_empty_search_never_resolves_selection_model() -> None:
@@ -170,6 +278,36 @@ def test_slack_search_over_primary_budget_skips_only_slack_lane() -> None:
 
     assert cost.call_args.kwargs["llm_provider_api_key"] == "primary-key"
     slack.assert_not_called()
+
+
+@pytest.mark.parametrize("tags", [None, [Tag(tag_key="assignee", tag_value="Ada")]])
+def test_tagged_search_skips_federated_and_slack(tags: list[Tag] | None) -> None:
+    """Federated sources cannot apply tags, so their results would ignore them."""
+    tool = _make_tool(
+        user_selected_filters=BaseFilters(tags=tags), auto_detect_filters=False
+    )
+    tool.enable_slack_search = True
+    federated_info = MagicMock()
+    with (
+        patch.object(
+            tool, "_prefetch_slack_data", return_value=("slack-token", None, {})
+        ),
+        patch.object(tool, "_run_slack_search", return_value=[]) as slack,
+    ):
+        pipeline = _run(
+            tool,
+            connected_sources=[DocumentSource.JIRA],
+            skip_query_expansion=True,
+            federated_mock=MagicMock(return_value=[federated_info]),
+        )
+
+    federated_sent = pipeline.call_args.kwargs["prefetched_federated_retrieval_infos"]
+    if tags:
+        slack.assert_not_called()
+        assert federated_sent == []
+    else:
+        slack.assert_called_once()
+        assert federated_sent == [federated_info]
 
 
 @pytest.mark.parametrize("selection_mode", ["configured", "primary", "unavailable"])
@@ -246,6 +384,107 @@ def test_search_uses_one_selection_model_per_invocation(
     assert cost.call_count == (2 if with_slack or selection_mode != "configured" else 0)
 
 
+def _next_chunk(
+    chunk_requests: list[DocumentSectionRequest], **_: object
+) -> list[InferenceChunk]:
+    (request,) = chunk_requests
+    chunk = _section(request.document_id).center_chunk
+    return [
+        chunk.model_copy(
+            update={"chunk_id": 1, "content": f"next chunk of {request.document_id}"}
+        )
+    ]
+
+
+@pytest.mark.parametrize("context_chunks", [0, 2])
+def test_retrieval_only_expands_context_without_model_calls(
+    context_chunks: int,
+) -> None:
+    resolver = MagicMock()
+    decide = MagicMock(return_value=None)
+    tool = _make_tool(
+        selection_llm_factory=resolver,
+        primary_llm_cost_checked=False,
+        retrieval_only=True,
+        retrieval_context_chunks=context_chunks,
+    )
+    tool.enable_slack_search = True
+    index = cast(MagicMock, tool.document_index)
+    index.id_based_retrieval.side_effect = _next_chunk
+    sections = [_section(f"doc-{i}") for i in range(MAX_SELECTED_SECTIONS + 1)]
+    context = ToolContext()
+    with (
+        patch(f"{MODULE}.check_llm_cost_limit_for_provider") as cost,
+        patch.object(tool, "_prefetch_slack_data") as slack_prefetch,
+        patch.object(tool, "_resolve_decision_client") as decision_client,
+        patch(f"{MODULE}.populate_file_ids_on_sections") as populate_file_ids,
+        patch(f"{MODULE}.select_sections_for_expansion") as select,
+        patch(
+            f"{MODULE}.convert_inference_sections_to_llm_string",
+            wraps=convert_inference_sections_to_llm_string,
+        ) as to_llm_string,
+    ):
+        searched = _run(
+            tool,
+            context=context,
+            connected_sources=[DocumentSource.GITHUB],
+            decide_mock=decide,
+            sections=sections,
+        )
+
+    assert sorted(_queries_sent(searched)) == ["resolve the ticket", "ticket"]
+    assert [
+        section.combined_content
+        for section in to_llm_string.call_args.kwargs["top_sections"]
+    ] == [
+        f"content of doc-{i}" + (f"\nnext chunk of doc-{i}" if context_chunks else "")
+        for i in range(MAX_SELECTED_SECTIONS)
+    ]
+    # Each kept section reads only the chunks below it, up to the window.
+    assert [
+        call.kwargs["chunk_requests"][0].max_chunk_ind
+        for call in index.id_based_retrieval.call_args_list
+    ] == [context_chunks] * (MAX_SELECTED_SECTIONS if context_chunks else 0)
+    # One completed search and no expansion or time decision to carry forward.
+    assert len(context.search_context.search_cycles) == 1
+    assert context.search_context.cached_expansion is None
+    assert context.search_context.time_filter_computed is False
+    assert cast(MagicMock, tool.llm).mock_calls == []
+    for step in (
+        decide,
+        slack_prefetch,
+        decision_client,
+        resolver,
+        select,
+        cost,
+        populate_file_ids,
+    ):
+        step.assert_not_called()
+
+
+def test_retrieval_only_ignores_planning_from_earlier_steps() -> None:
+    context = ToolContext()
+    context.search_context = SearchContext(
+        cached_expansion=("rephrased query", ("cached keyword",)),
+        time_filter=TimeFilter(
+            field=DocumentTimeField.UPDATED_AT, start=datetime(2026, 1, 1, tzinfo=UTC)
+        ),
+        time_filter_computed=True,
+    )
+    tool = _make_tool(
+        user_selected_filters=BaseFilters(source_type=[DocumentSource.ASANA]),
+        retrieval_only=True,
+    )
+
+    searched = _run(tool, context=context, connected_sources=[DocumentSource.ASANA])
+
+    assert sorted(_queries_sent(searched)) == ["resolve the ticket", "ticket"]
+    assert all(
+        applied.updated_at_range is None
+        for applied in _filters_passed_to_search(searched)
+    )
+
+
 def _filters_passed_to_search(mock_search_pipeline: MagicMock) -> list[Any]:
     return [
         call.kwargs["chunk_search_request"].user_selected_filters
@@ -266,6 +505,19 @@ def _emitted_filter_sources(progress: list[ToolProgress]) -> list[list[str]]:
         for item in progress
         if isinstance(item.details, SearchDocsResponse) and item.details.sources
     ]
+
+
+def test_a_call_runs_at_most_the_query_limit() -> None:
+    queries = [f"query {index}" for index in range(MAX_QUERIES_PER_CALL + 2)]
+    mock_search_pipeline = _run(
+        _make_tool(),
+        connected_sources=[DocumentSource.SLACK],
+        skip_query_expansion=True,
+        queries=queries,
+    )
+    sent = set(_queries_sent(mock_search_pipeline))
+    assert set(queries[:MAX_QUERIES_PER_CALL]) <= sent
+    assert not set(queries[MAX_QUERIES_PER_CALL:]) & sent
 
 
 def test_decided_scope_is_passed_to_search() -> None:
@@ -720,7 +972,7 @@ def test_sdk_searches_preserve_context_and_call_identity(merge_calls: bool) -> N
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         tools=[tool.bind(lambda: context)],
         # Per-call approval checks prevent merging, even when they permit execution.
-        before_tool_call=None if merge_calls else lambda _: None,
+        feature=RunHooks(before_tool_call=None if merge_calls else lambda _: None),
     )
 
     with (
@@ -877,6 +1129,7 @@ def _run_selection(
     rank: MagicMock,
     decision_client: MagicMock | None,
     expand_effect: Callable[..., InferenceSection] = lambda **kwargs: kwargs["section"],
+    published: list[tuple[ToolProgress, str]] | None = None,
 ) -> tuple[MagicMock, MagicMock, MagicMock, MagicMock]:
     """Run a search that reaches selection; returns the mocks for LLM selection,
     expansion, overlap merging and search-doc conversion."""
@@ -886,7 +1139,6 @@ def _run_selection(
         patch(
             f"{MODULE}.convert_inference_sections_to_search_docs", return_value=[]
         ) as to_docs,
-        patch(f"{MODULE}.get_llm_token_counter", return_value=lambda _: 0),
         patch(f"{MODULE}.rank_sections_listwise", rank),
         patch(
             f"{MODULE}.select_sections_for_expansion",
@@ -903,8 +1155,31 @@ def _run_selection(
             return_value=("evidence", {}),
         ),
     ):
-        _run(tool, connected_sources=[DocumentSource.GITHUB], sections=sections)
+        _run(
+            tool,
+            connected_sources=[DocumentSource.GITHUB],
+            sections=sections,
+            published=published,
+        )
     return select, expand, merge, to_docs
+
+
+def test_published_progress_does_not_change_after_publication() -> None:
+    """The run publishes each update as is, so the tool sends a new value for
+    each one instead of changing one it already sent."""
+    published: list[tuple[ToolProgress, str]] = []
+    sections = [_section(f"doc-{index}") for index in range(3)]
+    _run_selection(
+        _make_tool(),
+        sections,
+        MagicMock(return_value=[0.5] * len(sections)),
+        None,
+        published=published,
+    )
+    assert len(published) >= 3
+    assert [item.model_dump_json() for item, _ in published] == [
+        dump for _, dump in published
+    ]
 
 
 def test_decision_rerank_selects_by_listwise_probability() -> None:
@@ -916,7 +1191,9 @@ def test_decision_rerank_selects_by_listwise_probability() -> None:
     scores[55], scores[3], scores[7] = 0.99, 0.5, 0.5
     rank = MagicMock(return_value=scores)
 
-    select, expand, merge, to_docs = _run_selection(tool, sections, rank, client)
+    with patch("onyx.llm.factory.get_llm_tokenizer_encode_func") as encoder:
+        select, expand, merge, to_docs = _run_selection(tool, sections, rank, client)
+    encoder.assert_not_called()
 
     select.assert_not_called()
     assert rank.call_args.args[0] == sections
@@ -1124,3 +1401,329 @@ def test_failed_rerank_stops_at_the_primary_budget() -> None:
     # The budget error ends the search before the over-budget LLM selects.
     select.assert_not_called()
     merge.assert_not_called()
+
+
+# Bodies OpenSearch returned for an oversized hybrid query, trimmed to the
+# fields that identify the failure.
+_TOO_MANY_CLAUSES_BODY = {
+    "error": {
+        "root_cause": [
+            {
+                "type": "query_shard_exception",
+                "reason": "failed to create query: maxClauseCount is set to 1024",
+            }
+        ],
+        "type": "search_phase_execution_exception",
+        "reason": "all shards failed",
+        "caused_by": {
+            "type": "query_shard_exception",
+            "reason": "failed to create query: maxClauseCount is set to 1024",
+            "caused_by": {
+                "type": "too_many_clauses",
+                "reason": "maxClauseCount is set to 1024",
+            },
+        },
+    },
+    "status": 400,
+}
+_TOO_MANY_NESTED_CLAUSES_BODY = {
+    "error": {
+        "root_cause": [
+            {
+                "type": "too_many_nested_clauses",
+                "reason": "Query contains too many nested clauses; maxClauseCount is set to 1024",
+            }
+        ],
+        "type": "search_phase_execution_exception",
+        "reason": "all shards failed",
+    },
+    "status": 500,
+}
+_CLAUSE_LIMIT_ERRORS = [
+    RequestError(400, "search_phase_execution_exception", _TOO_MANY_CLAUSES_BODY),
+    TransportError(
+        500, "search_phase_execution_exception", _TOO_MANY_NESTED_CLAUSES_BODY
+    ),
+]
+# _run sends the rephrased query, the model's query, then the user message.
+_ORIGINAL_MESSAGE = "resolve the ticket"
+
+
+def _chunk(document_id: str) -> InferenceChunk:
+    return cast(InferenceChunk, MagicMock(document_id=document_id, chunk_id=0))
+
+
+def _pipeline_failing_for(
+    failing_queries: set[str], error: Exception
+) -> tuple[MagicMock, dict[str, list[InferenceChunk]]]:
+    hits = {
+        query: [_chunk(query)]
+        for query in ("rephrased query", "ticket", _ORIGINAL_MESSAGE)
+    }
+
+    def search(**kwargs: Any) -> list[InferenceChunk]:
+        query = kwargs["chunk_search_request"].query
+        if query in failing_queries:
+            raise error
+        return hits[query]
+
+    return MagicMock(side_effect=search), hits
+
+
+@pytest.mark.parametrize("error", _CLAUSE_LIMIT_ERRORS)
+def test_oversized_query_leaves_the_other_queries_to_answer(error: Exception) -> None:
+    pipeline, hits = _pipeline_failing_for({_ORIGINAL_MESSAGE}, error)
+    fusion = MagicMock(return_value=[])
+    results: list[ToolResult] = []
+
+    _run(
+        _make_tool(),
+        connected_sources=[DocumentSource.CONFLUENCE],
+        search_pipeline_mock=pipeline,
+        fusion_mock=fusion,
+        results=results,
+    )
+
+    assert not results[0].is_error
+    fused = fusion.call_args.kwargs
+    assert fused["ranked_results"] == [hits["rephrased query"], hits["ticket"]]
+    assert fused["weights"] == [LLM_SEMANTIC_QUERY_WEIGHT, LLM_NON_CUSTOM_QUERY_WEIGHT]
+
+
+@pytest.mark.parametrize("error", _CLAUSE_LIMIT_ERRORS)
+def test_every_query_oversized_is_a_tool_error(error: Exception) -> None:
+    pipeline, _ = _pipeline_failing_for(
+        {"rephrased query", "ticket", _ORIGINAL_MESSAGE}, error
+    )
+    fusion = MagicMock(return_value=[])
+    results: list[ToolResult] = []
+
+    _run(
+        _make_tool(),
+        connected_sources=[DocumentSource.CONFLUENCE],
+        search_pipeline_mock=pipeline,
+        fusion_mock=fusion,
+        results=results,
+    )
+
+    assert results[0].is_error
+    assert "shorter" in results[0].text
+    fusion.assert_not_called()
+
+
+def test_empty_query_result_is_not_an_oversized_query() -> None:
+    def search(**kwargs: Any) -> list[InferenceChunk]:
+        if kwargs["chunk_search_request"].query == "ticket":
+            return []
+        raise _CLAUSE_LIMIT_ERRORS[0]
+
+    fusion = MagicMock(return_value=[])
+    results: list[ToolResult] = []
+
+    _run(
+        _make_tool(),
+        connected_sources=[DocumentSource.CONFLUENCE],
+        search_pipeline_mock=MagicMock(side_effect=search),
+        fusion_mock=fusion,
+        results=results,
+    )
+
+    assert not results[0].is_error
+    fused = fusion.call_args.kwargs
+    assert fused["ranked_results"] == [[]]
+    assert fused["weights"] == [LLM_NON_CUSTOM_QUERY_WEIGHT]
+
+
+def test_other_index_errors_are_not_treated_as_oversized_queries() -> None:
+    error = AuthorizationException(
+        403,
+        "security_exception",
+        {"error": {"type": "security_exception", "reason": "no permissions"}},
+    )
+    pipeline, _ = _pipeline_failing_for({_ORIGINAL_MESSAGE}, error)
+    fusion = MagicMock(return_value=[])
+    results: list[ToolResult] = []
+
+    _run(
+        _make_tool(),
+        connected_sources=[DocumentSource.CONFLUENCE],
+        search_pipeline_mock=pipeline,
+        fusion_mock=fusion,
+        results=results,
+    )
+
+    assert results[0].is_error
+    assert "security_exception" in results[0].text
+    fusion.assert_not_called()
+
+
+@pytest.mark.parametrize("slack_chunks", [[], [_chunk("slack")]])
+def test_every_index_query_oversized_with_slack(
+    slack_chunks: list[InferenceChunk],
+) -> None:
+    tool = _make_tool()
+    tool.enable_slack_search = True
+    pipeline, _ = _pipeline_failing_for(
+        {"rephrased query", "ticket", _ORIGINAL_MESSAGE}, _CLAUSE_LIMIT_ERRORS[0]
+    )
+    fusion = MagicMock(return_value=[])
+    results: list[ToolResult] = []
+
+    with (
+        patch.object(
+            tool, "_prefetch_slack_data", return_value=("slack-token", None, {})
+        ),
+        # A failed Slack search also returns [].
+        patch.object(tool, "_run_slack_search", return_value=slack_chunks),
+    ):
+        _run(
+            tool,
+            connected_sources=[DocumentSource.SLACK],
+            search_pipeline_mock=pipeline,
+            fusion_mock=fusion,
+            results=results,
+        )
+
+    # Slack results still answer; with none, the model is told to shorten.
+    assert results[0].is_error == (not slack_chunks)
+    if slack_chunks:
+        assert fusion.call_args.kwargs["ranked_results"] == [slack_chunks]
+
+
+_SMALL_TERM_COUNTS = KeywordTermCounts(total=1, distinct=1)
+
+
+def _run_with_user_message(
+    user_message: str,
+    term_counts: KeywordTermCounts | Exception = _SMALL_TERM_COUNTS,
+    retrieval_only: bool = False,
+    skip_query_expansion: bool = False,
+    queries: list[str] | None = None,
+) -> tuple[list[str], MagicMock]:
+    """Returns the queries sent to retrieval and the index term counter."""
+    tool = _make_tool(retrieval_only=retrieval_only)
+    count_terms = cast(MagicMock, tool.document_index).count_keyword_terms
+    if isinstance(term_counts, Exception):
+        count_terms.side_effect = term_counts
+    else:
+        count_terms.return_value = term_counts
+    pipeline = _run(
+        tool,
+        connected_sources=[DocumentSource.CONFLUENCE],
+        user_message=user_message,
+        skip_query_expansion=skip_query_expansion,
+        queries=queries,
+    )
+    return _queries_sent(pipeline), count_terms
+
+
+@pytest.mark.parametrize(
+    ("length", "analyzed"),
+    [(UNANALYZED_QUERY_MAX_CHARS, False), (UNANALYZED_QUERY_MAX_CHARS + 1, True)],
+)
+def test_short_ascii_message_runs_without_analysis(length: int, analyzed: bool) -> None:
+    message = "a" * length
+    sent, count_terms = _run_with_user_message(message)
+
+    assert message in sent
+    assert count_terms.called is analyzed
+
+
+def test_short_non_ascii_message_is_analyzed() -> None:
+    message = "Où est le rapport d'incident ?"
+    sent, count_terms = _run_with_user_message(message)
+
+    assert message in sent
+    count_terms.assert_called_once_with(message)
+
+
+@pytest.mark.parametrize(
+    ("length", "sent_expected"),
+    [(ANALYZED_QUERY_MAX_CHARS, True), (ANALYZED_QUERY_MAX_CHARS + 1, False)],
+)
+def test_message_over_the_character_limit_is_skipped_unanalyzed(
+    length: int, sent_expected: bool
+) -> None:
+    message = "a" * length
+    sent, count_terms = _run_with_user_message(message)
+
+    assert (message in sent) is sent_expected
+    assert count_terms.called is sent_expected
+    assert "ticket" in sent
+
+
+@pytest.mark.parametrize(
+    ("total", "distinct", "sent_expected"),
+    [
+        (QUERY_MAX_TERMS, QUERY_MAX_DISTINCT_TERMS, True),
+        (QUERY_MAX_TERMS + 1, QUERY_MAX_DISTINCT_TERMS, False),
+        (QUERY_MAX_TERMS, QUERY_MAX_DISTINCT_TERMS + 1, False),
+    ],
+)
+def test_analyzed_message_runs_within_the_term_limits(
+    total: int, distinct: int, sent_expected: bool
+) -> None:
+    message = "a" * (UNANALYZED_QUERY_MAX_CHARS + 1)
+    sent, _ = _run_with_user_message(
+        message, KeywordTermCounts(total=total, distinct=distinct)
+    )
+
+    assert (message in sent) is sent_expected
+    assert "ticket" in sent
+
+
+def test_failed_analysis_still_searches_the_message() -> None:
+    message = "a" * (UNANALYZED_QUERY_MAX_CHARS + 1)
+    sent, _ = _run_with_user_message(message, RuntimeError("analyzer unavailable"))
+
+    assert {message, "rephrased query", "ticket"} <= set(sent)
+
+
+def test_generated_echo_of_an_oversized_message_is_skipped() -> None:
+    message = "a" * (ANALYZED_QUERY_MAX_CHARS + 1)
+    sent, _ = _run_with_user_message(message, queries=[message.upper(), "ticket"])
+
+    assert sent and all(len(query) <= ANALYZED_QUERY_MAX_CHARS for query in sent)
+
+
+def test_raw_search_sends_the_message_without_a_size_check() -> None:
+    message = "a" * (ANALYZED_QUERY_MAX_CHARS + 1)
+    sent, count_terms = _run_with_user_message(message, retrieval_only=True)
+
+    assert message in sent
+    count_terms.assert_not_called()
+
+
+def test_follow_up_round_still_searches_the_message() -> None:
+    sent, _ = _run_with_user_message(
+        "who owned the rollback", skip_query_expansion=True, queries=["owner"]
+    )
+
+    assert "who owned the rollback" in sent
+
+
+def test_focused_queries_do_not_wait_for_message_analysis() -> None:
+    message = "a" * (UNANALYZED_QUERY_MAX_CHARS + 1)
+    focused_searched = threading.Event()
+    tool = _make_tool()
+
+    def count_terms(_: str) -> KeywordTermCounts:
+        # Rejects the message if focused retrieval waits for its analysis.
+        if focused_searched.wait(timeout=5):
+            return KeywordTermCounts(total=1, distinct=1)
+        return KeywordTermCounts(total=QUERY_MAX_TERMS + 1, distinct=1)
+
+    def search(**kwargs: Any) -> list[InferenceChunk]:
+        if kwargs["chunk_search_request"].query == "ticket":
+            focused_searched.set()
+        return []
+
+    cast(MagicMock, tool.document_index).count_keyword_terms.side_effect = count_terms
+    pipeline = _run(
+        tool,
+        connected_sources=[DocumentSource.CONFLUENCE],
+        user_message=message,
+        search_pipeline_mock=MagicMock(side_effect=search),
+    )
+
+    assert message in _queries_sent(pipeline)

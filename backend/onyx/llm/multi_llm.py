@@ -56,6 +56,7 @@ from onyx.llm.interfaces import (
 )
 from onyx.llm.model_capabilities import (
     OPENAI_API_PROVIDERS,
+    PROVIDERS_WITHOUT_NONE_TOOL_CHOICE,
     ReasoningParamStyle,
     anthropic_identity_is_always_thinking,
     anthropic_identity_turns_thinking_off_between_tools,
@@ -65,8 +66,11 @@ from onyx.llm.model_capabilities import (
     find_model_obj,
     gemini_lowest_thinking_level_is_low,
     get_model_map,
+    is_claude_model,
     is_true_openai_model,
     model_is_reasoning_model,
+    model_prefers_auto_tool_choice,
+    model_supports_none_tool_choice,
     openai_chat_tools_require_reasoning_none,
     openai_chat_variant_rejects_reasoning,
     openai_model_rejects_reasoning_effort,
@@ -80,6 +84,7 @@ from onyx.llm.model_request import (
     ChatCompletionMessage,
     RequestFunctionCall,
     cache_split_stats,
+    merge_leading_system_messages,
     serialize_request,
     serialize_tools,
 )
@@ -101,10 +106,18 @@ from onyx.llm.models import (
     ReasoningEffort,
     ToolChoice,
     ToolChoiceOptions,
+    ToolDefinition,
     Usage,
     resolve_reasoning_effort,
 )
 from onyx.llm.prompt_cache.processor import process_with_prompt_cache
+from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
+from onyx.llm.prompt_cache.providers.openai import (
+    CACHE_BREAKPOINT_FLAG,
+    explicit_cache_breakpoints,
+    uses_explicit_cache_breakpoints,
+    without_cache_breakpoint_flags,
+)
 from onyx.llm.utils import build_litellm_passthrough_kwargs, collect_credential_values
 from onyx.llm.well_known_providers.constants import VERTEX_LOCATION_KWARG
 from onyx.tracing.flows import LLMFlow
@@ -164,6 +177,7 @@ _env_rwlock = rwlock.RWLockWrite()
 if TYPE_CHECKING:
     from litellm import CustomStreamWrapper, HTTPHandler
     from litellm import ModelResponse as LiteLLMModelResponse
+    from litellm.exceptions import BadRequestError
 
 
 LEGACY_MAX_TOKENS_KWARG = "max_tokens"
@@ -182,12 +196,15 @@ _VERTEX_ANTHROPIC_MODELS_REJECTING_STREAM_OPTIONS = (
 _ANTHROPIC_MIN_THINKING_BUDGET_TOKENS = 1024
 
 # Best-effort tuning kwargs, never worth failing a chat over. _completion
-# retries provider rejections without them (reasoning keys first, then all),
+# retries provider rejections without them (cache-only rejections first;
+# otherwise reasoning keys, then all),
 # keeping keys a provider requires. Never tools, tool_choice or messages.
 _REASONING_KWARG_KEYS = frozenset(
     {"thinking", "output_config", "reasoning", "reasoning_effort"}
 )
-_BEST_EFFORT_KWARG_KEYS = _REASONING_KWARG_KEYS | frozenset({"temperature"})
+_BEST_EFFORT_KWARG_KEYS = _REASONING_KWARG_KEYS | frozenset(
+    {"temperature", "prompt_cache_options", "include"}
+)
 
 # Substrings provider 400s use to name each strippable kwarg (errors may
 # cite only inner fields like budget_tokens or effort).
@@ -196,7 +213,9 @@ _KWARG_ERROR_ALIASES: dict[str, tuple[str, ...]] = {
     "output_config": ("output_config", "effort"),
     "reasoning": ("reasoning", "effort"),
     "reasoning_effort": ("reasoning_effort", "effort"),
+    "include": ("include",),
     "temperature": ("temperature",),
+    "prompt_cache_options": ("prompt_cache_options", "prompt_cache_breakpoint"),
 }
 
 # Substring of the OpenAI-family 400 that names "none" as the only effort
@@ -280,6 +299,49 @@ def _retry_attempts(
         if len(stripped) < len(attempts[-1]):
             attempts.append(stripped)
     return attempts
+
+
+def _tools_with_strictness(
+    tools: list[dict[str, JsonValue]], *, enabled: bool | None
+) -> list[dict[str, JsonValue]]:
+    """Copy tool flags without changing schemas; None omits the provider flag."""
+    result: list[dict[str, JsonValue]] = []
+    for tool in tools:
+        function = tool.get("function")
+        if not isinstance(function, dict):
+            result.append(tool)
+            continue
+        function = {key: value for key, value in function.items() if key != "strict"}
+        if enabled is not None:
+            function["strict"] = enabled
+        result.append({**tool, "function": function})
+    return result
+
+
+def _rejects_strict_tools(error: "BadRequestError") -> bool:
+    """Recognize schema failures without treating unrelated 400s as strict failures."""
+    body = error.body
+    if isinstance(body, dict):
+        details = body.get("error", body)
+        if isinstance(details, dict):
+            if details.get("code") == "invalid_function_parameters":
+                return True
+            param = details.get("param")
+            if (
+                isinstance(param, str)
+                and param.startswith("tools")
+                and param.endswith(".strict")
+            ):
+                return True
+    message = str(error).lower()
+    return "invalid_function_parameters" in message or any(
+        phrase in message
+        for phrase in (
+            "invalid strict tool schema",
+            "unsupported parameter: 'strict'",
+            'unsupported parameter: "strict"',
+        )
+    )
 
 
 class ProviderOperation(BaseModel):
@@ -413,9 +475,19 @@ def _prompt_to_dicts(prompt: list[ChatCompletionMessage]) -> list[dict[str, Json
     """Convert Pydantic message models to dictionaries for LiteLLM.
 
     LiteLLM expects messages to be dictionaries (with .get() method),
-    not Pydantic models. This function serializes the messages.
+    not Pydantic models. This function serializes the messages. A cache
+    breakpoint travels on its message as `CACHE_BREAKPOINT_FLAG`, so it
+    survives transforms that add or remove messages.
     """
-    return [msg.model_dump(mode="json", exclude_none=True) for msg in prompt]
+    return [
+        {
+            **msg.model_dump(mode="json", exclude_none=True),
+            CACHE_BREAKPOINT_FLAG: True,
+        }
+        if msg.cache_breakpoint
+        else msg.model_dump(mode="json", exclude_none=True)
+        for msg in prompt
+    ]
 
 
 def _normalize_content(raw: JsonValue) -> str:
@@ -445,14 +517,20 @@ _THINKING_BLOCK_PROVIDERS = {
     LlmProviderNames.VERTEX_AI,
 }
 
+# Substrings of the OpenAI-family 400s for a replayed reasoning item the
+# provider cannot use: encrypted content from another key, org, deployment or
+# model, or an item whose following item is missing.
+_REASONING_ITEM_REJECTIONS = (
+    "encrypted_content",
+    "encrypted content",
+    "of type 'reasoning'",
+    "reasoning item",
+)
 
-def _strip_thinking_blocks_from_messages(
-    messages: list[dict[str, JsonValue]],
-) -> list[dict[str, JsonValue]]:
-    return [
-        {key: value for key, value in msg.items() if key != "thinking_blocks"}
-        for msg in messages
-    ]
+
+def _rejection_names_reasoning_items(error: Exception) -> bool:
+    message = str(error).lower()
+    return any(token in message for token in _REASONING_ITEM_REJECTIONS)
 
 
 def _strip_tool_content_from_messages(
@@ -725,6 +803,28 @@ def _warn_dropped_env_only_keys(
     )
 
 
+def prepare_request_messages(
+    request: GenerationRequest, config: LLMConfig
+) -> tuple[list[ChatCompletionMessage], dict[str, str]]:
+    messages, request_prefix = serialize_request(request, config)
+    # request_prefix counts the request's messages, which cache_split_stats
+    # walks. cacheable_prefix counts the provider messages; it is smaller
+    # when the leading system messages are merged into one.
+    cacheable_prefix = request_prefix
+    if not get_provider_adapter(config).caches_leading_system_messages_separately():
+        messages, cacheable_prefix = merge_leading_system_messages(
+            messages, cacheable_prefix
+        )
+    if cacheable_prefix:
+        messages = process_with_prompt_cache(
+            llm_config=config,
+            cacheable_prefix=messages[:cacheable_prefix],
+            suffix=messages[cacheable_prefix:],
+            continuation=False,
+        )
+    return messages, cache_split_stats(request, request_prefix)
+
+
 class LitellmLLM(LLM):
     """Generate assistant messages and expose provider responses for gateways."""
 
@@ -941,6 +1041,7 @@ class LitellmLLM(LLM):
         user_identity: LLMUserIdentity | None = None,
         client: "HTTPHandler | None" = None,
         operation: ProviderOperation | None = None,
+        manage_tool_strictness: bool = False,
         env_injection_enabled: bool | None = None,
         deadline: float | None = None,
     ) -> "LiteLLMModelResponse | CustomStreamWrapper":
@@ -961,9 +1062,7 @@ class LitellmLLM(LLM):
         model_identity_names = resolve_model_identity_names(
             self.config.model_name, self.config.deployment_name
         )
-        is_claude_model = any("claude" in name.lower() for name in model_identity_names)
-        is_qwen_model = any("qwen" in name.lower() for name in model_identity_names)
-        is_glm_model = any("glm" in name.lower() for name in model_identity_names)
+        is_claude = is_claude_model(model_identity_names)
         uses_adaptive_thinking = any(
             anthropic_uses_adaptive_thinking(name) for name in model_identity_names
         )
@@ -1044,14 +1143,21 @@ class LitellmLLM(LLM):
         # to recover tool calls from text. Matched by model name
         # rather than `is_reasoning` because the litellm/local registry lags
         # behind new Qwen/GLM releases (e.g. qwen3.7-plus, glm-5.3).
-        # A NamedToolChoice is deliberately NOT downgraded: legacy Claude
-        # thinking is skipped below instead, and the other models may still
-        # reject the forced tool upstream (a loud 400 beats silently ignoring
-        # the caller's forced tool).
-        if (is_claude_model or is_qwen_model or is_glm_model) and (
+        # Shared requests adapt named choices in _prepare_tools. Raw callers
+        # retain their explicit named choice and its provider validation.
+        if model_prefers_auto_tool_choice(model_identity_names) and (
             tool_choice == ToolChoiceOptions.REQUIRED
         ):
             tool_choice = ToolChoiceOptions.AUTO
+
+        # A raw NONE request to these adapters omits the schemas, because they
+        # cannot forbid calls; the history keeps prior calls and results.
+        # Shared requests send AUTO with their tools instead (_prepare_tools).
+        if (
+            tool_choice == ToolChoiceOptions.NONE
+            and self._model_provider in PROVIDERS_WITHOUT_NONE_TOOL_CHOICE
+        ):
+            tools = None
 
         # If no tools are provided, tool_choice should be None
         if not tools:
@@ -1087,6 +1193,13 @@ class LitellmLLM(LLM):
         litellm_bridges_tool_turn = bool(
             tools
         ) and _litellm_bridges_tool_turn_to_responses(model, self._custom_llm_provider)
+        # Every route LiteLLM sends to the Responses API, which returns and
+        # replays reasoning items.
+        uses_responses_api = (
+            is_openai_model
+            or self._api_surface is LlmApiSurface.OPENAI_RESPONSES
+            or litellm_bridges_tool_turn
+        )
 
         # Tool turns over chat completions for GPT-5.4+ trade reasoning for a
         # working call. Responses routes, registry bridge included, are exempt.
@@ -1163,7 +1276,7 @@ class LitellmLLM(LLM):
                 openai_style_reasoning["summary"] = "auto"
 
             if reasoning_style is ReasoningParamStyle.OPENAI:
-                if is_claude_model:
+                if is_claude:
                     # Only a gateway routes Claude here, and it still translates
                     # to Anthropic, so the signed-thinking-block constraint
                     # described below applies to these requests too.
@@ -1257,6 +1370,18 @@ class LitellmLLM(LLM):
                 )
             required_kwarg_keys = required_kwarg_keys | {"reasoning_effort"}
 
+        # Every reasoning style can land on the Responses API, and replaying a
+        # reasoning item by id alone needs server storage; the encrypted content
+        # replays anywhere.
+        if (
+            uses_responses_api
+            and reasoning_effort is not ReasoningEffort.OFF
+            and (
+                "reasoning" in optional_kwargs or "reasoning_effort" in optional_kwargs
+            )
+        ):
+            optional_kwargs["include"] = ["reasoning.encrypted_content"]
+
         # Claude 5 thinks unless told not to, and 4.7/4.8 take the same param.
         # No effort with it, which Opus 5 and Sonnet 5.5 cap, and no signed-block
         # guard like the sibling branch: that one binds only while thinking is on.
@@ -1282,10 +1407,7 @@ class LitellmLLM(LLM):
         if structured_response_format:
             optional_kwargs["response_format"] = structured_response_format
 
-        if (
-            not (is_claude_model or is_ollama or is_mistral)
-            or is_openai_compatible_proxy
-        ):
+        if not (is_claude or is_ollama or is_mistral) or is_openai_compatible_proxy:
             # Litellm bug: tool_choice is dropped silently if not specified here for OpenAI
             # However, this param breaks Anthropic and Mistral models,
             # so it must be conditionally included unless the request is
@@ -1300,10 +1422,24 @@ class LitellmLLM(LLM):
 
         # Passthrough kwargs
         passthrough_kwargs = build_litellm_passthrough_kwargs(
-            model_kwargs=self._model_kwargs,
+            model_kwargs=dict(self._model_kwargs),
             user_identity=user_identity,
         )
 
+        # Match LiteLLM's api_base-over-base_url precedence, including custom config.
+        base_url = passthrough_kwargs.pop("base_url", self._api_base) or None
+        # `include` is sent once: a configured list keeps its entries ahead of
+        # the encrypted-reasoning entry, and joins the retry ladder with it.
+        configured_include = passthrough_kwargs.pop("include", None)
+        if isinstance(configured_include, list) and "include" in optional_kwargs:
+            requested = optional_kwargs["include"]
+            optional_kwargs["include"] = configured_include + [
+                value
+                for value in (requested if isinstance(requested, list) else [])
+                if value not in configured_include
+            ]
+        elif configured_include is not None:
+            passthrough_kwargs["include"] = configured_include
         # OpenRouter: inject session_id and user into extra_body.
         #
         # session_id — sticky routing: pins all turns of a conversation to the
@@ -1331,8 +1467,6 @@ class LitellmLLM(LLM):
             if user_identity.user_id:
                 extra_body_updates["user"] = user_identity.user_id
             if extra_body_updates:
-                if passthrough_kwargs is self._model_kwargs:
-                    passthrough_kwargs = copy.deepcopy(self._model_kwargs)
                 existing_extra_body = passthrough_kwargs.get("extra_body") or {}
                 if isinstance(existing_extra_body, dict):
                     passthrough_kwargs["extra_body"] = {
@@ -1357,14 +1491,23 @@ class LitellmLLM(LLM):
 
             messages = _prompt_to_dicts(prompt)
 
+            # Replayable reasoning state is kept only on the route that can read
+            # it; other routes forward the unknown key verbatim.
+            unreplayable: set[str] = set()
             if not (
-                is_claude_model
+                is_claude
                 and (
                     self._model_provider in _THINKING_BLOCK_PROVIDERS
                     or self._api_surface is LlmApiSurface.ANTHROPIC_MESSAGES
                 )
             ):
-                messages = _strip_thinking_blocks_from_messages(messages)
+                unreplayable.add("thinking_blocks")
+            if not uses_responses_api:
+                unreplayable.add("reasoning_items")
+            messages = [
+                {key: value for key, value in msg.items() if key not in unreplayable}
+                for msg in messages
+            ]
 
             # Bedrock's Converse API requires toolConfig when messages
             # contain toolUse/toolResult content blocks. When no tools are
@@ -1427,12 +1570,52 @@ class LitellmLLM(LLM):
                     raise LLMTimeoutError("LLM call exceeded its total timeout")
                 return min(read_timeout_s, remaining)
 
-            def _call_litellm(
-                opts: dict[str, JsonValue],
-            ) -> "LiteLLMModelResponse | CustomStreamWrapper":
-                # Injection disabled means no env writer exists anywhere in
-                # the process, so skip the rwlock entirely. Built per attempt
-                # because the context manager is single-use.
+            # Cache options are retry policy, including caller-supplied options.
+            configured_cache_options = passthrough_kwargs.pop(
+                "prompt_cache_options", None
+            )
+            if configured_cache_options is not None:
+                optional_kwargs["prompt_cache_options"] = configured_cache_options
+            cache_messages = messages
+            cache_options = None
+            if is_openai_model or self._api_surface is LlmApiSurface.OPENAI_RESPONSES:
+                cache_messages, cache_options = explicit_cache_breakpoints(messages)
+            messages = without_cache_breakpoint_flags(messages)
+            if cache_options is not None:
+                optional_kwargs.setdefault("prompt_cache_options", cache_options)
+
+            strict_disabled = False
+            strict_model = (
+                bool(tools)
+                and manage_tool_strictness
+                and self._model_provider == LlmProviderNames.OPENAI
+                and not model_bare.startswith("ft:")
+                and is_true_openai_model(LlmProviderNames.OPENAI, model_bare)
+                and (
+                    find_model_obj(get_model_map(), LlmProviderNames.OPENAI, model_bare)
+                    or {}
+                ).get("supports_function_calling")
+                is True
+            )
+
+            unmarked_tools = (
+                _tools_with_strictness(tools, enabled=None)
+                if tools and manage_tool_strictness
+                else tools
+            )
+            non_strict_tools = (
+                _tools_with_strictness(tools, enabled=False)
+                if tools and strict_model
+                else tools
+            )
+
+            # Provider 400s degrade to provider defaults with a warning instead
+            # of failing the message, or learn the "none" a provider demands.
+            attempts = _retry_attempts(optional_kwargs, required_kwarg_keys)
+            for i, opts in enumerate(attempts):
+                check_cancelled()
+                opts = dict(opts)
+                # Eligibility and dispatch share the lock for this attempt only.
                 env_ctx: AbstractContextManager[None] = (
                     temporary_env_and_lock(
                         self._env_only_custom_config, deadline=deadline
@@ -1440,56 +1623,98 @@ class LitellmLLM(LLM):
                     if env_injection_enabled
                     else nullcontext()
                 )
-                with env_ctx:
-                    timeout = _attempt_timeout()
-                    check_cancelled()
-                    # LiteLLM's overloads do not express the stream flag's return type.
-                    return cast(
-                        "LiteLLMModelResponse | CustomStreamWrapper",
-                        litellm.completion(
-                            model=model,
-                            base_url=self._api_base or None,
-                            api_version=api_version,
-                            custom_llm_provider=self._custom_llm_provider or None,
-                            messages=messages,
-                            # None (omitted) rather than [] — some OpenAI-compatible
-                            # servers reject requests with an empty tools array.
-                            tools=tools or None,
-                            stream=stream,
-                            timeout=timeout,
-                            max_tokens=max_tokens,
-                            client=client,
-                            **opts,
-                            **passthrough_kwargs,
-                        ),
-                    )
-
-            # Provider 400s degrade to provider defaults with a warning instead
-            # of failing the message, or learn the "none" a provider demands.
-            attempts = _retry_attempts(optional_kwargs, required_kwarg_keys)
-
-            for i, opts in enumerate(attempts):
-                check_cancelled()
-                # Last write wins: sent_kwargs holds what the returning (or
-                # final failing) attempt sent, reasoning_effort the effective
-                # intent. One dict, two sinks, so they cannot drift.
-                request_params = GenerationRequestParams(
-                    model_name=self.config.model_name,
-                    model_provider=self.config.model_provider,
-                    reasoning_effort=reasoning_effort,
-                    max_tokens=max_tokens,
-                    sent_kwargs={
-                        k: _json_safe(opts[k])
-                        for k in sorted(_BEST_EFFORT_KWARG_KEYS & opts.keys())
-                    },
-                )
-                record_llm_request_params(request_params)
-                if operation is not None:
-                    operation.request_params = request_params
+                selected_tools = tools
+                strict_attempt = False
                 try:
-                    return _call_litellm(opts)
+                    with env_ctx:
+                        from litellm.integrations.anthropic_cache_control_hook import (
+                            targets_openai_api,
+                        )
+
+                        effective_base = passthrough_kwargs.get("api_base") or base_url
+                        if manage_tool_strictness:
+                            selected_tools = unmarked_tools
+                            if strict_model and targets_openai_api(effective_base):
+                                selected_tools = (
+                                    non_strict_tools if strict_disabled else tools
+                                )
+                                strict_attempt = not strict_disabled and any(
+                                    isinstance(function := tool.get("function"), dict)
+                                    and function.get("strict") is True
+                                    for tool in (tools or [])
+                                )
+                        attempt_messages = messages
+                        if cache_options is not None and "prompt_cache_options" in opts:
+                            effective_base = (
+                                passthrough_kwargs.get("api_base") or base_url
+                            )
+                            if uses_explicit_cache_breakpoints(
+                                model_identity_names,
+                                effective_base
+                                if isinstance(effective_base, str)
+                                else None,
+                                azure=self._model_provider == LlmProviderNames.AZURE,
+                            ):
+                                configured = opts["prompt_cache_options"]
+                                if not isinstance(configured, dict):
+                                    raise ValueError(
+                                        "prompt_cache_options must be a JSON object"
+                                    )
+                                opts["prompt_cache_options"] = {
+                                    **configured,
+                                    **cache_options,
+                                }
+                                attempt_messages = cache_messages
+                            elif configured_cache_options is None:
+                                opts.pop("prompt_cache_options")
+
+                        # Last write wins: sent_kwargs holds what the returning (or
+                        # final failing) attempt sent, reasoning_effort the effective
+                        # intent. One dict, two sinks, so they cannot drift.
+                        request_params = GenerationRequestParams(
+                            model_name=self.config.model_name,
+                            model_provider=self.config.model_provider,
+                            reasoning_effort=reasoning_effort,
+                            max_tokens=max_tokens,
+                            sent_kwargs={
+                                k: _json_safe(opts[k])
+                                for k in sorted(_BEST_EFFORT_KWARG_KEYS & opts.keys())
+                            },
+                        )
+                        record_llm_request_params(request_params)
+                        if operation is not None:
+                            operation.request_params = request_params
+                        timeout = _attempt_timeout()
+                        check_cancelled()
+                        # LiteLLM's overloads do not express the stream flag's return type.
+                        return cast(
+                            "LiteLLMModelResponse | CustomStreamWrapper",
+                            litellm.completion(
+                                model=model,
+                                base_url=base_url,
+                                api_version=api_version,
+                                custom_llm_provider=self._custom_llm_provider or None,
+                                messages=attempt_messages,
+                                # None (omitted) rather than [] — some OpenAI-compatible
+                                # servers reject requests with an empty tools array.
+                                tools=selected_tools or None,
+                                stream=stream,
+                                timeout=timeout,
+                                max_tokens=max_tokens,
+                                client=client,
+                                **opts,
+                                **passthrough_kwargs,
+                            ),
+                        )
                 except BadRequestError as e:
                     check_cancelled()
+                    if strict_attempt and _rejects_strict_tools(e):
+                        strict_disabled = True
+                        attempts.insert(i + 1, dict(opts))
+                        logger.warning(
+                            "OpenAI rejected strict tools; retrying without strict enforcement"
+                        )
+                        continue
                     if (
                         _rejection_demands_reasoning_none(e)
                         and opts.get("reasoning_effort") != _OPENAI_REASONING_NONE
@@ -1508,6 +1733,40 @@ class LitellmLLM(LLM):
                         )
                         _log_chat_completions_tools_disable_reasoning(
                             model, self._api_base
+                        )
+                    elif _rejection_names_reasoning_items(e) and any(
+                        "reasoning_items" in msg for msg in messages
+                    ):
+                        # Only the provider that issued a reasoning item can read
+                        # it. After a key, deployment or model change the old
+                        # items stay in history, so the turn proceeds without them.
+                        messages, cache_messages = (
+                            [
+                                {k: v for k, v in msg.items() if k != "reasoning_items"}
+                                for msg in variant
+                            ]
+                            for variant in (messages, cache_messages)
+                        )
+                        attempts.insert(i + 1, dict(opts))
+                        logger.warning(
+                            "Provider rejected replayed reasoning for model %s; "
+                            "retrying without it: %s",
+                            model,
+                            e,
+                        )
+                        continue
+                    elif rejected_tuning := {
+                        key
+                        for key in ("prompt_cache_options", "include")
+                        if key in opts and _rejection_names_strippable_kwargs(e, {key})
+                    }:
+                        # A cache or include rejection must preserve the user's
+                        # reasoning choice.
+                        without_tuning = {
+                            k: v for k, v in opts.items() if k not in rejected_tuning
+                        }
+                        attempts[i + 1 :] = _retry_attempts(
+                            without_tuning, required_kwarg_keys
                         )
                     elif i == len(attempts) - 1:
                         raise
@@ -1581,6 +1840,7 @@ class LitellmLLM(LLM):
         user_identity: LLMUserIdentity | None = None,
         total_timeout_s: float = LLM_INVOKE_TIMEOUT_S,
         operation: ProviderOperation | None = None,
+        manage_tool_strictness: bool = False,
     ) -> ModelResponse:
         """One complete provider response within ``total_timeout_s``.
 
@@ -1659,6 +1919,7 @@ class LitellmLLM(LLM):
                 user_identity=user_identity,
                 client=client,
                 operation=operation,
+                manage_tool_strictness=manage_tool_strictness,
                 env_injection_enabled=env_injection_enabled,
                 deadline=deadline,
             )
@@ -1719,6 +1980,7 @@ class LitellmLLM(LLM):
         user_identity: LLMUserIdentity | None = None,
         stall_timeout_s: int = LLM_SOCKET_READ_TIMEOUT,
         operation: ProviderOperation | None = None,
+        manage_tool_strictness: bool = False,
     ) -> Iterator[ModelResponseStream]:
         """Yield provider chunks as they arrive; the caller owns the generation span.
 
@@ -1800,6 +2062,7 @@ class LitellmLLM(LLM):
                         user_identity=user_identity,
                         client=client,
                         operation=operation,
+                        manage_tool_strictness=manage_tool_strictness,
                     ),
                 )
 
@@ -1882,27 +2145,48 @@ class LitellmLLM(LLM):
                 if client is not None:
                     client.close()
 
-    def _prepare_request(
+    def _prepare_tools(
         self, request: GenerationRequest
-    ) -> tuple[list[ChatCompletionMessage], dict[str, str]]:
-        config = self.config
-        messages, cacheable_prefix = serialize_request(request, config)
-        if cacheable_prefix:
-            messages, _ = process_with_prompt_cache(
-                llm_config=config,
-                cacheable_prefix=messages[:cacheable_prefix],
-                suffix=messages[cacheable_prefix:],
-                continuation=False,
-                with_metadata=False,
-            )
-        return messages, cache_split_stats(request, cacheable_prefix)
+    ) -> tuple[list[ToolDefinition], ToolChoice]:
+        """Apply provider constraints without changing the run's declared tools or policy."""
+        tools = request.tools
+        choice = request.options.tool_choice
+        allowed = request.allowed_tool_names
+        model_names = resolve_model_identity_names(
+            self.config.model_name, self.config.deployment_name
+        )
+        if allowed is not None:
+            if unknown := allowed - {tool.name for tool in tools}:
+                raise ValueError(f"Allowed tools are not declared: {sorted(unknown)}")
+            if isinstance(choice, NamedToolChoice) and choice.name not in allowed:
+                raise ValueError("Named tool is not allowed for this request")
+            if not allowed:
+                if choice == ToolChoiceOptions.REQUIRED:
+                    raise ValueError("Required tool choice needs an allowed tool")
+                choice = ToolChoiceOptions.NONE
+            elif choice == ToolChoiceOptions.REQUIRED and len(allowed) == 1:
+                choice = NamedToolChoice(name=next(iter(allowed)))
+        if isinstance(choice, NamedToolChoice):
+            if choice.name not in {tool.name for tool in tools}:
+                raise ValueError("Named tool is not declared for this request")
+            if model_prefers_auto_tool_choice(model_names):
+                tools = [tool for tool in tools if tool.name == choice.name]
+                choice = ToolChoiceOptions.AUTO
+        # Tools stay declared so the cached prefix and the history's calls stay
+        # valid. Where NONE cannot be sent, the agent runtime denies any call.
+        if choice == ToolChoiceOptions.NONE and not model_supports_none_tool_choice(
+            self.config.model_provider, model_names
+        ):
+            choice = ToolChoiceOptions.AUTO
+        return tools, choice
 
     def invoke(
         self, request: GenerationRequest, context: GenerationContext | None = None
     ) -> AssistantMessage:
         context = context or GenerationContext()
-        messages, cache_stats = self._prepare_request(request)
-        tools = serialize_tools(request.tools) or None
+        messages, cache_stats = prepare_request_messages(request, self.config)
+        definitions, tool_choice = self._prepare_tools(request)
+        tools = serialize_tools(definitions) or None
         with (
             _provider_scope(context, self) as signal,
             llm_generation_span(
@@ -1922,8 +2206,9 @@ class LitellmLLM(LLM):
                 response = self.invoke_raw(
                     messages,
                     tools=tools,
-                    tool_choice=request.options.tool_choice,
+                    tool_choice=tool_choice,
                     structured_response_format=request.options.structured_response_format,
+                    manage_tool_strictness=True,
                     total_timeout_s=context.total_timeout_s or LLM_INVOKE_TIMEOUT_S,
                     max_tokens=request.options.max_tokens,
                     reasoning_effort=request.options.reasoning_effort,
@@ -1933,7 +2218,7 @@ class LitellmLLM(LLM):
                 # A completed response survives its deadline, but explicit Stop wins.
                 if signal.cancelled:
                     raise AgentCancelled()
-                return to_assistant_message(response, request)
+                return to_assistant_message(response, request, tool_choice)
             except (Exception, AgentCancelled) as error:
                 span.set_error(
                     {
@@ -1952,8 +2237,9 @@ class LitellmLLM(LLM):
         context = context or GenerationContext()
         operation = ProviderOperation()
         accumulator = MessageAccumulator(request.tools)
-        messages, cache_stats = self._prepare_request(request)
-        tools = serialize_tools(request.tools) or None
+        messages, cache_stats = prepare_request_messages(request, self.config)
+        definitions, tool_choice = self._prepare_tools(request)
+        tools = serialize_tools(definitions) or None
         with (
             _provider_scope(context, self) as signal,
             llm_generation_span(
@@ -1980,17 +2266,19 @@ class LitellmLLM(LLM):
                         self.stream_raw(
                             messages,
                             tools=tools,
-                            tool_choice=request.options.tool_choice,
+                            tool_choice=tool_choice,
                             max_tokens=request.options.max_tokens,
                             reasoning_effort=request.options.reasoning_effort,
                             user_identity=context.user_identity,
                             operation=operation,
+                            manage_tool_strictness=True,
                             stall_timeout_s=context.stall_timeout_s
                             or LLM_SOCKET_READ_TIMEOUT,
                             structured_response_format=request.options.structured_response_format,
                         )
                     ),
                     request,
+                    tool_choice,
                 )
                 for event in events:
                     signal.check()

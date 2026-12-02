@@ -1,9 +1,10 @@
 """Saved SDK results render without tool definitions; legacy history keeps its reader."""
 
+import json
 from datetime import datetime, timezone
 
 import pytest
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, JsonValue, ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.agents.models import (
@@ -13,7 +14,13 @@ from onyx.agents.models import (
     StepRecord,
     ToolExecutionRecord,
 )
-from onyx.chat.models import ChatSearchResult, ToolReplayData
+from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES, CheckpointSerializer
+from onyx.chat.models import (
+    ChatSearchResult,
+    PresentationMode,
+    ToolReplayData,
+    read_message_rendering,
+)
 from onyx.chat.presentation import _collect_tool_history, replay_response
 from onyx.chat.renderer import ToolRenderer
 from onyx.chat.response import response_record
@@ -33,8 +40,13 @@ from onyx.server.query_and_chat.streaming_models import (
     MemoryToolNoAccess,
     OverallStop,
     PacketException,
+    PublishFilesEnd,
+    PublishFilesStart,
+    PythonToolDelta,
+    PythonToolStart,
     ReasoningDelta,
     SearchToolDocumentsDelta,
+    SectionEnd,
 )
 from onyx.tools.models import (
     ChatFile,
@@ -44,6 +56,11 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
+)
+from onyx.tools.tool_implementations.sandbox.models import PublishFileArgument
+from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    ArtifactTool,
+    LibraryCreateLibraryFileTool,
 )
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 
@@ -299,6 +316,76 @@ def test_image_failure_renders_error_at_tool_placement(display_error: bool) -> N
         )
 
 
+@pytest.mark.parametrize(
+    "arguments",
+    [{}, {"files": "report.csv"}, {"files": [{"name": "report.csv"}]}],
+)
+def test_a_publish_with_invalid_arguments_renders_an_empty_publish_card(
+    arguments: dict[str, JsonValue],
+) -> None:
+    call = ModelToolCall(
+        id="publish", name=LibraryCreateLibraryFileTool.NAME, arguments=arguments
+    )
+    result = ToolResultMessage(
+        tool_call_id=call.id,
+        tool_name=call.name,
+        content="Invalid tool arguments: files: Field required",
+        is_error=True,
+    )
+
+    packets = ToolRenderer(call, Placement(turn_index=0)).complete(result)
+
+    assert [packet.obj for packet in packets] == [
+        PublishFilesStart(),
+        PublishFilesEnd(error="Invalid tool arguments: files: Field required"),
+        SectionEnd(),
+    ]
+
+
+@pytest.mark.parametrize("action", [{}, {"action": None}, {"action": "publish"}])
+def test_an_artifact_publish_shows_the_publish_card_live_and_replayed(
+    action: dict[str, JsonValue],
+) -> None:
+    """A missing or null action is a publish, as the tool reads it."""
+    call = ModelToolCall(
+        id="publish",
+        name=ArtifactTool.NAME,
+        arguments={**action, "file_path": "report.csv"},
+    )
+    result = ToolResultMessage(
+        tool_call_id=call.id, tool_name=call.name, content="published"
+    )
+    renderer = ToolRenderer(call, Placement(turn_index=0), tool_id=1)
+    live = renderer.start() + renderer.complete(result)
+    response = response_record(
+        RunState(
+            run_id="run",
+            status=RunStatus.COMPLETE,
+            steps=[
+                StepRecord(
+                    message=AssistantMessage(id="run:0", content=[call]),
+                    generation_status=ExecutionStatus.COMPLETE,
+                    tools={
+                        call.id: ToolExecutionRecord(
+                            status=ExecutionStatus.COMPLETE, result=result
+                        )
+                    },
+                )
+            ],
+        )
+    )
+    replayed = replay_response(
+        response, {("run:0", call.id): ToolReplayData(tool_id=1)}, {}, {}
+    )
+
+    for packets in (live, replayed):
+        assert [
+            packet.obj
+            for packet in packets
+            if isinstance(packet.obj, PublishFilesStart)
+        ] == [PublishFilesStart(files=[PublishFileArgument(path="report.csv")])]
+
+
 def test_memory_failure_does_not_claim_access_was_denied() -> None:
     call = ModelToolCall(id="memory", name="add_memory", arguments={})
     result = ToolResultMessage(
@@ -378,7 +465,10 @@ def test_legacy_thinking_precedes_tool_groups_and_final_answer(
     )
     with Session() as session:
         packets = translate_assistant_message_to_packets(
-            response, {1: Tool(name="lookup", display_name="Lookup")}, session
+            response,
+            {1: Tool(name="lookup", display_name="Lookup")},
+            session,
+            child_responses={},
         )
 
     assert [
@@ -393,3 +483,82 @@ def test_legacy_thinking_precedes_tool_groups_and_final_answer(
     ] == [("Final answer", final_turn)]
     assert isinstance(packets[-1].obj, OverallStop)
     assert packets[-1].placement.turn_index == final_turn
+
+
+def test_unknown_saved_display_mode_stays_hidden_and_cannot_resume() -> None:
+    raw: dict[str, JsonValue] = {"mode": "unavailable"}
+    assert read_message_rendering(raw).mode == PresentationMode.SILENT
+    with pytest.raises(ValidationError):
+        CheckpointSerializer(CHECKPOINT_PAYLOAD_TYPES).decode_payload(
+            {"tag": "chat.rendering.v1", "value": raw}
+        )
+    with pytest.raises(ValidationError):
+        read_message_rendering({**raw, "citation_mode": "invalid"})
+
+
+def test_legacy_deleted_tool_keeps_only_the_final_answer() -> None:
+    response = ChatMessage(
+        message="Saved answer",
+        message_type=MessageType.ASSISTANT,
+        tool_calls=[
+            ToolCall(
+                tool_id=1,
+                tool_call_id="call",
+                turn_number=0,
+                tab_index=0,
+                tool_call_arguments={"input": "sensitive input"},
+                result=StoredToolResult(
+                    tool_call_id="call",
+                    tool_name="removed",
+                    content="sensitive model result",
+                    is_error=True,
+                ),
+                legacy_response="sensitive legacy text",
+            )
+        ],
+    )
+    with Session() as session:
+        packets = translate_assistant_message_to_packets(
+            response, {}, session, child_responses={}
+        )
+    assert [
+        p.obj.content for p in packets if isinstance(p.obj, AgentResponseDelta)
+    ] == ["Saved answer"]
+    assert not any("sensitive" in p.model_dump_json() for p in packets)
+
+
+def test_legacy_python_call_of_the_retired_tool_keeps_its_code_and_output() -> None:
+    response = ChatMessage(
+        message="Saved answer",
+        message_type=MessageType.ASSISTANT,
+        tool_calls=[
+            ToolCall(
+                tool_id=1,
+                tool_call_id="call",
+                turn_number=0,
+                tab_index=0,
+                tool_call_arguments={"code": "print(1)"},
+                legacy_response=json.dumps(
+                    {
+                        "stdout": "1\n",
+                        "stderr": "",
+                        "generated_files": [
+                            {"filename": "out.csv", "file_link": "/api/chat/file/out"}
+                        ],
+                    }
+                ),
+            )
+        ],
+    )
+    with Session() as session:
+        packets = translate_assistant_message_to_packets(
+            response, {}, session, child_responses={}
+        )
+    assert [p.obj for p in packets if isinstance(p.obj, PythonToolStart)] == [
+        PythonToolStart(code="print(1)")
+    ]
+    deltas = [p.obj for p in packets if isinstance(p.obj, PythonToolDelta)]
+    assert [(d.stdout, d.file_ids) for d in deltas] == [("1\n", ["out"])]
+    assert [
+        p.obj.content for p in packets if isinstance(p.obj, AgentResponseDelta)
+    ] == ["Saved answer"]

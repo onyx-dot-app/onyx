@@ -104,12 +104,17 @@ variable "gpu_node_instance_types" {
 
 variable "enable_craft" {
   type        = bool
-  description = "Create a dedicated Craft sandbox node group (labeled onyx.app/workload=sandbox, tainted workload=sandbox:NoSchedule, IMDSv2 hop-limit 1). Opt-in per workspace."
-  default     = false
+  description = "Create the sandbox node group (label onyx.app/workload=sandbox, taint workload=sandbox:NoSchedule, IMDSv2 hop limit 1). Chat sandbox tools and Craft run their sandboxes there. Set false for no sandbox nodes."
+  default     = true
 
   validation {
     condition     = !var.enable_craft || !contains(keys(var.eks_managed_node_groups), "sandbox")
     error_message = "enable_craft injects a node group under the key \"sandbox\", which eks_managed_node_groups already defines. Rename your group so the Craft group does not replace it."
+  }
+
+  validation {
+    condition     = !var.enable_craft || !var.enable_craft_pod_sandbox_node_group || !contains(keys(var.eks_managed_node_groups), "sandbox_pod")
+    error_message = "enable_craft_pod_sandbox_node_group injects a node group under the key \"sandbox_pod\", which eks_managed_node_groups already defines. Rename your group."
   }
 }
 
@@ -150,40 +155,40 @@ variable "craft_sandbox_node_disk_size_gb" {
 
 variable "craft_sandbox_node_disk_iops" {
   type        = number
-  description = "Provisioned IOPS for the gp3 root volume of Craft sandbox nodes. Firecracker sandboxes do much more disk I/O than pods; 6000 is the tested value."
-  default     = 3000
+  description = "Provisioned IOPS for the gp3 root volume of Craft sandbox nodes. Null uses 6000 (the tested value) with the Firecracker runtime and 3000 with the pod runtime, because Firecracker sandboxes do much more disk I/O than pods."
+  default     = null
 
   validation {
-    condition     = var.craft_sandbox_node_disk_iops >= 3000 && var.craft_sandbox_node_disk_iops <= 80000
+    condition     = var.craft_sandbox_node_disk_iops == null || (var.craft_sandbox_node_disk_iops >= 3000 && var.craft_sandbox_node_disk_iops <= 80000)
     error_message = "craft_sandbox_node_disk_iops must be between 3000 and 80000 (the gp3 range)."
   }
 }
 
 variable "craft_sandbox_node_disk_throughput" {
   type        = number
-  description = "Provisioned throughput (MiB/s) for the gp3 root volume of Craft sandbox nodes. 500 is the tested value for Firecracker sandboxes."
-  default     = 125
+  description = "Provisioned throughput (MiB/s) for the gp3 root volume of Craft sandbox nodes. Null uses 500 (the tested value) with the Firecracker runtime and 125 with the pod runtime."
+  default     = null
 
   validation {
-    condition     = var.craft_sandbox_node_disk_throughput >= 125 && var.craft_sandbox_node_disk_throughput <= 2000
+    condition     = var.craft_sandbox_node_disk_throughput == null || (var.craft_sandbox_node_disk_throughput >= 125 && var.craft_sandbox_node_disk_throughput <= 2000)
     error_message = "craft_sandbox_node_disk_throughput must be between 125 and 2000 MiB/s (the gp3 range)."
   }
 
   # gp3 allows at most 0.25 MiB/s of throughput per provisioned IOPS.
   validation {
-    condition     = var.craft_sandbox_node_disk_throughput <= var.craft_sandbox_node_disk_iops * 0.25
+    condition     = var.craft_sandbox_node_disk_throughput == null || var.craft_sandbox_node_disk_iops == null || var.craft_sandbox_node_disk_throughput <= var.craft_sandbox_node_disk_iops * 0.25
     error_message = "craft_sandbox_node_disk_throughput can be at most craft_sandbox_node_disk_iops * 0.25 (gp3 limit). Raise craft_sandbox_node_disk_iops."
   }
 }
 
 variable "craft_sandbox_runtime" {
   type        = string
-  description = "How Craft sandboxes run on the sandbox node group. \"pod\" is one container per sandbox. \"firecracker\" labels the group onyx.app/kvm=true and, on non-metal types, turns on nested virtualization so nodes expose /dev/kvm. It needs Intel c8i, m8i or r8i (or -flex) types, or Intel .metal types."
-  default     = "pod"
+  description = "How sandboxes run on the sandbox node group. \"firecracker\" labels and taints the group onyx.app/kvm=true (only the host agent and preflight tolerate the taint) and, on non-metal types, turns on nested virtualization so nodes expose /dev/kvm. It needs Intel c8i, m8i or r8i (or -flex) types, or Intel .metal types. \"pod\" is one container per sandbox. \"auto\" (default) picks \"firecracker\" when every craft_sandbox_node_instance_types entry supports it, else \"pod\"."
+  default     = "auto"
 
   validation {
-    condition     = contains(["pod", "firecracker"], var.craft_sandbox_runtime)
-    error_message = "craft_sandbox_runtime must be \"pod\" or \"firecracker\"."
+    condition     = contains(["auto", "pod", "firecracker"], var.craft_sandbox_runtime)
+    error_message = "craft_sandbox_runtime must be \"auto\", \"pod\" or \"firecracker\"."
   }
 
   # EC2 nested virtualization exists on Intel 8th-generation types only. m7i
@@ -208,6 +213,41 @@ variable "craft_sandbox_runtime" {
     ])) == 1
     error_message = "craft_sandbox_node_instance_types must be all .metal types or all nested virtualization types when craft_sandbox_runtime = \"firecracker\"."
   }
+}
+
+variable "enable_craft_pod_sandbox_node_group" {
+  type        = bool
+  description = "With the Firecracker runtime, also create a small pod sandbox node group (label onyx.app/workload=sandbox, taint workload=sandbox, no onyx.app/kvm). Pod sandboxes and the image prepuller run there, because the Firecracker nodes carry the onyx.app/kvm taint. Ignored when craft_sandbox_runtime = \"auto\" picks \"pod\"."
+  default     = false
+
+  validation {
+    condition     = !var.enable_craft_pod_sandbox_node_group || var.craft_sandbox_runtime != "pod"
+    error_message = "enable_craft_pod_sandbox_node_group needs the Firecracker runtime. With the pod runtime, the sandbox node group already runs pod sandboxes."
+  }
+}
+
+variable "craft_pod_sandbox_node_instance_types" {
+  type        = list(string)
+  description = "Instance types for the pod sandbox node group next to a Firecracker group. One pod sandbox requests about 1.1 vCPU, 2.3 GiB and 5.5 GiB of ephemeral storage."
+  default     = ["m8i.xlarge"]
+}
+
+variable "craft_pod_sandbox_node_min_size" {
+  type        = number
+  description = "Min size of the pod sandbox node group next to a Firecracker group."
+  default     = 1
+}
+
+variable "craft_pod_sandbox_node_max_size" {
+  type        = number
+  description = "Max size of the pod sandbox node group next to a Firecracker group (cluster-autoscaler scales between min and max)."
+  default     = 2
+}
+
+variable "craft_pod_sandbox_node_desired_size" {
+  type        = number
+  description = "Desired size of the pod sandbox node group next to a Firecracker group."
+  default     = 1
 }
 
 variable "eks_managed_node_groups" {
@@ -352,9 +392,20 @@ variable "enable_network_policy" {
   default     = false
 }
 
+variable "manage_core_addons" {
+  type        = bool
+  description = "New clusters only. Install vpc-cni (before the node groups, with NetworkPolicy enforcement on), kube-proxy and CoreDNS as EKS addons. The upstream EKS module v21 creates no default addons, so without them the nodes of a new cluster never become Ready. Keep false on a cluster that already runs these components. Cannot be combined with enable_network_policy: on a cluster that already has it, the CNI addon would move to another resource and be replaced."
+  default     = false
+
+  validation {
+    condition     = !(var.manage_core_addons && var.enable_network_policy)
+    error_message = "Set only one of manage_core_addons and enable_network_policy. manage_core_addons (new clusters) already turns on NetworkPolicy enforcement. On an existing cluster with enable_network_policy = true, keep manage_core_addons = false: switching moves the vpc-cni addon to another resource, and Terraform would replace the running CNI."
+  }
+}
+
 variable "vpc_cni_addon_version" {
   type        = string
-  description = "VPC CNI addon version to pin when enable_network_policy is true. Set to the cluster's currently-running version (set CLUSTER_NAME, then: aws eks describe-addon --cluster-name \"$CLUSTER_NAME\" --addon-name vpc-cni --query 'addon.addonVersion') to avoid an unintended CNI upgrade on adoption."
+  description = "VPC CNI addon version to pin when enable_network_policy or manage_core_addons is true. Set to the cluster's currently-running version (set CLUSTER_NAME, then: aws eks describe-addon --cluster-name \"$CLUSTER_NAME\" --addon-name vpc-cni --query 'addon.addonVersion') to avoid an unintended CNI upgrade on adoption."
   default     = "v1.20.4-eksbuild.2"
 }
 

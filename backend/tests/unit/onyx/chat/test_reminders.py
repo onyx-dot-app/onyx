@@ -13,7 +13,12 @@ from onyx.prompts.chat_prompts import (
     OPEN_URL_REMINDER,
     REQUIRE_CITATION_GUIDANCE,
 )
+from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
 from onyx.tools.models import GeneratedImage
+from onyx.tools.tool_implementations.code_mode.models import (
+    CodeModeCall,
+    CodeModeExecutionResult,
+)
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
@@ -28,6 +33,11 @@ IMAGES = FinalImageGenerationResponse(
 )
 
 
+_OPEN_URL_REMINDER = OPEN_URL_REMINDER.format(
+    web_search="web_search", open_url="open_url"
+)
+
+
 def _context(
     *,
     task_prompt: str | None = None,
@@ -36,7 +46,7 @@ def _context(
     out_of_cycles: bool = False,
 ) -> ChatReminderContext:
     return ChatReminderContext(
-        has_open_url_tool=open_url,
+        open_url_reminder=_OPEN_URL_REMINDER if open_url else None,
         out_of_cycles=out_of_cycles,
         persona_task_prompt=task_prompt,
         has_context_documents=context_documents,
@@ -49,6 +59,30 @@ def _direct_image() -> ToolResultMessage:
         tool_name=ImageGenerationTool.NAME,
         content="[]",
         details=IMAGES,
+    )
+
+
+def _nested_image() -> ToolResultMessage:
+    return ToolResultMessage(
+        tool_call_id="code",
+        tool_name=EXECUTE_CODE_TOOL_NAME,
+        content="Execution completed",
+        details=CodeModeExecutionResult(
+            cell_id=1,
+            code="await generate_image(prompt='a')",
+            status="completed",
+            calls=[
+                CodeModeCall(
+                    id="code:0",
+                    state="ok",
+                    index=0,
+                    tool_name=ImageGenerationTool.NAME,
+                    function_name=ImageGenerationTool.NAME,
+                    arguments={"prompt": "a"},
+                    details=IMAGES,
+                )
+            ],
+        ),
     )
 
 
@@ -87,14 +121,16 @@ def test_web_search_reminder_requires_available_open_url_tool() -> None:
         ),
     )
     context = _context(open_url=True)
-    assert build_chat_reminder(context, [], [result], enabled=True) == OPEN_URL_REMINDER
+    assert (
+        build_chat_reminder(context, [], [result], enabled=True) == _OPEN_URL_REMINDER
+    )
     cited = build_chat_reminder(context, [result], [result], enabled=True)
     assert cited is not None
-    assert OPEN_URL_REMINDER in cited
+    assert _OPEN_URL_REMINDER in cited
     assert REQUIRE_CITATION_GUIDANCE.strip() in cited
-    context.has_open_url_tool = False
+    context.open_url_reminder = None
     assert build_chat_reminder(context, [], [result], enabled=True) is None
-    context.has_open_url_tool = True
+    context.open_url_reminder = _OPEN_URL_REMINDER
     context.out_of_cycles = True
     assert (
         build_chat_reminder(context, [], [result], enabled=True)
@@ -102,8 +138,10 @@ def test_web_search_reminder_requires_available_open_url_tool() -> None:
     )
 
 
-def test_generated_images_add_a_reminder_after_the_task_prompt() -> None:
-    result = _direct_image()
+@pytest.mark.parametrize("result", [_direct_image(), _nested_image()])
+def test_generated_images_add_a_reminder_after_the_task_prompt(
+    result: ToolResultMessage,
+) -> None:
     context = _context(task_prompt="Answer in French.")
     reminder = build_chat_reminder(context, [result], [result], enabled=True)
     assert reminder == f"Answer in French.\n\n{IMAGE_GEN_REMINDER}"
@@ -140,7 +178,10 @@ def test_reminder_retains_citation_guidance(
 
 
 @pytest.mark.parametrize("image_succeeds", [True, False])
-def test_image_and_web_search_keep_the_task_instructions(image_succeeds: bool) -> None:
+@pytest.mark.parametrize("nested", [True, False])
+def test_image_and_web_search_keep_the_task_instructions(
+    image_succeeds: bool, nested: bool
+) -> None:
     image = _direct_image()
     if not image_succeeds:
         image = image.model_copy(
@@ -149,6 +190,16 @@ def test_image_and_web_search_keep_the_task_instructions(image_succeeds: bool) -
                 "is_error": True,
             }
         )
+    if nested:
+        nested_result = _nested_image()
+        assert isinstance(nested_result.details, CodeModeExecutionResult)
+        nested_result.details.calls[0] = nested_result.details.calls[0].model_copy(
+            update={
+                "details": image.details,
+                "state": "ok" if image_succeeds else "error",
+            }
+        )
+        image = nested_result
     document = SearchDoc(
         document_id="web-result",
         chunk_ind=0,

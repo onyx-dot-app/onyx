@@ -10,7 +10,6 @@ import type { ReactNode, SVGProps } from "react";
 //   - Interactive.Container  (height + min-width + padding)
 //   - Button                 (icon sizing)
 //   - ContentAction          (padding only)
-//   - Content (ContentXl / ContentLg / ContentMd)  (edit-button size)
 // ---------------------------------------------------------------------------
 
 // Base Size Types:
@@ -170,32 +169,11 @@ export type CardColor =
   | "status-success-00"
   | "status-warning-00"
   | "status-error-00"
-  | "theme-amber-01";
+  | "theme-amber-01"
+  | "theme-purple-01";
 
 // ---------------------------------------------------------------------------
-// Color Types
-// ---------------------------------------------------------------------------
-
-/**
- * Semantic color roles used across the design system for foreground, border,
- * and other colorable surfaces.
- *
- * - `"default"` — standard text/border color (`text-04` / `border-01`)
- * - `"muted"` — de-emphasized color (`text-03`)
- * - `"success"` / `"warning"` / `"danger"` — a status glyph against muted body
- *   text: the icon carries the state and the text stays secondary (`text-03`)
- * - `"interactive"` — follows the interactive coloring system (`currentColor` / `--interactive-foreground`)
- */
-export type ColorTypes =
-  | "default"
-  | "muted"
-  | "success"
-  | "warning"
-  | "danger"
-  | "interactive";
-
-// ---------------------------------------------------------------------------
-// Status Variants
+// Status Colors
 // ---------------------------------------------------------------------------
 
 /**
@@ -203,12 +181,13 @@ export type ColorTypes =
  * MessageCard}, {@link Card}'s `borderColor`). Each variant maps to a
  * dedicated background/border/icon palette in the design system.
  */
-export type StatusVariants =
+export type StatusColor =
   | "default"
   | "info"
   | "success"
   | "warning"
   | "pending"
+  | "queued"
   | "error";
 
 // ---------------------------------------------------------------------------
@@ -270,7 +249,8 @@ export interface RichStr {
 }
 
 /**
- * A branded wrapper marking React nodes as deliberate `Text` children.
+ * A branded wrapper marking React nodes as deliberate `Text` or `TextButton`
+ * children.
  *
  * Created via the `richNodes()` function. `Text` renders the inner nodes
  * verbatim; the brand exists so arbitrary JSX is still rejected at the type
@@ -280,8 +260,9 @@ export interface RichStr {
  * translated sentences embed inline components mid-sentence.
  *
  * Unlike `RichStr`, a `RichNodes` value cannot be reduced to a plain string,
- * so it is only accepted by `Text` children — never by `string | RichStr`
- * props, which must stay derivable for tooltips and aria labels.
+ * so it is only accepted by `Text` and `TextButton` children — never by
+ * `string | RichStr` props, which must stay derivable for tooltips and aria
+ * labels.
  */
 export interface RichNodes {
   readonly __brand: "RichNodes";

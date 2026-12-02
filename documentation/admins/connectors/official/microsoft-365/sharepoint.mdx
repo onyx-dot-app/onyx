@@ -86,7 +86,7 @@ which needs a [certificate credential](/admins/connectors/official/microsoft-365
     the first indexing attempt reads every file and page in every listed site,
     and a tenant with millions of files takes days to become searchable. With a start date,
     Onyx indexes the files and pages created or last modified on or after it and skips the rest.
-    See [Advanced Configuration](/admins/connectors/overview#advanced-configuration).
+    See [Schedule](/admins/connectors/overview#schedule).
   </Step>
 
   <Step title="Create and verify">
@@ -111,6 +111,7 @@ which needs a [certificate credential](/admins/connectors/official/microsoft-365
 | Authority Host                | `https://login.microsoftonline.com` | Microsoft identity host. Change only for a [national cloud](/admins/connectors/official/microsoft-365/setup#national-clouds).          |
 | Graph API Host                | `https://graph.microsoft.com`       | Microsoft Graph host. Change only for a [national cloud](/admins/connectors/official/microsoft-365/setup#national-clouds).             |
 | SharePoint Domain Suffix      | `sharepoint.com`                    | Domain your SharePoint sites live on. Change only for a [national cloud](/admins/connectors/official/microsoft-365/setup#national-clouds). |
+| RU per Minute                 | empty                               | This connector's share of the app's Microsoft rate limit, in resource units per minute. Empty means Onyx learns the limit. See [Rate limits](/admins/connectors/official/microsoft-365/setup#rate-limits). |
 
 ### Scoping to sites, libraries, and folders
 
@@ -172,6 +173,8 @@ The group sync starts as soon as the connector exists, and the document sync run
 so permissions are in place before anything becomes searchable.
 A user's access comes from their own account and from the groups they belong to,
 both SharePoint site groups and Entra ID security groups, including nested ones.
+An Entra ID group that only a folder or file grants, and not the site,
+gets its members at the first group sync after the document sync finds it.
 Set `SHAREPOINT_PERMISSION_DOC_SYNC_FREQUENCY` and `SHAREPOINT_PERMISSION_GROUP_SYNC_FREQUENCY` (seconds)
 to change the intervals on a self-hosted deployment.
 

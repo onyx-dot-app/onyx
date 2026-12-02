@@ -5,11 +5,14 @@ from sqlalchemy.orm import Session, aliased
 
 from onyx.configs.app_configs import DEFAULT_PRUNING_FREQ
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.event_inbox.source_registry import webhook_source_for
+from onyx.connectors.event_inbox.sources import load_event_sources
 from onyx.connectors.models import InputType
 from onyx.db.enums import IndexingMode
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
+    DocumentByConnectorCredentialPair,
     FederatedConnector,
     IndexAttempt,
     UserGroup__ConnectorCredentialPair,
@@ -140,6 +143,8 @@ def create_connector(
             "Connector by this name already exists, duplicate naming not allowed."
         )
 
+    _settle_event_input_type(connector_data)
+
     connector = Connector(
         name=connector_data.name,
         source=connector_data.source,
@@ -163,6 +168,24 @@ def create_connector(
     return ObjectCreationIdResponse(id=connector.id)
 
 
+def _settle_event_input_type(connector_data: ConnectorBase) -> None:
+    """A source with a webhook spec is always EVENT: as `poll` it would never
+    drain its queue. Decided here so every route that writes a connector
+    agrees."""
+    load_event_sources()
+    if webhook_source_for(connector_data.source) is None:
+        return
+    if connector_data.input_type != InputType.EVENT:
+        logger.info(
+            "Storing %s connector %r as %s, not the requested %s",
+            connector_data.source.value,
+            connector_data.name,
+            InputType.EVENT.value,
+            connector_data.input_type.value,
+        )
+    connector_data.input_type = InputType.EVENT
+
+
 def update_connector(
     connector_id: int,
     connector_data: ConnectorBase,
@@ -178,6 +201,8 @@ def update_connector(
         raise ValueError(
             "Connector by this name already exists, duplicate naming not allowed."
         )
+
+    _settle_event_input_type(connector_data)
 
     connector.name = connector_data.name
     connector.source = connector_data.source
@@ -205,6 +230,12 @@ def set_connector_check_frequency(
     connector.check_freq = seconds
     connector.validate_check_freq()
     db_session.commit()
+
+
+def delete_connector_row__no_commit(db_session: Session, connector: Connector) -> None:
+    """Marks the connector for deletion and nothing else. The caller has
+    already removed what depends on it."""
+    db_session.delete(connector)
 
 
 def delete_connector(
@@ -314,7 +345,9 @@ _INTERNAL_ONLY_SOURCES = {
 }
 
 
-def fetch_unique_document_sources(db_session: Session) -> list[DocumentSource]:
+def fetch_unique_document_sources(
+    db_session: Session, *, include_ingestion_api: bool = False
+) -> list[DocumentSource]:
     distinct_sources = db_session.query(Connector.source).distinct().all()
 
     sources = [
@@ -322,6 +355,17 @@ def fetch_unique_document_sources(db_session: Session) -> list[DocumentSource]:
         for source in distinct_sources
         if source[0] not in _INTERNAL_ONLY_SOURCES
     ]
+    # The default Ingestion API connector always exists, so list its source
+    # only once documents were pushed to an Ingestion API connector.
+    if include_ingestion_api and db_session.scalar(
+        select(
+            exists().where(
+                DocumentByConnectorCredentialPair.connector_id == Connector.id,
+                Connector.source == DocumentSource.INGESTION_API,
+            )
+        )
+    ):
+        sources.append(DocumentSource.INGESTION_API)
 
     return sources
 

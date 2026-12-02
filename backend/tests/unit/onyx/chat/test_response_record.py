@@ -9,7 +9,10 @@ from pydantic import BaseModel, ValidationError
 from onyx.agents.models import (
     AgentState,
     ExecutionStatus,
+    InputMessageMetadata,
+    InputSource,
     PreparedStep,
+    RunHooks,
     RunState,
     RunStatus,
     StepRecord,
@@ -46,6 +49,39 @@ class ApplicationData(BaseModel):
     private_field: str = "application-only"
 
 
+def test_response_capture_keeps_input_provenance_without_transient_payloads() -> None:
+    metadata = InputMessageMetadata(
+        source=InputSource.AGENT_RESULT,
+        source_run_id="child-run",
+        content_metadata=ApplicationData(),
+    )
+    agent = Agent(
+        FakeModelClient(
+            lambda *_: AssistantMessage(content=[TextContent(text="Answer")])
+        ),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        feature=RunHooks(
+            prepare_step=lambda _input: PreparedStep(
+                input_messages=[
+                    UserMessage(
+                        id="delivery", content="Accepted result", metadata=metadata
+                    )
+                ]
+            )
+        ),
+    )
+    runs: list[Run] = []
+    run_agent(agent, runs=runs, max_steps=1)
+    restored = response_snapshot(response_record(runs[0].snapshot()))
+    accepted = restored.steps[0].input_messages[0]
+    assert accepted.id == "delivery" and accepted.text == "Accepted result"
+    assert accepted.metadata == InputMessageMetadata(
+        source=InputSource.AGENT_RESULT,
+        source_run_id="child-run",
+    )
+    assert metadata.content_metadata == ApplicationData()
+
+
 @pytest.mark.parametrize("cancelled", [False, True])
 def test_partial_run_keeps_input_and_replayable_output(cancelled: bool) -> None:
     signal = CancellationSignal()
@@ -69,7 +105,9 @@ def test_partial_run_keeps_input_and_replayable_output(cancelled: bool) -> None:
             lambda *_: AssistantMessage(content=[TextContent(text="unused")])
         ),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
-        prepare_step=lambda _input: PreparedStep(output_metadata=ApplicationData()),
+        feature=RunHooks(
+            prepare_step=lambda _input: PreparedStep(output_metadata=ApplicationData())
+        ),
     )
     runs: list[Run] = []
     with pytest.raises(AgentCancelled if cancelled else RunFailed):
@@ -114,7 +152,7 @@ def test_running_snapshot_records_unfinished_calls_without_inventing_results() -
                 execute=lambda _: ToolResult(content="unused"),
             )
         ],
-        before_tool_call=before_tool,
+        feature=RunHooks(before_tool_call=before_tool),
     )
     run_agent(agent, max_steps=1, runs=runs)
     snapshot = snapshots[0]
@@ -224,7 +262,7 @@ def test_result_order_hook_updates_and_durable_details() -> None:
         ),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         tools=[tool],
-        after_tool_call=finalize,
+        feature=RunHooks(after_tool_call=finalize),
     )
     runs: list[Run] = []
     run_agent(agent, max_steps=1, runs=runs)

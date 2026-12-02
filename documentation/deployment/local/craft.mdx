@@ -5,7 +5,9 @@ icon: "hammer"
 ---
 
 Craft runs generated code in isolated sandboxes and sends sandbox network traffic through an egress proxy.
-Self-hosted deployments can run these sandboxes in Kubernetes or Docker.
+Self-hosted deployments can run these sandboxes in Kubernetes or Docker. On Kubernetes nodes with KVM,
+Onyx v6 and later also run sandboxes as Firecracker microVMs by default. To find the setup for your platform,
+see [Choose Your Setup](/deployment/getting_started/choose_your_setup).
 
 <CardGroup cols={2}>
   <Card title="Kubernetes" icon="dharmachakra" href="/deployment/local/craft_kubernetes">
@@ -14,6 +16,10 @@ Self-hosted deployments can run these sandboxes in Kubernetes or Docker.
 
   <Card title="Docker Compose" icon="docker" href="/deployment/local/craft_docker_compose">
     Run sandbox containers and the proxy on a trusted single Docker host.
+  </Card>
+
+  <Card title="Firecracker" icon="microchip" href="/deployment/kubernetes/craft-firecracker">
+    Run Firecracker microVM sandboxes on Intel KVM nodes. On by default in Onyx v6.
   </Card>
 </CardGroup>
 
@@ -68,8 +74,8 @@ Both deployment paths require:
   </Step>
 
   <Step title="Add Apps and Skills">
-    Configure Craft Apps and MCP servers under **Admin Panel → Plugins**. Manage reusable Skills in **Craft → Skills**.
-    See [Craft Apps](/admins/plugins/craft_apps).
+    Configure Craft Apps and MCP servers under **Admin Panel → Integrations**.
+    Manage reusable Skills in **Craft → Skills**. See [Craft Apps](/admins/plugins/craft_apps).
   </Step>
 </Steps>
 

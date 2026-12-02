@@ -29,6 +29,42 @@ function setupUser() {
 }
 
 describe("InputSingleSelect", () => {
+  it("shows an option's info at the end of its row", async () => {
+    const user = setupUser();
+    render(
+      <InputSingleSelect
+        placeholder="Model"
+        value=""
+        options={[
+          { value: "apple", title: "Apple", info: "Limit set" },
+          { value: "banana", title: "Banana" },
+        ]}
+      />
+    );
+    await user.click(screen.getByRole("combobox", { name: "Model" }));
+    const [apple, banana] = screen.getAllByRole("option");
+    expect(apple).toHaveTextContent("Limit set");
+    expect(banana).not.toHaveTextContent("Limit set");
+  });
+
+  it("aria-label names the trigger and the list instead of the placeholder", async () => {
+    const user = setupUser();
+    render(
+      <InputSingleSelect
+        placeholder="Select an option"
+        aria-label="Default App Mode"
+        value=""
+        options={mockOptions}
+      />
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: "Default App Mode" })
+    );
+    expect(
+      screen.getByRole("listbox", { name: "Default App Mode" })
+    ).toBeVisible();
+  });
+
   describe("Search and foldable dividers", () => {
     const providerOptions = [
       {

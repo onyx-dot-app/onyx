@@ -1,16 +1,35 @@
 /* Content */
 export {
   Content,
+  ContentIndent,
   type ContentProps,
-  type SizePreset,
-  type ContentVariant,
+  type ContentIndentProps,
+  type ContentOrientation,
+  type ContentBadge,
+  type ContentBadges,
+  type ContentEditHandle,
 } from "@opal/layouts/content/components";
+
+/* ReverseContent */
+export {
+  ReverseContent,
+  type ReverseContentProps,
+} from "@opal/layouts/reverse-content/components";
 
 /* ContentAction */
 export {
   ContentAction,
   type ContentActionProps,
 } from "@opal/layouts/content-action/components";
+
+/* Toolbar */
+export { Toolbar, type ToolbarProps } from "@opal/layouts/toolbar/components";
+
+/* SplitCard */
+export {
+  SplitCard,
+  type SplitCardProps,
+} from "@opal/layouts/split-card/components";
 
 /* Card */
 export { Card, type CardHeaderProps } from "@opal/layouts/cards/components";
@@ -85,7 +104,10 @@ export type {
 
 /* SidebarLayouts */
 export * as SidebarLayouts from "@opal/layouts/sidebar/components";
-export { type SidebarRootProps } from "@opal/layouts/sidebar/components";
+export {
+  type SidebarRootProps,
+  type SidebarRailProps,
+} from "@opal/layouts/sidebar/components";
 export { useSidebarFolded } from "@opal/layouts/sidebar/context";
 
 /* AuthLayouts */

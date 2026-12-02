@@ -35,6 +35,10 @@ inline when they are on.
 - **A user uploads a file** in chat or a project. It goes through the same
   chunk, embed and write steps with no fetch phase and no cc-pair
   (`UserFileIndexingAdapter`, [[file-store-and-user-files]]).
+- **The model publishes a file** in a sandbox chat. Its newest version goes
+  through the same steps, one document per artifact, with no document row and
+  no content hash (`ChatArtifactIndexingAdapter`,
+  [[file-store-and-user-files]] "Published file text and search").
 - **An embedding rate limit** slows indexing down, not search.
 
 ## Scope
@@ -43,7 +47,7 @@ This component owns the path from a connector's `Document` stream to chunks in
 the index: the two phases, staging, checkpoints, the dedup gate, chunking
 (text, image and tabular), contextual RAG, embedding, the write, the
 `IndexAttempt` lifecycle and its errors, heartbeats, the tabular re-chunk
-migration, and the user-file adapter.
+migration, and the user-file and published-file adapters.
 
 Its neighbours own:
 - [[connectors]]: how a connector reads a source and yields documents,
@@ -94,16 +98,85 @@ that must run there goes before the exit.
 
 **Two batch stores.** `file_store/document_batch_storage.py:DocumentBatchStorage`
 holds raw batches in the file store; they cross the task boundary and survive a
-crash. `indexing/chunk_batch_store.py:ChunkBatchStore` spills embedded chunks to
-local disk inside one docprocessing task, so a large batch is never in memory.
+crash. `StubBatchStorage` in the same module holds the stub batches of the
+conversion stage (prefix `isb/`); the document batch cleanup also deletes them.
+`db/indexing_coordination.py:IndexingCoordination.claim_stub_batches` hands out
+stub batch numbers from the `stub_batches_*` counters on the attempt row. The
+`docconversion` worker (`background/celery/tasks/docconversion/tasks.py`) runs
+`background/indexing/run_docconversion.py:convert_stub_batch`: it loads one stub
+batch, calls the connector's `resolve_targets`, stores the document batch,
+deletes the stub batch, counts it converted and sends the docprocessing task.
+It deletes the stub batch before the send, so a redelivered task sends nothing
+twice. A batch that gives no document is stored empty and sent on too: the
+stored batch is the durable record until docprocessing counts it complete. The
+docprocessing priority follows docfetching's rule
+(`background/indexing/run_docfetching.py:select_docprocessing_priority`), and a
+FUTURE attempt checks it again for each batch. `dispatch_stub_batches` keeps at
+most `DOCCONVERSION_WINDOW_BATCHES` batches in flight.
+`background/indexing/listing_backpressure.py:ListingBackpressure` pauses the
+listing between checkpoints, once a minute at most, when the attempt's backlog
+(stub batches stored minus converted, on the attempt row) needs more than 30
+minutes to drain at the conversion rate of the last 10 minutes (from the
+newest check at or before the window start, so a long step still has a rate).
+The listing pauses in steps of one minute and measures again after each step,
+so the pause ends when the drain time falls under 30 minutes, and lasts at most
+20 minutes in all. The paused seconds metric grows at each 10-second poll. There
+is no pause before conversion converted 15 batches of the attempt, and the rate
+counts only the batches converted after that point, so a slow start of
+conversion is not in the rate. There is no pause while conversion drains fewer
+than 100
+documents per minute: slow conversion usually means other connectors load the
+workers, and a pause would only make the run longer. The documents per batch
+are the change in the attempt's stored documents (listed minus dropped as
+unchanged) over the change in its stored batches since the first check, so the
+small batches of an incremental run count as small, and a resumed attempt's
+batch numbers and taken-over batches do not count. The heartbeat thread keeps the attempt alive during a pause, and the
+pause checks for a stop or a cancel every 10 seconds. With
+`ENABLE_CONVERSION_STAGE` on,
+`background/indexing/run_docfetching.py:connector_document_extraction` only
+lists a connector that can do it (`connector_uses_conversion_stage`): it stores
+stub batches and dispatches them. The listing takes the attempt's choice to
+fetch permissions, so hierarchy nodes carry their permissions as on the
+fetching path. The attempt row keeps `uses_conversion_stage` and the last task
+that dispatched; a claim of no batch does not change it. An attempt that
+continues a failed one takes over its stub batches with new numbers; a change
+of the switch between attempts starts the listing again.
+The lister drops a listed document when this cc_pair indexed the same
+version (`backend/onyx/db/document.py:get_unchanged_document_ids`: same
+modified time and size, and a content hash), except in a run from the
+beginning and a run for a FUTURE index. The stored modified time marks the
+version in the index: `post_index` writes it only for a confirmed write. A
+reindex swap clears the hash, so the lister keeps such a document.
+`stubs_listed` and `stubs_skipped` on the attempt count both, and the failure
+ratio counts every listed document.
+`background/indexing/conversion_recovery.py:check_conversion_chain` runs in
+the watchdog: when stub batches wait, no conversion task exists and the last
+dispatcher is gone, it sends the lost batches again and counts that as a
+heartbeat. When every stub batch is converted but fewer batches are complete,
+it sends the stored document batches that have no docprocessing task. The watchdog fails the attempt only after two runs in a row in
+which a restart sent nothing. `indexing/chunk_batch_store.py:ChunkBatchStore` spills embedded chunks to
+local disk inside one docprocessing task, so the vectors of a large batch are never
+all in memory. The documents and, until the write starts, the chunk texts stay in
+memory. A batch file holds a reference to each source document, not a copy, and only
+the store that wrote the file can read it.
 
 **Dedup gate.** `indexing/indexing_pipeline.py:get_docs_to_update`
 decides which documents to re-chunk. Gate 1 skips a document whose
 `doc_updated_at` did not advance. Gate 2 skips one whose `content_hash()` is
-unchanged. An ACL change bypasses both. Docprocessing turns gate 1 off, because
-the connector already filtered by time. A FUTURE attempt turns gate 2 off.
+unchanged. An ACL change bypasses both, and so does a reported source type or
+size that differs from the stored one. That type and size, like the content
+hash, reach an existing row only after the index write, so a failed write is
+retried on the next sync. Docprocessing turns gate 1 off, because
+the connector already filtered by time. A FUTURE attempt turns gate 2 off. A
+NULL hash never matches: a reindex swap nulls the hash of what FUTURE may lack
+so the next poll re-indexes it ([[document-index#swap-clears-what-future-missed]]);
+a document a FUTURE attempt failed on needs Retry, and a load-only connector a
+manual run, since no poll fetches those.
 `force_update` turns both off, for the per-document retry and the tabular
-re-chunk migration.
+re-chunk migration. After the write, the hash is stamped only if the settings
+the batch wrote into are still PRESENT at commit, read under a share lock
+(`indexing/indexing_pipeline.py:_written_settings_are_present`), so a batch
+that lands after a swap wrote into a retired index and leaves the row alone.
 
 **The write.** The enricher bakes access, document sets, boost, cc-pair IDs and
 hierarchy ancestors into each chunk. A later permission change reaches the index
@@ -125,7 +198,8 @@ runs a thread in both phases that increments `IndexAttempt.heartbeat_counter`.
 `background/celery/tasks/docprocessing/tasks.py:validate_active_indexing_attempts`
 fails an attempt whose counter did not move for `HEARTBEAT_TIMEOUT_SECONDS`;
 after fetch ends, it waits instead while batches are only queued
-(`RedisDocprocessing`). It also fails a `NOT_STARTED` attempt older than
+(`RedisDocprocessing`, one counter pair per `BatchStage`: conversion and
+docprocessing). It also fails a `NOT_STARTED` attempt older than
 `NOT_STARTED_SCAN_THRESHOLD_HOURS` whose task Celery does not hold. An admin
 cancel sets `IndexAttempt.cancellation_requested`, which docfetching and the
 monitor poll. The watchdog kills the spawned process when its RSS passes
@@ -197,7 +271,9 @@ the error type on purpose in auth code.
 1. `one-index-per-batch` **A batch writes to one index only:** the index of its
    attempt's own `SearchSettings`. During a REINDEX or ACTIVE_ONLY reindex,
    `background/celery/tasks/docprocessing/tasks.py:check_for_indexing` creates
-   attempts for both generations; an INSTANT reindex creates none for FUTURE.
+   attempts for both generations, except a full run or backfill on PRESENT,
+   which waits until after the swap (`_kickoff_indexing_tasks`,
+   `_try_creating_pending_backfill`); an INSTANT reindex creates none for FUTURE.
    Do not make docprocessing write both: the port fills FUTURE, and a second
    writer would race its create-only copy.
 2. `document-written-whole` **A document's chunks go to `DocumentIndex.index()`
@@ -246,17 +322,36 @@ the error type on purpose in auth code.
    ID, and the content hash cannot see that.
    `connectors/models.py:DocumentBase.content_hash` walks text and image
    sections only, so a changed spreadsheet looks unchanged to gate 2.
-9. `future-ignores-content-hash` **A FUTURE write must not read or stamp the
-   content hash.** The hash column is shared and belongs to PRESENT. If FUTURE
-   uses it, the two generations suppress each other's writes during a reindex.
+9. `future-ignores-content-hash` **A FUTURE write must not read the content
+   hash, and a write stamps it only if its settings are PRESENT at commit.**
+   The hash column describes what PRESENT holds. `get_docs_to_update` turns
+   gate 2 off for `index_to_secondary`; `index_doc_batch` stamps under
+   `_written_settings_are_present`, a share lock on the written settings row,
+   so a FUTURE write stamps nothing unless the swap promoted its index
+   meanwhile, and a PRESENT batch that lands after a swap stamps nothing
+   either. `run_indexing_pipeline` takes `written_search_settings_id` from its
+   caller: pass the id resolved when the batch started, never a fresh lookup,
+   because a batch can straddle a swap. Multipass and contextual-RAG settings
+   come from that row too, so a batch chunks for the index it writes. A
+   targeted re-index never stamps (`stamp_content_hash=False`).
 10. `targeted-reindex-outside-fence` **The attempt fence excludes targeted
    reindex on purpose.**
    `db/indexing_coordination.py:IndexingCoordination.try_create_index_attempt`
    ignores rows with `targeted_reindex_job_id`. A targeted reindex and a full
    crawl run at the same time. The per-document row lock in
    `backend/onyx/db/document.py:prepare_to_modify_documents` keeps their writes
-   apart. The heartbeat check skips these attempts too; the targeted-reindex
-   job owns their lifecycle.
+   apart. The heartbeat check and the primary worker startup orphan check
+   (`IndexingCoordination.get_orphaned_index_attempt_ids`) skip these attempts
+   too; the targeted-reindex job owns their lifecycle. The indexing validator fails a job and its open
+   attempts if the job waits over 10 minutes or runs over 30 minutes, plus a
+   five-minute grace period. The task locks the job at claim and completion,
+   so a late worker cannot revive a failed job, and it stops before the next
+   pair when the job failed. Submit and claim mark the tenant active, so the
+   work gate keeps `check_for_indexing`, which runs the validator, scheduled.
+   Each pair's attempt ends FAILED when every target
+   of the pair failed again and SUCCESS otherwise. Each document that failed
+   again gets a new error row on the attempt, and its first error stays open.
+   A document that lands closes every open error it has on the pair.
 11. `chunk-text-second-copy` **The chunk text recipe has a second copy.**
     `indexing/port_reembed.py` rebuilds the embedding input from stored chunks
     for the reindex port. A change to title prefix, metadata suffix or
@@ -310,6 +405,17 @@ the error type on purpose in auth code.
   `COMPLETED_WITH_ERRORS` (`indexing/persistent_indexing.py`). Without it, the
   task fails and the next attempt reissues the batch. Connector generator
   exceptions in docfetching fail the attempt either way.
+- **A document can point at a STUB parent.** When a document's parent node is
+  not stored yet, the document gets a STUB hierarchy node
+  (`redis/redis_hierarchy.py:resolve_parent_node_ids`), and the parent fills
+  it when it arrives. When an attempt's listing completed (success, or
+  `COMPLETED_WITH_ERRORS` where every failure names a document),
+  `backend/onyx/db/hierarchy.py:remove_unfilled_stub_hierarchy_nodes_for_cc_pair` moves
+  what is under a STUB that is still not filled to the source root and removes
+  the STUB. A failed or canceled attempt, or one with a failure that names no
+  document (a listing, a partition or a batch), keeps its STUBs. So does the
+  cleanup while another attempt of the pair (for example for the FUTURE search
+  settings) is not finished: the attempts share the pair's STUBs.
 - **The embedding rate limit blocks instead of failing.** The limit is one
   sliding window per tenant in Redis
   (`natural_language_processing/embedding_rate_limit.py`). A full window or a
@@ -323,11 +429,6 @@ the error type on purpose in auth code.
 
 ## Known issues
 
-- **A PRESENT attempt can chunk with FUTURE settings.**
-  `run_indexing_pipeline` takes multipass and contextual-RAG settings from the
-  FUTURE `SearchSettings` whenever one exists, but `docprocessing_task` embeds
-  with the attempt's own. It is unconfirmed as a bug; check before you rely on
-  either behaviour.
 - **Index-time LLM steps skip the provider cost limit.** Contextual RAG
   (`llm/factory.py:get_llm_for_contextual_rag`) and image summarization
   (`llm/factory.py:get_default_llm_with_vision`) do not call
@@ -372,7 +473,9 @@ the error type on purpose in auth code.
   text, change `indexing/port_reembed.py` too ([[#chunk-text-second-copy]]).
 - `pipeline-caller` **A new caller of `run_indexing_pipeline`.** Copy
   `background/indexing/run_targeted_reindex.py`. Pass the right gate flags
-  ([[#dedup-gate-order]], [[#future-ignores-content-hash]]) and an adapter. Pass
+  ([[#dedup-gate-order]], [[#future-ignores-content-hash]]), an adapter, and
+  `written_search_settings_id`: the id of the settings the document index was
+  built from, resolved when the batch started. Pass
   `skip_spreadsheet_content` only for connector content. List the callers with
   `git grep -l 'run_indexing_pipeline(' backend/onyx backend/ee`.
 - `tabular-chunking-change` **A change to tabular chunking.** Change the profile
@@ -400,3 +503,7 @@ the error type on purpose in auth code.
 - External dependency tests: `backend/tests/external_dependency_unit/indexing/`
   and `backend/tests/external_dependency_unit/db/`.
 - Integration tests: `backend/tests/integration/tests/indexing/`.
+- Throughput and memory: `backend/scripts/benchmark_docprocessing.py` runs
+  `_docprocessing_task` over a synthetic corpus with a mock model server and
+  checks the index against golden digests
+  (`backend/scripts/docprocessing_bench/README.md`).

@@ -420,7 +420,7 @@ def test_prepare_messages_marks_stable_prefix_for_prompt_cache() -> None:
     with patch.object(
         gateway_api,
         "process_with_prompt_cache",
-        return_value=(processed, None),
+        return_value=processed,
     ) as process_prompt:
         result = gateway_api._prepare_messages(llm, raw_messages)
 
@@ -430,7 +430,6 @@ def test_prepare_messages_marks_stable_prefix_for_prompt_cache() -> None:
         cacheable_prefix=messages[:-1],
         suffix=messages[-1:],
         continuation=False,
-        with_metadata=False,
     )
 
 
@@ -447,7 +446,7 @@ def test_prepare_messages_uses_no_cacheable_prefix_for_single_message() -> None:
     with patch.object(
         gateway_api,
         "process_with_prompt_cache",
-        return_value=(messages, None),
+        return_value=messages,
     ) as process_prompt:
         gateway_api._prepare_messages(
             llm, [{"role": "user", "content": "only message"}]

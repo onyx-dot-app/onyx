@@ -28,9 +28,10 @@ from starlette.concurrency import run_in_threadpool
 
 from onyx.auth.constants import (
     OAUTH_PROVIDER_MAX_URL_LENGTH,
-    OAUTH_PROVIDER_SCOPE,
+    OAUTH_PROVIDER_SCOPES,
     OAUTH_PROVIDER_SECRET_PATTERN,
 )
+from onyx.auth.oauth_provider import is_supported_oauth_provider_scope_request
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.oauth_provider import (
@@ -65,9 +66,11 @@ from onyx.oauth_provider.models import (
     PendingOAuthProviderAuthorization,
     StoredOAuthProviderCode,
 )
+from onyx.utils.audit import AuditAction, AuditActor, AuditOutcome, emit_audit_event
 from shared_configs.contextvars import get_current_tenant_id
 
 _PKCE_CHALLENGE = re.compile(OAUTH_PROVIDER_SECRET_PATTERN)
+_UNSUPPORTED_SCOPE = "Only read:search and read:chat access are supported"
 
 
 def _matches_loopback_redirect(requested: AnyUrl, registered: list[AnyUrl]) -> bool:
@@ -144,8 +147,10 @@ def validate_public_oauth_client(client: OAuthClientInformationFull) -> None:
         or "code" not in client.response_types
     ):
         raise ValueError("The client must support the authorization code flow")
-    if client.scope is not None and set(client.scope.split()) != {OAUTH_PROVIDER_SCOPE}:
-        raise ValueError("Only read:search access is supported")
+    if client.scope is not None and not is_supported_oauth_provider_scope_request(
+        client.scope.split()
+    ):
+        raise ValueError(_UNSUPPORTED_SCOPE)
 
 
 def _create_grant(
@@ -164,10 +169,24 @@ def _create_grant(
             client_id=record.authorization.client_id,
             client_name=record.authorization.client_name,
             resource=record.authorization.params.resource or "",
+            scopes=record.authorization.params.scopes or [],
             issue_refresh=issue_refresh,
         )
         session.commit()
-        return pair
+    if pair is not None:
+        emit_audit_event(
+            AuditAction.OAUTH_GRANT_CREATE,
+            AuditOutcome.SUCCESS,
+            actor=AuditActor(user_id=str(record.user_id), email=owner.email),
+            resource_type="oauth_grant",
+            resource_id=str(pair.grant_id),
+            extra={
+                "client_id": record.authorization.client_id,
+                "client_name": record.authorization.client_name,
+                "scopes": list(pair.scopes),
+            },
+        )
+    return pair
 
 
 def _with_authorized_refresh[T](
@@ -192,10 +211,23 @@ def _with_authorized_refresh[T](
 
 def _revoke_token(token: str, *, client_id: str, resource: str) -> None:
     with get_session_with_current_tenant() as session:
-        revoke_oauth_provider_token__no_commit(
+        grant = revoke_oauth_provider_token__no_commit(
             session, token, client_id=client_id, resource=resource
         )
         session.commit()
+        if grant is None:
+            return
+        user_id = str(grant.user_id)
+        grant_id = str(grant.id)
+    # The client revoked its own token, or its owner left the workspace.
+    emit_audit_event(
+        AuditAction.OAUTH_GRANT_REVOKE,
+        AuditOutcome.SUCCESS,
+        actor=AuditActor(user_id=user_id, oauth_client_id=client_id),
+        resource_type="oauth_grant",
+        resource_id=grant_id,
+        extra={"client_id": client_id, "source": "token_revocation"},
+    )
 
 
 def _token_response(pair: OAuthProviderTokenPair) -> OAuthToken:
@@ -219,8 +251,8 @@ class OnyxOAuthProvider(OAuthProvider):
             base_url=settings.issuer_url,
             client_registration_options=ClientRegistrationOptions(
                 enabled=True,
-                valid_scopes=[OAUTH_PROVIDER_SCOPE],
-                default_scopes=[OAUTH_PROVIDER_SCOPE],
+                valid_scopes=list(OAUTH_PROVIDER_SCOPES),
+                default_scopes=list(OAUTH_PROVIDER_SCOPES),
             ),
             revocation_options=RevocationOptions(enabled=True),
         )
@@ -245,17 +277,25 @@ class OnyxOAuthProvider(OAuthProvider):
             document = await _cimd_fetcher(client_id).fetch(client_id)
             if str(document.client_id) != client_id:
                 return None
+            redirect_uris = [
+                AnyUrl(validate_oauth_url(uri, allow_query=True))
+                for uri in document.redirect_uris
+            ]
+            # The token endpoint only serves public PKCE clients. A client that signs
+            # token requests (ChatGPT) is served as public only when no local app
+            # can receive its codes on a loopback redirect.
+            if document.token_endpoint_auth_method != "none" and any(
+                is_loopback_host(urlsplit(str(uri)).hostname) for uri in redirect_uris
+            ):
+                return None
             client = LoopbackRedirectOAuthClient(
                 client_id=client_id,
                 client_name=document.client_name or urlsplit(client_id).netloc,
-                redirect_uris=[
-                    AnyUrl(validate_oauth_url(uri, allow_query=True))
-                    for uri in document.redirect_uris
-                ],
+                redirect_uris=redirect_uris,
                 grant_types=document.grant_types,
                 response_types=document.response_types,
-                scope=document.scope or OAUTH_PROVIDER_SCOPE,
-                token_endpoint_auth_method=document.token_endpoint_auth_method,
+                scope=document.scope or " ".join(OAUTH_PROVIDER_SCOPES),
+                token_endpoint_auth_method="none",
             )
             validate_public_oauth_client(client)
             return client
@@ -292,11 +332,10 @@ class OnyxOAuthProvider(OAuthProvider):
             )
         except ValueError as error:
             raise AuthorizeError("invalid_request", "Invalid resource") from error
-        scopes = params.scopes or [OAUTH_PROVIDER_SCOPE]
-        if set(scopes) != {OAUTH_PROVIDER_SCOPE}:
-            raise AuthorizeError(
-                "invalid_scope", "Only read:search access is supported"
-            )
+        if params.scopes and not is_supported_oauth_provider_scope_request(
+            params.scopes
+        ):
+            raise AuthorizeError("invalid_scope", _UNSUPPORTED_SCOPE)
         if _PKCE_CHALLENGE.fullmatch(params.code_challenge) is None:
             raise AuthorizeError(
                 "invalid_request", "A valid S256 PKCE challenge is required"
@@ -304,7 +343,7 @@ class OnyxOAuthProvider(OAuthProvider):
         if not client.client_id:
             raise AuthorizeError("invalid_request", "Client identifier is required")
         normalized = params.model_copy(
-            update={"resource": resource, "scopes": [OAUTH_PROVIDER_SCOPE]}
+            update={"resource": resource, "scopes": list(OAUTH_PROVIDER_SCOPES)}
         )
         request_id = await run_in_threadpool(
             store_authorization_request,
@@ -395,8 +434,8 @@ class OnyxOAuthProvider(OAuthProvider):
         scopes: list[str],
     ) -> OAuthToken:
         client_id = client.client_id
-        if not client_id or set(scopes) != {OAUTH_PROVIDER_SCOPE}:
-            raise TokenError("invalid_scope", "Only read:search access is supported")
+        if not client_id or not is_supported_oauth_provider_scope_request(scopes):
+            raise TokenError("invalid_scope", _UNSUPPORTED_SCOPE)
         pair = await run_in_threadpool(
             lambda: _with_authorized_refresh(
                 rotate_oauth_provider_refresh__no_commit,

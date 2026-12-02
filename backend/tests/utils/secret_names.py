@@ -21,7 +21,7 @@ class TestSecret(StrEnum):
     __test__ = False
 
     OPENAI_API_KEY = "OPENAI_API_KEY"
-    ANTHROPIC_API_KEY = "ANTHROPIC_API_KEY"
+    ANTHROPIC_API_KEY = "anthropic-api-key"
     COHERE_API_KEY = "COHERE_API_KEY"
     AZURE_API_KEY = "AZURE_API_KEY"
     AZURE_API_URL = "AZURE_API_URL"
@@ -30,6 +30,7 @@ class TestSecret(StrEnum):
     OLLAMA_API_KEY = "OLLAMA_API_KEY"
     VERCEL_AI_GATEWAY_API_KEY = "VERCEL_AI_GATEWAY_API_KEY"
     BEDROCK_API_KEY = "bedrock-api-key"
+    VERTEX_AI_SERVICE_ACCOUNT_JSON = "nightly-llm-vertex-ai-custom-config-json"
     ONYX_DEV_LICENSE = "onyx-dev-license"
 
     # Connector test secrets. Member names match the CI env var; values match
@@ -102,6 +103,10 @@ class TestSecret(StrEnum):
     BOX_USER_EMAIL = "box-user-email"
     BOX_COLLABORATOR_EMAIL = "box-collaborator-email"
     LINEAR_API_KEY = "linear-api-key"
+    EGNYTE_CLIENT_ID = "egnyte-client-id"
+    EGNYTE_CLIENT_SECRET = "egnyte-client-secret"
+    EGNYTE_TEST_USERNAME = "egnyte-test-username"
+    EGNYTE_TEST_PASSWORD = "egnyte-test-password"
 
     @classmethod
     def aws_prefix(cls) -> str:

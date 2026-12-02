@@ -3,18 +3,22 @@ per-account provider (Zendesk) tells the agent which account it is on."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
-from uuid import uuid4
 
 import pytest
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import ExternalAppType
-from onyx.db.models import Skill
+from onyx.db.skill import RuntimeSkillFolder
 from onyx.external_apps.providers.zendesk import ZendeskProvider
+from onyx.server.features.build.configs import (
+    SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS,
+    SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
+)
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
     BUILTIN_SKILLS_PATH,
@@ -26,6 +30,7 @@ from onyx.skills.rendering import (
     render_external_app_skill,
 )
 
+_SCRIPT_TIMEOUT_RE = re.compile(r"^_HTTP_TIMEOUT_SECONDS = (\d+)$", re.MULTILINE)
 _TEMPLATE = "---\nname: x\ndescription: d\n---\n\nbase: {{APP:base_url}}\n"
 
 
@@ -33,7 +38,7 @@ def test_app_values_are_substituted() -> None:
     rendered = render_external_app_skill(
         _TEMPLATE,
         ExternalAppType.ZENDESK,
-        {},
+        set(),
         {"base_url": "https://acme.zendesk.com"},
     )
     assert "base: https://acme.zendesk.com" in rendered
@@ -41,14 +46,14 @@ def test_app_values_are_substituted() -> None:
 
 def test_unknown_key_renders_as_unconfigured_rather_than_failing() -> None:
     """A half-configured app still pushes, saying it needs setting up."""
-    rendered = render_external_app_skill(_TEMPLATE, ExternalAppType.ZENDESK, {}, {})
+    rendered = render_external_app_skill(_TEMPLATE, ExternalAppType.ZENDESK, set(), {})
     assert "{{" not in rendered
     assert "not configured" in rendered
 
 
 def test_blank_value_is_treated_as_unconfigured() -> None:
     rendered = render_external_app_skill(
-        _TEMPLATE, ExternalAppType.ZENDESK, {}, {"base_url": ""}
+        _TEMPLATE, ExternalAppType.ZENDESK, set(), {"base_url": ""}
     )
     assert "not configured" in rendered
 
@@ -59,7 +64,7 @@ def test_zendesk_skill_renders_with_the_configured_account() -> None:
     rendered = render_external_app_skill(
         template,
         ExternalAppType.ZENDESK,
-        {},
+        set(),
         {"base_url": "https://acme.zendesk.com"},
     )
     assert "https://acme.zendesk.com" in rendered
@@ -73,20 +78,23 @@ def test_file_renderer_substitutes_the_configured_account(
     class _App:
         id = 1
         app_type = ExternalAppType.ZENDESK
-        organization_credentials = SimpleNamespace(
-            get_value=lambda **_: {"subdomain": "acme"}
-        )
 
     monkeypatch.setattr(
-        "onyx.skills.rendering.get_external_app_by_skill_id", lambda *_: _App()
+        "onyx.skills.rendering.get_external_app_by_id", lambda *_: _App()
+    )
+    monkeypatch.setattr("onyx.skills.rendering.admin_blocked_actions", lambda *_: set())
+    monkeypatch.setattr(
+        "onyx.skills.rendering.get_integration_by_kind_row",
+        lambda *_: SimpleNamespace(id=1),
     )
     monkeypatch.setattr(
-        "onyx.skills.rendering.get_workspace_action_policies", lambda *_: {}
+        "onyx.skills.rendering.preset_organization_values",
+        lambda *_: {"subdomain": "acme"},
     )
 
     rendered = render_external_app_files(
         cast(Session, None),
-        cast(Skill, SimpleNamespace(id=uuid4())),
+        1,
         ExternalAppType.ZENDESK,
         BUILT_IN_SKILLS["zendesk"].source_dir,
     )
@@ -103,20 +111,23 @@ def test_an_unresolvable_app_config_still_renders(
     class _BrokenApp:
         id = 1
         app_type = ExternalAppType.ZENDESK
-        organization_credentials = SimpleNamespace(
-            get_value=lambda **_: {"subdomain": "not a subdomain"}
-        )
 
     monkeypatch.setattr(
-        "onyx.skills.rendering.get_external_app_by_skill_id", lambda *_: _BrokenApp()
+        "onyx.skills.rendering.get_external_app_by_id", lambda *_: _BrokenApp()
+    )
+    monkeypatch.setattr("onyx.skills.rendering.admin_blocked_actions", lambda *_: set())
+    monkeypatch.setattr(
+        "onyx.skills.rendering.get_integration_by_kind_row",
+        lambda *_: SimpleNamespace(id=1),
     )
     monkeypatch.setattr(
-        "onyx.skills.rendering.get_workspace_action_policies", lambda *_: {}
+        "onyx.skills.rendering.preset_organization_values",
+        lambda *_: {"subdomain": "not a subdomain"},
     )
 
     rendered = render_external_app_files(
         cast(Session, None),
-        cast(Skill, SimpleNamespace(id=uuid4())),
+        1,
         ExternalAppType.ZENDESK,
         BUILT_IN_SKILLS["zendesk"].source_dir,
     )
@@ -133,20 +144,23 @@ def test_a_helper_template_is_rendered_beside_the_skill(
     class _App:
         id = 1
         app_type = ExternalAppType.ZENDESK
-        organization_credentials = SimpleNamespace(
-            get_value=lambda **_: {"subdomain": "acme"}
-        )
 
     monkeypatch.setattr(
-        "onyx.skills.rendering.get_external_app_by_skill_id", lambda *_: _App()
+        "onyx.skills.rendering.get_external_app_by_id", lambda *_: _App()
+    )
+    monkeypatch.setattr("onyx.skills.rendering.admin_blocked_actions", lambda *_: set())
+    monkeypatch.setattr(
+        "onyx.skills.rendering.get_integration_by_kind_row",
+        lambda *_: SimpleNamespace(id=1),
     )
     monkeypatch.setattr(
-        "onyx.skills.rendering.get_workspace_action_policies", lambda *_: {}
+        "onyx.skills.rendering.preset_organization_values",
+        lambda *_: {"subdomain": "acme"},
     )
 
     rendered = render_external_app_files(
         cast(Session, None),
-        cast(Skill, SimpleNamespace(id=uuid4())),
+        1,
         ExternalAppType.ZENDESK,
         BUILT_IN_SKILLS["zendesk"].source_dir,
     )
@@ -178,18 +192,16 @@ def test_static_and_rendered_files_share_source_exclusions(
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
     monkeypatch.setattr("onyx.skills.built_in.BUILTIN_SKILLS_PATH", tmp_path)
-    monkeypatch.setattr(
-        "onyx.skills.rendering.get_external_app_by_skill_id", lambda *_: None
-    )
-    skill = cast(Skill, SimpleNamespace(id=uuid4(), name="zendesk"))
     definition = BuiltInSkillDefinition(built_in_skill_id="zendesk")
 
     static: dict[str, bytes] = {}
-    _add_static_builtin(static, skill, definition)
+    _add_static_builtin(
+        static, [RuntimeSkillFolder(path="", name="zendesk")], definition
+    )
     assert static == {"zendesk/helper.py": b"print('ready')"}
 
     rendered = render_external_app_files(
-        cast(Session, None), skill, ExternalAppType.ZENDESK, definition.source_dir
+        cast(Session, None), None, ExternalAppType.ZENDESK, definition.source_dir
     )
     assert set(rendered) == {
         "SKILL.md",
@@ -213,24 +225,25 @@ def test_rendered_files_withhold_secret_credential_fields(
     app = SimpleNamespace(
         id=1,
         app_type=ExternalAppType.ZENDESK,
-        organization_credentials=SimpleNamespace(
-            get_value=lambda **_: {
-                "subdomain": "acme",
-                "client_id": "cid",
-                "client_secret": "test-client-secret-do-not-render",
-            }
-        ),
+    )
+    monkeypatch.setattr("onyx.skills.rendering.get_external_app_by_id", lambda *_: app)
+    monkeypatch.setattr("onyx.skills.rendering.admin_blocked_actions", lambda *_: set())
+    monkeypatch.setattr(
+        "onyx.skills.rendering.get_integration_by_kind_row",
+        lambda *_: SimpleNamespace(id=1),
     )
     monkeypatch.setattr(
-        "onyx.skills.rendering.get_external_app_by_skill_id", lambda *_: app
-    )
-    monkeypatch.setattr(
-        "onyx.skills.rendering.get_workspace_action_policies", lambda *_: {}
+        "onyx.skills.rendering.preset_organization_values",
+        lambda *_: {
+            "subdomain": "acme",
+            "client_id": "cid",
+            "client_secret": "test-client-secret-do-not-render",
+        },
     )
     monkeypatch.setattr(ZendeskProvider, "skill_template_values", capture_values)
     rendered = render_external_app_files(
         cast(Session, None),
-        cast(Skill, SimpleNamespace(id=uuid4())),
+        1,
         ExternalAppType.ZENDESK,
         BUILT_IN_SKILLS["zendesk"].source_dir,
     )
@@ -239,3 +252,42 @@ def test_rendered_files_withhold_secret_credential_fields(
         "test-client-secret-do-not-render" not in content
         for content in rendered.values()
     )
+
+
+def test_each_app_skill_tells_the_model_when_to_use_the_app_tools() -> None:
+    """A background command cannot ask for approval, so the skill sends
+    such a request to the foreground or to the tool of the action."""
+    for skill_id in ("github", "linear", "slack"):
+        template = (BUILTIN_SKILLS_PATH / skill_id / "SKILL.md.template").read_text()
+        app_type = ExternalAppType(skill_id.upper())
+        with_tools = render_external_app_skill(template, app_type, set(), {}, 12)
+        without = render_external_app_skill(template, app_type, set(), {})
+
+        assert "`app__12__`" in with_tools
+        assert "approval_needs_tool" in with_tools
+        assert (
+            f"up to **{SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS} seconds**" in with_tools
+        )
+        assert (
+            "client timeout of **at least "
+            f"{SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS + SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS}"
+            " seconds**"
+        ) in with_tools
+        assert "app__" not in without
+
+
+def test_app_scripts_outwait_the_proxy_approval_window() -> None:
+    """The proxy holds a request that waits for approval for the approval
+    window after it saves the approval, so an app script must wait longer to
+    get the decision instead of its own timeout."""
+    timeouts = {
+        script.relative_to(BUILTIN_SKILLS_PATH): int(match.group(1))
+        for script in BUILTIN_SKILLS_PATH.rglob("*_api.py")
+        if (match := _SCRIPT_TIMEOUT_RE.search(script.read_text()))
+    }
+
+    assert timeouts
+    for script, timeout in timeouts.items():
+        assert timeout >= (
+            SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS + SANDBOX_APPROVAL_WAIT_MARGIN_SECONDS
+        ), script

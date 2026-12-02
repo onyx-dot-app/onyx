@@ -15,7 +15,7 @@
  *
  *   2. A computed `variant` resolving to `"disabled"`. Opal's Card now has a
  *      `disabled` prop, so these read as `disabled={…}` alongside
- *      `border="solid"`. SkillCard, both discord-bot pages.
+ *      `border="solid"`. Both discord-bot pages.
  *
  *   3. Passing a `className`, which Opal's Card takes none of by design. These
  *      need a decision before they can move anywhere:
@@ -23,7 +23,6 @@
  *          needs no Opal change at all.
  *        - BillingDetailsView, PlansView — entrance animation and payment-card
  *          styling.
- *        - AgentCard — radial gradient and hover shadow.
  *        - CheckoutView — also clickable, so likely `SelectCard`, not `Card`.
  *
  * Provides a consistent card-style container with background, padding, border, and rounded corners.

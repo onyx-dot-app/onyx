@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@tests/setup/test-utils";
+import { act, render, screen, waitFor, within } from "@tests/setup/test-utils";
 import ChatUI, { ChatUIProps } from "@/sections/chat/ChatUI";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { preserveFailedMessages } from "@/lib/chat/settleChatSession";
@@ -6,17 +6,11 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import type { BackendMessage, Message } from "@/app/app/types";
 import type { Packet } from "@/app/app/services/streamingModels";
 
-jest.mock("@/app/app/message/HumanMessage", () => ({
-  __esModule: true,
-  default: () => null,
-}));
-jest.mock("@/components/chat/DynamicBottomSpacer", () => ({
-  __esModule: true,
-  default: () => null,
-}));
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
     resetTTS: jest.fn(),
+    streamTTS: jest.fn(),
+    stopTTS: jest.fn(),
     revealedCharCount: 0,
     autoPlayback: false,
     isAudioSyncActive: false,
@@ -75,7 +69,6 @@ const props: ChatUIProps = {
   stopGenerating: jest.fn(),
   onSubmit: jest.fn(async () => {}),
   deepResearchEnabled: true,
-  currentMessageFiles: [],
   onResubmit: jest.fn(),
 };
 
@@ -247,7 +240,7 @@ test("an earlier response error remains visible after another question", () => {
 test("a session-load failure is visible alongside an existing response error", () => {
   useChatSessionStore
     .getState()
-    .setUncaughtError("session", "Could not load this session");
+    .setUncaughtError("session", { error: "Could not load this session" });
   render(<ChatUI {...props} />);
   expect(screen.getByText("Provider declined the request")).toBeInTheDocument();
   expect(screen.getByText("Could not load this session")).toBeInTheDocument();
@@ -280,9 +273,10 @@ test("a failed response keeps partial text and ends search activity", async () =
     ]),
   });
   render(<ChatUI {...props} />);
+  // The run header and its open step both name the search.
   expect(
-    await screen.findByText("Searching internal documents")
-  ).toBeInTheDocument();
+    await screen.findAllByText("Searching internal documents...")
+  ).not.toHaveLength(0);
 
   const finishedPackets: Packet[] = [
     ...packets,
@@ -311,9 +305,10 @@ test("a failed response keeps partial text and ends search activity", async () =
     await screen.findByText("Provider declined the request")
   ).toBeInTheDocument();
   expect(await screen.findByText("Partial answer")).toBeInTheDocument();
+  // The run header settles, and the run folds under the text.
   await waitFor(() => {
     expect(
-      screen.queryByText("Searching internal documents")
+      screen.queryByText("Searching internal documents...")
     ).not.toBeInTheDocument();
     expect(screen.getByTestId("onyx-ai-message")).toBeInTheDocument();
   });
@@ -322,10 +317,357 @@ test("a failed response keeps partial text and ends search activity", async () =
 test("readiness errors do not offer regeneration before input is available", () => {
   useChatSessionStore.getState().updateSessionData("session", {
     chatState: "unconfirmed",
-    uncaughtError: "Could not confirm readiness",
+    uncaughtError: { error: "Could not confirm readiness" },
   });
   render(<ChatUI {...props} />);
   expect(
     screen.queryByRole("button", { name: /regenerate|retry/i })
+  ).not.toBeInTheDocument();
+});
+
+test.each([false, true])(
+  "accepted instructions remain visible after loading a response (multi-model: %s)",
+  async (multiModel) => {
+    const restored = processRawChatHistory(
+      [saved],
+      [
+        [
+          {
+            placement: { turn_index: 0 },
+            obj: {
+              type: "message_start",
+              id: "earlier",
+              final_documents: [],
+              content: "Earlier answer",
+            },
+          },
+          { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+          {
+            placement: { turn_index: 1 },
+            obj: {
+              type: "user_message",
+              id: "instruction",
+              message: "Use the latest report",
+              mentions: [],
+            },
+          },
+          {
+            placement: { turn_index: 2 },
+            obj: {
+              type: "message_start",
+              id: "later",
+              final_documents: [],
+              content: "Later answer",
+            },
+          },
+          { placement: { turn_index: 2 }, obj: { type: "section_end" } },
+          { placement: { turn_index: 0 }, obj: { type: "stop" } },
+        ],
+      ]
+    );
+    restored.set(
+      1,
+      multiModel ? { ...question, childrenNodeIds: [2, 3] } : question
+    );
+    if (multiModel) {
+      restored.set(3, {
+        ...failed,
+        nodeId: 3,
+        messageId: 3,
+        modelDisplayName: "Other model",
+      });
+    }
+    useChatSessionStore
+      .getState()
+      .updateSessionMessageTree("session", restored);
+    const view = render(<ChatUI {...props} />);
+    expect(
+      screen.queryByText("Sent during this response")
+    ).not.toBeInTheDocument();
+    const input = await screen.findByText("Use the latest report");
+    expect(
+      screen.getByText("Earlier answer").compareDocumentPosition(input) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      input.compareDocumentPosition(screen.getByText("Later answer")) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(screen.getAllByText("Use the latest report")).toHaveLength(1);
+    view.unmount();
+    render(<ChatUI {...props} />);
+    expect(screen.getAllByText("Use the latest report")).toHaveLength(1);
+  }
+);
+
+test("accepting an instruction reveals preceding text before its user bubble", () => {
+  const matchMedia = window.matchMedia;
+  window.matchMedia = (query) => ({ ...matchMedia(query), matches: false });
+  const animation = jest
+    .spyOn(window, "requestAnimationFrame")
+    .mockImplementation(() => 1);
+  const packets: Packet[] = [
+    {
+      placement: { turn_index: 0 },
+      obj: {
+        type: "message_start",
+        id: "earlier",
+        content: "",
+        final_documents: [],
+      },
+    },
+  ];
+  const response: Message = {
+    ...failed,
+    type: "assistant",
+    message: "",
+    packets,
+    packetCount: packets.length,
+  };
+  const publish = () =>
+    useChatSessionStore.getState().updateSessionData("session", {
+      chatState: "streaming",
+      messageTree: new Map([
+        [1, question],
+        [2, { ...response, packetCount: packets.length }],
+      ]),
+    });
+  publish();
+  const view = render(<ChatUI {...props} />);
+  try {
+    act(() => {
+      packets.push({
+        placement: { turn_index: 0 },
+        obj: { type: "message_delta", content: "The complete earlier answer" },
+      });
+      packets.push({
+        placement: { turn_index: 0 },
+        obj: { type: "section_end" },
+      });
+      publish();
+    });
+    expect(
+      screen.queryByText("The complete earlier answer")
+    ).not.toBeInTheDocument();
+    act(() => {
+      packets.push({
+        placement: { turn_index: 1 },
+        obj: {
+          type: "user_message",
+          id: "instruction",
+          message: "Use the latest report",
+          mentions: [],
+        },
+      });
+      publish();
+    });
+    const input = screen.getByText("Use the latest report");
+    expect(
+      screen
+        .getByText("The complete earlier answer")
+        .compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  } finally {
+    view.unmount();
+    animation.mockRestore();
+    window.matchMedia = matchMedia;
+  }
+});
+
+test("an automatic follow-up continues the turn: no user bubble, and one row of actions", () => {
+  const answer = (id: string, content: string): Packet[] => [
+    {
+      placement: { turn_index: 0 },
+      obj: { type: "message_start", id, final_documents: [], content },
+    },
+    { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+    { placement: { turn_index: 0 }, obj: { type: "stop" } },
+  ];
+  const response: BackendMessage = {
+    ...saved,
+    error: null,
+    error_info: null,
+  };
+  const tree = processRawChatHistory(
+    [
+      {
+        ...response,
+        message_id: 1,
+        message_type: "user",
+        parent_message: null,
+        latest_child_message: 2,
+        message: "hi",
+      },
+      { ...response, latest_child_message: 3, message: "Earlier answer" },
+      {
+        ...response,
+        message_id: 3,
+        message_type: "agent_results",
+        parent_message: 2,
+        latest_child_message: 4,
+        message: "",
+      },
+      {
+        ...response,
+        message_id: 4,
+        parent_message: 3,
+        message: "Follow-up answer",
+      },
+    ],
+    [
+      answer("earlier", "Earlier answer"),
+      answer("follow-up", "Follow-up answer"),
+    ]
+  );
+  useChatSessionStore.getState().updateSessionMessageTree("session", tree);
+  render(<ChatUI {...props} />);
+
+  expect(screen.getAllByTestId("human-message-bubble")).toHaveLength(1);
+  expect(screen.queryByText("Subagent results received")).toBeNull();
+  expect(
+    screen
+      .getByText("Earlier answer")
+      .compareDocumentPosition(screen.getByText("Follow-up answer")) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  // The turn's actions show once, under its last answer. The follow-up names
+  // its model but has no question to regenerate from.
+  expect(screen.getAllByTestId("AgentMessage/toolbar")).toHaveLength(1);
+  expect(screen.queryByTestId("AgentMessage/regenerate")).toBeNull();
+  const followUp = screen
+    .getByText("Follow-up answer")
+    .closest<HTMLElement>('[data-testid="onyx-ai-message"]');
+  if (!followUp) throw new Error("Follow-up answer is missing");
+  expect(within(followUp).getByTestId("AgentMessage/toolbar")).toBeVisible();
+  expect(within(followUp).getByText("test")).toBeVisible();
+});
+
+test("only the latest answer shows its actions without hover", () => {
+  const answer = (id: string, content: string): Packet[] => [
+    {
+      placement: { turn_index: 0 },
+      obj: { type: "message_start", id, final_documents: [], content },
+    },
+    { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+    { placement: { turn_index: 0 }, obj: { type: "stop" } },
+  ];
+  const response: BackendMessage = { ...saved, error: null, error_info: null };
+  const user = (message_id: number, parent: number | null) => ({
+    ...response,
+    message_id,
+    message_type: "user" as const,
+    parent_message: parent,
+    latest_child_message: message_id + 1,
+    message: "hi",
+  });
+  const tree = processRawChatHistory(
+    [
+      user(1, null),
+      { ...response, latest_child_message: 3, message: "Earlier answer" },
+      user(3, 2),
+      {
+        ...response,
+        message_id: 4,
+        parent_message: 3,
+        message: "Latest answer",
+      },
+    ],
+    [answer("earlier", "Earlier answer"), answer("latest", "Latest answer")]
+  );
+  useChatSessionStore.getState().updateSessionMessageTree("session", tree);
+  render(<ChatUI {...props} />);
+
+  const toolbarOf = (text: string) =>
+    within(
+      screen
+        .getByText(text)
+        .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!
+    ).getByTestId("AgentMessage/toolbar");
+  expect(toolbarOf("Earlier answer").closest(".opacity-0")).not.toBeNull();
+  expect(toolbarOf("Latest answer").closest(".opacity-0")).toBeNull();
+});
+
+test.each([
+  { turn: "latest", followed: false, shown: true },
+  { turn: "earlier", followed: true, shown: false },
+])(
+  "the $turn multi-model turn shows its actions without hover: $shown",
+  ({ followed, shown }) => {
+    const answer = (
+      nodeId: number,
+      parentNodeId: number,
+      text: string,
+      modelDisplayName?: string
+    ): Message => ({
+      nodeId,
+      messageId: nodeId,
+      type: "assistant",
+      message: text,
+      files: [],
+      toolCall: null,
+      parentNodeId,
+      modelDisplayName,
+      timeSent: "2026-10-27T00:00:00Z",
+      packets: [
+        {
+          placement: { turn_index: 0 },
+          obj: {
+            type: "message_start",
+            id: `answer-${nodeId}`,
+            final_documents: [],
+            content: text,
+          },
+        },
+        { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+        { placement: { turn_index: 0 }, obj: { type: "stop" } },
+      ],
+    });
+    const tree = new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+      [2, answer(2, 1, "Answer A", "Model A")],
+      [3, answer(3, 1, "Answer B", "Model B")],
+    ]);
+    if (followed) {
+      tree.set(3, {
+        ...tree.get(3)!,
+        childrenNodeIds: [4],
+        latestChildNodeId: 4,
+      });
+      tree.set(4, {
+        ...question,
+        nodeId: 4,
+        messageId: 4,
+        parentNodeId: 3,
+        childrenNodeIds: [5],
+        latestChildNodeId: 5,
+      });
+      tree.set(5, answer(5, 4, "Answer C"));
+    }
+    useChatSessionStore
+      .getState()
+      .updateSessionData("session", { messageTree: tree });
+    render(<ChatUI {...props} />);
+
+    for (const text of ["Answer A", "Answer B"]) {
+      const time = within(
+        screen
+          .getByText(text)
+          .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!
+      ).getByTestId("message-time");
+      expect(time.closest(".opacity-0") === null).toBe(shown);
+    }
+  }
+);
+
+test("a sent message offers Edit only while the chat is idle", () => {
+  render(<ChatUI {...props} onEditMessage={jest.fn()} />);
+  expect(screen.getByTestId("HumanMessage/edit-button")).toBeInTheDocument();
+
+  act(() =>
+    useChatSessionStore.getState().updateChatState("session", "streaming")
+  );
+
+  expect(
+    screen.queryByTestId("HumanMessage/edit-button")
   ).not.toBeInTheDocument();
 });

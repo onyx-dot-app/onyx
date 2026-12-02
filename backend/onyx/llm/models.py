@@ -141,6 +141,7 @@ class ImageUrlDetail(BaseModel):
 class ImageContentPart(BaseModel):
     type: Literal["image_url"] = "image_url"
     image_url: ImageUrlDetail
+    cache_control: dict[str, JsonValue] | None = None
 
 
 ContentPart = TextContentPart | ImageContentPart
@@ -159,7 +160,20 @@ class RedactedThinkingBlock(BaseModel):
     data: str
 
 
-AnyThinkingBlock = ThinkingBlock | RedactedThinkingBlock
+# An OpenAI Responses API reasoning item. The provider mints the id and the
+# encrypted content; both are replayed unmodified. Only the provider that
+# issued the encrypted content can read it.
+class ReasoningItemBlock(BaseModel):
+    type: Literal["reasoning_item"] = "reasoning_item"
+    id: str
+    summary: list[str] = Field(default_factory=list)
+    encrypted_content: str
+
+
+AnyThinkingBlock = Annotated[
+    ThinkingBlock | RedactedThinkingBlock | ReasoningItemBlock,
+    Field(discriminator="type"),
+]
 
 
 class Usage(BaseModel):
@@ -263,7 +277,10 @@ class AssistantMessage(BaseMessage):
         return [block for block in self.content if isinstance(block, ToolCall)]
 
 
-class ToolResult(BaseMessage):
+class ToolResultFields(BaseMessage):
+    """What a tool's result and its recorded message share."""
+
+    # What the model reads: the tool's bounded view of its value.
     content: str
     details: SerializeAsAny[BaseModel] | None = None
     is_error: bool = False
@@ -274,7 +291,18 @@ class ToolResult(BaseMessage):
         return self.content
 
 
-class ToolResultMessage(ToolResult):
+class ToolResult(ToolResultFields):
+    """What a tool returns."""
+
+    # The value that `content` bounds, set when the bound left part of it out.
+    # A code mode program receives it (code_mode/stubs.py:program_value), and
+    # in a chat with a sandbox the spill writes it to a file
+    # (sandbox/spill.py). A recorded ToolResultMessage has no such field, so
+    # it is never saved.
+    full_value: str | BaseModel | None = Field(default=None, exclude=True, repr=False)
+
+
+class ToolResultMessage(ToolResultFields):
     role: Literal[MessageRole.TOOL_RESULT] = MessageRole.TOOL_RESULT
     tool_call_id: str
     tool_name: str
@@ -297,6 +325,8 @@ class ToolDefinition(BaseModel):
     name: str
     description: str
     parameters: dict[str, JsonValue]
+    # The author supplies a strict-compatible schema and accepts nullable defaults.
+    strict: bool = False
 
 
 class GenerationOptions(BaseModel):
@@ -314,7 +344,11 @@ class GenerationRequest(BaseModel):
     messages: list[Message] = Field(default_factory=list)
     system_prompt: str = ""
     tools: list[ToolDefinition] = Field(default_factory=list)
+    allowed_tool_names: frozenset[str] | None = None
     options: GenerationOptions = Field(default_factory=GenerationOptions)
+    # Tool call IDs that the conversation uses outside `messages`, such as calls
+    # that compaction left out. New calls get other IDs.
+    reserved_tool_call_ids: frozenset[str] = frozenset()
 
 
 class GenerationRequestParams(BaseModel):

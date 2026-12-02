@@ -20,7 +20,9 @@
    =========================================================================== */
 
 .opal-sidebar-tab {
-  @apply relative;
+  /* `isolate` keeps the overlay's and actions' z-indexes inside the tab, so
+     they never paint over modals or lightboxes. */
+  @apply relative isolate;
 
   --sidebar-tab-label-opacity: 1;
   --sidebar-tab-label-visibility: visible;
@@ -36,7 +38,7 @@
   --sidebar-tab-label-visibility-delay: var(--duration-sidebar-fold);
 }
 
-/* A string label's row. It reproduces the `ContentAction` > `ContentSm`
+/* A string label's row. It reproduces the `ContentAction` row
    layout the tab used before: the label and icon start-aligned with a 2px
    gap, and the truncation spacer 1rem after them. */
 .opal-sidebar-tab__row {
@@ -59,6 +61,12 @@
 
 .opal-sidebar-tab__spacer {
   @apply flex shrink-0 items-stretch;
+}
+
+@media (hover: none) {
+  .opal-sidebar-tab:has([data-touch-run-marker]) .opal-sidebar-tab__spacer {
+    padding-inline-end: 1.25rem;
+  }
 }
 
 /* The fold wrapper holds the label and `rightChildren`, so both fade as one.
@@ -93,6 +101,6 @@
 
 /* A passive tag lets clicks fall through to the row's click target. */
 .opal-sidebar-tab__actions
-  > .opal-auxiliary-tag:not([data-clickable]):not([data-type="editable"]) {
+  > .opal-badge:not([data-clickable]):not([data-type="editable"]) {
   @apply pointer-events-none;
 }

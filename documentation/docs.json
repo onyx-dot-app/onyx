@@ -8,10 +8,6 @@
     "dark": "#0050B4"
   },
   "favicon": "assets/logo/onyx_favicon.svg",
-  "banner": {
-    "content": "**Permissions update:** Onyx now uses group-based permissions. [Understand permissions](/admins/permissions/understanding_permissions) or [review migration details](/admins/permissions/whats_changing)",
-    "dismissible": true
-  },
   "navigation": {
     "tabs": [
       {
@@ -31,20 +27,18 @@
               "overview/core_features/agents",
               "overview/core_features/plugins",
               "overview/core_features/web_search",
-              "overview/core_features/code_interpreter",
               "overview/core_features/image_generation",
               "overview/core_features/voice_mode",
+              "overview/core_features/scheduled_tasks",
               {
                 "group": "Craft",
                 "icon": "hammer",
                 "pages": [
                   "overview/core_features/craft",
                   "overview/core_features/craft_skills",
-                  "overview/core_features/craft_apps",
-                  "overview/core_features/craft_scheduled_tasks"
+                  "overview/core_features/craft_apps"
                 ]
-              },
-              "overview/core_features/coding_agent"
+              }
             ]
           },
           {
@@ -55,7 +49,18 @@
               "overview/onyx_anywhere/website_widget",
               "overview/onyx_anywhere/slack",
               "overview/onyx_anywhere/discord_bot",
-              "overview/onyx_anywhere/mcp_server",
+              {
+                "group": "MCP Server",
+                "icon": "plug",
+                "expanded": true,
+                "pages": [
+                  "overview/onyx_anywhere/mcp_server",
+                  "overview/onyx_anywhere/mcp_server/claude",
+                  "overview/onyx_anywhere/mcp_server/chatgpt",
+                  "overview/onyx_anywhere/mcp_server/codex",
+                  "overview/onyx_anywhere/mcp_server/claude_code"
+                ]
+              },
               "developers/guides/llm_gateway",
               "overview/onyx_anywhere/cli"
             ]
@@ -79,6 +84,7 @@
             "group": "Getting Started",
             "pages": [
               "deployment/overview",
+              "deployment/getting_started/choose_your_setup",
               "deployment/getting_started/quickstart",
               "deployment/getting_started/resourcing",
               "deployment/enterprise_edition"
@@ -100,9 +106,9 @@
             "pages": [
               "deployment/production/external_services",
               "deployment/production/high_availability",
+              "deployment/production/conversion_stage",
               "deployment/production/monitoring",
-              "deployment/production/security",
-              "deployment/production/code_interpreter"
+              "deployment/production/security"
             ]
           },
           {
@@ -111,6 +117,20 @@
             "pages": [
               "deployment/local/craft",
               "deployment/local/craft_kubernetes",
+              {
+                "group": "Firecracker",
+                "icon": "microchip",
+                "pages": [
+                  "deployment/kubernetes/craft-firecracker",
+                  "deployment/kubernetes/craft-firecracker-eks",
+                  "deployment/kubernetes/craft-firecracker-gke",
+                  "deployment/kubernetes/craft-firecracker-aks",
+                  "deployment/kubernetes/craft-firecracker-bare-metal",
+                  "deployment/kubernetes/craft-firecracker-operations",
+                  "deployment/kubernetes/craft-firecracker-monitoring",
+                  "deployment/kubernetes/craft-firecracker-sizing"
+                ]
+              },
               "deployment/local/craft_docker_compose"
             ]
           },
@@ -118,6 +138,7 @@
             "group": "Onyx Anywhere",
             "pages": [
               "deployment/local/desktop_app",
+              "deployment/local/desktop_app_policy",
               "deployment/configuration/chrome_extension",
               "deployment/configuration/website_widget",
               "deployment/configuration/mcp_server"
@@ -341,10 +362,8 @@
                 "group": "Built-in Actions",
                 "pages": [
                   "admins/actions/web_search",
-                  "admins/actions/code_interpreter",
                   "admins/actions/image_generation",
-                  "admins/actions/voice_mode",
-                  "admins/actions/coding_agent"
+                  "admins/actions/voice_mode"
                 ]
               },
               {
@@ -441,6 +460,7 @@
                   "developers/api_reference/chat/get_chat_session",
                   "developers/api_reference/chat/get_user_chat_sessions",
                   "developers/api_reference/chat/fetch_chat_file",
+                  "developers/api_reference/chat/make_chat_file_preview",
                   "developers/api_reference/chat/delete_chat_session_by_id",
                   "developers/api_reference/chat/delete_all_chat_sessions",
                   "developers/api_reference/chat/end_incognito_session"
@@ -451,6 +471,7 @@
                 "icon": "magnifying-glass",
                 "pages": [
                   "developers/api_reference/search/search",
+                  "developers/api_reference/search/raw_search",
                   "developers/api_reference/search/handle_send_search_message",
                   "developers/api_reference/search/get_search_history",
                   "developers/api_reference/search/search_flow_classification",
@@ -589,6 +610,7 @@
                   "developers/api_reference/user_management/activate_user_api",
                   "developers/api_reference/user_management/deactivate_user_api",
                   "developers/api_reference/user_management/delete_user",
+                  "developers/api_reference/user_management/transfer_private_plugins",
                   "developers/api_reference/user_management/list_all_accepted_users",
                   "developers/api_reference/user_management/list_minimal_user_groups",
                   "developers/api_reference/user_management/get_permission_registry"
@@ -613,23 +635,6 @@
                   "developers/api_reference/user_groups/update_group_agents",
                   "developers/api_reference/user_groups/update_group_document_sets",
                   "developers/api_reference/user_groups/set_group_manager"
-                ]
-              },
-              {
-                "group": "Token Limits",
-                "icon": "gauge",
-                "pages": [
-                  "developers/api_reference/miscellaneous/get_global_token_limit_settings",
-                  "developers/api_reference/miscellaneous/create_global_token_limit_settings",
-                  "developers/api_reference/miscellaneous/update_token_limit_settings",
-                  "developers/api_reference/miscellaneous/delete_token_limit_settings",
-                  "developers/api_reference/miscellaneous/get_all_group_token_limit_settings",
-                  "developers/api_reference/miscellaneous/get_group_token_limit_settings",
-                  "developers/api_reference/miscellaneous/create_group_token_limit_settings",
-                  "developers/api_reference/miscellaneous/update_group_token_limit_settings",
-                  "developers/api_reference/miscellaneous/delete_group_token_limit_settings",
-                  "developers/api_reference/miscellaneous/get_user_token_limit_settings",
-                  "developers/api_reference/miscellaneous/create_user_token_limit_settings"
                 ]
               },
               {
@@ -796,6 +801,70 @@
   },
   "redirects": [
     {
+      "source": "/deployment/production/code_interpreter",
+      "destination": "/admins/managing_features/chat"
+    },
+    {
+      "source": "/admins/actions/code_interpreter",
+      "destination": "/admins/managing_features/chat"
+    },
+    {
+      "source": "/overview/core_features/code_interpreter",
+      "destination": "/overview/core_features/chat"
+    },
+    {
+      "source": "/overview/core_features/coding_agent",
+      "destination": "/overview/core_features/chat"
+    },
+    {
+      "source": "/admins/actions/coding_agent",
+      "destination": "/admins/managing_features/chat"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/get_global_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/create_global_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/update_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/delete_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/get_all_group_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/get_group_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/create_group_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/update_group_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/delete_group_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/get_user_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
+      "source": "/developers/api_reference/miscellaneous/create_user_token_limit_settings",
+      "destination": "/admins/advanced_configs/spending_limits"
+    },
+    {
       "source": "/admins/advanced_configs/doc_processing",
       "destination": "/admins/managing_features/rag_and_search"
     },
@@ -885,7 +954,11 @@
     },
     {
       "source": "/overview/core_features/workflows",
-      "destination": "/overview/core_features/craft_scheduled_tasks"
+      "destination": "/overview/core_features/scheduled_tasks"
+    },
+    {
+      "source": "/overview/core_features/craft_scheduled_tasks",
+      "destination": "/overview/core_features/scheduled_tasks"
     },
     {
       "source": "/overview/onyx_anywhere/web_interface",
@@ -954,6 +1027,15 @@
     }
   },
   "contextual": {
-    "options": []
+    "options": [
+      "copy",
+      "view",
+      "chatgpt",
+      "claude",
+      "mcp",
+      "add-mcp",
+      "cursor",
+      "vscode"
+    ]
   }
 }

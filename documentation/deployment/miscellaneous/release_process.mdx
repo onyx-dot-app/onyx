@@ -34,7 +34,7 @@ https://cloud.onyx.app/api/versions
 This endpoint returns the current latest stable and beta versions available on Docker Hub.
 
 <Tip>
-  If you don't specify a version when deploying Onyx, you will get the latest nightly builds.
+  If you do not set a version, Onyx uses the `latest` tag. It points to the latest stable release.
 </Tip>
 
 ## Versioning Scheme
@@ -64,9 +64,10 @@ major.minor.hotfix-beta.betahotfix
   - **Hotfix version** - Incremented only when backporting bugfixes to releases
 </Note>
 
-### Docker Files and Helm Charts
+### Docker Images and Helm Charts
 
-Changes to Docker files and Helm charts increment the version numbers in their respective files.
+Docker images are tagged with the Onyx version of the release. The Helm chart has its own version,
+`version` in `Chart.yaml`. Each change to the chart increments it.
 
 ## Release Schedule
 
@@ -109,19 +110,19 @@ These are tagged with a version number like `v5.0.0`.
       "stable":{
         "onyx":"v5.0.0",
         "relational_db":"postgres:15.2-alpine",
-        "index":"opensearchproject/opensearch:3.6.0",
-        "nginx":"nginx:1.25.5-alpine"},
+        "index":"opensearchproject/opensearch:3.10.1",
+        "nginx":"nginx:1.30.7-alpine"},
         "dev":{
           "onyx":"v5.1.0-beta.0",
           "relational_db":"postgres:15.2-alpine",
-          "index":"opensearchproject/opensearch:3.6.0",
-          "nginx":"nginx:1.25.5-alpine"
+          "index":"opensearchproject/opensearch:3.10.1",
+          "nginx":"nginx:1.30.7-alpine"
         },
         "migration":{
           "onyx":"airgapped-intfloat-nomic-migration",
           "relational_db":"postgres:15.2-alpine",
-          "index":"opensearchproject/opensearch:3.6.0",
-          "nginx":"nginx:1.25.5-alpine"
+          "index":"opensearchproject/opensearch:3.10.1",
+          "nginx":"nginx:1.30.7-alpine"
         }
       }
     }
@@ -137,7 +138,9 @@ These are tagged with a version number like `v5.0.0`.
       <Accordion title="Docker Pull Images">
         Check out the Compose files of the same version, then specify the version tag in the environment.
         New images need the services that their own Compose files define.
-        See [Upgrading](/deployment/local/docker#upgrading) to keep local edits to the Compose files.
+        See [Upgrading](/deployment/local/docker#upgrading)
+        to keep local edits to the Compose files and to back up OpenSearch before a release that ships a newer
+        OpenSearch.
 
         ```bash
         git fetch origin tag v<MAJOR>.<MINOR>.<HOTFIX>

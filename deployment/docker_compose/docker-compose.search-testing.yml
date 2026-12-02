@@ -154,7 +154,7 @@ services:
       - db_volume:/var/lib/postgresql/data
 
   opensearch:
-    image: opensearchproject/opensearch:3.6.0
+    image: opensearchproject/opensearch:3.10.1
     restart: unless-stopped
     environment:
       - discovery.type=single-node
@@ -177,7 +177,7 @@ services:
         max-file: "6"
 
   nginx:
-    image: nginx:1.25.5-alpine
+    image: nginx:1.30.7-alpine
     restart: unless-stopped
     # nginx will immediately crash with `nginx: [emerg] host not found in upstream`
     # if api_server / web_server are not up
