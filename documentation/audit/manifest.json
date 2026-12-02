@@ -5639,7 +5639,12 @@
       "title": "Plugins",
       "words": 4633,
       "last_commit": "2026-12-01",
-      "components": ["plugins", "mcp-and-custom-tools", "chat-frontend"],
+      "components": [
+        "plugins",
+        "mcp-and-custom-tools",
+        "chat-frontend",
+        "craft-scheduled-tasks"
+      ],
       "images": [
         {
           "src": "/assets/overview/core_features/plugins/member_plugins_directory.webp",

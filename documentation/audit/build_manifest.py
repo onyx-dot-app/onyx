@@ -118,7 +118,7 @@ COMPONENT_MAP = [
     ("overview/core_features/skills", ["skills", "core-chat-loop", "chat-frontend"]),
     (
         "overview/core_features/plugins",
-        ["plugins", "mcp-and-custom-tools", "chat-frontend"],
+        ["plugins", "mcp-and-custom-tools", "chat-frontend", "craft-scheduled-tasks"],
     ),
     (
         "overview/core_features",
