@@ -127,7 +127,10 @@ it to emails, group SIDs and exclusion groups.
    leaves it out). Instead the doc sync gives every file and folder empty
    access when the share is not shown to let in every domain user
    (`external_permissions/smb/access.py:SmbAccessResolver.paths_access`), so a
-   narrowed share or a confirmation taken back removes stored access.
+   narrowed share or a confirmation taken back removes stored access. A path
+   prefix that passes through a junction, a symbolic link or a DFS link counts
+   as not shown, because its files can come from another share
+   (`connectors/smb/connector.py:path_prefix_crosses_link`).
 8. `security-descriptor-uses-internals` **The access list read uses smbclient
    internals.** `connectors/smb/source_operations.py:SmbSourceOperations.read_security_descriptor`
    builds a compound request with `smbclient._io`. The `smbprotocol` version is
