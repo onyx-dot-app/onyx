@@ -2973,7 +2973,7 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "Apps",
-      "words": 2305,
+      "words": 2314,
       "last_commit": "2026-12-01",
       "components": [
         "plugins",
@@ -2988,7 +2988,7 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "MCP",
-      "words": 2268,
+      "words": 2278,
       "last_commit": "2026-12-01",
       "components": [
         "plugins",
@@ -3040,7 +3040,7 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "Overview",
-      "words": 2228,
+      "words": 2244,
       "last_commit": "2026-12-01",
       "components": [
         "plugins",
@@ -5538,6 +5538,7 @@
         "file-store-and-user-files",
         "projects",
         "skills",
+        "agent-runtime",
         "craft-sandboxes"
       ],
       "images": [
@@ -5678,7 +5679,7 @@
       "tab": "Overview",
       "in_nav": true,
       "title": "Scheduled Tasks",
-      "words": 2123,
+      "words": 2118,
       "last_commit": "2026-12-01",
       "components": [
         "core-chat-loop",
