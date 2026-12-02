@@ -278,7 +278,8 @@ kubectl $K -n $NS logs "$(pod_on <node>)" --since=1h \
 
 **Meaning.** More than 10% (and at least 10) of egress relay connections on one node failed in
 10 minutes, for 10 minutes. `upstream_failed`: sandbox-proxy did not answer an accepted
-connection. `over_cap`: a VM opened more than `--relay-max-conns` connections.
+connection. `over_cap`: a VM opened more than `--relay-max-conns` connections, or all VMs on the node
+together opened more than `--relay-max-conns-node`. The agent log says which cap.
 
 **Check.**
 
@@ -322,8 +323,45 @@ Compare "Guest memory allocated vs node memory" on the dashboard. When "in use" 
 - Drain the node (see "Drain a node") if one node stays full and others have space.
 - Stop VMs that the api_server does not know (see "Purge data").
 
-**Escalate** when VMs on the node are OOM-killed (`EXITED` in `agent List`, OOM in the node
-kernel log), or when host processes other than VMs use the memory.
+**Escalate** when VMs on the node are OOM-killed (`CraftFcVMOOMKills`), or when host processes
+other than VMs use the memory.
+
+### CraftFcVMOOMKills
+
+**Meaning.** The kernel OOM-killed a Firecracker process on one node in the last 15 minutes. That VM
+stopped (`EXITED`). One of three limits was hit: the VM's own scope limit (guest memory + overhead), the
+VM slice limit (`--slice-memory-percent`), or the node's memory (a node-wide OOM).
+
+**Check.**
+
+```bash
+agent NodeInfo   # mem_available_mib, mem_starting_mib
+agent List       # EXITED VMs
+# On the node:
+dmesg | grep 'oom-kill:'
+cat /sys/fs/cgroup/fcvms.slice/memory.events.local /sys/fs/cgroup/fcvms.slice/memory.max
+```
+
+The VM scope is gone after the kill, so read the kernel's `oom-kill:` line:
+
+- `constraint=CONSTRAINT_MEMCG` with `oom_memcg=/fcvms.slice/fcvm-<id>.scope`: the VM's own limit.
+- `constraint=CONSTRAINT_MEMCG` with `oom_memcg=/fcvms.slice`: the slice limit.
+- `constraint=CONSTRAINT_NONE`: the node ran out of memory.
+
+The kernel counts `oom_kill` in the cgroup of the killed process, so the slice's `oom_kill` does not
+tell which limit was hit. `oom` in the slice's `memory.events.local` counts the times that the slice
+itself reached its limit.
+
+**Fix.**
+
+- Slice limit: set `craft.hostAgent.startingMemDivisor` lower (1 counts each starting VM at its full
+  memory), lower `craft.hostAgent.maxVms`, or add nodes.
+- One VM over its own limit: the workload needs more memory than the VM has. Raise the template memory
+  (`--template-mem-mib`) only after a measurement.
+- Node-wide: something outside the slice uses the memory, or the slice limit is too high for the node.
+  Check `kubectl top node` and lower `craft.hostAgent.sliceMemoryPercent`.
+
+**Escalate** when kills continue after the divisor is 1, or when no VM was near its limit.
 
 ### CraftFcTemplateUnusable
 
@@ -435,8 +473,9 @@ sandbox ID, the tenant ID and the time.
 `ods audit craft-fc` matches the guest kernel and Firecracker pins in
 `deployment/craft-fc/Dockerfile.artifacts` with the Amazon Linux 2023 advisories and the
 Firecracker GitHub advisories. CVE Alerts runs it every day with `--fail-on=high` and opens a
-`cve-alert` issue for each finding. Each release runs it with `--fail-on=critical` before it
-publishes the host agent.
+`cve-alert` issue for each finding. Each release runs it with `--fail-on=high` before it
+publishes the host agent, because Amazon rates kernel advisories "important" (high). If a
+bump must wait for the KVM tests, suppress the advisory with an expiry (step 2) to release.
 
 1. Read the advisory. A guest escape (Firecracker, the jailer, or KVM in the host kernel) is
    urgent: ship a patch release. A guest kernel issue goes in the next monthly bump, because

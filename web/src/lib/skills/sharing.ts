@@ -4,8 +4,8 @@ import type {
   SkillSharePermission,
 } from "@/lib/skills/types";
 import type {
-  SkillGroupSettingPayload,
-  SkillShareUpdatePayload,
+  PluginGroupSettingPayload,
+  PluginShareUpdatePayload,
 } from "@/lib/skills/api";
 import {
   INHERIT,
@@ -23,16 +23,36 @@ export type SkillSharingDraft = Pick<
   | "group_shares"
   | "public_permission"
   | "installation_policy"
-> & {
-  external_app: Pick<NonNullable<CustomSkill["external_app"]>, "name"> | null;
-};
+> &
+  Partial<Pick<CustomSkill, "content_locked">>;
+
+/** An owner or an editor manages a skill: shares it, edits it, deletes it. */
+export function canManageSkill(
+  skill: Pick<CustomSkill, "user_permission">
+): boolean {
+  return (
+    skill.user_permission === "OWNER" || skill.user_permission === "EDITOR"
+  );
+}
+
+/** An owner or an editor shares a skill. Only the owner of a personal GitHub
+ * marketplace gets its plugins, so they are never shared. */
+export function canShareSkill(
+  skill: Pick<CustomSkill, "user_permission" | "marketplace">
+): boolean {
+  if (skill.marketplace?.personal) return false;
+  return canManageSkill(skill);
+}
 
 /** The author, or an organization-wide skill manager, changes organization
- * access: publish, and publish an update. An editor only saves versions. */
+ * access: publish, and publish an update. An editor only saves versions. A
+ * skill synced from GitHub takes neither. */
 export function canChangeOrganizationAccess(
-  skill: Pick<CustomSkill, "user_permission">,
+  skill: Pick<CustomSkill, "user_permission"> &
+    Partial<Pick<CustomSkill, "content_locked">>,
   isOrganizationManager: boolean
 ): boolean {
+  if (skill.content_locked) return false;
   return (
     skill.user_permission === "OWNER" ||
     (isOrganizationManager && skill.user_permission === "EDITOR")
@@ -66,33 +86,74 @@ export function emptySkillSharingDraft(
     group_shares: [],
     public_permission: null,
     installation_policy: null,
-    external_app: null,
   };
 }
 
+function userShareRequests(draft: SkillSharingDraft) {
+  return draft.user_shares
+    .filter((share) => share.user.id !== draft.owner?.id)
+    .map((share) => ({
+      user_id: share.user.id,
+      permission: share.permission,
+    }));
+}
+
+function groupShareRequests(draft: SkillSharingDraft) {
+  return draft.group_shares.map((share) => ({
+    group_id: share.group_id,
+    permission: share.permission,
+  }));
+}
+
+function sameShares<T extends { permission: string }>(
+  a: T[],
+  b: T[],
+  key: (share: T) => string
+): boolean {
+  const byKey = new Map(b.map((share) => [key(share), share.permission]));
+  return (
+    a.length === b.length &&
+    a.every((share) => byKey.get(key(share)) === share.permission)
+  );
+}
+
+/** The access change to send. With `initial`, the access the dialog loaded,
+ * a field the user did not change is left out, so the save keeps what
+ * someone else changed in the meantime. */
 export function serializeSkillSharing(
   draft: SkillSharingDraft,
-  isOrganizationManager: boolean
-): SkillShareUpdatePayload {
+  isOrganizationManager: boolean,
+  initial?: SkillSharingDraft
+): PluginShareUpdatePayload {
+  const userShares = userShareRequests(draft);
+  const groupShares = groupShareRequests(draft);
+  const changed = <T>(value: T, unchanged: boolean): T | undefined =>
+    initial && unchanged ? undefined : value;
   return {
     installation_policy: isOrganizationManager
-      ? draft.installation_policy
+      ? changed(
+          draft.installation_policy,
+          draft.installation_policy === initial?.installation_policy
+        )
       : undefined,
-    public_permission:
-      !draft.external_app &&
-      canChangeOrganizationAccess(draft, isOrganizationManager)
-        ? draft.public_permission
-        : undefined,
-    user_shares: draft.user_shares
-      .filter((share) => share.user.id !== draft.owner?.id)
-      .map((share) => ({
-        user_id: share.user.id,
-        permission: share.permission,
-      })),
-    group_shares: draft.group_shares.map((share) => ({
-      group_id: share.group_id,
-      permission: share.permission,
-    })),
+    public_permission: canChangeOrganizationAccess(draft, isOrganizationManager)
+      ? changed(
+          draft.public_permission,
+          draft.public_permission === initial?.public_permission
+        )
+      : undefined,
+    user_shares: changed(
+      userShares,
+      !!initial &&
+        sameShares(userShares, userShareRequests(initial), (s) => s.user_id)
+    ),
+    group_shares: changed(
+      groupShares,
+      !!initial &&
+        sameShares(groupShares, groupShareRequests(initial), (s) =>
+          String(s.group_id)
+        )
+    ),
   };
 }
 
@@ -115,9 +176,9 @@ export interface GroupAccessRow extends GroupSettingRow {
 export function groupSettingChanges(
   initial: readonly GroupSettingRow[],
   current: readonly GroupSettingRow[]
-): SkillGroupSettingPayload[] {
+): PluginGroupSettingPayload[] {
   const before = new Map(initial.map((row) => [row.group_id, row.choice]));
-  const changes: SkillGroupSettingPayload[] = current
+  const changes: PluginGroupSettingPayload[] = current
     .filter((row) => row.choice !== (before.get(row.group_id) ?? INHERIT))
     .map((row) => ({
       group_id: row.group_id,

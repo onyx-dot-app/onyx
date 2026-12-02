@@ -27,7 +27,7 @@ from onyx.agents.models import (
     ToolExecutionRecord,
 )
 from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import CacheBackendType, CacheLockLostError
+from onyx.cache.interface import CacheLockLostError
 from onyx.chat import incognito_context
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.history_store import RedisChatHistoryStore
@@ -55,7 +55,7 @@ from onyx.chat.models import (
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import prepare_prompt
 from onyx.chat.stream_buffer import _chunk_key
-from onyx.configs.constants import DocumentSource, MessageType
+from onyx.configs.constants import CacheBackendType, DocumentSource, MessageType
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.file_store.models import ChatFileType, ChatLoadedFile, FileToolMetadata
@@ -1429,7 +1429,6 @@ def test_temporary_filenames_survive_compaction_without_restoring_old_availabili
                     file_id=file_id,
                     filename=name,
                     approx_char_count=100,
-                    staged_for_tools=True,
                 ),
             },
         )
@@ -1437,7 +1436,6 @@ def test_temporary_filenames_survive_compaction_without_restoring_old_availabili
         file_id="1",
         filename="unknown",
         approx_char_count=0,
-        staged_for_tools=False,
     )
     store = RedisChatHistoryStore(
         message_id=1,
@@ -1454,7 +1452,6 @@ def test_temporary_filenames_survive_compaction_without_restoring_old_availabili
     metadata = restored.all_injected_file_metadata["1"]
     assert metadata.filename == "report.txt"
     assert metadata.approx_char_count == 100
-    assert metadata.staged_for_tools is False
     assert canonical.filename == "unknown"
     assert all(
         message.id not in {"chat:2:file", "chat:2"} for message in restored.messages
@@ -1480,7 +1477,8 @@ def test_temporary_filenames_survive_compaction_without_restoring_old_availabili
         context_files=None,
         token_counter=len,
         all_injected_file_metadata=restored.all_injected_file_metadata,
-        available_tool_names={"run_python"},
+        available_tool_names=set(),
+        search_passage_cache={},
     )
     notice = prompt[-1].text
     assert "report.txt" in notice and "unknown" not in notice

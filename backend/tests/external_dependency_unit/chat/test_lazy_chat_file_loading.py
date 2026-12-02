@@ -2,7 +2,7 @@
 
 These tests guard the OOM fix: ``load_all_chat_files`` and friends must NOT
 read raw file bytes from the file store at construction time. Bytes are read
-only when a downstream consumer (e.g. PythonTool) actually accesses
+only when a downstream consumer actually accesses
 ``.content``.
 
 Uses real Postgres + real file store; the file_store's ``read_file`` method is

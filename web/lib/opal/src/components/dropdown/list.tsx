@@ -2,13 +2,14 @@
 
 import React, {
   forwardRef,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { cn } from "@opal/utils";
+import { cn, prefersReducedMotion } from "@opal/utils";
 import { useOpalStrings } from "@opal/strings";
 import usePresence from "@opal/hooks/usePresence";
 import { ShadowDiv } from "@opal/components/shadow-div/components";
@@ -17,6 +18,7 @@ import { Divider } from "@opal/components/divider/components";
 import { Text } from "@opal/components/text/components";
 import { LineItemButton } from "@opal/components/buttons/line-item-button/components";
 import { SvgPlus } from "@opal/icons";
+import { ModalPortalContext } from "@opal/components/modal/context";
 import {
   createElementId,
   groupElementId,
@@ -38,7 +40,6 @@ import type {
 interface DropdownListProps {
   listId: string;
   mode: DropdownMode;
-  container: HTMLElement | null | undefined;
   isOpen: boolean;
   /** A disabled dropdown's list is closed, even if its `open` is held. */
   disabled: boolean;
@@ -116,7 +117,6 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
     {
       listId,
       mode,
-      container,
       isOpen: isOpenProp,
       disabled,
       label,
@@ -146,6 +146,10 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
     ref
   ) => {
     const strings = useOpalStrings();
+    // Inside a modal the list portals into the dialog. From the body, the
+    // dialog's focus trap would pull focus back from a pressed row and select
+    // the trigger's text.
+    const modalPortal = useContext(ModalPortalContext);
     // Disabling closes the list even when a parent holds `open`; it then
     // plays its exit like any close, rather than vanishing mid-animation.
     const isOpen = isOpenProp && !disabled;
@@ -216,11 +220,8 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
       setEnter(viewDirection);
       // Reduced motion swaps at once: no old card to animate away, and no
       // exit animation whose end would clear it.
-      const reduceMotion =
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const last = lastCardRef.current;
-      if (last && last.key !== viewKey && !reduceMotion) {
+      if (last && last.key !== viewKey && !prefersReducedMotion()) {
         setExiting({ ...last, direction: viewDirection });
       }
     }, [isOpen, viewKey, viewDirection]);
@@ -376,7 +377,7 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
           )}
         </div>
       </div>,
-      container ?? document.body
+      modalPortal ?? document.body
     );
   }
 );

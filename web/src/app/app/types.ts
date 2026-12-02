@@ -3,10 +3,14 @@ import {
   SearchOnyxDocument,
   StreamStopReason,
 } from "@/lib/search/types";
-import { Packet } from "./services/streamingModels";
+import { Packet, type PublishedFile } from "./services/streamingModels";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
-import type { ChatToolSelection } from "@/lib/tools/types";
-import type { ComposedMention, RecordedMention } from "@/lib/chat/types";
+import type { ChatToolOptions } from "@/lib/tools/types";
+import type {
+  ComposedMention,
+  RecordedMention,
+  RunStatus,
+} from "@/lib/chat/types";
 
 export type FeedbackType = "like" | "dislike";
 
@@ -152,14 +156,7 @@ export interface SearchSession {
 
 export interface Message {
   // Null means no saved SDK outcome; absent means an older API.
-  responseStatus?:
-    | "running"
-    | "suspended"
-    | "complete"
-    | "limit"
-    | "cancelled"
-    | "error"
-    | null;
+  responseStatus?: RunStatus | null;
   is_generating?: boolean;
   messageId?: number;
   nodeId: number; // Unique identifier for tree structure (can be negative for temp messages)
@@ -211,6 +208,9 @@ export interface Message {
 
   // Duration in seconds for processing this message (agent messages only)
   processingDurationSeconds?: number;
+
+  // ISO timestamp; set by the client until the saved message loads.
+  timeSent?: string;
 }
 
 /** A live stream and the response rows it writes. A multi-model turn lists
@@ -242,8 +242,12 @@ export interface BackendChatSession {
   incognito?: boolean;
   // Set on a paged load when the current branch has messages before the page.
   has_older_messages?: boolean;
+  // The files published in the chat, also by its subagents: the newest
+  // version of each artifact, by the artifact's first publish. Set on a
+  // latest-page load and on a shared chat's load.
+  published_files?: PublishedFile[] | null;
   // The owner's saved tools and search filters; null means the agent's tools.
-  tool_selection?: ChatToolSelection | null;
+  tool_options?: ChatToolOptions | null;
   // The status route's `approvals_version` for the requests this load shows.
   approvals_version?: string;
 }
@@ -309,6 +313,12 @@ export interface MessageResponseIDInfo {
   mentions?: RecordedMention[];
 }
 
+/** The name the server gave a new chat, sent on the turn's stream once saved. */
+export interface ChatSessionNameInfo {
+  chat_session_id: string;
+  chat_session_name: string;
+}
+
 export interface ModelResponseSlot {
   message_id: number;
   model_name: string;
@@ -346,7 +356,7 @@ export interface StreamingError {
 // error_code emitted by the backend usage rate-limiter (429). Branch on this to
 // show the dedicated usage-limit banner instead of the generic chat error.
 export const RATE_LIMITED_ERROR_CODE = "RATE_LIMITED";
-// The chat waits for an approval, so it cannot start a new turn.
+// The chat waits for an approval or answers, so it cannot start a new turn.
 export const APPROVAL_PENDING_ERROR_CODE = "APPROVAL_PENDING";
 
 // Shape of StreamingError.details for a RATE_LIMITED error — mirrors the 429

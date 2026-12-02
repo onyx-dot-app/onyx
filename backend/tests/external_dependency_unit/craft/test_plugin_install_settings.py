@@ -24,7 +24,6 @@ from onyx.db.models import (
     Plugin,
     PluginSkill,
     PluginVersion,
-    Skill,
     User,
     UserGroup,
     UserPluginPreference,
@@ -35,7 +34,6 @@ from onyx.db.plugin import (
 )
 from onyx.db.plugin_access import (
     UserPluginState,
-    affected_user_ids_for_plugins,
     load_user_plugin_states,
     order_skill_names,
 )
@@ -45,9 +43,8 @@ from onyx.skills import push
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_group,
-    make_sandbox,
+    make_org_marketplace,
     make_skill,
-    make_skillless_plugin,
     make_user,
     set_current_version_validity,
     set_plugin_created_at,
@@ -62,7 +59,7 @@ NOT_AVAILABLE = PluginInstallationPolicy.NOT_AVAILABLE
 
 
 def _set_company_setting(
-    db_session: Session, skill: Skill, policy: PluginInstallationPolicy | None
+    db_session: Session, skill: Plugin, policy: PluginInstallationPolicy | None
 ) -> None:
     db_session.execute(
         update(Plugin).where(Plugin.id == skill.id).values(installation_policy=policy)
@@ -78,7 +75,7 @@ def _member_of(db_session: Session, *groups: UserGroup) -> User:
 
 
 def _states(
-    db_session: Session, users: list[User], skills: list[Skill]
+    db_session: Session, users: list[User], skills: list[Plugin]
 ) -> dict[tuple[UUID, UUID], UserPluginState]:
     db_session.expire_all()
     return {
@@ -276,17 +273,26 @@ def test_choices_under_each_setting(
     assert enabled()[NOT_AVAILABLE]
 
 
-def _add_draft_version(db_session: Session, skill: Skill) -> UUID:
+def _current_bundle_file_id(db_session: Session, plugin: Plugin) -> str | None:
+    db_session.refresh(plugin)
+    current = db_session.get(PluginVersion, plugin.current_version_id)
+    assert current is not None
+    return current.bundle_file_id
+
+
+def _add_draft_version(db_session: Session, skill: Plugin) -> UUID:
     """Version 2, which only moves current_version_id, as an edit of a
     published plugin does."""
+    current = db_session.get(PluginVersion, skill.current_version_id)
+    assert current is not None
     version_id = uuid4()
     db_session.add(
         PluginVersion(
             id=version_id,
             plugin_id=skill.id,
             version_number=2,
-            bundle_file_id=skill.bundle_file_id,
-            bundle_sha256=skill.bundle_sha256,
+            bundle_file_id=current.bundle_file_id,
+            bundle_sha256=current.bundle_sha256,
         )
     )
     db_session.flush()
@@ -344,12 +350,10 @@ def test_version_each_kind_of_user_runs(
     newest = {owner.id, editor.id, viewer.id, group_member.id}
     for user in users:
         state = states[(user.id, skill.id)]
-        if user.id in newest:
-            assert state.version_id == draft_id, user.email
-            assert state.skill_names == (f"{skill.name}-draft",)
-        else:
-            assert state.version_id == published_id, user.email
-            assert state.skill_names == (skill.name,)
+        expected = draft_id if user.id in newest else published_id
+        assert state.version_id == expected, user.email
+        # A skill's name is its plugin name, not the frontmatter name.
+        assert state.skill_names == (skill.name,)
     assert states[(setting_member.id, skill.id)].installation_policy == DEFAULT
     assert states[(setting_member.id, skill.id)].enabled
 
@@ -371,11 +375,17 @@ def test_name_order(
     user = make_user(db_session, standard_account=True)
     owner = make_user(db_session, standard_account=True)
     name = f"name-order-{uuid4().hex[:8]}"
+    other_owner = make_user(db_session, standard_account=True)
     required = make_skill(db_session, name=name, is_public=True)
-    published = make_skill(db_session, name=name, is_public=True)
+    published = make_skill(
+        db_session,
+        name=name,
+        is_public=True,
+        marketplace_id=make_org_marketplace(db_session),
+    )
     own = make_skill(db_session, name=name, author_user_id=user.id)
     shared_old = make_skill(db_session, name=name, author_user_id=owner.id)
-    shared_new = make_skill(db_session, name=name, author_user_id=owner.id)
+    shared_new = make_skill(db_session, name=name, author_user_id=other_owner.id)
     _set_company_setting(db_session, required, REQUIRED)
     _set_company_setting(db_session, published, DEFAULT)
     for age, skill in enumerate((shared_new, shared_old, own, published, required)):
@@ -403,7 +413,7 @@ def test_name_order(
 
     def runtime_ids() -> set[UUID]:
         return {
-            runtime.skill.id
+            runtime.id
             for runtime in list_runtime_skills_for_user(
                 user=user, db_session=db_session
             )
@@ -456,73 +466,6 @@ def test_name_order(
     }
 
 
-def test_plugin_with_no_skills_takes_no_name(
-    db_session: Session,
-    test_user: User,  # noqa: ARG001
-) -> None:
-    """A Required plugin with no skills and the name of a user's skill: it
-    is on, but it takes no skill name, so the skill stays in the run time."""
-    user = make_user(db_session, standard_account=True)
-    name = f"no-skills-{uuid4().hex[:8]}"
-    skill = make_skill(db_session, name=name, author_user_id=user.id)
-    set_plugin_preferences__no_commit(user.id, [skill.id], True, db_session)
-    set_current_version_validity(db_session, skill.id, True)
-    plugin = make_skillless_plugin(
-        db_session, name=name, published=True, installation_policy=REQUIRED
-    )
-
-    states = {
-        state.plugin_id: state
-        for state in load_user_plugin_states([user.id], db_session)
-    }
-    assert states[plugin.id].enabled and states[plugin.id].skill_names == ()
-    assert not order_skill_names(states.values()) & {skill.id, plugin.id}
-    runtime = {
-        runtime.skill.id: runtime.name
-        for runtime in list_runtime_skills_for_user(user=user, db_session=db_session)
-    }
-    assert runtime.get(skill.id) == name
-    assert plugin.id not in runtime
-
-
-def test_reads_accept_the_rows_of_a_private_integration(
-    db_session: Session,
-    test_user: User,  # noqa: ARG001
-) -> None:
-    """The U1 rows of a private MCP server: Not available company setting,
-    one plugin__user row and one plugin__user_group row. Share recipients see
-    it as Available; other users do not see it."""
-    group = make_group(db_session)
-    direct = _member_of(db_session)
-    in_group = _member_of(db_session, group)
-    outsider = _member_of(db_session)
-    plugin = make_skillless_plugin(
-        db_session,
-        installation_policy=NOT_AVAILABLE,
-        shared_user_ids=[direct.id],
-        shared_group_ids=[group.id],
-    )
-    db_session.expire_all()
-    states = {
-        state.user_id: state
-        for state in load_user_plugin_states(
-            [direct.id, in_group.id, outsider.id], db_session, [plugin.id]
-        )
-    }
-    for user in (direct, in_group):
-        assert _setting(states.get(user.id)) == AVAILABLE
-        assert not states[user.id].enabled
-    assert _setting(states.get(outsider.id)) is None
-
-    for user in (direct, in_group, outsider):
-        make_sandbox(db_session, user)
-    assert affected_user_ids_for_plugins([plugin.id], db_session) & {
-        direct.id,
-        in_group.id,
-        outsider.id,
-    } == {direct.id, in_group.id}
-
-
 def _bundle(name: str) -> bytes:
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as bundle_zip:
@@ -557,8 +500,8 @@ def test_two_skills_with_one_name_do_not_stop_the_push(
 
     assert f"{name}/SKILL.md" in files
     read_ids = {call.args[0] for call in file_store.read_file.call_args_list}
-    assert published.bundle_file_id in read_ids
-    assert shared.bundle_file_id not in read_ids
+    assert _current_bundle_file_id(db_session, published) in read_ids
+    assert _current_bundle_file_id(db_session, shared) not in read_ids
 
 
 @pytest.mark.parametrize("save_fails", [False, True])
@@ -582,9 +525,10 @@ def test_name_winners_that_fail_validation_give_the_name_to_the_next_skill(
     for unvalidated in (published, own):
         set_current_version_validity(db_session, unvalidated.id, None)
     set_current_version_validity(db_session, shared.id, True)
+    shared_bundle_file_id = _current_bundle_file_id(db_session, shared)
     file_store = MagicMock(spec=FileStore)
     file_store.read_file.side_effect = lambda file_id, **_kwargs: io.BytesIO(
-        _bundle(name) if file_id == shared.bundle_file_id else b"not a zip"
+        _bundle(name) if file_id == shared_bundle_file_id else b"not a zip"
     )
     monkeypatch.setattr(push, "get_default_file_store", lambda: file_store)
 
@@ -602,6 +546,6 @@ def test_name_winners_that_fail_validation_give_the_name_to_the_next_skill(
 
     assert f"{name}/SKILL.md" in files
     read_ids = [call.args[0] for call in file_store.read_file.call_args_list]
-    assert read_ids.count(published.bundle_file_id) == 1
-    assert read_ids.count(own.bundle_file_id) == 1
-    assert shared.bundle_file_id in read_ids
+    assert read_ids.count(_current_bundle_file_id(db_session, published)) == 1
+    assert read_ids.count(_current_bundle_file_id(db_session, own)) == 1
+    assert shared_bundle_file_id in read_ids

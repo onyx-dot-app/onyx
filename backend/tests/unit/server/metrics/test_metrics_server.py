@@ -29,11 +29,21 @@ def reset_server_state() -> Iterator[None]:
     _teardown()
 
 
-def _free_port() -> int:
-    """Reserve an ephemeral port, then release it for the server under test."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
+def _start_on_ephemeral_port(env: dict[str, str] | None = None) -> int:
+    """Start the server on port 0 and return the port the kernel bound.
+
+    A port probed free on one address and released can be taken on another
+    address or family before the server binds it, which makes the server fall
+    back to 0.0.0.0. Binding port 0 lets the kernel pick a port that is free for
+    the real socket.
+    """
+    import onyx.server.metrics.metrics_server as mod
+
+    with patch.dict("os.environ", {**(env or {}), "PROMETHEUS_METRICS_PORT": "0"}):
+        assert start_metrics_server("monitoring") == 0
+
+    assert mod._httpd is not None
+    return int(mod._httpd.server_port)
 
 
 def _ipv6_loopback_available() -> bool:
@@ -217,9 +227,7 @@ class TestDualStackListener:
     def test_serves_both_ipv4_and_ipv6_scrapers(self) -> None:
         import onyx.server.metrics.metrics_server as mod
 
-        port = _free_port()
-        with patch.dict("os.environ", {"PROMETHEUS_METRICS_PORT": str(port)}):
-            assert start_metrics_server("monitoring") == port
+        port = _start_on_ephemeral_port()
 
         assert mod._httpd is not None
         assert mod._httpd.socket.family == socket.AF_INET6
@@ -250,14 +258,8 @@ class TestDualStackListener:
             captured.append(tuple(server_address))
             real_init(self, server_address, *rest)
 
-        port = _free_port()
-        env = {
-            "PROMETHEUS_METRICS_PORT": str(port),
-            "PROMETHEUS_METRICS_BIND_ADDR": "::1",
-        }
         with patch.object(mod._DualStackWSGIServer, "__init__", spy):
-            with patch.dict("os.environ", env):
-                assert start_metrics_server("monitoring") == port
+            port = _start_on_ephemeral_port({"PROMETHEUS_METRICS_BIND_ADDR": "::1"})
 
         # getaddrinfo yields the 4-tuple (host, port, flowinfo, scope_id) for
         # IPv6; all four must survive to the socket rather than just the host.
@@ -269,13 +271,7 @@ class TestDualStackListener:
         """A pinned IPv4 address is respected rather than upgraded to IPv6."""
         import onyx.server.metrics.metrics_server as mod
 
-        port = _free_port()
-        env = {
-            "PROMETHEUS_METRICS_PORT": str(port),
-            "PROMETHEUS_METRICS_BIND_ADDR": "127.0.0.1",
-        }
-        with patch.dict("os.environ", env):
-            assert start_metrics_server("monitoring") == port
+        port = _start_on_ephemeral_port({"PROMETHEUS_METRICS_BIND_ADDR": "127.0.0.1"})
 
         assert mod._httpd is not None
         assert mod._httpd.socket.family == socket.AF_INET

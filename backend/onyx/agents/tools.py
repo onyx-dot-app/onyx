@@ -1,7 +1,6 @@
 """Executable tools and their invocation-scoped services."""
 
 from collections.abc import Callable, Collection, Mapping, Sequence
-from concurrent.futures import Future
 from enum import Enum
 from typing import TYPE_CHECKING, Literal, Protocol
 
@@ -24,6 +23,7 @@ from onyx.llm.models import (
 )
 
 if TYPE_CHECKING:
+    from onyx.agents.concurrency import ExecutionWork
     from onyx.agents.models import (
         AgentInfo,
         AgentMessageReceipt,
@@ -63,6 +63,12 @@ class PendingToolInput(BaseModel):
     approval: bool = False
     # How the requester names the action, for display.
     display_name: str | None = None
+    # What the requester shows of the call; None shows the call's arguments.
+    display_arguments: dict[str, JsonValue] | None = None
+    # The integration of the action, for display.
+    app_name: str | None = None
+    # Whether the user can approve the action for the rest of the chat.
+    can_approve_for_chat: bool = True
 
 
 class HumanToolAnswer(BaseModel):
@@ -162,10 +168,6 @@ class AgentControl(Protocol):
         total_timeout_s: float | None = None,
     ) -> "AgentMessageReceipt": ...
 
-    def add_completion_cleanup(
-        self, run_id: str, callback: Callable[[], None]
-    ) -> Future[None]: ...
-
     @property
     def agent_id(self) -> str:
         """The calling agent."""
@@ -212,11 +214,13 @@ class NestedCallGate(Protocol):
     tool calls, as the run decides its direct calls: the before_tool_call hook,
     then the user's approval.
 
-    A request that the gate returns is open: the run shows it at once. The call
-    does not block on it. The tool returns it in a `NestedInputWait`, which the
-    run saves and answers, or withdraws it. A request that is neither ends
-    when the run suspends or ends. An approved request runs its call. Raises
-    BeforeToolCallFailed when the hook or the approval gate raises.
+    A request that the gate returns is open: the run shows it at once and saves
+    it with its progress. The call does not block on it. The tool returns it in
+    a `NestedInputWait`, which the run saves and answers, or withdraws it. A
+    request that neither holds stays open while the run suspends; its answer
+    goes to `AgentTool.continue_open_input`. Open requests end with the run.
+    An approved request runs its call. Raises BeforeToolCallFailed when the
+    hook or the approval gate raises.
     """
 
     def decide(self, call: ToolCall) -> ToolResult | NestedInputRequest | None:
@@ -233,8 +237,8 @@ class NestedCallGate(Protocol):
 class ToolInvocation:
     """Tool inputs and runtime services.
 
-    The update callback captures progress before returning; tools may then mutate
-    their local data. Callbacks that retain updates must take an isolated copy.
+    The update callback publishes the progress object itself: the tool must not
+    change it, or an object inside it, afterwards; it sends a new value instead.
     """
 
     def __init__(
@@ -250,14 +254,17 @@ class ToolInvocation:
         agents: AgentControl | None = None,
         trace_metadata: Mapping[str, JsonValue] | None = None,
         nested_calls: NestedCallGate | None = None,
+        run_work: "ExecutionWork | None" = None,
     ) -> None:
         self.call_id = call_id
         self.call_index = call_index
+        # A copy of the recorded call's arguments, or a merge of several
+        # calls'; the tool owns it.
         self.arguments = arguments
         self.cancellation = cancellation
         self.update = update
-        # The model's view of the conversation, after compaction, without result
-        # details. Read only.
+        # The model's view of the conversation, after compaction: the run's
+        # message objects, tool results with their details. Read only.
         self.messages = messages
         # Every recorded tool result of the conversation before this call, with
         # details and without compaction, oldest first: earlier steps, then this
@@ -269,6 +276,9 @@ class ToolInvocation:
         # Decides the calls that the tool makes for the model, such as a
         # program's tool calls; None when no hook or approval decides calls.
         self.nested_calls = nested_calls
+        # The run's work, which work that outlives this call joins; see
+        # "Suspend and accept input" in agents/README.md for how it holds the run.
+        self.run_work = run_work
         self._agents = agents
 
     @property
@@ -279,7 +289,8 @@ class ToolInvocation:
 
 
 class ToolExecutionMode(str, Enum):
-    """SEQUENTIAL orders calls to the same tool name within a model step."""
+    """SEQUENTIAL orders calls to the same tool name, or the same
+    sequence_group, within a model step."""
 
     PARALLEL = "parallel"
     SEQUENTIAL = "sequential"
@@ -307,7 +318,12 @@ class AgentTool:
             [ToolInvocation, list[NestedInputAnswer]], ToolOutcome
         ]
         | None = None,
+        continue_open_input: Callable[
+            [ToolInvocation, list[NestedInputAnswer]], Collection[str]
+        ]
+        | None = None,
         execution_mode: ToolExecutionMode = ToolExecutionMode.PARALLEL,
+        sequence_group: str | None = None,
         merge_arguments: Callable[
             [dict[str, JsonValue], dict[str, JsonValue]], dict[str, JsonValue] | None
         ]
@@ -322,7 +338,14 @@ class AgentTool:
         # Continues a call that returned NestedInputWait, with the answers to
         # its requests in their order; it does not repeat `execute`.
         self.resume_with_input = resume_with_input
+        # Continues the calls that the tool made for the model whose open
+        # requests have answers, such as a background program's, with the
+        # answers of the requests that `invocation`'s call opened. Returns
+        # the IDs of the requests it took; the run ends those. The others
+        # stay open, and the run offers them again later.
+        self.continue_open_input = continue_open_input
         self.execution_mode = execution_mode
+        self.sequence_group = sequence_group
         self.merge_arguments = merge_arguments
         self.interrupted_result = interrupted_result
         self.display_name = display_name
@@ -337,7 +360,9 @@ class AgentTool:
             execute=self.execute,
             result_from_children=self.result_from_children,
             resume_with_input=self.resume_with_input,
+            continue_open_input=self.continue_open_input,
             execution_mode=self.execution_mode,
+            sequence_group=self.sequence_group,
             merge_arguments=self.merge_arguments,
             interrupted_result=self.interrupted_result,
             display_name=self.display_name,

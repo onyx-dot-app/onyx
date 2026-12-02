@@ -9,6 +9,61 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { ChatSearchResponse } from "@/app/app/types";
 import { UNNAMED_CHAT } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { usePathname } from "@opal/navigation";
+import { useAppPosition } from "@/lib/navigation/hooks";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
+import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
+
+// ---------------------------------------------------------------------------
+// useSidebarWindow
+// ---------------------------------------------------------------------------
+
+/**
+ * The rail window shown now. An agent's welcome screen (`/app?agentId=…`,
+ * before its first message) is that agent's page in the Agents window; once
+ * the first message makes a chat, the chat is in Chats. A scheduled run's
+ * chat is in the Scheduled window.
+ */
+export function useSidebarWindow(): SidebarWindow {
+  const pathname = usePathname();
+  const appPosition = useAppPosition();
+  const runTaskId = useScheduledRunTaskId();
+  if (pathname === "/app" && appPosition.isAgent()) return "agents";
+  if (pathname === "/app" && runTaskId) return "scheduled";
+  return sidebarWindow(pathname);
+}
+
+/**
+ * The task of the scheduled run whose chat is open, or null. The URL names it
+ * when the app opened the run, so the window switches at once; any other way
+ * in (a reload, a copied link) waits for the run lookup the banner makes.
+ */
+export function useScheduledRunTaskId(): string | null {
+  const appPosition = useAppPosition();
+  const { data: run } = useScheduledRunOfChat(appPosition.chat());
+  return appPosition.scheduledRunTask() ?? run?.task_id ?? null;
+}
+
+/**
+ * Whether the output panel shown belongs to the user's current chat, which
+ * the panel shortcut toggles: an open chat of the user's own. A new session
+ * or a project has no panel, and a shared chat's panel is its own, while the
+ * store can still name the last private chat.
+ */
+export function useChatPanelShown(): boolean {
+  const appPosition = useAppPosition();
+  // The store selects a new chat only after the route does; until then its
+  // current session is the previous chat, whose panel is not on screen.
+  const currentSessionId = useChatSessionStore(
+    (state) => state.currentSessionId
+  );
+  return (
+    appPosition.isChat() &&
+    !appPosition.isSharedChat() &&
+    currentSessionId === appPosition.chat()
+  );
+}
 
 // ---------------------------------------------------------------------------
 // useShowLogoWhenFolded

@@ -43,10 +43,11 @@ web bell and banner queue.
 Producers own the decision to notify. [[cc-pairs-and-creds]] and
 [[indexing-pipeline]] raise and clear connector alerts. [[agents-personas]]
 notifies on sharing. [[file-store-and-user-files]] notifies when files are
-ready. [[craft-scheduled-tasks]] notifies on task failure.
+ready. [[craft-scheduled-tasks]] notifies when a run fails or waits for approval.
 [[craft-external-apps]] notifies on a pending approval (`APPROVAL_REQUESTED`,
-from the egress proxy). [[billing]] owns the license state that the expiry
-warning reads. The admin banner editor sits on the theme page
+from the egress proxy). [[document-index]] notifies full admins of critical
+OpenSearch cluster issues (`OPENSEARCH_CLUSTER_ISSUE`). [[billing]] owns the
+license state that the expiry warning reads. The admin banner editor sits on the theme page
 ([[whitelabelling-and-theme]]).
 
 ---
@@ -142,7 +143,7 @@ banner queue adds it to its list.
    inserts can both succeed. A new producer must choose per-user or global
    before it ships.
 6. `web-enum-mirrored` **The web enum mirrors `NotificationType` by hand.** A
-   new type needs a value in `web/src/lib/notifications/interfaces.ts`, an
+   new type needs a value in `web/src/lib/notifications/types.ts`, an
    icon, and a `bannerTypeConfig` entry in
    `web/src/sections/banners/BannerQueue.tsx` if it needs its own link or
    aggregate text. Severity alone decides whether it shows as a banner.
@@ -159,9 +160,12 @@ banner queue adds it to its list.
 
 ## Known issues
 
-- **Two scheduled-task types have no producer.**
-  `SCHEDULED_TASK_AWAITING_APPROVAL` and `SCHEDULED_TASK_PRE_APPROVED_ACTION`
-  are defined in `configs/constants.py:NotificationType` but never created.
+- **`SCHEDULED_TASK_PRE_APPROVED_ACTION` has no producer.** It is defined in
+  `configs/constants.py:NotificationType` but never created.
+  `SCHEDULED_TASK_AWAITING_APPROVAL` comes from
+  `db/scheduled_task.py:sync_chat_run__no_commit`, and
+  `db/scheduled_task.py:mark_run_status` dismisses it when the run leaves
+  AWAITING_APPROVAL.
 - **`TRIAL_ENDS_TWO_DAYS` and `REINDEX` have no producer in this
   repository.** `backend/onyx/server/settings/api.py:get_settings_notifications` reads the
   global trial row and an admin's `REINDEX` rows, but no backend code creates

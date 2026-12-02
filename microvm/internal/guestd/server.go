@@ -18,13 +18,14 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/browser"
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/execs"
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/files"
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
 // System holds the guest system calls of Init. Tests replace them. A nil
-// Attach, ResetRelay or InstallCA is skipped.
+// call is skipped; a container daemon has no SetClock or AddEntropy.
 type System struct {
 	SetClock   func(time.Time) error
 	AddEntropy func([]byte) (credited bool, err error)
@@ -53,12 +54,21 @@ type Config struct {
 	BaseEnv map[string]string
 	// Managed configures ManagedStatus and MountManaged. Nil: they fail.
 	Managed *ManagedConfig
+	// Browser serves BrowserStart and BrowserStop. Nil: they return
+	// UNIMPLEMENTED.
+	Browser *browser.Browser
+	// BrowserRelay is true when vsock port browser.RelayPort relays to the
+	// browser service.
+	BrowserRelay bool
 	// Reclaimer drops the guest page cache when the VM is idle. Nil: off.
 	Reclaimer *Reclaimer
 	// Files serves the file calls and session saves. Nil means a store
 	// with the defaults (files.Config{}).
 	Files *files.Store
-	Log   *slog.Logger
+	// Key is the key set at start (--key-file). SetKey with another key
+	// then fails with KEY_ALREADY_SET. Empty: SetKey sets the first key.
+	Key string
+	Log *slog.Logger
 }
 
 // DefaultBaseEnv is the command env before Init adds to it.
@@ -135,6 +145,15 @@ func NewServer(cfg Config, sys System, m *execs.Manager) (*Server, error) {
 			return nil, err
 		}
 	}
+	if cfg.Key != "" {
+		if err := validateKey(cfg.Key); err != nil {
+			return nil, fmt.Errorf("key file: %w", err)
+		}
+		if s.state.Key != "" && s.state.Key != cfg.Key {
+			return nil, fmt.Errorf("%s holds another key than the key file", cfg.StateFile)
+		}
+		s.state.Key = cfg.Key
+	}
 	return s, nil
 }
 
@@ -198,15 +217,23 @@ func (s *Server) Init(_ context.Context, r *pb.InitRequest) (*pb.InitResponse, e
 	s.initMu.Lock()
 	defer s.initMu.Unlock()
 
-	host := r.GetHostTime().AsTime()
-	before := time.Now()
-	if err := s.sys.SetClock(host); err != nil {
-		return nil, apiError(pb.ErrorReason_INIT_FAILED, "set clock: %v", err)
+	// A container shares the host's clock and CRNG: it has no SetClock or
+	// AddEntropy, and the step stays 0.
+	var step time.Duration
+	if s.sys.SetClock != nil {
+		host := r.GetHostTime().AsTime()
+		before := time.Now()
+		if err := s.sys.SetClock(host); err != nil {
+			return nil, apiError(pb.ErrorReason_INIT_FAILED, "set clock: %v", err)
+		}
+		step = host.Sub(before)
 	}
-	step := host.Sub(before)
-	credited, err := s.sys.AddEntropy(r.GetEntropy())
-	if err != nil {
-		return nil, apiError(pb.ErrorReason_INIT_FAILED, "add entropy: %v", err)
+	var credited bool
+	if s.sys.AddEntropy != nil {
+		var err error
+		if credited, err = s.sys.AddEntropy(r.GetEntropy()); err != nil {
+			return nil, apiError(pb.ErrorReason_INIT_FAILED, "add entropy: %v", err)
+		}
 	}
 	resp := &pb.InitResponse{ClockStep: durationpb.New(step), EntropyCredited: credited, Version: s.cfg.Version}
 	if s.sys.Attach != nil {
@@ -290,16 +317,7 @@ func (s *Server) spec(c *pb.Command) (execs.Spec, error) {
 	if err := validateEnv(c.GetEnv()); err != nil {
 		return execs.Spec{}, apiError(pb.ErrorReason_INVALID_ARGUMENT, "%v", err)
 	}
-	env := maps.Clone(s.cfg.BaseEnv)
-	maps.Copy(env, CommandEnvDefaults)
-	s.mu.Lock()
-	maps.Copy(env, s.state.Env)
-	s.mu.Unlock()
-	maps.Copy(env, c.GetEnv())
-	list := make([]string, 0, len(env))
-	for _, k := range slices.Sorted(maps.Keys(env)) {
-		list = append(list, k+"="+env[k])
-	}
+	list := s.commandEnv(c.GetEnv())
 	var deadline time.Duration
 	if d := c.GetDeadline(); d != nil {
 		if err := d.CheckValid(); err != nil {
@@ -315,6 +333,22 @@ func (s *Server) spec(c *pb.Command) (execs.Spec, error) {
 		Argv: c.GetArgv(), Dir: dir, Env: list, Stdin: c.GetStdin(),
 		Deadline: deadline, Labels: c.GetLabels(),
 	}, nil
+}
+
+// commandEnv is the env of a command: BaseEnv, the command defaults, the
+// Init env, then extra.
+func (s *Server) commandEnv(extra map[string]string) []string {
+	env := maps.Clone(s.cfg.BaseEnv)
+	maps.Copy(env, CommandEnvDefaults)
+	s.mu.Lock()
+	maps.Copy(env, s.state.Env)
+	s.mu.Unlock()
+	maps.Copy(env, extra)
+	list := make([]string, 0, len(env))
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		list = append(list, k+"="+env[k])
+	}
+	return list
 }
 
 // commandDir is the working directory of a command. With a session, the

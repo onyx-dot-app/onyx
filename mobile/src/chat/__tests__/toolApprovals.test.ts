@@ -10,11 +10,11 @@ import type { ApprovalDecisionResponse } from "@/api/chat/approvals";
 import {
   ApprovalStatus,
   decidedStatus,
-  orderApprovalsByTurn,
   readToolApprovals,
   toolApprovalStatus,
   useToolApprovalUi,
 } from "@/chat/toolApprovals";
+import { orderCardsByTurn } from "@/chat/toolCards";
 
 function request(
   approvalId: string,
@@ -61,6 +61,7 @@ describe("toolApprovalStatus", () => {
   it.each([
     ["approved", "approved"],
     ["approved_for_chat", "approvedForSession"],
+    ["approved_for_command", "approvedForSession"],
     ["rejected", "rejected"],
     ["disabled", "disabled"],
     ["cancelled", "closed"],
@@ -91,7 +92,7 @@ describe("toolApprovalStatus", () => {
         placement: { turn_index: 0 },
         obj: {
           type: PacketType.STOP,
-          stop_reason: StopReason.AWAITING_APPROVAL,
+          stop_reason: StopReason.AWAITING_USER,
         },
       },
     ],
@@ -131,6 +132,7 @@ describe("decidedStatus", () => {
   >([
     ["APPROVED", "USER", "approved"],
     ["APPROVED", "SESSION_GRANT", "approvedForSession"],
+    ["APPROVED", "COMMAND_GRANT", "approvedForSession"],
     ["REJECTED", "USER", "rejected"],
     ["REJECTED", "POLICY", "disabled"],
   ])("shows %s via %s as %s", (decision, decidedVia, status) => {
@@ -144,20 +146,20 @@ describe("decidedStatus", () => {
   });
 });
 
-describe("orderApprovalsByTurn", () => {
+describe("orderCardsByTurn", () => {
   it("places each card after the display groups of its own and earlier turns", () => {
     const approval = (turnIndex: number) => ({
       turnIndex,
       request: request(`t${turnIndex}`).obj as ToolApprovalRequest,
       status: "pending" as const,
     });
-    const order = orderApprovalsByTurn(
+    const order = orderCardsByTurn(
       [{ turn_index: 0 }, { turn_index: 2 }],
-      [approval(1), approval(2)],
+      [approval(2), approval(1)],
     ).map((entry) =>
       entry.kind === "display"
         ? `text${entry.group.turn_index}`
-        : `card${entry.approval.turnIndex}`,
+        : `card${entry.card.turnIndex}`,
     );
     expect(order).toEqual(["text0", "card1", "text2", "card2"]);
   });

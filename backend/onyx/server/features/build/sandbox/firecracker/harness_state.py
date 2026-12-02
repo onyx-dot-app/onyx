@@ -10,9 +10,8 @@
 - Session saves (no TTL): per chat session, the committed archive in the
   file store. A new save is committed before the old file is deleted.
 - Last attempt (no TTL): an agent never creates a stopped attempt again.
-- Saved sessions and artifacts (no TTL): per sandbox, the chat sessions
-  with a committed save and the published artifact file IDs. A purge
-  deletes their files.
+- Saved sessions (no TTL): per sandbox, the chat sessions with a committed
+  save. A purge deletes their files.
 - Wanted (expires): when a call last asked for the sandbox. A stop that
   saves gives way to it (cancel on resume).
 - Purge marks (expire): a deleted session or sandbox. A save in progress
@@ -47,23 +46,24 @@ SESSION_INSTANCES_PREFIX = "sandbox_fc:session_instances:"
 SESSION_SAVE_PREFIX = "sandbox_fc:session_save:"
 LAST_ATTEMPT_PREFIX = "sandbox_fc:last_attempt:"
 SAVED_SESSIONS_PREFIX = "sandbox_fc:saved_sessions:"
-ARTIFACTS_PREFIX = "sandbox_fc:artifacts:"
 WANTED_PREFIX = "sandbox_fc:wanted:"
 PURGED_SESSION_PREFIX = "sandbox_fc:purged_session:"
 PURGED_SANDBOX_PREFIX = "sandbox_fc:purged_sandbox:"
 SESSION_SAVE_LOCK_PREFIX = "sandbox_fc:session_save_lock:"
+BROWSER_INSTANCE_PREFIX = "sandbox_fc:browser_instance:"
 # Longer than any save in progress (one session takes 35 min at most).
 PURGE_MARK_SECONDS = 24 * 3600
 _RETENTION_MARK = "retention"
 WANTED_SECONDS = 600
 # Per-sandbox records that a sandbox purge deletes at its end (the
-# saved-session and artifact indexes empty as their files go).
+# saved-session index empties as its files go).
 SANDBOX_STATE_PREFIXES = (
     EXEC_SESSIONS_PREFIX,
     ACTIVITY_PREFIX,
     SESSION_INSTANCES_PREFIX,
     LAST_ATTEMPT_PREFIX,
     WANTED_PREFIX,
+    BROWSER_INSTANCE_PREFIX,
 )
 _CAS_TRIES = 16
 
@@ -185,6 +185,27 @@ def mark_session_on_instance(
     )
 
 
+def has_session_records(
+    cache: CacheBackend, sandbox_id: UUID, session_id: UUID
+) -> bool:
+    """Whether the harness recorded anything of the session: a save, a
+    saved-session index entry, a VM instance that set it up, or a command."""
+    return (
+        get_session_save(cache, session_id) is not None
+        or str(session_id) in get_ids(cache, SAVED_SESSIONS_PREFIX, sandbox_id)
+        or str(session_id)
+        in _read(
+            cache, SESSION_INSTANCES_PREFIX + str(sandbox_id), SessionInstanceTable
+        ).sessions
+        or any(
+            record.chat_session_id == str(session_id)
+            for record in _read(
+                cache, EXEC_SESSIONS_PREFIX + str(sandbox_id), ExecSessionTable
+            ).sessions.values()
+        )
+    )
+
+
 def forget_session_on_instances(
     cache: CacheBackend, sandbox_id: UUID, session_id: UUID
 ) -> None:
@@ -248,6 +269,25 @@ def remove_id(cache: CacheBackend, prefix: str, sandbox_id: UUID, item: str) -> 
     _update(cache, prefix + str(sandbox_id), IdSet, change)
 
 
+def note_browser_started(
+    cache: CacheBackend, sandbox_id: UUID, instance: tuple[int, int]
+) -> None:
+    """Record that Chrome started on the instance (attempt, generation)."""
+    cache.set(BROWSER_INSTANCE_PREFIX + str(sandbox_id), f"{instance[0]}:{instance[1]}")
+
+
+def browser_started_on(
+    cache: CacheBackend, sandbox_id: UUID, instance: tuple[int, int]
+) -> bool:
+    return cache.get(BROWSER_INSTANCE_PREFIX + str(sandbox_id)) == (
+        f"{instance[0]}:{instance[1]}".encode()
+    )
+
+
+def forget_browser_started(cache: CacheBackend, sandbox_id: UUID) -> None:
+    cache.delete(BROWSER_INSTANCE_PREFIX + str(sandbox_id))
+
+
 def note_wanted(cache: CacheBackend, sandbox_id: UUID) -> None:
     """Record that a call asks for the sandbox now."""
     cache.set(WANTED_PREFIX + str(sandbox_id), str(time.time()), ex=WANTED_SECONDS)
@@ -282,10 +322,6 @@ def clear_retention_mark(cache: CacheBackend, session_id: UUID) -> None:
     cache.delete_if_value(
         PURGED_SESSION_PREFIX + str(session_id), _RETENTION_MARK.encode()
     )
-
-
-def is_sandbox_purged(cache: CacheBackend, sandbox_id: UUID) -> bool:
-    return cache.get(PURGED_SANDBOX_PREFIX + str(sandbox_id)) is not None
 
 
 def is_purged(cache: CacheBackend, sandbox_id: UUID, session_id: UUID) -> bool:

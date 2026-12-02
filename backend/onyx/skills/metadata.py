@@ -11,13 +11,21 @@ from typing import Any, Final
 
 import yaml
 from pydantic import JsonValue, ValidationError
+from pydantic_core import ErrorDetails
 from yaml.constructor import ConstructorError
 from yaml.events import AliasEvent
-from yaml.nodes import MappingNode, Node, ScalarNode
+from yaml.nodes import Node, ScalarNode
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.skills.models import SkillDocument, SkillMetadata
+from onyx.skills.models import (
+    UNUSED_FRONTMATTER_FIELDS,
+    SkillDocument,
+    SkillMetadata,
+)
+from onyx.utils.unique_key_yaml import UniqueKeySafeLoader
+
+SKILLS_DIR: Final = "skills"
 
 _FRONTMATTER_REGEX: Final[re.Pattern[str]] = re.compile(
     r"\A---[ \t]*\r?\n(?P<frontmatter>.*?)(?:\r?\n)---[ \t]*(?:\r?\n|\Z)",
@@ -43,7 +51,7 @@ class OversizedYamlInt:
         return hash(self.text)
 
 
-class _UniqueKeySafeLoader(yaml.SafeLoader):
+class _UniqueKeySafeLoader(UniqueKeySafeLoader):
     def compose_node(self, parent: Node | None, index: int) -> Node | None:
         if self.check_event(AliasEvent):
             raise ConstructorError(
@@ -53,34 +61,6 @@ class _UniqueKeySafeLoader(yaml.SafeLoader):
                 self.get_mark(),
             )
         return super().compose_node(parent, index)
-
-    def construct_mapping(
-        self,
-        node: MappingNode,
-        deep: bool = False,
-    ) -> dict[Any, Any]:
-        self.flatten_mapping(node)
-        mapping: dict[Any, Any] = {}
-        for key_node, value_node in node.value:
-            key = self.construct_object(key_node, deep=deep)
-            try:
-                is_duplicate = key in mapping
-            except TypeError as exc:
-                raise ConstructorError(
-                    "while constructing a mapping",
-                    node.start_mark,
-                    "found unhashable key",
-                    key_node.start_mark,
-                ) from exc
-            if is_duplicate:
-                raise ConstructorError(
-                    "while constructing a mapping",
-                    node.start_mark,
-                    f"found duplicate key {key!r}",
-                    key_node.start_mark,
-                )
-            mapping[key] = self.construct_object(value_node, deep=deep)
-        return mapping
 
 
 def _construct_int(loader: yaml.SafeLoader, node: Node) -> int | OversizedYamlInt:
@@ -104,7 +84,17 @@ def _represent_oversized_int(dumper: yaml.SafeDumper, data: OversizedYamlInt) ->
     return dumper.represent_scalar("tag:yaml.org,2002:int", data.text)
 
 
+def _represent_int(dumper: yaml.SafeDumper, data: int) -> Node:
+    try:
+        text = str(data)
+    except ValueError:
+        # Python refuses to write integers longer than 4300 decimal digits.
+        text = hex(data)
+    return dumper.represent_scalar("tag:yaml.org,2002:int", text)
+
+
 _SkillMdDumper.add_representer(OversizedYamlInt, _represent_oversized_int)
+_SkillMdDumper.add_representer(int, _represent_int)
 
 
 def split_skill_md(raw: bytes) -> tuple[str, str]:
@@ -155,6 +145,37 @@ def parse_skill_md_frontmatter(raw: bytes) -> tuple[dict[Any, Any], str]:
     return parsed, instructions_markdown
 
 
+_PLAIN_ERRORS: Final[Mapping[str, str]] = {
+    "missing": "is required",
+    "string_type": "must be text",
+    "string_too_long": "is too long",
+}
+
+
+def _plain_error(error: ErrorDetails) -> str:
+    plain = _PLAIN_ERRORS.get(error["type"])
+    if plain is not None:
+        return plain
+    if error["type"] == "value_error":
+        return error["msg"].removeprefix("Value error, ")
+    return "has a value Onyx cannot read"
+
+
+def _validate_metadata(frontmatter: dict[str, Any]) -> SkillMetadata:
+    """Validate, and drop a field Onyx does not read when its value is bad.
+    The stored frontmatter keeps that field as written."""
+    try:
+        return SkillMetadata.model_validate(frontmatter)
+    except ValidationError as exc:
+        bad = {str(error["loc"][0]) for error in exc.errors() if error["loc"]}
+        unused = bad & UNUSED_FRONTMATTER_FIELDS
+        if not unused or unused != bad:
+            raise
+    return SkillMetadata.model_validate(
+        {key: value for key, value in frontmatter.items() if key not in unused}
+    )
+
+
 def parse_skill_document(
     raw: bytes,
     *,
@@ -167,16 +188,14 @@ def parse_skill_document(
             "SKILL.md frontmatter keys must be strings",
         )
     try:
-        metadata = SkillMetadata.model_validate(frontmatter)
+        metadata = _validate_metadata(frontmatter)
     except ValidationError as exc:
         first_error = exc.errors(include_url=False)[0]
         location = first_error.get("loc", ())
         field = str(location[0]) if location else "frontmatter"
-        message = str(first_error.get("msg", "is invalid"))
-        message = message.removeprefix("Value error, ")
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            f"SKILL.md frontmatter field '{field}' {message}",
+            f"SKILL.md frontmatter field '{field}' {_plain_error(first_error)}",
         ) from exc
     if directory_name is not None and metadata.name != directory_name:
         raise OnyxError(
@@ -266,14 +285,35 @@ def frontmatter_for_jsonb(document: SkillDocument) -> dict[str, JsonValue]:
     return converted
 
 
-def serialize_skill_md(
-    frontmatter: Mapping[str, Any],
-    instructions_markdown: str,
-) -> str:
-    serialized_frontmatter = yaml.dump(
+def _dump_frontmatter(frontmatter: Mapping[str, Any]) -> str:
+    return yaml.dump(
         dict(frontmatter),
         Dumper=_SkillMdDumper,
         sort_keys=False,
         allow_unicode=True,
     ).strip()
+
+
+def serialize_skill_md(
+    frontmatter: Mapping[str, Any],
+    instructions_markdown: str,
+) -> str:
+    serialized_frontmatter = _dump_frontmatter(frontmatter)
     return f"---\n{serialized_frontmatter}\n---\n\n{instructions_markdown.strip()}\n"
+
+
+def with_skill_md_name(skill_md: str, name: str) -> str:
+    """The SKILL.md with frontmatter ``name`` set to ``name``. The rest of
+    the text is kept as is. Unchanged when it already holds that name."""
+    frontmatter, _ = parse_skill_md_frontmatter(skill_md.encode("utf-8"))
+    if frontmatter.get("name") == name:
+        return skill_md
+    frontmatter["name"] = name
+    match = _FRONTMATTER_REGEX.match(skill_md)
+    if match is None:
+        raise RuntimeError("Bug: parsed SKILL.md has no frontmatter")
+    return (
+        skill_md[: match.start("frontmatter")]
+        + _dump_frontmatter(frontmatter)
+        + skill_md[match.end("frontmatter") :]
+    )

@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from onyx.server.features.build.configs import SandboxRuntime
+
 
 class HostAgentErrorReason(str, Enum):
     """`ErrorReason` names from hostagent.proto."""
@@ -191,12 +193,13 @@ class VmRequest(BaseModel):
 
     tenant_id: str
     sandbox_id: UUID
-    # The sandbox's provisioning attempt number (the existing attempt fence).
+    # The lowest attempt that may serve the request: a running VM of an older
+    # attempt is a conflict, and a new VM starts at this attempt or later.
     attempt: int
     # Template version; vcpus and mem_mib come from the node's template.
     template: str
-    # None = the template's scratch size.
-    scratch_gib: int | None = None
+    # Sparse growth keeps the template small. None uses the template's size.
+    scratch_gib: int | None = 32
 
 
 class PlacedVm(BaseModel):
@@ -445,6 +448,42 @@ class FileType(str, Enum):
     OTHER = "OTHER"
 
 
+class StatError(str, Enum):
+    """Why a path's target has no facts."""
+
+    # The path or a link on it leads to nothing.
+    MISSING = "MISSING"
+    # A link on the path leads out of the session directory.
+    ESCAPES = "ESCAPES"
+    # The links on the path loop (os.Root follows at most 8).
+    LOOP = "LOOP"
+    # Another error, such as a file used as a directory.
+    OTHER = "OTHER"
+
+
+class PathStat(BaseModel):
+    """StatFiles' facts of one session path: its own entry, and its target
+    through the links inside the session directory."""
+
+    model_config = ConfigDict(frozen=True)
+
+    path: str
+    # The entry itself exists, a broken link included.
+    exists: bool
+    # The entry's own type and mode & 0o777.
+    type: FileType
+    mode: int
+    # SYMLINK only: the stored target (invalid UTF-8 as U+FFFD).
+    link_target: str
+    # None when the target facts are set.
+    target_error: StatError | None
+    target_type: FileType
+    target_mode: int
+    # The target's identity: equal for two paths that name one file.
+    device: int
+    inode: int
+
+
 class FileEntry(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -484,6 +523,18 @@ class ZipSummary(BaseModel):
     zip_bytes: int
     # Links, special files and unreadable entries that were left out.
     skipped: int
+
+
+class DaemonCaptureSummary(BaseModel):
+    """The end of a guest daemon CaptureSession stream."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Archive bytes and their hex SHA-256.
+    size_bytes: int
+    sha256: str
+    # Capture roots that are in the archive (what a restore replaces).
+    roots: list[str]
 
 
 # Host agent session saves and managed drive.
@@ -611,3 +662,55 @@ class ManagedSwapResult(BaseModel):
     ms: int
     # A guest process still has a file open on the old drive.
     previous_in_use: bool
+
+
+# Admin sandbox status (`microvm/availability.py`).
+
+
+class HarnessBackend(str, Enum):
+    """Where a harness sandbox runs."""
+
+    FIRECRACKER = "firecracker"
+    # A pod (SANDBOX_BACKEND=kubernetes) or a Docker container (docker).
+    CONTAINER = "container"
+
+
+class SandboxToolsOffReason(str, Enum):
+    # SANDBOX_RUNTIME is pod or off, or auto with SANDBOX_BACKEND=docker.
+    RUNTIME_WITHOUT_FIRECRACKER = "RUNTIME_WITHOUT_FIRECRACKER"
+    TEMPLATE_NOT_CONFIGURED = "TEMPLATE_NOT_CONFIGURED"
+    NO_REGISTERED_NODE = "NO_REGISTERED_NODE"
+    # Nodes registered, but none is live with a compatible template.
+    NO_LIVE_NODE_WITH_TEMPLATE = "NO_LIVE_NODE_WITH_TEMPLATE"
+    NODE_STATE_UNREADABLE = "NODE_STATE_UNREADABLE"
+
+
+class SandboxNodeStatus(BaseModel):
+    node_id: str
+    # False when the node's reports stopped.
+    live: bool
+    draining: bool
+    has_template: bool
+    last_report_age_seconds: int | None
+    # From the node's last report pass that read its info; None before one.
+    agent_version: str | None
+    templates: list[str]
+    vm_count: int | None
+    # 0 is no cap.
+    max_vms: int | None
+
+
+class SandboxStatus(BaseModel):
+    runtime: SandboxRuntime
+    template: str
+    tools_offered: bool
+    # None while tools are offered.
+    tools_off_reason: SandboxToolsOffReason | None
+    # The container backend is on (SANDBOX_CONTAINER_HARNESS).
+    container_backend: bool
+    # Where a sandbox that starts now runs; None when tools are off. A
+    # running sandbox stays on its backend until it stops.
+    new_sandbox_backend: HarnessBackend | None
+    # Why Firecracker serves no new sandbox; None when it does.
+    firecracker_off_reason: SandboxToolsOffReason | None
+    nodes: list[SandboxNodeStatus]

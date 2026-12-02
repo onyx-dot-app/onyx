@@ -2,6 +2,7 @@
 
 import hashlib
 from collections.abc import Iterable
+from functools import cache
 from typing import Literal
 from uuid import UUID
 
@@ -13,28 +14,29 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
-from onyx.db.external_app import get_connectable_apps_for_user
-from onyx.db.models import Skill, User
-from onyx.db.skill import (
-    RuntimeSkill,
-    SkillValidityUpdate,
-    affected_user_ids_for_skill,
-    list_runtime_skills_for_user,
-    persist_skill_validity,
-)
-from onyx.file_store.file_store import FileStore, get_default_file_store
-from onyx.server.features.build.configs import ENABLE_CRAFT
-from onyx.server.features.build.db.sandbox import (
+from onyx.db.models import Plugin, User
+from onyx.db.plugin_access import affected_user_ids_for_plugins
+from onyx.db.sandbox import (
     get_sandbox_user_map,
     lock_sandbox_skills_states,
     set_sandbox_skills_states__no_commit,
 )
+from onyx.db.skill import (
+    RuntimeSkill,
+    RuntimeSkillFolder,
+    SkillValidityUpdate,
+    list_runtime_skills_for_user,
+    persist_skill_validity,
+)
+from onyx.file_store.file_store import FileStore, get_default_file_store
+from onyx.integrations.craft import list_connectable_apps
+from onyx.server.features.build.configs import ENABLE_CRAFT
 from onyx.server.features.build.sandbox.base import PUSH_PARALLELISM
 from onyx.server.features.build.sandbox.factory import get_sandbox_manager
 from onyx.server.features.build.sandbox.image.sandbox_daemon.extract import (
     MAX_FILE_BYTES,
 )
-from onyx.server.features.build.sandbox.models import FileSet
+from onyx.server.features.build.sandbox.models import CHAT_SKILLS_PATH, FileSet
 from onyx.server.features.build.sandbox.util.agent_instructions import (
     build_connectable_apps_list,
 )
@@ -48,6 +50,8 @@ from onyx.skills.built_in import (
 )
 from onyx.skills.bundle import (
     DEFAULT_PER_FILE_MAX_BYTES,
+    PLUGIN_BUNDLE_LAYOUT,
+    SKILL_BUNDLE_LAYOUT,
     SKILL_MD_NAME,
     TEMPLATE_SUFFIX,
     open_bundle_zip,
@@ -56,7 +60,14 @@ from onyx.skills.limits import (
     SKILL_RUNTIME_MAX_BYTES,
     SKILL_RUNTIME_MAX_FILES,
 )
-from onyx.skills.models import SandboxSkillsState, SkillOmission, SkillUsage
+from onyx.skills.metadata import with_skill_md_name
+from onyx.skills.models import (
+    ChatSkill,
+    ChatSkillFiles,
+    SandboxSkillsState,
+    SkillOmission,
+    SkillUsage,
+)
 from onyx.skills.rendering import (
     CLAUDE_SKILL_DIR_PLACEHOLDER,
     render_company_search_skill,
@@ -125,20 +136,23 @@ class UserSkillsPayload(BaseModel):
 
 
 def _add_static_builtin(
-    files: FileSet, skill: Skill, definition: BuiltInSkillDefinition
+    files: FileSet,
+    folders: Iterable[RuntimeSkillFolder],
+    definition: BuiltInSkillDefinition,
 ) -> None:
     source_dir = definition.source_dir
     for path in iter_builtin_skill_files(source_dir):
         # Template sources are rendered separately; never ship them raw.
         if path.suffix == TEMPLATE_SUFFIX:
             continue
-        rel = path.relative_to(source_dir)
-        files[f"{skill.name}/{rel.as_posix()}"] = path.read_bytes()
+        sandbox_path = _sandbox_path(path.relative_to(source_dir).as_posix(), folders)
+        if sandbox_path is not None:
+            files[sandbox_path] = path.read_bytes()
 
 
 def _render_template(
     files: FileSet,
-    skill: Skill,
+    runtime_skill: RuntimeSkill,
     definition: BuiltInSkillDefinition,
     db_session: Session,
     user: User,
@@ -146,20 +160,21 @@ def _render_template(
     """Overwrite ``{name}/SKILL.md`` with a per-user rendering. company-search
     and external-app built-ins have renderers; any other templated built-in logs
     a warning and ships the static siblings as-is."""
+    name = runtime_skill.name
     if definition.built_in_skill_id == COMPANY_SEARCH.built_in_skill_id:
         rendered = render_company_search_skill(
             db_session, user, definition.source_dir.parent
         )
-        files[f"{skill.name}/SKILL.md"] = rendered.encode("utf-8")
+        files[f"{name}/SKILL.md"] = rendered.encode("utf-8")
         return
 
     app_type = EXTERNAL_APP_SKILL_ID_TO_APP_TYPE.get(definition.built_in_skill_id)
     if app_type is not None:
         rendered = render_external_app_files(
-            db_session, skill, app_type, definition.source_dir
+            db_session, runtime_skill.external_app_id, app_type, definition.source_dir
         )
-        for name, content in rendered.items():
-            files[f"{skill.name}/{name}"] = content.encode("utf-8")
+        for path, content in rendered.items():
+            files[f"{name}/{path}"] = content.encode("utf-8")
         return
 
     logger.warning(
@@ -181,7 +196,7 @@ def _usage_of(files: FileSet) -> SkillUsage:
     )
 
 
-def _resolve_skill_dir(files: FileSet, name: str) -> bool:
+def _resolve_skill_dir(files: FileSet, name: str, skills_root: str) -> bool:
     """Point ``${CLAUDE_SKILL_DIR}`` in the root ``SKILL.md`` of one skill's
     files at the skill's sandbox folder. Only the sent copy changes, not the
     stored bundle. False when the resolved file passes the per-file limit."""
@@ -190,7 +205,7 @@ def _resolve_skill_dir(files: FileSet, name: str) -> bool:
     if content is None or CLAUDE_SKILL_DIR_PLACEHOLDER.encode() not in content:
         return True
     resolved = resolve_skill_dir_placeholder(
-        content.decode("utf-8"), f"{SKILLS_MOUNT_PATH}/{name}"
+        content.decode("utf-8"), f"{skills_root}/{name}"
     ).encode("utf-8")
     if len(resolved) > min(DEFAULT_PER_FILE_MAX_BYTES, MAX_FILE_BYTES):
         logger.warning(
@@ -209,45 +224,62 @@ def _load_custom_bundle(
 ) -> bytes | None:
     """The bundle of the plugin version the user runs, or None when it is
     invalid, fails lazy validation or cannot be read."""
-    skill = runtime_skill.skill
     version = runtime_skill.version
     if version is None or version.is_valid is False:
         return None
-    if version.is_valid is None:
+    layout = (
+        PLUGIN_BUNDLE_LAYOUT if runtime_skill.plugin_skills else SKILL_BUNDLE_LAYOUT
+    )
+    if version.is_valid is None and not runtime_skill.plugin_skills:
         validation = validate_stored_custom_skill(
             runtime_skill.name, version.bundle_file_id, file_store
         )
         if validation.is_valid is not None:
             validity_updates.append(
                 SkillValidityUpdate(
-                    skill_id=skill.id,
+                    skill_id=runtime_skill.id,
                     bundle_file_id=version.bundle_file_id,
                     is_valid=validation.is_valid,
                 )
             )
         if validation.normalized_bundle is None:
             logger.warning(
-                "Skipping unvalidated skill %s: %s", skill.id, validation.detail
+                "Skipping unvalidated skill %s: %s", runtime_skill.id, validation.detail
             )
         return validation.normalized_bundle
     if version.bundle_file_id is None:
         return None
     try:
         return load_stored_custom_skill_bundle(
-            version.bundle_file_id, file_store
+            version.bundle_file_id, file_store, layout
         ).content
     except Exception as exc:
-        logger.warning("Skipping unreadable valid skill %s: %s", skill.id, exc)
+        logger.warning("Skipping unreadable valid skill %s: %s", runtime_skill.id, exc)
         return None
 
 
+def _sandbox_path(path: str, folders: Iterable[RuntimeSkillFolder]) -> str | None:
+    for folder in folders:
+        if not folder.path:
+            return f"{folder.name}/{path}"
+        if path.startswith(f"{folder.path}/"):
+            return f"{folder.name}/{path.removeprefix(f'{folder.path}/')}"
+    return None
+
+
 def _assemble_skills(
-    skills: Iterable[RuntimeSkill], user: User, db_session: Session
+    skills: Iterable[RuntimeSkill],
+    user: User,
+    db_session: Session,
+    skills_root: str = SKILLS_MOUNT_PATH,
 ) -> AssembledSkills:
     """Hydrate the skills, in the keep order, as a flat ``{path: bytes}`` map.
 
     Built-ins render from disk. A custom skill sends the bundle of the plugin
-    version the user runs, in a folder named by that version's frontmatter.
+    version the user runs, in a folder named by its plugin name, which also
+    replaces the SKILL.md frontmatter name.
+    A plugin version sends each skill folder, in a folder named by that
+    skill's frontmatter, and no other file of its bundle.
     The version must already be valid or pass lazy validation before its
     FileStore bundle is unpacked. Invalid, indeterminate, and unknown built-in
     rows are skipped.
@@ -276,12 +308,12 @@ def _assemble_skills(
             return False
         logger.info(
             "Skill %s did not fit the run-time skill limit (%s)",
-            runtime_skill.skill.id,
+            runtime_skill.id,
             reason,
         )
         omissions.append(
             SkillOmission(
-                plugin_id=runtime_skill.skill.id,
+                plugin_id=runtime_skill.id,
                 name=runtime_skill.name,
                 bytes=usage.bytes,
                 files=usage.files,
@@ -291,16 +323,20 @@ def _assemble_skills(
         return True
 
     for runtime_skill in skills:
-        skill = runtime_skill.skill
-        name = runtime_skill.name
-        if name in seen_names:
+        folders = runtime_skill.plugin_skills or (
+            RuntimeSkillFolder(path="", name=runtime_skill.name),
+        )
+        names = {folder.name for folder in folders}
+        if not names.isdisjoint(seen_names):
             logger.warning(
-                "Skipping skill %s: another skill is named '%s'", skill.id, name
+                "Skipping skill %s: another skill has one of the names %s",
+                runtime_skill.id,
+                sorted(names),
             )
             continue
         skill_files: FileSet = {}
         size = SkillUsage()
-        if skill.built_in_skill_id is None:
+        if runtime_skill.built_in_skill_id is None:
             if runtime_skill.usage is not None and left_out(
                 runtime_skill, runtime_skill.usage
             ):
@@ -312,46 +348,61 @@ def _assemble_skills(
                 continue
             try:
                 with open_bundle_zip(bundle_bytes) as zf:
-                    infos = [info for info in zf.infolist() if not info.is_dir()]
+                    infos = [
+                        (info, sandbox_path)
+                        for info in zf.infolist()
+                        if not info.is_dir()
+                        and (sandbox_path := _sandbox_path(info.filename, folders))
+                        is not None
+                    ]
                     # The zip directory bounds memory before the files are read.
                     size = _larger(
                         runtime_skill.usage,
                         SkillUsage(
-                            bytes=sum(info.file_size for info in infos),
+                            bytes=sum(info.file_size for info, _ in infos),
                             files=len(infos),
                         ),
                     )
                     if left_out(runtime_skill, size):
                         continue
                     skill_files = {
-                        f"{name}/{info.filename}": zf.read(info) for info in infos
+                        sandbox_path: zf.read(info) for info, sandbox_path in infos
                     }
+                if not runtime_skill.plugin_skills:
+                    skill_md_path = f"{runtime_skill.name}/{SKILL_MD_NAME}"
+                    skill_files[skill_md_path] = with_skill_md_name(
+                        skill_files[skill_md_path].decode("utf-8"), runtime_skill.name
+                    ).encode("utf-8")
             except Exception:
                 logger.warning(
                     "Failed to unpack bundle for skill %s, skipping",
-                    skill.id,
+                    runtime_skill.id,
                     exc_info=True,
                 )
                 continue
         else:
-            definition = BUILT_IN_SKILLS.get(skill.built_in_skill_id)
+            definition = BUILT_IN_SKILLS.get(runtime_skill.built_in_skill_id)
             if definition is None:
                 logger.warning(
                     "Skill row %s references unknown built-in %s; skipping",
-                    skill.name,
-                    skill.built_in_skill_id,
+                    runtime_skill.name,
+                    runtime_skill.built_in_skill_id,
                 )
                 continue
-            _add_static_builtin(skill_files, skill, definition)
+            _add_static_builtin(skill_files, folders, definition)
             if definition.has_template:
-                _render_template(skill_files, skill, definition, db_session, user)
-        if not _resolve_skill_dir(skill_files, name):
+                _render_template(
+                    skill_files, runtime_skill, definition, db_session, user
+                )
+        if not all(
+            _resolve_skill_dir(skill_files, name, skills_root) for name in names
+        ):
             continue
         size = _larger(size, _usage_of(skill_files))
         if left_out(runtime_skill, size):
             continue
         files.update(skill_files)
-        seen_names.add(name)
+        seen_names |= names
         used += size
 
     try:
@@ -397,7 +448,7 @@ def build_user_skills_payload(user: User, db_session: Session) -> UserSkillsPayl
             break
         invalid |= assembled.found_invalid
     connectable_apps_section = build_connectable_apps_list(
-        get_connectable_apps_for_user(db_session, user)
+        list_connectable_apps(db_session, user)
     )
     return UserSkillsPayload(
         connectable_apps_section=connectable_apps_section,
@@ -411,9 +462,69 @@ def build_skills_fileset_for_user(user: User, db_session: Session) -> FileSet:
     return build_user_skills_payload(user, db_session).files
 
 
-def push_skill_to_affected_sandboxes(skill: Skill, db_session: Session) -> None:
+def build_chat_skill_files(
+    skill: ChatSkill, user: User, db_session: Session
+) -> ChatSkillFiles | None:
+    """The skill's files at the version the user runs, each under
+    `<name>/`, with the key of that version, or None when they cannot be
+    read. A built-in's key is the hash of its files, which change only with
+    a deploy; a custom skill's is its version and folder."""
+    if skill.built_in_skill_id is not None:
+        files, digest = _chat_built_in_skill_files(
+            skill.built_in_skill_id, skill.path, skill.name
+        )
+        return ChatSkillFiles(version=digest, files=dict(files))
+    runtime_skill = next(
+        (
+            runtime_skill
+            for runtime_skill in list_runtime_skills_for_user(
+                db_session=db_session, user=user
+            )
+            if runtime_skill.version is not None
+            and runtime_skill.version.id == skill.version_id
+        ),
+        None,
+    )
+    if runtime_skill is None:
+        return None
+    if runtime_skill.plugin_skills:
+        runtime_skill = runtime_skill.model_copy(
+            update={
+                "plugin_skills": tuple(
+                    folder
+                    for folder in runtime_skill.plugin_skills
+                    if folder.path == skill.path
+                )
+            }
+        )
+        if not runtime_skill.plugin_skills:
+            return None
+    files = _assemble_skills([runtime_skill], user, db_session, CHAT_SKILLS_PATH).files
+    if not files:
+        return None
+    return ChatSkillFiles(version=f"{skill.version_id}:{skill.path}", files=files)
+
+
+@cache
+def _chat_built_in_skill_files(
+    built_in_skill_id: str, path: str, name: str
+) -> tuple[tuple[tuple[str, bytes], ...], str]:
+    files: FileSet = {}
+    _add_static_builtin(
+        files,
+        (RuntimeSkillFolder(path=path, name=name),),
+        BUILT_IN_SKILLS[built_in_skill_id],
+    )
+    digest = hashlib.sha256()
+    for file_path, data in sorted(files.items()):
+        digest.update(f"{file_path}\0{len(data)}\0".encode())
+        digest.update(data)
+    return tuple(sorted(files.items())), digest.hexdigest()
+
+
+def push_skill_to_affected_sandboxes(skill: Plugin, db_session: Session) -> None:
     """Resolve affected users for *skill* and push updated filesets."""
-    user_ids = affected_user_ids_for_skill(skill, db_session)
+    user_ids = affected_user_ids_for_plugins([skill.id], db_session)
     push_skills_for_users(user_ids, db_session)
 
 
@@ -518,6 +629,11 @@ def push_skills_and_commit(user_ids: Iterable[UUID], db_session: Session) -> Non
     """Push to the users after the caller committed the change, and commit the
     push state."""
     push_skills_for_users(set(user_ids), db_session)
+    commit_push_state(db_session)
+
+
+def commit_push_state(db_session: Session) -> None:
+    """Commit the push state after the caller committed the change."""
     try:
         db_session.commit()
     except Exception:

@@ -12,7 +12,7 @@ The guest daemon serves the `Sandboxd` gRPC API
 agent forwards daemon calls to the VM by sandbox ID (design: `plans/craft-fc-track-daemon.md`).
 
 Code: `cmd/guest-daemon/` (main), `internal/guestd/` (API, Init, auth), `internal/guestd/execs/`
-(commands), `internal/guestd/sysops/` (clock, entropy, attach, file system grow, cgroup mount),
+(commands), `internal/guestd/browser/` (the browser), `internal/guestd/sysops/` (clock, entropy, attach, file system grow, cgroup mount),
 `internal/guestd/vsock/` (guest vsock listener and dialer).
 
 ### Contract with the VM image
@@ -20,12 +20,12 @@ Code: `cmd/guest-daemon/` (main), `internal/guestd/` (API, Init, auth), `interna
 | Item | Value |
 |---|---|
 | Binary | `/craft-fc/bin/guest-daemon` (static, `CGO_ENABLED=0`, read-only root) |
-| vsock port | **52** (the node agent's default `--daemon-port` for the gRPC pass-through; `Dial` always refuses it) |
-| User and env | The daemon runs as root (decision P2), with the env `craft-init` passes from `/craft-fc/etc/guest.env`. Commands run as `--command-user` (default `1000:1000`, the image's `sandbox` user, with its groups from `/etc/group`). Commands get the daemon env, then `HOME`, `USER` and `LOGNAME` of that user (from `/etc/passwd`, else `/home/onyx` and `sandbox`), then the command defaults (`NO_COLOR=1`, `TERM=dumb`, `PAGER=cat`, `GIT_PAGER=cat`, `GH_PAGER=cat`, `LANG` and `LC_ALL` `C.UTF-8`), then the Init env, then their own. |
+| vsock port | **52** (the node agent's default `--daemon-port` for the gRPC pass-through; `Dial` always refuses it). **3011** relays to the browser service (the node agent's `Dial` allows it). |
+| User and env | The daemon runs as root (decision P2), with the env `craft-init` passes from `/craft-fc/etc/guest.env`. Commands run as `--command-user` (default `1000:1000`, the image's `sandbox` user, with its groups from `/etc/group`). Commands get the daemon env, then `HOME`, `USER` and `LOGNAME` of that user (from `/etc/passwd`, else `/home/onyx` and `sandbox`), then the command defaults (`NO_COLOR=1`, `TERM=dumb`, `PAGER=cat`, `GIT_PAGER=cat`, `GH_PAGER=cat`, `LANG` and `LC_ALL` `C.UTF-8`), then the Init env, then their own. The browser and the browser service run as the same user, with the same env and no command env. |
 | Supervisor | `craft-init` (PID 1) starts the daemon and restarts it when it exits. The daemon is not PID 1. |
-| cgroup v2 | Mounted at `/sys/fs/cgroup` by init. The daemon mounts it if it is missing, and makes `/sys/fs/cgroup/guestd/`. |
+| cgroup v2 | Mounted at `/sys/fs/cgroup` by init. The daemon mounts it if it is missing, and makes `/sys/fs/cgroup/guestd/` (commands) and `/sys/fs/cgroup/guestd-browser/` (the browser). |
 | Drives | Init runs `/craft-fc/lib/attach` (scratch on `/mnt/scratch`, overlays, read-only managed drives). It does nothing if init already attached them. |
-| Managed mounts | `skills` on `/mnt/skills` (slots `/dev/vdc`, `/dev/vdf`), `user-uploads` on `/mnt/user-uploads` (`/dev/vdg`, `/dev/vdh`), `spaces` on `/mnt/spaces` (`/dev/vdi`, `/dev/vdj`). Attach mounts slot A of each (`MANAGED_MOUNTS` in `init.conf`); slot B is never mounted by attach. `MountManaged` changes the drive of one mount. Needs a guest kernel with `MOVE_MOUNT_BENEATH` (6.5+). |
+| Managed mounts | `user-uploads` on `/mnt/user-uploads` (`/dev/vdg`, `/dev/vdh`), `spaces` on `/mnt/spaces` (`/dev/vdi`, `/dev/vdj`). Attach mounts slot A of each (`MANAGED_MOUNTS` in `init.conf`); slot B is never mounted by attach. `MountManaged` changes the drive of one mount. Needs a guest kernel with `MOVE_MOUNT_BENEATH` (6.5+). |
 | Sessions | One directory per session: `/home/onyx/workspaces/<session_id>`. The build makes `/home/onyx` and `/home/onyx/workspaces`, owned by the sandbox user. |
 | Egress relay | Init sends SIGHUP to the PID in `/run/craft-fc/egress-relay.pid`. |
 | Scratch disk | ext4 on `/mnt/scratch`. Init grows it to the device size, and fails if the device is still smaller than `scratch_bytes` after about 1 s. |
@@ -42,14 +42,15 @@ executions), `--max-running` (64), `--max-tracked` (64 records, running and ende
 managed calls off), `--ca-anchor`
 (`/usr/local/share/ca-certificates/craft-egress-ca.crt`), `--ca-bundle` (`/etc/ssl/certs/ca-certificates.crt`;
 empty turns the CA install off), `--ca-nssdb` (`/home/sandbox/.pki/nssdb`; empty to skip), `--certutil`
-(`/usr/bin/certutil`), the file flags (`--sessions-root`,
+(`/usr/bin/certutil`), `--browser-binary` (`/opt/chrome/chrome`; empty turns the browser calls, the browser service and its
+relay off), the file flags (`--sessions-root`, `--onyx-root`, `--skills-root`,
 `--read-link-roots`, `--max-file-bytes`, `--max-zip-bytes`, `--capture-dirs`, `--capture-exclude`,
 `--capture-max-stored-bytes`, `--capture-max-expanded-bytes`, `--capture-max-entries`,
 `--capture-zstd-level`, `--file-owner`; see Files), `--command-user` (`1000:1000`; empty runs commands as
 root; a daemon that is not root refuses a command user), `--listen`
-(`unix:<path>` instead of vsock, for tests; mode 0600), `--log-level`. The daemon has no TCP listener:
-the API is plaintext with a bearer key, so it is served only on vsock, through the node agent. The
-container fallback (TCP with mTLS) is not in v1.
+(`unix:<path>` instead of vsock, for tests, mode 0600; or `tcp:<host:port>`, see Container mode),
+`--tls-cert`, `--tls-key`, `--key-file`, `--container`, `--log-level`. In a VM the API is plaintext with
+a bearer key, so it is served only on vsock, through the node agent.
 
 The daemon builds its gRPC server itself (`guestd.Server.NewGRPCServer`), with the key check on every
 call except `Health` and `SetKey`. Limits are checked at start: a negative limit, or a default deadline above `--max-deadline`, is an
@@ -61,6 +62,40 @@ Build:
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=<v>" -o guest-daemon ./cmd/guest-daemon
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=<v>" -o egress-relay ./cmd/egress-relay
 ```
+
+### Container mode
+
+Without KVM, one container (a pod, or a Docker container) holds one sandbox. The daemon runs in the
+`onyxdotapp/craft-runtime:<tag>-container` image (`deployment/craft-runtime/README.md`), with the same
+API, client and session archive format as in a VM. So a session saved on a container restores in a VM,
+and the reverse.
+
+| Item | Value |
+|---|---|
+| Start | `sandbox-entrypoint --listen tcp:0.0.0.0:<port> --key-file <f> --tls-cert <f> --tls-key <f>` (the image entrypoint adds `--container`) |
+| Listener | `tcp:` only with `--tls-cert`, `--tls-key` (PEM) and `--key-file`, else the daemon does not start. TLS 1.3, server certificate only. The client pins that certificate. `--tls-*` with any other listener is an error |
+| Key | `--key-file` sets the key at start (white space around it is dropped). `SetKey` with another key fails with `KEY_ALREADY_SET`, so no caller on the network can set a key first. A `--state-file` that holds another key is an error |
+| User | The daemon and commands run as UID 1000 (`--command-user ""`, `--file-owner ""`). A user command can read the key and stop the daemon. The daemon is not a boundary in the sandbox: the container and the network policy of the daemon port are |
+| Supervisor | The container runtime (`restartPolicy`). `tini` is PID 1 and reaps the children that commands leave; the daemon waits only for its own. A daemon restart is a container restart: the records go, and calls on old executions get `EXECUTION_NOT_FOUND` |
+| Init | Skips the clock and entropy (the container shares the host's), so it needs no `CAP_SYS_TIME`. It still checks `host_time` and `entropy`, so one client serves VMs and containers. `clock_step` is 0 and `entropy_credited` false |
+| Egress | `firewall-init` installs the proxy CA and the iptables lockdown first: a Kubernetes init container, or the Docker entrypoint, which then drops to UID 1000 with `setpriv` |
+| Files | Sessions in `/home/onyx/workspaces`, skills in `/var/lib/onyx/skills`; the image makes both, owned by UID 1000. Put the key and TLS files in `/run/craft-fc/daemon/` (read-only): file calls with no session refuse `/run/craft-fc` |
+
+`--container` changes these defaults (a flag on the command line still wins): `--attach-cmd`,
+`--relay-pidfile`, `--grow-fs`, `--managed-mounts`, `--ca-bundle` (the CA install), `--cgroup-root`,
+`--state-file`, `--command-user` and `--file-owner` are empty, `--page-reporting-order` is -1 and
+`--reclaim-idle` is 0.
+
+Gaps against a VM:
+
+- With no writable cgroup v2 (an unprivileged runc container), the daemon uses process groups: a
+  command that calls `setsid` escapes Cancel and deadlines. The container limits and the idle stop
+  contain it. Under gVisor a writable cgroupfs can exist: set `--cgroup-root` there.
+- The daemon does not install the proxy CA (`--ca-bundle` is empty). `firewall-init` adds it to the
+  system bundle, and the image entrypoint adds `SANDBOX_PROXY_CA_BUNDLE_SRC` (default
+  `/sandbox-ca/ca.crt`) to Chrome's NSS database when that file is readable.
+
+Check: `deployment/craft-runtime/check-container.sh <image>` (Go tests in `internal/guestd/containertest`, build tag `container`).
 
 ### Bring-up sequence (api_server)
 
@@ -97,8 +132,10 @@ agent, every call also carries `x-sandbox-id`.
 | `Inspect`, `List` | Execution records (state, PID, times, byte counts, result), `List` filtered by labels. |
 | `ReadFile`, `WriteFile`, `ListFiles`, `DeleteFile`, `ZipFiles` | Session files, or any VM path with no session ID (see Files). |
 | `UploadFile` | A free name in a session directory (`attachments/` by default). Always needs a session ID. |
+| `StatFiles` | Up to 1,000 session paths (1 MiB of path bytes) in one call, through `os.Root`: each path's own entry (exists, type, mode, link target) and its target through the links inside the session (type, mode, device and inode), or why there is none (missing, escapes the session, loop, other). `os.Root` follows at most 8 links per path. Reads no content. Always needs a session ID. |
 | `CaptureSession`, `RestoreSession` | Session saves as tar + zstd (see Session saves). |
-| `BrowserStart`, `BrowserStop` | Reserved for the browser. `UNIMPLEMENTED`. |
+| `InstallSkill` | Puts one skill in `--skills-root` (default `/var/lib/onyx/skills`), as root. See Skills. |
+| `BrowserStart`, `BrowserStop` | The one headless Chrome of the VM and its browser service (see Browser). `BrowserStart(profile_session_id)` returns when Chrome and the service run, with `service_protocol` 1 (0 when there is no service or no relay, as with `--listen`). `BrowserStop` stops the service, closes Chrome cleanly and returns `stopped`. |
 | `ManagedStatus(mount)` | The slot on the mount point (by the mount's device number) and, per slot, the device, size, ext4 UUID (read with `O_DIRECT`) and whether it is in use (an exclusive open fails with `EBUSY` while a mount holds it, also a detached one with open files). The node agent calls it. |
 | `MountManaged(mount, slot, size_bytes, fs_uuid)` | Makes the slot the drive on the mount point, in this order: refuse a slot in use (`MANAGED_SLOT_BUSY`); wait up to 5 s for the device size (Firecracker's config change after `PATCH /drives`); `BLKFLSBUF`; check the ext4 UUID (`MANAGED_DEVICE_MISMATCH`); `fsopen`/`fsmount` (`ro`, `noload`; `nodev`, `nosuid`, `noexec`, private) and `move_mount(MOVE_MOUNT_BENEATH)` beneath the current mount; `umount2(MNT_DETACH)` of the old top mount. Open files on the old drive keep working. The same slot with the same UUID is a no-op (`changed` false). A slot in use that is mounted beneath the top mount with the requested UUID is a swap that stopped before its detach: the call detaches the old top mount and finishes it. The node agent calls it during `SwapManaged`. |
 
@@ -135,6 +172,64 @@ Commands:
   and removes the cgroups. If that fails, the daemon does not start (init starts it again).
 - Execution IDs come from `crypto/rand`: userspace PRNG state is the same in every clone of a snapshot.
 
+Browser (`internal/guestd/browser`):
+
+- The daemon owns one headless Chrome (`--browser-binary`) per VM. Clients attach to it over CDP on
+  `http://127.0.0.1:<cdp_port>`. Commands end, but the browser stays up.
+- Chrome picks a free DevTools port (`--remote-debugging-port=0`) and writes it to
+  `DevToolsActivePort` in the profile. The daemon reads the port from that file, so a process that
+  holds some fixed port cannot pass for the browser. Each start can get a different port.
+- Chrome runs as `--command-user` in its own cgroup `/sys/fs/cgroup/guestd-browser/chrome-<n>` (one per launch), outside the
+  command cgroups. It is not an execution: `List` does not show it and `running_executions` does not
+  count it.
+- Its env is the command env with no command env of its own. Chrome ignores `HTTP(S)_PROXY`, so the
+  daemon gives it `--proxy-server` from `HTTPS_PROXY` (else `HTTP_PROXY`).
+- The profile is `<sessions root>/<profile_session_id>/chrome`. The daemon checks the ID and makes the
+  session directory as for the file calls (`INVALID_ARGUMENT` for a bad or empty ID). Chrome makes the
+  profile dir (mode 0700, owned by the command user). It stays after `BrowserStop` and after a daemon
+  restart. The caller names the session that holds the profile. A session save of that session
+  keeps the profile only when its capture roots include `chrome`. The default roots
+  (`attachments`) do not. Call `BrowserStop` before the save, so Chrome writes its cookies.
+- When Chrome runs with another profile dir, `BrowserStart` stops it (service first) and starts it again
+  with the requested one.
+- The daemon holds the write end of Chrome's `--remote-debugging-pipe`. `BrowserStop` closes it, and
+  Chrome exits cleanly and writes its cookies to the profile. After 5 s the daemon kills the cgroup. A
+  kill loses the cookies that Chrome has not written yet.
+- `BrowserStart` keeps Chrome when it runs and `/json/version` answers. Else it
+  kills a leftover Chrome and starts a new one. It waits up to 20 s for the endpoint. If Chrome exits
+  first or does not answer in time, the call fails with `BROWSER_START_FAILED`, with the end of Chrome's
+  stderr. Two calls at the same time start one Chrome.
+- Chrome runs with `--no-sandbox`: the guest kernel has no user namespaces.
+
+Browser service:
+
+- After Chrome answers, `BrowserStart` runs `/usr/local/bin/node /opt/onyx/browser-service/main.ts`
+  (Node runs the `.ts` entry) in Chrome's cgroup, as `--command-user`, in its own process group. Its env is Chrome's env plus
+  `ONYX_BROWSER_CDP_URL=http://127.0.0.1:<cdp port>`, `ONYX_BROWSER_SOCKET=/run/onyx-browser/service.sock`
+  and `ONYX_SESSIONS_ROOT=<--sessions-root>`.
+- The daemon makes `/run/onyx-browser` (mode 0700, owned by the command user) and removes a stale socket
+  before the start. `BrowserStart` returns only when the socket accepts a connection, at most 20 s.
+  If the service exits first or does not accept in time, the call fails with `BROWSER_START_FAILED`,
+  with the end of its stderr. Chrome stays up.
+- If the service exits, or its socket stops accepting connections, while Chrome still answers, the next
+  `BrowserStart` starts the service again and keeps Chrome. It first logs the PID and the end of the stderr
+  of a service that exited.
+- `BrowserStop` kills the service process group, then closes Chrome.
+- The daemon listens on vsock 3011 and relays each connection to the socket, with
+  the egress relay code (`internal/egressrelay`) and no idle timeout: a viewer can get no bytes for
+  minutes. If no service runs, the connection closes. There is no relay with `--listen`.
+- The daemon uses the socket only when its listener runs as the command user (`SO_PEERCRED`). The command
+  user owns `/run/onyx-browser`, so a command can replace the socket with a link to another socket.
+- The per-chat tabs of the service are not a security boundary. Commands run as the same user as Chrome
+  and the service, so a command can connect to the socket or to Chrome's DevTools port and use the tabs of
+  every chat. All chats in the VM belong to one user and share one profile.
+- The wire format (length-prefixed JSON and JPEG frames) is the service's: see
+  `deployment/craft-runtime/browser-service/`.
+- A VM stop kills the VM, so Chrome gets no clean close and loses the cookies it has not written yet.
+  A caller that must keep the profile (for example a profile save) calls `BrowserStop` first.
+- When the daemon exits, the pipe closes and Chrome exits cleanly. Daemon start-up kills every process
+  left in `guestd-browser`. The next `BrowserStart` starts Chrome again.
+
 Files (`internal/guestd/files`):
 
 - With no `session_id`, `ReadFile`, `WriteFile`, `ListFiles`, `DeleteFile` and `ZipFiles` take an
@@ -143,11 +238,16 @@ Files (`internal/guestd/files`):
   fail with `INVALID_ARGUMENT`; `ListFiles` and `ZipFiles` leave them out, and a recursive `DeleteFile` of a
   directory that holds one fails. `UploadFile` and the
   session saves always need a session.
+- A path with no `session_id` in `/tmp/onyx` (`--onyx-root`, the files that Onyx writes outside every
+  session) is confined like a session path: the daemon opens that directory as an `os.Root`, so a link
+  that a command made never takes a call out of it (`INVALID_ARGUMENT`). A write replaces a link in
+  the last part instead of following it. A write with `make_parents` makes a missing onyx root. An
+  onyx root that is a link, or one under a denied path, fails.
 - With a session, every path is relative to `/home/onyx/workspaces/<session_id>/` (`--sessions-root`). Leading `/` are
   dropped, so `/attachments/a.pdf` is `attachments/a.pdf`. The daemon opens that directory as an `os.Root`. A
   path with a `..` part, a NUL byte or bad UTF-8, a path over 4096 bytes, a name over 255 bytes, or a
   symlink that leaves the directory fails with `INVALID_ARGUMENT`. Only `ReadFile`, `ListFiles` and
-  `ZipFiles` follow a top-level session link into `--read-link-roots` (default `/mnt/skills`,
+  `ZipFiles` follow a top-level session link into `--read-link-roots` (default the skills root,
   `/mnt/user-uploads` and `/mnt/spaces`).
 - `ReadFile` streams the file info, then 64 KiB chunks. `offset`/`length` read a range. More than
   `--max-file-bytes` (1 GiB) in one call fails with `LIMIT_EXCEEDED`.
@@ -161,9 +261,12 @@ Files (`internal/guestd/files`):
   response would pass 12 MiB. Links are listed, not followed. Names that are not valid UTF-8
   are left out.
 - Owner: the files and directories that `WriteFile`, `UploadFile` and `RestoreSession` make, and a
-  sessions root or session directory that the daemon makes, belong to `--file-owner` (default
-  `1000:1000`, the image's `sandbox` user; empty keeps root). Directories that exist keep their owner,
-  also the parents of the sessions root. If the owner change fails, the call fails.
+  sessions root, session directory or onyx root that the daemon makes, belong to `--file-owner` (default
+  `1000:1000`, the image's `sandbox` user; empty keeps root). Directories that exist keep their owner;
+  the parent of the sessions root must exist. The daemon changes the owner through an open handle,
+  never a link's target. If the owner change fails, the call fails.
+- The sessions root, a session directory and the onyx root must not be links, also when a command
+  replaces one while a call opens it (`INVALID_ARGUMENT`).
 - `DeleteFile` removes a file or a link (never its target); a directory needs `recursive`.
 - `ZipFiles` streams a deflate zip of the regular files under a directory. It checks
   `--max-zip-bytes` (1 GiB) and 100,000 files before it sends the first byte.
@@ -253,8 +356,8 @@ Python stubs (track D) come from the same file, for example
 
 ## Tests
 
-- Unit: `go test -race ./internal/guestd/... ./internal/egressrelay/...` (process groups on any Unix;
-  a Unix socket stands in for vsock). The cgroup tests in `internal/guestd/execs` run only as root on
+- Unit: `go test -race ./cmd/guest-daemon/ ./internal/guestd/... ./internal/egressrelay/...` (process groups on any Unix;
+  a Unix socket stands in for vsock; the TCP listener tests use loopback TLS). The cgroup tests in `internal/guestd/execs` run only as root on
   Linux with cgroup v2.
 - KVM: build tag `kvm`. They boot Firecracker directly (no node agent) with the Craft root drive
   (`build-rootfs.sh --daemon-bin`), and call the daemon over `v.sock` (`CONNECT 52`). The egress relay
@@ -267,3 +370,20 @@ GOOS=linux GOARCH=amd64 go test -c -tags kvm -o guestd-kvm.test ./internal/guest
 # KVM_WORK_DIR, KVM_VMS=20, KVM_BOOT_ARGS, KVM_TEMPLATE_ARGS (craft.scratch=defer), KVM_RELAY_BIN.
 ./guestd-kvm.test -test.v -test.run 'TestDaemonKVM|TestRestoreKVM'
 ```
+
+## Skills
+
+`InstallSkill` puts one skill at `<skills root>/<name>/` (`--skills-root`, default `/var/lib/onyx/skills`).
+The daemon refuses a skills root that is a link or that another user owns. The image makes its parents
+root's, so the sandbox user cannot swap it.
+
+- The header has the folder name (one path part, not starting with `.`), an opaque version (at most 256
+  bytes, no line breaks), the exact size and SHA-256 of the data, and limits. The data is a plain tar (no
+  zstd) whose members are all under `<name>/`.
+- If `<name>/.version` already holds the version, the call reads no data and returns `installed=false`.
+- Else it extracts into `.craft-restore-<random>` in the skills root with the `RestoreSession` checks,
+  writes `.version` last, and swaps the folder into place with the `RestoreSession` swap (two renames). A reader never sees a mix
+  of old and new files; between the two renames the folder is missing. A failed install changes nothing.
+- The files are root's: directories 0755, files 0644, or 0755 when the tar gave them an execute bit. The
+  sandbox user can read and run a skill but not change it.
+- Installs run one at a time. Each install first cleans up after an install that did not finish.

@@ -98,8 +98,8 @@ def test_retention_purges_the_saves_it_no_longer_keeps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     purged = _record_purges(monkeypatch)
-    monkeypatch.setattr(purge_module, "HARNESS_PURGE_ENABLED", True)
-    monkeypatch.setattr(ttl_tasks, "HARNESS_PURGE_ENABLED", True)
+    monkeypatch.setattr(purge_module, "HARNESS_SANDBOX_CONFIGURED", True)
+    monkeypatch.setattr(ttl_tasks, "HARNESS_SANDBOX_CONFIGURED", True)
     tenant_id = get_current_tenant_id()
     tenant_cache = get_cache_backend(tenant_id=tenant_id)
     user = make_user(db_session, standard_account=True)
@@ -113,7 +113,8 @@ def test_retention_purges_the_saves_it_no_longer_keeps(
         expired_chat = create_chat_session(db_session, None, user.id, None).id
         kept_chat = create_chat_session(db_session, None, user.id, None).id
         orphan = uuid4()
-        seeded += [old_build, fresh_build, expired_chat, kept_chat, orphan]
+        # The browser profile: the session named by the sandbox ID.
+        seeded += [old_build, fresh_build, expired_chat, kept_chat, orphan, sandbox_id]
         for session_id in seeded:
             add_id(tenant_cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
 
@@ -191,8 +192,8 @@ def test_retention_purges_nothing_when_firecracker_is_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     purged = _record_purges(monkeypatch)
-    monkeypatch.setattr(purge_module, "HARNESS_PURGE_ENABLED", False)
-    monkeypatch.setattr(ttl_tasks, "HARNESS_PURGE_ENABLED", False)
+    monkeypatch.setattr(purge_module, "HARNESS_SANDBOX_CONFIGURED", False)
+    monkeypatch.setattr(ttl_tasks, "HARNESS_SANDBOX_CONFIGURED", False)
     tenant_id = get_current_tenant_id()
     tenant_cache = get_cache_backend(tenant_id=tenant_id)
     user = make_user(db_session, standard_account=True)
@@ -221,7 +222,7 @@ def test_a_session_used_again_during_the_sweep_keeps_its_save(
     tenant_context: None,  # noqa: ARG001
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(purge_module, "HARNESS_PURGE_ENABLED", True)
+    monkeypatch.setattr(purge_module, "HARNESS_SANDBOX_CONFIGURED", True)
     tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
     user = make_user(db_session, standard_account=True)
     user_id = user.id

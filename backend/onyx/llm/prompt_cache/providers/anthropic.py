@@ -3,38 +3,61 @@
 from collections.abc import Sequence
 from functools import partial
 
+from pydantic import JsonValue
+
 from onyx.llm.model_request import ChatCompletionMessage, UserMessage
-from onyx.llm.prompt_cache.models import CacheMetadata
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transform
 
 
-def _count_cache_breakpoints(message: ChatCompletionMessage) -> int:
-    """Count caller markers at message and content-block levels."""
-    return int(message.cache_control is not None) + (
-        sum(part.cache_control is not None for part in message.content)
-        if isinstance(message.content, list)
-        else 0
-    )
+def _cache_markers(message: ChatCompletionMessage) -> list[dict[str, JsonValue]]:
+    """Caller markers at message and content-block levels."""
+    markers = [message.cache_control] if message.cache_control is not None else []
+    if isinstance(message.content, list):
+        markers.extend(
+            part.cache_control
+            for part in message.content
+            if part.cache_control is not None
+        )
+    return markers
+
+
+def _has_one_hour_marker(message: ChatCompletionMessage) -> bool:
+    return any(marker.get("ttl") == "1h" for marker in _cache_markers(message))
 
 
 def _add_anthropic_cache_control(
     messages: Sequence[ChatCompletionMessage],
     *,
     available_breakpoints: int,
+    one_hour_marker_follows: bool,
 ) -> Sequence[ChatCompletionMessage]:
     """Mark the head, context before the newest question, and the prefix tail.
 
     The context breakpoint allows different questions to reuse shared files.
     The tail also caches the question and tool rounds as the conversation grows.
     Preserve caller markers and add boundaries only within the remaining budget.
+    Anthropic rejects a 5-minute marker ahead of a 1-hour marker, so added
+    markers go only after the last 1-hour marker.
     """
     result = list(messages)
     remaining = available_breakpoints - sum(
-        _count_cache_breakpoints(message) for message in result
+        len(_cache_markers(message)) for message in result
     )
     if not result or remaining <= 0:
         return result
+    first_markable = (
+        len(result)
+        if one_hour_marker_follows
+        else next(
+            (
+                index
+                for index in range(len(result) - 1, -1, -1)
+                if _has_one_hour_marker(result[index])
+            ),
+            0,
+        )
+    )
     latest_user = next(
         (
             index
@@ -51,7 +74,7 @@ def _add_anthropic_cache_control(
         if remaining <= 0:
             break
         message = result[index]
-        if message.cache_control is not None:
+        if index < first_markable or message.cache_control is not None:
             continue
         cache_control = {"type": "ephemeral"}
         if isinstance(message.content, list):
@@ -79,10 +102,6 @@ class AnthropicPromptCacheProvider(PromptCacheProvider):
     https://platform.claude.com/docs/en/build-with-claude/prompt-caching
     """
 
-    def supports_caching(self) -> bool:
-        """Anthropic supports explicit prompt caching."""
-        return True
-
     def caches_leading_system_messages_separately(self) -> bool:
         """The head breakpoint ends after the first system message, so the
         shared system prompt caches across users."""
@@ -93,7 +112,6 @@ class AnthropicPromptCacheProvider(PromptCacheProvider):
         cacheable_prefix: list[ChatCompletionMessage] | None,
         suffix: list[ChatCompletionMessage],
         continuation: bool,
-        cache_metadata: CacheMetadata | None,  # noqa: ARG002
     ) -> list[ChatCompletionMessage]:
         """Prepare messages for Anthropic caching.
 
@@ -104,7 +122,6 @@ class AnthropicPromptCacheProvider(PromptCacheProvider):
             cacheable_prefix: Optional cacheable prefix
             suffix: Non-cacheable suffix
             continuation: Whether to append suffix to last prefix message
-            cache_metadata: Cache metadata (for future explicit caching support)
 
         Returns:
             Combined messages with cache_control on cacheable messages
@@ -116,30 +133,7 @@ class AnthropicPromptCacheProvider(PromptCacheProvider):
             transform_cacheable=partial(
                 _add_anthropic_cache_control,
                 available_breakpoints=4
-                - sum(_count_cache_breakpoints(message) for message in suffix),
+                - sum(len(_cache_markers(message)) for message in suffix),
+                one_hour_marker_follows=any(map(_has_one_hour_marker, suffix)),
             ),
         )
-
-    def extract_cache_metadata(
-        self,
-        response: dict,  # noqa: ARG002
-        cache_key: str,  # noqa: ARG002
-    ) -> CacheMetadata | None:
-        """Extract cache metadata from Anthropic response.
-
-        Anthropic may return cache identifiers in the response.
-        For now, we don't extract detailed metadata (future explicit caching support).
-
-        Args:
-            response: Anthropic API response dictionary
-            cache_key: Cache key used for this request
-
-        Returns:
-            CacheMetadata if extractable, None otherwise
-        """
-        # TODO: Extract cache identifiers from response when implementing explicit caching
-        return None
-
-    def get_cache_ttl_seconds(self) -> int:
-        """Get cache TTL for Anthropic (5 minutes default)."""
-        return 300

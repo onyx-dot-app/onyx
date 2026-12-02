@@ -1,11 +1,22 @@
 import ipaddress
 import socket
+import threading
 import unicodedata
 from collections.abc import Iterator
-from typing import Any
-from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
+from enum import Enum
+from typing import Any, Literal, NamedTuple
+from urllib.parse import (
+    parse_qs,
+    parse_qsl,
+    urlencode,
+    urlparse,
+    urlsplit,
+    urlunparse,
+    urlunsplit,
+)
 
 import requests
+import urllib3
 from requests.adapters import HTTPAdapter
 
 from onyx.utils.logger import setup_logger
@@ -585,6 +596,87 @@ def ssrf_safe_get(
     return response
 
 
+_BODY_CHUNK_BYTES = 64 * 1024
+
+
+class BodyReadFailure(str, Enum):
+    TOO_LARGE = "too_large"
+    DEADLINE = "deadline"
+
+
+class BodyReadError(Exception):
+    def __init__(self, failure: BodyReadFailure) -> None:
+        super().__init__(failure.value)
+        self.failure = failure
+
+
+class BoundedBody(NamedTuple):
+    content: bytes
+    # The body is longer than the limit; ``content`` holds the first part.
+    truncated: bool
+
+
+def read_bounded_body(
+    response: requests.Response,
+    *,
+    max_bytes: int | None,
+    deadline_seconds: float,
+    truncate: bool = False,
+) -> BoundedBody:
+    """Read the decoded body of a streamed response. A per-read socket timeout
+    lets a server that sends a few bytes at a time hold the call open, so the
+    read also ends at a wall-clock deadline. A body over ``max_bytes`` raises,
+    or with ``truncate`` returns its first ``max_bytes``. Raises
+    ``BodyReadError`` and the read errors of urllib3."""
+    declared = response.headers.get("Content-Length")
+    if (
+        not truncate
+        and max_bytes is not None
+        and declared is not None
+        and declared.isdigit()
+        and int(declared) > max_bytes
+    ):
+        raise BodyReadError(BodyReadFailure.TOO_LARGE)
+
+    deadline_hit = threading.Event()
+
+    def _on_deadline() -> None:
+        deadline_hit.set()
+        # Shutting down the read side ends a read blocked on a stalled server.
+        try:
+            response.raw.shutdown()
+        except Exception:
+            pass
+
+    timer = threading.Timer(deadline_seconds, _on_deadline)
+    timer.daemon = True
+    timer.start()
+    chunks: list[bytes] = []
+    total = 0
+    truncated = False
+    try:
+        # read1 returns what is available; urllib3 bounds decoded output.
+        while chunk := response.raw.read1(_BODY_CHUNK_BYTES, decode_content=True):
+            if deadline_hit.is_set():
+                break
+            if max_bytes is not None and total + len(chunk) > max_bytes:
+                if not truncate:
+                    raise BodyReadError(BodyReadFailure.TOO_LARGE)
+                chunks.append(chunk[: max_bytes - total])
+                truncated = True
+                break
+            total += len(chunk)
+            chunks.append(chunk)
+    except urllib3.exceptions.HTTPError:
+        if not deadline_hit.is_set():
+            raise
+    finally:
+        timer.cancel()
+    if deadline_hit.is_set():
+        raise BodyReadError(BodyReadFailure.DEADLINE)
+    return BoundedBody(b"".join(chunks), truncated)
+
+
 def normalize_url(url: str) -> str:
     """
     Normalize a URL by removing query parameters and fragments.
@@ -611,6 +703,64 @@ def normalize_url(url: str) -> str:
     )
 
     return normalized
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+McpUrlProblem = Literal["variable", "credential", "invalid"]
+
+_CREDENTIAL_QUERY_KEYS = frozenset(
+    {"key", "apikey", "token", "auth", "secret", "password", "sig", "signature"}
+)
+_CREDENTIAL_QUERY_SUFFIXES = ("_key", "_token", "_secret", "_password")
+
+
+def _is_credential_query_key(key: str) -> bool:
+    key = key.lower().replace("-", "_")
+    return key in _CREDENTIAL_QUERY_KEYS or key.endswith(_CREDENTIAL_QUERY_SUFFIXES)
+
+
+def mcp_server_url_problem(url: str) -> McpUrlProblem | None:
+    """Why an MCP server URL cannot be a match key. Each viewer of a plugin
+    sees the key, so a URL with a credential (user info, or a query or
+    fragment value such as ``api_key``) is refused."""
+    if "${" in url:
+        return "variable"
+    try:
+        parts = urlsplit(url.strip())
+        _ = parts.port
+    except ValueError:
+        return "invalid"
+    if parts.scheme.lower() not in _DEFAULT_PORTS or not parts.hostname:
+        return "invalid"
+    if "@" in parts.netloc or any(
+        _is_credential_query_key(key)
+        for part in (parts.query, parts.fragment)
+        for key, _ in parse_qsl(part, keep_blank_values=True)
+    ):
+        return "credential"
+    return None
+
+
+def normalize_mcp_server_url(url: str) -> str | None:
+    """The match key of an MCP server URL, or None when
+    ``mcp_server_url_problem`` gives a problem."""
+    if mcp_server_url_problem(url) is not None:
+        return None
+    parts = urlsplit(url.strip())
+    scheme = parts.scheme.lower()
+    host = parts.hostname
+    if host is None:
+        raise RuntimeError("Bug: a URL without a problem has a host.")
+    if ":" in host:
+        host = f"[{host}]"
+    port = parts.port
+    if port is not None and port != _DEFAULT_PORTS[scheme]:
+        host = f"{host}:{port}"
+    return urlunsplit(
+        (scheme, host, parts.path.removesuffix("/"), parts.query, parts.fragment)
+    )
 
 
 def add_url_params(url: str, params: dict) -> str:

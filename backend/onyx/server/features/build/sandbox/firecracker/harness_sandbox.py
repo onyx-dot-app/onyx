@@ -1,41 +1,54 @@
 """Firecracker implementation of `HarnessSandbox` (`SANDBOX_RUNTIME=firecracker`).
 
-One VM per user sandbox, placed on a host agent node. Each call wakes the VM
-if needed (placement + wake in `onyx.microvm`) and runs the guest daemon Init
-only when the daemon is not initialized. A session's first use on a VM
-instance restores its last save (`session_saves`). Exec sessions live in
-durable cache records (`harness_state`), so any API pod can serve
-`write_stdin`. `purge_session` and `purge_sandbox` delete what a session or
-a user's sandbox keeps (Onyx delete hooks call them through `purge`).
+One VM per user sandbox, placed on a host agent node. The shared guest
+daemon logic is `DaemonHarnessSandbox`; this module adds the Firecracker
+hooks. Each call wakes the VM if needed (placement + wake in `onyx.microvm`)
+and runs the guest daemon Init only when the daemon is not initialized. A
+session's first use on a VM instance restores its last save through the node
+agent (`AgentSessionTransfer`). Exec sessions live in durable cache records
+(`harness_state`), so any API pod can serve `write_stdin`. `purge_session`
+and `purge_sandbox` delete what a session or a user's sandbox keeps (Onyx
+delete hooks call them through `purge`). The browser calls reach the VM's
+browser service through the agent's Dial; its profile is the session named
+by the sandbox ID.
 """
 
-import mimetypes
-import posixpath
+import asyncio
 import random
-import secrets
 import time
-from collections.abc import Iterator
-from io import BytesIO
+from collections import deque
+from contextlib import nullcontext
 from uuid import UUID
+
+import grpc
+import grpc.aio
+from pydantic import JsonValue, ValidationError
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
-from onyx.configs.constants import FileOrigin
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.file_store import get_default_file_store
+from onyx.llm.cancellation import check_cancelled, current_cancellation
 from onyx.microvm.agent_client import (
+    AsyncDialStream,
     HostAgentClientFactory,
     HostAgentError,
     HostAgentErrorReason,
     MtlsHostAgentClientFactory,
+    open_dial_stream,
+)
+from onyx.microvm.browser_protocol import (
+    BROWSER_SERVICE_PORT,
+    BrowserCallResponse,
+    BrowserFrame,
+    BrowserFramingError,
+    FrameDecoder,
+    call_hello,
+    encode_frame,
+    parse_json_frame,
 )
 from onyx.microvm.configs import SANDBOX_FC_TURN_END_SAVE_INTERVAL_SECONDS
-from onyx.microvm.daemon_client import (
-    SandboxDaemonClient,
-    SandboxDaemonError,
-    SandboxDaemonErrorReason,
-)
+from onyx.microvm.daemon_client import SandboxDaemonClient
 from onyx.microvm.lifecycle import (
     NoCheckpointSupport,
     SandboxActivityProbe,
@@ -48,18 +61,7 @@ from onyx.microvm.lifecycle import (
     sandbox_daemon,
     wake_sandbox_vm,
 )
-from onyx.microvm.models import (
-    CancelSignal,
-    ExecCommand,
-    ExecCompletion,
-    ExecGap,
-    ExecOutput,
-    ExecResult,
-    OutputStream,
-    PlacedVm,
-    VmInstance,
-    VmRequest,
-)
+from onyx.microvm.models import PlacedVm, VmInstance, VmRequest
 from onyx.microvm.placement import find_vm, forget_placement, sandbox_placement_lock
 from onyx.microvm.registry import (
     clear_sandbox_daemon_key,
@@ -70,76 +72,30 @@ from onyx.microvm.registry import (
     is_node_draining,
     touch_sandbox_placement,
 )
-from onyx.server.features.build.sandbox.exec_output import (
-    ExecOutputBuffer,
-    cut_to_tokens,
-    estimate_tokens,
+from onyx.server.features.build.sandbox.daemon_harness import (
+    DaemonHarnessSandbox,
+    RunningInstance,
 )
 from onyx.server.features.build.sandbox.firecracker.harness_state import (
-    ARTIFACTS_PREFIX,
-    EXEC_SESSIONS_PREFIX,
-    SANDBOX_STATE_PREFIXES,
-    SAVED_SESSIONS_PREFIX,
-    SESSION_INSTANCES_PREFIX,
-    add_id,
-    forget_session_on_instances,
-    get_exec_session,
-    get_ids,
-    get_session_save,
-    has_marks,
-    is_sandbox_purged,
     last_attempt,
-    mark_purged,
     mark_session_on_instance,
     note_wanted,
-    put_exec_session,
     record_attempt,
-    remove_exec_session,
-    remove_id,
-    sessions_on_instance,
-    set_mark,
-)
-from onyx.server.features.build.sandbox.firecracker.models import (
-    ExecSessionRecord,
-    ExecSessionTable,
-    SessionInstanceTable,
 )
 from onyx.server.features.build.sandbox.firecracker.session_saves import (
+    AgentSessionTransfer,
     BackgroundIdleStop,
-    BackgroundTurnSave,
     SessionArchiveStore,
     SessionSaveCheckpointer,
-    SessionSaveError,
-    delete_session_archives,
-    restore_session,
-    save_session,
-    session_save_lock,
-    tenant_scope,
+    SessionTransfer,
 )
 from onyx.server.features.build.sandbox.harness_base import (
-    DEFAULT_MAX_OUTPUT_TOKENS,
     EXEC_DEFAULT_ENV,
-    EXEC_DEFAULT_YIELD_MS,
-    EXEC_MAX_YIELD_MS,
-    EXEC_MIN_YIELD_MS,
-    INTERRUPT_CHAR,
-    POLL_MAX_YIELD_MS,
-    POLL_MIN_YIELD_MS,
-    WRITE_STDIN_DEFAULT_YIELD_MS,
-    WRITE_STDIN_MAX_YIELD_MS,
-    ExecCapReachedError,
-    ExecSessionEndedError,
-    ExecSessionNotFoundError,
-    HarnessSandbox,
+    BrowserStream,
     HarnessSandboxError,
-    SandboxFileTooLargeError,
-    SandboxPathError,
-    session_workspace,
 )
 from onyx.server.features.build.sandbox.models import (
-    ExecCommandResult,
-    ExecEvent,
-    ExecOutputDelta,
+    HarnessSandboxKey,
     HarnessSandboxRef,
     SandboxProvisionContentionError,
 )
@@ -147,67 +103,34 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Deadline of one command. Background servers need a long one; the guest
-# daemon caps it at 24 h.
-EXEC_DEADLINE_SECONDS = 4 * 3600.0
 # A wake retries a full node (a node takes a few Creates at a time) or a
 # concurrent placement for this long, with backoff and jitter.
 WAKE_RETRY_SECONDS = 10.0
-# A turn mark expires after this long without a renewal (begin_turn).
-TURN_LEASE_SECONDS = 15 * 60.0
-# A parked approval keeps the sandbox busy for at most this long.
-APPROVAL_PARK_SECONDS = 24 * 3600.0
-# Largest session file that publish_artifact copies to the file store.
-PUBLISH_MAX_BYTES = 100 << 20
 # One Init per VM instance across API pods: a second Init resets egress
 # connections that a command of the first may already use.
 _INIT_LOCK_PREFIX = "sandbox_fc_harness_init:"
 _INIT_LOCK_SECONDS = 30.0
-# A session's restore runs once per VM instance across API pods; it
-# covers a restore at the agent's 15 min transfer deadline.
-_SESSION_SETUP_LOCK_PREFIX = "sandbox_fc:session_setup:"
-_SESSION_SETUP_LOCK_SECONDS = 30 * 60.0
-# Client token on each started command, to find it when Start gets no answer.
-_START_LABEL = "onyx_start_id"
 
 
-def _find_started(
-    daemon: SandboxDaemonClient, start_label: dict[str, str]
-) -> str | None:
-    """The execution of a Start whose response was lost, if it started."""
-    try:
-        found = daemon.list_executions(start_label)
-    except (HostAgentError, SandboxDaemonError):
-        logger.warning("sandbox_fc_start_reconcile_failed", exc_info=True)
-        return None
-    return found[0].execution_id if found else None
+class PlacedInstance(RunningInstance):
+    """A running VM: its placement and the daemon through its node agent."""
+
+    def __init__(self, placed: PlacedVm, daemon: SandboxDaemonClient) -> None:
+        super().__init__(
+            daemon=daemon, attempt=placed.vm.attempt, generation=placed.vm.generation
+        )
+        self.placed = placed
 
 
-def _clamp_ms(value: int | None, default: int, low: int, high: int) -> float:
-    ms = default if value is None else value
-    return min(max(ms, low), high) / 1000.0
+# The guest's egress relay to the host's vsock egress port. The root drive
+# fixes it (deployment/craft-runtime/check-rootfs.sh checks the image's
+# HTTP_PROXY), so it is a constant and not a setting.
+GUEST_EGRESS_PROXY_ADDRESS = "127.0.0.1:3128"
 
 
-def session_relative_path(ref: HarnessSandboxRef, path: str) -> str:
-    """The session-relative form of `path` ("" = the session directory).
-    Accepts a relative path or an absolute path in the session directory."""
-    root = session_workspace(ref.session_id)
-    normalized = posixpath.normpath(path or ".")
-    if posixpath.isabs(normalized):
-        if normalized == root:
-            return ""
-        if not normalized.startswith(root + "/"):
-            raise SandboxPathError(
-                f"{path!r} is outside the session directory {root}; use "
-                "exec_command elsewhere"
-            )
-        return normalized[len(root) + 1 :]
-    if normalized == ".." or normalized.startswith("../"):
-        raise SandboxPathError(f"{path!r} leaves the session directory")
-    return "" if normalized == "." else normalized
-
-
-class FirecrackerHarnessSandbox(HarnessSandbox, SandboxActivityProbe):
+class FirecrackerHarnessSandbox(
+    DaemonHarnessSandbox[PlacedInstance], SandboxActivityProbe
+):
     def __init__(
         self,
         *,
@@ -218,31 +141,86 @@ class FirecrackerHarnessSandbox(HarnessSandbox, SandboxActivityProbe):
     ) -> None:
         if not template:
             raise ValueError("FirecrackerHarnessSandbox needs a template image tag")
+        super().__init__(
+            archive_store=archive_store,
+            turn_end_save_interval_seconds=turn_end_save_interval_seconds,
+        )
         self._template = template
         self._client_factory = client_factory or MtlsHostAgentClientFactory()
         # None: no session saves, so the idle evictor keeps every VM.
         self._archive_store = archive_store
-        self._turn_end_save_interval = turn_end_save_interval_seconds
         self.idle_stop = BackgroundIdleStop(self._stop_if_idle)
-        self.turn_save = BackgroundTurnSave(self._save_after_turn)
 
-    # Lifecycle
+    # Hooks
 
-    def ensure_running(self, ref: HarnessSandboxRef) -> None:
-        self._place(ref)
+    def _instance(self, sandbox: HarnessSandboxKey) -> PlacedInstance:
+        return self._placed_instance(self._place(sandbox))
 
-    def _place(self, ref: HarnessSandboxRef) -> PlacedVm:
+    def _placed_instance(self, placed: PlacedVm) -> PlacedInstance:
+        return PlacedInstance(placed, sandbox_daemon(self._client_factory, placed))
+
+    def _instance_if_running(
+        self, tenant_cache: CacheBackend, sandbox_id: UUID
+    ) -> PlacedInstance | None:
+        placed = self._placed_if_running(tenant_cache, sandbox_id)
+        return None if placed is None else self._placed_instance(placed)
+
+    def _transfer(self, instance: PlacedInstance) -> SessionTransfer | None:
+        if self._archive_store is None:
+            return None
+        placed = instance.placed
+        return AgentSessionTransfer(
+            self._client_factory.client(placed.node.address),
+            self._archive_store,
+            VmInstance(
+                sandbox_id=placed.vm.sandbox_id,
+                attempt=placed.vm.attempt,
+                generation=placed.vm.generation,
+                sandboxd_key=placed.sandboxd_key,
+            ),
+        )
+
+    def _mark_session_set_up(
+        self,
+        tenant_cache: CacheBackend,
+        ref: HarnessSandboxRef,
+        instance: PlacedInstance,
+    ) -> None:
+        with sandbox_placement_lock(tenant_cache, ref.sandbox_id, blocking=True):
+            placement = get_sandbox_placement(tenant_cache, ref.sandbox_id)
+            if (
+                placement is None
+                or (placement.attempt, placement.generation) != instance.identity
+            ):
+                raise HarnessSandboxError(
+                    "The sandbox stopped while this session was set up. "
+                    "Run the call again."
+                )
+            mark_session_on_instance(
+                tenant_cache, ref.sandbox_id, ref.session_id, instance.identity
+            )
+
+    def _forget_sandbox(self, tenant_cache: CacheBackend, sandbox_id: UUID) -> None:
+        clear_sandbox_reservation(tenant_cache, sandbox_id)
+        clear_sandbox_daemon_key(tenant_cache, sandbox_id)
+
+    def _egress_proxy_address(self) -> str:
+        return GUEST_EGRESS_PROXY_ADDRESS
+
+    def _place(self, sandbox: HarnessSandboxKey) -> PlacedVm:
         """The running, initialized VM. Init runs only when the daemon is not
         initialized: a new boot, a VM adopted from a reservation, or a VM that
         placement replaced after a crash."""
         shared_cache = get_shared_cache_backend()
-        tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
+        tenant_cache = get_cache_backend(tenant_id=sandbox.tenant_id)
         # A stop that saves this sandbox now gives way to this call.
-        note_wanted(tenant_cache, ref.sandbox_id)
+        note_wanted(tenant_cache, sandbox.sandbox_id)
+        # The sandbox's attempt record (last_attempt) fences VMs: a placed VM
+        # serves any attempt, and a new VM starts past the last one.
         request = VmRequest(
-            tenant_id=ref.tenant_id,
-            sandbox_id=ref.sandbox_id,
-            attempt=ref.attempt,
+            tenant_id=sandbox.tenant_id,
+            sandbox_id=sandbox.sandbox_id,
+            attempt=1,
             template=self._template,
         )
         give_up_at = time.monotonic() + WAKE_RETRY_SECONDS
@@ -254,7 +232,7 @@ class FirecrackerHarnessSandbox(HarnessSandbox, SandboxActivityProbe):
             if last_error is not None:
                 logger.info(
                     "sandbox_fc_wake_retry sandbox=%s pause=%.2f error=%s",
-                    ref.sandbox_id,
+                    sandbox.sandbox_id,
                     pause,
                     last_error,
                 )
@@ -262,8 +240,8 @@ class FirecrackerHarnessSandbox(HarnessSandbox, SandboxActivityProbe):
                 delay = min(delay * 2, 2.0)
             # A stop deletes the placement record, and an agent never creates
             # a stopped attempt again: start past the last one.
-            if get_sandbox_placement(tenant_cache, ref.sandbox_id) is None:
-                floor = last_attempt(tenant_cache, ref.sandbox_id) + 1
+            if get_sandbox_placement(tenant_cache, sandbox.sandbox_id) is None:
+                floor = last_attempt(tenant_cache, sandbox.sandbox_id) + 1
                 if request.attempt < floor:
                     request = request.model_copy(update={"attempt": floor})
             try:
@@ -271,8 +249,8 @@ class FirecrackerHarnessSandbox(HarnessSandbox, SandboxActivityProbe):
                     shared_cache, tenant_cache, self._client_factory, request
                 )
                 if not self._initialized(placed):
-                    self._initialize(tenant_cache, ref, placed)
-                record_attempt(tenant_cache, ref.sandbox_id, placed.vm.attempt)
+                    self._initialize(tenant_cache, sandbox, placed)
+                record_attempt(tenant_cache, sandbox.sandbox_id, placed.vm.attempt)
                 return placed
             except (
                 OnyxError,
@@ -296,7 +274,7 @@ class FirecrackerHarnessSandbox(HarnessSandbox, SandboxActivityProbe):
         return health.initialized and health.generation == placed.vm.generation
 
     def _initialize(
-        self, tenant_cache: CacheBackend, ref: HarnessSandboxRef, placed: PlacedVm
+        self, tenant_cache: CacheBackend, sandbox: HarnessSandboxKey, placed: PlacedVm
     ) -> None:
         """Init under a lock per VM instance; a waiter checks Health again."""
         vm = placed.vm
@@ -316,7 +294,7 @@ class FirecrackerHarnessSandbox(HarnessSandbox, SandboxActivityProbe):
                 tenant_cache,
                 self._client_factory,
                 placed,
-                tenant_id=ref.tenant_id,
+                tenant_id=sandbox.tenant_id,
                 # No secrets: the egress proxy injects them.
                 env=dict(EXEC_DEFAULT_ENV),
                 session_ids=[],
@@ -360,159 +338,102 @@ class FirecrackerHarnessSandbox(HarnessSandbox, SandboxActivityProbe):
             now=int(time.time()),
         )
 
-    def begin_turn(self, ref: HarnessSandboxRef) -> None:
-        set_mark(
-            get_cache_backend(tenant_id=ref.tenant_id),
-            ref.sandbox_id,
-            f"turn:{ref.session_id}",
-            TURN_LEASE_SECONDS,
+    # Browser
+
+    def browser_call(
+        self,
+        ref: HarnessSandboxRef,
+        method: str,
+        params: dict[str, JsonValue],
+        *,
+        timeout_seconds: float,
+    ) -> dict[str, JsonValue]:
+        placed = self._browser_instance(ref).placed
+        check_cancelled()
+        exchange = self._client_factory.client(placed.node.address).dial(
+            sandbox_id=placed.vm.sandbox_id,
+            generation=placed.vm.generation,
+            guest_port=BROWSER_SERVICE_PORT,
+            data=encode_frame(call_hello(str(ref.session_id), method, params)),
+            timeout=timeout_seconds,
         )
-        self.touch(ref)
-
-    def end_turn(self, ref: HarnessSandboxRef) -> None:
-        set_mark(
-            get_cache_backend(tenant_id=ref.tenant_id),
-            ref.sandbox_id,
-            f"turn:{ref.session_id}",
-            None,
-        )
-        self.touch(ref)
-        if self._archive_store is not None and self._turn_end_save_interval:
-            self.turn_save.submit(ref)
-
-    def _save_after_turn(self, ref: HarnessSandboxRef) -> None:
-        """Save the session on its running VM, unless a new turn began, its
-        last save is recent, or another save of it runs. Never starts the VM
-        and never blocks a call."""
-        store = self._archive_store
-        tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
-        if store is None or has_marks(
-            tenant_cache, ref.sandbox_id, f"turn:{ref.session_id}"
-        ):
-            return
-        last = get_session_save(tenant_cache, ref.session_id)
-        if (
-            last is not None
-            and time.time() - last.saved_at < self._turn_end_save_interval
-        ):
-            return
-        placed = self._placed_if_running(tenant_cache, ref.sandbox_id)
-        if placed is None:
-            return
-        # Only a session restored on this instance: a save of a session that
-        # was never set up here would replace its last save with less.
-        if ref.session_id not in sessions_on_instance(
-            tenant_cache, ref.sandbox_id, (placed.vm.attempt, placed.vm.generation)
-        ):
-            return
-        with session_save_lock(tenant_cache, ref.session_id) as held:
-            if not held:
-                return
-            with tenant_scope(ref.tenant_id):
-                save_session(
-                    tenant_cache,
-                    self._client_factory.client(placed.node.address),
-                    sandbox_daemon(self._client_factory, placed),
-                    store,
-                    VmInstance(
-                        sandbox_id=placed.vm.sandbox_id,
-                        attempt=placed.vm.attempt,
-                        generation=placed.vm.generation,
-                        sandboxd_key=placed.sandboxd_key,
-                    ),
-                    ref.sandbox_id,
-                    ref.session_id,
-                )
-
-    def set_approval_parked(self, ref: HarnessSandboxRef, parked: bool) -> None:
-        set_mark(
-            get_cache_backend(tenant_id=ref.tenant_id),
-            ref.sandbox_id,
-            f"approval:{ref.session_id}",
-            APPROVAL_PARK_SECONDS if parked else None,
-        )
-
-    def is_busy(self, *, tenant_id: str, sandbox_id: UUID) -> bool:
-        tenant_cache = get_cache_backend(tenant_id=tenant_id)
-        if has_marks(tenant_cache, sandbox_id):
-            return True
+        cancellation = current_cancellation()
+        decoder = FrameDecoder()
+        frames: list[BrowserFrame] = []
         try:
-            placed = self._placed_if_running(tenant_cache, sandbox_id)
-            if placed is None:
-                return False
-            health = sandbox_daemon(self._client_factory, placed).health()
-        except (HostAgentError, SandboxDaemonError):
-            # Unknown counts as busy: never stop a VM on a failed check.
-            logger.warning(
-                "sandbox_fc_busy_check_failed sandbox=%s", sandbox_id, exc_info=True
+            with (
+                nullcontext()
+                if cancellation is None
+                else cancellation.on_cancel(exchange.cancel)
+            ):
+                for chunk in exchange:
+                    frames = decoder.feed(chunk)
+                    if frames:
+                        break
+        except HostAgentError as e:
+            check_cancelled()
+            if e.code is grpc.StatusCode.DEADLINE_EXCEEDED:
+                raise HarnessSandboxError(
+                    f"The browser did not answer within {timeout_seconds:.0f} seconds."
+                ) from e
+            raise HarnessSandboxError(f"Could not reach the browser: {e}") from e
+        except BrowserFramingError as e:
+            raise HarnessSandboxError(f"The browser sent a bad answer: {e}") from e
+        finally:
+            # The service closes after its answer; this ends a call that the
+            # loop left early.
+            exchange.cancel()
+        check_cancelled()
+        if not frames:
+            raise HarnessSandboxError(
+                "The browser closed the connection without an answer."
             )
-            return True
-        return health.running_executions > 0
-
-    # Exec
-
-    def _session_vm(
-        self, ref: HarnessSandboxRef
-    ) -> tuple[PlacedVm, SandboxDaemonClient]:
-        """The running VM and its daemon, with the session's last save
-        restored once per VM instance. Uses no command slot."""
-        placed = self._place(ref)
-        daemon = sandbox_daemon(self._client_factory, placed)
-        tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
-        instance = (placed.vm.attempt, placed.vm.generation)
-
-        def set_up() -> bool:
-            return ref.session_id in sessions_on_instance(
-                tenant_cache, ref.sandbox_id, instance
+        try:
+            response = BrowserCallResponse.model_validate(parse_json_frame(frames[0]))
+        except (BrowserFramingError, ValidationError) as e:
+            raise HarnessSandboxError(f"The browser sent a bad answer: {e}") from e
+        if not response.ok:
+            raise HarnessSandboxError(
+                response.error.message if response.error else "The browser call failed."
             )
+        return response.result or {}
 
-        if set_up():
-            return placed, daemon
-        with tenant_cache.lock(
-            f"{_SESSION_SETUP_LOCK_PREFIX}{ref.sandbox_id}:{ref.session_id}",
-            timeout=_SESSION_SETUP_LOCK_SECONDS,
+    async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:
+        placed = (await asyncio.to_thread(self._browser_instance, ref)).placed
+        channel = self._client_factory.aio_channel(placed.node.address)
+        try:
+            dial = await open_dial_stream(
+                channel,
+                sandbox_id=placed.vm.sandbox_id,
+                generation=placed.vm.generation,
+                guest_port=BROWSER_SERVICE_PORT,
+            )
+        except BaseException:
+            await channel.close()
+            raise
+        return _DialBrowserStream(channel, dial)
+
+    def _clear_profile(
+        self, tenant_cache: CacheBackend, ref: HarnessSandboxRef
+    ) -> None:
+        shared_cache = get_shared_cache_backend()
+        placement = get_sandbox_placement(tenant_cache, ref.sandbox_id)
+        if (
+            placement is not None
+            and get_registered_node(shared_cache, placement.node_id) is None
         ):
-            if set_up():
-                return placed, daemon
-            if self._archive_store is not None:
-                try:
-                    with tenant_scope(ref.tenant_id):
-                        restore_session(
-                            tenant_cache,
-                            self._client_factory.client(placed.node.address),
-                            self._archive_store,
-                            VmInstance(
-                                sandbox_id=placed.vm.sandbox_id,
-                                attempt=placed.vm.attempt,
-                                generation=placed.vm.generation,
-                                sandboxd_key=placed.sandboxd_key,
-                            ),
-                            ref.session_id,
-                        )
-                except (HostAgentError, SandboxDaemonError) as e:
-                    raise SessionSaveError(
-                        f"could not restore the saved files of this session: {e}"
-                    ) from e
-            # An idle stop that ran meanwhile has saved and stopped this
-            # instance: do not record the session on it.
-            with sandbox_placement_lock(tenant_cache, ref.sandbox_id, blocking=True):
-                placement = get_sandbox_placement(tenant_cache, ref.sandbox_id)
-                if (
-                    placement is None
-                    or (
-                        placement.attempt,
-                        placement.generation,
-                    )
-                    != instance
-                ):
-                    raise HarnessSandboxError(
-                        "The sandbox stopped while this session was set up. "
-                        "Run the call again."
-                    )
-                mark_session_on_instance(
-                    tenant_cache, ref.sandbox_id, ref.session_id, instance
-                )
-        return placed, daemon
+            # Its VM cannot be cleared, and could serve again if the node
+            # comes back: the next wake starts a new VM.
+            forget_placement(
+                shared_cache,
+                tenant_cache,
+                tenant_id=ref.tenant_id,
+                sandbox_id=ref.sandbox_id,
+                node_id=placement.node_id,
+                attempt=placement.attempt,
+                generation=placement.generation,
+            )
+        super()._clear_profile(tenant_cache, ref)
 
     # Idle stop
 
@@ -551,401 +472,7 @@ class FirecrackerHarnessSandbox(HarnessSandbox, SandboxActivityProbe):
             draining=is_node_draining(shared_cache, placement.node_id),
         )
 
-    def exec_command(
-        self,
-        ref: HarnessSandboxRef,
-        cmd: str,
-        *,
-        workdir: str | None = None,
-        yield_time_ms: int | None = None,
-        max_output_tokens: int | None = None,
-    ) -> Iterator[ExecEvent]:
-        """Starts the command when the iterator is first read."""
-        started_at = time.monotonic()
-        yield_seconds = _clamp_ms(
-            yield_time_ms, EXEC_DEFAULT_YIELD_MS, EXEC_MIN_YIELD_MS, EXEC_MAX_YIELD_MS
-        )
-        placed, daemon = self._session_vm(ref)
-        start_label = {_START_LABEL: secrets.token_hex(16)}
-        try:
-            # The daemon makes the session directory, the default cwd.
-            execution_id = daemon.start(
-                ExecCommand(
-                    argv=["bash", "-c", cmd],
-                    cwd=workdir or "",
-                    stdin=True,
-                    deadline_seconds=EXEC_DEADLINE_SECONDS,
-                    labels=start_label,
-                    session_id=str(ref.session_id),
-                )
-            ).execution_id
-        except SandboxDaemonError as e:
-            if e.reason is SandboxDaemonErrorReason.EXECUTION_CAP_REACHED:
-                raise ExecCapReachedError() from e
-            raise
-        except HostAgentError:
-            # No answer: the command may run. Adopt it by its label.
-            execution_id = _find_started(daemon, start_label)
-            if execution_id is None:
-                raise
-        record = ExecSessionRecord(
-            exec_session_id=secrets.token_hex(4),
-            chat_session_id=str(ref.session_id),
-            execution_id=execution_id,
-            attempt=placed.vm.attempt,
-            generation=placed.vm.generation,
-            last_used=time.time(),
-        )
-        tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
-        try:
-            put_exec_session(tenant_cache, ref.sandbox_id, record)
-        except Exception:
-            # Without a record nobody can reach the command: stop it.
-            daemon.cancel(record.execution_id)
-            raise
-        yield from self._collect(
-            tenant_cache,
-            ref,
-            daemon,
-            record,
-            until=started_at + yield_seconds,
-            started_at=started_at,
-            max_output_tokens=max_output_tokens or DEFAULT_MAX_OUTPUT_TOKENS,
-        )
-
-    def write_stdin(
-        self,
-        ref: HarnessSandboxRef,
-        exec_session_id: str,
-        chars: str = "",
-        *,
-        yield_time_ms: int | None = None,
-        max_output_tokens: int | None = None,
-    ) -> Iterator[ExecEvent]:
-        """Writes when the iterator is first read."""
-        started_at = time.monotonic()
-        if chars:
-            yield_seconds = _clamp_ms(
-                yield_time_ms,
-                WRITE_STDIN_DEFAULT_YIELD_MS,
-                EXEC_MIN_YIELD_MS,
-                WRITE_STDIN_MAX_YIELD_MS,
-            )
-        else:
-            yield_seconds = _clamp_ms(
-                yield_time_ms, POLL_MIN_YIELD_MS, POLL_MIN_YIELD_MS, POLL_MAX_YIELD_MS
-            )
-        tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
-        record = get_exec_session(tenant_cache, ref.sandbox_id, exec_session_id)
-        if record is None or record.chat_session_id != str(ref.session_id):
-            raise ExecSessionNotFoundError(exec_session_id)
-        placed = self._place(ref)
-        if (record.attempt, record.generation) != (
-            placed.vm.attempt,
-            placed.vm.generation,
-        ):
-            # Processes do not survive a VM restart.
-            remove_exec_session(tenant_cache, ref.sandbox_id, exec_session_id)
-            raise ExecSessionEndedError(exec_session_id)
-        daemon = sandbox_daemon(self._client_factory, placed)
-        text, interrupt, _ = chars.partition(INTERRUPT_CHAR)
-        try:
-            if text:
-                daemon.interact(record.execution_id, data=text.encode())
-            if interrupt:
-                daemon.cancel(record.execution_id, CancelSignal.SIGINT)
-        except SandboxDaemonError as e:
-            if e.reason is SandboxDaemonErrorReason.EXECUTION_NOT_FOUND:
-                remove_exec_session(tenant_cache, ref.sandbox_id, exec_session_id)
-                raise ExecSessionEndedError(exec_session_id) from e
-            # An ended command: report its result below.
-            if e.reason is not SandboxDaemonErrorReason.EXECUTION_ENDED:
-                raise
-        yield from self._collect(
-            tenant_cache,
-            ref,
-            daemon,
-            record,
-            until=started_at + yield_seconds,
-            started_at=started_at,
-            max_output_tokens=max_output_tokens or DEFAULT_MAX_OUTPUT_TOKENS,
-        )
-
-    def _collect(
-        self,
-        tenant_cache: CacheBackend,
-        ref: HarnessSandboxRef,
-        daemon: SandboxDaemonClient,
-        record: ExecSessionRecord,
-        *,
-        until: float,
-        started_at: float,
-        max_output_tokens: int,
-    ) -> Iterator[ExecEvent]:
-        """Stream new output until the command ends or `until` passes, then
-        yield the result and save the read offsets."""
-        buffer = ExecOutputBuffer()
-        offsets = {
-            OutputStream.STDOUT: record.stdout_offset,
-            OutputStream.STDERR: record.stderr_offset,
-        }
-        result: ExecResult | None = None
-        try:
-            for event in daemon.stream(
-                record.execution_id,
-                stdout_offset=offsets[OutputStream.STDOUT],
-                stderr_offset=offsets[OutputStream.STDERR],
-                window_seconds=max(until - time.monotonic(), 0.001),
-            ):
-                text = ""
-                if isinstance(event, ExecOutput):
-                    skip = max(offsets[event.stream] - event.offset, 0)
-                    offsets[event.stream] = max(
-                        offsets[event.stream], event.offset + len(event.data)
-                    )
-                    text = buffer.add(event.stream, event.data[skip:])
-                elif isinstance(event, ExecGap):
-                    if event.end > offsets[event.stream]:
-                        lost = event.end - max(offsets[event.stream], event.start)
-                        offsets[event.stream] = event.end
-                        text = buffer.add_gap(event.stream, lost)
-                elif isinstance(event, ExecResult):
-                    result = event
-                if text:
-                    yield ExecOutputDelta(text=text)
-        except SandboxDaemonError as e:
-            if e.reason is SandboxDaemonErrorReason.EXECUTION_NOT_FOUND:
-                remove_exec_session(
-                    tenant_cache, ref.sandbox_id, record.exec_session_id
-                )
-                raise ExecSessionEndedError(record.exec_session_id) from e
-            raise
-        if result is None:
-            # The next call reads an incomplete character again.
-            put_exec_session(
-                tenant_cache,
-                ref.sandbox_id,
-                record.model_copy(
-                    update={
-                        "stdout_offset": offsets[OutputStream.STDOUT]
-                        - buffer.pending_bytes(OutputStream.STDOUT),
-                        "stderr_offset": offsets[OutputStream.STDERR]
-                        - buffer.pending_bytes(OutputStream.STDERR),
-                        "last_used": time.time(),
-                    }
-                ),
-            )
-        else:
-            remove_exec_session(tenant_cache, ref.sandbox_id, record.exec_session_id)
-            if text := buffer.finish():
-                yield ExecOutputDelta(text=text)
-        full = buffer.text()
-        output, cut = cut_to_tokens(full, max_output_tokens)
-        exited = result is not None and result.completion is ExecCompletion.EXITED
-        yield ExecCommandResult(
-            output=output,
-            exec_session_id=None if result is not None else record.exec_session_id,
-            exit_code=result.exit_code if result is not None and exited else None,
-            completion=result.completion.value.lower() if result is not None else None,
-            wall_time_seconds=time.monotonic() - started_at,
-            original_token_count=estimate_tokens(full),
-            truncated=cut or buffer.truncated,
-        )
-
-    # Files (paths relative to the session directory)
-
-    def read_file(self, ref: HarnessSandboxRef, path: str, *, max_bytes: int) -> bytes:
-        rel = session_relative_path(ref, path)
-        _, daemon = self._session_vm(ref)
-        # Dropping the chunk iterator unread cancels the stream.
-        info, chunks = daemon.read_file(
-            session_id=str(ref.session_id), path=rel, length=max_bytes + 1
-        )
-        data = b"" if info.size > max_bytes else b"".join(chunks)
-        if info.size > max_bytes or len(data) > max_bytes:
-            raise SandboxFileTooLargeError(
-                f"{path!r} is larger than the limit of {max_bytes} bytes"
-            )
-        return data
-
-    def write_file(self, ref: HarnessSandboxRef, path: str, data: bytes) -> None:
-        rel = session_relative_path(ref, path)
-        if not rel:
-            raise SandboxPathError("cannot write the session directory itself")
-        self._session_vm(ref)[1].write_file(
-            session_id=str(ref.session_id), path=rel, data=data
-        )
-
-    def publish_artifact(
-        self, ref: HarnessSandboxRef, path: str, *, display_name: str | None = None
-    ) -> str:
-        rel = session_relative_path(ref, path)
-        data = self.read_file(ref, rel, max_bytes=PUBLISH_MAX_BYTES)
-        name = display_name or posixpath.basename(rel)
-        # The file store keys and records the file under the context tenant.
-        with tenant_scope(ref.tenant_id):
-            file_id = get_default_file_store().save_file(
-                content=BytesIO(data),
-                display_name=name,
-                file_origin=FileOrigin.OTHER,
-                file_type=mimetypes.guess_type(name)[0] or "application/octet-stream",
-                file_metadata={
-                    "source": "craft_sandbox",
-                    "session_id": str(ref.session_id),
-                    "path": rel,
-                },
-            )
-        # A session delete keeps artifacts; a sandbox purge deletes them.
-        tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
-        try:
-            add_id(tenant_cache, ARTIFACTS_PREFIX, ref.sandbox_id, file_id)
-        except Exception:
-            # The file is saved; only a later sandbox purge misses it.
-            logger.warning(
-                "sandbox_fc_artifact_index_failed sandbox=%s file=%s",
-                ref.sandbox_id,
-                file_id,
-                exc_info=True,
-            )
-        # A sandbox purge that read the index before this publish ended.
-        if is_sandbox_purged(tenant_cache, ref.sandbox_id):
-            with tenant_scope(ref.tenant_id):
-                get_default_file_store().delete_file(file_id, error_on_missing=False)
-            remove_id(tenant_cache, ARTIFACTS_PREFIX, ref.sandbox_id, file_id)
-            raise HarnessSandboxError("The sandbox was deleted.")
-        return file_id
-
-    # Purge (delete hooks). Each step runs even when an earlier one failed;
-    # the call raises at the end if any step failed.
-
-    def purge_session(
-        self,
-        *,
-        tenant_id: str,
-        sandbox_id: UUID,
-        session_id: UUID,
-        retention: bool = False,
-    ) -> None:
-        """Delete a chat session's save, its directory on the running VM and
-        its exec records. Its published artifacts stay. `retention`: see
-        `mark_purged`."""
-        tenant_cache = get_cache_backend(tenant_id=tenant_id)
-        mark_purged(tenant_cache, session_id=session_id, retention=retention)
-        errors: list[Exception] = []
-        placed: PlacedVm | None = None
-        try:
-            placed = self._placed_if_running(tenant_cache, sandbox_id)
-        except Exception as e:
-            errors.append(e)
-        try:
-            # Before the directory delete: a command can write it again.
-            self._drop_session_commands(tenant_cache, placed, sandbox_id, session_id)
-        except Exception as e:
-            errors.append(e)
-        try:
-            if placed is not None:
-                # The VM-wide path: a session-relative call cannot delete
-                # the session directory itself.
-                sandbox_daemon(self._client_factory, placed).delete_file(
-                    session_id="", path=session_workspace(session_id), recursive=True
-                )
-        except Exception as e:
-            # The directory goes with the VM at its next stop.
-            errors.append(e)
-        try:
-            forget_session_on_instances(tenant_cache, sandbox_id, session_id)
-        except Exception as e:
-            errors.append(e)
-        try:
-            with tenant_scope(tenant_id):
-                delete_session_archives(
-                    tenant_cache, self._archive_store, sandbox_id, session_id
-                )
-        except Exception as e:
-            errors.append(e)
-        _raise_first(errors, f"session {session_id}")
-        logger.info(
-            "sandbox_fc_session_purged sandbox=%s session=%s", sandbox_id, session_id
-        )
-
-    def _drop_session_commands(
-        self,
-        tenant_cache: CacheBackend,
-        placed: PlacedVm | None,
-        sandbox_id: UUID,
-        session_id: UUID,
-    ) -> None:
-        """Remove the session's exec records; cancel its commands on the
-        running VM, if any."""
-        table = ExecSessionTable.model_validate_json(
-            tenant_cache.get(EXEC_SESSIONS_PREFIX + str(sandbox_id)) or b"{}"
-        )
-        for record in table.sessions.values():
-            if record.chat_session_id != str(session_id):
-                continue
-            if placed is not None and (record.attempt, record.generation) == (
-                placed.vm.attempt,
-                placed.vm.generation,
-            ):
-                try:
-                    sandbox_daemon(self._client_factory, placed).cancel(
-                        record.execution_id
-                    )
-                except (HostAgentError, SandboxDaemonError):
-                    # The command stops with the VM at the latest.
-                    pass
-            remove_exec_session(tenant_cache, sandbox_id, record.exec_session_id)
-
-    def purge_sandbox(
-        self,
-        *,
-        tenant_id: str,
-        sandbox_id: UUID,
-        session_ids: list[UUID] | None = None,
-    ) -> None:
-        """Stop the sandbox's VM (the agent deletes its disk) and delete
-        every save, artifact and record of the sandbox. `session_ids` adds
-        sessions that the saved-session index may not name."""
-        tenant_cache = get_cache_backend(tenant_id=tenant_id)
-        mark_purged(tenant_cache, sandbox_id=sandbox_id)
-        # A stop that saves the sandbox now gives way to the purge.
-        note_wanted(tenant_cache, sandbox_id)
-        errors: list[Exception] = []
-        try:
-            self._stop_for_purge(tenant_id, tenant_cache, sandbox_id)
-        except Exception as e:
-            # With no record left, the node report stops the VM as an orphan.
-            errors.append(e)
-        instances = SessionInstanceTable.model_validate_json(
-            tenant_cache.get(SESSION_INSTANCES_PREFIX + str(sandbox_id)) or b"{}"
-        )
-        sessions = set(get_ids(tenant_cache, SAVED_SESSIONS_PREFIX, sandbox_id))
-        sessions |= {str(s) for s in session_ids or []}
-        with tenant_scope(tenant_id):
-            for session_id in sorted(sessions | set(instances.sessions)):
-                try:
-                    delete_session_archives(
-                        tenant_cache, self._archive_store, sandbox_id, UUID(session_id)
-                    )
-                except Exception as e:
-                    errors.append(e)
-            for file_id in get_ids(tenant_cache, ARTIFACTS_PREFIX, sandbox_id):
-                try:
-                    get_default_file_store().delete_file(
-                        file_id, error_on_missing=False
-                    )
-                    remove_id(tenant_cache, ARTIFACTS_PREFIX, sandbox_id, file_id)
-                except Exception as e:
-                    errors.append(e)
-        clear_sandbox_reservation(tenant_cache, sandbox_id)
-        clear_sandbox_daemon_key(tenant_cache, sandbox_id)
-        # The saved-session and artifact indexes keep what failed, for a retry.
-        for prefix in SANDBOX_STATE_PREFIXES:
-            tenant_cache.delete(prefix + str(sandbox_id))
-        _raise_first(errors, f"sandbox {sandbox_id}")
-        logger.info("sandbox_fc_sandbox_purged sandbox=%s", sandbox_id)
-
-    def _stop_for_purge(
+    def _stop(
         self, tenant_id: str, tenant_cache: CacheBackend, sandbox_id: UUID
     ) -> None:
         try:
@@ -993,8 +520,28 @@ class FirecrackerHarnessSandbox(HarnessSandbox, SandboxActivityProbe):
             )
 
 
-def _raise_first(errors: list[Exception], what: str) -> None:
-    if errors:
-        for e in errors[1:]:
-            logger.warning("sandbox_fc_purge_step_failed %s: %s", what, e)
-        raise errors[0]
+class _DialBrowserStream(BrowserStream):
+    """A live view over one Dial stream on its own aio channel."""
+
+    def __init__(self, channel: grpc.aio.Channel, dial: AsyncDialStream) -> None:
+        self._channel = channel
+        self._dial = dial
+        self._decoder = FrameDecoder()
+        self._frames: deque[BrowserFrame] = deque()
+
+    async def send(self, frame: BrowserFrame) -> None:
+        await self._dial.write(encode_frame(frame))
+
+    async def receive(self) -> BrowserFrame | None:
+        while not self._frames:
+            data = await self._dial.read()
+            if data is None:
+                if self._decoder.pending_bytes:
+                    raise BrowserFramingError("the browser closed inside a message")
+                return None
+            self._frames.extend(self._decoder.feed(data))
+        return self._frames.popleft()
+
+    async def aclose(self) -> None:
+        self._dial.cancel()
+        await self._channel.close()

@@ -16,14 +16,15 @@ from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import PluginInstallationPolicy
-from onyx.db.models import Plugin, PluginVersion, Skill, User
+from onyx.db.enums import SkillSharePermission
+from onyx.db.models import Plugin, PluginVersion, User
 from onyx.db.plugin import set_plugin_preferences__no_commit
 from onyx.db.plugin_access import load_user_plugin_states, skill_usage_by_user
 from onyx.db.skill import (
     replace_skill_bundle,
     set_skill_enabled_for_user,
 )
+from onyx.db.skill_limit import check_skill_limit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -33,8 +34,8 @@ from onyx.skills.limits import SKILL_WRITE_MAX_BYTES
 from onyx.skills.models import SkillUsage
 from tests.external_dependency_unit.craft.db_helpers import (
     make_skill,
-    make_skillless_plugin,
     make_user,
+    share_plugin_with_user,
 )
 
 _MB = 1024 * 1024
@@ -76,37 +77,45 @@ def test_backfilled_version_counts_as_zero(db_session: Session) -> None:
     assert _usage(db_session, user, skill.id) == 3 * _MB
 
 
-def test_plugin_with_no_skills_counts_as_zero(db_session: Session) -> None:
-    """A Required plugin with no skills and no recorded size runs for the user
-    and adds nothing to the user's usage."""
-    user = make_user(db_session, standard_account=True)
-    skill = make_skill(db_session, author_user_id=user.id)
-    set_plugin_preferences__no_commit(user.id, [skill.id], True, db_session)
-    _set_size(db_session, skill.id, 3 * _MB, 7)
-    plugin = make_skillless_plugin(
-        db_session,
-        published=True,
-        installation_policy=PluginInstallationPolicy.REQUIRED,
-    )
-
-    states = load_user_plugin_states(
-        [user.id], db_session, [skill.id, plugin.id], runnable_only=True
-    )
-    assert {state.plugin_id for state in states} == {skill.id, plugin.id}
-    assert skill_usage_by_user(states)[user.id] == SkillUsage(bytes=3 * _MB, files=7)
-
-    # Each NULL counts as 0 on its own: a known file count still counts.
-    current = select(Plugin.current_version_id).where(Plugin.id == skill.id)
-    db_session.execute(
-        update(PluginVersion)
-        .where(PluginVersion.id == current.scalar_subquery())
-        .values(unpacked_size_bytes=None)
-    )
+def _same_name_pair(db_session: Session, user: User) -> tuple[Plugin, Plugin]:
+    """Two plugins with one skill name. The user's own one wins the name over
+    one that another user shares."""
+    winner = make_skill(db_session, name="same-name", author_user_id=user.id)
+    sharer = make_user(db_session, standard_account=True)
+    loser = make_skill(db_session, name="same-name", author_user_id=sharer.id)
+    share_plugin_with_user(db_session, loser.id, user.id, SkillSharePermission.VIEWER)
     db_session.flush()
-    states = load_user_plugin_states(
-        [user.id], db_session, [skill.id, plugin.id], runnable_only=True
-    )
-    assert skill_usage_by_user(states)[user.id] == SkillUsage(bytes=0, files=7)
+    return winner, loser
+
+
+def test_a_plugin_that_loses_its_name_does_not_count(db_session: Session) -> None:
+    user = make_user(db_session, standard_account=True)
+    winner, loser = _same_name_pair(db_session, user)
+    set_plugin_preferences__no_commit(user.id, [winner.id, loser.id], True, db_session)
+    _set_size(db_session, winner.id, 3 * _MB, 7)
+    _set_size(db_session, loser.id, 5 * _MB, 11)
+
+    usage = skill_usage_by_user(load_user_plugin_states([user.id], db_session))
+
+    assert usage[user.id] == SkillUsage(bytes=3 * _MB, files=7)
+
+
+def test_a_write_that_lets_a_same_name_loser_run_is_checked(
+    db_session: Session,
+) -> None:
+    """Turning off the winner adds the loser's usage, though the write does
+    not touch the loser."""
+    user = make_user(db_session, standard_account=True)
+    winner, loser = _same_name_pair(db_session, user)
+    set_plugin_preferences__no_commit(user.id, [winner.id, loser.id], True, db_session)
+    _set_size(db_session, winner.id, _MB, 1)
+    _set_size(db_session, loser.id, SKILL_WRITE_MAX_BYTES + _MB, 1)
+
+    with pytest.raises(OnyxError) as error:
+        with check_skill_limit(db_session, user.id):
+            set_plugin_preferences__no_commit(user.id, [winner.id], False, db_session)
+
+    assert error.value.error_code == OnyxErrorCode.SKILL_LIMIT_EXCEEDED
 
 
 def _wait_for_lock_waiter(blocker_pid: int, timeout: float = 10.0) -> bool:
@@ -133,7 +142,7 @@ def test_toggle_does_not_wait_for_a_save_that_is_still_ingesting(
 ) -> None:
     """A save reads the skill without a lock while it ingests the bundle, so
     the same user's toggle finishes at once. The save then takes the user's
-    lock and the skill row, in the toggle's order, and finishes too."""
+    lock and the plugin row, in the toggle's order, and finishes too."""
     user = make_user(db_session, standard_account=True)
     skill = make_skill(db_session, author_user_id=user.id)
     set_plugin_preferences__no_commit(user.id, [skill.id], True, db_session)
@@ -157,7 +166,7 @@ def test_toggle_does_not_wait_for_a_save_that_is_still_ingesting(
             with get_session_with_current_tenant() as session:
                 saver = session.get(User, user_id)
                 assert saver is not None
-                skill_to_save = session.get(Skill, skill_id)
+                skill_to_save = session.get(Plugin, skill_id)
                 assert skill_to_save is not None
                 save_read_skill.set()
                 toggle_done.wait(timeout=30)
@@ -317,7 +326,7 @@ def test_a_file_edit_and_a_toggle_take_locks_in_one_order(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A file edit reads the bundle under the save locks (the user's lock,
-    then the skill row, then the plugin). A toggle by the same user meanwhile
+    then the plugin row). A toggle by the same user meanwhile
     waits for the edit and does not deadlock with it."""
     user = make_user(db_session, standard_account=True)
     skill = make_skill(db_session, author_user_id=user.id)
@@ -335,7 +344,7 @@ def test_a_file_edit_and_a_toggle_take_locks_in_one_order(
         try:
             with get_session_with_current_tenant() as session:
                 editor = session.get(User, user_id)
-                skill_to_edit = session.get(Skill, skill_id)
+                skill_to_edit = session.get(Plugin, skill_id)
                 assert editor is not None and skill_to_edit is not None
                 skill_api._bundle_to_edit(skill_to_edit, editor, session)
                 edit_read_bundle.set()
@@ -378,3 +387,18 @@ def test_a_file_edit_and_a_toggle_take_locks_in_one_order(
         assert errors == []
     finally:
         delete_bundle_blob(get_default_file_store(), bundle_file_id)
+
+
+def test_turning_off_a_winner_is_not_refused_for_its_loser(
+    db_session: Session,
+) -> None:
+    """A turn-off that lets an over-limit same-name loser run still saves."""
+    user = make_user(db_session, standard_account=True)
+    winner, loser = _same_name_pair(db_session, user)
+    set_plugin_preferences__no_commit(user.id, [winner.id, loser.id], True, db_session)
+    _set_size(db_session, winner.id, _MB, 1)
+    _set_size(db_session, loser.id, SKILL_WRITE_MAX_BYTES + _MB, 1)
+
+    set_skill_enabled_for_user(
+        skill_id=winner.id, enabled=False, user=user, db_session=db_session
+    )

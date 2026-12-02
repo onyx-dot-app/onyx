@@ -108,7 +108,3 @@ services:
     # TODO(security): prefix 127.0.0.1: to bind loopback, not 0.0.0.0 (LAN-exposed).
     ports:
       - "${MINIO_API_HOST_PORT:-9005}:9000"
-
-  code-interpreter:
-    ports:
-      - "${CODE_INTERPRETER_HOST_PORT:-8000}:8000"

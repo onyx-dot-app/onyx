@@ -1,15 +1,19 @@
-"""Session saves and restores for Firecracker harness sandboxes.
+"""Session saves and restores for harness sandboxes.
 
-Save: the guest daemon archives the session directory without dependencies
-and caches (CaptureSession), the node agent uploads the archive through a
-presigned PUT, the file store checks it, and the new save is committed in
-the cache before the old file is deleted. Restore: before a session's first
-use on a new VM instance, its last save comes back through a presigned GET.
+Save: the guest daemon lists the session directory, a `SessionTransfer`
+archives it without dependencies and caches and stores the archive, and the
+new save is committed in the cache before the old file is deleted. Restore:
+before a session's first use on a new sandbox instance, its last save comes
+back through the transfer. On Firecracker (`AgentSessionTransfer`) the guest
+daemon captures the archive (CaptureSession), and the node agent moves it
+through presigned URLs.
 
 A stop saves every session of the VM first (`SessionSaveCheckpointer`) and
-keeps a busy VM. The node-report idle evictor runs the save and the stop in
-the background (`BackgroundIdleStop`); on a draining node it does so without
-the idle timeout. A call that asks for the sandbox cancels a stop's save in
+keeps a busy VM. The browser profile is the session named by the sandbox ID:
+a stop closes Chrome before it saves it, and a turn end never saves it. The
+node-report idle evictor runs the save and the stop in the background
+(`BackgroundIdleStop`); on a draining node it does so without the idle
+timeout. A call that asks for the sandbox cancels a stop's save in
 progress, so the call does not wait for it. The end of a turn saves that
 session in the background (`BackgroundTurnSave`).
 
@@ -69,8 +73,15 @@ from onyx.server.features.build.sandbox.firecracker.harness_state import (
     set_session_save,
     wanted_since,
 )
-from onyx.server.features.build.sandbox.firecracker.models import SessionSave
-from onyx.server.features.build.sandbox.harness_base import HarnessSandboxError
+from onyx.server.features.build.sandbox.firecracker.models import (
+    CapturedArchive,
+    SessionSave,
+)
+from onyx.server.features.build.sandbox.harness_base import (
+    BROWSER_UPLOADS_DIR,
+    CHAT_FILES_DIR,
+    HarnessSandboxError,
+)
 from onyx.server.features.build.sandbox.models import HarnessSandboxRef
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
@@ -78,9 +89,14 @@ from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 logger = setup_logger()
 
 # Top-level names never saved. The daemon also skips its own excludes
-# (node_modules, venvs, caches) at any depth inside each root.
+# (node_modules, venvs, caches) at any depth inside each root. Chat files are
+# copies of file store files, copied again after a restart. Browser uploads
+# are copies that the page already took, up to 2 GiB per upload, over the
+# archive limit.
 SAVE_EXCLUDED_ROOTS: frozenset[str] = frozenset(
     {
+        CHAT_FILES_DIR,
+        BROWSER_UPLOADS_DIR,
         "node_modules",
         ".venv",
         "venv",
@@ -98,11 +114,30 @@ SAVE_EXCLUDED_ROOTS: frozenset[str] = frozenset(
         ".parcel-cache",
     }
 )
+# Names never saved in the browser profile session (the sandbox ID's session,
+# its chrome directory), at any depth: Chrome's caches, crash
+# reports, and the profile locks of the VM's Chrome. They replace the
+# daemon's default excludes for that session.
+BROWSER_PROFILE_EXCLUDED_NAMES: tuple[str, ...] = (
+    "SingletonLock",
+    "SingletonSocket",
+    "SingletonCookie",
+    "Cache",
+    "Code Cache",
+    "GPUCache",
+    "GrShaderCache",
+    "ShaderCache",
+    "DawnCache",
+    "DawnGraphiteCache",
+    "DawnWebGPUCache",
+    "CacheStorage",
+    "Crashpad",
+)
 # One session's save (capture and upload, 15 min each at most) ends within
 # this time. A stop renews its sandbox lock for each session.
 SESSION_SAVE_MAX_SECONDS = 35 * 60.0
-_ARCHIVE_FILE_TYPE = "application/zstd"
-_ARCHIVE_DISPLAY_NAME = "craft-session-save.tar.zst"
+ARCHIVE_FILE_TYPE = "application/zstd"
+ARCHIVE_DISPLAY_NAME = "craft-session-save.tar.zst"
 
 _IDLE_STOP_LOCKED_RETRIES = 5
 _IDLE_STOP_LOCKED_PAUSE_SECONDS = 0.2
@@ -122,7 +157,39 @@ class SessionPurgedError(SessionSaveError):
     """The session or its sandbox was deleted; nothing is saved."""
 
 
-class SessionArchiveStore(abc.ABC):
+class ArchiveStorage(abc.ABC):
+    """Where session archives live. A purge deletes them without a running
+    sandbox."""
+
+    @abc.abstractmethod
+    def delete(self, file_id: str) -> None:
+        pass
+
+
+class SessionTransfer(abc.ABC):
+    """Moves session archives between one running sandbox instance and
+    archive storage."""
+
+    @abc.abstractmethod
+    def capture(
+        self,
+        *,
+        session_id: UUID,
+        roots: list[str],
+        exclude_names: list[str] | None = None,
+        cancelled: Callable[[], bool] | None,
+    ) -> CapturedArchive:
+        """Archive `roots` of the session directory and store the archive.
+        `exclude_names` replaces the daemon's default excludes. Raises SessionSaveCancelledError when `cancelled` turns true while it
+        runs, and keeps nothing then."""
+
+    @abc.abstractmethod
+    def restore(self, *, session_id: UUID, save: SessionSave) -> None:
+        """Replace the save's roots in the session directory with the
+        archive of `save` (it has a file ID)."""
+
+
+class SessionArchiveStore(ArchiveStorage):
     """Object storage for session archives, reached by the node agent
     through presigned URLs."""
 
@@ -136,10 +203,6 @@ class SessionArchiveStore(abc.ABC):
 
     @abc.abstractmethod
     def presign_download(self, file_id: str) -> PresignedRequest:
-        pass
-
-    @abc.abstractmethod
-    def delete(self, file_id: str) -> None:
         pass
 
 
@@ -157,9 +220,9 @@ class FileStoreArchiveStore(SessionArchiveStore):
 
     def presign_upload(self, *, size: int, sha256: str) -> tuple[str, PresignedRequest]:
         upload = self._store.presign_upload(
-            display_name=_ARCHIVE_DISPLAY_NAME,
+            display_name=ARCHIVE_DISPLAY_NAME,
             file_origin=FileOrigin.SANDBOX_SNAPSHOT,
-            file_type=_ARCHIVE_FILE_TYPE,
+            file_type=ARCHIVE_FILE_TYPE,
             size=size,
             sha256=sha256,
         )
@@ -231,20 +294,81 @@ def session_save_lock(
     return held()
 
 
+class AgentSessionTransfer(SessionTransfer):
+    """Firecracker: the guest daemon captures and restores the archive, and
+    the node agent moves it through presigned URLs."""
+
+    def __init__(
+        self, agent: HostAgentClient, store: SessionArchiveStore, instance: VmInstance
+    ) -> None:
+        self._agent = agent
+        self._store = store
+        self._instance = instance
+
+    def capture(
+        self,
+        *,
+        session_id: UUID,
+        roots: list[str],
+        exclude_names: list[str] | None = None,
+        cancelled: Callable[[], bool] | None,
+    ) -> CapturedArchive:
+        """An upload that fails leaves the capture on the node until it
+        expires."""
+        try:
+            capture = self._agent.capture_session(
+                self._instance,
+                session_id=str(session_id),
+                roots=roots,
+                exclude_names=exclude_names,
+                cancelled=cancelled,
+            )
+        except HostAgentCallCancelledError as e:
+            raise SessionSaveCancelledError(f"save of {session_id} cancelled") from e
+        try:
+            if cancelled is not None and cancelled():
+                raise HostAgentCallCancelledError()
+            pending_id, request = self._store.presign_upload(
+                size=capture.size_bytes, sha256=capture.sha256
+            )
+            self._agent.upload_capture(
+                capture_id=capture.capture_id, request=request, cancelled=cancelled
+            )
+        except HostAgentCallCancelledError as e:
+            _discard_capture(self._agent, capture.capture_id)
+            raise SessionSaveCancelledError(f"save of {session_id} cancelled") from e
+        return CapturedArchive(
+            file_id=self._store.finalize(pending_id),
+            size_bytes=capture.size_bytes,
+            sha256=capture.sha256,
+            roots=capture.roots,
+        )
+
+    def restore(self, *, session_id: UUID, save: SessionSave) -> None:
+        if save.file_id is None:
+            raise RuntimeError("Bug: a restore of a save without an archive")
+        self._agent.restore_session(
+            self._instance,
+            session_id=str(session_id),
+            request=self._store.presign_download(save.file_id),
+            size_bytes=save.size_bytes,
+            sha256=save.sha256,
+            roots=save.roots,
+        )
+
+
 def save_session(
     cache: CacheBackend,
-    agent: HostAgentClient,
     daemon: SandboxDaemonClient,
-    store: SessionArchiveStore,
-    instance: VmInstance,
+    transfer: SessionTransfer,
+    store: ArchiveStorage,
     sandbox_id: UUID,
     session_id: UUID,
     cancelled: Callable[[], bool] | None = None,
 ) -> SessionSave:
-    """Capture, upload and commit one session, then delete the old archive.
+    """Capture, store and commit one session, then delete the old archive.
     Hold `session_save_lock`. Raises on any failure; the old save stays
-    committed. An upload that fails leaves the capture on the node until it
-    expires. `cancelled` is checked while the capture and the upload run
+    committed. `cancelled` is checked while the capture and the upload run
     (SessionSaveCancelledError). A purged session raises SessionPurgedError
     and keeps no new archive."""
     if is_purged(cache, sandbox_id, session_id):
@@ -283,30 +407,20 @@ def save_session(
         file_id=None, size_bytes=0, sha256="", roots=[], saved_at=time.time()
     )
     if roots:
-        try:
-            capture = agent.capture_session(
-                instance, session_id=str(session_id), roots=roots, cancelled=cancelled
-            )
-        except HostAgentCallCancelledError as e:
-            raise SessionSaveCancelledError(f"save of {session_id} cancelled") from e
-        try:
-            if cancelled is not None and cancelled():
-                raise HostAgentCallCancelledError()
-            pending_id, request = store.presign_upload(
-                size=capture.size_bytes, sha256=capture.sha256
-            )
-            agent.upload_capture(
-                capture_id=capture.capture_id, request=request, cancelled=cancelled
-            )
-        except HostAgentCallCancelledError as e:
-            _discard_capture(agent, capture.capture_id)
-            raise SessionSaveCancelledError(f"save of {session_id} cancelled") from e
+        captured = transfer.capture(
+            session_id=session_id,
+            roots=roots,
+            exclude_names=list(BROWSER_PROFILE_EXCLUDED_NAMES)
+            if session_id == sandbox_id
+            else None,
+            cancelled=cancelled,
+        )
         save = save.model_copy(
             update={
-                "file_id": store.finalize(pending_id),
-                "size_bytes": capture.size_bytes,
-                "sha256": capture.sha256,
-                "roots": capture.roots,
+                "file_id": captured.file_id,
+                "size_bytes": captured.size_bytes,
+                "sha256": captured.sha256,
+                "roots": captured.roots,
             }
         )
     set_session_save(cache, session_id, save)
@@ -329,7 +443,7 @@ def save_session(
 
 def _drop_purged_save(
     cache: CacheBackend,
-    store: SessionArchiveStore,
+    store: ArchiveStorage,
     sandbox_id: UUID,
     session_id: UUID,
     save: SessionSave,
@@ -367,7 +481,7 @@ def _discard_capture(agent: HostAgentClient, capture_id: str) -> None:
         logger.warning("sandbox_fc_capture_discard_failed capture=%s", capture_id)
 
 
-def _delete_archive(store: SessionArchiveStore, file_id: str, session_id: UUID) -> None:
+def _delete_archive(store: ArchiveStorage, file_id: str, session_id: UUID) -> None:
     try:
         store.delete(file_id)
     except Exception:
@@ -379,7 +493,7 @@ def _delete_archive(store: SessionArchiveStore, file_id: str, session_id: UUID) 
 
 def delete_session_archives(
     cache: CacheBackend,
-    store: SessionArchiveStore | None,
+    store: ArchiveStorage | None,
     sandbox_id: UUID,
     session_id: UUID,
 ) -> None:
@@ -400,32 +514,103 @@ def delete_session_archives(
 
 
 def restore_session(
-    cache: CacheBackend,
-    agent: HostAgentClient,
-    store: SessionArchiveStore,
-    instance: VmInstance,
-    session_id: UUID,
+    cache: CacheBackend, transfer: SessionTransfer, session_id: UUID
 ) -> None:
-    """Restore a session's last save into a VM instance, if it has one."""
+    """Restore a session's last save into the transfer's instance, if it has
+    one."""
     save = get_session_save(cache, session_id)
     if save is None or save.file_id is None:
         return
-    agent.restore_session(
-        instance,
-        session_id=str(session_id),
-        request=store.presign_download(save.file_id),
-        size_bytes=save.size_bytes,
-        sha256=save.sha256,
-        roots=save.roots,
-    )
+    transfer.restore(session_id=session_id, save=save)
     logger.info(
         "sandbox_fc_session_restored session=%s bytes=%d", session_id, save.size_bytes
     )
 
 
+def _stop_browser(daemon: SandboxDaemonClient, sandbox_id: UUID) -> None:
+    """Close Chrome cleanly before its profile is saved: only a clean exit
+    writes its recent cookies. A failure saves the profile as it is."""
+    try:
+        daemon.browser_stop()
+    except (HostAgentError, SandboxDaemonError):
+        logger.warning(
+            "sandbox_fc_browser_stop_failed sandbox=%s", sandbox_id, exc_info=True
+        )
+
+
+def _restart_browser(
+    tenant_cache: CacheBackend, daemon: SandboxDaemonClient, sandbox_id: UUID
+) -> None:
+    """Start Chrome again on a VM that the stop keeps. Under the profile's
+    save lock: a clear holds it while it deletes the profile."""
+    try:
+        with session_save_lock(tenant_cache, sandbox_id) as held:
+            if held:
+                daemon.browser_start(profile_session_id=str(sandbox_id))
+    except (HostAgentError, SandboxDaemonError):
+        logger.warning(
+            "sandbox_fc_browser_restart_failed sandbox=%s", sandbox_id, exc_info=True
+        )
+
+
+def save_instance_sessions(
+    tenant_id: str,
+    tenant_cache: CacheBackend,
+    daemon: SandboxDaemonClient,
+    transfer: SessionTransfer,
+    store: ArchiveStorage,
+    sandbox_id: UUID,
+    sessions: list[UUID],
+    *,
+    cancelled: Callable[[], bool],
+    renew_lease: Callable[[], None],
+) -> bool:
+    """Save every session of a stop, one at a time. False, and the sandbox
+    keeps running, when a save of a session already runs, a call cancels
+    the stop, or a save fails. `renew_lease` raises when the stop lost its
+    lock: no later commit."""
+    with tenant_scope(tenant_id):
+        for session_id in sessions:
+            renew_lease()
+            try:
+                with session_save_lock(tenant_cache, session_id) as held:
+                    if not held:
+                        # A turn-end save runs: the next stop tries again.
+                        return False
+                    save_session(
+                        tenant_cache,
+                        daemon,
+                        transfer,
+                        store,
+                        sandbox_id,
+                        session_id,
+                        cancelled,
+                    )
+            except SessionPurgedError:
+                continue
+            except SessionSaveCancelledError:
+                logger.info(
+                    "sandbox_fc_stop_save_cancelled sandbox=%s session=%s",
+                    sandbox_id,
+                    session_id,
+                )
+                return False
+            except Exception:
+                # A stop needs every session saved.
+                logger.warning(
+                    "sandbox_fc_session_save_failed sandbox=%s session=%s",
+                    sandbox_id,
+                    session_id,
+                    exc_info=True,
+                )
+                return False
+    return True
+
+
 class SessionSaveCheckpointer(SandboxCheckpointer):
-    """Saves every session set up on the VM. Keeps the VM (False) when the
-    sandbox is busy before or after the saves, or when a save fails."""
+    """Saves every session set up on the VM, the browser profile session
+    after Chrome closed. Keeps the VM (False) when the sandbox is busy
+    before or after the saves, or when a save fails."""
 
     save_lease_seconds = SESSION_SAVE_MAX_SECONDS
 
@@ -477,50 +662,37 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
         daemon = SandboxDaemonClient(
             agent.channel, sandbox_id=vm.sandbox_id, sandboxd_key=key
         )
+        transfer = AgentSessionTransfer(agent, self._store, instance)
         sessions = sessions_on_instance(
             tenant_cache, sandbox_id, (vm.attempt, vm.generation)
         )
-        with tenant_scope(tenant_id):
-            for session_id in sessions:
-                # Raises when the stop lost the lock: no later commit.
-                renew_lease()
-                try:
-                    with session_save_lock(tenant_cache, session_id) as held:
-                        if not held:
-                            # A turn-end save runs: the next report tries again.
-                            return False
-                        save_session(
-                            tenant_cache,
-                            agent,
-                            daemon,
-                            self._store,
-                            instance,
-                            sandbox_id,
-                            session_id,
-                            cancelled,
-                        )
-                except SessionPurgedError:
-                    continue
-                except SessionSaveCancelledError:
-                    logger.info(
-                        "sandbox_fc_stop_save_cancelled sandbox=%s session=%s",
-                        sandbox_id,
-                        session_id,
-                    )
-                    return False
-                except Exception:
-                    # A stop needs every session saved.
-                    logger.warning(
-                        "sandbox_fc_session_save_failed sandbox=%s session=%s",
-                        sandbox_id,
-                        session_id,
-                        exc_info=True,
-                    )
-                    return False
-        # A call, turn, approval or command that began during the saves.
-        return not cancelled() and not self._activity.is_busy(
-            tenant_id=tenant_id, sandbox_id=sandbox_id
-        )
+        browser_stopped = sandbox_id in sessions and not cancelled()
+        if browser_stopped:
+            _stop_browser(daemon, sandbox_id)
+        saved = False
+        try:
+            saved = (
+                save_instance_sessions(
+                    tenant_id,
+                    tenant_cache,
+                    daemon,
+                    transfer,
+                    self._store,
+                    sandbox_id,
+                    sessions,
+                    cancelled=cancelled,
+                    renew_lease=renew_lease,
+                )
+                # A call, turn, approval or command that began during the saves.
+                and not cancelled()
+                and not self._activity.is_busy(
+                    tenant_id=tenant_id, sandbox_id=sandbox_id
+                )
+            )
+        finally:
+            if browser_stopped and not saved:
+                _restart_browser(tenant_cache, daemon, sandbox_id)
+        return saved
 
 
 class BackgroundIdleStop(SandboxCheckpointer):

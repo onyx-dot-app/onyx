@@ -5,7 +5,6 @@ from pydantic import field_validator
 
 from onyx.configs.app_configs import (
     INDEX_BATCH_SIZE,
-    SHAREPOINT_EXHAUSTIVE_AD_ENUMERATION,
 )
 from onyx.connectors.connector_config import ConnectorConfig, field_format_error
 from onyx.connectors.field_policy import (
@@ -18,6 +17,7 @@ from onyx.connectors.field_policy import (
 from onyx.connectors.microsoft_utils.config import (
     DEFAULT_SHAREPOINT_DOMAIN_SUFFIX,
     MicrosoftCloudBinding,
+    MicrosoftRateBudget,
 )
 
 SITE_URL_FORMAT_ERROR = (
@@ -45,7 +45,9 @@ class SharepointCredentialBinding(MicrosoftCloudBinding):
     )
 
 
-class SharepointConnectorConfig(SharepointCredentialBinding, ConnectorConfig):
+class SharepointConnectorConfig(
+    SharepointCredentialBinding, MicrosoftRateBudget, ConnectorConfig
+):
     batch_size: Annotated[int, _COSMETIC] = INDEX_BATCH_SIZE
     sites: Annotated[
         list[str] | None,
@@ -62,10 +64,6 @@ class SharepointConnectorConfig(SharepointCredentialBinding, ConnectorConfig):
     # Changes the access list of indexed documents.
     treat_sharing_link_as_public: Annotated[bool, FieldPolicy(FieldClass.BEHAVIOR)] = (
         False
-    )
-    # Read only by the EE group sync, not by indexing.
-    exhaustive_ad_enumeration: Annotated[bool, _COSMETIC] = (
-        SHAREPOINT_EXHAUSTIVE_AD_ENUMERATION
     )
 
     # Indexing validates every entry, blanks included. The host and the
