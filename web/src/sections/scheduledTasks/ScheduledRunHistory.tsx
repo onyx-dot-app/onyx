@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import useSWR, { mutate } from "swr";
 import useSWRInfinite from "swr/infinite";
 import { useTranslations } from "next-intl";
@@ -60,12 +60,42 @@ interface ClosedCellProps {
 function ClosedCell({ run, children }: ClosedCellProps) {
   const t = useTranslations("scheduledTasks.runs.closed");
   const reason = closedReason(run);
+  const cellRef = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [tapped, setTapped] = useState(false);
+
+  // A touch screen has no hover: a tap opens the reason and a tap anywhere
+  // else closes it.
+  useEffect(() => {
+    if (!tapped) return;
+    function closeOnOutsidePress(event: PointerEvent) {
+      if (!cellRef.current?.contains(event.target as Node)) setTapped(false);
+    }
+    document.addEventListener("pointerdown", closeOnOutsidePress);
+    return () =>
+      document.removeEventListener("pointerdown", closeOnOutsidePress);
+  }, [tapped]);
+
   if (!reason) return <>{children}</>;
   return (
     // Not dimmed: a run without a chat (queued, skipped or older) is still a
-    // run to read. The tooltip says why it does not open.
-    <Tooltip tooltip={t(reason)} side="top">
-      <div data-run-closed className="w-full cursor-default">
+    // run to read. The tooltip says why it does not open. The cell tracks its
+    // own hover, so the whole cell shows it, and a tap shows it on touch.
+    <Tooltip tooltip={t(reason)} side="top" open={hovered || tapped}>
+      <div
+        ref={cellRef}
+        data-run-closed
+        className="w-full cursor-default"
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") setHovered(true);
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") setHovered(false);
+        }}
+        onPointerDown={(event) => {
+          if (event.pointerType !== "mouse") setTapped((open) => !open);
+        }}
+      >
         {children}
       </div>
     </Tooltip>
@@ -244,7 +274,11 @@ export default function ScheduledRunHistory({
                 className="shrink-0"
               />
             )}
-            <Tooltip tooltip={timeFormat.relative(startedAt)} side="top">
+            <Tooltip
+              tooltip={timeFormat.relative(startedAt)}
+              side="top"
+              suppressed={closedReason(row) !== null}
+            >
               <Text as="p" font="main-ui-body" color="text-04" maxLines={1}>
                 {timeFormat.absolute(startedAt)}
               </Text>
@@ -288,7 +322,7 @@ export default function ScheduledRunHistory({
             font="main-ui-body"
             color="text-03"
             maxLines={1}
-            overflowTooltip
+            overflowTooltip={closedReason(row) === null}
           >
             {runDetail(row)}
           </Text>
