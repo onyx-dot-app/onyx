@@ -177,6 +177,7 @@ module.exports = {
         "**/src/components/**/*.test.ts",
         "**/src/views/**/*.test.ts",
         "**/lib/opal/**/*.test.ts",
+        "**/lib/shared/tests/**/*.test.ts",
         "**/tools/oxlint/**/*.test.ts",
         // Add more patterns here as you add more unit tests
       ],

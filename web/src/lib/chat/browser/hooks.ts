@@ -12,7 +12,7 @@ import {
 import { useTranslations } from "next-intl";
 import { toast } from "@opal/layouts";
 import { SvgDownload } from "@opal/icons";
-import { stripBidiControls } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { browserDownloadUrl } from "@/lib/chat/browser/api";
 import {
   RIGHT_PANEL_BROWSER_TAB,

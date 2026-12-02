@@ -218,9 +218,9 @@ which titles those calls with the agent's name and shows the text sent),
 `tools/tool_implementations/scheduled_tasks/shapes.py:SCHEDULE_SHAPES`
 (`CronCreate`, `CronList` and `CronDelete`, or `automations_create`,
 `automations_update`, `automations_peek` and `automations_run_now`; a family
-leaves out the operations that it has no tool for, and the web timeline keeps
-a copy of the names in
-`web/src/lib/timeline/chat/renderers/scheduledTasks/ScheduledTaskToolRenderer.tsx`;
+leaves out the operations that it has no tool for, and the web and mobile
+clients read the names from `SCHEDULE_TOOLS` in
+`web/lib/shared/src/utils/scheduledTasks.ts`;
 [[craft-scheduled-tasks]]). Tool rows,
 `in_code_tool_id`, persona assignments and approval action ids do not change
 with the family. Each module also derives the names across families

@@ -178,7 +178,9 @@ function glyphFor(
 
 /** The icon of a skill: a built-in keeps the plain skill icon, and a custom
  * skill gets a coloured glyph that fits its name or description. */
-export function skillIcon(skill: Skill): IconFunctionComponent {
+export function skillIcon(
+  skill: Pick<Skill, "id" | "name" | "description" | "source">
+): IconFunctionComponent {
   if (skill.source === "builtin") return SvgBlocks;
   const glyph = glyphFor(skill);
   return tintedIcon(glyph.icon, glyph.tint);
