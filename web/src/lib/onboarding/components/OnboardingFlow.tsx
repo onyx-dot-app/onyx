@@ -1,7 +1,6 @@
 "use client";
 
 import { memo, useState } from "react";
-import { getUserAddressedName } from "@/lib/users/svc";
 import { Presence, type PresenceSwapDirection } from "@opal/components";
 import OnboardingHeader from "@/lib/onboarding/components/OnboardingHeader";
 import NameStep from "@/lib/onboarding/components/NameStep";
@@ -14,7 +13,6 @@ import {
   OnboardingStep,
 } from "@/lib/onboarding/types";
 import { useUser } from "@/providers/UserProvider";
-import NonAdminStep from "@/lib/onboarding/components/NonAdminStep";
 
 type OnboardingFlowProps = {
   showOnboarding: boolean;
@@ -52,7 +50,7 @@ const OnboardingFlowInner = ({
   state: onboardingState,
   actions: onboardingActions,
 }: OnboardingFlowProps) => {
-  const { user, isAdmin } = useUser();
+  const { user } = useUser();
 
   // One step shows at a time. The swap direction follows the step order.
   const [lastStep, setLastStep] = useState(onboardingState.currentStep);
@@ -67,41 +65,33 @@ const OnboardingFlowInner = ({
     setLastStep(onboardingState.currentStep);
   }
 
-  if (!user) return null;
+  if (!user || !showOnboarding) return null;
 
-  return isAdmin ? (
-    showOnboarding ? (
-      <div
-        className="flex flex-col items-center justify-center w-full gap-2"
-        aria-label="onboarding-flow"
+  return (
+    <div
+      className="flex flex-col items-center justify-center w-full gap-2"
+      aria-label="onboarding-flow"
+    >
+      <OnboardingHeader
+        state={onboardingState}
+        actions={onboardingActions}
+        handleHideOnboarding={handleHideOnboarding}
+        handleFinishOnboarding={handleFinishOnboarding}
+      />
+      {/* Mounted from Welcome on (with no content), so the first step
+          also opens its height and fades in. */}
+      <Presence.Swap
+        swapKey={onboardingState.currentStep}
+        direction={direction}
       >
-        <OnboardingHeader
+        <StepContent
+          step={onboardingState.currentStep}
           state={onboardingState}
           actions={onboardingActions}
-          handleHideOnboarding={handleHideOnboarding}
-          handleFinishOnboarding={handleFinishOnboarding}
         />
-        {/* Mounted from Welcome on (with no content), so the first step
-            also opens its height and fades in. */}
-        <Presence.Swap
-          swapKey={onboardingState.currentStep}
-          direction={direction}
-        >
-          <StepContent
-            step={onboardingState.currentStep}
-            state={onboardingState}
-            actions={onboardingActions}
-          />
-        </Presence.Swap>
-      </div>
-    ) : (
-      // When showOnboarding is false, the parent only renders this component
-      // if the admin hasn't set their name.
-      <NonAdminStep />
-    )
-  ) : !getUserAddressedName(user) ? (
-    <NonAdminStep />
-  ) : null;
+      </Presence.Swap>
+    </div>
+  );
 };
 
 const OnboardingFlow = memo(OnboardingFlowInner);

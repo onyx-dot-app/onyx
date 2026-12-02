@@ -14640,17 +14640,6 @@
       },
       "title": "What should {appName} call you?"
     },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "You're all set!"
-      },
-      "save": {
-        "label": "Save"
-      },
-      "toasts": {
-        "saveNameFailed": "Failed to save name. Please try again."
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "Connect a model to start chatting."

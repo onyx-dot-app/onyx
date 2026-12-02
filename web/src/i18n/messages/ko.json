@@ -14640,17 +14640,6 @@
       },
       "title": "{appName}가 어떤 이름으로 부르면 될까요?"
     },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "모든 준비가 끝났습니다!"
-      },
-      "save": {
-        "label": "저장"
-      },
-      "toasts": {
-        "saveNameFailed": "이름을 저장하지 못했습니다. 다시 시도하세요."
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "모델을 연결해 채팅을 시작하세요."

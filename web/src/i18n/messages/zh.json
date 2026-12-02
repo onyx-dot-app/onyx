@@ -14640,17 +14640,6 @@
       },
       "title": "{appName} 该怎么称呼您？"
     },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "全部设置完成！"
-      },
-      "save": {
-        "label": "保存"
-      },
-      "toasts": {
-        "saveNameFailed": "保存姓名失败。请重试。"
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "连接一个模型即可开始聊天。"

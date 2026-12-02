@@ -1224,7 +1224,12 @@ stop loading; a failed request also stops loading. While onboarding shows,
 the grid's bottom row is half the page less half the resting input bar's
 height, so the input is centered as on the plain welcome screen, steps grow upward, and the input's
 place does not depend on the previous layout or the load order.
-The step order is in `web/src/lib/onboarding/constants.ts:STEP_CONFIG`.
+There are two fixed sequences in `web/src/lib/onboarding/constants.ts`:
+`ADMIN_STEPS` (intro, name, connect LLM, optional setup, finish) and
+`MEMBER_STEPS` (intro, name, finish). An admin gets onboarding with no
+provider or no name, a member only with no name, and either one always starts
+at the intro: a step is never skipped because it is already done (Connect LLM
+then shows done, with Next on). Only a saved step resumes mid-way.
 Dismissal and an admin's saved step live in `localStorage`, keyed by user id,
 so another browser starts again. The input lock is a comparison against
 `STEP_CONFIG[OnboardingStep.OptionalSetup].index` in the input bar's

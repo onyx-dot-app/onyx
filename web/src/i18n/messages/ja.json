@@ -14640,17 +14640,6 @@
       },
       "title": "{appName} はあなたを何と呼べばよいですか？"
     },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "準備が完了しました！"
-      },
-      "save": {
-        "label": "保存"
-      },
-      "toasts": {
-        "saveNameFailed": "名前を保存できませんでした。もう一度お試しください。"
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "モデルを接続してチャットを始めましょう。"

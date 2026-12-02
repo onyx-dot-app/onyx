@@ -14640,17 +14640,6 @@
       },
       "title": "Comment {appName} doit-il vous appeler ?"
     },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "Tout est prêt !"
-      },
-      "save": {
-        "label": "Enregistrer"
-      },
-      "toasts": {
-        "saveNameFailed": "Échec de l'enregistrement du nom. Veuillez réessayer."
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "Connectez un modèle pour commencer à discuter."
