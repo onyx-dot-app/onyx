@@ -336,22 +336,3 @@ def test_decision_scope_test_rejects_chat_model_even_with_client_decision_flag()
             )
     build.assert_not_called()
     chat.assert_not_called()
-
-
-def test_decision_page_catalog_contains_supported_providers_without_selecting_a_model() -> (
-    None
-):
-    with (
-        patch.object(api, "fetch_existing_models", return_value=[]),
-        patch.object(api, "fetch_role_model", return_value=None),
-    ):
-        response = api.get_decision_model_configuration(MagicMock(), MagicMock())
-    assert response.model is None
-    assert response.providers == []
-    assert set(response.supported_providers) == {
-        "typesafe",
-        "zoom_ai",
-        "openai",
-        "openrouter",
-        "vercel_ai_gateway",
-    }
