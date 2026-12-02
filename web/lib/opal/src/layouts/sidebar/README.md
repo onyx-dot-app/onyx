@@ -153,6 +153,10 @@ Horizontal rule between groups in the sidebar. Takes no props. It has
 
 Returns `{ folded, setFolded }`. Must be used within `SidebarStateProvider`.
 
+`setFolded(value, { persist: false })` makes a temporary change: the
+provider does not report it to `onFoldedChange`, so the saved fold state
+stays the user's choice.
+
 ```ts
 import { useSidebarState } from "@opal/layouts";
 

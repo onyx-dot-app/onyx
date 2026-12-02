@@ -21,7 +21,11 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-function renderAt(pathname: string, defaultFolded: boolean) {
+function renderAt(
+  pathname: string,
+  defaultFolded: boolean,
+  onFoldedChange?: (folded: boolean) => void
+) {
   mockPathname = pathname;
   return renderHook(
     () => {
@@ -30,7 +34,10 @@ function renderAt(pathname: string, defaultFolded: boolean) {
     },
     {
       wrapper: ({ children }) => (
-        <SidebarStateProvider defaultFolded={defaultFolded}>
+        <SidebarStateProvider
+          defaultFolded={defaultFolded}
+          onFoldedChange={onFoldedChange}
+        >
           {children}
         </SidebarStateProvider>
       ),
@@ -75,4 +82,19 @@ test("a fold by the user in Settings is kept", () => {
   act(() => result.current.setFolded(false));
   navigate(rerender, "/app");
   expect(result.current.folded).toBe(false);
+});
+
+test("the saved fold state stays the user's choice", () => {
+  const onFoldedChange = jest.fn();
+  const { result, rerender } = renderAt("/app", true, onFoldedChange);
+
+  navigate(rerender, "/app/settings/account");
+  expect(result.current.folded).toBe(false);
+  navigate(rerender, "/app");
+  expect(result.current.folded).toBe(true);
+  expect(onFoldedChange).not.toHaveBeenCalled();
+
+  navigate(rerender, "/app/settings/account");
+  act(() => result.current.setFolded(true));
+  expect(onFoldedChange).toHaveBeenLastCalledWith(true);
 });

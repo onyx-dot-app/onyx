@@ -126,6 +126,7 @@ export function useChatPanelShown(): boolean {
  * Opens a folded desktop sidebar when the Settings window opens, so its tabs
  * are in view, and folds it again when the user leaves Settings. If the user
  * folds the sidebar while in Settings, the sidebar keeps the user's choice.
+ * The saved fold state does not change.
  */
 export function useUnfoldForSettings(): void {
   const inSettings = useSidebarWindow() === "settings";
@@ -147,10 +148,10 @@ export function useUnfoldForSettings(): void {
     }
     if (entered && folded) {
       unfoldedRef.current = true;
-      setFolded(false);
+      setFolded(false, { persist: false });
     } else if (left && unfoldedRef.current) {
       unfoldedRef.current = false;
-      setFolded(true);
+      setFolded(true, { persist: false });
     } else if (inSettings && folded) {
       unfoldedRef.current = false;
     }
