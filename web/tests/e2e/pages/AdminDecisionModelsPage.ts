@@ -12,16 +12,6 @@ export class AdminDecisionModelsPage {
     ).toBeVisible();
   }
 
-  async expectUnsetModel(): Promise<void> {
-    // The select's label; "Decisions" also names an Add Provider group.
-    const select = this.page.getByLabel("Decision Model", { exact: true });
-    await expect(select).toBeVisible();
-    await expect(select).toHaveValue("");
-    await expect(
-      this.page.getByRole("button", { name: "Clear", exact: true })
-    ).toHaveCount(0);
-  }
-
   async openZoomSetup(): Promise<void> {
     // The Decisions card to connect Zoom, or its provider card once connected.
     await this.page

@@ -2,24 +2,22 @@ from collections.abc import Generator
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.db.llm import (
-    clear_role,
     fetch_existing_llm_provider_by_id,
     fetch_model_configurations_page,
     fetch_role_model,
-    remove_llm_provider,
     set_role_model,
     sync_model_configurations,
     upsert_decision_provider,
     upsert_llm_provider,
 )
-from onyx.db.models import Base, ModelConfiguration
+from onyx.db.models import Base
 from onyx.server.manage.llm.models import (
     DecisionProviderUpsertRequest,
     LLMProviderUpsertRequest,
@@ -28,7 +26,6 @@ from onyx.server.manage.llm.models import (
     SyncModelEntry,
 )
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
-from tests.common.models import CI_OPENAI_MODEL
 
 
 @pytest.fixture
@@ -85,146 +82,7 @@ def decision_provider(db_session: Session) -> LLMProviderView:
     )
 
 
-def test_decision_model_requires_explicit_selection_and_can_be_cleared(
-    db_session: Session, decision_provider: LLMProviderView
-) -> None:
-    stored = fetch_existing_llm_provider_by_id(decision_provider.id, db_session)
-    assert stored is not None
-    assert len(stored.model_configurations) == 1
-    model = stored.model_configurations[0]
-    assert (model.name, set(model.llm_model_flow_types)) == (
-        "jev-latest",
-        {LLMModelFlowType.DECISION},
-    )
-    assert fetch_role_model(db_session, ModelRole.DECISION) is None
-    assert fetch_role_model(db_session, ModelRole.CHAT) is None
-
-    set_role_model(db_session, ModelRole.DECISION, decision_provider.id, "jev-latest")
-    db_session.expire_all()
-    selected = fetch_role_model(db_session, ModelRole.DECISION)
-    assert selected is not None
-    assert (selected.llm_provider_id, selected.name, selected.is_visible) == (
-        decision_provider.id,
-        "jev-latest",
-        False,
-    )
-
-    clear_role(db_session, ModelRole.DECISION)
-    clear_role(db_session, ModelRole.DECISION)
-    db_session.expire_all()
-    assert fetch_role_model(db_session, ModelRole.DECISION) is None
-    assert set(model.llm_model_flow_types) == {LLMModelFlowType.DECISION}
-
-
-def test_chat_model_cannot_replace_selected_decision_model(
-    db_session: Session, decision_provider: LLMProviderView
-) -> None:
-    chat_provider = upsert_llm_provider(
-        LLMProviderUpsertRequest(
-            name="Chat",
-            provider="openai",
-            model_configurations=[
-                ModelConfigurationUpsertRequest(name=CI_OPENAI_MODEL, is_visible=True)
-            ],
-        ),
-        db_session,
-    )
-    set_role_model(db_session, ModelRole.DECISION, decision_provider.id, "jev-latest")
-    with pytest.raises(ValueError, match="lacks the capabilities"):
-        set_role_model(
-            db_session, ModelRole.DECISION, chat_provider.id, CI_OPENAI_MODEL
-        )
-    db_session.rollback()
-    selected = fetch_role_model(db_session, ModelRole.DECISION)
-    assert selected is not None
-    assert (selected.llm_provider_id, selected.name) == (
-        decision_provider.id,
-        "jev-latest",
-    )
-    chat = db_session.scalar(
-        select(ModelConfiguration).where(
-            ModelConfiguration.llm_provider_id == chat_provider.id
-        )
-    )
-    assert chat is not None
-    assert LLMModelFlowType.CHAT in chat.llm_model_flow_types
-    assert LLMModelFlowType.DECISION not in chat.llm_model_flow_types
-
-
-def test_provider_edit_preserves_hidden_decision_selection(
-    db_session: Session, decision_provider: LLMProviderView
-) -> None:
-    set_role_model(db_session, ModelRole.DECISION, decision_provider.id, "jev-latest")
-    upsert_llm_provider(
-        LLMProviderUpsertRequest(
-            id=decision_provider.id,
-            name="Updated TypeSafe",
-            provider="typesafe",
-            api_key="test-rotated-key",
-            model_configurations=[
-                ModelConfigurationUpsertRequest(
-                    name="jev-latest",
-                    is_visible=False,
-                    custom_display_name="Decision classifier",
-                )
-            ],
-        ),
-        db_session,
-    )
-    db_session.expire_all()
-    selected = fetch_role_model(db_session, ModelRole.DECISION)
-    assert selected is not None
-    assert (
-        selected.llm_provider_id,
-        selected.name,
-        selected.is_visible,
-        selected.custom_display_name,
-        set(selected.llm_model_flow_types),
-    ) == (
-        decision_provider.id,
-        "jev-latest",
-        False,
-        "Decision classifier",
-        {LLMModelFlowType.DECISION},
-    )
-
-
-def test_selected_model_can_only_be_removed_after_clearing(
-    db_session: Session, decision_provider: LLMProviderView
-) -> None:
-    set_role_model(db_session, ModelRole.DECISION, decision_provider.id, "jev-latest")
-    request = LLMProviderUpsertRequest(
-        id=decision_provider.id, provider="typesafe", model_configurations=[]
-    )
-    with pytest.raises(ValueError, match="Cannot remove the default model"):
-        upsert_llm_provider(request, db_session)
-    db_session.rollback()
-    selected = fetch_role_model(db_session, ModelRole.DECISION)
-    assert selected is not None and selected.name == "jev-latest"
-
-    clear_role(db_session, ModelRole.DECISION)
-    upsert_llm_provider(request, db_session)
-    db_session.expire_all()
-    stored = fetch_existing_llm_provider_by_id(decision_provider.id, db_session)
-    assert stored is not None
-    assert stored.model_configurations == []
-    assert fetch_role_model(db_session, ModelRole.DECISION) is None
-
-
-def test_deleting_provider_clears_selected_decision_model(
-    db_session: Session, decision_provider: LLMProviderView
-) -> None:
-    set_role_model(db_session, ModelRole.DECISION, decision_provider.id, "jev-latest")
-    selected = fetch_role_model(db_session, ModelRole.DECISION)
-    assert selected is not None and selected.name == "jev-latest"
-
-    remove_llm_provider(db_session, decision_provider.id)
-    db_session.expire_all()
-    assert fetch_role_model(db_session, ModelRole.DECISION) is None
-    assert fetch_existing_llm_provider_by_id(decision_provider.id, db_session) is None
-
-
-def test_discovered_typesafe_model_survives_save_and_refresh_without_reselection(
+def test_discovered_typesafe_model_survives_save(
     db_session: Session, decision_provider: LLMProviderView
 ) -> None:
     discovered = SyncModelEntry(
@@ -249,7 +107,6 @@ def test_discovered_typesafe_model_survives_save_and_refresh_without_reselection
         db_session,
         discovered_models={"jev-latest": False, "jev-future": False},
     )
-    set_role_model(db_session, ModelRole.DECISION, decision_provider.id, "jev-future")
     upsert_llm_provider(
         LLMProviderUpsertRequest(
             id=decision_provider.id,
@@ -261,13 +118,12 @@ def test_discovered_typesafe_model_survives_save_and_refresh_without_reselection
         ),
         db_session,
     )
-    selected = fetch_role_model(db_session, ModelRole.DECISION)
-    assert selected is not None
-    assert selected.name == "jev-future"
-    assert set(selected.llm_model_flow_types) == {LLMModelFlowType.DECISION}
-    clear_role(db_session, ModelRole.DECISION)
-    sync_model_configurations(db_session, decision_provider.id, [discovered])
-    assert fetch_role_model(db_session, ModelRole.DECISION) is None
+    stored = fetch_existing_llm_provider_by_id(decision_provider.id, db_session)
+    assert stored is not None
+    kept = next(
+        model for model in stored.model_configurations if model.name == "jev-future"
+    )
+    assert set(kept.llm_model_flow_types) == {LLMModelFlowType.DECISION}
 
 
 def test_decision_model_cannot_become_contextual_rag_model(
@@ -358,7 +214,6 @@ def test_discovery_can_upgrade_decision_only_model_to_dual_capability(
     assert set(stored.model_configurations[0].llm_model_flow_types) == {
         LLMModelFlowType.CHAT,
     }
-    assert fetch_role_model(db_session, ModelRole.DECISION) is None
 
 
 def test_chat_pagination_filters_before_ranking_and_keeps_admin_catalog(

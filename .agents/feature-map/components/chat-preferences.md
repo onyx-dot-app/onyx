@@ -54,9 +54,9 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   include the team name and context that every prompt includes, the default
   language, the default assistant's system prompt and built-in tools, and the
   chat naming and search models. A change applies to every user on their next
-  request. The Search Decision Model row sets the SEARCH_SELECTION model, which
-  internal search uses to select and expand sections; Chat Default uses the
-  chat's own model. Search does not use the DECISION model.
+  request. The Search Selection Model row, in the Chat section of AI Models,
+  sets the SEARCH_SELECTION model, which internal search uses to select and
+  expand sections; Chat Default uses the chat's own model.
 - **An admin who sets a paid option below its tier** gets a 402 and the stored
   value does not change.
 - **In an incognito chat**, a memory request fails openly. The model is told
@@ -282,10 +282,9 @@ paths read it; find them with `git grep -n load_settings backend`.
     clients keep working. Remove such a field only after a provider release
     without it.
 11. `search-model-one-default` **Search reads only SEARCH_SELECTION.**
-    `web/src/views/admin/ChatTaskModelSettings.tsx:SearchDecisionModelSetting`
-    sets or clears the SEARCH_SELECTION default. Internal search does not read
-    the DECISION default, so the Decision Models page can set it without any
-    effect on search ([[internal-search]]).
+    `web/src/views/admin/ChatTaskModelSettings.tsx:SearchSelectionModelSetting`
+    sets or clears the SEARCH_SELECTION default; search reads no other role
+    ([[internal-search]]).
 
 ---
 

@@ -15,7 +15,6 @@ from onyx.db.models import (
     LLMModelFlow,
     LLMProvider,
     ModelConfiguration,
-    ModelRoleAssignment,
     VoiceProvider,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -213,20 +212,6 @@ def delete_voice_provider(db_session: Session, provider_id: int) -> None:
             select(LLMProvider).where(LLMProvider.zoom_voice_provider_id == provider_id)
         ).all()
         for decision in linked:
-            selected = db_session.scalar(
-                select(ModelRoleAssignment.role)
-                .join(
-                    ModelConfiguration,
-                    ModelConfiguration.id == ModelRoleAssignment.model_configuration_id,
-                )
-                .where(ModelConfiguration.llm_provider_id == decision.id)
-                .limit(1)
-            )
-            if selected is not None:
-                raise OnyxError(
-                    OnyxErrorCode.RESOURCE_IN_USE,
-                    "Clear the selected decision model before removing this Zoom connection.",
-                )
             remove_llm_provider(db_session, decision.id, commit=False)
         db_session.delete(provider)
         db_session.flush()

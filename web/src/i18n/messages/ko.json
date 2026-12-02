@@ -325,20 +325,14 @@
     "decisionModels": {
       "sharedModelSettings": "AI 모델에서 채팅 설정 관리",
       "decisionModel": {
-        "title": "판단 모델",
-        "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)",
-        "description": "아직 사용되지 않습니다. 곧 제공됩니다.",
-        "clear": "해제",
-        "saveFailed": "판단 모델을 업데이트하지 못했습니다"
+        "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
       },
       "providers": {
         "title": "결정 제공자",
         "description": "제공업체를 연결하거나 판단 모델을 관리합니다.",
-        "clearBeforeRemoval": "이 제공업체를 삭제하기 전에 선택한 판단 모델을 해제하세요.",
         "connect": "연결"
       },
       "loadFailed": "판단 모델을 불러올 수 없습니다.",
-      "retry": "다시 시도",
       "zoom": {
         "title": "Zoom AI Services 연결",
         "description": "Zoom Scribe와 Zoom AI Decisions에 하나의 연결을 사용합니다. 변경 사항은 둘 다에 적용됩니다.",
@@ -1299,8 +1293,8 @@
         "title": "채팅 이름 지정 모델"
       },
       "searchDecisionModel": {
-        "description": "검색된 문서를 선택하고 추가할 컨텍스트의 양을 결정합니다.",
-        "title": "검색 판단 모델"
+        "description": "답변에 사용할 검색된 문서와 추가할 컨텍스트의 양을 선택합니다.",
+        "title": "검색 선택 모델"
       },
       "taskModels": {
         "loadFailed": "작업 모델을 불러오지 못했습니다",
@@ -1432,7 +1426,7 @@
       "toasts": {
         "chatNamingUpdateFailed": "채팅 이름 생성 모델을 업데이트하지 못했습니다",
         "providerResolveFailed": "제공자를 확인할 수 없습니다",
-        "searchDecisionUpdateFailed": "검색 판단 모델을 업데이트하지 못했습니다",
+        "searchDecisionUpdateFailed": "검색 선택 모델을 업데이트하지 못했습니다",
         "settingsUpdateFailed": "설정을 업데이트하지 못했습니다",
         "systemPromptUpdateFailed": "시스템 프롬프트를 업데이트하지 못했습니다",
         "toolsUpdateFailed": "도구를 업데이트하지 못했습니다",
@@ -6659,9 +6653,6 @@
           "chat": {
             "lost": "선택된 다른 채팅 모델이 없습니다. 채팅이 꺼집니다."
           },
-          "decision": {
-            "lost": "선택된 다른 결정 모델이 없습니다. 결정 기능이 꺼집니다."
-          },
           "imageGeneration": {
             "lost": "연결된 다른 이미지 모델이 없습니다. 이미지 생성이 꺼집니다."
           },
@@ -6677,10 +6668,6 @@
         "imageGeneration": {
           "empty": "이미지를 생성하려면 제공자 설정에서 이미지 모델을 켜세요.",
           "title": "이미지 생성"
-        },
-        "decisions": {
-          "empty": "결정을 사용하려면 LLM 공급자 또는 결정 공급자를 설정하세요.",
-          "title": "결정"
         }
       }
     },
@@ -14318,8 +14305,7 @@
         "imageGeneration": "기본 이미지",
         "imageProcessing": "기본 이미지 처리",
         "chatNaming": "기본 채팅 이름 지정",
-        "searchSelection": "기본 검색 결정",
-        "decision": "기본 결정"
+        "searchSelection": "기본 검색 선택"
       },
       "modelTypes": {
         "chat": "채팅",

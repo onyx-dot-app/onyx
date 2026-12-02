@@ -152,18 +152,9 @@ describe("LanguageModelsPage", () => {
         );
       }
       if (input === SWR_KEYS.llmRouterModels) return new Response("[]");
-      // The defaults confirmation waits for both candidate lists.
+      // The defaults confirmation waits for its candidate list.
       if (input === SWR_KEYS.adminLlmProvidersWithImageModels) {
         return new Response(JSON.stringify({ providers: currentProviders }));
-      }
-      if (input === SWR_KEYS.decisionModel) {
-        return new Response(
-          JSON.stringify({
-            model: null,
-            providers: [],
-            supported_providers: [],
-          })
-        );
       }
       if (input === SWR_KEYS.imageGenConfig) return new Response("[]");
       throw new Error(`Unexpected request: ${String(input)}`);

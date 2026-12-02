@@ -16,7 +16,6 @@ export async function refreshLlmProviderCaches(
     mutate(SWR_KEYS.imageGenLlmProviders),
     mutate(SWR_KEYS.llmProviders),
     mutate(SWR_KEYS.llmRouterModels),
-    mutate(SWR_KEYS.decisionModel),
     mutate(
       (key) =>
         typeof key === "string" &&

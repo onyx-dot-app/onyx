@@ -54,7 +54,4 @@ it("sets up the shared Zoom credentials from Voice with voice validation", async
     activate_tts: false,
     custom_config: { language: "en-US" },
   });
-  expect(
-    fetchSpy.mock.calls.some(([url]) => url === SWR_KEYS.decisionModel)
-  ).toBe(false);
 });

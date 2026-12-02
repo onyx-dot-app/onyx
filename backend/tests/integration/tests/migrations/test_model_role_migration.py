@@ -164,7 +164,6 @@ def test_defaults_become_roles(engine: Engine, suffix: str) -> None:
         "IMAGE_PROCESSING": chat,
         "CHAT_NAMING": chat,
         "SEARCH_SELECTION": chat,
-        "DECISION": decision,
         "IMAGE_GENERATION": image,
     }
     assert flows == {

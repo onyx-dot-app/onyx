@@ -71,33 +71,6 @@ export function useModelDisplayName(): (model: DisplayNameFields) => string {
 }
 
 // ---------------------------------------------------------------------------
-// Decision model
-// ---------------------------------------------------------------------------
-
-export function useDecisionModel() {
-  const labels = useModelDisplayNameLabels();
-  const { data, error, mutate } = useSWR<
-    {
-      model: DefaultModel | null;
-      providers: RawLLMProviderView[];
-      supported_providers: string[];
-    },
-    Error
-  >(SWR_KEYS.decisionModel, errorHandlingFetcher);
-  const providers = useMemo(
-    () => (data ? enrichViews(data.providers, labels) : undefined),
-    [data, labels]
-  );
-  return {
-    model: data?.model ?? null,
-    providers,
-    supportedProviders: data?.supported_providers ?? [],
-    error,
-    refetch: mutate,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Raw API shapes — local to this module, never exposed to consumers.
 // The enrichment step below populates `effectiveDisplayName` before anything
 // leaves this file, so consumers always receive the full `ModelConfiguration`.
