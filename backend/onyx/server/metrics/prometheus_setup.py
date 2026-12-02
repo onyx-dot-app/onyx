@@ -4,21 +4,34 @@ Orchestrates HTTP request instrumentation via ``prometheus-fastapi-instrumentato
 - Request count, latency histograms, in-progress gauges
 - Pool checkout timeout exception handler
 - Custom metric callbacks (e.g. slow request counting)
+- The /metrics endpoint, in single-process and multiprocess mode
 
 SQLAlchemy connection pool metrics are registered separately via
 ``setup_postgres_connection_pool_metrics`` during application lifespan
 (after engines are created).
 """
 
-from fastapi import Depends
+from collections.abc import Sequence
+
+from fastapi import Depends, FastAPI, Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    generate_latest,
+)
+from prometheus_client.multiprocess import MultiProcessCollector
+from prometheus_client.registry import Collector
 from prometheus_fastapi_instrumentator import Instrumentator
 from prometheus_fastapi_instrumentator.metrics import default as default_metrics
 from sqlalchemy.exc import TimeoutError as SATimeoutError
-from starlette.applications import Starlette
 
+from onyx.configs.app_configs import PROMETHEUS_MULTIPROC_DIR
 from onyx.server.metrics.metrics_auth import verify_metrics_token
 from onyx.server.metrics.per_tenant import per_tenant_request_callback
-from onyx.server.metrics.postgres_connection_pool import pool_timeout_handler
+from onyx.server.metrics.postgres_connection_pool import (
+    HELD_CONNECTIONS,
+    pool_timeout_handler,
+)
 from onyx.server.metrics.slow_requests import slow_request_callback
 
 _EXCLUDED_HANDLERS = [
@@ -59,16 +72,34 @@ def create_prometheus_instrumentator() -> Instrumentator:
 
 
 def expose_prometheus_metrics(
-    app: Starlette,
+    app: FastAPI,
     instrumentator: Instrumentator,
+    process_spanning_collectors: Sequence[Collector] = (),
 ) -> None:
-    instrumentator.instrument(app, latency_lowr_buckets=_LATENCY_BUCKETS).expose(
-        app,
-        dependencies=[Depends(verify_metrics_token)],
-    )
+    """Instruments ``app`` and serves GET /metrics.
+
+    In multiprocess mode the scrape reads every worker's metric files, and
+    collectors registered in this process's REGISTRY are not served.
+    ``process_spanning_collectors`` are collectors that read every worker's
+    state themselves, so they are served in multiprocess mode too.
+    """
+    instrumentator.instrument(app, latency_lowr_buckets=_LATENCY_BUCKETS)
+
+    def metrics() -> Response:
+        registry = instrumentator.registry
+        if PROMETHEUS_MULTIPROC_DIR:
+            registry = CollectorRegistry()
+            MultiProcessCollector(registry, path=PROMETHEUS_MULTIPROC_DIR)
+            for collector in process_spanning_collectors:
+                registry.register(collector)
+        return Response(
+            content=generate_latest(registry), media_type=CONTENT_TYPE_LATEST
+        )
+
+    app.get("/metrics", dependencies=[Depends(verify_metrics_token)])(metrics)
 
 
-def setup_prometheus_metrics(app: Starlette) -> None:
+def setup_prometheus_metrics(app: FastAPI) -> None:
     """Initialize HTTP request metrics for the Onyx API server.
 
     Must be called in ``get_application()`` BEFORE the app starts, because
@@ -82,4 +113,6 @@ def setup_prometheus_metrics(app: Starlette) -> None:
     instrumentator = create_prometheus_instrumentator()
     instrumentator.add(slow_request_callback)
     instrumentator.add(per_tenant_request_callback)
-    expose_prometheus_metrics(app, instrumentator)
+    expose_prometheus_metrics(
+        app, instrumentator, process_spanning_collectors=(HELD_CONNECTIONS,)
+    )
