@@ -1153,7 +1153,7 @@
     },
     {
       "source": "/security/architecture/craft",
-      "destination": "/security/architecture/system_description"
+      "destination": "/security/architecture/data_flows"
     }
   ],
   "logo": {
