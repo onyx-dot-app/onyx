@@ -927,12 +927,11 @@ celery_worker_docprocessing:
     enabled: false
     maxUnavailable: 1
 
-# The conversion stage of indexing. When enabled, docfetching only lists a
-# source that supports it (Google Drive), and this worker fetches and parses
-# the documents. Enabling it also sets ENABLE_CONVERSION_STAGE on docfetching
-# and on this worker. Scale it with replicas: a conversion parses on one core.
+# The conversion stage of indexing. For a source that supports it (Google
+# Drive, SharePoint), docfetching only lists the documents, and this worker
+# fetches and parses them. Indexing of those sources needs this worker. Scale
+# it with replicas: a conversion parses on one core.
 celery_worker_docconversion:
-  enabled: false
   # Threads for each pod (the worker's --concurrency).
   concurrency: 2
   extraEnv: []
@@ -1968,8 +1967,7 @@ configMap:
   DOCUMENT_PUSH_TIMEOUT_SECONDS: ""
   # Worker Parallelism
   CELERY_WORKER_DOCPROCESSING_CONCURRENCY: ""
-  # Conversion stage (see celery_worker_docconversion). The chart sets
-  # ENABLE_CONVERSION_STAGE on the workers that need it; do not set it here.
+  # Conversion stage (see celery_worker_docconversion).
   # The most stub batches of one index attempt in conversion at one time.
   DOCCONVERSION_WINDOW_BATCHES: ""
   # Seconds with no dispatch before the watchdog checks a conversion chain.

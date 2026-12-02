@@ -131,8 +131,7 @@ are the change in the attempt's stored documents (listed minus dropped as
 unchanged) over the change in its stored batches since the first check, so the
 small batches of an incremental run count as small, and a resumed attempt's
 batch numbers and taken-over batches do not count. The heartbeat thread keeps the attempt alive during a pause, and the
-pause checks for a stop or a cancel every 10 seconds. With
-`ENABLE_CONVERSION_STAGE` on,
+pause checks for a stop or a cancel every 10 seconds.
 `background/indexing/run_docfetching.py:connector_document_extraction` only
 lists a connector that can do it (`connector_uses_conversion_stage`): it stores
 stub batches and dispatches them. The listing takes the attempt's choice to

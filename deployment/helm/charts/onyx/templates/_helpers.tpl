@@ -1373,13 +1373,11 @@ immutable.
 {{- end }}
 
 {{/*
-"true" when the chart deploys a docconversion worker. Docfetching only lists
-then: with no worker, the listed batches would wait for a consumer that never
-runs.
+"true" when the chart deploys a docconversion worker.
 */}}
 {{- define "onyx.docconversion.deployed" -}}
 {{- $worker := .Values.celery_worker_docconversion -}}
-{{- if and .Values.vectorDB.enabled $worker.enabled (or $worker.autoscaling.enabled (gt (int $worker.replicaCount) 0)) -}}
+{{- if and .Values.vectorDB.enabled (or $worker.autoscaling.enabled (gt (int $worker.replicaCount) 0)) -}}
 true
 {{- end -}}
 {{- end }}

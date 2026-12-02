@@ -146,7 +146,6 @@ def test_conversion_stage_indexes_every_mock_drive_file_once(
     runner.connector = connector
     app = MagicMock()
     with (
-        patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True),
         patch.object(run_docfetching, "_get_connector_runner", return_value=runner),
         patch.object(run_docfetching, "MemoryTracer"),
         patch.object(run_docfetching, "INDEX_BATCH_SIZE", 7),

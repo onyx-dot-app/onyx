@@ -10,7 +10,6 @@ from uuid import uuid4
 import pytest
 
 from onyx.configs.constants import DocumentSource
-from onyx.connectors import source_api_limiter
 from onyx.connectors.interfaces import SourceApiLimiter
 from onyx.connectors.load_all import load_all_from_connector
 from onyx.connectors.microsoft_utils.request_pacer import MICROSOFT_USER_AGENT
@@ -58,9 +57,8 @@ class StopAfterLimiter(SourceApiLimiter):
 
 
 @pytest.fixture
-def limiter_tenant(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-    """The limiter on, in a tenant of its own, so runs cannot collide."""
-    monkeypatch.setattr(source_api_limiter, "ENABLE_SOURCE_API_LIMITER", True)
+def limiter_tenant() -> Iterator[str]:
+    """A tenant of its own for the limiter, so runs cannot collide."""
     tenant = f"tenant_test_{uuid4().hex[:12]}"
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant)
     yield tenant
