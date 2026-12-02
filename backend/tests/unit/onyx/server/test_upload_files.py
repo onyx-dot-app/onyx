@@ -253,6 +253,20 @@ def test_the_zip_metadata_file_is_not_charged(
     assert check.call_args.args[1] == 10
 
 
+@patch("onyx.server.documents.connector.check_storage_limit")
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_a_plain_file_named_like_the_metadata_is_charged(
+    mock_get_store: MagicMock, check: MagicMock
+) -> None:
+    """Only the metadata entry inside a zip goes uncharged."""
+    mock_get_store.return_value.save_file.return_value = "id"
+    upload = _make_upload_file(b"x" * 10, ".onyx_metadata.json", "application/json")
+
+    upload_files([upload], FileOrigin.CONNECTOR_FILE_UPLOAD)
+
+    assert check.call_args.args[1] == 10
+
+
 @patch(
     "onyx.server.documents.connector.check_storage_limit",
     side_effect=OnyxError(OnyxErrorCode.RATE_LIMITED, "full"),
