@@ -92,8 +92,10 @@ description: Create a weekly customer update from account activity and meeting n
 The agent reads a relative path such as `scripts/validate.py` from the Skill folder.
 A command can also use `${CLAUDE_SKILL_DIR}`, as in `python ${CLAUDE_SKILL_DIR}/scripts/validate.py`.
 Onyx replaces `${CLAUDE_SKILL_DIR}` in `SKILL.md` with the Skill folder before the agent reads it.
-The stored `SKILL.md` keeps the variable. If expansion exceeds the file limit, Onyx skips that Skill and logs a warning.
-The saved bundle stays unchanged. Other Skills remain available.
+Scripts and other files need a chat with sandbox tools. In a chat without them,
+the agent gets only the text of `SKILL.md`, so it cannot run a script step. The stored `SKILL.md` keeps the variable.
+If expansion exceeds the file limit, Onyx skips that Skill and logs a warning. The saved bundle stays unchanged.
+Other Skills remain available.
 
 ### Bundle requirements
 
