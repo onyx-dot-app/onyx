@@ -42,6 +42,8 @@ test.each([
   ["/\n/evil.example/app", false],
   ["/\\evil.example/app", false],
   ["https://evil.example/app", false],
+  // A host, even the check's own stand-in origin.
+  ["//app.invalid/app", false],
   ["javascript:alert(1)", false],
   // Not canonical: the parser would rewrite it, so it is not the URL that runs.
   ["app/agents", false],
