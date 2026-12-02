@@ -1,10 +1,10 @@
 ---
 title: "Skills"
-description: "Review, publish, share, and maintain reusable Craft instructions"
+description: "Review, publish, share, and maintain reusable agent instructions"
 icon: "wand-magic-sparkles"
 ---
 
-Skills package reusable instructions and supporting files that teach Craft how to perform a kind of work.
+Skills package reusable instructions and supporting files that teach an agent how to perform a kind of work.
 Open **Admin Panel → Skills** to manage custom Skills across your organization.
 The table shows each custom Skill with its **Source** (the owner, or **Organization library** for a published Skill),
 its **Version** (the newest version and the version that the organization uses),
@@ -14,11 +14,11 @@ Plugins are not in this table. They are on **Admin Panel → Plugins**. See [Upl
 Open **Customize → Skills** in the sidebar to manage your own skills.
 
 <Note>
-  Anyone with Craft access can create a Skill and manage the Skills they own or can edit.
+  Any user can create a Skill and manage the Skills they own or can edit.
   Admins can inspect and manage all custom Skills, including private personal Skills.
   Only Admins set installation policies, because this needs the organization-wide `manage:plugins` permission.
   Group Managers hold `manage:plugins` only for their groups. They cannot set an installation policy,
-  for the organization or for a group. Craft needs a Business or Enterprise plan, or Onyx Cloud.
+  for the organization or for a group.
 </Note>
 
 ## Understand the Skills library
@@ -35,15 +35,16 @@ or the organization when others should use them.
 
 | Skill                | Availability                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
-| **Presentations**    | Available with Craft and provides the workflow for creating and validating `.pptx` files.        |
-| **Company search**   | Available with Craft and searches Onyx knowledge using the current user's document permissions.  |
-| **Browser**          | Available when the deployment's browser runtime is enabled.                                      |
-| **Image generation** | Available after an admin configures a supported [image model](/admins/actions/image_generation). |
-| **Craft documentation** | Available with Craft and helps Craft answer questions about itself. |
-| **App Skills**       | One per App, such as Slack, Gmail, Google Drive, GitHub, Linear, Notion, HubSpot, or Zendesk. Available to users who have the [App](/admins/plugins/craft_apps), also before they connect it. |
+| **Presentations**    | Available on deployments with chat sandboxes. Provides the workflow for creating and validating `.pptx` files. |
+
+Chat uses only the Presentations built-in. The Skills list can also show other built-ins: Company search, Browser,
+Image generation, and one App Skill for each App a user has, such as Slack, Gmail or GitHub. Chat does not load them.
+It uses its own tools for search, browsing, images and Apps.
 
 An unavailable built-in remains visible to Admins with the reason it cannot be used.
 Configure the missing dependency rather than uploading a custom Skill with the same slug.
+Chat offers built-in Skills only in a chat that has sandbox tools. These chats have none: a chat with several models,
+deep research, an incognito chat, a chat from Slack or Discord, and a chat of another user.
 
 ## Prepare a custom Skill
 
@@ -75,7 +76,7 @@ For a ZIP upload, put `SKILL.md` at the archive root or directly inside one encl
 When you use an enclosing folder, keep every Skill file inside it.
 
 `SKILL.md` must begin with YAML frontmatter containing a non-empty name and description.
-The description should state when Craft should choose the Skill.
+The description should state when the agent should choose the Skill.
 
 ```md
 ---
@@ -92,11 +93,14 @@ description: Create a weekly customer update from account activity and meeting n
 5. Run `scripts/validate.py` before returning the final file.
 ```
 
-Craft reads a relative path such as `scripts/validate.py` from the Skill folder.
+Scripts and other files need a chat with sandbox tools. In a chat without them,
+the agent gets only the text of `SKILL.md`, so it cannot run a script step.
+
+In a chat with sandbox tools, the agent reads a relative path such as `scripts/validate.py` from the Skill folder.
 A command can also use `${CLAUDE_SKILL_DIR}`, as in `python ${CLAUDE_SKILL_DIR}/scripts/validate.py`.
-Craft replaces `${CLAUDE_SKILL_DIR}` in `SKILL.md` with the Skill folder before the agent reads it.
-The stored `SKILL.md` keeps the variable. If expansion exceeds the file limit or the sandbox delivery limit,
-Craft skips that Skill and logs a warning. The saved bundle stays unchanged. Other Skills remain available.
+Onyx replaces `${CLAUDE_SKILL_DIR}` in `SKILL.md` with the Skill folder before the agent reads it.
+The stored `SKILL.md` keeps the variable. If expansion exceeds the file limit, Onyx skips that Skill and logs a warning.
+The saved bundle stays unchanged. Other Skills remain available.
 
 ### Bundle requirements
 
@@ -207,21 +211,21 @@ See [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
 ## Review a Skill before publishing
 
 Treat a Skill bundle as code and policy, not only as prompt text.
-Craft can follow scripts and commands included in the archive.
+The agent can follow scripts and commands included in the archive.
 
 | Review area                | What to check                                                                                                      |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | **Purpose and selection**  | The name and description clearly identify when the Skill should and should not be used.                            |
-| **Instructions**           | The workflow is bounded, internally consistent, and does not tell Craft to evade approvals or organization policy. |
+| **Instructions**           | The workflow is bounded, internally consistent, and does not tell the agent to evade approvals or organization policy. |
 | **Scripts**                | Every executable file is expected, readable, and safe to run on user-provided or company data.                     |
-| **External access**        | The bundle contains no embedded tokens and uses a configured App for authenticated services.                       |
+| **External access**        | The bundle contains no embedded tokens and uses a configured integration for authenticated services.               |
 | **Examples and templates** | Included files contain no confidential data and represent the quality users should expect.                         |
-| **Output handling**        | The Skill names the expected format and writes finished deliverables to a clear location such as `outputs/`.       |
+| **Output handling**        | The Skill names the expected format of finished deliverables.                                                      |
 
 <Warning>
   Never publish a bundle containing passwords, API keys, OAuth tokens, private certificates, or production credentials.
-  Skill files are copied into the sandboxes of users who can access the Skill. Use [Apps](/admins/plugins/craft_apps)
-  for authenticated external access.
+  Skill files are copied into the chat sandboxes of users who load the Skill.
+  Use [integrations](/admins/plugins/overview) for authenticated external access.
 </Warning>
 
 ## Publish a Skill
@@ -238,8 +242,8 @@ Publishing means reviewing that Skill and then sharing it with the intended audi
 
 <Steps>
   <Step title="Create the personal Skill">
-    Open **Craft → Skills** and select **Create skill**. Choose **Start from scratch** to write the Skill in Onyx,
-    or **Upload a skill** to import `SKILL.md`, a ZIP, or a Skill folder. You can set sharing in the same editor.
+    Open **Customize → Skills** and select **Add**. Choose **Create a skill** to write the Skill in Onyx,
+    or **Upload skill** to import `SKILL.md`, a ZIP, or a Skill folder. You can set sharing in the same editor.
   </Step>
 
   <Step title="Review the Skill">
@@ -253,11 +257,11 @@ Publishing means reviewing that Skill and then sharing it with the intended audi
     Grant **Can edit** only to people who maintain the Skill. Under **Installation**,
     choose how the Skill is installed for everyone with access.
 
-    <img className="rounded-image" src="/assets/admins/craft_skills/publish_warning.webp" alt="The sharing dialog warns that publishing a Skill to the organization cannot be undone"/>
+    <img className="rounded-image" src="/assets/admins/skills/publish_warning.webp" alt="The sharing dialog warns that publishing a Skill to the organization cannot be undone"/>
   </Step>
 
   <Step title="Test with the intended audience">
-    Start a Craft session as a user in the target audience, select the Skill, and test representative inputs,
+    Start a chat as a user in the target audience, select the Skill with **@**, and test representative inputs,
     missing-data cases, and the final output.
   </Step>
 </Steps>
@@ -345,7 +349,7 @@ The organization keeps the published version until the author or an Admin select
 
 A published Skill shows **Organization** in the sharing dialog. It has no option to make it private again.
 
-<img className="rounded-image" src="/assets/admins/craft_skills/published_skill_sharing.webp" alt="The sharing dialog of a published Skill shows Organization with Can use"/>
+<img className="rounded-image" src="/assets/admins/skills/published_skill_sharing.webp" alt="The sharing dialog of a published Skill shows Organization with Can use"/>
 
 If another published Skill has the same name, Onyx refuses the publish.
 Transferring a private Skill to a person who has a Skill with the same name is also refused.
@@ -380,7 +384,7 @@ a person with a direct share still sees the Skill.
 
 To set a group policy, open the Skill, select **Share**, and use **Group Access**. Each row is a group and its policy.
 Choose **Organization setting** to remove the group policy.
-Select **Add a group** to add a group with a policy but no share. Running sessions get the change at once.
+Select **Add a group** to add a group with a policy but no share.
 
 On **Admin Panel → Skills**, the **Audience** column of each custom Skill lists its groups.
 Use **Filter by group** next to the search field to show only the Skills of one group.
@@ -392,7 +396,7 @@ Group Managers can still share a private Skill with their groups.
 
 ### Two Skills with the same name
 
-A Craft session can use only one Skill for each name. If two Skills that a user has on have the same name,
+A chat can use only one Skill for each name. If two Skills that a user has on have the same name,
 Onyx uses one of them in this order:
 
 1. A built-in Skill.
@@ -422,9 +426,7 @@ Onyx refuses a change by a user who is within both limits when the change puts t
 | An admin changes an installation policy, a share, **Default Access**, or publishes, approves, or transfers a Skill | Always allowed. |
 | A user joins a group | Always allowed. |
 
-A change that is always allowed can put users past the limit. Their sessions then leave out the Skills that do not fit.
-The admin banner lists those users and how many of their Skills did not load. The session notice names the Skills.
-See [Skills in a session](#skills-in-a-session).
+A change that is always allowed can put users past the limit. The admin banner lists those users.
 
 The API returns HTTP 413 with the code `SKILL_LIMIT_EXCEEDED`. Its `skill_limit` field gives `usage`,
 your size and file count after the change, and `max_bytes` and `max_files`. In an upload of many Skills,
@@ -433,33 +435,11 @@ each refused Skill shows the reason as text.
 A user who is already past a limit is not refused. That user can still upload, turn on, or enlarge Skills,
 and can turn off Skills.
 
-### Skills in a session
-
-A user who is past 500 MB still gets every Skill that fits in the sandbox: 900 MB and 10,000 files.
-If the Skills do not fit, Onyx leaves out whole Skills. It never loads part of a Skill. Onyx keeps Skills in this order:
-
-1. Built-in Skills.
-2. **Required** Skills.
-3. Skills that the user turned on.
-   An **Installed** Skill that the user turned off and on again is in this group.
-4. **Installed** Skills.
-
-In each group, the Skill that the user got most recently stays first.
-Onyx applies this order at session start and when it sends changed Skills to a running session. In rare cases,
-a Skill whose counted size fits still does not load. It shows in the same list.
-
-A running session gets changed Skills at once, not at its next message. A turn that is running can read the new files.
-
-When the run-time limit leaves Skills out, the session shows a notice above the message box.
-It names each Skill that the limit left out,
-and **Manage skills** opens **Skills** so that the user can turn off Skills they do not need.
-A Skill that does not load for another reason, such as a bundle that cannot be read, does not show in this notice.
+### Users past the limit
 
 When users are past 500 MB or 5,000 files, the admin **Skills** page shows a banner.
-It lists each user with their Skill size, file count,
-and the number of their Skills that the last push to their sandbox left out.
-That number is 0 when the user has no sandbox. A settings change shows in it after the next push.
-The same list is at `GET /api/plugins/users-over-limit`. You need the organization-wide `manage:plugins` permission.
+It lists each user with their Skill size and file count. The same list is at `GET /api/plugins/users-over-limit`.
+You need the organization-wide `manage:plugins` permission.
 
 ## Maintain a Skill
 
@@ -471,14 +451,13 @@ Open a custom Skill to manage its lifecycle:
 | **Add files**          | Adds files, folders, or unpacked ZIP contents. A file at an existing path replaces the stored file.                              |
 | **Remove files**       | Removes a supporting file from the bundle. `SKILL.md` cannot be removed.                                                          |
 | **Replace content**    | Uploading content with `SKILL.md` replaces the name, description, instructions, and complete bundle after confirmation.           |
-| **Disable**            | Prevents Craft from using the Skill without deleting its configuration or sharing.                                                 |
+| **Disable**            | Prevents agents from using the Skill without deleting its configuration or sharing.                                                |
 | **Edit sharing**       | Changes who can use or edit the Skill and how it is installed.                                                                     |
 | **Transfer ownership** | Assigns responsibility to another active standard user.                                                                            |
 | **Delete**             | Permanently removes the Skill and its stored bundle.                                                                               |
 
-Changes are synchronized to affected running sandboxes.
-A turn already in progress may have loaded the previous instructions,
-so validate important changes in a new turn or session before announcing them.
+A chat loads a Skill when it uses it. A turn already in progress may have loaded the previous instructions,
+so validate important changes in a new chat before announcing them.
 
 ### Ownership
 
@@ -535,14 +514,15 @@ Onyx reports invalid bundles separately.
   </Accordion>
 
 <Accordion title="A built-in Skill is unavailable">
-  Open its preview to read the unavailable reason. Configure Image Generation for the image Skill,
-  or ask the deployment operator to verify the browser runtime for the Browser Skill.
+  Open its preview to read the unavailable reason. **Presentations** needs chat sandboxes:
+  ask the deployment operator to turn them on and to check that the sandbox runtime is ready. In chat,
+  the Skill shows only in a chat that has sandbox tools. See [Built-in Skills](#built-in-skills).
   Built-in Skills cannot be replaced or enabled from the Skills editor.
 </Accordion>
 
 <Accordion title="Users cannot find a shared Skill">
   Confirm that the Skill is enabled and that the user or one of their groups has **Can use** or **Can edit** access.
-  If it was shared during an active session, start a new turn or session and check the picker again.
+  If it was shared during an active chat, start a new chat and check the **@** menu again.
   For a published Skill with no installation policy of its own, check **Default Access** on **Admin Panel → Skills**.
   With **Not available**, only the author and the people and groups it is shared with see it.
 </Accordion>
@@ -553,23 +533,23 @@ Onyx reports invalid bundles separately.
   or make the Skill smaller.
 </Accordion>
 
-<Accordion title="A Skill is on but Craft uses a different Skill">
+<Accordion title="A Skill is on but the agent uses a different Skill">
   Another Skill the user has on probably has the same name. Onyx uses one Skill for each name.
   See [Two Skills with the same name](#two-skills-with-the-same-name). Turn off the Skill that you do not want.
 </Accordion>
 
-<Accordion title="Craft does not choose the Skill automatically">
+<Accordion title="The agent does not choose the Skill automatically">
   Rewrite its description to name the covered tasks and outputs more concretely. Test again,
   and have users select it explicitly when the workflow must be followed.
 </Accordion>
 </AccordionGroup>
 
 <CardGroup cols={2}>
-  <Card title="Skills for users" icon="wand-magic-sparkles" href="/overview/core_features/craft_skills">
+  <Card title="Skills for users" icon="wand-magic-sparkles" href="/overview/core_features/skills">
     Show users how to find, select, create, and refine Skills.
   </Card>
 
-  <Card title="Managing Apps" icon="plug" href="/admins/plugins/craft_apps">
+  <Card title="Managing Apps" icon="plug" href="/admins/plugins/apps">
     Configure authenticated access and action policies for external services.
   </Card>
 </CardGroup>

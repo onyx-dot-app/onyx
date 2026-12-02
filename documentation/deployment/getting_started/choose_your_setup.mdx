@@ -5,7 +5,7 @@ icon: "signs-post"
 ---
 
 Onyx runs model-generated code in sandboxes. Chat sandbox tools (run code, read and write files, built-in skills)
-and Craft use them. The sandbox runtime that Onyx can use depends on your platform and on KVM on your nodes.
+use them. The sandbox runtime that Onyx can use depends on your platform and on KVM on your nodes.
 Use this page to find your setup before you install Onyx.
 
 ## Find your setup
@@ -101,7 +101,6 @@ Your CNI must enforce NetworkPolicies to limit sandbox traffic.
 To run the sandbox pods on gVisor, set `harnessSandbox.runtimeClassName` and `sandboxPod.netAdminLockdown: false`.
 See [Chat sandboxes](/deployment/local/kubernetes#chat-sandboxes).
 
-Craft can also run its sandboxes as pods on this cluster. See [Craft on Kubernetes](/deployment/local/craft_kubernetes).
 To add KVM nodes later, add a node pool from the table in [Check for KVM](#check-for-kvm).
 New sandboxes then start on Firecracker. Running sandbox pods keep running until they stop.
 
@@ -112,9 +111,6 @@ Chat sandboxes on Docker Compose are Docker containers, and they are off by defa
 run `onyx-cli deploy install --include-sandbox`, or add the `docker-compose.sandbox.yml` overlay.
 This mounts the Docker socket on the API server, the background worker, and the sandbox proxy.
 Use it only on a host that you control. See [Chat sandboxes](/deployment/local/docker#chat-sandboxes).
-
-Craft can also run its sandboxes as Docker containers.
-See [Craft with Docker Compose](/deployment/local/craft_docker_compose).
 
 To use Firecracker on one Linux host with KVM, install single-node Kubernetes (for example k3s)
 and follow [Firecracker on bare-metal Kubernetes](/deployment/kubernetes/craft-firecracker-bare-metal).

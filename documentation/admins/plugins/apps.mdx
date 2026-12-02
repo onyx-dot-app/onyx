@@ -1,23 +1,20 @@
 ---
-title: "Craft Apps"
-description: "Let Craft read and act as each user in Slack, Gmail, Notion, and other applications"
-icon: "hammer"
+title: "Apps"
+description: "Let agents read and act as each user in Slack, Gmail, Notion, and other applications"
+icon: "plug"
 ---
 
-A Craft App is a catalog of API endpoints for one application, such as Slack or Gmail.
-Each user connects their own account. Craft then calls the application's API as that user.
+An App is a catalog of API endpoints for one application, such as Slack or Gmail. Each user connects their own account.
+The agent then calls the application's API as that user.
 
-Craft can only reach content that the connected account can access in the application.
+An agent can only reach content that the connected account can access in the application.
 
-Admins add Craft Apps in **Admin Panel → Integrations**. Users connect their accounts in **Customize** in Craft or Chat.
+Admins add Apps in **Admin Panel → Integrations**. Users connect their accounts in **Customize → Integrations**.
 
-<Note>
-  Chat and Craft both use built-in Apps. In Chat, each action of an App is one tool,
-  and Onyx adds the credential when it sends the request. A Blocked action has no tool.
-  An action set to **Ask** shows an approval card before it runs.
-</Note>
+In Chat, each action of an App is one tool, and Onyx adds the credential when it sends the request.
+A Blocked action has no tool. An action set to **Ask** shows an approval card before it runs.
 
-## What Craft Apps can do
+## What Apps can do
 
 | App | Examples |
 | --- | --- |
@@ -39,24 +36,21 @@ Admins add Craft Apps in **Admin Panel → Integrations**. Users connect their a
 Each built-in App defines its actions, such as **Read messages** or **Post a message**.
 Admins set an approval policy for each action. See [Set action policies](#set-action-policies).
 
-A [URL-pattern App](#url-pattern-apps) gives Craft credentials and network access for any other public HTTP API.
+### Apps compared to MCP servers
 
-### Craft Apps compared to MCP servers
-
-| | Craft App | MCP server |
+| | App | MCP server |
 | --- | --- | --- |
-| Surfaces | Chat, custom agents, and Craft | Chat, custom agents, and Craft |
-| How Craft calls it | Craft sends HTTP requests to the provider API from its sandbox. The sandbox proxy adds the credentials. | Onyx calls MCP tools for the agent. |
+| Surfaces | Chat, custom agents, and Scheduled Tasks | Chat, custom agents, and Scheduled Tasks |
+| How the agent calls it | Each cataloged action is one tool. Onyx sends the request. | Onyx calls MCP tools for the agent. |
 | Approvals | A policy for each cataloged action | A policy for each MCP tool |
-| Credentials in the sandbox | Never. The proxy injects them on the way out. | Never. Onyx holds them. |
+| Credentials | Onyx holds them and adds them to each request. | Onyx holds them. |
 | Use it when | A built-in App exists for the application | No built-in App exists |
 
 ## Requirements
 
-- To use an App from Craft, Craft must be available. Chat does not need Craft.
-- To add, edit, or delete a Craft App for the organization, you need the organization-wide
+- To add, edit, or delete an App for the organization, you need the organization-wide
   **Manage Actions** permission.
-- A user with **Manage Actions** for some groups can add a Craft App **For me** from the catalog.
+- A user with **Manage Actions** for some groups can add an App **For me** from the catalog.
   That user manages only the private Apps that they own.
 
 ## Add a built-in App
@@ -87,7 +81,7 @@ A [URL-pattern App](#url-pattern-apps) gives Craft credentials and network acces
   </Step>
 
   <Step title="Test as a user">
-    Connect a test account in [Customize → Integrations](/overview/core_features/craft_apps#connect-an-app).
+    Connect a test account in [Customize → Integrations](/overview/core_features/plugins#connect-an-integration).
     Test one read and one write.
   </Step>
 </Steps>
@@ -120,38 +114,38 @@ You can add one instance of each built-in provider.
     users:read
     ```
 
-    Craft acts with a user token; no bot user is required.
+    Onyx acts with a user token; no bot user is required.
     Copy the Client ID and Client Secret from the Slack app's basic information.
   </Accordion>
 
 <Accordion title="Google Calendar">
   In Google Cloud Console, create or select a project, enable the **Google Calendar API**,
   configure the OAuth consent screen, and create an OAuth 2.0 Client ID of type **Web application**.
-  Add the Onyx redirect URI under **Authorized redirect URIs**. Craft requests full Google Calendar access.
+  Add the Onyx redirect URI under **Authorized redirect URIs**. Onyx requests full Google Calendar access.
 </Accordion>
 
 <Accordion title="Google Drive">
   In Google Cloud Console, enable both the **Google Drive API** and **Google Docs API**,
   configure the OAuth consent screen, and create an OAuth 2.0 Web application client with the Onyx redirect URI.
-  Craft requests the full Drive scope so it can read, create, edit, and delete files;
-  action policies govern those operations inside Craft.
+  Onyx requests the full Drive scope so it can read, create, edit, and delete files;
+  action policies govern those operations.
 </Accordion>
 
 <Accordion title="Gmail">
   In Google Cloud Console, enable the **Gmail API**, configure the OAuth consent screen,
-  and create an OAuth 2.0 Web application client with the Onyx redirect URI. Craft requests `gmail.modify`,
+  and create an OAuth 2.0 Web application client with the Onyx redirect URI. Onyx requests `gmail.modify`,
   which covers reading, labels, drafts, trash, and sending but not permanent message deletion.
 </Accordion>
 
 <Accordion title="Linear">
   In Linear, open **Settings → API → OAuth applications**, create an OAuth application,
-  and add the Onyx redirect URI to its callback URLs. Craft requests user-acting read and write access for issues,
+  and add the Onyx redirect URI to its callback URLs. Onyx requests user-acting read and write access for issues,
   projects, and comments.
 </Accordion>
 
 <Accordion title="GitHub">
   In GitHub, open **Settings → Developer settings → OAuth Apps**, create an OAuth App,
-  and use the Onyx redirect URI as its authorization callback URL. Craft requests `repo`, `read:org`, and `read:user`;
+  and use the Onyx redirect URI as its authorization callback URL. Onyx requests `repo`, `read:org`, and `read:user`;
   the `repo` scope includes repositories the connecting user can access, including private repositories.
 </Accordion>
 
@@ -193,9 +187,9 @@ Each action in a built-in App has one workspace policy:
 
 | Policy | Effect | Typical use |
 | --- | --- | --- |
-| **Allow** | Craft runs the action without a prompt. | Narrow, low-risk reads |
-| **Ask** | Craft stops before the request and shows the user an approval card. | Sends, creates, edits, and broad reads |
-| **Blocked** | The proxy blocks the action. Users cannot override it. | Destructive or prohibited actions |
+| **Allow** | The agent runs the action without a prompt. | Narrow, low-risk reads |
+| **Ask** | The agent stops before the request and shows the user an approval card. | Sends, creates, edits, and broad reads |
+| **Blocked** | The agent does not get the action. Users cannot override it. | Destructive or prohibited actions |
 
 Built-in Apps start with defaults: most reads are **Allow**, and most changes are **Ask**.
 
@@ -206,129 +200,65 @@ Built-in Apps start with defaults: most reads are **Allow**, and most changes ar
 
 ### User approvals
 
-When an action uses **Ask**, the user can approve once, approve for the session, or reject.
-**Approve for session** applies only to matching actions in that session. It does not change the workspace policy.
+When an action uses **Ask**, the user can approve once, select **Approve for this chat**, or reject.
+**Approve for this chat** applies only to matching actions in that chat. It does not change the workspace policy.
+A request from a command in the chat's sandbox offers **Approve for this command** instead.
+That approval covers the same actions only until the command ends, and a later command asks again.
+See [Approve requests of a command](/overview/core_features/plugins#approve-requests-of-a-command).
 
 If **Users Can Save Always Allow** is on, on the **Configuration** tab,
 users can pick **Always allow** for an action that uses **Ask**.
 They cannot turn on an action that you set to **Blocked**.
 
 The **Any other request** action of a built-in App is an exception. If it is not **Blocked**, it asks each time.
-Users cannot approve it for the session or save **Always allow** for it.
+Users cannot approve it for the chat or save **Always allow** for it.
 
 ### Scheduled Tasks
 
 A [Scheduled Task](/overview/core_features/scheduled_tasks) runs in chat and can use built-in Apps, MCP servers,
-and OpenAPI and GraphQL integrations. A URL-pattern App has no tools in chat,
-and users cannot turn it on for a new task. If a task already has one turned on, the task form still shows it,
-but runs cannot use it. Each request to the App needs approval. A command in a run cannot stop for an approval card,
-and the App has no chat tool that could ask instead. Onyx refuses the request.
-
-## Skills for Apps
-
-Each built-in App comes with a built-in [Skill](/admins/managing_features/craft_skills)
-that teaches Craft how to use it. A user gets this Skill only while the user has the App on and the App is enabled.
-The user gets the Skill also before they connect an account.
-
-To teach Craft more about an App, for example which Slack channels to read first,
-create a custom Skill and share it with the users of the App. A custom Skill is not linked to an App. It loads,
-and counts toward the Skill limits, also for users who have not connected the App.
+and OpenAPI and GraphQL integrations. When a run reaches an action that uses **Ask**,
+the run stops with the **Awaiting approval** status until the task owner approves the action in the run chat.
+A URL-pattern App has no tools in chat, and users cannot turn it on for a new task. If a task already has one turned on,
+the task form still shows it, but runs cannot use it as a tool.
+A command in a run can still send a request to the App's URLs. If the request's action is not **Blocked**,
+it would need approval, but a run has no client that shows an approval card for a command. Onyx refuses the request.
 
 ## URL-pattern Apps
 
-A URL-pattern App gives Craft credentials and network access for an HTTP API. It does not have an action catalog.
+A URL-pattern App gives credentials for an HTTP API, but it has no action catalog. Onyx no longer adds URL-pattern Apps,
+and agents in Chat get no tools for them. A command in the chat's sandbox can still send a request to the App's URLs.
+The request uses the **Any other request** action, which asks each time. After the user approves it,
+Onyx adds the App's credentials to the request.
+A command that runs in the background has no call that can show the approval card,
+so Onyx refuses its requests to the App.
+An existing URL-pattern App shows a note on its **Overview** tab that asks you to replace it.
 
-<Note>
-  Onyx no longer adds URL-pattern Apps. To connect an API that no built-in App covers,
-  add a custom REST API with one action for each endpoint. See [OpenAPI](/admins/plugins/openapi).
-  Craft calls a custom REST API through the sandbox proxy, as it calls a URL-pattern App.
-  An existing URL-pattern App keeps working in Craft, but Chat does not use it.
-  Its **Overview** tab asks you to replace it with a custom REST API for each host that it reaches.
-</Note>
+You can still change the sign-in of an existing URL-pattern App on its **Configuration** tab. In a header value,
+write each credential as a named placeholder, for example `Authorization: Bearer {api_key}`.
+Onyx keeps the raw values encrypted and adds the rendered headers to an approved request.
+You cannot change the URL patterns. To reach other URLs, replace the App.
 
 The upgrade to this release turns a URL-pattern App with one URL pattern of the form `https://host/path/*` into a custom
 REST API with the base URL `https://host/path`. The App keeps its agents, sign-ins and approval settings,
 but starts with no endpoints. Add endpoints on the **Configuration** tab before Chat or Scheduled Tasks can use the App.
-Craft scripts still reach the App through the sandbox proxy. A URL-pattern App with other URL patterns stays as it is.
+A URL-pattern App with other URL patterns stays as it is.
 
-You cannot change the URL patterns of an existing URL-pattern App. To change them,
-replace the App with a custom REST API. The new API does not get the connections,
+To connect an API that no built-in App covers, add a custom REST API with one action for each endpoint.
+See [OpenAPI](/admins/plugins/openapi). The new API does not get the connections,
 shares or approval settings of the old App. To replace the App:
 
 1. Add a custom REST API for each host that the App's URL patterns reach. A custom REST API has one base URL.
-   See [OpenAPI](/admins/plugins/openapi).
 2. Set up its sign-in. See [Sign-in](/admins/plugins/openapi#sign-in).
    If the sign-in mode is **Each user signs in**, tell each user to connect again.
 3. Share it with the same users and groups, and set the same install setting.
    See [Access and install setting](/admins/plugins/overview#access-and-install-setting).
 4. Add it to the same agents and scheduled tasks.
 5. Review its action policies. See [Approvals](/admins/plugins/overview#approvals).
-6. Turn off the URL-pattern App with the switch in its page header. When both match a request, the App with the lower ID
-   handles it, so a test can pass on the old App. Then, as an affected user,
-   send a request in Chat and in Craft that uses the API, and make sure that it works. If it fails,
-   turn the URL-pattern App on again and fix the new API.
-7. Delete the URL-pattern App.
-
-You can change the sign-in settings of a URL-pattern App on its **Configuration** tab.
-
-For example:
-
-| Setting | Value |
-| --- | --- |
-| Header | `Authorization` |
-| Header value | `Bearer {api_key}` |
-| Sign-in Mode | **One account for the organization** for a shared service token, or **Each user signs in** to let each user enter a token. |
-
-### Define URL patterns narrowly
-
-URL-pattern Apps use URL globs. Each pattern must start with `http://` or `https://`, and its host must be literal.
-Wildcards are allowed only after the host.
-
-```text
-# Recommended: one HTTPS host and a narrow path
-https://api.example.com/v1/reports/*
-
-# Too broad: every path on the host
-https://api.example.com/*
-
-# Invalid: wildcard in the host
-https://*.example.com/*
-```
-
-<Warning>
-  URL-pattern Apps cannot be used to reach private, loopback, link-local, cloud metadata,
-  or other non-public network addresses.
-  The sandbox proxy blocks internal destinations even when a URL pattern includes them.
-  Expose only a deliberately secured, publicly routable HTTPS endpoint if Craft must call a custom service.
-</Warning>
-
-Avoid overlapping URL patterns between Apps. When more than one App claims the same URL,
-the lowest-ID App—usually the earliest created—is selected first.
-A disabled App can still claim the match before credential availability is checked,
-so do not rely on enablement to disambiguate overlapping patterns.
-
-### Configure credentials
-
-In a header value, write each credential as a named placeholder:
-
-```text
-Authorization: Bearer {api_key}
-X-Workspace-ID: {workspace_id}
-```
-
-Select **One account for the organization** when every user should use the same service identity.
-Select **Each user signs in** when each user should enter their own value when they connect the app.
-Select **No sign-in** for a public API that requires no credential.
-
-Raw organization and user credentials are encrypted in Onyx-controlled storage.
-They are not copied into the custom bundle or sandbox workspace. After a request passes its gate,
-the sandbox proxy injects the rendered headers on the way out.
-
-<Warning>
-  A URL-pattern App has no action catalog. Every request that matches its URL patterns requires approval.
-  On the **Actions** tab, you cannot set its requests to **Allow**, and users cannot save **Always allow** for them.
-  Set them to **Blocked**, or turn off the switch in the App page header, to stop all use of a URL-pattern App.
-</Warning>
+6. Turn off the URL-pattern App with the switch in its page header. Turning it off keeps its credentials.
+7. As an affected user, send a request in Chat that uses the new API, and make sure that it works.
+   If it fails, turn the URL-pattern App on again and fix the new API.
+8. Delete the URL-pattern App only after the test succeeds. Deleting it also deletes its saved credentials.
+   You cannot restore them. Its tool approval records stay, without a link to the App.
 
 ## Manage Apps
 
@@ -350,8 +280,7 @@ Onyx-managed Apps on Onyx Cloud cannot be deleted. Turn off the header switch in
 
   <Accordion title="An enabled app does not appear to users">
     Confirm that the switch in the App page header is on,
-    that the user has access to the App (check its install setting and shares), that the user turned the App on,
-    and that the user has Craft access.
+    that the user has access to the App (check its install setting and shares), and that the user turned the App on.
   </Accordion>
 
   <Accordion title="A user connected successfully but an action is blocked">
@@ -362,11 +291,11 @@ Onyx-managed Apps on Onyx Cloud cannot be deleted. Turn off the header switch in
 </AccordionGroup>
 
 <CardGroup cols={2}>
-  <Card title="Craft Apps for users" icon="user" href="/overview/core_features/craft_apps">
-    Connect accounts, guide Craft, and review approvals.
+  <Card title="Integrations for users" icon="user" href="/overview/core_features/plugins#connect-an-integration">
+    Connect accounts, turn integrations on, and review approvals.
   </Card>
 
-  <Card title="Craft architecture" icon="diagram-project" href="/security/architecture/craft">
-    Review egress controls, credential injection, and approval enforcement.
+  <Card title="Plugins and integrations" icon="plug" href="/admins/plugins/overview">
+    Access, install settings, and approvals for every integration type.
   </Card>
 </CardGroup>

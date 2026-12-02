@@ -49,10 +49,6 @@ The key environment variables that drive this are:
 | `AUTH_BACKEND`       | `postgres`   | `redis`           | Uses PostgreSQL for sessions instead of Redis|
 | `FILE_STORE_BACKEND` | `postgres`   | `s3`              | Uses PostgreSQL for file storage instead of S3 or the object store |
 
-<Note>
-  Onyx Lite cannot be used with the Craft feature (`ENABLE_CRAFT`).
-</Note>
-
 <AccordionGroup>
   <Accordion title="Configuring Docker Deployments">
     If you don't have a `.env` file:
@@ -249,13 +245,6 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request.
 Set `DISABLE_METRICS_AUTH=true` only on networks where the API server is not reachable from outside. For the metrics,
 the worker ports, and example alerts, see [Monitoring](/deployment/production/monitoring).
 
-### Craft
-
-Craft is enabled with `ENABLE_CRAFT=true` and requires a supported sandbox backend.
-Use `SANDBOX_BACKEND=docker` for Docker Compose deployments and `SANDBOX_BACKEND=kubernetes` for Helm deployments.
-
-Read [Deploying Craft](/deployment/local/craft) before enabling Craft in self-hosted deployments.
-
 ## Onyx Environment Variables
 
 <Info>
@@ -286,39 +275,6 @@ Read [Deploying Craft](/deployment/local/craft) before enabling Craft in self-ho
     It can lower LLM usage for Agents with many actions, such as large MCP servers,
     and raise it for Agents with few actions. The programs run on the API server.
     Plan for about 1.3 GB more memory for each API server process.
-  </Accordion>
-
-  <Accordion title="Craft Configuration">
-    `ENABLE_CRAFT`: Enables Craft APIs and UI. Defaults to `false`.
-
-    `SANDBOX_BACKEND`: Craft sandbox backend. Valid values are `docker` and `kubernetes`. Defaults to `kubernetes`.
-
-    `ONYX_SERVER_URL`: Full Onyx API base URL reachable from inside Craft sandboxes,
-    including any `/api` path prefix (for example `https://onyx.example.com/api`).
-    Docker Compose defaults it to `http://onyx-craft-api:8080` and Helm defaults it to the chart's internal API Service.
-    Set it only when sandboxes must reach Onyx through a public URL.
-
-    `SANDBOX_IDLE_TIMEOUT_SECONDS`: Idle timeout before sandbox sleep or cleanup. Defaults to `3600`.
-
-    `BUILD_MAX_UPLOAD_FILE_SIZE_MB`: Maximum Craft session attachment size. Defaults to `50`.
-
-    `BUILD_MAX_UPLOAD_FILES_PER_SESSION`: Maximum number of files attached to one Craft session. Defaults to `20`.
-
-    `BUILD_MAX_TOTAL_UPLOAD_SIZE_MB`: Maximum total attachment size for one Craft session. Defaults to `200`.
-
-    `USER_LIBRARY_MAX_FILE_SIZE_MB`: Maximum User Library file size. Defaults to `500`.
-
-    `USER_LIBRARY_MAX_FILES_PER_UPLOAD`: Maximum files in one User Library upload. Defaults to `100`.
-
-    `USER_LIBRARY_MAX_TOTAL_SIZE_GB`: Maximum User Library storage per user. Defaults to `10`.
-
-    Docker backend variables:
-
-    - `SANDBOX_DOCKER_MEMORY_LIMIT`: Per-sandbox Docker memory limit. Defaults to `2g`.
-    - `SANDBOX_DOCKER_CPU_LIMIT`: Per-sandbox Docker CPU limit. Defaults to `1.0`.
-
-    Docker Compose Craft uses the `onyx_craft_sandbox` bridge network created by the installer and referenced by the
-    Craft compose overlay.
   </Accordion>
 
   <Accordion title="Authentication & Security">
