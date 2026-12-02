@@ -131,7 +131,8 @@ for the full module.
         onyx.app/workload: sandbox
     ```
 
-    A tainted pool starts with 0 nodes. The cluster autoscaler adds a node when the first sandbox pod needs one.
+    The pool starts with one node in each zone, so the first sandbox pod does not wait for a new node.
+    The cluster autoscaler adds nodes when more sandbox pods need them.
     The `gcp/onyx` module uses the default size for this pool.
   </Step>
 

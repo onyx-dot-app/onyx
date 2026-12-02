@@ -152,9 +152,9 @@ onyx-cli deploy upgrade --tag v5.0.0
 
 The upgrade is designed to preserve your customizations:
 
-- Only the `IMAGE_TAG` line in `.env` is rewritten (plus the
-  object-store endpoint lines when you move to the bundled object store) — every other setting, including your edits,
-  is kept.
+- In `.env`, the upgrade rewrites the `IMAGE_TAG` line, the object-store endpoint lines when you move to the
+  bundled object store, and adds `HOST_PORT` when it is missing. It also removes the retired `ENABLE_CRAFT` line.
+  Every other setting, including your edits, is kept.
 - Managed files (compose files, overlays, nginx config) are refreshed to match the target version.
   Files you hand-edited are detected via the manifest, backed up,
   and only overwritten after you confirm (or with `--force`).

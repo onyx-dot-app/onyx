@@ -186,7 +186,7 @@ On a cluster that already runs pod sandboxes, do the steps in this order:
     ```bash
     terraform apply \
       -target='module.onyx.module.eks.module.eks.module.eks_managed_node_group["sandbox_pod"]'
-    kubectl get nodes -l onyx.app/workload=sandbox
+    kubectl get nodes -l 'onyx.app/workload=sandbox,!onyx.app/kvm'
     ```
 
     The address is for the `aws/onyx` module. If you call `aws/eks` directly,
