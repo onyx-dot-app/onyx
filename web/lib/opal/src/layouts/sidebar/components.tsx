@@ -507,6 +507,8 @@ function SidebarRoot({
   // Under a rail the column clips the panel away whole, so its contents never
   // fold.
   const panelFolded = !railed && effectiveFolded && !peeking;
+  // Its unfolded rows would otherwise keep their actions in the tab order.
+  const panelHidden = railed && effectiveFolded && !peeking && !docking;
 
   // The same value in two forms: context for the parts that need JS (the
   // folded-only tooltip), and `data-folded` for the parts CSS can do on its
@@ -517,6 +519,7 @@ function SidebarRoot({
         ref={panelRef}
         className="opal-sidebar-root__inner"
         data-folded={String(panelFolded)}
+        inert={panelHidden || undefined}
       >
         {children}
       </div>
