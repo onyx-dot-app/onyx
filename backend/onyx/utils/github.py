@@ -439,29 +439,11 @@ def download_github_archive(
                 max_retries=max_retries,
             )
             with redirect_response:
-                if redirect_response.status_code == 401:
-                    raise OnyxError(
-                        OnyxErrorCode.UNAUTHENTICATED,
-                        "Your GitHub connection has expired. Reconnect GitHub, then try again.",
-                    )
-                if github_rate_limit_status(
-                    redirect_response.status_code, redirect_response.headers
-                ):
-                    raise github_rate_limited(redirect_response.headers)
-                if redirect_response.status_code == 403:
-                    raise OnyxError(
-                        OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                        "GitHub denied access to this repository. Confirm that your connected account has access and has authorized organization SSO if required.",
-                    )
-                if redirect_response.status_code == 404:
-                    raise OnyxError(
-                        OnyxErrorCode.NOT_FOUND,
-                        "Repository or revision not found. Check the URL and your GitHub access.",
-                    )
                 if redirect_response.status_code not in {301, 302, 307, 308}:
-                    raise OnyxError(
-                        OnyxErrorCode.BAD_GATEWAY,
-                        "Couldn't download the repository from GitHub. Try again in a few minutes.",
+                    raise _github_failure(
+                        redirect_response.status_code,
+                        redirect_response.headers,
+                        used_authorization=True,
                     )
                 archive_url = redirect_response.headers.get("Location", "")
                 if not archive_url:
@@ -472,17 +454,9 @@ def download_github_archive(
             response = _github_get(archive_url, stream=True, max_retries=max_retries)
 
         with response:
-            if github_rate_limit_status(response.status_code, response.headers):
-                raise github_rate_limited(response.headers)
-            if response.status_code in {403, 404}:
-                raise OnyxError(
-                    OnyxErrorCode.NOT_FOUND,
-                    "Repository or revision not found. Check the URL. If the repository is private, connect GitHub and try again.",
-                )
             if response.status_code != 200:
-                raise OnyxError(
-                    OnyxErrorCode.BAD_GATEWAY,
-                    "Couldn't download the repository from GitHub. Try again in a few minutes.",
+                raise _github_failure(
+                    response.status_code, response.headers, used_authorization=False
                 )
             archive_chunks: list[bytes] = []
             archive_size = 0

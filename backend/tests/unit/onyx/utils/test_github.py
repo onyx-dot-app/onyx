@@ -202,6 +202,40 @@ class TestDownloadGithubArchive:
 
         assert exc_info.value.error_code == OnyxErrorCode.NOT_FOUND
 
+    @pytest.mark.parametrize(
+        ("status", "headers", "error_code"),
+        [
+            (401, {}, OnyxErrorCode.UNAUTHENTICATED),
+            (403, {"X-RateLimit-Remaining": "0"}, OnyxErrorCode.RATE_LIMITED),
+            (403, {}, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
+            (404, {}, OnyxErrorCode.NOT_FOUND),
+            (200, {}, OnyxErrorCode.BAD_GATEWAY),
+        ],
+    )
+    def test_logged_in_archive_failure_matches_the_repository_errors(
+        self, status: int, headers: dict[str, str], error_code: OnyxErrorCode
+    ) -> None:
+        public_response = _mock_response([], status_code=404)
+        redirect_response = _mock_response(
+            [], status_code=status, headers=CaseInsensitiveDict(headers)
+        )
+        with patch(
+            "onyx.utils.github.ssrf_safe_get",
+            side_effect=[public_response, redirect_response],
+        ):
+            with pytest.raises(OnyxError) as exc_info:
+                download_github_archive(
+                    _SOURCE,
+                    _SHA,
+                    "Bearer token",
+                    max_size_bytes=500 * 1024 * 1024,
+                )
+
+        assert exc_info.value.error_code == error_code
+        assert exc_info.value.detail == (
+            github._github_failure(status, redirect_response.headers, True).detail
+        )
+
 
 class TestRateLimitHeaders:
     @pytest.mark.parametrize("lookup", [github_default_branch, resolve_github_revision])

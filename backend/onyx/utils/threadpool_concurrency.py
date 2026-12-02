@@ -354,8 +354,8 @@ def run_functions_tuples_in_parallel(
             If not provided and allow_failures is False, TimeoutError is raised.
             If not provided and allow_failures is True, None is returned for timed-out functions.
         poll: Optional call made on the calling thread about every ``poll_seconds``
-            while the functions run, e.g. to renew a lease. Its error is raised.
-            Not used with ``timeout``.
+            while the functions run, e.g. to renew a lease. Its error is raised
+            after the functions already running finish. Not used with ``timeout``.
 
     Returns:
         list: A list of results from each function, in the same order as the input functions.
@@ -456,7 +456,8 @@ def run_calls_in_parallel(
     of ``calls``. The caller's contextvars ride along. The first failure is
     raised. Give each call its arguments with ``functools.partial``, so that
     the type checker reads them. ``poll`` runs on the calling thread about
-    every ``poll_seconds`` while the calls run."""
+    every ``poll_seconds`` while the calls run. When ``poll`` raises, its error
+    surfaces only after the calls already running finish."""
     results = run_functions_tuples_in_parallel(
         [(call, ()) for call in calls],
         max_workers=max_workers,
