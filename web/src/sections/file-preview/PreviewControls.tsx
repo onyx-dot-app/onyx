@@ -108,8 +108,8 @@ interface PreviewSidebarProps {
   // The preview's width (`useThumbnailColumn`); 0 when not measured
   previewWidth: number;
   hidden: boolean;
-  // The thumbnails, at the sidebar's width
-  children: (width: number) => ReactNode;
+  // The thumbnails
+  children: ReactNode;
 }
 
 /**
@@ -178,7 +178,7 @@ export function PreviewSidebar({
         style={{ width }}
         className="min-h-0 shrink-0 overflow-hidden"
       >
-        {children(width)}
+        {children}
       </div>
       <div
         role="separator"
