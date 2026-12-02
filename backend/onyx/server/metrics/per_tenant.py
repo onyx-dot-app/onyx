@@ -9,8 +9,8 @@ own.
 """
 
 import asyncio
+import time
 
-from cachetools import TTLCache
 from prometheus_client import Counter
 from prometheus_fastapi_instrumentator.metrics import Info
 
@@ -25,11 +25,13 @@ GATED_TENANT_LABEL = "gated"
 # One read of the gated set serves every request in this window, so the
 # request path does not call the cache.
 _GATED_TENANTS_TTL_SECONDS = 60.0
-_GATED_TENANTS_KEY = "gated_tenants"
 
-_gated_tenants_cache: TTLCache[str, frozenset[str]] = TTLCache(
-    maxsize=1, ttl=_GATED_TENANTS_TTL_SECONDS
-)
+# The last gated set read, and the time.monotonic() at which to read it again.
+# Requests that arrive during a read use the last set, so only one read runs
+# at a time and a failed read keeps the last set. Before the first read ends,
+# the set is empty.
+_gated_tenants: frozenset[str] = frozenset()
+_gated_tenants_next_read = 0.0
 
 _requests_by_tenant = Counter(
     "onyx_api_requests_by_tenant_total",
@@ -40,22 +42,25 @@ _requests_by_tenant = Counter(
 
 async def per_tenant_request_callback(info: Info) -> None:
     """Increment per-tenant request counter for every request."""
+    global _gated_tenants, _gated_tenants_next_read
     tenant_id = CURRENT_TENANT_ID_CONTEXTVAR.get() or "unknown"
     if MULTI_TENANT:
-        gated_tenants = _gated_tenants_cache.get(_GATED_TENANTS_KEY)
-        if gated_tenants is None:
+        now = time.monotonic()
+        if now >= _gated_tenants_next_read:
+            # Set before the await: requests that end during the read skip it.
+            _gated_tenants_next_read = now + _GATED_TENANTS_TTL_SECONDS
             get_gated_tenants = fetch_ee_implementation_or_noop(
                 "onyx.server.tenants.product_gating", "get_gated_tenants", set()
             )
             try:
                 # The cache client is synchronous; keep it off the event loop.
-                gated_tenants = frozenset(await asyncio.to_thread(get_gated_tenants))
+                _gated_tenants = frozenset(await asyncio.to_thread(get_gated_tenants))
             except Exception:
-                # Until the next read, gated tenants keep their own tenant_id.
-                logger.warning("Could not read the gated tenants", exc_info=True)
-                gated_tenants = frozenset()
-            _gated_tenants_cache[_GATED_TENANTS_KEY] = gated_tenants
-        if tenant_id in gated_tenants:
+                logger.warning(
+                    "Could not read the gated tenants; using the last set",
+                    exc_info=True,
+                )
+        if tenant_id in _gated_tenants:
             tenant_id = GATED_TENANT_LABEL
 
     _requests_by_tenant.labels(

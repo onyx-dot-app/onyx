@@ -1,19 +1,20 @@
 """Unit tests for Prometheus instrumentation module."""
 
+import asyncio
 import threading
 from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-from cachetools import TTLCache
 from fastapi import FastAPI, Request, Response
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from prometheus_client import CollectorRegistry, Counter, Gauge
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from onyx.server.metrics import per_tenant
+from onyx.server.metrics import per_tenant, prometheus_setup
+from onyx.server.metrics.metrics_auth import verify_metrics_token
 from onyx.server.metrics.per_tenant import per_tenant_request_callback
 from onyx.server.metrics.prometheus_setup import setup_prometheus_metrics
 from onyx.server.metrics.slow_requests import slow_request_callback
@@ -198,7 +199,8 @@ def _requests_by_tenant_after(
         "fetch_ee_implementation_or_noop",
         lambda *_args: get_gated_tenants,
     )
-    monkeypatch.setattr(per_tenant, "_gated_tenants_cache", TTLCache(maxsize=1, ttl=60))
+    monkeypatch.setattr(per_tenant, "_gated_tenants", frozenset())
+    monkeypatch.setattr(per_tenant, "_gated_tenants_next_read", 0.0)
 
     app = FastAPI()
 
@@ -265,6 +267,111 @@ def test_per_tenant_counter_keeps_tenant_ids_in_single_tenant_mode(
 
     assert exported == {"public": 2}
     assert gated_reads == 0
+
+
+def _per_tenant_counter(monkeypatch: pytest.MonkeyPatch) -> Counter:
+    registry = CollectorRegistry()
+    counter = Counter(
+        "onyx_api_requests_by_tenant_total",
+        "Total API requests by tenant",
+        ["tenant_id", "method", "handler", "status"],
+        registry=registry,
+    )
+    monkeypatch.setattr(per_tenant, "_requests_by_tenant", counter)
+    monkeypatch.setattr(per_tenant, "MULTI_TENANT", True)
+    monkeypatch.setattr(per_tenant, "_gated_tenants", frozenset())
+    monkeypatch.setattr(per_tenant, "_gated_tenants_next_read", 0.0)
+    return counter
+
+
+def _count_by_tenant(counter: Counter) -> dict[str, float]:
+    return {
+        sample.labels["tenant_id"]: sample.value
+        for family in counter.collect()
+        for sample in family.samples
+        if sample.name == "onyx_api_requests_by_tenant_total"
+    }
+
+
+@pytest.mark.asyncio
+async def test_concurrent_requests_share_one_gated_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    counter = _per_tenant_counter(monkeypatch)
+    read_started = threading.Event()
+    release = threading.Event()
+    gated_reads: list[None] = []
+
+    def get_gated_tenants() -> set[str]:
+        gated_reads.append(None)
+        read_started.set()
+        assert release.wait(10), "the read was never released"
+        return {"tenant_gated"}
+
+    monkeypatch.setattr(
+        per_tenant,
+        "fetch_ee_implementation_or_noop",
+        lambda *_args: get_gated_tenants,
+    )
+
+    async def request(tenant_id: str) -> None:
+        CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
+        await per_tenant_request_callback(_make_info(duration=0.1))
+
+    first = asyncio.create_task(request("tenant_gated"))
+    # Ten more requests end while the first request's read runs.
+    assert await asyncio.to_thread(read_started.wait, 10)
+    await asyncio.gather(*(request("tenant_active") for _ in range(10)))
+    release.set()
+    await first
+
+    assert len(gated_reads) == 1
+    assert _count_by_tenant(counter) == {"tenant_active": 10, "gated": 1}
+
+
+@pytest.mark.asyncio
+async def test_failed_gated_read_keeps_the_last_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    counter = _per_tenant_counter(monkeypatch)
+    reads: list[set[str] | Exception] = [{"tenant_gated"}, RuntimeError("down")]
+
+    def get_gated_tenants() -> set[str]:
+        result = reads.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(
+        per_tenant,
+        "fetch_ee_implementation_or_noop",
+        lambda *_args: get_gated_tenants,
+    )
+    CURRENT_TENANT_ID_CONTEXTVAR.set("tenant_gated")
+    await per_tenant_request_callback(_make_info(duration=0.1))
+    # The refresh window ends and the next read fails.
+    monkeypatch.setattr(per_tenant, "_gated_tenants_next_read", 0.0)
+    await per_tenant_request_callback(_make_info(duration=0.1))
+
+    assert reads == []
+    assert _count_by_tenant(counter) == {"gated": 2}
+
+
+def test_metrics_serves_the_instrumentator_registry_in_single_process_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(prometheus_setup, "PROMETHEUS_MULTIPROC_DIR", None)
+    registry = CollectorRegistry()
+    Counter("onyx_test_custom_registry_total", "Test", registry=registry).inc()
+    app = FastAPI()
+    prometheus_setup.expose_prometheus_metrics(app, Instrumentator(registry=registry))
+    app.dependency_overrides[verify_metrics_token] = lambda: None
+
+    with TestClient(app) as client:
+        response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert "onyx_test_custom_registry_total 1.0" in response.text
 
 
 def test_inprogress_gauge_increments_during_request() -> None:

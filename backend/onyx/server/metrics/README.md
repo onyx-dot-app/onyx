@@ -24,8 +24,8 @@ Update that page when you add a metric family, a port, or a setting.
 2. Name it `onyx_<thing>`. Counters end in `_total`. Durations end in `_seconds`, sizes in `_bytes`.
 3. Keep label cardinality bounded. Use IDs, enums, and route templates. Never use a free-form user
    string (a connector name, a raw path, an email) on a per-task or per-request series. A pull-based
-   collector, which emits one series per object, can carry such a label. A series stays exported
-   until the process ends, even at 0. For a gauge of current state keyed by tenant or request,
+   collector, which emits one series per object, can carry such a label. A label set stays exported,
+   even at 0, until code removes it. In multiprocess mode it cannot be removed. For a gauge of current state keyed by tenant or request,
    export only the keys that hold a value (see `HeldConnectionsCollector`). For a per-tenant
    counter, fold tenants that do not need their own series (see `per_tenant.py`).
 4. Multi-tenant: an HTTP-scoped or connector-scoped metric needs a `tenant_id` label, or an explicit

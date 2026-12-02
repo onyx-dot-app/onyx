@@ -126,16 +126,18 @@ class HeldConnectionsCollector(Collector):
         worker that serves a scrape can add them."""
         if self._snapshot_dir is None or self._snapshot_path is None:
             raise RuntimeError("Bug: snapshots need a snapshot directory")
-        self._snapshot_dir.mkdir(parents=True, exist_ok=True)
         temporary = self._snapshot_path.with_suffix(".tmp")
         while True:
             with self._lock:
                 rows = [[*key, count] for key, count in self._held.items()]
             try:
+                self._snapshot_dir.mkdir(parents=True, exist_ok=True)
                 temporary.write_text(json.dumps(rows))
                 os.replace(temporary, self._snapshot_path)
             except OSError:
-                logger.debug("Could not write the held connections", exc_info=True)
+                # Other workers drop this worker's connections until a write
+                # succeeds.
+                logger.warning("Could not write the held connections", exc_info=True)
             time.sleep(_HELD_SNAPSHOT_INTERVAL_SECONDS)
 
     def collect(self) -> list[GaugeMetricFamily]:

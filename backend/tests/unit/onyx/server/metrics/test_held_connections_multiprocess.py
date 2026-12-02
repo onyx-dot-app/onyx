@@ -20,6 +20,7 @@ from prometheus_client import CollectorRegistry
 from prometheus_client.parser import text_string_to_metric_families
 from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import create_engine
+from sqlalchemy.engine import Connection
 from sqlalchemy.pool import QueuePool
 
 import onyx.server.metrics.postgres_connection_pool as pool_metrics
@@ -43,7 +44,7 @@ def _hold_connections(
     engine = create_engine("sqlite://", poolclass=QueuePool, pool_size=10)
     pool_metrics.setup_postgres_connection_pool_metrics({"sync": engine})
     CURRENT_ENDPOINT_CONTEXTVAR.set("/api/chat")
-    connections = []
+    connections: list[Connection] = []
     for tenant_id, count in holds:
         CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
         connections.extend(engine.connect() for _ in range(count))

@@ -16,7 +16,6 @@ from collections.abc import Sequence
 from fastapi import Depends, FastAPI, Response
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
-    REGISTRY,
     CollectorRegistry,
     generate_latest,
 )
@@ -87,7 +86,7 @@ def expose_prometheus_metrics(
     instrumentator.instrument(app, latency_lowr_buckets=_LATENCY_BUCKETS)
 
     def metrics() -> Response:
-        registry = REGISTRY
+        registry = instrumentator.registry
         if PROMETHEUS_MULTIPROC_DIR:
             registry = CollectorRegistry()
             MultiProcessCollector(registry, path=PROMETHEUS_MULTIPROC_DIR)

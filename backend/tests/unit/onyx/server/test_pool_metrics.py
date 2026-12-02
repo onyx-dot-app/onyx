@@ -1,14 +1,19 @@
 """Unit tests for SQLAlchemy connection pool Prometheus metrics."""
 
+import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi import FastAPI
 from prometheus_client import REGISTRY
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool, QueuePool
 
+import onyx.server.metrics.postgres_connection_pool as pool_metrics
 from onyx.server.metrics.postgres_connection_pool import (
+    HeldConnectionsCollector,
     PoolStateCollector,
     _checkout_timeout_total,
     _register_pool_events,
@@ -278,6 +283,35 @@ def test_held_connections_export_only_held_connections_as_tenants_churn() -> Non
 
 
 # --- setup_postgres_connection_pool_metrics tests ---
+
+
+class _StopWriting(Exception):
+    pass
+
+
+def test_snapshot_writer_retries_when_the_directory_cannot_be_created(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A file where the snapshot directory's parent should be makes mkdir fail.
+    blocker = tmp_path / "multiproc"
+    blocker.write_text("")
+    collector = HeldConnectionsCollector(blocker / "held")
+    collector.add(("/api/chat", "sync", "tenant_a"), 2)
+    intervals: list[float] = []
+
+    def end_interval(seconds: float) -> None:
+        intervals.append(seconds)
+        if len(intervals) == 1:
+            blocker.unlink()
+        else:
+            raise _StopWriting
+
+    monkeypatch.setattr(pool_metrics.time, "sleep", end_interval)
+    with pytest.raises(_StopWriting):
+        collector.write_snapshots_forever()
+
+    [snapshot] = (blocker / "held").glob("*.json")
+    assert json.loads(snapshot.read_text()) == [["/api/chat", "sync", "tenant_a", 2]]
 
 
 def test_setup_registers_lifecycle_events_for_null_pool_engines() -> None:
