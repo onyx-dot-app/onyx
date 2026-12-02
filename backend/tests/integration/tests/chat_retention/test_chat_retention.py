@@ -262,12 +262,31 @@ def test_perform_ttl_continues_past_failing_session(
     admin_user: DATestUser,
     llm_provider: DATestLLMProvider,  # noqa: ARG001
     monkeypatch: MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> None:
     """One undeletable session must not block the rest of the batch.
 
     The worker logs and continues past a failing delete, so every other expired
     session is still removed and the task itself succeeds.
     """
+
+    # Beat starts TTL chains that the light worker runs without the patch below,
+    # and they would delete the undeletable session. Hold the chain marker for
+    # the whole test so that beat starts none.
+    redis_client = get_redis_client(tenant_id=get_current_tenant_id())
+    redis_client.set(
+        OnyxRedisLocks.CHAT_TTL_CHAIN_ACTIVE,
+        uuid.uuid4().hex,
+        ex=CELERY_CHAT_TTL_DELETE_TASK_EXPIRES,
+    )
+    request.addfinalizer(
+        lambda: redis_client.delete(OnyxRedisLocks.CHAT_TTL_CHAIN_ACTIVE)
+    )
+
+    def _keep_chain(*_: object) -> None:
+        return None
+
+    monkeypatch.setattr(ttl_tasks, "_release_chain_if_owned", _keep_chain)
 
     retention_days = 30
     poison_session = _make_old_session(admin_user, "Undeletable session")
