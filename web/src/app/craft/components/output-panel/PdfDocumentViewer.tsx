@@ -23,7 +23,10 @@ import {
   PreviewSidebar,
 } from "@/sections/file-preview/PreviewControls";
 import { useThumbnailColumn } from "@/lib/filePreview/hooks";
-import { PDF_DOCUMENT_OPTIONS } from "@/lib/filePreview/pdfjs";
+import {
+  PDF_DOCUMENT_OPTIONS,
+  PDF_THUMBNAIL_PAGE_CLASS_NAME,
+} from "@/lib/filePreview/pdfjs";
 import { WorkspaceHome } from "@/sections/output-panel/WorkspaceHome";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -395,7 +398,7 @@ function PdfThumbnail({
               suspense={false}
               renderTextLayer={false}
               renderAnnotationLayer={false}
-              devicePixelRatio={1}
+              className={PDF_THUMBNAIL_PAGE_CLASS_NAME}
               onRenderSuccess={() => setRendered(true)}
               loading={null}
               error={null}

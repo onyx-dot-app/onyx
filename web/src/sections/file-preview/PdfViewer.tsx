@@ -29,7 +29,10 @@ import { useThumbnailColumn } from "@/lib/filePreview/hooks";
 import { SvgChevronDown, SvgZoomIn, SvgZoomOut } from "@opal/icons";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
-import { PDF_DOCUMENT_OPTIONS } from "@/lib/filePreview/pdfjs";
+import {
+  PDF_DOCUMENT_OPTIONS,
+  PDF_THUMBNAIL_PAGE_CLASS_NAME,
+} from "@/lib/filePreview/pdfjs";
 
 const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const MIN_ZOOM = 0.25;
@@ -113,7 +116,7 @@ const PdfThumbnail = memo(function PdfThumbnail({
               suspense={false}
               renderTextLayer={false}
               renderAnnotationLayer={false}
-              devicePixelRatio={1}
+              className={PDF_THUMBNAIL_PAGE_CLASS_NAME}
               onLoadSuccess={(loaded) => {
                 // The viewport applies the page's rotation
                 const viewport = loaded.getViewport({ scale: 1 });
