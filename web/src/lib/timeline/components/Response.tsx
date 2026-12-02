@@ -61,14 +61,20 @@ export interface ResponseProps {
   working?: boolean;
 }
 
+interface Point {
+  x: number;
+  y: number;
+}
+
 /**
  * Keeps the turn's one cursor on its last marker (see
  * `RESPONSE_CURSOR_ANCHOR_ATTRIBUTE`). The cursor is a single element, so it
- * never restarts its pulse. Text pushes it along at once; a move between a
- * waiting slot and text, or back after it was hidden, glides. It follows its
- * marker each frame while one exists. With no marker, it holds its place
- * while the turn works (e.g. between text that ended and the next tool call),
- * and fades out, in place, once the turn has finished.
+ * never restarts its pulse. Text pushes it along at once. A shown cursor that
+ * moves between a waiting slot and text glides; a cursor that appears (first,
+ * or after it was hidden) appears at its marker. With no marker, it rests at
+ * the last marker's place while the turn works (e.g. between text that ended
+ * and the next tool call), and fades out there once the turn has finished.
+ * A hidden cursor fades out where it is and does not move.
  */
 function useTurnCursor(
   rootRef: React.RefObject<HTMLDivElement | null>,
@@ -80,65 +86,18 @@ function useTurnCursor(
     if (!root || !cursor) return;
 
     let frame: number | null = null;
-    let placed = false;
-    let visible = false;
-    let anchorKind: string | null = null;
-    let position = { x: 0, y: 0 };
-    // A glide eases from where it started to where the marker is now, so it
-    // lands smoothly also on a marker that moves, such as one under a run
-    // card that opens.
-    let glide: { from: { x: number; y: number }; start: number } | null = null;
-    const place = () => {
-      frame = null;
-      const anchors = root.querySelectorAll(
-        `[${RESPONSE_CURSOR_ANCHOR_ATTRIBUTE}]`
-      );
-      const anchor = anchors.item(anchors.length - 1);
-      // Hidden (e.g. while the turn waits for the user): fade out in place,
-      // also where the turn would hold it, and keep checking so the cursor
-      // returns once it may show again.
-      // The root's `data-cursor-hidden`, or a last marker of kind "hidden"
-      // (text that streams into an open code block), says it may not show.
-      const hidden =
-        root.hasAttribute("data-cursor-hidden") ||
-        anchor?.getAttribute(RESPONSE_CURSOR_ANCHOR_ATTRIBUTE) === "hidden";
-      if (hidden && (anchor || placed)) {
-        cursor.style.opacity = "0";
-        visible = false;
-        frame = requestAnimationFrame(place);
-        return;
-      }
-      if (!anchor) {
-        // The root's `data-working` says the turn still works.
-        if (placed && root.hasAttribute("data-working")) {
-          // Hold where it is until the next marker arrives or the turn ends.
-          frame = requestAnimationFrame(place);
-          return;
-        }
-        cursor.style.opacity = "0";
-        visible = false;
-        return;
-      }
-      const kind = anchor.getAttribute(RESPONSE_CURSOR_ANCHOR_ATTRIBUTE);
-      const now = performance.now();
-      const reduced = prefersReducedMotion();
-      if (reduced) {
-        // Reduced motion (also turned on mid-glide): no glide, the cursor
-        // jumps to its marker.
-        glide = null;
-      } else if (placed && (!visible || kind !== anchorKind)) {
-        glide = { from: position, start: now };
-      }
-      anchorKind = kind;
-      cursor.style.transition = reduced ? "none" : "opacity 250ms";
-      const rootRect = root.getBoundingClientRect();
-      const anchorRect = anchor.getBoundingClientRect();
-      // Physical offsets: the cursor sits at `left-0`, in any direction.
-      const target = {
-        x: anchorRect.left - rootRect.left,
-        y: anchorRect.top - rootRect.top,
-      };
-      position = target;
+    let shown = false;
+    // Where the cursor rests: its last marker's place, and the marker's kind.
+    let target: Point | null = null;
+    let targetKind: string | null = null;
+    // Where the cursor is drawn.
+    let drawn: Point = { x: 0, y: 0 };
+    // A glide eases from where it started to the target, so it lands smoothly
+    // also on a marker that moves, such as one under a run card that opens.
+    let glide: { from: Point; start: number } | null = null;
+
+    const draw = (to: Point, now: number) => {
+      drawn = to;
       if (glide) {
         const progress = (now - glide.start) / CURSOR_GLIDE_MS;
         if (progress >= 1) {
@@ -146,25 +105,87 @@ function useTurnCursor(
         } else {
           // Ease out (cubic).
           const eased = 1 - (1 - progress) ** 3;
-          position = {
-            x: glide.from.x + (target.x - glide.from.x) * eased,
-            y: glide.from.y + (target.y - glide.from.y) * eased,
+          drawn = {
+            x: glide.from.x + (to.x - glide.from.x) * eased,
+            y: glide.from.y + (to.y - glide.from.y) * eased,
           };
         }
       }
-      cursor.style.transform = `translate(${position.x}px, ${position.y}px)`;
-      cursor.style.opacity = "1";
-      placed = true;
-      visible = true;
-      frame = requestAnimationFrame(place);
+      cursor.style.transform = `translate(${drawn.x}px, ${drawn.y}px)`;
     };
-    const start = () => {
-      if (frame === null) place();
+    const hide = () => {
+      cursor.style.opacity = "0";
+      shown = false;
+      glide = null;
     };
 
-    start();
-    const observer = new MutationObserver(start);
-    observer.observe(root, { childList: true, subtree: true });
+    const place = () => {
+      frame = null;
+      const anchors = root.querySelectorAll(
+        `[${RESPONSE_CURSOR_ANCHOR_ATTRIBUTE}]`
+      );
+      const anchor = anchors.item(anchors.length - 1);
+      const kind = anchor?.getAttribute(RESPONSE_CURSOR_ANCHOR_ATTRIBUTE);
+      // The root's `data-cursor-hidden`, or a last marker of kind "hidden"
+      // (text that streams into an open code block), says it may not show.
+      if (root.hasAttribute("data-cursor-hidden") || kind === "hidden") {
+        hide();
+        return;
+      }
+      const now = performance.now();
+      if (!anchor) {
+        // The root's `data-working` says the turn still works: rest at the
+        // last marker's place, ending a glide toward it, until the next
+        // marker arrives or the turn ends.
+        if (!target || !root.hasAttribute("data-working")) {
+          hide();
+          return;
+        }
+        draw(target, now);
+        cursor.style.opacity = "1";
+        shown = true;
+        if (glide) frame = requestAnimationFrame(place);
+        return;
+      }
+      const reduced = prefersReducedMotion();
+      if (reduced || !shown) {
+        // Reduced motion (also turned on mid-glide), or a cursor that
+        // appears: it goes straight to its marker.
+        glide = null;
+      } else if (kind !== targetKind) {
+        glide = { from: drawn, start: now };
+      }
+      const rootRect = root.getBoundingClientRect();
+      const anchorRect = anchor.getBoundingClientRect();
+      // Physical offsets: the cursor sits at `left-0`, in any direction.
+      target = {
+        x: anchorRect.left - rootRect.left,
+        y: anchorRect.top - rootRect.top,
+      };
+      targetKind = kind ?? null;
+      cursor.style.transition = reduced ? "none" : "opacity 250ms";
+      draw(target, now);
+      cursor.style.opacity = "1";
+      shown = true;
+      frame = requestAnimationFrame(place);
+    };
+    // The frames run while a marker or a glide may move the cursor. A
+    // change to the content, or to whether the turn works or hides its
+    // cursor, places it at once, before the browser paints it, so the cursor
+    // never trails the text by a frame.
+    const placeNow = () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      place();
+    };
+
+    place();
+    const observer = new MutationObserver(placeNow);
+    observer.observe(root, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+      attributeFilter: ["data-working", "data-cursor-hidden"],
+    });
     return () => {
       observer.disconnect();
       if (frame !== null) cancelAnimationFrame(frame);
@@ -213,6 +234,7 @@ export function ResponseCursorScope({
             pulses. A pulse animates opacity, which would override the fade. */}
         <span
           ref={cursorRef}
+          data-testid="response-cursor"
           aria-hidden
           className="absolute top-0 left-0 pointer-events-none opacity-0"
         >

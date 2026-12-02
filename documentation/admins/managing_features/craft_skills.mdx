@@ -104,7 +104,7 @@ Craft skips that Skill and logs a warning. The saved bundle stays unchanged. Oth
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Slug                | Generated from the Skill name when written in Onyx or uploaded as `SKILL.md`; otherwise, the folder name or ZIP filename without `.zip`.     |
 | Root instructions   | One UTF-8 `SKILL.md` with valid YAML frontmatter at the Skill root.                                                                         |
-| Skills per ZIP      | One. Select multiple ZIP files to import a batch. A plugin ZIP can hold several Skills in `skills/<name>/SKILL.md`.                          |
+| Skills per ZIP      | One. Select multiple ZIP files to import a batch. A plugin ZIP can hold several Skills. See [Uploaded plugins](#uploaded-plugins).          |
 | Maximum ZIP size    | 25 MiB for the ZIP file.                                                                                                                     |
 | Maximum file count  | 500 files. Folders do not count.                                                                                                            |
 | Maximum file size   | 25 MiB per file in the extracted bundle.                                                                                                     |
@@ -141,7 +141,7 @@ the **...** menu shows **Upload New Version** if you can edit it and **Delete Pl
 To update a synced plugin, change it in GitHub and sync its marketplace.
 The plugin ZIP uses the same limits as a Skill bundle. Onyx uses only two parts of a plugin:
 
-- the Skills in `skills/<name>/SKILL.md`,
+- the Skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
 - the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`.
 
 Onyx keeps commands, agents, hooks and the other parts in the stored bundle, but does not use them.

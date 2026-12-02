@@ -872,7 +872,16 @@ export const connectorConfigs: Record<
   onedrive: buildOneDriveConfiguration(ONE_DRIVE_TRANSLATION_KEYS),
   gmail: {
     description: "connectors.gmail.description",
-    values: [],
+    values: [
+      {
+        type: "list",
+        label: "connectors.gmail.fields.collaborative_inbox_groups.label",
+        name: "collaborative_inbox_groups",
+        description:
+          "connectors.gmail.fields.collaborative_inbox_groups.description",
+        optional: true,
+      },
+    ],
     advanced_values: [],
   },
   bookstack: {

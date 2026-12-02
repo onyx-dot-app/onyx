@@ -30,6 +30,7 @@ from tests.external_dependency_unit.craft.marketplace.helpers import (
     OWNER,
     REPO,
     Connections,
+    catalog_with,
     existing_files,
     http_request,
     make_marketplace,
@@ -131,6 +132,73 @@ def test_preview_reads_without_writing(
     )
     assert failed.status == "failed"
     assert failed.reason is not None
+
+
+def test_preview_reads_the_skill_folders_that_plugin_json_names(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+) -> None:
+    """The 'skills' field of plugin.json adds folders to skills/, and an
+    entry's 'skills' adds to the folders of plugin.json."""
+    fake_github.push(
+        "acme",
+        "engineering",
+        {
+            ".claude-plugin/plugin.json": json.dumps(
+                {
+                    "name": "engineering",
+                    "skills": ["./skills/engineering/", "./evaluate"],
+                }
+            ).encode(),
+            "skills/review/SKILL.md": skill_md("review"),
+            "skills/engineering/tdd/SKILL.md": skill_md("tdd"),
+            "skills/engineering/triage/SKILL.md": skill_md("triage"),
+            "evaluate/SKILL.md": skill_md("evaluate"),
+            "drafts/old/SKILL.md": skill_md("old"),
+        },
+    )
+    fake_github.push(
+        OWNER,
+        REPO,
+        {
+            CLAUDE: catalog_with(
+                [
+                    {
+                        "name": "engineering",
+                        "source": {"source": "github", "repo": "acme/engineering"},
+                    },
+                    {"name": "kit", "source": "./kit", "skills": ["./extra"]},
+                ]
+            ),
+            "kit/.claude-plugin/plugin.json": json.dumps(
+                {"name": "kit", "skills": "./base"}
+            ).encode(),
+            "kit/base/SKILL.md": skill_md("base"),
+            "kit/extra/SKILL.md": skill_md("extra"),
+        },
+    )
+
+    preview = api.preview_marketplace(
+        MarketplaceSourceRequest(repository=f"{OWNER}/{REPO}"),
+        _fresh(db_session, users[0]),
+        db_session,
+    )
+
+    entries = {entry.key: entry for entry in preview.entries}
+    engineering = entries["engineering"]
+    assert engineering.status == MarketplaceEntryStatus.OK
+    assert sorted(skill.name for skill in engineering.skills) == [
+        "evaluate",
+        "review",
+        "tdd",
+        "triage",
+    ]
+    assert engineering.warnings == []
+    kit = entries["kit"]
+    assert kit.status == MarketplaceEntryStatus.OK
+    assert sorted(skill.name for skill in kit.skills) == ["base", "extra"]
 
 
 def test_preview_reads_a_folder_url_and_a_schemeless_url(

@@ -468,7 +468,7 @@ func (s *Stack) serviceEnv(p Provider, ports map[string]int, opts Options) (Env,
 			envPorts[name] = port
 		}
 	}
-	env := HostServiceEnv(envPorts)
+	env := HostServiceEnv(s.Project, envPorts)
 	return env, fileEnv, nil
 }
 

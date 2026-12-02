@@ -15,6 +15,7 @@ from onyx.skills.marketplace.models import (
     UnsupportedPlugin,
 )
 from onyx.skills.marketplace.reader import read_marketplace
+from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER
 from tests.unit.onyx.skills.marketplace_fixtures import (
     CLAUDE,
     CODEX,
@@ -126,12 +127,107 @@ def test_skills_list_entry_takes_only_the_listed_folders() -> None:
         "skills/xlsx/SKILL.md",
         "skills/xlsx/scripts/run.py",
     ]
-    assert "skills" not in _bundle_manifest(documents)
+    assert _bundle_manifest(documents)["skills"] == ["./skills/xlsx", "./skills/docx"]
     examples = _ready(result, "example-skills")
     assert sorted(skill.content.name for skill in examples.bundle.skills) == [
         "art",
         "brand",
     ]
+
+
+def test_skills_list_entry_adds_to_the_folders_that_plugin_json_names() -> None:
+    files = {
+        CLAUDE: catalog(
+            {"name": "kit", "source": "./", "skills": ["./extra", "./missing"]}
+        ),
+        ".claude-plugin/plugin.json": plugin_json("kit", skills="./base"),
+        "base/SKILL.md": skill_md("base"),
+        "extra/SKILL.md": skill_md("extra"),
+        "extra/evals/case/SKILL.md": skill_md("fixture"),
+        "other/SKILL.md": skill_md("other"),
+    }
+    entry = _ready(_complete(files), "kit")
+    assert _bundle_paths(entry) == [
+        ".claude-plugin/plugin.json",
+        "base/SKILL.md",
+        "extra/SKILL.md",
+        "extra/evals/case/SKILL.md",
+    ]
+    assert _bundle_manifest(entry)["skills"] == ["./base", "./extra"]
+    assert [skill.content.name for skill in entry.bundle.skills] == ["base", "extra"]
+    assert entry.bundle.warnings == [
+        "Onyx skips the skill folder './missing'. It has no SKILL.md."
+    ]
+
+
+def test_skills_list_entry_keeps_folder_paths_and_skips_nested_folders() -> None:
+    files = {
+        CLAUDE: catalog(
+            {
+                "name": "kit",
+                "source": "./kit",
+                "skills": [
+                    "./team-a/review",
+                    "./team-b/review",
+                    "./team-a/review/evals/case",
+                ],
+            }
+        ),
+        "kit/team-a/review/SKILL.md": skill_md("review-a"),
+        "kit/team-a/review/evals/case/SKILL.md": skill_md("fixture"),
+        "kit/team-b/review/SKILL.md": skill_md("review-b"),
+    }
+    entry = _ready(_complete(files), "kit")
+    assert [
+        (skill.content.path, skill.content.name) for skill in entry.bundle.skills
+    ] == [("team-a/review", "review-a"), ("team-b/review", "review-b")]
+    assert entry.bundle.warnings == [
+        "Onyx skips the skill folder team-a/review/evals/case. It is inside the "
+        "skill folder team-a/review."
+    ]
+
+
+def test_skills_list_entry_in_its_own_folder_adds_to_skills_dir() -> None:
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./kit", "skills": ["./extra"]}),
+        "kit/skills/base/SKILL.md": skill_md("base"),
+        "kit/extra/SKILL.md": skill_md("extra"),
+        "kit/README.md": b"# Kit\n",
+    }
+    entry = _ready(_complete(files), "kit")
+    assert [skill.content.path for skill in entry.bundle.skills] == [
+        "skills/base",
+        "extra",
+    ]
+    assert "README.md" in _bundle_paths(entry)
+
+
+def test_skills_list_entry_with_no_folder_found_is_blocked_with_the_reason() -> None:
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./kit", "skills": ["./typo"]}),
+        "kit/commands/go.md": b"Go.",
+    }
+    entry = next(entry for entry in _complete(files).entries)
+    assert entry == BlockedPlugin(
+        entry_key="kit",
+        path="kit",
+        reason=f"{NO_SKILL_OR_MCP_SERVER} Onyx skips the skill folder './typo'. "
+        "It has no SKILL.md.",
+    )
+
+
+def test_root_entry_with_null_skills_loads_no_skill_folder() -> None:
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./", "skills": None}),
+        "skills/xlsx/SKILL.md": skill_md("xlsx"),
+    }
+    (entry,) = _complete(files).entries
+    assert entry == BlockedPlugin(
+        entry_key="kit",
+        path="",
+        reason=f"{NO_SKILL_OR_MCP_SERVER} Onyx skips a 'skills' value that is "
+        "not a folder path.",
+    )
 
 
 def test_skills_list_entry_keeps_the_mcp_file_that_the_entry_names() -> None:
@@ -289,12 +385,28 @@ def test_plugin_with_only_commands_is_not_supported() -> None:
         CLAUDE: catalog({"name": "commands-only", "source": "./commands-only"}),
         "commands-only/commands/review.md": b"Review the diff.\n",
         "commands-only/hooks/hooks.json": b"{}",
+        "commands-only/docs/SKILL.md": skill_md("misplaced"),
     }
     (entry,) = _complete(files).entries
     assert entry == UnsupportedPlugin(
         entry_key="commands-only",
         reason="Onyx runs only skills and MCP servers.",
         reason_code=MarketplaceReasonCode.SKILLS_AND_MCP_ONLY,
+    )
+
+
+def test_plugin_that_names_missing_skill_folders_is_blocked_with_the_reason() -> None:
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./kit"}),
+        "kit/.claude-plugin/plugin.json": plugin_json("kit", skills=["./typo"]),
+        "kit/commands/review.md": b"Review the diff.\n",
+    }
+    (entry,) = _complete(files).entries
+    assert entry == BlockedPlugin(
+        entry_key="kit",
+        path="kit",
+        reason=f"{NO_SKILL_OR_MCP_SERVER} Onyx skips the skill folder './typo'. "
+        "It has no SKILL.md.",
     )
 
 

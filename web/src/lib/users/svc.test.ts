@@ -4,6 +4,11 @@ import { mutate } from "swr";
 import { logout } from "@/lib/users/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
+  clearWindowPlaces,
+  getWindowPlaces,
+  rememberWindowPlace,
+} from "@/lib/sidebar/windowPlaces";
+import {
   readOutputPanelPreferences,
   saveOutputPanelPreferences,
 } from "@/app/craft/services/outputPanelPreferences";
@@ -54,6 +59,9 @@ beforeEach(() => {
     "user",
     createOutputThumbnailCache(128, 16 * 1024 * 1024, "user")
   );
+  // The store caches places in memory, which outlives the storage clear.
+  clearWindowPlaces();
+  rememberWindowPlace("chat", "/app?chatId=private-chat");
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -73,6 +81,7 @@ test("successful logout removes all saved Craft tab names and preserves unrelate
   expect(sessionStorage.getItem("onyx:unseen-runs:v1")).toBeNull();
   expect(localStorage.getItem("unrelated-preference")).toBe("keep");
   expect(readOutputThumbnailCache("user")).toBeUndefined();
+  expect(getWindowPlaces()).toEqual({});
   expect(mutate).toHaveBeenCalledWith(SWR_KEYS.me, null, { revalidate: false });
 });
 

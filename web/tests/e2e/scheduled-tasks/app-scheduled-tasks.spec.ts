@@ -19,6 +19,11 @@ test.describe("Scheduled tasks in chat", () => {
 
       await tasks.openRun();
       await tasks.expectRunBanner(name);
+      await tasks.expectScheduledWindow(name);
+
+      await tasks.reopenRunFromChatLink();
+      await tasks.expectRunBanner(name);
+      await tasks.expectScheduledWindow(name);
 
       await tasks.backToTask();
       await tasks.expectRunViewed();

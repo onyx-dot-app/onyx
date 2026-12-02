@@ -147,6 +147,7 @@ def _resolve_remote_entries(
                 entry.entry,
                 entry.entry_key,
                 files.links,
+                listed_skills_only=False,
             )
             if isinstance(result, ReadyPlugin):
                 budget.add(result)

@@ -92,6 +92,7 @@ function Button({
   const labelEl = children ? (
     <ButtonLabel
       font={isLarge ? "main-ui-body" : "secondary-body"}
+      disabled={!!disabled}
       responsiveHide={responsiveHideText}
     >
       {children}

@@ -5,6 +5,26 @@ export const SYSTEM_NODE_ID = -3;
 
 export type MessageTreeState = Map<number, Message>; // key is nodeId
 
+// Keep live edits to surviving messages and restore the anchor's pre-send links.
+export function messageTreeAfterRejectedSend(
+  before: MessageTreeState,
+  live: MessageTreeState,
+  anchorNodeId: number | null
+): MessageTreeState {
+  const restored = new Map([...live].filter(([nodeId]) => before.has(nodeId)));
+  if (anchorNodeId === null) return restored;
+  const previousAnchor = before.get(anchorNodeId);
+  const liveAnchor = restored.get(anchorNodeId);
+  if (previousAnchor && liveAnchor) {
+    restored.set(anchorNodeId, {
+      ...liveAnchor,
+      childrenNodeIds: previousAnchor.childrenNodeIds,
+      latestChildNodeId: previousAnchor.latestChildNodeId,
+    });
+  }
+  return restored;
+}
+
 export function getMessageByMessageId(
   messages: MessageTreeState,
   messageId: number

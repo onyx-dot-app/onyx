@@ -1,4 +1,5 @@
 import { buildArtifactUrl } from "@/app/craft/services/apiServices";
+import { readBoundedResponseChunks } from "@/lib/fetchUtils";
 import { FetchError } from "@/lib/fetcher";
 
 export type BinaryPreviewKind = "docx" | "spreadsheet" | "audio" | "video";
@@ -30,33 +31,14 @@ export async function fetchBinaryPreview(
       response.status,
       null
     );
-  if (Number(response.headers.get("Content-Length")) > maxBytes) {
-    await response.body?.cancel();
-    return { tooLarge: true };
-  }
-  const reader = response.body?.getReader();
-  if (!reader) {
+  const body = await readBoundedResponseChunks(response, maxBytes);
+  if (body.kind === "tooLarge") return { tooLarge: true };
+  if (body.kind === "noBody") {
     const blob = await response.blob();
     return blob.size > maxBytes ? { tooLarge: true } : { blob };
   }
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maxBytes) {
-        await reader.cancel();
-        return { tooLarge: true };
-      }
-      chunks.push(new Uint8Array(value));
-    }
-  } finally {
-    reader.releaseLock();
-  }
   return {
-    blob: new Blob(chunks, {
+    blob: new Blob(body.chunks, {
       type: response.headers.get("Content-Type") || "application/octet-stream",
     }),
   };

@@ -288,7 +288,14 @@ def test_a_run_takes_the_status_of_its_chat_response(
     assert run.status == run_status
     assert run.version == version
     assert _notification_links(db_session, owner) == (
-        [(notification, f"/app?chatId={run.chat_session_id}")] if notification else []
+        [
+            (
+                notification,
+                f"/app?chatId={run.chat_session_id}&scheduledTask={run.task_id}",
+            )
+        ]
+        if notification
+        else []
     )
     if run_status == ScheduledTaskRunStatus.SUCCEEDED:
         assert run.summary == "Three meetings and one launch."

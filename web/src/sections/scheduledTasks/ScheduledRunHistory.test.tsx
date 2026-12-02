@@ -109,7 +109,7 @@ it("opens a run's chat and leaves a run without a chat closed", async () => {
   await user.click(rows[0]!);
   await waitFor(() =>
     expect(window.location.pathname + window.location.search).toBe(
-      "/app?chatId=chat-chat"
+      "/app?chatId=chat-chat&scheduledTask=task"
     )
   );
 });

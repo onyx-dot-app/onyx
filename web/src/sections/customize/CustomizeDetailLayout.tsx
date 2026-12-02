@@ -84,7 +84,7 @@ export default function CustomizeDetailLayout<T extends string>({
                   key="actions"
                   flexDirection="row"
                   justifyContent="start"
-                  alignItems="start"
+                  alignItems="center"
                   height="auto"
                   gap={2}
                 >

@@ -61,7 +61,7 @@ export async function switchModel(page: Page, modelName: string) {
 
 export async function startNewChat(page: Page) {
   // An agent's page is in the Agents window; the Chats tab brings back the
-  // Chat sidebar. In Chat, the tab keeps the open chat.
+  // Chat sidebar, where New Session starts over.
   await new AppShellPage(page).clickRailTab("chat");
   await page.getByTestId("AppSidebar/new-session").click();
   await expect(page.getByTestId("chat-intro")).toBeVisible();

@@ -267,6 +267,10 @@ const ChatUI = React.memo(
       }
     }
 
+    // The latest answer shows its actions without hover: the last row, or
+    // every response of a multi-model turn after the last question.
+    const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
+
     const renderRow = (message: Message, i: number) => {
       const messageReactComponentKey = messageRowId(message);
       const rowsFromEnd = messages.length - i;
@@ -334,6 +338,7 @@ const ChatUI = React.memo(
                 }
                 onMessageSelection={onMessageSelection}
                 selectionDisabled={chatState !== "input"}
+                alwaysShowFooter={i === latestUserIndex}
               />
             )}
           </WindowedRow>
@@ -408,6 +413,7 @@ const ChatUI = React.memo(
                 processingDurationSeconds={message.processingDurationSeconds}
                 timeSent={message.timeSent}
                 hideFooter={message.type === "error" || continued}
+                alwaysShowFooter={i === messages.length - 1}
                 disableTTS={message.type === "error"}
               />
             )}

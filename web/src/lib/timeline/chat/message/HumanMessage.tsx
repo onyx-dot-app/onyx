@@ -241,11 +241,6 @@ const HumanMessage = React.memo(function HumanMessage({
         gap={0.5}
         className={cn("mt-1", MESSAGE_FOOTER_REVEAL)}
       >
-        {timeSent && (
-          <div className="px-1">
-            <MessageTime timeSent={timeSent} />
-          </div>
-        )}
         {currentMessageInd !== undefined &&
           onMessageSelection &&
           otherMessagesCanSwitchTo &&
@@ -292,6 +287,11 @@ const HumanMessage = React.memo(function HumanMessage({
             }
             data-testid="HumanMessage/edit-button"
           />
+        )}
+        {timeSent && (
+          <div className="px-1">
+            <MessageTime timeSent={timeSent} />
+          </div>
         )}
       </Section>
     </Section>

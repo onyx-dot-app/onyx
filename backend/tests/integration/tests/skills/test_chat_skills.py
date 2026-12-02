@@ -2,9 +2,11 @@
 skills tools, and the SKILL.md of each skill that a message picked, saved when
 the message is accepted and sent after it on every later turn."""
 
+import io
 import json
 import threading
 import time
+import zipfile
 from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID, uuid4
@@ -36,7 +38,7 @@ from onyx.server.query_and_chat.models import (
 )
 from onyx.server.query_and_chat.streaming_models import StreamingType
 from onyx.skills.bundle import build_skill_md
-from onyx.skills.chat import MAX_SKILL_PROMPT_BYTES
+from onyx.skills.chat import MAX_SKILL_PROMPT_BYTES, truncate_catalog_description
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
@@ -130,6 +132,73 @@ def test_chat_agent_reads_a_skill_from_its_catalog(
         (StreamingType.CUSTOM_TOOL_DELTA.value, "skills_read"),
     ]
     assert tool_packets[1]["data"] == {"skill": skill.name}
+
+
+def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    """A plugin can keep skills outside skills/<name>/ and list their folders
+    in 'skills' in plugin.json. A description over 1,024 characters is kept
+    and cut only in the catalog."""
+    name = f"nested-skill-{uuid4().hex[:8]}"
+    description = f"Triage bugs {uuid4().hex}. " + "Read the logs first. " * 80
+    skill_md = build_skill_md(
+        name=name,
+        description=description,
+        instructions_markdown=f"Find the failing step. Marker {uuid4().hex}.",
+    )
+    bundle = io.BytesIO()
+    with zipfile.ZipFile(bundle, "w") as bundle_zip:
+        bundle_zip.writestr(
+            ".claude-plugin/plugin.json",
+            json.dumps(
+                {
+                    "name": f"engineering-{uuid4().hex[:8]}",
+                    "skills": ["./skills/engineering/"],
+                }
+            ),
+        )
+        bundle_zip.writestr(f"skills/engineering/{name}/SKILL.md", skill_md)
+
+    preview = SkillManager.inspect_plugin_upload(admin_user, bundle.getvalue())
+    assert [(skill.path, skill.name) for skill in preview.skills] == [
+        (f"skills/engineering/{name}", name)
+    ]
+    assert preview.warnings == []
+    assert preview.skills[0].warnings == []
+    upload = SkillManager.upload_plugin(admin_user, bundle.getvalue())
+    chat_session = ChatSessionManager.create(user_performing_action=admin_user)
+    try:
+        assert upload.enabled
+        mock_llm.conversation(
+            "chat",
+            tool_call_reply(
+                ToolCall(id="call_read", name="skills_read", arguments={"name": name}),
+                conditions=RequestConditions(
+                    prompt_contains=[
+                        f"- {name}: {truncate_catalog_description(description)}"
+                    ]
+                ),
+            ),
+            Reply(
+                text="Bugs triaged.",
+                conditions=RequestConditions(has_results_for=["call_read"]),
+            ),
+        )
+
+        response = ChatSessionManager.send_message(
+            chat_session_id=chat_session.id,
+            message="Triage the bugs.",
+            user_performing_action=admin_user,
+        )
+
+        assert response.error is None, f"Unexpected stream error: {response.error}"
+        assert response.full_message == "Bugs triaged."
+        _, answer_request = mock_llm.requests_in("chat")
+        assert _as_read(skill_md) in (answer_request.tool_result("call_read") or "")
+    finally:
+        ChatSessionManager.hard_delete(chat_session, admin_user)
+        SkillManager.delete_custom(upload.plugin, admin_user)
 
 
 def _as_read(text: str) -> str:
