@@ -17021,6 +17021,7 @@
       "weekly": "{days} a las {time}"
     },
     "list": {
+      "all": "Todas las tareas",
       "new": "Nueva tarea"
     },
     "actions": {

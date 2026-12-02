@@ -50,8 +50,17 @@ import { SidebarTab } from "@opal/components";
 import { ChatSession } from "@/app/app/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useCreateModal } from "@opal/components";
-import { SvgEditBig, SvgFolderPlus, SvgPlus, SvgSearchMenu } from "@opal/icons";
-import { NEW_SCHEDULED_TASK_PATH } from "@/lib/scheduledTasks/paths";
+import {
+  SvgClock,
+  SvgEditBig,
+  SvgFolderPlus,
+  SvgPlus,
+  SvgSearchMenu,
+} from "@opal/icons";
+import {
+  NEW_SCHEDULED_TASK_PATH,
+  SCHEDULED_TASKS_PATH,
+} from "@/lib/scheduledTasks/paths";
 import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTasksSidebarContent";
 import ChatSearchCommandMenu, {
   ChatSearchTrigger,
@@ -397,6 +406,17 @@ export default function AppSidebar() {
         ) : shownWindow === "scheduled" ? (
           <>
             <BrandedSidebarHeader>
+              <div data-testid="AppSidebar/all-scheduled-tasks">
+                <SidebarTab
+                  icon={SvgClock}
+                  {...navigation.linkTo(SCHEDULED_TASKS_PATH, {
+                    scroll: false,
+                  })}
+                  selected={pathname === SCHEDULED_TASKS_PATH}
+                >
+                  {tScheduledTasks("list.all")}
+                </SidebarTab>
+              </div>
               <div data-testid="new-scheduled-task">
                 <SidebarTab
                   icon={SvgPlus}

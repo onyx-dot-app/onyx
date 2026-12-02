@@ -17021,6 +17021,7 @@
       "weekly": "{days} {time}"
     },
     "list": {
+      "all": "모든 작업",
       "new": "새 작업"
     },
     "actions": {

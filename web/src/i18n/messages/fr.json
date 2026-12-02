@@ -17021,6 +17021,7 @@
       "weekly": "{days} à {time}"
     },
     "list": {
+      "all": "Toutes les tâches",
       "new": "Nouvelle tâche"
     },
     "actions": {

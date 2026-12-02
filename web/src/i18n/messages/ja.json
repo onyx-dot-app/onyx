@@ -17021,6 +17021,7 @@
       "weekly": "毎週{days} {time}"
     },
     "list": {
+      "all": "すべてのタスク",
       "new": "新しいタスク"
     },
     "actions": {

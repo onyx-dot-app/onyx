@@ -36,6 +36,17 @@ export class AppScheduledTasksPage {
     ).toBeVisible();
   }
 
+  /** From the new-task form, the sidebar's All Tasks entry returns to the
+   * task list and shows as selected. */
+  async openListFromNewTaskForm(): Promise<void> {
+    await this.page.getByTestId("new-scheduled-task").first().click();
+    await expect(this.page).toHaveURL(/\/app\/scheduled-tasks\/new$/);
+    const allTasks = this.page.getByTestId("AppSidebar/all-scheduled-tasks");
+    await allTasks.click();
+    await expect(this.page).toHaveURL(new RegExp(`${LIST_PATH}$`));
+    await expect(allTasks.locator('[aria-current="true"]')).toBeVisible();
+  }
+
   /** Open a suggestion on the list page; it fills the new-task form. */
   async openSuggestion(templateId: string): Promise<void> {
     await this.page

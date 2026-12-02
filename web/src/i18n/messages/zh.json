@@ -17021,6 +17021,7 @@
       "weekly": "{days} {time}"
     },
     "list": {
+      "all": "全部任务",
       "new": "新建任务"
     },
     "actions": {

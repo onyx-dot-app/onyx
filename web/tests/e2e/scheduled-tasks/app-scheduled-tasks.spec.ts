@@ -32,6 +32,15 @@ test.describe("Scheduled tasks in chat", () => {
     }
   });
 
+  test("the sidebar's All Tasks entry opens the task list", async ({
+    page,
+  }, testInfo) => {
+    await loginAsWorkerUser(page, testInfo.workerIndex);
+    const tasks = new AppScheduledTasksPage(page);
+    await tasks.gotoList();
+    await tasks.openListFromNewTaskForm();
+  });
+
   test("a suggestion fills the new task form", async ({ page }, testInfo) => {
     await loginAsWorkerUser(page, testInfo.workerIndex);
     const tasks = new AppScheduledTasksPage(page);
