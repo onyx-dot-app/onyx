@@ -17,11 +17,3 @@ export const PDF_DOCUMENT_OPTIONS = {
   iccUrl: `${assetRoot}iccs/`,
   isEvalSupported: false,
 };
-
-/**
- * A thumbnail page's class: its drawing scales to the thumbnail box's width,
- * which a scrollbar or the card's border can make narrower than the width
- * the page draws at.
- */
-export const PDF_THUMBNAIL_PAGE_CLASS_NAME =
-  "w-full min-w-0! [&_canvas]:w-full! [&_canvas]:h-auto!";

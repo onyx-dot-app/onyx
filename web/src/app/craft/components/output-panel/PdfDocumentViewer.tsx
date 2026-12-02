@@ -22,11 +22,8 @@ import {
   DocumentToolbar,
   PreviewSidebar,
 } from "@/sections/file-preview/PreviewControls";
-import { useThumbnailColumn } from "@/lib/filePreview/hooks";
-import {
-  PDF_DOCUMENT_OPTIONS,
-  PDF_THUMBNAIL_PAGE_CLASS_NAME,
-} from "@/lib/filePreview/pdfjs";
+import { useThumbnailColumn, useThumbnailWidth } from "@/lib/filePreview/hooks";
+import { PDF_DOCUMENT_OPTIONS } from "@/lib/filePreview/pdfjs";
 import { WorkspaceHome } from "@/sections/output-panel/WorkspaceHome";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -78,6 +75,7 @@ export default function PdfDocumentViewer({
   const { pdf, failed, generation, pageNumber, pageSize } = documentState;
   const [zoom, setZoom] = useState<Zoom>("width");
   const thumbnails = useThumbnailColumn();
+  const thumbnailWidth = useThumbnailWidth();
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const pageCount = pdf?.numPages ?? 0;
@@ -304,7 +302,7 @@ export default function PdfDocumentViewer({
               label={t("thumbnails.resize")}
               initialWidth={144}
             >
-              {(width) => (
+              {() => (
                 <div
                   className="h-full overflow-y-auto overscroll-contain p-2"
                   aria-label={t("thumbnails.label")}
@@ -315,7 +313,10 @@ export default function PdfDocumentViewer({
                         key={`${generation}:${index + 1}`}
                         page={index + 1}
                         active={activePage === index + 1}
-                        width={Math.max(40, width - 24)}
+                        width={thumbnailWidth.width}
+                        observeBox={
+                          index === 0 ? thumbnailWidth.observeBox : undefined
+                        }
                         isActive={isActive}
                         onSelect={() => selectPage(index + 1)}
                       />
@@ -359,12 +360,16 @@ function PdfThumbnail({
   page,
   active,
   width,
+  observeBox,
   isActive,
   onSelect,
 }: {
   page: number;
   active: boolean;
+  // The box's width, which the page draws at; 0 until measured
   width: number;
+  // Measures the box, on one thumbnail of the column
+  observeBox?: (box: HTMLDivElement | null) => void;
   isActive: boolean;
   onSelect: () => void;
 }) {
@@ -390,15 +395,17 @@ function PdfThumbnail({
       onClick={onSelect}
     >
       <div className="flex flex-col gap-1">
-        <div className="flex aspect-[3/4] items-center justify-center overflow-hidden bg-background-neutral-00">
-          {shouldRender && (
+        <div
+          ref={observeBox}
+          className="flex aspect-[3/4] items-center justify-center overflow-hidden bg-background-neutral-00"
+        >
+          {shouldRender && width > 0 && (
             <Page
               pageNumber={page}
               width={width}
               suspense={false}
               renderTextLayer={false}
               renderAnnotationLayer={false}
-              className={PDF_THUMBNAIL_PAGE_CLASS_NAME}
               onRenderSuccess={() => setRendered(true)}
               loading={null}
               error={null}
