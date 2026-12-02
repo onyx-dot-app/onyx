@@ -4,6 +4,69 @@ entries:
   - annotations:
       artifacthub.io/changes: |
         - kind: removed
+          description: Onyx Craft. configMap.ENABLE_CRAFT is no longer read, and
+            the chart fails to render when it is "true". The Craft sandbox pod
+            template, the sandbox image prepuller, the Craft Kubernetes version
+            check, the sandbox push Secret (auth.sandboxPushSecret) and its
+            NetworkPolicy (sandboxPushPolicy) are removed.
+            craft.sandboxRuntime still selects the chat sandbox runtime.
+        - kind: changed
+          description: The scheduled-tasks worker no longer depends on ENABLE_CRAFT.
+      category: Productivity
+      images: |
+        - name: webserver
+          image: docker.io/onyxdotapp/onyx-web-server:latest
+        - name: background
+          image: docker.io/onyxdotapp/onyx-backend:latest
+      licenses: MIT
+      org.opencontainers.image.source: https://github.com/onyx-dot-app/onyx
+    apiVersion: v2
+    appVersion: v5.2.0
+    created: "2026-12-02T21:50:26.173778967Z"
+    dependencies:
+    - alias: postgresql
+      condition: postgresqlOperator.enabled,postgresql.enabled
+      name: cloudnative-pg
+      repository: https://cloudnative-pg.github.io/charts
+      version: 0.26.0
+    - condition: postgresql.installCRDs,postgresqlOperator.enabled,postgresql.enabled
+      name: onyx-cnpg-crds
+      repository: file://../onyx-cnpg-crds
+      version: 0.1.0
+    - condition: opensearch.enabled
+      name: opensearch
+      repository: https://opensearch-project.github.io/helm-charts
+      version: 3.11.0
+    - alias: nginx
+      condition: nginx.enabled
+      name: ingress-nginx
+      repository: https://kubernetes.github.io/ingress-nginx
+      version: 4.13.3
+    - condition: redisOperator.enabled,redis.enabled
+      name: redis-operator
+      repository: https://ot-container-kit.github.io/helm-charts
+      version: 0.24.0
+    - condition: redis.enabled
+      name: redis
+      repository: https://ot-container-kit.github.io/helm-charts
+      version: 0.16.6
+    - condition: minio.enabled
+      name: minio
+      repository: https://charts.min.io/
+      version: 5.4.0
+    description: Onyx application and sandbox deployment chart
+    digest: 770df5a41b6ff0df3e5bfb59751c73bf86475c38b5ae893eaf875cb93be990cd
+    home: https://www.onyx.app/
+    name: onyx
+    sources:
+    - https://github.com/onyx-dot-app/onyx
+    type: application
+    urls:
+    - https://github.com/onyx-dot-app/onyx/releases/download/helm/onyx-0.12.0/onyx-0.12.0.tgz
+    version: 0.12.0
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: removed
           description: The code-interpreter subchart, codeInterpreter.* and
             code-interpreter.* values, and CODE_INTERPRETER_BASE_URL. Chats run
             Python through the sandbox tools (harnessSandbox or Firecracker).
@@ -12900,4 +12963,4 @@ entries:
     urls:
     - https://github.com/onyx-dot-app/onyx/releases/download/onyx-stack-0.2.4/onyx-stack-0.2.4.tgz
     version: 0.2.4
-generated: "2026-11-30T23:02:55.861541511Z"
+generated: "2026-12-02T21:50:26.174251317Z"
