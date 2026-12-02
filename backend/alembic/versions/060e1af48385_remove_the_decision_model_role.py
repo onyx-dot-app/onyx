@@ -24,5 +24,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # The role held no data that any feature read; it starts unassigned.
+    # Not restored on downgrade. Rolled-back code (get_decision_client) finds no
+    # decision model until one is selected again.
     pass

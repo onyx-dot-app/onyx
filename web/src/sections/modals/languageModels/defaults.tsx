@@ -109,7 +109,7 @@ function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
 /** The candidates for each affected default, and whether they are known. */
 export interface DefaultCandidates {
   candidates: (role: DefaultRole) => LLMProviderView[];
-  /** Both candidate lists loaded. Until then, a default must not be moved or
+  /** The candidate list loaded. Until then, a default must not be moved or
    *  cleared: an empty list would read as "no other model". */
   ready: boolean;
 }

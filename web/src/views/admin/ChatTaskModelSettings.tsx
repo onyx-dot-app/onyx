@@ -9,10 +9,7 @@ import { SimpleModelSelector } from "@/lib/languageModels/components";
 import { filterModelConfigurations } from "@/lib/languageModels/options";
 import { findProviderOwningModelConfig } from "@/lib/languageModels/utils";
 import { useSettings } from "@/lib/settings/hooks";
-import type {
-  DefaultModel,
-  ModelOptionProvider,
-} from "@/lib/languageModels/types";
+import type { DefaultModel } from "@/lib/languageModels/types";
 import {
   deleteDefaultChatNamingModel,
   deleteDefaultSearchSelectionModel,
@@ -22,21 +19,27 @@ import {
 
 // Background tasks with their own language model. Each row reads and writes
 // one designation; the Global Default row leaves it unset.
-type TaskModel = "chatNaming";
+type TaskModel = "chatNaming" | "searchSelection";
 
 const TASK_COPY = {
   chatNaming: {
     section: "chatNaming",
     updateFailed: "toasts.chatNamingUpdateFailed",
   },
+  searchSelection: {
+    section: "searchDecisionModel",
+    updateFailed: "toasts.searchDecisionUpdateFailed",
+  },
 } as const;
 
 const SAVE_TASK_MODEL = {
   chatNaming: setDefaultChatNamingModel,
+  searchSelection: setDefaultSearchSelectionModel,
 } as const;
 
 const CLEAR_TASK_MODEL = {
   chatNaming: deleteDefaultChatNamingModel,
+  searchSelection: deleteDefaultSearchSelectionModel,
 } as const;
 
 interface TaskModelSettingProps {
@@ -46,10 +49,19 @@ interface TaskModelSettingProps {
 function TaskModelSetting({ task }: TaskModelSettingProps) {
   const t = useTranslations("admin.chatPreferences");
   const settings = useSettings();
-  const { llmProviders, defaultChatNaming, modelPaging, refetch, error } =
-    useAdminLanguageModels();
+  const {
+    llmProviders,
+    defaultChatNaming,
+    defaultSearchSelection,
+    modelPaging,
+    refetch,
+    error,
+  } = useAdminLanguageModels();
   const copy = TASK_COPY[task];
-  const current = defaultChatNaming;
+  const current = {
+    chatNaming: defaultChatNaming,
+    searchSelection: defaultSearchSelection,
+  }[task];
 
   const modelConfigId = useMemo(() => {
     if (!current || !llmProviders) return null;
@@ -146,101 +158,10 @@ export function ChatNamingModelSetting() {
   return <TaskModelSetting task="chatNaming" />;
 }
 
-function modelConfigurationId(
-  providers: ModelOptionProvider[] | undefined,
-  model: DefaultModel | null
-): number | null {
-  if (!model || !providers) return null;
-  return (
-    providers
-      .find((provider) => provider.id === model.provider_id)
-      ?.model_configurations.find((config) => config.name === model.model_name)
-      ?.id ?? null
-  );
-}
-
 /**
  * Model that picks which retrieved documents an answer uses. Unset, search
  * uses the chat's own model.
  */
 export function SearchSelectionModelSetting() {
-  const t = useTranslations("admin.chatPreferences");
-  const settings = useSettings();
-  const { llmProviders, defaultSearchSelection, modelPaging, refetch, error } =
-    useAdminLanguageModels();
-
-  const value = modelConfigurationId(llmProviders, defaultSearchSelection);
-  const languageProviders = useMemo(
-    () =>
-      llmProviders
-        ? filterModelConfigurations(llmProviders, { keep: value })
-        : [],
-    [llmProviders, value]
-  );
-  async function handleChange(modelId: number | null) {
-    const provider =
-      modelId === null
-        ? null
-        : findProviderOwningModelConfig(languageProviders, modelId);
-    const model = provider?.model_configurations.find(
-      (configuration) => configuration.id === modelId
-    );
-    if (modelId !== null && (!provider || !model)) {
-      toast.error(t("toasts.providerResolveFailed"));
-      return;
-    }
-    try {
-      if (provider && model) {
-        await setDefaultSearchSelectionModel(provider.id, model.name);
-      } else if (defaultSearchSelection) {
-        await deleteDefaultSearchSelectionModel();
-      }
-      await refetch();
-    } catch (error) {
-      toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : t("toasts.searchDecisionUpdateFailed")
-      );
-    }
-  }
-
-  useErrorToast(error, {
-    id: "search-selection-model-load-failed",
-    message: t("taskModels.loadFailed"),
-    retry: {
-      label: t("taskModels.retry.label"),
-      onRetry: () => void refetch(),
-    },
-  });
-
-  let control: React.ReactNode;
-  if (!llmProviders && !error) {
-    control = <DropdownLoader />;
-  } else {
-    control = (
-      <SimpleModelSelector
-        nullable
-        globalDefault={{ label: t("taskModels.chatDefault.label") }}
-        providers={languageProviders}
-        value={value}
-        disabled={!!error}
-        isError={error ? true : undefined}
-        grouped={!settings.hide_provider_grouping}
-        modelPaging={modelPaging}
-        onChange={(modelId) => handleChange(modelId)}
-      />
-    );
-  }
-
-  return (
-    <InputHorizontal
-      title={t("searchDecisionModel.title")}
-      description={t("searchDecisionModel.description")}
-      withLabel
-      fillInput
-    >
-      {control}
-    </InputHorizontal>
-  );
+  return <TaskModelSetting task="searchSelection" />;
 }

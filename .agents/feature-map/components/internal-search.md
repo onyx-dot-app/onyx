@@ -130,9 +130,9 @@ candidate sections together, so it can compare across documents. `RerankingModel
 `natural_language_processing/search_nlp_models.py`, but only the unused
 `warm_up_cross_encoder` builds one.
 
-**No decision model.** Search does not use the DECISION model. An admin can
-set one ([[llm-providers]]), but selection and expansion always use
-`selection_llm`.
+**No decision model.** Search does not use the DECISION model. No role selects
+one ([[llm-providers]]), so selection and expansion use `selection_llm`, with the
+primary model as fallback (see below).
 
 **Three model clients.** Query expansion, scope and time decisions, and Slack
 query processing use the agent's primary model. LLM selection and relevance

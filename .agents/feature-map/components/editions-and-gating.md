@@ -292,8 +292,7 @@ to the no-op when no PostHog client is configured.
   check the tier where the value is read, or clear it on downgrade, as
   `backend/onyx/server/settings/store.py:clear_chat_retention` does from
   `downgrade_to_community`.
-- `add-feature-flag` **Add a feature flag.** Copy `SEARCH_DECISION_RERANK_EXPANSION_FLAG` and its reader in
-  `backend/onyx/tools/tool_implementations/search/search_tool.py`. Call
+- `add-feature-flag` **Add a feature flag.** Name the flag key as a constant. Call
   `get_default_feature_flag_provider()` at request time, and decide what
   self-hosted gets ([[#flags-off-self-hosted]]). List the flags with
   `git grep -n "feature_enabled_for_user_tenant\|feature_variant_for_tenant" backend`.
