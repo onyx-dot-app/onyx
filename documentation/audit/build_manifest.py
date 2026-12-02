@@ -137,6 +137,7 @@ COMPONENT_MAP = [
             "file-store-and-user-files",
             "projects",
             "skills",
+            "agent-runtime",
             "craft-sandboxes",
         ],
     ),
