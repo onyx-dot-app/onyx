@@ -72,15 +72,12 @@ ROLE_REQUIREMENTS: dict[ModelRole, tuple[frozenset[LLMModelFlowType], ...]] = {
     ModelRole.CHAT_NAMING: (frozenset({LLMModelFlowType.CHAT}),),
     ModelRole.SEARCH_SELECTION: (frozenset({LLMModelFlowType.CHAT}),),
     ModelRole.DECISION: (frozenset({LLMModelFlowType.DECISION}),),
-    ModelRole.CRAFT: (frozenset({LLMModelFlowType.CHAT}),),
     ModelRole.IMAGE_GENERATION: (frozenset({LLMModelFlowType.IMAGE_GENERATION}),),
 }
 
 # Roles whose model users pick from chat model lists, so holding one makes the
 # model visible. The others run in the background or are image models.
-_VISIBLE_ROLES = frozenset(
-    {ModelRole.CHAT, ModelRole.IMAGE_PROCESSING, ModelRole.CRAFT}
-)
+_VISIBLE_ROLES = frozenset({ModelRole.CHAT, ModelRole.IMAGE_PROCESSING})
 
 
 def model_can_hold_role(

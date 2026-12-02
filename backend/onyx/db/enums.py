@@ -807,7 +807,6 @@ class ModelRole(str, PyEnum):
     CHAT_NAMING = "chat_naming"
     SEARCH_SELECTION = "search_selection"
     DECISION = "decision"
-    CRAFT = "craft"
     IMAGE_GENERATION = "image_generation"
 
 

@@ -1,7 +1,7 @@
 """add model_role table
 
 Revision ID: 609429379ca0
-Revises: 5b34675f100f
+Revises: d50e6cd658ac
 Create Date: 2026-11-25 15:31:09.986790
 
 Moves the deployment's model choices ("which model answers chats") out of the
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = "609429379ca0"
-down_revision = "5b34675f100f"
+down_revision = "d50e6cd658ac"
 branch_labels = None
 depends_on = None
 
@@ -28,7 +28,6 @@ MODEL_ROLES = (
     "CHAT_NAMING",
     "SEARCH_SELECTION",
     "DECISION",
-    "CRAFT",
     "IMAGE_GENERATION",
 )
 
@@ -39,7 +38,6 @@ ROLE_FROM_FLOW = {
     "CHAT_NAMING": "CHAT_NAMING",
     "SEARCH_SELECTION": "SEARCH_SELECTION",
     "DECISION": "DECISION",
-    "CRAFT": "CRAFT",
 }
 
 JOB_FLOWS = ("CHAT_NAMING", "SEARCH_SELECTION", "CRAFT", "CONTEXTUAL_RAG")
@@ -115,7 +113,7 @@ def downgrade() -> None:
     )
 
     # The job flows existed only to carry a default; restore the held ones.
-    for role in ("CHAT_NAMING", "SEARCH_SELECTION", "CRAFT"):
+    for role in ("CHAT_NAMING", "SEARCH_SELECTION"):
         op.execute(
             sa.text(
                 "INSERT INTO llm_model_flow "
