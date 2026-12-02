@@ -67,7 +67,7 @@ See [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker).
 
 | Destination | Proxy behavior |
 | --- | --- |
-| **Onyx API** | Allows the configured API host. Chat sandboxes have no Onyx credential, so the proxy refuses the request. |
+| **Onyx API** | Allows the configured API host and adds the sandbox's stored Onyx token if it has one. Chat sandboxes get no token, so the proxy refuses their requests. A token that Craft stored no longer authenticates. |
 | **Connected App or MCP server** | Matches the request to the integration, applies its policy, then adds the organization or user credential. |
 | **Other public destination** | Forwards the request with its own headers. The proxy adds no credentials and applies no App policy or approval. On the host of a connected MCP server, the proxy blocks a path outside the server's endpoint. |
 | **Private or internal destination** | Blocks loopback, private networks, link-local addresses and cloud metadata. A private address of a connected MCP server is allowed when [SSRF Protection](/admins/advanced_configs/security_hardening#ssrf-protection) is **Allow Private Network** or **Disabled**, and a loopback address only when it is **Disabled**. A private App address stays blocked. Link-local addresses and cloud metadata stay blocked. |

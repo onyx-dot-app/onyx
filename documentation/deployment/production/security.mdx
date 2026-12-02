@@ -181,7 +181,10 @@ or set `serviceAccount.name`.
   the API server and the Celery workers use their ServiceAccount token to manage the pods.
   Keep `serviceAccount.automount: true`.
 - Without chat sandbox pods (`harnessSandbox.enabled: false`, or `craft.sandboxRuntime: off`),
-  Onyx pods do not call the Kubernetes API. You can create a dedicated ServiceAccount without a token:
+  the API server and the Celery workers do not call the Kubernetes API.
+  You can create a dedicated ServiceAccount without a token. The sandbox proxy,
+  which runs with Firecracker or with sandbox pods, uses its own ServiceAccount (`sandboxProxy.serviceAccount`),
+  so this setting does not change it:
 
 ```yaml values.yaml
 # Only when chat sandbox pods are off
