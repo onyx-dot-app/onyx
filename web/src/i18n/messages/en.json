@@ -12771,6 +12771,29 @@
           },
           "activity": "Using {tool}",
           "open": "Open {name}"
+        },
+        "scheduledTasks": {
+          "create": {
+            "status": "{phase, select, running {Creating a scheduled task} failed {Could not create the scheduled task} canceled {Canceled} other {Created a scheduled task}}"
+          },
+          "update": {
+            "status": "{phase, select, running {Updating the scheduled task} failed {Could not update the scheduled task} canceled {Canceled} other {Updated the scheduled task}}"
+          },
+          "delete": {
+            "status": "{phase, select, running {Deleting the scheduled task} failed {Could not delete the scheduled task} canceled {Canceled} other {Deleted the scheduled task}}"
+          },
+          "list": {
+            "status": "{phase, select, running {Checking scheduled tasks} failed {Could not check scheduled tasks} canceled {Canceled} other {Checked scheduled tasks}}"
+          },
+          "runNow": {
+            "status": "{phase, select, running {Starting a run of the scheduled task} failed {Could not start the scheduled task} canceled {Canceled} other {Started a run of the scheduled task}}"
+          },
+          "task": {
+            "nextRun": "{schedule} · Next run {time} · {timeZone}",
+            "noNextRun": "{schedule} · No next run",
+            "paused": "{schedule} · Paused",
+            "open": "Open"
+          }
         }
       },
       "toolApproval": {

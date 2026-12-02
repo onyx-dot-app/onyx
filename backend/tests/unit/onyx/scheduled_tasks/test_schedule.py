@@ -10,8 +10,8 @@ from croniter import croniter
 from dateutil.rrule import rrulestr
 from pydantic import TypeAdapter, ValidationError
 
-from onyx.server.features.scheduled_tasks import schedule
-from onyx.server.features.scheduled_tasks.schedule import (
+from onyx.scheduled_tasks import schedule
+from onyx.scheduled_tasks.schedule import (
     AdvancedPayload,
     DailyWeeklyPayload,
     EditorMode,
@@ -19,8 +19,10 @@ from onyx.server.features.scheduled_tasks.schedule import (
     EditorState,
     IntervalPayload,
     TimezoneName,
+    calendar_schedule_rrule,
     compile_to_rrule,
     compute_next_dispatch_at,
+    cron_schedule_rrule,
     cron_to_rrule,
     decode_editor_state,
     describe_rrule,
@@ -1074,3 +1076,126 @@ def test_a_rule_with_no_editor_form_has_no_editor_state(rule_line: str) -> None:
         decode_editor_state(f"DTSTART:20260105T093000\nRRULE:{rule_line}", "interval")
         is None
     )
+
+
+NOW = datetime(2026, 12, 2, 22, 0, tzinfo=UTC)
+
+
+def test_a_cron_schedule_that_is_not_recurring_runs_once_at_the_next_match() -> None:
+    # 14:30 on Dec 2 in Los Angeles is 22:30 UTC, after NOW (14:00 local).
+    rule = cron_schedule_rrule("30 14 * * *", False, LA, NOW)
+
+    assert rule == "DTSTART:20261202T143000\nRRULE:FREQ=DAILY;COUNT=1"
+    assert next_fires(rule, LA, NOW, 3) == [datetime(2026, 12, 2, 22, 30, tzinfo=UTC)]
+    assert describe_rrule(validate_rrule(rule, LA, NOW), LA) == (
+        "Once on Dec 2, 2026 at 2:30 PM"
+    )
+
+
+def test_a_recurring_cron_schedule_runs_at_each_match_in_the_timezone() -> None:
+    rule = cron_schedule_rrule("0 9 * * 1-5", True, LA, NOW)
+
+    assert next_fires(rule, LA, NOW, 2) == [
+        datetime(2026, 12, 3, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 4, 17, 0, tzinfo=UTC),
+    ]
+
+
+@pytest.mark.parametrize("cron", ["not a cron", "0 9 30 2 *"])
+def test_a_cron_schedule_with_no_run_is_rejected(cron: str) -> None:
+    with pytest.raises(ValueError):
+        validate_rrule(cron_schedule_rrule(cron, False, LA, NOW), LA, NOW)
+
+
+def test_a_vevent_with_a_tzid_sets_the_timezone() -> None:
+    text = (
+        "BEGIN:VEVENT\r\nSUMMARY:Team sync\r\n"
+        "DTSTART;TZID=Europe/Berlin:20261207T090000\r\n"
+        "RRULE:FREQ=WEEKLY;INTERVAL=2;\r\n BYDAY=MO\r\nEND:VEVENT"
+    )
+
+    rule, timezone = calendar_schedule_rrule(text, LA, NOW)
+
+    assert timezone == "Europe/Berlin"
+    assert rule == "DTSTART:20261207T090000\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO"
+    assert next_fires(rule, timezone, NOW, 2) == [
+        datetime(2026, 12, 7, 8, 0, tzinfo=UTC),
+        datetime(2026, 12, 21, 8, 0, tzinfo=UTC),
+    ]
+
+
+def test_a_rule_with_no_dtstart_starts_now_in_the_given_timezone() -> None:
+    rule, timezone = calendar_schedule_rrule(
+        "FREQ=DAILY;BYHOUR=9;BYMINUTE=0", "Asia/Tokyo", NOW
+    )
+
+    assert timezone == "Asia/Tokyo"
+    # NOW is 07:00 on Dec 3 in Tokyo.
+    assert rule == "DTSTART:20261203T070000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0"
+
+
+def test_a_utc_dtstart_moves_to_the_clock_of_the_timezone() -> None:
+    rule, timezone = calendar_schedule_rrule(
+        "DTSTART:20261210T170000Z\nRRULE:FREQ=DAILY", "America/New_York", NOW
+    )
+
+    assert timezone == "America/New_York"
+    assert rule == "DTSTART:20261210T120000\nRRULE:FREQ=DAILY"
+
+
+def test_a_utc_dtstart_keeps_its_seconds() -> None:
+    rule, _ = calendar_schedule_rrule(
+        "DTSTART:20261210T170030Z\nRRULE:FREQ=DAILY", "America/New_York", NOW
+    )
+
+    assert rule == "DTSTART:20261210T120030\nRRULE:FREQ=DAILY"
+
+
+def test_a_utc_dtstart_in_the_second_repeated_hour_is_rejected() -> None:
+    # 09:30Z on Nov 1 2026 is the second 01:30 in Los Angeles.
+    with pytest.raises(ValueError, match="second instance"):
+        calendar_schedule_rrule(
+            "DTSTART:20261101T093000Z\nRRULE:FREQ=DAILY;COUNT=1",
+            LA,
+            datetime(2026, 11, 1, 6, 0, tzinfo=UTC),
+        )
+    # 08:30Z is the first 01:30 and keeps its instant.
+    rule, _ = calendar_schedule_rrule(
+        "DTSTART:20261101T083000Z\nRRULE:FREQ=DAILY;COUNT=1",
+        LA,
+        datetime(2026, 11, 1, 6, 0, tzinfo=UTC),
+    )
+    assert rule.startswith("DTSTART:20261101T013000")
+
+
+def test_a_calendar_schedule_with_too_many_rules_is_rejected() -> None:
+    text = "\n".join(f"RRULE:FREQ=DAILY;BYHOUR={hour}" for hour in range(11))
+
+    with pytest.raises(ValueError, match="more than 10 RRULE lines"):
+        calendar_schedule_rrule(text, LA, NOW)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "SUMMARY:No rule",
+        "RRULE:FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1",
+        "RRULE:FREQ=DAILY\nEXDATE:20261210T090000",
+        "DTSTART;TZID=Mars/Base:20261207T090000\nRRULE:FREQ=DAILY",
+    ],
+)
+def test_a_calendar_schedule_with_no_supported_rule_is_rejected(text: str) -> None:
+    with pytest.raises(ValueError):
+        calendar_schedule_rrule(text, LA, NOW)
+
+
+def test_an_unknown_timezone_is_a_value_error_for_each_schedule_input() -> None:
+    for convert in (
+        lambda: validate_rrule(DAILY_9, "Mars/Base", NOW),
+        lambda: cron_schedule_rrule("0 9 * * *", True, "Mars/Base", NOW),
+        lambda: calendar_schedule_rrule("FREQ=DAILY", "Mars/Base", NOW),
+    ):
+        with pytest.raises(ValueError, match="IANA name") as error:
+            convert()
+        # The error names the time zone, not the cron.
+        assert "Cron expression" not in str(error.value)

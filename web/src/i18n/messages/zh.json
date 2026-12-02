@@ -12771,6 +12771,29 @@
           },
           "activity": "正在使用 {tool}",
           "open": "打开 {name}"
+        },
+        "scheduledTasks": {
+          "create": {
+            "status": "{phase, select, running {正在创建计划任务} failed {无法创建计划任务} canceled {已取消} other {已创建计划任务}}"
+          },
+          "update": {
+            "status": "{phase, select, running {正在更新计划任务} failed {无法更新计划任务} canceled {已取消} other {已更新计划任务}}"
+          },
+          "delete": {
+            "status": "{phase, select, running {正在删除计划任务} failed {无法删除计划任务} canceled {已取消} other {已删除计划任务}}"
+          },
+          "list": {
+            "status": "{phase, select, running {正在检查计划任务} failed {无法检查计划任务} canceled {已取消} other {已检查计划任务}}"
+          },
+          "runNow": {
+            "status": "{phase, select, running {正在启动计划任务的运行} failed {无法启动计划任务} canceled {已取消} other {已启动计划任务的运行}}"
+          },
+          "task": {
+            "nextRun": "{schedule} · 下次运行 {time} · {timeZone}",
+            "noNextRun": "{schedule} · 没有下次运行",
+            "paused": "{schedule} · 已暂停",
+            "open": "打开"
+          }
         }
       },
       "toolApproval": {

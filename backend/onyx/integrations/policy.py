@@ -45,6 +45,7 @@ from onyx.db.persona import user_can_access_persona
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.actions import integration_actions
 from onyx.integrations.models import (
+    ALWAYS_ASK_BUILTIN_ACTIONS,
     ActionSettings,
     ApprovalMode,
     EffectivePolicy,
@@ -94,21 +95,25 @@ def parse_action_settings(raw: Mapping[str, object] | None) -> ActionSettings:
         return ActionSettings(default=LinkValue.BLOCKED)
 
 
-def always_asks(kind: IntegrationKind, action_key: str) -> bool:
-    """A request to an API app that matches no action (the request tool)
-    asks each time, unless the policy is Blocked. No setting, chat grant or
-    run mode makes it Allow. An MCP tool with the same name is a usual
-    action."""
+def always_asks(kind: IntegrationKind | None, action_key: str) -> bool:
+    """The action asks each time: no setting, chat grant or run mode makes it
+    Allow. It asks in an interactive run and is Blocked in a run with nobody
+    to ask. A request to an API app that matches no action (the request tool)
+    is one of these actions, unless its policy is Blocked; an MCP tool with
+    the same name is a usual action. `kind` None is a built-in action (no
+    integration): one of ALWAYS_ASK_BUILTIN_ACTIONS."""
+    if kind is None:
+        return action_key in ALWAYS_ASK_BUILTIN_ACTIONS
     return kind is IntegrationKind.API and action_key == OTHER_REQUEST_ACTION_KEY
 
 
 def integration_action_always_asks(
     db_session: Session, integration_id: int | None, action_key: str
 ) -> bool:
-    """``always_asks`` for the integration with the ID. False for a built-in
-    action (no integration) and for a deleted integration."""
+    """``always_asks`` for the integration with the ID, or for the built-in
+    action when the ID is None. False for a deleted integration."""
     if integration_id is None:
-        return False
+        return always_asks(None, action_key)
     integration = get_integration_by_id(integration_id, db_session)
     return integration is not None and always_asks(integration.kind, action_key)
 

@@ -12771,6 +12771,29 @@
           },
           "activity": "Nutzt {tool}",
           "open": "{name} öffnen"
+        },
+        "scheduledTasks": {
+          "create": {
+            "status": "{phase, select, running {Geplante Aufgabe wird erstellt} failed {Geplante Aufgabe konnte nicht erstellt werden} canceled {Abgebrochen} other {Geplante Aufgabe erstellt}}"
+          },
+          "update": {
+            "status": "{phase, select, running {Geplante Aufgabe wird aktualisiert} failed {Geplante Aufgabe konnte nicht aktualisiert werden} canceled {Abgebrochen} other {Geplante Aufgabe aktualisiert}}"
+          },
+          "delete": {
+            "status": "{phase, select, running {Geplante Aufgabe wird gelöscht} failed {Geplante Aufgabe konnte nicht gelöscht werden} canceled {Abgebrochen} other {Geplante Aufgabe gelöscht}}"
+          },
+          "list": {
+            "status": "{phase, select, running {Geplante Aufgaben werden geprüft} failed {Geplante Aufgaben konnten nicht geprüft werden} canceled {Abgebrochen} other {Geplante Aufgaben geprüft}}"
+          },
+          "runNow": {
+            "status": "{phase, select, running {Ausführung der geplanten Aufgabe wird gestartet} failed {Geplante Aufgabe konnte nicht gestartet werden} canceled {Abgebrochen} other {Ausführung der geplanten Aufgabe gestartet}}"
+          },
+          "task": {
+            "nextRun": "{schedule} · Nächste Ausführung {time} · {timeZone}",
+            "noNextRun": "{schedule} · Keine nächste Ausführung",
+            "paused": "{schedule} · Pausiert",
+            "open": "Öffnen"
+          }
         }
       },
       "toolApproval": {

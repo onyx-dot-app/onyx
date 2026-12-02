@@ -12771,6 +12771,29 @@
           },
           "activity": "Usando {tool}",
           "open": "Abrir {name}"
+        },
+        "scheduledTasks": {
+          "create": {
+            "status": "{phase, select, running {Criando uma tarefa agendada} failed {Não foi possível criar a tarefa agendada} canceled {Cancelado} other {Tarefa agendada criada}}"
+          },
+          "update": {
+            "status": "{phase, select, running {Atualizando a tarefa agendada} failed {Não foi possível atualizar a tarefa agendada} canceled {Cancelado} other {Tarefa agendada atualizada}}"
+          },
+          "delete": {
+            "status": "{phase, select, running {Excluindo a tarefa agendada} failed {Não foi possível excluir a tarefa agendada} canceled {Cancelado} other {Tarefa agendada excluída}}"
+          },
+          "list": {
+            "status": "{phase, select, running {Verificando as tarefas agendadas} failed {Não foi possível verificar as tarefas agendadas} canceled {Cancelado} other {Tarefas agendadas verificadas}}"
+          },
+          "runNow": {
+            "status": "{phase, select, running {Iniciando uma execução da tarefa agendada} failed {Não foi possível iniciar a tarefa agendada} canceled {Cancelado} other {Execução da tarefa agendada iniciada}}"
+          },
+          "task": {
+            "nextRun": "{schedule} · Próxima execução {time} · {timeZone}",
+            "noNextRun": "{schedule} · Sem próxima execução",
+            "paused": "{schedule} · Pausada",
+            "open": "Abrir"
+          }
         }
       },
       "toolApproval": {

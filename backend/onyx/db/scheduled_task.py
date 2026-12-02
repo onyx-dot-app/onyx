@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import and_, case, desc, exists, func, literal, or_, select, update
@@ -28,6 +29,7 @@ from onyx.db.enums import (
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
+from onyx.db.integration_policy import list_task_integration_links
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -43,7 +45,7 @@ from onyx.db.notification import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.craft import replace_task_integrations__no_commit
-from onyx.server.features.scheduled_tasks.schedule import (
+from onyx.scheduled_tasks.schedule import (
     EditorMode,
     compute_next_dispatch_at,
     validate_rrule,
@@ -162,8 +164,7 @@ def list_scheduled_tasks_for_user(
 def update_scheduled_task(
     *,
     db_session: Session,
-    task_id: UUID,
-    user_id: UUID,
+    task: ScheduledTask,
     name: str | None = None,
     prompt: str | None = None,
     rrule: str | None = None,
@@ -173,21 +174,18 @@ def update_scheduled_task(
     integrations: list[IntegrationLinkConfiguration] | None = None,
     now: datetime | None = None,
 ) -> ScheduledTask:
-    """Apply a partial update to a scheduled task.
+    """Apply a partial update to a task that the caller read for its owner
+    and locked (``get_scheduled_task(lock=True)``). New integrations are
+    checked against the access of the task's owner.
 
     A schedule change, a pause or a resume recomputes ``next_run_at`` from ``now``. A resumed
     task whose rule has no more fires becomes COMPLETED. A COMPLETED task
     keeps its schedule and status.
 
     Raises:
-        OnyxError(NOT_FOUND): the task does not exist or is not owned by
-            the caller.
         OnyxError(INVALID_INPUT): the new rule is not valid or has no future
             fire, or the task is COMPLETED and the update changes its schedule or status.
     """
-    task = get_scheduled_task(
-        db_session=db_session, task_id=task_id, user_id=user_id, lock=True
-    )
     new_rrule = rrule if rrule != task.rrule else None
     new_timezone = timezone if timezone != task.timezone else None
     schedule_changed = new_rrule is not None or new_timezone is not None
@@ -229,12 +227,26 @@ def update_scheduled_task(
         )
 
     if integrations is not None:
-        user = db_session.get(User, user_id)
-        if user is None:
-            raise OnyxError(OnyxErrorCode.NOT_FOUND, "User not found")
-        replace_task_integrations__no_commit(db_session, user, task.id, integrations)
+        before = _stored_links(db_session, task.id)
+        replace_task_integrations__no_commit(
+            db_session, task.user, task.id, integrations
+        )
+        db_session.flush()
+        # A change of the integrations changes the task too, so an approval
+        # of the task from before the change no longer applies.
+        if _stored_links(db_session, task.id) != before:
+            task.updated_at = func.now()
     db_session.flush()
     return task
+
+
+def _stored_links(
+    db_session: Session, task_id: UUID
+) -> list[tuple[int, dict[str, Any]]]:
+    return [
+        (link.integration_id, link.action_settings)
+        for link in list_task_integration_links(db_session, task_id)
+    ]
 
 
 def soft_delete_scheduled_task(
