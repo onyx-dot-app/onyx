@@ -23,7 +23,11 @@ deployments only.
   box. Answers stream as in the main app. There is no login screen. The site
   owner either puts a scoped API key in the page, or gives the widget a
   `tokenProvider` function that returns the visitor's own IdP token, so each
-  visitor acts as their own Onyx user. The transcript survives a reload in the
+  visitor acts as their own Onyx user. A third option is the example proxy in
+  `examples/widget-proxy/`, which the site owner hosts: it checks the visitor
+  with the owner's auth code, calls Onyx with an API key that never reaches the
+  page, and can add per-visitor `additional_context` and `mcp_headers` to each
+  message. The transcript survives a reload in the
   same tab for 24 hours. The admin guide is
   `documentation/deployment/configuration/website_widget.mdx`.
 - **A Chrome user** gets a side panel with the full web app, a "select text
