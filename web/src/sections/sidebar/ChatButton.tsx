@@ -105,7 +105,7 @@ const ChatButton = memo(
     const t = useTranslations("sidebar");
     const locale = useLocale();
     // Re-renders each minute, so the row's time stays current.
-    useNowMinute();
+    const nowMinute = useNowMinute();
     const appPosition = useAppPosition();
     const active = useMemo(
       () => appPosition.isChat() && appPosition.chat() === chatSession.id,
@@ -517,7 +517,7 @@ const ChatButton = memo(
           color="text-02"
           wordWrap="whitespace-nowrap"
         >
-          {timeAgo(chatSession.time_updated, locale, true) ??
+          {timeAgo(chatSession.time_updated, locale, true, nowMinute) ??
             t("chatButton.updatedNow.label")}
         </Text>
       </Section>
