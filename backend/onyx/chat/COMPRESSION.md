@@ -44,6 +44,7 @@ A user who returns after the provider's cache entry expires makes the next turn 
 `chat/cache_expiry.py` compacts an idle chat shortly before that happens, when compaction costs at most half of the write it saves:
 
 - Only models whose prompt cache adapter gives a lifetime qualify (`cache_lifetime_seconds`), and only a turn that the server starts with the question tool: one model, no deep research, no bot or incognito chat, and a deployment with Celery workers.
+  The light worker consumes the `chat_compaction` queue (`CELERY_WORKER_QUEUES`); a deployment that starts it with its own `-Q` list must include that queue, or the tasks expire unused.
 - When such a turn completes and saves, `schedule_compaction_before_expiry` applies the cost rule to the last request's usage with the model's prices (`llm/cost.py`).
   When it holds, the turn sends a delayed task on the `chat_compaction` queue. It runs 60 seconds before the entry expires and expires itself at the deadline.
   The task carries the cache digest of the last request (`llm/model_request.py:prompt_cache_digest`): the model configuration without credentials, the system prompt, tools, cache-keyed options, and the cacheable messages before the first model output, such as project and agent instructions and files.
