@@ -84,8 +84,10 @@ export function usePlaygroundRestriction(
   }, [known, restricted, reason, t]);
 }
 
-/** The playground's caps for this tenant. Fetched on the playground only; off
- * it, `caps` is empty, nothing is loading and nothing is capped. */
+/** The playground's caps for this tenant, of the kinds the user manages:
+ * connectors, MCP servers and custom APIs. One request, shared by every page
+ * that shows them. Fetched on the playground only; off it, `caps` is empty,
+ * nothing is loading and nothing is capped. */
 export function usePlaygroundCaps(): {
   caps: PlaygroundCaps;
   isLoading: boolean;
@@ -98,7 +100,8 @@ export function usePlaygroundCaps(): {
   return { caps: data ?? {}, isLoading: Boolean(is_playground) && isLoading };
 }
 
-/** Re-read the caps after a connector is added or removed. */
+/** Re-read the caps after a connector or an integration is added or
+ * removed. */
 export async function refreshPlaygroundCaps(): Promise<void> {
   await mutate(SWR_KEYS.playgroundCaps);
 }

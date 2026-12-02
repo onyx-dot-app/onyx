@@ -33,6 +33,8 @@ import {
   useIntegrationLabels,
 } from "@/sections/integrations/integrationLabels";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
+import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import IntegrationCatalogSection from "@/sections/integrations/IntegrationCatalogSection";
 import IntegrationInstallSetting from "@/sections/integrations/IntegrationInstallSetting";
 import IntegrationKindFilter, {
@@ -57,6 +59,7 @@ export default function IntegrationsPage({
     Permission.MANAGE_ACTIONS
   );
   const canCreate = isGlobalHolder || isScopedManager;
+  const { caps } = usePlaygroundCaps();
   const { data, error, isLoading } = useAdminIntegrations();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<IntegrationKindFilterValue>("all");
@@ -168,6 +171,7 @@ export default function IntegrationsPage({
         }
       />
       <SettingsLayouts.Body>
+        {canCreate && <PlaygroundCapsNotice caps={caps} kind="integrations" />}
         <Toolbar
           search={
             <InputTypeIn

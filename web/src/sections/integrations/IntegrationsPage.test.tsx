@@ -21,6 +21,7 @@ const mockPush = jest.fn();
 const mockReplace = jest.fn();
 let mockGlobalHolder = true;
 let mockScopedManager = false;
+let mockPlayground = false;
 const mockProbe = jest.fn();
 
 jest.mock("next/navigation", () => ({
@@ -37,7 +38,13 @@ jest.mock("@/lib/permissions/hooks", () => ({
   }),
 }));
 jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({}),
+  useSettings: () => ({ is_playground: mockPlayground }),
+}));
+// The playground notice renders as Opal markdown. Under Jest, react-markdown's
+// default export loads as a module object, so render the source text as is.
+jest.mock("react-markdown", () => ({
+  __esModule: true,
+  default: ({ children }: { children?: string }) => children ?? null,
 }));
 jest.mock("@/lib/mcp/svc", () => ({
   streamMCPServerProbe: (...args: unknown[]) => mockProbe(...args),
@@ -77,6 +84,7 @@ beforeEach(() => {
   mockProbe.mockReset();
   mockGlobalHolder = true;
   mockScopedManager = false;
+  mockPlayground = false;
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -305,4 +313,44 @@ test("the catalog section at the foot opens the catalog", async () => {
   expect(
     await screen.findByRole("button", { name: "Sentry" })
   ).toBeInTheDocument();
+});
+
+// ── Playground caps ──────────────────────────────────────────────────────────
+
+test("on the playground, shows the caps and disables an add option at its cap", async () => {
+  mockPlayground = true;
+  mockList({
+    "/api/manage/admin/playground-caps": {
+      mcp_servers: { used: 5, limit: 5 },
+      custom_apis: { used: 1, limit: 5 },
+    },
+  });
+  render(<IntegrationsPage />);
+
+  expect(
+    await screen.findByText(/MCP servers: 5 of 5 added/)
+  ).toBeInTheDocument();
+  expect(screen.getByText(/1 of 5 added/)).toBeInTheDocument();
+
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  expect(
+    await screen.findByRole("menuitem", { name: /MCP server/ })
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(
+    screen.getByRole("menuitem", { name: /Custom API/ })
+  ).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("off the playground, neither caps nor a notice", async () => {
+  const fetchMock = mockList();
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("table");
+  expect(screen.queryByText(/MCP servers:/)).not.toBeInTheDocument();
+  expect(
+    fetchMock.mock.calls.some(([input]) =>
+      String(input).includes("playground-caps")
+    )
+  ).toBe(false);
 });

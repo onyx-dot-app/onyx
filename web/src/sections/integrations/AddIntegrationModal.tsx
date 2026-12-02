@@ -88,6 +88,7 @@ import {
   signInPayload,
   type SignInDraft,
 } from "@/sections/integrations/signIn";
+import { refreshPlaygroundCaps } from "@/lib/playground/hooks";
 
 export type AddIntegrationStart =
   | { kind: "mcp_server" }
@@ -455,6 +456,7 @@ export default function AddIntegrationModal({
         ...signInPayload(signIn),
         config: body,
       });
+      void refreshPlaygroundCaps();
       toast.success(t("created", { name: created.name }));
       if (prefill?.returnTo) {
         await Promise.all([

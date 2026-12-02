@@ -25,6 +25,7 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     PluginInstallationPolicy,
+    UsageType,
 )
 from onyx.db.external_app import associate_built_in_skill__no_commit
 from onyx.db.integration import (
@@ -180,6 +181,7 @@ from onyx.server.features.mcp.client import discover_mcp_tools
 from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
+from onyx.server.usage_limits import check_integration_cap
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
@@ -203,6 +205,7 @@ from onyx.utils.url import (
     ssrf_safe_get,
 )
 from shared_configs.configs import MULTI_TENANT
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -999,6 +1002,14 @@ def _discover_and_sync(
     sync_integration_actions__no_commit(integration, db_session)
 
 
+# The shapes the playground caps per tenant, and the cap each counts against.
+_CAPPED_SHAPES: dict[IntegrationShape, UsageType] = {
+    IntegrationShape.MCP_SERVER: UsageType.MCP_SERVERS,
+    IntegrationShape.OPENAPI: UsageType.CUSTOM_APIS,
+    IntegrationShape.GRAPHQL: UsageType.CUSTOM_APIS,
+}
+
+
 def create_integration__no_commit(
     user: User,
     request: IntegrationCreate,
@@ -1084,6 +1095,11 @@ def create_integration__no_commit(
             logger.warning(
                 "Saving MCP integration %s with no actions: %s", name, error.detail
             )
+
+    capped = _CAPPED_SHAPES.get(shape)
+    if capped is not None:
+        # After the MCP discovery above, so the lock covers only the writes.
+        check_integration_cap(db_session, get_current_tenant_id(), capped)
 
     mcp_server_id: int | None = None
     tool_id: int | None = None
