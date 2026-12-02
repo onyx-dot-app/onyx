@@ -36,6 +36,7 @@ from onyx.configs.constants import (
     CELERY_WORKER_QUEUES,
     CacheBackendType,
     OnyxCeleryPriority,
+    OnyxCeleryQueues,
     OnyxCeleryTask,
 )
 from onyx.db.enums import Permission
@@ -119,6 +120,9 @@ WORKER_COLLECT_QUEUES: dict[str, str] = {
     worker: queues[0]
     for worker, queues in CELERY_WORKER_QUEUES.items()
     if worker != "docconversion" or ENABLE_CONVERSION_STAGE
+} | {
+    # A pruning backlog would delay the collector; CSV exports are short.
+    "heavy": OnyxCeleryQueues.CSV_GENERATION,
 }
 
 # Covers every replica, stdout, and crashed containers, which file collection

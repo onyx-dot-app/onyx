@@ -53,6 +53,19 @@ def test_a_worker_without_q_consumes_its_map_entry(worker: str) -> None:
     assert set(app.amqp.queues.consume_from) == set(CELERY_WORKER_QUEUES[worker])
 
 
+@pytest.mark.parametrize("worker", list(CELERY_WORKER_QUEUES))
+def test_each_queue_binds_the_exchange_named_after_it(worker: str) -> None:
+    # Producers without these declarations create the same shape on send, and
+    # the broker delivers through the exchange binding.
+    app = Celery(set_as_current=False)
+    app.config_from_object(f"onyx.background.celery.configs.{worker}")
+
+    assert [
+        (queue.name, queue.exchange.name, queue.exchange.type, queue.routing_key)
+        for queue in app.conf.task_queues
+    ] == [(name, name, "direct", name) for name in CELERY_WORKER_QUEUES[worker]]
+
+
 @pytest.mark.usefixtures("startup")
 def test_an_explicit_q_wins() -> None:
     app = _start_worker("light", [OnyxCeleryQueues.VESPA_METADATA_SYNC])
