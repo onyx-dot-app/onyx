@@ -41,9 +41,12 @@ deletion task flows and the shared document cleanup task they use.
 
 The backend AGENTS file lists the workers and their roles, and states the task
 rules that are not repeated here: `@shared_task`, `expires=` on every send, and
-Celery time limits that do nothing in thread pools. The `-Q` flags in the
-supervisord config and in the Helm worker templates are the truth for which
-worker reads which queue.
+Celery time limits that do nothing in thread pools.
+`configs/constants.py:CELERY_WORKER_QUEUES` is the truth for which worker reads
+which queue. Each worker config reads its entry, so supervisord and the dev
+launchers pass no `-Q`. The Helm worker templates keep `-Q`, because a chart can
+run an older image, and the `celery-queue-consumers` pre-commit hook keeps them
+equal to the map.
 
 Its neighbours own:
 - [[indexing-pipeline]]: docfetching and docprocessing.
@@ -226,10 +229,14 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
    longer must set `acks_late=False`, as docfetching, docprocessing, pruning,
    the permission syncs and the Craft scheduled run do. Otherwise a second
    worker runs the same task while the first is still running.
-3. `queue-needs-worker` **A queue must be in some worker's `-Q` list.** A task
-   sent to a queue that no worker reads waits until it expires, with no error
-   anywhere. Change `backend/supervisord.conf` and every Helm worker template
-   (`deployment/helm/charts/onyx/templates/`) together.
+3. `queue-needs-worker` **A queue must be in exactly one worker of
+   `configs/constants.py:CELERY_WORKER_QUEUES`.** A task sent to a queue that no
+   worker reads stays in the broker, with no send-time error. The
+   `celery-queue-consumers` pre-commit hook fails a queue with no worker or with
+   two, a Helm `-Q` list that differs from the map, and a `-Q` in supervisord,
+   the dev script or the editor launchers. A worker started with a `-Q` that
+   leaves out a configured queue logs an error when it is ready
+   (`background/celery/apps/app_base.py:on_worker_ready`).
 4. `no-session-across-external-call` **Do not hold a database session across a
    long external call.** Postgres kills an idle-in-transaction session, and
    under fan-out the held sessions use up the pool. Read, close, call, then
@@ -285,11 +292,8 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
 
 ## Known issues
 
-- **`backend/onyx/background/README.md` is out of date.** It lists a
-  consolidated worker that no file defines, omits the `scheduled_tasks` worker,
-  and lists fewer queues than the supervisord config.
-- **The Helm primary worker reads a `periodic_tasks` queue** that no task or beat
-  entry sends to. It looks like dead configuration.
+- **`backend/onyx/background/README.md` is out of date.** Its worker details
+  omit the `scheduled_tasks` and `docconversion` workers.
 - **`BackgroundError` has writers but no reader.** Only the EE group sync code
   writes it, and no route returns it. Do not expect an admin to see it.
 - **A docstring points to a removed function.**
@@ -333,20 +337,22 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
   goes in `beat_cloud_tasks`. Copy
   `backend/tests/unit/onyx/background/celery/tasks/test_port_wiring.py` to check
   that the entry is scheduled and a worker registers the task.
-- `add-queue` **A queue.** Add it to `OnyxCeleryQueues`, to the `-Q` list in
-  `backend/supervisord.conf`, and to the matching Helm worker template.
+- `add-queue` **A queue.** Add it to `OnyxCeleryQueues` and to one worker in
+  `CELERY_WORKER_QUEUES`, the worker whose app registers its tasks. Run
+  `python3 backend/lint/check_celery_queue_consumers.py --fix` to update the Helm
+  `-Q` list, and bump the chart version.
 - `add-worker` **A worker.** Copy the light worker: its app, versioned app and
-  config modules, a supervisord program, and a Helm template. Update the worker
-  table in the backend AGENTS file. Then add the worker to each list of
-  workers, or it is missing from dev, EE and monitoring:
+  config modules (the config reads `CELERY_WORKER_QUEUES[OnyxCeleryWorker.<NAME>]`),
+  an `OnyxCeleryWorker` member named after the versioned app, a
+  `CELERY_WORKER_QUEUES` entry, a supervisord program, and a Helm template with
+  `-Q`. Update the worker table in the backend AGENTS file. Then add the worker
+  to each list of workers, or it is missing from dev, EE and monitoring:
   `.vscode/launch.json` (the normal and k8s configs, and each compound that
   lists the other workers), `.zed/debug.json`, `.zed/tasks.json` and
   `.zed/process-compose.k8s.yaml`, `tools/ods/internal/devstack/launch.go`
   (profiles and metrics port) with its tests, an EE versioned app in
   `ee/onyx/background/celery/apps/` that loads the log export tasks,
-  `ee/onyx/server/log_export/api.py:WORKER_COLLECT_QUEUES`, the metrics port in
-  `server/metrics/metrics_server.py`, the worker list in
-  `backend/tests/integration/conftest.py`, `_UNACKED_QUEUES` in
+  the metrics port in `server/metrics/metrics_server.py`, `_UNACKED_QUEUES` in
   `server/metrics/indexing_pipeline.py` and the queue log line in
   `background/celery/tasks/monitoring/tasks.py`, and the Helm CI values
   (`deployment/helm/charts/onyx/ci/ct-values.yaml`) so CI renders an optional
@@ -356,7 +362,8 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
   task count and the `beat_multiplier`. Read the queue depth with
   `background/celery/celery_redis.py:celery_get_queue_length`; a raw `LLEN`
   undercounts, because the transport splits a queue into one list per priority.
-  Check that a worker's `-Q` list holds the queue.
+  Check that the worker's startup log has no "does not consume" error for the
+  queue.
 - `investigate-stuck-fence` **Investigate a stuck fence.** Compare the
   `sync_record` rows with status `IN_PROGRESS` against the tenant's Redis
   `active_fences` set. A fence with no live task is what the validator resets; a

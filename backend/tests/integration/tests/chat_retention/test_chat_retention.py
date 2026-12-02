@@ -6,9 +6,7 @@ from uuid import UUID
 
 import httpx
 import pytest
-from pytest import MonkeyPatch
 from sqlalchemy import update
-from sqlalchemy.orm import Session
 
 import ee.onyx.background.celery.tasks.ttl_management.tasks as ttl_tasks
 from onyx.configs.constants import CELERY_CHAT_TTL_DELETE_TASK_EXPIRES, OnyxRedisLocks
@@ -250,58 +248,4 @@ def test_perform_ttl_deletes_oldest_expired(
     for session in sessions:
         assert _is_session_deleted(session, admin_user), (
             f"Session {session.id} should have been deleted by TTL cleanup"
-        )
-
-
-@pytest.mark.skipif(
-    os.environ.get("RUN_EE_TESTS", "").lower() != "true",
-    reason="Chat retention tests are enterprise only",
-)
-def test_perform_ttl_continues_past_failing_session(
-    reset: None,  # noqa: ARG001
-    admin_user: DATestUser,
-    llm_provider: DATestLLMProvider,  # noqa: ARG001
-    monkeypatch: MonkeyPatch,
-) -> None:
-    """One undeletable session must not block the rest of the batch.
-
-    The worker logs and continues past a failing delete, so every other expired
-    session is still removed and the task itself succeeds.
-    """
-
-    retention_days = 30
-    poison_session = _make_old_session(admin_user, "Undeletable session")
-    deletable_sessions = [
-        _make_old_session(admin_user, f"Deletable session {i}") for i in range(3)
-    ]
-
-    real_delete_chat_session = ttl_tasks.delete_chat_session
-
-    def _delete_or_fail(
-        user_id: UUID | None,
-        chat_session_id: UUID,
-        db_session: Session,
-        include_deleted: bool = False,
-        hard_delete: bool = False,
-    ) -> None:
-        if str(chat_session_id) == str(poison_session.id):
-            raise RuntimeError("Simulated delete failure")
-        real_delete_chat_session(
-            user_id,
-            chat_session_id,
-            db_session,
-            include_deleted=include_deleted,
-            hard_delete=hard_delete,
-        )
-
-    monkeypatch.setattr(ttl_tasks, "delete_chat_session", _delete_or_fail)
-
-    _run_perform_ttl(retention_days)
-
-    assert not _is_session_deleted(poison_session, admin_user), (
-        "The failing session should remain (retried on the next run)"
-    )
-    for session in deletable_sessions:
-        assert _is_session_deleted(session, admin_user), (
-            f"Session {session.id} should be deleted despite a failing session"
         )

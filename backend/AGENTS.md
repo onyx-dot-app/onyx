@@ -125,6 +125,10 @@ Key facts:
 - Tasks route to named queues and carry a separate High/Medium/Low priority (`OnyxCeleryQueues` /
   `OnyxCeleryPriority` in `backend/onyx/configs/constants.py`); Redis coordinates inter-process
   communication; task state and metadata live in PostgreSQL.
+- `CELERY_WORKER_QUEUES` in `backend/onyx/configs/constants.py` gives each worker its queues, and
+  each worker config reads it, so launchers pass no `-Q`. Put each queue in exactly one
+  worker. `lint/check_celery_queue_consumers.py` enforces this on commit and keeps the Helm `-Q`
+  lists equal to the map; `--fix` rewrites them.
 
 ### Defining Tasks
 

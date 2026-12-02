@@ -391,6 +391,16 @@ repos:
         # Deleted task files must also trigger the check.
         always_run: true
         stages: [pre-commit]
+      # Rewrite the Helm -Q lists with `check_celery_queue_consumers.py --fix`.
+      - id: celery-queue-consumers
+        name: every Celery queue has exactly one worker
+        description: "Fail when a queue is not in exactly one worker of CELERY_WORKER_QUEUES, a Helm -Q list differs from it, or a launcher passes -Q"
+        language: system
+        entry: python3 backend/lint/check_celery_queue_consumers.py
+        pass_filenames: false
+        # A deleted worker or template must also run the check.
+        always_run: true
+        stages: [pre-commit]
       # Lower the baseline with `check_no_http_exception.py --write-baseline`.
       - id: no-http-exception
         name: OnyxError, not HTTPException

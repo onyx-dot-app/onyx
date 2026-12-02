@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.12.1
+version: 0.12.2
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,10 +20,9 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: added
-      description: configMap values ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY and
-        ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY set how often Zendesk permission
-        sync runs, in seconds. Empty keeps the 6-hour default.
+    - kind: removed
+      description: The primary Celery worker no longer consumes the
+        periodic_tasks queue. No task is sent to that queue.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

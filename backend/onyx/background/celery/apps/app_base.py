@@ -270,10 +270,18 @@ def on_task_revoked(
 
 def on_celeryd_init(
     sender: str,  # noqa: ARG001
-    conf: Any = None,  # noqa: ARG001
-    **kwargs: Any,  # noqa: ARG001
+    conf: Any = None,
+    **kwargs: Any,
 ) -> None:
     """The first signal sent on celery worker startup"""
+
+    # Without -Q, Celery consumes every queue in its table, and a send to a new
+    # queue adds it to that table. Selecting the configured queues keeps the
+    # worker on them. Celery applies an explicit -Q after this signal.
+    if not kwargs["options"].get("queues"):
+        kwargs["instance"].app.amqp.queues.select(
+            [queue.name for queue in conf.task_queues]
+        )
 
     # NOTE(rkuo): start method "fork" is unsafe and we really need it to be "spawn"
     # But something is blocking set_start_method from working in the cloud unless
@@ -444,6 +452,24 @@ def on_worker_ready(sender: Any, **kwargs: Any) -> None:  # noqa: ARG001
     path = make_probe_path("readiness", hostname)
     path.touch()
     logger.info("Readiness signal touched at %s.", path)
+
+    # Only a worker command that passes -Q or -X can differ from its configuration.
+    configured: set[str] = {queue.name for queue in sender.app.conf.task_queues}
+    consumed: set[str] = set(sender.app.amqp.queues.consume_from)
+    if missing := sorted(configured - consumed):
+        logger.error(
+            "Worker %s does not consume %s. Tasks sent there stay in the broker. "
+            "Make -Q equal %s, or remove -Q.",
+            hostname,
+            ",".join(missing),
+            ",".join(queue.name for queue in sender.app.conf.task_queues),
+        )
+    if extra := sorted(consumed - configured):
+        logger.warning(
+            "Worker %s consumes %s, which CELERY_WORKER_QUEUES does not give it.",
+            hostname,
+            ",".join(extra),
+        )
 
 
 def on_worker_shutdown(sender: Any, **kwargs: Any) -> None:  # noqa: ARG001

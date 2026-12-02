@@ -77,11 +77,11 @@ Start a worker through the same launcher:
 ```bash
 .venv/bin/python deployment/helm/dev/launch.py celery \
   -A onyx.background.celery.versioned_apps.primary worker \
-  --pool=threads --concurrency=4 --loglevel=INFO --hostname=primary@%n -Q celery
+  --pool=threads --concurrency=4 --loglevel=INFO --hostname=primary@%n
 ```
 
-Start the primary worker before dependent workers. The VS Code worker profiles
-contain the full queue arguments.
+Start the primary worker before dependent workers. Each worker reads its queues
+from `CELERY_WORKER_QUEUES` in `backend/onyx/configs/constants.py`.
 
 ### Configuration and `.env.k8s`
 
