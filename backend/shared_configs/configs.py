@@ -354,6 +354,10 @@ USAGE_LIMIT_CONNECTORS_PLAYGROUND = int(
 PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR = int(
     os.environ.get("PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR", "200")
 )
+# Megabytes of uploaded files a playground tenant may store, for the whole trial.
+USAGE_LIMIT_STORAGE_MB_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_STORAGE_MB_PLAYGROUND", "2048")
+)
 # Megabytes one file uploaded to a File connector may have on the playground;
 # each file in a zip counts on its own.
 PLAYGROUND_CONNECTOR_FILE_MAX_MB = int(

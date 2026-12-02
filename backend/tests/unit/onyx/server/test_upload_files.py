@@ -209,3 +209,44 @@ def test_the_zip_metadata_file_counts_too(mock_get_store: MagicMock) -> None:
 
     assert ".onyx_metadata.json" in raised.value.detail
     mock_get_store.return_value.save_file.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# The playground's storage limit
+# ---------------------------------------------------------------------------
+
+
+@patch("onyx.server.documents.connector.check_storage_limit")
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_the_upload_is_checked_for_the_bytes_it_stores(
+    mock_get_store: MagicMock, check: MagicMock
+) -> None:
+    """With unzip, the files inside the zip; the zip itself is not stored."""
+    mock_get_store.return_value.save_file.return_value = "id"
+    upload = _make_upload_file(
+        _zip_of({"a.txt": b"x" * 10, "b.txt": b"y" * 5}),
+        "bundle.zip",
+        "application/zip",
+    )
+    plain = _make_upload_file(b"z" * 7, "c.txt", "text/plain")
+
+    upload_files([upload, plain], FileOrigin.CONNECTOR)
+
+    assert check.call_args.args[1] == 10 + 5 + 7
+
+
+@patch(
+    "onyx.server.documents.connector.check_storage_limit",
+    side_effect=OnyxError(OnyxErrorCode.RATE_LIMITED, "full"),
+)
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_a_refused_upload_saves_nothing(
+    mock_get_store: MagicMock,
+    _check: MagicMock,
+) -> None:
+    upload = _make_upload_file(b"x", "a.txt", "text/plain")
+
+    with pytest.raises(OnyxError):
+        upload_files([upload], FileOrigin.USER_FILE)
+
+    mock_get_store.return_value.save_file.assert_not_called()

@@ -38,7 +38,10 @@ limits are CE.
   sitemap may list up to 200 pages; a larger one is refused when the
   connector is created, with a sentence that gives both numbers. The File
   connector's form says a file may be up to 100 MB; a larger upload, or a
-  larger file inside a zip, is refused before anything is saved.
+  larger file inside a zip, is refused before anything is saved. A
+  playground team may store 2 GB of uploaded files, over chat, projects, the
+  Craft library and File connectors; an upload that would pass it is refused
+  with a sentence that names the limit. No page shows the total beforehand.
 - **A playground user** may send 100 messages and start 3 deep research runs
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
@@ -298,6 +301,20 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   The caps endpoint returns the limit as `connector_file_mb`; the File
   connector's add form, its edit form and its file manager while editing
   show it. Not a usage type: no count, no override.
+- **Stored upload bytes.** On the playground a tenant may store
+  `USAGE_LIMIT_STORAGE_MB_PLAYGROUND` (2048) MB of uploaded files:
+  `UsageType.STORAGE_BYTES`, a `DERIVED` tenant allowance in bytes, counted by
+  `backend/onyx/db/usage.py:count_stored_upload_bytes`: the stored size of
+  `USER_FILE` records (chat, project and Craft library files) and of
+  connector records that carry the sha256 that `upload_files` writes on every
+  File connector upload. Files that connectors save while indexing, generated
+  files and caches do not count. `backend/onyx/server/usage_limits.py:check_storage_limit`
+  checks usage plus the upload's size before anything is saved, without a
+  lock. Callers: `backend/onyx/server/documents/connector.py:upload_files`
+  (chat and project files and every File connector upload) and the Craft
+  library's `/user-library/upload` and `/upload-zip`
+  (`backend/onyx/server/features/build/user_library/api.py`). The refusal is
+  the usual 429; nothing shows the total before it.
 - **Refusals.** Every usage-limit refusal is one `OnyxError` `RATE_LIMITED` from
   `check_usage_and_raise`. Its body carries `detail`, the sentence written
   once in `_refusal_detail` for all surfaces (chat, Craft, the failed connector
@@ -498,6 +515,12 @@ rejected signup attempt still counts.
   page is one, and the sitemap page limit bounds a sitemap. The limit refuses
   a larger sitemap instead of indexing its first pages: a refusal says what
   happened, and cutting the list would index a part the admin did not pick.
+- **The storage limit is soft; the connector cap is strict.** A per-tenant
+  lock would be held while the files are written to storage, up to seconds
+  for a large batch, and every upload from the tenant would wait on it. The
+  storage check takes no lock, so uploads at the same moment can each pass
+  and end over 2 GB by up to their own sizes, a few hundred MB, which costs
+  little. The connector cap's lock covers one short database transaction.
 - **Only EE can create a budget.** The admin router lives in the EE server code
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE
   has no supported way to create one. The Community downgrade deletes every
@@ -517,6 +540,10 @@ rejected signup attempt still counts.
 
 ## Known issues
 
+- **Removing files from a File connector does not free storage.** The
+  `files/update` route drops the files from the connector's list but keeps
+  them stored, so they count against the playground's storage limit until
+  the connector is deleted.
 - **Web-search quota has no meter.** The MCP server's `search_web` and
   `open_urls` tools spend web-search provider quota that no check counts
   ([[mcp-server]]).
