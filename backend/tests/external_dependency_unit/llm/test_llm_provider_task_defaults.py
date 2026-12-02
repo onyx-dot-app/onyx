@@ -112,10 +112,9 @@ def test_typesafe_credentials_persist_without_chat_models(db_session: Session) -
         assert stored.api_key.get_value(apply_mask=False) == "typesafe-test-key"
         assert stored.model_configurations == []
         assert stored.is_auto_mode is False
-        for role in (ModelRole.CHAT, ModelRole.CRAFT):
-            with pytest.raises(ValueError, match="not a valid model"):
-                set_role_model(db_session, role, saved.id, "jev-latest")
-            db_session.rollback()
+        with pytest.raises(ValueError, match="not a valid model"):
+            set_role_model(db_session, ModelRole.CHAT, saved.id, "jev-latest")
+        db_session.rollback()
         with pytest.raises(ValueError, match="chat model discovery"):
             sync_model_configurations(
                 db_session,
@@ -506,64 +505,4 @@ def test_invalid_selection_preserves_existing_chat_naming_default(
         provider.id,
         "gpt-6-sol",
         False,
-    )
-
-
-@pytest.mark.parametrize("model_name", ["gpt-6-luna", "gpt-6-sol"])
-def test_setting_craft_is_idempotent_and_makes_model_visible(
-    db_session: Session, provider: LLMProviderView, model_name: str
-) -> None:
-    assert fetch_role_model(db_session, ModelRole.CRAFT) is None
-
-    set_role_model(
-        db_session=db_session,
-        role=ModelRole.CRAFT,
-        provider_id=provider.id,
-        model_name=model_name,
-    )
-    set_role_model(
-        db_session=db_session,
-        role=ModelRole.CRAFT,
-        provider_id=provider.id,
-        model_name=model_name,
-    )
-    db_session.rollback()
-
-    default = fetch_role_model(db_session, ModelRole.CRAFT)
-    assert default is not None
-    assert (default.llm_provider_id, default.name, default.is_visible) == (
-        provider.id,
-        model_name,
-        True,
-    )
-    assert LLMModelFlowType.CHAT in default.llm_model_flow_types
-
-
-@pytest.mark.parametrize("model_name", ["missing-model", ""])
-def test_invalid_selection_preserves_existing_craft_default(
-    db_session: Session, provider: LLMProviderView, model_name: str
-) -> None:
-    set_role_model(
-        db_session=db_session,
-        role=ModelRole.CRAFT,
-        provider_id=provider.id,
-        model_name="gpt-6-sol",
-    )
-    with pytest.raises(ValueError) as exc_info:
-        set_role_model(
-            db_session=db_session,
-            role=ModelRole.CRAFT,
-            provider_id=provider.id,
-            model_name=model_name,
-        )
-
-    assert str(exc_info.value) == (
-        f"Model '{model_name}' is not a valid model for provider_id={provider.id}"
-    )
-    default = fetch_role_model(db_session, ModelRole.CRAFT)
-    assert default is not None
-    assert (default.llm_provider_id, default.name, default.is_visible) == (
-        provider.id,
-        "gpt-6-sol",
-        True,
     )

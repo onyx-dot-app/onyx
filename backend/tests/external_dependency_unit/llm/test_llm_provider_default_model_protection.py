@@ -281,26 +281,6 @@ class TestPointerFlowDefaultsSurviveAProviderUpdate:
             db_session=db_session,
         )
 
-    def test_craft_default_survives(
-        self,
-        db_session: Session,
-        provider_name: str,
-    ) -> None:
-        provider = _create_test_provider(db_session, provider_name)
-        set_role_model(
-            db_session=db_session,
-            role=ModelRole.CRAFT,
-            provider_id=provider.id,
-            model_name="gpt-6-luna",
-        )
-        assert fetch_role_model(db_session, ModelRole.CRAFT) is not None
-
-        self._update_provider(db_session, provider.id, provider_name)
-
-        default_craft = fetch_role_model(db_session, ModelRole.CRAFT)
-        assert default_craft is not None
-        assert default_craft.name == "gpt-6-luna"
-
     def _hide_mini(self, db_session: Session, provider_id: int, name: str) -> None:
         upsert_llm_provider(
             LLMProviderUpsertRequest(
@@ -320,23 +300,6 @@ class TestPointerFlowDefaultsSurviveAProviderUpdate:
             ),
             db_session=db_session,
         )
-
-    def test_a_stored_craft_default_does_not_block_hiding(
-        self,
-        db_session: Session,
-        provider_name: str,
-    ) -> None:
-        """Nothing reads the Craft default any more and no setting clears it,
-        so it must not hold a model visible."""
-        provider = _create_test_provider(db_session, provider_name)
-        set_role_model(
-            db_session=db_session,
-            role=ModelRole.CRAFT,
-            provider_id=provider.id,
-            model_name="gpt-6-luna",
-        )
-
-        self._hide_mini(db_session, provider.id, provider_name)
 
     def test_chat_naming_default_survives(
         self,
@@ -413,30 +376,6 @@ class TestEveryFlowDefaultIsGuarded:
                 ],
             )
 
-    def test_a_stored_craft_default_does_not_block_removal(
-        self,
-        db_session: Session,
-        provider_name: str,
-    ) -> None:
-        provider = _create_test_provider(db_session, provider_name)
-        set_role_model(
-            db_session=db_session,
-            role=ModelRole.CRAFT,
-            provider_id=provider.id,
-            model_name="gpt-6-luna",
-        )
-
-        self._upsert(
-            db_session,
-            provider.id,
-            provider_name,
-            [
-                ModelConfigurationUpsertRequest(
-                    name="gpt-6-sol", is_visible=True, supports_image_input=True
-                )
-            ],
-        )
-
     def test_already_hidden_default_does_not_block_an_edit(
         self,
         db_session: Session,
@@ -492,7 +431,7 @@ class TestEveryFlowDefaultIsGuarded:
         provider = _create_test_provider(db_session, provider_name)
         set_role_model(
             db_session=db_session,
-            role=ModelRole.CRAFT,
+            role=ModelRole.CHAT_NAMING,
             provider_id=provider.id,
             model_name="gpt-6-sol",
         )
@@ -522,9 +461,9 @@ class TestEveryFlowDefaultIsGuarded:
         flows = set(model_config.llm_model_flow_types)
         assert LLMModelFlowType.VISION not in flows
 
-        default_craft = fetch_role_model(db_session, ModelRole.CRAFT)
-        assert default_craft is not None
-        assert default_craft.name == "gpt-6-sol"
+        naming = fetch_role_model(db_session, ModelRole.CHAT_NAMING)
+        assert naming is not None
+        assert naming.name == "gpt-6-sol"
 
 
 class TestCapabilityChangesCannotEraseADefault:
