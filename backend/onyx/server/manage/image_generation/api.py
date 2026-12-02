@@ -14,6 +14,7 @@ from onyx.db.image_generation import (
     fetch_default_image_model_configuration_id,
     get_all_image_generation_configs,
     get_image_generation_config,
+    is_model_used_for_image_generation,
     is_usable_for_image_generation,
     link_image_generation_model__no_commit,
     move_default_image_model__no_commit,
@@ -400,7 +401,9 @@ def link_config(
         )
 
     image_provider_id = _linked_image_provider_id(llm_provider.id, model_name)
-    if get_image_generation_config(db_session, image_provider_id):
+    if get_image_generation_config(
+        db_session, image_provider_id
+    ) or is_model_used_for_image_generation(db_session, llm_provider.id, model_name):
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             f"{model_name} is already connected for image generation",
