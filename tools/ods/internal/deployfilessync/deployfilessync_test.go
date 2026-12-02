@@ -99,6 +99,27 @@ func TestCheckFailsWhenDeploymentDirMissing(t *testing.T) {
 	}
 }
 
+// A source that exists but cannot be read fails the check; only a missing one is skipped.
+func TestCheckFailsWhenASourceIsUnreadable(t *testing.T) {
+	repoRoot := t.TempDir()
+	seedSources(t, repoRoot)
+	rel := "docker_compose/README.md"
+	path := filepath.Join(SourceDir(repoRoot), filepath.FromSlash(rel))
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := Check(repoRoot)
+
+	want := "failed to read source " + rel
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("expected %q, got %v", want, err)
+	}
+}
+
 // A listed file that the repo deleted is skipped instead of failing the sync.
 func TestWriteSkipsDeletedSource(t *testing.T) {
 	repoRoot := t.TempDir()

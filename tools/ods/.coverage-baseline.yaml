@@ -17,7 +17,7 @@ packages:
   internal/composegen: 95
   internal/config: 90
   internal/coverage: 90
-  internal/deployfilessync: 95
+  internal/deployfilessync: 100
   internal/devstack: 80
   internal/docker: 95
   internal/dotenv: 90
