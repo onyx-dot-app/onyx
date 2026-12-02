@@ -233,7 +233,7 @@ module "gcs" {
   object_admin_members = local.bucket_object_admin_members
 }
 
-# Craft sandbox session archives, encrypted with a key of their own. No
+# chat sandbox session archives, encrypted with a key of their own. No
 # workload identity gets access: the api_server will hand out signed URLs.
 # The archive's expiry rules must never land on the file store bucket.
 resource "terraform_data" "sandbox_archive_bucket_name_check" {

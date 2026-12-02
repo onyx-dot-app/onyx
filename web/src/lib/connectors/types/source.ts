@@ -73,7 +73,7 @@ export enum ValidSources {
   Canvas = "canvas",
   Zoom = "zoom",
 
-  // Craft-specific sources
+  // Files of the former user library, kept for stored documents
   CraftFile = "craft_file",
 
   // Federated Connectors

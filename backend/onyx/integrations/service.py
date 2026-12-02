@@ -6,7 +6,6 @@ from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 from urllib.parse import urlparse
-from uuid import UUID
 
 import requests
 import urllib3
@@ -55,7 +54,6 @@ from onyx.db.integration import (
 )
 from onyx.db.integration_access import (
     UserIntegrationState,
-    affected_user_ids_for_integrations,
     group_limited_integration_ids,
     load_integration_group_settings,
     load_integration_shares,
@@ -2136,23 +2134,3 @@ def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOptio
             key=lambda integration: (integration.name.lower(), integration.id),
         )
     ]
-
-
-def craft_users_of_integration(integration_id: int, db_session: Session) -> set[UUID]:
-    """The users with a running sandbox who have access to the integration.
-    Read it before a delete."""
-    return affected_user_ids_for_integrations([integration_id], db_session)
-
-
-def reload_craft_sessions(user_ids: set[UUID], db_session: Session) -> None:
-    """Call after the commit; best-effort."""
-    if not user_ids:
-        return
-    # Imported here: the build layer and the skill push import this package.
-    from onyx.server.features.build.session.sandbox_lifecycle import (
-        refresh_mcp_config_hashes_for_users,
-    )
-    from onyx.skills.push import push_skills_and_commit
-
-    refresh_mcp_config_hashes_for_users(user_ids, db_session)
-    push_skills_and_commit(user_ids, db_session)

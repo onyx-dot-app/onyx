@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import has_global_permission
 from onyx.db.enums import Permission, PluginInstallationPolicy
 from onyx.db.integration_access import (
-    affected_user_ids_for_integrations,
     load_integration_shares,
     load_user_integration_states,
     replace_integration_shares__no_commit,
@@ -73,14 +72,12 @@ def set_integration_enabled__no_commit(
 
 def set_company_policy__no_commit(
     integration: Integration, policy: PluginInstallationPolicy, db_session: Session
-) -> set[UUID]:
+) -> None:
     """Set the company install setting of a locked integration.
     NOT_AVAILABLE makes it private: only its owner and its shares keep
-    access. Returns the affected users."""
-    before = affected_user_ids_for_integrations([integration.id], db_session)
+    access."""
     integration.installation_policy = policy
     db_session.flush()
-    return before | affected_user_ids_for_integrations([integration.id], db_session)
 
 
 def set_group_settings__no_commit(
@@ -88,13 +85,10 @@ def set_group_settings__no_commit(
     integration: Integration,
     settings: Mapping[int, PluginInstallationPolicy | None],
     db_session: Session,
-) -> set[UUID]:
+) -> None:
     """Set the install setting of groups on a locked integration. The most
-    open setting of a user's groups and the company setting wins. Returns the
-    affected users."""
-    before = affected_user_ids_for_integrations([integration.id], db_session)
+    open setting of a user's groups and the company setting wins."""
     set_integration_group_settings__no_commit(integration, settings, user, db_session)
-    return before | affected_user_ids_for_integrations([integration.id], db_session)
 
 
 def check_private(integration: Integration) -> None:
@@ -130,29 +124,26 @@ def share_integration__no_commit(
     user_ids: Collection[UUID],
     group_ids: Collection[int],
     db_session: Session,
-) -> set[UUID]:
+) -> None:
     """Replace the shares of a locked integration that the caller checked
     the user manages. Each share lets a person use the integration. The
-    Sharing setting and the group scope rules of skills apply. Returns the
-    affected users."""
-    before = affected_user_ids_for_integrations([integration.id], db_session)
+    Sharing setting and the group scope rules of skills apply."""
     replace_integration_shares__no_commit(
         integration, user_ids, group_ids, user, db_session
     )
-    return before | affected_user_ids_for_integrations([integration.id], db_session)
 
 
 def publish_integration__no_commit(
     user: User, integration: Integration, db_session: Session
-) -> set[UUID]:
+) -> None:
     """Make a locked private integration Available to the organization. The
-    shares stay. Returns the affected users."""
+    shares stay."""
     if not has_global_permission(user, Permission.MANAGE_ACTIONS):
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "Only an organization-wide action manager can make an integration "
             "available to the organization.",
         )
-    return set_company_policy__no_commit(
+    set_company_policy__no_commit(
         integration, PluginInstallationPolicy.AVAILABLE, db_session
     )

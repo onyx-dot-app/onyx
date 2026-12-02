@@ -8,7 +8,7 @@ import pytest
 from onyx.chat.files import place_chat_files
 from onyx.chat.models import ContextUserFiles
 from onyx.db.models import UserFile
-from onyx.server.features.build.sandbox.harness_base import chat_file_name
+from onyx.server.features.sandbox.harness_base import chat_file_name
 
 _FILE_ID = "3f2a9c1e-0b4d-4e5f-8a6b-7c8d9e0f1a2b"
 

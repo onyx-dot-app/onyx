@@ -257,8 +257,9 @@ name plus an 8-character digest of it. Purge protection keeps the vault name tak
 #### Sandbox archive storage
 
 `onyx` creates a separate storage account when
-`enable_sandbox_archive_storage` is true. It holds Craft sandbox session
-archives in the `sandbox-archives` container:
+`enable_sandbox_archive_storage` is true. Its `sandbox-archives` container is
+reserved for chat sandbox session archives. No Onyx service writes to it yet:
+session saves go to the normal Onyx file store. The account has:
 
 - Its own Key Vault key (`create_customer_managed_key = true`)
 - No anonymous access, no shared keys, versioning on
@@ -434,10 +435,10 @@ opensearch:
 Set `index_node_pool_enabled = false` if you would rather run the index on the
 system pool and skip this.
 
-## Craft sandboxes on Firecracker
+## Chat sandboxes on Firecracker
 
-Chat sandbox tools and Craft run each sandbox as a Firecracker microVM, which
-needs `/dev/kvm`. The defaults make a Firecracker sandbox pool:
+With the Firecracker runtime, chat sandbox tools run each sandbox as a
+Firecracker microVM, which needs `/dev/kvm`. The defaults make a Firecracker sandbox pool:
 
 ```hcl
 enable_sandbox_node_pool = true               # default
@@ -448,11 +449,25 @@ sandbox_node_vm_size     = "Standard_D8ds_v5" # default
 `"auto"` picks `"firecracker"` on an Intel D or E v5, v6 or v7
 `sandbox_node_vm_size`, and `"pod"` on other sizes. Set `"firecracker"` to make
 the plan fail on a size that cannot run it. Set `"pod"` to keep a pod sandbox
-pool. Set `enable_sandbox_node_pool = false` for no sandbox nodes. Opencode
-Craft sessions still run as pods, so add a pod sandbox pool if you use them:
+pool. Set `enable_sandbox_node_pool = false` for no sandbox nodes.
+
+With `auto`, a sandbox runs as a pod when no KVM node can serve it. When the
+module picks `"pod"`, the sandbox pool already runs these pods. When it picks
+`"firecracker"`, the `onyx.app/kvm` taint keeps pods off the sandbox pool, so
+add a pod sandbox pool for them. The flag applies only with the Firecracker
+runtime:
 
 ```hcl
 enable_craft_pod_sandbox_node_pool = true
+```
+
+The pods prefer nodes labeled `onyx.app/workload=sandbox`, but they can also
+run on other nodes. To keep them on the sandbox pools, set this Helm value:
+
+```yaml
+harnessSandbox:
+  nodeSelector:
+    onyx.app/workload: sandbox
 ```
 
 The `craft_sandbox_runtime` output gives the runtime that the module picked.
@@ -483,9 +498,8 @@ With the Firecracker runtime, the `aks` module:
 - adds the label `onyx.app/kvm=true` and the taint `onyx.app/kvm=true:NoSchedule`.
 
 Kubelet does not count microVM memory, so only the Firecracker host agent and
-the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes and the
-sandbox image prepuller do not run on the sandbox pool. They run on the pod
-sandbox pool:
+the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes do not run
+on the sandbox pool. They run on the pod sandbox pool:
 
 ```hcl
 enable_craft_pod_sandbox_node_pool = true

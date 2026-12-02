@@ -45,7 +45,7 @@ from onyx.llm.models import (
 )
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
-from onyx.server.features.build.sandbox.file_copy_state import copy_generation_key
+from onyx.server.features.sandbox.file_copy_state import copy_generation_key
 from onyx.server.query_and_chat.models import (
     MessageResponseIDInfo,
     SendMessageRequest,

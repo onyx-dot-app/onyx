@@ -239,7 +239,7 @@ const createInitialSessionData = (
   hasPerformedInitialScroll: true,
   rightPanel: {
     ...INITIAL_RIGHT_PANEL,
-    // The chat's panel width from session storage, as Craft keeps its panel's
+    // The chat's panel width from session storage.
     proportion:
       readPanelPreferences(
         `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,

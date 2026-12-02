@@ -1,6 +1,6 @@
 /**
- * Per-user skill limits: the 413 a refused write returns, the skills a
- * session left out, and the users past the write limit.
+ * Per-user skill limits: the 413 a refused write returns and the users past
+ * the write limit.
  *
  * Pairs with `backend/onyx/skills/limits.py` and `backend/onyx/db/skill_limit.py`.
  */
@@ -8,23 +8,6 @@
 import { FetchError } from "@/lib/fetcher";
 
 export const SKILL_LIMIT_EXCEEDED = "SKILL_LIMIT_EXCEEDED";
-
-export type SkillLimitReason = "bytes" | "files";
-
-/** A skill that the run-time limit left out of a session. */
-export interface SkillOmission {
-  plugin_id: string;
-  name: string;
-  bytes: number;
-  files: number;
-  reason: SkillLimitReason;
-}
-
-export interface SkillLimitNotice {
-  skills: SkillOmission[];
-  max_bytes: number;
-  max_files: number;
-}
 
 export interface SkillUsage {
   bytes: number;
@@ -43,7 +26,6 @@ export interface SkillLimitUser {
   user_id: string;
   email: string;
   usage: SkillUsage;
-  skills_not_loaded: number;
 }
 
 export interface SkillLimitUsersResponse {

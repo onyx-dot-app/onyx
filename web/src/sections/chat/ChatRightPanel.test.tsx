@@ -527,7 +527,7 @@ test("a tab that moves to a new version starts a fresh preview and stops the old
   expect(screen.queryByText("Cannot preview this file")).toBeNull();
 });
 
-test("several files open, switch and close like Craft's tabs", async () => {
+test("several files open, switch and close as tabs", async () => {
   renderChat([[REPORT, CHART]]);
   update({ type: "showFiles" });
   await act(async () => {
@@ -1233,7 +1233,7 @@ test("reload in the URL bar loads the file list, keeps the open file, and is off
   );
   const reload = screen.getByRole("button", { name: "Refresh files" });
   await act(async () => reload.click());
-  // As Craft's, it is off while the reload runs
+  // It is off while the reload runs
   expect(reload).toBeDisabled();
   expect(reload).toHaveAttribute("aria-busy", "true");
   expect(fetchPage).toHaveBeenCalledTimes(1);

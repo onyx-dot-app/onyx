@@ -720,7 +720,6 @@ class GatedAppKind(str, PyEnum):
 
 class PatType(str, PyEnum):
     USER = "USER"
-    CRAFT = "CRAFT"
 
 
 class ArtifactType(str, PyEnum):

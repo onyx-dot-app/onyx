@@ -1,11 +1,6 @@
-import { useMemo } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
-import {
-  computeDiff,
-  countDiffLines,
-} from "@/lib/timeline/components/bodies/diffLines";
 
 interface DiffStatProps {
   added: number;
@@ -14,7 +9,7 @@ interface DiffStatProps {
 
 /** The `+N -M` line counts of a change; a zero count is left out. */
 export function DiffStat({ added, removed }: DiffStatProps) {
-  const t = useTranslations("craft.toolCards.diff");
+  const t = useTranslations("chat.toolCards.diff");
   const format = useFormatter();
   const compact = (value: number) =>
     format.number(value, { notation: "compact", maximumFractionDigits: 1 });
@@ -39,18 +34,4 @@ export function DiffStat({ added, removed }: DiffStatProps) {
       )}
     </Section>
   );
-}
-
-interface TextDiffStatProps {
-  oldText: string;
-  newText: string;
-}
-
-/** The line counts of the change from `oldText` to `newText`. */
-export function TextDiffStat({ oldText, newText }: TextDiffStatProps) {
-  const counts = useMemo(
-    () => countDiffLines(computeDiff(oldText, newText)),
-    [oldText, newText]
-  );
-  return <DiffStat added={counts.added} removed={counts.removed} />;
 }

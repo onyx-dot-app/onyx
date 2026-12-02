@@ -17,6 +17,12 @@ from collections.abc import Callable
 
 from onyx.cache.factory import get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.configs.sandbox_configs import (
+    CONTAINER_HARNESS_ENABLED,
+    SANDBOX_FIRECRACKER_ENABLED,
+    SANDBOX_RUNTIME,
+    SandboxRuntime,
+)
 from onyx.microvm.configs import (
     HARNESS_SANDBOX_ENABLED,
     SANDBOX_FC_TEMPLATE,
@@ -34,12 +40,6 @@ from onyx.microvm.registry import (
     is_node_draining,
     list_registered_nodes,
     node_reports_stopped,
-)
-from onyx.server.features.build.configs import (
-    CONTAINER_HARNESS_ENABLED,
-    SANDBOX_FIRECRACKER_ENABLED,
-    SANDBOX_RUNTIME,
-    SandboxRuntime,
 )
 from onyx.utils.logger import setup_logger
 

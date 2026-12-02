@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from typing import Any, TypedDict, Unpack
 from uuid import UUID
 
-from sqlalchemy import Column, delete, desc, inspect, select, update
+from sqlalchemy import Column, delete, desc, inspect, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.schema import ScalarElementColumnDefault
@@ -93,23 +93,6 @@ def get_latest_access_token_for_user(
     except Exception as e:
         logger.error("Error fetching AccessToken: %s", e)
         return None
-
-
-def update_users_craft_enabled(
-    user_ids: list[UUID],
-    craft_enabled: bool | None,
-    db_session: Session,
-) -> None:
-    """Admin-controlled per-user Craft override; None clears the override
-    (follow the workspace default)."""
-    if not user_ids:
-        return
-    db_session.execute(
-        update(User)
-        .where(User.id.in_(user_ids))  # ty: ignore[unresolved-attribute]
-        .values(craft_enabled=craft_enabled)
-    )
-    db_session.commit()
 
 
 class UserPreferenceValues(TypedDict, total=False):

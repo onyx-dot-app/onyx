@@ -40,7 +40,6 @@ export function apiKeyToMemberRow(
     status: UserStatus.ACTIVE,
     is_active: true,
     is_scim_synced: false,
-    craft_enabled: null,
     personal_name: key.api_key_name ?? labels.unnamedKey,
     profile_image_file_id: null,
     created_at: null,

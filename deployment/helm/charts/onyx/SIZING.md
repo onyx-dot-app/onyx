@@ -67,7 +67,7 @@ celery_worker_primary:
     requests: {cpu: 250m, memory: 2Gi}
     limits: {cpu: 1000m, memory: 4Gi}
 
-# Craft build-loop worker; set back to 1 if you use Craft/sandbox features.
+# Scheduled-task worker; set back to 1 if you use scheduled tasks.
 celery_worker_scheduled_tasks:
   replicaCount: 0
 

@@ -13,7 +13,7 @@ import {
   SvgXCircle,
 } from "@opal/icons";
 import type { IconFunctionComponent, StatusColor } from "@opal/types";
-import type { ScheduledTaskStatus } from "@/app/craft/v1/tasks/types";
+import type { ScheduledTaskStatus } from "@/lib/scheduledTasks/taskTypes";
 import type { ScheduledRunStatus } from "@/lib/scheduledTasks/types";
 
 const RUN_STATUS_DISPLAY = {

@@ -322,7 +322,7 @@ variable "gpu_node_locations" {
 
 variable "enable_sandbox_node_pool" {
   type        = bool
-  description = "Create the tainted sandbox pool. Chat sandbox tools and Craft run their sandboxes there. Set false for no sandbox nodes."
+  description = "Create the tainted sandbox pool. Chat sandbox tools run their sandboxes there. Set false for no sandbox nodes."
   default     = true
 
   validation {
@@ -333,13 +333,13 @@ variable "enable_sandbox_node_pool" {
 
 variable "sandbox_node_machine_type" {
   type        = string
-  description = "Machine type for the Craft sandbox pool"
+  description = "Machine type for the sandbox pool"
   default     = "n2-standard-8"
 }
 
 variable "sandbox_node_min_count" {
   type        = number
-  description = "Minimum nodes in the Craft sandbox pool, across all its zones"
+  description = "Minimum nodes in the sandbox pool, across all its zones"
   default     = 1
 
   validation {
@@ -350,7 +350,7 @@ variable "sandbox_node_min_count" {
 
 variable "sandbox_node_max_count" {
   type        = number
-  description = "Maximum nodes in the Craft sandbox pool, across all its zones"
+  description = "Maximum nodes in the sandbox pool, across all its zones"
   default     = 7
 
   validation {
@@ -361,7 +361,7 @@ variable "sandbox_node_max_count" {
 
 variable "sandbox_node_disk_size_gb" {
   type        = number
-  description = "Boot disk for Craft sandbox nodes. Size it so ephemeral storage is not what limits scheduling: each sandbox pod reserves about 5.5 GiB, so allow that per pod plus room for the image cache."
+  description = "Boot disk for sandbox nodes. Size it so ephemeral storage is not what limits scheduling: each sandbox pod reserves about 5.5 GiB, so allow that per pod plus room for the image cache."
   default     = 200
 
   validation {
@@ -382,7 +382,7 @@ variable "sandbox_gvisor_enabled" {
 
 variable "craft_sandbox_runtime" {
   type        = string
-  description = "How sandboxes run on the sandbox pool: \"auto\" (default), \"pod\" or \"firecracker\". \"firecracker\" turns on nested virtualization and needs an Intel n2 or c3 machine type. It also maps the workload service account to a Google service account that can sign GCS URLs. \"auto\" picks \"firecracker\" on an n2 or c3 sandbox_node_machine_type without gVisor, else \"pod\". Opencode sessions still run as pods; see enable_craft_pod_sandbox_node_pool. See \"Craft sandboxes on Firecracker\" in the gcp module README."
+  description = "How sandboxes run on the sandbox pool: \"auto\" (default), \"pod\" or \"firecracker\". \"firecracker\" turns on nested virtualization and needs an Intel n2 or c3 machine type. It also maps the workload service account to a Google service account that can sign GCS URLs. \"auto\" picks \"firecracker\" on an n2 or c3 sandbox_node_machine_type without gVisor, else \"pod\". With \"auto\", a sandbox runs as a pod when no KVM node can serve it; see enable_craft_pod_sandbox_node_pool. See \"Chat sandboxes on Firecracker\" in the gcp module README."
   default     = "auto"
 
   validation {
@@ -406,7 +406,7 @@ variable "craft_sandbox_runtime" {
 
 variable "enable_craft_pod_sandbox_node_pool" {
   type        = bool
-  description = "With the Firecracker runtime, also create a small pod sandbox pool under the key \"sandboxpod\" (label onyx.app/workload=sandbox, taint workload=sandbox, no onyx.app/kvm). Pod sandboxes and the image prepuller run there, because the Firecracker pool carries the onyx.app/kvm taint."
+  description = "With the Firecracker runtime, also create a small pod sandbox pool under the key \"sandboxpod\" (label onyx.app/workload=sandbox, taint workload=sandbox, no onyx.app/kvm). Pod sandboxes run there, because the Firecracker pool carries the onyx.app/kvm taint."
   default     = false
 
   validation {

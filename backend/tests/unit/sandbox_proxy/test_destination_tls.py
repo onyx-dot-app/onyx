@@ -12,6 +12,7 @@ from mitmproxy import tls
 from mitmproxy.proxy import server_hooks
 from mitmproxy.tools.dump import DumpMaster
 
+from onyx.configs import sandbox_configs as configs
 from onyx.sandbox_proxy import server
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
@@ -21,7 +22,6 @@ from onyx.sandbox_proxy.destination_policy import (
 )
 from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
 from onyx.sandbox_proxy.resolvers.mcp_matching import CraftMCPTarget
-from onyx.server.features.build import configs
 from tests.unit.sandbox_proxy.conftest import (
     NoMatchedRequest,
     RecordingCredentialResolver,

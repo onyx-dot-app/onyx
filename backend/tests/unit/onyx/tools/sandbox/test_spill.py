@@ -20,11 +20,11 @@ from onyx.llm.cancellation import (
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolCall, ToolResult, ToolResultMessage
 from onyx.microvm.models import FileEntry, FileListing, FileType
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     TOOL_RESULTS_ROOT,
     HarnessSandbox,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     ExecCommandResult,
     HarnessSandboxRef,
 )

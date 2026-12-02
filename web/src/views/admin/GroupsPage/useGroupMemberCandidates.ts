@@ -27,7 +27,6 @@ function snapshotToMemberRow(snapshot: FullUserSnapshot): MemberRow {
     status: snapshot.is_active ? UserStatus.ACTIVE : UserStatus.INACTIVE,
     is_active: snapshot.is_active,
     is_scim_synced: snapshot.is_scim_synced,
-    craft_enabled: snapshot.craft_enabled,
     personal_name: snapshot.personal_name,
     profile_image_file_id: snapshot.profile_image_file_id,
     created_at: snapshot.created_at,
@@ -49,7 +48,6 @@ function serviceAccountToMemberRow(
     status: UserStatus.ACTIVE,
     is_active: true,
     is_scim_synced: false,
-    craft_enabled: snapshot.craft_enabled,
     personal_name:
       apiKey?.api_key_name ?? snapshot.personal_name ?? "Unnamed Key",
     profile_image_file_id: null,

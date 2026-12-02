@@ -15,7 +15,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.prompts.skill_prompts import SKILL_FILES_LINE
-from onyx.server.features.build.sandbox.models import chat_skill_folder
+from onyx.server.features.sandbox.models import chat_skill_folder
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
     BuiltInSkillDefinition,

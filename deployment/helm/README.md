@@ -93,21 +93,14 @@ If you don't want the bundled Redis (recommended for production environments usi
 managed Redis like AWS ElastiCache), see [Using an external Redis](#using-an-external-redis)
 below and set `redis.enabled: false` to skip the operator entirely.
 
-## Onyx Craft with Kubernetes sandboxes
+## Chat sandboxes on Kubernetes
 
-When `configMap.ENABLE_CRAFT="true"`, the target cluster must run Kubernetes
-`>= 1.33`. Craft Helm deployments provision Kubernetes sandbox pods; Docker
-is not a Helm deployment backend for Craft and `configMap.SANDBOX_BACKEND` is
-not a bypass for this requirement.
+Chat sandbox tools run each user sandbox as a Firecracker microVM on KVM nodes,
+or as a harness sandbox pod (`harnessSandbox`). `craft.sandboxRuntime` selects
+the runtime; see [Firecracker runtime](#firecracker-runtime).
 
-Craft sandbox pods use native restartable init sidecar containers:
-`sandbox-init` runs and completes first, `sidecar` starts next as an
-`initContainers` entry with `restartPolicy: Always`, and the main `sandbox` app
-container starts after the sidecar's startup restore gate is ready.
-
-The chart fails during render/install on older clusters so the incompatibility
-is caught before sandbox provisioning. This guard does not apply to non-Craft
-installs.
+Onyx Craft is removed. The chart fails to render when `configMap.ENABLE_CRAFT`
+is `"true"`. Remove the value from your values file. Nothing replaces it.
 
 ### Sandbox runtime and network enforcement
 
@@ -115,20 +108,20 @@ The default sandbox uses the cluster's default runtime and installs iptables
 rules before any workload starts. You can select a cluster-provided RuntimeClass:
 
 ```yaml
-sandboxPod:
+harnessSandbox:
   runtimeClassName: your-runtime
+sandboxPod:
   netAdminLockdown: true
 ```
 
 The cluster administrator must configure the runtime and compatible nodes.
 Runtime selection does not replace network restrictions. Test the chosen runtime
-with Craft. The current sandbox image uses nft-based iptables. With gVisor
+with chat sandboxes. The current sandbox image uses nft-based iptables. With gVisor
 release-20261005.0 in its default configuration, firewall bootstrap fails with
 `Protocol not supported`. That tested configuration needs external network
 enforcement with lockdown disabled. Other firewall backends or runtime settings
 need separate validation.
 These settings apply to newly created sandbox pods after a Helm upgrade.
-The image prepuller uses the same RuntimeClass to follow its scheduling constraints.
 
 For clusters that prohibit `NET_ADMIN`, set `sandboxPod.netAdminLockdown: false`
 only when the cluster enforces equivalent network restrictions from pod creation.
@@ -160,10 +153,10 @@ Keep those rules scoped to the proxy pods.
 Docker deployments retain mandatory iptables enforcement. The bootstrap rejects
 disabling lockdown in Docker entrypoint mode.
 
-### Check your nodes for Craft Firecracker
+### Check your nodes for Firecracker
 
-Craft will run sandboxes as Firecracker microVMs on sandbox nodes. Before you
-use that runtime, run the preflight check. It does not need `ENABLE_CRAFT`.
+Onyx runs chat sandboxes as Firecracker microVMs on KVM sandbox nodes. Before you
+use that runtime, run the preflight check.
 
 ```yaml
 craft:
@@ -219,11 +212,12 @@ to use a different image. The image must have a POSIX shell, awk, grep and GNU c
 `stat -f`, `mktemp`).
 Remove the DaemonSet after the check: set `enabled: false` and upgrade.
 
-### Craft Firecracker runtime
+### Firecracker runtime
 
-`craft.sandboxRuntime` selects how Craft sandboxes run: `pod` (default) or
-`firecracker`. It mirrors the Terraform `craft_sandbox_runtime` of the sandbox
-node pool.
+`craft.sandboxRuntime` selects how chat sandboxes run: `auto` (default),
+`firecracker`, `pod` or `off`. It mirrors the Terraform `craft_sandbox_runtime`
+of the sandbox node pool. With `auto`, a sandbox uses Firecracker while a KVM
+node serves the template, and a harness sandbox pod otherwise.
 
 With `firecracker`, the chart:
 
@@ -231,10 +225,10 @@ With `firecracker`, the chart:
 - deploys the host agent (`onyxdotapp/craft-fc-host-agent`), a privileged
   DaemonSet with `hostPID` and `/dev/kvm`, on the sandbox nodes that have the
   label `onyx.app/kvm=true`. The agent and the preflight tolerate the taint
-  `onyx.app/kvm=true:NoSchedule` that Terraform puts on these nodes. Pod
-  sandboxes and the image prepuller do not, so they need a sandbox node pool
-  without that taint. The chart refuses `sandboxPod.tolerations` that tolerate
-  it;
+  `onyx.app/kvm=true:NoSchedule` that Terraform puts on these nodes. Harness
+  sandbox pods do not, so they need a sandbox node pool without that taint.
+  The chart refuses `harnessSandbox.tolerations` (or the
+  `sandboxPod.tolerations` they fall back to) that tolerate it;
 - puts the agent in its own namespace (`craft.hostAgent.namespace`) with Pod
   Security `privileged`;
 - adds a headless Service for the agent port (7443);
@@ -385,7 +379,7 @@ set `monitoring.serviceMonitors.enabled: true` (with
 agent metrics. For another scrape configuration, set `craft.hostAgent.metrics.job`
 to its `job` label. Each alert links to
 `craft.hostAgent.alerts.runbookUrl#<alert name in lower case>`; the default is
-the Craft Firecracker operations page on docs.onyx.app (source:
+the Firecracker operations page on docs.onyx.app (source:
 `microvm/RUNBOOKS.md`). Set `runbookUrl` to your own copy if your on-call
 team cannot reach docs.onyx.app.
 
@@ -436,7 +430,7 @@ configMap:
   REDIS_PORT: "6379"
 
 # Enables verified TLS and mounts the Redis server CA into all Redis clients,
-# including the Craft sandbox proxy.
+# including the sandbox proxy.
 redisTls:
   enabled: true
   caConfigMapName: "elasticache-ca"
@@ -559,7 +553,7 @@ Other docker-compose-style values you should set deliberately:
 
 # Local testing
 
-> This section covers chart-maintainer testing; for the Onyx Craft local-kind developer workflow, see [dev/README.md](dev/README.md).
+> This section covers chart-maintainer testing; for the local-kind sandbox developer workflow, see [dev/README.md](dev/README.md).
 
 ## One time setup
 * brew install kind
@@ -576,11 +570,6 @@ Other docker-compose-style values you should set deliberately:
 ## Output template to file and inspect
 * cd charts/onyx
 * helm template test-output . --set auth.opensearch.values.opensearch_admin_password='StrongPassword123!' > test-output.yaml
-* Craft Kubernetes sandbox version guard check:
-  * expect failure:
-    `helm template test-output . -f values-ci.yaml --kube-version 1.32.0 --show-only templates/craft-kubernetes-version-check.yaml`
-  * expect success:
-    `helm template test-output . -f values-ci.yaml --kube-version 1.33.0 --show-only templates/craft-kubernetes-version-check.yaml`
 
 ## Test the entire cluster manually
 * cd charts/onyx

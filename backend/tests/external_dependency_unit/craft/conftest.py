@@ -1,4 +1,4 @@
-"""Fixtures for build mode tests."""
+"""Fixtures for skill, plugin and sandbox tests."""
 
 from __future__ import annotations
 
@@ -41,8 +41,6 @@ from onyx.db.models import (
 from onyx.db.sandbox import create_sandbox__no_commit
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.constants import LlmProviderNames
-from onyx.server.features.build.session import llm_config
-from onyx.server.features.build.session.manager import SessionManager
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
@@ -53,7 +51,6 @@ from tests.common.craft.skill_table_isolation import (
     restore_skill_tables,
     snapshot_skill_tables,
 )
-from tests.common.craft.stubs import StubSandboxManager
 from tests.common.models import CI_OPENAI_MODEL
 from tests.external_dependency_unit.craft.db_helpers import (
     make_skill,
@@ -135,13 +132,6 @@ def _seed_default_llm_provider() -> Generator[None, None, None]:
                     remove_llm_provider(session, existing.id)
                     session.commit()
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
-
-
-@pytest.fixture(autouse=True)
-def _set_onyx_server_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    # build_onyx_gateway_config returns None (and provisioning raises) without
-    # a server URL; the CI env doesn't set one for this suite.
-    monkeypatch.setattr(llm_config, "ONYX_SERVER_URL", "http://api-server:8080")
 
 
 @pytest.fixture(scope="function")
@@ -340,44 +330,3 @@ def seeded_skill(
         return skill
 
     return _make
-
-
-@pytest.fixture(scope="function")
-def stub_sandbox_manager() -> StubSandboxManager:
-    return StubSandboxManager()
-
-
-@pytest.fixture(scope="function")
-def failing_sandbox_manager() -> Callable[..., StubSandboxManager]:
-    """Factory: a stub pre-configured with a ``fail_on`` failure-injection map."""
-
-    def _make(
-        fail_on: dict[UUID, Exception] | None = None,
-    ) -> StubSandboxManager:
-        stub = StubSandboxManager()
-        if fail_on is not None:
-            stub.write_files_to_sandbox_raises_for = dict(fail_on)
-        return stub
-
-    return _make
-
-
-@pytest.fixture(scope="function")
-def session_manager_with_stub(
-    db_session: Session,
-    tenant_context: None,  # noqa: ARG001
-    stub_sandbox_manager: StubSandboxManager,
-    monkeypatch: pytest.MonkeyPatch,
-) -> SessionManager:
-    """``SessionManager`` bound to the stub sandbox backend (patches both lookup sites)."""
-    monkeypatch.setattr(
-        "onyx.server.features.build.session.manager.get_sandbox_manager",
-        lambda: stub_sandbox_manager,
-    )
-    monkeypatch.setattr(
-        "onyx.server.features.build.sandbox.factory._sandbox_manager_instance",
-        stub_sandbox_manager,
-    )
-    sm = SessionManager(db_session)
-    assert sm._sandbox_manager is stub_sandbox_manager
-    return sm

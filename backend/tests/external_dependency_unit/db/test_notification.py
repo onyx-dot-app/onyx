@@ -35,7 +35,7 @@ def _create_notification(
 ) -> Notification:
     notification = Notification(
         user_id=user.id,
-        notif_type=NotificationType.APPROVAL_REQUESTED,
+        notif_type=NotificationType.SCHEDULED_TASK_FAILED,
         dismissed=dismissed,
         last_shown=first_shown,
         first_shown=first_shown,
@@ -76,7 +76,7 @@ def test_notification_pagination_counts_and_bulk_dismissal(
     page = get_notifications(
         user=user,
         db_session=db_session,
-        notif_type=NotificationType.APPROVAL_REQUESTED,
+        notif_type=NotificationType.SCHEDULED_TASK_FAILED,
         include_dismissed=True,
         limit=2,
         offset=2,
@@ -89,7 +89,7 @@ def test_notification_pagination_counts_and_bulk_dismissal(
     total_items, undismissed_count = count_notifications(
         user=user,
         db_session=db_session,
-        notif_type=NotificationType.APPROVAL_REQUESTED,
+        notif_type=NotificationType.SCHEDULED_TASK_FAILED,
     )
     assert total_items == 5
     assert undismissed_count == 3
@@ -98,7 +98,7 @@ def test_notification_pagination_counts_and_bulk_dismissal(
     total_items, undismissed_count = count_notifications(
         user=user,
         db_session=db_session,
-        notif_type=NotificationType.APPROVAL_REQUESTED,
+        notif_type=NotificationType.SCHEDULED_TASK_FAILED,
     )
     assert total_items == 5
     assert undismissed_count == 0
@@ -130,7 +130,7 @@ def test_notification_pagination_uses_stable_tie_breaker(
     page = get_notifications(
         user=user,
         db_session=db_session,
-        notif_type=NotificationType.APPROVAL_REQUESTED,
+        notif_type=NotificationType.SCHEDULED_TASK_FAILED,
         include_dismissed=True,
         limit=3,
     )
@@ -158,7 +158,7 @@ def test_create_notification_can_preserve_existing_last_shown(
 
     existing_notification = create_notification(
         user_id=user.id,
-        notif_type=NotificationType.APPROVAL_REQUESTED,
+        notif_type=NotificationType.SCHEDULED_TASK_FAILED,
         db_session=db_session,
         title="Approval 1",
         additional_data={"test_position": 1},
@@ -332,11 +332,6 @@ def test_get_notifications_api_runs_ensure_checks_on_first_page(
 
     monkeypatch.setattr(
         notifications_api,
-        "ensure_build_mode_intro_notification",
-        record_call("build"),
-    )
-    monkeypatch.setattr(
-        notifications_api,
         "ensure_permissions_migration_notification",
         record_call("permissions"),
     )
@@ -352,7 +347,7 @@ def test_get_notifications_api_runs_ensure_checks_on_first_page(
         user=user,
         db_session=db_session,
     )
-    assert calls == ["build", "permissions", "release_notes"]
+    assert calls == ["permissions", "release_notes"]
 
     calls.clear()
     notifications_api.get_notifications_api(
@@ -378,7 +373,6 @@ def test_get_notifications_api_filters_by_type_and_skips_generic_checks(
         return _record_call
 
     for hook in (
-        "ensure_build_mode_intro_notification",
         "ensure_permissions_migration_notification",
         "ensure_release_notes_fresh_and_notify",
     ):
@@ -447,7 +441,7 @@ def test_get_notifications_api_non_license_filter_skips_license_ensure(
     notifications_api.get_notifications_api(
         page_num=0,
         page_size=50,
-        notif_type=NotificationType.APPROVAL_REQUESTED,
+        notif_type=NotificationType.SCHEDULED_TASK_FAILED,
         user=user,
         db_session=db_session,
     )
@@ -471,11 +465,6 @@ def test_notification_summary_runs_ensure_checks_before_counting(
 
     monkeypatch.setattr(
         notifications_api,
-        "ensure_build_mode_intro_notification",
-        record_call("build"),
-    )
-    monkeypatch.setattr(
-        notifications_api,
         "ensure_permissions_migration_notification",
         record_call("permissions"),
     )
@@ -492,7 +481,7 @@ def test_notification_summary_runs_ensure_checks_before_counting(
 
     assert summary.total_items == 0
     assert summary.undismissed_count == 0
-    assert calls == ["build", "permissions", "release_notes"]
+    assert calls == ["permissions", "release_notes"]
 
 
 def test_notification_summary_and_dismiss_all_api(
@@ -577,7 +566,7 @@ def test_delete_notifications_by_additional_data_clears_all_admins_for_cc_pair(
     )
     create_notification(
         user_id=admin_one.id,
-        notif_type=NotificationType.APPROVAL_REQUESTED,
+        notif_type=NotificationType.SCHEDULED_TASK_FAILED,
         db_session=db_session,
         title="Approval for cc_pair 1",
         additional_data={"cc_pair_id": 1},
@@ -631,18 +620,13 @@ def test_delete_notifications_by_additional_data_clears_all_admins_for_cc_pair(
         n.additional_data for n in rows_for(NotificationType.CONNECTOR_REPEATED_ERRORS)
     ] == [{"cc_pair_id": 2}]
     # A different notif_type with the same cc_pair_id is not affected.
-    assert len(rows_for(NotificationType.APPROVAL_REQUESTED)) == 1
+    assert len(rows_for(NotificationType.SCHEDULED_TASK_FAILED)) == 1
 
 
 def _disable_notification_ensure_checks(monkeypatch: pytest.MonkeyPatch) -> None:
     def noop_ensure(*_args: object, **_kwargs: object) -> None:
         return None
 
-    monkeypatch.setattr(
-        notifications_api,
-        "ensure_build_mode_intro_notification",
-        noop_ensure,
-    )
     monkeypatch.setattr(
         notifications_api,
         "ensure_permissions_migration_notification",
@@ -663,7 +647,7 @@ def test_get_notifications_filters_by_min_severity(
     for index, severity in enumerate(NotificationSeverity):
         create_notification(
             user_id=user.id,
-            notif_type=NotificationType.APPROVAL_REQUESTED,
+            notif_type=NotificationType.SCHEDULED_TASK_FAILED,
             db_session=db_session,
             title=f"severity {severity.value}",
             additional_data={"severity_case": index},
@@ -708,7 +692,7 @@ def test_get_notifications_api_filters_by_min_severity(
     for index, severity in enumerate(NotificationSeverity):
         create_notification(
             user_id=user.id,
-            notif_type=NotificationType.APPROVAL_REQUESTED,
+            notif_type=NotificationType.SCHEDULED_TASK_FAILED,
             db_session=db_session,
             title=f"severity {severity.value}",
             additional_data={"api_severity_case": index},
@@ -747,7 +731,6 @@ def test_get_notifications_api_polled_ensures_run_once_per_window(
         return _record_call
 
     for hook in (
-        "ensure_build_mode_intro_notification",
         "ensure_permissions_migration_notification",
         "ensure_release_notes_fresh_and_notify",
     ):

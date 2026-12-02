@@ -32,9 +32,9 @@ func TestSetVarDoesNotTouchCommentedLines(t *testing.T) {
 }
 
 func TestSetVarUncommentUncommentsAndSets(t *testing.T) {
-	in := "# ENABLE_CRAFT=false\nOTHER=1\n"
-	out := SetVarUncomment(in, "ENABLE_CRAFT", "true")
-	if !strings.Contains(out, "ENABLE_CRAFT=true") || strings.Contains(out, "# ENABLE_CRAFT") {
+	in := "# SOME_FLAG=false\nOTHER=1\n"
+	out := SetVarUncomment(in, "SOME_FLAG", "true")
+	if !strings.Contains(out, "SOME_FLAG=true") || strings.Contains(out, "# SOME_FLAG") {
 		t.Fatalf("got %q", out)
 	}
 
@@ -58,24 +58,10 @@ func TestVarStripsQuotesAndSpace(t *testing.T) {
 	}
 }
 
-func TestSandboxBackendForTag(t *testing.T) {
-	cases := map[string]string{
-		"edge":        "docker",
-		"latest":      "docker",
-		"nightly-x":   "docker",
-		"v4.0.6":      "docker",
-		"4.0.6":       "docker",
-		"v4.1.0":      "docker",
-		"v5.0.0":      "docker",
-		"v4.0.5":      "kubernetes",
-		"v3.9.9":      "kubernetes",
-		"v4.0.6-beta": "docker",
-		"v4.0.5-beta": "kubernetes",
-	}
-	for tag, want := range cases {
-		if got := sandboxBackendForTag(tag); got != want {
-			t.Errorf("sandboxBackendForTag(%q) = %q, want %q", tag, got, want)
-		}
+func TestUnsetVarKeepsCommentedLines(t *testing.T) {
+	in := "ENABLE_CRAFT=true\n# ENABLE_CRAFT=false\nOTHER=1\nENABLE_CRAFT=x\n"
+	if got, want := UnsetVar(in, "ENABLE_CRAFT"), "# ENABLE_CRAFT=false\nOTHER=1\n"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 

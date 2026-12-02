@@ -1,7 +1,6 @@
 """The file store against a real object store and a real legacy MinIO store
 (S3_ENDPOINT_URL and S3_LEGACY_ENDPOINT_URL)."""
 
-import os
 import uuid
 from io import BytesIO
 from unittest.mock import patch
@@ -17,8 +16,6 @@ from onyx.file_store.file_store import (
     S3BackedFileStore,
     is_missing_object,
 )
-from onyx.server.features.build.sandbox.snapshot_manager import SnapshotManager
-from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.file_store.legacy_store_helpers import (
     BUCKET,
     delete_during_outage,
@@ -233,24 +230,3 @@ def test_a_miss_reads_as_missing_only_once_minio_is_retired(
             new_release.read_file(file_id)
 
     assert is_missing_object(missing.value)
-
-
-def test_craft_snapshots_survive_the_upgrade_and_a_rollback(
-    stores: tuple[S3BackedFileStore, S3BackedFileStore],
-) -> None:
-    old_release, new_release = stores
-    before, after = os.urandom(3 * 1024 * 1024), os.urandom(1024 * 1024)
-    tenant_id, sandbox_id = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, str(uuid.uuid4())
-    _, snapshot_path, _ = SnapshotManager(old_release).persist_snapshot_from_stream(
-        BytesIO(before), sandbox_id, tenant_id
-    )
-    history_path, _ = SnapshotManager(
-        new_release
-    ).persist_opencode_snapshot_from_stream(BytesIO(after), sandbox_id, tenant_id)
-
-    restored = BytesIO()
-    SnapshotManager(new_release).restore_snapshot_to_stream(snapshot_path, restored)
-    assert restored.getvalue() == before
-    rolled_back = BytesIO()
-    SnapshotManager(old_release).restore_snapshot_to_stream(history_path, rolled_back)
-    assert rolled_back.getvalue() == after
