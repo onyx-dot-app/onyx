@@ -49,10 +49,10 @@ async def per_tenant_request_callback(info: Info) -> None:
         if now >= _gated_tenants_next_read:
             # Set before the await: requests that end during the read skip it.
             _gated_tenants_next_read = now + _GATED_TENANTS_TTL_SECONDS
-            get_gated_tenants = fetch_ee_implementation_or_noop(
-                "onyx.server.tenants.product_gating", "get_gated_tenants", set()
-            )
             try:
+                get_gated_tenants = fetch_ee_implementation_or_noop(
+                    "onyx.server.tenants.product_gating", "get_gated_tenants", set()
+                )
                 # The cache client is synchronous; keep it off the event loop.
                 _gated_tenants = frozenset(await asyncio.to_thread(get_gated_tenants))
             except Exception:

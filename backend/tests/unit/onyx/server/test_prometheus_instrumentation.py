@@ -319,11 +319,13 @@ async def test_concurrent_requests_share_one_gated_read(
         await per_tenant_request_callback(_make_info(duration=0.1))
 
     first = asyncio.create_task(request("tenant_gated"))
-    # Ten more requests end while the first request's read runs.
-    assert await asyncio.to_thread(read_started.wait, 10)
-    await asyncio.gather(*(request("tenant_active") for _ in range(10)))
-    release.set()
-    await first
+    try:
+        # Ten more requests end while the first request's read runs.
+        assert await asyncio.to_thread(read_started.wait, 10)
+        await asyncio.gather(*(request("tenant_active") for _ in range(10)))
+    finally:
+        release.set()
+        await first
 
     assert len(gated_reads) == 1
     assert _count_by_tenant(counter) == {"tenant_active": 10, "gated": 1}
@@ -355,6 +357,22 @@ async def test_failed_gated_read_keeps_the_last_set(
 
     assert reads == []
     assert _count_by_tenant(counter) == {"gated": 2}
+
+
+@pytest.mark.asyncio
+async def test_request_is_counted_when_the_gated_lookup_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    counter = _per_tenant_counter(monkeypatch)
+
+    def fail_lookup(*_args: object) -> None:
+        raise ImportError("product_gating")
+
+    monkeypatch.setattr(per_tenant, "fetch_ee_implementation_or_noop", fail_lookup)
+    CURRENT_TENANT_ID_CONTEXTVAR.set("tenant_a")
+    await per_tenant_request_callback(_make_info(duration=0.1))
+
+    assert _count_by_tenant(counter) == {"tenant_a": 1}
 
 
 def test_metrics_serves_the_instrumentator_registry_in_single_process_mode(
