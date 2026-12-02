@@ -182,13 +182,13 @@ or set `serviceAccount.name`.
   Keep `serviceAccount.automount: true`.
 - Without chat sandbox pods (`harnessSandbox.enabled: false`, or `craft.sandboxRuntime: off`),
   the API server and the Celery workers do not call the Kubernetes API, unless `logExport.kubernetes.enabled` is `true`.
-  Then the API server reads pod logs and events for the log export.
-  You can create a dedicated ServiceAccount without a token. The sandbox proxy,
+  Then the API server reads pod logs and events for the log export, and it needs its token. If both are off,
+  you can create a dedicated ServiceAccount without a token. The sandbox proxy,
   which runs with Firecracker or with sandbox pods, uses its own ServiceAccount (`sandboxProxy.serviceAccount`),
   so this setting does not change it:
 
 ```yaml values.yaml
-# Only when chat sandbox pods are off
+# Only when chat sandbox pods and Kubernetes log export are off
 serviceAccount:
   create: true
   automount: false

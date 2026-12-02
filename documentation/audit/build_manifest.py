@@ -135,6 +135,7 @@ COMPONENT_MAP = [
             "citations",
             "file-store-and-user-files",
             "projects",
+            "skills",
             "craft-sandboxes",
         ],
     ),
@@ -166,6 +167,14 @@ COMPONENT_MAP = [
     ("developers", ["onyx-api", "mcp-server"]),
     ("deployment/authentication", ["auth-and-identity"]),
     ("deployment/kubernetes/craft-firecracker", ["craft-sandboxes", "background-jobs"]),
+    (
+        "deployment/local/docker",
+        ["craft-sandboxes", "editions-and-gating", "multi-tenancy", "background-jobs"],
+    ),
+    (
+        "deployment/local/kubernetes",
+        ["craft-sandboxes", "editions-and-gating", "multi-tenancy", "background-jobs"],
+    ),
     ("deployment", ["editions-and-gating", "multi-tenancy", "background-jobs"]),
     (
         "security/architecture/data_flows",
