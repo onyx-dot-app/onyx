@@ -1,18 +1,10 @@
-import { type Navigation } from "@opal/navigation";
-import type { Route } from "next";
+import { isAppRoute, type Navigation } from "@opal/navigation";
 import { SvgAlertCircle, SvgAlertTriangle, SvgBullhorn } from "@opal/icons";
 import type { IconProps } from "@opal/types";
 import { NotificationType } from "@/lib/notifications/types";
 
 export function isExternalLink(link: string): boolean {
   return link.startsWith("http://") || link.startsWith("https://");
-}
-
-// Internal links must be absolute paths. Rejects other schemes (mailto:,
-// tel:) and protocol-relative //host values, which navigation.go would
-// otherwise navigate to unvalidated.
-function isInternalPath(link: string): boolean {
-  return link.startsWith("/") && !link.startsWith("//");
 }
 
 export function openNotificationLink(
@@ -23,11 +15,11 @@ export function openNotificationLink(
     window.open(link, "_blank", "noopener,noreferrer");
     return;
   }
-  if (!isInternalPath(link)) {
+  if (!isAppRoute(link)) {
     console.error("Ignoring notification link with unsupported format:", link);
     return;
   }
-  navigation.go(link as Route);
+  navigation.go(link);
 }
 
 export function getNotificationIcon(

@@ -166,6 +166,16 @@ function navigate<T extends string>(
   runQueryRequest(() => callRouter(router, "replace", href, scroll));
 }
 
+/**
+ * Whether `url` is a page of this app: an absolute path. It rejects other
+ * schemes (`mailto:`, `javascript:`) and protocol-relative `//host` values.
+ * Use it to type a URL read at runtime (from storage, a query or the server)
+ * before `go` or `linkTo` instead of casting it.
+ */
+export function isAppRoute(url: string): url is Route {
+  return url.startsWith("/") && !url.startsWith("//");
+}
+
 function isOtherOrigin(href: string): boolean {
   return new URL(href, window.location.href).origin !== window.location.origin;
 }

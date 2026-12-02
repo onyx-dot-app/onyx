@@ -95,7 +95,7 @@ packages:
   src/lib/oauth-provider: 100
   src/lib/onboarding: 99.8
   src/lib/outputPanel: 100
-  src/lib/permissions: 99.6
+  src/lib/permissions: 100
   src/lib/playground: 100
   src/lib/plugins: 100
   src/lib/projects: 99.7

@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { useSelectedLayoutSegments } from "next/navigation";
-import { useRenderedPathname } from "@opal/navigation";
+import { isAppRoute, useRenderedPathname } from "@opal/navigation";
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -29,4 +29,15 @@ test("is the base itself when the base page is rendered", () => {
   mockSegments.mockReturnValue([]);
   const { result } = renderHook(() => useRenderedPathname("/admin"));
   expect(result.current).toBe("/admin");
+});
+
+test.each([
+  ["/app?chatId=1", true],
+  ["/admin/agents", true],
+  ["//evil.example/app", false],
+  ["https://evil.example/app", false],
+  ["javascript:alert(1)", false],
+  ["app/agents", false],
+])("isAppRoute(%j) is %s", (url, expected) => {
+  expect(isAppRoute(url)).toBe(expected);
 });

@@ -3,9 +3,12 @@
 import { useTranslations } from "next-intl";
 import { SidebarLayouts } from "@opal/layouts";
 import { SidebarLogoMark, SidebarWordmark } from "@/lib/app/components";
-import { useShowLogoWhenFolded, useWindowHomes } from "@/lib/sidebar/hooks";
+import {
+  useRailLink,
+  useShowLogoWhenFolded,
+  useWindowHomes,
+} from "@/lib/sidebar/hooks";
 import type { SidebarWindow } from "@/lib/sidebar/utils";
-import { useRailLink } from "@/sections/sidebar/railLinks";
 
 const SIDEBAR_LOGO_SIZE_PX = 28;
 

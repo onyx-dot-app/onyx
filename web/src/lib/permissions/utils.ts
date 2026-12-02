@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import { isAppRoute } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { Permission } from "@/lib/types";
 
@@ -30,9 +31,9 @@ export function getFirstPermittedAdminRoute(permissions: string[]): Route {
       permissions.includes(Permission.FULL_ADMIN_PANEL_ACCESS) ||
       permissions.includes(route.requiredPermission)
     ) {
-      // SAFETY: every admin path is a page of this app; the EE ones are
-      // served at /admin by a rewrite, which typed routes cannot see.
-      return route.path as Route;
+      // The EE admin paths are served at /admin by a rewrite, which typed
+      // routes cannot see, so the check types them.
+      if (isAppRoute(route.path)) return route.path;
     }
   }
   // Fallback — should not be reached if hasAdminAccess is checked first

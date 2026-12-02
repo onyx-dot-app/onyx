@@ -16,8 +16,11 @@ import { AccountPopover, SidebarLogoMark } from "@/lib/app/components";
 import { useUnviewedChatScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 import { type SidebarWindow } from "@/lib/sidebar/utils";
-import { useRecordWindowPlace, useSidebarWindow } from "@/lib/sidebar/hooks";
-import { useRailLink } from "@/sections/sidebar/railLinks";
+import {
+  useRailLink,
+  useRecordWindowPlace,
+  useSidebarWindow,
+} from "@/lib/sidebar/hooks";
 import { useUser } from "@/providers/UserProvider";
 
 const RAIL_LOGO_SIZE_PX = 28;

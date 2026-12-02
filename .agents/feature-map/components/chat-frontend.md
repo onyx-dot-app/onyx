@@ -1167,7 +1167,7 @@ Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`; on `/admin/craft/**` it a
 and admin pages. Open, the rail's top corner is the close button, and the
 sidebar's header shows the full logo: the mark and the wordmark together, so a
 whitelabel logo and name stay side by side (a `logo_only` style shows no name,
-and `name_only` no mark, so its folded corner is always the open button). Under the rail, that logo links to the shown window's home, also in a peek; in Admin it returns to Chats, where the Chats tab goes (`sections/sidebar/railLinks.ts:useRailLink`, which the rail tabs use too). `lib/sidebar/hooks.ts:useWindowHomes` is the one table of window homes: the open window's rail tab and the New Session tab use it too, while another window's rail tab returns to that window's last page. Chats' home also clears a new session's query. Fold (⌘⇧S or the button) hides the
+and `name_only` no mark, so its folded corner is always the open button). Under the rail, that logo links to the shown window's home, also in a peek; in Admin it returns to Chats, where the Chats tab goes (`lib/sidebar/hooks.ts:useRailLink`, which the rail tabs use too). `lib/sidebar/hooks.ts:useWindowHomes` is the one table of window homes: the open window's rail tab and the New Session tab use it too, while another window's rail tab returns to that window's last page. Chats' home also clears a new session's query. Fold (⌘⇧S or the button) hides the
 sidebar fully and keeps the rail; the corner then shows the square logo mark,
 and hovering the rail (or a peek) shows the open button in its place. Folded on desktop, hovering a
 window's rail tab peeks its sidebar as a card over the page (`AppSidebar`

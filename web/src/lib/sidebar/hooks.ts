@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import useSWRInfinite from "swr/infinite";
 import { useSettings } from "@/lib/settings/hooks";
 import useChatSessions from "@/hooks/useChatSessions";
@@ -11,6 +18,7 @@ import { UNNAMED_CHAT } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { Route } from "next";
 import {
+  isAppRoute,
   type LinkProps,
   useNavigation,
   usePathname,
@@ -26,7 +34,10 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
 import {
   forgetWindowPlace,
+  getServerWindowPlaces,
+  getWindowPlaces,
   rememberWindowPlace,
+  subscribeWindowPlaces,
 } from "@/lib/sidebar/windowPlaces";
 import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
 import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
@@ -349,5 +360,26 @@ export default function useChatSearchOptimistic(
     fetchMore,
     isLoadingMore,
     sentinelRef,
+  };
+}
+
+/**
+ * Where a window's rail tab goes: the page the user last had in that window,
+ * or the window's home while it is shown or has no such page.
+ */
+export function useRailLink(): (windowName: SidebarWindow) => LinkProps {
+  const navigation = useNavigation();
+  const activeWindow = useSidebarWindow();
+  const homes = useWindowHomes();
+  const places = useSyncExternalStore(
+    subscribeWindowPlaces,
+    getWindowPlaces,
+    getServerWindowPlaces
+  );
+  return (windowName) => {
+    const place = places[windowName];
+    return activeWindow === windowName || !place || !isAppRoute(place)
+      ? homes[windowName]
+      : navigation.linkTo(place, { scroll: false });
   };
 }

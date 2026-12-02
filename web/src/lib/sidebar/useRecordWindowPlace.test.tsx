@@ -1,7 +1,6 @@
 import { act, renderHook, waitFor } from "@tests/setup/test-utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { useRecordWindowPlace } from "@/lib/sidebar/hooks";
-import { useRailLink } from "@/sections/sidebar/railLinks";
+import { useRailLink, useRecordWindowPlace } from "@/lib/sidebar/hooks";
 import {
   clearWindowPlaces,
   getWindowPlaces,
@@ -102,4 +101,12 @@ test("a page without the rail, such as Craft, records no place", () => {
   at("/craft/v1");
   renderHook(() => useRailLink());
   expect(getWindowPlaces().chat).toBeUndefined();
+});
+
+test("a place that is not a page of this app sends the tab home", () => {
+  at("/app/customize/plugins");
+  // A stored place this app never writes, e.g. edited by hand.
+  rememberWindowPlace("agents", "//evil.example/app");
+  const view = renderHook(() => useRailLink());
+  expect(view.result.current("agents").href).toBe("/app/agents");
 });
