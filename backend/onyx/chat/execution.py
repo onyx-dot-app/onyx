@@ -29,6 +29,7 @@ from onyx.chat.agent import (
     chat_max_steps,
     chat_subagent_factory,
 )
+from onyx.chat.cache_expiry import schedule_compaction_before_expiry
 from onyx.chat.chat_processing_checker import (
     PROCESSING_REFRESH_INTERVAL_S,
     ChatTurnAdmission,
@@ -542,6 +543,9 @@ class ChatTurnExecution:
                     self._response_stops[persistence.model_index] = overall_stop(
                         snapshot.status, snapshot.failure
                     )
+                schedule_compaction_before_expiry(
+                    self.setup, persistence.llm, outcome, run
+                )
                 # A parked run writes its event when it resumes and ends.
                 if snapshot is None or snapshot.status != RunStatus.SUSPENDED:
                     self._emit_message_audit(persistence, outcome)
@@ -1172,6 +1176,7 @@ def construct_chat_tools(
             vm_chat_files=setup.vm_chat_files,
             copy_vm_chat_files=setup.copy_vm_chat_files,
             shell=sandbox.shell,
+            takes_copy_generation=not setup.request_rebuild,
         )
         sandbox_tools = [
             tool(turn)

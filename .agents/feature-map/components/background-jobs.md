@@ -236,7 +236,9 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
    two, a Helm `-Q` list that differs from the map, and a `-Q` in supervisord,
    the dev script or the editor launchers. A worker started with a `-Q` that
    leaves out a configured queue logs an error when it is ready
-   (`background/celery/apps/app_base.py:on_worker_ready`).
+   (`background/celery/apps/app_base.py:on_worker_ready`). A deployment that
+   starts workers with its own `-Q`, such as an external manifest, must add a
+   new queue to that worker too.
 4. `no-session-across-external-call` **Do not hold a database session across a
    long external call.** Postgres kills an idle-in-transaction session, and
    under fan-out the held sessions use up the pool. Read, close, call, then

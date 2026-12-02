@@ -37,6 +37,7 @@ covers new files that match it.
 | `backend/onyx/chat/mention_models.py` | skills, streaming-protocol, chat-persistence |
 | `backend/onyx/chat/COMPRESSION.md`, `backend/onyx/chat/prompt_utils.py`, `backend/onyx/chat/prompt_formatting.py`, `backend/onyx/llm/token_budget.py` | context-assembly |
 | `backend/onyx/chat/chat_utils.py` | context-assembly, chat-persistence |
+| `backend/onyx/chat/cache_expiry.py`, `backend/onyx/background/celery/tasks/chat_compaction/` | context-assembly, background-jobs |
 | `backend/onyx/chat/process_message.py`, `backend/onyx/chat/chat_processing_checker.py`, `backend/onyx/chat/stop_signal_checker.py` | core-chat-loop |
 | `backend/onyx/deep_research/` | core-chat-loop, tools-framework |
 | `backend/onyx/chat/emitter.py`, `backend/onyx/chat/stream_buffer.py`, `backend/onyx/chat/agent_stream.py` | core-chat-loop, streaming-protocol |

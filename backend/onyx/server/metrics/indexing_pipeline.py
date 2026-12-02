@@ -72,6 +72,7 @@ _QUEUE_LABEL_MAP: dict[str, str] = {
     OnyxCeleryQueues.MONITORING: "monitoring",
     OnyxCeleryQueues.SANDBOX: "sandbox",
     OnyxCeleryQueues.SUGGESTED_QUESTIONS: "suggested_questions",
+    OnyxCeleryQueues.CHAT_COMPACTION: "chat_compaction",
 }
 
 # Queues where prefetched (unacked) task counts are meaningful

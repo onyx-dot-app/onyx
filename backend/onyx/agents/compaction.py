@@ -354,14 +354,7 @@ def _summarize_from_step_request(
     # Assembly can rebuild user messages, but keeps model output identities,
     # so the prefix must hold the last summarized output and as many messages
     # after it as the summarized range has.
-    last_output = next(
-        (
-            index
-            for index in range(len(summarized) - 1, -1, -1)
-            if isinstance(summarized[index], (AssistantMessage, ToolResultMessage))
-        ),
-        None,
-    )
+    last_output = _last_output(summarized)
     prefix_output = (
         next(
             (
@@ -393,11 +386,13 @@ def _summarize_from_step_request(
         or step_request.options.structured_response_format is not None
         # Budget-thinking Claude drops the thinking of the current tool loop
         # when a user message follows it. The step request has none after
-        # that thinking, so the cache misses from there.
+        # that thinking, so the cache misses from there. A final answer that
+        # ends the request was never sent, so dropping its thinking changes
+        # no cached bytes.
         or (
             any(
                 isinstance(message, AssistantMessage) and message.thinking_blocks
-                for message in step_request.messages[last_user + 1 :]
+                for message in step_request.messages[last_user + 1 : -1]
             )
             and resolve_reasoning_param_style(
                 config.model_provider,
@@ -428,6 +423,13 @@ def _summarize_from_step_request(
             "Cached-prefix summary failed; summarizing in batches", exc_info=True
         )
         return ""
+    if response.usage is not None and response.usage.prompt_tokens:
+        logger.info(
+            "Cached-prefix summary read %d of %d prompt tokens from the cache (ratio %.2f)",
+            response.usage.cache_read_input_tokens,
+            response.usage.prompt_tokens,
+            response.usage.cache_read_input_tokens / response.usage.prompt_tokens,
+        )
     summary = _summary_text(response)
     if (
         not summary
@@ -510,24 +512,17 @@ def _summarize_in_batches(
     return summary
 
 
-def compact_history(
-    model: LLM,
+def compaction_range(
     history: list[Message],
     previous: CompactionCheckpoint | None,
-    generation_context: GenerationContext,
-    token_counter: Callable[[str], int] = count_tokens,
+    budget: ContextBudget,
+    token_counter: Callable[[str], int],
     *,
     input_start: int | None = None,
-    step_request: GenerationRequest | None = None,
-) -> CompactionCheckpoint:
-    """Summarize history through the selected cutoff.
-
-    `step_request` is the request the step would send. The summary first
-    extends its cacheable prefix, so the provider reads the cache. When that
-    request does not apply or gives no usable summary, the history is
-    summarized in batches.
-    """
-    budget = context_budget(model)
+) -> tuple[int, int]:
+    """The start and end of the history that compaction summarizes: after
+    the previous checkpoint, through the last eligible boundary that keeps a
+    tail within `budget.recent`."""
     start = (
         checkpoint_boundary(history, previous, input_start=input_start)
         if previous
@@ -568,6 +563,69 @@ def compact_history(
             "No eligible history boundary is available for compaction"
         )
     cutoff = eligible_cutoff
+    return start, cutoff
+
+
+def _last_output(messages: Sequence[Message]) -> int | None:
+    """The index of the last model output in `messages`. Assembly can
+    rebuild user messages, but keeps model output identities, so a
+    cache-reading summary anchors its prefix check here."""
+    return next(
+        (
+            index
+            for index in range(len(messages) - 1, -1, -1)
+            if isinstance(messages[index], (AssistantMessage, ToolResultMessage))
+        ),
+        None,
+    )
+
+
+def cached_summary_source_tokens(
+    history: list[Message],
+    previous: CompactionCheckpoint | None,
+    budget: ContextBudget,
+    token_counter: Callable[[str], int],
+) -> int | None:
+    """The tokens that a summary from `compact_history` would replace, with
+    a cache-reading request after the history's final message: the range it
+    summarizes and the previous summary. None when nothing can be compacted
+    or the range holds no model output for that request to anchor on."""
+    try:
+        start, cutoff = compaction_range(history, previous, budget, token_counter)
+    except (ContextLimitError, CheckpointMismatchError):
+        return None
+    summarized = history[start:cutoff]
+    last_output = _last_output(summarized)
+    if last_output is None or summarized[last_output].id is None:
+        return None
+    return sum(message_tokens(message, token_counter) for message in summarized) + (
+        token_counter(previous.summary) if previous is not None else 0
+    )
+
+
+def compact_history(
+    model: LLM,
+    history: list[Message],
+    previous: CompactionCheckpoint | None,
+    generation_context: GenerationContext,
+    token_counter: Callable[[str], int] = count_tokens,
+    *,
+    input_start: int | None = None,
+    step_request: GenerationRequest | None = None,
+    batch_fallback: bool = True,
+) -> CompactionCheckpoint:
+    """Summarize history through the selected cutoff.
+
+    `step_request` is the request the step would send. The summary first
+    extends its cacheable prefix, so the provider reads the cache. When that
+    request does not apply or gives no usable summary, the history is
+    summarized in batches, or, without `batch_fallback`, ContextLimitError
+    is raised.
+    """
+    budget = context_budget(model)
+    start, cutoff = compaction_range(
+        history, previous, budget, token_counter, input_start=input_start
+    )
     cutoff_message_id = history[cutoff - 1].id
     if cutoff_message_id is None:
         raise ContextLimitError("Compaction source message has no identity")
@@ -605,6 +663,8 @@ def compact_history(
         )
     elif checkpoint.summary:
         return checkpoint
+    if not batch_fallback:
+        raise ContextLimitError("The cached-prefix summary is unavailable")
     checkpoint = CompactionCheckpoint(
         summary=_summarize_in_batches(
             model,

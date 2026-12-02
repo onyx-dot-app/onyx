@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.12.2
+version: 0.12.3
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,9 +20,9 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: removed
-      description: The primary Celery worker no longer consumes the
-        periodic_tasks queue. No task is sent to that queue.
+    - kind: added
+      description: The light worker reads the chat_compaction queue, which
+        compacts idle chats before their prompt cache expires.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

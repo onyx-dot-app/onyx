@@ -240,7 +240,8 @@ last user message. A provider with prompt caching reads the cached prefix, and
 the model sees the conversation as it saw it. Request-only context, file notices
 and the reminder are in the uncached tail, so they stay out of the summary. When
 that request does not apply or gives no usable summary,
-`agents/compaction.py:compact_history` summarizes transcript batches instead. The
+`agents/compaction.py:compact_history` summarizes transcript batches instead,
+unless the caller passes `batch_fallback=False` and gets `ContextLimitError`. The
 batch fallback sends `AGENT_COMPACTION_BATCH_PROMPT` as its system prompt and
 replaces attachment text with the file name and ID
 (`PromptMetadata.compaction_text`). Facts that only an attachment body holds
@@ -254,6 +255,13 @@ fallback saves its cutoff in an empty `SUMMARY` row, so later turns do not
 restore the discarded prefix. A content-free incognito session saves no summary
 row; its temporary state retains the root checkpoint for later turns.
 Regeneration validates the cutoff against the selected history. `chat/COMPRESSION.md` describes the stored form.
+An idle chat on a model with a known cache lifetime can also get a summary
+shortly before its prompt cache entry expires (`chat/cache_expiry.py`): a
+turn that ends sends a delayed Celery task when compaction costs no more than
+half the cache write it saves. Shortly before the entry expires, the task
+rebuilds the next turn's first request without a new message
+(`Agent.step_request`) and saves the summary on the latest response. It passes
+`batch_fallback=False`, so it never summarizes uncached transcript batches.
 
 **Images in history.** `chat/prompt_formatting.py:prepare_model_messages` runs
 on each request. It takes `LLMConfig.supports_images`, or the model catalog when

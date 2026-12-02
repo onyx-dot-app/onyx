@@ -1070,6 +1070,9 @@ class ChatTurnSetup(BaseModel):
     # The suspended response that this turn continues after its approvals,
     # under a new stream ID; None for a turn that starts a response.
     resumed_response_id: int | None = None
+    # Prepared only to rebuild the next turn's request (`prepare_chat_turn`'s
+    # `request_rebuild`): its tools declare themselves and run nothing.
+    request_rebuild: bool = False
 
     @property
     def is_deep_research(self) -> bool:

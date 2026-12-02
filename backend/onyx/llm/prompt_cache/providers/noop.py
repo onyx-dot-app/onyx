@@ -1,5 +1,6 @@
 """Prompt cache adapter that adds no cache markers."""
 
+from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_request import ChatCompletionMessage
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transform
@@ -8,6 +9,10 @@ from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transfor
 class NoOpPromptCacheProvider(PromptCacheProvider):
     """Adds no cache markers: for providers without prompt caching and for
     Gemini, which caches repeated prefixes implicitly."""
+
+    def cache_lifetime_seconds(self, llm_config: LLMConfig) -> None:  # noqa: ARG002
+        """Implicit caches expire without a stated lifetime."""
+        return None
 
     def prepare_messages_for_caching(
         self,

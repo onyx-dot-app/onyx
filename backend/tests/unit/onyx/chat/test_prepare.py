@@ -1224,3 +1224,18 @@ def test_project_instructions_supplement_agent_prompt(
         assert isinstance(history[1], UserMessage)
     else:
         assert isinstance(history[0], SystemMessage)
+
+
+@pytest.mark.parametrize("mode", ["agent_host", "handed_admission"])
+def test_request_rebuild_starts_nothing_else(mode: str) -> None:
+    with pytest.raises(ValueError, match="request rebuild"):
+        prepare_chat_turn(
+            new_msg_req=SendMessageRequest(message="", chat_session_id=uuid4()),
+            user=MagicMock(spec=User),
+            llm_overrides=None,
+            request_rebuild=True,
+            agent_host=mode == "agent_host",
+            handed_admission=MagicMock(spec=ChatTurnAdmission)
+            if mode == "handed_admission"
+            else None,
+        )

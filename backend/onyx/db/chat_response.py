@@ -10,6 +10,7 @@ from onyx.agents.compaction import count_tokens, is_input_context
 from onyx.agents.execution_records import run_input_message_id
 from onyx.agents.models import (
     AgentInfo,
+    CompactionCheckpoint,
     InputMessageMetadata,
     InputSource,
     RunFailureKind,
@@ -683,30 +684,7 @@ class _ResponseWriter:
             )
             response.token_count = count_tokens(response.message)
         if record.checkpoint is not None:
-            checkpoint = record.checkpoint.model_copy(
-                update={
-                    "summary": sanitize_string(record.checkpoint.summary),
-                    "covered_through_message_id": sanitize_string(
-                        record.checkpoint.covered_through_message_id
-                    ),
-                }
-            )
-            previous_summary = find_summary_for_ancestry(
-                self.db_session,
-                response.chat_session_id,
-                visible_message_ids(self.db_session, response),
-            )
-            if checkpoint != checkpoint_from_summary(previous_summary):
-                summary = ChatMessage(
-                    chat_session_id=response.chat_session_id,
-                    parent_message_id=response.id,
-                    message_type=MessageType.SUMMARY,
-                    message=checkpoint.summary,
-                    token_count=count_tokens(checkpoint.summary),
-                    last_summarized_message_id=checkpoint.covered_through_message_id,
-                )
-                self.db_session.add(summary)
-                self.db_session.flush()
+            save_summary__no_commit(self.db_session, response, record.checkpoint)
         for child in record.child_runs:
             self.store(child, response, depth + 1)
 
@@ -752,6 +730,39 @@ class _ResponseWriter:
         ):
             raise ValueError("Saved response belongs to another predecessor")
         return response
+
+
+def save_summary__no_commit(
+    db_session: Session, response: ChatMessage, checkpoint: CompactionCheckpoint
+) -> None:
+    """Save the checkpoint as a SUMMARY row under the response, unless the
+    summary that its branch already loads holds the same checkpoint."""
+    checkpoint = checkpoint.model_copy(
+        update={
+            "summary": sanitize_string(checkpoint.summary),
+            "covered_through_message_id": sanitize_string(
+                checkpoint.covered_through_message_id
+            ),
+        }
+    )
+    previous_summary = find_summary_for_ancestry(
+        db_session,
+        response.chat_session_id,
+        visible_message_ids(db_session, response),
+    )
+    if checkpoint == checkpoint_from_summary(previous_summary):
+        return
+    db_session.add(
+        ChatMessage(
+            chat_session_id=response.chat_session_id,
+            parent_message_id=response.id,
+            message_type=MessageType.SUMMARY,
+            message=checkpoint.summary,
+            token_count=count_tokens(checkpoint.summary),
+            last_summarized_message_id=checkpoint.covered_through_message_id,
+        )
+    )
+    db_session.flush()
 
 
 def reserve_child_response__no_commit(

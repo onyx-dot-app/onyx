@@ -145,6 +145,10 @@ Key facts:
   `lint/check_celery_task_expires.py` enforces this on commit for `send_task`, `apply_async`,
   `delay` and beat schedule entries. `# celery-expires: allow (<reason>)` on the line that opens
   the call marks a deliberate exception.
+- Work that must happen eventually keeps durable state (a DB row or a `CacheBackend` set) and a
+  periodic check that retries it until it is done. Best-effort work bound to a deadline uses
+  `send_task(countdown=..., expires=<deadline>)` and rechecks its preconditions when it runs.
+  Keep each countdown well under the broker `visibility_timeout`.
 
 ### Task Time Limits
 

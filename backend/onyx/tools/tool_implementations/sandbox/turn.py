@@ -49,7 +49,8 @@ class SandboxTurn:
     background copy; the root chat agent adds its status line to sandbox and
     code mode results (`chat/agent.py`). `search_files` copies the files of
     the turn's search results (`file_copies.py`). Creating the turn takes the
-    chat's next copy generation, which both copies use.
+    chat's next copy generation, which both copies use, unless it only
+    declares its tools (`takes_copy_generation`).
     """
 
     def __init__(
@@ -61,7 +62,11 @@ class SandboxTurn:
         vm_chat_files: Sequence[VmChatFile],
         copy_vm_chat_files: bool,
         shell: ShellShape,
+        takes_copy_generation: bool = True,
     ) -> None:
+        """Without `takes_copy_generation`, the turn only declares its tools,
+        as a rebuilt request does: it takes no copy generation, so it copies
+        nothing and leaves the chat's copies as they are."""
         self._tenant_id = tenant_id
         self._user_id = user_id
         self._chat_session_id = chat_session_id
@@ -76,16 +81,18 @@ class SandboxTurn:
         # The user's sandbox, resolved once, by a call or a copy.
         self._ref: HarnessSandboxRef | None = None
         # The turn's copy generation (the Generations rule in
-        # file_copies.py). None: the cache failed, and the turn copies nothing.
+        # file_copies.py). None: the turn takes no generation, or the cache
+        # failed, and the turn copies nothing.
         self._generation: int | None = None
-        try:
-            self._generation = get_cache_backend(
-                tenant_id=tenant_id, operation_timeout_s=COPY_CACHE_SECONDS
-            ).incr(copy_generation_key(chat_session_id), ex=COPY_STATE_SECONDS)
-        except Exception:
-            logger.exception(
-                "sandbox_copy_generation_failed session=%s", chat_session_id
-            )
+        if takes_copy_generation:
+            try:
+                self._generation = get_cache_backend(
+                    tenant_id=tenant_id, operation_timeout_s=COPY_CACHE_SECONDS
+                ).incr(copy_generation_key(chat_session_id), ex=COPY_STATE_SECONDS)
+            except Exception:
+                logger.exception(
+                    "sandbox_copy_generation_failed session=%s", chat_session_id
+                )
         self.file_copies: TurnFileCopies | None = None
         self.search_files = TurnSearchFiles(self.copy_target, user_id)
 
