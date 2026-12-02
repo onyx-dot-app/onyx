@@ -246,7 +246,7 @@ async function openOpenAiSetupModal(page: Page): Promise<Locator> {
   await expect(openAiCard).toBeVisible({ timeout: 10000 });
   await openAiCard.getByRole("button", { name: "Connect" }).click();
 
-  const modal = page.getByRole("dialog", { name: /set up gpt/i });
+  const modal = page.getByRole("dialog", { name: /configure gpt/i });
   await expect(modal).toBeVisible({ timeout: 10000 });
   return modal;
 }
@@ -397,7 +397,7 @@ test.describe("LLM Provider Setup @exclusive", () => {
       // Open the Default Model select; its list is portalled.
       await page
         .locator("label")
-        .filter({ hasText: "Default Model" })
+        .filter({ hasText: "Chat Model" })
         .first()
         .getByRole("combobox", { name: "Select model" })
         .click();
