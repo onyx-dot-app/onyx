@@ -122,7 +122,6 @@ def validate_sharepoint_perm_sync(connector: SharepointConnector) -> None:
             "include_site_pages": connector.include_site_pages,
             "include_site_documents": connector.include_site_documents,
             "treat_sharing_link_as_public": connector.treat_sharing_link_as_public,
-            "exhaustive_ad_enumeration": connector.exhaustive_ad_enumeration,
             "authority_host": connector.authority_host,
             "graph_api_host": connector.graph_api_host,
         },

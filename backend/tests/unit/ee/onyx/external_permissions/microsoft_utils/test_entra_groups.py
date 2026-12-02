@@ -4,13 +4,12 @@ from unittest.mock import MagicMock, patch
 
 from ee.onyx.external_permissions.microsoft_utils.entra_groups import (
     ResolvedEntraGroup,
-    enumerate_entra_groups,
     expand_entra_group,
     list_nested_entra_groups,
     normalize_email,
     resolve_entra_group_id,
 )
-from onyx.connectors.microsoft_utils.entra import EntraDirectoryObject, EntraGroup
+from onyx.connectors.microsoft_utils.entra import EntraGroup
 from onyx.connectors.microsoft_utils.models import (
     EntraMember,
     EntraMemberKind,
@@ -49,51 +48,6 @@ def test_group_is_named_by_its_id() -> None:
     reader = FakeSharepointReader(entra_group_ids={"Engineering": GROUP_ID})
 
     assert resolve_entra_group_id(reader, "Engineering") == GROUP_ID
-
-
-def _directory_object(object_id: str, **fields: str) -> EntraDirectoryObject:
-    return EntraDirectoryObject.model_validate({"id": object_id, **fields})
-
-
-def test_enumerate_yields_groups_with_normalized_members() -> None:
-    reader = FakeSharepointReader(
-        entra_groups=[
-            EntraGroup(id="g1", displayName="Engineering"),
-            EntraGroup(id="g2", displayName="Marketing"),
-        ],
-        entra_group_member_objects={
-            "g1": [_directory_object("u1", userPrincipalName="alice@contoso.com")],
-            "g2": [_directory_object("u2", mail="bob@contoso.onmicrosoft.com")],
-        },
-    )
-
-    results = list(enumerate_entra_groups(reader, already_resolved=set()))
-
-    assert len(results) == 2
-    eng = next(r for r in results if r.id == "g1")
-    assert eng.user_emails == ["alice@contoso.com"]
-    mkt = next(r for r in results if r.id == "g2")
-    assert mkt.user_emails == ["bob@contoso.com"]
-
-
-def test_enumerate_skips_already_resolved() -> None:
-    reader = FakeSharepointReader(
-        entra_groups=[EntraGroup(id="g1", displayName="Engineering")]
-    )
-
-    results = list(enumerate_entra_groups(reader, already_resolved={"g1"}))
-
-    assert results == []
-
-
-def test_enumerate_stops_at_threshold() -> None:
-    reader = FakeSharepointReader(
-        entra_groups=[EntraGroup(id=f"g{i}", displayName=f"Group{i}") for i in range(5)]
-    )
-
-    results = list(enumerate_entra_groups(reader, already_resolved=set(), threshold=3))
-
-    assert [r.id for r in results] == ["g0", "g1", "g2"]
 
 
 def test_expand_collects_member_emails() -> None:

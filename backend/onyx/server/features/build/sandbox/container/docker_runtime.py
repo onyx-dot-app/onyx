@@ -33,6 +33,7 @@ from onyx.server.features.build.configs import (
     SANDBOX_HARNESS_IMAGE,
     SANDBOX_PROXY_CA_VOLUME_NAME,
     SANDBOX_PROXY_HOST,
+    SANDBOX_PROXY_PORT,
 )
 from onyx.server.features.build.sandbox.container.models import (
     ContainerRuntimeKind,
@@ -206,6 +207,11 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
         self._proxy_ca_volume = proxy_ca_volume
         self._publish = publish_daemon_port
         self._port = daemon_port
+
+    @property
+    def egress_proxy_address(self) -> str:
+        # The same address as the container's proxy_env_vars.
+        return f"{self._proxy_host}:{SANDBOX_PROXY_PORT}"
 
     def prepare(self) -> None:
         self._ensure_sandbox_image()

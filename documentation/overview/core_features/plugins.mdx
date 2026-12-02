@@ -83,7 +83,7 @@ until it is published. Only a user with the organization-wide `manage:plugins` p
 
 You can upload a Claude Code or Codex plugin. Onyx uses two parts of the plugin:
 
-- the skills in `skills/<name>/SKILL.md`,
+- the skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
 - the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`.
 
 Onyx does not use commands, agents, hooks, LSP servers, output styles, executables (`bin/`), themes or monitors.
@@ -123,7 +123,7 @@ The name in `plugin.json` decides where the upload goes. The preview shows the r
 | **New plugin: *name*** | No plugin that you own or can edit has this name. Onyx adds a new plugin to your uploads and turns it on, unless another skill that is on has the name of one of its skills. |
 
 To add a version from the plugin page, click **...** → **Upload New Version**.
-An upload with the same files as the current version adds no version, and Onyx says **No changes**.
+An upload with the same files and skills as the current version adds no version, and Onyx says **No changes**.
 If two uploads of a new plugin run at the same time, the second one becomes a version of the first.
 
 To keep the plugin that has this name as it is, select **Save as a New Plugin**.

@@ -36,7 +36,7 @@
 1 backend/tests/external_dependency_unit/file_store/test_presigned_urls.py
 1 backend/tests/external_dependency_unit/hierarchy/test_document_stub_parent.py
 1 backend/tests/external_dependency_unit/indexing/test_reissue_old_batches_race.py
-4 backend/tests/external_dependency_unit/llm/test_prompt_caching.py
+3 backend/tests/external_dependency_unit/llm/test_prompt_caching.py
 1 backend/tests/external_dependency_unit/llm/test_vercel_ai_gateway.py
 4 backend/tests/external_dependency_unit/microvm/fake_agent.py
 2 backend/tests/external_dependency_unit/microvm/test_firecracker_harness_sandbox.py

@@ -889,9 +889,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 for run in inbox.resumable_runs
                 if not run.is_root
                 and run.root_response_id in self.visible_response_ids
-                and run.model_configuration_id == self._model_configuration_id
-                and run.temperature == self._temperature
-                and run.tool_options == self._tool_options
+                and run.matches_host_settings(
+                    model_configuration_id=self._model_configuration_id,
+                    temperature=self._temperature,
+                    tool_options=self._tool_options,
+                )
             ]
             for run in parked:
                 lock = self.cache.lock(

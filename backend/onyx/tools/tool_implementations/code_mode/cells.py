@@ -62,6 +62,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CellClosingReason,
     CellEvent,
     CellObserver,
+    CellWindow,
     ClosedStatus,
     CodeModeCall,
     CodeModeCallDetails,
@@ -225,6 +226,23 @@ def durable_details(details: BaseModel | None) -> CodeModeCallDetails | None:
 
 def _bounded(text: str, max_chars: int) -> str:
     return truncate_output(text, max_chars, label="code mode call", keep_tail=True)
+
+
+def _saved_window[Window: CellWindow](
+    window: Window, stdout: StdoutCollector, max_chars: int
+) -> Window:
+    """Bound each output field for history. The collector accounts for dropped stdout."""
+    return window.model_copy(
+        update={
+            "stdout": stdout.cut(max_chars),
+            "result": None
+            if window.result is None
+            else _bounded(window.result, max_chars),
+            "error": None
+            if window.error is None
+            else _bounded(window.error, max_chars),
+        }
+    )
 
 
 def _bounded_details(
@@ -551,9 +569,7 @@ def _unresumed_amendment(
             # The saved results do not keep the observation's budget.
             max_chars=DEFAULT_MAX_OUTPUT_CHARS,
             wait_name=wait_name,
-            saved_closing=closing.model_copy(
-                update={"stdout": stdout.cut(DEFAULT_MAX_OUTPUT_CHARS)}
-            ),
+            saved_closing=_saved_window(closing, stdout, DEFAULT_MAX_OUTPUT_CHARS),
             cell_calls=calls,
             end=end,
             discarded=discarded,
@@ -591,9 +607,7 @@ def _unresumed_amendment(
         call_id=observer.call_id,
         result=ToolResult(
             content=content.text,
-            details=details.model_copy(
-                update={"stdout": stdout.cut(observer.max_chars)}
-            ),
+            details=_saved_window(details, stdout, observer.max_chars),
             is_error=True,
             full_value=content.full_value,
         ),
@@ -1164,17 +1178,7 @@ class CodeCell:
             closing,
             max_chars=budget,
             wait_name=self._shape.wait_name,
-            saved_closing=closing.model_copy(
-                update={
-                    "stdout": self._stdout.cut(budget),
-                    "result": None
-                    if closing.result is None
-                    else _bounded(closing.result, budget),
-                    "error": None
-                    if closing.error is None
-                    else _bounded(closing.error, budget),
-                }
-            ),
+            saved_closing=_saved_window(closing, self._stdout, budget),
             cell_calls=self._cell_calls(final=True),
             end=end,
             discarded=self._discarded,
@@ -1321,22 +1325,10 @@ class CodeCell:
             tool_call_count=len(self._calls),
             lost_store_writes=self._lost_store_writes if observer.number == 0 else None,
         )
-        # The saved observation keeps each part within about the budget.
-        saved = details.model_copy(
-            update={
-                "stdout": self._stdout.cut(budget),
-                "result": None
-                if details.result is None
-                else _bounded(details.result, budget),
-                "error": None
-                if details.error is None
-                else _bounded(details.error, budget),
-            }
-        )
         cut = ObservationCut(
             call_id=observer.invocation.call_id,
             details=details,
-            saved=saved,
+            saved=_saved_window(details, self._stdout, budget),
             max_chars=budget,
             cell_calls=self._cell_calls(final=final),
             end=end,

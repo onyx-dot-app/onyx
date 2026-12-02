@@ -29,6 +29,7 @@ from onyx.server.features.build.configs import (
     SANDBOX_POD_MEMORY_REQUEST,
     SANDBOX_PROXY_HOST,
     SANDBOX_PROXY_NAMESPACE,
+    SANDBOX_PROXY_PORT,
 )
 from onyx.server.features.build.sandbox.container.models import (
     ContainerRuntimeKind,
@@ -199,6 +200,12 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
         self._template_name = template_name
         self._proxy_host = proxy_host
         self._port = daemon_port
+
+    @property
+    def egress_proxy_address(self) -> str:
+        # The address the PodTemplate's proxy env names (onyx.sandboxProxyEnv);
+        # the pod's host alias resolves it.
+        return f"{_PROXY_ALIAS}:{SANDBOX_PROXY_PORT}"
 
     def build_pod(self, spec: ContainerSpec) -> client.V1Pod:
         proxy_ip = (

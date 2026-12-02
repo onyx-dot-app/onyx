@@ -462,6 +462,9 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         clear_container_record(tenant_cache, sandbox_id)
         clear_sandbox_daemon_key(tenant_cache, sandbox_id)
 
+    def _egress_proxy_address(self) -> str:
+        return self.runtime.egress_proxy_address
+
     # Activity
 
     def touch(self, ref: HarnessSandboxRef) -> None:

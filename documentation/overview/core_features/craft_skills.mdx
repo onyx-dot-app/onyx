@@ -172,8 +172,9 @@ description: Create a concise weekly customer update from meeting notes and acco
 
 ### Upload a plugin with several skills
 
-A Claude Code or Codex plugin can hold several skills in `skills/<name>/SKILL.md`,
-and it can name the MCP servers that it needs. Upload it on the **Plugins** page with **Add → Upload plugin**.
+A Claude Code or Codex plugin can hold several skills in `skills/<name>/SKILL.md` and in the folders that `skills` in
+`plugin.json` names, and it can name the MCP servers that it needs.
+Upload it on the **Plugins** page with **Add → Upload plugin**.
 Onyx keeps the skills together as one plugin with versions. If you own or can edit a plugin with the same name,
 the upload becomes its next version, unless you select **Save as a New Plugin**. If you can only view that plugin,
 the upload becomes a new plugin. If you upload a zip with a `SKILL.md` and no `plugin.json` there,

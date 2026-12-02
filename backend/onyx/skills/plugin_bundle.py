@@ -1,6 +1,6 @@
 import json
 import zipfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Set
 from typing import Final
 
 from pydantic import JsonValue
@@ -39,9 +39,10 @@ MCP_JSON_PATH: Final = ".mcp.json"
 _JSON_MAX_BYTES: Final = 1024 * 1024
 NO_SKILL_OR_MCP_SERVER: Final = (
     "This plugin has no skill and no MCP server. Onyx uses only skills "
-    f"in {SKILLS_DIR}/<name>/{SKILL_MD_NAME} and MCP servers in "
-    f"{MCP_JSON_PATH} or plugin.json."
+    f"in {SKILLS_DIR}/<name>/{SKILL_MD_NAME} or in the folders that 'skills' "
+    f"in plugin.json names, and MCP servers in {MCP_JSON_PATH} or plugin.json."
 )
+_SKILLS_FIELD_SHAPE: Final = "Onyx skips a 'skills' value that is not a folder path."
 
 _UNUSED_PART_PATHS: Final[Mapping[PluginUnusedPart, tuple[str, ...]]] = {
     PluginUnusedPart.COMMANDS: ("commands/",),
@@ -74,6 +75,72 @@ def has_unused_part(file_paths: Iterable[str]) -> bool:
 
 def _invalid(detail: str) -> OnyxError:
     return OnyxError(OnyxErrorCode.INVALID_INPUT, detail)
+
+
+def join_bundle_path(*parts: str) -> str:
+    return "/".join(part for part in parts if part)
+
+
+def relative_bundle_path(value: str) -> str:
+    """A path in the plugin or repository, without "./" and "." parts."""
+    stripped = value.strip()
+    parts = [part for part in stripped.split("/") if part not in {"", "."}]
+    if stripped.startswith("/") or "\\" in stripped or ".." in parts:
+        raise ValueError(f"The path '{value}' must stay in the repository.")
+    return "/".join(parts)
+
+
+def declared_skill_folders(
+    paths: Set[str], declared: JsonValue
+) -> tuple[list[str], list[str]]:
+    """The skill folders that a 'skills' field names, and a warning for each
+    entry that Onyx skips. Each entry is a folder that holds SKILL.md, or a
+    folder of <name>/SKILL.md folders; "." is the plugin root. A bad entry
+    skips only itself. A SKILL.md at the plugin root is skipped, because each
+    skill of a plugin needs a folder of its own."""
+    entries = [declared] if isinstance(declared, str) else declared
+    if not isinstance(entries, list):
+        return [], [_SKILLS_FIELD_SHAPE]
+    # One pass over the paths, so each entry costs a lookup, not a scan.
+    skill_folders = {
+        path.removesuffix(f"/{SKILL_MD_NAME}")
+        for path in paths
+        if path.endswith(f"/{SKILL_MD_NAME}")
+    }
+    children: dict[str, list[str]] = {}
+    for skill_folder in sorted(skill_folders):
+        parent, _, _ = skill_folder.rpartition("/")
+        children.setdefault(parent, []).append(skill_folder)
+    folders: list[str] = []
+    warnings: list[str] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, str) or not entry.strip():
+            warnings.append(_SKILLS_FIELD_SHAPE)
+            continue
+        try:
+            folder = relative_bundle_path(entry)
+        except ValueError as exc:
+            warnings.append(f"Onyx skips the skill folder '{entry}'. {exc}")
+            continue
+        if folder in seen:
+            continue
+        seen.add(folder)
+        if folder in skill_folders:
+            folders.append(folder)
+            continue
+        folder_children = children.get(folder, [])
+        if not folder and SKILL_MD_NAME in paths:
+            warnings.append(
+                f"Onyx skips {SKILL_MD_NAME} at the plugin root. Move it into a "
+                "folder of its own."
+            )
+        elif not folder_children:
+            warnings.append(
+                f"Onyx skips the skill folder '{entry}'. It has no {SKILL_MD_NAME}."
+            )
+        folders.extend(folder_children)
+    return folders, warnings
 
 
 def _read_json(bundle_zip: zipfile.ZipFile, path: str) -> JsonValue:
@@ -163,21 +230,22 @@ def _manifest(
     )
 
 
-def _skill(bundle_zip: zipfile.ZipFile, folder: str, path: str) -> PluginBundleSkill:
-    raw = bundle_zip.read(f"{path}/{SKILL_MD_NAME}")
+def _skill(bundle_zip: zipfile.ZipFile, path: str) -> PluginBundleSkill:
+    skill_md_path = join_bundle_path(path, SKILL_MD_NAME)
+    raw = bundle_zip.read(skill_md_path)
     try:
         check_skill_md_size(raw)
         document = parse_skill_document(raw)
     except OnyxError as exc:
         raise OnyxError(
-            exc.error_code, f"{path}/{SKILL_MD_NAME}: {exc.detail}", extra=exc.extra
+            exc.error_code, f"{skill_md_path}: {exc.detail}", extra=exc.extra
         ) from exc
     name = document.metadata.name
     if name in BUILT_IN_SKILLS:
-        raise _invalid(f"{path}/{SKILL_MD_NAME}: skill name '{name}' is reserved.")
+        raise _invalid(f"{skill_md_path}: skill name '{name}' is reserved.")
     warnings = (
         [f"The folder {path} holds the skill '{name}'. Onyx uses the name '{name}'."]
-        if name != folder
+        if name != path.rsplit("/", 1)[-1]
         else []
     )
     return PluginBundleSkill(
@@ -248,24 +316,53 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
         if not isinstance(raw_manifest, dict):
             raise _invalid(f"{manifest_path} must be a JSON object.")
         manifest = _manifest(raw_manifest, file_paths, manifest_path)
-        if "skills" in raw_manifest:
-            warnings.append(
-                f"{manifest_path} names skill folders. Onyx reads only "
-                f"{SKILLS_DIR}/<name>/{SKILL_MD_NAME}."
+        # For compatibility with Claude Code plugins, 'skills' adds folders
+        # to skills/.
+        declares_skills = "skills" in raw_manifest
+        declared_folders, skills_warnings = (
+            declared_skill_folders(paths, raw_manifest["skills"])
+            if declares_skills
+            else ([], [])
+        )
+        candidates = list(
+            dict.fromkeys(
+                [
+                    path.removesuffix(f"/{SKILL_MD_NAME}")
+                    for path in file_paths
+                    if path.startswith(f"{SKILLS_DIR}/")
+                    and path.endswith(f"/{SKILL_MD_NAME}")
+                    and path.count("/") == 2
+                ]
+                + declared_folders
             )
-
-        skills: list[PluginBundleSkill] = []
-        for path in file_paths:
-            parts = path.split("/")
-            if parts[-1] != SKILL_MD_NAME:
-                continue
-            if len(parts) == 3 and parts[0] == SKILLS_DIR:
-                skills.append(_skill(bundle_zip, parts[1], f"{SKILLS_DIR}/{parts[1]}"))
+        )
+        # A SKILL.md inside a skill's folder, such as a test fixture, is a
+        # file of that skill.
+        folders: list[str] = []
+        for folder in candidates:
+            outer = next(
+                (other for other in candidates if folder.startswith(f"{other}/")),
+                None,
+            )
+            if outer is None:
+                folders.append(folder)
             else:
-                warnings.append(
-                    f"Onyx skips {path}. A skill must be in "
-                    f"{SKILLS_DIR}/<name>/{SKILL_MD_NAME}."
+                skills_warnings.append(
+                    f"Onyx skips the skill folder {folder}. It is inside the "
+                    f"skill folder {outer}."
                 )
+        warnings.extend(skills_warnings)
+        skills = [_skill(bundle_zip, folder) for folder in folders]
+        skill_prefixes = tuple(f"{folder}/" for folder in folders)
+        if not declares_skills:
+            warnings.extend(
+                f"Onyx skips {path}. A skill must be in "
+                f"{SKILLS_DIR}/<name>/{SKILL_MD_NAME} or in a folder that "
+                "'skills' in plugin.json names."
+                for path in file_paths
+                if path.split("/")[-1] == SKILL_MD_NAME
+                and not path.startswith(skill_prefixes)
+            )
         names: dict[str, str] = {}
         for skill in skills:
             other = names.setdefault(skill.content.name, skill.content.path)
@@ -303,7 +400,7 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
                 servers[name] = entry
 
     if not skills and not servers:
-        raise _invalid(NO_SKILL_OR_MCP_SERVER)
+        raise _invalid(" ".join([NO_SKILL_OR_MCP_SERVER, *warnings]))
     return PluginBundle(
         content=normalized.content,
         manifest=manifest,

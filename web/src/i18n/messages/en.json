@@ -3092,7 +3092,13 @@
           }
         },
         "gmail": {
-          "description": "Configure Gmail connector"
+          "description": "Configure Gmail connector",
+          "fields": {
+            "collaborative_inbox_groups": {
+              "label": "Collaborative Inbox Groups",
+              "description": "Enter the addresses of Google Groups that have Collaborative Inbox turned on. Each group's mail is indexed once. If permissions sync with Gmail, the people who can view the group's conversations can find it. Requires a service account with the Groups settings scope."
+            }
+          }
         },
         "bookstack": {
           "description": "Configure Bookstack connector",
@@ -15795,6 +15801,9 @@
       },
       "loadingMore": {
         "description": "Loading more..."
+      },
+      "parentHidden": {
+        "description": "Shown here because you can't open the folder that holds it."
       },
       "selectedCount": {
         "label": "{count, plural, one {# item selected} other {# items selected}}"

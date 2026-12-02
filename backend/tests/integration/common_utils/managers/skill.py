@@ -9,6 +9,8 @@ from pydantic import BaseModel
 
 from onyx.db.enums import PluginPublishingPolicy, SkillSharePermission
 from onyx.server.features.skill.models import (
+    PluginUploadPreview,
+    PluginUploadResponse,
     SkillCreateRequest,
     SkillEditableDetailResponse,
     SkillGroupShareRequest,
@@ -60,6 +62,44 @@ def build_minimal_bundle(
 
 
 class SkillManager:
+    @staticmethod
+    def _post_plugin_zip(
+        user_performing_action: DATestUser, route: str, bundle_bytes: bytes
+    ) -> httpx.Response:
+        headers = dict(user_performing_action.headers)
+        headers.pop("Content-Type", None)
+        response = client.post(
+            f"{API_SERVER_URL}/plugins/{route}",
+            files={
+                "bundle": ("plugin.zip", io.BytesIO(bundle_bytes), "application/zip")
+            },
+            headers=headers,
+        )
+        response.raise_for_status()
+        return response
+
+    @staticmethod
+    def inspect_plugin_upload(
+        user_performing_action: DATestUser, bundle_bytes: bytes
+    ) -> PluginUploadPreview:
+        return _response_model(
+            SkillManager._post_plugin_zip(
+                user_performing_action, "upload/inspect", bundle_bytes
+            ),
+            PluginUploadPreview,
+        )
+
+    @staticmethod
+    def upload_plugin(
+        user_performing_action: DATestUser, bundle_bytes: bytes
+    ) -> PluginUploadResponse:
+        return _response_model(
+            SkillManager._post_plugin_zip(
+                user_performing_action, "upload", bundle_bytes
+            ),
+            PluginUploadResponse,
+        )
+
     @staticmethod
     def set_publishing(
         policy: PluginPublishingPolicy, user_performing_action: DATestUser

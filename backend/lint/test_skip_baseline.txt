@@ -9,7 +9,6 @@
 1 backend/tests/daily/connectors/onedrive/test_onedrive_fixed_tenant_daily.py
 1 backend/tests/external_dependency_unit/craft_helm/rendering.py
 1 backend/tests/external_dependency_unit/craft_helm/test_sandbox_image_prepuller.py
-1 backend/tests/external_dependency_unit/llm/test_prompt_caching.py
 1 backend/tests/external_dependency_unit/oauth_provider/test_native_clients.py
 1 backend/tests/integration/connector_job_tests/onedrive/test_onedrive_full_acl_integration.py
 1 backend/tests/integration/tests/gateway_clients/conftest.py

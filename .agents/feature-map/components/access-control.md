@@ -161,6 +161,10 @@ none of them.
 not the index filter. The CE implementation in `db/hierarchy.py` returns every
 non-stub node of the source. EE (`ee/onyx/db/hierarchy.py`) filters nodes by
 their own ACL columns or the user's connector access.
+The list endpoint never adds a node the filter drops. A listed node whose parent
+is not listed moves under the source root with `parent_hidden` set
+(`backend/onyx/server/features/hierarchy/api.py:_reparent_under_root`), so a
+user who can read a folder but not the folder above it can still browse to it.
 
 ---
 

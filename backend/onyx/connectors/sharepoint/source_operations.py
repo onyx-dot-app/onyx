@@ -813,11 +813,16 @@ class SharepointSourceOperations(SourceOperations):
     @source_operation(
         capabilities={CredentialCapability.EXTERNAL_GROUP_SYNC},
         consumes=OperationConsumes.CREDENTIAL,
+        untested=(
+            "Sync does not list the tenant's groups. The group members check "
+            "lists one page only to find a sample group when no probe site "
+            "names one."
+        ),
     )
     def list_entra_groups(
         self, *, next_link: str | None = None, page_size: int = ENTRA_PAGE_SIZE
     ) -> EntraPage[EntraGroup]:
-        """Named groups, a page at a time, for the exhaustive enumeration."""
+        """Named groups, a page at a time."""
         with raise_microsoft_errors():
             return fetch_entra_page(
                 self._graph_api().get_json,

@@ -28,6 +28,7 @@ from onyx.db.models import (
     PermissionGrant,
     Plugin,
     Plugin__UserGroup,
+    PluginSkill,
     PluginVersion,
     User,
     User__UserGroup,
@@ -63,6 +64,7 @@ from onyx.server.features.skill.models import (
 )
 from onyx.server.features.skill.response_helpers import skill_response_for_user
 from onyx.skills.ingest import delete_bundle_blob
+from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER
 from onyx.skills.push import (
     build_chat_skill_files,
     build_user_skills_payload,
@@ -406,10 +408,7 @@ def test_an_invalid_zip_gives_the_reason_and_saves_nothing(
     with pytest.raises(OnyxError) as error:
         _save(author, upload, db_session)
 
-    assert error.value.detail == (
-        "This plugin has no skill and no MCP server. Onyx uses only skills in "
-        "skills/<name>/SKILL.md and MCP servers in .mcp.json or plugin.json."
-    )
+    assert error.value.detail == NO_SKILL_OR_MCP_SERVER
     db_session.rollback()
     assert (
         db_session.scalar(
@@ -1237,6 +1236,49 @@ def test_an_unchanged_upload_adds_no_version(
         )
         == 1
     )
+
+
+def test_an_upload_of_equal_files_with_other_skills_adds_a_version(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+) -> None:
+    """A plugin whose current version has other skills than its files hold
+    gets a new version from an upload of the same files."""
+    author, _, _ = users
+    first = _save(author, _plugin_zip("same-files-skills", ["one", "two"]), db_session)
+    version_id = db_session.scalar(
+        select(Plugin.current_version_id).where(Plugin.id == first.plugin.id)
+    )
+    deleted = db_session.scalars(
+        delete(PluginSkill)
+        .where(
+            PluginSkill.plugin_version_id == version_id,
+            PluginSkill.path == "skills/two",
+        )
+        .returning(PluginSkill.path)
+    ).all()
+    assert deleted == ["skills/two"]
+    db_session.commit()
+
+    preview = api.inspect_plugin_upload(
+        bundle=_plugin_zip("same-files-skills", ["one", "two"]),
+        save_as_new=False,
+        user=author,
+        db_session=db_session,
+    )
+    again = _save(author, _plugin_zip("same-files-skills", ["one", "two"]), db_session)
+
+    assert (preview.unchanged, preview.target.version_number) == (False, 2)
+    assert (again.unchanged, again.target.version_number) == (False, 2)
+    current = db_session.scalar(
+        select(Plugin.current_version_id).where(Plugin.id == first.plugin.id)
+    )
+    assert sorted(
+        db_session.scalars(
+            select(PluginSkill.path).where(PluginSkill.plugin_version_id == current)
+        )
+    ) == ["skills/one", "skills/two"]
 
 
 def test_uploads_of_one_new_name_at_the_same_time_make_one_plugin(

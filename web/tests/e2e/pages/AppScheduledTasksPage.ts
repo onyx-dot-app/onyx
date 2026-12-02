@@ -103,6 +103,29 @@ export class AppScheduledTasksPage {
     await this.page.waitForURL(/\/app\?chatId=/);
   }
 
+  /** The rail and the sidebar show the Scheduled window with the task
+   * selected, not Chats. */
+  async expectScheduledWindow(taskName: string): Promise<void> {
+    await expect(this.railTab.getByRole("link")).toHaveAttribute(
+      "aria-current",
+      "true"
+    );
+    await expect(
+      this.page
+        .getByTestId("ScheduledTaskRow")
+        .filter({ hasText: taskName })
+        .getByRole("link")
+    ).toHaveAttribute("aria-current", "true");
+  }
+
+  /** Open the run's chat from a plain chat link, as a notification, a reload
+   * or a copied link does. */
+  async reopenRunFromChatLink(): Promise<void> {
+    const url = new URL(this.page.url());
+    url.searchParams.delete("scheduledTask");
+    await this.page.goto(url.toString());
+  }
+
   async expectRunBanner(taskName: string): Promise<void> {
     await expect(this.runBanner).toContainText(taskName);
   }
