@@ -290,8 +290,8 @@ build their own clients.
     cleanup. Claude behind an OpenAI-style gateway is the exception:
     `llm/multi_llm.py:_prompt_in_tool_loop` skips reasoning there, because the
     signed thinking block cannot always be replayed.
-15. `flow-rows-not-deprecated-columns` **Read defaults from the `LLMModelFlow`
-    rows, not the deprecated columns.** `LLMProvider.default_model_name`,
+15. `flow-rows-not-deprecated-columns` **Read defaults from `model_role`
+    (`fetch_role_model`), not the deprecated columns.** `LLMProvider.default_model_name`,
     `is_default_provider`, `is_default_vision_provider` and
     `default_vision_model` are not kept in step and can hold stale values.
     `ModelConfiguration.supports_image_input` is deprecated for default
@@ -343,9 +343,10 @@ build their own clients.
 
 ## Decisions
 
-- **Designations live in `LLMModelFlow`, not on the provider.** One table
-  carries both capability and default for each task. A new task needs no new
-  columns, and the partial index guards the one-default rule.
+- **Roles live in `model_role`, capabilities in `LLMModelFlow`.** `model_role`
+  has one row per role, keyed by the role, so a role has at most one model.
+  `LLMModelFlow` says only what a model can do, and `ROLE_REQUIREMENTS` checks
+  that a role's model can do the job. A new role needs no new columns.
 - **Utility designations bypass picker access.** Chat naming and search
   selection are workspace settings that run for every user. Document ACLs,
   tenant policy and the cost cap still apply.

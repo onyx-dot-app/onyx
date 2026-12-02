@@ -22,11 +22,13 @@ PREVIOUS_REVISION = "5b34675f100f"
 
 
 @pytest.fixture
-def engine() -> Generator[Engine, None, None]:
+def suffix() -> str:
+    return uuid4().hex[:8]
+
+
+@pytest.fixture
+def engine(suffix: str) -> Generator[Engine, None, None]:
     upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
-    downgrade_postgres(
-        database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
-    )
     engine = create_engine(
         build_connection_string(
             db=POSTGRES_DB,
@@ -37,10 +39,34 @@ def engine() -> Generator[Engine, None, None]:
             db_api=SYNC_DB_API,
         )
     )
+    # The test replaces the deployment's defaults; put them back afterwards.
+    with engine.connect() as conn:
+        saved_roles = (
+            conn.execute(text("SELECT role, model_configuration_id FROM model_role"))
+            .tuples()
+            .all()
+        )
+    downgrade_postgres(
+        database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
+    )
     try:
         yield engine
     finally:
         upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
+        with engine.begin() as conn:
+            conn.execute(
+                text("DELETE FROM llm_provider WHERE name = :name"),
+                {"name": f"roles-{suffix}"},
+            )
+            conn.execute(text("DELETE FROM model_role"))
+            for role, model_configuration_id in saved_roles:
+                conn.execute(
+                    text(
+                        "INSERT INTO model_role (role, model_configuration_id) "
+                        "VALUES (:role, :model_id)"
+                    ),
+                    {"role": role, "model_id": model_configuration_id},
+                )
         engine.dispose()
 
 
@@ -82,8 +108,7 @@ def _make_default(conn: Connection, model_id: int, flow: str) -> None:
     )
 
 
-def test_defaults_become_roles(engine: Engine) -> None:
-    suffix = uuid4().hex[:8]
+def test_defaults_become_roles(engine: Engine, suffix: str) -> None:
     with engine.begin() as conn:
         conn.execute(text("UPDATE image_generation_config SET is_default = false"))
         provider_id = conn.execute(
@@ -149,16 +174,3 @@ def test_defaults_become_roles(engine: Engine) -> None:
         (decision, "DECISION"),
         (image, "IMAGE_GENERATION"),
     }
-
-    with engine.begin() as conn:
-        conn.execute(
-            text("DELETE FROM model_role WHERE model_configuration_id = ANY(:ids)"),
-            {"ids": [chat, decision, image]},
-        )
-        conn.execute(
-            text("DELETE FROM image_generation_config WHERE image_provider_id = :id"),
-            {"id": f"image-{suffix}"},
-        )
-        conn.execute(
-            text("DELETE FROM llm_provider WHERE id = :id"), {"id": provider_id}
-        )

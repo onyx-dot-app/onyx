@@ -77,6 +77,15 @@ def upgrade() -> None:
         "ORDER BY image_provider_id LIMIT 1"
     )
 
+    # A role's model needs the role's capability, and models behind configs
+    # made with their own key never got the image generation one.
+    op.execute(
+        "INSERT INTO llm_model_flow (llm_model_flow_type, model_configuration_id) "
+        "SELECT 'IMAGE_GENERATION', model_configuration_id "
+        "FROM image_generation_config "
+        "ON CONFLICT DO NOTHING"
+    )
+
     op.execute(
         sa.text(
             "DELETE FROM llm_model_flow WHERE llm_model_flow_type IN :flows"
