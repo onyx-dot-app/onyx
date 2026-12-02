@@ -341,6 +341,91 @@ test.each([0, 1])(
   }
 );
 
+test.each([StopReason.FINISHED, StopReason.USER_CANCELLED])(
+  "after a stop (%s), the cursor stays at the end of the text the typewriter still reveals",
+  (stopReason) => {
+    jest.useFakeTimers();
+    const matchMedia = window.matchMedia;
+    window.matchMedia = (query) => ({ ...matchMedia(query), matches: false });
+    seedSessionAwaitingAnswer();
+    const text =
+      "A long answer that the typewriter reveals over several frames. ".repeat(
+        4
+      );
+    const packets: Packet[] = [
+      {
+        placement,
+        obj: {
+          type: "message_start",
+          id: "answer",
+          content: "",
+          final_documents: null,
+        },
+      },
+    ];
+    const props = {
+      chatState,
+      nodeId: NEW_ANSWER_NODE_ID,
+      llmManager: null,
+      hideFooter: true,
+      disableTTS: true,
+    };
+    const view = render(
+      <AgentMessage
+        {...props}
+        rawPackets={packets}
+        packetCount={packets.length}
+      />
+    );
+    const marker = () =>
+      view.container.querySelector("[data-response-cursor='text']");
+    try {
+      packets.push({
+        placement,
+        obj: { type: "message_delta", content: text },
+      });
+      view.rerender(
+        <AgentMessage
+          {...props}
+          rawPackets={packets}
+          packetCount={packets.length}
+        />
+      );
+      act(() => {
+        jest.advanceTimersByTime(32);
+      });
+      packets.push({
+        placement,
+        obj: { type: "stop", stop_reason: stopReason },
+      });
+      view.rerender(
+        <AgentMessage
+          {...props}
+          rawPackets={packets}
+          packetCount={packets.length}
+        />
+      );
+      act(() => {
+        jest.advanceTimersByTime(16);
+      });
+      // Part of the text is still to come, and the cursor sits after it.
+      expect(view.container.textContent).not.toContain(text.trim());
+      expect(marker()).not.toBeNull();
+      expect(marker()?.nextSibling).toBeNull();
+
+      act(() => {
+        jest.advanceTimersByTime(2000);
+      });
+      expect(view.container.textContent).toContain(text.trim());
+      expect(marker()).toBeNull();
+    } finally {
+      view.unmount();
+      window.matchMedia = matchMedia;
+      jest.useRealTimers();
+    }
+  }
+);
+
 test("live text shows at once when the user prefers reduced motion", () => {
   jest.useFakeTimers();
   seedSessionAwaitingAnswer();
