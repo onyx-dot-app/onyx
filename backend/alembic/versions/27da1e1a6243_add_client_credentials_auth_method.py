@@ -1,7 +1,7 @@
 """add the client_credentials integration auth method
 
 Revision ID: 27da1e1a6243
-Revises: 651681a57efa
+Revises: d50e6cd658ac
 Create Date: 2026-11-30 12:00:00.000000
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = "27da1e1a6243"
-down_revision = "651681a57efa"
+down_revision = "d50e6cd658ac"
 branch_labels = None
 depends_on = None
 
