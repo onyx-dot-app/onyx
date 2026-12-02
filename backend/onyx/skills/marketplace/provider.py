@@ -19,7 +19,8 @@ from onyx.utils.github import (
     resolve_github_revision,
 )
 
-# Without a GitHub login, each read counts against GitHub's anonymous limit.
+# Bounds the external repositories one sync downloads. Without a GitHub login,
+# each pinned commit lookup counts against GitHub's anonymous API limit.
 REMOTE_REPOSITORY_MAX_COUNT: Final = 20
 REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN: Final = 200
 
