@@ -7,6 +7,7 @@
   "rules": {
     "nextjs/no-img-element": "off",
     "react/exhaustive-deps": "off",
+    "react/set-state-in-effect": "off",
     "typescript/no-unused-vars": "off",
     "unicorn/no-thenable": "off",
     "no-unused-vars": "off"
