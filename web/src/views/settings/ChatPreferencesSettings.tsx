@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { LineLoader } from "@opal/loaders";
 import { InputHorizontal, Section, toast } from "@opal/layouts";
 import {
   Button,
@@ -329,7 +330,7 @@ function PromptShortcuts() {
 }
 
 export default function ChatPreferencesSettings() {
-  const { ttsMaxSpeed } = useVoiceStatus();
+  const { ttsMaxSpeed, isLoading: voiceStatusLoading } = useVoiceStatus();
   const t = useTranslations("settings");
   const tInputSelect = useTranslations("common.inputSelect");
   const tModelSelector = useTranslations("chat.modelSelector");
@@ -757,45 +758,49 @@ export default function ChatPreferencesSettings() {
           />
         </InputHorizontal>
 
-        <InputHorizontal
-          title={t("voice.playbackSpeed.title")}
-          description={t("voice.playbackSpeed.description", {
-            max: ttsMaxSpeed,
-          })}
-          withLabel
-        >
-          <Section flexDirection="row" width="fit" height="auto" gap={3}>
-            <Section width={8} height="auto">
-              <PaneSlider
-                compact
-                value={draftVoicePlaybackSpeed}
-                min={0.5}
-                max={ttsMaxSpeed}
-                step={0.1}
-                onValueChange={setDraftVoicePlaybackSpeed}
-                onValueCommit={(value) => {
-                  void updatePreferences(
-                    { voice_playback_speed: value },
-                    "/api/voice/settings",
-                    { playback_speed: value }
-                  );
-                }}
-              />
+        {voiceStatusLoading ? (
+          <LineLoader />
+        ) : ttsMaxSpeed !== undefined ? (
+          <InputHorizontal
+            title={t("voice.playbackSpeed.title")}
+            description={t("voice.playbackSpeed.description", {
+              max: ttsMaxSpeed,
+            })}
+            withLabel
+          >
+            <Section flexDirection="row" width="fit" height="auto" gap={3}>
+              <Section width={8} height="auto">
+                <PaneSlider
+                  compact
+                  value={draftVoicePlaybackSpeed}
+                  min={0.5}
+                  max={ttsMaxSpeed}
+                  step={0.1}
+                  onValueChange={setDraftVoicePlaybackSpeed}
+                  onValueCommit={(value) => {
+                    void updatePreferences(
+                      { voice_playback_speed: value },
+                      "/api/voice/settings",
+                      { playback_speed: value }
+                    );
+                  }}
+                />
+              </Section>
+              <Section width={4} height="auto" alignItems="end">
+                <Text
+                  as="p"
+                  font="secondary-mono"
+                  color="text-04"
+                  wordWrap="whitespace-nowrap"
+                >
+                  {t("voice.playbackSpeed.value", {
+                    speed: draftVoicePlaybackSpeed.toFixed(1),
+                  })}
+                </Text>
+              </Section>
             </Section>
-            <Section width={4} height="auto" alignItems="end">
-              <Text
-                as="p"
-                font="secondary-mono"
-                color="text-04"
-                wordWrap="whitespace-nowrap"
-              >
-                {t("voice.playbackSpeed.value", {
-                  speed: draftVoicePlaybackSpeed.toFixed(1),
-                })}
-              </Text>
-            </Section>
-          </Section>
-        </InputHorizontal>
+          </InputHorizontal>
+        ) : null}
       </SettingsSection>
     </Section>
   );

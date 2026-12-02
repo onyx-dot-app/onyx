@@ -57,3 +57,41 @@ def test_span_records_exception_type_and_preserves_explicit_error(
     (ended_span,) = processor.ended_spans
     expected_message = "Safe error" if mark_error else "BaseException"
     assert ended_span.error == {"message": expected_message, "data": None}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("explicit_error", [False, True])
+async def test_detached_span_records_failure_after_cross_task_yield(
+    monkeypatch: pytest.MonkeyPatch, explicit_error: bool
+) -> None:
+    from collections.abc import AsyncIterator
+
+    from onyx.tracing.framework.create import get_current_span
+
+    processor = CaptureProcessor()
+    provider = DefaultTraceProvider()
+    provider.register_processor(processor)
+    monkeypatch.setattr(setup, "GLOBAL_TRACE_PROVIDER", provider)
+
+    async def stream() -> AsyncIterator[bytes]:
+        with traced_llm_call(
+            flow=LLMFlow.TTS, model="tts", provider="inworld", mark_as_current=False
+        ) as span:
+            if explicit_error:
+                span.set_error({"message": "Safe error", "data": None})
+            yield b"audio"
+            raise ValueError("private upstream detail")
+
+    with ensure_trace("voice_tts"):
+        original_span = get_current_span()
+        iterator = stream()
+        assert await anext(iterator) == b"audio"
+        assert get_current_span() is original_span
+        with pytest.raises(ValueError, match="private upstream detail"):
+            await asyncio.ensure_future(anext(iterator))
+        assert get_current_span() is original_span
+    (ended_span,) = processor.ended_spans
+    assert ended_span.error == {
+        "message": "Safe error" if explicit_error else "ValueError",
+        "data": None,
+    }

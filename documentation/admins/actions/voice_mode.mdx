@@ -87,7 +87,10 @@ the microphone button and read-aloud controls are hidden in chat.
 
       <Tab title="Inworld">
         Enter your Standard Basic (Base64) API key from the [Inworld Portal](https://platform.inworld.ai/).
-        Choose **Realtime TTS-2** or **Realtime TTS-2 Flash** and select **Ashley** or enter a voice ID.
+        If Inworld STT is already connected, the TTS cards show **Set as Default** instead of **Connect**.
+        Use the **Edit** action on **Realtime TTS-2** or **Realtime TTS-2 Flash** to select **Ashley** or enter a voice
+        ID. Save the settings, then click **Set as Default** on the TTS model you want.
+        Onyx limits each Inworld synthesis input to 64 KiB of UTF-8 text, split into smaller upstream requests.
         Inworld supports playback speeds from 0.5 to 1.5. Change a higher saved speed before using it.
       </Tab>
     </Tabs>

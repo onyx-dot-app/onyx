@@ -2,9 +2,11 @@
 
 import base64
 import binascii
+import socket
 from collections.abc import AsyncIterator, Iterator
 
 import aiohttp
+from aiohttp.connector import AddrInfoType
 from pydantic import ValidationError
 
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -22,9 +24,18 @@ INWORLD_TTS_MODEL = "inworld-tts-2"
 INWORLD_FLASH_MODEL = "inworld-tts-2-flash"
 INWORLD_DEFAULT_VOICE = "Ashley"
 MAX_TEXT_UNITS = 4000
+MAX_TOTAL_TEXT_BYTES = 64 * 1024
 # Leave room for Base64 and JSON below the sync API's documented ~16 MB limit.
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 MAX_RESPONSE_LINE_BYTES = 2 * 1024 * 1024
+
+
+def create_public_socket(addr_info: AddrInfoType) -> socket.socket:
+    """Check the resolved address actually used by the connector before connecting."""
+    address = str(addr_info[4][0])
+    host = f"[{address}]" if ":" in address else address
+    validate_outbound_http_url(f"https://{host}", https_only=True, resolve_dns=False)
+    return socket.socket(addr_info[0], addr_info[1], addr_info[2])
 
 
 def split_inworld_text(text: str) -> Iterator[str]:
@@ -75,6 +86,7 @@ class InworldVoiceProvider(VoiceProviderInterface):
         if not self.api_key:
             raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, "Inworld API key required")
         return aiohttp.ClientSession(
+            connector=aiohttp.TCPConnector(socket_factory=create_public_socket),
             headers={"Authorization": f"Basic {self.api_key}"},
             timeout=aiohttp.ClientTimeout(total=120, connect=10, sock_read=30),
             read_bufsize=MAX_RESPONSE_LINE_BYTES // 2,
@@ -97,6 +109,10 @@ class InworldVoiceProvider(VoiceProviderInterface):
                 self._check_response(response)
 
     async def transcribe(self, audio_data: bytes, audio_format: str) -> str:
+        if not audio_data:
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR, "Inworld requires nonempty audio."
+            )
         if audio_format.lower() in {"pcm", "pcm16", "raw"}:
             audio_data = pcm16_to_wav(audio_data, sample_rate=24000)
         if not audio_data or len(audio_data) > MAX_AUDIO_BYTES:
@@ -138,6 +154,14 @@ class InworldVoiceProvider(VoiceProviderInterface):
     async def synthesize_stream(
         self, text: str, voice: str | None = None, speed: float = 1.0
     ) -> AsyncIterator[bytes]:
+        if (
+            len(text) > MAX_TOTAL_TEXT_BYTES
+            or len(text.encode("utf-8")) > MAX_TOTAL_TEXT_BYTES
+        ):
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR,
+                "Inworld speech input exceeds the Onyx limit of 64 KiB.",
+            )
         if not 0.5 <= speed <= self.get_tts_max_speed():
             raise OnyxError(
                 OnyxErrorCode.VALIDATION_ERROR,

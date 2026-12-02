@@ -56,14 +56,13 @@ Its neighbours own:
 ## Architecture
 
 Inworld implements file STT and HTTP-streamed MP3 through the existing chunked
-WebSocket fallbacks. It offers `inworld/inworld-stt-1`, `inworld-tts-2`, and
-`inworld-tts-2-flash`. Uploads are limited to 10 MiB; synthesis requests are split
-at 4,000 UTF-16 units. `/voice/status` includes `tts_max_speed`, which bounds the
-settings control. Inworld accepts speeds from 0.5 to 1.5 and rejects higher saved
-values rather than silently changing them. HTTP TTS uses a detached tracing span
-because the route prefetches the first chunk before handing off to another task.
-Inworld endpoints require HTTPS, including stored configurations. The HTTP audio
-player releases fallback object URLs on stop as well as normal completion.
+WebSocket fallbacks. Models and limits live in `voice/providers/inworld.py`;
+its provider methods supply the model lists and speed cap. `/voice/status`
+controls the settings slider, which is withheld until a valid limit is loaded.
+HTTP TTS uses a detached tracing span because the route prefetches the first
+chunk before handing off to another task. Inworld validates HTTPS on saved
+configuration and filters the resolved destination when creating each socket.
+The HTTP audio player releases fallback URLs on stop and normal completion.
 
 **Provider interface.** `voice/interface.py:VoiceProviderInterface` requires
 `transcribe`, `synthesize_stream`, credential validation, and the voice and

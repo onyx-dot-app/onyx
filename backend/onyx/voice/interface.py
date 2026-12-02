@@ -7,6 +7,7 @@ from pydantic import BaseModel
 # Client-facing text for a failed streaming session. Providers must not put
 # upstream error details in `TranscriptResult.error`.
 STREAM_FAILED_ERROR = "Streaming transcription failed"
+DEFAULT_TTS_MAX_SPEED = 2.0
 
 
 def normalize_provider_type(value: str) -> str:
@@ -179,7 +180,7 @@ class VoiceProviderInterface(ABC):
 
     def get_tts_max_speed(self) -> float:
         """Maximum synthesis speed offered by this provider."""
-        return 2.0
+        return DEFAULT_TTS_MAX_SPEED
 
     def supports_streaming_stt(self) -> bool:
         """Returns True if this provider supports streaming STT."""

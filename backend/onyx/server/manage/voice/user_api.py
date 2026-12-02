@@ -33,7 +33,7 @@ from onyx.server.manage.models import VoiceSettingsUpdateRequest
 from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.utils.logger import setup_logger
 from onyx.voice.factory import get_voice_provider
-from onyx.voice.interface import VoiceProviderInterface
+from onyx.voice.interface import DEFAULT_TTS_MAX_SPEED, VoiceProviderInterface
 
 logger = setup_logger()
 
@@ -48,7 +48,7 @@ UPLOAD_READ_CHUNK_SIZE = 8192
 class VoiceStatusResponse(BaseModel):
     stt_enabled: bool
     tts_enabled: bool
-    tts_max_speed: float = 2.0
+    tts_max_speed: float
 
 
 @router.get("/status")
@@ -65,7 +65,7 @@ def get_voice_status(
         tts_max_speed=(
             get_voice_provider(tts_provider).get_tts_max_speed()
             if tts_provider is not None
-            else 2.0
+            else DEFAULT_TTS_MAX_SPEED
         ),
     )
 

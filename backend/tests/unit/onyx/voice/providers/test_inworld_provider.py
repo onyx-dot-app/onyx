@@ -215,3 +215,89 @@ async def test_prefetched_stream_can_finish_in_response_task() -> None:
 def test_provider_rejects_unsafe_stored_api_base(api_base: str) -> None:
     with pytest.raises(ValueError, match="HTTPS API base"):
         InworldVoiceProvider("test-key", api_base=api_base)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("audio_format", ["pcm", "pcm16", "raw", "wav"])
+async def test_empty_audio_is_rejected_before_wrapping(audio_format: str) -> None:
+    with patch("onyx.voice.providers.inworld.aiohttp.ClientSession") as session:
+        with pytest.raises(OnyxError, match="nonempty"):
+            await InworldVoiceProvider("test-key").transcribe(b"", audio_format)
+        session.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["a" * (64 * 1024 + 1), "😀" * (16 * 1024 + 1)])
+async def test_total_text_bytes_are_bounded_before_requests(text: str) -> None:
+    with patch("onyx.voice.providers.inworld.aiohttp.ClientSession") as session:
+        with pytest.raises(OnyxError, match="64 KiB"):
+            await anext(InworldVoiceProvider("test-key").synthesize_stream(text))
+        session.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "address", ["127.0.0.1", "10.0.0.1", "169.254.169.254", "::1", "::ffff:127.0.0.1"]
+)
+def test_resolved_private_addresses_never_create_sockets(address: str) -> None:
+    import socket
+
+    from onyx.utils.url import SSRFException
+    from onyx.voice.providers.inworld import create_public_socket
+
+    family = socket.AF_INET6 if ":" in address else socket.AF_INET
+    with patch("socket.socket") as create_socket:
+        with pytest.raises(SSRFException):
+            create_public_socket(
+                (family, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (address, 443))
+            )
+        create_socket.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_session_blocks_hostname_that_resolves_private_after_construction() -> (
+    None
+):
+    from aiohttp.abc import AbstractResolver
+
+    from onyx.utils.url import SSRFException
+
+    provider = InworldVoiceProvider("test-key", api_base="https://speech.example.com")
+    resolver = MagicMock(spec=AbstractResolver)
+    resolver.resolve = AsyncMock(
+        return_value=[
+            {
+                "hostname": "speech.example.com",
+                "host": "127.0.0.1",
+                "port": 443,
+                "family": 2,
+                "proto": 6,
+                "flags": 0,
+            }
+        ]
+    )
+    resolver.close = AsyncMock()
+    with patch("aiohttp.connector.DefaultResolver", return_value=resolver):
+        with pytest.raises(SSRFException):
+            await provider.validate_credentials()
+    resolver.resolve.assert_awaited_once()
+
+
+def test_public_socket_preserves_the_resolved_transport() -> None:
+    import socket
+
+    from onyx.voice.providers.inworld import create_public_socket
+
+    with patch("socket.socket") as create_socket:
+        result = create_public_socket(
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                socket.IPPROTO_TCP,
+                "",
+                ("8.8.8.8", 443),
+            )
+        )
+        assert result is create_socket.return_value
+        create_socket.assert_called_once_with(
+            socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP
+        )

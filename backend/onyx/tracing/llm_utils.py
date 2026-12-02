@@ -100,7 +100,7 @@ def traced_llm_call(
         else:
             # Streaming generators can resume in a different task after prefetch.
             span.start()
-            stack.callback(span.finish)
+            stack.push(span)
         if input_messages is not None and span.content_mode == TraceContentMode.FULL:
             if isinstance(input_messages, Sequence) and not isinstance(
                 input_messages, (str, bytes)
