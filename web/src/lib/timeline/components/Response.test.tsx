@@ -36,7 +36,9 @@ function Marker({ x, y, kind, text = "" }: MarkerProps) {
 }
 
 function cursorOf(container: HTMLElement): HTMLElement {
-  return container.querySelector<HTMLElement>(".pointer-events-none")!;
+  return container.querySelector<HTMLElement>(
+    '[data-testid="response-cursor"]'
+  )!;
 }
 
 function frames(ms: number) {
@@ -57,7 +59,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test("a cursor that was hidden appears at its marker instead of gliding there", () => {
+test("a cursor that was hidden appears at its marker instead of gliding there", async () => {
   const view = render(
     <ResponseCursorScope working>
       <Marker x={10} y={20} />
@@ -77,7 +79,8 @@ test("a cursor that was hidden appears at its marker instead of gliding there", 
       <Marker x={300} y={400} />
     </ResponseCursorScope>
   );
-  frames(16);
+  // Showing it again wakes the cursor through the mutation callback.
+  await act(async () => {});
   const cursor = cursorOf(view.container);
   expect(cursor.style.transform).toBe("translate(300px, 400px)");
   expect(cursor.style.opacity).toBe("1");
@@ -146,5 +149,65 @@ test("text that moves the marker moves the cursor before the next frame", async 
   await act(async () => {});
   expect(cursorOf(view.container).style.transform).toBe(
     "translate(90px, 20px)"
+  );
+});
+
+test("a hidden marker fades the cursor out where it is and stops the frames", () => {
+  const view = render(
+    <ResponseCursorScope working>
+      <Marker x={40} y={20} text="Here is" />
+    </ResponseCursorScope>
+  );
+  frames(50);
+  view.rerender(
+    <ResponseCursorScope working>
+      <div data-x={300} data-y={200}>
+        <span data-response-cursor="hidden" />
+      </div>
+    </ResponseCursorScope>
+  );
+  frames(50);
+  const cursor = cursorOf(view.container);
+  expect(cursor.style.opacity).toBe("0");
+  expect(cursor.style.transform).toBe("translate(40px, 20px)");
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+test("a cursor at rest takes no frames, and fades out when the turn ends", async () => {
+  const view = render(
+    <ResponseCursorScope working>
+      <Marker x={40} y={20} />
+    </ResponseCursorScope>
+  );
+  frames(50);
+  view.rerender(<ResponseCursorScope working>{null}</ResponseCursorScope>);
+  frames(50);
+  expect(jest.getTimerCount()).toBe(0);
+  expect(cursorOf(view.container).style.opacity).toBe("1");
+
+  // Only the turn's state changes; no content does.
+  view.rerender(<ResponseCursorScope>{null}</ResponseCursorScope>);
+  await act(async () => {});
+  expect(cursorOf(view.container).style.opacity).toBe("0");
+});
+
+test("with reduced motion, the cursor moves between a slot and text at once", () => {
+  jest
+    .spyOn(window, "matchMedia")
+    .mockReturnValue({ matches: true } as MediaQueryList);
+  const view = render(
+    <ResponseCursorScope working>
+      <Marker x={0} y={0} kind="slot" />
+    </ResponseCursorScope>
+  );
+  frames(50);
+  view.rerender(
+    <ResponseCursorScope working>
+      <Marker x={200} y={100} kind="text" />
+    </ResponseCursorScope>
+  );
+  frames(16);
+  expect(cursorOf(view.container).style.transform).toBe(
+    "translate(200px, 100px)"
   );
 });

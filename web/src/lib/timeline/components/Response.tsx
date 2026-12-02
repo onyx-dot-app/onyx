@@ -128,10 +128,8 @@ function useTurnCursor(
       const kind = anchor?.getAttribute(RESPONSE_CURSOR_ANCHOR_ATTRIBUTE);
       // The root's `data-cursor-hidden`, or a last marker of kind "hidden"
       // (text that streams into an open code block), says it may not show.
-      // Keep checking, so the cursor returns once it may show again.
       if (root.hasAttribute("data-cursor-hidden") || kind === "hidden") {
         hide();
-        frame = requestAnimationFrame(place);
         return;
       }
       const now = performance.now();
@@ -144,7 +142,7 @@ function useTurnCursor(
           return;
         }
         draw(target, now);
-        frame = requestAnimationFrame(place);
+        if (glide) frame = requestAnimationFrame(place);
         return;
       }
       const reduced = prefersReducedMotion();
@@ -169,19 +167,22 @@ function useTurnCursor(
       shown = true;
       frame = requestAnimationFrame(place);
     };
-    // A change to the content places the cursor before the browser paints
-    // it, so the cursor never trails the text by a frame.
-    const replace = () => {
+    // The frames run while a marker or a glide may move the cursor. A
+    // change to the content, or to whether the turn works or hides its
+    // cursor, places it at once, before the browser paints it, so the cursor
+    // never trails the text by a frame.
+    const placeNow = () => {
       if (frame !== null) cancelAnimationFrame(frame);
       place();
     };
 
     place();
-    const observer = new MutationObserver(replace);
+    const observer = new MutationObserver(placeNow);
     observer.observe(root, {
       childList: true,
       characterData: true,
       subtree: true,
+      attributeFilter: ["data-working", "data-cursor-hidden"],
     });
     return () => {
       observer.disconnect();
@@ -231,6 +232,7 @@ export function ResponseCursorScope({
             pulses. A pulse animates opacity, which would override the fade. */}
         <span
           ref={cursorRef}
+          data-testid="response-cursor"
           aria-hidden
           className="absolute top-0 left-0 pointer-events-none opacity-0"
         >
