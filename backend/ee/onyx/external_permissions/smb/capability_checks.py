@@ -309,10 +309,12 @@ class _SharePermissionsCheck(_DirectoryCheck):
         ):
             raise ConnectorValidationError(
                 f"The path prefix '{config.path_prefix}' passes through a link "
-                "(a junction, a symbolic link or a DFS link). Its files can come "
-                "from another share, whose permissions Onyx cannot check. Set "
-                "the file server, share and path prefix to where the files are. "
-                f"{_PRIVATE_UNTIL_FIXED}"
+                "(a junction, a symbolic link or a DFS link), or through a "
+                "folder that the service account may not list or read. Its files "
+                "can come from another share, whose permissions Onyx cannot "
+                "check. Set the file server, share and path prefix to where the "
+                "files are, or give the service account read access to the "
+                f"folders above the path prefix. {_PRIVATE_UNTIL_FIXED}"
             )
         descriptor: SecurityDescriptor | None = probe(
             gateway.read_share_security_descriptor,
