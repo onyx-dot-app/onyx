@@ -111,6 +111,17 @@ The upload shows these parts under **Not used in Onyx**. A plugin with no skill 
 A zip that holds a `SKILL.md` and no `plugin.json` is a skill. The dialog shows **This upload is a skill**.
 Click **Continue** to add it with the skill flow. See [Skills](/overview/core_features/skills).
 
+### Create a skill or plugin in a chat
+
+You can ask the agent in a chat to write a new skill or plugin for you. Onyx checks the files as it checks an upload.
+The agent then shows an approval card with each file. Nothing saves until you click **Approve once**.
+The card has no **Approve for this chat**, so each save asks again.
+Onyx adds the skill or plugin to your uploads and turns it on, unless another skill that is on has the same name.
+Only you can use it until you share it.
+
+The agent can only add a new skill or plugin. To change one, upload a new version.
+An MCP server in a plugin from a chat must use the URL of one of your integrations.
+
 ### Upload a new version
 
 The name in `plugin.json` decides where the upload goes. The preview shows the result above the skills:

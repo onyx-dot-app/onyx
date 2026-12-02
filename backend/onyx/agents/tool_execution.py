@@ -529,6 +529,7 @@ class ToolBatch:
             or self.run.config.approval_required
             else None,
             run_work=self.run.work,
+            approved=approved,
         )
         try:
             if children is not None:

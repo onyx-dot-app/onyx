@@ -346,6 +346,22 @@ a `target` (`to` in the Claude shape), `interrupt_agent` a `target`, and `wait_a
 `..` for the caller's parent (`tools/tool_implementations/subagents/subagent_tools.py:_find_agent`, over `discover_agents`). A path names one agent on the branch: the spawn tool refuses a name whose
 path any visible agent holds, finished agents included (`agents/agent_coordination.py:register_child`).
 
+**Builder tools.** `tools/tool_implementations/builder/` holds `builder_lookup`
+(read only: the user's tasks and the integrations a task or plugin can use),
+`skill_save` (a new skill or plugin from text files) and `scheduled_task_save`
+(create or change a task). `construct_chat_tools` adds them in interactive turns.
+The two save tools are gated by the built-in action `onyx:builder.save`, which
+always asks (`integrations/policy.py:always_asks`), so no chat grant covers a
+save. `SaveTool.approval_details` runs the save's checks: a call that fails
+them gets no card and runs unapproved, and `_run` returns the errors as
+`{"outcome": "invalid", "errors": [{"file"?, "field"?, "message"}]}`. A card's
+payload is the content that saves: the files, or the task's name, prompt,
+schedule in the user's zone and integration settings. `_run` saves only when
+`ToolInvocation.approved` is set, through the upload and task route functions,
+and returns `{"outcome": "saved", ...}` or the save's error. The task tool turns
+the local schedule into UTC with the call's `timezone`; its description names the
+browser zone that `SendMessageRequest.timezone` carries.
+
 **Question tool.** `tools/tool_implementations/question/question_tool.py:QuestionTool`
 asks the user 1-4 multiple-choice questions and waits for the answers. Only the
 root `ChatFeature` gets it (`question_tool`, a factory that the agent calls with

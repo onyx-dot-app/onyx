@@ -44,6 +44,7 @@ class ToolRank(IntEnum):
     SEND_MESSAGE = auto()
     WAIT_AGENT = auto()
     QUESTION = auto()
+    BUILDER = auto()
     # MCP, OpenAPI and custom tools.
     INTEGRATION = auto()
 

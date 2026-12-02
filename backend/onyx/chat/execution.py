@@ -101,6 +101,11 @@ from onyx.tools.tool_constructor import (
     SearchToolConfig,
     construct_tools,
 )
+from onyx.tools.tool_implementations.builder.lookup_tool import BuilderLookupTool
+from onyx.tools.tool_implementations.builder.skill_save_tool import SkillSaveTool
+from onyx.tools.tool_implementations.builder.task_save_tool import (
+    ScheduledTaskSaveTool,
+)
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import with_browser_tools
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
@@ -1159,6 +1164,14 @@ def construct_chat_tools(
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
                 ),
+            ]
+        # A save waits for the user's approval, so only a chat with a person
+        # gets the builder tools.
+        if setup.approval_mode is ApprovalMode.INTERACTIVE:
+            tools += [
+                BuilderLookupTool(user),
+                SkillSaveTool(user),
+                ScheduledTaskSaveTool(user, timezone=setup.new_msg_req.timezone),
             ]
         # The chat agent and its subagents share one sandbox turn. Deep
         # research turns never offer the sandbox tools.

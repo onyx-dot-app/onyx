@@ -73,7 +73,8 @@
   dialog (`lib/skills/sharing.ts:canChangeOrganizationAccess`); each says
   why. `can_delete` is false for a synced plugin.
 - **Plugin upload.** A user uploads a Claude Code or Codex plugin zip
-  ([[#plugin-upload]]). `POST /plugins/upload/inspect` shows the skills, the
+  ([[#plugin-upload]]). `POST /plugins/upload/inspect` (`preview_plugin_upload`, which the chat tool
+  `skill_save` also calls) shows the skills, the
   MCP servers the plugin needs with their state for the user, the parts Onyx
   does not use, and the save target, or that the files and skill folders
   equal the current version (`db/plugin.py:unchanged_current_version`, the check of a save).

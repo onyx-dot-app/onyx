@@ -133,7 +133,10 @@ normal chat).
 
 **Integrations.** Task create and patch accept
 `integrations: [{integration_id, action_settings}]`, checked and stored by
-`integrations/craft.py:replace_task_integrations__no_commit`. In the chat of
+`integrations/craft.py:replace_task_integrations__no_commit`, whose checks are
+`validate_task_links`. The chat tool `scheduled_task_save` creates or patches a
+task through the same route functions after the user approves its card
+([[tools-framework]]); it refuses "allow" in any setting. In the chat of
 a run, `integrations/policy.py:chat_integrations` gives the chat the task's
 integrations with the task's settings, also those the owner turned off, and
 also after the run ends, so a VM command that outlives the run never gains

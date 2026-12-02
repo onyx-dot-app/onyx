@@ -17,6 +17,9 @@ from onyx.skills.models import PluginNeed
 
 # The action key prefix of built-in Onyx actions, such as `onyx:artifacts.delete`.
 BUILTIN_ACTION_PREFIX = "onyx:"
+# A save by the builder tools (tools/tool_implementations/builder/). It asks
+# each time: no chat grant covers it.
+BUILDER_SAVE_ACTION_KEY = f"{BUILTIN_ACTION_PREFIX}builder.save"
 
 
 class IntegrationActionSpec(BaseModel):

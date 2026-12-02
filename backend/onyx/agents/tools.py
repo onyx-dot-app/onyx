@@ -255,8 +255,11 @@ class ToolInvocation:
         trace_metadata: Mapping[str, JsonValue] | None = None,
         nested_calls: NestedCallGate | None = None,
         run_work: "ExecutionWork | None" = None,
+        approved: bool = False,
     ) -> None:
         self.call_id = call_id
+        # The user approved this call on its approval card.
+        self.approved = approved
         self.call_index = call_index
         # A copy of the recorded call's arguments, or a merge of several
         # calls'; the tool owns it.

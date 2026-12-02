@@ -219,6 +219,9 @@ class SendMessageRequest(BaseModel):
     # the current tab URL when "Read this tab" is enabled.
     additional_context: str | None = None
 
+    # The user's IANA time zone, from the browser. Scheduled task saves use it.
+    timezone: str | None = Field(default=None, max_length=64)
+
     @model_validator(mode="before")
     @classmethod
     def reject_removed_tool_fields(cls, data: Any) -> Any:
