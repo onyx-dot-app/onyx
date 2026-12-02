@@ -4,15 +4,15 @@ the queue list.
 
 `CELERY_WORKER_QUEUES` in `backend/onyx/configs/constants.py` gives each
 `OnyxCeleryWorker` its queues, and each worker config reads it. A task sent to
-a queue that no worker consumes stays in the broker with no error anywhere. The check reads
-the files only and flags:
+a queue that no worker consumes stays in the broker with no send-time error.
+The check reads the files only and flags:
 
 - Q1: an `OnyxCeleryQueues` value in no worker, or in more than one.
 - Q2: a worker with no versioned app module, or a worker versioned app with no
   entry.
-- Q3: a worker with no Helm template, or a Helm `-Q` list that differs from the
-  map. Helm keeps `-Q` because a chart can run an older image. `--fix`
-  rewrites the list.
+- Q3: a worker with no Helm template, a Helm command with no `-Q` list or with
+  more than one, or a Helm `-Q` list that differs from the map. Helm keeps
+  `-Q` because a chart can run an older image. `--fix` rewrites the list.
 - Q4: a `-Q` or `--queues` argument in a launcher that ships with the code, which
   must let the worker read the map.
 
@@ -23,6 +23,7 @@ Usage, from the repo root:
 import argparse
 import ast
 import re
+import sys
 from pathlib import Path
 from typing import NamedTuple
 
@@ -47,6 +48,8 @@ _HELM_WORKER = re.compile(
 )
 _HELM_QUEUES = re.compile(r'"-Q",\s*"([^"]*)"')
 _QUEUE_FLAG = re.compile(r"(?<![\w-])(?:-Q|--queues)(?![\w-])")
+# The end of a Helm command array.
+_COMMAND_END = re.compile(r"\n\s*\]")
 _QUEUE_LIST = re.compile(r"[a-z0-9_]+(?:,[a-z0-9_]+)*")
 _FIX = "Run python3 backend/lint/check_celery_queue_consumers.py --fix."
 
@@ -231,14 +234,18 @@ def read_owner(files: dict[str, str]) -> Owner:
     return Owner(queues=queues, workers=workers, problems=problems)
 
 
-def _helm_lists(text: str) -> list[tuple[str, int, re.Match[str] | None]]:
-    """(worker, line of its command, its -Q match) for each worker command."""
+def _helm_lists(text: str) -> list[tuple[str, int, re.Match[str] | None, int]]:
+    """(worker, line of its command, its -Q match, its count of -Q and --queues
+    flags) for each worker command."""
     commands = list(_HELM_WORKER.finditer(text))
-    result: list[tuple[str, int, re.Match[str] | None]] = []
+    result: list[tuple[str, int, re.Match[str] | None, int]] = []
     for index, command in enumerate(commands):
         end = commands[index + 1].start() if index + 1 < len(commands) else len(text)
+        if closing := _COMMAND_END.search(text, command.end(), end):
+            end = closing.start()
         queues = _HELM_QUEUES.search(text, command.end(), end)
-        result.append((command.group(1), _line(text, command.start()), queues))
+        flags = len(_QUEUE_FLAG.findall(text, command.end(), end))
+        result.append((command.group(1), _line(text, command.start()), queues, flags))
     return result
 
 
@@ -252,7 +259,7 @@ def check(files: dict[str, str]) -> list[Problem]:
     for path, text in sorted(files.items()):
         if not path.startswith(f"{HELM_TEMPLATES_DIR}/"):
             continue
-        for worker, line, queues in _helm_lists(text):
+        for worker, line, queues, flags in _helm_lists(text):
             templated.add(worker)
             if worker not in owner.workers:
                 problems.append(
@@ -264,6 +271,15 @@ def check(files: dict[str, str]) -> list[Problem]:
                 )
                 continue
             expected = ",".join(owner.workers[worker])
+            if flags > 1:
+                problems.append(
+                    Problem(
+                        location=f"{path}:{line}",
+                        message=f"the {worker} worker command passes -Q or --queues "
+                        f'{flags} times. Pass one list: "-Q", "{expected}".',
+                    )
+                )
+                continue
             if queues is None:
                 problems.append(
                     Problem(
@@ -346,8 +362,8 @@ def fix(files: dict[str, str]) -> dict[str, str]:
             continue
         new_text = text
         # Right to left, so earlier offsets stay valid.
-        for worker, _, queues in reversed(_helm_lists(text)):
-            if queues is None or worker not in owner.workers:
+        for worker, _, queues, flags in reversed(_helm_lists(text)):
+            if queues is None or flags > 1 or worker not in owner.workers:
                 continue
             expected = ",".join(owner.workers[worker])
             new_text = (
@@ -385,9 +401,12 @@ def main(argv: list[str] | None = None) -> int:
     problems = check(files)
     if not problems:
         return 0
-    print("Each Celery queue needs exactly one worker in CELERY_WORKER_QUEUES:")
+    print(
+        "Each Celery queue needs exactly one worker in CELERY_WORKER_QUEUES:",
+        file=sys.stderr,
+    )
     for problem in problems:
-        print(f"  {problem.location}: {problem.message}")
+        print(f"  {problem.location}: {problem.message}", file=sys.stderr)
     return 1
 
 

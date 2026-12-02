@@ -32,8 +32,9 @@ def test_check_for_port_scheduled_in_beat() -> None:
 
 
 def test_docprocessing_worker_consumes_port_queue() -> None:
-    # run_port_attempt is sent to the port queue. Another worker would reject it
-    # as unknown.
+    # run_port_attempt is sent to the port queue. If another worker consumed that
+    # queue, it would reject the task as unknown, because only docprocessing
+    # registers it.
     assert OnyxCeleryQueues.PORT in CELERY_WORKER_QUEUES[OnyxCeleryWorker.DOCPROCESSING]
 
 

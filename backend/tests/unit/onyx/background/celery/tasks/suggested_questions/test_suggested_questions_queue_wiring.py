@@ -11,7 +11,8 @@ from onyx.configs.constants import (
 
 
 def test_the_light_worker_consumes_the_queue() -> None:
-    # Another worker would reject the tasks as unknown.
+    # If another worker consumed that queue, it would reject the tasks as
+    # unknown, because only light registers them.
     assert (
         OnyxCeleryQueues.SUGGESTED_QUESTIONS
         in CELERY_WORKER_QUEUES[OnyxCeleryWorker.LIGHT]

@@ -2,7 +2,7 @@
 a send to another queue does not widen that, and an explicit -Q still wins. A
 -Q that leaves out a configured queue logs one error when the worker is ready."""
 
-import importlib
+import importlib.util
 import logging
 from collections.abc import Iterator
 from types import SimpleNamespace
@@ -148,8 +148,9 @@ def test_ready_logs_one_error_for_a_partial_q(
 @pytest.mark.parametrize("worker", list(OnyxCeleryWorker))
 def test_each_worker_has_queues_an_app_and_a_config(worker: OnyxCeleryWorker) -> None:
     assert CELERY_WORKER_QUEUES[worker]
-    importlib.import_module(f"onyx.background.celery.versioned_apps.{worker}")
-    importlib.import_module(f"onyx.background.celery.configs.{worker}")
+    # find_spec does not run the app module, which connects worker signal handlers.
+    assert importlib.util.find_spec(f"onyx.background.celery.versioned_apps.{worker}")
+    assert importlib.util.find_spec(f"onyx.background.celery.configs.{worker}")
 
 
 def test_every_map_key_is_a_worker() -> None:

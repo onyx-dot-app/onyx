@@ -231,7 +231,7 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
    worker runs the same task while the first is still running.
 3. `queue-needs-worker` **A queue must be in exactly one worker of
    `configs/constants.py:CELERY_WORKER_QUEUES`.** A task sent to a queue that no
-   worker reads stays in the broker, with no error anywhere. The
+   worker reads stays in the broker, with no send-time error. The
    `celery-queue-consumers` pre-commit hook fails a queue with no worker or with
    two, a Helm `-Q` list that differs from the map, and a `-Q` in supervisord,
    the dev script or the editor launchers. A worker started with a `-Q` that

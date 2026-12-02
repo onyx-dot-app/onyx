@@ -262,6 +262,31 @@ def test_a_helm_worker_without_a_list_or_template_fails() -> None:
     ]
 
 
+def test_a_helm_command_with_two_queue_lists_fails() -> None:
+    template = _template("light", "vespa_metadata_sync,connector_deletion").replace(
+        '              "-Q",\n',
+        '              "-Q",\n              "vespa_metadata_sync",\n              "-Q",\n',
+    )
+    files = _files() | {f"{HELM_TEMPLATES_DIR}/celery-worker-light.yaml": template}
+
+    assert _messages(check(files)) == [
+        f"{HELM_TEMPLATES_DIR}/celery-worker-light.yaml:10: the light worker command "
+        'passes -Q or --queues 2 times. Pass one list: "-Q", '
+        '"vespa_metadata_sync,connector_deletion".'
+    ]
+    assert fix(files) == {}
+
+
+def test_a_queue_flag_after_the_worker_command_is_not_its_list() -> None:
+    template = (
+        _template("light", "vespa_metadata_sync,connector_deletion")
+        + '        - name: sidecar\n          command: ["tool", "-Q", "other"]\n'
+    )
+    files = _files() | {f"{HELM_TEMPLATES_DIR}/celery-worker-light.yaml": template}
+
+    assert check(files) == []
+
+
 def test_a_launcher_that_passes_queues_fails() -> None:
     supervisord = _SUPERVISORD.replace(
         "--hostname=light@%%n\n",
