@@ -160,10 +160,10 @@ function modelConfigurationId(
 }
 
 /**
- * Model for search's evidence decisions: which retrieved sections to keep and
- * how much context to add. Unset, search uses the chat's own model.
+ * Model that picks which retrieved documents an answer uses. Unset, search
+ * uses the chat's own model.
  */
-export function SearchDecisionModelSetting() {
+export function SearchSelectionModelSetting() {
   const t = useTranslations("admin.chatPreferences");
   const settings = useSettings();
   const { llmProviders, defaultSearchSelection, modelPaging, refetch, error } =
@@ -206,7 +206,7 @@ export function SearchDecisionModelSetting() {
   }
 
   useErrorToast(error, {
-    id: "search-decision-model-load-failed",
+    id: "search-selection-model-load-failed",
     message: t("taskModels.loadFailed"),
     retry: {
       label: t("taskModels.retry.label"),

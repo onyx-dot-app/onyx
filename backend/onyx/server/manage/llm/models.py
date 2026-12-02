@@ -838,12 +838,6 @@ class ModelConfigurationPage(BaseModel):
         )
 
 
-class DecisionModelResponse(BaseModel):
-    model: DefaultModel | None
-    providers: list[LLMProviderView]
-    supported_providers: list[str]
-
-
 class SyncModelEntry(BaseModel):
     """Typed model for syncing fetched models to the DB."""
 
