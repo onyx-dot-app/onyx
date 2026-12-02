@@ -581,7 +581,7 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.Other,
   },
 
-  // Craft-specific sources
+  // Files of the former user library, kept for stored documents
   craft_file: {
     icon: SvgFileText,
     displayName: "Your Files",

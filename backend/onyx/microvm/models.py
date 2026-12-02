@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from onyx.server.features.build.configs import SandboxRuntime
+from onyx.configs.sandbox_configs import SandboxRuntime
 
 
 class HostAgentErrorReason(str, Enum):

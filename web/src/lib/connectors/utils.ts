@@ -552,7 +552,7 @@ export function listSourceMetadata(): SourceMetadata[] {
         source !== "user_file" &&
         // chat_artifact holds files published in chat, which have no connector
         source !== "chat_artifact" &&
-        // craft_file backs the Craft user library, which has its own upload UI
+        // craft_file holds files of the former user library; nothing adds more
         source !== "craft_file"
     )
     .map(([source, metadata]) => {

@@ -168,37 +168,6 @@ def test_viewer_share_cannot_patch_skill(
     assert exc_info.value.error_code == OnyxErrorCode.NOT_FOUND
 
 
-def test_preference_commit_succeeds_when_sandbox_push_fails(
-    db_session: Session,
-    test_user: User,  # noqa: ARG001
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    user = make_user(db_session, standard_account=True)
-    skill = make_skill(db_session, is_public=True)
-
-    def fail_sandbox_lookup(*_args: object, **_kwargs: object) -> None:
-        raise RuntimeError("sandbox unavailable")
-
-    monkeypatch.setattr(
-        "onyx.skills.push.get_sandbox_user_map",
-        fail_sandbox_lookup,
-    )
-
-    response = set_skill_enabled_for_current_user(
-        skill.id,
-        SkillEnableRequest(enabled=True),
-        user=user,
-        db_session=db_session,
-    )
-
-    preference = db_session.get(
-        UserPluginPreference,
-        {"user_id": user.id, "plugin_id": skill.id},
-    )
-    assert response.enabled is True
-    assert preference is not None
-
-
 def test_create_reserved_name_rejects_from_bundle_metadata(
     db_session: Session,
     test_user: User,  # noqa: ARG001
@@ -393,14 +362,11 @@ def test_remove_file_rejects_empty_path_before_reading_bundle(
 )
 def test_admin_can_set_installation_policy(
     db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
     policy: PluginInstallationPolicy,
 ) -> None:
     admin = make_user(db_session, is_admin=True)
     skill = make_skill(db_session, is_public=True)
     set_skill_installation_policy(skill, PluginInstallationPolicy.REQUIRED, db_session)
-    push = MagicMock()
-    monkeypatch.setattr("onyx.server.features.skill.api.push_skills_and_commit", push)
     response = share_current_user_skill(
         skill.id,
         SkillShareRequest(installation_policy=policy),
@@ -410,7 +376,6 @@ def test_admin_can_set_installation_policy(
     assert response.installation_policy == policy
     assert response.enabled == (policy != PluginInstallationPolicy.AVAILABLE)
     assert response.can_toggle == (policy != PluginInstallationPolicy.REQUIRED)
-    push.assert_called_once()
 
 
 def test_skill_owner_cannot_change_installation_policy(db_session: Session) -> None:
@@ -447,15 +412,10 @@ def test_required_skill_owner_cannot_delete_but_can_change_audience(
 @pytest.mark.parametrize("is_admin", [False, True])
 def test_editor_creation_saves_sharing_with_skill(
     db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
     is_admin: bool,
 ) -> None:
     owner = make_user(db_session, is_admin=is_admin, standard_account=not is_admin)
     invited = make_user(db_session, standard_account=True)
-    push = MagicMock()
-    monkeypatch.setattr(
-        "onyx.server.features.skill.api.push_skill_to_affected_sandboxes", push
-    )
     sharing = {
         "public_permission": None,
         "user_shares": [{"user_id": str(invited.id), "permission": "VIEWER"}],
@@ -477,7 +437,6 @@ def test_editor_creation_saves_sharing_with_skill(
     )
     assert visible.enabled is is_admin
     assert visible.can_toggle is not is_admin
-    push.assert_called_once()
 
 
 def test_editor_creation_rejects_non_admin_installation_policy(
@@ -531,7 +490,7 @@ def test_sharing_metadata_requires_edit_access_without_reading_bundle(
 
 
 def test_required_creation_preserves_same_name_personal_preference(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
+    db_session: Session,
 ) -> None:
     owner = make_user(db_session, is_admin=True)
     personal = make_skill(
@@ -541,10 +500,6 @@ def test_required_creation_preserves_same_name_personal_preference(
     set_skill_enabled_for_user(
         skill_id=personal.id, enabled=True, user=owner, db_session=db_session
     )
-    monkeypatch.setattr(
-        "onyx.server.features.skill.api.push_skill_to_affected_sandboxes", MagicMock()
-    )
-    monkeypatch.setattr("onyx.skills.push.push_skills_for_users", MagicMock())
     response = create_custom_skill_from_editor(
         name=f"{personal.name}-2",
         description="Admin required skill",
@@ -585,14 +540,12 @@ def test_required_creation_preserves_same_name_personal_preference(
 @pytest.mark.parametrize("sharing", [{}, {"user_shares": []}])
 def test_sharing_without_policy_preserves_existing_policy(
     db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
     is_admin: bool,
     sharing: dict[str, object],
 ) -> None:
     owner = make_user(db_session, is_admin=is_admin, standard_account=not is_admin)
     skill = make_skill(db_session, author_user_id=owner.id)
     set_skill_installation_policy(skill, PluginInstallationPolicy.REQUIRED, db_session)
-    monkeypatch.setattr("onyx.skills.push.push_skills_for_users", MagicMock())
     response = share_current_user_skill(
         skill.id,
         SkillShareRequest.model_validate(sharing),
@@ -631,13 +584,10 @@ def test_built_in_skill_response_reports_available_policy(
 
 
 def test_creation_response_includes_saved_group_shares(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
+    db_session: Session,
 ) -> None:
     admin = make_user(db_session, is_admin=True)
     group = make_group(db_session)
-    monkeypatch.setattr(
-        "onyx.server.features.skill.api.push_skill_to_affected_sandboxes", MagicMock()
-    )
     response = create_custom_skill_from_editor(
         name="shared-with-group-at-creation",
         description="A shared skill",

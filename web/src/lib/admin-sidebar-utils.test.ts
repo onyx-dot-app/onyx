@@ -19,7 +19,6 @@ const flags: FeatureFlags = {
   isPlayground: false,
   hooksEnabled: false,
   queryHistoryEnabled: false,
-  craftAvailable: false,
 };
 
 test("offers Upgrade Plan to an admin without a subscription", () => {
@@ -89,12 +88,8 @@ test("marks only Decision Models as a beta entry", () => {
   expect(betaLinks).toEqual(["/admin/decision-models"]);
 });
 
-test("Agents & Plugins holds Agents, Skills, Integrations and Plugins, with Craft off too", () => {
-  const links = buildItems(
-    [Permission.FULL_ADMIN_PANEL_ACCESS],
-    { ...flags, craftAvailable: false },
-    null
-  )
+test("Agents & Plugins holds Agents, Skills, Integrations and Plugins", () => {
+  const links = buildItems([Permission.FULL_ADMIN_PANEL_ACCESS], flags, null)
     .filter((item) => item.sectionId === "agentsAndPlugins")
     .map((item) => item.link);
   expect(links).toEqual([
@@ -105,15 +100,14 @@ test("Agents & Plugins holds Agents, Skills, Integrations and Plugins, with Craf
   ]);
 });
 
-test("has no MCP Actions, OpenAPI Actions or Craft Apps entries", () => {
+test("has no MCP Actions or OpenAPI Actions entries", () => {
   const links = buildItems(
     [Permission.FULL_ADMIN_PANEL_ACCESS],
-    { ...flags, craftAvailable: true },
+    flags,
     null
   ).map((item) => item.link);
   expect(links).not.toContain("/admin/mcp-actions");
   expect(links).not.toContain("/admin/openapi-actions");
-  expect(links).not.toContain("/admin/craft/apps");
 });
 
 test("Channels holds the Slack and Discord bots", () => {
@@ -142,15 +136,14 @@ test.each(["/admin/integrations", "/admin/integrations/7"])(
   }
 );
 
-test("shows Skills only to full admins when Craft is available", () => {
-  const craftFlags = { ...flags, craftAvailable: true };
+test("shows Skills only to full admins", () => {
   expect(
-    buildItems([Permission.FULL_ADMIN_PANEL_ACCESS], craftFlags, null).map(
+    buildItems([Permission.FULL_ADMIN_PANEL_ACCESS], flags, null).map(
       (item) => item.link
     )
   ).toContain("/admin/skills");
   expect(
-    buildItems([Permission.MANAGE_PLUGINS], craftFlags, null).map(
+    buildItems([Permission.MANAGE_PLUGINS], flags, null).map(
       (item) => item.link
     )
   ).not.toContain("/admin/skills");

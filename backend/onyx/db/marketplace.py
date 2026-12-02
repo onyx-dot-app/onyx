@@ -14,7 +14,6 @@ from onyx.db.plugin import (
     create_synced_plugin__no_commit,
     lock_plugin,
 )
-from onyx.db.plugin_access import affected_user_ids_for_plugins
 from onyx.db.skill import (
     delete_skill,
 )
@@ -272,8 +271,6 @@ def apply_marketplace_sync__no_commit(
     if not needed <= staged.keys():
         raise RuntimeError("Bug: a marketplace change has no staged bundle.")
 
-    kept_ids = [plugin.plugin_id for plugin in current]
-    before = affected_user_ids_for_plugins(kept_ids, db_session)
     cleanup = [item.bundle_file_id for key, item in staged.items() if key not in needed]
     # Plugin locks in id order, as bulk sharing takes them, so the two cannot
     # deadlock.
@@ -307,7 +304,6 @@ def apply_marketplace_sync__no_commit(
         )
         for key in plan.create
     ]
-    affected = set(before)
     _write_sync_state(
         marketplace,
         name=name,
@@ -315,9 +311,6 @@ def apply_marketplace_sync__no_commit(
         results=plan.results,
     )
     db_session.flush()
-    affected |= affected_user_ids_for_plugins(
-        [*kept_ids, *(plugin.id for plugin in created)], db_session
-    )
     return MarketplaceSyncResult(
         status=MarketplaceSyncStatus.APPLIED,
         created=[plugin.id for plugin in created],
@@ -325,35 +318,33 @@ def apply_marketplace_sync__no_commit(
         deleted=plan.delete_plugin_ids,
         blocked=blocked,
         cleanup_file_ids=sorted(cleanup),
-        affected_user_ids=affected,
     )
 
 
 def _delete_plugins__no_commit(
     plugin_ids: Sequence[UUID], db_session: Session
-) -> tuple[set[UUID], list[str]]:
-    affected = affected_user_ids_for_plugins(plugin_ids, db_session)
+) -> list[str]:
     file_ids: list[str] = []
     for plugin_id in sorted(plugin_ids):
         plugin = lock_plugin(plugin_id, db_session)
         if plugin is not None:
             file_ids.extend(delete_skill(plugin, db_session))
-    return affected, file_ids
+    return file_ids
 
 
 def delete_github_marketplace__no_commit(
     marketplace_id: UUID, db_session: Session
-) -> tuple[set[UUID], list[str]]:
+) -> list[str]:
     marketplace = lock_github_marketplace(marketplace_id, db_session)
     if marketplace is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
-    affected, file_ids = _delete_plugins__no_commit(
+    file_ids = _delete_plugins__no_commit(
         [plugin.id for plugin in list_marketplace_plugins(marketplace_id, db_session)],
         db_session,
     )
     db_session.delete(marketplace)
     db_session.flush()
-    return affected, file_ids
+    return file_ids
 
 
 def replace_marketplace_login__no_commit(

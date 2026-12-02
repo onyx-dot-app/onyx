@@ -96,7 +96,7 @@ interface ChatRightPanelProps {
 }
 
 /**
- * The chat's right panel, built from the output panel that Craft also uses:
+ * The chat's right panel, built from the output panel:
  * a tab strip with the Files list, Sources, a tab per page of the chat's
  * browser and a tab per open file, a URL bar, and the active tab's content, beside the page at a width the user can
  * drag, or over it at full size. On a workspace too narrow for both it covers
@@ -244,7 +244,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     )
   );
 
-  // Width: Craft's medium share of the workspace, its narrow rule, and full
+  // Width: a medium share of the workspace, a narrow rule, and full
   // size over the page
   const workspace = useContext(AppWorkspaceElementsContext);
   if (!workspace)
@@ -397,7 +397,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   };
 
   // Reload loads the file list; an open file's tab keeps showing its file.
-  // As Craft's, the button is off while the reload runs.
+  // The button is off while the reload runs.
   const [reloading, setReloading] = useState(false);
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const reload = async () => {
@@ -561,7 +561,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
               />
             }
             toolbar={
-              // As Craft's: reload before the search or the file's path. The
+              // Reload before the search or the file's path. The
               // Browser has its own URL bar.
               shown !== RIGHT_PANEL_SOURCES_TAB &&
               !browser.shown && (
@@ -695,7 +695,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
             <div className="absolute inset-0 z-40 cursor-col-resize" />
           )}
           {!layout.narrow && (
-            // Inside the panel's first 8px, as Craft's, so no edge clips it
+            // Inside the panel's first 8px, so no edge clips it
             <PanelResizeHandle
               label={t("resizeHandle.label")}
               workspaceWidth={layout.workspaceWidth}

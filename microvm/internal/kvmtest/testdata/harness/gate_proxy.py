@@ -82,7 +82,7 @@ class NoPodIdentity(SandboxIdentityResolver):
     def resolve_sandbox(self, src_ip: str) -> ResolvedSandbox | None:  # noqa: ARG002
         return None
 
-    def resolve_session_by_id(
+    def resolve_chat_session(
         self,
         session_id: UUID,  # noqa: ARG002
         user_id: UUID,  # noqa: ARG002

@@ -6,7 +6,7 @@ description: |-
   Deprecated: use onyx_integration with server_url.
   An MCP server Onyx connects to, so its tools can be attached to agents.
   Only servers that need no interactive sign-in can be managed here: NONE and API_TOKEN. An OAuth server is refused while the plan is built, because the flow needs a browser round-trip that Terraform cannot perform.
-  Which tools the server exposes is not part of this resource. Onyx learns them by calling the server, and both the tool selection and the Craft approval policies are rejected for a tool it has never seen.
+  Which tools the server exposes is not part of this resource. Onyx learns them by calling the server, and it rejects a tool selection for a tool it has never seen.
 ---
 
 # onyx_mcp_server (Resource)
@@ -17,7 +17,7 @@ An MCP server Onyx connects to, so its tools can be attached to agents.
 
 Only servers that need no interactive sign-in can be managed here: `NONE` and `API_TOKEN`. An OAuth server is refused while the plan is built, because the flow needs a browser round-trip that Terraform cannot perform.
 
-Which tools the server exposes is not part of this resource. Onyx learns them by calling the server, and both the tool selection and the Craft approval policies are rejected for a tool it has never seen.
+Which tools the server exposes is not part of this resource. Onyx learns them by calling the server, and it rejects a tool selection for a tool it has never seen.
 
 ## Example Usage
 
@@ -38,9 +38,9 @@ resource "onyx_mcp_server" "weather" {
   auth_performer = "ADMIN"
   api_token      = var.weather_api_token
 
-  # Only the Craft agent may reach this one.
-  available_in_craft = true
-  is_public          = false
+  # Only the members of one group may use it.
+  is_public = false
+  groups    = [onyx_user_group.ops.id]
 }
 
 # A server where every user supplies their own key. The template names the
@@ -81,7 +81,7 @@ resource "onyx_mcp_server" "tickets" {
 - `auth_performer` (String) Who supplies the credentials: `ADMIN` for one shared token, `PER_USER` for a token each user provides.
 - `auth_template_headers` (Map of String, Sensitive) Headers Onyx sends to the server, for `auth_performer = "PER_USER"`. A `{placeholder}` in a value names a field each user fills in. Onyx writes this itself for a shared token, and keeps whatever it holds when a request states none, so switching a server from per-user to a shared token leaves the per-user headers in place. Recreate the server to start over.
 - `auth_type` (String) `NONE` or `API_TOKEN`.
-- `available_in_craft` (Boolean) Whether the Craft agent may use this server. Onyx keeps this on a different endpoint from the rest, so setting it costs a second call.
+- `available_in_craft` (Boolean, Deprecated) Deprecated: Onyx Craft was removed; this attribute has no effect and will be removed in a future release.
 - `description` (String) Free-text description.
 - `groups` (Set of Number) User group ids that may use the server when it is not public. Onyx refuses the built-in `Admin` group here and asks for a public server instead. The configuration owns this list: removing it clears the groups on the server, including any added from the admin panel.
 - `is_public` (Boolean) Whether every user may use the server. When `false`, only `users` and `groups` may.

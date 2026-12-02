@@ -13,7 +13,7 @@ import {
   SvgZap,
 } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
-import TaskActionPoliciesSummary from "@/app/craft/v1/tasks/components/TaskActionPoliciesSummary";
+import TaskActionPoliciesSummary from "@/sections/scheduledTasks/TaskActionPoliciesSummary";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import {
   TASK_REFRESH_INTERVAL_MS,
@@ -106,7 +106,6 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
               ]}
               footer={
                 <TaskActionPoliciesSummary
-                  taskId={task.id}
                   url={SWR_KEYS.chatScheduledTaskActionPolicies(task.id)}
                 />
               }

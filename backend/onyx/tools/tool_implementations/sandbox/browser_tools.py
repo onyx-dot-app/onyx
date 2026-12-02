@@ -26,11 +26,11 @@ from onyx.prompts.browser_tools import (
     BROWSER_STATUS_DESCRIPTION,
     BROWSER_WAIT_FOR_DESCRIPTION,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     HarnessSandboxError,
     session_relative_path,
 )
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.tools.interface import parse_tool_arguments
 from onyx.tools.models import ToolContext
 from onyx.tools.ordering import ToolRank

@@ -61,10 +61,13 @@ See [Configuration](/deployment/configuration/configuration).
 You can also configure external document processing services, embedding APIs, image captioning models,
 and contextual retrieval LLMs. These are optional. Onyx has built-in equivalents or works without them.
 
-### Craft Sandboxes
+### Sandboxes
 
-Craft runs agent code in isolated sandboxes on your own Docker host or Kubernetes cluster.
-See [Craft Architecture](/security/architecture/craft).
+Chat runs agent code in isolated sandboxes on your own infrastructure:
+Firecracker microVMs or pods on your Kubernetes cluster, or Docker containers on the Docker Compose host.
+Sandbox code can reach public websites without an App connection or approval.
+See [Data flows](/security/architecture/data_flows)
+for the proxy rules and [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker) for setup.
 
 ### Secrets
 

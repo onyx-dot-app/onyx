@@ -1,12 +1,11 @@
 # Plugins
 
-> The admin and member surfaces for MCP servers and OpenAPI actions, the
-> Plugins pages that also host Craft apps, and the rules that decide whether a
-> plugin is on in Default Chat.
+> The admin and member surfaces for MCP servers and OpenAPI actions, the Plugins
+> pages that also host external apps, and the rules that decide whether a plugin
+> is on in Default Chat.
 
 **Verified against:** `a4e97fcea1` (2026-10-29)
-**Edition:** CE. Craft apps and Craft availability appear only when Craft is
-available. MCP approval settings do not need Craft.
+**Edition:** CE.
 Group or user restriction needs EE.
 
 ---
@@ -22,7 +21,7 @@ Group or user restriction needs EE.
   menu (here and on the Customize Integrations tab) has MCP server, Custom API
   and From catalog. From catalog, and "Browse the Catalog" at the foot of both
   lists, open the catalog: presets
-  and suggested MCP servers in one grid, with or without Craft, where a suggested MCP server replaces
+  and suggested MCP servers in one grid, where a suggested MCP server replaces
   the preset of its service
   ([TECH-DEBT.md](../TECH-DEBT.md#linear-and-notion-presets-hidden-from-the-catalog)).
   The modal leaves out a preset whose `preset_id` is in `GET /admin/integrations`,
@@ -150,10 +149,8 @@ Its neighbours own:
 - [[agents-personas]]: the default assistant and its `Persona__Tool` rows.
 - [[chat-preferences]]: Admin > Chat Preferences, the other editor of the
   Default Chat tool list.
-- [[craft-admin]]: the Craft app admin routes, the external-app admin page
-  and the external-app editor components. The Plugins pages host them.
-- [[craft-external-apps]]: what a Craft action policy means at request time,
-  and approvals.
+- [[craft-external-apps]]: what an action policy means at request time in the
+  sandbox proxy, and approvals.
 - [[chat-frontend]]: the composer that hosts the plugin menu.
 
 ---
@@ -217,13 +214,12 @@ shares through `/integrations/{id}/access`; it reuses `AddPeoplePicker` with
 no permission menu.
 `sections/plugins/IntegrationConnectModal.tsx` shows the
 status of each integration and its action; the API key form
-(`web/src/sections/plugins/IntegrationCredentialsModal.tsx`, which the Craft
-setup card also opens) renders `CredentialFieldInputs` from `credential_fields`
+(`web/src/sections/plugins/IntegrationCredentialsModal.tsx`) renders `CredentialFieldInputs` from `credential_fields`
 and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the same path.
 `web/src/sections/plugins/AlwaysAllowList.tsx` reads and writes `/action-policies/integration/{id}`.
 
 **Required gate.** `sections/integrations/RequiredIntegrationGate.tsx`, mounted
-in `app/app/layout.tsx`, `app/craft/v1/layout.tsx` and `app/nrf/layout.tsx` (the Chrome
+in `app/app/layout.tsx` and `app/nrf/layout.tsx` (the Chrome
 extension new tab and side panel), covers the page while `lib/integrations/connect.ts:requiredSignIns` returns rows: the user's
 `access.installation_policy` is REQUIRED, `access.state` is `sign_in`, and
 `connectAction` is not null. An integration only an admin can fix never blocks.
@@ -250,7 +246,7 @@ it loads the provider in the same tab. Each redirect URI
 (`/craft/v1/apps/oauth/callback` for presets, `/oauth-config/callback` for
 manual clients, `/mcp/oauth/callback` for MCP) renders
 `sections/oauth/IntegrationOAuthCallback.tsx`. The preset URI is a
-`next.config.js` rewrite to `/mcp/oauth/callback`, so it works with Craft off.
+`next.config.js` rewrite to `/mcp/oauth/callback`; the Craft page is gone.
 It posts `{code, state}` to
 `POST /integrations/oauth/callback`, reports to the waiting tab, and goes to
 `return_path` (a path of this app) or `/app/customize/integrations`.
@@ -332,13 +328,10 @@ only the configuration of a chat that does not exist yet.
    every hook instance.
 4. `missing-preference-means-enabled` **A missing preference row means
    enabled.** Both preference tables default to true. Preferences apply only to
-   Default Chat and Craft; custom agents ignore them.
+   Default Chat; custom agents ignore them.
    `server/features/tool/api.py:update_tool_user_preferences` sets the
    user's choice on the integration of the custom tool
    (`user_integration_preference`).
-   Craft does not read `enabled_in_craft`: the sandbox proxy and the Craft
-   MCP config use the integrations that are on for the user
-   (`integrations/craft.py:list_turned_on_integrations`).
 5. `openapi-enabled-default-chat-only` **OpenAPI tools use `Tool.enabled` only
    for Default Chat.** `server/features/tool/models.py:CustomToolCreate`
    rejects `enabled=false`. A row stored with `enabled=false`
@@ -370,24 +363,23 @@ only the configuration of a chat that does not exist yet.
     `/admin/plugins` itself is the admin Plugins page now.
     A server, tool or app id is not an integration id, so they go to the list,
     not a detail. New links go to `/admin/integrations`.
-11. `action-policies-mcp-and-craft` **Action policies apply to Craft and to MCP
+11. `action-policies-mcp-and-craft` **Action policies apply to the sandbox proxy and to MCP
     and OpenAPI tools in Chat.** The Allow, Ask and Blocked
-    settings in the plugin editors go to the Craft proxy
+    settings in the plugin editors go to the sandbox proxy
     ([[craft-external-apps]]) and to the chat approval gate
     ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]).
     `integrations/chat_tools.py:build_integration_chat_tools` gives each
     integration tool, REST and GraphQL too, the approval scope of an Ask action and
     leaves out a Blocked action. The Actions tab
     (`web/src/sections/integrations/IntegrationActionsTab.tsx`) shows the
-    policies with or without Craft, and so does the "Users Can Save Always
+    policies, and so does the "Users Can Save Always
     Allow" switch on the Configuration tab. The member "Always allow" list
     (`sections/plugins/AlwaysAllowList.tsx`) shows the policy tag of each
     action to members. `users_can_save_always_allow` only controls whether an
     Ask action offers the "Don't ask me" switch. It reads and writes
     `/action-policies/integration/{id}` (`server/features/integrations/api.py`),
-    which checks plugin visibility but not Craft. The Craft catalog list
-    (`/build/action-policies`) and task choices cover the integrations of the
-    user has on (`integrations/craft.py:list_task_integration_views`). The
+    which checks plugin visibility. Task choices cover the integrations that
+    the user has on (`integrations/craft.py:list_task_integration_views`). The
     plugin UI must not show
     read or write badges to members.
 
@@ -401,7 +393,6 @@ only the configuration of a chat that does not exist yet.
   Both use `web/src/lib/agents/hooks.ts:useDefaultAssistantConfiguration` and
   write through `PATCH /admin/default-assistant/tools`.
 - [[chat-frontend]]: hosts the Actions menu and the credentials prompt.
-- [[craft-admin]]: the Craft app admin routes behind the external-app pages.
 - [[craft-external-apps]]: the meaning of the approval settings in the same UI.
 - [[auth-and-identity]]: OpenAPI per-tool OAuth status for member connections.
 
@@ -418,9 +409,7 @@ only the configuration of a chat that does not exist yet.
 - `mcp-auth-type-ui` **The UI for a new MCP auth type.** Add the admin sign-in
   fields in `web/src/sections/integrations/signIn.ts`, the method to
   `connectAction` in `web/src/lib/integrations/connect.ts`, and a branch in
-  `web/src/sections/plugins/IntegrationConnectButton.tsx:connect`. The Craft
-  connect card (`web/src/app/craft/components/setup-requests/SetupCard.tsx`)
-  signs in with the integration id of the member list (`GET /integrations`).
+  `web/src/sections/plugins/IntegrationConnectButton.tsx:connect`.
 - `investigate-missing-default-chat-tool` **Investigate "a plugin is on, but its
   tool is missing in Default Chat".** Check, in order: the tool has a
   `Persona__Tool` row on the default assistant

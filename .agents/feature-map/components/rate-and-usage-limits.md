@@ -19,7 +19,6 @@ limits are CE.
   your group allowance, your user group or your organization) and when the
   budget resets. A limit on one model also says other models are still
   available. It has no retry button, because a retry trips the same budget.
-  Craft shows the same banner.
 - **An Enterprise admin** sets budgets at Admin > Spending Limits: cost or
   thousands of tokens per day, week or month, on all models or one model, for
   the workspace pool, each user, a group's pool or each member of a group. A
@@ -158,15 +157,10 @@ checks the global budget per batch
 (`backend/onyx/indexing/indexing_pipeline.py:_partition_documents_blocked_by_llm_spend_limit`).
 A document that needs a blocked enrichment becomes a per-document failure.
 
-**Craft.** Both Craft send-message routes call `check_token_rate_limits`
-(`backend/onyx/server/features/build/session/messages.py`). On a 429 the Craft
-frontend shows the chat usage banner and keeps the session error set, so queued
-prompts do not send into the limit.
-
 **Credential attribution.**
 `backend/onyx/auth/users.py:_resolve_optional_user` records which credential
-authenticated the request (session, PAT, Craft PAT, API key or the OAuth
-provider) in `request.state.usage_credential`. `optional_user` copies it into
+authenticated the request (session, JWT, PAT, API key or the OAuth
+provider; stored usage rows of retired Craft PATs keep `CRAFT_PAT`) in `request.state.usage_credential`. `optional_user` copies it into
 `CURRENT_USAGE_CREDENTIAL_CONTEXTVAR` for the usage recorder.
 
 **Signup and invite limits.** These run only on cloud, and invite limits only for
@@ -206,10 +200,9 @@ rejected signup attempt still counts.
    `reset_at` and `retry_after_seconds` in the body (passed as `OnyxError`
    `extra`) and a `Retry-After` header. A limit on one model adds `model`, the
    model's display name. The chat client
-   (`web/src/app/app/services/lib.tsx`) and Craft
-   (`web/src/app/craft/services/apiServices.ts`) match `error_code` and turn it
+   (`web/src/app/app/services/lib.tsx`) matches `error_code` and turns it
    into a usage banner with no retry. If you change the code or drop `reset_at`,
-   both show an opaque error. The HTTP limiters do not use this shape:
+   it shows an opaque error. The HTTP limiters do not use this shape:
    `fastapi_limiter` sends a plain 429 with no `error_code`.
 4. `any-rate-limit-exists-fast-path` **Keep the `any_rate_limit_exists` and
    `any_model_spend_limit_exists` fast paths, and keep them keyed by tenant.**
@@ -267,9 +260,9 @@ rejected signup attempt still counts.
 
 ## Decisions
 
-- **The AI Gateway and Craft do not count toward the API-call cap.** A coding
+- **The AI Gateway does not count toward the API-call cap.** A coding
   agent makes hundreds of gateway calls in one session. Whether those count
-  toward the cloud cap is an open product decision. Both surfaces still check
+  toward the cloud cap is an open product decision. The gateway still checks
   token budgets, and the gateway also checks the managed-key cost cap.
 - **Only EE can create a budget.** The admin router lives in the EE server code
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE

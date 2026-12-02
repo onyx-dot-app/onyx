@@ -124,7 +124,7 @@ export function OutputTileFrame({
 }
 
 /** The marker of an output that the user has not opened. */
-export function OutputUnseenMarker({ className }: { className: string }) {
+function OutputUnseenMarker({ className }: { className: string }) {
   const t = useTranslations("outputPanel.tile");
   return <UnseenMarker label={t("unseen")} className={className} />;
 }

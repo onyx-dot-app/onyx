@@ -79,7 +79,6 @@ from onyx.db.user_preferences import (
     get_memories_for_user,
     replace_user_memories__no_commit,
     update_assistant_preferences,
-    update_users_craft_enabled,
     upsert_user_preferences__no_commit,
 )
 from onyx.db.users import (
@@ -137,7 +136,6 @@ from onyx.server.manage.models import (
     TransferPrivatePluginsResponse,
     UserAdminAccessUpdateRequest,
     UserByEmail,
-    UserCraftAccessUpdateRequest,
     UserInfo,
     UserPermissionsResponse,
     UserProfileImageResponse,
@@ -159,7 +157,6 @@ from onyx.server.security.store import get_security_settings
 from onyx.server.settings.store import resolve_user_language
 from onyx.server.usage_limits import is_tenant_on_trial_fn
 from onyx.server.utils import BasicAuthenticationError
-from onyx.skills.push import push_skills_and_commit
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -217,46 +214,6 @@ def set_user_admin_access_endpoint(
             "target_email": target.email,
             "previous_is_admin": was_admin,
             "is_admin": admin_access_update_request.is_admin,
-        },
-    )
-
-
-@router.patch("/manage/admin/users/craft-enabled")
-def set_user_craft_access(
-    craft_access_update_request: UserCraftAccessUpdateRequest,
-    current_user: User = Depends(
-        require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)
-    ),
-    db_session: Session = Depends(get_session),
-) -> None:
-    users_to_update: list[User] = []
-    missing_emails: list[str] = []
-    for email in craft_access_update_request.user_emails:
-        target = get_user_by_email(email=email, db_session=db_session)
-        if target:
-            users_to_update.append(target)
-        else:
-            missing_emails.append(email)
-    if missing_emails:
-        raise OnyxError(
-            OnyxErrorCode.NOT_FOUND,
-            f"Users not found: {', '.join(missing_emails)}",
-        )
-
-    update_users_craft_enabled(
-        user_ids=[target.id for target in users_to_update],
-        craft_enabled=craft_access_update_request.craft_enabled,
-        db_session=db_session,
-    )
-
-    emit_audit_event(
-        AuditAction.USER_CRAFT_ACCESS_CHANGE,
-        AuditOutcome.SUCCESS,
-        actor=actor_from_user(current_user),
-        resource_type="user",
-        extra={
-            "target_emails": [target.email for target in users_to_update],
-            "craft_enabled": craft_access_update_request.craft_enabled,
         },
     )
 
@@ -925,7 +882,6 @@ def transfer_private_plugins(
         db_session=db_session,
     )
     db_session.commit()
-    push_skills_and_commit(result.affected_user_ids, db_session)
     return TransferPrivatePluginsResponse(
         plugin_ids=result.plugin_ids, renames=result.renames
     )

@@ -52,14 +52,12 @@ from onyx.integrations.connections import (
     header_field_keys,
 )
 from onyx.integrations.service import (
-    craft_users_of_integration,
     create_integration__no_commit,
     delete_integration_for_user__no_commit,
     get_manageable_integration,
     get_viewable_integration,
     is_private,
     masked_header_template,
-    reload_craft_sessions,
     save_connection_fields__no_commit,
     update_integration__no_commit,
 )
@@ -262,25 +260,21 @@ def _apply_access(
     group_ids: list[int] | None,
     user_ids: list[UUID] | None,
     db_session: Session,
-) -> set[UUID]:
+) -> None:
     """Public is Available to the organization, with no shares. Private has
     the users and groups as its shares. ``group_ids`` is the full set of
     groups with access; ``None`` keeps the groups. The caller locked the
-    integration and checked that the user manages it. Returns the affected
-    users."""
+    integration and checked that the user manages it."""
     if is_public is None and group_ids is None and user_ids is None:
-        return set()
-    affected: set[UUID] = set()
+        return
     public = is_public if is_public is not None else not is_private(integration)
     if public:
         if is_private(integration):
-            affected |= share_integration__no_commit(
-                user, integration, [], [], db_session
-            )
-            affected |= publish_integration__no_commit(user, integration, db_session)
-        return affected
+            share_integration__no_commit(user, integration, [], [], db_session)
+            publish_integration__no_commit(user, integration, db_session)
+        return
     if not is_private(integration):
-        affected |= set_company_policy__no_commit(
+        set_company_policy__no_commit(
             integration, PluginInstallationPolicy.NOT_AVAILABLE, db_session
         )
     if group_ids is not None:
@@ -293,11 +287,9 @@ def _apply_access(
             and setting.group_id not in group_ids
         }
         if dropped:
-            affected |= set_group_settings__no_commit(
-                user, integration, dropped, db_session
-            )
+            set_group_settings__no_commit(user, integration, dropped, db_session)
     users, groups = _shares(integration, db_session)
-    return affected | share_integration__no_commit(
+    share_integration__no_commit(
         user,
         integration,
         user_ids if user_ids is not None else users,
@@ -434,7 +426,7 @@ def upsert_mcp_server_alias(
         )
         is_new = False
     _save_credentials(integration, request, user, is_new=is_new, db_session=db_session)
-    affected = _apply_access(
+    _apply_access(
         user,
         integration,
         is_public=None if is_new else request.is_public,
@@ -443,9 +435,6 @@ def upsert_mcp_server_alias(
         db_session=db_session,
     )
     db_session.commit()
-    reload_craft_sessions(
-        affected | craft_users_of_integration(integration.id, db_session), db_session
-    )
     server = _server_row(integration, db_session)
     auth_type, auth_performer = _legacy_auth(integration)
     return MCPServerCreateResponse(
@@ -498,7 +487,7 @@ def update_mcp_server_alias(
     if request.available_in_craft is not None:
         # A kind setting that the alias returns; the runtime does not read it.
         server.available_in_craft = request.available_in_craft
-    affected = _apply_access(
+    _apply_access(
         user,
         integration,
         is_public=request.is_public,
@@ -507,9 +496,6 @@ def update_mcp_server_alias(
         db_session=db_session,
     )
     db_session.commit()
-    reload_craft_sessions(
-        affected | craft_users_of_integration(integration.id, db_session), db_session
-    )
     return _admin_view(integration, db_session)
 
 
@@ -520,8 +506,6 @@ def delete_mcp_server_alias(
     user: User = Depends(_manager),
 ) -> MCPServerDeleteResponse:
     integration_id = _alias_integration(server_id, db_session).id
-    affected = craft_users_of_integration(integration_id, db_session)
     delete_integration_for_user__no_commit(user, integration_id, db_session)
     db_session.commit()
-    reload_craft_sessions(affected, db_session)
     return MCPServerDeleteResponse(success=True)

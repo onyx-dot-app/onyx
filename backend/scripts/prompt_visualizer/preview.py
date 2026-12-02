@@ -65,7 +65,7 @@ from onyx.prompts.chat_prompts import (
     DEFAULT_SYSTEM_PROMPT,
 )
 from onyx.prompts.skill_prompts import MENTIONED_SKILL_PROMPT
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     CHAT_FILES_DIR,
     chat_file_name,
     session_workspace,

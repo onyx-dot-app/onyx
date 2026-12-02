@@ -5,8 +5,8 @@ import useSWR, { mutate } from "swr";
 import type {
   EditorMode,
   UnviewedTaskCountResponse,
-} from "@/app/craft/v1/tasks/types";
-import { decodeUtcCronToLocalPayload } from "@/app/craft/v1/tasks/schedule";
+} from "@/lib/scheduledTasks/taskTypes";
+import { decodeUtcCronToLocalPayload } from "@/lib/scheduledTasks/schedule";
 import type {
   ScheduledRunContext,
   ScheduledTaskListResponse,
@@ -30,36 +30,19 @@ function useUnviewedCount(key: string | null): number {
 }
 
 /** Number of the user's scheduled tasks with run results they have not opened. */
-export function useUnviewedScheduledTaskCount(enabled: boolean = true): number {
-  return useUnviewedCount(
-    enabled ? SWR_KEYS.scheduledTasksUnviewedCount : null
-  );
-}
-
-/** As `useUnviewedScheduledTaskCount`, for the tasks that run in chat. */
+/** The number of tasks with runs the user has not viewed. */
 export function useUnviewedChatScheduledTaskCount(): number {
   return useUnviewedCount(SWR_KEYS.chatScheduledTasksUnviewedCount);
 }
 
-/** Refresh every cache that shows viewed state for the runs of `taskId`, on
- * both the app and the Craft mount of the API. */
+/** Refresh every cache that shows viewed state for the runs of `taskId`. */
 export async function revalidateScheduledRunViews(taskId: string) {
-  const runsKeys = [
-    SWR_KEYS.chatScheduledTaskRuns(taskId),
-    SWR_KEYS.scheduledTaskRuns(taskId),
-  ];
+  const runsKey = SWR_KEYS.chatScheduledTaskRuns(taskId);
   await Promise.all([
     mutate(SWR_KEYS.chatScheduledTasksUnviewedCount),
     mutate(SWR_KEYS.chatScheduledTasks),
     mutate(SWR_KEYS.chatScheduledTask(taskId)),
-    mutate(SWR_KEYS.scheduledTasksUnviewedCount),
-    mutate(SWR_KEYS.scheduledTasks),
-    mutate(SWR_KEYS.scheduledTask(taskId)),
-    mutate(
-      (key) =>
-        typeof key === "string" &&
-        runsKeys.some((runsKey) => key.startsWith(runsKey))
-    ),
+    mutate((key) => typeof key === "string" && key.startsWith(runsKey)),
   ]);
 }
 

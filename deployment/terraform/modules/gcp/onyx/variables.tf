@@ -160,7 +160,7 @@ variable "bucket_force_destroy" {
 
 variable "enable_sandbox_archive_bucket" {
   type        = bool
-  description = "Create a bucket for Craft sandbox session archives, encrypted with its own Cloud KMS key. Enables the Cloud KMS API when enable_project_apis is on. No workload identity gets access to it."
+  description = "Create a bucket for chat sandbox session archives, encrypted with its own Cloud KMS key. Enables the Cloud KMS API when enable_project_apis is on. No workload identity gets access to it. No Onyx service writes to it yet: chat sandbox session saves go to the normal Onyx file store."
   default     = false
 }
 
@@ -384,19 +384,19 @@ variable "enable_gpu_node_pool" {
 
 variable "enable_sandbox_node_pool" {
   type        = bool
-  description = "Create the tainted sandbox pool. Chat sandbox tools and Craft run their sandboxes there. Set false for no sandbox nodes."
+  description = "Create the tainted sandbox pool. Chat sandbox tools run their sandboxes there. Set false for no sandbox nodes."
   default     = true
 }
 
 variable "craft_sandbox_runtime" {
   type        = string
-  description = "How sandboxes run on the sandbox pool: \"auto\" (default), \"pod\" or \"firecracker\". \"auto\" picks \"firecracker\" on the default n2 machine type. Opencode sessions still run as pods; see enable_craft_pod_sandbox_node_pool. See \"Craft sandboxes on Firecracker\" in the gcp module README for the node requirements."
+  description = "How sandboxes run on the sandbox pool: \"auto\" (default), \"pod\" or \"firecracker\". \"auto\" picks \"firecracker\" on the default n2 machine type. With \"auto\", a sandbox runs as a pod when no KVM node can serve it; see enable_craft_pod_sandbox_node_pool. See \"Chat sandboxes on Firecracker\" in the gcp module README for the node requirements."
   default     = "auto"
 }
 
 variable "enable_craft_pod_sandbox_node_pool" {
   type        = bool
-  description = "With the Firecracker runtime, also create a small pod sandbox pool next to the Firecracker pool, for pod sandboxes and the image prepuller. See \"Craft sandboxes on Firecracker\" in the gcp module README."
+  description = "With the Firecracker runtime, also create a small pod sandbox pool next to the Firecracker pool, for sandbox pods. See \"Chat sandboxes on Firecracker\" in the gcp module README."
   default     = false
 }
 

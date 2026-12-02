@@ -11,7 +11,6 @@ import io
 import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -38,8 +37,6 @@ from onyx.db.plugin_access import (
     order_skill_names,
 )
 from onyx.db.skill import list_runtime_skills_for_user, set_skill_public_permission
-from onyx.file_store.file_store import FileStore
-from onyx.skills import push
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_group,
@@ -471,81 +468,3 @@ def _bundle(name: str) -> bytes:
     with zipfile.ZipFile(output, "w") as bundle_zip:
         bundle_zip.writestr("SKILL.md", f"---\nname: {name}\ndescription: d\n---\n")
     return output.getvalue()
-
-
-def test_two_skills_with_one_name_do_not_stop_the_push(
-    db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-    test_user: User,  # noqa: ARG001
-) -> None:
-    user = make_user(db_session, standard_account=True)
-    owner = make_user(db_session, standard_account=True)
-    name = f"push-name-{uuid4().hex[:8]}"
-    published = make_skill(db_session, name=name, is_public=True)
-    shared = make_skill(db_session, name=name, author_user_id=owner.id)
-    share_plugin_with_user(db_session, shared.id, user.id, SkillSharePermission.VIEWER)
-    set_plugin_preferences__no_commit(
-        user.id, [published.id, shared.id], True, db_session
-    )
-    for skill in (published, shared):
-        set_current_version_validity(db_session, skill.id, True)
-    file_store = MagicMock(spec=FileStore)
-    file_store.read_file.side_effect = lambda *_args, **_kwargs: io.BytesIO(
-        _bundle(name)
-    )
-    monkeypatch.setattr(push, "get_default_file_store", lambda: file_store)
-    monkeypatch.setattr(push, "persist_skill_validity", MagicMock())
-
-    files = push.build_user_skills_payload(user, db_session).files
-
-    assert f"{name}/SKILL.md" in files
-    read_ids = {call.args[0] for call in file_store.read_file.call_args_list}
-    assert _current_bundle_file_id(db_session, published) in read_ids
-    assert _current_bundle_file_id(db_session, shared) not in read_ids
-
-
-@pytest.mark.parametrize("save_fails", [False, True])
-def test_name_winners_that_fail_validation_give_the_name_to_the_next_skill(
-    db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-    save_fails: bool,
-    test_user: User,  # noqa: ARG001
-) -> None:
-    """Each bundle is read once, also when the validity cannot be saved."""
-    user = make_user(db_session, standard_account=True)
-    owner = make_user(db_session, standard_account=True)
-    name = f"push-name-{uuid4().hex[:8]}"
-    published = make_skill(db_session, name=name, is_public=True)
-    own = make_skill(db_session, name=name, author_user_id=user.id)
-    shared = make_skill(db_session, name=name, author_user_id=owner.id)
-    share_plugin_with_user(db_session, shared.id, user.id, SkillSharePermission.VIEWER)
-    set_plugin_preferences__no_commit(
-        user.id, [published.id, own.id, shared.id], True, db_session
-    )
-    for unvalidated in (published, own):
-        set_current_version_validity(db_session, unvalidated.id, None)
-    set_current_version_validity(db_session, shared.id, True)
-    shared_bundle_file_id = _current_bundle_file_id(db_session, shared)
-    file_store = MagicMock(spec=FileStore)
-    file_store.read_file.side_effect = lambda file_id, **_kwargs: io.BytesIO(
-        _bundle(name) if file_id == shared_bundle_file_id else b"not a zip"
-    )
-    monkeypatch.setattr(push, "get_default_file_store", lambda: file_store)
-
-    def persist(updates: list[push.SkillValidityUpdate]) -> None:
-        if save_fails:
-            raise RuntimeError("save failed")
-        for validity in updates:
-            set_current_version_validity(
-                db_session, validity.skill_id, validity.is_valid
-            )
-
-    monkeypatch.setattr(push, "persist_skill_validity", persist)
-
-    files = push.build_user_skills_payload(user, db_session).files
-
-    assert f"{name}/SKILL.md" in files
-    read_ids = [call.args[0] for call in file_store.read_file.call_args_list]
-    assert read_ids.count(_current_bundle_file_id(db_session, published)) == 1
-    assert read_ids.count(_current_bundle_file_id(db_session, own)) == 1
-    assert shared_bundle_file_id in read_ids

@@ -6,9 +6,10 @@ How to use the map is in [README.md](README.md). How the domains connect is in
 [CROSS-CUTTING.md](CROSS-CUTTING.md). Temporary shapes and planned removals are
 in [TECH-DEBT.md](TECH-DEBT.md).
 
-Onyx is two products on one platform. **Chat and Search** answers questions
-from connected company data with citations. **Craft** runs a coding agent in a
-sandbox. Both use the platform domain.
+**Chat and Search** answers questions from connected company data with
+citations. Chat can run code in a per-user sandbox. Both use the platform domain.
+Craft, the old coding-agent product, is retired; its OpenCode pod and Docker
+managers no longer run. Chat's sandboxes and the egress proxy stay.
 
 ---
 
@@ -23,7 +24,7 @@ A chat turn: assemble context, run the agent loop with tools, stream packets, sa
 | [streaming-protocol](components/streaming-protocol.md) | The wire contract between the chat backend and every client: the packet vocabulary, the `Placement` coordinates, the path from a worker thread to the HTTP body, and the buffer that lets a client resume a stream it lost. |
 | [tools-framework](components/tools-framework.md) | The shared machinery for every tool the chat model can call: the `Tool` interface, the built-in tool registry, per-model tool construction and gating, and research subagents. Concrete tools live in their own components; this one owns the rules that they all depend on. |
 | [code-execution](components/code-execution.md) | Onyx has no Python tool: in a chat with a harness sandbox, the model runs Python with the sandbox shell tool. Code mode's run tool (`execute_code`) runs a Python program that calls the other chat tools in local Monty sandbox workers, and the sandbox tools run commands, edit files and publish files in the user's Firecracker VM. |
-| [image-generation](components/image-generation.md) | Turns a prompt, and optional reference images, into an image through one admin-chosen provider. It serves the `generate_image` chat tool and a standalone endpoint that the CLI and Craft use. |
+| [image-generation](components/image-generation.md) | Turns a prompt, and optional reference images, into an image through one admin-chosen provider. It serves the `generate_image` chat tool and a standalone endpoint that the CLI uses. |
 | [citations](components/citations.md) | The chain that turns a retrieved document into a numbered marker the model emits, and turns that marker back into a clickable source in the UI. A break at any point in the tools, prompt, stream parser, database or renderer fails without an error. |
 | [chat-persistence](components/chat-persistence.md) | How a conversation is stored and read back: the session, the message tree and its branches, model steps, tool calls, surfaced documents, feedback, sharing, incognito, history search and retention. Each answer row is reserved before the run, marked running when the run starts, and finalized in one transaction; every reload, share link and later turn reads that record. |
 | [agent-runtime](components/agent-runtime.md) | A Python engine that runs chat and research agents through model steps and parallel tools, with child agents, cancellation, compaction and suspension. This document is the one record of which chat adapters implement its interfaces, and which runtime features no product path reaches. |
@@ -70,7 +71,7 @@ What an admin or a user configures to change how chat behaves.
 | Component | Summary |
 |---|---|
 | [agents-personas](components/agents-personas.md) | Agents (`Persona` in the database and most Python code): the configurable row of instructions, tools, knowledge and model that a user talks to. This component owns the row, who can see and change it, sharing, pins and the default assistant. |
-| [plugins](components/plugins.md) | The admin and member surfaces for MCP servers and OpenAPI actions, the Plugins pages that also host Craft apps, and the rules that decide whether a plugin is on in Default Chat. |
+| [plugins](components/plugins.md) | The admin and member surfaces for MCP servers and OpenAPI actions, the Plugins pages that also host external apps, and the rules that decide whether a plugin is on in Default Chat. |
 | [mcp-and-custom-tools](components/mcp-and-custom-tools.md) | Onyx as an MCP client to servers that an admin connects, and the OpenAPI custom tools that an admin describes with a schema: how they become `Tool` rows, how their credentials are stored and resolved, and how one call succeeds or fails. |
 | [standard-answers](components/standard-answers.md) | Admin-written canned answers that the Slack bot posts in place of an LLM answer when a message matches a keyword set or a regex. The match runs before retrieval, so the answer text never passes a document ACL. |
 | [voice](components/voice.md) | Speech-to-text (STT) and text-to-speech (TTS) for chat, through providers that an admin configures and activates for each direction. The Zoom provider row also holds the credential for Zoom Decisions. |
@@ -106,23 +107,18 @@ Ways to reach Onyx other than the web chat.
 | [mcp-server](components/mcp-server.md) | Onyx as an MCP server: an external MCP client such as Claude Code or Codex searches the company knowledge base with the user's own access. The server is a separate process with no database that forwards every call, with the caller's token, to the API server. |
 | [mobile-app](components/mobile-app.md) | The React Native and Expo client, and the bearer-token auth gateway it signs in through. It is a second client of the chat backend, built apart from the web chat frontend, with its own copy of the stream parser and packet enum. |
 | [desktop-widget-extensions](components/desktop-widget-extensions.md) | Thin clients that bring Onyx outside the main web app: a Tauri desktop shell, a chat widget that a site embeds, and a Chrome extension. None runs product logic, and only the widget and the desktop launcher call the chat endpoints themselves. |
-| [llm-gateway](components/llm-gateway.md) | Onyx as an OpenAI- and Anthropic-compatible LLM API for external tools and Craft sandboxes, authorized by a scoped Personal Access Token (PAT). Onyx picks the provider, supplies the real credential, and meters every call. |
+| [llm-gateway](components/llm-gateway.md) | Onyx as an OpenAI- and Anthropic-compatible LLM API for external tools, authorized by a scoped Personal Access Token (PAT). Onyx picks the provider, supplies the real credential, and meters every call. |
 
-## Craft
+## Sandboxes, apps and scheduled tasks
 
-The product that runs a coding agent in a sandbox for each user.
+The sandbox runtimes, the egress proxy and the external apps it gates, scheduled tasks, and skills.
 
 | Component | Summary |
 |---|---|
-| [craft-admin](components/craft-admin.md) | The admin controls for Onyx Craft: who may use it, which apps and MCP servers a sandbox may act through with which action policies, and the organization instructions and default model that each session starts with. |
-| [craft-sessions](components/craft-sessions.md) | A Craft session is one conversation with a coding agent that runs in the user's sandbox; this component owns the session row, the interactive turn (start, run, stop, finish), attachments, output cards, the user library and the session's model. |
-| [craft-frontend](components/craft-frontend.md) | The browser side of Craft: the session store, the app-wide stream owner, turn settlement, the prompt queue, and the output panel with its file viewers. Its rules decide which of several async sources may write one session's state. |
-| [craft-streaming](components/craft-streaming.md) | How a Craft turn's output gets from the agent in the sandbox to the browser: the `opencode serve` client, the per-pod event bus, the translation to Craft events, which events are saved, and the attach-only SSE endpoint, which has no replay buffer. |
-| [craft-sandboxes](components/craft-sandboxes.md) | The sandbox a user's Craft sessions run in, on Kubernetes or Docker: provisioning, the sidecar daemon, snapshot and restore, idle sleep, resource cleanup, and the network lockdown that sends all traffic to the egress proxy. |
-| [craft-webapp-proxy](components/craft-webapp-proxy.md) | Lets a user see, inside Onyx, the web app that their Craft session builds and the static HTML files it writes; it is the trust boundary between code that an LLM wrote and the viewer's browser. |
-| [craft-external-apps](components/craft-external-apps.md) | The egress proxy that every outbound request from a Craft sandbox goes through, and the external apps it gates. A request to a connected app or MCP server gets an action policy check, an approval wait for Ask actions, and the real credential; other public traffic goes out with no policy check. |
+| [craft-sandboxes](components/craft-sandboxes.md) | The sandbox runtimes of chat's agent harness: Firecracker microVMs and container sandboxes (Kubernetes pods or Docker containers), the guest daemon, session saves, and the network lockdown that sends all traffic to the egress proxy. |
+| [craft-external-apps](components/craft-external-apps.md) | The egress proxy that every outbound request from a sandbox goes through, and the external apps it gates. A request to a connected app or MCP server gets an action policy check, an approval wait for Ask actions, and the real credential; other public traffic goes out with no policy check. |
 | [craft-scheduled-tasks](components/craft-scheduled-tasks.md) | A user schedules a prompt to run on a timer. Each fire creates a new hidden chat owned by the user, runs one chat turn of the default agent with nobody watching, and records a run row that the user opens later as a chat. |
-| [skills](components/skills.md) | Agent Skills: instruction bundles that Onyx renders for each user and pushes into that user's Craft sandbox, and that chat agents list and read (custom skills, and on a deployment with chat VMs the chat built-ins). This component owns skill sharing, installation policy, per-user rendering, the hashed push and the chat skill tools. |
+| [skills](components/skills.md) | Agent Skills: instruction bundles that chat agents list and read (custom skills, and on a deployment with chat VMs the chat built-ins). This component owns skill sharing, installation policy, the per-user write limit, the files a chat VM loads, and the chat skill tools. |
 
 ---
 
@@ -165,14 +161,10 @@ section of [CROSS-CUTTING.md](CROSS-CUTTING.md), if one exists.
 | A paid workspace setting | [[chat-preferences#new-workspace-option]] → [[context-assembly#workspace-setting-in-prompt]] (if the prompt reads it) → [[editions-and-gating#add-paid-field]] → [[billing#add-paid-feature-to-downgrade]] |
 | A branding field | [[whitelabelling-and-theme#add-branding-field]] → [[editions-and-gating#add-paid-field]] (tier check) |
 | An MCP authentication type | [[mcp-and-custom-tools#mcp-auth-type]] → [[plugins#mcp-auth-type-ui]] |
-| A new Craft packet or opencode event type | [[craft-streaming#new-opencode-event-type]] → [[craft-streaming#new-packet-type]] → [[craft-frontend#new-session-state]] |
-| A new Craft output file type or viewer | [[craft-webapp-proxy#new-static-preview-type]] → [[craft-frontend#new-viewer]] |
-| A new writer into a Craft session workspace | [[craft-sessions#new-workspace-writer]] → [[craft-sandboxes#cleanup-proof-not-cache]] |
-| A built-in Craft app | [[craft-external-apps#built-in-app]] → [[skills#add-built-in-skill]] → [[craft-admin#external-app-admin-field]] (if the app needs one) |
-| A new host for an existing built-in Craft app | [[craft-external-apps#new-host-for-built-in-app]] → [[skills#add-built-in-skill]] (update the skill files) |
-| A Craft workspace setting | [[craft-admin#workspace-setting]] → [[editions-and-gating#add-paid-field]] (if paid) → [[craft-sandboxes]] (if the sandbox reads it) |
+| A built-in app | [[craft-external-apps#built-in-app]] → [[skills#add-built-in-skill]] |
+| A new host for an existing built-in app | [[craft-external-apps#new-host-for-built-in-app]] → [[skills#add-built-in-skill]] (update the skill files) |
 | A Celery task for scheduled tasks | [[background-jobs#periodic-task]] → [[craft-scheduled-tasks#celery-task]] |
-| A skill mutation or sharing route | [[skills#add-skill-mutation-route]] → [[craft-sandboxes]] (the push transport) |
+| A skill mutation or sharing route | [[skills#add-skill-mutation-route]] |
 | Investigate a leak: a user sees a document they should not, or cannot see one they should | [[access-control#investigate-acl-mismatch]] → [[permission-sync#investigate-leak]] → [[document-index#investigate-stale-acl]] |
 | Investigate a private document in a Slack or Discord answer | [[slack-bot#investigate-private-doc-in-answer]] → [[discord-bot#no-member-identity]] → [[federated-search#investigate-slack-leak]] |
 | Investigate "search did not find my document" | [[internal-search#document-not-found]] → [[access-control#investigate-acl-mismatch]] → [[indexing-pipeline#investigate-stuck-attempt]] |
@@ -187,8 +179,6 @@ section of [CROSS-CUTTING.md](CROSS-CUTTING.md), if one exists.
 | Investigate a limit that did not apply, or usage that is missing | [[rate-and-usage-limits#investigate-limit-not-applied]] → [[observability#investigate-missing-usage]] |
 | Investigate a locked (access-restricted) deployment | [[billing#investigate-access-restricted]] → [[billing#load-license-locally]] → [[editions-and-gating#find-loaded-edition]] |
 | Investigate a chat bot that does not answer | [[slack-bot#investigate-no-answer]] or [[discord-bot#investigate-no-reply]] → [[standard-answers#investigate-not-fired]] |
-| Investigate a Craft turn that hangs or shows no output | [[craft-sessions#investigate-stuck-turn]] → [[craft-streaming#investigate-stream]] → [[craft-frontend#reproduce-queue-bug]] |
-| Investigate a Craft web app preview that stays offline | [[craft-webapp-proxy#investigate-preview-offline]] → [[craft-sandboxes#investigate-craft-fails-to-start]] |
-| Investigate a blocked or failed Craft app call | [[craft-external-apps#investigate-app-call-failed]] → [[craft-sandboxes#investigate-craft-fails-to-start]] (if no proxy line appears) |
+| Investigate a blocked or failed app call from a sandbox | [[craft-external-apps#investigate-app-call-failed]] → [[craft-sandboxes#investigate-craft-fails-to-start]] (if no proxy line appears) |
 | Investigate a scheduled task that did not run | [[craft-scheduled-tasks#investigate-task-did-not-run]] |
 | Test paid features locally | [[billing#load-license-locally]] → [[editions-and-gating#test-ce-or-ee]] |

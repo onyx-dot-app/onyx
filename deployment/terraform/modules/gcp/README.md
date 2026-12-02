@@ -294,7 +294,9 @@ deletes live objects after that many days.
 #### Sandbox archive bucket
 
 `onyx` creates a second `gcs` bucket when `enable_sandbox_archive_bucket` is
-true. It holds Craft sandbox session archives:
+true. It is reserved for chat sandbox session archives. No Onyx service
+writes to it yet: session saves go to the normal Onyx file store. The bucket
+has:
 
 - Its own Cloud KMS key (`create_kms_key = true`). The composition enables the
   Cloud KMS API when `enable_project_apis` is on
@@ -384,8 +386,8 @@ Federation lets IAM name a Kubernetes service account directly. The bucket
 grant goes to the `workload_identity_principal` output. There is no Google
 service account to impersonate and no annotation on the Kubernetes service
 account. Use the same output to grant access to other resources. The exception
-is the Firecracker runtime, which is the default; see [Craft sandboxes on
-Firecracker](#craft-sandboxes-on-firecracker).
+is the Firecracker runtime, which is the default; see [Chat sandboxes on
+Firecracker](#chat-sandboxes-on-firecracker).
 
 **Cloud Armor attaches only to an L7 load balancer.** The chart's
 ingress-nginx controller sits behind a Service of type `LoadBalancer`, which is
@@ -637,9 +639,9 @@ model server only, or use the `gke` module with `gpu_accelerator_count = 2`.
 Helm merges `resources` with the chart defaults, so the CPU and memory requests
 and limits stay.
 
-## Craft sandboxes on Firecracker
+## Chat sandboxes on Firecracker
 
-Chat sandbox tools and Craft run each sandbox as a Firecracker microVM, which
+Chat sandbox tools run each sandbox as a Firecracker microVM, which
 needs `/dev/kvm`. The defaults make a Firecracker sandbox pool:
 
 ```hcl
@@ -651,11 +653,25 @@ craft_sandbox_runtime    = "auto" # default
 `sandbox_node_machine_type` (default `n2-standard-8`) without gVisor, and
 `"pod"` on other pools. Set `"firecracker"` to make the plan fail on a pool
 that cannot run it. Set `"pod"` to keep a pod sandbox pool. Set
-`enable_sandbox_node_pool = false` for no sandbox nodes. Opencode Craft
-sessions still run as pods, so add a pod sandbox pool if you use them:
+`enable_sandbox_node_pool = false` for no sandbox nodes.
+
+With `auto`, a sandbox runs as a pod when no KVM node can serve it. When the
+module picks `"pod"`, the sandbox pool already runs these pods. When it picks
+`"firecracker"`, the `onyx.app/kvm` taint keeps pods off the sandbox pool, so
+add a pod sandbox pool for them. The flag applies only with the Firecracker
+runtime:
 
 ```hcl
 enable_craft_pod_sandbox_node_pool = true
+```
+
+The pods prefer nodes labeled `onyx.app/workload=sandbox`, but they can also
+run on other nodes. To keep them on the sandbox pools, set this Helm value:
+
+```yaml
+harnessSandbox:
+  nodeSelector:
+    onyx.app/workload: sandbox
 ```
 
 The `craft_sandbox_runtime` output gives the runtime that the module picked.
@@ -689,9 +705,8 @@ With the Firecracker runtime, the `gke` module:
 - creates a Google service account for the Onyx workloads (see below).
 
 Kubelet does not count microVM memory, so only the Firecracker host agent and
-the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes and the
-sandbox image prepuller do not run on the sandbox pool. They run on the pod
-sandbox pool:
+the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes do not run
+on the sandbox pool. They run on the pod sandbox pool:
 
 ```hcl
 enable_craft_pod_sandbox_node_pool  = true
@@ -713,9 +728,10 @@ the `gke` module directly to change the size.
 
 Unlike the other tainted pools, the Firecracker pool and the pod sandbox pool
 start with one node in each zone of the cluster (when their minimum is above 0).
-Their first workloads are DaemonSets (the host agent and the sandbox image
-prepuller), and a DaemonSet never makes the autoscaler add a node. GKE does not
-grow an empty pool to its minimum. Later, the autoscaler scales each pool
+The first workload of the Firecracker pool is the host agent DaemonSet, and a
+DaemonSet never makes the autoscaler add a node. The pod sandbox pool starts
+with a node so that the first sandbox pod does not wait for a new node. GKE does
+not grow an empty pool to its minimum. Later, the autoscaler scales each pool
 between its minimum and maximum. The start size applies only when the module
 creates a pool. On a Firecracker pool that has no nodes, resize it by hand.
 Use the cluster location (the `location` output: the region, or the zone of a
@@ -729,7 +745,7 @@ gcloud container clusters resize <cluster> --node-pool <sandbox pool> \
 
 ### Signed GCS URLs
 
-Craft Firecracker gives sandboxes signed GCS URLs. Without a key file, a signed
+Firecracker gives sandboxes signed GCS URLs. Without a key file, a signed
 URL is signed through the IAM `signBlob` API, which needs a Google service
 account. The direct Workload Identity principal has none, so with the Firecracker
 runtime the `gke` module:

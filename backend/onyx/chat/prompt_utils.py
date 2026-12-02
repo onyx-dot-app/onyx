@@ -84,8 +84,8 @@ from onyx.prompts.user_info import (
     USER_PREFERENCES_PROMPT,
     USER_ROLE_PROMPT,
 )
-from onyx.server.features.build.sandbox.harness_base import CHAT_FILES_DIR
-from onyx.server.features.build.sandbox.models import session_workspace
+from onyx.server.features.sandbox.harness_base import CHAT_FILES_DIR
+from onyx.server.features.sandbox.models import session_workspace
 from onyx.tools.constants import (
     FILE_READER_TOOL_NAME,
 )

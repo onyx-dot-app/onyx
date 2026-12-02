@@ -5,8 +5,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from onyx.server.features.build.scheduled_tasks import schedule
-from onyx.server.features.build.scheduled_tasks.schedule import (
+from onyx.server.features.scheduled_tasks import schedule
+from onyx.server.features.scheduled_tasks.schedule import (
     compute_next_dispatch_at,
     compute_next_run_at,
     next_n_fires,

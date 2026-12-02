@@ -401,6 +401,9 @@
 .opal-sidebar-header__railed-brand {
   @apply flex flex-row items-start gap-2 px-1 min-w-0;
 }
+.opal-sidebar-header__railed-brand[data-home] {
+  @apply rounded-08 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-border-04;
+}
 .opal-sidebar-header__railed-brand > .opal-sidebar-header__mark:empty {
   @apply hidden;
 }

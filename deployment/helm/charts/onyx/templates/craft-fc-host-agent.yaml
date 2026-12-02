@@ -1,7 +1,7 @@
 {{/*
 Craft Firecracker host agent. Rendered when onyx.craftFcEnabled (always
 with craft.sandboxRuntime=firecracker; with "auto" when the chart has every
-input), with or without ENABLE_CRAFT. Without onyx.app/kvm=true nodes the
+input). Without onyx.app/kvm=true nodes the
 DaemonSet has no pods. Render tests in
 backend/tests/external_dependency_unit/craft_helm/test_craft_fc_host_agent.py.
 Agent flags and node requirements: microvm/README.md.

@@ -71,9 +71,9 @@ Re-running `deploy install` on an existing deployment asks a single question:
 | Flag | Description |
 |------|-------------|
 | `--lite` | Deploy Onyx Lite (no OpenSearch, Redis, or model servers) |
-| `--include-craft` | Enable [Onyx Craft](/deployment/local/craft_docker_compose) — Craft is opt-in via this flag only and is not offered by the interactive prompt. Craft requires a Business or Enterprise license |
 | `--include-sandbox` | Run [chat sandboxes](/deployment/local/docker#chat-sandboxes) as Docker containers (Onyx v6 or later). This mounts the Docker socket on `api_server` and `background`, so use it only on a host that you control. The CLI keeps the choice for later runs. Not with `--lite` |
 | `--sandbox-docker-runtime <runtime>` | OCI runtime of the chat sandbox containers, for example `runsc` (gVisor, not supported yet). Needs `--include-sandbox` |
+| `--standard` | Deploy standard Onyx (full search, connectors, and RAG). On a Lite deployment, switches it to standard. Files that Lite stored in PostgreSQL stay there and do not show in standard mode, which reads the object store. Onyx does not move them. You cannot use it with `--lite` |
 | `--tag <version>` | Image tag to deploy (default: the latest Onyx release) |
 | `--dir <path>` | Deployment directory (default: `~/.config/onyx`, or an existing `./onyx_data`) |
 | `--project <name>` | Docker Compose project name (default: the name recorded by the CLI, else `onyx`) |
@@ -152,13 +152,31 @@ onyx-cli deploy upgrade --tag v5.0.0
 
 The upgrade is designed to preserve your customizations:
 
-- Only the `IMAGE_TAG` line in `.env` is rewritten (plus `SANDBOX_BACKEND` when Craft is enabled, and the
-  object-store endpoint lines when you move to the bundled object store) — every other setting, including your edits,
-  is kept.
+- In `.env`, the upgrade rewrites the `IMAGE_TAG` line, the object-store endpoint lines when you move to the
+  bundled object store, and adds `HOST_PORT` when it is missing. It also removes the retired `ENABLE_CRAFT` line.
+  Every other setting, including your edits, is kept.
 - Managed files (compose files, overlays, nginx config) are refreshed to match the target version.
   Files you hand-edited are detected via the manifest, backed up,
   and only overwritten after you confirm (or with `--force`).
 - Downgrades to an older version warn and require confirmation or `--allow-downgrade`.
+- On a deployment that used the old Craft overlay (`docker-compose.craft.yml`), install and upgrade remove the overlay
+  and its leftover `sandbox-proxy` container. If you edited the overlay, the CLI keeps a backup copy.
+  The CLI no longer accepts `--include-craft`. To keep chat sandboxes,
+  run `onyx-cli deploy install --include-sandbox` with the same `--dir`, `--project` and `--tag` values.
+  `deploy upgrade` does not take `--include-sandbox`.
+- The old Craft sandbox containers stay after the upgrade, and no Onyx service removes them.
+  List them with this command. Replace `onyx` with your Compose project name if it is different:
+
+  ```shell
+  docker ps -a --filter label=onyx.app/component=craft-sandbox \
+    --filter label=onyx.app/user-id \
+    --filter label=com.docker.compose.project=onyx
+  ```
+
+  The `onyx.app/user-id` filter skips chat sandbox containers: only Craft containers have this label.
+  Make sure that the list shows only containers of this deployment. Then remove them with `docker rm -f`.
+  Some Craft containers have no Compose project label.
+  See [Remove old Craft sandbox containers](/deployment/local/docker#remove-old-craft-sandbox-containers) to find them.
 
 <Warning>
   A release can ship a newer OpenSearch. After the upgrade, an older OpenSearch cannot open the data,

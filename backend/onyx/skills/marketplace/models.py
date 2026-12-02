@@ -188,7 +188,6 @@ class MarketplaceSyncResult(BaseModel):
     deleted: list[UUID] = []
     blocked: list[str] = []
     cleanup_file_ids: list[str] = []
-    affected_user_ids: set[UUID] = set()
     # Needs of the plugins that the sync turned on for a personal owner.
 
 

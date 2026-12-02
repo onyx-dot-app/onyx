@@ -113,6 +113,7 @@ focused from the keyboard.
 | `logo`               | `ReactNode`                                  | —       | The logo mark, shown in both fold states. With `wordmark`, replaces `renderAppLogo`                                         |
 | `wordmark`           | `ReactNode`                                  | —       | The name beside the mark. Fades in place on fold (`--duration-sidebar-wordmark-fade`)                                       |
 | `showLogoWhenFolded` | `boolean`                                    | `true`  | When `false`, hides the logo and shows only the fold button when collapsed                                                  |
+| `home`               | `{ link: LinkProps; label: string }`         | —       | With `logo` and `wordmark`, under a rail, the brand row links here (e.g. the shown window's home); `label` names the link   |
 | `children`           | `ReactNode`                                  | —       | Pinned content below the topbar                                                                                             |
 
 ### `SidebarLayouts.Body`

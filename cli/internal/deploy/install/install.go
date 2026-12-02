@@ -78,7 +78,6 @@ func RunInstall(ctx context.Context, deps Deps, opts Options) error {
 	in := newInstaller(deps, opts)
 	in.cancel = cancel
 	in.lite = opts.Lite
-	in.craft = opts.IncludeCraft
 	in.sandbox = opts.IncludeSandbox
 	in.prod = opts.Prod
 	in.dev = opts.Dev
@@ -90,9 +89,9 @@ func RunInstall(ctx context.Context, deps Deps, opts Options) error {
 }
 
 func (in *installer) runInstall(ctx context.Context) error {
-	if in.opts.Lite && in.opts.IncludeCraft {
+	if in.opts.Lite && in.opts.Standard {
 		return exitcodes.New(exitcodes.BadRequest,
-			"--lite and --include-craft cannot be used together: Craft requires services (OpenSearch, Redis, background workers) that lite mode disables")
+			"--lite and --standard cannot be used together: they select conflicting modes")
 	}
 	if in.opts.Lite && in.opts.IncludeSandbox {
 		return exitcodes.New(exitcodes.BadRequest,
@@ -224,8 +223,8 @@ func (in *installer) runInstall(ctx context.Context) error {
 			return err
 		}
 		// The mode never changes implicitly on a rerun: the recorded mode
-		// (or the overlays on disk) wins unless --lite/--include-craft say
-		// otherwise. (install.sh re-asked every run, so a --no-prompt rerun
+		// (or the overlays on disk) wins unless --lite, --standard or
+		// --include-sandbox says otherwise. (install.sh re-asked every run, so a --no-prompt rerun
 		// silently flipped standard installs to lite.)
 		in.prod = in.opts.Prod || manifest.Mode == state.ModeProd ||
 			in.overlayOnDisk(filepath.Base(deployfiles.ProdCompose.DestRel))
@@ -240,9 +239,7 @@ func (in *installer) runInstall(ctx context.Context) error {
 		in.wasLite = manifest.Mode == state.ModeLite ||
 			in.overlayOnDisk(filepath.Base(deployfiles.LiteOverlay.DestRel))
 		in.lite = !in.prod && (in.opts.Lite ||
-			(!in.opts.IncludeCraft && !in.opts.IncludeSandbox && in.wasLite))
-		in.craft = in.opts.IncludeCraft || manifest.IncludeCraft ||
-			in.overlayOnDisk(filepath.Base(deployfiles.CraftOverlay.DestRel))
+			(!in.opts.Standard && !in.opts.IncludeSandbox && in.wasLite))
 		in.sandbox = !in.lite && (in.opts.IncludeSandbox || manifest.IncludeSandbox ||
 			in.overlayOnDisk(filepath.Base(deployfiles.SandboxOverlay.DestRel)))
 		in.dev = !in.prod && (in.opts.Dev || manifest.Dev ||
@@ -371,22 +368,20 @@ func (in *installer) runInstall(ctx context.Context) error {
 		return err
 	}
 	if !in.lite {
-		if err := in.removeOverlayIfPresent(deployfiles.LiteOverlay, manifest, "switching to standard mode"); err != nil {
+		if _, err := in.removeOverlayIfPresent(deployfiles.LiteOverlay.DestRel, manifest, "switching to standard mode"); err != nil {
 			return err
 		}
 	}
-	if !in.craft {
-		if err := in.removeOverlayIfPresent(deployfiles.CraftOverlay, manifest, "Craft disabled this run"); err != nil {
-			return err
-		}
+	if err := in.retireCraftOverlay(manifest); err != nil {
+		return err
 	}
 	if !in.sandbox {
-		if err := in.removeOverlayIfPresent(deployfiles.SandboxOverlay, manifest, "chat sandbox containers not requested this run"); err != nil {
+		if _, err := in.removeOverlayIfPresent(deployfiles.SandboxOverlay.DestRel, manifest, "chat sandbox containers not requested this run"); err != nil {
 			return err
 		}
 	}
 	if !in.dev {
-		if err := in.removeOverlayIfPresent(deployfiles.DevOverlay, manifest, "dev ports not requested this run"); err != nil {
+		if _, err := in.removeOverlayIfPresent(deployfiles.DevOverlay.DestRel, manifest, "dev ports not requested this run"); err != nil {
 			return err
 		}
 	}
@@ -433,8 +428,8 @@ func (in *installer) runInstall(ctx context.Context) error {
 		return err
 	}
 
-	if in.craft || in.sandbox {
-		in.ensureCraftResources(ctx)
+	if in.sandbox {
+		in.ensureSandboxResources(ctx)
 	}
 
 	in.successf("Configuration ready at %s (version %s)", in.root.Dir, effectiveTag)
@@ -467,7 +462,6 @@ func (in *installer) runInstall(ctx context.Context) error {
 		manifest.Mode = state.ModeProd
 	}
 	in.recordProject(manifest)
-	manifest.IncludeCraft = in.craft
 	manifest.IncludeSandbox = in.sandbox
 	manifest.Dev = in.dev
 	if !hadManifest || manifest.InstalledAt.IsZero() {
@@ -620,17 +614,17 @@ func (in *installer) askVersion(ctx context.Context, title, def string) (string,
 
 // askModeQuestion is the deployment-mode select. Lite stays the default for
 // new installs, matching install.sh's interactive and --no-prompt behavior.
-// Craft is deliberately not offered here: it is reachable with
-// --include-craft, and installs it the same way, but it binds the docker
-// socket and is not yet something to put in front of someone who has not
-// gone looking for it.
 func (in *installer) askModeQuestion() error {
 	if in.opts.Lite {
 		in.infof("Deployment mode: Lite (set via --lite flag)")
 		return nil
 	}
-	if in.opts.IncludeCraft || in.opts.IncludeSandbox {
-		return nil // craft and sandbox imply standard; the conflict was rejected earlier
+	if in.opts.Standard {
+		in.infof("Deployment mode: Standard (set via --standard flag)")
+		return nil
+	}
+	if in.opts.IncludeSandbox {
+		return nil // sandbox implies standard; the conflict was rejected earlier
 	}
 	choice, err := in.selectOne("Deployment mode",
 		[]ui.Option{
@@ -881,18 +875,6 @@ func (in *installer) createFreshEnv(envPath, tag string) (string, int, error) {
 	env = SetVar(env, "S3_AWS_ACCESS_KEY_ID", accessKey)
 	env = SetVar(env, "S3_AWS_SECRET_ACCESS_KEY", secretKey)
 
-	if in.craft {
-		env = SetVarUncomment(env, "ENABLE_CRAFT", "true")
-		backend := sandboxBackendForTag(tag)
-		env = SetVarUncomment(env, "SANDBOX_BACKEND", backend)
-		in.successf("Onyx Craft enabled (ENABLE_CRAFT=true, SANDBOX_BACKEND=%s)", backend)
-		if backend == "docker" {
-			in.plainf("%s", craftSecurityWarning)
-		} else {
-			in.infof("Image tag %s predates the docker sandbox backend (v4.0.6+); using SANDBOX_BACKEND=%s.", tag, backend)
-		}
-	}
-
 	env = in.applySandboxEnv(env, tag)
 
 	if err := os.WriteFile(envPath, []byte(env), 0600); err != nil {
@@ -953,7 +935,7 @@ func (in *installer) alignObjectStoreEndpoint(envPath string) error {
 }
 
 // reconfigureExistingEnv applies the rerun decision: restart keeps .env
-// untouched except craft/lite alignment; a non-empty updateTag rewrites
+// untouched except sandbox/lite alignment; a non-empty updateTag rewrites
 // IMAGE_TAG (and nothing else).
 func (in *installer) reconfigureExistingEnv(envPath, updateTag string) (string, int, error) {
 	existing, err := os.ReadFile(envPath)
@@ -1000,14 +982,7 @@ func (in *installer) reconfigureExistingEnv(envPath, updateTag string) (string, 
 		effectiveTag = "edge"
 	}
 
-	// Honor --include-craft on existing installs regardless of branch,
-	// aligning SANDBOX_BACKEND with the effective tag.
-	if in.craft {
-		env = SetVarUncomment(env, "ENABLE_CRAFT", "true")
-		backend := sandboxBackendForTag(effectiveTag)
-		env = SetVarUncomment(env, "SANDBOX_BACKEND", backend)
-		in.successf("Onyx Craft enabled (ENABLE_CRAFT=true, SANDBOX_BACKEND=%s, image tag: %s)", backend, effectiveTag)
-	}
+	env = in.dropCraftEnv(env)
 	env = in.applySandboxEnv(env, effectiveTag)
 
 	// Lite mode drops only the s3-filestore entry so object-store doesn't start.
@@ -1056,9 +1031,7 @@ func (in *installer) recoverOverlaysForPlan() {
 	wasLite := manifest.Mode == state.ModeLite ||
 		in.overlayOnDisk(filepath.Base(deployfiles.LiteOverlay.DestRel))
 	in.lite = !in.prod && (in.opts.Lite ||
-		(!in.opts.IncludeCraft && !in.opts.IncludeSandbox && wasLite))
-	in.craft = in.opts.IncludeCraft || manifest.IncludeCraft ||
-		in.overlayOnDisk(filepath.Base(deployfiles.CraftOverlay.DestRel))
+		(!in.opts.Standard && !in.opts.IncludeSandbox && wasLite))
 	in.sandbox = !in.lite && (in.opts.IncludeSandbox || manifest.IncludeSandbox ||
 		in.overlayOnDisk(filepath.Base(deployfiles.SandboxOverlay.DestRel)))
 	in.dev = !in.prod && (in.opts.Dev || manifest.Dev ||
@@ -1096,7 +1069,7 @@ func (in *installer) guardRunningServices(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-func (in *installer) ensureCraftResources(ctx context.Context) {
+func (in *installer) ensureSandboxResources(ctx context.Context) {
 	network := sandboxNetworkName()
 	if created, err := in.docker.EnsureNetwork(ctx, network); err != nil {
 		in.warnf("Could not create sandbox network %s — create it manually:", network)
@@ -1234,6 +1207,12 @@ func (in *installer) startServices(ctx context.Context, tag, prevTag string, hos
 		// Compose decides per container, so a container still on the one it
 		// started on may be one it means to leave alone.
 		recreate = false
+	}
+	// Only when the sandbox overlay is off: the backend creates chat sandbox
+	// containers with this project's label, and an older Compose may treat
+	// them as orphans. Current Compose removes only containers it created.
+	if in.removeOrphans || (!in.sandbox && in.craftProxyContainer(ctx) != "") {
+		upArgs = append(upArgs, "--remove-orphans")
 	}
 	wait := !in.opts.NoWait
 	if wait {
@@ -1563,12 +1542,19 @@ func (in *installer) psCommand(format string) dockercmd.Command {
 // runningContainers maps each running service to the container serving it, so
 // a phase that replaces containers can tell which ones it has got to.
 func (in *installer) runningContainers(ctx context.Context) map[string]string {
+	running, _ := in.listRunningContainers(ctx)
+	return running
+}
+
+// listRunningContainers is runningContainers with the `docker ps` error, for
+// callers that must tell a failed probe from no containers.
+func (in *installer) listRunningContainers(ctx context.Context) (map[string]string, error) {
 	if !dockercmd.Installed() {
-		return nil
+		return nil, nil
 	}
 	res, err := in.deps.Runner.Run(ctx, in.psCommand("{{.Names}}\t{{.ID}}"))
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	before := map[string]string{}
 	for _, line := range strings.Split(strings.TrimSpace(res.Stdout), "\n") {
@@ -1576,7 +1562,35 @@ func (in *installer) runningContainers(ctx context.Context) map[string]string {
 			before[shortContainerName(name, in.projectName())] = id
 		}
 	}
-	return before
+	return before, nil
+}
+
+// craftProxyService is the service the removed Craft overlay added. The
+// sandbox overlay defines a service with the same name.
+const craftProxyService = "sandbox-proxy"
+
+// craftProxyContainer returns the ID of a sandbox-proxy container, running or
+// stopped, that the removed Craft overlay left, or "". A run that removed the
+// overlay can fail before `up`; Compose then no longer knows the service, so
+// only --remove-orphans removes the container. Callers check that the sandbox
+// overlay is off: with it on, the container is that overlay's own.
+func (in *installer) craftProxyContainer(ctx context.Context) string {
+	if !dockercmd.Installed() {
+		return ""
+	}
+	res, err := in.deps.Runner.Run(ctx, in.docker.Command(nil, "ps", "-a",
+		"--filter", "label=com.docker.compose.project="+in.projectName(),
+		"--format", "{{.Names}}\t{{.ID}}"))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(strings.TrimSpace(res.Stdout), "\n") {
+		name, id, ok := strings.Cut(line, "\t")
+		if ok && shortContainerName(name, in.projectName()) == craftProxyService {
+			return id
+		}
+	}
+	return ""
 }
 
 func (in *installer) printSuccess(ctx context.Context, hostPort int) {
@@ -1754,15 +1768,16 @@ func (in *installer) noteComposeOverride() {
 // deployments run the standalone docker-compose.prod.yml on its own; every
 // other mode stacks overlays on docker-compose.yml. With autoDetect,
 // previously downloaded files are picked up from disk so users don't have to
-// repeat --lite/--prod/--include-craft/--dev for lifecycle commands
-// (install.sh's build_compose_file_args true).
+// repeat --lite/--prod/--include-sandbox/--dev for lifecycle commands
+// (install.sh's build_compose_file_args true). The overlay of the removed
+// Craft feature is picked up from disk until an install or upgrade removes it.
 func (in *installer) managedComposeFiles(autoDetect bool) []string {
 	prodName := filepath.Base(deployfiles.ProdCompose.DestRel)
-	craftName := filepath.Base(deployfiles.CraftOverlay.DestRel)
+	craftName := filepath.Base(craftOverlayRel)
 	sandboxName := filepath.Base(deployfiles.SandboxOverlay.DestRel)
 	if in.prod || (autoDetect && in.overlayOnDisk(prodName)) {
 		files := []string{prodName}
-		if in.craft || (autoDetect && in.overlayOnDisk(craftName)) {
+		if autoDetect && in.overlayOnDisk(craftName) {
 			files = append(files, craftName)
 		}
 		if in.sandbox || (autoDetect && in.overlayOnDisk(sandboxName)) {
@@ -1775,7 +1790,7 @@ func (in *installer) managedComposeFiles(autoDetect bool) []string {
 	if in.lite || (autoDetect && in.overlayOnDisk(liteName)) {
 		files = append(files, liteName)
 	}
-	if in.craft || (autoDetect && in.overlayOnDisk(craftName)) {
+	if autoDetect && in.overlayOnDisk(craftName) {
 		files = append(files, craftName)
 	}
 	if in.sandbox || (autoDetect && in.overlayOnDisk(sandboxName)) {

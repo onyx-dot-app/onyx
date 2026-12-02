@@ -568,7 +568,7 @@ _STREAM_WORKER_KWARGS = {
     "url": "https://api.anthropic.com/v1/messages",
     "headers": {"x-api-key": "k"},
     "body": {"model": "claude-sonnet-4-6"},
-    "flow": LLMFlow.CRAFT_LLM_GENERATION,
+    "flow": LLMFlow.LLM_GATEWAY,
     "input_messages": [{"role": "user", "content": "hi"}],
     "tools": None,
     "model": "claude-sonnet-4-6",
@@ -741,7 +741,7 @@ def _run_non_streaming_passthrough(
             request=_non_streaming_request(),
             provider=provider,
             model_config=model_config,
-            flow=LLMFlow.CRAFT_LLM_GENERATION,
+            flow=LLMFlow.LLM_GATEWAY,
             http_request=_http_request({}),
             user=MagicMock(id="user-1"),
         )
@@ -922,7 +922,7 @@ def test_gateway_anthropic_messages_routes_to_passthrough_for_anthropic_provider
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(gateway_api, "check_token_rate_limits"),
         patch.object(
@@ -960,7 +960,7 @@ def test_gateway_anthropic_messages_uses_translation_path_for_openai_provider() 
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(gateway_api, "check_token_rate_limits"),
         patch.object(
@@ -999,7 +999,7 @@ def test_gateway_anthropic_count_tokens_routes_to_passthrough_for_anthropic_prov
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(
             gateway_api,
@@ -1038,7 +1038,7 @@ def test_gateway_anthropic_count_tokens_falls_back_to_local_estimate_on_unavaila
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(
             gateway_api,
