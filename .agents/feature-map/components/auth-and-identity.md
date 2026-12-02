@@ -202,8 +202,7 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    `AUTH_BACKEND` when you change session code.
 3. `password-write-revokes-pats` **Password writes revoke PATs in the same
    commit.** `onyx/auth/users.py:UserManager._update` calls
-   `db/pat.py:revoke_all_pats_for_user__no_commit`. This includes stored Craft
-   PATs. API keys belong to
+   `db/pat.py:revoke_all_pats_for_user__no_commit`. API keys belong to
    service accounts and stay valid.
 4. `outbound-fetch-uses-ssrf-guard` **Every fetch from the Onyx backend to a
    URL that an admin, a user or the LLM sets goes through the SSRF guard.** Use

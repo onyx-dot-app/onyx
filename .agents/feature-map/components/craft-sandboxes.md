@@ -513,8 +513,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 - [[multi-tenancy]]: tenant labels on resources and tenant keys in paths and
   locks.
 - [[skills]]: the skill files that `load_skill` installs into a chat VM.
-- [[auth-and-identity]]: the `CRAFT` PAT type; migration `d50e6cd658ac`
-  revoked the stored Craft tokens.
+- [[auth-and-identity]]: migration `d50e6cd658ac` deleted the Craft PATs.
 
 ---
 

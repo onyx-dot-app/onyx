@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from onyx.auth.constants import API_KEY_HEADER_ALTERNATIVE_NAME, API_KEY_HEADER_NAME
-from onyx.db.enums import PatType, Permission
+from onyx.db.enums import Permission
 from onyx.db.pat import create_pat
 from onyx.db.sandbox import create_sandbox__no_commit
 from onyx.sandbox_proxy.models import InjectionContext
@@ -39,7 +39,6 @@ def test_claims_then_resolve_round_trips_minted_pat(
         user_id=user.id,
         name=f"sandbox-{user.id}",
         expiration_days=1,
-        pat_type=PatType.CRAFT,
         scopes=[Permission.CRAFT_SANDBOX],
     )
     sandbox.encrypted_pat = raw_token  # ty: ignore[invalid-assignment]

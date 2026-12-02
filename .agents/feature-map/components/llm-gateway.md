@@ -118,7 +118,7 @@ upstream, and records the span.
 2. `craft-token-stays-craft` **A `CRAFT_SANDBOX` token never gets a flow.**
    Craft was retired, so no product mints these tokens. A stored one must get
    no flow, never `LLM_GATEWAY`, even though `CRAFT_SANDBOX` implies
-   `USE_LLM_GATEWAY`. Migration `d50e6cd658ac` revoked the stored Craft PATs.
+   `USE_LLM_GATEWAY`. Migration `d50e6cd658ac` deleted the stored Craft PATs.
 3. `workspace-switch-fails-closed` **The workspace switch fails closed.** `ee/onyx/server/gateway/api.py:_authorize_gateway_request`,
    `server/pat/api.py:_validate_assignable_scopes` and
    `server/pat/api.py:list_selectable_scopes` all read settings with

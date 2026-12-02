@@ -1,6 +1,6 @@
-"""Migration d50e6cd658ac revokes the stored Craft sandbox tokens and deletes
-the Craft approval request and feature announcement notifications. Other
-tokens and notifications stay as they are."""
+"""Migration d50e6cd658ac deletes the stored Craft sandbox tokens and the
+Craft approval request and feature announcement notifications. Other tokens
+and notifications stay."""
 
 from collections.abc import Generator
 from uuid import uuid4
@@ -45,7 +45,7 @@ def engine() -> Generator[Engine, None, None]:
         engine.dispose()
 
 
-def test_craft_tokens_revoked_and_craft_notifications_deleted(engine: Engine) -> None:
+def test_craft_tokens_and_craft_notifications_deleted(engine: Engine) -> None:
     user_id = uuid4()
     with engine.begin() as conn:
         conn.execute(
@@ -55,18 +55,15 @@ def test_craft_tokens_revoked_and_craft_notifications_deleted(engine: Engine) ->
             ),
             {"id": user_id, "email": f"retire-craft-{user_id.hex[:8]}@example.com"},
         )
-        # name -> (pat_type, expires_at SQL)
-        for name, pat_type, expires_at in (
-            ("craft-open", "CRAFT", "NULL"),
-            ("craft-future", "CRAFT", "NOW() + interval '1 day'"),
-            ("craft-expired", "CRAFT", "'2020-01-01T00:00:00+00:00'"),
-            ("user-open", "USER", "NULL"),
+        for name, pat_type in (
+            ("craft-open", "CRAFT"),
+            ("user-open", "USER"),
         ):
             conn.execute(
                 text(
                     "INSERT INTO personal_access_token (name, hashed_token, "
-                    "token_display, user_id, expires_at, pat_type) VALUES "
-                    f"(:name, :hashed, 'onyx_pat_...', :user_id, {expires_at}, :pat_type)"
+                    "token_display, user_id, pat_type) VALUES "
+                    "(:name, :hashed, 'onyx_pat_...', :user_id, :pat_type)"
                 ),
                 {
                     "name": name,
@@ -95,17 +92,14 @@ def test_craft_tokens_revoked_and_craft_notifications_deleted(engine: Engine) ->
     upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision=REVISION)
 
     with engine.connect() as conn:
-        tokens = {
-            row.name: (row.is_revoked, row.expired)
-            for row in conn.execute(
-                text(
-                    "SELECT name, is_revoked, "
-                    "(expires_at IS NOT NULL AND expires_at <= NOW()) AS expired "
-                    "FROM personal_access_token WHERE user_id = :user_id"
-                ),
+        tokens = (
+            conn.execute(
+                text("SELECT name FROM personal_access_token WHERE user_id = :user_id"),
                 {"user_id": user_id},
             )
-        }
+            .scalars()
+            .all()
+        )
         notifications = sorted(
             (row.notif_type, str(row.additional_data))
             for row in conn.execute(
@@ -117,13 +111,7 @@ def test_craft_tokens_revoked_and_craft_notifications_deleted(engine: Engine) ->
             )
         )
 
-    assert tokens == {
-        "craft-open": (True, True),
-        "craft-future": (True, True),
-        # Already expired: left as it was.
-        "craft-expired": (False, True),
-        "user-open": (False, False),
-    }
+    assert tokens == ["user-open"]
     assert notifications == [
         ("FEATURE_ANNOUNCEMENT", "None"),
         ("FEATURE_ANNOUNCEMENT", "{'feature': 'other'}"),
