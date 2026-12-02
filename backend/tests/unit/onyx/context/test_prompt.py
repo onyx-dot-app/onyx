@@ -71,6 +71,7 @@ def test_stable_preamble_precedes_history_and_dynamic_reminders() -> None:
         context_files=context,
         token_counter=len,
         available_tool_names={"read_file"},
+        search_passage_cache={},
     )
     assert [message.text for message in result[:2]] == [
         "System instructions",
@@ -123,6 +124,7 @@ def test_project_image_is_in_preamble_without_changing_user_history() -> None:
         ),
         token_counter=len,
         available_tool_names={"read_file"},
+        search_passage_cache={},
     )
     images = [
         image
@@ -163,6 +165,7 @@ def test_file_reader_metadata_covers_only_missing_file_contents(
         token_counter=len,
         available_tool_names={"read_file"},
         all_injected_file_metadata={"first": first, "second": second},
+        search_passage_cache={},
     )
     metadata = result[-1].text
     assert "read_file" in metadata
@@ -185,6 +188,7 @@ def test_prompt_can_be_rebuilt_without_a_user_message(history: list[Message]) ->
         context_files=None,
         token_counter=len,
         available_tool_names={"read_file"},
+        search_passage_cache={},
     )
     assert [message.text for message in result] == [
         "System",
@@ -242,6 +246,7 @@ def test_prompt_preserves_historical_and_current_evidence_after_checkpoint(
         )
         if with_model
         else None,
+        search_passage_cache={},
     )
     results = [message for message in request if isinstance(message, ToolResultMessage)]
     assert [message.text for message in results] == [
@@ -260,7 +265,7 @@ def test_prompt_preserves_historical_and_current_evidence_after_checkpoint(
 
 
 @pytest.mark.parametrize("with_model", [False, True])
-def test_prompt_output_isolates_history_and_captured_instructions(
+def test_prompt_output_shares_history_without_changing_it(
     with_model: bool,
 ) -> None:
     history: list[Message] = [
@@ -295,6 +300,7 @@ def test_prompt_output_isolates_history_and_captured_instructions(
     originals = [message.model_copy(deep=True) for message in inputs]
     assemble = partial(
         prepare_prompt,
+        search_passage_cache={},
         system_prompt=system,
         user_info_prompt=user_info,
         custom_agent_prompt=custom,
@@ -319,50 +325,46 @@ def test_prompt_output_isolates_history_and_captured_instructions(
     assert assistant.thinking_blocks == [
         ThinkingBlock(thinking="Thinking", signature="signed")
     ]
-    assistant.tool_calls[0].arguments["queries"] = ["changed"]
-    thinking = assistant.content[0]
-    assert isinstance(thinking, ThinkingContent) and thinking.blocks
-    block = thinking.blocks[0]
-    assert isinstance(block, ThinkingBlock)
-    block.signature = "changed"
+    # Output messages are new objects that share nested content with the
+    # history; replacing their fields does not change the history.
+    recorded_assistant, recorded_result = history[1], history[2]
+    assert isinstance(recorded_assistant, AssistantMessage)
+    assert isinstance(recorded_result, ToolResultMessage)
+    assert assistant.tool_calls[0] is recorded_assistant.tool_calls[0]
     tool_result = next(
         message for message in result if isinstance(message, ToolResultMessage)
     )
     if with_model:
         assert tool_result.details is None
     else:
-        assert isinstance(tool_result.details, SearchDocsResponse)
-        tool_result.details.citation_mapping[1] = "changed"
+        assert tool_result.details is recorded_result.details
     tool_result.content = "Changed evidence"
     for message in result:
         if isinstance(message, (UserMessage, SystemMessage)):
             message.content = "changed"
-        if isinstance(message.metadata, PromptMetadata):
-            message.metadata.token_count = -1
-            message.metadata.should_cache = False
+        message.metadata = None
     assert inputs == originals
     assert assemble(tuple(history)) == expected
 
 
 @pytest.mark.parametrize(
-    "tools, staged, expected",
+    "tools, expected",
     [
-        ({"read_file", "internal_search"}, True, "read_file"),
-        ({"internal_search", "run_python"}, True, "internal search"),
-        ({"run_python"}, True, "python tool"),
-        ({"run_python"}, False, "no tool here can read them"),
-        ({"web_search"}, True, "no tool here can read them"),
-        (set(), True, "no tool here can read them"),
+        ({"read_file", "internal_search"}, "read_file"),
+        ({"internal_search"}, "internal search"),
+        ({"exec_command"}, "read them with shell commands"),
+        ({"bash"}, "read them with shell commands"),
+        ({"web_search"}, "no tool here can read them"),
+        (set(), "no tool here can read them"),
     ],
 )
 def test_omitted_file_notice_uses_only_available_readers(
-    tools: set[str], staged: bool, expected: str
+    tools: set[str], expected: str
 ) -> None:
     metadata = FileToolMetadata(
         file_id="file-id",
         filename="report.pdf",
         approx_char_count=2000,
-        staged_for_tools=staged,
     )
     messages = prepare_prompt(
         [UserMessage(content="Summarize the report")],
@@ -373,41 +375,43 @@ def test_omitted_file_notice_uses_only_available_readers(
         token_counter=len,
         all_injected_file_metadata={metadata.file_id: metadata},
         available_tool_names=tools,
+        search_passage_cache={},
     )
     notice = next(message.text for message in messages if "report.pdf" in message.text)
     assert expected in notice
     if "read_file" not in tools:
         assert "read_file" not in notice
+        assert ("attachments/" in notice) == bool(tools & {"exec_command", "bash"})
         assert metadata.file_id not in notice
         assert "Do not guess" in notice
         assert "search the web" in notice
 
 
-def test_omitted_file_notice_splits_python_staged_and_unstaged_files() -> None:
-    staged = FileToolMetadata(
-        file_id="docx-id", filename="template.docx", approx_char_count=2000
+def test_omitted_file_notice_lists_unindexed_files_as_unreadable() -> None:
+    indexed = FileToolMetadata(
+        file_id="pdf-id", filename="report.pdf", approx_char_count=2000
     )
-    unstaged = FileToolMetadata(
-        file_id="pdf-id",
-        filename="report.pdf",
+    code = FileToolMetadata(
+        file_id="py-id",
+        filename="analyze.py",
         approx_char_count=2000,
-        staged_for_tools=False,
+        indexed=False,
     )
     messages = prepare_prompt(
-        [UserMessage(content="Fill in the template")],
+        [UserMessage(content="Check the script against the report")],
         system_prompt=None,
         custom_agent_prompt=None,
         reminder_message=None,
         context_files=None,
         token_counter=len,
         all_injected_file_metadata={
-            staged.file_id: staged,
-            unstaged.file_id: unstaged,
+            indexed.file_id: indexed,
+            code.file_id: code,
         },
-        available_tool_names={"run_python"},
+        available_tool_names={"internal_search"},
+        search_passage_cache={},
     )
-    notice = next(m.text for m in messages if "template.docx" in m.text)
-    python_part, unreadable_part = notice.split("no tool here can read them")
-    assert "python tool" in python_part and "template.docx" in python_part
-    assert "report.pdf" not in python_part
-    assert "report.pdf" in unreadable_part
+    notice = next(m.text for m in messages if "analyze.py" in m.text)
+    search_part, unreadable_part = notice.split("no tool here can read them")
+    assert "report.pdf" in search_part and "analyze.py" not in search_part
+    assert "analyze.py" in unreadable_part

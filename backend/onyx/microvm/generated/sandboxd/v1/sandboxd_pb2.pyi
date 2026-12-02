@@ -1,5 +1,5 @@
-# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 2bf940d43331a7218ce543f9286bd3112cf16bf4)
-# at commit 379a92a6cb by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
+# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 1f734b2c927287620f006a68e99723a5557598ee)
+# at commit 3be401fe6a by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 
 from google.protobuf import duration_pb2 as _duration_pb2
@@ -36,6 +36,7 @@ class ErrorReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     LIMIT_EXCEEDED: _ClassVar[ErrorReason]
     ARCHIVE_INVALID: _ClassVar[ErrorReason]
     EXECUTION_CAP_REACHED: _ClassVar[ErrorReason]
+    BROWSER_START_FAILED: _ClassVar[ErrorReason]
 
 class OutputStream(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -72,6 +73,14 @@ class FileType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     FILE_TYPE_SYMLINK: _ClassVar[FileType]
     FILE_TYPE_OTHER: _ClassVar[FileType]
 
+class StatError(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    STAT_ERROR_UNSPECIFIED: _ClassVar[StatError]
+    STAT_ERROR_MISSING: _ClassVar[StatError]
+    STAT_ERROR_ESCAPES: _ClassVar[StatError]
+    STAT_ERROR_LOOP: _ClassVar[StatError]
+    STAT_ERROR_OTHER: _ClassVar[StatError]
+
 class ManagedSlot(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     MANAGED_SLOT_UNSPECIFIED: _ClassVar[ManagedSlot]
@@ -98,6 +107,7 @@ FILE_EXISTS: ErrorReason
 LIMIT_EXCEEDED: ErrorReason
 ARCHIVE_INVALID: ErrorReason
 EXECUTION_CAP_REACHED: ErrorReason
+BROWSER_START_FAILED: ErrorReason
 OUTPUT_STREAM_UNSPECIFIED: OutputStream
 STDOUT: OutputStream
 STDERR: OutputStream
@@ -118,6 +128,11 @@ FILE_TYPE_REGULAR: FileType
 FILE_TYPE_DIRECTORY: FileType
 FILE_TYPE_SYMLINK: FileType
 FILE_TYPE_OTHER: FileType
+STAT_ERROR_UNSPECIFIED: StatError
+STAT_ERROR_MISSING: StatError
+STAT_ERROR_ESCAPES: StatError
+STAT_ERROR_LOOP: StatError
+STAT_ERROR_OTHER: StatError
 MANAGED_SLOT_UNSPECIFIED: ManagedSlot
 MANAGED_SLOT_A: ManagedSlot
 MANAGED_SLOT_B: ManagedSlot
@@ -574,6 +589,44 @@ class DeleteFileResponse(_message.Message):
     deleted: bool
     def __init__(self, deleted: bool = ...) -> None: ...
 
+class StatFilesRequest(_message.Message):
+    __slots__ = ("session_id", "paths")
+    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    PATHS_FIELD_NUMBER: _ClassVar[int]
+    session_id: str
+    paths: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, session_id: _Optional[str] = ..., paths: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class PathStat(_message.Message):
+    __slots__ = ("path", "exists", "type", "mode", "link_target", "target_error", "target_type", "target_mode", "device", "inode")
+    PATH_FIELD_NUMBER: _ClassVar[int]
+    EXISTS_FIELD_NUMBER: _ClassVar[int]
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    MODE_FIELD_NUMBER: _ClassVar[int]
+    LINK_TARGET_FIELD_NUMBER: _ClassVar[int]
+    TARGET_ERROR_FIELD_NUMBER: _ClassVar[int]
+    TARGET_TYPE_FIELD_NUMBER: _ClassVar[int]
+    TARGET_MODE_FIELD_NUMBER: _ClassVar[int]
+    DEVICE_FIELD_NUMBER: _ClassVar[int]
+    INODE_FIELD_NUMBER: _ClassVar[int]
+    path: str
+    exists: bool
+    type: FileType
+    mode: int
+    link_target: str
+    target_error: StatError
+    target_type: FileType
+    target_mode: int
+    device: int
+    inode: int
+    def __init__(self, path: _Optional[str] = ..., exists: bool = ..., type: _Optional[_Union[FileType, str]] = ..., mode: _Optional[int] = ..., link_target: _Optional[str] = ..., target_error: _Optional[_Union[StatError, str]] = ..., target_type: _Optional[_Union[FileType, str]] = ..., target_mode: _Optional[int] = ..., device: _Optional[int] = ..., inode: _Optional[int] = ...) -> None: ...
+
+class StatFilesResponse(_message.Message):
+    __slots__ = ("stats",)
+    STATS_FIELD_NUMBER: _ClassVar[int]
+    stats: _containers.RepeatedCompositeFieldContainer[PathStat]
+    def __init__(self, stats: _Optional[_Iterable[_Union[PathStat, _Mapping]]] = ...) -> None: ...
+
 class ZipFilesRequest(_message.Message):
     __slots__ = ("session_id", "path", "exclude_names", "skip_hidden")
     SESSION_ID_FIELD_NUMBER: _ClassVar[int]
@@ -692,21 +745,59 @@ class RestoreSessionResponse(_message.Message):
     roots: _containers.RepeatedScalarFieldContainer[str]
     def __init__(self, files: _Optional[int] = ..., directories: _Optional[int] = ..., expanded_bytes: _Optional[int] = ..., roots: _Optional[_Iterable[str]] = ...) -> None: ...
 
+class InstallSkillHeader(_message.Message):
+    __slots__ = ("name", "version", "size_bytes", "sha256", "limits")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    VERSION_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    SHA256_FIELD_NUMBER: _ClassVar[int]
+    LIMITS_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    version: str
+    size_bytes: int
+    sha256: str
+    limits: ArchiveLimits
+    def __init__(self, name: _Optional[str] = ..., version: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., limits: _Optional[_Union[ArchiveLimits, _Mapping]] = ...) -> None: ...
+
+class InstallSkillRequest(_message.Message):
+    __slots__ = ("header", "data")
+    HEADER_FIELD_NUMBER: _ClassVar[int]
+    DATA_FIELD_NUMBER: _ClassVar[int]
+    header: InstallSkillHeader
+    data: bytes
+    def __init__(self, header: _Optional[_Union[InstallSkillHeader, _Mapping]] = ..., data: _Optional[bytes] = ...) -> None: ...
+
+class InstallSkillResponse(_message.Message):
+    __slots__ = ("installed", "files", "expanded_bytes")
+    INSTALLED_FIELD_NUMBER: _ClassVar[int]
+    FILES_FIELD_NUMBER: _ClassVar[int]
+    EXPANDED_BYTES_FIELD_NUMBER: _ClassVar[int]
+    installed: bool
+    files: int
+    expanded_bytes: int
+    def __init__(self, installed: bool = ..., files: _Optional[int] = ..., expanded_bytes: _Optional[int] = ...) -> None: ...
+
 class BrowserStartRequest(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("profile_session_id",)
+    PROFILE_SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    profile_session_id: str
+    def __init__(self, profile_session_id: _Optional[str] = ...) -> None: ...
 
 class BrowserStartResponse(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("service_protocol",)
+    SERVICE_PROTOCOL_FIELD_NUMBER: _ClassVar[int]
+    service_protocol: int
+    def __init__(self, service_protocol: _Optional[int] = ...) -> None: ...
 
 class BrowserStopRequest(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
 class BrowserStopResponse(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("stopped",)
+    STOPPED_FIELD_NUMBER: _ClassVar[int]
+    stopped: bool
+    def __init__(self, stopped: bool = ...) -> None: ...
 
 class ManagedStatusRequest(_message.Message):
     __slots__ = ("mount",)

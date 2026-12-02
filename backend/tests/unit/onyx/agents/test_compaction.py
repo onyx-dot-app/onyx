@@ -3,9 +3,11 @@
 import threading
 from collections.abc import Callable, Generator, Sequence
 from unittest.mock import Mock, patch
+from uuid import uuid4
 
 import pytest
 import tiktoken
+from pydantic import JsonValue
 
 from onyx.agents.compaction import (
     IMAGE_TOKEN_ESTIMATE,
@@ -13,10 +15,10 @@ from onyx.agents.compaction import (
     SUMMARY_TIMEOUT_SECONDS,
     CheckpointMismatchError,
     ContextLimitError,
+    checkpoint_covers_any,
     compact_history,
     context_budget,
     count_tokens,
-    head_and_tail_tokens,
     history_boundaries,
     request_tokens,
     working_messages,
@@ -25,10 +27,12 @@ from onyx.agents.events import AgentEvent
 from onyx.agents.models import (
     AgentState,
     CompactionCheckpoint,
+    CompactionMetadata,
     ExecutionStatus,
     InputMessageMetadata,
     InputSource,
     PreparedStep,
+    RunHooks,
     RunState,
     RunStatus,
     StepInput,
@@ -51,13 +55,18 @@ from onyx.agents.tools import (
 )
 from onyx.chat.chat_utils import convert_chat_history
 from onyx.chat.files import build_file_context
-from onyx.chat.models import ChatHistoryMessage, CheckpointBinding
+from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
+from onyx.chat.models import (
+    ChatHistoryMessage,
+    CheckpointBinding,
+    picked_skill_messages,
+)
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import prepare_prompt
 from onyx.configs.constants import MessageType
 from onyx.file_store.models import ChatFileType, ChatLoadedFile
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
-from onyx.llm.exceptions import LLMContextLimitError
+from onyx.llm.exceptions import LLMContextLimitError, LLMTimeoutError
 from onyx.llm.factory import get_llm_token_counter
 from onyx.llm.interfaces import LLM, GenerationContext, LLMConfig, LLMUserIdentity
 from onyx.llm.models import (
@@ -68,16 +77,23 @@ from onyx.llm.models import (
     GenerationRequest,
     ImageContentPart,
     Message,
+    NamedToolChoice,
+    ReasoningEffort,
     SystemMessage,
     TextContent,
+    ThinkingBlock,
+    ThinkingContent,
     ThinkingDeltaEvent,
     ToolCall,
+    ToolChoice,
+    ToolChoiceOptions,
     ToolDefinition,
     ToolResult,
     ToolResultMessage,
     UserMessage,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
+from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.traces import TraceContentMode
 from tests.unit.onyx.agents.checkpoint_storage import CheckpointStorage, SavedCheckpoint
@@ -87,9 +103,23 @@ TASK = "Compare the evidence and preserve citations."
 
 
 class ContextModel(LLM):
-    def __init__(self, *, tool_rounds: int = 0, reject_first: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        tool_rounds: int = 0,
+        reject_first: bool = False,
+        max_input_tokens: int = 1200,
+        model_provider: str = "openai",
+        model_name: str = "test",
+        summary_replies: Sequence[AssistantMessage | Exception] = (),
+    ) -> None:
+        self.model_provider = model_provider
+        self.model_name = model_name
         self.tool_rounds = tool_rounds
         self.reject_first = reject_first
+        self.max_input_tokens = max_input_tokens
+        # Replies to the first summary requests; later ones get a default summary.
+        self.summary_replies = list(summary_replies)
         self.generations: list[GenerationRequest] = []
         self.summaries: list[GenerationRequest] = []
         self.contexts: list[GenerationContext] = []
@@ -98,9 +128,9 @@ class ContextModel(LLM):
     @property
     def config(self) -> LLMConfig:
         return LLMConfig(
-            model_provider="openai",
-            model_name="test",
-            max_input_tokens=1200,
+            model_provider=self.model_provider,
+            model_name=self.model_name,
+            max_input_tokens=self.max_input_tokens,
             temperature=0,
         )
 
@@ -118,6 +148,11 @@ class ContextModel(LLM):
         if context and context.flow == LLMFlow.CHAT_HISTORY_SUMMARIZATION:
             self.summaries.append(request.model_copy(deep=True))
             assert request_tokens(request) <= context_budget(self).input_limit
+            if self.summary_replies:
+                reply = self.summary_replies.pop(0)
+                if isinstance(reply, Exception):
+                    raise reply
+                return reply
             return AssistantMessage(
                 content=[
                     TextContent(
@@ -151,7 +186,7 @@ class ContextModel(LLM):
 def test_rebuilt_prompts_reuse_counts_and_recount_changed_content() -> None:
     evidence = "Retrieved evidence from search. " * 20
     revised_evidence = evidence + "New information. " * 10
-    system = "Use the evidence to answer."
+    system = "Use the evidence to answer." * 40
     tokenizer = tiktoken.get_encoding("cl100k_base")
     sdk_encoder = Mock(wraps=tokenizer)
     provider_inputs: list[str] = []
@@ -200,6 +235,7 @@ def test_rebuilt_prompts_reuse_counts_and_recount_changed_content() -> None:
                         context_files=None,
                         token_counter=token_counter,
                         llm_config=llm_config,
+                        search_passage_cache={},
                     )
 
                 return PreparedStep(
@@ -211,7 +247,7 @@ def test_rebuilt_prompts_reuse_counts_and_recount_changed_content() -> None:
                 generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
                 state=AgentState(messages=[UserMessage(content=TASK)]),
                 tools=[tool],
-                prepare_step=prepare,
+                feature=RunHooks(prepare_step=prepare),
             )
             run = agent.start(background=False, max_steps=3)
             assert run.result().output.text == "Evidence supports the conclusion [1]."
@@ -239,11 +275,35 @@ def test_rebuilt_prompts_reuse_counts_and_recount_changed_content() -> None:
         assert sdk_inputs.count(request.tools[0].model_dump_json()) == 2
 
 
+@pytest.mark.parametrize("text", ["small request", "短い質問🙂"])
+def test_small_requests_skip_encoding_with_full_output_allowance(
+    monkeypatch: pytest.MonkeyPatch, text: str
+) -> None:
+    output = TokenBudget(max_output_tokens=200, context_tokens=1200, safety_tokens=64)
+    monkeypatch.setattr("onyx.agents.runtime.resolve_token_budget", lambda _: output)
+    run = Run(
+        RunState(run_id="run", agent_id="agent", status=RunStatus.RUNNING),
+        CancellationSignal(),
+    )
+    with patch(
+        "onyx.agents.compaction._encoder", side_effect=AssertionError("encoded")
+    ):
+        request = _compact_context(
+            run,
+            ContextModel(),
+            [UserMessage(content=text)],
+            PreparedStep(),
+            GenerationContext(),
+        )
+    assert request.options.max_tokens == 200
+    assert request.messages[0].text == text
+
+
 def test_long_requests_reuse_counts_and_release_removed_history() -> None:
     class LargeContextModel(ContextModel):
         @property
         def config(self) -> LLMConfig:
-            return super().config.model_copy(update={"max_input_tokens": 128000})
+            return super().config.model_copy(update={"max_input_tokens": 64000})
 
     source: list[Message] = [UserMessage(content="Compare these sources.")]
     for index in range(350):
@@ -321,6 +381,7 @@ def test_compaction_replaces_attachment_body_with_file_reference() -> None:
             token_counter=len,
             all_injected_file_metadata={"attachment-id": file.tool_metadata},
             available_tool_names=set(),
+            search_passage_cache={},
         )
 
     agent = Agent(
@@ -333,7 +394,9 @@ def test_compaction_replaces_attachment_body_with_file_reference() -> None:
                 AssistantMessage(content=[TextContent(text=findings)]),
             ]
         ),
-        prepare_step=lambda _: PreparedStep(assemble_messages=assemble),
+        feature=RunHooks(
+            prepare_step=lambda _: PreparedStep(assemble_messages=assemble)
+        ),
     )
     run = agent.start(messages=[UserMessage(content="Continue. " * 160)], max_steps=1)
     run.result()
@@ -357,6 +420,7 @@ def test_compaction_replaces_attachment_body_with_file_reference() -> None:
 def test_summary_cutoff_survives_next_user_turn(long_question: bool) -> None:
     model = ContextModel()
     old_answer = ChatHistoryMessage(
+        skill_messages=[],
         id=1,
         message_type=MessageType.ASSISTANT,
         message="Old findings. " * 600,
@@ -370,6 +434,7 @@ def test_summary_cutoff_survives_next_user_turn(long_question: bool) -> None:
         ],
     )
     question = ChatHistoryMessage(
+        skill_messages=[],
         id=2,
         message_type=MessageType.USER,
         message="Current question. " * (160 if long_question else 1),
@@ -381,6 +446,7 @@ def test_summary_cutoff_survives_next_user_turn(long_question: bool) -> None:
     source = convert_chat_history(
         [old_answer, question],
         files=[],
+        vm_paths={},
     ).messages
     checkpoint = compact_history(model, source, None, GenerationContext())
     assert checkpoint.covered_through_message_id == "old-answer"
@@ -389,6 +455,7 @@ def test_summary_cutoff_survives_next_user_turn(long_question: bool) -> None:
     reloaded = convert_chat_history(
         [old_answer, question, next_question],
         files=[],
+        vm_paths={},
     ).messages
     restored_checkpoint = CompactionCheckpoint.model_validate_json(
         checkpoint.model_dump_json()
@@ -463,7 +530,7 @@ def test_compaction_within_task_preserves_tool_effects_and_prepared_steps() -> N
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         state=AgentState(messages=[UserMessage(content=TASK)]),
         tools=tools,
-        prepare_step=prepare,
+        feature=RunHooks(prepare_step=prepare),
     )
     run = agent.start(max_steps=6)
     run.result()
@@ -516,14 +583,25 @@ def test_compaction_within_task_preserves_tool_effects_and_prepared_steps() -> N
     )
 
 
-@pytest.mark.parametrize("max_tokens", [1, 3, 4, 7])
-def test_head_and_tail_tokens_keep_whole_characters(max_tokens: int) -> None:
-    text = "お誕生日おめでとう 🎉" * 4
-    head, tail, count = head_and_tail_tokens(text, max_tokens)
-    assert count == count_tokens(text) > max_tokens
-    assert "\ufffd" not in head + tail
-    assert text.startswith(head) and text.endswith(tail)
-    assert count_tokens(head) + count_tokens(tail) <= max_tokens
+@pytest.mark.parametrize(
+    ("cutoff", "amended_id", "covered"),
+    [
+        ("second", "first", True),
+        ("second", "second", True),
+        ("second", "third", False),
+        ("absent", "first", False),
+    ],
+)
+def test_checkpoint_covers_only_messages_through_its_cutoff(
+    cutoff: str, amended_id: str, covered: bool
+) -> None:
+    messages: list[Message] = [
+        UserMessage(id=key, content=key) for key in ("first", "second", "third")
+    ]
+    checkpoint = CompactionCheckpoint(
+        summary="Summary", covered_through_message_id=cutoff
+    )
+    assert checkpoint_covers_any(checkpoint, messages, {amended_id}) is covered
 
 
 def test_amending_a_summarized_result_drops_the_summary() -> None:
@@ -542,11 +620,13 @@ def test_amending_a_summarized_result_drops_the_summary() -> None:
                 ),
             )
         ],
-        on_finish=lambda _results: [
-            ToolResultAmendment(
-                call_id="call-1", result=ToolResult(content="Amended evidence.")
-            )
-        ],
+        feature=RunHooks(
+            on_finish=lambda _results: [
+                ToolResultAmendment(
+                    call_id="call-1", result=ToolResult(content="Amended evidence.")
+                )
+            ]
+        ),
     )
     run = agent.start(max_steps=6)
     run.result()
@@ -600,7 +680,7 @@ def test_provider_context_rejection_preserves_execution_settings(
             flow=LLMFlow.RESEARCH_AGENT,
             content_mode=TraceContentMode.METADATA_ONLY,
         ),
-        prepare_step=prepare,
+        feature=RunHooks(prepare_step=prepare),
     )
     events: list[AgentEvent] = []
     run = agent.start(
@@ -662,7 +742,7 @@ def test_step_timeout_override_does_not_change_later_steps() -> None:
             flow=LLMFlow.CHAT_RESPONSE, stall_timeout_s=23
         ),
         tools=[tool],
-        prepare_step=prepare,
+        feature=RunHooks(prepare_step=prepare),
     )
     run = agent.start(background=False, max_steps=2)
     run.result()
@@ -819,6 +899,7 @@ def test_image_replay_cost_controls_compaction_and_output_allowance(
         token_count=stored_image_tokens,
     )
     question = ChatHistoryMessage(
+        skill_messages=[],
         id=1,
         message_type=MessageType.USER,
         message=older_text,
@@ -847,6 +928,7 @@ def test_image_replay_cost_controls_compaction_and_output_allowance(
             ),
         ],
         files=[image],
+        vm_paths={},
     ).messages
     original = [message.model_copy(deep=True) for message in history]
     model = ImageBudgetModel()
@@ -861,6 +943,7 @@ def test_image_replay_cost_controls_compaction_and_output_allowance(
                 context_files=None,
                 token_counter=count_tokens,
                 llm_config=model.config,
+                search_passage_cache={},
             )
         )
 
@@ -868,7 +951,7 @@ def test_image_replay_cost_controls_compaction_and_output_allowance(
         model,
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         state=AgentState(messages=history),
-        prepare_step=prepare,
+        feature=RunHooks(prepare_step=prepare),
     )
     agent.start(background=False, max_steps=1).result()
     request = model.generations[0]
@@ -905,6 +988,410 @@ def test_image_replay_cost_controls_compaction_and_output_allowance(
     )
     assert history == original
     assert prompt_metadata(history[0]).image_token_count == stored_image_tokens
+
+
+CACHED_PREFIX_TOOLS = (
+    ToolDefinition(name="lookup", description="Search", parameters={}),
+    ToolDefinition(name="fetch", description="Read a page", parameters={}),
+)
+CACHED_PREFIX_STEP = PreparedStep(
+    system_prompt="Answer from the gathered evidence.",
+    allowed_tool_names=frozenset({"lookup"}),
+    options=GenerationOptions(
+        reasoning_effort=ReasoningEffort.HIGH,
+        tool_choice=ToolChoiceOptions.AUTO,
+        max_tokens=512,
+    ),
+)
+REQUEST_CONTEXT = "Request-only context: the user is in the Lisbon office."
+SIGNED_THINKING = ThinkingContent(
+    text="Search again.",
+    blocks=[ThinkingBlock(thinking="Search again.", signature="signature")],
+)
+
+
+def _cached_history(*, mid_run: bool = False) -> list[Message]:
+    """A completed tool turn and a new task, all in the cacheable prefix. A
+    mid-run history ends with a signed thinking tool call and its result."""
+    history: list[Message] = [
+        UserMessage(id="question", content="Old question"),
+        AssistantMessage(
+            id="call", content=[ToolCall(id="old", name="lookup", arguments={})]
+        ),
+        ToolResultMessage(
+            id="result", tool_call_id="old", tool_name="lookup", content=""
+        ),
+        AssistantMessage(id="answer", content=[TextContent(text="Old answer")]),
+        UserMessage(id="task", content=TASK),
+    ]
+    if mid_run:
+        history += [
+            AssistantMessage(
+                id="current-call",
+                content=[
+                    SIGNED_THINKING,
+                    ToolCall(id="current", name="lookup", arguments={}),
+                ],
+            ),
+            ToolResultMessage(
+                id="current-result",
+                tool_call_id="current",
+                tool_name="lookup",
+                content="Current evidence",
+            ),
+        ]
+    return [message.model_copy(update={"cacheable": True}) for message in history]
+
+
+def _fill(
+    model: ContextModel,
+    history: list[Message],
+    share: float,
+    prepared: PreparedStep = CACHED_PREFIX_STEP,
+) -> list[Message]:
+    """Fill the empty tool result so the step request is `share` of the
+    model's input limit."""
+    index = next(
+        index
+        for index, message in enumerate(history)
+        if isinstance(message, ToolResultMessage) and not message.text
+    )
+    unit = "Evidence "
+    base = request_tokens(
+        prepared.generation_request(history, tools=CACHED_PREFIX_TOOLS)
+    )
+    target = int(context_budget(model).input_limit * share)
+    filled = list(history)
+    filled[index] = history[index].model_copy(
+        update={"content": unit * ((target - base) // count_tokens(unit * 100) * 100)}
+    )
+    return filled
+
+
+def _compact(
+    model: ContextModel,
+    source: list[Message],
+    prepared: PreparedStep = CACHED_PREFIX_STEP,
+    *,
+    force: bool = False,
+) -> tuple[Run, GenerationRequest]:
+    run = Run(
+        RunState(run_id="run", agent_id="agent", status=RunStatus.RUNNING),
+        CancellationSignal(),
+    )
+    request = _compact_context(
+        run,
+        model,
+        source,
+        prepared,
+        GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=CACHED_PREFIX_TOOLS,
+        force=force,
+    )
+    return run, request
+
+
+@pytest.mark.parametrize(
+    ("mid_run", "request_context", "provider", "model_name"),
+    [
+        (False, False, "openai", "test"),
+        (True, False, "openai", "test"),
+        (False, True, "openai", "test"),
+        # Thinking before the last user message is already dropped in the
+        # step request.
+        (False, False, "anthropic", "claude-haiku-4-5"),
+    ],
+    ids=["after-answer", "mid-run", "request-only-context", "budget-thinking-earlier"],
+)
+def test_summary_request_is_the_cacheable_prefix_with_one_instruction(
+    mid_run: bool, request_context: bool, provider: str, model_name: str
+) -> None:
+    model = ContextModel(
+        max_input_tokens=64000, model_provider=provider, model_name=model_name
+    )
+    history = _cached_history(mid_run=mid_run)
+    if provider == "anthropic":
+        history[3] = history[3].model_copy(
+            update={"content": [SIGNED_THINKING, TextContent(text="Old answer")]}
+        )
+    prepared = (
+        CACHED_PREFIX_STEP.model_copy(
+            update={
+                "assemble_messages": lambda messages: [
+                    *messages,
+                    UserMessage(content=REQUEST_CONTEXT),
+                ]
+            }
+        )
+        if request_context
+        else CACHED_PREFIX_STEP
+    )
+    source = _fill(model, history, 0.9, prepared)
+    budget = context_budget(model)
+    step_request = prepared.generation_request(source, tools=CACHED_PREFIX_TOOLS)
+    assert budget.trigger < request_tokens(step_request)
+
+    run, request = _compact(model, source, prepared)
+
+    # The instruction follows the cached prefix; the uncached tail stays out.
+    assert model.summaries == [
+        step_request.model_copy(
+            update={
+                "messages": [
+                    *step_request.messages[: len(source)],
+                    UserMessage(
+                        content=AGENT_COMPACTION_PROMPT.format(
+                            summary_tokens=budget.summary
+                        )
+                    ),
+                ]
+            }
+        )
+    ]
+    assert f"at most {budget.summary} tokens" in model.summaries[0].messages[-1].text
+    assert all(
+        REQUEST_CONTEXT not in message.text for message in model.summaries[0].messages
+    )
+    assert [context.flow for context in model.contexts] == [
+        LLMFlow.CHAT_HISTORY_SUMMARIZATION
+    ]
+    checkpoint = run.snapshot().checkpoint
+    assert checkpoint is not None
+    assert checkpoint.covered_through_message_id == "result"
+    assert checkpoint.summary.startswith("Summary revision 1")
+    working = working_messages(source, checkpoint)
+    assert request.messages[: len(working)] == working
+    assert request_tokens(request) < budget.trigger
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        AssistantMessage(content=[ToolCall(id="new", name="lookup", arguments={})]),
+        AssistantMessage(
+            content=[
+                TextContent(text="Partial summary"),
+                ToolCall(id="new", name="lookup", arguments={}),
+            ]
+        ),
+        AssistantMessage(content=[TextContent(text="  ")]),
+        AssistantMessage(
+            content=[TextContent(text="Partial summary")], stop_reason="error"
+        ),
+        AssistantMessage(
+            content=[TextContent(text="Partial summary")], stop_reason="aborted"
+        ),
+        AssistantMessage(
+            content=[TextContent(text="Partial summary")], stop_reason="length"
+        ),
+        AssistantMessage(content=[TextContent(text="Long summary. " * 3000)]),
+        RuntimeError("Summary provider unavailable"),
+    ],
+    ids=[
+        "tool-call",
+        "text-and-tool-call",
+        "empty",
+        "error",
+        "aborted",
+        "length",
+        "over-target",
+        "raised",
+    ],
+)
+def test_unusable_cached_prefix_summary_falls_back_to_batches(
+    reply: AssistantMessage | Exception,
+) -> None:
+    model = ContextModel(max_input_tokens=64000, summary_replies=[reply])
+    source = _fill(model, _cached_history(), 0.9)
+
+    run, _ = _compact(model, source)
+
+    cached_prefix, *batches = model.summaries
+    assert cached_prefix.tools == list(CACHED_PREFIX_TOOLS)
+    assert batches
+    for batch in batches:
+        assert not batch.tools
+        assert batch.options.tool_choice == ToolChoiceOptions.NONE
+        assert batch.options.reasoning_effort == ReasoningEffort.OFF
+    checkpoint = run.snapshot().checkpoint
+    assert checkpoint is not None
+    assert checkpoint.summary.startswith(f"Summary revision {len(model.summaries)}")
+    assert checkpoint.covered_through_message_id == "result"
+
+
+def test_cached_prefix_summary_that_keeps_the_context_size_falls_back_to_batches() -> (
+    None
+):
+    model = ContextModel(
+        max_input_tokens=64000,
+        summary_replies=[
+            AssistantMessage(content=[TextContent(text="Detailed summary. " * 100)])
+        ],
+    )
+    # The large result cannot anchor the cutoff, so the summary covers only
+    # the short first turn and must stay shorter than it.
+    history = [
+        *_cached_history()[:4],
+        UserMessage(id="question-2", content="Second question", cacheable=True),
+        AssistantMessage(
+            id="call-2",
+            content=[ToolCall(id="second", name="lookup", arguments={})],
+            cacheable=True,
+        ),
+        ToolResultMessage(
+            id="result-2",
+            tool_call_id="second",
+            tool_name="lookup",
+            content="",
+            metadata=CompactionMetadata(allow_compaction_cutoff=False),
+            cacheable=True,
+        ),
+        UserMessage(id="task", content=TASK, cacheable=True),
+    ]
+    history[2] = history[2].model_copy(update={"content": "Old evidence"})
+    source = _fill(model, history, 0.9)
+
+    run, _ = _compact(model, source)
+
+    assert len(model.summaries) == 2
+    assert model.summaries[0].tools and not model.summaries[1].tools
+    checkpoint = run.snapshot().checkpoint
+    assert checkpoint is not None
+    assert checkpoint.summary.startswith("Summary revision 2")
+    assert checkpoint.covered_through_message_id == "question-2"
+
+
+@pytest.mark.parametrize(
+    ("share", "force", "options", "cacheable", "provider", "model_name"),
+    [
+        (0.98, False, {}, True, "openai", "test"),
+        (0.9, True, {}, True, "openai", "test"),
+        (
+            0.9,
+            False,
+            {"tool_choice": ToolChoiceOptions.REQUIRED},
+            True,
+            "openai",
+            "test",
+        ),
+        (
+            0.9,
+            False,
+            {"tool_choice": NamedToolChoice(name="lookup")},
+            True,
+            "openai",
+            "test",
+        ),
+        (
+            0.9,
+            False,
+            {"structured_response_format": {"type": "json_object"}},
+            True,
+            "openai",
+            "test",
+        ),
+        (0.9, False, {}, False, "openai", "test"),
+        (0.9, False, {}, True, "anthropic", "claude-haiku-4-5"),
+    ],
+    ids=[
+        "no-room-for-summary",
+        "provider-rejected",
+        "required",
+        "named",
+        "response-format",
+        "history-outside-cached-prefix",
+        "budget-thinking-tool-loop",
+    ],
+)
+def test_summary_uses_batches_when_the_step_request_cannot_hold_it(
+    share: float,
+    force: bool,
+    options: dict[str, ToolChoice | dict[str, JsonValue]],
+    cacheable: bool,
+    provider: str,
+    model_name: str,
+) -> None:
+    model = ContextModel(
+        max_input_tokens=64000, model_provider=provider, model_name=model_name
+    )
+    history = [
+        message.model_copy(update={"cacheable": cacheable})
+        for message in _cached_history(mid_run=True)
+    ]
+    prepared = CACHED_PREFIX_STEP.model_copy(
+        update={"options": CACHED_PREFIX_STEP.options.model_copy(update=options)}
+    )
+    source = _fill(model, history, share, prepared)
+
+    run, _ = _compact(model, source, prepared, force=force)
+
+    assert model.summaries
+    assert all(not summary.tools for summary in model.summaries)
+    checkpoint = run.snapshot().checkpoint
+    assert checkpoint is not None
+    assert checkpoint.summary.startswith("Summary revision")
+    assert checkpoint.covered_through_message_id == "result"
+
+
+def test_summary_uses_batches_when_an_uncached_message_ends_the_summarized_range() -> (
+    None
+):
+    model = ContextModel(max_input_tokens=64000)
+    unit = "Evidence "
+    pasted = unit * (
+        int(context_budget(model).input_limit * 0.9) // count_tokens(unit * 100) * 100
+    )
+    # The large uncached message anchors the cutoff after the last cached output.
+    source = [
+        *_cached_history()[:4],
+        UserMessage(id="pasted", content=pasted),
+        AssistantMessage(
+            id="answer-2", content=[TextContent(text="Noted.")], cacheable=True
+        ),
+        UserMessage(id="task", content=TASK, cacheable=True),
+    ]
+
+    run, _ = _compact(model, source)
+
+    assert model.summaries
+    assert all(not summary.tools for summary in model.summaries)
+    assert any(pasted in summary.messages[0].text for summary in model.summaries)
+    checkpoint = run.snapshot().checkpoint
+    assert checkpoint is not None
+    assert checkpoint.covered_through_message_id == "pasted"
+
+
+def test_summary_timeout_leaves_no_time_for_batches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    elapsed = 0.0
+    monkeypatch.setattr("onyx.agents.compaction.monotonic", lambda: elapsed)
+
+    class TimingOutModel(ContextModel):
+        def invoke(
+            self, request: GenerationRequest, context: GenerationContext | None = None
+        ) -> AssistantMessage:
+            nonlocal elapsed
+            if context and context.flow == LLMFlow.CHAT_HISTORY_SUMMARIZATION:
+                self.summaries.append(request)
+                elapsed += SUMMARY_TIMEOUT_SECONDS
+                raise LLMTimeoutError("Summary timed out")
+            return super().invoke(request, context)
+
+    model = TimingOutModel(max_input_tokens=64000)
+    source = _fill(model, _cached_history(), 0.9)
+
+    run, request = _compact(model, source)
+
+    # The request still fits, so it goes out unchanged without a checkpoint.
+    assert len(model.summaries) == 1 and model.summaries[0].tools
+    assert run.snapshot().checkpoint is None
+    assert (
+        request.messages
+        == CACHED_PREFIX_STEP.generation_request(
+            source, tools=CACHED_PREFIX_TOOLS
+        ).messages
+    )
 
 
 @pytest.mark.parametrize("reject_first", [False, True])
@@ -1001,6 +1488,68 @@ def test_truncation_preserves_the_user_task_before_an_agent_result() -> None:
         message.text for message in working_messages(source, checkpoint, input_start=1)
     ]
     assert size == input_limit
+
+
+def test_compaction_drops_skill_messages_and_keeps_the_question_as_the_task() -> None:
+    model = ContextModel()
+    version_id = uuid4()
+    question = ChatHistoryMessage(
+        id=1,
+        message_type=MessageType.USER,
+        message=TASK,
+        token_count=0,
+        files=[],
+        is_clarification=False,
+        skill_messages=picked_skill_messages(
+            "chat:1",
+            [RecordedSkillMention(name="triage", version_id=version_id)],
+            [
+                PickedSkillMessage(
+                    version_id=version_id,
+                    content="<skill>\n<name>triage</name>\nSort by area.\n</skill>",
+                    token_count=9,
+                )
+            ],
+        ),
+        response_messages=[],
+    )
+    history: list[Message] = [
+        *convert_chat_history([question], files=[], vm_paths={}).messages,
+        AssistantMessage(
+            id="work", content=[TextContent(text="Earlier research context. " * 300)]
+        ),
+        UserMessage(
+            id="child-delivery",
+            content="Child research findings",
+            metadata=InputMessageMetadata(
+                source=InputSource.AGENT_RESULT, source_run_id="child"
+            ),
+        ),
+    ]
+    skill_text = "<skill>\n<name>triage</name>\nSort by area.\n</skill>"
+    assert [message.text for message in history[:2]] == [TASK, skill_text]
+
+    # A cut never falls between the question and its skill.
+    assert 1 not in history_boundaries(history, input_start=0)
+    checkpoint = compact_history(
+        model,
+        history,
+        None,
+        GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        input_start=0,
+    )
+
+    # The summary reads the skill; compacted history keeps the question as the
+    # task and drops its skill.
+    assert checkpoint.covered_through_message_id == "work"
+    assert any(skill_text in summary.messages[0].text for summary in model.summaries)
+    assert [
+        message.text for message in working_messages(history, checkpoint, input_start=0)
+    ] == [
+        f"Conversation summary:\n{checkpoint.summary}",
+        TASK,
+        "Child research findings",
+    ]
 
 
 def test_truncation_validates_boundaries_once_across_candidates() -> None:
@@ -1238,8 +1787,10 @@ def test_compaction_identity_survives_suspension_and_resume(
             ],
             checkpoint=checkpoint,
         ),
-        before_tool_call=lambda _: PendingToolInput(
-            request_id="approval", prompt="Read evidence?", mode=InputMode.EXECUTE
+        feature=RunHooks(
+            before_tool_call=lambda _: PendingToolInput(
+                request_id="approval", prompt="Read evidence?", mode=InputMode.EXECUTE
+            )
         ),
     )
     run = agent.start(

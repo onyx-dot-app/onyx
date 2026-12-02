@@ -116,8 +116,7 @@ from onyx.connectors.sharepoint.source_operations import (
     GRAPH_API_VERSION,
     SharepointSourceOperations,
 )
-from onyx.file_processing.extract_file_text import get_file_ext
-from onyx.file_processing.file_types import OnyxFileExtensions
+from onyx.file_processing.file_types import is_indexable_file_type
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -187,7 +186,6 @@ _SITES_VISIBLE_CHECK_ID = "sharepoint_sites_visible"
 _CONFIGURED_SITES_CHECK_ID = "sharepoint_configured_sites"
 _CONFIGURED_LIBRARIES_CHECK_ID = "sharepoint_configured_libraries"
 _CERTIFICATE_CHECK_ID = "sharepoint_certificate_auth"
-_GROUP_ENUMERATION_CHECK_ID = "sharepoint_entra_group_enumeration"
 # The two site checks are alternatives: only one applies to a config.
 _SITE_CHECK_IDS: tuple[str, ...] = (
     _SITES_VISIBLE_CHECK_ID,
@@ -207,17 +205,9 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "sharepoint_site_group_members_read": (_CERTIFICATE_CHECK_ID,),
     "sharepoint_document_permissions_read": (_CERTIFICATE_CHECK_ID,),
     "sharepoint_page_permissions_read": (_CERTIFICATE_CHECK_ID,),
-    _GROUP_ENUMERATION_CHECK_ID: (_SIGN_IN_CHECK_ID,),
-    # The certificate too: both start from a site's SharePoint REST
-    # permissions.
-    "sharepoint_entra_group_members_read": (
-        _GROUP_ENUMERATION_CHECK_ID,
-        _CERTIFICATE_CHECK_ID,
-    ),
-    "sharepoint_entra_nested_groups_read": (
-        _GROUP_ENUMERATION_CHECK_ID,
-        _CERTIFICATE_CHECK_ID,
-    ),
+    # Both start from a site's SharePoint REST permissions.
+    "sharepoint_entra_group_members_read": (_CERTIFICATE_CHECK_ID,),
+    "sharepoint_entra_nested_groups_read": (_CERTIFICATE_CHECK_ID,),
 }
 
 
@@ -595,7 +585,7 @@ def _is_indexable_file(
     no file facet and no content to read."""
     if item.file is None or item.is_tombstone:
         return False
-    if get_file_ext(item.name or "") not in OnyxFileExtensions.ALL_ALLOWED_EXTENSIONS:
+    if not is_indexable_file_type(item.name or "", None, allow_images=True):
         return False
     data: DriveItemData = DriveItemData.from_graph_json(item.to_graph_json())
     # The same path indexing matches the exclusions against.
@@ -1760,43 +1750,6 @@ class _EntraGroupMembersCheck(_SharepointCheck):
         )
 
 
-class _EntraGroupEnumerationCheck(_SharepointCheck):
-    """The tenant-wide group listing and one member page, the reads behind
-    exhaustive Entra enumeration."""
-
-    def __init__(self) -> None:
-        super().__init__(
-            capability=CredentialCapability.EXTERNAL_GROUP_SYNC,
-            check_id=_GROUP_ENUMERATION_CHECK_ID,
-            display_name="List groups",
-            remediation=_GROUPS_REMEDIATION,
-        )
-
-    def applies(self, form_state: FormState[SharepointConnectorConfig]) -> bool:
-        return form_state.config.exhaustive_ad_enumeration
-
-    def run(self, context: CapabilityCheckContext) -> CheckOutput:
-        gateway: SharepointSourceOperations = _gateway(context)
-        group: EntraGroup | None = _first_listed_group(gateway)
-        if group is None:
-            _raise_row(
-                NothingToCheckError,
-                "The tenant lists no named Entra group.",
-                _row("No Entra groups to test", "The tenant listed no group."),
-            )
-        name: str = group.display_name or group.id
-        if not _read_member_page(gateway, group.id, name):
-            raise InconclusiveValidationError(
-                f"Entra group {group.id} went away before its members were read.",
-                summary="Sample group disappeared",
-                description=(
-                    "The group was deleted between the listing and the member "
-                    "read.\nRe-run the checks."
-                ),
-            )
-        return CheckOutput(summary=fit_summary("Listed groups, read ", name))
-
-
 class _FileGone(Exception):
     """The sample file went away between the listing and a read."""
 
@@ -2164,6 +2117,5 @@ def build_sharepoint_group_sync_checks() -> list[CapabilityCheck]:
         _CertificateAuthCheck(capability),
         _SitePermissionsCheck(capability),
         _SiteGroupMembersCheck(capability),
-        _EntraGroupEnumerationCheck(),
         _EntraGroupMembersCheck(),
     ]

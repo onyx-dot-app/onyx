@@ -6,8 +6,15 @@ import {
   MOCK_LLM_DEFAULT_MODEL,
   MOCK_LLM_MODELS,
   addMockLlmConversation,
+  getMockLlmConversationRequests,
   mockLlmNonce,
 } from "@tests/e2e/utils/mockLlm";
+import {
+  createSkill,
+  deleteSkill,
+  skillMessage,
+  uniqueSkillName,
+} from "@tests/e2e/utils/skills";
 
 test.describe("Message Edit and Regenerate Tests @code-mode", () => {
   test.beforeEach(async ({ page }) => {
@@ -65,13 +72,8 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     await expect(switcherSpan).toBeVisible();
     await expect(switcherSpan).toContainText("3/3");
 
-    // Navigate to previous version - click the first svg icon's parent (left chevron)
-    await switcherSpan
-      .locator("..")
-      .locator("svg")
-      .first()
-      .locator("..")
-      .click();
+    // Navigate to previous version
+    await chat.selectPreviousVersion();
 
     // Check we're now at "2 / 3"
     switcherSpan = page.getByTestId("MessageSwitcher/container").first();
@@ -80,12 +82,7 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     await expect(chat.aiMessage()).toContainText("Six.");
 
     // Navigate to first version - re-find the button each time
-    await switcherSpan
-      .locator("..")
-      .locator("svg")
-      .first()
-      .locator("..")
-      .click();
+    await chat.selectPreviousVersion();
 
     // Check we're now at "1 / 3"
     switcherSpan = page.getByTestId("MessageSwitcher/container").first();
@@ -93,13 +90,8 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     await expect(switcherSpan).toContainText("1/3");
     await expect(chat.aiMessage()).toContainText("Four.");
 
-    // Navigate forward using next button - click the last svg icon's parent (right chevron)
-    await switcherSpan
-      .locator("..")
-      .locator("svg")
-      .last()
-      .locator("..")
-      .click();
+    // Navigate forward using next button
+    await chat.selectNextVersion();
 
     // Check we're back at "2 / 3"
     switcherSpan = page.getByTestId("MessageSwitcher/container").first();
@@ -108,7 +100,50 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     await expect(chat.aiMessage()).toContainText("Six.");
   });
 
+  test("an edit that keeps a picked skill's text resends its mention", async ({
+    page,
+  }) => {
+    const chat = new ChatPage(page);
+    const nonce = mockLlmNonce();
+    const name = uniqueSkillName("edited");
+    const instructions = `Edited skill ${nonce}.`;
+    const skill = await createSkill(page.request, name, instructions);
+    try {
+      await addMockLlmConversation({
+        name: nonce,
+        conditions: { prompt_contains: [nonce] },
+        replies: [{ text: "First answer." }, { text: "Edited answer." }],
+      });
+      // The composer fetched the user's skills before this one existed.
+      await chat.goto(undefined, { skills: true });
+      await chat.inputBar.typeText(
+        `Review ${nonce} with @${name.slice(0, -1)}`
+      );
+      await chat.inputBar.pickSkill(name, "Enter");
+      await chat.inputBar.send();
+      await chat.expectAnswerParagraph("First answer.");
+      await chat.inputBar.expectIdle();
+
+      // The composer keeps the skill tile; typed text adds to the message.
+      await chat.startHumanMessageEdit();
+      await chat.inputBar.typeText(" again");
+      await chat.submitHumanMessageEdit();
+      await chat.expectAnswerParagraph("Edited answer.");
+      await chat.expectHumanMessage(`Review ${nonce} with @${name} again`);
+      await expect(chat.skillMentionChips(0)).toHaveText([`@${name}`]);
+      const [, edited] = await getMockLlmConversationRequests(nonce);
+      const text = edited!.messages
+        .map((message) => message.content)
+        .join("\n");
+      expect(text).toContain(" again");
+      expect(text).toContain(skillMessage(name, instructions));
+    } finally {
+      await deleteSkill(page.request, skill.id);
+    }
+  });
+
   test("Message regeneration with model selection", async ({ page }) => {
+    const chat = new ChatPage(page);
     // make sure we're using something other than the default mock model, otherwise
     // the below will fail since we need to switch to a different model for the test
     await switchModel(page, MOCK_LLM_MODELS[1].displayName);
@@ -162,12 +197,7 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     await expect(messageContent).toHaveText(regeneratedAnswer);
 
     // Navigate to previous version
-    await messageSwitcher
-      .locator("..")
-      .locator("svg")
-      .first()
-      .locator("..")
-      .click();
+    await chat.selectPreviousVersion();
 
     // Verify we're at "1 / 2"
     let switcherSpan = page.getByTestId("MessageSwitcher/container").first();
@@ -178,12 +208,7 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     await expect(messageContent).toHaveText(originalAnswer);
 
     // Navigate back to regenerated version
-    await switcherSpan
-      .locator("..")
-      .locator("svg")
-      .last()
-      .locator("..")
-      .click();
+    await chat.selectNextVersion();
 
     // Verify we're back at "2 / 2"
     switcherSpan = page.getByTestId("MessageSwitcher/container").first();

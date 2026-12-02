@@ -144,8 +144,8 @@ run "default_pools_are_main_and_index" {
   command = plan
 
   assert {
-    condition     = toset(keys(google_container_node_pool.this)) == toset(["main", "index"])
-    error_message = "By default only main and the document-index pool should exist."
+    condition     = toset(keys(google_container_node_pool.this)) == toset(["main", "index", "sandbox"])
+    error_message = "By default main, the document-index pool and the sandbox pool should exist."
   }
 
   assert {
@@ -255,7 +255,8 @@ run "index_pool_can_be_turned_off" {
   command = plan
 
   variables {
-    index_node_pool_enabled = false
+    index_node_pool_enabled  = false
+    enable_sandbox_node_pool = false
   }
 
   assert {
@@ -270,6 +271,7 @@ run "optional_pools_are_tainted_and_labelled" {
   variables {
     enable_gpu_node_pool     = true
     enable_sandbox_node_pool = true
+    craft_sandbox_runtime    = "pod"
   }
 
   assert {
@@ -348,21 +350,101 @@ run "gvisor_can_be_turned_on" {
   }
 }
 
-run "the_sandbox_pool_runs_pods_by_default" {
+run "the_default_sandbox_pool_is_firecracker" {
+  command = plan
+
+  assert {
+    condition     = one(google_container_node_pool.this["sandbox"].node_config[0].advanced_machine_features).enable_nested_virtualization == true
+    error_message = "By default the sandbox pool must run Firecracker on the KVM-capable n2-standard-8 type."
+  }
+
+  assert {
+    condition     = google_container_node_pool.this["sandbox"].node_config[0].labels["onyx.app/kvm"] == "true"
+    error_message = "The default sandbox pool must carry the onyx.app/kvm label the host agent selects."
+  }
+
+  assert {
+    condition     = length(google_service_account.workload) == 1
+    error_message = "The default Firecracker pool needs the GCS signing service account."
+  }
+
+  assert {
+    condition     = output.craft_sandbox_runtime == "firecracker" && yamldecode(output.sandbox_helm_values).craft.sandboxRuntime == "auto"
+    error_message = "A Firecracker pool must output craft.sandboxRuntime: auto, so the chart picks Firecracker from the registered nodes."
+  }
+}
+
+run "auto_falls_back_to_pod_without_kvm" {
+  command = plan
+
+  variables {
+    sandbox_node_machine_type          = "n2d-standard-8"
+    enable_craft_pod_sandbox_node_pool = true
+  }
+
+  assert {
+    condition = (
+      output.craft_sandbox_runtime == "pod" &&
+      length(google_container_node_pool.this["sandbox"].node_config[0].advanced_machine_features) == 0 &&
+      !contains(keys(google_container_node_pool.this["sandbox"].node_config[0].labels), "onyx.app/kvm") &&
+      !contains(keys(google_container_node_pool.this), "sandboxpod")
+    )
+    error_message = "auto must pick the pod runtime on an AMD type and make no extra pod sandbox pool."
+  }
+}
+
+run "auto_falls_back_to_pod_with_gvisor" {
+  command = plan
+
+  variables {
+    sandbox_gvisor_enabled = true
+  }
+
+  assert {
+    condition     = output.craft_sandbox_runtime == "pod"
+    error_message = "A gVisor pool has no /dev/kvm, so auto must pick the pod runtime."
+  }
+}
+
+run "the_sandbox_pool_can_be_turned_off" {
+  command = plan
+
+  variables {
+    enable_sandbox_node_pool = false
+  }
+
+  assert {
+    condition = (
+      !contains(keys(google_container_node_pool.this), "sandbox") &&
+      output.craft_sandbox_runtime == null &&
+      yamldecode(output.sandbox_helm_values).craft.sandboxRuntime == "auto" &&
+      length(google_service_account.workload) == 0
+    )
+    error_message = "enable_sandbox_node_pool = false must make no sandbox pool and keep the chart default runtime."
+  }
+}
+
+run "the_pod_runtime_runs_pods" {
   command = plan
 
   variables {
     enable_sandbox_node_pool = true
+    craft_sandbox_runtime    = "pod"
   }
 
   assert {
     condition     = length(google_container_node_pool.this["sandbox"].node_config[0].advanced_machine_features) == 0
-    error_message = "Nested virtualization stays off unless craft_sandbox_runtime asks for Firecracker."
+    error_message = "Nested virtualization stays off with the pod runtime."
   }
 
   assert {
     condition     = length(google_container_node_pool.this["sandbox"].node_config[0].linux_node_config) == 0
-    error_message = "The default pool gets no sysctls."
+    error_message = "A pod-runtime pool gets no sysctls."
+  }
+
+  assert {
+    condition     = output.craft_sandbox_runtime == "pod" && yamldecode(output.sandbox_helm_values).craft.sandboxRuntime == "pod"
+    error_message = "A pod-runtime pool must output craft.sandboxRuntime: pod."
   }
 
   assert {
@@ -375,6 +457,11 @@ run "the_sandbox_pool_runs_pods_by_default" {
       "workload=sandbox:NO_SCHEDULE",
     ]
     error_message = "Pod-runtime sandbox pools carry only the workload taint, so pod sandboxes still land there."
+  }
+
+  assert {
+    condition     = google_container_node_pool.this["sandbox"].initial_node_count == 0
+    error_message = "A pod-runtime sandbox pool starts empty: sandbox pods make the autoscaler add a node."
   }
 }
 
@@ -423,6 +510,150 @@ run "firecracker_turns_on_nested_virtualization" {
     condition     = length(google_container_node_pool.this["main"].node_config[0].advanced_machine_features) == 0
     error_message = "Only the sandbox pool gets nested virtualization."
   }
+
+  assert {
+    condition     = !contains(keys(google_container_node_pool.this), "sandboxpod")
+    error_message = "The pod sandbox pool is opt-in."
+  }
+
+  # Only the host agent DaemonSet runs here, and DaemonSets never make the
+  # autoscaler add a node.
+  assert {
+    condition     = google_container_node_pool.this["sandbox"].initial_node_count == 1
+    error_message = "The Firecracker pool must start with a node, or the host agent never gets one."
+  }
+}
+
+run "firecracker_with_pod_sandbox_pool" {
+  command = plan
+
+  variables {
+    enable_sandbox_node_pool           = true
+    craft_sandbox_runtime              = "firecracker"
+    enable_craft_pod_sandbox_node_pool = true
+  }
+
+  assert {
+    condition = (
+      google_container_node_pool.this["sandboxpod"].node_config[0].labels == tomap({ "onyx.app/workload" = "sandbox" }) &&
+      [for t in google_container_node_pool.this["sandboxpod"].node_config[0].taint : "${t.key}=${t.value}:${t.effect}"] == ["workload=sandbox:NO_SCHEDULE"]
+    )
+    error_message = "The pod sandbox pool must match the chart's sandboxPod selector and toleration, with no onyx.app/kvm label or taint."
+  }
+
+  assert {
+    condition = (
+      google_container_node_pool.this["sandboxpod"].node_config[0].machine_type == "n2-standard-4" &&
+      one(google_container_node_pool.this["sandboxpod"].autoscaling).total_min_node_count == 1 &&
+      one(google_container_node_pool.this["sandboxpod"].autoscaling).total_max_node_count == 2 &&
+      google_container_node_pool.this["sandboxpod"].node_config[0].disk_size_gb == 200
+    )
+    error_message = "The pod sandbox pool defaults to n2-standard-4, 1 to 2 nodes, with the sandbox disk size."
+  }
+
+  assert {
+    condition = (
+      length(google_container_node_pool.this["sandboxpod"].node_config[0].advanced_machine_features) == 0 &&
+      length(google_container_node_pool.this["sandboxpod"].node_config[0].linux_node_config) == 0 &&
+      length(google_container_node_pool.this["sandboxpod"].node_config[0].sandbox_config) == 0
+    )
+    error_message = "The pod sandbox pool gets no nested virtualization, no Firecracker sysctls and no gVisor."
+  }
+
+  assert {
+    condition = (
+      one(one(google_container_node_pool.this["sandboxpod"].node_config).workload_metadata_config).mode == "GKE_METADATA" &&
+      one(one(google_container_node_pool.this["sandboxpod"].node_config).shielded_instance_config).enable_secure_boot
+    )
+    error_message = "The pod sandbox pool keeps the hardening of every other pool."
+  }
+
+  assert {
+    condition = (
+      google_container_node_pool.this["sandbox"].node_config[0].labels["onyx.app/kvm"] == "true" &&
+      [for t in google_container_node_pool.this["sandbox"].node_config[0].taint : "${t.key}=${t.value}:${t.effect}"] == [
+        "workload=sandbox:NO_SCHEDULE",
+        "onyx.app/kvm=true:NO_SCHEDULE",
+      ]
+    )
+    error_message = "The Firecracker pool keeps its own label and taint next to the pod pool."
+  }
+
+  assert {
+    condition     = google_container_node_pool.this["sandboxpod"].initial_node_count == 1
+    error_message = "The pod sandbox pool must start with a node for the image prepuller DaemonSet."
+  }
+}
+
+run "the_pod_sandbox_pool_can_be_sized" {
+  command = plan
+
+  variables {
+    enable_sandbox_node_pool            = true
+    craft_sandbox_runtime               = "firecracker"
+    enable_craft_pod_sandbox_node_pool  = true
+    craft_pod_sandbox_node_machine_type = "n2-standard-8"
+    craft_pod_sandbox_node_min_count    = 0
+    craft_pod_sandbox_node_max_count    = 4
+  }
+
+  assert {
+    condition = (
+      google_container_node_pool.this["sandboxpod"].node_config[0].machine_type == "n2-standard-8" &&
+      one(google_container_node_pool.this["sandboxpod"].autoscaling).total_min_node_count == 0 &&
+      one(google_container_node_pool.this["sandboxpod"].autoscaling).total_max_node_count == 4
+    )
+    error_message = "The pod sandbox pool should take the given machine type and counts."
+  }
+
+  assert {
+    condition     = google_container_node_pool.this["sandboxpod"].initial_node_count == 0
+    error_message = "A pod sandbox pool with min 0 starts empty."
+  }
+}
+
+run "a_caller_pool_named_sandboxpod_still_starts_empty" {
+  command = plan
+
+  variables {
+    enable_sandbox_node_pool = true
+    craft_sandbox_runtime    = "firecracker"
+    node_pools = {
+      main = {}
+      sandboxpod = {
+        taints = [{ key = "workload", value = "sandbox", effect = "NO_SCHEDULE" }]
+      }
+    }
+  }
+
+  assert {
+    condition     = google_container_node_pool.this["sandboxpod"].initial_node_count == 0
+    error_message = "Only the module's own pod sandbox pool starts with a node; a caller's tainted pool starts empty."
+  }
+}
+
+run "pod_sandbox_pool_needs_firecracker" {
+  command = plan
+
+  variables {
+    enable_sandbox_node_pool           = true
+    craft_sandbox_runtime              = "pod"
+    enable_craft_pod_sandbox_node_pool = true
+  }
+
+  expect_failures = [var.enable_craft_pod_sandbox_node_pool]
+}
+
+run "pod_sandbox_pool_needs_the_sandbox_pool" {
+  command = plan
+
+  variables {
+    enable_sandbox_node_pool           = false
+    craft_sandbox_runtime              = "firecracker"
+    enable_craft_pod_sandbox_node_pool = true
+  }
+
+  expect_failures = [var.enable_craft_pod_sandbox_node_pool]
 }
 
 run "firecracker_accepts_c3" {
@@ -592,6 +823,11 @@ run "a_long_cluster_name_still_gives_a_valid_node_account_id" {
 run "the_workload_principal_names_the_service_account" {
   command = plan
 
+  # The pod runtime keeps the direct principal; Firecracker maps a Google account.
+  variables {
+    craft_sandbox_runtime = "pod"
+  }
+
   override_resource {
     target          = google_container_cluster.this
     override_during = plan
@@ -619,6 +855,11 @@ run "the_workload_principal_names_the_service_account" {
 run "the_namespace_is_created_before_the_service_account" {
   command = plan
 
+  # The pod runtime keeps the direct principal; Firecracker maps a Google account.
+  variables {
+    craft_sandbox_runtime = "pod"
+  }
+
   assert {
     condition     = kubernetes_namespace.workload[0].metadata[0].name == "onyx"
     error_message = "On a fresh cluster nothing else has made the namespace, and the service account cannot exist without it."
@@ -637,11 +878,12 @@ run "the_namespace_is_created_before_the_service_account" {
   }
 }
 
-run "the_default_runtime_creates_no_google_service_account" {
+run "the_pod_runtime_creates_no_google_service_account" {
   command = plan
 
   variables {
     enable_sandbox_node_pool = true
+    craft_sandbox_runtime    = "pod"
   }
 
   assert {
@@ -730,6 +972,7 @@ run "the_namespace_can_be_left_to_something_else" {
   variables {
     create_workload_namespace = false
     workload_namespace        = "onyx-prod"
+    craft_sandbox_runtime     = "pod"
   }
 
   assert {
@@ -1021,6 +1264,33 @@ run "rejects_a_sandbox_pool_that_would_replace_a_defined_one" {
   }
 
   expect_failures = [var.enable_sandbox_node_pool]
+}
+
+run "rejects_a_pod_sandbox_pool_that_would_replace_a_defined_one" {
+  command = plan
+
+  variables {
+    enable_sandbox_node_pool           = true
+    craft_sandbox_runtime              = "firecracker"
+    enable_craft_pod_sandbox_node_pool = true
+    node_pools = {
+      main       = {}
+      sandboxpod = {}
+    }
+  }
+
+  expect_failures = [var.enable_craft_pod_sandbox_node_pool]
+}
+
+run "rejects_a_pod_sandbox_pool_whose_max_is_below_its_min" {
+  command = plan
+
+  variables {
+    craft_pod_sandbox_node_min_count = 3
+    craft_pod_sandbox_node_max_count = 2
+  }
+
+  expect_failures = [var.craft_pod_sandbox_node_max_count]
 }
 
 run "rejects_a_sandbox_disk_too_small_for_one_pod" {

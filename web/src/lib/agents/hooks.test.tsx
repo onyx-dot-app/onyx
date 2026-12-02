@@ -1,0 +1,165 @@
+import { act, deferred, renderHook } from "@tests/setup/test-utils";
+import { usePinnedAgents } from "@/lib/agents/hooks";
+import { pinAgents } from "@/lib/agents/svc";
+import { useUser } from "@/providers/UserProvider";
+import type { UserResolution } from "@/providers/UserProvider";
+import type { MinimalAgent } from "@/lib/agents/types";
+
+const agents = [
+  { id: 1, name: "One" },
+  { id: 2, name: "Two" },
+  { id: 3, name: "Three" },
+] as unknown as MinimalAgent[];
+
+jest.mock("swr", () => ({
+  __esModule: true,
+  default: () => ({
+    data: agents,
+    error: undefined,
+    isLoading: false,
+    mutate: jest.fn(),
+  }),
+  useSWRConfig: () => ({ mutate: jest.fn() }),
+}));
+jest.mock("@/providers/UserProvider", () => ({ useUser: jest.fn() }));
+jest.mock("@/lib/agents/svc", () => ({ pinAgents: jest.fn() }));
+
+function signedIn(userResolution: UserResolution, pinned: number[]) {
+  jest.mocked(useUser).mockReturnValue({
+    user:
+      userResolution === "resolved"
+        ? { id: "user-1", preferences: { pinned_assistants: pinned } }
+        : null,
+    userResolution,
+    refreshUser: jest.fn(),
+  } as unknown as ReturnType<typeof useUser>);
+}
+
+beforeEach(() => jest.mocked(pinAgents).mockReset());
+
+describe("usePinnedAgents", () => {
+  it("writes nothing while /api/me is unavailable, so saved pins stay", async () => {
+    signedIn("unavailable", []);
+    const { result } = renderHook(() => usePinnedAgents());
+
+    expect(result.current.canWritePins).toBe(false);
+    await act(() => result.current.togglePinnedAgent(agents[1]!, true));
+    expect(pinAgents).not.toHaveBeenCalled();
+    // A reorder is a user action, so its refusal reaches the caller.
+    await expect(
+      result.current.updatePinnedAgents([agents[1]!])
+    ).rejects.toThrow();
+    expect(pinAgents).not.toHaveBeenCalled();
+  });
+
+  it("does not roll a failed write back over a later one", async () => {
+    signedIn("resolved", [1]);
+    const first = deferred<void>();
+    jest
+      .mocked(pinAgents)
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(undefined);
+    const { result } = renderHook(() => usePinnedAgents());
+
+    let firstWrite: Promise<void> = Promise.resolve();
+    act(() => {
+      firstWrite = result.current.togglePinnedAgent(agents[1]!, true);
+    });
+    await act(() => result.current.togglePinnedAgent(agents[2]!, true));
+    await act(async () => {
+      first.reject(new Error("failed"));
+      await expect(firstWrite).rejects.toThrow("failed");
+    });
+
+    expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([
+      1, 2, 3,
+    ]);
+  });
+
+  it("puts back the saved pins when overlapping writes both fail", async () => {
+    signedIn("resolved", [1]);
+    const first = deferred<void>();
+    const second = deferred<void>();
+    jest
+      .mocked(pinAgents)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const { result } = renderHook(() => usePinnedAgents());
+
+    const writes: Promise<void>[] = [];
+    act(() => {
+      writes.push(result.current.togglePinnedAgent(agents[1]!, true));
+    });
+    act(() => {
+      writes.push(result.current.togglePinnedAgent(agents[2]!, true));
+    });
+    await act(async () => {
+      first.reject(new Error("failed"));
+      second.reject(new Error("failed"));
+      const settled = await Promise.allSettled(writes);
+      expect(settled.map((write) => write.status)).toEqual([
+        "rejected",
+        "rejected",
+      ]);
+    });
+
+    expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([1]);
+  });
+
+  it("keeps a saved write when a later one fails", async () => {
+    signedIn("resolved", [1]);
+    jest
+      .mocked(pinAgents)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("failed"));
+    const { result } = renderHook(() => usePinnedAgents());
+
+    await act(() => result.current.togglePinnedAgent(agents[1]!, true));
+    await act(async () => {
+      await expect(
+        result.current.togglePinnedAgent(agents[2]!, true)
+      ).rejects.toThrow("failed");
+    });
+
+    expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it("keeps an earlier write that succeeds after a later one fails", async () => {
+    signedIn("resolved", [1]);
+    const first = deferred<void>();
+    jest
+      .mocked(pinAgents)
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(new Error("failed"));
+    const { result } = renderHook(() => usePinnedAgents());
+
+    let firstWrite: Promise<void> = Promise.resolve();
+    act(() => {
+      firstWrite = result.current.togglePinnedAgent(agents[1]!, true);
+    });
+    await act(async () => {
+      await expect(
+        result.current.togglePinnedAgent(agents[2]!, true)
+      ).rejects.toThrow("failed");
+    });
+    await act(async () => {
+      first.resolve();
+      await firstWrite;
+    });
+
+    expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it("writes the full list once the user's pins are in", async () => {
+    signedIn("resolved", [1]);
+    const { result } = renderHook(() => usePinnedAgents());
+
+    expect(result.current.canWritePins).toBe(true);
+    await act(() => result.current.togglePinnedAgent(agents[1]!, true));
+    expect(pinAgents).toHaveBeenCalledWith([1, 2]);
+  });
+});

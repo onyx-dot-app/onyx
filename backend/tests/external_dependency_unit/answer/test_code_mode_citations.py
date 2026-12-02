@@ -19,7 +19,7 @@ from onyx.prompts.chat_prompts import REQUIRE_CITATION_GUIDANCE
 from onyx.prompts.tool_prompts import (
     CODE_MODE_GUIDANCE,
     CODE_MODE_SEARCH_USAGE,
-    INTERNAL_SEARCH_GUIDANCE,
+    INTERNAL_SEARCH_DESCRIPTION,
     TOOL_DESCRIPTION_SEARCH_GUIDANCE,
 )
 from onyx.server.query_and_chat.chat_backend import get_chat_session
@@ -29,7 +29,9 @@ from onyx.server.query_and_chat.streaming_models import (
     Packet,
     SearchToolDocumentsDelta,
 )
-from onyx.tools.tool_implementations.search.search_tool import MAX_QUERIES_PER_CALL
+from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
+from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
+from onyx.tools.tool_implementations.search.constants import MAX_QUERIES_PER_CALL
 from tests.external_dependency_unit.answer.stream_test_utils import (
     create_chat_session,
     final_answer,
@@ -105,22 +107,22 @@ def test_code_mode_citations_stream_save_reload_and_continue(
     file_store, file_id = connector_file
     internal_doc = "GOOGLE_DRIVE_q2"
 
-    # Turn 1: a program searches, a later program reads the staged file, and the
+    # Turn 1: a program searches, a later program searches again, and the
     # answer cites the search result.
     first = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "search",
-                "r = await internal_search(queries=['Q2 revenue'])\n"
+                "r = await tools.internal_search(queries=['Q2 revenue'])\n"
                 "for doc in r['results']:\n"
                 "    print(doc['document'], doc['title'])\n"
                 "store('k', 1)\n",
             ),
             code_step(
-                "python",
-                "out = await run_python(code=\"import os\\nprint(os.listdir('.'))\")\n"
-                "print(out)\n"
-                "await internal_search(queries=['Q2 costs'])\n",
+                OPENAI_CODE_MODE,
+                "costs",
+                "await tools.internal_search(queries=['Q2 costs'])\n",
             ),
             Delta(content="Revenue grew [1]."),
         ]
@@ -128,7 +130,7 @@ def test_code_mode_citations_stream_save_reload_and_continue(
     with (
         patch("onyx.chat.files.get_default_file_store", return_value=file_store),
         patch(
-            "onyx.tools.tool_implementations.python.python_tool.get_default_file_store",
+            "onyx.file_store.utils.get_default_file_store",
             return_value=file_store,
         ),
         use_mock_search_pipeline([DocumentSource.GOOGLE_DRIVE]) as internal,
@@ -155,14 +157,13 @@ def test_code_mode_citations_stream_save_reload_and_continue(
         )
         parts = send(session.id, user, first, "How did Q2 revenue change?")
     assert final_answer(parts).startswith("Revenue grew")
-    # The prompt keeps the guidance of the tools inside programs.
+    # The prompt keeps the guidance that spans the tools inside programs.
     system = "\n".join(
         message.content
         for message in first.requests[0]["prompt"]
         if isinstance(message, SystemMessage)
     )
-    assert CODE_MODE_GUIDANCE in system
-    assert INTERNAL_SEARCH_GUIDANCE in system
+    assert CODE_MODE_GUIDANCE.format(name=EXECUTE_CODE_TOOL_NAME) in system
     assert TOOL_DESCRIPTION_SEARCH_GUIDANCE in system
     # The real search tool's stub asks for one call per information need.
     [description] = [
@@ -171,11 +172,13 @@ def test_code_mode_citations_stream_save_reload_and_continue(
         if tool["function"]["name"] == "execute_code"
     ]
     assert CODE_MODE_SEARCH_USAGE in description
+    # The search tool's own guidance is in its stub, not the system prompt.
+    assert INTERNAL_SEARCH_DESCRIPTION.replace("\n", "\n        ") in description
+    for line in INTERNAL_SEARCH_DESCRIPTION.splitlines():
+        assert line not in system
     # The tool's own query limit reaches its stub.
     assert f"List of up to {MAX_QUERIES_PER_CALL} search queries" in description
     assert "Output:\n1 Q2 revenue" in tool_text(first.requests[1]["prompt"], "search")
-    # The searched document's file reaches the next program's Python tool.
-    assert f"Q2 revenue_{file_id}" in tool_text(first.requests[2]["prompt"], "python")
     # The chat knows a program searched, so the next search reuses its expansion.
     assert rephrase.call_count == 1
     assert _citations(parts) == [(1, internal_doc)]
@@ -200,14 +203,13 @@ def test_code_mode_citations_stream_save_reload_and_continue(
         for packet in replayed
         if isinstance(packet.obj, CodeModeDelta) and packet.obj.status is not None
     ]
-    [search_program, python_program] = finals
+    [search_program, second_program] = finals
     assert (search_program.stdout, search_program.stored_keys) == (
         "1 Q2 revenue\n",
         ["k"],
     )
-    assert python_program.status == "completed"
-    assert python_program.stored_keys is None
-    assert f"Q2 revenue_{file_id}" in (python_program.stdout or "")
+    assert second_program.status == "completed"
+    assert second_program.stored_keys is None
 
     # Turn 2: a new search gets numbers after the saved ones, and the answer can
     # cite both turns.
@@ -218,8 +220,9 @@ def test_code_mode_citations_stream_save_reload_and_continue(
     second = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "web",
-                "r = await web_search(queries=['beta topic'])\n"
+                "r = await tools.web_search(queries=['beta topic'])\n"
                 "print(r['results'][0]['document'])\n",
             ),
             cite_both,

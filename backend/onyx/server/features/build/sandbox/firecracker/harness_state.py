@@ -10,6 +10,12 @@
 - Session saves (no TTL): per chat session, the committed archive in the
   file store. A new save is committed before the old file is deleted.
 - Last attempt (no TTL): an agent never creates a stopped attempt again.
+- Saved sessions (no TTL): per sandbox, the chat sessions with a committed
+  save. A purge deletes their files.
+- Wanted (expires): when a call last asked for the sandbox. A stop that
+  saves gives way to it (cancel on resume).
+- Purge marks (expire): a deleted session or sandbox. A save in progress
+  does not commit for it.
 
 Writes are compare-and-set on the stored value (parallel tool calls write
 the same map). Keys without a TTL need a Redis eviction policy that never
@@ -29,6 +35,7 @@ from onyx.server.features.build.sandbox.firecracker.models import (
     ExecSessionRecord,
     ExecSessionTable,
     HarnessActivity,
+    IdSet,
     SessionInstanceTable,
     SessionSave,
 )
@@ -38,6 +45,26 @@ ACTIVITY_PREFIX = "sandbox_fc:harness_activity:"
 SESSION_INSTANCES_PREFIX = "sandbox_fc:session_instances:"
 SESSION_SAVE_PREFIX = "sandbox_fc:session_save:"
 LAST_ATTEMPT_PREFIX = "sandbox_fc:last_attempt:"
+SAVED_SESSIONS_PREFIX = "sandbox_fc:saved_sessions:"
+WANTED_PREFIX = "sandbox_fc:wanted:"
+PURGED_SESSION_PREFIX = "sandbox_fc:purged_session:"
+PURGED_SANDBOX_PREFIX = "sandbox_fc:purged_sandbox:"
+SESSION_SAVE_LOCK_PREFIX = "sandbox_fc:session_save_lock:"
+BROWSER_INSTANCE_PREFIX = "sandbox_fc:browser_instance:"
+# Longer than any save in progress (one session takes 35 min at most).
+PURGE_MARK_SECONDS = 24 * 3600
+_RETENTION_MARK = "retention"
+WANTED_SECONDS = 600
+# Per-sandbox records that a sandbox purge deletes at its end (the
+# saved-session index empties as its files go).
+SANDBOX_STATE_PREFIXES = (
+    EXEC_SESSIONS_PREFIX,
+    ACTIVITY_PREFIX,
+    SESSION_INSTANCES_PREFIX,
+    LAST_ATTEMPT_PREFIX,
+    WANTED_PREFIX,
+    BROWSER_INSTANCE_PREFIX,
+)
 _CAS_TRIES = 16
 
 _M = TypeVar("_M", bound=BaseModel)
@@ -126,10 +153,13 @@ def set_mark(
     _update(cache, ACTIVITY_PREFIX + str(sandbox_id), HarnessActivity, change)
 
 
-def has_marks(cache: CacheBackend, sandbox_id: UUID) -> bool:
+def has_marks(cache: CacheBackend, sandbox_id: UUID, name: str | None = None) -> bool:
+    """An activity mark that has not expired (`name`: only that mark)."""
     activity = _read(cache, ACTIVITY_PREFIX + str(sandbox_id), HarnessActivity)
     now = time.time()
-    return any(exp > now for exp in activity.marks.values())
+    return any(
+        exp > now and (name is None or n == name) for n, exp in activity.marks.items()
+    )
 
 
 def sessions_on_instance(
@@ -155,6 +185,41 @@ def mark_session_on_instance(
     )
 
 
+def has_session_records(
+    cache: CacheBackend, sandbox_id: UUID, session_id: UUID
+) -> bool:
+    """Whether the harness recorded anything of the session: a save, a
+    saved-session index entry, a VM instance that set it up, or a command."""
+    return (
+        get_session_save(cache, session_id) is not None
+        or str(session_id) in get_ids(cache, SAVED_SESSIONS_PREFIX, sandbox_id)
+        or str(session_id)
+        in _read(
+            cache, SESSION_INSTANCES_PREFIX + str(sandbox_id), SessionInstanceTable
+        ).sessions
+        or any(
+            record.chat_session_id == str(session_id)
+            for record in _read(
+                cache, EXEC_SESSIONS_PREFIX + str(sandbox_id), ExecSessionTable
+            ).sessions.values()
+        )
+    )
+
+
+def forget_session_on_instances(
+    cache: CacheBackend, sandbox_id: UUID, session_id: UUID
+) -> None:
+    def change(table: SessionInstanceTable) -> SessionInstanceTable | None:
+        sessions = {
+            sid: i for sid, i in table.sessions.items() if sid != str(session_id)
+        }
+        return SessionInstanceTable(sessions=sessions) if sessions else None
+
+    _update(
+        cache, SESSION_INSTANCES_PREFIX + str(sandbox_id), SessionInstanceTable, change
+    )
+
+
 def get_session_save(cache: CacheBackend, session_id: UUID) -> SessionSave | None:
     raw = cache.get(SESSION_SAVE_PREFIX + str(session_id))
     return None if raw is None else SessionSave.model_validate_json(raw)
@@ -162,6 +227,108 @@ def get_session_save(cache: CacheBackend, session_id: UUID) -> SessionSave | Non
 
 def set_session_save(cache: CacheBackend, session_id: UUID, save: SessionSave) -> None:
     cache.set(SESSION_SAVE_PREFIX + str(session_id), save.model_dump_json())
+
+
+def pop_session_save(cache: CacheBackend, session_id: UUID) -> SessionSave | None:
+    """Delete the save record and return it (None: there was none)."""
+    key = SESSION_SAVE_PREFIX + str(session_id)
+    for _ in range(_CAS_TRIES):
+        raw = cache.get(key)
+        if raw is None:
+            return None
+        if cache.delete_if_value(key, raw):
+            return SessionSave.model_validate_json(raw)
+    raise StateContentionError(key)
+
+
+def delete_session_save_if(
+    cache: CacheBackend, session_id: UUID, save: SessionSave
+) -> bool:
+    """Delete the save record only while it is still `save`."""
+    return cache.delete_if_value(
+        SESSION_SAVE_PREFIX + str(session_id), save.model_dump_json().encode()
+    )
+
+
+def get_ids(cache: CacheBackend, prefix: str, sandbox_id: UUID) -> list[str]:
+    return _read(cache, prefix + str(sandbox_id), IdSet).ids
+
+
+def add_id(cache: CacheBackend, prefix: str, sandbox_id: UUID, item: str) -> None:
+    def change(record: IdSet) -> IdSet:
+        return IdSet(ids=sorted({*record.ids, item}))
+
+    _update(cache, prefix + str(sandbox_id), IdSet, change)
+
+
+def remove_id(cache: CacheBackend, prefix: str, sandbox_id: UUID, item: str) -> None:
+    def change(record: IdSet) -> IdSet | None:
+        ids = [i for i in record.ids if i != item]
+        return IdSet(ids=ids) if ids else None
+
+    _update(cache, prefix + str(sandbox_id), IdSet, change)
+
+
+def note_browser_started(
+    cache: CacheBackend, sandbox_id: UUID, instance: tuple[int, int]
+) -> None:
+    """Record that Chrome started on the instance (attempt, generation)."""
+    cache.set(BROWSER_INSTANCE_PREFIX + str(sandbox_id), f"{instance[0]}:{instance[1]}")
+
+
+def browser_started_on(
+    cache: CacheBackend, sandbox_id: UUID, instance: tuple[int, int]
+) -> bool:
+    return cache.get(BROWSER_INSTANCE_PREFIX + str(sandbox_id)) == (
+        f"{instance[0]}:{instance[1]}".encode()
+    )
+
+
+def forget_browser_started(cache: CacheBackend, sandbox_id: UUID) -> None:
+    cache.delete(BROWSER_INSTANCE_PREFIX + str(sandbox_id))
+
+
+def note_wanted(cache: CacheBackend, sandbox_id: UUID) -> None:
+    """Record that a call asks for the sandbox now."""
+    cache.set(WANTED_PREFIX + str(sandbox_id), str(time.time()), ex=WANTED_SECONDS)
+
+
+def wanted_since(cache: CacheBackend, sandbox_id: UUID, since: float) -> bool:
+    raw = cache.get(WANTED_PREFIX + str(sandbox_id))
+    return raw is not None and float(raw) >= since
+
+
+def mark_purged(
+    cache: CacheBackend,
+    *,
+    sandbox_id: UUID | None = None,
+    session_id: UUID | None = None,
+    retention: bool = False,
+) -> None:
+    """`retention`: a retention purge, whose session mark goes again after
+    the purge (`clear_retention_mark`). It never replaces a delete's mark;
+    a delete replaces it."""
+    if sandbox_id is not None:
+        cache.set(PURGED_SANDBOX_PREFIX + str(sandbox_id), "1", ex=PURGE_MARK_SECONDS)
+    if session_id is not None:
+        key = PURGED_SESSION_PREFIX + str(session_id)
+        if retention:
+            cache.set_if_absent(key, _RETENTION_MARK, ex=PURGE_MARK_SECONDS)
+        else:
+            cache.set(key, "1", ex=PURGE_MARK_SECONDS)
+
+
+def clear_retention_mark(cache: CacheBackend, session_id: UUID) -> None:
+    cache.delete_if_value(
+        PURGED_SESSION_PREFIX + str(session_id), _RETENTION_MARK.encode()
+    )
+
+
+def is_purged(cache: CacheBackend, sandbox_id: UUID, session_id: UUID) -> bool:
+    return (
+        cache.get(PURGED_SANDBOX_PREFIX + str(sandbox_id)) is not None
+        or cache.get(PURGED_SESSION_PREFIX + str(session_id)) is not None
+    )
 
 
 def last_attempt(cache: CacheBackend, sandbox_id: UUID) -> int:

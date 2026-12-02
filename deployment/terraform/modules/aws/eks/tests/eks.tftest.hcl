@@ -55,6 +55,11 @@ run "defaults_plan" {
   command = plan
 
   assert {
+    condition     = length(module.eks.cluster_addons) == 0
+    error_message = "By default the module adds no EKS addons, so existing clusters plan no change."
+  }
+
+  assert {
     condition     = local.node_group_defaults.metadata_options.http_put_response_hop_limit == 2
     error_message = "Node groups must keep the v20 IMDS hop limit of 2, or the upgrade rolls every node."
   }
@@ -70,13 +75,132 @@ run "defaults_plan" {
   }
 }
 
+run "default_sandbox_group_is_firecracker" {
+  command = plan
+
+  assert {
+    condition = (
+      local.craft_sandbox_runtime == "firecracker" &&
+      local.craft_sandbox_node_groups.sandbox.labels["onyx.app/kvm"] == "true" &&
+      local.craft_sandbox_node_groups.sandbox.cpu_options.nested_virtualization == "enabled" &&
+      local.craft_sandbox_node_groups.sandbox.capacity_type == "ON_DEMAND"
+    )
+    error_message = "By default the module must create a Firecracker sandbox group on the KVM-capable m8i.2xlarge type."
+  }
+
+  assert {
+    condition = (
+      local.craft_sandbox_node_groups.sandbox.block_device_mappings.xvda.ebs.iops == 6000 &&
+      local.craft_sandbox_node_groups.sandbox.block_device_mappings.xvda.ebs.throughput == 500
+    )
+    error_message = "Firecracker sandbox disks default to the tested 6000 IOPS and 500 MiB/s."
+  }
+
+  assert {
+    condition     = output.craft_sandbox_runtime == "firecracker" && yamldecode(output.sandbox_helm_values).craft.sandboxRuntime == "auto"
+    error_message = "A Firecracker group must output craft.sandboxRuntime: auto, so the chart picks Firecracker from the registered nodes."
+  }
+
+  assert {
+    condition     = length(local.craft_pod_sandbox_node_groups) == 0
+    error_message = "The pod sandbox group stays off by default."
+  }
+}
+
+run "auto_metal_is_firecracker" {
+  command = plan
+  variables {
+    craft_sandbox_node_instance_types = ["m7i.metal-24xl"]
+  }
+
+  assert {
+    condition     = local.craft_sandbox_firecracker && !contains(keys(local.craft_sandbox_node_groups.sandbox), "cpu_options")
+    error_message = "auto must pick Firecracker on Intel .metal types, with no nested virtualization flag."
+  }
+}
+
+run "auto_falls_back_to_pod" {
+  command = plan
+  variables {
+    craft_sandbox_node_instance_types   = ["m7i.2xlarge"]
+    enable_craft_pod_sandbox_node_group = true
+  }
+
+  assert {
+    condition = (
+      local.craft_sandbox_runtime == "pod" &&
+      !contains(keys(local.craft_sandbox_node_groups.sandbox.labels), "onyx.app/kvm") &&
+      !contains(keys(local.craft_sandbox_node_groups.sandbox), "cpu_options") &&
+      local.craft_sandbox_node_groups.sandbox.block_device_mappings.xvda.ebs.iops == 3000
+    )
+    error_message = "auto must pick the pod runtime on types without /dev/kvm, with pod disk defaults."
+  }
+
+  assert {
+    condition     = length(local.craft_pod_sandbox_node_groups) == 0
+    error_message = "The extra pod sandbox group must not be made when auto picks the pod runtime."
+  }
+
+  assert {
+    condition     = yamldecode(output.sandbox_helm_values).craft.sandboxRuntime == "pod"
+    error_message = "A pod-runtime group must output craft.sandboxRuntime: pod."
+  }
+}
+
+run "auto_mixed_metal_and_nested_is_pod" {
+  command = plan
+  variables {
+    craft_sandbox_node_instance_types = ["m8i.2xlarge", "m7i.metal-24xl"]
+  }
+
+  assert {
+    condition     = local.craft_sandbox_runtime == "pod"
+    error_message = "auto must not pick Firecracker for a mix of metal and nested types."
+  }
+}
+
+run "sandbox_group_off" {
+  command = plan
+  variables {
+    enable_craft = false
+  }
+
+  assert {
+    condition = (
+      length(local.craft_sandbox_node_groups) == 0 &&
+      output.craft_sandbox_runtime == null &&
+      yamldecode(output.sandbox_helm_values).craft.sandboxRuntime == "auto"
+    )
+    error_message = "enable_craft = false must make no sandbox group and keep the chart default runtime."
+  }
+}
+
+run "rejects_resolved_throughput_above_gp3_ratio" {
+  command = plan
+  variables {
+    craft_sandbox_runtime              = "pod"
+    craft_sandbox_node_disk_throughput = 1000
+  }
+  expect_failures = [terraform_data.craft_sandbox_disk_check]
+}
+
 run "optional_node_groups_and_addons_plan" {
   command = plan
 
   variables {
     enable_gpu_node       = true
     enable_craft          = true
+    craft_sandbox_runtime = "pod"
     enable_network_policy = true
+  }
+
+  assert {
+    condition = (
+      toset(keys(module.eks.cluster_addons)) == toset(["vpc-cni"]) &&
+      !try(local.cluster_addons["vpc-cni"].before_compute, false) &&
+      jsondecode(local.cluster_addons["vpc-cni"].configuration_values).enableNetworkPolicy == "true"
+    )
+    error_message = "enable_network_policy alone must keep adopting only the CNI, at its old address (not before_compute)."
   }
 
   assert {
@@ -90,7 +214,7 @@ run "optional_node_groups_and_addons_plan" {
       !contains(keys(local.craft_sandbox_node_groups.sandbox), "cpu_options") &&
       !contains(keys(local.craft_sandbox_node_groups.sandbox), "capacity_type")
     )
-    error_message = "The default pod runtime must leave the sandbox node group unchanged: no kvm label, cpu_options or capacity_type."
+    error_message = "The pod runtime must leave the sandbox node group unchanged: no kvm label, cpu_options or capacity_type."
   }
 
   assert {
@@ -110,7 +234,7 @@ run "optional_node_groups_and_addons_plan" {
       local.craft_sandbox_node_groups.sandbox.block_device_mappings.xvda.ebs.iops == 3000 &&
       local.craft_sandbox_node_groups.sandbox.block_device_mappings.xvda.ebs.throughput == 125
     )
-    error_message = "Default sandbox disk IOPS and throughput must stay at 3000 and 125."
+    error_message = "Pod-runtime sandbox disk IOPS and throughput must stay at 3000 and 125."
   }
 }
 
@@ -262,6 +386,7 @@ run "pod_runtime_accepts_any_type" {
   command = plan
   variables {
     enable_craft                      = true
+    craft_sandbox_runtime             = "pod"
     craft_sandbox_node_instance_types = ["m7a.2xlarge"]
   }
 
@@ -349,7 +474,47 @@ run "pod_sandbox_group_needs_firecracker" {
   command = plan
   variables {
     enable_craft                        = true
+    craft_sandbox_runtime               = "pod"
     enable_craft_pod_sandbox_node_group = true
   }
   expect_failures = [var.enable_craft_pod_sandbox_node_group]
+}
+
+# A new cluster: upstream v21 creates no default addons, so without these the
+# nodes never become Ready.
+run "new_cluster_core_addons_plan" {
+  command = plan
+
+  variables {
+    manage_core_addons = true
+  }
+
+  assert {
+    condition     = toset(keys(module.eks.cluster_addons)) == toset(["coredns", "kube-proxy", "vpc-cni"])
+    error_message = "manage_core_addons must install vpc-cni, kube-proxy and CoreDNS."
+  }
+
+  assert {
+    condition     = try(local.cluster_addons["vpc-cni"].before_compute, false)
+    error_message = "The CNI must be installed before the node groups, or the nodes never become Ready."
+  }
+
+  assert {
+    condition     = jsondecode(local.cluster_addons["vpc-cni"].configuration_values).enableNetworkPolicy == "true"
+    error_message = "manage_core_addons turns on NetworkPolicy enforcement, so new clusters do not need enable_network_policy."
+  }
+}
+
+# Upstream keeps a before_compute CNI and an after-compute CNI in different
+# resources. On a cluster that already has enable_network_policy, adding
+# manage_core_addons would move the CNI and replace it (a CNI outage).
+run "core_addons_refuse_network_policy_cluster" {
+  command = plan
+
+  variables {
+    manage_core_addons    = true
+    enable_network_policy = true
+  }
+
+  expect_failures = [var.manage_core_addons]
 }

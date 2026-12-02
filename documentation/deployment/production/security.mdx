@@ -22,6 +22,37 @@ A floating `latest` tag is risky:
 With a pinned tag, an upgrade occurs only when you change `global.version`. For release notes,
 see the [Changelog](/changelog).
 
+## Replace the bundled ingress controller
+
+Kubernetes [retired Ingress NGINX](https://kubernetes.io/blog/2026/03/30/kubernetes-v1-36-sneak-peek/).
+The bundled controller no longer receives security updates.
+Set up a supported ingress controller before you [turn off the bundled
+controller](/deployment/production/external_services#per-service-notes).
+
+Until you replace the bundled controller, keep HTTP/2 disabled to mitigate CVE-2026-123007 and CVE-2026-123633.
+Chart version 0.9.54 disables HTTP/2 by default. Set the value explicitly if you upgrade with `--reuse-values`:
+
+```yaml values.yaml
+nginx:
+  controller:
+    config:
+      use-http2: "false"
+```
+
+Disabling HTTP/2 does not update the controller image or fix other NGINX vulnerabilities.
+
+After the upgrade, check that the controller pods restarted.
+If `nginx.controller.updateStrategy.type` is `OnDelete` for a DaemonSet, delete the old controller pods one at a time.
+Wait for each replacement pod to be ready before you delete the next one.
+
+In all other cases, run this command if the pods did not restart:
+
+```bash
+kubectl rollout restart "deployment/<controller-name>" -n "<namespace>"
+```
+
+If `nginx.controller.kind` is `DaemonSet`, use `daemonset/<controller-name>` instead. Wait for the new pods to be ready.
+
 ## Credentials
 
 Every section under `auth` accepts `existingSecret`. The chart then reads from your Secret and does not create one.
@@ -148,16 +179,18 @@ or set `serviceAccount.name`.
 
 - With [Craft](/deployment/local/craft_kubernetes), the API server and the Scheduled Task worker use their
   ServiceAccount token to manage sandbox pods. Keep `serviceAccount.automount: true`.
-- Without Craft, Onyx pods do not call the Kubernetes API. You can create a dedicated ServiceAccount without a token:
+- With [chat sandbox pods](/deployment/local/kubernetes#chat-sandboxes) (on by default in Onyx v6 and later),
+  the API server and the Celery workers use their ServiceAccount token to manage the pods.
+  Keep `serviceAccount.automount: true`.
+- Without Craft and without chat sandbox pods (`harnessSandbox.enabled: false`, or `craft.sandboxRuntime: off`),
+  Onyx pods do not call the Kubernetes API. You can create a dedicated ServiceAccount without a token:
 
 ```yaml values.yaml
-# Only when Craft is off
+# Only when Craft and chat sandbox pods are off
 serviceAccount:
   create: true
   automount: false
 ```
-
-Code Interpreter has its own ServiceAccount. It needs its token to create executor pods.
 
 ## Other defaults to keep
 
@@ -169,8 +202,8 @@ Code Interpreter has its own ServiceAccount. It needs its token to create execut
 
 The chart does not create NetworkPolicies for Onyx pods. It creates policies only for sandboxes:
 
-- Code Interpreter executor pods get a policy that denies all egress.
-- Craft sandbox pods can reach only DNS and the sandbox proxy.
+- Craft sandbox pods and chat sandbox pods can reach only DNS and the sandbox proxy.
+- Only the API server and the Celery workers that manage sandboxes can reach the daemon port of chat sandbox pods.
 
 The example below applies default deny to the Onyx namespace and then allows the traffic that Onyx needs.
 
@@ -178,13 +211,10 @@ The example below applies default deny to the Onyx namespace and then allows the
   This is an example, not a tested policy. Change it for your cluster before you apply it:
 
   - Your CNI must enforce NetworkPolicies.
-  - Change namespace names, the ingress controller namespace, and the Kubernetes API address.
+  - Change namespace names and the ingress controller namespace.
   - If you use external services, allow their ports (for example, `5432` and `6379`).
-  - The example does not cover Craft. Craft needs more rules.
+  - The example does not cover Craft or chat sandbox pods. They need more rules.
 </Warning>
-
-Each allow policy excludes Code Interpreter executor pods with the `component` selector. NetworkPolicies add together,
-so an allow rule that selects executor pods gives user code network access.
 
 ```yaml onyx-network-policies.yaml
 # 1. Deny all traffic by default.
@@ -204,11 +234,7 @@ metadata:
   name: allow-namespace-and-dns
   namespace: onyx
 spec:
-  podSelector:
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
+  podSelector: {}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
@@ -234,11 +260,7 @@ metadata:
   name: allow-ingress-controller
   namespace: onyx
 spec:
-  podSelector:
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
+  podSelector: {}
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -254,11 +276,7 @@ metadata:
   name: allow-https-egress
   namespace: onyx
 spec:
-  podSelector:
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
+  podSelector: {}
   policyTypes: [Egress]
   egress:
     - to:
@@ -267,31 +285,7 @@ spec:
             except: [169.254.169.254/32]
       ports:
         - { protocol: TCP, port: 443 }
----
-# 5. Allow Code Interpreter to reach the Kubernetes API to create executor pods.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: allow-code-interpreter-kube-api
-  namespace: onyx
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: code-interpreter
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - ipBlock:
-            cidr: 10.0.0.1/32  # Your Kubernetes API server address
-      ports:
-        - { protocol: TCP, port: 443 }
 ```
-
-To find the Kubernetes API address, run `kubectl get endpoints kubernetes -n default`. Some clusters use port `6443`.
 
 Policy 3 assumes an ingress controller in the `ingress-nginx` namespace. The bundled NGINX (`nginx.enabled` is `true`)
 runs in the Onyx namespace and receives traffic from the load balancer. In that case,

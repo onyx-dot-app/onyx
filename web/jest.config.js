@@ -34,8 +34,11 @@ const esmPackages = [
   "remark-.*", // All remark packages
   "rehype-.*", // All rehype packages
   "unified",
-  "lowlight",
-  "highlight\\.js",
+  "shiki",
+  "@shikijs",
+  "oniguruma-.*",
+  "regex",
+  "regex-.*",
   // Markdown Utilities
   "bail",
   "is-plain-obj",
@@ -114,7 +117,7 @@ const sharedConfig = {
 
   // Transpile-only (no type-checking; types are checked separately via `types:check`).
   transform: {
-    "^.+\\.(t|j)sx?$": [
+    "^.+\\.(m?js|jsx|tsx?)$": [
       "@swc/jest",
       {
         jsc: {
@@ -174,6 +177,7 @@ module.exports = {
         "**/src/components/**/*.test.ts",
         "**/src/views/**/*.test.ts",
         "**/lib/opal/**/*.test.ts",
+        "**/tools/oxlint/**/*.test.ts",
         // Add more patterns here as you add more unit tests
       ],
     },

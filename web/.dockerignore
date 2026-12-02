@@ -1,8 +1,7 @@
 node_modules
 .next
-/tests/
 
-# Co-located unit tests. They import helpers from /tests/, which is excluded above,
+# Co-located unit tests. They import helpers from /tests/, which the image excludes,
 # so keeping them would break the `next build` type check inside the image.
 # Pre-commit still type checks them through tsconfig.types.json.
 src/**/*.test.ts
@@ -23,3 +22,6 @@ tools/*
 
 # Explicitly include src/app/build (overrides .gitignore /build pattern)
 !src/app/build
+
+# Keep this after the exceptions so CI can omit tests from the image key.
+/tests/

@@ -21,6 +21,7 @@ from onyx.document_index.opensearch.constants import (
     RESOURCE_CHECK_INTERVAL_SECONDS,
 )
 from onyx.server.features.build.configs import (
+    CONTAINER_HARNESS_ENABLED,
     ENABLE_CRAFT,
     SANDBOX_IDLE_CLEANUP_INTERVAL_SECONDS,
 )
@@ -93,6 +94,15 @@ beat_task_templates: list[dict] = [
     {
         "name": "check-for-user-file-delete",
         "task": OnyxCeleryTask.CHECK_FOR_USER_FILE_DELETE,
+        "schedule": timedelta(seconds=20),
+        "options": {
+            "priority": OnyxCeleryPriority.MEDIUM,
+            "expires": BEAT_EXPIRES_DEFAULT,
+        },
+    },
+    {
+        "name": "check-for-chat-artifact-indexing",
+        "task": OnyxCeleryTask.CHECK_FOR_CHAT_ARTIFACT_INDEXING,
         "schedule": timedelta(seconds=20),
         "options": {
             "priority": OnyxCeleryPriority.MEDIUM,
@@ -431,6 +441,7 @@ _VECTOR_DB_BEAT_TASK_NAMES: set[str] = {
     "check-for-doc-permissions-sync",
     "check-for-external-group-sync",
     "backfill-cc-pair-ids",
+    "check-for-chat-artifact-indexing",
 }
 
 if DISABLE_VECTOR_DB:
@@ -599,6 +610,27 @@ if ENABLE_CRAFT:
         beat_cloud_tasks.append(_sandbox_reconcile_task)
     else:
         tasks_to_schedule.append(_sandbox_reconcile_task)
+
+
+if CONTAINER_HARNESS_ENABLED:
+    # Cluster-wide: one runtime listing covers every tenant's containers.
+    _harness_sweep_interval = timedelta(minutes=10)
+    _harness_sweep_task: dict[str, Any] = {
+        "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_sweep-harness-containers"
+        if MULTI_TENANT
+        else "sweep-harness-containers",
+        "task": OnyxCeleryTask.SWEEP_HARNESS_CONTAINERS,
+        "schedule": _harness_sweep_interval,
+        "options": {
+            "queue": OnyxCeleryQueues.SANDBOX,
+            "priority": OnyxCeleryPriority.LOW,
+            "expires": int(_harness_sweep_interval.total_seconds()),
+        },
+    }
+    if MULTI_TENANT:
+        beat_cloud_tasks.append(_harness_sweep_task)
+    else:
+        tasks_to_schedule.append(_harness_sweep_task)
 
 
 if not DISABLE_VECTOR_DB:

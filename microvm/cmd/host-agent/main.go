@@ -35,6 +35,7 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/imagegc"
 	"github.com/onyx-dot-app/onyx/microvm/internal/jailer"
 	"github.com/onyx-dot-app/onyx/microvm/internal/journal"
+	"github.com/onyx-dot-app/onyx/microvm/internal/loopstore"
 	"github.com/onyx-dot-app/onyx/microvm/internal/managed"
 	"github.com/onyx-dot-app/onyx/microvm/internal/metrics"
 	"github.com/onyx-dot-app/onyx/microvm/internal/nodereport"
@@ -63,6 +64,7 @@ type flags struct {
 	uidBase        uint
 	uidCount       uint
 	minFreeMemMiB  uint64
+	startingMemDiv uint
 	maxVMs         int
 	minFreeDiskGB  uint64
 	maxScratchGiB  uint
@@ -71,11 +73,16 @@ type flags struct {
 	logLevel       string
 	nodeID         string
 	egressProxy    string
+	egressTLSCA    string
+	egressTLSCert  string
+	egressTLSKey   string
+	egressTLSName  string
 	apiServerURL   string
 	stateReport    time.Duration
 	endedRetention time.Duration
 	relayIdle      time.Duration
 	relayMaxConns  int
+	relayMaxNode   int
 	listen         string
 	tlsCert        string
 	tlsKey         string
@@ -99,9 +106,12 @@ type flags struct {
 	managedBuilds  int
 	swapTimeout    time.Duration
 	memOverhead    uint
+	slicePercent   uint
 	watchDrain     bool
 	drainTaints    string
 	drainPoll      time.Duration
+	guardScale     bool
+	guardGrace     time.Duration
 	advertise      string
 	captureTTL     time.Duration
 	captureMax     int64
@@ -111,19 +121,26 @@ type flags struct {
 	transferPart   int64
 	imageGCEvery   time.Duration
 	imageGCGrace   time.Duration
+	loopStore      string
+	loopStoreGiB   uint64
 }
 
 func main() {
 	var f flags
 	f.obs.register(flag.CommandLine)
-	flag.StringVar(&f.dataDir, "data-dir", "/var/lib/craft-fc", "XFS (reflink) data dir; must be the same path on the host and in the container")
+	flag.StringVar(&f.dataDir, "data-dir", "/var/lib/craft-fc", "data dir with reflink (XFS reflink=1), or see --loop-store; must be the same path on the host and in the container")
+	flag.StringVar(&f.loopStore, "loop-store", string(loopstore.Auto),
+		"auto: if the data dir has no reflink (ext4), mount a sparse XFS image <data-dir>/"+loopstore.ImageName+" on a loop device there; off: refuse to start (default $CRAFT_FC_LOOP_STORE or auto)")
+	flag.Uint64Var(&f.loopStoreGiB, "loop-store-gib", 0,
+		"size of a new loop store image; 0: the free space less 1/5 of the disk, 20 GiB to 4 TiB (default $CRAFT_FC_LOOP_STORE_GIB or 0); an existing image keeps its size")
 	flag.StringVar(&f.artifactsDir, "artifacts-dir", "/opt/craft-fc", "directory with the firecracker and jailer binaries")
 	flag.StringVar(&f.socket, "socket", "", "API Unix socket (default <data-dir>/run/host-agent.sock)")
 	flag.StringVar(&f.slice, "slice", "fcvms.slice", "host systemd slice for the VM scopes")
 	flag.BoolVar(&f.hostMountNS, "host-mount-ns", true, "start VMs in the host mount namespace (nsenter -t 1 -m); needs hostPID")
 	flag.UintVar(&f.uidBase, "uid-base", 1000000, "first jailer UID/GID")
 	flag.UintVar(&f.uidCount, "uid-count", 65536, "number of jailer UIDs")
-	flag.Uint64Var(&f.minFreeMemMiB, "min-free-mem-mib", 2048, "memory reserve: Create needs MemAvailable >= mem_mib + this")
+	flag.Uint64Var(&f.minFreeMemMiB, "min-free-mem-mib", 2048, "memory reserve: Create needs available memory >= charge of the starting VMs + charge of the new VM + this")
+	flag.UintVar(&f.startingMemDiv, "starting-mem-divisor", 2, "the admission charge of a starting VM is its guest memory divided by this (1 to 16; 1: full size)")
 	flag.Uint64Var(&f.minFreeDiskGB, "min-free-disk-gib", 10, "Create needs this much free space on the data disk")
 	flag.UintVar(&f.maxScratchGiB, "max-scratch-gib", 100, "largest scratch disk")
 	flag.IntVar(&f.maxVMs, "max-vms", 0, "most VMs on the node, template build VMs included; Create refuses over it with CAPACITY_VM_SLOTS (0 = no cap)")
@@ -132,16 +149,21 @@ func main() {
 	flag.StringVar(&f.logLevel, "firecracker-log-level", "Warning", "Firecracker log level")
 	flag.StringVar(&f.nodeID, "node-id", os.Getenv("NODE_NAME"), "node name in the signed egress identity (default $NODE_NAME)")
 	flag.StringVar(&f.egressProxy, "egress-proxy", "", "sandbox-proxy relay listener host:port; empty turns VM egress off")
+	flag.StringVar(&f.egressTLSCA, "egress-proxy-tls-ca", "", "CA file (PEM) of the sandbox-proxy certificate; with --egress-proxy-tls-cert and -key, every relay connection uses mTLS and fails if the handshake fails")
+	flag.StringVar(&f.egressTLSCert, "egress-proxy-tls-cert", "", "relay client certificate file (PEM) for the sandbox-proxy mTLS port")
+	flag.StringVar(&f.egressTLSKey, "egress-proxy-tls-key", "", "relay client key file (PEM) for the sandbox-proxy mTLS port")
+	flag.StringVar(&f.egressTLSName, "egress-proxy-tls-server-name", "", "DNS name to check in the sandbox-proxy certificate (default: the --egress-proxy host)")
 	flag.StringVar(&f.apiServerURL, "api-server-url", "", "api_server URL for the node key registration (needs $SANDBOX_NODE_REGISTRATION_SECRET)")
 	flag.DurationVar(&f.stateReport, "state-report-interval", nodereport.DefaultInterval, "how often the agent sends its VM state to --api-server-url, signed with the node key (0 = off)")
 	flag.DurationVar(&f.endedRetention, "ended-retention", agent.DefaultEndedRetention, "how long each state report lists a VM that exited or stopped (0 = not listed)")
 	flag.DurationVar(&f.relayIdle, "relay-idle-timeout", relay.DefaultIdleTimeout, "close a relay connection after this long without traffic (at least 180s)")
 	flag.IntVar(&f.relayMaxConns, "relay-max-conns", relay.DefaultMaxConns, "most open relay connections per VM; new ones over the cap are closed")
+	flag.IntVar(&f.relayMaxNode, "relay-max-conns-node", relay.DefaultMaxConnsNode, "most open relay connections of all VMs together (about 100 KiB of agent memory each); new ones over the cap are closed")
 	flag.StringVar(&f.listen, "listen", "", "mTLS TCP address for the api_server (for example :7443); empty: Unix socket only")
 	flag.StringVar(&f.tlsCert, "tls-cert", "", "server certificate file (PEM) for --listen")
 	flag.StringVar(&f.tlsKey, "tls-key", "", "server key file (PEM) for --listen")
 	flag.StringVar(&f.clientCA, "client-ca", "", "api_server client CA file (PEM); only clients it signed are accepted")
-	flag.StringVar(&f.dialPorts, "dial-ports", "3010", "guest vsock ports that Dial allows (never --daemon-port)")
+	flag.StringVar(&f.dialPorts, "dial-ports", formatPorts(server.DefaultDialPorts), "guest vsock ports that Dial allows (never --daemon-port)")
 	flag.StringVar(&f.clientSANs, "client-allowed-sans", "", "comma-separated DNS or URI SANs; a client cert must have one (empty: any cert from --client-ca)")
 	flag.IntVar(&f.dialMax, "dial-max-streams", server.DefaultMaxDialsPerVM, "most open Dial streams per VM")
 	flag.UintVar(&f.daemonPort, "daemon-port", server.DefaultDaemonPort, "guest vsock port of the guest daemon (craft.sandboxd.v1.Sandboxd pass-through)")
@@ -149,7 +171,7 @@ func main() {
 	flag.StringVar(&f.egressCA, "egress-ca", "", "egress CA certificate file (PEM) of this deployment, read at each Create (cached 30s) and sent to the guest daemon, which installs it at Init. A root drive with another built-in CA is refused")
 	flag.StringVar(&f.egressCACM, "egress-ca-configmap", "", "like --egress-ca, but read from <namespace>/<name>[:<key>] (default key ca.crt) through the Kubernetes API; needs RBAC get on that ConfigMap")
 	flag.UintVar(&f.tplVCPUs, "template-vcpus", 2, "vCPUs of the built template (Create must ask for the same)")
-	flag.UintVar(&f.tplMemMiB, "template-mem-mib", 4096, "memory of the built template in MiB (Create must ask for the same)")
+	flag.UintVar(&f.tplMemMiB, "template-mem-mib", 8192, "memory of the built template in MiB (Create must ask for the same)")
 	flag.UintVar(&f.tplScratchGiB, "template-scratch-gib", 1, "scratch disk of the built template in GiB (Create can grow it)")
 	flag.IntVar(&f.tplKeep, "template-keep", 2, "templates to keep; older ones are removed unless a VM uses them")
 	flag.DurationVar(&f.tplTimeout, "template-build-timeout", 5*time.Minute, "limit for one template build")
@@ -159,15 +181,18 @@ func main() {
 	flag.IntVar(&f.managedFiles, "managed-max-files", managed.DefaultLimits.MaxEntries, "most files and directories in a managed bundle")
 	flag.IntVar(&f.managedBuilds, "managed-max-builds", 1, "most managed bundle uploads that receive and build at once")
 	flag.DurationVar(&f.swapTimeout, "managed-swap-timeout", 30*time.Second, "limit for the managed drive swap of one VM")
+	flag.UintVar(&f.slicePercent, "slice-memory-percent", jailer.DefaultSliceMemoryPercent, "memory.max of --slice in percent of the node's MemTotal, set at start (10 to 100; 0: no limit)")
 	flag.UintVar(&f.memOverhead, "vm-mem-overhead-mib", jailer.DefaultMemOverheadMiB, "memory each VM scope gets on top of the guest memory (cgroup memory.max = mem_mib + this)")
 	flag.BoolVar(&f.watchDrain, "watch-node-drain", false, "read this pod's Node (--node-id) and drain while it has a --drain-taints taint; needs RBAC get on nodes")
 	flag.StringVar(&f.drainTaints, "drain-taints", strings.Join(nodewatch.DefaultTaintKeys, ","), "comma-separated taint keys that drain the node")
 	flag.DurationVar(&f.drainPoll, "drain-poll-interval", 10*time.Second, "how often --watch-node-drain reads the Node")
+	flag.BoolVar(&f.guardScale, "scale-down-guard", false, "annotate this pod's Node (--node-id) with "+nodewatch.ScaleDownDisabledKey+"=true while it runs VMs, so the cluster autoscaler does not remove it; needs RBAC get and patch on nodes")
+	flag.DurationVar(&f.guardGrace, "scale-down-guard-grace", 10*time.Minute, "how long the node has no VMs before --scale-down-guard removes the annotation")
 	flag.StringVar(&f.advertise, "advertise-address", "", "host:port the api_server dials for --listen, sent with the node key registration (default $POD_IP:<--listen port>)")
 	flag.DurationVar(&f.captureTTL, "capture-ttl", server.DefaultCaptureTTL, "delete a spooled session capture that is not uploaded after this long")
 	flag.Int64Var(&f.captureMax, "capture-max-bytes", server.DefaultCaptureMaxBytes, "largest session archive (stored bytes) that CaptureSession spools")
 	flag.DurationVar(&f.transferTO, "transfer-timeout", 10*time.Minute, "limit for one presigned upload, or for one whole restore download (all range parts)")
-	flag.BoolVar(&f.transferHTTP, "transfer-allow-http", false, "allow plain http presigned URLs (test object stores only)")
+	flag.BoolVar(&f.transferHTTP, "transfer-allow-http", false, "allow plain http presigned URLs and redirects, to any host (use it only for an object store inside the cluster, or a test store)")
 	flag.IntVar(&f.transferPar, "transfer-parallel", 8, "range GETs at once for a session restore download (1: one plain GET)")
 	flag.Int64Var(&f.transferPart, "transfer-part-bytes", 8<<20, "bytes per range GET; a restore holds up to --transfer-parallel of them in memory")
 	flag.DurationVar(&f.imageGCEvery, "image-gc-interval", 15*time.Minute, "how often the image GC removes managed images and old templates that no VM used for --image-gc-grace (0 = off)")
@@ -175,6 +200,10 @@ func main() {
 	flag.Parse()
 
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	if err := loopStoreEnv(flag.CommandLine, os.LookupEnv); err != nil {
+		log.Error("host agent failed", "err", err)
+		os.Exit(1)
+	}
 	if err := run(f, log); err != nil {
 		log.Error("host agent failed", "err", err)
 		os.Exit(1)
@@ -186,8 +215,22 @@ func run(f flags, log *slog.Logger) error {
 		f.socket = filepath.Join(f.dataDir, "run", "host-agent.sock")
 	}
 	lay := jailer.Layout{ChrootBase: filepath.Join(f.dataDir, "jail")}
-	if err := preflight(f, lay); err != nil {
+	// Flag checks first: preflight can make and mount a loop store.
+	if err := checkRanges(f); err != nil {
+		return err
+	}
+	if err := checkListen(f); err != nil {
+		return err
+	}
+	ls, err := preflight(f, lay, log)
+	if err != nil {
 		return fmt.Errorf("preflight: %w", err)
+	}
+	// The host cgroup tree through PID 1's root (hostPID): the agent's own
+	// cgroup mount can show only the pod's subtree.
+	stats := hostinfo.Stats{DataDir: f.dataDir, SliceDir: hostinfo.SliceCgroupDir("/proc/1/root/sys/fs/cgroup", f.slice)}
+	if ls != nil {
+		stats.NodeDir = ls.NodeDir
 	}
 	bins, err := binaries.Install(f.artifactsDir, filepath.Join(f.dataDir, "bin"),
 		binaries.FirecrackerVersion, binaries.FirecrackerSHA256, binaries.JailerSHA256)
@@ -201,11 +244,12 @@ func run(f flags, log *slog.Logger) error {
 	if err := checkSystemdRun(cmd); err != nil {
 		return err
 	}
-	if err := checkRanges(f); err != nil {
+	if stats.SliceLimitBytes, err = capVMSlice(cmd, f.slicePercent, stats, log); err != nil {
 		return err
 	}
-	if err := checkListen(f); err != nil {
-		return err
+	if _, err := os.Stat(stats.SliceDir); stats.SliceLimitBytes > 0 && err != nil {
+		log.Warn("VM slice cgroup not found; admission uses the slice limit as its room until the first VM starts",
+			"dir", stats.SliceDir, "err", err)
 	}
 	kernel, err := binaries.InstallKernel(filepath.Join(f.artifactsDir, "vmlinux"), filepath.Join(f.dataDir, "kernel"))
 	if err != nil {
@@ -250,18 +294,19 @@ func run(f flags, log *slog.Logger) error {
 		NoEgressCASource: caSrc == nil,
 	}
 	m := agent.NewManager(agent.Config{
-		MinFreeMemMiB:    f.minFreeMemMiB,
-		MinFreeDiskBytes: f.minFreeDiskGB * uint64(scratch.GiB),
-		MaxScratchGiB:    uint32(f.maxScratchGiB),
-		MaxVMs:           f.maxVMs,
-		StartTimeout:     f.startTimeout,
-		StopTimeout:      f.stopTimeout,
-		TombstoneTTL:     24 * time.Hour,
-		EndedRetention:   f.endedRetention,
+		MinFreeMemMiB:      f.minFreeMemMiB,
+		StartingMemDivisor: uint32(f.startingMemDiv),
+		MinFreeDiskBytes:   f.minFreeDiskGB * uint64(scratch.GiB),
+		MaxScratchGiB:      uint32(f.maxScratchGiB),
+		MaxVMs:             f.maxVMs,
+		StartTimeout:       f.startTimeout,
+		StopTimeout:        f.stopTimeout,
+		TombstoneTTL:       24 * time.Hour,
+		EndedRetention:     f.endedRetention,
 	},
 		store,
 		launcher,
-		hostinfo.Stats{DataDir: f.dataDir},
+		stats,
 		uids,
 		versions,
 		log,
@@ -282,12 +327,19 @@ func run(f flags, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	obs, err := newObservability(f.obs, m, lay, hostinfo.Stats{DataDir: f.dataDir}, log)
+	obs, err := newObservability(f.obs, m, lay, stats, log)
 	if err != nil {
 		return err
 	}
 	push.start(ctx, obs.metrics)
+	if ls != nil {
+		go trimLoop(ctx, f.dataDir, log)
+	}
 	drainWatch, err := startDrainWatch(ctx, f, m, log)
+	if err != nil {
+		return err
+	}
+	guard, err := newScaleDownGuard(f, m, log)
 	if err != nil {
 		return err
 	}
@@ -300,6 +352,11 @@ func run(f flags, log *slog.Logger) error {
 		"abandoned", rep.Abandoned, "unverified", rep.Unverified, "unreadable", rep.Unreadable,
 		"tombstones", rep.Tombstones, "orphans_killed", rep.Orphans, "leftovers_removed", rep.Leftovers,
 		"ms", time.Since(t0).Milliseconds())
+	if guard != nil {
+		// After Recover, so adopted VMs count from the first check.
+		go guard.Run(ctx)
+		log.Info("scale-down guard on", "node", f.nodeID, "annotation", nodewatch.ScaleDownDisabledKey, "grace", f.guardGrace)
+	}
 	ports, err := parsePorts(f.dialPorts)
 	if err != nil {
 		return err
@@ -321,7 +378,6 @@ func run(f flags, log *slog.Logger) error {
 	if err := mstore.CleanStaging(managed.Unmount); err != nil {
 		return err
 	}
-	stats := hostinfo.Stats{DataDir: f.dataDir}
 	saves, err := server.NewSaves(&server.Saves{
 		M: m, PT: pt, Dir: filepath.Join(f.dataDir, "captures"), TTL: f.captureTTL, MaxBytes: f.captureMax,
 		MinFreeBytes: f.minFreeDiskGB * uint64(scratch.GiB), FreeBytes: stats.DiskFreeBytes,
@@ -539,6 +595,15 @@ func egressCASource(f flags) (egressca.Source, error) {
 	return nil, nil
 }
 
+// formatPorts is the --dial-ports form of ports.
+func formatPorts(ports []uint32) string {
+	s := make([]string, len(ports))
+	for i, p := range ports {
+		s[i] = strconv.FormatUint(uint64(p), 10)
+	}
+	return strings.Join(s, ",")
+}
+
 func parsePorts(s string) ([]uint32, error) {
 	var out []uint32
 	for _, p := range strings.Split(s, ",") {
@@ -583,6 +648,26 @@ func startDrainWatch(ctx context.Context, f flags, m *agent.Manager, log *slog.L
 	go w.Run(ctx)
 	log.Info("watching the node for drain taints", "node", f.nodeID, "taints", keys, "interval", f.drainPoll)
 	return w, nil
+}
+
+// scaleDownGuardInterval is how often --scale-down-guard counts the VMs.
+const scaleDownGuardInterval = 10 * time.Second
+
+// newScaleDownGuard returns the guard that keeps the cluster autoscaler from
+// removing the node while it runs VMs, or nil when --scale-down-guard is
+// off. A failed Node patch is logged and never blocks VMs.
+func newScaleDownGuard(f flags, m *agent.Manager, log *slog.Logger) (*nodewatch.ScaleDownGuard, error) {
+	if !f.guardScale {
+		return nil, nil
+	}
+	c, err := nodewatch.NewInCluster(f.nodeID)
+	if err != nil {
+		return nil, fmt.Errorf("--scale-down-guard: %w", err)
+	}
+	g := &nodewatch.ScaleDownGuard{Node: c, VMs: m.ScaleDownHolds, Grace: f.guardGrace, Interval: scaleDownGuardInterval, Log: log}
+	// A new VM is guarded at once, not at the next tick.
+	m.OnAdmit(g.Kick)
+	return g, nil
 }
 
 // pushers are the key registration and node state report loops. They
@@ -654,15 +739,25 @@ func (p pushers) leave(taints func() []string, refresh func(context.Context), lo
 // Manager. Its pushers keep the key registered with the api_server and send
 // the node state reports.
 func setupEgress(f flags, m *agent.Manager, log *slog.Logger) (pushers, error) {
+	upTLS, err := egressTLS(f)
+	if err != nil {
+		return pushers{}, err
+	}
 	if f.egressProxy == "" {
 		log.Warn("no --egress-proxy: VMs have no egress")
 		return pushers{}, nil
+	}
+	if upTLS == nil {
+		log.Warn("no --egress-proxy-tls-*: the relay sends signed tokens to the proxy in plain TCP")
 	}
 	if f.nodeID == "" {
 		return pushers{}, errors.New("--egress-proxy needs --node-id (or $NODE_NAME)")
 	}
 	if f.relayMaxConns < 1 {
 		return pushers{}, fmt.Errorf("--relay-max-conns %d must be 1 or more", f.relayMaxConns)
+	}
+	if f.relayMaxNode < 1 {
+		return pushers{}, fmt.Errorf("--relay-max-conns-node %d must be 1 or more", f.relayMaxNode)
 	}
 	_, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -674,7 +769,7 @@ func setupEgress(f flags, m *agent.Manager, log *slog.Logger) (pushers, error) {
 	}
 	signer := relay.NewSigner(f.nodeID, kid, key)
 	m.UseEgress(&relay.AgentEgress{Relay: &relay.Relay{
-		Signer: signer, Upstream: f.egressProxy, IdleTimeout: f.relayIdle, MaxConns: f.relayMaxConns, Log: log,
+		Signer: signer, Upstream: f.egressProxy, TLS: upTLS, IdleTimeout: f.relayIdle, MaxConns: f.relayMaxConns, MaxConnsNode: f.relayMaxNode, Log: log,
 	}})
 	if f.apiServerURL == "" {
 		log.Warn("no --api-server-url: the node signing key is not registered, so the proxy rejects VM egress")
@@ -734,32 +829,90 @@ func reportEnded(ended []agent.EndedVM) []nodereport.EndedVM {
 	return out
 }
 
-func preflight(f flags, lay jailer.Layout) error {
+func preflight(f flags, lay jailer.Layout, log *slog.Logger) (*loopstore.Store, error) {
 	if os.Geteuid() != 0 {
-		return errors.New("the host agent must run as root")
+		return nil, errors.New("the host agent must run as root")
 	}
 	if _, err := os.Stat("/dev/kvm"); err != nil {
-		return fmt.Errorf("no /dev/kvm: %w", err)
+		return nil, fmt.Errorf("no /dev/kvm: %w", err)
 	}
 	if _, err := os.Stat("/sys/fs/cgroup/cgroup.controllers"); err != nil {
-		return fmt.Errorf("cgroup v2 is not mounted at /sys/fs/cgroup: %w", err)
+		return nil, fmt.Errorf("cgroup v2 is not mounted at /sys/fs/cgroup: %w", err)
+	}
+	mode, err := loopstore.ParseMode(f.loopStore)
+	if err != nil {
+		return nil, err
+	}
+	// The agent reads the host view of the data dir under /proc/1/root.
+	if !filepath.IsAbs(f.dataDir) {
+		return nil, fmt.Errorf("--data-dir %q must be an absolute path", f.dataDir)
+	}
+	longest := lay.HostPath(strings.Repeat("x", 36), longestSock)
+	if len(longest) > jailer.MaxSockPath {
+		return nil, fmt.Errorf("data dir %s is too long: VM socket paths would be %d bytes, the limit is %d",
+			f.dataDir, len(longest), jailer.MaxSockPath)
+	}
+	if err := os.MkdirAll(f.dataDir, 0o755); err != nil {
+		return nil, err
+	}
+	// Before the subdirs: a loop store mount hides what is under it.
+	store, err := loopstore.Ensure(loopstore.Options{
+		DataDir: f.dataDir, Mode: mode, SizeGiB: f.loopStoreGiB, HostMountNS: f.hostMountNS, RootfsDir: f.rootfsDir, Log: log,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("data dir %s: %w", f.dataDir, err)
+	}
+	if store != nil {
+		log.Info("data dir is a loop store", "image", store.Image, "device", store.Device,
+			"gib", store.SizeBytes>>30, "created", store.Created, "node_dir", store.NodeDir)
+		if store.NodeDir == "" {
+			log.Info("the node file system under the loop store has no other path here (a disk mounted at the data dir?): Create checks the free space of the store only")
+		}
 	}
 	for _, d := range []string{"templates", "jail", "bin", "kernel", "run", "journal", "managed"} {
 		if err := os.MkdirAll(filepath.Join(f.dataDir, d), 0o700); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	// The jailer needs to traverse the chroot base as the VM user.
 	if err := os.Chmod(lay.ChrootBase, 0o711); err != nil {
-		return err
+		return nil, err
 	}
-	if err := scratch.ProbeReflink(f.dataDir); err != nil {
-		return fmt.Errorf("data dir %s: %w", f.dataDir, err)
+	return store, nil
+}
+
+// trimLoop gives the blocks of deleted files in the loop store back to the
+// node disk at start and then every hour.
+func trimLoop(ctx context.Context, dir string, log *slog.Logger) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if n, err := loopstore.Trim(dir); err != nil {
+			log.Warn("loop store trim failed", "err", err)
+		} else {
+			log.Info("loop store trimmed", "mib", n>>20)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
 	}
-	longest := lay.HostPath(strings.Repeat("x", 36), longestSock)
-	if len(longest) > jailer.MaxSockPath {
-		return fmt.Errorf("data dir %s is too long: VM socket paths would be %d bytes, the limit is %d",
-			f.dataDir, len(longest), jailer.MaxSockPath)
+}
+
+// loopStoreEnv applies $CRAFT_FC_LOOP_STORE and $CRAFT_FC_LOOP_STORE_GIB to
+// the loop store flags that the command line does not set.
+func loopStoreEnv(fs *flag.FlagSet, lookup func(string) (string, bool)) error {
+	set := map[string]bool{}
+	fs.Visit(func(fl *flag.Flag) { set[fl.Name] = true })
+	for name, env := range map[string]string{"loop-store": "CRAFT_FC_LOOP_STORE", "loop-store-gib": "CRAFT_FC_LOOP_STORE_GIB"} {
+		v, ok := lookup(env)
+		if !ok || v == "" || set[name] {
+			continue
+		}
+		if err := fs.Set(name, v); err != nil {
+			return fmt.Errorf("$%s: %w", env, err)
+		}
 	}
 	return nil
 }
@@ -790,13 +943,47 @@ func checkRanges(f flags) error {
 		return fmt.Errorf("--image-gc-interval %v must be 0 or at least 1m, and --image-gc-grace %v at least 10m",
 			f.imageGCEvery, f.imageGCGrace)
 	}
+	if f.slicePercent != 0 && (f.slicePercent < 10 || f.slicePercent > 100) {
+		return fmt.Errorf("--slice-memory-percent %d must be 0 or 10 to 100", f.slicePercent)
+	}
+	if f.startingMemDiv < 1 || f.startingMemDiv > 16 {
+		return fmt.Errorf("--starting-mem-divisor %d must be 1 to 16", f.startingMemDiv)
+	}
 	if f.memOverhead < 16 || f.memOverhead > 4096 {
 		return fmt.Errorf("--vm-mem-overhead-mib %d must be 16 to 4096", f.memOverhead)
 	}
 	if f.maxScratchGiB > math.MaxUint32 {
 		return fmt.Errorf("--max-scratch-gib %d is too large", f.maxScratchGiB)
 	}
+	if f.guardGrace < 0 {
+		return fmt.Errorf("--scale-down-guard-grace %v must be 0 or more", f.guardGrace)
+	}
 	return nil
+}
+
+// egressTLS returns the relay → proxy mTLS setup, or nil when no
+// --egress-proxy-tls-* flag is set. A partial or unloadable setup is an
+// error, so the agent never starts with plain TCP by mistake.
+func egressTLS(f flags) (*relay.UpstreamTLS, error) {
+	if f.egressTLSCA == "" && f.egressTLSCert == "" && f.egressTLSKey == "" && f.egressTLSName == "" {
+		return nil, nil
+	}
+	if f.egressProxy == "" {
+		return nil, errors.New("--egress-proxy-tls-* flags need --egress-proxy")
+	}
+	name := f.egressTLSName
+	if name == "" {
+		host, _, err := net.SplitHostPort(f.egressProxy)
+		if err != nil {
+			return nil, fmt.Errorf("--egress-proxy %q: %w", f.egressProxy, err)
+		}
+		name = host
+	}
+	u := &relay.UpstreamTLS{CAFile: f.egressTLSCA, CertFile: f.egressTLSCert, KeyFile: f.egressTLSKey, ServerName: name}
+	if err := u.Check(); err != nil {
+		return nil, fmt.Errorf("--egress-proxy-tls-*: %w", err)
+	}
+	return u, nil
 }
 
 // checkListen rejects a TCP listener without its TLS files, TLS flags
@@ -872,6 +1059,32 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// capVMSlice sets MemoryMax of the VM slice to percent of MemTotal and
+// returns it (0: no limit). kubelet does not see VM memory, so without the
+// cap an overcommitted node runs out of memory outside the slice. percent 0
+// removes a limit of an earlier start; a failure then only logs, so 0 also
+// works where systemctl set-property does not.
+func capVMSlice(c jailer.Command, percent uint, stats hostinfo.Stats, log *slog.Logger) (uint64, error) {
+	if percent == 0 {
+		argv := c.SliceMemoryMaxArgv(0)
+		if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
+			log.Warn("VM slice memory limit not removed", "slice", c.Slice, "err", err, "output", strings.TrimSpace(string(out)))
+		}
+		return 0, nil
+	}
+	total, _, err := stats.MemInfo()
+	if err != nil {
+		return 0, fmt.Errorf("slice memory cap: %w", err)
+	}
+	limit := jailer.SliceMemoryMax(total, percent)
+	argv := c.SliceMemoryMaxArgv(limit)
+	if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
+		return 0, fmt.Errorf("%s: %w: %s", strings.Join(argv, " "), err, strings.TrimSpace(string(out)))
+	}
+	log.Info("VM slice memory cap", "slice", c.Slice, "memory_max_bytes", limit, "percent", percent, "mem_total_mib", total)
+	return limit, nil
 }
 
 func checkSystemdRun(c jailer.Command) error {

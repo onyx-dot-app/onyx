@@ -2,13 +2,21 @@ import codecs
 import json
 import re
 import string
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any
 from urllib.parse import quote
 
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger(__name__)
+
+
+def unique_stripped(values: Iterable[str]) -> list[str]:
+    """Each value stripped, without empty and repeated values, in first order."""
+    return list(
+        dict.fromkeys(stripped for value in values if (stripped := value.strip()))
+    )
+
 
 # Mapping of curly/smart quotes to straight quotes
 CURLY_TO_STRAIGHT_QUOTES: dict[str, str] = {
@@ -62,6 +70,11 @@ _INITIAL_FILTER = re.compile(
     "]+",
     flags=re.UNICODE,
 )
+
+# Control characters below space, except tab and newline.
+_CONTROL_CHAR_DELETIONS: dict[int, None] = {
+    code: None for code in range(ord(" ")) if chr(code) not in "\n\t"
+}
 
 # Regex to match invalid Unicode characters that cause UTF-8 encoding errors:
 # - \x00-\x08: Control characters (except tab \x09)
@@ -304,9 +317,7 @@ def clean_text(text: str) -> str:
     cleaned = _INITIAL_FILTER.sub("", text)
 
     # Remove any control characters except for newline and tab
-    cleaned = "".join(ch for ch in cleaned if ch >= " " or ch in "\n\t")
-
-    return cleaned
+    return cleaned.translate(_CONTROL_CHAR_DELETIONS)
 
 
 def is_valid_email(text: str) -> bool:

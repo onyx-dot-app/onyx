@@ -1,6 +1,6 @@
 # Chat history compaction
 
-The shared Agent compacts context during execution. Chat, coding, research, and child agents use the same stage.
+The shared Agent compacts context during execution. Chat and research agents, including their children, use the same stage.
 See [the runtime guide](../agents/README.md#compaction) for its behavior.
 
 Each checkpoint records summary text and the ID of the last covered message.
@@ -22,13 +22,14 @@ History loading selects the summary from the chosen branch. The runtime finds it
 It discards the checkpoint and logs the reason if that cutoff is absent or splits a tool-call group.
 Reusing a summary creates no new summary row.
 
-Compaction receives file names and IDs instead of uploaded attachment text.
-It still receives findings discussed in assistant messages and tool results.
+When the cacheable prefix of the step's request holds the summarized history, the summary request extends it, so it sees attachment text that is still in the model context.
+The batch fallback receives file names and IDs instead of uploaded attachment text.
+Both receive findings discussed in assistant messages and tool results.
 The full attachment text remains in recorded history. Project and persona file text is injected separately from compaction.
 
 A summary records what the agent knew when it was created. Changes to file content do not invalidate it.
 Chat lists files removed from context. The agent can reread them only if its available tools support file access.
-Without those tools, facts found only in the attachment body are unavailable after compaction.
+Without those tools, facts that are only in the attachment body, and not in the summary, are unavailable after compaction.
 Compaction selects the cutoff before summarizing. Request-only additional context stays in the trailing prompt suffix and is not summarized.
 
 For chats that retain content, emergency truncation saves its cutoff in a SUMMARY row with empty summary text.

@@ -10,8 +10,17 @@ from onyx.context.search.utils import convert_inference_sections_to_search_docs
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.web_search import fetch_active_web_search_provider
 from onyx.llm.models import ToolDefinition, ToolResult
+from onyx.prompts.tool_prompts import (
+    WEB_SEARCH_DESCRIPTION,
+    WEB_SEARCH_SITE_DISABLED_GUIDANCE,
+)
 from onyx.tools.constants import WEB_SEARCH_TOOL_NAME
-from onyx.tools.interface import CITATIONS_PER_TOOL_CALL, Tool
+from onyx.tools.interface import (
+    CITATIONS_PER_TOOL_CALL,
+    Tool,
+    parse_tool_arguments,
+    tool_definition_from_arguments,
+)
 from onyx.tools.models import (
     CodeModeExposure,
     CodeModeResultSpec,
@@ -19,12 +28,14 @@ from onyx.tools.models import (
     ToolCallException,
     ToolContext,
 )
+from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.utils import (
     SEARCH_RESULTS_CODE_MODE_RESULT,
     convert_inference_sections_to_llm_string,
 )
 from onyx.tools.tool_implementations.web_search.models import (
     DEFAULT_MAX_RESULTS,
+    WebSearchArguments,
     WebSearchResult,
 )
 from onyx.tools.tool_implementations.web_search.providers import (
@@ -41,50 +52,20 @@ from shared_configs.enums import WebSearchProviderType
 
 logger = setup_logger()
 
-QUERIES_FIELD = "queries"
-
-
-def _sanitize_query(query: str) -> str:
-    """Remove control characters and normalize whitespace in a query.
-
-    LLMs sometimes produce queries with null characters or other control
-    characters that need to be stripped before sending to search providers.
-    """
-    # Remove control characters (ASCII 0-31 and 127 DEL)
-    sanitized = "".join(c for c in query if ord(c) >= 32 and ord(c) != 127)
-    # Collapse multiple whitespace characters into single space and strip
-    return " ".join(sanitized.split())
-
-
-def _normalize_queries_input(raw: Any) -> list[str]:
-    """Coerce LLM output to a list of sanitized query strings.
-
-    Accepts a bare string or a list (possibly with non-string elements).
-    Sanitizes each query (strip control chars, normalize whitespace) and
-    drops empty or whitespace-only entries.
-    """
-    if isinstance(raw, str):
-        raw = raw.strip()
-        if not raw:
-            return []
-        raw = [raw]
-    elif not isinstance(raw, list):
-        return []
-    result: list[str] = []
-    for q in raw:
-        if q is None:
-            continue
-        sanitized = _sanitize_query(str(q))
-        if sanitized:
-            result.append(sanitized)
-    return result
-
 
 class WebSearchTool(Tool):
-    merge_list_argument = QUERIES_FIELD
+    rank = ToolRank.WEB_SEARCH
+    merge_list_argument = "queries"
 
     NAME = WEB_SEARCH_TOOL_NAME
-    DESCRIPTION = "Search the web for information."
+    SUMMARY = (
+        "Search the web for information. Returns a list of search results with "
+        "titles, metadata, and snippets."
+    )
+    DESCRIPTION = WEB_SEARCH_DESCRIPTION
+    DESCRIPTION_NO_SITE_FILTER = (
+        f"{WEB_SEARCH_DESCRIPTION}\n{WEB_SEARCH_SITE_DISABLED_GUIDANCE}"
+    )
     DISPLAY_NAME = "Web Search"
 
     def __init__(self, tool_id: int) -> None:
@@ -128,7 +109,13 @@ class WebSearchTool(Tool):
 
     @property
     def description(self) -> str:
-        return self.DESCRIPTION
+        if self.supports_site_filter:
+            return self.DESCRIPTION
+        return self.DESCRIPTION_NO_SITE_FILTER
+
+    @property
+    def summary(self) -> str:
+        return self.SUMMARY
 
     @property
     def display_name(self) -> str:
@@ -152,22 +139,8 @@ class WebSearchTool(Tool):
             return provider is not None
 
     def tool_definition(self) -> ToolDefinition:
-        return ToolDefinition(
-            name=self.name,
-            description="Search the web for information. Returns a list of search results with titles, metadata, and snippets.",
-            strict=True,
-            parameters={
-                "type": "object",
-                "additionalProperties": False,
-                "properties": {
-                    QUERIES_FIELD: {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "One or more queries to look up on the web. Must contain only printable characters",
-                    },
-                },
-                "required": [QUERIES_FIELD],
-            },
+        return tool_definition_from_arguments(
+            self.name, self.description, WebSearchArguments, strict=True
         )
 
     def _safe_execute_single_search(
@@ -194,26 +167,7 @@ class WebSearchTool(Tool):
             return (None, error_msg)
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
-        if QUERIES_FIELD not in invocation.arguments:
-            raise ToolCallException(
-                message=f"Missing required '{QUERIES_FIELD}' parameter in web_search tool call",
-                llm_facing_message=(
-                    f"The web_search tool requires a '{QUERIES_FIELD}' parameter "
-                    f"containing an array of search queries. Please provide the queries "
-                    f'like: {{"queries": ["your search query here"]}}'
-                ),
-            )
-        queries = _normalize_queries_input(invocation.arguments[QUERIES_FIELD])
-        if not queries:
-            raise ToolCallException(
-                message=(
-                    "No valid web search queries provided; all queries were empty or whitespace-only after trimming."
-                ),
-                llm_facing_message=(
-                    "No valid web search queries were provided (they were empty or "
-                    "whitespace-only). Please provide a real search query."
-                ),
-            )
+        queries = parse_tool_arguments(WebSearchArguments, invocation.arguments).queries
 
         invocation.update(
             ToolProgress(
@@ -335,7 +289,6 @@ class WebSearchTool(Tool):
                 top_sections=inference_sections,
                 citation_start=context.next_citation_num
                 + CITATIONS_PER_TOOL_CALL * invocation.call_index,
-                limit=None,  # Already truncated
                 include_source_type=False,
                 include_link=True,
             )

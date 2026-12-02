@@ -1,4 +1,6 @@
-"""Pydantic models of the Firecracker harness sandbox state."""
+"""Pydantic models of the harness sandbox state."""
+
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
@@ -9,6 +11,9 @@ class ExecSessionRecord(BaseModel):
     exec_session_id: str
     chat_session_id: str
     execution_id: str
+    # The ID that the command's app requests carry to the egress proxy.
+    # None for a record cached before commands had one.
+    command_id: UUID | None = None
     # The VM instance that runs the command.
     attempt: int
     generation: int
@@ -45,3 +50,19 @@ class SessionSave(BaseModel):
     # Top-level directories in the archive (what a restore replaces).
     roots: list[str]
     saved_at: float
+
+
+class CapturedArchive(BaseModel):
+    """A session archive that a SessionTransfer captured and stored."""
+
+    file_id: str
+    size_bytes: int
+    sha256: str
+    # Top-level directories and files in the archive.
+    roots: list[str]
+
+
+class IdSet(BaseModel):
+    """A set of IDs kept in one cache record (saved sessions)."""
+
+    ids: list[str] = []

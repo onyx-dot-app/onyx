@@ -9,7 +9,7 @@ from onyx.background.task_utils import extract_task_id_from_query_history_report
 from onyx.configs.constants import MessageType, QAFeedbackType, SessionType
 from onyx.db.enums import TaskStatus
 from onyx.db.models import (
-    AcceptedChatInput,
+    AcceptedChatInputRecord,
     ChatMessage,
     ChatSession,
     FileRecord,
@@ -37,7 +37,7 @@ class MessageSnapshot(BaseModel):
     feedback_text: str | None
     time_created: datetime
     # Messages a response accepted while it ran, in model order.
-    accepted_inputs: list[AcceptedChatInput] = []
+    accepted_inputs: list[AcceptedChatInputRecord] = []
 
     @classmethod
     def build(cls, message: ChatMessage) -> "MessageSnapshot":
@@ -76,7 +76,11 @@ class MessageSnapshot(BaseModel):
             feedback_text=feedback_text,
             time_created=message.time_sent,
             accepted_inputs=[
-                accepted
+                AcceptedChatInputRecord.model_validate(
+                    accepted.model_dump(
+                        include=set(AcceptedChatInputRecord.model_fields)
+                    )
+                )
                 for item in sorted(
                     message.response_items, key=lambda item: item.step_index
                 )
@@ -175,7 +179,7 @@ class QuestionAnswerPairSnapshot(BaseModel):
     # e.g. the first message pair in the chat_session is 1, the second is 2, etc.
     message_pair_num: int
     user_message: str
-    accepted_inputs: list[AcceptedChatInput]
+    accepted_inputs: list[AcceptedChatInputRecord]
     ai_response: str
     retrieved_documents: list[AbridgedSearchDoc]
     feedback_type: QAFeedbackType | None
@@ -261,15 +265,14 @@ class QueryHistoryExport(BaseModel):
         )
         start, end = start_end.split("_")
 
-        if not task_queue_state.start_time:
-            raise RuntimeError("The start time of the task must always be present")
-
         return cls(
             task_id=task_queue_state.task_id,
             status=task_queue_state.status,
             start=datetime.fromisoformat(start),
             end=datetime.fromisoformat(end),
-            start_time=task_queue_state.start_time,
+            # start_time moves when the job starts or fails. The request time
+            # is the register time.
+            start_time=task_queue_state.register_time,
         )
 
     @classmethod

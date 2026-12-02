@@ -1,5 +1,6 @@
 """Response storage preserves accepted content, branch lineage, and compaction."""
 
+import json
 import threading
 from collections.abc import Generator
 from contextlib import nullcontext
@@ -9,14 +10,14 @@ from uuid import UUID, uuid4
 
 import pytest
 from pydantic import BaseModel
-from sqlalchemy import delete, event, func, inspect, select, update
+from sqlalchemy import delete, event, func, inspect, select, text, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.unitofwork import UOWTransaction
 
 from ee.onyx.db.usage_export import get_empty_chat_messages_entries__paginated
 from ee.onyx.server.reporting.usage_export_models import FlowType
 from onyx.agents.agent_coordination import AgentCoordinator
-from onyx.agents.compaction import working_messages
+from onyx.agents.compaction import is_input_context, working_messages
 from onyx.agents.events import (
     MessageEndEvent,
     MessageStartEvent,
@@ -53,24 +54,31 @@ from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.citation_utils import message_citation_sources
 from onyx.chat.emitter import Emitter
 from onyx.chat.history_store import get_chat_history_store
+from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
 from onyx.chat.models import (
     ChatBranch,
+    ChatExecutionRecord,
+    ChatInputMetadata,
     ChatMessageMetadata,
     ChatResponseSnapshot,
     CheckpointBinding,
     MessageRendering,
+    PresentationMode,
     ResponseCheckpoint,
     ResponseRecord,
+    accepted_input_messages,
+    picked_skill_messages,
 )
 from onyx.chat.presentation import ResponsePresenter, project_response, replay_response
 from onyx.chat.process_message import read_repaired_chat_inbox
 from onyx.chat.response import response_record, response_snapshot
 from onyx.chat.run_store import ChatRunStore
 from onyx.chat.tool_results import tool_result_sources
-from onyx.coding_agent.models import CodingAgentCallResult
-from onyx.configs.constants import DocumentSource, MessageType
+from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource, MessageType
 from onyx.context.search.models import SavedSearchDoc, SearchDoc, SearchDocsResponse
+from onyx.db import chat_response as chat_response_module
 from onyx.db import chat_subagents
+from onyx.db.approval_request import create_approval_request__no_commit
 from onyx.db.chat import (
     MAX_AGENT_DEPTH,
     checkpoint_from_summary,
@@ -106,11 +114,14 @@ from onyx.db.chat_inputs import (
     read_run_inputs,
 )
 from onyx.db.chat_response import (
+    load_chat_approvals,
+    load_child_responses,
     read_chat_execution,
     read_response__no_commit,
     read_response_replay_data,
     read_response_status__no_commit,
     read_response_steps,
+    read_suspended_response_replay,
     reserve_child_response__no_commit,
     save_chat_response_to_db,
     save_chat_turn,
@@ -159,6 +170,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
+from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.session_loading import (
     load_session_tools,
     translate_assistant_message_to_packets,
@@ -166,7 +178,6 @@ from onyx.server.query_and_chat.session_loading import (
 from onyx.server.query_and_chat.streaming_models import (
     AgentResponseDelta,
     CitationInfo,
-    CodingAgentFinal,
     ImageGenerationFinal,
     MemoryToolDelta,
     Packet,
@@ -174,33 +185,33 @@ from onyx.server.query_and_chat.streaming_models import (
     SearchToolDocumentsDelta,
     SearchToolQueriesDelta,
 )
+from onyx.tools.constants import PYTHON_TOOL_NAME
 from onyx.tools.models import (
     CustomToolCallSummary,
     CustomToolUserFileSnapshot,
     FileReadResult,
     GeneratedImage,
-    LlmBashExecutionResult,
     LlmPythonExecutionResult,
     MemoryOperation,
     MemoryUpdated,
-    PythonExecutionDelta,
     PythonExecutionFile,
     ToolCallInfo,
     ToolExecutionError,
-)
-from onyx.tools.tool_implementations.coding_agent.coding_agent_tool import (
-    CodingAgentTool,
 )
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
+from onyx.tools.tool_implementations.sandbox.models import PublishedFile, PublishedFiles
+from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    LibraryCreateLibraryFileTool,
+)
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.threadpool_concurrency import start_thread_future
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+from tests.external_dependency_unit.conftest import MakeTestUser
 
 
 def _steps(
@@ -271,22 +282,6 @@ def conversation(db_session: Session) -> Generator[ChatSession, None, None]:
                 delete(StoredSearchDoc).where(StoredSearchDoc.id.in_(document_ids))
             )
         db_session.commit()
-
-
-@pytest.fixture
-def executed_sql(db_session: Session) -> Generator[list[str], None, None]:
-    statements: list[str] = []
-
-    def capture_statement(statement: str, **_event: object) -> None:
-        # SQLAlchemy supplies the unused connection, cursor, and execution parameters.
-        statements.append(statement)
-
-    engine = db_session.get_bind()
-    event.listen(engine, "before_cursor_execute", capture_statement, named=True)
-    try:
-        yield statements
-    finally:
-        event.remove(engine, "before_cursor_execute", capture_statement)
 
 
 def _response(
@@ -410,6 +405,13 @@ def _child_record(
     )
     parent.child_runs.append(child)
     return child
+
+
+def _read_execution(
+    db_session: Session, response: ChatMessage
+) -> ChatExecutionRecord | None:
+    read = read_chat_execution(response, load_child_responses(db_session, [response]))
+    return read[0] if read is not None else None
 
 
 def _result_input(run_id: str) -> UserMessage:
@@ -558,7 +560,9 @@ def test_later_child_run_keeps_earlier_unread_result(
     coordinator = AgentCoordinator()
     owner.bind(
         coordinator,
-        build_agent=lambda _: pytest.fail("No execution should be restored"),
+        build_agent=lambda _checkpoint, _depth: pytest.fail(
+            "No execution should be restored"
+        ),
     )
     try:
         owner.poll_control()
@@ -674,7 +678,8 @@ def test_abandoned_background_child_is_delivered_as_failure(
     )
     coordinator = AgentCoordinator()
     run_store.bind(
-        coordinator, build_agent=lambda _: pytest.fail("No execution is restored")
+        coordinator,
+        build_agent=lambda _checkpoint, _depth: pytest.fail("No execution is restored"),
     )
 
     # A control poll saves the lost child as failed; the root's next step receives it.
@@ -699,6 +704,64 @@ def test_abandoned_background_child_is_delivered_as_failure(
     assert stored is not None and stored.response_status == RunStatus.ERROR
     assert stored.response_failure is not None
     assert stored.response_failure.kind == RunFailureKind.EXECUTION
+
+
+def test_agent_completion_cites_the_sources_of_every_step(
+    db_session: Session, conversation: ChatSession
+) -> None:
+    """Each step's metadata holds only the sources new to its run, so the
+    completion's output collects the sources of all the run's steps."""
+    response = _response(db_session, conversation)
+    parent = _record(response)
+    child = _child_record(
+        db_session, parent, uuid4(), "Sources [2] and [3].", tool_name="spawn_agent"
+    )
+    _save(db_session, response, parent)
+    child_row = db_session.get(ChatMessage, int(child.run_id))
+    assert child_row is not None
+    snapshot = response_snapshot(child)
+    snapshot.steps = _steps(
+        child.run_id,
+        [
+            AssistantMessage(
+                content=[ToolCall(id="lookup", name="lookup", arguments={})]
+            ),
+            ToolResultMessage(
+                tool_call_id="lookup", tool_name="lookup", content="Found"
+            ),
+            AssistantMessage(content=[TextContent(text="Sources [2] and [3].")]),
+        ],
+    )
+    snapshot.answer_step_index = 1
+    snapshot.steps[0].message.metadata = ChatMessageMetadata(
+        sources={2: _source_doc("first-source")}
+    )
+    snapshot.steps[1].message.metadata = ChatMessageMetadata(
+        sources={3: _source_doc("second-source")}
+    )
+    projected = project_response(snapshot, tool_ids={})
+    save_chat_turn(
+        message_text=projected.answer or "",
+        reasoning_tokens=projected.reasoning,
+        tool_calls=projected.tool_calls,
+        citation_to_doc=projected.citation_to_doc,
+        all_search_docs=projected.all_search_docs,
+        db_session=db_session,
+        assistant_message=child_row,
+        response_record=projected.response,
+        presentation=projected.presentation,
+    )
+    db_session.expire_all()
+
+    [completion] = read_agent_completions(db_session, [child_row.id])
+
+    assert completion.output is not None
+    assert completion.output.text == "Sources [2] and [3]."
+    cited = message_citation_sources(completion.output)
+    assert {number: doc.document_id for number, doc in cited.items()} == {
+        2: "first-source",
+        3: "second-source",
+    }
 
 
 def test_agent_completion_preserves_cited_output_and_durable_input_receipt(
@@ -813,7 +876,6 @@ def test_metadata_sources_survive_storage_without_search_results(
     )
     snapshot.child_runs[0].steps[0].message.metadata = ResearchMessageMetadata(
         phase=ResearchPhase.REPORT,
-        is_reasoning_model=False,
         sources={2: documents[1]},
     )
     projected = project_response(
@@ -858,7 +920,10 @@ def test_metadata_sources_survive_storage_without_search_results(
         {"1", "2"} if citation_only else {"1"}
     )
     replay = translate_assistant_message_to_packets(
-        response, load_session_tools([response], db_session), db_session
+        response,
+        load_session_tools([response], db_session),
+        db_session,
+        child_responses=load_child_responses(db_session, [response]),
     )
     assert {
         packet.obj.document_id
@@ -1072,7 +1137,6 @@ def test_thinking_preserves_signed_content_and_final_display_text(
         LlmPythonExecutionResult(
             stdout="hello", stderr="", exit_code=0, timed_out=False, generated_files=[]
         ),
-        LlmBashExecutionResult(stdout="hello", stderr="", exit_code=0, timed_out=False),
         MemoryUpdated(
             memory_text="Prefers tea", operation=MemoryOperation.ADD, memory_id=12
         ),
@@ -1083,7 +1147,6 @@ def test_thinking_preserves_signed_content_and_final_display_text(
             end_char=5,
             total_chars=5,
         ),
-        CodingAgentCallResult(answer="Done"),
         ResearchAgentCallResult(intermediate_report="Report", citation_mapping={}),
         FinalImageGenerationResponse(
             generated_images=[
@@ -1151,6 +1214,60 @@ def test_tool_result_details_round_trip_without_legacy_output(
     assert tool.generated_images is None
 
 
+def test_a_repeated_save_lists_each_published_file_once(
+    db_session: Session, conversation: ChatSession
+) -> None:
+    response = _response(db_session, conversation)
+    record = _record(response)
+    published = PublishedFile(
+        file_id=str(uuid4()),
+        name="report.md",
+        path="/home/sandbox/report.md",
+        size=9,
+        mime_type="text/markdown",
+    )
+    record.steps = _steps(
+        record.run_id,
+        [
+            AssistantMessage(
+                content=[
+                    ToolCall(
+                        id="call", name=LibraryCreateLibraryFileTool.NAME, arguments={}
+                    )
+                ]
+            ),
+            ToolResultMessage(
+                tool_call_id="call",
+                tool_name=LibraryCreateLibraryFileTool.NAME,
+                content="Published.",
+                details=PublishedFiles(files=[published]),
+            ),
+            AssistantMessage(content=[TextContent(text="Answer")]),
+        ],
+    )
+    record.answer_step_index = 1
+    projected = project_response(
+        response_snapshot(record), tool_ids={LibraryCreateLibraryFileTool.NAME: None}
+    )
+    # The checkpoint contract lets an initial execution repeat its terminal save.
+    for _ in range(2):
+        save_chat_turn(
+            message_text=projected.answer or "",
+            reasoning_tokens=projected.reasoning,
+            tool_calls=projected.tool_calls,
+            citation_to_doc=projected.citation_to_doc,
+            all_search_docs=projected.all_search_docs,
+            db_session=db_session,
+            assistant_message=response,
+            response_record=projected.response,
+            presentation=projected.presentation,
+        )
+    db_session.expire_all()
+    stored = db_session.get(ChatMessage, response.id)
+    assert stored is not None
+    assert [file["id"] for file in stored.files or []] == [published.file_id]
+
+
 def test_suspended_search_result_restores_after_database_round_trip(
     db_session: Session, conversation: ChatSession
 ) -> None:
@@ -1200,7 +1317,6 @@ def test_suspended_search_result_restores_after_database_round_trip(
             )
         ],
         progress=RunProgress(
-            tool_configuration_digest="test-tool-configuration",
             step_limit=3,
             action=RunAction.TOOLS,
             options=GenerationOptions(),
@@ -1226,6 +1342,105 @@ def test_suspended_search_result_restores_after_database_round_trip(
     assert saved is not None
     restored = deserialize_checkpoint(checkpoint, saved.response, context, binding)
     assert restored.run_state.model_dump() == snapshot.model_dump()
+
+
+def test_suspended_run_with_picked_skills_restores_after_database_round_trip(
+    db_session: Session, conversation: ChatSession
+) -> None:
+    response = _response(db_session, conversation, text="Write the notes")
+    assert response.parent_message is not None
+    question_id = f"chat:{response.parent_message.id}"
+    instruction = UserMessage(id=question_id, content=response.parent_message.message)
+    question_skill = RecordedSkillMention(name="notes", version_id=uuid4())
+    sent_skill = RecordedSkillMention(name="summary", version_id=uuid4())
+    sent_message = PickedSkillMessage(
+        version_id=sent_skill.version_id,
+        content="<skill>\n<name>summary</name>\nKeep it short.\n</skill>",
+        token_count=11,
+    )
+    # The question and a send accepted during the run each picked a skill.
+    run_input = [
+        instruction,
+        *picked_skill_messages(
+            question_id,
+            [question_skill],
+            [
+                PickedSkillMessage(
+                    version_id=question_skill.version_id,
+                    content="<skill>\n<name>notes</name>\nGroup by area.\n</skill>",
+                    token_count=12,
+                )
+            ],
+        ),
+    ]
+    sent = accepted_input_messages(
+        message_id="sent",
+        content="Also summarize.",
+        source=InputSource.HUMAN,
+        source_run_id=None,
+        mentions=[sent_skill],
+        skill_messages=[sent_message],
+    )
+    snapshot = RunState(
+        run_id=str(response.id),
+        agent_id=str(conversation.id),
+        status=RunStatus.SUSPENDED,
+        input_messages=run_input,
+        steps=[
+            StepRecord(
+                input_messages=sent,
+                message=AssistantMessage(
+                    id="generation",
+                    content=[ToolCall(id="ask", name="ask", arguments={})],
+                ),
+                generation_status=ExecutionStatus.COMPLETE,
+            )
+        ],
+        progress=RunProgress(
+            step_limit=3,
+            action=RunAction.TOOLS,
+            options=GenerationOptions(),
+            previous_options=GenerationOptions(),
+            pending_tool_calls={
+                "ask": PendingToolInput(
+                    request_id="ask-user", prompt="Continue?", mode=InputMode.EXECUTE
+                )
+            },
+        ),
+    )
+    context = AgentState(messages=[])
+    record = response_record(snapshot)
+    binding = CheckpointBinding(tenant_id="public", response_id=str(response.id))
+    checkpoint = serialize_checkpoint(
+        ExecutionCheckpoint(agent_state=context, run_state=snapshot), record, binding
+    )
+    save_response_record__no_commit(db_session, response.id, record)
+    db_session.flush()
+    db_session.expire_all()
+    saved = read_response__no_commit(db_session, int(snapshot.run_id))
+    assert saved is not None
+
+    restored = deserialize_checkpoint(checkpoint, saved.response, context, binding)
+
+    assert restored.run_state.model_dump() == snapshot.model_dump()
+    # The send is saved once, with the record of its pick and its skill
+    # message; its metadata holds only the record, and its skill message is
+    # rebuilt from the saved one.
+    (row,) = response.response_items
+    assert [item.id for item in row.inputs] == ["sent"]
+    assert row.inputs[0].mentions == [sent_skill]
+    assert row.inputs[0].skill_messages == [sent_message]
+    assert sent[0].metadata == ChatInputMetadata(
+        source=InputSource.HUMAN, mentions=[sent_skill]
+    )
+    assert (
+        json.dumps(row.inputs[0].model_dump(mode="json")).count("Keep it short.") == 1
+    )
+    restored_inputs = restored.run_state.steps[0].input_messages
+    assert [message.text for message in restored_inputs] == [
+        message.text for message in sent
+    ]
+    assert is_input_context(restored_inputs[1])
 
 
 def test_response_tools_flush_together_and_keep_result_identity(
@@ -1321,7 +1536,7 @@ def test_resumed_tool_results_keep_row_identity_and_model_call_order(
     )
     second_tool_id = second_tool.id
     assert len(response.response_items) == 1
-    suspended = read_chat_execution(response)
+    suspended = _read_execution(db_session, response)
     assert suspended is not None and suspended.response is not None
     assert [step.model_dump() for step in suspended.response.steps] == [
         step.model_dump() for step in record.steps
@@ -1351,7 +1566,7 @@ def test_resumed_tool_results_keep_row_identity_and_model_call_order(
     save_response_record__no_commit(db_session, response.id, record)
     db_session.flush()
     db_session.expire(response)
-    restored = read_chat_execution(response)
+    restored = _read_execution(db_session, response)
     assert restored is not None and restored.response is not None
     assert [step.model_dump() for step in restored.response.steps] == [
         step.model_dump() for step in record.steps
@@ -1425,7 +1640,9 @@ def test_response_items_preserve_order_provider_metadata_and_tool_identity(
     # Storage row order must not change generation or tool-result order.
     response.response_items.reverse()
     restored = (
-        execution.response if (execution := read_chat_execution(response)) else None
+        execution.response
+        if (execution := _read_execution(db_session, response))
+        else None
     )
     assert restored is not None
     assert [message.text for message in restored.messages] == [
@@ -1500,11 +1717,15 @@ def test_empty_generation_retains_outcome_and_rendering(
         record,
         db_session=db_session,
         persist_content=True,
-        presentation={"empty-generation": MessageRendering(text_as_thinking=True)},
+        presentation={
+            "empty-generation": MessageRendering(mode=PresentationMode.RESEARCH)
+        },
     )
     db_session.expire(response)
     restored = (
-        execution.response if (execution := read_chat_execution(response)) else None
+        execution.response
+        if (execution := _read_execution(db_session, response))
+        else None
     )
     assert restored is not None
     assert restored.status == status
@@ -1514,9 +1735,9 @@ def test_empty_generation_retains_outcome_and_rendering(
     assert isinstance(restored_message, AssistantMessage)
     assert restored_message.stop_reason == record.steps[0].message.stop_reason
     assert restored.steps[0].generation_status == generation_status
-    execution = read_chat_execution(response)
+    execution = _read_execution(db_session, response)
     assert execution is not None
-    assert execution.presentation["empty-generation"].text_as_thinking
+    assert execution.presentation["empty-generation"].mode == PresentationMode.RESEARCH
     saved_settings = response.response_items[0].rendering
     assert saved_settings is not None
     assert "run_id" not in saved_settings and "step_index" not in saved_settings
@@ -1662,7 +1883,9 @@ def test_content_free_response_does_not_write_items(
     assert response.response_status == RunStatus.ERROR
     assert response.response_failure is None
     assert (
-        execution.response if (execution := read_chat_execution(response)) else None
+        execution.response
+        if (execution := _read_execution(db_session, response))
+        else None
     ) is None
     assert (
         db_session.scalar(
@@ -1672,6 +1895,69 @@ def test_content_free_response_does_not_write_items(
         )
         == 0
     )
+
+
+def test_unavailable_tool_result_keeps_the_outer_answer(
+    db_session: Session, conversation: ChatSession
+) -> None:
+    response = _response(db_session, conversation)
+    record = _record(response)
+    _child_record(db_session, record, uuid4(), "Private child output")
+    record.steps = _steps(
+        record.run_id,
+        [
+            AssistantMessage(
+                content=[
+                    TextContent(text="Private intermediate text"),
+                    ToolCall(
+                        id="delegate",
+                        name="delegate",
+                        arguments={"query": "Private input"},
+                    ),
+                ]
+            ),
+            ToolResultMessage(
+                tool_call_id="delegate", tool_name="delegate", content="Private output"
+            ),
+            AssistantMessage(content=[TextContent(text="Saved answer")]),
+        ],
+    )
+    record.answer_step_index = 1
+    _save(db_session, response, record)
+    db_session.execute(
+        text("""
+            UPDATE tool_call SET result = jsonb_set(result, '{details}', '{"type":"unavailable"}')
+            WHERE parent_chat_message_id = :id
+        """),
+        {"id": response.id},
+    )
+    db_session.execute(
+        update(ChatResponseItem)
+        .where(
+            ChatResponseItem.chat_message_id == response.id,
+            ChatResponseItem.step_index == 0,
+        )
+        .values(rendering={"mode": "unavailable"})
+    )
+    db_session.expire_all()
+
+    packets = translate_assistant_message_to_packets(
+        response,
+        {},
+        db_session,
+        child_responses=load_child_responses(db_session, [response]),
+    )
+    assert [
+        p.obj.content for p in packets if isinstance(p.obj, AgentResponseDelta)
+    ] == ["Saved answer"]
+    assert "Private" not in "".join(p.model_dump_json() for p in packets)
+    history = messages_from_steps(read_response_steps(response))
+    assert not any(
+        isinstance(m, ToolResultMessage)
+        or (isinstance(m, AssistantMessage) and m.tool_calls)
+        for m in history
+    )
+    assert history[-1].text == "Saved answer"
 
 
 def test_old_rows_keep_the_legacy_reader(
@@ -1701,11 +1987,14 @@ def test_old_rows_keep_the_legacy_reader(
     assert detail.request_params.model_name == "gpt-5-mini"
     assert "stream" not in detail.request_params.model_dump()
     assert (
-        execution.response if (execution := read_chat_execution(response)) else None
+        execution.response
+        if (execution := _read_execution(db_session, response))
+        else None
     ) is None
     history = convert_chat_history(
         chat_history=capture_chat_history([response], {}, len),
         files=[],
+        vm_paths={},
     ).messages
     assert [message.text for message in history] == ["Existing answer"]
 
@@ -1751,7 +2040,7 @@ def test_child_reuse_follows_selected_branch_not_completion_order(
     child_id = uuid4()
     _child_record(db_session, parent, child_id, "Base")
     _save(db_session, base, parent)
-    base_execution = read_chat_execution(base)
+    base_execution = _read_execution(db_session, base)
     assert base_execution is not None
     previous = base_execution.response.child_runs[0].run_id
     branches = [_response(db_session, conversation, previous=base) for _ in range(2)]
@@ -1853,7 +2142,7 @@ def test_nested_child_visibility_and_reuse_follow_root_branch(
         db_session, child_record, grandchild_id, "Base", path="/root/research/facts"
     )
     _save(db_session, base, parent)
-    execution = read_chat_execution(base)
+    execution = _read_execution(db_session, base)
     assert execution is not None
     child_saved = execution.response.child_runs[0]
     grandchild_saved = child_saved.child_runs[0]
@@ -1938,6 +2227,28 @@ def test_nested_child_visibility_and_reuse_follow_root_branch(
             str(grandchild_id),
             str(child_id),
         )
+    # A transcript holds only the selected branch's replies of the agent.
+    latest_ids: list[int] = []
+    message_sets: list[set[int]] = []
+    for branch in branches:
+        selected = ChatBranch(
+            chat_session_id=conversation.id,
+            message_ids=visible_message_ids(db_session, branch),
+        )
+        latest = chat_subagents.latest_agent_response(
+            db_session, selected, str(grandchild_id)
+        )
+        assert latest is not None
+        latest_ids.append(latest.id)
+        message_sets.append(
+            chat_subagents.selected_agent_message_ids(
+                db_session, selected, grandchild_id
+            )
+        )
+    assert latest_ids[0] != latest_ids[1]
+    for index, other in ((0, 1), (1, 0)):
+        assert latest_ids[index] in message_sets[index]
+        assert latest_ids[other] not in message_sets[index]
 
 
 def test_any_agent_in_the_visible_tree_is_listed_and_addressable(
@@ -2003,10 +2314,10 @@ def test_any_agent_in_the_visible_tree_is_listed_and_addressable(
 
     # The root addresses its grandchild; a child addresses its sibling and the root.
     assert send(parent, grandchild_id, "Check").content.startswith(
-        "Message from agent /root "
+        "Message from agent /root:\n"
     )
     assert send(child, sibling_id, "Compare").content.startswith(
-        "Message from agent /root/research "
+        "Message from agent /root/research:\n"
     )
     to_root = send(child, conversation.id, "Halfway")
     assert (to_root.target_response_id, to_root.delivery) == (
@@ -2029,7 +2340,7 @@ def test_multiple_child_requests_from_one_invocation_keep_distinct_predecessors(
     first = _child_record(db_session, parent, child_id, "First")
     _child_record(db_session, parent, child_id, "Second", first.run_id)
     _save(db_session, response, parent)
-    execution = read_chat_execution(response)
+    execution = _read_execution(db_session, response)
     assert execution is not None
     first_saved, second_saved = execution.response.child_runs
     generation = execution.response.messages[0]
@@ -2103,7 +2414,9 @@ def test_child_publication_rolls_back_with_parent(
     transaction.rollback()
     assert db_session.get(ChatSession, child_id) is None
     assert (
-        execution.response if (execution := read_chat_execution(response)) else None
+        execution.response
+        if (execution := _read_execution(db_session, response))
+        else None
     ) is None
 
 
@@ -2223,14 +2536,15 @@ def test_response_reservation_preserves_model_order_and_active_branch(
 
 
 @pytest.mark.parametrize(
-    "tool_kind", ["python", "coding", "image", "memory", "search", "search_empty"]
+    "tool_kind", ["python", "image", "memory", "search", "search_empty"]
 )
 def test_completed_tool_display_matches_reload_without_duplicate_streamed_output(
     db_session: Session, conversation: ChatSession, tool_record: Tool, tool_kind: str
 ) -> None:
     if tool_kind == "python":
+        # Saved chats still hold calls of the removed Python tool.
         call = ToolCall(
-            id="call", name=PythonTool.NAME, arguments={"code": "print('hello')"}
+            id="call", name=PYTHON_TOOL_NAME, arguments={"code": "print('hello')"}
         )
         output = LlmPythonExecutionResult(
             stdout="hello world",
@@ -2244,10 +2558,8 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
             ],
         )
         result = ToolResult(content=output.model_dump_json(), details=output)
-        progress = ToolProgress(
-            details=PythonExecutionDelta(stdout="hello world", stderr="warning")
-        )
-        implementation = PythonTool.__name__
+        progress = ToolProgress(details=result.details)
+        implementation = "PythonTool"
     elif tool_kind == "image":
         call = ToolCall(
             id="call", name=ImageGenerationTool.NAME, arguments={"prompt": "a tree"}
@@ -2295,7 +2607,7 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
         )
         progress = ToolProgress(details=result.details)
         implementation = SearchTool.__name__
-    elif tool_kind == "memory":
+    else:
         call = ToolCall(
             id="call", name=MemoryTool.NAME, arguments={"memory": "Prefers tea"}
         )
@@ -2305,18 +2617,6 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
         result = ToolResult(content=memory.model_dump_json(), details=memory)
         progress = ToolProgress(details=result.details)
         implementation = MemoryTool.__name__
-    else:
-        call = ToolCall(
-            id="call",
-            name=CodingAgentTool.NAME,
-            arguments={"query": "task", "github_repo": "repo"},
-        )
-        result = ToolResult(
-            content="coding answer",
-            details=CodingAgentCallResult(answer="coding answer"),
-        )
-        progress = ToolProgress(details=CodingAgentCallResult(answer="partial answer"))
-        implementation = CodingAgentTool.__name__
     session = conversation
     tool = tool_record
     tool.name = call.name
@@ -2403,7 +2703,7 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
         message_id=row.id, chat_session_id=conversation.id, persist_content=True
     ).save_response(projected)
     db_session.expire_all()
-    assert read_chat_execution(row) is not None
+    assert _read_execution(db_session, row) is not None
     assert (
         db_session.scalar(
             select(func.count())
@@ -2415,7 +2715,10 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
     db_session.delete(tool)
     db_session.commit()
     saved = translate_assistant_message_to_packets(
-        row, load_session_tools([row], db_session), db_session
+        row,
+        load_session_tools([row], db_session),
+        db_session,
+        child_responses=load_child_responses(db_session, [row]),
     )
     if tool_kind == "python":
         live_stdout = "".join(
@@ -2489,7 +2792,7 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
                 for query in packet.obj.queries
             ] == ["forecast"]
         assert len(row.search_docs) == 1
-    elif tool_kind == "memory":
+    else:
         for packets in (live, saved):
             memories = [
                 packet.obj
@@ -2500,18 +2803,6 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
             assert memories[0].memory_text == "Prefers tea"
             assert memories[0].operation == "add"
             assert memories[0].memory_id == 12
-    else:
-        live_answers = [
-            packet.obj.answer
-            for packet in live
-            if isinstance(packet.obj, CodingAgentFinal)
-        ]
-        saved_answers = [
-            packet.obj.answer
-            for packet in saved
-            if isinstance(packet.obj, CodingAgentFinal)
-        ]
-        assert live_answers[-1] == saved_answers[-1] == "coding answer"
 
 
 def test_new_summary_replaces_previous_summary_on_selected_branch(
@@ -2554,7 +2845,7 @@ def test_session_delete_removes_reused_child_history_and_tool_items(
     grandchild_id = uuid4()
     _child_record(db_session, child, grandchild_id, "Nested")
     _save(db_session, base, record)
-    first = read_chat_execution(base)
+    first = _read_execution(db_session, base)
     assert first is not None
     next_response = _response(db_session, conversation, previous=base)
     record = _record(next_response)
@@ -2763,7 +3054,7 @@ def test_child_reload_batches_siblings(
         db_session.expire_all()
         executed_sql.clear()
 
-        execution = read_chat_execution(response)
+        execution = _read_execution(db_session, response)
 
         assert execution is not None
         assert len(execution.response.child_runs) == child_count
@@ -2772,6 +3063,34 @@ def test_child_reload_batches_siblings(
         ]
         query_counts.append(len(executed_sql))
     assert query_counts[0] == query_counts[1]
+
+
+def test_batched_child_reload_keeps_each_root_run_limit(
+    db_session: Session,
+    conversation: ChatSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    roots: list[ChatMessage] = []
+    previous = None
+    for child_count in (2, 2, 3):
+        response = _response(db_session, conversation, previous=previous)
+        record = _record(response)
+        for index in range(child_count):
+            _child_record(
+                db_session, record, uuid4(), "Child", path=f"/root/research_{index}"
+            )
+        _save(db_session, response, record)
+        roots.append(response)
+        previous = response
+    db_session.expire_all()
+    # The first two roots stay within the limit; together they exceed it.
+    monkeypatch.setattr(chat_response_module, "MAX_AGENT_HISTORY_RUNS", 3)
+
+    children = load_child_responses(db_session, roots[:2])
+
+    assert [len(children[root.id]) for root in roots[:2]] == [2, 2]
+    with pytest.raises(ValueError, match="exceeds its limit"):
+        load_child_responses(db_session, roots)
 
 
 def test_nested_reload_reuses_parent_identity(
@@ -2787,7 +3106,7 @@ def test_nested_reload_reuses_parent_identity(
     db_session.expire_all()
     executed_sql.clear()
 
-    execution = read_chat_execution(response)
+    execution = _read_execution(db_session, response)
 
     assert execution is not None
     saved_child = execution.response.child_runs[0]
@@ -2830,21 +3149,133 @@ def test_plain_history_reload_query_count_does_not_grow_per_turn(
             skip_permission_check=True,
             prefetch_message_details=True,
         )
+        responses = [
+            message
+            for message in messages
+            if message.message_type == MessageType.ASSISTANT
+        ]
+        # As the session load reads the chat's approval requests once.
+        chat_approvals = load_chat_approvals(
+            db_session, session_id, [message.id for message in responses]
+        )
+        child_responses = load_child_responses(db_session, responses)
         replayed = [
             "".join(
                 packet.obj.content
                 for packet in translate_assistant_message_to_packets(
-                    message, load_session_tools([message], db_session), db_session
+                    message,
+                    load_session_tools([message], db_session),
+                    db_session,
+                    chat_approvals,
+                    child_responses=child_responses,
                 )
                 if isinstance(packet.obj, AgentResponseDelta)
             )
-            for message in messages
-            if message.message_type == MessageType.ASSISTANT
+            for message in responses
         ]
         assert replayed == answers
         query_counts.append(len(executed_sql))
 
     assert query_counts[0] == query_counts[1]
+
+
+def test_session_replay_query_count_does_not_grow_with_tool_turns(
+    db_session: Session,
+    conversation: ChatSession,
+    make_test_user: MakeTestUser,
+    executed_sql: list[str],
+) -> None:
+    owner = make_test_user("replay-query-count")
+    conversation.user_id = owner.id
+    conversation.persona_id = DEFAULT_PERSONA_ID
+    previous = None
+    turns = 0
+    query_counts: list[int] = []
+    for turn_count in (1, 4):
+        while turns < turn_count:
+            response = _response(db_session, conversation, previous=previous)
+            record = _record(response)
+            child = _child_record(db_session, record, uuid4(), f"Child {turns}")
+            _child_record(
+                db_session,
+                child,
+                uuid4(),
+                f"Grandchild {turns}",
+                path="/root/research/facts",
+            )
+            _save(db_session, response, record)
+            previous = response
+            turns += 1
+        db_session.commit()
+        db_session.expire_all()
+        executed_sql.clear()
+
+        detail = chat_backend.get_chat_session(
+            conversation.id, user=owner, db_session=db_session
+        )
+
+        query_counts.append(len(executed_sql))
+        answers = [
+            "".join(
+                packet.obj.content
+                for packet in packets
+                if isinstance(packet.obj, AgentResponseDelta)
+            )
+            for packets in detail.packets
+        ]
+        assert len(answers) == turn_count
+        for index, answer in enumerate(answers):
+            assert f"Grandchild {index}" in answer
+
+    assert query_counts[0] == query_counts[1]
+
+
+def test_a_claimed_agent_response_replays_its_requests_from_the_root_chat(
+    db_session: Session, conversation: ChatSession
+) -> None:
+    """A parked agent that resumed is running, and its requests live under
+    the root chat; its live stream still replays them."""
+    root = ChatSession(id=uuid4(), description="response storage root")
+    db_session.add(root)
+    db_session.flush()
+    root_id = root.id
+    try:
+        response = _response(db_session, conversation)
+        record = _record(response)
+        record.steps = _steps(
+            record.run_id,
+            [
+                AssistantMessage(
+                    content=[ToolCall(id="gated", name="acme", arguments={})]
+                )
+            ],
+        )
+        _save(db_session, response, record)
+        # The resume's claim
+        response.response_status = RunStatus.RUNNING
+        create_approval_request__no_commit(
+            db_session,
+            chat_session_id=root_id,
+            chat_message_id=response.id,
+            integration_id=None,
+            action_id="acme",
+            tool_call_id="gated",
+            tool_name="acme",
+            display_name="Acme",
+            arguments={},
+        )
+        db_session.commit()
+        db_session.expire_all()
+
+        _, replay = read_suspended_response_replay(
+            db_session, response.id, claimed=True, root_session_id=root_id
+        )
+
+        assert [key[1] for key in replay.approvals] == ["gated"]
+    finally:
+        db_session.rollback()
+        db_session.execute(delete(ChatSession).where(ChatSession.id == root_id))
+        db_session.commit()
 
 
 def test_public_message_read_does_not_fetch_response_items(
@@ -2901,6 +3332,56 @@ def test_history_loads_items_only_for_selected_ancestry(
     executed_sql.clear()
     capture_chat_history(history, {}, len)
     assert not any("search_doc" in query for query in executed_sql)
+
+
+def test_only_history_loads_the_skill_messages_of_a_question(
+    db_session: Session,
+    conversation: ChatSession,
+    executed_sql: list[str],
+) -> None:
+    root = get_or_create_root_message(conversation.id, db_session)
+    response = _response(
+        db_session, conversation, text="Use the notes skill", previous=root
+    )
+    question = response.parent_message
+    assert question is not None
+    root.latest_child_message_id = question.id
+    question.latest_child_message_id = response.id
+    mention = RecordedSkillMention(name="notes", version_id=uuid4())
+    skill_message = PickedSkillMessage(
+        version_id=mention.version_id,
+        content="<skill>\n<name>notes</name>\nGroup by area.\n</skill>",
+        token_count=12,
+    )
+    question.mentions = [mention]
+    question.skill_messages = [skill_message]
+    _save(db_session, response, _record(response))
+    session_id, question_id, response_id = conversation.id, question.id, response.id
+    db_session.expire_all()
+    executed_sql.clear()
+
+    # A chat load for display reads the records of picks, not their text.
+    messages = get_chat_messages_by_session(
+        session_id,
+        None,
+        db_session,
+        skip_permission_check=True,
+        prefetch_message_details=True,
+    )
+    (shown,) = [message for message in messages if message.id == question_id]
+    assert translate_db_message_to_chat_message_detail(shown).mentions == [mention]
+    assert "skill_messages" in inspect(shown).unloaded
+    assert not any("skill_messages" in query for query in executed_sql)
+
+    db_session.expire_all()
+    executed_sql.clear()
+    history, _ = load_message_branch(session_id, response_id, db_session)
+    captured = capture_chat_history(history, {}, len)
+
+    # History loads the skill messages of picking questions in one query.
+    assert sum("skill_messages" in query for query in executed_sql) == 1
+    (asked,) = [entry for entry in captured if entry.id == question_id]
+    assert [message.text for message in asked.skill_messages] == [skill_message.content]
 
 
 @pytest.mark.parametrize("invalid_character", ["\x00", "\ud800"])
@@ -3228,7 +3709,7 @@ def test_legacy_rows_keep_tool_results_and_display_text(
     assert saved.reasoning_tokens == "Existing thinking"
     assert saved.response_status is None
     assert saved.response_items == []
-    assert read_chat_execution(saved) is None
+    assert _read_execution(db_session, saved) is None
     tool = db_session.scalar(
         select(StoredToolCall).where(
             StoredToolCall.parent_chat_message_id == response.id
@@ -3298,13 +3779,14 @@ def test_projected_response_round_trip_replays_tool_and_answer(
     db_session.expire_all()
     stored = db_session.get(ChatMessage, message_id)
     assert stored is not None
-    execution = read_chat_execution(stored)
-    assert execution is not None
+    read = read_chat_execution(stored, load_child_responses(db_session, [stored]))
+    assert read is not None
+    execution, tool_calls = read
     assert [step.model_dump() for step in execution.response.steps] == [
         step.model_dump() for step in record.steps
     ]
     assert len(execution.tool_records) == 1
-    replay = read_response_replay_data(execution, db_session)
+    replay = read_response_replay_data(execution, tool_calls, stored, db_session)
     packets = replay_response(
         execution.response, replay.tools, execution.presentation, replay.documents
     )
@@ -3323,6 +3805,51 @@ def test_projected_response_round_trip_replays_tool_and_answer(
     assert memory[0].memory_text == "Prefers tea"
     assert memory[0].memory_id == 7
     assert memory[0].operation == "add"
+
+
+def test_response_stopped_before_its_answer_keeps_its_duration(
+    db_session: Session, conversation: ChatSession
+) -> None:
+    response = _response(db_session, conversation)
+    response.time_sent = datetime.now(timezone.utc) - timedelta(seconds=14)
+    record = _record(response)
+    record.steps = _steps(
+        record.run_id,
+        [
+            AssistantMessage(
+                content=[
+                    ToolCall(
+                        id="remember", name="memory", arguments={"text": "Prefers tea"}
+                    )
+                ]
+            ),
+        ],
+    )
+    projected = project_response(
+        RunState(
+            run_id=record.run_id,
+            agent_id=record.agent_id,
+            status=RunStatus.CANCELLED,
+            input_messages=record.input_messages,
+            steps=record.steps,
+        ),
+        tool_ids={},
+    )
+    assert projected.cancelled
+    assert projected.pre_answer_processing_time is None
+    message_id, session_id = response.id, conversation.id
+    db_session.commit()
+    save_chat_response_to_db(
+        message_id=message_id,
+        chat_session_id=session_id,
+        expected_persist_content=True,
+        response=projected,
+    )
+    db_session.expire_all()
+    stored = db_session.get(ChatMessage, message_id)
+    assert stored is not None
+    assert stored.processing_duration_seconds is not None
+    assert 14 <= stored.processing_duration_seconds < 60
 
 
 def test_search_projection_restores_saved_source_cards(
@@ -3387,9 +3914,10 @@ def test_search_projection_restores_saved_source_cards(
     db_session.expire_all()
     stored = db_session.get(ChatMessage, message_id)
     assert stored is not None
-    execution = read_chat_execution(stored)
-    assert execution is not None
-    replay = read_response_replay_data(execution, db_session)
+    read = read_chat_execution(stored, load_child_responses(db_session, [stored]))
+    assert read is not None
+    execution, tool_calls = read
+    replay = read_response_replay_data(execution, tool_calls, stored, db_session)
     saved_document = replay.documents[document.document_id]
     assert isinstance(saved_document, SavedSearchDoc)
     assert saved_document.db_doc_id > 0
@@ -3440,7 +3968,7 @@ def test_search_projection_restores_saved_source_cards(
     invalid = execution.model_copy(deep=True)
     invalid.tool_records[0].message_id = "unrelated-message"
     with pytest.raises(ValueError, match="not part of this response"):
-        read_response_replay_data(invalid, db_session)
+        read_response_replay_data(invalid, tool_calls, stored, db_session)
 
 
 def test_child_usage_is_reported_with_root_attribution(
@@ -3590,9 +4118,10 @@ def test_replay_sources_include_tool_documents_and_preserve_root_versions(
     db_session.flush()
     db_session.expire_all()
 
-    execution = read_chat_execution(response)
-    assert execution is not None
-    replay = read_response_replay_data(execution, db_session)
+    read = read_chat_execution(response, load_child_responses(db_session, [response]))
+    assert read is not None
+    execution, tool_calls = read
+    replay = read_response_replay_data(execution, tool_calls, response, db_session)
     assert {key: doc.blurb for key, doc in replay.documents.items()} == {
         "shared": "root version",
         "tool-only": "tool-only source",

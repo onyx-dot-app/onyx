@@ -68,7 +68,7 @@ All together, this comes out to a total available node size of at least ~12 CPU 
 
 ## Container-Specific Resourcing (Lite)
 
-Docker Compose Lite starts six services. File storage, cache data, and sessions use PostgreSQL.
+Docker Compose Lite starts five services. File storage, cache data, and sessions use PostgreSQL.
 
 | Component | CPU | Memory |
 | --- | --- | --- |
@@ -76,13 +76,11 @@ Docker Compose Lite starts six services. File storage, cache data, and sessions 
 | `web_server` | 250m (1/4) | 512 Mi |
 | `postgres` | 1 | 1 Gi |
 | `nginx` | 250m (1/4) | 128 Mi |
-| `code-interpreter` | 100m | 512 Mi |
 | `mcp_server` | 250m (1/4) | 256 Mi |
 
 <Info>
   Memory usage in Lite mode scales with the number of user-uploaded files, since PostgreSQL handles file storage,
-  caching, and session management. The code interpreter can use additional resources when it runs code.
-  Helm Lite starts additional workloads unless you disable them explicitly;
+  caching, and session management. Helm Lite starts additional workloads unless you disable them explicitly;
   see the [Helm Lite configuration](/deployment/configuration/configuration#deploying-onyx-lite-with-helm).
 </Info>
 
@@ -188,6 +186,12 @@ GET _cat/indices/danswer_chunk*?v&h=index,docs.count,pri.store.size,store.size
 You can add data nodes, storage, memory, and replicas later without a reindex.
 The number of primary shards is fixed when Onyx creates the index. To change it, Onyx must build a new index.
 
+On a self-hosted Business or Enterprise deployment,
+**Admin Panel → Service Status** shows these signals for your cluster. For each data node,
+it shows the disk use and the vector memory against the file cache.
+It also shows the search rate and the 90th percentile search time for each minute of the last 30 minutes,
+and the issues that need action.
+
 ### Example
 
 500 GB of storage with the default storage mix holds about 35 GB of text, or 18.6 million chunks. With 30% growth,
@@ -200,7 +204,10 @@ the calculator plans for 24 million chunks.
 | Granite, 2 copies, 1 question per second at peak | 106 GB | 38 GB | 2 nodes, 32 vCPUs, 128 GB RAM and 256 GB storage each | `OPENSEARCH_INDEX_NUM_SHARDS=8`, `OPENSEARCH_INDEX_NUM_REPLICAS=1` |
 | Same, with 1-bit quantization | 107 GB | 2.1 GB | 2 nodes, 32 vCPUs, 64 GB RAM and 256 GB storage each | `OPENSEARCH_INDEX_NUM_SHARDS=8`, `OPENSEARCH_INDEX_NUM_REPLICAS=1` |
 
-The shard count makes the shard copies divide evenly over the nodes, so no node holds more than its share.
+The calculator picks the shard count and the node count so that the shard copies divide evenly over the nodes.
+Then no node holds more than its share. Every search runs on every primary shard,
+so the calculator raises the shard count to at most 2× the count the data needs,
+or to the count that gives every node a shard copy if that is higher. Past that, it adds nodes.
 1-bit quantization needs OpenSearch 3.6 or later. It stores vectors 32× smaller,
 so the memory for vector search drops about 18× in this example (the graph links stay the same size).
 Storage barely changes.

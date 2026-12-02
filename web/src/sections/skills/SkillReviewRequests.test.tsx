@@ -19,7 +19,7 @@ jest.mock("@/lib/fetcher", () => ({
 
 jest.mock("@/lib/skills/api", () => ({
   ...jest.requireActual("@/lib/skills/api"),
-  reviewSkillVersion: (...args: unknown[]) => mockReviewSkillVersion(...args),
+  reviewPluginVersion: (...args: unknown[]) => mockReviewSkillVersion(...args),
 }));
 
 jest.mock("@opal/layouts", () => ({
@@ -30,6 +30,13 @@ jest.mock("@opal/layouts", () => ({
     error: (...args: unknown[]) => mockToast.error(...args),
   },
 }));
+
+/** Opens the requests from the banner. */
+async function openRequests() {
+  await setupUser().click(
+    await screen.findByRole("button", { name: /^Review$/ })
+  );
+}
 
 function request(
   overrides: Partial<SkillReviewRequest> = {}
@@ -49,7 +56,7 @@ function request(
 describe("SkillReviewRequests", () => {
   beforeEach(() => {
     mockFetch.mockReset().mockImplementation(async (url: string) => {
-      if (url === "/api/skills/review-requests") {
+      if (url === "/api/plugins/review-requests") {
         return [
           request(),
           request({
@@ -61,13 +68,13 @@ describe("SkillReviewRequests", () => {
           }),
         ];
       }
-      if (url === "/api/skills/custom/skill-1/versions/version-1") {
+      if (url === "/api/plugins/skill-1/versions/version-1") {
         return {
           description: "Writes reports.",
           instructions_markdown: "Report writer instructions.",
         };
       }
-      if (url === "/api/skills/custom/skill-2/versions/version-9") {
+      if (url === "/api/plugins/skill-2/versions/version-9") {
         return {
           description: "Writes the weekly report.",
           instructions_markdown: "Weekly report instructions.",
@@ -81,17 +88,22 @@ describe("SkillReviewRequests", () => {
 
   it("lists each pending request with its version and author", async () => {
     render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
 
     expect(await screen.findByText("report-writer")).toBeVisible();
+    expect(
+      screen.getByText("2 skills are waiting to be published")
+    ).toBeVisible();
     expect(screen.getByText("v1 · First publish")).toBeVisible();
     expect(screen.getByText("v3 · Update from v2")).toBeVisible();
     expect(screen.getAllByText("author@example.com")).toHaveLength(2);
-    expect(mockFetch).toHaveBeenCalledWith("/api/skills/review-requests");
+    expect(mockFetch).toHaveBeenCalledWith("/api/plugins/review-requests");
   });
 
   it("opens a review with the version content before any decision", async () => {
     const user = setupUser();
     render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
 
     await user.click(
       await screen.findByRole("button", { name: "Review weekly-report" })
@@ -105,7 +117,7 @@ describe("SkillReviewRequests", () => {
     ).toBeVisible();
     expect(within(dialog).getByText("Writes the weekly report.")).toBeVisible();
     expect(mockFetch).toHaveBeenCalledWith(
-      "/api/skills/custom/skill-2/versions/version-9"
+      "/api/plugins/skill-2/versions/version-9"
     );
     expect(mockReviewSkillVersion).not.toHaveBeenCalled();
   });
@@ -114,6 +126,7 @@ describe("SkillReviewRequests", () => {
     const user = setupUser();
     const onReviewed = jest.fn();
     render(<SkillReviewRequests onReviewed={onReviewed} />);
+    await openRequests();
 
     await user.click(
       await screen.findByRole("button", { name: "Review weekly-report" })
@@ -134,17 +147,20 @@ describe("SkillReviewRequests", () => {
     );
     expect(onReviewed).toHaveBeenCalledTimes(1);
     await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("dialog", { name: /^weekly-report/ })
+      ).not.toBeInTheDocument()
     );
   });
 
   it("keeps Approve off while the version content cannot load", async () => {
     const user = setupUser();
     mockFetch.mockImplementation(async (url: string) => {
-      if (url === "/api/skills/review-requests") return [request()];
+      if (url === "/api/plugins/review-requests") return [request()];
       throw new Error("boom");
     });
     render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
 
     await user.click(
       await screen.findByRole("button", { name: "Review report-writer" })
@@ -167,6 +183,7 @@ describe("SkillReviewRequests", () => {
     );
     const onReviewed = jest.fn();
     render(<SkillReviewRequests onReviewed={onReviewed} />);
+    await openRequests();
 
     await user.click(
       await screen.findByRole("button", { name: "Review report-writer" })
@@ -187,6 +204,7 @@ describe("SkillReviewRequests", () => {
   it("denies a request from the review", async () => {
     const user = setupUser();
     render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
 
     await user.click(
       await screen.findByRole("button", { name: "Review report-writer" })

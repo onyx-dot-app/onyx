@@ -291,13 +291,152 @@ true
 {{- if eq (toString (index .Values.configMap "ENABLE_CRAFT" | default "")) "true" -}}true{{- end -}}
 {{- end }}
 
-{{/* craft.sandboxRuntime: "pod" (default) or "firecracker". Mirrors Terraform craft_sandbox_runtime. */}}
+{{/*
+craft.sandboxRuntime: "auto" (default), "firecracker", "pod" or "off".
+Mirrors Terraform craft_sandbox_runtime. An Onyx release before v6
+(onyx.craftPreV6App) does not know "auto", so "auto" acts as "pod" there.
+*/}}
 {{- define "onyx.craftSandboxRuntime" -}}
-{{- $runtime := lower (toString ((.Values.craft | default dict).sandboxRuntime | default "pod")) -}}
-{{- if not (has $runtime (list "pod" "firecracker")) -}}
-{{- fail (printf "craft.sandboxRuntime must be \"pod\" or \"firecracker\", not %q" $runtime) -}}
+{{- $runtime := lower (toString ((.Values.craft | default dict).sandboxRuntime | default "auto")) -}}
+{{- if not (has $runtime (list "auto" "firecracker" "pod" "off")) -}}
+{{- fail (printf "craft.sandboxRuntime must be \"auto\", \"firecracker\", \"pod\" or \"off\", not %q" $runtime) -}}
+{{- end -}}
+{{- if and (eq $runtime "auto") (include "onyx.craftPreV6App" .) -}}
+{{- $runtime = "pod" -}}
 {{- end -}}
 {{- $runtime -}}
+{{- end }}
+
+{{/*
+"true" when the Onyx images are a release before v6.0.0: global.version,
+or an api or celery_shared image tag that overrides it. A "latest" or
+"latest-dev" tag, also one that an image takes from global.version
+(onyx.craftAppVersionIsLatest), is the chart appVersion.
+*/}}
+{{- define "onyx.craftPreV6App" -}}
+{{- $app := toString .Chart.AppVersion -}}
+{{- $api := toString (dig "image" "tag" "" (.Values.api | default dict)) -}}
+{{- $celery := toString (dig "image" "tag" "" (.Values.celery_shared | default dict)) -}}
+{{- $tags := list (toString (.Values.global.version | default "")) $api $celery -}}
+{{- if include "onyx.craftAppVersionIsLatest" . -}}
+{{- $tags = list ($api | default "latest") ($celery | default "latest") -}}
+{{- end -}}
+{{- $old := false -}}
+{{- range $tags -}}
+{{- $v := . -}}
+{{- if eq (trimSuffix "-dev" $v) "latest" -}}{{- $v = $app -}}{{- end -}}
+{{- if include "onyx.craftPreV6Version" $v -}}{{- $old = true -}}{{- end -}}
+{{- end -}}
+{{- if $old -}}true{{- end -}}
+{{- end }}
+
+{{/*
+"true" when global.version is unset, empty, "latest" or "latest-dev". A published
+chart carries the newest stable Onyx tag as its appVersion
+(helm-chart-releases.yml), the release that "latest" points at. It says
+nothing about "edge" or "beta" images.
+*/}}
+{{- define "onyx.craftAppVersionIsLatest" -}}
+{{- if has (trimSuffix "-dev" (toString (.Values.global.version | default ""))) (list "" "latest") -}}true{{- end -}}
+{{- end }}
+
+{{/* "true" when the tag is a release before v6.0.0, also a short one such as 5 or 5.1. */}}
+{{- define "onyx.craftPreV6Version" -}}
+{{- $v := trimSuffix "-dev" . -}}
+{{- if and (regexMatch "^v?[0-9]+(\\.[0-9]+){0,2}(-[0-9A-Za-z.-]+)?$" $v) (semverCompare "<6.0.0-0" $v) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+SANDBOX_RUNTIME for the backend and sandbox-proxy: the runtime, or empty
+for "off" on a release before v6 (it does not know "off").
+*/}}
+{{- define "onyx.craftSandboxRuntimeEnv" -}}
+{{- $runtime := include "onyx.craftSandboxRuntime" . -}}
+{{- if not (and (eq $runtime "off") (include "onyx.craftPreV6App" .)) -}}{{- $runtime -}}{{- end -}}
+{{- end }}
+
+{{/*
+"true" when the chart renders the Firecracker parts: the host agent, its
+mTLS sets, the relay TLS, the egress CA access and sandbox-proxy. Always
+with "firecracker" (which fails on a missing input). With "auto" only when
+the chart has every input: an image tag for the agent and the root drive,
+and auth.sandboxNodeRegistration. Else "auto" renders none of them and the
+backend offers no sandbox tools.
+*/}}
+{{- define "onyx.craftFcEnabled" -}}
+{{- $runtime := include "onyx.craftSandboxRuntime" . -}}
+{{- if eq $runtime "firecracker" -}}
+true
+{{- else if eq $runtime "auto" -}}
+{{- $agent := (.Values.craft | default dict).hostAgent | default dict -}}
+{{- $reg := (.Values.auth | default dict).sandboxNodeRegistration | default dict -}}
+{{- $agentTag := dig "image" "tag" "" $agent | default (include "onyx.craftFcReleaseTag" .) -}}
+{{- $rootfsTag := dig "rootfs" "image" "tag" "" $agent | default (dig "rootfs" "version" "" $agent) | default (include "onyx.craftFcReleaseTag" .) -}}
+{{- /* An explicit drive image needs its template name (craft-fc-host-agent.yaml). */}}
+{{- if and (dig "rootfs" "image" "tag" "" $agent) (not (index .Values.configMap "SANDBOX_FC_TEMPLATE")) -}}
+{{- $rootfsTag = "" -}}
+{{- end -}}
+{{- /* The agent needs its own copy of the credential (craft-fc-host-agent.yaml). */}}
+{{- $agentReg := or $agent.registrationExistingSecret (and (not $reg.existingSecret) (include "onyx.sandboxNodeRegistrationValue" .)) -}}
+{{- if and (include "onyx.craftFcPinned" $agentTag) (include "onyx.craftFcPinned" $rootfsTag) (eq (toString $reg.enabled) "true") $agentReg -}}true{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The node registration value when auth.sandboxNodeRegistration has no
+existingSecret: the inline value, else the value in the Secret of an earlier
+install (upgrades keep it), else a new random value. The first call stores it
+in .Values, so every template of one render uses the same value.
+*/}}
+{{- define "onyx.sandboxNodeRegistrationValue" -}}
+{{- $reg := (.Values.auth | default dict).sandboxNodeRegistration | default dict -}}
+{{- if not $reg.existingSecret -}}
+{{- $key := dig "secretKeys" "SANDBOX_NODE_REGISTRATION_SECRET" "sandbox_node_registration_secret" $reg -}}
+{{- $value := dig "values" $key "" $reg -}}
+{{- if not $value -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace ($reg.secretName | default "onyx-sandbox-node-registration") -}}
+{{- $value = index (($existing | default dict).data | default dict) $key | default "" | b64dec -}}
+{{- if not $value -}}{{- $value = randAlphaNum 64 -}}{{- end -}}
+{{- if not $reg.values -}}{{- $_ := set $reg "values" dict -}}{{- end -}}
+{{- $_ := set $reg.values $key $value -}}
+{{- end -}}
+{{- $value -}}
+{{- end -}}
+{{- end }}
+
+{{/* "true" when sandbox-proxy and the sandbox namespace render: for Craft pod sandboxes, for Firecracker or for harness sandbox pods. */}}
+{{- define "onyx.sandboxProxyEnabled" -}}
+{{- if or (include "onyx.craftEnabled" .) (include "onyx.craftFcEnabled" .) (include "onyx.harnessSandboxEnabled" .) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+"true" when the container backend of harness sandboxes renders (one pod per
+user sandbox, chat sandbox tools without KVM): craft.sandboxRuntime auto or
+pod, harnessSandbox.enabled, an Onyx release from v6 on, and the Celery
+workers (not Lite, vectorDB.enabled=false): beat and the heavy worker stop
+idle pods and delete orphans. Does not need ENABLE_CRAFT. With auto, the
+backend uses Firecracker while a node serves the template, and these pods
+otherwise.
+*/}}
+{{- define "onyx.harnessSandboxEnabled" -}}
+{{- $runtime := include "onyx.craftSandboxRuntime" . -}}
+{{- $harness := .Values.harnessSandbox | default dict -}}
+{{- if and (has $runtime (list "auto" "pod")) (ne (toString $harness.enabled) "false") (not (include "onyx.craftPreV6App" .)) .Values.vectorDB.enabled -}}true{{- end -}}
+{{- end }}
+
+{{/* "true" when the sandbox namespace gets the sandbox-manager RBAC: for Craft pod sandboxes or for harness sandbox pods. */}}
+{{- define "onyx.sandboxPodsEnabled" -}}
+{{- if or (include "onyx.craftEnabled" .) (include "onyx.harnessSandboxEnabled" .) -}}true{{- end -}}
+{{- end }}
+
+{{/* The craft-runtime container image of harness sandbox pods. Releases publish it as <Onyx tag>-container. */}}
+{{- define "onyx.harnessSandboxImage" -}}
+{{- $image := (.Values.harnessSandbox | default dict).image | default dict -}}
+{{- printf "%s:%s" ($image.repository | default "onyxdotapp/craft-runtime") ($image.tag | default (printf "%s-container" (toString (.Values.global.version | default .Chart.AppVersion)))) -}}
+{{- end }}
+
+{{- define "onyx.harnessSandboxDaemonPort" -}}
+{{- (.Values.harnessSandbox | default dict).daemonPort | default 8052 | int -}}
 {{- end }}
 
 {{/* Tolerations (default: the sandbox tolerations) plus the onyx.app/kvm taint
@@ -323,16 +462,32 @@ prepuller must not. Call with (dict "ctx" $ "tolerations" $list). */}}
 {{- end }}
 
 {{/* Fails when sandboxPod.tolerations would let pod sandboxes onto the
-onyx.app/kvm nodes: that key, or an Exists toleration without a key. */}}
+onyx.app/kvm nodes. */}}
 {{- define "onyx.craftCheckSandboxTolerations" -}}
-{{- if eq (include "onyx.craftSandboxRuntime" .) "firecracker" -}}
-{{- range (index (.Values.sandboxPod | default dict) "tolerations" | default list) -}}
+{{- include "onyx.craftCheckNoKvmTolerations" (dict "ctx" . "field" "sandboxPod.tolerations" "tolerations" (index (.Values.sandboxPod | default dict) "tolerations" | default list)) -}}
+{{- end }}
+
+{{/* Fails when a sandbox pod toleration list would let the pods onto the
+onyx.app/kvm nodes while Firecracker renders: that key, or an Exists
+toleration without a key. Call with (dict "ctx" $ "field" <values path>
+"tolerations" $list). */}}
+{{- define "onyx.craftCheckNoKvmTolerations" -}}
+{{- if include "onyx.craftFcEnabled" .ctx -}}
+{{- $field := .field -}}
+{{- range .tolerations -}}
 {{- $effectMatches := has (toString (.effect | default "")) (list "" "NoSchedule") -}}
 {{- if and $effectMatches (or (eq (toString .key) "onyx.app/kvm") (and (not .key) (eq (toString .operator) "Exists"))) -}}
-{{- fail "sandboxPod.tolerations must not tolerate the onyx.app/kvm taint (key onyx.app/kvm, or operator Exists without a key) with craft.sandboxRuntime=firecracker: pod sandboxes must stay off the Firecracker nodes" -}}
+{{- fail (printf "%s must not tolerate the onyx.app/kvm taint (key onyx.app/kvm, or operator Exists without a key) while the chart renders Firecracker (craft.sandboxRuntime auto or firecracker): pod sandboxes must stay off the Firecracker nodes" $field) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- end }}
+
+{{/* The tolerations of harness sandbox pods: harnessSandbox.tolerations,
+else sandboxPod.tolerations, else the sandbox node pool taint. */}}
+{{- define "onyx.harnessSandboxTolerations" -}}
+{{- $harness := .Values.harnessSandbox | default dict -}}
+{{- toYaml ($harness.tolerations | default (index (.Values.sandboxPod | default dict) "tolerations") | default (list (dict "key" "workload" "operator" "Equal" "value" "sandbox" "effect" "NoSchedule"))) -}}
 {{- end }}
 
 {{/* Prometheus job label of the host agent series (alert rules, dashboard).
@@ -379,17 +534,224 @@ locked
 {{- end }}
 
 {{/*
+Onyx release tag for the Craft Firecracker images, without the "-dev"
+suffix of the debug image twins: global.version when it is pinned, else the
+chart appVersion when global.version is "latest" and the appVersion is a
+pinned v6.0.0 or later, else empty. Releases publish the agent and the root
+drive only under pinned tags (craft-runtime-release.yml), from v6 on.
+*/}}
+{{- define "onyx.craftFcReleaseTag" -}}
+{{- $app := toString .Chart.AppVersion -}}
+{{- $appTag := "" -}}
+{{- if and (include "onyx.craftAppVersionIsLatest" .) (not (include "onyx.craftPreV6Version" $app)) -}}{{- $appTag = include "onyx.craftFcReleaseTagOf" $app -}}{{- end -}}
+{{- include "onyx.craftFcReleaseTagOf" (toString (.Values.global.version | default "")) | default $appTag -}}
+{{- end }}
+
+{{/*
+The Firecracker release tag of one Onyx image tag, or empty. Releases
+publish the images only for stable, beta and nightly-latest git tags
+(craft-runtime-release.yml), so 6.0.0 maps to v6.0.0, and other tags
+(6, 6.0, dev-build-*, edge) give none.
+*/}}
+{{- define "onyx.craftFcReleaseTagOf" -}}
+{{- $v := trimSuffix "-dev" . -}}
+{{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+" $v -}}
+{{- $v = printf "v%s" $v -}}
+{{- end -}}
+{{- if or (regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+(-beta\\.[0-9]+)?$" $v) (regexMatch "^nightly-latest-[0-9A-Za-z.-]+$" $v) -}}
+{{- $v -}}
+{{- end -}}
+{{- end }}
+
+{{/* The tag, or empty when it is empty or floating. */}}
+{{- define "onyx.craftFcPinned" -}}
+{{- if not (has (toString .) (list "" "latest" "edge" "beta")) -}}{{- . -}}{{- end -}}
+{{- end }}
+
+{{/*
+Source image tag of the root drive: craft.hostAgent.rootfs.version, else the
+release tag. The rootfs image is rootfs-<version> and SANDBOX_FC_TEMPLATE is
+<version>. Fails on a floating tag: no root drive is published for it.
+*/}}
+{{- define "onyx.craftFcRootfsVersion" -}}
+{{- $v := (dig "hostAgent" "rootfs" "version" "" (.Values.craft | default dict)) | default (include "onyx.craftFcReleaseTag" .) -}}
+{{- include "onyx.craftFcPinnedTag" (list $v "root drive version" "craft.hostAgent.rootfs.version") -}}
+{{- end }}
+
+{{/* Returns the tag, or fails when it is empty or floating. Input: (list tag what value). */}}
+{{- define "onyx.craftFcPinnedTag" -}}
+{{- $v := index . 0 -}}
+{{- if not (include "onyx.craftFcPinned" $v) -}}
+{{- fail (printf "craft.sandboxRuntime=firecracker needs a pinned %s, not %q: set global.version to a stable, beta or nightly-latest Onyx release tag (for example v6.0.0; not latest, edge, beta or a dev build), or set %s" (index . 1) $v (index . 2)) -}}
+{{- end -}}
+{{- $v -}}
+{{- end }}
+
+{{/*
 mTLS client of the Craft Firecracker host agents, for the pods that call them:
 api_server, and the heavy (VM reconcile) and scheduled-tasks workers. Empty
-unless craft.sandboxRuntime=firecracker. Env names: backend/onyx/microvm/configs.py.
+unless the chart renders Firecracker (onyx.craftFcEnabled). Env names: backend/onyx/microvm/configs.py.
+With no existingSecret, craft-fc-host-agent.yaml makes the certificates.
 */}}
 {{- define "onyx.craftFcAgentClient.secretName" -}}
-{{- if eq (include "onyx.craftSandboxRuntime" .) "firecracker" -}}
-{{- $name := dig "hostAgent" "client" "existingSecret" "" (.Values.craft | default dict) -}}
-{{- if not $name -}}
-{{- fail "craft.hostAgent.client.existingSecret is required with craft.sandboxRuntime=firecracker" -}}
+{{- if include "onyx.craftFcEnabled" . -}}
+{{- $agent := (.Values.craft | default dict).hostAgent | default dict -}}
+{{- $name := dig "client" "existingSecret" "" $agent -}}
+{{- if ne (empty $name) (empty (dig "tls" "existingSecret" "" $agent)) -}}
+{{- fail "set both craft.hostAgent.tls.existingSecret and craft.hostAgent.client.existingSecret, or neither (the chart then makes the certificates)" -}}
+{{- end -}}
+{{- $name | default (printf "%s-client-tls" (include "onyx.resourceName" (list . "craft-fc-host-agent"))) -}}
+{{- end -}}
+{{- end }}
+
+{{/* Name the clients verify in the agent certificate. Default with chart-made certificates: the agent Service DNS name. */}}
+{{- define "onyx.craftFcAgentClient.tlsServerName" -}}
+{{- $agent := (.Values.craft | default dict).hostAgent | default dict -}}
+{{- $name := dig "client" "tlsServerName" "" $agent -}}
+{{- if and (not $name) (not (dig "tls" "existingSecret" "" $agent)) -}}
+{{- $name = printf "%s.%s.svc" (include "onyx.resourceName" (list . "craft-fc-host-agent")) (include "onyx.craftHostAgentNamespace" .) -}}
 {{- end -}}
 {{- $name -}}
+{{- end }}
+
+{{/*
+Chart-made agent mTLS set (no existingSecret). "onyx.craftFcAgentCerts.stored"
+returns the stored set as YAML when it can be reused: both Secrets exist with
+the same CA, the agent DNS names are the same, and renewal is not due. Else
+it returns "" and the agent template makes a new set. The decision depends
+only on the cluster state, so the client pods use it too.
+*/}}
+{{- define "onyx.craftFcAgentCerts.names" -}}
+{{- $name := include "onyx.resourceName" (list . "craft-fc-host-agent") -}}
+{{- $ns := include "onyx.craftHostAgentNamespace" . -}}
+{{- toYaml (uniq (list (include "onyx.craftFcAgentClient.tlsServerName" .) (printf "%s.%s.svc" $name $ns) (printf "%s.%s.svc.%s" $name $ns (include "onyx.clusterDomain" .)))) -}}
+{{- end }}
+
+{{- define "onyx.craftFcAgentCerts.stored" -}}
+{{- $name := include "onyx.resourceName" (list . "craft-fc-host-agent") -}}
+{{- $old := lookup "v1" "Secret" (include "onyx.craftHostAgentNamespace" .) (printf "%s-tls" $name) | default dict -}}
+{{- $oldClient := lookup "v1" "Secret" .Release.Namespace (include "onyx.craftFcAgentClient.secretName" .) | default dict -}}
+{{- $server := $old.data | default dict -}}
+{{- $client := $oldClient.data | default dict -}}
+{{- $annotations := dig "metadata" "annotations" dict $old -}}
+{{- $renewAfter := index $annotations "onyx.app/craft-fc-cert-renew-after" | default "0" | int64 -}}
+{{- $sans := join "," (include "onyx.craftFcAgentCerts.names" . | fromYamlArray) -}}
+{{- if and (index $server "ca.crt") (index $server "tls.crt") (index $server "tls.key") (index $client "tls.crt") (index $client "tls.key") (eq (index $server "ca.crt") (index $client "ca.crt" | default "")) (eq (index $annotations "onyx.app/craft-fc-agent-sans" | default "") $sans) (lt (now | unixEpoch | int64) $renewAfter) -}}
+{{- toYaml (dict "server" $server "client" $client "renewAfter" (toString $renewAfter) "revision" (index $annotations "onyx.app/craft-fc-cert-revision" | default "0")) -}}
+{{- end -}}
+{{- end }}
+
+{{/* Pod annotation that restarts the agent clients when the chart makes a new mTLS set: they load the certificate once. */}}
+{{- define "onyx.craftFcAgentClient.podAnnotations" -}}
+{{- $agent := (.Values.craft | default dict).hostAgent | default dict -}}
+{{- if and (include "onyx.craftFcAgentClient.secretName" .) (not (dig "tls" "existingSecret" "" $agent)) -}}
+{{- $stored := include "onyx.craftFcAgentCerts.stored" . | fromYaml -}}
+onyx.app/craft-fc-cert-revision: {{ (get $stored "revision" | default .Release.Revision) | toString | quote }}
+{{- end -}}
+{{- end }}
+
+{{/*
+mTLS on the relay → sandbox-proxy hop (craft.hostAgent.relayTls). On with
+Firecracker (onyx.craftFcEnabled) unless relayTls.enabled=false. Its own CA,
+apart from the agent set: the two sets renew on their own, and an agent or
+client certificate never opens the proxy relay port. With no existingSecret,
+craft-fc-relay-tls.yaml makes the certificates.
+*/}}
+{{- define "onyx.craftFcRelayTls.enabled" -}}
+{{- if include "onyx.craftFcEnabled" . -}}
+{{- if ne (toString (dig "hostAgent" "relayTls" "enabled" true (.Values.craft | default dict))) "false" -}}true{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{- define "onyx.craftFcRelayTls.values" -}}
+{{- toYaml (dig "hostAgent" "relayTls" dict (.Values.craft | default dict)) -}}
+{{- end }}
+
+{{- define "onyx.craftFcRelayTls.port" -}}
+{{- (include "onyx.craftFcRelayTls.values" . | fromYaml).port | default 8443 | int -}}
+{{- end }}
+
+{{/* "true" when the customer brings the relay certificates. */}}
+{{- define "onyx.craftFcRelayTls.existing" -}}
+{{- $r := include "onyx.craftFcRelayTls.values" . | fromYaml -}}
+{{- if ne (empty $r.existingSecret) (empty $r.proxyExistingSecret) -}}
+{{- fail "set both craft.hostAgent.relayTls.existingSecret and craft.hostAgent.relayTls.proxyExistingSecret, or neither (the chart then makes the certificates)" -}}
+{{- end -}}
+{{- if $r.existingSecret -}}true{{- end -}}
+{{- end }}
+
+{{/* Agent namespace: the relay client certificate and the proxy CA. */}}
+{{- define "onyx.craftFcRelayTls.relaySecretName" -}}
+{{- $r := include "onyx.craftFcRelayTls.values" . | fromYaml -}}
+{{- $r.existingSecret | default (printf "%s-relay-tls" (include "onyx.resourceName" (list . "craft-fc-host-agent"))) -}}
+{{- end }}
+
+{{/* Release namespace: the proxy certificate and the relay CA. */}}
+{{- define "onyx.craftFcRelayTls.proxySecretName" -}}
+{{- $r := include "onyx.craftFcRelayTls.values" . | fromYaml -}}
+{{- $r.proxyExistingSecret | default (printf "%s-relay-tls" (include "onyx.resourceName" (list . "sandbox-proxy"))) -}}
+{{- end }}
+
+{{- define "onyx.craftFcRelayTls.serverName" -}}
+{{- (include "onyx.craftFcRelayTls.values" . | fromYaml).serverName | default (include "onyx.sandboxProxyHost" .) -}}
+{{- end }}
+
+{{/* DNS names of the chart-made proxy certificate. */}}
+{{- define "onyx.craftFcRelayTls.proxyNames" -}}
+{{- $svc := include "onyx.resourceName" (list . "sandbox-proxy") -}}
+{{- toYaml (uniq (list (include "onyx.craftFcRelayTls.serverName" .) (printf "%s.%s.svc" $svc .Release.Namespace) (include "onyx.serviceFqdn" (list . $svc)))) -}}
+{{- end }}
+
+{{- define "onyx.craftFcRelayTls.clientName" -}}
+{{- printf "%s.%s.svc" (include "onyx.resourceName" (list . "craft-fc-relay")) (include "onyx.craftHostAgentNamespace" .) -}}
+{{- end }}
+
+{{/* SANs the proxy accepts. Chart-made: only the relay certificate name. */}}
+{{- define "onyx.craftFcRelayTls.allowedSans" -}}
+{{- $sans := (include "onyx.craftFcRelayTls.values" . | fromYaml).clientAllowedSans -}}
+{{- if and (not $sans) (not (include "onyx.craftFcRelayTls.existing" .)) -}}
+{{- $sans = include "onyx.craftFcRelayTls.clientName" . -}}
+{{- end -}}
+{{- $sans -}}
+{{- end }}
+
+{{/*
+The stored chart-made relay set as YAML when it can be reused: both Secrets
+exist with the same CA, the names are the same, and renewal is not due.
+Else "" and craft-fc-relay-tls.yaml makes a new set.
+*/}}
+{{- define "onyx.craftFcRelayTls.namesKey" -}}
+{{- join "," (concat (include "onyx.craftFcRelayTls.proxyNames" . | fromYamlArray) (list (include "onyx.craftFcRelayTls.clientName" .))) -}}
+{{- end }}
+
+{{- define "onyx.craftFcRelayTls.stored" -}}
+{{- $old := lookup "v1" "Secret" .Release.Namespace (include "onyx.craftFcRelayTls.proxySecretName" .) | default dict -}}
+{{- $oldRelay := lookup "v1" "Secret" (include "onyx.craftHostAgentNamespace" .) (include "onyx.craftFcRelayTls.relaySecretName" .) | default dict -}}
+{{- $proxy := $old.data | default dict -}}
+{{- $relay := $oldRelay.data | default dict -}}
+{{- $annotations := dig "metadata" "annotations" dict $old -}}
+{{- $renewAfter := index $annotations "onyx.app/craft-fc-relay-cert-renew-after" | default "0" | int64 -}}
+{{- if and (index $proxy "ca.crt") (index $proxy "tls.crt") (index $proxy "tls.key") (index $relay "tls.crt") (index $relay "tls.key") (eq (index $proxy "ca.crt") (index $relay "ca.crt" | default "")) (eq (index $annotations "onyx.app/craft-fc-relay-names" | default "") (include "onyx.craftFcRelayTls.namesKey" .)) (lt (now | unixEpoch | int64) $renewAfter) -}}
+{{- toYaml (dict "proxy" $proxy "relay" $relay "renewAfter" (toString $renewAfter) "revision" (index $annotations "onyx.app/craft-fc-relay-cert-revision" | default "0")) -}}
+{{- end -}}
+{{- end }}
+
+{{/* NetworkPolicy peer: the host agent pods in their namespace. */}}
+{{- define "onyx.craftFcRelayTls.agentPeer" -}}
+namespaceSelector:
+  matchLabels:
+    kubernetes.io/metadata.name: {{ include "onyx.craftHostAgentNamespace" . }}
+podSelector:
+  matchLabels:
+    {{- include "onyx.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: craft-fc-host-agent
+{{- end }}
+
+{{/* sandbox-proxy pod annotation: a new chart-made relay set restarts the proxy, which loads its certificate once. */}}
+{{- define "onyx.craftFcRelayTls.podAnnotations" -}}
+{{- if and (include "onyx.craftFcRelayTls.enabled" .) (not (include "onyx.craftFcRelayTls.existing" .)) -}}
+{{- $stored := include "onyx.craftFcRelayTls.stored" . | fromYaml -}}
+onyx.app/craft-fc-relay-cert-revision: {{ (get $stored "revision" | default .Release.Revision) | toString | quote }}
 {{- end -}}
 {{- end }}
 
@@ -401,7 +763,7 @@ unless craft.sandboxRuntime=firecracker. Env names: backend/onyx/microvm/configs
   value: /etc/onyx/craft-fc-agent-client/tls.key
 - name: SANDBOX_FC_AGENT_CA_PATH
   value: /etc/onyx/craft-fc-agent-client/ca.crt
-{{- with dig "hostAgent" "client" "tlsServerName" "" (.Values.craft | default dict) }}
+{{- with include "onyx.craftFcAgentClient.tlsServerName" . }}
 - name: SANDBOX_FC_AGENT_TLS_SERVER_NAME
   value: {{ . | quote }}
 {{- end }}
@@ -457,11 +819,11 @@ invisible (the DaemonSet looks healthy while every sandbox still cold-pulls).
 
 {{/* Sandbox callbacks stay inside Kubernetes unless the operator sets a URL. */}}
 {{- define "onyx.sandboxApiUrl" -}}
-{{- (index .Values.configMap "ONYX_SERVER_URL") | default (printf "http://%s.%s.svc.cluster.local:%v" (include "onyx.resourceName" (list . "api-service")) .Release.Namespace (.Values.api.service.servicePort | default 8080)) -}}
+{{- (index .Values.configMap "ONYX_SERVER_URL") | default (printf "http://%s:%v" (include "onyx.serviceFqdn" (list . (include "onyx.resourceName" (list . "api-service")))) (.Values.api.service.servicePort | default 8080)) -}}
 {{- end }}
 
 {{- define "onyx.sandboxProxyHost" -}}
-{{- (index .Values.configMap "SANDBOX_PROXY_HOST") | default (printf "%s.%s.svc.cluster.local" (include "onyx.resourceName" (list . "sandbox-proxy")) .Release.Namespace) -}}
+{{- (index .Values.configMap "SANDBOX_PROXY_HOST") | default (include "onyx.serviceFqdn" (list . (include "onyx.resourceName" (list . "sandbox-proxy")))) -}}
 {{- end }}
 
 {{- define "onyx.sandboxProxyPort" -}}
@@ -856,10 +1218,40 @@ so the templates must not depend on values.yaml for these keys.
 {{- toYaml $merged -}}
 {{- end }}
 
+{{- define "onyx.clusterDomain" -}}
+{{- .Values.global.clusterDomain | default "cluster.local" -}}
+{{- end }}
+
+{{/* <service>.<release namespace>.svc.<cluster domain> */}}
+{{- define "onyx.serviceFqdn" -}}
+{{- $ctx := index . 0 -}}
+{{- printf "%s.%s.svc.%s" (index . 1) $ctx.Release.Namespace (include "onyx.clusterDomain" $ctx) -}}
+{{- end }}
+
+{{/*
+Host of a bundled store Service in S3_ENDPOINT_URL. Firecracker host agents
+upload to the presigned URL host from their own namespace, so with Firecracker
+it is the FQDN; otherwise the short name.
+*/}}
+{{- define "onyx.bundledStoreHost" -}}
+{{- $ctx := index . 0 -}}
+{{- if include "onyx.craftFcEnabled" $ctx -}}
+{{- include "onyx.serviceFqdn" (list $ctx (index . 1)) -}}
+{{- else -}}
+{{- index . 1 -}}
+{{- end -}}
+{{- end }}
+
 {{/* The bundled object store's Service name and S3 endpoint. */}}
 {{- define "onyx.objectStore.endpoint" -}}
 {{- $objectStore := include "onyx.objectStore.values" . | fromYaml -}}
 {{- printf "http://%s:%v" (include "onyx.resourceName" (list . "object-store")) $objectStore.service.port -}}
+{{- end }}
+
+{{/* S3_ENDPOINT_URL of the bundled object store. */}}
+{{- define "onyx.objectStore.s3Endpoint" -}}
+{{- $objectStore := include "onyx.objectStore.values" . | fromYaml -}}
+{{- printf "http://%s:%v" (include "onyx.bundledStoreHost" (list . (include "onyx.resourceName" (list . "object-store")))) $objectStore.service.port -}}
 {{- end }}
 
 {{/*
@@ -994,5 +1386,17 @@ immutable.
 {{- $copy := $objectStore.legacyCopy -}}
 {{- $podTemplate := include "onyx.objectStore.legacyCopyPod" (dict "ctx" . "copy" $copy) -}}
 {{- printf "%s-%s" (include "onyx.resourceName" (list . "legacy-minio-copy") | trunc 54 | trimSuffix "-") (printf "%s\n%v" $podTemplate $copy.backoffLimit | sha256sum | trunc 8) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+"true" when the chart deploys a docconversion worker. Docfetching only lists
+then: with no worker, the listed batches would wait for a consumer that never
+runs.
+*/}}
+{{- define "onyx.docconversion.deployed" -}}
+{{- $worker := .Values.celery_worker_docconversion -}}
+{{- if and .Values.vectorDB.enabled $worker.enabled (or $worker.autoscaling.enabled (gt (int $worker.replicaCount) 0)) -}}
+true
 {{- end -}}
 {{- end }}
