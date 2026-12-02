@@ -16728,8 +16728,8 @@
       "reason": {
         "skills_and_mcp_only": "Onyx führt nur Skills und MCP-Server aus.",
         "pastLimit": "Onyx hat dieses Repository nicht gelesen.",
-        "external_repository_limit": "In einem Marketplace synchronisiert Onyx höchstens {limit} externe Repositories, die keinen Commit festlegen.",
-        "external_repository_limit_without_login": "Verbinden Sie GitHub, um mehr als {limit} externe Repositories zu synchronisieren, die keinen Commit festlegen.",
+        "external_repository_limit": "Onyx synchronisiert höchstens {limit} externe Repositories pro Marketplace.",
+        "external_repository_limit_without_login": "Verbinden Sie GitHub, um mehr als {limit} externe Repositories zu synchronisieren.",
         "limitTitle": "Einige Plugins stammen aus Repositories, die Onyx nicht gelesen hat"
       },
       "errors": {

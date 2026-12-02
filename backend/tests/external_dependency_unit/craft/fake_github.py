@@ -129,12 +129,21 @@ class FakeGitHub:
             parsed = urlparse(url)
             parts = [part for part in parsed.path.split("/") if part]
             if url.startswith(ARCHIVE):
-                owner, repo, _, sha = parts[:4]
+                # Codeload serves a commit, a branch, a tag or HEAD. Like
+                # GitHub, it takes a "/" in a ref raw or encoded as %2F.
+                owner, repo = parts[0], parts[1]
+                ref = unquote("/".join(parts[3:]))
                 repository = self.repositories.get((owner, repo))
+                sha = (
+                    repository.refs.get(ref)
+                    or (ref if ref in repository.commits else None)
+                    if repository is not None
+                    else None
+                )
                 signed = parsed.query == "signed"
                 if (
                     repository is None
-                    or sha not in repository.commits
+                    or sha is None
                     or (repository.private and not signed)
                 ):
                     return self._response(404)
@@ -163,7 +172,7 @@ class FakeGitHub:
                     return self._response(422)
                 return self._response(200, json.dumps({"sha": sha}).encode())
             if kind == "tarball":
-                sha = parts[4]
+                sha = "/".join(parts[4:])
                 return self._response(
                     302,
                     headers={

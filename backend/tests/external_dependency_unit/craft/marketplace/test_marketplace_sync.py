@@ -1,5 +1,4 @@
 import json
-import os
 import threading
 from typing import Any
 from unittest.mock import patch
@@ -19,7 +18,7 @@ from onyx.skills.marketplace.models import (
 )
 from onyx.skills.marketplace.provider import GitHubMarketplaceAdapter
 from onyx.utils import github
-from tests.external_dependency_unit.craft.fake_github import ARCHIVE, FakeGitHub
+from tests.external_dependency_unit.craft.fake_github import API, ARCHIVE, FakeGitHub
 from tests.external_dependency_unit.craft.marketplace.helpers import (
     OWNER,
     REPO,
@@ -413,56 +412,6 @@ def test_remote_entries_count_toward_the_marketplace_limits(
     assert synced_plugins(db_session, marketplace.id) == {}
 
 
-def test_a_remote_repository_past_the_limits_stops_building_early(
-    db_session: Session,
-    users: tuple[User, User, User],
-    fake_github: FakeGitHub,
-    connections: Connections,  # noqa: ARG001
-    marketplace_ids: list[Any],
-) -> None:
-    """A worker checks the marketplace limits after each bundle, so many
-    entries of one repository do not all stay in memory first."""
-    owner = users[0]
-    fake_github.push(
-        "acme",
-        "remote",
-        {f"s{index}/SKILL.md": skill_md(f"s{index}") for index in range(10)},
-    )
-    files = plugin_files()
-    files[CLAUDE] = catalog_with(
-        [
-            {
-                "name": f"remote-{index}",
-                "source": {"source": "github", "repo": "acme/remote"},
-                "skills": [f"./s{index}"],
-            }
-            for index in range(10)
-        ]
-    )
-    fake_github.push(OWNER, REPO, files)
-    marketplace = make_marketplace(
-        db_session, marketplace_ids, login=owner, owner=owner
-    )
-    built: list[str] = []
-    build = sync.build_entry_bundle
-
-    def counting_build(*args: Any, **kwargs: Any) -> Any:
-        built.append(args[3])
-        return build(*args, **kwargs)
-
-    with (
-        patch("onyx.skills.marketplace.reader.GITHUB_SKILL_MAX_COUNT", 1),
-        patch.object(sync, "build_entry_bundle", counting_build),
-    ):
-        result = sync.sync_marketplace(marketplace.id)
-
-    assert result.status == MarketplaceSyncStatus.FAILED
-    assert reload(db_session, marketplace).last_error == (
-        "The marketplace has more than 1 skills."
-    )
-    assert built == ["remote-0", "remote-1"]
-
-
 def test_external_repository_limit_depends_on_the_github_login(
     db_session: Session,
     users: tuple[User, User, User],
@@ -509,10 +458,7 @@ def test_external_repository_limit_depends_on_the_github_login(
                 "key": "two",
                 "path": None,
                 "status": "blocked",
-                "reason": (
-                    "Connect GitHub to sync more than 1 external repositories "
-                    "that do not pin a commit."
-                ),
+                "reason": "Connect GitHub to sync more than 1 external repositories.",
                 "reason_code": "external_repository_limit_without_login",
             },
         ]
@@ -548,40 +494,6 @@ def _push_remote_marketplace(
             )
         },
     )
-
-
-def test_pinned_repositories_do_not_count_toward_the_external_repository_limit(
-    db_session: Session,
-    users: tuple[User, User, User],
-    fake_github: FakeGitHub,
-    connections: Connections,  # noqa: ARG001
-    marketplace_ids: list[Any],
-) -> None:
-    owner = users[0]
-    repos = ["one", "two", "three", "four", "five"]
-    _push_remote_marketplace(fake_github, repos, pinned={"one", "two", "four"})
-    marketplace = make_marketplace(
-        db_session, marketplace_ids, login=owner, owner=owner
-    )
-
-    with patch.object(sync, "REMOTE_REPOSITORY_MAX_COUNT", 1):
-        result = sync.sync_marketplace(marketplace.id)
-
-    assert result.blocked == ["five"]
-    stored = reload(db_session, marketplace).last_sync_result or []
-    assert [(item["key"], item["reason_code"]) for item in stored] == [
-        ("one", None),
-        ("two", None),
-        ("three", None),
-        ("four", None),
-        ("five", "external_repository_limit_without_login"),
-    ]
-    assert set(synced_plugins(db_session, marketplace.id)) == {
-        "one",
-        "two",
-        "three",
-        "four",
-    }
 
 
 def test_remote_repositories_are_fetched_in_parallel_in_entry_order(
@@ -627,7 +539,7 @@ def test_remote_fetch_retries_github_errors(
     # No login, so no request has a logged-in fallback and each one retries.
     fake_github.scripted = {
         f"{ARCHIVE}/{_UPSTREAM}/one/": [(503, {}), (502, {})],
-        f"/repos/{_UPSTREAM}/two/commits/": [(429, {"Retry-After": "7"})],
+        f"{ARCHIVE}/{_UPSTREAM}/two/": [(429, {"Retry-After": "7"})],
     }
 
     result = sync.sync_marketplace(marketplace.id)
@@ -662,77 +574,6 @@ def test_remote_fetches_stay_within_the_worker_count(
     assert fake_github.max_in_flight == 2
 
 
-def test_the_first_repository_past_the_limits_names_the_error(
-    fake_github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Workers finish in any order, but the error comes from the first
-    repository in the catalog that passes a limit."""
-    many = fake_github.push(
-        _UPSTREAM,
-        "many",
-        {f"s{index}/SKILL.md": skill_md(f"s{index}") for index in range(2)},
-    )
-    large = fake_github.push(
-        _UPSTREAM,
-        "large",
-        {
-            "skills/big/SKILL.md": skill_md("big"),
-            "skills/big/data.bin": os.urandom(50_000),
-        },
-    )
-    fake_github.push(
-        OWNER,
-        REPO,
-        {
-            CLAUDE: catalog_with(
-                [
-                    {
-                        "name": f"many-{index}",
-                        "source": {
-                            "source": "github",
-                            "repo": f"{_UPSTREAM}/many",
-                            "sha": many,
-                        },
-                        "skills": [f"./s{index}"],
-                    }
-                    for index in range(2)
-                ]
-                + [
-                    {
-                        "name": "large",
-                        "source": {
-                            "source": "github",
-                            "repo": f"{_UPSTREAM}/large",
-                            "sha": large,
-                        },
-                    }
-                ]
-            )
-        },
-    )
-    monkeypatch.setattr("onyx.skills.marketplace.reader.GITHUB_SKILL_MAX_COUNT", 1)
-    monkeypatch.setattr("onyx.skills.marketplace.reader._BUNDLES_MAX_BYTES", 20_000)
-    # The first repository downloads only after the second one is built.
-    large_built = threading.Event()
-    fake_github.gates = {f"{ARCHIVE}/{_UPSTREAM}/many/": large_built}
-    build = sync.build_entry_bundle
-
-    def build_then_release(*args: Any, **kwargs: Any) -> Any:
-        result = build(*args, **kwargs)
-        if args[3] == "large":
-            large_built.set()
-        return result
-
-    monkeypatch.setattr(sync, "build_entry_bundle", build_then_release)
-
-    read = sync.read_marketplace_repository(
-        GitHubMarketplaceAdapter(GitHubMarketplaceConfig(owner=OWNER, repo=REPO), None),
-        None,
-    )
-
-    assert read.failure == "The marketplace has more than 1 skills."
-
-
 def test_a_slow_batch_renews_the_sync_lock(
     fake_github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -758,6 +599,78 @@ def test_a_slow_batch_renews_the_sync_lock(
     assert [type(entry) for entry in read.entries] == [ReadyPlugin]
     assert len(calls) >= 5
     assert set(calls) == {threading.current_thread().name}
+
+
+def test_every_public_remote_repository_syncs_without_api_calls(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    count = 6
+    sources: list[dict[str, Any]] = []
+    for index in range(count):
+        repo = f"r{index}"
+        kind = index % 3
+        sha = fake_github.push(
+            _UPSTREAM,
+            repo,
+            {f"skills/{repo}/SKILL.md": skill_md(repo)},
+            ref="dev" if kind == 1 else "main",
+        )
+        source: dict[str, Any] = {"source": "github", "repo": f"{_UPSTREAM}/{repo}"}
+        if kind == 0:
+            source["sha"] = sha
+        elif kind == 1:
+            source["ref"] = "dev"
+        sources.append({"name": repo, "source": source})
+    fake_github.push(OWNER, REPO, {CLAUDE: catalog_with(sources)})
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+
+    result = sync.sync_marketplace(marketplace.id)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert result.blocked == []
+    assert len(synced_plugins(db_session, marketplace.id)) == count
+    assert [
+        url for url in fake_github.urls if url.startswith(f"{API}/repos/{_UPSTREAM}/")
+    ] == []
+
+
+def test_a_remote_branch_with_a_slash_syncs(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    fake_github.push(
+        _UPSTREAM,
+        "slashed",
+        {"skills/slashed/SKILL.md": skill_md("slashed")},
+        ref="release/v1",
+    )
+    # A later commit on the default branch has no skills.
+    fake_github.push(_UPSTREAM, "slashed", {"README.md": b"main"})
+    source = {"source": "github", "repo": f"{_UPSTREAM}/slashed", "ref": "release/v1"}
+    fake_github.push(
+        OWNER, REPO, {CLAUDE: catalog_with([{"name": "slashed", "source": source}])}
+    )
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+
+    result = sync.sync_marketplace(marketplace.id)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert result.blocked == []
+    assert set(synced_plugins(db_session, marketplace.id)) == {"slashed"}
+    assert f"{ARCHIVE}/{_UPSTREAM}/slashed/tar.gz/release%2Fv1" in fake_github.urls
 
 
 def test_login_user_gone(

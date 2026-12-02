@@ -19,10 +19,7 @@ from onyx.utils.github import (
     resolve_github_revision,
 )
 
-# Caps the remote repositories without a pinned commit, since finding their
-# commit is a GitHub API call. Without a login, each counts against GitHub's
-# anonymous limit. Archive downloads from codeload do not; the logged-in
-# /tarball API fallback does.
+# Without a GitHub login, each read counts against GitHub's anonymous limit.
 REMOTE_REPOSITORY_MAX_COUNT: Final = 20
 REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN: Final = 200
 
@@ -54,14 +51,17 @@ class GitHubMarketplaceAdapter:
         )
 
     def fetch_remote(self, source: GitHubRepoSource) -> RepositoryArchive:
-        github_source = GitHubSource(
-            owner=source.owner,
-            repo=source.repo,
-            tree_tail=(source.ref,) if source.ref else (),
+        """Downloads by commit, branch, tag or HEAD from codeload, which does
+        not count against GitHub's API limit. When codeload refuses a
+        repository and a login exists, the logged-in /tarball API is used."""
+        github_source = GitHubSource(owner=source.owner, repo=source.repo)
+        revision = (
+            resolve_github_revision(
+                github_source, self.authorization, revision=source.sha
+            ).revision
+            if source.sha is not None
+            else source.ref or "HEAD"
         )
-        revision = resolve_github_revision(
-            github_source, self.authorization, revision=source.sha
-        ).revision
         return read_repository_archive(
             download_github_archive(
                 github_source,

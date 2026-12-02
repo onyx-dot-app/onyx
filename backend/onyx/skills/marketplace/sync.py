@@ -28,7 +28,7 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.github_auth import github_authorization_for
 from onyx.skills.ingest import delete_bundle_blob, store_version_content
-from onyx.skills.ingest_from_github import read_repository_archive
+from onyx.skills.ingest_from_github import RepositoryArchive, read_repository_archive
 from onyx.skills.marketplace.compare import plan_marketplace_sync
 from onyx.skills.marketplace.models import (
     BlockedPlugin,
@@ -87,41 +87,15 @@ def _no_heartbeat() -> None:
     return None
 
 
-def _fetch_remote_entries(
-    adapter: GitHubMarketplaceAdapter, remote_entries: list[RemotePlugin]
-) -> list[ReadyPlugin | BlockedPlugin | UnsupportedPlugin]:
-    """The entries of one remote repository, in order. Runs on a worker
-    thread and keeps only the built bundles, not the archive. Stops after
-    the bundle that takes this repository alone past the marketplace limits,
-    so a worker never holds much more than they allow. The calling thread's
-    budget then fails at or before that bundle, in catalog order."""
-    source = remote_entries[0].source
+def _fetch_remote(
+    adapter: GitHubMarketplaceAdapter, source: GitHubRepoSource
+) -> RepositoryArchive | str:
+    """The files of one remote repository, or why Onyx could not read them.
+    Runs on a fetch worker."""
     try:
-        files = adapter.fetch_remote(source)
+        return adapter.fetch_remote(source)
     except OnyxError as exc:
-        reason = f"{source.owner}/{source.repo}: {exc.detail}"
-        return [
-            BlockedPlugin(entry_key=entry.entry_key, path=None, reason=reason)
-            for entry in remote_entries
-        ]
-    repository_budget = BundleBudget()
-    results: list[ReadyPlugin | BlockedPlugin | UnsupportedPlugin] = []
-    for entry in remote_entries:
-        result = build_entry_bundle(
-            files.files,
-            entry.source.path or "",
-            entry.entry,
-            entry.entry_key,
-            files.links,
-            listed_skills_only=False,
-        )
-        results.append(result)
-        if isinstance(result, ReadyPlugin):
-            try:
-                repository_budget.add(result)
-            except ValueError:
-                break
-    return results
+        return f"{source.owner}/{source.repo}: {exc.detail}"
 
 
 def _resolve_remote_entries(
@@ -153,11 +127,9 @@ def _resolve_remote_entries(
         entry_key="",
         path=None,
         reason=(
-            f"In one marketplace, Onyx syncs at most {limit} external "
-            "repositories that do not pin a commit."
+            f"Onyx syncs at most {limit} external repositories for one marketplace."
             if with_login
-            else f"Connect GitHub to sync more than {limit} external repositories "
-            "that do not pin a commit."
+            else f"Connect GitHub to sync more than {limit} external repositories."
         ),
         reason_code=(
             MarketplaceReasonCode.EXTERNAL_REPOSITORY_LIMIT
@@ -165,45 +137,38 @@ def _resolve_remote_entries(
             else MarketplaceReasonCode.EXTERNAL_REPOSITORY_LIMIT_WITHOUT_LOGIN
         ),
     )
-    # The cap covers commit lookups: only a repository without a pinned commit
-    # needs one. Codeload archive downloads do not count against the API
-    # limit; only the logged-in /tarball fallback, used when codeload refuses a
-    # private repository, does.
-    to_fetch: list[list[tuple[int, RemotePlugin]]] = []
-    unpinned_count = 0
-    for repository, remote_entries in by_repository.items():
-        if repository.sha is None:
-            unpinned_count += 1
-            if unpinned_count > limit:
-                for index, entry in remote_entries:
-                    resolved[index] = past_limit.model_copy(
-                        update={"entry_key": entry.entry_key}
-                    )
-                continue
-        to_fetch.append(remote_entries)
-    for start in range(0, len(to_fetch), REMOTE_REPOSITORY_FETCH_WORKERS):
+    groups = list(by_repository.items())
+    for _, remote_entries in groups[limit:]:
+        for index, entry in remote_entries:
+            resolved[index] = past_limit.model_copy(
+                update={"entry_key": entry.entry_key}
+            )
+    groups = groups[:limit]
+    for start in range(0, len(groups), REMOTE_REPOSITORY_FETCH_WORKERS):
         heartbeat()
-        batch = to_fetch[start : start + REMOTE_REPOSITORY_FETCH_WORKERS]
-        results = run_calls_in_parallel(
-            [
-                partial(
-                    _fetch_remote_entries,
-                    adapter,
-                    [entry for _, entry in remote_entries],
-                )
-                for remote_entries in batch
-            ],
+        batch = groups[start : start + REMOTE_REPOSITORY_FETCH_WORKERS]
+        archives = run_calls_in_parallel(
+            [partial(_fetch_remote, adapter, source) for source, _ in batch],
             max_workers=REMOTE_REPOSITORY_FETCH_WORKERS,
             poll=heartbeat,
             poll_seconds=SYNC_HEARTBEAT_SECONDS,
         )
-        # Applied in entry order, so the same marketplace gives the same error.
-        for remote_entries, repository_results in zip(batch, results, strict=True):
-            # A repository past the limits returns fewer results; the budget
-            # then fails on them.
-            for (index, _), result in zip(
-                remote_entries, repository_results, strict=False
-            ):
+        # Built in entry order, so the same marketplace gives the same error.
+        for (_, remote_entries), files in zip(batch, archives, strict=True):
+            for index, entry in remote_entries:
+                if isinstance(files, str):
+                    resolved[index] = BlockedPlugin(
+                        entry_key=entry.entry_key, path=None, reason=files
+                    )
+                    continue
+                result = build_entry_bundle(
+                    files.files,
+                    entry.source.path or "",
+                    entry.entry,
+                    entry.entry_key,
+                    files.links,
+                    listed_skills_only=False,
+                )
                 if isinstance(result, ReadyPlugin):
                     budget.add(result)
                 resolved[index] = result

@@ -16728,8 +16728,8 @@
       "reason": {
         "skills_and_mcp_only": "Onyx 只运行技能和 MCP 服务器。",
         "pastLimit": "Onyx 没有读取此仓库。",
-        "external_repository_limit": "在一个市场中，Onyx 最多同步 {limit} 个未固定提交的外部仓库。",
-        "external_repository_limit_without_login": "连接 GitHub 以同步超过 {limit} 个未固定提交的外部仓库。",
+        "external_repository_limit": "Onyx 每个市场最多同步 {limit} 个外部仓库。",
+        "external_repository_limit_without_login": "连接 GitHub 以同步超过 {limit} 个外部仓库。",
         "limitTitle": "部分插件来自 Onyx 未读取的仓库"
       },
       "errors": {

@@ -965,8 +965,8 @@ the app from the same rule
     keeps only those folders and the MCP files that the entry names. A
     `skills` folder that is missing or has no SKILL.md is a warning. A bad entry is blocked and the rest go on;
     `github`, `url` and `git-subdir` sources on github.com are fetched from
-    their repository (`REMOTE_REPOSITORY_FETCH_WORKERS` at a time, each
-    worker holding one archive and keeping only the built bundles); other
+    their repository (`REMOTE_REPOSITORY_FETCH_WORKERS` at a time; a worker
+    downloads and extracts one archive, and the calling thread builds it); other
     sources and hosts are not supported, with a reason that names the source
     kind or the host. `skills/ingest_from_github.py:read_repository_archive`
     records symbolic links, and only an entry whose folder holds one is
@@ -998,19 +998,16 @@ the app from the same rule
     (`.../tree/<ref>/<folder>`) and `github.com/owner/repo` fill the ref and
     the folder. A personal add of a source that a company marketplace has is
     refused with CONFLICT. A missing branch and a missing repository give
-    their own `last_error`. The external repository cap counts only repositories with no pinned `sha`, since only
-    those cost a GitHub API call to find their commit: at most
-    `REMOTE_REPOSITORY_MAX_COUNT` when the login has not connected GitHub
-    and `REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN` when it has
-    (`skills/marketplace/provider.py`). Archive downloads from codeload do not
-    count against the API limit; the logged-in `/tarball` API fallback does.
-    Pinned repositories are not counted toward the cap; a fetch, a bad
-    bundle or the bundle budget can still block them. Entries past the cap
-    are blocked with a `MarketplaceReasonCode`, and the web shows one note
-    for them. Each fetch worker checks the bundle budget after each bundle,
-    and the calling thread applies it to local
-    entries first and then to remote repositories in catalog order, so the
-    same marketplace gives the same error. `utils/github.py:_github_get`
+    their own `last_error`. Remote entries read at most `REMOTE_REPOSITORY_MAX_COUNT` (20) other
+    repositories without a GitHub login and
+    `REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN` (200) with one
+    (`skills/marketplace/provider.py`); entries past it are blocked with a
+    `MarketplaceReasonCode`, and the web shows one note for them. A remote
+    repository downloads from codeload by its `sha`, its `ref` or `HEAD`,
+    which does not count against GitHub's API limit; when a login exists, any
+    repository that codeload refuses uses the logged-in `/tarball` API. The
+    calling thread builds remote entries in catalog order, so the same
+    marketplace gives the same error. `utils/github.py:_github_get`
     retries 429, 500, 502, 503, 504, a rate-limited 403 and lost connections
     (`GITHUB_MAX_RETRIES`, waits from Retry-After, the rate limit reset when
     no quota remains, or backoff, each with jitter and a floor); a rate limit with neither
