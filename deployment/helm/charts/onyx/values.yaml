@@ -1152,7 +1152,7 @@ celery_worker_user_file_processing:
     enabled: false
     maxUnavailable: 1
 
-# Dedicated worker for Craft scheduled-task headless executor fires.
+# Dedicated worker for scheduled-task runs.
 # Isolated from `heavy` because each fire is long-running (LLM + tool calls
 # in a sandbox) and would otherwise starve pruning / perms-sync / csv-export
 # of worker slots. The dispatcher and stuck-run sweeper are lightweight
@@ -1766,18 +1766,7 @@ auth:
     # If not set, helm install/upgrade will fail when auth.metricsAuth.enabled=true.
     values:
       metrics_auth_token: ""
-  # Ed25519 private key for sandbox push auth (only the public key reaches sandbox pods).
-  # Generate with: python3 -c "import base64; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K; from cryptography.hazmat.primitives.serialization import *; print(base64.b64encode(K.generate().private_bytes(Encoding.Raw,PrivateFormat.Raw,NoEncryption())).decode())"
-  sandboxPushSecret:
-    enabled: false
-    allPods: false  # Restricted: only injected into pods that provision sandboxes (API server + scheduled-tasks worker)
-    secretName: 'onyx-sandbox-push-secret'
-    existingSecret: ""
-    secretKeys:
-      ONYX_SANDBOX_PUSH_PRIVATE_KEY: private_key
-    values:
-      private_key: ""
-  # Shared credential that Craft Firecracker host agents send to register
+  # Shared credential that Firecracker host agents send to register
   # their node signing key (craft.sandboxRuntime auto or firecracker). With
   # no value and no existingSecret, the chart makes a random value on install
   # and keeps it on upgrade. An inline value must be at least 32 characters
@@ -1794,14 +1783,6 @@ auth:
       SANDBOX_NODE_REGISTRATION_SECRET: sandbox_node_registration_secret
     values:
       sandbox_node_registration_secret: ""
-
-# NetworkPolicy for the per-sandbox push daemon (port 8731).
-# In prod the strict default is correct: only api_server pods can push.
-# Local-dev enables `allowTelepresenceAmbassador` via values-localdev.yaml so
-# that traffic intercepted from a developer's laptop (which enters the cluster
-# as the telepresence traffic-manager pod) is also permitted.
-sandboxPushPolicy:
-  allowTelepresenceAmbassador: false
 
 configMap:
   # WARNING: do NOT copy hostname keys from a docker-compose .env into this
@@ -2053,12 +2034,12 @@ configMap:
   SANDBOX_BACKEND: "kubernetes"
   SANDBOX_NAMESPACE: "onyx-sandboxes"
   SANDBOX_SERVICE_ACCOUNT_NAME: "sandbox"
-  # ONYX_SERVER_URL defaults to the chart's internal API Service when Craft is enabled.
+  # ONYX_SERVER_URL defaults to the chart's internal API Service when sandbox-proxy renders.
   # Set an explicit full API base URL, including any path prefix, to override it:
   # ONYX_SERVER_URL: "https://onyx.example/api"
   SANDBOX_PROXY_CA_SECRET: "sandbox-proxy-ca"
   SANDBOX_PROXY_CA_CONFIGMAP: "sandbox-proxy-ca-bundle"
-# -- Craft and Firecracker sandbox settings.
+# -- Sandbox settings (Firecracker and harness sandbox pods).
 craft:
   # Extra SAs (release ns) to also grant sandbox RBAC, e.g. a separate worker SA.
   # The chart's service account and the api-server's (see logExport) are always bound.
@@ -2087,12 +2068,11 @@ craft:
   # (sandboxPod.nodeSelector + tolerations + the onyx.app/kvm taint) and
   # writes PASS/FAIL/WARN lines to the pod log. No KVM nodes: no pods. A
   # failed check does not fail the install. See README "Check your nodes for
-  # Craft Firecracker". Does not need ENABLE_CRAFT.
+  # Firecracker".
   firecrackerPreflight:
     enabled: true
     # Image with POSIX sh, awk, grep and GNU coreutils. Empty = the sandbox
-    # image. The prepuller only caches it when Craft and sandboxImagePrepull
-    # are on; otherwise the first preflight pod pulls it.
+    # image. The first preflight pod pulls it.
     image: ""
     # Extended resource of a KVM device plugin (for example
     # "devices.kubevirt.io/kvm"). Set it to run the check unprivileged.
@@ -2112,7 +2092,7 @@ craft:
   #   appVersion; not "latest", "edge", "beta" or a dev build), or
   #   craft.hostAgent.image.tag and a root drive tag.
   #   Then the chart deploys the host agent below, sandbox-proxy and the
-  #   egress certificates, with or without ENABLE_CRAFT. Without KVM nodes
+  #   egress certificates. Without KVM nodes
   #   the agent has no pods and Firecracker serves no sandbox; the sandbox
   #   tools then run in harness sandbox pods (harnessSandbox.enabled). Without
   #   the inputs, the chart renders no Firecracker parts. With Onyx images
@@ -2122,11 +2102,10 @@ craft:
   #   has the newest stable Onyx tag as its appVersion, so the default
   #   "latest" needs no pin. "edge" and "beta" need explicit image tags.
   # - "firecracker": the same parts always; the chart fails on a missing input.
-  # - "pod": no Firecracker. Craft (ENABLE_CRAFT) uses pod sandboxes.
-  # - "off": no sandbox parts. Not with ENABLE_CRAFT.
-  # Craft pod sandboxes work beside Firecracker with "auto" and "firecracker".
+  # - "pod": no Firecracker. The sandbox tools run in harness sandbox pods.
+  # - "off": no sandbox parts.
   sandboxRuntime: auto
-  # Craft Firecracker host agent: a privileged DaemonSet with hostPID on the
+  # Firecracker host agent: a privileged DaemonSet with hostPID on the
   # Firecracker sandbox nodes. Rendered with Firecracker (see sandboxRuntime).
   # Flags: microvm/README.md.
   hostAgent:
@@ -2382,8 +2361,8 @@ craft:
       # MemAvailable / MemTotal of the node.
       memoryAvailableRatio: 0.1
 
-# -- Sandbox Pod scheduling (rendered into the sandbox-pod PodTemplate).
-# Image/resources/ports come from the configMap.SANDBOX_* keys.
+# -- Sandbox pod settings. harnessSandbox falls back to these tolerations, and
+# the Firecracker preflight check uses its scheduling.
 sandboxPod:
   # Onyx tests the default runtime with NET_ADMIN and iptables enabled.
   # If you change either setting, verify sandbox isolation and network restrictions.
@@ -2394,8 +2373,6 @@ sandboxPod:
   # Install firewall rules using NET_ADMIN. If false, the cluster must enforce
   # proxy-only access from pod creation. Runtime isolation alone is not enough.
   netAdminLockdown: true
-  # Shared OpenCode, sidecar, and preview listener. Set to "::" for IPv6-only pods.
-  listenHost: "0.0.0.0"
   nodeSelector:
     onyx.app/workload: sandbox
   tolerations:
@@ -2409,7 +2386,7 @@ sandboxPod:
 # harness-sandbox-pod PodTemplate, running the craft-runtime container image.
 # Renders with craft.sandboxRuntime auto or pod (not firecracker or off), on
 # Onyx v6 and later, and not in Lite mode (vectorDB.enabled=false has no
-# Celery beat or heavy worker to stop idle pods). Does not need ENABLE_CRAFT. With auto, a sandbox starts on
+# Celery beat or heavy worker to stop idle pods). With auto, a sandbox starts on
 # Firecracker while a KVM node serves the template, else on a pod. A running
 # sandbox stays on its backend until it stops.
 # The chart sets SANDBOX_CONTAINER_HARNESS, SANDBOX_HARNESS_IMAGE and
@@ -2459,30 +2436,6 @@ harnessSandbox:
     shmSizeLimit: 1Gi
   # More NetworkPolicy peers (`from` entries) that may reach the daemon port.
   extraDaemonClients: []
-
-# -- Pre-pull the sandbox image onto the sandbox node pool (DaemonSet), so a
-# user's first sandbox on a node doesn't pay the image pull (~31s measured).
-# Image and pull policy are shared with the sandbox-pod PodTemplate; scheduling
-# follows sandboxPod above. Only rendered when configMap.ENABLE_CRAFT is true.
-#
-# Costs ~3.3 GB of unreclaimable disk per sandbox node, on the same disk as the
-# sandbox workspaces. Disable on nodes without that headroom. Pin global.version
-# to an immutable tag when using this: a mutable tag like `latest` gets held at
-# whichever digest the node pulled first.
-sandboxImagePrepull:
-  enabled: true
-  resources:
-    cpu: 10m
-    memory: 32Mi
-    ephemeralStorage: 64Mi
-  # Name of an EXISTING PriorityClass to run the prepuller under. The chart
-  # creates none, so an unset value means the cluster default priority. Point
-  # this at a low/negative class if you want a pending sandbox pod to be able to
-  # preempt the prepuller.
-  priorityClassName: ""
-  # Nodes that repull at once on a tag bump. Raise to warm a large pool faster,
-  # at the cost of a thundering herd against the registry.
-  updateMaxUnavailable: "25%"
 
 # -- Sandbox egress proxy.
 sandboxProxy:

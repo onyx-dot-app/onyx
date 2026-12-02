@@ -286,11 +286,6 @@ true
 {{- end -}}
 {{- end -}}
 
-{{/* "true" when ENABLE_CRAFT is set in configMap, empty otherwise. */}}
-{{- define "onyx.craftEnabled" -}}
-{{- if eq (toString (index .Values.configMap "ENABLE_CRAFT" | default "")) "true" -}}true{{- end -}}
-{{- end }}
-
 {{/*
 craft.sandboxRuntime: "auto" (default), "firecracker", "pod" or "off".
 Mirrors Terraform craft_sandbox_runtime. An Onyx release before v6
@@ -404,9 +399,9 @@ in .Values, so every template of one render uses the same value.
 {{- end -}}
 {{- end }}
 
-{{/* "true" when sandbox-proxy and the sandbox namespace render: for Craft pod sandboxes, for Firecracker or for harness sandbox pods. */}}
+{{/* "true" when sandbox-proxy and the sandbox namespace render: for Firecracker or for harness sandbox pods. */}}
 {{- define "onyx.sandboxProxyEnabled" -}}
-{{- if or (include "onyx.craftEnabled" .) (include "onyx.craftFcEnabled" .) (include "onyx.harnessSandboxEnabled" .) -}}true{{- end -}}
+{{- if or (include "onyx.craftFcEnabled" .) (include "onyx.harnessSandboxEnabled" .) -}}true{{- end -}}
 {{- end }}
 
 {{/*
@@ -414,7 +409,7 @@ in .Values, so every template of one render uses the same value.
 user sandbox, chat sandbox tools without KVM): craft.sandboxRuntime auto or
 pod, harnessSandbox.enabled, an Onyx release from v6 on, and the Celery
 workers (not Lite, vectorDB.enabled=false): beat and the heavy worker stop
-idle pods and delete orphans. Does not need ENABLE_CRAFT. With auto, the
+idle pods and delete orphans. With auto, the
 backend uses Firecracker while a node serves the template, and these pods
 otherwise.
 */}}
@@ -424,9 +419,9 @@ otherwise.
 {{- if and (has $runtime (list "auto" "pod")) (ne (toString $harness.enabled) "false") (not (include "onyx.craftPreV6App" .)) .Values.vectorDB.enabled -}}true{{- end -}}
 {{- end }}
 
-{{/* "true" when the sandbox namespace gets the sandbox-manager RBAC: for Craft pod sandboxes or for harness sandbox pods. */}}
+{{/* "true" when the sandbox namespace gets the sandbox-manager RBAC: for harness sandbox pods. */}}
 {{- define "onyx.sandboxPodsEnabled" -}}
-{{- if or (include "onyx.craftEnabled" .) (include "onyx.harnessSandboxEnabled" .) -}}true{{- end -}}
+{{- if include "onyx.harnessSandboxEnabled" . -}}true{{- end -}}
 {{- end }}
 
 {{/* The craft-runtime container image of harness sandbox pods. Releases publish it as <Onyx tag>-container. */}}
@@ -459,12 +454,6 @@ prepuller must not. Call with (dict "ctx" $ "tolerations" $list). */}}
 {{- $out = append $out (dict "key" "onyx.app/kvm" "operator" "Equal" "value" "true" "effect" "NoSchedule") -}}
 {{- end -}}
 {{- toYaml $out -}}
-{{- end }}
-
-{{/* Fails when sandboxPod.tolerations would let pod sandboxes onto the
-onyx.app/kvm nodes. */}}
-{{- define "onyx.craftCheckSandboxTolerations" -}}
-{{- include "onyx.craftCheckNoKvmTolerations" (dict "ctx" . "field" "sandboxPod.tolerations" "tolerations" (index (.Values.sandboxPod | default dict) "tolerations" | default list)) -}}
 {{- end }}
 
 {{/* Fails when a sandbox pod toleration list would let the pods onto the
@@ -518,7 +507,7 @@ Input: (list "<selector>" "<window>").
 {{- end }}
 
 {{/*
-Craft Firecracker host agent /metrics auth, the same rules as the api_server
+Firecracker host agent /metrics auth, the same rules as the api_server
 /metrics: "disabled" with configMap.DISABLE_METRICS_AUTH=true, "token" with
 auth.metricsAuth.enabled, else "locked" (every scrape gets 401).
 */}}
@@ -534,7 +523,7 @@ locked
 {{- end }}
 
 {{/*
-Onyx release tag for the Craft Firecracker images, without the "-dev"
+Onyx release tag for the Firecracker images, without the "-dev"
 suffix of the debug image twins: global.version when it is pinned, else the
 chart appVersion when global.version is "latest" and the appVersion is a
 pinned v6.0.0 or later, else empty. Releases publish the agent and the root
@@ -588,7 +577,7 @@ release tag. The rootfs image is rootfs-<version> and SANDBOX_FC_TEMPLATE is
 {{- end }}
 
 {{/*
-mTLS client of the Craft Firecracker host agents, for the pods that call them:
+mTLS client of the Firecracker host agents, for the pods that call them:
 api_server, and the heavy (VM reconcile) and scheduled-tasks workers. Empty
 unless the chart renders Firecracker (onyx.craftFcEnabled). Env names: backend/onyx/microvm/configs.py.
 With no existingSecret, craft-fc-host-agent.yaml makes the certificates.
@@ -804,10 +793,8 @@ Secret with the metrics token in the agent namespace (Secrets are namespaced).
 {{- end }}
 
 {{/*
-Sandbox container image and pull policy. Shared by the sandbox-pod PodTemplate
-and the image-prepull DaemonSet: the prepull only pins layers the sandbox pods
-actually use if both resolve to the identical reference, and a drift here is
-invisible (the DaemonSet looks healthy while every sandbox still cold-pulls).
+Image and pull policy of the Firecracker preflight check, unless
+craft.firecrackerPreflight.image sets its own.
 */}}
 {{- define "onyx.sandboxImage" -}}
 {{- (index .Values.configMap "SANDBOX_CONTAINER_IMAGE") | default (printf "onyxdotapp/sandbox:%s" (.Values.global.version | default .Chart.AppVersion)) -}}
@@ -828,10 +815,6 @@ invisible (the DaemonSet looks healthy while every sandbox still cold-pulls).
 
 {{- define "onyx.sandboxProxyPort" -}}
 8080
-{{- end }}
-
-{{- define "onyx.sandboxPushDaemonPort" -}}
-8731
 {{- end }}
 
 {{/* Sandbox egress-proxy env. Mirrors _proxy_main_container_env_vars(). */}}

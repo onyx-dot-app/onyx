@@ -24,7 +24,6 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		InstalledTag: "v4.4.6",
 		CLIVersion:   "v1.2.3",
 		Mode:         ModeLite,
-		IncludeCraft: true,
 		InstalledAt:  time.Now().UTC().Truncate(time.Second),
 	}
 	if err := in.RecordFile(root, "deployment/docker-compose.yml", []byte("name: onyx\n")); err != nil {
@@ -41,7 +40,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if out.SchemaVersion != SchemaVersion {
 		t.Errorf("schema version not stamped: %d", out.SchemaVersion)
 	}
-	if out.InstalledTag != in.InstalledTag || out.Mode != in.Mode || !out.IncludeCraft {
+	if out.InstalledTag != in.InstalledTag || out.Mode != in.Mode {
 		t.Errorf("round trip mismatch: %+v", out)
 	}
 	entry, ok := out.Files["deployment/docker-compose.yml"]

@@ -13,9 +13,6 @@
 # Optional gVisor: set SANDBOX_DOCKER_RUNTIME=runsc in .env. You must install
 # runsc and register it with Docker first. The in-container iptables lockdown
 # is not yet validated under runsc, so this setting is unsupported for now.
-#
-# Layering docker-compose.craft.yml too is safe: the shared parts below are
-# the same as in that file, and Compose merges them.
 services:
   api_server:
     environment:
@@ -72,7 +69,7 @@ services:
       sandbox-proxy:
         condition: service_healthy
 
-  # Egress proxy: the same service as in docker-compose.craft.yml.
+  # Egress proxy: the only way out of a sandbox.
   sandbox-proxy:
     image: ${ONYX_BACKEND_IMAGE:-onyxdotapp/onyx-backend:${IMAGE_TAG:-latest}}
     command: ["python", "-m", "onyx.sandbox_proxy.server"]

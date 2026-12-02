@@ -1,11 +1,11 @@
 apiVersion: v2
 name: onyx
-description: Onyx application and Craft sandbox deployment chart
+description: Onyx application and sandbox deployment chart
 home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.11.0
+version: 0.12.0
 appVersion: latest
 annotations:
   category: Productivity
@@ -21,9 +21,14 @@ annotations:
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
     - kind: removed
-      description: The code-interpreter subchart, codeInterpreter.* and
-        code-interpreter.* values, and CODE_INTERPRETER_BASE_URL. Chats run
-        Python through the sandbox tools (harnessSandbox or Firecracker).
+      description: Onyx Craft. configMap.ENABLE_CRAFT is no longer read, and
+        the chart fails to render when it is "true". The Craft sandbox pod
+        template, the sandbox image prepuller, the Craft Kubernetes version
+        check, the sandbox push Secret (auth.sandboxPushSecret) and its
+        NetworkPolicy (sandboxPushPolicy) are removed.
+        craft.sandboxRuntime still selects the chat sandbox runtime.
+    - kind: changed
+      description: The scheduled-tasks worker no longer depends on ENABLE_CRAFT.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

@@ -31,7 +31,7 @@ An operator deploys sandboxes on Kubernetes or Docker Compose. The Helm value
 `craft.sandboxRuntime` (`auto` default, `firecracker`, `pod`, `off`)
 sets `SANDBOX_RUNTIME` (backend default `pod`; `off` acts as `pod`). It serves
 the chat sandbox tools. With `auto`, the chart renders the
-host agent, sandbox-proxy and their certificates (without `ENABLE_CRAFT`) only
+host agent, sandbox-proxy and their certificates only
 when it has a stable, beta or nightly-latest release tag, or explicit image tags
 (`onyx.craftFcEnabled`); the chart makes the node registration value when none
 is set and keeps it on upgrade, but not in renders without cluster access
@@ -350,7 +350,10 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   (`harnessSandbox` values; daemon port ingress in
   `deployment/helm/charts/onyx/templates/network-policy-harness-sandbox-daemon.yaml`);
   on Compose the `deployment/docker_compose/docker-compose.sandbox.yml` overlay (`onyx-cli deploy install
-  --include-sandbox`) turns it on.
+  --include-sandbox`) turns it on. When the backend runs under Compose,
+  harness containers carry the `com.docker.compose.project` label but not the
+  labels that Compose sets on the containers it creates, so
+  `docker compose up --remove-orphans` leaves them.
 - `.../sandbox/harness_factory.py:get_harness_sandbox` picks the backend.
   `CONTAINER_HARNESS_ENABLED` is `SANDBOX_CONTAINER_HARNESS=true` with
   `SANDBOX_RUNTIME` `auto` or `pod`. Firecracker

@@ -498,7 +498,7 @@ run "firecracker_turns_on_nested_virtualization" {
       "workload=sandbox:NO_SCHEDULE",
       "onyx.app/kvm=true:NO_SCHEDULE",
     ]
-    error_message = "Firecracker pools must add the onyx.app/kvm taint, so pod sandboxes and the prepuller stay off."
+    error_message = "Firecracker pools must add the onyx.app/kvm taint, so pod sandboxes stay off."
   }
 
   assert {
@@ -581,7 +581,7 @@ run "firecracker_with_pod_sandbox_pool" {
 
   assert {
     condition     = google_container_node_pool.this["sandboxpod"].initial_node_count == 1
-    error_message = "The pod sandbox pool must start with a node for the image prepuller DaemonSet."
+    error_message = "The pod sandbox pool must start with a node, so the first sandbox pod does not wait for one."
   }
 }
 

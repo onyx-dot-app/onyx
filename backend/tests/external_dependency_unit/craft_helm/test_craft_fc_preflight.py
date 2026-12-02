@@ -20,7 +20,6 @@ from tests.external_dependency_unit.craft_helm.rendering import (
 )
 
 _TEMPLATE = "templates/craft-fc-preflight.yaml"
-_PODTEMPLATE_TEMPLATE = "templates/sandbox-podtemplate.yaml"
 _ENABLED = ["--set", "craft.firecrackerPreflight.enabled=true"]
 _SCRIPT = CHART_DIR / "scripts" / "craft-fc-preflight.sh"
 
@@ -56,12 +55,7 @@ def test_preflight_renders_by_default() -> None:
     [
         ["--set", "craft.firecrackerPreflight.enabled=false"],
         ["--set", "craft.sandboxRuntime=pod"],
-        [
-            "--set",
-            "craft.sandboxRuntime=off",
-            "--set-string",
-            "configMap.ENABLE_CRAFT=",
-        ],
+        ["--set", "craft.sandboxRuntime=off"],
         # "auto" acts as "pod" before v6.
         ["--set-string", "global.version=v5.1.3"],
     ],
@@ -76,16 +70,20 @@ def test_preflight_schedules_like_sandbox_pods_without_runtime_class() -> None:
     kernel."""
     args = ["--set-string", "sandboxPod.runtimeClassName=gvisor"]
     preflight = _pod_spec(args)
-    sandbox = _render(args, _PODTEMPLATE_TEMPLATE)[0]["template"]["spec"]
 
     # Only the Firecracker nodes: a cluster without KVM nodes gets no pods.
     assert preflight["nodeSelector"] == {
-        **sandbox["nodeSelector"],
+        "onyx.app/workload": "sandbox",
         "onyx.app/kvm": "true",
     }
     # Also the Firecracker nodes, which Terraform taints onyx.app/kvm.
     assert preflight["tolerations"] == [
-        *sandbox["tolerations"],
+        {
+            "key": "workload",
+            "operator": "Equal",
+            "value": "sandbox",
+            "effect": "NoSchedule",
+        },
         {
             "key": "onyx.app/kvm",
             "operator": "Equal",

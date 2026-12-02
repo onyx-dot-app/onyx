@@ -2,7 +2,7 @@
 
 Use this guide when you change the Docker sandbox path (`SANDBOX_BACKEND=docker`),
 the sandbox egress proxy (`backend/onyx/sandbox_proxy/`), or
-`deployment/docker_compose/docker-compose.craft.yml`.
+`deployment/docker_compose/docker-compose.sandbox.yml`.
 For other sandbox work, use the kind workflow in
 [`deployment/helm/dev/README.md`](../../../../../../../deployment/helm/dev/README.md).
 It is faster for general sandbox iteration.
@@ -11,11 +11,10 @@ It is faster for general sandbox iteration.
 
 - Docker with at least 8 CPU and 16 GB.
 - The [CONTRIBUTING.md](../../../../../../../CONTRIBUTING.md) prerequisites, including `.venv` and `.vscode/.env`.
-- A local sandbox image. Kubernetes and Compose use the same image, so the
-  `onyxdotapp/sandbox:dev` image that `make craft-sandbox-image` builds also works here:
+- A local harness sandbox image (`onyxdotapp/craft-runtime:dev-container`):
 
   ```bash
-  docker build -t onyxdotapp/sandbox:dev backend/onyx/server/features/build/sandbox/image
+  docker buildx bake -f deployment/craft-runtime/docker-bake.hcl --load container
   ```
 
 Create the external resources that the sandbox overlay expects:
@@ -31,9 +30,9 @@ This is closest to a self-hosted install. Use it for end-to-end smoke tests.
 
 ```bash
 cd deployment/docker_compose
-SANDBOX_CONTAINER_IMAGE=onyxdotapp/sandbox:dev \
-docker compose -f docker-compose.yml -f docker-compose.craft.yml --env-file env.template up -d --wait
-docker compose -f docker-compose.yml -f docker-compose.craft.yml logs -f sandbox-proxy
+SANDBOX_HARNESS_IMAGE=onyxdotapp/craft-runtime:dev-container \
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml --env-file env.template up -d --wait
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml logs -f sandbox-proxy
 ```
 
 The proxy is mandatory for the Docker backend. Every sandbox runs
@@ -60,8 +59,8 @@ rebuilds the services that have a `build` section.
 docker build -t onyxdotapp/onyx-backend:dev backend
 cd deployment/docker_compose
 ONYX_BACKEND_IMAGE=onyxdotapp/onyx-backend:dev \
-SANDBOX_CONTAINER_IMAGE=onyxdotapp/sandbox:dev \
-docker compose -f docker-compose.yml -f docker-compose.craft.yml --env-file env.template up -d --no-build --wait
+SANDBOX_HARNESS_IMAGE=onyxdotapp/craft-runtime:dev-container \
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml --env-file env.template up -d --no-build --wait
 ```
 
 A recreated proxy can get a new bridge IP, so provision sandboxes again after
@@ -82,7 +81,7 @@ getpcaps $$                                                    # no capabilities
 
 ```bash
 cd deployment/docker_compose
-docker compose -f docker-compose.yml -f docker-compose.craft.yml down
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml down
 docker volume rm sandbox_proxy_ca                                                # optional: new CA on next start
 ```
 

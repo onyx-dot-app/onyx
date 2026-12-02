@@ -41,9 +41,10 @@ make craft-migrate
 ```
 
 `craft-up` creates or updates the cluster and Helm release. It waits for Onyx
-Deployments, StatefulSets, and the Telepresence manager. It builds the sandbox image
-only when it is missing, then loads it into kind. It creates absent env files and
-does not change existing ones.
+Deployments, StatefulSets, and the Telepresence manager. It creates absent env
+files and does not change existing ones. Chat sandbox pods use the chart's
+harness image (`harnessSandbox`, PodTemplate `harness-sandbox-pod`), so
+`craft-up` builds no sandbox image.
 
 "Infrastructure ready" means that cluster services are ready. It does not mean that
 local application processes are running. `--skip-helm` creates only the cluster.
@@ -95,13 +96,12 @@ Service entries in an old env file override chart settings. Remove them to follo
 the chart. Restart the launch process after a Helm configuration change.
 Keep `.env.k8s` and `.env.web` untracked.
 
-Craft API operations need a model provider and a valid Business or Enterprise
-license. A development license works. `ENABLE_CRAFT=true` alone does not grant access.
+Chat sandbox tools need a model provider.
 
 ### Sandbox callbacks
 
 The chart sets `ONYX_SERVER_URL` to the internal API Service URL for both the API
-and the sandbox PodTemplate. During an intercept, Telepresence forwards sandbox
+and the harness sandbox PodTemplate. During an intercept, Telepresence forwards sandbox
 callbacks to the local API, so no host gateway alias or public ingress is necessary.
 
 Existing sandbox pods keep the callback URL from when they were created. If you
@@ -113,20 +113,16 @@ sandboxes that use it.
 | Change | Command |
 | --- | --- |
 | Local API or web source | Use the running hot reload process |
-| Sandbox image source | `make craft-sandbox-image` |
 | In-cluster API or sandbox proxy source | `make craft-backend-image` |
-| Both images | `make craft-refresh-images` |
+| All local images (now only the backend image) | `make craft-refresh-images` |
 | Compare images with the checkout | `make craft-check-images` |
-| Force a sandbox build during startup | `deployment/helm/dev/craft-up.sh --rebuild-sandbox-image` |
 
 Image fingerprints include uncommitted and untracked, non-ignored files.
-A sandbox refresh updates the PodTemplate for future pods. Existing sandbox pods
-keep their image. A backend refresh waits for the rollouts and reports image IDs.
+A backend refresh waits for the rollouts and reports image IDs.
 
-The local overlay uses `onyxdotapp/sandbox:dev` with `IfNotPresent`.
-Worktrees share the default mutable tags. Do not build concurrently against the
-same tags. For independent environments, use separate clusters and distinct
-`BACKEND_IMAGE` and `SANDBOX_IMAGE` tags.
+Worktrees share the default mutable tag. Do not build concurrently against the
+same tag. For independent environments, use separate clusters and distinct
+`BACKEND_IMAGE` tags.
 
 Behind a TLS inspection proxy, set `CRAFT_BUILD_CA_BUNDLE` to a PEM bundle with
 public roots and your proxy CA. Image builds receive it as the `build_ca_bundle`
@@ -136,7 +132,7 @@ the bundle.
 ### Diagnose
 
 ```bash
-make craft-doctor       # tools, Docker, disk, Python deps, version skew, Telepresence, config, image policy
+make craft-doctor       # tools, Docker, disk, Python deps, version skew, Telepresence, config, sandbox PodTemplate
 make craft-ready-infra
 make craft-connect
 make craft-intercept
@@ -157,7 +153,7 @@ kubectl --context kind-onyx-dev -n onyx get events --sort-by=.lastTimestamp
 kubectl --context kind-onyx-dev -n onyx-sandboxes get pods
 ```
 
-- Image pull failure: check the PodTemplate image, then run `make craft-sandbox-image`.
+- Sandbox image pull failure: check the image in the `harness-sandbox-pod` PodTemplate and the `harnessSandbox.image` Helm values.
 - DNS failure: check the Telepresence context and namespace with `telepresence status --output json`.
 - Startup failure: read the local service logs and the rollout that the readiness output names.
 

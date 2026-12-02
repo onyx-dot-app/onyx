@@ -63,7 +63,7 @@ show_help() {
     echo ""
     echo "Common options (forwarded to the CLI):"
     echo "  --lite           Deploy Onyx Lite (no OpenSearch, Redis, or model servers)"
-    echo "  --include-craft  Enable Onyx Craft (AI-powered web app building)"
+    echo "  --standard       Deploy standard Onyx (full search, connectors, and RAG)"
     echo "  --include-sandbox  Run chat sandboxes as Docker containers (mounts the"
     echo "                   Docker socket on api_server; trusted hosts only)"
     echo "  --tag <tag>      Image tag to deploy (default: the latest Onyx release)"
