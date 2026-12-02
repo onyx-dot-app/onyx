@@ -452,20 +452,33 @@ def _upload_size(file: UploadFile) -> int:
     return size
 
 
-def _upload_sizes(files: list[UploadFile], unzip: bool) -> list[tuple[str, int]]:
-    """The name and size of each file an upload stores. With ``unzip``, each
-    file in a zip, by the size its entry declares; extraction enforces the
-    real size."""
-    sizes: list[tuple[str, int]] = []
+class _StoredFileSize(BaseModel):
+    """One file an upload stores, and whether the storage limit charges it."""
+
+    name: str
+    size: int
+    # False for a zip's metadata file: the storage count does not see it,
+    # because it carries no sha256.
+    charged: bool = True
+
+
+def _upload_sizes(files: list[UploadFile], unzip: bool) -> list[_StoredFileSize]:
+    """Each file an upload stores, with its size. With ``unzip``, each file in
+    a zip, by the size its entry declares; extraction enforces the real size."""
+    sizes: list[_StoredFileSize] = []
     for file in files:
         if not file.filename:
             continue
-        file_sizes: list[tuple[str, int]] = [(file.filename, _upload_size(file))]
+        file_sizes = [_StoredFileSize(name=file.filename, size=_upload_size(file))]
         if unzip and is_zip_file(file):
             try:
                 with zipfile.ZipFile(file.file, "r") as zf:
                     file_sizes = [
-                        (os.path.basename(info.filename), info.file_size)
+                        _StoredFileSize(
+                            name=os.path.basename(info.filename),
+                            size=info.file_size,
+                            charged=info.filename != ONYX_METADATA_FILENAME,
+                        )
                         for info in zf.infolist()
                         if not info.is_dir()
                         and (
@@ -482,13 +495,13 @@ def _upload_sizes(files: list[UploadFile], unzip: bool) -> list[tuple[str, int]]
     return sizes
 
 
-def _refuse_files_over(sizes: list[tuple[str, int]], max_bytes: int) -> None:
-    for name, size in sizes:
-        if size > max_bytes:
+def _refuse_files_over(sizes: list[_StoredFileSize], max_bytes: int) -> None:
+    for file in sizes:
+        if file.size > max_bytes:
             raise OnyxError(
                 OnyxErrorCode.PAYLOAD_TOO_LARGE,
-                f"This is a playground limit. {name} is "
-                f"{-(-size // _BYTES_PER_MB)} MB, and the playground takes "
+                f"This is a playground limit. {file.name} is "
+                f"{-(-file.size // _BYTES_PER_MB)} MB, and the playground takes "
                 f"files of up to {max_bytes // _BYTES_PER_MB} MB. Upload a "
                 "smaller file, or talk to sales to raise it.",
             )
@@ -511,11 +524,8 @@ def upload_files(
     sizes = _upload_sizes(files, unzip)
     if max_file_bytes is not None:
         _refuse_files_over(sizes, max_file_bytes)
-    # The zip's metadata file is held to the per-file limit, but the storage
-    # count does not see it (it carries no sha256), so it is not charged here.
     check_storage_limit(
-        get_current_tenant_id(),
-        sum(size for name, size in sizes if name != ONYX_METADATA_FILENAME),
+        get_current_tenant_id(), sum(file.size for file in sizes if file.charged)
     )
 
     hashes_content = file_origin in _CONTENT_HASHED_ORIGINS
