@@ -1325,3 +1325,137 @@ class TestStandardUpgradeVerification:
 
         assert sync_user.is_verified is expected_verified
         assert sync_user.account_type == AccountType.STANDARD
+
+    def test_inactive_ext_perm_user_activated_and_counted_for_seat(self) -> None:
+        user: MagicMock = MagicMock(
+            is_active=False,
+            is_verified=False,
+            account_type=AccountType.EXT_PERM_USER,
+        )
+        sync_db: MagicMock = MagicMock()
+        with (
+            patch("onyx.auth.users.fetch_user_by_id", return_value=user),
+            patch("onyx.auth.users.assign_user_to_default_groups__no_commit"),
+            patch("onyx.auth.users.enforce_seat_limit_locked") as mock_enforce,
+            patch(
+                "onyx.auth.users._upgrade_will_add_seat", return_value=True
+            ) as mock_will_add_seat,
+            patch("onyx.auth.users._invalidate_license_cache_after_seat_change"),
+            patch("onyx.auth.users.get_session_with_current_tenant") as get_session,
+        ):
+            get_session.return_value.__enter__.return_value = sync_db
+            user_manager: UserManager = UserManager(MagicMock())
+            user_manager.password_helper = MagicMock()
+
+            user_manager._upgrade_user_to_standard__sync(
+                uuid4(),
+                UserCreate(
+                    email="inactive-placeholder@corp.com",
+                    password="SecurePassword123!",
+                    is_verified=False,
+                ),
+                is_admin=False,
+                safe=True,
+            )
+
+        mock_will_add_seat.assert_called_once_with(user, will_become_active=True)
+        mock_enforce.assert_called_once_with(sync_db, seats_needed=1)
+        assert user.account_type == AccountType.STANDARD
+        assert user.is_active is True
+
+
+class TestAdminResetPasswordPlaceholderPromotion:
+    @pytest.mark.asyncio
+    async def test_promotes_ext_perm_user_atomically_on_user_db_session(self) -> None:
+        user_id = uuid4()
+        placeholder = MagicMock(
+            id=user_id,
+            account_type=AccountType.EXT_PERM_USER,
+        )
+        promoted = MagicMock(
+            id=user_id,
+            account_type=AccountType.STANDARD,
+            is_active=True,
+        )
+
+        mock_user_db = MagicMock()
+        mock_user_db.session = MagicMock()
+        mock_user_db.session.run_sync = AsyncMock(return_value=True)
+        mock_user_db.session.rollback = AsyncMock()
+        mock_user_db.session.expire = MagicMock()
+
+        user_manager: UserManager = UserManager(mock_user_db)
+        with (
+            patch.object(
+                user_manager, "get", AsyncMock(side_effect=[placeholder, promoted])
+            ),
+            patch.object(user_manager, "validate_password", AsyncMock()),
+            patch.object(user_manager, "_update", AsyncMock()) as mock_update,
+            patch.object(user_manager, "revoke_sessions", AsyncMock()) as mock_revoke,
+            patch(
+                "onyx.auth.users.generate_password",
+                return_value="GeneratedPass123!",
+            ),
+            patch(
+                "onyx.auth.users._invalidate_license_cache_after_seat_change"
+            ) as mock_invalidate,
+        ):
+            new_password = await user_manager.reset_password_as_admin(user_id)
+
+        assert new_password == "GeneratedPass123!"
+        mock_user_db.session.run_sync.assert_awaited_once()
+        run_fn = mock_user_db.session.run_sync.call_args.args[0]
+        assert isinstance(run_fn, partial)
+        assert run_fn.func is _upgrade_placeholder_to_web_login__no_commit
+        assert run_fn.args == (user_id, True)
+        mock_update.assert_awaited_once_with(
+            promoted, {"password": "GeneratedPass123!"}
+        )
+        mock_user_db.session.rollback.assert_not_awaited()
+        mock_invalidate.assert_called_once_with()
+        mock_revoke.assert_awaited_once_with(promoted)
+
+    @pytest.mark.asyncio
+    async def test_rolls_back_user_db_session_when_update_fails(self) -> None:
+        user_id = uuid4()
+        placeholder = MagicMock(
+            id=user_id,
+            account_type=AccountType.EXT_PERM_USER,
+        )
+        promoted = MagicMock(
+            id=user_id,
+            account_type=AccountType.STANDARD,
+        )
+
+        mock_user_db = MagicMock()
+        mock_user_db.session = MagicMock()
+        mock_user_db.session.run_sync = AsyncMock(return_value=True)
+        mock_user_db.session.rollback = AsyncMock()
+        mock_user_db.session.expire = MagicMock()
+
+        user_manager: UserManager = UserManager(mock_user_db)
+        with (
+            patch.object(
+                user_manager, "get", AsyncMock(side_effect=[placeholder, promoted])
+            ),
+            patch.object(user_manager, "validate_password", AsyncMock()),
+            patch.object(
+                user_manager,
+                "_update",
+                AsyncMock(side_effect=RuntimeError("db failure")),
+            ),
+            patch.object(user_manager, "revoke_sessions", AsyncMock()) as mock_revoke,
+            patch(
+                "onyx.auth.users.generate_password",
+                return_value="GeneratedPass123!",
+            ),
+            patch(
+                "onyx.auth.users._invalidate_license_cache_after_seat_change"
+            ) as mock_invalidate,
+        ):
+            with pytest.raises(RuntimeError, match="db failure"):
+                await user_manager.reset_password_as_admin(user_id)
+
+        mock_user_db.session.rollback.assert_awaited_once()
+        mock_invalidate.assert_not_called()
+        mock_revoke.assert_not_awaited()

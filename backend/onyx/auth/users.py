@@ -929,7 +929,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     )
                     # Expire so the async session re-fetches the row updated by
                     # the sync session above.
-                    self.user_db.session.expire(user)
+                    if user in self.user_db.session:
+                        self.user_db.session.expire(user)
                     user = await self.user_db.get(  # ty: ignore[invalid-assignment]
                         user_id
                     )
@@ -963,7 +964,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     )
                     # Expire so the async session re-fetches the row updated by
                     # the sync session above.
-                    self.user_db.session.expire(user)
+                    if user in self.user_db.session:
+                        self.user_db.session.expire(user)
                     user = await self.user_db.get(  # ty: ignore[invalid-assignment]
                         user_id
                     )
@@ -996,9 +998,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         with get_session_with_current_tenant() as sync_db:
             sync_user = fetch_user_by_id(sync_db, user_id)
             if sync_user:
-                if _upgrade_will_add_seat(
-                    sync_user, will_become_active=bool(sync_user.is_active)
-                ):
+                if _upgrade_will_add_seat(sync_user, will_become_active=True):
                     enforce_seat_limit_locked(sync_db, seats_needed=1)
                     seat_added = True
                 sync_user.hashed_password = self.password_helper.hash(
@@ -1009,6 +1009,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     False if safe else (user_create.is_verified or False)
                 )
                 sync_user.account_type = AccountType.STANDARD
+                sync_user.is_active = True
                 assign_user_to_default_groups__no_commit(
                     sync_db,
                     sync_user,
@@ -1820,10 +1821,38 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
     async def reset_password_as_admin(self, user_id: uuid.UUID) -> str:
         """Admin-only. Generate a random password for a user, sign out all of
-        their sessions, revoke their PATs, and return the password."""
+        their sessions, revoke their PATs, and return the password.
+
+        If the target is an ``EXT_PERM_USER`` placeholder, promotes it to a
+        ``STANDARD`` web login atomically in the same async session/transaction
+        to avoid dual-session row-lock deadlocks or partial promotions.
+        """
         user = await self.get(user_id)
         new_password = generate_password()
-        await self._update(user, {"password": new_password})
+        await self.validate_password(new_password, user)
+
+        seat_added = False
+        try:
+            if user.account_type == AccountType.EXT_PERM_USER:
+                seat_added = await self.user_db.session.run_sync(
+                    partial(
+                        _upgrade_placeholder_to_web_login__no_commit,
+                        user_id,
+                        True,
+                    )
+                )
+                if user in self.user_db.session:
+                    self.user_db.session.expire(user)
+                user = await self.get(user_id)
+
+            await self._update(user, {"password": new_password})
+        except Exception:
+            await self.user_db.session.rollback()
+            raise
+
+        if seat_added:
+            _invalidate_license_cache_after_seat_change()
+
         await self.revoke_sessions(user)
         return new_password
 

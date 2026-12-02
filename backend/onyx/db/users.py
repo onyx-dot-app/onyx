@@ -407,7 +407,8 @@ def _get_accepted_user_where_clause(
     Parameters:
     - email_filter_string: A substring to filter user emails. Only users whose emails contain this substring will be included.
     - is_active_filter: When True, only active users will be included. When False, only inactive users will be included.
-    - include_external: If False, external permissioned users will be excluded.
+    - include_external: If False, external permissioned users will be excluded
+      unless explicitly requested via ``account_type_filter``.
     - account_type_filter: If provided and non-empty, only users whose ``account_type`` is in the list will be included.
 
     Returns:
@@ -426,7 +427,9 @@ def _get_accepted_user_where_clause(
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
     ]
 
-    if not include_external:
+    if not include_external and (
+        not account_type_filter or AccountType.EXT_PERM_USER not in account_type_filter
+    ):
         where_clause.append(User.account_type != AccountType.EXT_PERM_USER)
 
     if email_filter_string is not None:
