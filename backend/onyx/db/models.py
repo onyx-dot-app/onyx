@@ -4634,8 +4634,8 @@ class LLMModelFlow(Base):
 
 class ModelRoleAssignment(Base):
     """The model that holds each deployment role, e.g. the default chat model.
-    One row per role; no row, or a null model, leaves the role empty and its
-    feature off."""
+    One row per role; no row, or a null model, leaves the role unassigned.
+    Each caller chooses its own fallback when a role is unassigned."""
 
     __tablename__ = "model_role"
 

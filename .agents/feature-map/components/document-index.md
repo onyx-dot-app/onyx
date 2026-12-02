@@ -285,10 +285,12 @@ it deletes the old one.
     a missing model falls back to PRESENT.**
     `server/manage/search_settings.py:validate_contextual_rag_model` rejects a
     model without the CHAT flow type, and rejects enabling the feature with no
-    model when PRESENT has none either. The reindex endpoint and
+    model when PRESENT has none either. PRESENT keeps its model while the
+    feature is off, and a request that names none inherits it. The reindex endpoint and
     `update_saved_search_settings` both call it.
     `llm/factory.py:get_contextual_rag_llm_for_search_settings` uses the
-    PRESENT model when the given settings name none. Contextual RAG is not a
+    PRESENT model, even with the feature off there, when the given settings
+    name none, so the `ENABLE_CONTEXTUAL_RAG` env flag still finds a model. Contextual RAG is not a
     [[llm-providers]] role; the search settings are its only source. The in-place
     endpoint refuses to turn the feature off while the `ENABLE_CONTEXTUAL_RAG`
     env flag is set ([[indexing-pipeline]]).

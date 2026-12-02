@@ -440,13 +440,14 @@ def get_contextual_rag_llm_for_search_settings(
     search_settings: SearchSettings,
 ) -> LLM | None:
     """Resolve the contextual-RAG LLM for the given search settings: the explicit
-    model configuration if set, else the current index's; None when neither exists."""
+    model configuration if set, else the current index's, which it keeps while
+    the feature is off (ENABLE_CONTEXTUAL_RAG can still turn it on); None when
+    neither exists."""
     mc_id = search_settings.contextual_rag_model_configuration_id
     if mc_id is None:
         with get_session_with_current_tenant() as db_session:
             current = get_current_search_settings(db_session)
-            if current.enable_contextual_rag:
-                mc_id = current.contextual_rag_model_configuration_id
+            mc_id = current.contextual_rag_model_configuration_id
     return get_llm_for_contextual_rag(mc_id) if mc_id is not None else None
 
 

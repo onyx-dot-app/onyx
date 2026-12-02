@@ -198,7 +198,7 @@ choice, score) with probabilities, through
 providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
 through `db/llm.py:upsert_decision_provider`. Of the flow rows, it adds or
 removes only DECISION rows. It keeps chat settings, defaults, visibility and
-access, and adds new models hidden. The selection is the DECISION default row.
+access, and adds new models hidden. The selection is the DECISION role in `model_role`.
 It is opt-in and never chosen by discovery or provider creation. Internal
 search is the product caller of `get_decision_client`
 ([[internal-search#decision-path-gate]]); the admin and Zoom test endpoints
@@ -392,8 +392,9 @@ build their own clients.
   modal; list
   the modals with `ls web/src/sections/modals/languageModels/`.
 - `new-task-designation` **A model role.** Add the `ModelRole` value and its
-  `ROLE_REQUIREMENTS` entry, and widen the `model_role.role` column in the
-  migration if the name is longer. Write the factory with an explicit
+  `ROLE_REQUIREMENTS` entry. If the name is longer than the `model_role.role`
+  column, add a new migration that widens it; never edit a migration that has
+  shipped. Write the factory with an explicit
   empty-role behaviour, and add the role to `_VISIBLE_ROLES` only if the model
   must show in the chat picker. Copy CHAT_NAMING:
   `git grep -n ModelRole.CHAT_NAMING backend/onyx` lists its writer, factory
