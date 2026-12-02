@@ -34,7 +34,9 @@ def count_action_call() -> None:
             f"{_KEY_PREFIX}{minute}", ex=2 * _WINDOW_SECONDS
         )
     except CACHE_TRANSIENT_ERRORS:
-        logger.exception("Could not count an action call; letting it through")
+        logger.warning(
+            "Could not count an action call; letting it through", exc_info=True
+        )
         return
     if calls > ACTION_CALLS_PER_MINUTE:
         raise ToolCallException(

@@ -42,10 +42,7 @@ limits are CE.
   larger file inside a zip, is refused before anything is saved. The
   Integrations page shows what is used of the 5 MCP servers and the 5 custom
   APIs (OpenAPI or GraphQL); at a cap that add option is greyed out with a
-  tooltip, and the server refuses one more either way. The AI may make 60
-  action calls (MCP tools, custom APIs, catalog apps) a minute for the team;
-  past that a call is not made, and the AI is told to say it is a playground
-  limit and to try again in a minute. A
+  tooltip, and the server refuses one more either way. A
   playground team may store 2 GB (`USAGE_LIMIT_STORAGE_MB_PLAYGROUND`) of
   uploaded files, over chat, projects and File connectors; an upload that
   would pass it is refused
@@ -60,6 +57,10 @@ limits are CE.
   It shows no countdown and no count or amount: the only countdown on the
   playground is the trial's days left. A connector run stopped by the chunk
   cap shows the same sentence on its failed run.
+  The AI may make 60 action calls (MCP tools, custom APIs, catalog apps) a
+  minute for the team, outside Craft; past that a call is not made, and the
+  AI is told to say it is a playground limit and to try again in a minute.
+  Nothing shows this limit beforehand.
 - **An API key or PAT caller on cloud** has a weekly call allowance on the chat
   and search routes. A trial tenant's allowance is zero by default, so its API
   calls get a 429 that says the API needs a paid plan.
@@ -321,13 +322,14 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   the add form of a capped kind shows the cap in place of the form
   (`web/src/sections/integrations/AddIntegrationForm.tsx`).
 - **Action calls a minute.** On the playground a tenant may make
-  `PLAYGROUND_ACTION_CALLS_PER_MINUTE` (60; a value that is not a positive
-  integer is logged and turns the limit off) outbound action calls a minute:
+  `PLAYGROUND_ACTION_CALLS_PER_MINUTE` (60; a value that is not an integer is
+  logged and the default applies) outbound action calls a minute:
   `backend/onyx/tools/action_call_limit.py:count_action_call`, called by
   `Tool.run` (`backend/onyx/tools/interface.py`) before `_run` for tools with
   `counts_as_action_call` (`MCPTool`, `ApiTool` and so its REST and GraphQL
-  tools, `PresetActionTool`). Every runner goes through `Tool.run`: chat,
-  agents, deep research and code mode. The count is a cache `incr` per tenant
+  tools, `PresetActionTool`). Chat's runners all go through `Tool.run`
+  (chat, agents, deep research, code mode); Craft's sandbox does not (see
+  Known issues). The count is a cache `incr` per tenant
   per clock minute (`action_calls:<minute>`), atomic on Redis and Postgres,
   so the limit is exact; a cache outage (`CACHE_TRANSIENT_ERRORS`, within a
   1 s operation timeout) lets the call through. Past it the
