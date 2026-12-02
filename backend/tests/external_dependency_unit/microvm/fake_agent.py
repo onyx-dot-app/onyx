@@ -594,7 +594,9 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
                 for frame in request_iterator:
                     conn.sendall(frame.data)
             except (OSError, grpc.RpcError):
-                conn.close()
+                # The relay loop below owns the socket and closes it. A close
+                # here would not wake its recv and would make hang_up fail.
+                hang_up()
 
         threading.Thread(target=upload, daemon=True).start()
         try:
