@@ -411,8 +411,9 @@ are plain `AgentTool` objects with no `Tool` row, and
    branch passes `is_available` and then is never added. `KnowledgeGraphTool` is
    in this state on purpose (Known issues). The reverse also holds: an exception
    inside a branch is not caught, and it ends that model's answer. The web
-   search, `open_url` and image generation branches raise when their provider
-   is missing. Put each "cannot run here" check in
+   search and `open_url` branches raise when their provider is missing; the
+   image generation branch skips the tool when the user cannot use the default
+   image model, or none is set. Put each "cannot run here" check in
    `is_available`.
 3. `is-available-cheap-and-silent` **`is_available` runs on every turn and must
    be cheap.** It runs once per attached built-in tool per model response. Cache
