@@ -250,8 +250,7 @@ to the no-op when no PostHog client is configured.
 - **The flag key modules are not used.** `backend/onyx/feature_flags/flags.py` is
   empty, and no module imports
   `backend/onyx/feature_flags/feature_flags_keys.py`. Each feature defines its
-  flag key at its call site, for example
-  `backend/onyx/tools/tool_implementations/search/search_tool.py:SEARCH_DECISION_RERANK_EXPANSION_FLAG`.
+  flag key at its call site.
 
 ---
 
