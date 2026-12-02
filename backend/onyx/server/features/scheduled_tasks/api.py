@@ -12,8 +12,8 @@ The router is mounted at ``/scheduled-tasks``.
 from __future__ import annotations
 
 import base64
-from datetime import datetime, timezone
-from typing import Annotated, Any
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -62,9 +62,14 @@ from onyx.server.features.scheduled_tasks.schedule import (
     EDITOR_PAYLOAD_MODELS,
     EditorMode,
     EditorPayload,
-    compile_to_cron,
-    human_readable,
-    next_n_fires,
+    EditorState,
+    TimezoneName,
+    compile_to_rrule,
+    decode_editor_state,
+    describe_rrule,
+    dispatch_fire,
+    next_fires,
+    rrule_to_cron,
 )
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.utils.datetime import datetime_to_utc
@@ -117,6 +122,8 @@ TaskPrompt = Annotated[
 EditedTaskPrompt = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1)
 ]
+# COMPLETED is set only when the rule has no more fires.
+RequestedTaskStatus = Literal[ScheduledTaskStatus.ACTIVE, ScheduledTaskStatus.PAUSED]
 
 
 def _dispatch_editor_payload(data: Any) -> Any:
@@ -152,8 +159,11 @@ class ScheduledTaskCreate(_Forbid):
     prompt: TaskPrompt
     editor_mode: EditorMode
     editor_payload: EditorPayload
-    status: ScheduledTaskStatus = ScheduledTaskStatus.ACTIVE
+    # The time zone of the schedule's local times.
+    timezone: TimezoneName = "UTC"
+    status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
+    # None: each integration of the new-task catalog, with inherited actions.
     integrations: list[IntegrationLinkConfiguration] | None = None
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
@@ -170,7 +180,8 @@ class ScheduledTaskPatch(_Forbid):
     prompt: EditedTaskPrompt | None = None
     editor_mode: EditorMode | None = None
     editor_payload: EditorPayload | None = None
-    status: ScheduledTaskStatus | None = None
+    timezone: TimezoneName | None = None
+    status: RequestedTaskStatus | None = None
     integrations: list[IntegrationLinkConfiguration] | None = None
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
@@ -250,9 +261,17 @@ class _ScheduledTaskBase(BaseModel):
     id: str
     name: str
     human_readable_schedule: str
-    cron_expression: str
+    rrule: str
+    timezone: str
+    # None: the rule has no cron form.
+    cron_expression: str | None
     editor_mode: str
+    # The editor mode and payload of the rule; None when the editor cannot
+    # show it.
+    editor_state: EditorState | None
     status: ScheduledTaskStatus
+    # The next fire of the schedule. Its run starts up to the task's offset
+    # later.
     next_run_at: datetime | None
     last_run: RunSummary | None
     created_at: datetime
@@ -308,11 +327,18 @@ def _base_fields(
     return {
         "id": str(task.id),
         "name": task.name,
-        "human_readable_schedule": human_readable(task.cron_expression),
-        "cron_expression": task.cron_expression,
+        "human_readable_schedule": describe_rrule(task.rrule, task.timezone),
+        "rrule": task.rrule,
+        "timezone": task.timezone,
+        "cron_expression": rrule_to_cron(task.rrule),
         "editor_mode": task.editor_mode,
+        "editor_state": decode_editor_state(task.rrule, task.editor_mode),
         "status": task.status,
-        "next_run_at": task.next_run_at,
+        "next_run_at": (
+            dispatch_fire(task.rrule, task.timezone, task.next_run_at, task.id)
+            if task.next_run_at is not None
+            else None
+        ),
         "last_run": RunSummary.from_model(last_run) if last_run is not None else None,
         "created_at": task.created_at,
         "updated_at": task.updated_at,
@@ -320,17 +346,23 @@ def _base_fields(
 
 
 def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
-    next_runs: list[datetime] = []
-    if task.status == ScheduledTaskStatus.ACTIVE:
-        next_runs = next_n_fires(
-            task.cron_expression,
-            datetime.now(tz=timezone.utc),
-            NEXT_RUNS_PREVIEW_COUNT,
-        )
+    fields = _base_fields(
+        task, latest_runs_for_tasks(db_session, [task.id]).get(task.id)
+    )
+    next_run: datetime | None = fields["next_run_at"]
     return ScheduledTaskDetail(
-        **_base_fields(task, latest_runs_for_tasks(db_session, [task.id]).get(task.id)),
+        **fields,
         prompt=task.prompt,
-        next_runs=next_runs,
+        next_runs=(
+            [
+                next_run,
+                *next_fires(
+                    task.rrule, task.timezone, next_run, NEXT_RUNS_PREVIEW_COUNT - 1
+                ),
+            ]
+            if task.status == ScheduledTaskStatus.ACTIVE and next_run is not None
+            else []
+        ),
         integrations=[
             IntegrationLinkConfiguration(
                 integration_id=link.integration_id,
@@ -424,23 +456,36 @@ def create_task(
     """Create a new scheduled task.
 
     Pipeline:
-      1. Compile ``editor_mode`` + ``editor_payload`` to a canonical cron.
+      1. Compile ``editor_mode`` + ``editor_payload`` to a rule in the
+         request's time zone.
       2. Insert via ``create_scheduled_task`` (which computes ``next_run_at``
-         when the task is created ACTIVE).
+         when the task is created ACTIVE). A request with no integrations
+         turns on each integration of the new-task catalog.
       3. If ``run_immediately`` is set, insert a ``manual_run_now`` run row
          and enqueue the executor. Does NOT touch ``next_run_at``.
     """
-    cron_expression = compile_to_cron(request.editor_payload)
-
     task = create_scheduled_task(
         db_session=db_session,
         user_id=user.id,
         name=request.name,
         prompt=request.prompt,
-        cron_expression=cron_expression,
+        rrule=compile_to_rrule(
+            request.editor_payload, request.timezone, datetime.now(tz=UTC)
+        ),
+        timezone=request.timezone,
         editor_mode=request.editor_mode,
         status=request.status,
-        integrations=request.integrations,
+        integrations=(
+            request.integrations
+            if request.integrations is not None
+            else [
+                IntegrationLinkConfiguration(
+                    integration_id=view.id, action_settings=view.action_settings
+                )
+                for view in list_task_integration_views(db_session, user, None)
+                if view.action_settings is not None
+            ]
+        ),
     )
 
     if request.run_immediately:
@@ -481,28 +526,21 @@ def patch_task(
 ) -> ScheduledTaskDetail:
     """Apply a partial update.
 
-    If ``editor_mode`` + ``editor_payload`` are provided, the cron is
-    recompiled before being handed to ``update_scheduled_task``. The DB op
+    If ``editor_mode`` + ``editor_payload`` are provided, the rule is
+    recompiled in the request's time zone, else in the task's. The DB op
     handles ``next_run_at`` recomputation (schedule change, pause/resume) on
     its own.
     """
+    task = get_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
     if (
         request.prompt is not None
         and len(request.prompt) > TASK_PROMPT_MAX_CHARS
-        and request.prompt
-        != get_scheduled_task(
-            db_session=db_session, task_id=task_id, user_id=user.id
-        ).prompt.strip()
+        and request.prompt != task.prompt.strip()
     ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             f"The prompt can have at most {TASK_PROMPT_MAX_CHARS} characters",
         )
-    cron_expression: str | None = None
-    if request.editor_payload is not None:
-        # ``_editor_pair_consistency`` already guaranteed editor_mode is set
-        # whenever editor_payload is — no runtime check needed here.
-        cron_expression = compile_to_cron(request.editor_payload)
 
     task = update_scheduled_task(
         db_session=db_session,
@@ -510,7 +548,16 @@ def patch_task(
         user_id=user.id,
         name=request.name,
         prompt=request.prompt,
-        cron_expression=cron_expression,
+        rrule=(
+            compile_to_rrule(
+                request.editor_payload,
+                request.timezone or task.timezone,
+                datetime.now(tz=UTC),
+            )
+            if request.editor_payload is not None
+            else None
+        ),
+        timezone=request.timezone,
         editor_mode=request.editor_mode,
         status=request.status,
         integrations=request.integrations,

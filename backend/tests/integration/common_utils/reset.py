@@ -35,31 +35,33 @@ def _run_migrations(
     schema: str = "public",
 ) -> None:
     # hide info logs emitted during migration
-    logging.getLogger("alembic").setLevel(logging.CRITICAL)
+    alembic_logger = logging.getLogger("alembic")
+    level = alembic_logger.level
+    alembic_logger.setLevel(logging.CRITICAL)
+    try:
+        # Create an Alembic configuration object
+        alembic_cfg = Config("alembic.ini")
+        alembic_cfg.set_section_option("logger_alembic", "level", "WARN")
+        alembic_cfg.attributes["configure_logger"] = False
+        alembic_cfg.config_ini_section = config_name
 
-    # Create an Alembic configuration object
-    alembic_cfg = Config("alembic.ini")
-    alembic_cfg.set_section_option("logger_alembic", "level", "WARN")
-    alembic_cfg.attributes["configure_logger"] = False
-    alembic_cfg.config_ini_section = config_name
+        alembic_cfg.cmd_opts = SimpleNamespace()  # ty: ignore[invalid-assignment]
+        alembic_cfg.cmd_opts.x = [f"schema={schema}"]  # ty: ignore[invalid-assignment]
 
-    alembic_cfg.cmd_opts = SimpleNamespace()  # ty: ignore[invalid-assignment]
-    alembic_cfg.cmd_opts.x = [f"schema={schema}"]  # ty: ignore[invalid-assignment]
+        # Set the SQLAlchemy URL in the Alembic configuration
+        alembic_cfg.set_main_option("sqlalchemy.url", database_url)
 
-    # Set the SQLAlchemy URL in the Alembic configuration
-    alembic_cfg.set_main_option("sqlalchemy.url", database_url)
-
-    # Run the migration
-    if direction == "upgrade":
-        command.upgrade(alembic_cfg, revision)
-    elif direction == "downgrade":
-        command.downgrade(alembic_cfg, revision)
-    else:
-        raise ValueError(
-            f"Invalid direction: {direction}. Must be 'upgrade' or 'downgrade'."
-        )
-
-    logging.getLogger("alembic").setLevel(logging.INFO)
+        # Run the migration
+        if direction == "upgrade":
+            command.upgrade(alembic_cfg, revision)
+        elif direction == "downgrade":
+            command.downgrade(alembic_cfg, revision)
+        else:
+            raise ValueError(
+                f"Invalid direction: {direction}. Must be 'upgrade' or 'downgrade'."
+            )
+    finally:
+        alembic_logger.setLevel(level)
 
 
 def downgrade_postgres(

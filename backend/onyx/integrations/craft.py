@@ -151,7 +151,7 @@ def list_task_integration_views(
     """Each integration that is on for the user and that chat can run, and
     each integration of the task that the user has access to, also one that
     is off or that chat cannot run, so that a save keeps its settings.
-    ``task_id`` None gives the catalog for a new task: no integration is
+    ``task_id`` None gives the catalog for a new task: each integration is
     enabled and each action inherits. The stored settings leave out action
     keys that the integration has no more, so a save does not send them
     back."""
@@ -174,7 +174,7 @@ def list_task_integration_views(
             integration,
             integration_actions(integration.id, db_session),
             user,
-            links.get(integration.id),
+            links.get(integration.id) if task_id is not None else ActionSettings(),
             apps.get(integration.id),
         )
         for integration in list_integrations_by_ids(list(states), db_session)

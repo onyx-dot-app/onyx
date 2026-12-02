@@ -13,7 +13,7 @@ that claimed the task so concurrent beat ticks don't double-fire.
 from __future__ import annotations
 
 from collections.abc import Collection
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import and_, case, desc, exists, func, literal, or_, select, update
@@ -46,6 +46,7 @@ from onyx.integrations.craft import replace_task_integrations__no_commit
 from onyx.server.features.scheduled_tasks.schedule import (
     EditorMode,
     compute_next_dispatch_at,
+    validate_rrule,
 )
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.utils.logger import setup_logger
@@ -67,7 +68,8 @@ def create_scheduled_task(
     user_id: UUID,
     name: str,
     prompt: str,
-    cron_expression: str,
+    rrule: str,
+    timezone: str,
     editor_mode: EditorMode,
     status: ScheduledTaskStatus = ScheduledTaskStatus.ACTIVE,
     integrations: list[IntegrationLinkConfiguration] | None = None,
@@ -75,27 +77,31 @@ def create_scheduled_task(
 ) -> ScheduledTask:
     """Insert a new ``ScheduledTask``.
 
-    Computes the initial ``next_run_at`` from ``cron_expression`` if
-    ``status`` is ACTIVE; PAUSED tasks store NULL.
+    Computes the initial ``next_run_at`` if ``status`` is ACTIVE; PAUSED
+    tasks store NULL.
 
     Raises:
-        OnyxError(INVALID_INPUT): if the cron is invalid.
+        OnyxError(INVALID_INPUT): the rule is not valid or has no future
+            fire.
     """
-    now = now or datetime.now(tz=timezone.utc)
     task_id = uuid4()
-    next_run_at: datetime | None = None
-    if status == ScheduledTaskStatus.ACTIVE:
-        next_run_at = compute_next_dispatch_at(cron_expression, now, task_id)
+    now = now or datetime.now(tz=UTC)
+    try:
+        rrule = validate_rrule(rrule, timezone, now)
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+    next_run_at = compute_next_dispatch_at(rrule, timezone, now, task_id)
 
     task = ScheduledTask(
         id=task_id,
         user_id=user_id,
         name=name,
         prompt=prompt,
-        cron_expression=cron_expression,
+        rrule=rrule,
+        timezone=timezone,
         editor_mode=editor_mode,
         status=status,
-        next_run_at=next_run_at,
+        next_run_at=next_run_at if status == ScheduledTaskStatus.ACTIVE else None,
     )
     db_session.add(task)
     db_session.flush()
@@ -126,7 +132,9 @@ def get_scheduled_task(
         ScheduledTask.deleted.is_(False),
     )
     if lock:
-        query = query.with_for_update()
+        # Refresh a task that the session already holds, so the caller reads
+        # the row that it locked.
+        query = query.with_for_update().execution_options(populate_existing=True)
     task = db_session.scalar(query)
     if task is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task not found")
@@ -158,7 +166,8 @@ def update_scheduled_task(
     user_id: UUID,
     name: str | None = None,
     prompt: str | None = None,
-    cron_expression: str | None = None,
+    rrule: str | None = None,
+    timezone: str | None = None,
     editor_mode: EditorMode | None = None,
     status: ScheduledTaskStatus | None = None,
     integrations: list[IntegrationLinkConfiguration] | None = None,
@@ -166,44 +175,58 @@ def update_scheduled_task(
 ) -> ScheduledTask:
     """Apply a partial update to a scheduled task.
 
-    Recompute rules:
-      - If ``cron_expression`` changed and the task is (or becomes) ACTIVE,
-        ``next_run_at`` is recomputed from ``now``.
-      - If ``status`` transitions to PAUSED, ``next_run_at`` is set to NULL.
-      - If ``status`` transitions to ACTIVE, ``next_run_at`` is recomputed.
+    A schedule change, a pause or a resume recomputes ``next_run_at`` from ``now``. A resumed
+    task whose rule has no more fires becomes COMPLETED. A COMPLETED task
+    keeps its schedule and status.
 
     Raises:
         OnyxError(NOT_FOUND): the task does not exist or is not owned by
             the caller.
-        OnyxError(INVALID_INPUT): the new cron is invalid.
+        OnyxError(INVALID_INPUT): the new rule is not valid or has no future
+            fire, or the task is COMPLETED and the update changes its schedule or status.
     """
     task = get_scheduled_task(
         db_session=db_session, task_id=task_id, user_id=user_id, lock=True
     )
-    now = now or datetime.now(tz=timezone.utc)
+    new_rrule = rrule if rrule != task.rrule else None
+    new_timezone = timezone if timezone != task.timezone else None
+    schedule_changed = new_rrule is not None or new_timezone is not None
+    status_changed = status is not None and status != task.status
+    if task.status == ScheduledTaskStatus.COMPLETED and (
+        schedule_changed or status_changed
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "This task is completed: its schedule has no more runs. "
+            "Create a new task to run it on a schedule again.",
+        )
 
-    schedule_changed = False
     if name is not None:
         task.name = name
     if prompt is not None:
         task.prompt = prompt
     if editor_mode is not None:
         task.editor_mode = editor_mode
-    if cron_expression is not None and cron_expression != task.cron_expression:
-        task.cron_expression = cron_expression
-        schedule_changed = True
-
-    if status is not None and status != task.status:
+    if new_rrule is not None:
+        task.rrule = new_rrule
+    if new_timezone is not None:
+        task.timezone = new_timezone
+    if status is not None:
         task.status = status
-        if status == ScheduledTaskStatus.PAUSED:
-            task.next_run_at = None
-        else:
-            # Becoming ACTIVE — recompute from now regardless of schedule change.
-            task.next_run_at = compute_next_dispatch_at(
-                task.cron_expression, now, task.id
-            )
-    elif schedule_changed and task.status == ScheduledTaskStatus.ACTIVE:
-        task.next_run_at = compute_next_dispatch_at(task.cron_expression, now, task.id)
+
+    now = now or datetime.now(tz=UTC)
+    if schedule_changed:
+        try:
+            task.rrule = validate_rrule(task.rrule, task.timezone, now)
+        except ValueError as e:
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+    if schedule_changed or status_changed:
+        next_run_at = compute_next_dispatch_at(task.rrule, task.timezone, now, task.id)
+        if task.status == ScheduledTaskStatus.ACTIVE and next_run_at is None:
+            task.status = ScheduledTaskStatus.COMPLETED
+        task.next_run_at = (
+            next_run_at if task.status == ScheduledTaskStatus.ACTIVE else None
+        )
 
     if integrations is not None:
         user = db_session.get(User, user_id)
@@ -243,10 +266,14 @@ def soft_delete_scheduled_task(
 
 
 def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> None:
-    """Pause a task that cannot run, so it stops firing."""
+    """Pause an active task that cannot run, so it stops firing. A completed
+    task stays completed."""
     db_session.execute(
         update(ScheduledTask)
-        .where(ScheduledTask.id == task_id)
+        .where(
+            ScheduledTask.id == task_id,
+            ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
+        )
         .values(status=ScheduledTaskStatus.PAUSED, next_run_at=None)
         .execution_options(synchronize_session="fetch")
     )
@@ -281,7 +308,7 @@ def claim_due_scheduled_tasks(
         db_session: An open SQLAlchemy session (must be a transactional
             session, not autocommit).
         now: Wall-clock time used for the ``next_run_at <= now`` comparison.
-            Always pass ``datetime.now(tz=timezone.utc)`` from the caller —
+            Always pass ``datetime.now(tz=UTC)`` from the caller —
             having the parameter explicit makes tests trivial.
         batch_size: Maximum number of tasks to claim in one tick.
 
@@ -312,15 +339,22 @@ def advance_next_run_at(
     db_session: Session,
     task: ScheduledTask,
     now: datetime,
-) -> datetime:
-    """Recompute ``task.next_run_at`` from ``now`` and persist.
+) -> datetime | None:
+    """Recompute ``task.next_run_at`` from ``now`` and persist. A rule with no
+    more fires makes the task COMPLETED.
 
-    Returns the new ``next_run_at`` (UTC).
+    Returns the new ``next_run_at`` (UTC), or None for a completed task.
     """
     next_run_at = compute_next_dispatch_at(
-        task.cron_expression, now, task.id, handled_dispatch_at=task.next_run_at
+        task.rrule,
+        task.timezone,
+        now,
+        task.id,
+        handled_dispatch_at=task.next_run_at,
     )
     task.next_run_at = next_run_at
+    if next_run_at is None:
+        task.status = ScheduledTaskStatus.COMPLETED
     db_session.flush()
     return next_run_at
 
@@ -365,7 +399,7 @@ def insert_run(
     skip_reason: ScheduledTaskSkipReason | None = None,
 ) -> ScheduledTaskRun:
     """Insert a new run row. Returns the persisted row (with id)."""
-    started_at = datetime.now(tz=timezone.utc)
+    started_at = datetime.now(tz=UTC)
     run = ScheduledTaskRun(
         task_id=task_id,
         status=status,
@@ -438,7 +472,7 @@ def mark_run_status(
     if started_at is not None:
         run.started_at = started_at
     if status.is_terminal():
-        run.finished_at = datetime.now(tz=timezone.utc)
+        run.finished_at = datetime.now(tz=UTC)
     db_session.flush()
     return run
 
@@ -627,7 +661,7 @@ def find_stuck_runs(
     dispatch and pick-up, or the message expired. Locked, so a dispatch tick
     cannot requeue a run between this read and its failure; a run that a tick
     holds is left for the next sweep."""
-    cutoff = (now or datetime.now(tz=timezone.utc)) - queued_older_than
+    cutoff = (now or datetime.now(tz=UTC)) - queued_older_than
     return list(
         db_session.scalars(
             select(ScheduledTaskRun)
