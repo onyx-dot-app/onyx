@@ -50,7 +50,9 @@ reaches, and how an NTFS access list becomes readers. Its neighbours own:
 
 **Walk and checkpoint.** `connectors/smb/connector.py:SmbConnector.load_from_checkpoint`
 lists one folder per step, sorts the names, and reads at most
-`connectors/smb/connector.py:FILES_PER_STEP` files. `SmbCheckpoint` holds
+`connectors/smb/connector.py:FILES_PER_STEP` files, or more in a large folder
+(`len(entries) // MAX_LISTINGS_PER_FOLDER`), so a walk lists one folder about
+20 times at most. `SmbCheckpoint` holds
 a stack of folders still to walk, the current folder and the last name done in
 it. A resumed step lists the folder again and continues after that name. The
 listing carries each entry's attributes and timestamps, so the walk makes no
@@ -101,9 +103,10 @@ it to emails, group SIDs and exclusion groups.
 5. `unknown-deny-is-private` **A deny entry for a principal Onyx cannot name
    makes the file private.** An allow entry for such a principal grants
    nothing. Both fail closed (`external_permissions/smb/acl.py:dacl_readers`).
-6. `never-public` **No access list makes a document public.** Everyone,
-   Authenticated Users and Domain Users map to the synced group of the domain's
-   users (`external_permissions/smb/directory.py:ActiveDirectory.everyone_group_id`).
+6. `never-public` **No access list makes a document public.** Everyone and
+   Authenticated Users map to the synced group of the domain's users
+   (`external_permissions/smb/directory.py:ActiveDirectory.everyone_group_id`).
+   Domain Users keeps its own group SID: an admin can take a user out of it.
 7. `share-permissions-not-read` **Permission sync reads NTFS permissions
    only.** The share's own access list needs an RPC that `smbprotocol` does not
    have. The `share_permissions_confirmed` config field records the admin's
