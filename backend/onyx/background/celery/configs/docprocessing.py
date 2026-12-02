@@ -1,5 +1,8 @@
+from kombu import Queue
+
 import onyx.background.celery.configs.base as shared_config
 from onyx.configs.app_configs import CELERY_WORKER_DOCPROCESSING_CONCURRENCY
+from onyx.configs.constants import CELERY_WORKER_QUEUES
 
 broker_url = shared_config.broker_url
 broker_connection_retry_on_startup = shared_config.broker_connection_retry_on_startup
@@ -18,6 +21,7 @@ result_expires = shared_config.result_expires  # 86400 seconds is the default
 
 task_default_priority = shared_config.task_default_priority
 task_acks_late = shared_config.task_acks_late
+task_queues = [Queue(name) for name in CELERY_WORKER_QUEUES["docprocessing"]]
 
 # Indexing worker specific ... this lets us track the transition to STARTED in redis
 # We don't currently rely on this but it has the potential to be useful and

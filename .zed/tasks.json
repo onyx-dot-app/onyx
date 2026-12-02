@@ -316,8 +316,6 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=primary@%n",
-      "-Q",
-      "celery",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -342,8 +340,6 @@
       "--prefetch-multiplier=8",
       "--loglevel=INFO",
       "--hostname=light@%n",
-      "-Q",
-      "vespa_metadata_sync,connector_deletion,doc_permissions_upsert,checkpoint_cleanup,index_attempt_cleanup,index_reclaim,chat_ttl_deletion,capability_checks_draft,suggested_questions",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -368,8 +364,6 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=heavy@%n",
-      "-Q",
-      "connector_pruning,connector_doc_permissions_sync,connector_external_group_sync,csv_generation,sandbox,connector_hierarchy_fetching,capability_checks",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -394,8 +388,6 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=monitoring@%n",
-      "-Q",
-      "monitoring",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -420,8 +412,6 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=user_file_processing@%n",
-      "-Q",
-      "user_file_processing,user_file_project_sync,user_file_delete,user_file_port",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -446,8 +436,6 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=scheduled_tasks@%n",
-      "-Q",
-      "scheduled_tasks",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -471,8 +459,6 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=docfetching@%n",
-      "-Q",
-      "connector_doc_fetching",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -496,8 +482,6 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=docconversion@%n",
-      "-Q",
-      "docconversion",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {
@@ -521,8 +505,6 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=docprocessing@%n",
-      "-Q",
-      "docprocessing,port",
     ],
     "cwd": "$ZED_WORKTREE_ROOT/backend",
     "env": {

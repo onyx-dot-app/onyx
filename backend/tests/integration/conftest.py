@@ -55,7 +55,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 # onyx.main.get_application (defined at line 429, before line 706) resolves cleanly.
 import onyx.main  # noqa: E402, F401
 from onyx.background.celery.apps.client import celery_app  # noqa: E402
-from onyx.configs.constants import DocumentSource  # noqa: E402
+from onyx.configs.constants import CELERY_WORKER_QUEUES, DocumentSource  # noqa: E402
 from onyx.db.engine.sql_engine import (  # noqa: E402
     SqlEngine,
     get_session_with_current_tenant,
@@ -150,31 +150,6 @@ def initialize_db(_run_migrations: None) -> None:  # noqa: ARG001
     )
 
 
-_CELERY_WORKER_PROGRAMS: list[tuple[str, str]] = [
-    # (versioned_app, queues) — mirrors backend/supervisord.conf.
-    ("primary", "celery"),
-    (
-        "light",
-        "vespa_metadata_sync,connector_deletion,doc_permissions_upsert,"
-        "checkpoint_cleanup,index_attempt_cleanup,index_reclaim,suggested_questions",
-    ),
-    (
-        "heavy",
-        "connector_pruning,connector_doc_permissions_sync,"
-        "connector_external_group_sync,csv_generation,sandbox,capability_checks",
-    ),
-    ("docprocessing", "docprocessing,port"),
-    (
-        "user_file_processing",
-        "user_file_processing,user_file_project_sync,user_file_delete,user_file_port",
-    ),
-    ("scheduled_tasks", "scheduled_tasks"),
-    ("docfetching", "connector_doc_fetching"),
-    ("docconversion", "docconversion"),
-    ("monitoring", "monitoring"),
-]
-
-
 def _wait_for_celery_workers(expected: int, timeout: float = 90.0) -> None:
     import time
 
@@ -233,7 +208,7 @@ def _start_celery_workers(
 
     processes: list[tuple[str, subprocess.Popen[bytes]]] = []
     log_handles: list[Any] = []
-    for app_name, queues in _CELERY_WORKER_PROGRAMS:
+    for app_name in CELERY_WORKER_QUEUES:
         log_path = os.path.join(log_dir, f"celery_worker_{app_name}_debug.log")
         log_file = open(log_path, "ab")
         log_handles.append(log_file)
@@ -243,8 +218,6 @@ def _start_celery_workers(
             f"onyx.background.celery.versioned_apps.{app_name}",
             "worker",
             f"--hostname={app_name}@%n",
-            "-Q",
-            queues,
             "--pool=threads",
         ]
         # start_new_session=True puts the worker in its own process group so
@@ -284,7 +257,7 @@ def _start_celery_workers(
 
     try:
         # Beat doesn't respond to inspect().ping(); only count workers.
-        _wait_for_celery_workers(expected=len(_CELERY_WORKER_PROGRAMS))
+        _wait_for_celery_workers(expected=len(CELERY_WORKER_QUEUES))
         yield None
     finally:
         import signal

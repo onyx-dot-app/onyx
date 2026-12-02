@@ -249,9 +249,6 @@ def monitor_celery_queues_helper(
     n_hierarchy_fetching = celery_get_queue_length(
         OnyxCeleryQueues.CONNECTOR_HIERARCHY_FETCHING, r_celery
     )
-    n_llm_model_update = celery_get_queue_length(
-        OnyxCeleryQueues.LLM_MODEL_UPDATE, r_celery
-    )
     n_checkpoint_cleanup = celery_get_queue_length(
         OnyxCeleryQueues.CHECKPOINT_CLEANUP, r_celery
     )
@@ -301,7 +298,6 @@ def monitor_celery_queues_helper(
         f"external_group_sync={n_external_group_sync} "
         f"permissions_upsert={n_permissions_upsert} "
         f"hierarchy_fetching={n_hierarchy_fetching} "
-        f"llm_model_update={n_llm_model_update} "
         f"checkpoint_cleanup={n_checkpoint_cleanup} "
         f"index_attempt_cleanup={n_index_attempt_cleanup} "
         f"index_reclaim={n_index_reclaim} "
