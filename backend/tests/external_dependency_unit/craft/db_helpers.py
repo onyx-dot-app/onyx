@@ -44,8 +44,6 @@ from onyx.db.enums import (
 )
 from onyx.db.integration_access import set_integration_preferences__no_commit
 from onyx.db.models import (
-    ActionApproval,
-    ActionReceipt,
     Connector,
     ConnectorCredentialPair,
     Credential,
@@ -82,34 +80,6 @@ from onyx.db.users import assign_user_to_default_groups__no_commit
 from onyx.file_store.file_store import get_default_file_store
 from onyx.skills.ingest import ingest_skill_bundle
 from onyx.skills.models import ChatSkill
-
-
-def force_approval_created_at(
-    db_session: Session,
-    approval_id: UUID,
-    when: datetime,
-) -> None:
-    """Force an ``ActionApproval`` row's ``created_at`` timestamp."""
-    db_session.execute(
-        update(ActionApproval)
-        .where(ActionApproval.approval_id == approval_id)
-        .values(created_at=when)
-    )
-    db_session.commit()
-
-
-def force_receipt_created_at(
-    db_session: Session,
-    receipt_id: UUID,
-    when: datetime,
-) -> None:
-    """Force an ``ActionReceipt`` row's ``created_at`` timestamp."""
-    db_session.execute(
-        update(ActionReceipt)
-        .where(ActionReceipt.id == receipt_id)
-        .values(created_at=when)
-    )
-    db_session.commit()
 
 
 def make_user(

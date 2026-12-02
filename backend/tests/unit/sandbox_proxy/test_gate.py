@@ -19,7 +19,7 @@ import threading
 from contextlib import nullcontext
 from dataclasses import dataclass
 from email.message import EmailMessage
-from typing import AbstractSet, Any
+from typing import Any
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
@@ -754,44 +754,6 @@ def _spy_approval_insert(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]
     )
     monkeypatch.setattr(gate.action_approval, "insert_action_approval", _fake_insert)
     return inserted
-
-
-class _SessionGrantCache:
-    def __init__(
-        self,
-        granted: bool | list[bool] = False,
-        *,
-        granted_action_types: AbstractSet[str] | None = None,
-    ) -> None:
-        self._grant_results = [granted] if isinstance(granted, bool) else list(granted)
-        self._granted_action_types = granted_action_types
-        self.get_calls: list[str] = []
-        self.set_calls: list[tuple[str, str | bytes | int | float, int | None]] = []
-        self.expire_calls: list[tuple[str, int]] = []
-
-    def get(self, key: str) -> bytes | None:
-        self.get_calls.append(key)
-        if self._granted_action_types is not None:
-            granted = any(
-                key.endswith(f":{action_type}")
-                for action_type in self._granted_action_types
-            )
-        elif len(self._grant_results) > 1:
-            granted = self._grant_results.pop(0)
-        else:
-            granted = self._grant_results[0]
-        return b"approval-id" if granted else None
-
-    def expire(self, key: str, seconds: int) -> None:
-        self.expire_calls.append((key, seconds))
-
-    def set(
-        self,
-        key: str,
-        value: str | bytes | int | float,
-        ex: int | None = None,
-    ) -> None:
-        self.set_calls.append((key, value, ex))
 
 
 # ---------------------------------------------------------------------------

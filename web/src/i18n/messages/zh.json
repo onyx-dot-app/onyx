@@ -10703,9 +10703,6 @@
       "share": {
         "tooltip": "分享智能体"
       },
-      "startChat": {
-        "label": "开始聊天"
-      },
       "unpin": {
         "tooltip": "从侧边栏取消固定"
       },
@@ -17018,7 +17015,6 @@
   "scheduledTasks": {
     "unviewedResults": "新结果",
     "runStatus": "{status, select, QUEUED {排队中} RUNNING {运行中} AWAITING_APPROVAL {等待批准} SUCCEEDED {成功} FAILED {失败} CANCELLED {已取消} SKIPPED {已跳过} other {未知}}",
-    "taskStatus": "{status, select, ACTIVE {活跃} other {已暂停}}",
     "schedule": {
       "cron": "Cron (UTC)：{cron}",
       "everyMinutes": "{count, plural, one {每分钟} other {每 # 分钟}}",

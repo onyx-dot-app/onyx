@@ -10703,9 +10703,6 @@
       "share": {
         "tooltip": "에이전트 공유"
       },
-      "startChat": {
-        "label": "채팅 시작"
-      },
       "unpin": {
         "tooltip": "사이드바에서 고정 해제"
       },
@@ -17018,7 +17015,6 @@
   "scheduledTasks": {
     "unviewedResults": "새 결과",
     "runStatus": "{status, select, QUEUED {대기 중} RUNNING {실행 중} AWAITING_APPROVAL {승인 대기 중} SUCCEEDED {성공} FAILED {실패} CANCELLED {취소됨} SKIPPED {건너뜀} other {알 수 없음}}",
-    "taskStatus": "{status, select, ACTIVE {활성} other {일시 중지됨}}",
     "schedule": {
       "cron": "Cron (UTC): {cron}",
       "everyMinutes": "{count, plural, other {#분마다}}",

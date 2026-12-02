@@ -10703,9 +10703,6 @@
       "share": {
         "tooltip": "مشاركة الوكيل"
       },
-      "startChat": {
-        "label": "بدء محادثة"
-      },
       "unpin": {
         "tooltip": "إلغاء التثبيت من الشريط الجانبي"
       },
@@ -17018,7 +17015,6 @@
   "scheduledTasks": {
     "unviewedResults": "نتائج جديدة",
     "runStatus": "{status, select, QUEUED {في قائمة الانتظار} RUNNING {قيد التشغيل} AWAITING_APPROVAL {بانتظار الموافقة} SUCCEEDED {نجح} FAILED {فشل} CANCELLED {أُلغي} SKIPPED {تم التخطي} other {غير معروف}}",
-    "taskStatus": "{status, select, ACTIVE {نشطة} other {متوقفة مؤقتًا}}",
     "schedule": {
       "cron": "Cron (UTC): {cron}",
       "everyMinutes": "{count, plural, one {كل دقيقة} other {كل # دقائق}}",

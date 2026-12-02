@@ -10703,9 +10703,6 @@
       "share": {
         "tooltip": "エージェントを共有"
       },
-      "startChat": {
-        "label": "チャットを開始"
-      },
       "unpin": {
         "tooltip": "サイドバーのピン留めを解除"
       },
@@ -17018,7 +17015,6 @@
   "scheduledTasks": {
     "unviewedResults": "新しい結果",
     "runStatus": "{status, select, QUEUED {待機中} RUNNING {実行中} AWAITING_APPROVAL {承認待ち} SUCCEEDED {成功} FAILED {失敗} CANCELLED {キャンセル済み} SKIPPED {スキップ} other {不明}}",
-    "taskStatus": "{status, select, ACTIVE {有効} other {一時停止中}}",
     "schedule": {
       "cron": "cron (UTC): {cron}",
       "everyMinutes": "{count, plural, other {# 分ごと}}",

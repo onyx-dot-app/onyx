@@ -10703,9 +10703,6 @@
       "share": {
         "tooltip": "Partager l'agent"
       },
-      "startChat": {
-        "label": "Démarrer une discussion"
-      },
       "unpin": {
         "tooltip": "Détacher de la barre latérale"
       },
@@ -17018,7 +17015,6 @@
   "scheduledTasks": {
     "unviewedResults": "Nouveaux résultats",
     "runStatus": "{status, select, QUEUED {En file d'attente} RUNNING {En cours} AWAITING_APPROVAL {En attente d'approbation} SUCCEEDED {Réussie} FAILED {Échouée} CANCELLED {Annulée} SKIPPED {Ignorée} other {Inconnu}}",
-    "taskStatus": "{status, select, ACTIVE {Active} other {En pause}}",
     "schedule": {
       "cron": "Cron (UTC) : {cron}",
       "everyMinutes": "{count, plural, one {Toutes les minutes} other {Toutes les # minutes}}",

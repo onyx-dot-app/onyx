@@ -652,10 +652,6 @@ class SandboxStatus(str, PyEnum):
         """Check if sandbox is in a terminal state."""
         return self in (SandboxStatus.TERMINATED, SandboxStatus.FAILED)
 
-    def is_sleeping(self) -> bool:
-        """Check if sandbox is sleeping (pod terminated but can be restored)."""
-        return self == SandboxStatus.SLEEPING
-
 
 class ExternalAppType(str, PyEnum):
     """Discriminator for the External Apps OAuth dispatch layer.

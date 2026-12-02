@@ -1148,7 +1148,6 @@ def _group_grants(
 def _plugin_access_change(
     change: SkillSharingChange,
     mode: PluginAccessMode,
-    on_name_clash: NameClashAction = "raise",
 ) -> PluginAccessChange:
     """The plugin change for a skills API change. Organization access is
     checked per skill (``_publish_requested``); VIEWER publishes."""
@@ -1167,7 +1166,6 @@ def _plugin_access_change(
         and change.public_permission == SkillSharePermission.VIEWER,
         company_installation_policy=change.installation_policy,
         mode=mode,
-        on_name_clash=on_name_clash,
     )
 
 
@@ -1208,7 +1206,7 @@ def publish_skill__no_commit(
     if plugin.published_version_id == plugin.current_version_id:
         return
     publish_or_request_review__no_commit(
-        plugin, plugin.current_version_id, user, "raise", db_session
+        plugin, plugin.current_version_id, user, db_session
     )
 
 
@@ -1228,7 +1226,7 @@ def approve_skill_review__no_commit(
     to the Organization library, and a name clash there is refused with
     CONFLICT. The caller holds the plugin row lock."""
     _check_pending(plugin, version_id, db_session)
-    publish_or_request_review__no_commit(plugin, version_id, None, "raise", db_session)
+    publish_or_request_review__no_commit(plugin, version_id, None, db_session)
 
 
 def deny_skill_review__no_commit(
@@ -1268,14 +1266,13 @@ def share_skill__no_commit(
     change: SkillSharingChange,
     user: User,
     db_session: Session,
-    on_name_clash: NameClashAction = "raise",
 ) -> None:
     """Apply an access change to one skill through its plugin. Supplied user
     and group shares replace the current ones."""
     _check_skill_access_change(plugin, change, user, db_session)
     result = apply_plugin_access_change__no_commit(
         [plugin.id],
-        _plugin_access_change(change, PluginAccessMode.REPLACE, on_name_clash),
+        _plugin_access_change(change, PluginAccessMode.REPLACE),
         user,
         db_session,
     )
