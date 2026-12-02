@@ -10,6 +10,7 @@ own.
 
 import asyncio
 import time
+from collections.abc import Callable
 
 from prometheus_client import Counter
 from prometheus_fastapi_instrumentator.metrics import Info
@@ -31,7 +32,7 @@ _GATED_TENANTS_TTL_SECONDS = 60.0
 # at a time and a failed read keeps the last set. Before the first read ends,
 # the set is empty.
 _gated_tenants: frozenset[str] = frozenset()
-_gated_tenants_next_read = 0.0
+_gated_tenants_next_read: float = 0.0
 
 _requests_by_tenant = Counter(
     "onyx_api_requests_by_tenant_total",
@@ -50,8 +51,10 @@ async def per_tenant_request_callback(info: Info) -> None:
             # Set before the await: requests that end during the read skip it.
             _gated_tenants_next_read = now + _GATED_TENANTS_TTL_SECONDS
             try:
-                get_gated_tenants = fetch_ee_implementation_or_noop(
-                    "onyx.server.tenants.product_gating", "get_gated_tenants", set()
+                get_gated_tenants: Callable[[], set[str]] = (
+                    fetch_ee_implementation_or_noop(
+                        "onyx.server.tenants.product_gating", "get_gated_tenants", set()
+                    )
                 )
                 # The cache client is synchronous; keep it off the event loop.
                 _gated_tenants = frozenset(await asyncio.to_thread(get_gated_tenants))
