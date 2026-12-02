@@ -20,10 +20,9 @@ from onyx.server.features.image_generation.api import (
     generate_image,
 )
 
-_HELPER = (
-    "onyx.server.features.image_generation.api.generate_images_with_default_config"
-)
-_ENSURE = "onyx.server.features.image_generation.api.ensure_image_generation_configured"
+_API = "onyx.server.features.image_generation.api"
+_HELPER = f"{_API}.generate_images_with_model"
+_RESOLVE = f"{_API}.resolve_image_model"
 _KEEPALIVE = "onyx.server.features.image_generation.api._KEEPALIVE_INTERVAL_S"
 _MAX_DURATION = "onyx.server.features.image_generation.api._MAX_STREAM_DURATION_S"
 
@@ -34,7 +33,12 @@ _NON_IMAGE_B64 = base64.b64encode(b"not an image at all").decode()
 
 @pytest.fixture(autouse=True)
 def _configured() -> Iterator[None]:
-    with patch(_ENSURE):
+    with (
+        patch(f"{_API}.get_session_with_current_tenant"),
+        patch(f"{_API}.get_default_image_generation_config"),
+        patch(_RESOLVE),
+        patch(f"{_API}.can_user_generate_images", return_value=True),
+    ):
         yield
 
 
@@ -146,7 +150,7 @@ def test_admission_limit_rejects_with_rate_limited() -> None:
 
 
 def test_not_configured_raises_before_stream() -> None:
-    with patch(_ENSURE, side_effect=ImageGenerationNotConfiguredError("none")):
+    with patch(_RESOLVE, side_effect=ImageGenerationNotConfiguredError("none")):
         with pytest.raises(OnyxError) as exc:
             generate_image(ImageGenerationRequest(prompt="a cat"))
     assert exc.value.error_code == OnyxErrorCode.NOT_FOUND

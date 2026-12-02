@@ -121,7 +121,18 @@ Holding CHAT or IMAGE_PROCESSING makes the model visible. The other
 roles do not, so a hidden model can be the naming, selection or decision model
 and stay out of the chat picker. A provider edit cannot remove, hide (for the
 visible roles) or strip a capability from a model that holds a role
-(`_validate_provider_model_defaults`).
+(`_validate_provider_model_defaults`), or remove a model that Contextual
+Retrieval uses.
+
+**One save.** `PUT /admin/llm/provider` also carries `default_changes` (roles
+to move or clear; a model with no `provider_id` is on the provider being saved)
+and `image_models` (connect, disconnect or rename, by name). `upsert_llm_provider`
+applies them in the provider's transaction, so a save never half-applies. When
+the save leaves no image default and connects an image model, the first one
+connected takes the role, unless `default_changes` clears it.
+`chat_default_candidate` names a model to make the chat default only if it can
+serve chat: a first provider's typed model, whose capabilities the client does
+not know.
 
 **The wrapper.** `llm/multi_llm.py:LitellmLLM` has two layers. `invoke_raw` and
 `stream_raw` return provider chunks (`ModelResponseStream`). `invoke` and

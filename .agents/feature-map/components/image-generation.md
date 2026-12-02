@@ -27,7 +27,7 @@ is on (`ee/onyx/server/tenants/provisioning.py`).
   credentials, and the first linked model becomes the default. Any provider
   can serve image models. The default image model follows its provider's
   access: the tool and `POST /image-generation/generate` check it with
-  `db/image_generation.py:can_user_generate_images`, the rule a chat model
+  `db/llm.py:can_user_generate_images`, the rule a chat model
   uses, so a user outside a private provider's groups, or an agent outside its
   agent list, cannot generate images. Configs made with their own credentials before this change
   (legacy) show only while connected, and keep their edit form. A legacy model
@@ -79,8 +79,9 @@ chat turn
   chat/renderer.py:ToolRenderer                  ImageGenerationToolStart, then
                                                  ImageGenerationFinal from the details
 standalone
-  POST /image-generation/generate                ensure_image_generation_configured (404)
-    _GenerationRun in a bounded pool             whitespace keepalives, then one JSON body
+  POST /image-generation/generate                _authorize_image_model: 404 or 403
+    _GenerationRun in a bounded pool             generates with the model it authorized;
+                                                 whitespace keepalives, then one JSON body
 ```
 
 **Providers.** `image_gen/factory.py:PROVIDERS` maps OpenAI, Azure and Vertex
@@ -140,7 +141,7 @@ not limited: Craft has its own limits.
 ## Contracts and traps
 
 1. `two-default-config-readers` **Two functions read the default config.
-   Change both.** `image_gen/generation.py:_default_provider_and_model` serves
+   Change both.** `image_gen/generation.py:resolve_image_model` serves
    the availability check and the standalone endpoint.
    `tools/tool_constructor.py:_get_image_generation_config` feeds the chat tool,
    and `_construct_tools_impl` then uses the model name when `deployment_name`

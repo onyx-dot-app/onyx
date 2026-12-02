@@ -1,10 +1,11 @@
+import hashlib
+import re
+
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
-from onyx.auth.permissions import has_global_permission
-from onyx.db.enums import LLMModelFlowType, ModelRole, Permission
-from onyx.db.llm import can_user_access_llm_provider, fetch_user_group_ids
+from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.db.model_configuration import (
     fetch_model_configuration_by_provider_id_and_name,
 )
@@ -14,8 +15,6 @@ from onyx.db.models import (
     LLMProvider,
     ModelConfiguration,
     ModelRoleAssignment,
-    Persona,
-    User,
 )
 from onyx.llm.model_capabilities import get_max_input_tokens
 from onyx.utils.logger import setup_logger
@@ -94,6 +93,11 @@ def add_image_generation_flow__no_commit(
         )
         .on_conflict_do_nothing()
     )
+    # The insert bypasses a loaded model's flows; a role check later in this
+    # session must see the new one.
+    model_configuration = db_session.get(ModelConfiguration, model_configuration_id)
+    if model_configuration is not None:
+        db_session.expire(model_configuration, ["llm_model_flows"])
 
 
 def create_image_generation_config__no_commit(
@@ -340,6 +344,13 @@ def is_model_used_for_image_generation(
     )
 
 
+def linked_image_provider_id(llm_provider_id: int, model_name: str) -> str:
+    """The id of the config that links a provider's model for image generation."""
+    slug = re.sub(r"[^a-z0-9._-]+", "-", model_name.lower()).strip("-")
+    digest = hashlib.sha256(model_name.encode()).hexdigest()[:8]
+    return f"llm-{llm_provider_id}-{slug}-{digest}"
+
+
 def link_image_generation_model__no_commit(
     db_session: Session,
     image_provider_id: str,
@@ -402,19 +413,15 @@ def rename_image_generation_model__no_commit(
     config.model_configuration.custom_display_name = custom_display_name
 
 
-def can_user_generate_images(
-    db_session: Session,
-    user: User,
-    persona_id: int | None,
-) -> bool:
-    """Whether the user, in this agent (none outside one), may use the default
-    image model: its LLM provider's groups and agents apply, as for chat."""
-    config = get_default_image_generation_config(db_session)
-    if config is None or config.model_configuration is None:
-        return False
-    return can_user_access_llm_provider(
-        config.model_configuration.llm_provider,
-        fetch_user_group_ids(db_session, user),
-        db_session.get(Persona, persona_id) if persona_id is not None else None,
-        has_global_permission(user, Permission.MANAGE_LLMS),
+def get_image_generation_configs_for_provider(
+    db_session: Session, llm_provider_id: int
+) -> list[ImageGenerationConfig]:
+    """The image generation configs behind a provider's models."""
+    return list(
+        db_session.scalars(
+            select(ImageGenerationConfig)
+            .join(ModelConfiguration)
+            .where(ModelConfiguration.llm_provider_id == llm_provider_id)
+            .options(selectinload(ImageGenerationConfig.model_configuration))
+        )
     )

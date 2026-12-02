@@ -202,11 +202,17 @@ class LLMProviderUpsertRequest(LLMProvider):
     # only adds or updates.
     keep_existing_models: bool = False
     model_configurations: list["ModelConfigurationUpsertRequest"] = []
-    # Deployment defaults this save moves (a model) or clears (None), by flow.
+    # Deployment defaults this save moves (a model) or clears (None), by role.
     # A save that hides or removes a role's model names each such role here;
     # the changes apply in the same transaction, and a role listed here never
     # blocks the save.
-    default_changes: dict[ModelRole, "DefaultModel | None"] = {}
+    default_changes: dict[ModelRole, "DefaultModelRequest | None"] = {}
+    # Image models this save connects, disconnects or renames, in the same
+    # transaction. Image models not listed stay as they are.
+    image_models: list["ImageModelRequest"] = []
+    # A model of this provider to make the chat default, if it can serve chat:
+    # a first provider's model, whose capabilities the client cannot know.
+    chat_default_candidate: str | None = None
 
     @model_validator(mode="after")
     def validate_typesafe_configuration(self) -> LLMProviderUpsertRequest:
@@ -757,6 +763,24 @@ class DefaultModel(BaseModel):
             provider_id=model_config.llm_provider_id,
             model_name=model_config.name,
         )
+
+
+class DefaultModelRequest(BaseModel):
+    """A role's new model in a provider save. With no provider_id, the model
+    is on the provider being saved, which a new provider has no id for yet."""
+
+    provider_id: int | None = None
+    model_name: str
+
+
+class ImageModelRequest(BaseModel):
+    """One of a provider's image models, as a provider save leaves it."""
+
+    name: str
+    connected: bool
+    # The admin's name. Saved only for a connected model; an absent field
+    # keeps the stored name, and null clears it.
+    custom_display_name: str | None = None
 
 
 class DefaultModelChanges(BaseModel):
