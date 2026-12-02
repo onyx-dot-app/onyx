@@ -53,6 +53,12 @@ test("the page shown is its window's place", () => {
   expect(getWindowPlaces().customize).toBe("/app/customize/plugins");
 });
 
+test("a place drops the one-shot prompt that opened the page", () => {
+  at("/app?agentId=7&user-prompt=hello&submit-on-load=true&skills=a");
+  renderHook(() => useWindowPlaces());
+  expect(getWindowPlaces().agents).toBe("/app?agentId=7");
+});
+
 test("a chat becomes the Chats place once it loads as not incognito", async () => {
   at("/app?chatId=own");
   renderHook(() => useWindowPlaces());

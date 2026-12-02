@@ -29,6 +29,7 @@ import {
   type WindowPlaces,
 } from "@/lib/sidebar/windowPlaces";
 import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
+import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
 
 // ---------------------------------------------------------------------------
 // useSidebarWindow
@@ -53,12 +54,15 @@ export function useSidebarWindow(): SidebarWindow {
  * The last page of each rail window in this browser tab, so the window's tab
  * returns there. It records the page shown now, except an incognito chat,
  * which ends once left, and a shared chat, which is not the user's. A chat
- * is recorded once its load and run lookup tell its kind and window.
+ * is recorded once its load and run lookup tell its kind and window. The
+ * place drops the page's one-shot params.
  */
 export function useWindowPlaces(): WindowPlaces {
   const activeWindow = useSidebarWindow();
   const pathname = usePathname();
-  const search = useSearchParams().toString();
+  const query = new URLSearchParams(useSearchParams());
+  for (const name of ONE_SHOT_SEARCH_PARAMS) query.delete(name);
+  const search = query.toString();
   const appPosition = useAppPosition();
   const chatId = appPosition.chat();
   // Undefined until the chat's load sets it.

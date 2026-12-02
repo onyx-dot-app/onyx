@@ -25,7 +25,7 @@ import {
   ToolCallMetadata,
   UserKnowledgeFilePacket,
 } from "@/app/app/types";
-import { SEARCH_PARAM_NAMES } from "./searchParams";
+import { ONE_SHOT_SEARCH_PARAMS, SEARCH_PARAM_NAMES } from "./searchParams";
 import { forgetChatPlaces } from "@/lib/sidebar/windowPlaces";
 import { Packet, StreamCursor } from "@/app/app/services/streamingModels";
 import { FetchError, type ErrorResponseBody } from "@/lib/fetcher";
@@ -594,10 +594,7 @@ export function processRawChatHistory(
 }
 
 const PARAMS_TO_SKIP = [
-  SEARCH_PARAM_NAMES.SUBMIT_ON_LOAD,
-  SEARCH_PARAM_NAMES.USER_PROMPT,
-  SEARCH_PARAM_NAMES.SKILLS,
-  SEARCH_PARAM_NAMES.TITLE,
+  ...ONE_SHOT_SEARCH_PARAMS,
   // only use these if explicitly passed in
   SEARCH_PARAM_NAMES.CHAT_ID,
   SEARCH_PARAM_NAMES.AGENT_ID,
