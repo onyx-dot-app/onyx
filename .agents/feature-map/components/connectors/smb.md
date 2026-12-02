@@ -24,7 +24,8 @@ deployment, and a file server on a private network needs a lowered SSRF
 protection level.
 
 With EE permission sync, a user sees a file when the file's NTFS access list
-lets the user in. The admin must confirm that the share permissions are not
+lets the user in, as far as Onyx can evaluate it: an entry with a condition,
+or for a principal Onyx cannot name, grants nothing (fail closed). The admin must confirm that the share permissions are not
 narrower than the NTFS permissions, or the sync does not run. A file that only
 local groups of the file server can read is visible to nobody.
 
@@ -52,7 +53,7 @@ reaches, and how an NTFS access list becomes readers. Its neighbours own:
 lists one folder per step, sorts the names, and reads at most
 `connectors/smb/connector.py:FILES_PER_STEP` files, or more in a large folder
 (`len(entries) // MAX_LISTINGS_PER_FOLDER`), so a walk lists one folder about
-20 times at most. `SmbCheckpoint` holds
+`MAX_LISTINGS_PER_FOLDER` times. `SmbCheckpoint` holds
 a stack of folders still to walk, the current folder and the last name done in
 it. A resumed step lists the folder again and continues after that name. The
 listing carries each entry's attributes and timestamps, so the walk makes no
@@ -104,7 +105,8 @@ it to emails, group SIDs and exclusion groups.
    makes the file private.** An allow entry for such a principal grants
    nothing. Both fail closed (`external_permissions/smb/acl.py:dacl_readers`).
 6. `never-public` **No access list makes a document public.** Everyone and
-   Authenticated Users map to the synced group of the domain's users
+   Authenticated Users map to the synced group of the enabled domain users
+   whose Active Directory email matches an Onyx user
    (`external_permissions/smb/directory.py:ActiveDirectory.everyone_group_id`).
    Domain Users keeps its own group SID: an admin can take a user out of it.
 7. `share-permissions-not-read` **Permission sync reads NTFS permissions
