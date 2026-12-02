@@ -117,3 +117,49 @@ def test_digest_follows_the_settings_that_shape_the_provider_request() -> None:
         update={"custom_config": {"bifrost_api_mode": "chat_completions"}}
     )
     assert prompt_cache_digest(request, responses) != prompt_cache_digest(request, chat)
+
+def test_digest_follows_routing_but_not_credentials_in_custom_config() -> None:
+    request = _request()
+    vertex = CONFIG.model_copy(
+        update={
+            "model_provider": "vertex_ai",
+            "custom_config": {
+                "vertex_project": "launch",
+                "vertex_location": "us-east5",
+                "vertex_credentials": '{"private_key": "one"}',
+            },
+        }
+    )
+    bedrock = CONFIG.model_copy(
+        update={
+            "model_provider": "bedrock",
+            "custom_config": {
+                "AWS_REGION_NAME": "us-east-1",
+                "AWS_ACCESS_KEY_ID": "id-one",
+                "AWS_SECRET_ACCESS_KEY": "secret-one",
+            },
+        }
+    )
+
+    for config, routing, credentials in (
+        (
+            vertex,
+            {"vertex_location": "europe-west1"},
+            {"vertex_credentials": '{"private_key": "two"}'},
+        ),
+        (vertex, {"vertex_project": "finance"}, None),
+        (
+            bedrock,
+            {"AWS_REGION_NAME": "us-west-2"},
+            {"AWS_ACCESS_KEY_ID": "id-two", "AWS_SECRET_ACCESS_KEY": "secret-two"},
+        ),
+    ):
+        digest = prompt_cache_digest(request, config)
+        custom = config.custom_config or {}
+        moved = config.model_copy(update={"custom_config": {**custom, **routing}})
+        assert prompt_cache_digest(request, moved) != digest
+        if credentials is not None:
+            rotated = config.model_copy(
+                update={"custom_config": {**custom, **credentials}}
+            )
+            assert prompt_cache_digest(request, rotated) == digest

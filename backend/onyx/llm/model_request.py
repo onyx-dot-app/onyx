@@ -5,13 +5,13 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field, JsonValue
 
 from onyx.llm import models as app
-from onyx.llm.api_surfaces import resolve_api_surface
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import model_needs_formatting_reenabled
 from onyx.llm.models import AnyThinkingBlock, ContentPart, ReasoningItemBlock
@@ -104,13 +104,18 @@ def cacheable_message_count(messages: Sequence[app.Message]) -> int:
     )
 
 
+# custom_config keys that hold credentials, such as api keys, AWS secrets,
+# session tokens and Vertex credentials.
+_CREDENTIAL_CONFIG_KEY = re.compile(r"key|secret|token|credential|password", re.I)
+
+
 def prompt_cache_digest(request: app.GenerationRequest, config: LLMConfig) -> str:
     """A short digest of what decides whether `request` can read the prompt
     cache entry of an earlier request: the model configuration, including its
-    reasoning settings, endpoint and API surface,
-    the system prompt, the tools and the options that key the cache (all but
-    the output limit), and the cacheable messages before the first model
-    output. Those messages hold the instructions and files that assembly
+    reasoning settings, endpoint and the routing in `custom_config` (region,
+    project, API surface), without credentials; the system prompt, the tools
+    and the options that key the cache (all but the output limit); and the
+    cacheable messages before the first model output. Those messages hold the instructions and files that assembly
     places before the conversation, which can change while the chat is idle.
     A change in any of them makes the cache miss."""
     cacheable = request.messages[: cacheable_message_count(request.messages)]
@@ -128,16 +133,13 @@ def prompt_cache_digest(request: app.GenerationRequest, config: LLMConfig) -> st
             # credentials and the settings that do not key the cache.
             config.model_dump(
                 mode="json",
-                exclude={
-                    "api_key",
-                    "api_base",
-                    "custom_config",
-                    "temperature",
-                    "max_input_tokens",
-                },
+                exclude={"api_key", "custom_config", "temperature", "max_input_tokens"},
             ),
-            config.endpoint,
-            resolve_api_surface(config.model_provider, config.custom_config),
+            {
+                key: value
+                for key, value in (config.custom_config or {}).items()
+                if not _CREDENTIAL_CONFIG_KEY.search(key)
+            },
             request.system_prompt,
             # Identities are not sent to the provider.
             [message.model_dump(mode="json", exclude={"id"}) for message in head],
