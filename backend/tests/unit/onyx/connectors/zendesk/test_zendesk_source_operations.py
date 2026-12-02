@@ -236,3 +236,41 @@ def test_a_listing_past_the_limit_fails(monkeypatch: pytest.MonkeyPatch) -> None
     )
     with pytest.raises(ZendeskRequestError, match="most a listing holds"):
         connector.ops.list_ticket_comments(ticket_id=5)
+
+
+def test_validation_keeps_an_outage_out_of_validation_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connector = ZendeskConnector(content_type="articles")
+    set_request_function(
+        monkeypatch,
+        connector,
+        MagicMock(side_effect=ZendeskRequestError(None, "connection refused")),
+    )
+    with pytest.raises(ZendeskRequestError):
+        connector.validate_connector_settings()
+
+
+def test_tickets_check_reads_comments_of_a_live_ticket() -> None:
+    from onyx.connectors.capability_checks.models import CapabilityCheckContext
+    from onyx.connectors.zendesk.capability_checks import build_zendesk_indexing_checks
+    from onyx.connectors.zendesk.models import ZendeskPageResponse
+
+    gateway = MagicMock(spec=ZendeskSourceOperations)
+    gateway.get_ticket_page.return_value = ZendeskPageResponse(
+        data=[{"id": 1, "status": "deleted"}, {"id": 2, "status": "open"}],
+        meta={"end_time": 1},
+        has_more=False,
+    )
+    gateway.list_ticket_comments.return_value = []
+    context = CapabilityCheckContext(
+        source=DocumentSource.ZENDESK,
+        credential_json={},
+        connector_specific_config={"content_type": "tickets"},
+        source_operations=gateway,
+    )
+    check = next(
+        c for c in build_zendesk_indexing_checks() if c.check_id == "zendesk_tickets"
+    )
+    assert check.run(context) is None
+    gateway.list_ticket_comments.assert_called_once_with(ticket_id=2)

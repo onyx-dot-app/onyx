@@ -497,6 +497,9 @@ class ZendeskConnector(
             else:
                 self.ops.get_article_page(start_time=0, page_size=1)
         except ZendeskRequestError as e:
+            if e.status_code is None:
+                # Zendesk could not be reached: an outage, not a bad setting.
+                raise
             if e.status_code == 404:
                 raise ConnectorValidationError(
                     "Zendesk resource not found (HTTP 404)."

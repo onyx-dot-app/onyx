@@ -22,6 +22,8 @@ from onyx.connectors.zendesk.source_operations import ZendeskSourceOperations
 T = TypeVar("T")
 
 PROBE_PAGE_SIZE: int = 1
+# Enough tickets that one is likely live when the oldest were deleted.
+_TICKET_SAMPLE_SIZE: int = 10
 
 
 def gateway_from_context(context: CapabilityCheckContext) -> ZendeskSourceOperations:
@@ -92,9 +94,12 @@ class _ArticlesCheck(CapabilityCheck[ZendeskConnectorConfig]):
             if not author_id:
                 return "No article to read, so author access was not checked."
             if gateway.get_user(user_id=author_id) is None:
+                # A deleted author or a passing outage gives None too, so this
+                # does not prove a permission problem.
                 return (
-                    "The article's author could not be read, so documents will "
-                    "have no owner. Use a token that can read users."
+                    "The sampled article's author could not be read, so that "
+                    "document will have no owner. If many documents show no owner, "
+                    "check that the token can read users."
                 )
             return None
 
@@ -129,11 +134,16 @@ class _TicketsCheck(CapabilityCheck[ZendeskConnectorConfig]):
         gateway: ZendeskSourceOperations = gateway_from_context(context)
 
         def read_first_ticket() -> bool:
-            """Whether a ticket's comments were read."""
-            page = gateway.get_ticket_page(start_time=0, per_page=PROBE_PAGE_SIZE)
-            if not page.data:
+            """Whether a live ticket's comments were read. The export lists
+            deleted tickets, whose comments are gone, so they are skipped."""
+            page = gateway.get_ticket_page(start_time=0, per_page=_TICKET_SAMPLE_SIZE)
+            live = next(
+                (ticket for ticket in page.data if ticket.get("status") != "deleted"),
+                None,
+            )
+            if live is None:
                 return False
-            gateway.list_ticket_comments(ticket_id=page.data[0]["id"])
+            gateway.list_ticket_comments(ticket_id=live["id"])
             return True
 
         if probe(read_first_ticket, "Zendesk did not return the tickets."):
