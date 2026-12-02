@@ -267,6 +267,28 @@ def test_a_plain_file_named_like_the_metadata_is_charged(
     assert check.call_args.args[1] == 10
 
 
+@patch("onyx.server.documents.connector.check_storage_limit")
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_a_repeated_zip_entry_name_is_charged_as_extracted(
+    mock_get_store: MagicMock, check: MagicMock
+) -> None:
+    """Extraction saves the last entry of a repeated name each time the name
+    is listed, so the check charges that."""
+    saved: list[int] = []
+    mock_get_store.return_value.save_file.side_effect = lambda **kwargs: (
+        saved.append(len(kwargs["content"].getvalue())) or "id"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("a.txt", b"x")
+        zf.writestr("a.txt", b"y" * 100)
+    upload = _make_upload_file(buf.getvalue(), "bundle.zip", "application/zip")
+
+    upload_files([upload], FileOrigin.CONNECTOR)
+
+    assert check.call_args.args[1] == sum(saved) == 200
+
+
 @patch(
     "onyx.server.documents.connector.check_storage_limit",
     side_effect=OnyxError(OnyxErrorCode.RATE_LIMITED, "full"),

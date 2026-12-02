@@ -210,6 +210,7 @@ from onyx.server.documents.models import (
     ObjectCreationIdResponse,
     RunConnectorRequest,
     SourceSummary,
+    StoredFileSize,
 )
 from onyx.server.federated.models import FederatedConnectorStatus
 from onyx.server.models import CapUsage, PlaygroundCaps, StatusResponse
@@ -453,34 +454,26 @@ def _upload_size(file: UploadFile) -> int:
     return size
 
 
-class _StoredFileSize(BaseModel):
-    """One file an upload stores, and whether the storage limit charges it."""
-
-    name: str
-    size: int
-    # False for a zip's metadata file: the storage count does not see it,
-    # because it carries no sha256.
-    charged: bool = True
-
-
-def _upload_sizes(files: list[UploadFile], unzip: bool) -> list[_StoredFileSize]:
+def _upload_sizes(files: list[UploadFile], unzip: bool) -> list[StoredFileSize]:
     """Each file an upload stores, with its size. With ``unzip``, each file in
     a zip, by the size its entry declares; extraction enforces the real size."""
-    sizes: list[_StoredFileSize] = []
+    sizes: list[StoredFileSize] = []
     for file in files:
         if not file.filename:
             continue
-        file_sizes = [_StoredFileSize(name=file.filename, size=_upload_size(file))]
+        file_sizes = [StoredFileSize(name=file.filename, size=_upload_size(file))]
         if unzip and is_zip_file(file):
             try:
                 with zipfile.ZipFile(file.file, "r") as zf:
+                    # By name, as the extraction reads them: a repeated name
+                    # is saved from its last entry each time it is listed.
                     file_sizes = [
-                        _StoredFileSize(
+                        StoredFileSize(
                             name=os.path.basename(info.filename),
                             size=info.file_size,
                             charged=info.filename != ONYX_METADATA_FILENAME,
                         )
-                        for info in zf.infolist()
+                        for info in map(zf.getinfo, zf.namelist())
                         if not info.is_dir()
                         and (
                             _should_process_file(info.filename)
@@ -496,7 +489,7 @@ def _upload_sizes(files: list[UploadFile], unzip: bool) -> list[_StoredFileSize]
     return sizes
 
 
-def _refuse_files_over(sizes: list[_StoredFileSize], max_bytes: int) -> None:
+def _refuse_files_over(sizes: list[StoredFileSize], max_bytes: int) -> None:
     for file in sizes:
         if file.size > max_bytes:
             raise OnyxError(
