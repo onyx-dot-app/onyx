@@ -6,6 +6,7 @@ import base64
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -13,7 +14,7 @@ import pytest
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import DocumentSource, MessageType
+from onyx.configs.constants import DocumentSource, FileOrigin, MessageType
 from onyx.connectors.models import InputType
 from onyx.db.chat import (
     create_chat_session__no_commit,
@@ -49,12 +50,14 @@ from onyx.db.usage import (
     count_connectors,
     count_deep_research_runs,
     count_generated_images,
+    count_stored_upload_bytes,
     count_user_messages,
     get_usage,
     increment_usage,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.file_store.constants import CONTENT_SHA256_METADATA_KEY
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.utils import save_chat_output_file, save_files
 from onyx.server import usage_limits
@@ -602,3 +605,60 @@ def test_resuming_a_deleting_connector_takes_a_slot(
     update_cc_pair_status(pair.id, resume, user=admin, db_session=db_session)
     db_session.refresh(pair)
     assert pair.status == ConnectorCredentialPairStatus.ACTIVE
+
+
+# ---------------------------------------------------------------------------
+# Stored upload bytes
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def saved_files() -> Generator[list[str], None, None]:
+    """File ids a test saves; deleted afterwards."""
+    file_ids: list[str] = []
+    yield file_ids
+    file_store = get_default_file_store()
+    for file_id in file_ids:
+        file_store.delete_file(file_id)
+
+
+def _save(
+    saved_files: list[str],
+    size: int,
+    origin: FileOrigin,
+    metadata: dict[str, str] | None = None,
+) -> str:
+    file_id = get_default_file_store().save_file(
+        content=BytesIO(b"x" * size),
+        display_name="upload.txt",
+        file_origin=origin,
+        file_type="text/plain",
+        file_metadata=metadata,
+    )
+    saved_files.append(file_id)
+    return file_id
+
+
+def test_counts_uploaded_files_only(
+    db_session: Session, saved_files: list[str]
+) -> None:
+    """User files and marked connector uploads count; a file a connector saves
+    while indexing and a generated image do not. A delete lowers the total."""
+    before = count_stored_upload_bytes(db_session)
+    chat_file = _save(saved_files, 100, FileOrigin.USER_FILE)
+    # ``upload_files`` marks every connector upload with its sha256.
+    _save(saved_files, 20, FileOrigin.CONNECTOR, {CONTENT_SHA256_METADATA_KEY: "a"})
+    _save(
+        saved_files,
+        3,
+        FileOrigin.CONNECTOR_FILE_UPLOAD,
+        {CONTENT_SHA256_METADATA_KEY: "b"},
+    )
+    _save(saved_files, 4000, FileOrigin.CONNECTOR)
+    _save(saved_files, 5000, FileOrigin.CHAT_IMAGE_GEN)
+
+    assert count_stored_upload_bytes(db_session) == before + 123
+
+    get_default_file_store().delete_file(chat_file)
+    saved_files.remove(chat_file)
+    assert count_stored_upload_bytes(db_session) == before + 23
