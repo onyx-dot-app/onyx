@@ -2848,7 +2848,7 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "Skills",
-      "words": 4980,
+      "words": 4986,
       "last_commit": "2026-12-01",
       "components": ["skills", "editions-and-gating"],
       "images": [
@@ -5526,6 +5526,7 @@
         "internal-search",
         "citations",
         "file-store-and-user-files",
+        "projects",
         "craft-sandboxes"
       ],
       "images": [
@@ -5688,7 +5689,7 @@
       "tab": "Overview",
       "in_nav": true,
       "title": "Skills",
-      "words": 2297,
+      "words": 2323,
       "last_commit": "2026-12-01",
       "components": ["skills", "core-chat-loop", "chat-frontend"],
       "images": [
