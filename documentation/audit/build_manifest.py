@@ -92,6 +92,7 @@ COMPONENT_MAP = [
         ["access-control", "auth-and-identity", "authorization"],
     ),
     ("admins/permissions", ["access-control", "authorization"]),
+    ("admins/managing_features/skills", ["skills", "editions-and-gating"]),
     (
         "admins/managing_features",
         [
@@ -109,6 +110,7 @@ COMPONENT_MAP = [
         ["editions-and-gating", "rate-and-usage-limits", "background-jobs"],
     ),
     ("admins/getting_started", ["auth-and-identity", "llm-providers", "connectors"]),
+    ("overview/core_features/skills", ["skills", "core-chat-loop", "chat-frontend"]),
     (
         "overview/core_features",
         [
@@ -136,6 +138,7 @@ COMPONENT_MAP = [
     ("developers/api_reference", ["onyx-api"]),
     ("developers", ["onyx-api", "mcp-server"]),
     ("deployment/authentication", ["auth-and-identity"]),
+    ("deployment/kubernetes/craft-firecracker", ["craft-sandboxes", "background-jobs"]),
     ("deployment", ["editions-and-gating", "multi-tenancy", "background-jobs"]),
     ("security", ["auth-and-identity", "access-control", "observability"]),
     (

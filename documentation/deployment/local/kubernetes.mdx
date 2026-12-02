@@ -127,7 +127,9 @@ Before you run Onyx in production, read these guides:
 ## Chat sandboxes
 
 Chat sandbox tools (run commands, read and write files, built-in skills) need a sandbox for each user.
-In Onyx v6 and later, the chart default `craft.sandboxRuntime: auto` gives each new sandbox one of these runtimes:
+If your values set `configMap.ENABLE_CRAFT`, remove it before `helm upgrade`.
+The chart refuses to render while it is `"true"`, and nothing replaces it. In Onyx v6 and later,
+the chart default `craft.sandboxRuntime: auto` gives each new sandbox one of these runtimes:
 
 - A Firecracker microVM, when at least one live node with KVM has the sandbox template and accepts new sandboxes.
   When every such node is full, the new sandbox fails with a capacity error.
