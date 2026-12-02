@@ -411,6 +411,7 @@ test.each([StopReason.FINISHED, StopReason.USER_CANCELLED])(
       // Part of the text is still to come, and the cursor sits after it.
       expect(view.container.textContent).not.toContain(text.trim());
       expect(marker()).not.toBeNull();
+      expect(marker()?.nextSibling).toBeNull();
 
       act(() => {
         jest.advanceTimersByTime(2000);
