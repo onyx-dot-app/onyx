@@ -28,6 +28,7 @@ import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
 import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { useResetNewSession } from "@/lib/shortcuts/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
 import {
@@ -62,15 +63,25 @@ export function useSidebarWindow(): SidebarWindow {
 
 /**
  * Each window's home: where its rail tab goes while the window is shown, and
- * where the sidebar's logo goes. Chats' home is a new session.
+ * where the sidebar's logo and the New Session tab go. Chats' home is a new
+ * session; on a new session, it clears the query shown.
  */
 export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
   const navigation = useNavigation();
   const appPosition = useAppPosition();
+  const resetNewSession = useResetNewSession();
   const { adminCapabilities } = useUser();
   const page = (path: Route) => navigation.linkTo(path, { scroll: false });
+  const newSession = appPosition.linkToNewSession();
   return {
-    chat: appPosition.linkToNewSession(),
+    chat: {
+      href: newSession.href,
+      onClick: (event) => {
+        const handledBefore = event.defaultPrevented;
+        newSession.onClick(event);
+        if (!handledBefore && event.defaultPrevented) resetNewSession();
+      },
+    },
     agents: page("/app/agents"),
     scheduled: page(SCHEDULED_TASKS_PATH),
     customize: page(CUSTOMIZE_PATH),

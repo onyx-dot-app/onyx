@@ -85,8 +85,7 @@ import ChatShortcuts, {
 } from "@/sections/sidebar/ChatShortcuts";
 import { JUMP_TO_CHAT_SHORTCUTS } from "@/lib/shortcuts/constants";
 import { formatHotkey } from "@/lib/shortcuts/utils";
-import { useChatShortcutActions } from "@/lib/shortcuts/hooks";
-import { useSidebarWindow } from "@/lib/sidebar/hooks";
+import { useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
 import AppRail from "@/sections/sidebar/AppRail";
 import AgentsSidebarContent from "@/sections/sidebar/AgentsSidebarContent";
 import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
@@ -215,7 +214,7 @@ export default function AppSidebar() {
   const navigation = useNavigation();
   const combinedSettingsData = useSettings();
   const { newTenantInfo, invitationInfo } = useModalContext();
-  const { resetNewSession } = useChatShortcutActions();
+  const homes = useWindowHomes();
   useTrackChatRuns();
 
   // Use SWR hooks for data fetching
@@ -563,14 +562,8 @@ export default function AppSidebar() {
               <div data-testid="AppSidebar/new-session">
                 <SidebarTab
                   icon={SvgEditBig}
-                  href={activeSidebarTab.linkToNewSession().href}
+                  {...homes.chat}
                   selected={activeSidebarTab.isNewSession()}
-                  onClick={(event) => {
-                    const handledBefore = event.defaultPrevented;
-                    activeSidebarTab.linkToNewSession().onClick(event);
-                    if (!handledBefore && event.defaultPrevented)
-                      resetNewSession();
-                  }}
                 >
                   {t("appSidebar.newSession.label")}
                 </SidebarTab>
