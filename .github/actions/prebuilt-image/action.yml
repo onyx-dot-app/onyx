@@ -1,7 +1,7 @@
 name: "Prebuilt Image"
 description: >-
-  Finds an image that an earlier run built from the same inputs, so a pull
-  request build can skip. With save-key and save-digest set, records the image
+  Finds an image that an earlier run built from the same inputs, so the caller
+  can skip the build. With save-key and save-digest set, records the image
   that this run built instead.
 inputs:
   name:
@@ -107,8 +107,9 @@ runs:
     - name: Restore a retained image digest
       id: artifact
       if: >-
-        inputs.persist-pr-digest == 'true' && github.event_name == 'pull_request' &&
-        steps.key.outputs.prefix != ''
+        inputs.persist-pr-digest == 'true' && steps.key.outputs.prefix != '' &&
+        (github.event_name == 'pull_request' ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCKER_NO_CACHE != 'true'))
       uses: ./.github/actions/prebuilt-image/artifact
       with:
         prefix: ${{ steps.key.outputs.prefix }}
@@ -165,10 +166,12 @@ runs:
         path: .prebuilt-image/${{ inputs.name }}
         key: ${{ inputs.save-key }}
 
+    # Only a new main build starts the seven-day retention window for shared images.
     - name: Persist the verified image digest
       if: >-
         inputs.persist-pr-digest == 'true' &&
-        (steps.write-digest.outputs.prefix != '' || steps.verify.outputs.digest != '' || steps.artifact.outputs.digest != '')
+        (steps.write-digest.outputs.prefix != '' || (github.event_name == 'pull_request' &&
+        (steps.verify.outputs.digest != '' || steps.artifact.outputs.digest != '')))
       uses: ./.github/actions/prebuilt-image/artifact
       with:
         prefix: ${{ steps.write-digest.outputs.prefix || steps.key.outputs.prefix }}
