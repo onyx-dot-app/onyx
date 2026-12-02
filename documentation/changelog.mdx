@@ -45,10 +45,8 @@ rss: true
     old temporary sessions lose their context on upgrade, and their older questions cannot be regenerated.
   - **Prompt caching is always on.** `ENABLE_PROMPT_CACHING` and `PROMPT_CACHE_CHAT_HISTORY` are removed; delete them
     from `.env` and Helm values.
-  - **Other removed settings.** `CELERY_INDEXING_LOCK_TIMEOUT` is removed with the cross-batch indexing lock, which could
+  - **Removed setting.** `CELERY_INDEXING_LOCK_TIMEOUT` is removed with the cross-batch indexing lock, which could
     stall docprocessing for about three hours after a worker died.
-    `SHAREPOINT_EXHAUSTIVE_AD_ENUMERATION` and the `exhaustive_ad_enumeration` connector field are removed;
-    a migration strips the field from saved connectors.
   - **New optional settings.**
     - `SLACK_API_URL`: set `https://slack-gov.com/api/` for GovSlack. It applies to the Slack bot, the connector,
       federated search, Slack OAuth and the Craft Slack app. Other hosts log an error and fall back to `slack.com`.
@@ -60,8 +58,10 @@ rss: true
     `COMPOSE_PROFILES`) serves only health and metrics in this release; on Helm with ingress it publishes `/webhook`,
     which returns 404 for now. Kubernetes log export (Helm `logExport.kubernetes.enabled`) adds every pod's logs,
     crashed containers' logs, `pods.json` and `events.txt` to the admin log export.
-    It adds the `<release>-api-server` service account and a Role that reads pods, pod logs and events;
-    IRSA and Workload Identity users must annotate that service account and allow its name in their trust policy.
+    It adds a `<fullname>-api-server` service account (for example `<release>-onyx-api-server`)
+    and a Role that reads pods, pod logs and events.
+    IRSA and Workload Identity users must annotate that service account and allow the name that the chart renders in
+    their trust policy.
   - **Search and indexing.** New OpenSearch indices no longer store a second copy of chunk text (about 17.5% smaller,
     not counting vectors); existing indices keep it until they are re-indexed. Documents gain a source type and size,
     filled in for older documents by their next full re-index.
@@ -88,12 +88,16 @@ rss: true
     so expect more log volume. nginx no longer fails to start when the MCP or webhook includes are missing.
     Fleet telemetry adds permission-sync timing and error categories, never error text.
     Custom image builds can pass `ONYX_COMMIT_SHA`, `ONYX_COMMIT_DATE` and `ONYX_GIT_REF`.
-  - **Terraform.** The AWS modules need provider `~> 6.59` and EKS module `~> 21.23`. The default OpenSearch engine
-    version is now 3.7, so a domain on the default upgrades on its next `apply`;
+  - **Terraform.** The AWS `eks`, `onyx`, `opensearch`, `redis`, `vpc` and `waf` modules need provider `~> 6.59`,
+    and `eks` needs the EKS module `~> 21.23`; the `s3` and `postgres` modules still accept AWS provider 5.x.
+    The default OpenSearch engine version is now 3.7, so a domain on the default upgrades on its next `apply`;
     set `opensearch_engine_version` to keep yours. Terraform provider 0.4.0 supports Onyx v4.8.0 and later;
     pin `~> 0.3` for older versions.
   - **Versions and migrations.** Dependency updates include `joserfc` 1.7.6. 16 database migrations run on upgrade;
-    usage-table indexes are rebuilt concurrently, and usage that old pods write during the rollout can be dropped.
+    usage-table indexes are rebuilt concurrently. During a rolling upgrade, the usage (tokens and cost)
+    of requests that old API server pods serve between the index rebuild and their replacement is not recorded,
+    so it is missing from usage reports and spending limits. To avoid this,
+    stop the old API servers before the new ones start, for example by scaling the API server to zero first.
 
   ## Key Improvements
 
@@ -278,7 +282,11 @@ rss: true
     16 older models, such as nomic, E5, GTE-small, Cohere v3 and v4, and Voyage v2, are now legacy:
     their indexes keep working, but they cannot be chosen as a new target. On startup,
     the API server waits until the model server can embed with the self-hosted model in use,
-    and the model server downloads it first if it is not cached, so expect a slower first start in air-gapped setups.
+    and the model server downloads it first if it is not cached. The image bundles only Granite,
+    so an air-gapped deployment that keeps another self-hosted model, such as nomic,
+    must have it in the model server's cache before the upgrade.
+    Otherwise the API server stops after `LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT` (default 1800 seconds);
+    set it to `0` to skip the wait.
   - **Owner-only credentials.** Only a credential's owner can edit, share, rename or delete it, also through the admin
     routes; admins and group members can only use it and run its checks. `DELETE /admin/credential/{id}` is owner-only,
     and the create and update endpoints refuse masked values sent back.
@@ -306,8 +314,10 @@ rss: true
     A queued full run waits and runs on the new index after the swap.
   - **Compose: MinIO stays off on fresh installs.** `env.template` sets `MINIO_REPLICAS=0`, and `object-store-copy`
     follows it. An older `.env` without the variable keeps MinIO running.
-    `env.prod.template` now names the object store and its key pair. To retire MinIO,
-    set `MINIO_REPLICAS=0` and run `docker compose up -d --no-deps minio object-store-copy`.
+    `env.prod.template` now names the object store and its key pair.
+    Keep `MINIO_REPLICAS` unset or `1` until the retire command succeeds;
+    see [Object Store Migration](https://docs.onyx.app/admins/advanced_configs/object_store_migration)
+    for the complete steps.
   - **New optional settings.** `OPEN_URL_PLAYWRIGHT_FALLBACK_ENABLED`, `OPEN_URL_PLAYWRIGHT_TIMEOUT_SECONDS`,
     `OPEN_URL_PLAYWRIGHT_MAX_MEMORY_MB` and `OPEN_URL_PLAYWRIGHT_MAX_CONCURRENCY` limit the headless-browser fallback
     that opens pages a plain fetch cannot.
