@@ -9,7 +9,6 @@ import type { ModelRoleName } from "@/lib/badges/components";
 import {
   useAdminLanguageModels,
   useAdminLanguageModelsWithImageModels,
-  useDecisionModel,
 } from "@/lib/languageModels/hooks";
 import type {
   DefaultModel,
@@ -48,7 +47,6 @@ const ROLE_ORDER: DefaultRole[] = [
   "image_processing",
   "chat_naming",
   "search_selection",
-  "decision",
 ];
 
 /** Every default the deployment holds, chat first. */
@@ -59,7 +57,6 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultChatNaming,
     defaultSearchSelection,
   } = useAdminLanguageModels();
-  const { model: decision } = useDecisionModel();
   const { defaultConfig: imageDefault } = useImageGenerationConfigs();
 
   return useMemo(() => {
@@ -68,7 +65,6 @@ export function useCurrentDefaults(): CurrentDefault[] {
       image_processing: defaultVision,
       chat_naming: defaultChatNaming,
       search_selection: defaultSearchSelection,
-      decision,
     };
     const defaults: CurrentDefault[] = [];
     for (const role of ROLE_ORDER) {
@@ -97,7 +93,6 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultVision,
     defaultChatNaming,
     defaultSearchSelection,
-    decision,
     imageDefault,
   ]);
 }
@@ -107,7 +102,6 @@ function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
   if (role === "image_generation")
     return model.supports_image_generation === true;
   if (!model.is_visible || model.id == null) return false;
-  if (role === "decision") return model.supports_decisions === true;
   if (model.supports_chat === false) return false;
   return role !== "image_processing" || model.supports_image_input;
 }
@@ -141,13 +135,9 @@ export function useDefaultCandidates({
 }): DefaultCandidates {
   const { llmProviders, error: llmProvidersError } =
     useAdminLanguageModelsWithImageModels();
-  const { providers: decisionProviders, error: decisionProvidersError } =
-    useDecisionModel();
 
   const candidates = (role: DefaultRole) => {
-    const source =
-      role === "decision" ? (decisionProviders ?? []) : (llmProviders ?? []);
-    return source
+    return (llmProviders ?? [])
       .filter((provider) => provider.id !== exclude)
       .map((provider) =>
         override && provider.id === override.id
@@ -177,11 +167,7 @@ export function useDefaultCandidates({
 
   return {
     candidates,
-    ready:
-      llmProviders !== undefined &&
-      decisionProviders !== undefined &&
-      !llmProvidersError &&
-      !decisionProvidersError,
+    ready: llmProviders !== undefined && !llmProvidersError,
   };
 }
 
@@ -286,7 +272,6 @@ function useRoleCopy(): Record<
   const t = useTranslations("admin.languageModels.defaultChanges");
   const languageModels = useTranslations("admin.languageModels");
   const chatPreferences = useTranslations("admin.chatPreferences");
-  const decisionModels = useTranslations("admin.decisionModels");
   const indexSettings = useTranslations("admin.indexSettings");
   return {
     chat: {
@@ -312,11 +297,6 @@ function useRoleCopy(): Record<
       title: chatPreferences("searchDecisionModel.title"),
       description: chatPreferences("searchDecisionModel.description"),
     },
-    decision: {
-      title: decisionModels("decisionModel.title"),
-      description: decisionModels("decisionModel.description"),
-      lost: t("flows.decision.lost"),
-    },
   };
 }
 
@@ -331,7 +311,6 @@ const OPTIONAL_ROLES: ReadonlySet<DefaultRole> = new Set([
 
 const CHAT: readonly ModelCapability[] = ["chat"];
 const VISION: readonly ModelCapability[] = ["vision"];
-const DECISION: readonly ModelCapability[] = ["decision"];
 const IMAGE: readonly ModelCapability[] = ["image"];
 
 interface RoleSelectProps {
@@ -388,17 +367,6 @@ function RoleSelect({
       return (
         <SimpleModelSelector
           capabilities={VISION}
-          providers={providers}
-          value={value}
-          grouped={grouped}
-          disabled={disabled}
-          onChange={pick}
-        />
-      );
-    case "decision":
-      return (
-        <SimpleModelSelector
-          capabilities={DECISION}
           providers={providers}
           value={value}
           grouped={grouped}

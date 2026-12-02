@@ -325,20 +325,14 @@
     "decisionModels": {
       "sharedModelSettings": "إدارة إعدادات الدردشة في نماذج الذكاء الاصطناعي",
       "decisionModel": {
-        "title": "نموذج القرار",
-        "openAiDecisionsModelName": "قرارات OpenAI (GPT-6 Luna)",
-        "description": "غير مستخدم بعد. قريبًا.",
-        "clear": "مسح",
-        "saveFailed": "تعذّر تحديث نموذج القرار"
+        "openAiDecisionsModelName": "قرارات OpenAI (GPT-6 Luna)"
       },
       "providers": {
         "title": "مزوّدو القرارات",
         "description": "اربط موفرًا أو أدر نماذج القرار الخاصة به.",
-        "clearBeforeRemoval": "امسح نموذج القرار المحدد قبل إزالة هذا الموفر.",
         "connect": "ربط"
       },
       "loadFailed": "تعذر تحميل نماذج القرار.",
-      "retry": "إعادة المحاولة",
       "zoom": {
         "title": "ربط خدمات Zoom AI",
         "description": "استخدم اتصالاً واحداً لـ Zoom Scribe وZoom AI Decisions. تسري التغييرات على كليهما.",
@@ -1299,8 +1293,8 @@
         "title": "نموذج تسمية المحادثات"
       },
       "searchDecisionModel": {
-        "description": "يختار المستندات المسترجعة ويحدد مقدار السياق المطلوب إضافته.",
-        "title": "نموذج قرار البحث"
+        "description": "يختار المستندات المسترجعة التي تستخدمها الإجابة، ومقدار السياق الذي يُضاف.",
+        "title": "نموذج اختيار البحث"
       },
       "taskModels": {
         "loadFailed": "تعذر تحميل نماذج المهام",
@@ -1432,7 +1426,7 @@
       "toasts": {
         "chatNamingUpdateFailed": "تعذر تحديث نموذج تسمية المحادثة",
         "providerResolveFailed": "تعذّر تحديد الموفر",
-        "searchDecisionUpdateFailed": "تعذر تحديث نموذج قرار البحث",
+        "searchDecisionUpdateFailed": "تعذّر تحديث نموذج اختيار البحث",
         "settingsUpdateFailed": "فشل تحديث الإعدادات",
         "systemPromptUpdateFailed": "فشل تحديث مطالبة النظام",
         "toolsUpdateFailed": "فشل تحديث الأدوات",
@@ -6650,9 +6644,6 @@
           "chat": {
             "lost": "لا يوجد نموذج دردشة آخر محدد. تتوقف الدردشة."
           },
-          "decision": {
-            "lost": "لا يوجد نموذج قرارات آخر محدد. تتوقف القرارات."
-          },
           "imageGeneration": {
             "lost": "لا يوجد نموذج صور آخر متصل. يتوقف توليد الصور."
           },
@@ -6668,10 +6659,6 @@
         "imageGeneration": {
           "empty": "فعّل نموذج صور في إعدادات أحد المزوّدين لإنشاء الصور.",
           "title": "إنشاء الصور"
-        },
-        "decisions": {
-          "empty": "قم بإعداد موفر نماذج لغوية أو موفر قرارات لاستخدام القرارات.",
-          "title": "القرارات"
         }
       }
     },
@@ -14293,8 +14280,7 @@
         "imageGeneration": "الصورة الافتراضية",
         "imageProcessing": "معالجة الصور الافتراضية",
         "chatNaming": "تسمية الدردشة الافتراضية",
-        "searchSelection": "قرار البحث الافتراضي",
-        "decision": "القرار الافتراضي"
+        "searchSelection": "اختيار البحث الافتراضي"
       },
       "modelTypes": {
         "chat": "الدردشة",
