@@ -15,11 +15,13 @@ from onyx.agents.compaction import (
     SUMMARY_TIMEOUT_SECONDS,
     CheckpointMismatchError,
     ContextLimitError,
+    cached_summary_source_tokens,
     checkpoint_covers_any,
     compact_history,
     context_budget,
     count_tokens,
     history_boundaries,
+    message_tokens,
     request_tokens,
     working_messages,
 )
@@ -1449,6 +1451,58 @@ def test_step_request_is_the_first_request_of_a_run_without_input(
 
     assert requests[0] == rebuilt.model_copy(
         update={"reserved_tool_call_ids": requests[0].reserved_tool_call_ids}
+    )
+
+
+def test_cache_reading_source_is_the_range_that_compaction_summarizes() -> None:
+    model = ContextModel(
+        max_input_tokens=64000,
+        model_provider="anthropic",
+        model_name="claude-haiku-4-5",
+    )
+    history = [
+        *_cached_history(),
+        AssistantMessage(
+            id="final", content=[TextContent(text="Final answer")], cacheable=True
+        ),
+    ]
+    source = _fill(model, history, 0.9)
+
+    tokens = cached_summary_source_tokens(
+        source, None, context_budget(model), count_tokens
+    )
+    checkpoint = compact_history(
+        model,
+        source,
+        None,
+        GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        step_request=CACHED_PREFIX_STEP.generation_request(
+            source, tools=CACHED_PREFIX_TOOLS
+        ),
+    )
+
+    cutoff = 1 + next(
+        index
+        for index, message in enumerate(source)
+        if message.id == checkpoint.covered_through_message_id
+    )
+    assert tokens == sum(message_tokens(message) for message in source[:cutoff])
+
+
+def test_no_cache_reading_source_without_a_model_output_to_anchor() -> None:
+    # A long first question and a short exchange after it: the cutoff falls
+    # right after the question, so no model output anchors the cached prefix.
+    history: list[Message] = [
+        UserMessage(id="question", content="Ledger entry. " * 20000),
+        AssistantMessage(id="answer", content=[TextContent(text="Noted.")]),
+        UserMessage(id="follow-up", content="Which entry is first?"),
+        AssistantMessage(id="final", content=[TextContent(text="Entry 0.")]),
+    ]
+    model = ContextModel(max_input_tokens=200_000)
+
+    assert (
+        cached_summary_source_tokens(history, None, context_budget(model), count_tokens)
+        is None
     )
 
 

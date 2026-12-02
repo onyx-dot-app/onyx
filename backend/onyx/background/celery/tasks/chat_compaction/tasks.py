@@ -24,6 +24,8 @@ from onyx.db.chat import latest_chat_response
 from onyx.db.chat_response import find_response__no_commit, save_summary__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.users import fetch_user_by_id
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import CancellationSignal
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.settings.store import load_settings
@@ -32,7 +34,8 @@ from shared_configs.contextvars import CURRENT_USER_ID_CONTEXTVAR
 
 task_logger = get_task_logger(__name__)
 
-# One drain reads at most this many markers; the rest wait for a later drain.
+# One drain reads at most this many markers. Each drain scans from the start
+# of the set, so markers past the limit wait until earlier ones leave it.
 MAX_DRAINED_MARKERS = 10_000
 # The summary request must reach the provider before the entry expires, and
 # a request can wait this long in the client before it is sent.
@@ -194,6 +197,13 @@ def compact_chat_before_cache_expiry(
             db_session.commit()
     except ContextLimitError as error:
         task_logger.info("Chat %s was not compacted: %s", session_id, error)
+    except OnyxError as error:
+        if error.error_code is not OnyxErrorCode.RATE_LIMITED:
+            task_logger.exception(
+                "Compaction before cache expiry failed for chat %s", session_id
+            )
+        else:
+            task_logger.info("The owner of chat %s is over a usage limit", session_id)
     except Exception:
         task_logger.exception(
             "Compaction before cache expiry failed for chat %s", session_id

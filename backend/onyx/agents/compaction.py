@@ -354,14 +354,7 @@ def _summarize_from_step_request(
     # Assembly can rebuild user messages, but keeps model output identities,
     # so the prefix must hold the last summarized output and as many messages
     # after it as the summarized range has.
-    last_output = next(
-        (
-            index
-            for index in range(len(summarized) - 1, -1, -1)
-            if isinstance(summarized[index], (AssistantMessage, ToolResultMessage))
-        ),
-        None,
-    )
+    last_output = _last_output(summarized)
     prefix_output = (
         next(
             (
@@ -519,26 +512,17 @@ def _summarize_in_batches(
     return summary
 
 
-def compact_history(
-    model: LLM,
+def compaction_range(
     history: list[Message],
     previous: CompactionCheckpoint | None,
-    generation_context: GenerationContext,
-    token_counter: Callable[[str], int] = count_tokens,
+    budget: ContextBudget,
+    token_counter: Callable[[str], int],
     *,
     input_start: int | None = None,
-    step_request: GenerationRequest | None = None,
-    batch_fallback: bool = True,
-) -> CompactionCheckpoint:
-    """Summarize history through the selected cutoff.
-
-    `step_request` is the request the step would send. The summary first
-    extends its cacheable prefix, so the provider reads the cache. When that
-    request does not apply or gives no usable summary, the history is
-    summarized in batches, or, without `batch_fallback`, ContextLimitError
-    is raised.
-    """
-    budget = context_budget(model)
+) -> tuple[int, int]:
+    """The start and end of the history that compaction summarizes: after
+    the previous checkpoint, through the last eligible boundary that keeps a
+    tail within `budget.recent`."""
     start = (
         checkpoint_boundary(history, previous, input_start=input_start)
         if previous
@@ -579,6 +563,67 @@ def compact_history(
             "No eligible history boundary is available for compaction"
         )
     cutoff = eligible_cutoff
+    return start, cutoff
+
+
+def _last_output(messages: Sequence[Message]) -> int | None:
+    """The index of the last model output in `messages`. Assembly can
+    rebuild user messages, but keeps model output identities, so a
+    cache-reading summary anchors its prefix check here."""
+    return next(
+        (
+            index
+            for index in range(len(messages) - 1, -1, -1)
+            if isinstance(messages[index], (AssistantMessage, ToolResultMessage))
+        ),
+        None,
+    )
+
+
+def cached_summary_source_tokens(
+    history: list[Message],
+    previous: CompactionCheckpoint | None,
+    budget: ContextBudget,
+    token_counter: Callable[[str], int],
+) -> int | None:
+    """The tokens of the history that `compact_history` would summarize with
+    a cache-reading request after the history's final message; None when
+    nothing can be compacted or the range holds no model output for that
+    request to anchor on."""
+    try:
+        start, cutoff = compaction_range(history, previous, budget, token_counter)
+    except (ContextLimitError, CheckpointMismatchError):
+        return None
+    summarized = history[start:cutoff]
+    last_output = _last_output(summarized)
+    if last_output is None or summarized[last_output].id is None:
+        return None
+    return sum(message_tokens(message, token_counter) for message in summarized)
+
+
+def compact_history(
+    model: LLM,
+    history: list[Message],
+    previous: CompactionCheckpoint | None,
+    generation_context: GenerationContext,
+    token_counter: Callable[[str], int] = count_tokens,
+    *,
+    input_start: int | None = None,
+    step_request: GenerationRequest | None = None,
+    batch_fallback: bool = True,
+) -> CompactionCheckpoint:
+    """Summarize history through the selected cutoff.
+
+    `step_request` is the request the step would send. The summary first
+    extends its cacheable prefix, so the provider reads the cache. When that
+    request does not apply or gives no usable summary, the history is
+    summarized in batches, or, without `batch_fallback`, ContextLimitError
+    is raised.
+    """
+    budget = context_budget(model)
+    start, cutoff = compaction_range(
+        history, previous, budget, token_counter, input_start=input_start
+    )
     cutoff_message_id = history[cutoff - 1].id
     if cutoff_message_id is None:
         raise ContextLimitError("Compaction source message has no identity")

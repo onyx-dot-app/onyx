@@ -13,8 +13,13 @@ one.
 
 from collections.abc import Iterable
 from contextlib import nullcontext
+from functools import partial
 
-from onyx.agents.compaction import context_budget
+from onyx.agents.compaction import (
+    cached_summary_source_tokens,
+    context_budget,
+    count_tokens,
+)
 from onyx.agents.models import ContextBudget, RunStatus
 from onyx.agents.runtime import Run
 from onyx.cache.factory import get_shared_cache_backend
@@ -44,18 +49,19 @@ EXPIRY_MARGIN_RATIO = 0.3
 
 
 def compaction_before_expiry_pays(
-    config: LLMConfig, usage: Usage, budget: ContextBudget
+    config: LLMConfig, usage: Usage, budget: ContextBudget, summarized_tokens: int
 ) -> bool:
     """Whether compacting now costs at most half of the cache write that it
     saves the next turn.
 
     The cached prefix H is what the turn's last request read or wrote. The
     compaction reads H and writes the summary S and its reasoning, estimated
-    by the last request's output. The next turn then writes S and the kept
-    tail R instead of H. A model without cache prices never qualifies.
+    by the last request's output. The next turn then writes S instead of the
+    `summarized_tokens` that the summary replaces. A model without cache
+    prices never qualifies.
     """
     cached = usage.cache_read_input_tokens + usage.cache_creation_input_tokens
-    saved = cached - budget.summary - budget.recent
+    saved = summarized_tokens - budget.summary
     if saved <= 0:
         return False
     # Only an admin price override, keyed by the saved model configuration,
@@ -130,8 +136,28 @@ def schedule_compaction_before_expiry(
         return
     try:
         lifetime = get_provider_adapter(llm.config).cache_lifetime_seconds(llm.config)
-        if lifetime is None or not compaction_before_expiry_pays(
-            llm.config, usage, context_budget(llm)
+        if lifetime is None:
+            return
+        budget = context_budget(llm)
+        # The summary replaces at most the cached prefix: a turn that does not
+        # pay even then needs no cutoff.
+        if not compaction_before_expiry_pays(
+            llm.config,
+            usage,
+            budget,
+            usage.cache_read_input_tokens + usage.cache_creation_input_tokens,
+        ):
+            return
+        # The cutoff that compaction picks on the next turn's history.
+        conversation = run.conversation()
+        summarized = cached_summary_source_tokens(
+            conversation.messages,
+            conversation.checkpoint,
+            budget,
+            partial(count_tokens, cached_counts=run.token_counts),
+        )
+        if summarized is None or not compaction_before_expiry_pays(
+            llm.config, usage, budget, summarized
         ):
             return
         get_shared_cache_backend().set_add(

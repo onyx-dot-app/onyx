@@ -1170,6 +1170,11 @@ class Run:
         return not self._released and not self._state.status.is_terminal
 
     @property
+    def token_counts(self) -> Mapping[str, int]:
+        """The run's counts of the texts that its last request held."""
+        return MappingProxyType(self._token_counts)
+
+    @property
     def event_context(self) -> _Ancestry:
         run_state = self._state
         return _Ancestry(

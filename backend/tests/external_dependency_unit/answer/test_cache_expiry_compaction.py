@@ -31,6 +31,8 @@ from onyx.db.chat import (
     load_message_branch,
 )
 from onyx.db.models import ChatMessage, ChatSession, User
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext, LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
@@ -290,6 +292,7 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
         "request-head",
         "deadline",
         "uncacheable",
+        "rate-limited",
     ],
 )
 def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
@@ -333,18 +336,47 @@ def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
                 overrides["deadline"] = int(time.time())
             if change == "model-switch":
                 model.model_name = "claude-sonnet-4-5"
-            with patch.object(
-                tasks,
-                "compact_history",
-                side_effect=ContextLimitError("The cache cannot be read")
-                if change == "uncacheable"
-                else tasks.compact_history,
+            with (
+                patch.object(
+                    tasks,
+                    "compact_history",
+                    side_effect=ContextLimitError("The cache cannot be read")
+                    if change == "uncacheable"
+                    else tasks.compact_history,
+                ),
+                patch(
+                    "onyx.chat.process_message.check_token_rate_limits",
+                    side_effect=OnyxError(OnyxErrorCode.RATE_LIMITED, "Over budget")
+                    if change == "rate-limited"
+                    else None,
+                ),
             ):
                 _run_task(marker, **overrides)
         assert not model.summaries
         assert not _summaries(db_session, session.id)
         # An expected outcome, not a failure.
         assert not [record for record in caplog.records if record.levelname == "ERROR"]
+    finally:
+        _cleanup(db_session, session, user)
+
+
+@pytest.mark.usefixtures("mock_external_deps", "initialize_file_store")
+def test_no_marker_when_compaction_would_summarize_only_the_first_question(
+    db_session: Session,
+) -> None:
+    user, session = _chat(db_session, "cache-expiry-short-tail")
+    # A long first question and a short exchange after it: the kept tail
+    # holds everything after the question, so the summary would hold no
+    # model output to anchor the cache-reading request.
+    model = CachedClaude(
+        [Delta(content="Noted."), Delta(content="Entry 0.")],
+        summary="Unused.",
+    )
+    try:
+        with patch("onyx.chat.process_message.get_llm_for_persona", return_value=model):
+            final_answer(_send("Ledger entry. " * 20000, session, user))
+            final_answer(_send("Which entry is first?", session, user))
+        assert not _markers(session.id)
     finally:
         _cleanup(db_session, session, user)
 
