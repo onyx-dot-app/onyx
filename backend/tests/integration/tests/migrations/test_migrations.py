@@ -357,6 +357,13 @@ def test_anonymous_user_migration_dedupes_null_notifications() -> None:
                     )
                 """)
         )
+        # The rows above set their ids, so move the sequence past them.
+        db_session.execute(
+            text(
+                "SELECT setval(pg_get_serial_sequence('notification', 'id'), "
+                "(SELECT MAX(id) FROM notification))"
+            )
+        )
         db_session.commit()
 
     upgrade_postgres(
@@ -435,6 +442,13 @@ def test_anonymous_user_migration_collision_with_existing_anonymous_notification
                     )
                 """),
             {"user_id": ANONYMOUS_USER_UUID},
+        )
+        # The rows above set their ids, so move the sequence past them.
+        db_session.execute(
+            text(
+                "SELECT setval(pg_get_serial_sequence('notification', 'id'), "
+                "(SELECT MAX(id) FROM notification))"
+            )
         )
         db_session.commit()
 
