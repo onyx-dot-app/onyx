@@ -705,9 +705,8 @@ With the Firecracker runtime, the `gke` module:
 - creates a Google service account for the Onyx workloads (see below).
 
 Kubelet does not count microVM memory, so only the Firecracker host agent and
-the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes and the
-sandbox image prepuller do not run on the sandbox pool. They run on the pod
-sandbox pool:
+the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes do not run
+on the sandbox pool. They run on the pod sandbox pool:
 
 ```hcl
 enable_craft_pod_sandbox_node_pool  = true
@@ -729,9 +728,10 @@ the `gke` module directly to change the size.
 
 Unlike the other tainted pools, the Firecracker pool and the pod sandbox pool
 start with one node in each zone of the cluster (when their minimum is above 0).
-Their first workloads are DaemonSets (the host agent and the sandbox image
-prepuller), and a DaemonSet never makes the autoscaler add a node. GKE does not
-grow an empty pool to its minimum. Later, the autoscaler scales each pool
+The first workload of the Firecracker pool is the host agent DaemonSet, and a
+DaemonSet never makes the autoscaler add a node. The pod sandbox pool starts
+with a node so that the first sandbox pod does not wait for a new node. GKE does
+not grow an empty pool to its minimum. Later, the autoscaler scales each pool
 between its minimum and maximum. The start size applies only when the module
 creates a pool. On a Firecracker pool that has no nodes, resize it by hand.
 Use the cluster location (the `location` output: the region, or the zone of a

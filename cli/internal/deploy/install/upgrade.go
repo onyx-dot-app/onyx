@@ -20,9 +20,10 @@ import (
 )
 
 // RunUpgrade implements `deploy upgrade`: install.sh's "type 'update'"
-// sub-flow promoted to a scriptable verb. Only the IMAGE_TAG line is
-// rewritten in .env (and a leftover ENABLE_CRAFT line deleted); managed files
-// are refreshed to the target tag with user edits preserved via the manifest.
+// sub-flow promoted to a scriptable verb. In .env it sets IMAGE_TAG, rewrites
+// the object-store endpoint keys, adds HOST_PORT when it is missing and
+// deletes a leftover ENABLE_CRAFT line; managed files are refreshed to the
+// target tag with user edits preserved via the manifest.
 func RunUpgrade(ctx context.Context, deps Deps, opts Options) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

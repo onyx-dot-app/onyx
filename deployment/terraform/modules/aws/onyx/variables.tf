@@ -421,7 +421,7 @@ variable "craft_sandbox_runtime" {
 
 variable "enable_craft_pod_sandbox_node_group" {
   type        = bool
-  description = "With the Firecracker runtime, also create a small pod sandbox node group without the onyx.app/kvm taint. Pod sandboxes and the image prepuller run there."
+  description = "With the Firecracker runtime, also create a small pod sandbox node group without the onyx.app/kvm taint. Pod sandboxes run there."
   default     = false
 }
 

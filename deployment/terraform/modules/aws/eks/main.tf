@@ -244,7 +244,7 @@ locals {
       )
       # Kubelet does not count microVM memory, so a Firecracker node also
       # carries the onyx.app/kvm taint. Only the host agent and preflight
-      # tolerate it; pod sandboxes and the image prepuller stay off.
+      # tolerate it; pod sandboxes stay off.
       taints = concat(
         [local.craft_sandbox_workload_taint],
         local.craft_sandbox_firecracker ? [{
@@ -289,7 +289,7 @@ locals {
 
   # Optional pod sandbox group beside a Firecracker group. It has the same
   # label and taint as a pod-runtime sandbox group but no onyx.app/kvm, so pod
-  # sandboxes and the image prepuller land here and not on the KVM nodes.
+  # sandboxes land here and not on the KVM nodes.
   craft_pod_sandbox_node_groups = var.enable_craft && local.craft_sandbox_firecracker && var.enable_craft_pod_sandbox_node_group ? {
     sandbox_pod = {
       name             = "sandbox-pod-group"

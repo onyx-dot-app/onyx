@@ -1542,12 +1542,19 @@ func (in *installer) psCommand(format string) dockercmd.Command {
 // runningContainers maps each running service to the container serving it, so
 // a phase that replaces containers can tell which ones it has got to.
 func (in *installer) runningContainers(ctx context.Context) map[string]string {
+	running, _ := in.listRunningContainers(ctx)
+	return running
+}
+
+// listRunningContainers is runningContainers with the `docker ps` error, for
+// callers that must tell a failed probe from no containers.
+func (in *installer) listRunningContainers(ctx context.Context) (map[string]string, error) {
 	if !dockercmd.Installed() {
-		return nil
+		return nil, nil
 	}
 	res, err := in.deps.Runner.Run(ctx, in.psCommand("{{.Names}}\t{{.ID}}"))
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	before := map[string]string{}
 	for _, line := range strings.Split(strings.TrimSpace(res.Stdout), "\n") {
@@ -1555,7 +1562,7 @@ func (in *installer) runningContainers(ctx context.Context) map[string]string {
 			before[shortContainerName(name, in.projectName())] = id
 		}
 	}
-	return before
+	return before, nil
 }
 
 // craftProxyService is the service the removed Craft overlay added. The
