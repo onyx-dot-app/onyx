@@ -504,7 +504,9 @@ function SidebarRoot({
   // a sidebar (and inside a non-foldable one) never collapse.
   const effectiveFolded = (isMobile || isSmallScreen || canFold) && folded;
   // A peek shows the panel open, over the page, while the sidebar stays folded.
-  const panelFolded = effectiveFolded && !peeking;
+  // Under a rail the column clips the panel away whole, so its contents never
+  // fold.
+  const panelFolded = !railed && effectiveFolded && !peeking;
 
   // The same value in two forms: context for the parts that need JS (the
   // folded-only tooltip), and `data-folded` for the parts CSS can do on its

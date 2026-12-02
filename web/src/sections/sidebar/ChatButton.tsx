@@ -514,7 +514,7 @@ const ChatButton = memo(
         <Text
           as="p"
           font="secondary-body"
-          color="text-03"
+          color="text-02"
           wordWrap="whitespace-nowrap"
         >
           {elapsed
