@@ -50,8 +50,13 @@ export class AppShellPage {
     return this.page.getByTestId(`AppRail/${window}`);
   }
 
+  /** Clicks the tab and waits until its window is the one shown, so the
+   * next click sees the rail of that window. */
   async clickRailTab(window: RailWindow | "admin"): Promise<void> {
     await this.railTab(window).click();
+    await expect(
+      this.railTab(window).locator('[aria-current="true"]')
+    ).toBeVisible();
   }
 
   async hoverRailTab(window: RailWindow): Promise<void> {

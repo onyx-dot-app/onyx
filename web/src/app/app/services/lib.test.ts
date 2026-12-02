@@ -5,6 +5,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { SessionEndReason } from "@/lib/auth/types";
 import {
   createChatSession,
+  deleteAllChatSessions,
   deleteChatSession,
   sendMessage,
 } from "@/app/app/services/lib";
@@ -131,4 +132,19 @@ test("a deleted chat is no rail window's place", async () => {
     fetchSpy.mockRestore();
   }
   expect(getWindowPlaces().chat).toBeUndefined();
+});
+
+test("deleting all chats keeps only the places that show no chat", async () => {
+  clearWindowPlaces();
+  rememberWindowPlace("chat", "/app?chatId=gone");
+  rememberWindowPlace("customize", "/app/customize/plugins");
+  const fetchSpy = jest
+    .spyOn(global, "fetch")
+    .mockResolvedValue(new Response(null, { status: 200 }));
+  try {
+    await deleteAllChatSessions();
+  } finally {
+    fetchSpy.mockRestore();
+  }
+  expect(getWindowPlaces()).toEqual({ customize: "/app/customize/plugins" });
 });
