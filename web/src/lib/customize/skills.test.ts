@@ -115,7 +115,7 @@ test("a skill synced from a marketplace is grouped by its marketplace, not its o
   expect(groups.marketplace.map(idOf)).toEqual(["synced"]);
 });
 
-test("an installed plugin shows each of its skills, and an uninstalled one shows none", () => {
+test("an installed plugin's skills are From plugins; an uninstalled one's are with its source", () => {
   const plugin = (id: string, enabled: boolean) =>
     customFixture({
       id,
@@ -139,6 +139,11 @@ test("an installed plugin shows each of its skills, and an uninstalled one shows
   expect(groups.plugins.map(idOf)).toEqual([
     "on/skills/plan",
     "on/skills/review",
+  ]);
+  // The owner is the user, so the skills to install are under "mine".
+  expect(groups.mine.map(idOf)).toEqual([
+    "off/skills/plan",
+    "off/skills/review",
   ]);
   expect(
     groupSkills(

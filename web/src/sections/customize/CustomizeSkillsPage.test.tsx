@@ -119,6 +119,59 @@ test("the + button on a catalog item installs the skill in one click", async () 
   );
 });
 
+test("a skill of a plugin to install is in the catalog, and + installs the plugin", async () => {
+  window.history.replaceState(null, "", "/app/customize/skills");
+  const plugin = customFixture({
+    id: "guide-plugin",
+    name: "academy-guide",
+    kind: "plugin",
+    enabled: false,
+    owner: { id: "other", email: "other@example.com" },
+    marketplace: {
+      id: "m1",
+      name: "anthropic-agent-skills",
+      kind: "github",
+      repository: "anthropics/skills",
+      personal: false,
+    },
+    plugin: {
+      manifest: null,
+      needs: [],
+      skills: [
+        {
+          path: "skills/academy-guide",
+          name: "academy-guide",
+          description: "Recommends courses.",
+        },
+      ],
+    },
+  });
+  const fetchMock = mockFetch({
+    "/api/plugins": { builtins: [], customs: [plugin] },
+    "PUT /api/plugins/guide-plugin/enabled": { ...plugin, enabled: true },
+  });
+  render(<CustomizeSkillsPage />);
+
+  const marketplace = await screen.findByRole("region", {
+    name: copy.groups.marketplace,
+  });
+  expect(
+    within(marketplace).getByText("from academy-guide · Recommends courses.")
+  ).toBeInTheDocument();
+  await setupUser().click(
+    within(marketplace).getByRole("button", {
+      name: messages.customize.catalog.install.replace(
+        "{name}",
+        "academy-guide"
+      ),
+    })
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/plugins/guide-plugin/enabled",
+    expect.objectContaining({ method: "PUT" })
+  );
+});
+
 test("shows the built-in skills that chat offers", async () => {
   open([
     {

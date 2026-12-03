@@ -16887,7 +16887,8 @@
         "organization": "from your organization",
         "shared": "shared with you",
         "builtin": "built-in",
-        "marketplace": "from {name} ({scope, select, personal {personal} other {company}})"
+        "marketplace": "from {name} ({scope, select, personal {personal} other {company}})",
+        "plugin": "from {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {

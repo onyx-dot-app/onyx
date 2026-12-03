@@ -14,8 +14,8 @@ export type SkillGroup = (typeof SKILL_GROUPS)[number];
 
 export type SkillStatusFilter = "all" | "on" | "off";
 
-/** A row of the Skills page: a skill on its own, or one skill of an
- * installed plugin. A plugin itself has no row; it is on the Plugins page. */
+/** A row of the Skills page: a skill on its own, or one skill of a plugin.
+ * A plugin itself has no row; it is on the Plugins page. */
 export type SkillListItem =
   | { type: "skill"; skill: Skill }
   | { type: "pluginSkill"; plugin: Skill; entry: PluginSkillSummary };
@@ -96,8 +96,11 @@ export function groupSkills(
   for (const skill of visibleSkills(list, options.chatBuiltInIds)) {
     if (!matchesStatus(skill, options)) continue;
     if (skill.kind === "plugin" && skill.plugin) {
-      // A plugin's skills show only while the plugin is installed.
-      if (!skill.enabled) continue;
+      // An installed plugin's skills are "From plugins"; the skills of one
+      // to install are with the plugin's source, such as its marketplace.
+      const group = skill.enabled
+        ? "plugins"
+        : skillGroup(skill, options.userId);
       for (const entry of skill.plugin.skills)
         if (
           matchesQuery(
@@ -105,7 +108,7 @@ export function groupSkills(
             options
           )
         )
-          groups.plugins.push({ type: "pluginSkill", plugin: skill, entry });
+          groups[group].push({ type: "pluginSkill", plugin: skill, entry });
     } else if (matchesQuery(`${skill.name} ${skill.description}`, options))
       groups[skillGroup(skill, options.userId)].push({ type: "skill", skill });
   }

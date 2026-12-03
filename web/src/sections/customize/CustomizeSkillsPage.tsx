@@ -17,6 +17,7 @@ import {
   groupSkills,
   visibleSkills,
   type SkillGroup,
+  type SkillListItem,
 } from "@/lib/customize/skills";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import {
@@ -119,21 +120,33 @@ export default function CustomizeSkillsPage() {
       onOpen: () => open(skill),
     };
   }
+  function pluginSkillCard(
+    item: Extract<SkillListItem, { type: "pluginSkill" }>,
+    withPlugin: boolean
+  ): CatalogCard {
+    return {
+      id: `${item.plugin.id}/${item.entry.path}`,
+      icon: skillIcon({ id: item.entry.path, ...item.entry }),
+      title: item.entry.name,
+      // In the catalog, the card names the plugin that Install adds.
+      description: withPlugin
+        ? t("subtitle", {
+            source: t("source.plugin", { name: item.plugin.name }),
+            description: item.entry.description,
+          })
+        : item.entry.description,
+      label: t("open", { name: item.entry.name }),
+      onOpen: () =>
+        navigation.go(pluginSkillHref(item.plugin.id, item.entry.path)),
+    };
+  }
   const installed: CatalogGroup[] = SKILL_GROUPS.map((group) => ({
     title: groupTitle(group),
     items: (groups?.[group] ?? []).map(
       (item): CatalogCard =>
         item.type === "skill"
           ? skillCard(item.skill, group)
-          : {
-              id: `${item.plugin.id}/${item.entry.path}`,
-              icon: skillIcon({ id: item.entry.path, ...item.entry }),
-              title: item.entry.name,
-              description: item.entry.description,
-              label: t("open", { name: item.entry.name }),
-              onOpen: () =>
-                navigation.go(pluginSkillHref(item.plugin.id, item.entry.path)),
-            }
+          : pluginSkillCard(item, false)
     ),
   }));
   // Organization-wide and shared skills are both "Shared with you", the
@@ -142,22 +155,20 @@ export default function CustomizeSkillsPage() {
     title: groupTitle(source),
     items: SKILL_GROUPS.filter((group) => catalogGroup(group) === source)
       .flatMap((group) => notInstalled?.[group] ?? [])
-      .flatMap((item) =>
-        item.type === "skill"
-          ? [
-              {
-                ...skillCard(item.skill, source),
-                add: {
-                  label: catalogCopy("install", { name: item.skill.name }),
-                  disabled:
-                    !item.skill.can_toggle ||
-                    enablement.isPending(item.skill.id),
-                  onClick: () => void enablement.setEnabled(item.skill, true),
-                },
-              },
-            ]
-          : []
-      ),
+      .map((item): CatalogCard => {
+        // A plugin's skill installs the whole plugin.
+        const target = item.type === "skill" ? item.skill : item.plugin;
+        return {
+          ...(item.type === "skill"
+            ? skillCard(item.skill, source)
+            : pluginSkillCard(item, true)),
+          add: {
+            label: catalogCopy("install", { name: target.name }),
+            disabled: !target.can_toggle || enablement.isPending(target.id),
+            onClick: () => void enablement.setEnabled(target, true),
+          },
+        };
+      }),
   }));
   const installedCount = installed.reduce((n, g) => n + g.items.length, 0);
 

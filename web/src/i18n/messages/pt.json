@@ -16887,7 +16887,8 @@
         "organization": "da sua organização",
         "shared": "compartilhada com você",
         "builtin": "integrada",
-        "marketplace": "de {name} ({scope, select, personal {pessoal} other {empresa}})"
+        "marketplace": "de {name} ({scope, select, personal {pessoal} other {empresa}})",
+        "plugin": "de {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {

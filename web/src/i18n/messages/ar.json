@@ -16887,7 +16887,8 @@
         "organization": "من مؤسستك",
         "shared": "تمت مشاركتها معك",
         "builtin": "مدمجة",
-        "marketplace": "من {name} ({scope, select, personal {شخصي} other {الشركة}})"
+        "marketplace": "من {name} ({scope, select, personal {شخصي} other {الشركة}})",
+        "plugin": "من {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {

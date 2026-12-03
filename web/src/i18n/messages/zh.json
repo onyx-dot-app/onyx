@@ -16887,7 +16887,8 @@
         "organization": "来自你的组织",
         "shared": "与你共享",
         "builtin": "内置",
-        "marketplace": "来自 {name}（{scope, select, personal {个人} other {公司}}）"
+        "marketplace": "来自 {name}（{scope, select, personal {个人} other {公司}}）",
+        "plugin": "来自 {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {

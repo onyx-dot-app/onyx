@@ -16887,7 +16887,8 @@
         "organization": "組織から",
         "shared": "共有されたもの",
         "builtin": "組み込み",
-        "marketplace": "{name} から（{scope, select, personal {個人} other {会社}}）"
+        "marketplace": "{name} から（{scope, select, personal {個人} other {会社}}）",
+        "plugin": "{name} から"
       },
       "subtitle": "{source} · {description}",
       "tag": {

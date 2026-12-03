@@ -16887,7 +16887,8 @@
         "organization": "조직에서",
         "shared": "나와 공유됨",
         "builtin": "기본 제공",
-        "marketplace": "{name}에서 ({scope, select, personal {개인} other {회사}})"
+        "marketplace": "{name}에서 ({scope, select, personal {개인} other {회사}})",
+        "plugin": "{name}에서"
       },
       "subtitle": "{source} · {description}",
       "tag": {
