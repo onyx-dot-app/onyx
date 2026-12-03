@@ -21,13 +21,18 @@ import pytest
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.models import InputType
 from onyx.context.search.models import InferenceChunk, InferenceSection, SearchDoc
 from onyx.context.search.utils import populate_file_ids_on_sections
 from onyx.db.chat import (
     create_db_search_doc,
     translate_db_search_doc_to_saved_search_doc,
 )
-from onyx.db.document import get_document_id_to_file_id_map
+from onyx.db.document import (
+    get_document_id_to_file_id_map,
+    get_file_ids_for_document_ids,
+)
+from onyx.db.models import Connector
 from onyx.db.models import Document as DBDocument
 from onyx.kg.models import KGStage
 
@@ -291,3 +296,30 @@ def test_saved_search_doc_keeps_file_id(
         )
     finally:
         db_session.rollback()
+
+
+def test_cleanup_keeps_files_a_connector_lists(
+    db_session: Session,
+    doc_cleanup: list[str],
+) -> None:
+    listed_file = f"file-{uuid4().hex[:8]}"
+    removed_file = f"file-{uuid4().hex[:8]}"
+    listed_doc = f"doc-{uuid4().hex[:8]}"
+    removed_doc = f"doc-{uuid4().hex[:8]}"
+    _seed_doc(db_session, doc_cleanup, listed_doc, file_id=listed_file)
+    _seed_doc(db_session, doc_cleanup, removed_doc, file_id=removed_file)
+    connector = Connector(
+        name=f"files-{uuid4().hex[:8]}",
+        source=DocumentSource.FILE,
+        input_type=InputType.LOAD_STATE,
+        connector_specific_config={"file_locations": [listed_file]},
+    )
+    db_session.add(connector)
+    db_session.flush()
+    try:
+        assert get_file_ids_for_document_ids(db_session, [listed_doc, removed_doc]) == [
+            removed_file
+        ]
+    finally:
+        db_session.delete(connector)
+        db_session.commit()

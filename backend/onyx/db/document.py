@@ -1904,13 +1904,22 @@ def get_file_ids_for_document_ids(
     db_session: Session,
     document_ids: list[str],
 ) -> list[str]:
-    """Return the non-null `file_id` values attached to the given documents."""
+    """Return the files that the given documents own: their non-null
+    `file_id` values, without files that a connector's `file_locations`
+    lists. A File connector owns its uploads, so a pruned document keeps an
+    upload that the connector still reads."""
     if not document_ids:
         return []
+    listed_by_connector = exists().where(
+        Connector.connector_specific_config["file_locations"].op("@>")(
+            func.jsonb_build_array(DbDocument.file_id)
+        )
+    )
     rows = (
         db_session.query(DbDocument.file_id)
         .filter(DbDocument.id.in_(document_ids))
         .filter(DbDocument.file_id.isnot(None))
+        .filter(~listed_by_connector)
         .all()
     )
     return [row.file_id for row in rows if row.file_id is not None]

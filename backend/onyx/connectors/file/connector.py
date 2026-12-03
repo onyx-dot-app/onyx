@@ -156,6 +156,7 @@ def _process_file(
                     primary_owners=primary_owners,
                     secondary_owners=secondary_owners,
                     metadata=custom_tags,
+                    file_id=file_id,
                     source_mime_type=file_type,
                     source_size_bytes=file_size,
                 )
@@ -212,14 +213,10 @@ def _process_file(
 
     # Build sections: first the text as a single Section
     sections: list[TextSection | ImageSection | TabularSection] = []
-    # Only tabular uploads stamp `Document.file_id`. Other uploads keep
-    # `Document.file_id=NULL`, which forces `_user_can_access_connector_file`
-    # into a JSONB scan (see TODO there).
-    # TODO(auth-perf): stamp `Document.file_id` unconditionally here. With a
-    # backfill, that lets us drop the JSONB fallback entirely.
-    doc_file_id = None
+    # TODO(auth-perf): documents indexed before every upload stamped
+    # `Document.file_id` still need the JSONB fallback in
+    # `_user_can_access_connector_file`. A backfill lets us drop it.
     if is_tabular_file(file_name):
-        doc_file_id = file_id
         if stage is None:
             logger.warning(
                 "Skipping tabular file %s because raw_file_callback is not set",
@@ -295,7 +292,7 @@ def _process_file(
             primary_owners=primary_owners,
             secondary_owners=secondary_owners,
             metadata=custom_tags,
-            file_id=doc_file_id,
+            file_id=file_id,
             source_mime_type=file_type,
             source_size_bytes=file_size,
         )
