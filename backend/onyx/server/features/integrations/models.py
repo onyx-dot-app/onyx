@@ -357,8 +357,12 @@ class IntegrationActionsUpdate(BaseModel):
     actions: dict[str, EffectivePolicy | None] = {}
 
 
+# A linked server URL is a plain URL; this caps what one row stores.
+MAX_SERVER_URL_LENGTH = 2048
+
+
 class ServerUrlRequest(BaseModel):
-    url: str
+    url: str = Field(max_length=MAX_SERVER_URL_LENGTH)
 
 
 class ConnectionFieldsRequest(BaseModel):

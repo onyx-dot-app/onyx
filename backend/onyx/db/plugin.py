@@ -630,8 +630,9 @@ class OrganizationPluginVersion(BaseModel):
 
 
 def list_organization_plugin_versions(
-    db_session: Session,
+    user_id: UUID, db_session: Session
 ) -> list[OrganizationPluginVersion]:
+    """The published organization plugins that the user can see."""
     return [
         OrganizationPluginVersion(plugin_id=plugin_id, name=name, version_id=version_id)
         for plugin_id, name, version_id in db_session.execute(
@@ -640,6 +641,7 @@ def list_organization_plugin_versions(
             .where(
                 Marketplace.owner_user_id.is_(None),
                 Plugin.published_version_id.is_not(None),
+                Plugin.id.in_(visible_plugin_ids(user_id)),
             )
             .order_by(Plugin.name)
         ).tuples()

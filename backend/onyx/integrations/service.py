@@ -2180,8 +2180,14 @@ def set_action_grants__no_commit(
         for view in action_views(integration, db_session)
     }
     # A value equal to the admin value is not saved, so it follows the admin.
+    # Ask is always saved: it is the user's only way to make an agent's Allow
+    # ask again. None clears the choice.
     values = {
-        key: None if value == admin_policies[key] else value
+        key: (
+            None
+            if value == admin_policies[key] and value is not EffectivePolicy.ASK
+            else value
+        )
         for key, value in grants.items()
     }
     for key, value in sorted(values.items()):
@@ -2247,6 +2253,10 @@ def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOptio
     ]
 
 
+# Each member list and plugin check scans these, so one integration holds few.
+MAX_LINKED_SERVER_URLS = 20
+
+
 def link_server_url__no_commit(integration: Integration, url: str) -> list[str]:
     problem = mcp_server_url_problem(url)
     normalized = normalize_mcp_server_url(url)
@@ -2257,6 +2267,12 @@ def link_server_url__no_commit(integration: Integration, url: str) -> list[str]:
     key = mcp_server_match_key(normalized)
     urls = list(integration.extra_server_urls)
     if key not in {mcp_server_match_key(existing) for existing in urls}:
+        if len(urls) >= MAX_LINKED_SERVER_URLS:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"An integration can serve at most {MAX_LINKED_SERVER_URLS} "
+                "linked URLs. Remove one first.",
+            )
         urls.append(normalized)
     integration.extra_server_urls = urls
     return urls

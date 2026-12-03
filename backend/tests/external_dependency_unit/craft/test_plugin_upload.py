@@ -1468,7 +1468,8 @@ def test_requested_servers_list_organization_plugins_missing_servers(
     created_user_ids: list[UUID],
 ) -> None:
     """A published plugin's server with no integration is requested; a
-    matched server and a server of a private plugin are not."""
+    matched server and a server of a private plugin are not. The viewer's own
+    private integration of the server does not meet the request."""
     author, _, _ = users
     admin = make_user(db_session, is_admin=True)
     db_session.commit()
@@ -1477,6 +1478,9 @@ def test_requested_servers_list_organization_plugins_missing_servers(
     give_access(db_session, [added])
     integration_ids.append(added.id)
     missing = "https://missing.plugin-upload.test/mcp"
+    own, _ = make_mcp_integration(db_session, server_url=missing)
+    give_access(db_session, [own], published=False, owner_user_id=admin.id)
+    integration_ids.append(own.id)
     published_id = _save(
         author,
         _plugin_zip(

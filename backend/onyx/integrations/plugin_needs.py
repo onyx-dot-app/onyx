@@ -9,6 +9,7 @@ from onyx.db.enums import IntegrationKind
 from onyx.db.integration import (
     get_extra_server_urls,
     list_mcp_servers_by_integration,
+    organization_integration_ids,
 )
 from onyx.db.integration_access import (
     load_user_integration_states,
@@ -116,11 +117,18 @@ def integrations_for_needs(user: User, db_session: Session) -> list[MemberIntegr
 
 
 def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
-    plugins = list_organization_plugin_versions(db_session)
+    plugins = list_organization_plugin_versions(user.id, db_session)
     needs = get_versions_needs([plugin.version_id for plugin in plugins], db_session)
     if not needs:
         return []
-    integrations = integrations_for_needs(user, db_session)
+    # A request is met by an integration the organization offers, not by one
+    # that only the viewer (or its owner) can use.
+    offered = organization_integration_ids(db_session)
+    integrations = [
+        integration
+        for integration in integrations_for_needs(user, db_session)
+        if integration.id in offered
+    ]
     servers: dict[str, RequestedServer] = {}
     for plugin in plugins:
         for view in need_views(needs.get(plugin.version_id, []), integrations):

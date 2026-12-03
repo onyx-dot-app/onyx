@@ -1357,12 +1357,26 @@ def normalize_mcp_server_url(url: str) -> str | None:
     )
 
 
+# Query parameters that tag the client and do not select a server, such as
+# Context7's `client=claude-code-plugin`. Others, such as a workspace, do.
+_MCP_CLIENT_TAG_PARAMS = frozenset({"client"})
+
+
 def mcp_server_match_key(url: str) -> str | None:
+    """The normalized URL without its fragment and client tags, with the other
+    query parameters sorted, so two URLs of one server match."""
     normalized = normalize_mcp_server_url(url)
     if normalized is None:
         return None
     parts = urlsplit(normalized)
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    query = urlencode(
+        sorted(
+            (key, value)
+            for key, value in parse_qsl(parts.query, keep_blank_values=True)
+            if key not in _MCP_CLIENT_TAG_PARAMS
+        )
+    )
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
 def add_url_params(url: str, params: dict) -> str:

@@ -75,11 +75,24 @@ def test_names_why_a_url_is_refused(url: str, problem: str | None) -> None:
             "https://mcp.context7.com/mcp",
         ),
         ("https://mcp.example.com/mcp/", "https://MCP.example.com/mcp"),
-        ("https://mcp.example.com:443/mcp?a=1", "https://mcp.example.com/mcp?b=2"),
+        (
+            "https://mcp.example.com:443/mcp?a=1&b=2",
+            "https://mcp.example.com/mcp?b=2&a=1",
+        ),
+        (
+            "https://mcp.example.com/mcp?w=1&client=x",
+            "https://mcp.example.com/mcp?w=1#top",
+        ),
     ],
 )
-def test_match_key_ignores_the_query(a: str, b: str) -> None:
+def test_match_key_ignores_client_tags_order_and_fragment(a: str, b: str) -> None:
     assert mcp_server_match_key(a) == mcp_server_match_key(b) is not None
+
+
+def test_match_key_keeps_a_workspace_selector() -> None:
+    assert mcp_server_match_key(
+        "https://mcp.example.com/mcp?workspace=finance"
+    ) != mcp_server_match_key("https://mcp.example.com/mcp?workspace=support")
 
 
 def test_match_key_keeps_the_path() -> None:
