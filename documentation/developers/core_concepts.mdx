@@ -177,9 +177,11 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
     - `tool_approval_request` and `tool_approval_resolved` show a call that waits for the user's approval, and how it ended.
     Every client must handle them. See [Tool Approvals](/developers/guides/chat_new_guide#tool-approvals)
 
-    **Deep Research**
+    **Deep Research answers from earlier versions**
     - `deep_research_plan_start`, `deep_research_plan_delta`, `research_agent_start`,
     `intermediate_report_start`, `intermediate_report_delta`, and `intermediate_report_cited_docs`
+    - Only the replay of a saved Deep Research answer from an earlier version sends these packets.
+    Other Deep Research answers send the packets of any chat answer.
 
     New tools add new packet types. Ignore any `type` you do not recognize.
   </Accordion>
