@@ -84,6 +84,21 @@ def test_new_revision(
     assert check_migration_design.main() == 0
 
 
+def test_blocking_index_offers_both_build_methods(tmp_path: Path) -> None:
+    _revision(tmp_path, "marker", None, "pass")
+    _revision(tmp_path, "new", "marker", 'op.create_index("ix", "existing", ["name"])')
+    failures = list(check_migration_design.check_chain(tmp_path, "marker"))
+    assert len(failures) == 1
+    message = failures[0]
+    assert "CONCURRENTLY on an AUTOCOMMIT connection" in message
+    assert "9d8f310ac672" in message
+    assert "lock_timeout" in message
+    assert (
+        "# migration-design: allow blocking-index - "
+        "<expected table size and its writers>" in message
+    )
+
+
 def test_tables_created_in_same_revision(tmp_path: Path) -> None:
     _revision(tmp_path, "marker", None, "pass")
     _revision(

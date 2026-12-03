@@ -29,7 +29,13 @@ _FIXES = {
     ),
     "deferrable": "Remove deferrable=True and initially=DEFERRED. Check the constraint immediately.",
     "not-null": "Set a server_default or add a nullable column, backfill it, then set NOT NULL.",
-    "blocking-index": "Commit and build the index concurrently on an AUTOCOMMIT connection. See 9d8f310ac672.",
+    "blocking-index": (
+        "Choose the build method. For a large table whose blocked writes users notice, "
+        "commit and build the index CONCURRENTLY on an AUTOCOMMIT connection, as in "
+        "9d8f310ac672. Otherwise keep the plain build after SET LOCAL lock_timeout and add "
+        "'# migration-design: allow blocking-index - <expected table size and its writers>'. "
+        "See backend/AGENTS.md."
+    ),
 }
 _ALLOW = re.compile(r"# migration-design: allow ([a-z-]+) - (\S.*)")
 _CONSTRAINTS = {

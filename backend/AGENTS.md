@@ -224,12 +224,30 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
 - `not-null` requires a server default for a direct NOT NULL column addition
   on an existing table. You can add a nullable column, backfill it, then set NOT NULL.
 - `blocking-index` flags direct `op.create_index` calls on existing tables.
-  Commit first and use a separate AUTOCOMMIT connection, as in `9d8f310ac672`.
-  The concurrent option alone leaves the call inside the migration transaction.
+  Choose the build method for each index:
+  - A plain build runs in the migration transaction. It blocks writes to that table
+    until the schema's migration transaction commits. Reads continue, unless an
+    earlier step in the transaction altered the table. It waits only for
+    transactions that use that table. A failed build leaves nothing behind.
+    Set a short `SET LOCAL lock_timeout` before the build, so a long writer fails
+    the schema instead of queueing writers behind the build. The setting lasts
+    until commit, so reset it after the build, as `ff11c4042c42` does. Add
+    `# migration-design: allow blocking-index - <expected table size and its writers>`.
+  - A concurrent build lets writes continue. Commit first and use a separate
+    AUTOCOMMIT connection, as in `9d8f310ac672`. `postgresql_concurrently=True`
+    alone leaves the build inside the migration transaction. Each build waits for
+    every transaction that started before it, in all tenant schemas. Cloud runs
+    each revision once in each of about 15,000 schemas in one database, so these
+    waits can add up to hours. A failed build leaves an INVALID index that the
+    next attempt must drop.
+  - Build concurrently only on a large table whose blocked writes users notice,
+    such as `chat_message` or `document`. Use a plain build for small tables and
+    for tables that only background jobs write.
 - `single-head` requires one head in each revision directory.
 
 For the table exemptions, create the literal table in the same function before
-the operation. The check reads Python call shapes. Review raw SQL and dynamic DDL.
+the operation. The check reads Python call shapes. Review raw SQL and dynamic DDL,
+including the build method of each raw `CREATE INDEX`.
 For a deliberate DDL exception, add `# migration-design: allow <rule> - <reason>`
 on a line of the call. Repair revision graph errors in the revision metadata.
 
