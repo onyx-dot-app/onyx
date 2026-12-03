@@ -728,14 +728,12 @@ default agent, is Blocked.
    MCP integration that gave the turn tools, or that has no actions yet. A cache key
    (`mcp_actions_refresh:<id>`, `MCP_ACTIONS_REFRESH_INTERVAL_S`, one hour)
    allows one refresh for each integration in that time, in a thread, with
-   the chatting user's credential. An individual-auth integration keys it
-   `mcp_actions_refresh:<id>:<user id>`, so each user's credential adds the
-   tools it sees: the saved actions are the union of the listings, and the
-   server rejects a call of a tool that the caller's credential does not
-   list. Discovery (`server/features/mcp/client.py:_list_all_tools`) reads
-   every page of the tool list, at most `MAX_TOOL_LIST_PAGES`; a failed page, a
-   repeated cursor or too many pages raises, so no sync runs on a partial
-   list. That refresh passes `keep_missing=True` to
+   the chatting user's credential. The server rejects a call of a tool that
+   the caller's credential does not list. Discovery
+   (`server/features/mcp/client.py:_list_all_tools`) reads every page of the
+   tool list, at most `MAX_TOOL_LIST_PAGES`. Only an absent `nextCursor` ends
+   it: a cursor is opaque, and `""` is one. A failed page, a repeated cursor
+   or too many pages raises, so no sync runs on a partial list. That refresh passes `keep_missing=True` to
    `replace_integration_actions__no_commit`: it adds actions and updates the
    descriptions and schemas of existing ones. It removes no action and no
    policy, also not a policy that a failed sync kept without its action, and
@@ -743,7 +741,11 @@ default agent, is Blocked.
    user's credential can see fewer tools than the server has, a dropped
    Blocked row falls back to the default, and a server must not raise a
    tool's default to Allow without an admin refresh. The chat refresh never
-   removes tools; an admin refresh or a server change does. A refusal in that refresh does not mark the
+   removes tools; an admin refresh or a server change does. On an
+   individual-auth integration it adds none either
+   (`integrations/service.py:_discover_and_sync` keeps only saved keys): one
+   member's credential can list tools that others cannot use, and every
+   member sees the catalog. There, only an admin refresh adds tools. A refusal in that refresh does not mark the
    credential rejected (`fetch_mcp_actions(reject_credentials=False)`): it
    lacks the MCP headers that a chat request can add. New tools from the automatic refresh run under the
    admin default row ("Default for New Actions") or their own default, with no

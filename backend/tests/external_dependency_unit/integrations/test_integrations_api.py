@@ -406,6 +406,58 @@ def test_the_chat_refresh_does_not_fill_the_description(
     assert integration.description is None
 
 
+def _described_spec(key: str, description: str) -> IntegrationActionSpec:
+    return IntegrationActionSpec(
+        key=key,
+        source=IntegrationActionSource.MCP,
+        display_name=key,
+        description=description,
+        read_only=None,
+        default_policy=IntegrationActionPolicyValue.ASK,
+    )
+
+
+@pytest.mark.parametrize(
+    ("auth_mode", "expected_keys"),
+    [
+        # One member's credential must not add tools that other members see.
+        (IntegrationAuthMode.INDIVIDUAL, ["saved"]),
+        (IntegrationAuthMode.SHARED, ["member_only", "saved"]),
+        (IntegrationAuthMode.NONE, ["member_only", "saved"]),
+    ],
+)
+def test_the_chat_refresh_adds_tools_only_from_a_shared_connection(
+    db_session: Session,
+    admin: User,
+    created: Created,
+    auth_mode: IntegrationAuthMode,
+    expected_keys: list[str],
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session, tools=("saved",), auth_mode=auth_mode
+    )
+    created.add(integration.id)
+    with patch(
+        "onyx.integrations.service.fetch_mcp_actions",
+        return_value=McpServerActions(
+            actions=[
+                _described_spec("saved", "New description."),
+                _described_spec("member_only", "Only this member's account has it."),
+            ],
+            instructions=None,
+        ),
+    ):
+        service._discover_and_sync(integration, admin, db_session, keep_missing=True)
+
+    actions = {
+        action.key: action
+        for action in list_integration_actions(integration.id, db_session)
+    }
+    assert sorted(actions) == expected_keys
+    # An existing tool still gets the server's update.
+    assert actions["saved"].description == "New description."
+
+
 def test_create_preset_keeps_client_and_host_on_the_oauth_client(
     db_session: Session, admin: User, created: Created
 ) -> None:
