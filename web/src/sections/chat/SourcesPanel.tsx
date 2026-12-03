@@ -23,14 +23,16 @@ import {
 import type { MinimalOnyxDocument, OnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { getSourceMetadata } from "@/lib/connectors/utils";
-import { openDocument } from "@/lib/search/utils";
+import { getDocumentSourceTypes, openDocument } from "@/lib/search/utils";
 import { documentIcon, isWebResult } from "@/refresh-components/WebResultIcon";
 
 const UPDATED_OPTIONS: TimeFilter[] = ["day", "week", "month", "year"];
 
-// The connector a document came from; web results count as one
-function documentSource(document: OnyxDocument): ValidSources {
-  return isWebResult(document) ? ValidSources.Web : document.source_type;
+// The connectors a document came from; web results count as one
+function documentSources(document: OnyxDocument): ValidSources[] {
+  return isWebResult(document)
+    ? [ValidSources.Web]
+    : getDocumentSourceTypes(document);
 }
 
 // Up to three of the connector's metadata entries, as the connector names them
@@ -45,7 +47,9 @@ function documentMetadata(document: OnyxDocument): string[] {
 function documentOrigin(document: OnyxDocument): string {
   if (isWebResult(document) && URL.canParse(document.link))
     return new URL(document.link).hostname.replace(/^www\./, "");
-  return getSourceMetadata(documentSource(document)).displayName;
+  return getSourceMetadata(
+    isWebResult(document) ? ValidSources.Web : document.source_type
+  ).displayName;
 }
 
 interface SourceRowProps {
@@ -145,7 +149,7 @@ export const SourcesPanel = memo(function SourcesPanel({
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [timeOpen, setTimeOpen] = useState(false);
   const available = useMemo(
-    () => [...new Set([...cited, ...others].map(documentSource))],
+    () => [...new Set([...cited, ...others].flatMap(documentSources))],
     [cited, others]
   );
   // Only this answer's connectors filter it
@@ -158,7 +162,8 @@ export const SourcesPanel = memo(function SourcesPanel({
   const singleSource = sources.size === 1 ? onlySource : undefined;
   const cutoff = time ? getTimeFilterDate(time) : null;
   const shows = (document: OnyxDocument) =>
-    (sources.size === 0 || sources.has(documentSource(document))) &&
+    (sources.size === 0 ||
+      documentSources(document).some((source) => sources.has(source))) &&
     (cutoff === null ||
       (document.updated_at !== null &&
         new Date(document.updated_at) >= cutoff)) &&

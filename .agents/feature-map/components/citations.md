@@ -377,5 +377,5 @@ of only markers stays empty.
   changes also need a citation eval.
 - By hand, ask a question that forces a search. Each marker must open a source
   card, and the toolbar "Sources" button's panel must list the same documents
-under "Cited". Reload the
+  under "Cited". Reload the
   session: the same numbers must resolve to the same documents.

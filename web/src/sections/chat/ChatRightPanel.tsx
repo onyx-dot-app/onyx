@@ -102,15 +102,15 @@ interface ChatRightPanelProps {
 /**
  * The chat's right panel, built from the output panel:
  * a tab strip with the Files list, Sources, a tab per page of the chat's
- * browser and a tab per open file, in the order that they opened, a URL bar,
- * and the active tab's content, beside the page at a width the user can
- * drag, or over it at full size. On a workspace too narrow for both it covers
- * the page. A toggle at the workspace's top end, over the chat's header or
+ * browser and a tab per open file or document, in the order that they
+ * opened, a URL bar, and the active tab's content, beside the page at a
+ * width the user can drag, or over it at full size. On a workspace too
+ * narrow for both it covers the page. A toggle at the workspace's top end, over the chat's header or
  * the open panel, opens and closes it; a chat shows it with or without files.
  * In the DOM, the toggle comes before the page while the panel is closed,
  * and before the panel's tabs while it is open, so keyboard order follows
  * what the user sees. Escape leaves full screen, then closes the active
- * file's tab, back on its tile, then closes the panel.
+ * file's tab, back on its tile, or document's tab, then closes the panel.
  */
 export const ChatRightPanel = memo(function ChatRightPanel({
   sessionId,
@@ -257,10 +257,12 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   const shownContent = contentById.get(shown);
   const shownFile = shownContent?.file;
   const shownPinned = shownContent?.pinned ?? false;
+  // The chat file that the shown file or document tab previews
+  const shownPreviewId = shownContent?.preview.file_id;
   // The strip follows the panel's tab order. The open browser shows a tab
   // per page in its place, as T3 Code lists its browser tabs among its other
-  // tabs: a globe, the page's title or host, a close button. Only file tabs
-  // move.
+  // tabs: a globe, the page's title or host, a close button. Only content
+  // tabs (files and documents) move.
   const tabs = state.tabs.flatMap((tab): PanelTabItem[] => {
     if (tab === RIGHT_PANEL_FILES_TAB)
       return [
@@ -352,9 +354,9 @@ export const ChatRightPanel = memo(function ChatRightPanel({
 
   // Focus moves when an opening comes from outside the panel (a card, a
   // citation control, the panel toggle) or a tile opens a file: to the
-  // file's preview, else to the active tab. A card that opens another
-  // version of the shown artifact counts as an opening; a new version that an
-  // unpinned tab follows does not. A switch in the tab strip leaves focus
+  // file's or document's preview, else to the active tab. A card that opens
+  // another version of the shown artifact counts as an opening; a new
+  // version that an unpinned tab follows does not. A switch in the tab strip leaves focus
   // where it is. Escape on a file goes back to its tile.
   const bodyRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<string | null>(null);
@@ -417,13 +419,14 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       return;
     }
     if (inside) return;
-    const target = shownFile
-      ? body.querySelector<HTMLElement>(
-          `[data-published-preview="${CSS.escape(shownFile.file_id)}"]`
-        )
-      : document.getElementById(panelTabDomId(shown));
+    const target =
+      shownPreviewId !== undefined
+        ? body.querySelector<HTMLElement>(
+            `[data-published-preview="${CSS.escape(shownPreviewId)}"]`
+          )
+        : document.getElementById(panelTabDomId(shown));
     target?.focus({ preventScroll: true });
-  }, [open, shown, browser.shown, shownFile, shownPinned]);
+  }, [open, shown, browser.shown, shownFile, shownPinned, shownPreviewId]);
 
   const selectTab = (tabId: string) => {
     insideChangeRef.current = true;
@@ -440,11 +443,11 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     [dispatch]
   );
   const escape = () => {
-    if (!shownFile) {
+    if (!shownContent) {
       dispatch({ type: "closePanel" });
       return;
     }
-    returnFocusRef.current = artifactKey(shownFile);
+    if (shownFile) returnFocusRef.current = artifactKey(shownFile);
     closeTab(shown);
   };
 
@@ -569,7 +572,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   closeTab(tabId);
                 }}
                 onReorder={(tabId, index) => {
-                  // Only file tabs move, among themselves
+                  // Only content tabs move, among themselves
                   const over = tabs[index];
                   if (!over) return;
                   dispatch({ type: "reorderTab", tabId, overTabId: over.id });

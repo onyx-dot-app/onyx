@@ -433,8 +433,8 @@
   Escape leaves full
   screen first, before a run's Escape stops the run; a narrow page has no
   full screen, so Escape skips that step. Then it closes the active file's
-  tab, back on its tile, or on the Files tab for a file without one, then
-  closes the panel. Multi-model turns have no sandbox, so they publish no files.
+  tab, back on its tile, or on the Files tab for a file without one, or the
+  active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
 - **A user rates, copies or shares an answer.** Copy turns markdown tables into
   tab-separated text so a spreadsheet keeps the columns. Each answer table
   also has its own copy button, which writes HTML with links and full source
@@ -818,15 +818,18 @@ answer's cited documents in citation order (`getCitations` of its packets),
 the other documents it found, and the files attached to its question, as
 Opal `LineItemButton` rows. A row shows the source icon (a web result's site
 favicon, `refresh-components/WebResultIcon.tsx:documentIcon`, one component
-per host), the title, a details line (the connector's name or
+per host, which uses the timeline's `faviconIcon`: a private host gets the
+globe and is never looked up), the title, a details line (the connector's name or
 the site's host, the age of `updated_at`, and the first three `metadata`
-entries), with none of the document's text. The details are a plain string,
+entries), with none of the document's text; an attached file's row shows
+its name. The details are a plain string,
 not markdown, so an address or URL in them is no link inside the row's
 button. On the Sources tab the panel's URL bar is the search; it matches
 what a row shows (the title, origin and metadata) and an attached file's
 name. Two filter tiles under it filter by connector (a
-multi-select; web results count as one, and only the shown answer's
-connectors apply) and by a time range on `updated_at`. The search and
+multi-select over every connector of a document,
+`lib/search/utils.ts:getDocumentSourceTypes`; web results count as one,
+and only the shown answer's connectors apply) and by a time range on `updated_at`. The search and
 filters live in the panel state (`sourcesSearch`, `sourcesConnectors`,
 `sourcesUpdated`); the Sources button clears them when it opens another
 answer (`resetSourcesFilters`). A source or time filter hides the attached

@@ -599,11 +599,8 @@ The platform architecture document provides additional context on how these impr
         await screenshotToolbarButtonHoverStates(page, "chat-internal-search");
 
         // The Sources button opens the answer's sources in the right panel
-        await aiMessage
-          .getByTestId("AgentMessage/toolbar")
-          .getByRole("button", { name: "Sources" })
-          .click();
-        const sources = page.getByRole("tabpanel", { name: "Sources" });
+        await chat.openSources();
+        const sources = chat.sourcesPanel();
         await expect(sources).toContainText("Cited");
         await expect(sources).toContainText("Q3 2025 Engineering Roadmap");
         await expect(sources).toContainText(
@@ -611,14 +608,8 @@ The platform architecture document provides additional context on how these impr
         );
 
         // A cited document without a link opens its preview as a panel tab
-        await sources.getByRole("button", { name: /Team notes\.md/ }).click();
-        await expect(
-          page.getByRole("tab", { name: "Team notes.md" })
-        ).toHaveAttribute("aria-selected", "true");
-        await expect(
-          page.getByRole("region", { name: "Preview of Team notes.md" })
-        ).toBeVisible();
-        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await chat.openSource("Team notes.md");
+        await chat.expectPreviewTab("Team notes.md");
       });
     });
 

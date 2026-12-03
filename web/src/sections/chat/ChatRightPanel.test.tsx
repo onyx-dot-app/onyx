@@ -1374,6 +1374,20 @@ describe("a document's tab", () => {
     );
   });
 
+  test("an opening from outside the panel focuses its preview, and Escape closes the tab, not the panel", async () => {
+    renderChat([[REPORT]]);
+    act(() => openPublishedFileInChat(REPORT));
+    expect(await preview("Q3 report")).toBeVisible();
+
+    update({ type: "openDocument", document: DOCUMENT });
+    const region = await preview("notes.md");
+    expect(region).toHaveFocus();
+
+    fireEvent.keyDown(region, { key: "Escape" });
+    expect(tabNames()).toEqual(["Files", "Q3 report"]);
+    expect(panel().mode).not.toBe("closed");
+  });
+
   test("puts its preview's actions in the URL bar and names the panel after the document", async () => {
     renderChat([[REPORT]]);
     update({ type: "openDocument", document: DOCUMENT });

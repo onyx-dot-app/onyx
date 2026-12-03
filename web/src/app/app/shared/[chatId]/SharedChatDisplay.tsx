@@ -63,8 +63,11 @@ export default function SharedChatDisplay({
     INITIAL_RIGHT_PANEL
   );
   // A cited or attached document opens in the right panel
-  const presentDocument = (document: MinimalOnyxDocument) =>
-    dispatchRightPanel({ type: "openDocument", document });
+  const presentDocument = useCallback(
+    (document: MinimalOnyxDocument) =>
+      dispatchRightPanel({ type: "openDocument", document }),
+    []
+  );
 
   // A shared chat has no live publishes: its load's list, or without one
   // its packets, gives the files. A reload's page of this chat gives a newer
@@ -271,6 +274,7 @@ export default function SharedChatDisplay({
                           <HumanMessage
                             content={message.message}
                             files={message.files}
+                            setPresentingDocument={presentDocument}
                             nodeId={message.nodeId}
                           />
                         </div>

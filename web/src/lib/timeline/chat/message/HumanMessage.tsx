@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { FileDescriptor } from "@/app/app/types";
+import type { MinimalOnyxDocument } from "@/lib/search/types";
 import "katex/dist/katex.min.css";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { cn, richNodes } from "@opal/utils";
@@ -135,6 +136,8 @@ interface HumanMessageProps {
   // Content and display
   content: string;
   files?: FileDescriptor[];
+  // Opens an attached file's preview; without it, a modal shows it
+  setPresentingDocument?: (document: MinimalOnyxDocument) => void;
   mentions?: ComposedMention[];
   timeSent?: string;
 
@@ -162,6 +165,7 @@ function arePropsEqual(
     prev.nodeId === next.nodeId &&
     prev.messageId === next.messageId &&
     prev.files === next.files &&
+    prev.setPresentingDocument === next.setPresentingDocument &&
     prev.mentions === next.mentions &&
     prev.timeSent === next.timeSent &&
     prev.disableSwitchingForStreaming === next.disableSwitchingForStreaming &&
@@ -174,6 +178,7 @@ function arePropsEqual(
 const HumanMessage = React.memo(function HumanMessage({
   content,
   files,
+  setPresentingDocument,
   mentions,
   timeSent,
   nodeId,
@@ -225,7 +230,10 @@ const HumanMessage = React.memo(function HumanMessage({
       gap={0}
       className="group/message relative"
     >
-      <FileDisplay files={files || []} />
+      <FileDisplay
+        files={files || []}
+        setPresentingDocument={setPresentingDocument}
+      />
       <Section flexDirection="row" justifyContent="end" height="fit" gap={0}>
         <HumanMessageBubble
           content={content}

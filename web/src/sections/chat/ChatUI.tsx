@@ -307,6 +307,7 @@ const ChatUI = React.memo(
                 stopGenerating={stopGenerating}
                 content={message.message}
                 files={message.files}
+                setPresentingDocument={setPresentingDocument}
                 mentions={message.mentions}
                 timeSent={message.timeSent}
                 messageId={message.messageId}

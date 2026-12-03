@@ -219,3 +219,32 @@ test("a connector filter from another answer hides none of this answer's sources
   expect(screen.getByText("Pricing decision")).toBeVisible();
   expect(screen.getByRole("button", { name: /All sources/ })).toBeVisible();
 });
+
+test("a document indexed through several connectors shows under each of them", async () => {
+  seed();
+  const store = useChatSessionStore.getState();
+  const tree = store.sessions.get(SESSION_ID)!.messageTree;
+  store.updateSessionData(SESSION_ID, {
+    messageTree: new Map(tree).set(2, {
+      ...tree.get(2)!,
+      documents: [
+        sourceDocument("first", "Pricing decision"),
+        {
+          ...sourceDocument("second", "Board update"),
+          source_type: ValidSources.GoogleDrive,
+          source_types: [ValidSources.GoogleDrive, ValidSources.Sharepoint],
+        },
+      ],
+    }),
+  });
+  render(<SourcesPanel setPresentingDocument={jest.fn()} />);
+
+  await act(async () =>
+    screen.getByRole("button", { name: /All sources/ }).click()
+  );
+  await act(async () =>
+    screen.getByRole("option", { name: /SharePoint/ }).click()
+  );
+  expect(screen.getByText("Board update")).toBeVisible();
+  expect(screen.queryByText("Pricing decision")).toBeNull();
+});

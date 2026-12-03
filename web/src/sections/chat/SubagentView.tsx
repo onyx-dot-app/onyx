@@ -160,6 +160,7 @@ export function SubagentView({
                           key={message.nodeId}
                           content={message.message}
                           files={message.files}
+                          setPresentingDocument={setPresentingDocument}
                           nodeId={message.nodeId}
                         />
                       );

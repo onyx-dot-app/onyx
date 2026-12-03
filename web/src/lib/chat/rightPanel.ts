@@ -93,9 +93,9 @@ export interface ChatRightPanelState {
   // open, its pages show as tabs in its place and its view stays mounted;
   // the browser selects the page that it shows.
   tabs: ChatPanelTab[];
-  // The active tab: the Files list, Sources, the browser or a file tab
+  // The active tab: the Files list, Sources, the browser or a content tab
   activeId: string;
-  // The Files list and the open file tabs by most recent use. It picks the
+  // The Files list and the open content tabs by most recent use. It picks the
   // tab after a closed one, and the tab that the panel toggle shows again.
   history: string[];
   // The panel's share of the workspace at medium size
@@ -129,13 +129,14 @@ export const INITIAL_RIGHT_PANEL: ChatRightPanelState = {
 
 export type ChatRightPanelAction =
   // Shows the panel on the Files list, Sources, the open browser or an open
-  // file tab
+  // content tab
   | { type: "showTab"; tabId: string }
   // Opens the browser and shows it
   | { type: "openBrowser" }
   // Opens the browser, which already has pages, and shows it on `show`
   | { type: "resumeBrowser"; show: boolean }
-  // Shows the panel on its last shown Files tab: the list or an open file
+  // Shows the panel on its last shown Files tab: the list or an open file or
+  // document
   | { type: "showFiles" }
   // Opens a file in its artifact's tab, pinned to its version or following
   // the newest
@@ -145,7 +146,8 @@ export type ChatRightPanelAction =
   // Closes a tab. A closed active tab gives way to the last shown Files tab,
   // else its neighbor; without one, the panel closes.
   | { type: "closeTab"; tabId: string }
-  // Moves a file tab to another file tab's place, as a drop on that tab does
+  // Moves a content tab to another content tab's place, as a drop on that
+  // tab does
   | { type: "reorderTab"; tabId: string; overTabId: string }
   | { type: "closePanel" }
   // Closes the Sources tab, and the panel when Sources is the active tab
