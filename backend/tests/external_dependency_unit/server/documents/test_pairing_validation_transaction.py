@@ -205,13 +205,18 @@ def test_a_source_that_does_not_answer_fails_the_pairing_at_the_time_limit(
 ) -> None:
     monkeypatch.setattr(factory, "REQUEST_TIMEOUT_SECONDS", 0.5)
     release = threading.Event()
-    probe_threads: list[threading.Thread] = []
+    source_probe.side_effect = lambda: release.wait(30)
+    workers: list[threading.Thread] = []
+    run_with_timeout = factory.run_with_timeout
 
-    def wait_for_release() -> None:
-        probe_threads.append(threading.current_thread())
-        release.wait(30)
+    def run_recording_the_worker(timeout: float, func: Callable[[], None]) -> None:
+        def recorded() -> None:
+            workers.append(threading.current_thread())
+            func()
 
-    source_probe.side_effect = wait_for_release
+        run_with_timeout(timeout, recorded)
+
+    monkeypatch.setattr(factory, "run_with_timeout", run_recording_the_worker)
     name = f"{_NAME_PREFIX}{uuid4().hex[:8]}"
 
     started = time.monotonic()
@@ -220,9 +225,10 @@ def test_a_source_that_does_not_answer_fails_the_pairing_at_the_time_limit(
             _associate(db_session, owner, credential, name)
     finally:
         release.set()
-        for thread in probe_threads:
-            thread.join(10)
-    assert not any(thread.is_alive() for thread in probe_threads)
+        for worker in workers:
+            worker.join(10)
+    assert workers
+    assert not any(worker.is_alive() for worker in workers)
 
     assert time.monotonic() - started < 10
     assert error.value.error_code == OnyxErrorCode.INVALID_INPUT
@@ -300,9 +306,9 @@ def test_the_caller_sees_a_credential_that_construction_refreshed(
     monkeypatch: pytest.MonkeyPatch,
     probe_error: Exception | None,
 ) -> None:
-    """Callers keep using their credential after validation, also a failed
-    one (the perm-sync crawl runs on), so a token refreshed on the
-    validation's own session must reach it."""
+    """A perm-sync attempt keeps using its credential after validation, also
+    after a failed one, so a token refreshed on the validation's own session
+    must reach it."""
     monkeypatch.setattr(factory, "INTEGRATION_TESTS_MODE", False)
     monkeypatch.setattr(registry, "has_named_capability_checks", lambda _: False)
     connector = MagicMock(spec=BaseConnector)
@@ -335,6 +341,7 @@ def test_the_caller_sees_a_credential_that_construction_refreshed(
         AccessType.PUBLIC,
         db_session,
         enforce_creation=False,
+        trigger=CapabilityCheckTrigger.PERM_SYNC_ATTEMPT,
         user=None,
     )
 
