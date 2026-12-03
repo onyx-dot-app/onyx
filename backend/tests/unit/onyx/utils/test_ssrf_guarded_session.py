@@ -297,6 +297,32 @@ def test_an_https_proxy_tunnel_goes_to_the_checked_address(server: _Server) -> N
     ] == [(_PUBLIC_IP, "public.test", "public.test")]
 
 
+@pytest.mark.usefixtures("connected")
+def test_a_proxy_tunnel_tries_the_next_allowed_address(server: _Server) -> None:
+    """When the proxy cannot open a tunnel to one address, the next allowed
+    address is tried, as a direct connection does."""
+    second_ip = "93.184.215.15"
+    proxy = f"http://127.0.0.1:{server.port}"
+
+    def two_addresses(host: str, port: Any, *args: Any, **kwargs: Any) -> list:
+        if host != "public.test":
+            return _fake_getaddrinfo(host, port, *args, **kwargs)
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port or 0))
+            for ip in (_PUBLIC_IP, second_ip)
+        ]
+
+    with (
+        patch("onyx.utils.url.socket.getaddrinfo", side_effect=two_addresses),
+        pytest.raises(requests.exceptions.ProxyError),
+    ):
+        _session(_STRICT).get(
+            "https://public.test/ok", proxies={"https": proxy}, timeout=5
+        )
+
+    assert server.paths == [f"{_PUBLIC_IP}:443", f"{second_ip}:443"]
+
+
 @pytest.mark.parametrize("proxied", [False, True])
 @pytest.mark.parametrize("answer", ["error", "empty"])
 @pytest.mark.usefixtures("connected")

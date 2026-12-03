@@ -747,8 +747,9 @@ class _ProxiedRequest(requests.PreparedRequest):
 class _SSRFGuardAdapter(HTTPAdapter):
     """Checks each request URL, and opens direct connections only to addresses
     the policy allows. Behind a proxy it resolves the host once and sends the
-    request to the first allowed address, so the proxy connects to that
-    address."""
+    request to an allowed address, so the proxy connects to that address.
+    When the proxy cannot open a tunnel to one address, it tries the next, as
+    a direct connection does."""
 
     __attrs__ = [*HTTPAdapter.__attrs__, "_policy"]
 
@@ -792,25 +793,39 @@ class _SSRFGuardAdapter(HTTPAdapter):
         hostname = parsed.hostname or ""
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
         try:
-            address = _resolve_allowed(hostname, port, self._policy)[0]
+            addresses = _resolve_allowed(hostname, port, self._policy)
         except socket.gaierror as e:
             raise requests.ConnectionError(
                 f"Failed to resolve '{hostname}' ({e})", request=request
             ) from e
-        proxied = _ProxiedRequest()
-        proxied.__dict__.update(request.copy().__dict__)
-        proxied.url, proxied.headers["Host"] = _address_url(
-            request.url, address, hostname, port
-        )
-        proxied.server_hostname = hostname
-        response = super().send(
-            proxied,
-            stream=stream,
-            timeout=timeout,
-            verify=verify,
-            cert=cert,
-            proxies={parsed.scheme: proxy},
-        )
+
+        def send_to(address: str) -> requests.Response:
+            proxied = _ProxiedRequest()
+            proxied.__dict__.update(request.copy().__dict__)
+            proxied.url, proxied.headers["Host"] = _address_url(
+                str(request.url), address, hostname, port
+            )
+            proxied.server_hostname = hostname
+            return HTTPAdapter.send(
+                self,
+                proxied,
+                stream=stream,
+                timeout=timeout,
+                verify=verify,
+                cert=cert,
+                proxies={parsed.scheme: proxy},
+            )
+
+        for address in addresses[:-1]:
+            try:
+                response = send_to(address)
+                break
+            except requests.exceptions.ProxyError:
+                # A failed tunnel or proxy connection sends no part of the
+                # request, so the next address can take it.
+                continue
+        else:
+            response = send_to(addresses[-1])
         # Redirects, cookies and callers read the request as it was sent.
         response.url = request.url
         response.request = request

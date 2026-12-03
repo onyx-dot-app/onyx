@@ -1184,11 +1184,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   in `backend/tests/integration/mock_services/mcp_test_server/` (list them with
   `ls`). Copy
   `backend/tests/integration/mock_services/mcp_test_server/run_mcp_server_no_auth.py`
-  for a new one: it takes a port argument and serves `/mcp`. A loopback URL
-  passes the SSRF guard only when the admin SSRF Protection level is
-  `DISABLED` (or `MCP_SERVER_ALLOW_LOOPBACK` seeds it). Use `127.0.0.1`, not
-  `localhost`: `localhost` is in `utils/url.py:BLOCKED_HOSTNAMES` and fails at
-  every level.
+  for a new one: it takes a port argument and serves `/mcp`. A loopback URL,
+  `localhost` included, passes the SSRF guard only when the admin SSRF
+  Protection level is `DISABLED` (or `MCP_SERVER_ALLOW_LOOPBACK` seeds it).
 - `investigate-missing-mcp-tools` **Investigate "my MCP tools are missing in chat".** In order: the server
   must have an integration (`integration.mcp_server_id`) with `enabled` true;
   the agent must link it (`persona__integration`) and

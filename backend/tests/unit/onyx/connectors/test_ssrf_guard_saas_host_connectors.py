@@ -20,7 +20,7 @@ from onyx.connectors.canvas.connector import CanvasConnector
 from onyx.connectors.capability_checks.generic_row import ssrf_refusal_in_chain
 from onyx.connectors.drupal_wiki.connector import DrupalWikiConnector
 from onyx.connectors.egnyte.connector import EgnyteConnector
-from onyx.connectors.exceptions import CredentialInvalidError
+from onyx.connectors.exceptions import ConnectorValidationError, CredentialInvalidError
 from onyx.connectors.freshdesk.connector import (
     FreshdeskConnector,
     _rate_limited_freshdesk_get,
@@ -310,3 +310,28 @@ def test_guarded_requests_have_a_timeout(guarded_get: Callable[[], None]) -> Non
         guarded_get()
 
     assert send.call_args.kwargs["timeout"] == REQUEST_TIMEOUT_SECONDS
+
+
+@pytest.mark.parametrize(
+    "hostname", ["127.0.0.1:{port}/wiki", "http://localhost:{port}"]
+)
+def test_mediawiki_refuses_a_wiki_host_before_pywikibot_sends(
+    server: _CountingServer, hostname: str
+) -> None:
+    """pywikibot retries a refused request for minutes, so the connector
+    refuses the wiki host when it is built and pywikibot never sends."""
+    with (
+        _set_level(SSRFProtectionLevel.VALIDATE_ALL),
+        patch.object(pywikibot_http, "fetch") as fetch,
+        pytest.raises(ConnectorValidationError) as raised,
+    ):
+        MediaWikiConnector(
+            hostname=hostname.format(port=server.server_address[1]),
+            categories=[],
+            pages=["Main_Page"],
+            recurse_depth=0,
+        )
+
+    assert ssrf_refusal_in_chain(raised.value)
+    fetch.assert_not_called()
+    assert server.connections == 0

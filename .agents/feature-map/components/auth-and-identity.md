@@ -214,8 +214,10 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    resolves the host once and sends the request to a checked address, with the
    original Host header and TLS name. It guards only the adapters the session
    has when it is called, so call it after the library mounts its adapters.
-   A name that does not resolve raises `requests.ConnectionError`, never
-   `SSRFException`. Connectors with a
+   A name that the policy allows but that does not resolve raises
+   `requests.ConnectionError`, not `SSRFException`; a refused name is refused
+   before any lookup. Behind a proxy that cannot open a tunnel to one checked
+   address, it tries the next. Connectors with a
    configured server address use `connectors/outbound_http.py:connector_http_session`.
    The name `localhost` follows the loopback flags; the other
    `BLOCKED_HOSTNAMES` stay refused at every level.

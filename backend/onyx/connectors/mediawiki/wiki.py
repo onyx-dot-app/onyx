@@ -14,6 +14,7 @@ from pywikibot.comms import http as pywikibot_http
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
     LoadConnector,
@@ -22,8 +23,12 @@ from onyx.connectors.interfaces import (
 )
 from onyx.connectors.mediawiki.family import family_class_dispatch
 from onyx.connectors.models import Document, HierarchyNode, ImageSection, TextSection
-from onyx.connectors.outbound_http import connector_http_session
+from onyx.connectors.outbound_http import (
+    connector_http_session,
+    connector_outbound_params,
+)
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException, validate_outbound_http_url
 
 logger = setup_logger()
 
@@ -102,6 +107,7 @@ class MediaWikiConnector(LoadConnector, PollConnector):
 
     Raises:
         ValueError: If `recurse_depth` is not an integer greater than or equal to -1.
+        ConnectorValidationError: If the SSRF Protection level refuses the wiki URL.
     """
 
     document_source_type: ClassVar[DocumentSource] = DocumentSource.MEDIAWIKI
@@ -126,6 +132,17 @@ class MediaWikiConnector(LoadConnector, PollConnector):
 
         self.batch_size = batch_size
 
+        # pywikibot retries a refused request for minutes and drops the
+        # refusal, so a refused wiki fails here, before pywikibot sends.
+        wiki_url = hostname if "://" in hostname else f"https://{hostname}"
+        try:
+            validate_outbound_http_url(
+                wiki_url, **connector_outbound_params()._asdict()
+            )
+        except (SSRFException, ValueError) as e:
+            raise ConnectorValidationError(
+                f"Invalid MediaWiki URL '{hostname}': {e}"
+            ) from e
         # pywikibot sends every request, the site detection of
         # family_class_dispatch included, through one module-level session.
         connector_http_session(pywikibot_http.session)
