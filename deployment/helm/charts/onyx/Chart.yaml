@@ -37,7 +37,8 @@ annotations:
         OpenSearch sizes its thread pools as it did with the 4-CPU limit. If
         you override opensearchJavaOpts, keep -XX:ActiveProcessorCount. If you
         set opensearch.resources.limits.cpu, set ActiveProcessorCount to that
-        limit, or remove the flag so the JVM reads the limit.
+        limit in whole cores (2 for 2000m, 1 for 1.5), or remove the flag so
+        the JVM reads the limit.
     - kind: removed
       description: configMap.MIN_THREADS_ML_MODELS. Use numThreads.
 dependencies:
