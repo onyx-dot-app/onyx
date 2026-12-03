@@ -261,7 +261,8 @@ When it fails:
   the same repository added as a personal and a company marketplace, chat
   gets the first (Architecture, Skill names). The plugin of the other
   stays on and shows "Not loaded" with the name, and the plugin and source
-  that use it (`SkillResponse.name_in_use`, filled by the naming owner).
+  that use it (`SkillResponse.name_in_use`, filled by
+  `db/skill.py:skill_user_states`).
 - A required skill rejects a toggle.
 
 ---
