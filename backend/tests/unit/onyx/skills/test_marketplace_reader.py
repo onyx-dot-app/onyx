@@ -548,6 +548,50 @@ def test_a_listed_root_folder_reads_only_its_skill_folders() -> None:
     ]
 
 
+def test_a_skill_md_link_to_a_folder_holds_no_skill() -> None:
+    # Six 20 MiB files are 120 MiB, over the 100 MiB bundle limit.
+    content = b"x" * (20 * 1024 * 1024)
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./", "skills": ["./examples"]}),
+        "examples/good/SKILL.md": skill_md("good"),
+        **{f"docs/{index}.bin": content for index in range(6)},
+    }
+    links = {"examples/other/SKILL.md": "../../docs"}
+    entry = _ready(_complete(files, links=links), "kit")
+    assert entry.skill_paths == ["examples/good"]
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["folder", "link-to-folder"])
+def test_an_mcp_path_that_is_a_folder_is_not_copied(linked: bool) -> None:
+    # Six 20 MiB files are 120 MiB, over the 100 MiB bundle limit.
+    content = b"x" * (20 * 1024 * 1024)
+    large_folder = "docs" if linked else ".mcp.json"
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./", "skills": ["./skills/kit"]}),
+        "skills/kit/SKILL.md": skill_md("kit"),
+        **{f"{large_folder}/{index}.bin": content for index in range(6)},
+    }
+    links = {".mcp.json": "docs"} if linked else {}
+    entry = _ready(_complete(files, links=links), "kit")
+    assert _bundle_paths(entry) == [".claude-plugin/plugin.json", "skills/kit/SKILL.md"]
+
+
+def test_an_mcp_path_behind_a_refused_link_blocks_the_entry() -> None:
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./", "skills": ["./skills/kit"]}),
+        "skills/kit/SKILL.md": skill_md("kit"),
+    }
+    entries = _complete(files, links={".mcp.json": "/etc/passwd"})
+    assert entries == [
+        BlockedPlugin(
+            entry_key="kit",
+            path="",
+            reason="The symbolic link at '.mcp.json' points to an absolute path. "
+            "Point it inside the repository or replace it with a regular file.",
+        )
+    ]
+
+
 def test_a_skill_folder_inside_another_listed_folder_counts_once() -> None:
     # Three 20 MiB files are 60 MiB, under the 100 MiB bundle limit.
     content = b"x" * (20 * 1024 * 1024)

@@ -983,15 +983,19 @@ the app from the same rule
     `_ARCHIVE_UNPACKED_MAX_BYTES`. The repository-wide data has no verdicts:
     `copy_repository_paths` follows links (`cp -RL`) only from the paths one
     entry's bundle keeps (its whole folder; for a root entry of listed
-    skills, the MCP files and the skill folders in each listed folder, which
-    `listed_skill_paths` finds without reading other files; the listed
+    skills, the MCP paths that resolve to regular files
+    (`repository_file_paths`) and the skill folders in each listed folder,
+    which `listed_skill_paths` finds without reading other files, where a
+    SKILL.md that resolves to a folder holds no skill; the listed
     folders and the names in them stop at `_ARCHIVE_MAX_MEMBERS`, so links
     that list one large folder again cannot grow the work), so a link
     elsewhere in the repository never blocks an entry, but a link on the way
     to a kept path does. `first_repository_file` reads the first manifest
     candidate (`MARKETPLACE_MANIFEST_PATHS`, `PLUGIN_MANIFEST_PATHS`) that
     resolves to a regular file; a candidate that is missing, a folder, or a
-    link that cannot be followed is skipped. The whole-folder copy leaves
+    link that cannot be followed is skipped. The manifest choice, the
+    SKILL.md check and the MCP paths share this rule
+    (`skills/ingest_from_github.py:_regular_file`). The whole-folder copy leaves
     out every plugin.json candidate (the built plugin.json replaces them), so
     a link there never blocks. A kept path inside another adds nothing, but
     two links to one file are two copies, and each counts toward the bundle
@@ -999,15 +1003,19 @@ the app from the same rule
     time as a checkout does, so `..` after a link goes to the parent of the
     link's target, and it skips each file and link at a path that
     `skills/bundle.py:is_dropped_bundle_path` drops (ignored files, templates,
-    `__pycache__`). A link that is absolute, has a target longer than
+    `__pycache__`). A link that is empty or absolute, has a target longer than
     `_PATH_MAX_BYTES`, leaves the repository, points to nothing, points back
     to a folder that the copy is in (the folder stack of `cp -RL`), is part
-    of a cycle, or comes after `_LINK_MAX_HOPS` others (cached resolutions
-    included) blocks the entry with a reason that names it. The copy stops at the
+    of a cycle, or would pass `_LINK_MAX_HOPS` links followed in one path
+    resolution (nested and cached links included, as Linux `MAXSYMLINKS`)
+    blocks the entry with a reason that names it. Each pending folder copy
+    holds its ancestry as one frame of a shared `_LinkFrame` chain, so its
+    memory does not grow with depth. The copy stops at the
     bundle limits (`DEFAULT_TOTAL_MAX_BYTES` for contents,
-    `ZIP_DIRECTORY_MAX_BYTES` for the file list, where each copied file and
-    each followed folder link is a `ZIP_FILE_RECORD_BYTES` record plus its
-    path, and `_PATH_MAX_BYTES` per path), and at more skipped dropped
+    `ZIP_DIRECTORY_MAX_BYTES` for the file list, where each copied file is a
+    `ZIP_FILE_RECORD_BYTES` record plus its path, and each followed folder
+    link is that record, its path and one more byte; `_PATH_MAX_BYTES` per
+    path), and at more skipped dropped
     entries than `_ARCHIVE_MAX_MEMBERS`, so link fan-out and long link
     chains cannot grow the work. An `mcpServers` path that leaves the plugin
     is skipped with a warning. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a

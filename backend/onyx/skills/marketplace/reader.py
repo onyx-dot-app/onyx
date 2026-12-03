@@ -24,6 +24,7 @@ from onyx.skills.ingest_from_github import (
     is_repository_folder,
     listed_skill_paths,
     read_repository_archive,
+    repository_file_paths,
 )
 from onyx.skills.marketplace.compare import needs_version
 from onyx.skills.marketplace.models import (
@@ -205,7 +206,14 @@ def _plugin_files(
                 ],
             )
             folder_files = copy_repository_paths(
-                repository, root, dict.fromkeys([*kept, *sorted(server_paths)])
+                repository,
+                root,
+                dict.fromkeys(
+                    [
+                        *kept,
+                        *repository_file_paths(repository, root, sorted(server_paths)),
+                    ]
+                ),
             )
         for skills in skill_lists:
             skill_folders, skills_warnings = declared_skill_folders(

@@ -4,10 +4,9 @@ import bisect
 import io
 import posixpath
 import tarfile
-from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from functools import cached_property
-from typing import Final
+from typing import Final, NamedTuple
 
 from pydantic import BaseModel, ConfigDict
 
@@ -31,8 +30,8 @@ _ARCHIVE_MAX_MEMBERS: Final[int] = 10_000
 # limit counts each file's full size, since the stream decompresses all of
 # it, and each entry's path and link target, since both are held.
 _ARCHIVE_UNPACKED_MAX_BYTES: Final[int] = 256 * 1024 * 1024
-# The most links followed in a row to resolve one path, as in Linux
-# (MAXSYMLINKS).
+# The most links followed to resolve one path, nested links included, as in
+# Linux (MAXSYMLINKS).
 _LINK_MAX_HOPS: Final[int] = 40
 # The longest path in a copy, as POSIX PATH_MAX.
 _PATH_MAX_BYTES: Final[int] = 4096
@@ -178,11 +177,13 @@ def _path_resolver(
     Callable[[str, str], tuple[str, int] | None], Callable[[str], tuple[str, int]]
 ]:
     """``real_path``, which resolves a path in a real folder, and ``follow``,
-    which resolves the target of one link. Both raise
-    ValueError with the reason of the first link that cannot be followed:
-    one that points to an absolute path, outside the repository, to nothing,
-    to a path longer than ``_PATH_MAX_BYTES``, or that is part of a cycle or
-    comes after ``_LINK_MAX_HOPS`` other links. Resolved links are cached."""
+    which resolves the target of one link. Each returns the links that the
+    resolution followed. Both raise ValueError with the reason of the first
+    link that cannot be followed: one that points to an empty or absolute
+    path, outside the repository, to nothing, to a path longer than
+    ``_PATH_MAX_BYTES``, or that is part of a cycle or comes after
+    ``_LINK_MAX_HOPS`` other links in one resolution. Resolved links are
+    cached."""
     files, links, unreadable = (
         repository.files,
         repository.links,
@@ -190,16 +191,19 @@ def _path_resolver(
     )
     sorted_paths = repository.sorted_paths
     # The real path, with no link on it, of each link followed so far, and
-    # the most links in a row, the link included, that resolving it took.
+    # how many links, the link included, resolving it followed.
     followed: dict[str, tuple[str, int]] = {}
     # The links being followed, outermost first.
     chain: list[str] = []
 
-    def real_path(path: str, base: str = "", link: str = "") -> tuple[str, int] | None:
+    def real_path(
+        path: str, base: str = "", link: str = "", budget: int = _LINK_MAX_HOPS
+    ) -> tuple[str, int] | None:
         """The real path of ``path`` in the real folder ``base``, resolved
-        one name at a time as the system does, and the most links in a row
-        that it followed; or None when a name on it is missing or a file has
-        more names after it. ``link`` is the link whose target ``path`` is."""
+        one name at a time as the system does, and how many links it
+        followed, at most ``budget``; or None when a name on it is missing or
+        a file has more names after it. ``link`` is the link whose target
+        ``path`` is."""
         real = base
         hops = 0
         for part in path.split("/"):
@@ -219,8 +223,8 @@ def _path_resolver(
             if candidate in unreadable:
                 raise ValueError(unreadable[candidate])
             if candidate in links:
-                real, link_hops = follow(candidate)
-                hops = max(hops, link_hops)
+                real, link_hops = follow(candidate, budget - hops)
+                hops += link_hops
             elif candidate in files or (
                 (index := bisect.bisect_left(sorted_paths, f"{candidate}/"))
                 < len(sorted_paths)
@@ -231,21 +235,28 @@ def _path_resolver(
                 return None
         return real, hops
 
-    def follow(link: str) -> tuple[str, int]:
-        # A cached link that would pass the hop limit here resolves again, so
-        # the error names the link past the limit.
-        if link in followed and len(chain) + followed[link][1] <= _LINK_MAX_HOPS:
+    def follow(link: str, budget: int = _LINK_MAX_HOPS) -> tuple[str, int]:
+        """The real path of the target of ``link`` and how many links,
+        ``link`` included, resolving it followed, at most ``budget``."""
+        # A cached link that would pass the budget resolves again, so the
+        # error names the link past the limit.
+        if link in followed and followed[link][1] <= budget:
             return followed[link]
         if link in chain:
             raise ValueError(
                 f"The symbolic link at '{link}' is part of a cycle of links."
             )
-        if len(chain) == _LINK_MAX_HOPS:
+        if budget == 0:
             raise ValueError(
                 f"The symbolic link at '{link}' comes after {_LINK_MAX_HOPS} "
-                "other links in a row. Replace it with a regular file."
+                "other links in one path. Replace it with a regular file."
             )
         target = links[link]
+        if not target:
+            raise ValueError(
+                f"The symbolic link at '{link}' points to an empty path. "
+                "Replace it with a regular file."
+            )
         if len(target.encode()) > _PATH_MAX_BYTES:
             raise ValueError(
                 f"The symbolic link at '{link}' points to a path longer than "
@@ -258,7 +269,7 @@ def _path_resolver(
             )
         chain.append(link)
         try:
-            resolved = real_path(target, posixpath.dirname(link), link)
+            resolved = real_path(target, posixpath.dirname(link), link, budget - 1)
         finally:
             chain.pop()
         if resolved is None:
@@ -270,6 +281,18 @@ def _path_resolver(
         return followed[link]
 
     return real_path, follow
+
+
+class _LinkFrame(NamedTuple):
+    """A folder link that a copy followed: the real folder being copied
+    when the copy met ``link``, and the frame of that copy. The folders that
+    hold the copy of the link's target are each folder of the frame chain
+    from ``folder`` down to the link's folder, so pending copies share their
+    ancestry instead of each holding a list of it."""
+
+    folder: str
+    link: str
+    parent: "_LinkFrame | None"
 
 
 def _descendants(repository: RepositoryArchive, folder: str) -> list[str]:
@@ -319,14 +342,10 @@ def copy_repository_paths(
     # Without links, no copy visits a repository entry twice, so more dropped
     # entries than the repository holds means links repeat them.
     dropped_entries = 0
-    # The real folders that the copy is in, as in the folder stack of
-    # cp -RL, by how many copies are in each.
-    held: Counter[str] = Counter()
-    # The folders that each folder being copied added to ``held``.
-    entered: list[tuple[str, ...]] = []
-    # Each folder to copy: its real path, its path in the copy, how many
-    # folders it is in (``entered`` and itself), and the folders it adds.
-    pending: list[tuple[str, str, int, tuple[str, ...]]] = []
+    # Each folder to copy: its real path, its path in the copy, and the link
+    # that led to it, whose chain names the real folders that the copy is in,
+    # as in the folder stack of cp -RL.
+    pending: list[tuple[str, str, _LinkFrame | None]] = []
     # Sorted by name, a path comes right after the paths it is inside.
     kept: list[str] = []
     for path in sorted(set(paths), key=lambda path: path.split("/")):
@@ -335,13 +354,9 @@ def copy_repository_paths(
         kept.append(path)
         resolved = real_path("/".join(part for part in (root, path) if part), "")
         if resolved is not None:
-            pending.append((resolved[0], path, 1, ()))
+            pending.append((resolved[0], path, None))
     while pending:
-        real, copy_path, depth, folders = pending.pop()
-        while len(entered) >= depth:
-            held.subtract(entered.pop())
-        entered.append(folders)
-        held.update(folders)
+        real, copy_path, frame = pending.pop()
         entries: Iterator[tuple[str, str]]
         if real in files:
             # The root itself has no path in the copy.
@@ -382,12 +397,20 @@ def copy_repository_paths(
             if path in links:
                 target, _ = follow(path)
                 if target not in files:
-                    # The folders from the one being copied down to the
-                    # link's, which the copy of the target is in.
-                    link_folders = [posixpath.dirname(path)]
-                    while link_folders[-1] != real:
-                        link_folders.append(posixpath.dirname(link_folders[-1]))
-                    if held[target] > 0 or target in link_folders:
+                    link_frame = _LinkFrame(real, path, frame)
+                    # The first frame with a folder that holds the copy: the
+                    # target is its folder or inside it, and holds its link.
+                    ancestor: _LinkFrame | None = link_frame
+                    while ancestor is not None and not (
+                        (
+                            not ancestor.folder
+                            or target == ancestor.folder
+                            or target.startswith(f"{ancestor.folder}/")
+                        )
+                        and (not target or ancestor.link.startswith(f"{target}/"))
+                    ):
+                        ancestor = ancestor.parent
+                    if ancestor is not None:
                         raise ValueError(
                             f"The symbolic link at '{path}' points to the folder "
                             f"'{target or '.'}', which holds the link in the "
@@ -396,9 +419,7 @@ def copy_repository_paths(
                     file_list_bytes += ZIP_FILE_RECORD_BYTES + path_bytes + 1
                     if file_list_bytes > ZIP_DIRECTORY_MAX_BYTES:
                         raise bundle_file_list_too_large_error(ZIP_DIRECTORY_MAX_BYTES)
-                    pending.append(
-                        (target, entry_copy_path, depth + 1, tuple(link_folders))
-                    )
+                    pending.append((target, entry_copy_path, link_frame))
                     continue
                 path = target
             content = files[path]
@@ -412,6 +433,19 @@ def copy_repository_paths(
     return copies
 
 
+def _regular_file(
+    repository: RepositoryArchive,
+    real_path: Callable[[str, str], tuple[str, int] | None],
+    path: str,
+    base: str = "",
+) -> str | None:
+    """The real path of the regular file that ``path`` in the real folder
+    ``base`` resolves to, or None when it is missing or a folder. Raises
+    ValueError for a link on it that cannot be followed."""
+    resolved = real_path(path, base)
+    return resolved[0] if resolved and resolved[0] in repository.files else None
+
+
 def first_repository_file(
     repository: RepositoryArchive, root: str, candidates: Sequence[str]
 ) -> tuple[str, bytes] | None:
@@ -422,14 +456,33 @@ def first_repository_file(
     real_path, _ = _path_resolver(repository)
     for candidate in candidates:
         try:
-            resolved = real_path(
-                "/".join(part for part in (root, candidate) if part), ""
+            real = _regular_file(
+                repository,
+                real_path,
+                "/".join(part for part in (root, candidate) if part),
             )
         except ValueError:
             continue
-        if resolved is not None and resolved[0] in repository.files:
-            return candidate, repository.files[resolved[0]]
+        if real is not None:
+            return candidate, repository.files[real]
     return None
+
+
+def repository_file_paths(
+    repository: RepositoryArchive, root: str, paths: Iterable[str]
+) -> list[str]:
+    """The ``paths`` in the folder ``root`` that resolve to regular files. A
+    path that is missing or a folder is left out. Raises ValueError for a
+    link on a path that cannot be followed."""
+    real_path, _ = _path_resolver(repository)
+    return [
+        path
+        for path in paths
+        if _regular_file(
+            repository, real_path, "/".join(part for part in (root, path) if part)
+        )
+        is not None
+    ]
 
 
 def is_repository_folder(repository: RepositoryArchive, path: str) -> bool:
@@ -445,23 +498,25 @@ def listed_skill_paths(
 ) -> list[str]:
     """The paths in the folder ``root`` that a bundle keeps for listed skill
     folders: each folder that holds SKILL.md, or else each folder directly in
-    it that holds SKILL.md, and SKILL.md at ``root``. Other files are not
-    read, and a link in a listed folder that cannot be followed holds no
+    it that holds SKILL.md, and SKILL.md at ``root``. A SKILL.md that
+    resolves to a folder holds no skill; one behind a link that cannot be
+    followed does, so the copy reports the link. Other files are not read,
+    and a folder link in a listed folder that cannot be followed holds no
     skill. Raises ValueError for a link on a listed folder that cannot be
     followed, and when the listed folders and the names in them pass
     ``_ARCHIVE_MAX_MEMBERS``, so links to large folders cannot grow the
     work."""
-    files, links, unreadable = (
-        repository.files,
-        repository.links,
-        repository.unreadable,
-    )
+    files = repository.files
     sorted_paths = repository.sorted_paths
     real_path, _ = _path_resolver(repository)
 
     def holds_skill(real: str) -> bool:
-        entry = f"{real}/{SKILL_MD_NAME}" if real else SKILL_MD_NAME
-        return entry in files or entry in links or entry in unreadable
+        # A SKILL.md link that cannot be followed keeps the folder, so the
+        # copy blocks the entry with the link's reason.
+        try:
+            return _regular_file(repository, real_path, SKILL_MD_NAME, real) is not None
+        except ValueError:
+            return True
 
     kept: list[str] = []
     scanned = 0

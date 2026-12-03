@@ -205,7 +205,9 @@ def test_a_chain_of_links_resolves_up_to_the_hop_limit() -> None:
         return RepositoryArchive(files={f"l{length}": b"end"}, links=links)
 
     assert copy_repository_paths(chain(40), "", ["l0"]) == {"l0": b"end"}
-    with pytest.raises(ValueError, match="'l40' comes after 40 other links in a row"):
+    with pytest.raises(
+        ValueError, match="'l40' comes after 40 other links in one path"
+    ):
         copy_repository_paths(chain(41), "", ["l0"])
 
 
@@ -217,8 +219,53 @@ def test_cached_links_count_toward_the_hop_limit() -> None:
         return RepositoryArchive(files={"f": b"end"}, links={"l0": "f", **links})
 
     assert copy_repository_paths(chain(40), "", [""])["l39"] == b"end"
-    with pytest.raises(ValueError, match="'l0' comes after 40 other links in a row"):
+    with pytest.raises(ValueError, match="'l0' comes after 40 other links in one path"):
         copy_repository_paths(chain(41), "", [""])
+
+
+@pytest.mark.parametrize(("second", "allowed"), [(20, True), (21, False)])
+def test_links_in_a_row_on_one_path_count_toward_the_hop_limit(
+    second: int, allowed: bool
+) -> None:
+    # "a0" follows 20 links to the folder "B", then "c0" follows ``second``
+    # links to "B/f": one lookup of "a0/c0" follows the sum, as in a checkout.
+    links = {f"a{index}": f"a{index + 1}" for index in range(19)} | {"a19": "B"}
+    links |= {f"B/c{index}": f"c{index + 1}" for index in range(second - 1)}
+    links[f"B/c{second - 1}"] = "f"
+    repository = RepositoryArchive(files={"B/f": b"end"}, links=links)
+    if allowed:
+        assert copy_repository_paths(repository, "", ["a0/c0"]) == {"a0/c0": b"end"}
+    else:
+        with pytest.raises(
+            ValueError, match="'B/c20' comes after 40 other links in one path"
+        ):
+            copy_repository_paths(repository, "", ["a0/c0"])
+
+
+def test_a_link_to_an_empty_path_is_refused() -> None:
+    repository = RepositoryArchive(
+        files={"dir/file": b"content"}, links={"dir/alias": ""}
+    )
+    with pytest.raises(
+        ValueError, match="The symbolic link at 'dir/alias' points to an empty path."
+    ):
+        copy_repository_paths(repository, "", ["dir/alias/file"])
+
+
+def test_pending_folder_links_share_their_ancestry() -> None:
+    # 100 folder links 600 folders deep: a list of the folders above each
+    # link would hold about 40 MB.
+    folder = "/".join(["a"] * 600)
+    links = {f"{folder}/l{index}": "t" for index in range(100)}
+    repository = RepositoryArchive(files={f"{folder}/t/f.md": b"x"}, links=links)
+    tracemalloc.start()
+    try:
+        copied = copy_repository_paths(repository, "", [""])
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert len(copied) == 101
+    assert peak < 4 * 1024 * 1024
 
 
 def test_a_link_to_a_path_past_the_path_limit_is_refused() -> None:
