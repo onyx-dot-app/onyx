@@ -210,6 +210,39 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # ratchet:aws-actions/configure-aws-credentials@v6.2.3
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: us-east-2
+
+      - name: Log in to ECR pull-through cache
+        uses: ./.github/actions/login-ecr-pullthrough-cache
+        with:
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - name: Create .env file for Docker Compose
+        run: |
+          cat <<EOF > deployment/docker_compose/.env
+          COMPOSE_PROFILES=s3-filestore
+          DISABLE_TELEMETRY=true
+          EOF
+
+      # The image pulls take about 30 s. They run in the background during the
+      # Python setup below.
+      - name: Start Standard Dependencies
+        env:
+          STATE_DIR: ${{ runner.temp }}/service-start
+        run: |
+          mkdir -p "$STATE_DIR"
+          cd deployment/docker_compose
+          (
+            status=0
+            docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --quiet-pull \
+              object-store minio relational_db cache opensearch || status=$?
+            echo "$status" > "$STATE_DIR/compose.status"
+          ) > "$STATE_DIR/compose.log" 2>&1 &
+
       - name: Setup Python and Install Dependencies
         uses: ./.github/actions/setup-python-and-install-dependencies
         with:
@@ -241,36 +274,13 @@ jobs:
             done
           helm dependency build deployment/helm/charts/onyx
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # ratchet:aws-actions/configure-aws-credentials@v6.2.3
-        with:
-          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
-          aws-region: us-east-2
-
-      - name: Log in to ECR pull-through cache
-        uses: ./.github/actions/login-ecr-pullthrough-cache
-        with:
-          ecr-registry: ${{ vars.ECR_REGISTRY }}
-
-      - name: Create .env file for Docker Compose
+      - name: Wait for Standard Dependencies
+        env:
+          STATE_DIR: ${{ runner.temp }}/service-start
         run: |
-          cat <<EOF > deployment/docker_compose/.env
-          COMPOSE_PROFILES=s3-filestore
-          DISABLE_TELEMETRY=true
-          EOF
-
-      - name: Set up Standard Dependencies
-        run: |
-          cd deployment/docker_compose
-          docker compose \
-            -f docker-compose.yml \
-            -f docker-compose.dev.yml \
-            up -d \
-            object-store \
-            minio \
-            relational_db \
-            cache \
-            opensearch
+          until [[ -f "$STATE_DIR/compose.status" ]]; do sleep 1; done
+          cat "$STATE_DIR/compose.log"
+          exit "$(cat "$STATE_DIR/compose.status")"
 
       - name: Run migrations
         working-directory: backend
