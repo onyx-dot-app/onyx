@@ -31,9 +31,10 @@ import MessageTime, {
 } from "@/lib/timeline/chat/message/MessageTime";
 import { HumanMessageBubble } from "@/lib/timeline/chat/message/HumanMessage";
 import { chatFindInlineKey } from "@/lib/chatFind/match";
-import type {
-  TransformedStep,
-  TurnGroup,
+import {
+  toChatTimelineEntry,
+  type TransformedStep,
+  type TurnGroup,
 } from "@/lib/timeline/chat/transformers";
 import type {
   GroupedPacket,
@@ -573,14 +574,32 @@ const AgentMessage = React.memo(function AgentMessage({
   // Copy joins the text blocks of every section, in order.
   let nextAnswerRef = 0;
 
+  // A step runs while its row still streams. Answer text that streams takes
+  // the cursor back, also over a step that never got its end packet.
+  // Citations arrive between the deltas of the text they cite.
+  const latestType = rawPackets.findLast(
+    (packet) => packet.obj.type !== PacketType.CITATION_INFO
+  )?.obj.type;
+  const textStreams =
+    latestType === PacketType.MESSAGE_START ||
+    latestType === PacketType.MESSAGE_DELTA;
+  const stepRunning =
+    !stopPacketSeen &&
+    !textStreams &&
+    (sections.at(-1)?.toolGroups ?? []).some((group) =>
+      group.steps.some(
+        (step) => toChatTimelineEntry(step).status === "streaming"
+      )
+    );
+
   return (
     <div className="group/message w-full" {...{ [GALLERY_ROOT_ATTR]: "" }}>
       {/* One cursor for the whole turn, across its sections. It stays until
-          the answer has finished, and hides while the turn waits for the user
-          to approve a tool call or answer a question. */}
+          the answer has finished. It hides while a step runs, whose own row
+          shows the work, and while the turn waits for the user. */}
       <ResponseCursorScope
         working={!isComplete}
-        hidden={toolRequests.awaiting !== null}
+        hidden={toolRequests.awaiting !== null || stepRunning}
       >
         <div
           className="flex flex-col gap-3"
