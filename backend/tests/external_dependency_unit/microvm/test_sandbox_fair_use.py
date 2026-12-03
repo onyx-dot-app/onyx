@@ -11,7 +11,8 @@ import pytest
 from redis.exceptions import RedisError
 
 from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import CacheBackend
+from onyx.cache.interface import CacheBackend, CacheLockLostError
+from onyx.cache.redis_backend import RedisCacheLock
 from onyx.microvm.models import NodeInfo
 from onyx.microvm.registry import (
     get_node_registration,
@@ -323,6 +324,21 @@ def test_an_unchecked_start_is_counted_by_later_checks(
         _start(tenant)
     _start(tenant)
     with pytest.raises(SandboxBusyError):
+        _start(tenant)
+
+
+def test_a_lost_lock_at_release_does_not_fail_the_start(
+    plans: SetPlan, new_tenant: NewTenant
+) -> None:
+    tenant = new_tenant()
+    plans(tenant, NON_PAYING)
+    release = RedisCacheLock.release
+
+    def release_then_lose(lock: RedisCacheLock) -> None:
+        release(lock)
+        raise CacheLockLostError("lease ran out")
+
+    with patch.object(RedisCacheLock, "release", release_then_lose):
         _start(tenant)
 
 

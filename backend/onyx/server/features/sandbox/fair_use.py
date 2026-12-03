@@ -266,8 +266,13 @@ def _running_non_paying_sandboxes(
 
 
 def _release(lock: CacheLock) -> None:
-    if lock.owned():
-        lock.release()
+    """Best effort: a lease that ran out or a cache error must not fail the
+    sandbox call; the lease expires on its own."""
+    try:
+        if lock.owned():
+            lock.release()
+    except (*CACHE_TRANSIENT_ERRORS, CacheLockLostError):
+        logger.warning("sandbox_fair_use_lock_release_failed", exc_info=True)
 
 
 def _hold_locks(
