@@ -115,6 +115,7 @@ export interface Skill {
   kind: "skill" | "plugin";
   available_count: number;
   needed_count: number;
+  integration_ids: number[];
   plugin: PluginDetail | null;
   marketplace: SkillMarketplace | null;
   content_locked: boolean;

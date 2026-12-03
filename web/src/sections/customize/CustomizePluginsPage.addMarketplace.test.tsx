@@ -27,18 +27,11 @@ jest.mock("@/lib/skills/cache", () => ({
   ...jest.requireActual("@/lib/skills/cache"),
   refreshSkillListsChecked: () => mockRefreshSkillLists(),
 }));
-jest.mock("@/sections/marketplaces/AddMarketplaceModal", () => ({
-  __esModule: true,
-  default: ({
-    open,
-    onAdded,
-  }: {
-    open: boolean;
-    onAdded: (marketplace: ReturnType<typeof detailFixture>) => void;
-  }) =>
-    open ? (
-      <button onClick={() => onAdded(detailFixture())}>Finish add</button>
-    ) : null,
+type OnAdded = (marketplace: ReturnType<typeof detailFixture>) => void;
+jest.mock("@/sections/marketplaces/AddMarketplaceForm", () => ({
+  AddMarketplaceForm: ({ onAdded }: { onAdded: OnAdded }) => (
+    <button onClick={() => onAdded(detailFixture())}>Finish add</button>
+  ),
 }));
 
 beforeEach(() => {
@@ -67,10 +60,13 @@ async function addFromEmptyState(): Promise<void> {
 }
 
 test.each([
-  ["/app/customize/plugins", "/app/customize/plugins#marketplaces"],
-  ["/admin/plugins", "/admin/plugins#marketplaces"],
+  [
+    "/app/customize/plugins",
+    `/app/customize/plugins?marketplaces=${detailFixture().id}`,
+  ],
+  ["/admin/plugins", `/admin/plugins?marketplaces=${detailFixture().id}`],
 ])(
-  "on %s an added marketplace opens the Marketplaces section and refreshes the plugin list",
+  "on %s an added marketplace opens in the marketplaces and refreshes the plugin list",
   async (path, target) => {
     window.history.replaceState(null, "", path);
     render(<CustomizePluginsPage />);
@@ -78,7 +74,9 @@ test.each([
     await addFromMenu();
 
     await waitFor(() =>
-      expect(window.location.pathname + window.location.hash).toBe(target)
+      expect(
+        window.location.pathname + window.location.search + window.location.hash
+      ).toBe(target)
     );
     await waitFor(() => expect(mockRefreshSkillLists).toHaveBeenCalled());
   }
@@ -91,32 +89,4 @@ test("a marketplace added from the empty state refreshes the plugin list", async
   await addFromEmptyState();
 
   await waitFor(() => expect(mockRefreshSkillLists).toHaveBeenCalled());
-});
-
-test("an added marketplace scrolls to a Marketplaces section already linked", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins#marketplaces");
-  // jsdom has no scrollIntoView; the page's own section scrolls on mount.
-  const previous = Object.getOwnPropertyDescriptor(
-    Element.prototype,
-    "scrollIntoView"
-  );
-  Element.prototype.scrollIntoView = jest.fn();
-  const section = document.createElement("div");
-  section.id = "marketplaces";
-  section.scrollIntoView = jest.fn();
-  document.body.appendChild(section);
-  try {
-    render(<CustomizePluginsPage />);
-
-    await addFromMenu();
-
-    expect(section.scrollIntoView).toHaveBeenCalled();
-  } finally {
-    section.remove();
-    if (previous) {
-      Object.defineProperty(Element.prototype, "scrollIntoView", previous);
-    } else {
-      delete (Element.prototype as Partial<Element>).scrollIntoView;
-    }
-  }
 });

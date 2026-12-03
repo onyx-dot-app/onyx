@@ -8,14 +8,16 @@ import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import IntegrationGroupAccess from "@/sections/integrations/IntegrationGroupAccess";
 import IntegrationInstallSetting from "@/sections/integrations/IntegrationInstallSetting";
+import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
+import LinkedServerUrls from "@/sections/integrations/LinkedServerUrls";
 
 interface IntegrationOverviewTabProps {
   integration: AdminIntegrationDetail;
 }
 
 /** The description beside the facts of the integration, its company
- * install setting and its group settings. The page header edits, switches
- * and deletes it. */
+ * install setting, its group settings and the plugins that use it. The page
+ * header edits and deletes it. */
 export default function IntegrationOverviewTab({
   integration,
 }: IntegrationOverviewTabProps) {
@@ -73,7 +75,11 @@ export default function IntegrationOverviewTab({
           <ContentAction
             font="main-ui-action"
             title={installation("title")}
-            description={installation("description")}
+            description={
+              integration.needs_setup
+                ? installation("needsSetup")
+                : installation("description")
+            }
             padding={0}
             fillRight
             rightChildren={
@@ -83,6 +89,8 @@ export default function IntegrationOverviewTab({
         }
       />
       <IntegrationGroupAccess integration={integration} />
+      <UsedByPlugins integrationId={integration.id} panel="admin" />
+      <LinkedServerUrls integration={integration} />
     </Section>
   );
 }

@@ -1,12 +1,5 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  setupUser,
-  waitFor,
-  within,
-} from "@tests/setup/test-utils";
-import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
+import { render, screen, setupUser, within } from "@tests/setup/test-utils";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
 import CustomizeSkillsPage from "@/sections/customize/CustomizeSkillsPage";
 import messages from "@/i18n/messages/en.json";
 import {
@@ -44,8 +37,11 @@ const off = customFixture({
   owner: { id: "user-me", email: "me@example.com" },
 });
 
-function open(chatSkills: ChatSkill[] = []) {
-  window.history.replaceState(null, "", "/app/customize/skills");
+function open(
+  chatSkills: ChatSkill[] = [],
+  path = "/app/customize/skills/installed"
+) {
+  window.history.replaceState(null, "", path);
   const fetchMock = mockFetch({
     "/api/plugins/chat-skills": chatSkills,
     "/api/plugins": {
@@ -70,24 +66,57 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test("lists the skills in groups and hides built-ins that chat does not offer", async () => {
+test("lists the installed skills in groups and hides built-ins that chat does not offer", async () => {
   open();
-  const mine = await screen.findByRole("region", { name: copy.groups.mine });
-  expect(within(mine).getByText("standup")).toBeInTheDocument();
+  // The Installed pill is open, in the same header as the catalog.
+  expect(
+    await screen.findByRole("button", { name: /^Installed \(\d+\)$/ })
+  ).toBeVisible();
   expect(
     within(
-      screen.getByRole("region", { name: copy.groups.organization })
+      await screen.findByRole("region", { name: copy.groups.organization })
     ).getByText("weekly-report")
   ).toBeInTheDocument();
+  // A skill that is not installed is in the catalog, not on this page.
+  expect(
+    screen.queryByRole("region", { name: copy.groups.mine })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Open standup" })
+  ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("region", { name: copy.groups.builtin })
   ).not.toBeInTheDocument();
 });
 
+test("the catalog lists only the skills that are not installed", async () => {
+  open([], "/app/customize/skills");
+  expect(
+    await screen.findByRole("button", { name: "Open standup" })
+  ).toBeVisible();
+  expect(screen.queryByText("weekly-report")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("region", { name: copy.groups.organization })
+  ).not.toBeInTheDocument();
+});
+
+test("the + button on a catalog item installs the skill in one click", async () => {
+  const fetchMock = open([], "/app/customize/skills");
+  await setupUser().click(
+    await screen.findByRole("button", {
+      name: messages.customize.catalog.install.replace("{name}", "standup"),
+    })
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/plugins/off-skill/enabled",
+    expect.objectContaining({ method: "PUT" })
+  );
+});
+
 test("shows the built-in skills that chat offers", async () => {
   open([
     {
-      name: "onyx:pptx",
+      name: "pptx",
       source: null,
       description: "Make slides",
       short_description: null,
@@ -102,47 +131,16 @@ test("shows the built-in skills that chat offers", async () => {
   expect(within(builtins).getByText("pptx")).toBeInTheDocument();
 });
 
-test("Turn on enables a skill that is off", async () => {
-  const fetchMock = open();
-  const mine = await screen.findByRole("region", { name: copy.groups.mine });
+test("a skill that is not installed opens from its catalog item", async () => {
+  open([], "/app/customize/skills");
   await setupUser().click(
-    within(mine).getByRole("button", { name: copy.menu.turnOn })
+    await screen.findByRole("button", { name: "Open standup" })
   );
-  expect(
-    requestBody(fetchMock, "PUT", "/api/plugins/off-skill/enabled")
-  ).toEqual({ enabled: true });
-});
-
-test("the second click of a double-click on Turn on does not open the skill", async () => {
-  window.history.replaceState(null, "", "/app/customize/skills");
-  let enabled = false;
-  mockFetch({
-    "/api/plugins": () => ({ builtins: [], customs: [{ ...off, enabled }] }),
-    "PUT /api/plugins/off-skill/enabled": () => {
-      enabled = true;
-      return { ...off, enabled };
-    },
-  });
-  render(<CustomizeSkillsPage />);
-  const mine = await screen.findByRole("region", { name: copy.groups.mine });
-  await setupUser().click(
-    within(mine).getByRole("button", { name: copy.menu.turnOn })
-  );
-  await waitFor(() =>
-    expect(
-      within(mine).queryByRole("button", { name: copy.menu.turnOn })
-    ).not.toBeInTheDocument()
-  );
-
-  fireEvent.click(within(mine).getByRole("button", { name: "Open standup" }), {
-    detail: 2,
-  });
-
-  expect(window.location.pathname).toBe("/app/customize/skills");
+  expect(window.location.pathname).toBe("/app/customize/skills/off-skill");
 });
 
 test("a synced skill names its marketplace and whether it is personal", async () => {
-  window.history.replaceState(null, "", "/app/customize/skills");
+  window.history.replaceState(null, "", "/app/customize/skills/installed");
   mockFetch({
     "/api/plugins": {
       builtins: [],
@@ -166,33 +164,5 @@ test("a synced skill names its marketplace and whether it is personal", async ()
 
   expect(
     await screen.findByText(/^from anthropic-agent-skills \(personal\)/)
-  ).toBeInTheDocument();
-});
-
-test("a skill whose name another skill keeps says it is not loaded", async () => {
-  window.history.replaceState(null, "", "/app/customize/skills");
-  mockFetch({
-    "/api/plugins": {
-      builtins: [],
-      customs: [
-        customFixture({
-          id: "held-skill",
-          name: "notes",
-          owner: { id: "other", email: "alice@example.com" },
-          name_in_use: {
-            name: "alice:notes",
-            used_by_plugin: "notes",
-            used_by_source: "alice@example.com",
-          },
-        }),
-      ],
-    },
-  });
-  render(<CustomizeSkillsPage />);
-
-  expect(
-    await screen.findByText(
-      /Not loaded: alice:notes is already used by notes \(alice@example\.com\)/
-    )
   ).toBeInTheDocument();
 });

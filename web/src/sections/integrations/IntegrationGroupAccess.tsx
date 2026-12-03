@@ -108,7 +108,7 @@ export default function IntegrationGroupAccess({
       rows={rows}
       company={integration.installation_policy}
       groups={groups ?? []}
-      disabled={saving}
+      disabled={saving || integration.needs_setup}
       onChoice={choose}
       onAdd={add}
       onRemove={remove}

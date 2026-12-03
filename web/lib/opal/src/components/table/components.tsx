@@ -156,6 +156,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
     footer,
     size = 2.75,
     prominence = "primary",
+    appearance = "cards",
     selectionBehavior = "no-select",
     onSelectionChange,
     onRowClick,
@@ -327,6 +328,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
               : undefined
           }
           isViewingSelected={isViewingSelected}
+          selectionSummary={config.selectionSummary}
           pageSize={resolvedPageSize}
           totalItems={totalItems}
           currentPage={currentPage}
@@ -384,6 +386,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
         >
           <TableElement
             aria-label={label}
+            data-appearance={appearance}
             selectionBehavior={selectionBehavior}
             width={
               Object.keys(columnWidths).length > 0

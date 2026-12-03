@@ -46,6 +46,8 @@ export function needsAttention(needs: readonly PluginNeed[]): boolean {
   return needs.some((need) => need.supported && need.state !== "on");
 }
 
-export function needTransport(need: PluginNeed): "STREAMABLE_HTTP" | "SSE" {
+export function needTransport(
+  need: Pick<PluginNeed, "transport">
+): "STREAMABLE_HTTP" | "SSE" {
   return need.transport === "sse" ? "SSE" : "STREAMABLE_HTTP";
 }

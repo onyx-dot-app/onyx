@@ -13,8 +13,8 @@ Admins manage plugins and integrations in the **Agents & Plugins** section of th
   actions, and set the install setting of each integration here.
 - **Admin Panel → Plugins** (`/admin/plugins`) lists each uploaded or synced plugin. It does not list the plugins
   of another user's personal GitHub marketplace. Only that user sees them.
-  Upload plugins and add marketplaces with **Add**. Manage marketplaces in the **Marketplaces** section below the list.
-  See [Uploaded plugins](/admins/managing_features/skills#uploaded-plugins).
+  Upload plugins and add marketplaces with **Add**. Click **Manage marketplaces**, **Marketplaces** next to **Add**,
+  to manage marketplaces. See [Uploaded plugins](/admins/managing_features/skills#uploaded-plugins).
 
 Each integration has its own access: an owner, an install setting, and the people it is shared with.
 A plugin holds skills only. It does not hold an integration and gives no access to one.
@@ -55,7 +55,8 @@ Onyx has three plugin types. Each type connects to a different kind of external 
 
     - **MCP server**: a remote MCP server.
     - **Custom API**: any REST or GraphQL API. See [OpenAPI](/admins/plugins/openapi).
-    - **From catalog**: a built-in App, such as GitHub, or a suggested MCP server, such as Linear.
+
+    To add a built-in App, such as GitHub, open **Customize → Integrations** and click its card under **Onyx**.
     The catalog does not show a built-in App that you already added.
   </Step>
 
@@ -84,20 +85,34 @@ that they own.
 
 ## The Integrations page
 
-The list shows **Name**, **Type**, **Sign-in**, **Install Setting**, and **Status** for each integration.
-Under the name, a private integration shows its owner. If you manage an integration that is not shared with you,
-the row shows **No access** and the reason. Use the type filter and the search field to find an integration.
-An integration that needs setup comes first and shows **Needs setup**. Point to the status to see the reason,
+The list shows each integration with its type next to the name, and its **Install Setting**.
+The sign-in shows on the integration's page. Under the name, a private integration shows its owner.
+If you manage an integration that is not shared with you, the row shows **No access** and the reason.
+Use the pills under the title (**All**, **MCP servers**, **Apps**) and the search field to find an integration.
+Click **...** on a row to edit its name and description, or to delete it.
+An integration that needs your attention shows a badge next to its name: **Needs setup**, **Needs reconnect**,
+or **Off**. An integration that needs setup comes first. Point to the badge to see the reason,
 for example a missing organization connection or OAuth client.
 
+The list shows ten integrations to a page. Use the arrows below it to see the next page.
+
+Under the list,
+**Requested** shows each MCP server that a plugin in the Organization library or a company marketplace needs,
+when no integration has its URL. Each row shows the URL and the plugins that use it.
+Click **Add integration** to add the server for the organization.
+If you already have an integration for the same service, for example the GitHub app for GitHub's MCP server,
+the dialog offers it. Click **Use GitHub** to link the URL to it instead of adding a second integration.
+Only admins with the organization-wide **Manage Actions** permission see **Requested**.
+
 Deleting an integration removes it from each agent and scheduled task, and deletes its connections and action settings.
-To keep an integration but stop all use of it, turn off the switch in its page header instead.
 
 ## Access and install setting
 
 Each integration has a company install setting.
 Set it in the **Install Setting** column of **Admin Panel → Integrations**,
-or on the **Overview** tab of the integration.
+or on the **Overview** tab of the integration. While an integration shows **Needs setup**,
+its install setting shows **Not available**, and you cannot change it or its **Group Access**.
+When you finish the setup, the setting that you chose when you added it applies.
 
 | Install setting | Effect |
 | --- | --- |
@@ -126,7 +141,7 @@ A group with no setting uses the company setting.
 A user in more than one group gets the most open setting of those groups.
 A user outside the groups gets the company setting.
 If the company setting is **Not available** and the user has no share,
-**Customize → Integrations** shows the integration below the others, with **No access**.
+**Customize → Integrations** does not show the integration to the user.
 
 Each user has one on/off choice for each integration. When an integration is on, the user can use it in Chat.
 The default agent uses only the integrations that a user has on. A custom agent uses each integration that it links to,
@@ -147,7 +162,7 @@ The agent editor shows a warning when the agent is shared with more people than 
 ### Share or publish a private integration
 
 The owner of a private integration, and each user who manages it, can share it. In **Customize → Integrations**,
-click **...** on the integration row or its page, then click **Share**. Add specific people. On the Enterprise plan,
+open the integration, click **...**, then click **Share**. Add specific people. On the Enterprise plan,
 you can also add groups. A share gives use of the integration only. It does not let the person change the integration.
 
 To make a private integration available to the whole organization, click **...**, then **Publish to Org**.
@@ -160,7 +175,7 @@ Click an integration to open its detail page.
 
 | Tab | Settings |
 | --- | --- |
-| **Overview** | Name, description, type, sign-in, owner, **Install Setting**, and **Group Access**. The page header holds the on/off switch and, under **More actions**, **Edit details** and **Delete** |
+| **Overview** | Name, description, type, sign-in, owner, **Install Setting**, and **Group Access**. Under **More actions**, the page header holds **Uninstall** |
 | **Configuration** | Server URL, **Import a Spec** with the base URL and endpoints, or GraphQL endpoint and schema, sign-in mode and method, OAuth client, header template, **Users Can Save Always Allow**, and the organization connection |
 | **Actions** | **Default for New Actions**, then the read-only actions and the write actions, each with **Allow**, **Ask**, or **Blocked** |
 
@@ -198,7 +213,8 @@ The first row, **Default for New Actions**, applies to each action with no setti
 and to actions that the integration adds later. Each action shows **Uses default** or **Set by admin**.
 
 Turn on **Users Can Save Always Allow** on the **Configuration** tab to let each user save **Always allow** for an
-action with the **Ask** policy. Users cannot run an action with the **Blocked** policy.
+action with the **Ask** policy. Users can always change an action to **Ask** or **Blocked** for themselves.
+Users cannot run an action with the **Blocked** policy.
 
 An Agent can also set each action of its integrations. See [Action Settings](/admins/agents/overview#action-settings).
 

@@ -31,7 +31,7 @@ function SplitCard({ aside, children, minHeight }: SplitCardProps) {
           height="auto"
           gap={1}
           padding={1}
-          className="basis-56 border-e border-border-01 max-sm:basis-40"
+          className="basis-40 shrink-0 border-e border-border-01 max-sm:basis-32"
         >
           {aside}
         </Section>

@@ -2,182 +2,223 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { IconContainer, Table, Text, type TableColumn } from "@opal/components";
-import { IllustrationContent, Section } from "@opal/layouts";
-import { SvgPlug } from "@opal/icons";
+import { Button } from "@opal/components";
+import { SvgPlug, SvgSettings } from "@opal/icons";
 import { SvgUnPlugged } from "@opal/illustrations";
-import { useScreenSize } from "@opal/hooks";
-import { useNavigation } from "@opal/navigation";
-import { customizeTabHref, integrationHref } from "@/lib/customize/paths";
+import SvgNoResult from "@opal/illustrations/no-result";
+import {
+  useNavigation,
+  useParams,
+  usePathname,
+  useSearchParams,
+} from "@opal/navigation";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { groupIntegrations } from "@/lib/customize/integrations";
+import {
+  addIntegrationHref,
+  customizeTabHref,
+  integrationHref,
+} from "@/lib/customize/paths";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
-import type { MemberIntegration } from "@/lib/integrations/types";
+import { MemberIntegration } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
-import IntegrationCatalogSection from "@/sections/integrations/IntegrationCatalogSection";
-import IntegrationKindFilter, {
-  type IntegrationKindFilterValue,
-} from "@/sections/integrations/IntegrationKindFilter";
-import CustomizeLayout from "@/sections/customize/CustomizeLayout";
-import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
-import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
+import AddIntegrationForm, {
+  parseAddIntegrationStart,
+} from "@/sections/integrations/AddIntegrationForm";
+import { integrationLogo } from "@/sections/integrations/integrationLogo";
+import { useIntegrationCatalog } from "@/sections/integrations/useIntegrationCatalog";
+import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
 import {
-  IntegrationMenu,
-  IntegrationStateControl,
-} from "@/sections/customize/IntegrationAccessControls";
+  CustomizeCatalog,
+  CustomizeEmpty,
+  type CatalogCard,
+  type CatalogGroup,
+} from "@/sections/customize/CustomizeList";
 
-const RETURN_PATH = customizeTabHref("integrations");
-
-interface CustomizeIntegrationsPageProps {
-  /** The `/new` route: the add modal opens at once. */
-  openAdd?: boolean;
-}
-
-export default function CustomizeIntegrationsPage({
-  openAdd = false,
-}: CustomizeIntegrationsPageProps) {
+export default function CustomizeIntegrationsPage() {
   const t = useTranslations("customize.integrations");
+  const tabCopy = useTranslations("customize.tabs");
   const locale = useLocale();
   const navigation = useNavigation();
-  const labels = useIntegrationLabels();
-  const { isMobile } = useScreenSize();
+  const params = useParams<{ integrationId?: string }>();
+  const pathname = usePathname();
+  const openAdd = pathname.endsWith("/new");
+  const selected = Number(params.integrationId);
   const { data, error, isLoading } = useMemberIntegrations();
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
   );
   const canAdd = isGlobalHolder || isScopedManager;
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<IntegrationKindFilterValue>("all");
+  const catalogCopy = useTranslations("customize.integrations.catalog");
+  const rowCopy = useTranslations("customize.integrations.row.status");
+  const subtitle = useTranslations("customize.skills");
+  const groupTitle = useCatalogGroupTitle();
+  const kindLabel = useTranslations("customize.integrations.kind");
 
-  // No access goes below every integration the user can use.
-  const integrations = [...(data ?? [])].sort(
-    (a, b) =>
-      Number(a.access.state === "no_access") -
-        Number(b.access.state === "no_access") ||
-      a.name.localeCompare(b.name, locale, { sensitivity: "base" })
-  );
-  const search = query.trim().toLocaleLowerCase(locale);
-  const shown = integrations.filter(
-    (integration) =>
-      (kind === "all" || integration.kind === kind) &&
-      `${integration.name} ${integration.description ?? ""}`
-        .toLocaleLowerCase(locale)
-        .includes(search)
-  );
-
-  function open(integration: MemberIntegration): void {
-    // The detail page is only for an integration the user has access to.
-    if (integration.access.state === "no_access") return;
-    navigation.go(integrationHref(integration.id));
+  function open(integrationId: number) {
+    navigation.go(integrationHref(integrationId));
   }
 
-  const detailColumns: TableColumn<MemberIntegration>[] = [
-    {
-      kind: "display",
-      id: "type",
-      title: t("columns.type"),
-      width: { weight: 16 },
-      cell: (row) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
-          {labels.shape(row)}
-        </Text>
-      ),
-    },
-    {
-      kind: "display",
-      id: "authorization",
-      title: t("columns.authorization"),
-      width: { weight: 22 },
-      cell: (row) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
-          {labels.signIn(row)}
-        </Text>
-      ),
-    },
-  ];
-  const columns: TableColumn<MemberIntegration>[] = [
-    { kind: "qualifier", content: "icon", icon: () => SvgPlug },
-    {
-      kind: "data",
-      field: "name",
-      title: t("columns.name"),
-      weight: 34,
-      truncate: true,
-      cell: (name, row) => (
-        <Text
-          font="main-ui-action"
-          color={row.access.state === "no_access" ? "text-03" : "text-04"}
-          maxLines={1}
-        >
-          {name}
-        </Text>
-      ),
-    },
-    ...(isMobile ? [] : detailColumns),
-    {
-      kind: "display",
-      id: "status",
-      title: t("columns.status"),
-      width: { weight: 24 },
-      alignment: "right",
-      cell: (row) => (
-        <Section
-          flexDirection="row"
-          justifyContent="end"
-          alignItems="center"
-          height="auto"
-          gap={1}
-        >
-          <IntegrationStateControl integration={row} returnPath={RETURN_PATH} />
-          <IntegrationMenu integration={row} />
-        </Section>
-      ),
-    },
-  ];
-
-  const controls = (
-    <>
-      <IntegrationKindFilter value={kind} onChange={setKind} />
-      {canAdd && <AddIntegrationMenu from="customize" openOnLoad={openAdd} />}
-    </>
+  const integrations = data ?? [];
+  const all = groupIntegrations(integrations, "", locale);
+  const matches = groupIntegrations(integrations, query, locale);
+  const presets = useIntegrationCatalog(canAdd);
+  const search = query.trim().toLocaleLowerCase(locale);
+  const presetMatches = presets.filter((item) =>
+    item.name.toLocaleLowerCase(locale).includes(search)
   );
 
+  // `/new` opens the add form: filled from a link, a custom API, one catalog
+  // app, or an MCP server.
+  const searchParams = useSearchParams();
+  const listCrumb = useListCrumb("integrations");
+  const addStart = openAdd
+    ? parseAddIntegrationStart(
+        searchParams,
+        (id) => presets.find((item) => item.id === id)?.preset
+      )
+    : null;
+  const toList = () => navigation.go(customizeTabHref("integrations"));
+
+  // An integration and the add form are subpages; the installed ones are in
+  // the sidebar, so the page itself is the catalog.
+  if (Number.isInteger(selected) && selected > 0)
+    return <CustomizeIntegrationPage integrationId={selected} />;
+  if (openAdd)
+    return addStart ? (
+      <AddIntegrationForm
+        key={searchParams.toString()}
+        from="customize"
+        start={addStart}
+        onClose={toList}
+        page={{ trail: [listCrumb], icon: SvgPlug }}
+      />
+    ) : null;
+
+  const card = (integration: MemberIntegration): CatalogCard => ({
+    id: String(integration.id),
+    icon: integrationLogo(integration),
+    title: integration.name,
+    description: kindLabel(integration.shape),
+    label: t("open", { name: integration.name }),
+    onOpen: () => open(integration.id),
+  });
+  const kinds = [...new Set(matches.on.map((item) => kindLabel(item.shape)))];
+  const installed: CatalogGroup[] = kinds.sort().map((title) => ({
+    title,
+    items: matches.on
+      .filter((item) => kindLabel(item.shape) === title)
+      .map(card),
+  }));
+  const available: CatalogGroup[] = CATALOG_GROUPS.map((group) => ({
+    title: groupTitle(group),
+    items:
+      group === "onyx"
+        ? presetMatches.map((item) => ({
+            id: item.id,
+            icon: item.icon,
+            title: item.name,
+            description: kindLabel("preset"),
+            label: catalogCopy("add", { name: item.name }),
+            onOpen: () =>
+              navigation.go(
+                addIntegrationHref({ kind: "preset", id: item.id })
+              ),
+            add: { label: catalogCopy("add", { name: item.name }) },
+          }))
+        : matches.available
+            .filter((integration) => catalogGroup(integration) === group)
+            .map((integration) => ({
+              ...card(integration),
+              description: description(integration),
+              add: { label: catalogCopy("add", { name: integration.name }) },
+            })),
+  }));
+
+  // An integration and the add form are subpages; the installed ones are in
+  // the sidebar, so the page itself is the catalog.
   return (
-    <CustomizeLayout
+    <CustomizeCatalog
       tab="integrations"
       query={query}
       onQueryChange={setQuery}
-      controls={controls}
+      available={available}
+      installed={installed}
       loading={isLoading}
       error={error ? t("loadFailed") : false}
-    >
-      {integrations.length === 0 ? (
-        <CustomizeEmpty
-          illustration={SvgUnPlugged}
-          title={t("empty.title")}
-          description={
-            canAdd ? t("empty.descriptionCanAdd") : t("empty.description")
-          }
-        />
-      ) : (
-        <Table
-          label={t("title")}
-          items={shown}
-          columns={columns}
-          getRowId={(row) => String(row.id)}
-          pageSize={false}
-          onRowClick={open}
-          getRowLabel={(row) => t("open", { name: row.name })}
-          emptyState={
-            <IllustrationContent
-              illustration={SvgUnPlugged}
-              title={t("noMatches.title")}
-              description={t("noMatches.description")}
+      controls={
+        canAdd && (
+          <>
+            <Button
+              prominence="tertiary"
+              icon={SvgSettings}
+              aria-label={t("adminSettings")}
+              tooltip={t("adminSettings")}
+              {...navigation.linkTo(ADMIN_ROUTES.INTEGRATIONS.path)}
             />
-          }
-        />
-      )}
-      {canAdd && <IntegrationCatalogSection from="customize" />}
-    </CustomizeLayout>
+            <AddIntegrationMenu from="customize" />
+          </>
+        )
+      }
+      empty={
+        all.available.length === 0 && presets.length === 0 ? (
+          <CustomizeEmpty
+            illustration={SvgUnPlugged}
+            title={t("empty.title")}
+            description={
+              canAdd ? t("empty.descriptionCanAdd") : t("empty.description")
+            }
+          />
+        ) : (
+          <CustomizeEmpty
+            illustration={SvgNoResult}
+            title={t("noMatches.title")}
+            description={t("noMatches.description")}
+            action={
+              <Button prominence="secondary" onClick={() => setQuery("")}>
+                {t("noMatches.clear")}
+              </Button>
+            }
+          />
+        )
+      }
+    />
   );
+
+  function description(integration: MemberIntegration): string {
+    const kind = kindLabel(integration.shape);
+    const owner = integration.access.owner_email;
+    const note =
+      integration.status.state === "not_set_up"
+        ? rowCopy("notSetUp")
+        : owner &&
+            !integration.access.is_owner &&
+            !integration.access.shared_with_everyone
+          ? catalogCopy("source.shared", { owner })
+          : null;
+    return note
+      ? subtitle("subtitle", { source: kind, description: note })
+      : kind;
+  }
+}
+
+// Organization-wide and shared integrations are both "Shared with you".
+const CATALOG_GROUPS = ["shared", "mine", "onyx"] as const;
+type CatalogGroupKey = (typeof CATALOG_GROUPS)[number];
+
+/** Where an integration the user can add comes from, as the skill and
+ * plugin catalogs group theirs. */
+function catalogGroup(integration: MemberIntegration): CatalogGroupKey {
+  const { shared_with_everyone, owner_email, is_owner } = integration.access;
+  return is_owner && !shared_with_everyone && owner_email ? "mine" : "shared";
+}
+
+function useCatalogGroupTitle(): (group: CatalogGroupKey) => string {
+  const skillGroups = useTranslations("customize.skills.groups");
+  const t = useTranslations("customize.integrations.catalog");
+  return (group) => (group === "onyx" ? t("groups.onyx") : skillGroups(group));
 }

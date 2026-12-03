@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
+  RequestedServer,
   AdminIntegration,
   AdminIntegrationDetail,
   AgentCatalogIntegration,
@@ -17,6 +18,14 @@ import type {
 export function useAdminIntegrations(enabled = true) {
   return useSWR<AdminIntegration[], Error>(
     enabled ? SWR_KEYS.adminIntegrations : null,
+    errorHandlingFetcher,
+    { onErrorRetry: skipRetryOnAuthError }
+  );
+}
+
+export function useRequestedIntegrations(enabled: boolean) {
+  return useSWR<RequestedServer[], Error>(
+    enabled ? SWR_KEYS.adminRequestedIntegrations : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );

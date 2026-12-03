@@ -1,54 +1,46 @@
 "use client";
 
-import { useNavigation } from "@opal/navigation";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
 import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import {
   Button,
-  InputTypeIn,
-  InputSingleSelect,
   MessageCard,
   Dropdown,
-  useCreateModal,
+  InputSingleSelect,
 } from "@opal/components";
-import {
-  IllustrationContent,
-  SettingsLayouts,
-  Toolbar,
-  Section,
-  toast,
-} from "@opal/layouts";
+import { IllustrationContent, Section, toast } from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
-import {
-  SvgBlocks,
-  SvgEdit,
-  SvgPlus,
-  SvgUploadCloud,
-  SvgUsers,
-} from "@opal/icons";
+import { SvgEdit, SvgPlus, SvgUploadCloud, SvgUsers } from "@opal/icons";
 import { usePluginBulkActions } from "@/sections/skills/usePluginBulkActions";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import useOnMount from "@/hooks/useOnMount";
 import useUserSkills from "@/hooks/useUserSkills";
 import AdminSkillsTable from "@/sections/skills/AdminSkillsTable";
+import { AdminListLayout } from "@/sections/customize/CustomizeList";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
-import CreateSkillModal from "@/sections/modals/skills/CreateSkillModal";
-import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
+import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
+import SkillCreatePages from "@/sections/customize/SkillCreatePages";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 import SkillLimitUsersBanner from "@/sections/skills/SkillLimitUsersBanner";
 import SkillPublishingCard from "@/sections/skills/SkillPublishingCard";
 import type { CustomSkill } from "@/lib/skills/types";
-import { stageSkillCreationDraft } from "@/lib/skills/creationDraft";
 import { refreshSkillListsChecked } from "@/lib/skills/cache";
-import { canManageSkill } from "@/lib/skills/sharing";
 import { useSettings } from "@/lib/settings/hooks";
-import { usePluginDelete, usePluginEnablement } from "@/lib/skills/hooks";
-import { adminSkillHref, newSkillHref } from "@/lib/customize/paths";
+import { usePluginEnablement } from "@/lib/skills/hooks";
+import {
+  adminSkillHref,
+  newSkillHref,
+  uploadSkillHref,
+} from "@/lib/customize/paths";
 
 export default function AdminSkillsPage() {
+  const openId = useParams<{ id?: string }>().id;
+  const creating = usePathname().endsWith("/new");
   const t = useTranslations("skills");
   const bulkCopy = useTranslations("skills.bulk");
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
@@ -63,37 +55,15 @@ export default function AdminSkillsPage() {
       if (!ok) toast.error(t("page.toasts.listRefreshFailed"));
     });
   }
-  const [deleteTarget, setDeleteTarget] = useState<CustomSkill | null>(null);
-  const deleteModal = useCreateModal();
-  // Drop the skill now, so a failed refresh does not show it.
-  const deletion = usePluginDelete({
-    noun: "skill",
-    onDeleted: async (deleted) => {
-      await refresh(
-        (current) =>
-          current && {
-            ...current,
-            customs: current.customs.filter((skill) => skill.id !== deleted.id),
-          },
-        { revalidate: false }
-      );
-    },
-  });
   const [searchQuery, setSearchQuery] = useState("");
   const [groupFilter, setGroupFilter] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
-  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [libraryOnly, setLibraryOnly] = useState(false);
   const [shareTarget, setShareTarget] = useState<CustomSkill | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useOnMount(() => {
     searchInputRef.current?.focus();
   });
-
-  async function deleteSkill() {
-    if (!deleteTarget || !canManageSkill(deleteTarget)) return;
-    if (await deletion.remove(deleteTarget)) deleteModal.toggle(false);
-  }
 
   const items = useMemo<CustomSkill[]>(
     () =>
@@ -128,11 +98,14 @@ export default function AdminSkillsPage() {
   // does not come back on when the group returns.
   if (groupFilter !== "" && activeGroupId === null) setGroupFilter("");
 
+  // The Organization library is the published skills; All adds the
+  // private ones.
   const organizationLibrary = t("adminTable.organizationLibrary");
   const visibleItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return items.filter(
       (item) =>
+        (!libraryOnly || item.published_version_number !== null) &&
         (activeGroupId === null ||
           item.group_summaries.some(
             (summary) => summary.group_id === activeGroupId
@@ -146,7 +119,7 @@ export default function AdminSkillsPage() {
             ...item.group_summaries.map((summary) => summary.group_name),
           ].some((field) => field.toLowerCase().includes(q)))
     );
-  }, [activeGroupId, items, searchQuery, organizationLibrary]);
+  }, [activeGroupId, libraryOnly, items, searchQuery, organizationLibrary]);
 
   const bulk = usePluginBulkActions({
     items: visibleItems,
@@ -154,156 +127,147 @@ export default function AdminSkillsPage() {
     noun: "skill",
   });
 
+  // A skill and the create pages are subpages in place of the list.
+  if (creating)
+    return <SkillCreatePages onImported={() => void revalidateSkills()} />;
+  if (openId)
+    return <CustomizeSkillPage key={openId} skillId={openId} from="admin" />;
+
   return (
-    <SettingsLayouts.Root width="lg" data-testid="SkillsPage/container">
-      <SettingsLayouts.Header
-        icon={SvgBlocks}
-        title={t("page.header.title")}
-        description={bulkCopy("adminDescription")}
-        actions={[
-          <Dropdown
-            key="primary"
-            open={createMenuOpen}
-            onOpenChange={setCreateMenuOpen}
-          >
-            <Dropdown.Trigger asChild>
-              <Button icon={SvgPlus}>
-                {t("page.createMenu.trigger.label")}
-              </Button>
-            </Dropdown.Trigger>
-            <Dropdown.Data
-              label={t("page.createMenu.trigger.label")}
-              items={[
-                {
-                  kind: "action",
-                  id: "scratch",
-                  icon: SvgEdit,
-                  title: t("page.createMenu.scratch.title"),
-                  description: t("page.createMenu.scratch.description", {
-                    appName,
-                  }),
-                  onSelect: () => navigation.go(newSkillHref()),
-                },
-                {
-                  kind: "action",
-                  id: "upload",
-                  icon: SvgUploadCloud,
-                  title: t("page.createMenu.upload.title"),
-                  description: t("page.createMenu.upload.description"),
-                  onSelect: () => setCreateOpen(true),
-                },
-              ]}
-            />
-          </Dropdown>,
-        ]}
-      />
-
-      <SettingsLayouts.Body>
-        {canManageOrgSkills && <SkillLimitUsersBanner />}
-        {canManageOrgSkills && (
-          <SkillReviewRequests onReviewed={() => void revalidateSkills()} />
-        )}
-        {bulk.failures}
-
-        {isLoading && <IconLoader />}
-
-        {error && !isLoading && (
-          <MessageCard
-            variant="error"
-            title={t("page.loadError.title")}
-            description={t("page.loadError.description")}
+    <AdminListLayout
+      icon={ADMIN_ROUTES.SKILLS.icon}
+      tab="skills"
+      testId="SkillsPage/container"
+      description={bulkCopy("adminDescription")}
+      sources={
+        items.some((item) => item.published_version_number !== null)
+          ? [{ value: "library", title: organizationLibrary }]
+          : []
+      }
+      source={libraryOnly ? "library" : null}
+      onSource={(next) => {
+        if (bulk.busy) return;
+        setLibraryOnly(next !== null);
+        bulk.reset();
+      }}
+      controls={[
+        <Dropdown key="primary">
+          <Dropdown.Trigger asChild>
+            <Button icon={SvgPlus}>{t("page.createMenu.trigger.label")}</Button>
+          </Dropdown.Trigger>
+          <Dropdown.Data
+            label={t("page.createMenu.trigger.label")}
+            items={[
+              {
+                kind: "action",
+                id: "scratch",
+                icon: SvgEdit,
+                title: t("page.createMenu.scratch.title"),
+                description: t("page.createMenu.scratch.description", {
+                  appName,
+                }),
+                onSelect: () => navigation.go(newSkillHref(undefined, "admin")),
+              },
+              {
+                kind: "action",
+                id: "upload",
+                icon: SvgUploadCloud,
+                title: t("page.createMenu.upload.title"),
+                description: t("page.createMenu.upload.description"),
+                onSelect: () => navigation.go(uploadSkillHref("admin")),
+              },
+            ]}
           />
-        )}
+        </Dropdown>,
+      ]}
+    >
+      {canManageOrgSkills && <SkillLimitUsersBanner />}
+      {canManageOrgSkills && (
+        <SkillReviewRequests onReviewed={() => void revalidateSkills()} />
+      )}
+      {bulk.failures}
 
-        {!isLoading && !error && (
-          <>
-            {items.length > 0 && (
-              <Toolbar
-                search={
-                  <InputTypeIn
-                    ref={searchInputRef}
-                    placeholder={t("page.search.placeholder")}
-                    value={searchQuery}
-                    readOnly={bulk.busy}
-                    onChange={(event) => {
-                      setSearchQuery(event.target.value);
+      {isLoading && <IconLoader />}
+
+      {error && !isLoading && (
+        <MessageCard
+          variant="error"
+          title={t("page.loadError.title")}
+          description={t("page.loadError.description")}
+        />
+      )}
+
+      {!isLoading && !error && (
+        <>
+          <Section height="auto" alignItems="stretch">
+            <AdminSkillsTable
+              skills={visibleItems}
+              bulk={bulk}
+              onOpen={(skill) => navigation.go(adminSkillHref(skill.id))}
+              onShare={setShareTarget}
+              onDelete={(skill) => bulk.confirmDelete([skill])}
+              search={{
+                value: searchQuery,
+                onChange: (next) => {
+                  setSearchQuery(next);
+                  bulk.reset();
+                },
+                placeholder: t("page.search.placeholder"),
+                ref: searchInputRef,
+                readOnly: bulk.busy,
+              }}
+              filters={
+                groupOptions.length > 0 && (
+                  <InputSingleSelect
+                    search
+                    placeholder={t("groups.filter.placeholder")}
+                    value={
+                      activeGroupId === null ? "all" : String(activeGroupId)
+                    }
+                    defaultOption="all"
+                    disabled={bulk.busy}
+                    options={[
+                      {
+                        value: "all",
+                        title: t("groups.filter.all"),
+                        icon: SvgUsers,
+                      },
+                      ...groupOptions.map((group) => ({
+                        value: String(group.id),
+                        title: group.name,
+                        icon: SvgUsers,
+                      })),
+                    ]}
+                    onValueChange={(value) => {
+                      setGroupFilter(value === "all" ? "" : value);
                       bulk.reset();
                     }}
-                    icon="search"
                   />
-                }
-                filters={
-                  groupOptions.length > 0
-                    ? [
-                        <InputSingleSelect
-                          key="group"
-                          search
-                          placeholder={t("groups.filter.placeholder")}
-                          value={
-                            activeGroupId === null
-                              ? "all"
-                              : String(activeGroupId)
-                          }
-                          defaultOption="all"
-                          disabled={bulk.busy}
-                          options={[
-                            {
-                              value: "all",
-                              title: t("groups.filter.all"),
-                              icon: SvgUsers,
-                            },
-                            ...groupOptions.map((group) => ({
-                              value: String(group.id),
-                              title: group.name,
-                              icon: SvgUsers,
-                            })),
-                          ]}
-                          onValueChange={(value) => {
-                            setGroupFilter(value);
-                            bulk.reset();
-                          }}
-                        />,
-                      ]
-                    : []
-                }
-                actions={bulk.toolbarActions}
-              />
-            )}
-            {visibleItems.length === 0 ? (
-              <IllustrationContent
-                illustration={SvgNoResult}
-                title={
-                  items.length === 0
-                    ? t("page.empty.noSkills.title")
-                    : t("page.empty.noMatches.title")
-                }
-                description={
-                  items.length === 0
-                    ? t("page.empty.noSkills.description")
-                    : activeGroupId !== null
-                      ? t("page.empty.noMatches.groupDescription")
-                      : t("page.empty.noMatches.description")
-                }
-              />
-            ) : (
-              <Section height="auto" alignItems="stretch">
-                <AdminSkillsTable
-                  skills={visibleItems}
-                  bulk={bulk}
-                  enablement={enablement}
-                  onOpen={(skill) => navigation.go(adminSkillHref(skill.id))}
-                  onShare={setShareTarget}
-                  onDelete={(skill) => {
-                    setDeleteTarget(skill);
-                    deleteModal.toggle(true);
-                  }}
+                )
+              }
+              actions={bulk.toolbarActions}
+              emptyState={
+                <IllustrationContent
+                  illustration={SvgNoResult}
+                  title={
+                    items.length === 0
+                      ? t("page.empty.noSkills.title")
+                      : t("page.empty.noMatches.title")
+                  }
+                  description={
+                    items.length === 0
+                      ? t("page.empty.noSkills.description")
+                      : activeGroupId !== null
+                        ? t("page.empty.noMatches.groupDescription")
+                        : t("page.empty.noMatches.description")
+                  }
                 />
-              </Section>
-            )}
-          </>
-        )}
-        {canManageOrgSkills && <SkillPublishingCard />}
-      </SettingsLayouts.Body>
+              }
+            />
+          </Section>
+        </>
+      )}
+      {canManageOrgSkills && <SkillPublishingCard />}
 
       {bulk.modals}
 
@@ -317,37 +281,6 @@ export default function AdminSkillsPage() {
           onSaved={() => void revalidateSkills()}
         />
       )}
-
-      <CreateSkillModal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onImported={() => void revalidateSkills()}
-        onContinue={(draft) => {
-          const draftId = stageSkillCreationDraft(draft);
-          setCreateOpen(false);
-          navigation.go(newSkillHref(draftId));
-        }}
-      />
-
-      <deleteModal.Provider>
-        {deleteTarget && (
-          <ConfirmEntityModal
-            danger
-            entityType={t("editor.deleteModal.entityType")}
-            entityName={deleteTarget.name}
-            additionalDetails={t("editor.delete.description")}
-            actionButtonText={t(
-              deletion.deleting
-                ? "editor.deleteModal.pendingLabel"
-                : "editor.deleteModal.label"
-            )}
-            onClose={() => {
-              if (!deletion.deleting) deleteModal.toggle(false);
-            }}
-            onSubmit={() => void deleteSkill()}
-          />
-        )}
-      </deleteModal.Provider>
-    </SettingsLayouts.Root>
+    </AdminListLayout>
   );
 }

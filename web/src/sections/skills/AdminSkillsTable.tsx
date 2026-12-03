@@ -1,20 +1,24 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
   Dropdown,
-  InputSwitch,
-  Table,
   Text,
   type TableColumn,
+  type SearchableTableSearch,
 } from "@opal/components";
+import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import { Content, Section } from "@opal/layouts";
-import { SvgMoreHorizontal, SvgShare, SvgTrash } from "@opal/icons";
 import {
-  useInstallationPolicyCopy,
-  type PluginEnablement,
-} from "@/lib/skills/hooks";
+  SvgArrowUpRight,
+  SvgMoreHorizontal,
+  SvgShare,
+  SvgXCircle,
+} from "@opal/icons";
+import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 import { canShareSkill, hasUnpublishedChanges } from "@/lib/skills/sharing";
 import type { CustomSkill } from "@/lib/skills/types";
@@ -24,28 +28,32 @@ import type { PluginBulkActions } from "@/sections/skills/usePluginBulkActions";
 interface AdminSkillsTableProps {
   skills: CustomSkill[];
   bulk: Pick<PluginBulkActions, "selectedIds" | "select" | "busy">;
-  enablement: Pick<PluginEnablement, "isPending" | "enabledOf" | "setEnabled">;
   onOpen: (skill: CustomSkill) => void;
   onShare: (skill: CustomSkill) => void;
   onDelete: (skill: CustomSkill) => void;
   /** The table's name. @default "Custom skills" */
   label?: string;
-  /** The Source cell. @default the Organization library or the owner */
-  source?: (skill: CustomSkill) => string;
   /** Whether a row can be selected. @default every row */
   canSelect?: (skill: CustomSkill) => boolean;
+  /** The search bar above the rows, with its filters and bulk actions. */
+  search?: SearchableTableSearch;
+  filters?: ReactNode;
+  actions?: ReactNode;
+  emptyState?: ReactNode;
 }
 
 export default function AdminSkillsTable({
   skills,
   bulk,
-  enablement,
   onOpen,
   onShare,
   onDelete,
   label,
-  source,
   canSelect,
+  search,
+  filters,
+  actions,
+  emptyState,
 }: AdminSkillsTableProps) {
   const t = useTranslations("skills.adminTable");
   const skillCopy = useTranslations("skills");
@@ -53,6 +61,7 @@ export default function AdminSkillsTable({
   const cardCopy = useTranslations("cards");
   const format = useFormatter();
   const policyCopy = useInstallationPolicyCopy();
+  const menuCopy = useTranslations("customize.skills.menu");
   const { isMobile } = useScreenSize();
 
   const columns: TableColumn<CustomSkill>[] = [
@@ -65,15 +74,13 @@ export default function AdminSkillsTable({
       kind: "data",
       field: "name",
       title: t("columns.name"),
-      weight: 34,
+      weight: 42,
       truncate: true,
       cell: (name, skill) => (
-        <Content
+        <AdminNameCell
           icon={skillIcon(skill)}
           title={name}
           description={skill.description}
-          titleMaxLines={1}
-          descriptionMaxLines={1}
           badge={
             skill.is_valid === false
               ? { title: tagCopy("invalid"), color: "error" }
@@ -93,24 +100,9 @@ export default function AdminSkillsTable({
     },
     {
       kind: "display",
-      id: "source",
-      title: t("columns.source"),
-      width: { weight: 18 },
-      cell: (skill) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
-          {source
-            ? source(skill)
-            : skill.published_version_number !== null
-              ? t("organizationLibrary")
-              : (skill.owner?.email ?? t("noOwner"))}
-        </Text>
-      ),
-    },
-    {
-      kind: "display",
       id: "version",
       title: t("columns.version"),
-      width: { weight: 12 },
+      width: { weight: 10 },
       cell: (skill) => (
         <Text font="main-ui-body" color="text-03" maxLines={1}>
           {t("version", {
@@ -127,13 +119,18 @@ export default function AdminSkillsTable({
       kind: "display",
       id: "audience",
       title: t("columns.audience"),
-      width: { weight: 20 },
+      width: { weight: 26 },
       cell: (skill) => (
         <Section gap={0} alignItems="stretch" height="auto">
-          <Text font="main-ui-body" color="text-03" maxLines={1}>
+          <Text
+            font="main-ui-body"
+            color="text-03"
+            maxLines={1}
+            overflowTooltip
+          >
             {skill.public_permission === null
               ? skill.is_personal
-                ? t("private")
+                ? (skill.owner?.email ?? t("private"))
                 : t("shared")
               : policyCopy.label(skill.installation_policy, {
                   scope: "skill",
@@ -165,29 +162,6 @@ export default function AdminSkillsTable({
       ),
     },
     {
-      kind: "display",
-      id: "enabled",
-      width: { fixed: 64 },
-      cell: (skill) => (
-        <Section
-          width="auto"
-          height="auto"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <InputSwitch
-            aria-label={skill.name}
-            checked={enablement.enabledOf(skill)}
-            disabled={
-              bulk.busy || enablement.isPending(skill.id) || !skill.can_toggle
-            }
-            onCheckedChange={(checked) =>
-              void enablement.setEnabled(skill, checked)
-            }
-          />
-        </Section>
-      ),
-    },
-    {
       kind: "actions",
       cell: (skill) => (
         <Section
@@ -195,7 +169,7 @@ export default function AdminSkillsTable({
           height="auto"
           onClick={(event) => event.stopPropagation()}
         >
-          <Dropdown align="end">
+          <Dropdown align="end" width={40}>
             <Dropdown.Trigger asChild>
               <Button
                 size="sm"
@@ -208,6 +182,13 @@ export default function AdminSkillsTable({
             <Dropdown.Data
               label={t("menu", { name: skill.name })}
               items={[
+                {
+                  kind: "action",
+                  id: "open",
+                  icon: SvgArrowUpRight,
+                  title: t("viewDetails"),
+                  onSelect: () => onOpen(skill),
+                },
                 ...(canShareSkill(skill)
                   ? [
                       {
@@ -225,8 +206,8 @@ export default function AdminSkillsTable({
                     {
                       kind: "action",
                       id: "delete",
-                      icon: SvgTrash,
-                      title: t("delete"),
+                      icon: SvgXCircle,
+                      title: menuCopy("uninstall"),
                       danger: true,
                       disabled: !skill.can_delete,
                       onSelect: () => onDelete(skill),
@@ -240,25 +221,27 @@ export default function AdminSkillsTable({
       ),
     },
   ];
-  // A phone has no room for the detail columns: the name, switch and menu.
+  // A phone has no room for the detail columns: the name and menu.
   const phoneColumns = columns
-    .filter((column) => column.kind !== "display" || column.id === "enabled")
+    .filter((column) => column.kind !== "display")
     .map((column) =>
       column.kind === "data" ? { ...column, weight: 100 } : column
     );
 
   return (
-    <Table
+    <AdminTable
       label={label ?? t("label")}
       items={skills}
       columns={isMobile ? phoneColumns : columns}
       getRowId={(skill) => skill.id}
-      pageSize={false}
+      initialColumnVisibility={{ version: false }}
       selectionBehavior="multi-select"
       values={bulk.selectedIds}
       onSelectionChange={bulk.select}
       onRowClick={onOpen}
       getRowLabel={(skill) => t("open", { name: skill.name })}
+      emptyState={emptyState}
+      {...(search ? { search, filters, actions } : {})}
     />
   );
 }

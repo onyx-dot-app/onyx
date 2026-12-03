@@ -4,9 +4,9 @@ import { Button, Pagination, SelectButton } from "@opal/components";
 import { Text } from "@opal/components";
 import { useTableSize } from "@opal/components/table/TableSizeContext";
 import { SvgEye, SvgXCircle } from "@opal/icons";
-import { textChunks } from "@opal/components/text/chunks";
+import { richNodes } from "@opal/utils";
 import { useOpalStrings, type OpalStrings } from "@opal/strings";
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -33,6 +33,10 @@ interface FooterSelectionModeProps {
   isViewingSelected?: boolean;
   /** Clears all selections. */
   onClear?: () => void;
+  /** Show the selection count, hint and buttons. Off, the footer is the
+   * summary footer: the range at the start and the pages at the end.
+   * @default true */
+  selectionSummary?: boolean;
   /** Number of items displayed per page. */
   pageSize: number;
   /** Total number of items across all pages. */
@@ -107,6 +111,27 @@ function getSelectionMessage(
 export default function Footer(props: FooterProps) {
   const resolvedSize = useTableSize();
   const isSmall = resolvedSize === 2.25;
+  // A selection table whose page shows the count itself has the summary
+  // footer, so every table reads the same: the range at the start, the
+  // pages at the end.
+  const summary =
+    props.mode === "summary"
+      ? props
+      : props.selectionSummary === false
+        ? {
+            rangeStart:
+              props.totalItems === 0
+                ? 0
+                : (props.currentPage - 1) * props.pageSize + 1,
+            rangeEnd: Math.min(
+              props.currentPage * props.pageSize,
+              props.totalItems
+            ),
+            totalItems: props.totalItems,
+            units: props.units,
+            leftExtra: undefined,
+          }
+        : null;
   return (
     <div
       className="table-footer flex w-full items-center justify-between border-t border-border-01"
@@ -114,50 +139,54 @@ export default function Footer(props: FooterProps) {
     >
       {/* Left side */}
       <div className="flex items-center gap-1 px-1">
-        {props.mode === "selection" ? (
-          <SelectionLeft
-            selectionState={props.selectionState}
-            multiSelect={props.multiSelect}
-            selectedCount={props.selectedCount}
-            onView={props.onView}
-            isViewingSelected={props.isViewingSelected}
-            onClear={props.onClear}
-            isSmall={isSmall}
-          />
-        ) : (
+        {summary ? (
           <>
             <SummaryLeft
-              rangeStart={props.rangeStart}
-              rangeEnd={props.rangeEnd}
-              totalItems={props.totalItems}
-              units={props.units}
+              rangeStart={summary.rangeStart}
+              rangeEnd={summary.rangeEnd}
+              totalItems={summary.totalItems}
+              units={summary.units}
               isSmall={isSmall}
             />
-            {props.leftExtra}
+            {summary.leftExtra}
           </>
+        ) : (
+          props.mode === "selection" && (
+            <SelectionLeft
+              selectionState={props.selectionState}
+              multiSelect={props.multiSelect}
+              selectedCount={props.selectedCount}
+              onView={props.onView}
+              isViewingSelected={props.isViewingSelected}
+              onClear={props.onClear}
+              isSmall={isSmall}
+            />
+          )
         )}
       </div>
 
       {/* Right side */}
       <div className="flex items-center gap-2 px-1 py-2">
-        {props.mode === "selection" ? (
-          <Pagination
-            variant="count"
-            pageSize={props.pageSize}
-            totalItems={props.totalItems}
-            currentPage={props.currentPage}
-            totalPages={props.totalPages}
-            onChange={props.onPageChange}
-            units={props.units}
-            size={isSmall ? "sm" : "md"}
-          />
-        ) : (
+        {summary ? (
           <Pagination
             currentPage={props.currentPage}
             totalPages={props.totalPages}
             onChange={props.onPageChange}
             size={isSmall ? "md" : "lg"}
           />
+        ) : (
+          props.mode === "selection" && (
+            <Pagination
+              variant="count"
+              pageSize={props.pageSize}
+              totalItems={props.totalItems}
+              currentPage={props.currentPage}
+              totalPages={props.totalPages}
+              onChange={props.onPageChange}
+              units={props.units}
+              size={isSmall ? "sm" : "md"}
+            />
+          )
         )}
       </div>
     </div>
@@ -260,21 +289,20 @@ function SummaryLeft({
 }: SummaryLeftProps) {
   const strings = useOpalStrings();
   const suffix = units ? ` ${units}` : "";
-  const bodyFont = isSmall ? "secondary-body" : "main-ui-muted";
-  const monoFont = isSmall ? "secondary-mono" : "main-ui-mono";
-  // The range is an LTR isolate so "1~10" keeps its digit order in RTL copy.
-  const range = (
-    <Text font={monoFont} color="text-03" dir="ltr">
-      {`${strings.formatNumber(rangeStart)}~${strings.formatNumber(rangeEnd)}`}
-    </Text>
+  const font = isSmall ? "secondary-body" : "main-ui-body";
+  // One text run, so words keep normal spacing. The range is an LTR isolate
+  // so "1–10" keeps its digit order in RTL copy.
+  const summary = strings.showing(
+    <bdi dir="ltr">
+      {`${strings.formatNumber(rangeStart)}–${strings.formatNumber(rangeEnd)}`}
+    </bdi>,
+    `${strings.formatNumber(totalItems)}${suffix}`
   );
-  const total = (
-    <Text font={monoFont} color="text-03">
-      {`${strings.formatNumber(totalItems)}${suffix}`}
-    </Text>
-  );
-  const parts = textChunks(strings.showing(range, total), bodyFont, "text-03");
   return (
-    <div className="flex flex-row items-center w-fit h-fit px-1">{parts}</div>
+    <div className="flex flex-row items-center w-fit h-fit px-1">
+      <Text font={font} color="text-03">
+        {richNodes(Children.toArray(summary))}
+      </Text>
+    </div>
   );
 }

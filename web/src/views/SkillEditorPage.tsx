@@ -6,12 +6,7 @@ import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { Button, Tooltip, useCreateModal } from "@opal/components";
 import { SvgAlertTriangle, SvgBlocks } from "@opal/icons";
-import {
-  ConfirmationModalLayout,
-  Section,
-  SettingsLayouts,
-  toast,
-} from "@opal/layouts";
+import { ConfirmationModalLayout, toast } from "@opal/layouts";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { refreshSkillListsChecked } from "@/lib/skills/cache";
 import {
@@ -46,8 +41,10 @@ import { useUser } from "@/providers/UserProvider";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import { useSkillLimitCopy } from "@/lib/skills/hooks";
-import { customizeTabHref, skillHref } from "@/lib/customize/paths";
-import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
+import { usePanel } from "@/lib/customize/hooks";
+import { skillPageHref, skillsHref } from "@/lib/customize/paths";
+import { CreatePage } from "@/sections/customize/CustomizePanel";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
 import SkillBundleEditor, {
   bundleFiles,
   uploadPaths,
@@ -63,14 +60,15 @@ interface SkillEditorPageProps {
   draftId?: string;
 }
 
-/** Creates a skill in the same files-and-SKILL.md editor as the Contents tab
- * of a skill. An existing skill is edited in place on that tab. */
+/** Creates a skill on its own page under the Skills list, in the same
+ * files-and-SKILL.md editor as the Contents tab of a skill. */
 export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
   const t = useTranslations("skills");
   const contentsCopy = useTranslations("customize.skillPage.contents");
-  const tabCopy = useTranslations("customize.tabs");
+  const skillsCrumb = useListCrumb("skills");
   const { describeError } = useSkillLimitCopy();
   const navigation = useNavigation();
+  const panel = usePanel();
   const { user } = useUser();
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
@@ -136,6 +134,10 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
     onDiscard: draftId ? () => discardSkillCreationDraft(draftId) : undefined,
   });
 
+  function toList() {
+    navigation.go(skillsHref(panel));
+  }
+
   // An inspected SKILL.md bundle replaces the text, so lock it meanwhile.
   const busy = isPreparingFiles || isUploadingFiles || isSaving;
 
@@ -156,9 +158,7 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
 
   function handleCancel() {
     if (busy) return;
-    unsavedChanges.requestLeave(() =>
-      navigation.go(customizeTabHref("skills"))
-    );
+    unsavedChanges.requestLeave(toList);
   }
 
   async function applyBundle(upload: PreparedSkillFilesUpload) {
@@ -241,7 +241,7 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
         if (!ok) toast.error(t("page.toasts.listRefreshFailed"));
       });
       toast.success(t("editor.toasts.created", { name: created.name }));
-      navigation.go(skillHref(created.id), { replace: true });
+      navigation.go(skillPageHref(created.id, panel), { replace: true });
     } catch (err) {
       const taken = takenPluginName(err);
       if (taken !== null) {
@@ -262,70 +262,70 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
 
   return (
     <form
-      className="h-full w-full"
+      className="contents"
       data-testid="SkillEditorPage/container"
       onSubmit={handleSave}
     >
-      <SettingsLayouts.Root width="lg">
-        <SettingsLayouts.Header
-          back={
-            <BackLink
-              to={customizeTabHref("skills")}
-              label={tabCopy("skills")}
-            />
-          }
-          icon={SvgBlocks}
-          title={name || t("editor.header.createTitle")}
-          description={t("editor.header.createDescription")}
-          stackActionsOnMobile
-          actions={[
-            <Button
-              key="cancel"
-              type="button"
-              prominence="secondary"
-              onClick={handleCancel}
-            >
-              {t("editor.header.cancel")}
-            </Button>,
-            <Tooltip key="save" tooltip={createTooltip} side="bottom">
-              <Button disabled={!canCreate} type="submit">
-                {isSaving
-                  ? t("editor.header.save.pendingLabel")
-                  : t("editor.header.save.label")}
+      <CreatePage
+        trail={[skillsCrumb]}
+        icon={SvgBlocks}
+        parts={{
+          title: name || t("editor.header.createTitle"),
+          description: t("editor.header.createDescription"),
+          body: (
+            <>
+              <SkillBundleEditor
+                files={files}
+                editing
+                text={text}
+                onTextChange={setText}
+                preview={parsed.ok ? parsed.instructions : text}
+                mode={mode}
+                onModeChange={setMode}
+                busy={busy}
+                onAdd={handleAdd}
+                onRemove={(path) =>
+                  setRemoved((current) => new Set([...current, path]))
+                }
+                onPreparingChange={setIsPreparingFiles}
+                addedFileNote={t("editor.files.addedOnCreate")}
+              />
+              <SkillSharingSummary
+                title={t("editor.creationAccess.title")}
+                draft={sharingDraft}
+                count={1}
+                configureLabel={t("editor.management.sharing.edit.label")}
+                disabled={busy}
+                onConfigure={() => setShareOpen(true)}
+              />
+            </>
+          ),
+          footer: (
+            <>
+              <Button
+                type="button"
+                prominence="secondary"
+                onClick={handleCancel}
+              >
+                {t("editor.header.cancel")}
               </Button>
-            </Tooltip>,
-          ]}
-        />
-
-        <SettingsLayouts.Body>
-          <Section gap={4} alignItems="stretch" height="auto">
-            <SkillBundleEditor
-              files={files}
-              editing
-              text={text}
-              onTextChange={setText}
-              preview={parsed.ok ? parsed.instructions : text}
-              mode={mode}
-              onModeChange={setMode}
-              busy={busy}
-              onAdd={handleAdd}
-              onRemove={(path) =>
-                setRemoved((current) => new Set([...current, path]))
-              }
-              onPreparingChange={setIsPreparingFiles}
-              addedFileNote={t("editor.files.addedOnCreate")}
-            />
-            <SkillSharingSummary
-              title={t("editor.creationAccess.title")}
-              draft={sharingDraft}
-              count={1}
-              configureLabel={t("editor.management.sharing.edit.label")}
-              disabled={busy}
-              onConfigure={() => setShareOpen(true)}
-            />
-          </Section>
-        </SettingsLayouts.Body>
-      </SettingsLayouts.Root>
+              <Tooltip tooltip={createTooltip} side="top">
+                <Button disabled={!canCreate} type="submit">
+                  {isSaving
+                    ? t("editor.header.save.pendingLabel")
+                    : t("editor.header.save.label")}
+                </Button>
+              </Tooltip>
+            </>
+          ),
+        }}
+        canLeave={() => {
+          if (busy) return false;
+          if (!isDirty) return true;
+          unsavedChanges.requestLeave(toList);
+          return false;
+        }}
+      />
 
       <ShareSkillModal
         mode="create"

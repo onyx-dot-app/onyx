@@ -30,6 +30,8 @@ interface IntegrationConnectButtonProps {
   onConnectFailed?: () => void;
   /** Called before a blocked popup moves the sign-in to this tab. */
   onRedirect?: () => void;
+  label?: { text: string; ariaLabel: string };
+  onBeforeConnect?: () => Promise<void>;
 }
 
 /** Connect, Reconnect, Disconnect or "Ask your admin" for one integration. */
@@ -41,6 +43,8 @@ export default function IntegrationConnectButton({
   onConnected,
   onConnectFailed,
   onRedirect,
+  label,
+  onBeforeConnect,
 }: IntegrationConnectButtonProps) {
   const t = useTranslations("plugins.member.connection");
   const { mutate } = useSWRConfig();
@@ -69,6 +73,17 @@ export default function IntegrationConnectButton({
   }
 
   async function connect() {
+    if (onBeforeConnect) {
+      setBusy(true);
+      try {
+        await onBeforeConnect();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : t("failed"));
+        setBusy(false);
+        return;
+      }
+      setBusy(false);
+    }
     if (integration.auth_method === "api_key") {
       setCredentialsOpen(true);
       return;
@@ -117,17 +132,20 @@ export default function IntegrationConnectButton({
         <span ref={connectRef} className="contents">
           <Button
             key="connect"
-            size="md"
-            prominence={action === "reconnect" ? "primary" : "secondary"}
-            icon={busy ? IconLoader : SvgKey}
+            // As the Install button of a page it has the page buttons' size.
+            size={label ? undefined : "md"}
+            prominence={
+              label || action === "reconnect" ? "primary" : "secondary"
+            }
+            icon={busy ? IconLoader : label ? undefined : SvgKey}
             disabled={busy}
-            aria-label={t(`${action}.ariaLabel`, { name })}
+            aria-label={label?.ariaLabel ?? t(`${action}.ariaLabel`, { name })}
             onClick={(event) => {
               event.stopPropagation();
               void connect();
             }}
           >
-            {t(`${action}.label`)}
+            {label?.text ?? t(`${action}.label`)}
           </Button>
         </span>
       ) : askAdmin ? (

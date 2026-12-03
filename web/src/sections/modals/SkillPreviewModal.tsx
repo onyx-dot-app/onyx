@@ -1,20 +1,32 @@
 "use client";
 
 import type { RichStr } from "@opal/types";
+import { richNodes } from "@opal/utils";
 import { IconLoader } from "@opal/loaders";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
-import { Button, CompactMarkdown, MessageCard, Text } from "@opal/components";
-import { SvgBlocks } from "@opal/icons";
-import { Modal } from "@opal/components";
+import {
+  Button,
+  Card,
+  CompactMarkdown,
+  CopyButton,
+  MessageCard,
+  Text,
+  TextButton,
+  Modal,
+} from "@opal/components";
+import {
+  SvgBlocks,
+  SvgChevronDown,
+  SvgChevronRight,
+  SvgCode,
+  SvgEdit,
+} from "@opal/icons";
 import { CardGrid, Section } from "@opal/layouts";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { SkillPreview } from "@/lib/skills/types";
-import InstructionsDisplayModeToggle, {
-  type InstructionsDisplayMode,
-} from "@/sections/skills/InstructionsDisplayModeToggle";
 
 interface SkillPreviewModalProps {
   open: boolean;
@@ -38,67 +50,122 @@ type SkillPreviewDetailsProps = Pick<
 
 interface SkillInstructionsPanelProps {
   instructionsMarkdown: string;
+  /** Shown in a folded Frontmatter section above the instructions. */
+  frontmatter?: { name: string; description: string };
+  /** Shows an edit button that calls this. */
+  onEdit?: () => void;
+  /** Shows the edit button disabled, with this reason as its tooltip. */
+  editDisabledReason?: string;
 }
 
+/** A SKILL.md: folded frontmatter, then the instructions rendered, with copy,
+ * source and edit buttons. */
 export function SkillInstructionsPanel({
   instructionsMarkdown,
+  frontmatter,
+  onEdit,
+  editDisabledReason,
 }: SkillInstructionsPanelProps) {
-  const t = useTranslations("skills.modals");
-  const [instructionsDisplayMode, setInstructionsDisplayMode] =
-    useState<InstructionsDisplayMode>("rendered");
-  const contentBox = useRef<HTMLDivElement>(null);
-  // The two modes have different heights. Keep the box at the tallest height
-  // seen (in rem) for these instructions, so a toggle does not move the
-  // content below it or resize a modal.
-  const [held, setHeld] = useState<{ text: string; rem: number } | null>(null);
-  const minHeight = held?.text === instructionsMarkdown ? held.rem : undefined;
-
-  function changeDisplayMode(mode: InstructionsDisplayMode) {
-    const box = contentBox.current;
-    if (box) {
-      const rootPx = parseFloat(
-        getComputedStyle(document.documentElement).fontSize
-      );
-      setHeld({ text: instructionsMarkdown, rem: box.offsetHeight / rootPx });
-    }
-    setInstructionsDisplayMode(mode);
-  }
+  const t = useTranslations("skills.modals.preview.instructions");
+  const [source, setSource] = useState(false);
+  const [frontmatterOpen, setFrontmatterOpen] = useState(false);
+  const frontmatterText = frontmatter
+    ? `name: ${frontmatter.name}\ndescription: ${frontmatter.description}`
+    : null;
+  const fullText = frontmatterText
+    ? `---\n${frontmatterText}\n---\n\n${instructionsMarkdown}`
+    : instructionsMarkdown;
 
   return (
-    <Section gap={1} height="auto" alignItems="stretch">
-      <Section
-        flexDirection="row"
-        justifyContent="between"
-        height="auto"
-        gap={2}
-      >
-        <Text font="main-ui-action" color="text-05">
-          {t("preview.instructions.title")}
-        </Text>
-        <InstructionsDisplayModeToggle
-          value={instructionsDisplayMode}
-          onChange={changeDisplayMode}
-        />
-      </Section>
-      <Section
-        ref={contentBox}
-        height="auto"
-        minHeight={minHeight}
-        justifyContent="start"
-        padding={3}
-        gap={0}
-        alignItems="stretch"
-        className="rounded-lg border border-border overflow-y-auto overflow-x-hidden bg-background-neutral-00 max-h-[48dvh]"
-      >
-        {instructionsDisplayMode === "rendered" ? (
-          <CompactMarkdown>{instructionsMarkdown}</CompactMarkdown>
-        ) : (
-          <pre className="m-0 whitespace-pre-wrap wrap-break-word font-mono text-xs leading-5 text-text-04">
-            {instructionsMarkdown}
-          </pre>
-        )}
-      </Section>
-    </Section>
+    <Card padding={4} rounding={4} border="solid">
+      {/* The toolbar sits over the top end corner, so the text starts at the top. */}
+      <div className="relative">
+        <div className="absolute end-0 top-0 z-[1]">
+          <Section width="fit" height="auto">
+            <Card padding={0.5} rounding={3} border="solid">
+              <Section
+                flexDirection="row"
+                width="auto"
+                height="auto"
+                gap={0.25}
+              >
+                <CopyButton size="sm" getCopyText={() => fullText} />
+                <Button
+                  size="sm"
+                  prominence="tertiary"
+                  icon={SvgCode}
+                  aria-pressed={source}
+                  interaction={source ? "hover" : undefined}
+                  tooltip={source ? t("rendered") : t("source")}
+                  aria-label={source ? t("rendered") : t("source")}
+                  onClick={() => setSource(!source)}
+                />
+                {(onEdit || editDisabledReason) && (
+                  <Button
+                    size="sm"
+                    prominence="tertiary"
+                    icon={SvgEdit}
+                    disabled={!onEdit}
+                    tooltip={editDisabledReason ?? t("edit")}
+                    aria-label={t("edit")}
+                    onClick={onEdit}
+                  />
+                )}
+              </Section>
+            </Card>
+          </Section>
+        </div>
+        <Section gap={3} height="auto" alignItems="stretch">
+          {frontmatterText &&
+            !source && (
+              // As tall as the toolbar beside it, so the text starts below both.
+              <Section
+                alignItems="start"
+                justifyContent="center"
+                height="auto"
+                minHeight={1.875}
+              >
+                <TextButton
+                  passive
+                  aria-expanded={frontmatterOpen}
+                  onClick={() => setFrontmatterOpen(!frontmatterOpen)}
+                >
+                  {richNodes(
+                    <>
+                      {t("frontmatter")}
+                      {frontmatterOpen ? (
+                        <SvgChevronDown
+                          size={14}
+                          className="ms-1 inline align-[-2px]"
+                        />
+                      ) : (
+                        <SvgChevronRight
+                          size={14}
+                          className="ms-1 inline align-[-2px]"
+                        />
+                      )}
+                    </>
+                  )}
+                </TextButton>
+              </Section>
+            )}
+          {source ? (
+            <pre className="m-0 whitespace-pre-wrap wrap-break-word font-mono text-xs leading-5 text-text-04">
+              {fullText}
+            </pre>
+          ) : (
+            <>
+              {frontmatterText && frontmatterOpen && (
+                <pre className="m-0 whitespace-pre-wrap wrap-break-word font-mono text-xs leading-5 text-text-03">
+                  {frontmatterText}
+                </pre>
+              )}
+              <CompactMarkdown>{instructionsMarkdown}</CompactMarkdown>
+            </>
+          )}
+        </Section>
+      </div>
+    </Card>
   );
 }
 
