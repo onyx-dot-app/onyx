@@ -34,6 +34,7 @@ import {
 import {
   findRunStepRow,
   RunStepOpenContext,
+  type RunStepOpenState,
   useRunStepOpenState,
 } from "@/lib/timeline/components/RunStep";
 import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot";
@@ -78,6 +79,9 @@ export interface AgentTimelineProps {
   /** The run is the response's first, so the response's start and duration
    * time it. A later run times itself while it works here. */
   isFirstRun?: boolean;
+  /** The open steps of every run of the response, so a step stays open when
+   * it moves to another run. A run alone keeps its own. */
+  stepOpenState?: RunStepOpenState;
 }
 
 /**
@@ -99,7 +103,8 @@ function areAgentTimelinePropsEqual(
     prev.toolProcessingDuration === next.toolProcessingDuration &&
     prev.codeModeWorking === next.codeModeWorking &&
     prev.awaitingUser === next.awaitingUser &&
-    prev.isFirstRun === next.isFirstRun
+    prev.isFirstRun === next.isFirstRun &&
+    prev.stepOpenState === next.stepOpenState
   );
 }
 
@@ -150,6 +155,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   codeModeWorking = false,
   awaitingUser = null,
   isFirstRun = true,
+  stepOpenState: sharedOpenState,
 }: AgentTimelineProps) {
   const { headerText, userStopped } = useTimelineHeader(
     turnGroups,
@@ -232,13 +238,17 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   const [cardHandedOver, setCardHandedOver] = useState(false);
   // One set for the step cards and the run card, so an open step stays open
   // across the handover.
-  const stepOpenState = useRunStepOpenState();
+  const ownOpenState = useRunStepOpenState();
+  const stepOpenState = sharedOpenState ?? ownOpenState;
   // A step was open at the handover: the run card takes over at once and
   // open, so the step the user reads does not vanish.
   const [handedOverOpen, setHandedOverOpen] = useState(false);
   if (hoisted && layout === "collapsed") setLayout("hoisted");
   if (!hoisted && layout === "hoisted") {
-    const keepOpen = stepOpenState.openIds.size > 0;
+    // An open id is its step's id and the index of the step's row.
+    const keepOpen = Array.from(stepOpenState.openIds).some((openId) =>
+      steps.some((step) => openId.startsWith(`${step.id}:`))
+    );
     setLayout(keepOpen || prefersReducedMotion() ? "collapsed" : "handover");
     setCardHandedOver(true);
     setHandedOverOpen(keepOpen);

@@ -32,10 +32,19 @@ import {
 /** What one response's packets say about an approval request. */
 export interface ToolApprovalEntry {
   turnIndex: number;
+  tabIndex: number;
+  /** The call's index in a code mode program, when the packet carries it. */
+  subTurnIndex: number | null;
   request: ToolApprovalRequest;
   /** Null until the resolution packet arrives. */
   outcome: ToolApprovalResolved["outcome"] | null;
 }
+
+/** Where a call sits in its response, which names the step that shows it. */
+export type ToolCallPlacement = Pick<
+  ToolApprovalEntry,
+  "turnIndex" | "tabIndex" | "subTurnIndex"
+>;
 
 export interface ToolApproval {
   turnIndex: number;
@@ -75,6 +84,8 @@ export function readToolApprovals(packets: Packet[]): ToolApprovalRead {
       if (packet.obj.type === PacketType.TOOL_APPROVAL_REQUEST) {
         entries.set(packet.obj.approval_id, {
           turnIndex: packet.placement.turn_index,
+          tabIndex: packet.placement.tab_index ?? 0,
+          subTurnIndex: packet.placement.sub_turn_index ?? null,
           request: packet.obj,
           outcome: null,
         });
@@ -249,7 +260,7 @@ export function readWaitingQuestions(
  * timeline.
  */
 export type ToolRequestRecord =
-  | ({ kind: "approval" } & ToolApproval)
+  | ({ kind: "approval" } & ToolApproval & ToolCallPlacement)
   | ({ kind: "question" } & ToolQuestionCall);
 
 /** The status the server's answer to this client's decision shows. */
