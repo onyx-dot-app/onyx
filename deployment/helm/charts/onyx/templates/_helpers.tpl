@@ -547,7 +547,9 @@ publish the images only for stable, beta, cloud and nightly-latest git tags
 {{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+" $v -}}
 {{- $v = printf "v%s" $v -}}
 {{- end -}}
-{{- if or (regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+(-(beta|cloud)\\.[0-9]+)?$" $v) (regexMatch "^nightly-latest-[0-9A-Za-z.-]+$" $v) -}}
+{{- /* Cloud tags: the same rule as cloudTagRe in tools/ods/internal/release/cloud.go (no leading zeroes), so the chart never pins a tag the release does not publish. */ -}}
+{{- $cloud := regexMatch "^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)-cloud\\.(0|[1-9][0-9]*)$" $v -}}
+{{- if or (regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+(-beta\\.[0-9]+)?$" $v) $cloud (regexMatch "^nightly-latest-[0-9A-Za-z.-]+$" $v) -}}
 {{- $v -}}
 {{- end -}}
 {{- end }}

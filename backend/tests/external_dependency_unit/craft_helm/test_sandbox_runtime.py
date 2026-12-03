@@ -391,7 +391,17 @@ def test_explicit_drive_image_needs_its_template_in_auto() -> None:
     assert _agent(docs) is not None
 
 
-@pytest.mark.parametrize("version", ["dev-build-craft-fc-56750c9", "edge"])
+@pytest.mark.parametrize(
+    "version",
+    [
+        "dev-build-craft-fc-56750c9",
+        "edge",
+        # Cloud tags the release flow does not publish (cloudTagRe in
+        # tools/ods/internal/release/cloud.go): no counter, a leading zero.
+        "v6.0.0-cloud",
+        "v06.0.0-cloud.1",
+    ],
+)
 def test_tags_without_firecracker_images_render_no_agent_in_auto(version: str) -> None:
     """Releases publish the Firecracker images only for stable, beta, cloud
     and nightly-latest tags."""
@@ -417,6 +427,16 @@ def test_a_dev_build_renders_the_agent_with_explicit_image_tags() -> None:
     assert _pod_spec(agent)["containers"][0]["image"].endswith(
         ":dev-build-craft-fc-56750c9"
     )
+
+
+def test_a_cloud_counter_with_a_leading_zero_fails_the_render() -> None:
+    """The release flow publishes no images for v6.0.0-cloud.01, and the
+    pre-v6 check cannot parse it, so the chart renders nothing."""
+    result = render_chart(
+        ["--set-string", "global.version=v6.0.0-cloud.01", *_REGISTRATION]
+    )
+    assert result.returncode != 0
+    assert "craft-fc-host-agent:v6.0.0-cloud.01" not in result.stdout
 
 
 @pytest.mark.parametrize(
