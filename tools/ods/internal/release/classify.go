@@ -7,22 +7,23 @@ import (
 )
 
 // Classification is the build-routing decision for a pushed tag: which images
-// deployment.yml builds, and which Docker tags they receive.
+// deployment.yml and craft-runtime-release.yml build, and which Docker tags
+// they receive.
 type Classification struct {
-	BuildDesktop     bool
-	BuildWeb         bool
-	BuildWebCloud    bool
-	BuildBackend     bool
-	BuildModelServer bool
-	BuildSandbox     bool
-	IsCloudTag       bool
-	IsBeta           bool
-	IsBetaStandalone bool
-	IsStable         bool
-	IsLatest         bool
-	IsTestRun        bool
-	SanitizedTag     string
-	ShortSHA         string
+	BuildDesktop      bool
+	BuildWeb          bool
+	BuildWebCloud     bool
+	BuildBackend      bool
+	BuildModelServer  bool
+	BuildCraftRuntime bool
+	IsCloudTag        bool
+	IsBeta            bool
+	IsBetaStandalone  bool
+	IsStable          bool
+	IsLatest          bool
+	IsTestRun         bool
+	SanitizedTag      string
+	ShortSHA          string
 }
 
 // Routing patterns are deliberately looser than the policy regexes used by
@@ -60,7 +61,7 @@ func Classify(ref, sha, event string) (Classification, error) {
 	isCloud := strings.Contains(ref, "cloud") && !isDevBuild
 	isNightly := strings.HasPrefix(ref, "nightly")
 	// Environments that deploy every image in one version (nightly, edge and
-	// dev builds) need a sandbox image under that version too.
+	// dev builds) need a craft runtime image under that version too.
 	isWholeStack := hasPrefixFold(ref, "nightly-latest") || strings.EqualFold(ref, "edge") || isDevBuild
 	isVersion := classifyVersionRe.MatchString(ref)
 	isStable := classifyStableRe.MatchString(ref)
@@ -83,7 +84,7 @@ func Classify(ref, sha, event string) (Classification, error) {
 		ShortSHA:     shortSHA(sha),
 	}
 
-	c.BuildSandbox = c.IsTestRun || isStable || isBeta || isCloud || isWholeStack
+	c.BuildCraftRuntime = c.IsTestRun || isStable || isBeta || isCloud || isWholeStack
 
 	if isCloud {
 		c.BuildWebCloud = true
@@ -120,8 +121,8 @@ func shortSHA(sha string) string {
 }
 
 // GitHubOutput renders the classification as GITHUB_OUTPUT key=value lines.
-// The keys are the step outputs deployment.yml jobs consume, so renaming one
-// breaks the workflow.
+// The keys are the step outputs deployment.yml and craft-runtime-release.yml
+// jobs consume, so renaming one breaks those workflows.
 func (c Classification) GitHubOutput() string {
 	lines := []struct {
 		key   string
@@ -132,7 +133,7 @@ func (c Classification) GitHubOutput() string {
 		{"build-web-cloud", boolOutput(c.BuildWebCloud)},
 		{"build-backend", boolOutput(c.BuildBackend)},
 		{"build-model-server", boolOutput(c.BuildModelServer)},
-		{"build-sandbox", boolOutput(c.BuildSandbox)},
+		{"build-craft-runtime", boolOutput(c.BuildCraftRuntime)},
 		{"is-cloud-tag", boolOutput(c.IsCloudTag)},
 		{"is-beta", boolOutput(c.IsBeta)},
 		{"is-beta-standalone", boolOutput(c.IsBetaStandalone)},

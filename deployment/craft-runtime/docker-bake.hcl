@@ -92,3 +92,10 @@ target "container" {
   target   = "container"
   tags     = ["${REGISTRY_IMAGE}:${TAG}-container"]
 }
+
+# The apt packages and the pinned browser, for the image audits.
+target "os" {
+  inherits = ["runtime"]
+  target   = "os"
+  tags     = ["onyx-craft-runtime-os:audit"]
+}

@@ -145,8 +145,6 @@ def run_api(
         "--reload",
         "--reload-exclude",
         str(backend / "onyx/skills/builtin"),
-        "--reload-exclude",
-        str(backend / "onyx/server/features/sandbox/image"),
         *(("--host", host) if host else ()),
         "--port",
         str(port),

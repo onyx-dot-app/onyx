@@ -50,8 +50,17 @@ jobs:
         run: |
           docker buildx imagetools create -t onyxdotapp/onyx-model-server:latest onyxdotapp/onyx-model-server:${VERSION}
 
+      # Releases from main no longer publish this image. Release branches
+      # (hotfixes to older versions) still do, so move the tag when it exists.
       - name: Pull, Tag and Push Sandbox Image
         env:
           VERSION: ${{ github.event.inputs.version }}
         run: |
-          docker buildx imagetools create -t onyxdotapp/sandbox:latest onyxdotapp/sandbox:${VERSION}
+          if out=$(docker buildx imagetools inspect "onyxdotapp/sandbox:${VERSION}" 2>&1); then
+            docker buildx imagetools create -t onyxdotapp/sandbox:latest "onyxdotapp/sandbox:${VERSION}"
+          elif grep -qi "not found" <<<"${out}"; then
+            echo "onyxdotapp/sandbox:${VERSION} does not exist; leaving onyxdotapp/sandbox:latest unchanged."
+          else
+            echo "${out}" >&2
+            exit 1
+          fi

@@ -5,8 +5,8 @@ Existing Craft does not use this image.
 It includes Python, Node, document tools, Chrome, Xvfb, and command-line tools.
 It contains no agent, guest daemon, VM init, deployment CA, or user data. The `container` target adds the guest daemon (see below).
 
-The current pod and Docker backends continue to use `onyxdotapp/sandbox`.
-This change does not change `SANDBOX_RUNTIME`, Helm image settings, or their default values.
+The container sandbox backends (Kubernetes pods and Docker) run the `container` target.
+The Helm chart's Firecracker preflight DaemonSet also runs it by default.
 
 ## Build and check the userspace image
 
@@ -27,8 +27,9 @@ This check does not boot Firecracker.
 `docker-bake.hcl` defines the base image references, tool versions, and build defaults.
 Environment variables override those values.
 Use `--set runtime.secret=id=build_ca_bundle,src=/path/to/ca-bundle.crt` for a custom build CA.
-The shared sandbox `install-browser.sh` installs Chrome and writes its vulnerability inventory.
-It uses the same Chrome pin as the sandbox image, so `update-sandbox-browser.yml` updates both.
+`backend/onyx/server/features/sandbox/image/install-browser.sh` installs Chrome and writes its vulnerability inventory.
+`update-sandbox-browser.yml` updates its pin.
+The `os` target builds only the apt packages and the browser, for the image audits.
 The runtime workflows audit that browser's inventory through ODS before publishing.
 
 Python dependencies have a separate hash-checked lock.
@@ -58,7 +59,7 @@ It is the runtime image plus these parts, all owned by root:
 |---|---|
 | `/usr/local/bin/guest-daemon` | The guest daemon, built from `microvm/cmd/guest-daemon` |
 | `/usr/local/bin/sandbox-entrypoint` | The image entrypoint: makes `/tmp/onyx`, adds the proxy CA (`SANDBOX_PROXY_CA_BUNDLE_SRC`, default `/sandbox-ca/ca.crt`, when readable) to the sandbox user's NSS database for Chrome, then runs `guest-daemon --container` with its arguments under `tini` (PID 1, reaps orphaned command children). It refuses to run as root |
-| `/usr/local/bin/firewall-init` | The sandbox image's `firewall-init.sh`: installs the proxy CA and the iptables egress lockdown |
+| `/usr/local/bin/firewall-init` | `backend/onyx/server/features/sandbox/image/firewall-init.sh`: installs the proxy CA and the iptables egress lockdown |
 | `iptables`, `setpriv` | For `firewall-init` (`util-linux` gives `setpriv`) |
 | `tini` | PID 1 |
 
@@ -233,7 +234,7 @@ The image has no runtime capability manifest; the OCI version label and rootfs m
 
 ## Release versioning
 
-The runtime uses the Onyx application release tag and the same release routing as the existing sandbox image.
+The runtime uses the Onyx application release tag (`build-craft-runtime` in `ods release classify`).
 A separate tag-triggered workflow calls the same `ods release classify` command as the application pipeline.
 Stable semver aliases, beta, edge, latest, and their `-dev` aliases follow those classification results.
 A runtime release failure does not block the existing pod/Docker deployment workflow.

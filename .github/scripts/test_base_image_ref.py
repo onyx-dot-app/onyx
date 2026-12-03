@@ -1,4 +1,4 @@
-"""Check the image resolver's report and gate boundary, and the sandbox browser pin update."""
+"""Check the image resolver's report and gate boundary, and the browser pin update."""
 
 import hashlib
 import json
@@ -10,6 +10,9 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("base-image-ref.sh")
+# The resolver builds with `docker build` or `docker buildx bake`.
+_FAKE_DOCKER_BODY = 'case "$1" in build | buildx) ;; *) exit 99 ;; esac'
+_FAKE_DOCKER = f"#!/bin/sh\n{_FAKE_DOCKER_BODY}\n"
 
 
 def resolve_image(
@@ -24,7 +27,7 @@ def resolve_image(
             f'echo "browser audit ran" >&2\nexit {browser_status}\n'
         )
         docker = root / "docker"
-        docker.write_text('#!/bin/sh\n[ "$1" = build ] || exit 99\n')
+        docker.write_text(_FAKE_DOCKER)
         docker.chmod(0o755)
         return subprocess.run(
             ["bash", str(scripts / SCRIPT.name), component],
@@ -137,8 +140,8 @@ class ImageResolverTests(unittest.TestCase):
                 shutil.copyfile(SCRIPT, resolver)
                 resolver.chmod(0o755)
                 for name, body in {
-                    "docker": '[ "$1" = build ] || exit 99',
-                    "ods-audit": f'echo \'{{"version":"2.1.0","runs":[]}}\'; case "$*" in *onyx-sandbox*) echo "sandbox audit ran" >&2; exit {browser_status};; esac',
+                    "docker": _FAKE_DOCKER_BODY,
+                    "ods-audit": f'echo \'{{"version":"2.1.0","runs":[]}}\'; case "$*" in *onyx-craft-runtime*) echo "craft-runtime audit ran" >&2; exit {browser_status};; esac',
                 }.items():
                     executable = root / name
                     executable.write_text(f"#!/bin/sh\n{body}\n")
@@ -160,55 +163,18 @@ class ImageResolverTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 expected = "success" if browser_status == 0 else "failure"
                 self.assertIn(
-                    f"sandbox-status={expected}", (root / "outputs").read_text()
+                    f"craft-runtime-status={expected}",
+                    (root / "outputs").read_text(),
                 )
-                self.assertIn("sandbox audit ran", result.stderr)
-                for component in ("web", "model-server", "backend", "sandbox"):
+                self.assertIn("craft-runtime audit ran", result.stderr)
+                for component in ("web", "model-server", "backend", "craft-runtime"):
                     report = root / f"image-audit-{component}.sarif"
                     self.assertEqual(json.loads(report.read_text())["version"], "2.1.0")
 
-    def test_cached_sandbox_publication_requires_a_successful_audit(self) -> None:
-        workflow = (SCRIPT.parent.parent / "workflows/deployment.yml").read_text()
-        prepare = workflow.split("  prepare-sandbox:\n", 1)[1].split(
-            "  build-sandbox-amd64:\n", 1
-        )[0]
-        first_step = prepare.split("    steps:\n", 1)[1].split("      - ")[1]
-        self.assertIn("Require a passing sandbox audit", first_step)
-        self.assertIn(
-            "SANDBOX_STATUS: ${{ needs.audit-gate.outputs.sandbox-status }}", first_step
-        )
-        commands = first_step.split("        run: |\n", 1)[1]
-        commands = "\n".join(line[10:] for line in commands.splitlines())
-        for cached in ("true", "false"):
-            for status in ("success", "failure", ""):
-                with self.subTest(cached=cached, status=status):
-                    result = subprocess.run(
-                        ["bash", "-e", "-c", commands],
-                        env={
-                            **os.environ,
-                            "SANDBOX_STATUS": status,
-                            "CONTEXT_EXISTS": cached,
-                        },
-                        capture_output=True,
-                        text=True,
-                        check=False,
-                    )
-                    self.assertEqual(
-                        result.returncode == 0, status == "success", result.stdout
-                    )
-        merge = workflow.split("  merge-sandbox:\n", 1)[1]
-        condition = next(
-            line for line in merge.splitlines() if line.startswith("    if:")
-        )
-        self.assertIn("needs.prepare-sandbox.result == 'success' &&", condition)
-        self.assertIn(
-            "needs.prepare-sandbox.outputs.context-exists == 'true'", condition
-        )
-
     def test_resolver_only_resolves_the_image(self) -> None:
-        result = resolve_image("sandbox", 1)
+        result = resolve_image("craft-runtime", 1)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "onyx-sandbox-os:audit")
+        self.assertEqual(result.stdout.strip(), "onyx-craft-runtime-os:audit")
         self.assertNotIn("browser audit ran", result.stderr)
 
     def test_craft_fc_host_agent_resolves_to_the_built_image(self) -> None:

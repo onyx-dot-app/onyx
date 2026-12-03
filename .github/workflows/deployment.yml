@@ -34,7 +34,6 @@ jobs:
       build-web-cloud: ${{ steps.check.outputs.build-web-cloud }}
       build-backend: ${{ steps.check.outputs.build-backend }}
       build-model-server: ${{ steps.check.outputs.build-model-server }}
-      build-sandbox: ${{ steps.check.outputs.build-sandbox }}
       is-cloud-tag: ${{ steps.check.outputs.is-cloud-tag }}
       is-beta: ${{ steps.check.outputs.is-beta }}
       is-beta-standalone: ${{ steps.check.outputs.is-beta-standalone }}
@@ -98,7 +97,7 @@ jobs:
       vulnerability-alerts: read # read Dependabot alerts
       security-events: write # SARIF uploads of the image audits
     outputs:
-      sandbox-status: ${{ steps.base-image-audit.outputs.sandbox-status }}
+      craft-runtime-status: ${{ steps.base-image-audit.outputs.craft-runtime-status }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
@@ -152,23 +151,25 @@ jobs:
           docker-token: ${{ env.DOCKER_TOKEN }}
 
       # Everything a shipped image holds outside its lockfiles: the pinned
-      # runtime base for web and model-server, the backend's and the sandbox's
-      # os stage built here. All four are scanned before the step fails, so one run shows
-      # every blocker, and --strict keeps an empty scan from passing.
+      # runtime base for web and model-server, the backend's and the craft
+      # runtime's os stage built here. All four are scanned before the step
+      # fails, so one run shows every blocker, and --strict keeps an empty scan
+      # from passing. The craft runtime's result (its pinned browser) does not
+      # block the release: a failure dispatches CVE Alerts.
       - name: Run base image audit
         id: base-image-audit
         run: |
           status=0
-          for component in web model-server backend sandbox; do
+          for component in web model-server backend craft-runtime; do
             image="$(.github/scripts/base-image-ref.sh "${component}")"
             args=()
-            if [ "${component}" = sandbox ]; then
+            if [ "${component}" = craft-runtime ]; then
               args+=(--sbom /opt/chrome/browser.cdx.json --update-policy s3://onyx-internal-tools/audit/updates.json)
             fi
             component_status=success
             ods-audit image "${image}" "${args[@]}" --fail-on=critical --strict --format=sarif,text > "image-audit-${component}.sarif" || component_status=failure
-            if [ "${component}" = sandbox ]; then
-              echo "sandbox-status=${component_status}" >> "$GITHUB_OUTPUT"
+            if [ "${component}" = craft-runtime ]; then
+              echo "craft-runtime-status=${component_status}" >> "$GITHUB_OUTPUT"
             elif [ "${component_status}" != success ]; then
               status=1
             fi
@@ -182,7 +183,7 @@ jobs:
             # findings at the Dockerfile the stage comes from.
             case "${component}" in
               backend) dockerfile=backend/Dockerfile ;;
-              sandbox) dockerfile=backend/onyx/server/features/sandbox/image/Dockerfile ;;
+              craft-runtime) dockerfile=deployment/craft-runtime/Dockerfile ;;
               *) dockerfile="" ;;
             esac
             if [ -n "${dockerfile}" ]; then
@@ -238,8 +239,8 @@ jobs:
           ref: ${{ needs.determine-builds.outputs.is-test-run == 'true' && github.ref || 'refs/heads/main' }}
           sha: ${{ github.sha }}
 
-      - name: Upload the sandbox image audit to the GitHub Security tab
-        id: upload-sandbox
+      - name: Upload the craft runtime image audit to the GitHub Security tab
+        id: upload-craft-runtime
         continue-on-error: true # reporting never blocks a release; the gate's verdict is the step above
         if: >-
           always() &&
@@ -247,26 +248,26 @@ jobs:
            needs.determine-builds.outputs.is-test-run == 'true')
         uses: github/codeql-action/upload-sarif@ba454b8ab46733eb6145342877cd148270bb77ab
         with:
-          sarif_file: image-audit-sandbox.sarif
-          category: image-audit-sandbox
+          sarif_file: image-audit-craft-runtime.sarif
+          category: image-audit-craft-runtime
           ref: ${{ needs.determine-builds.outputs.is-test-run == 'true' && github.ref || 'refs/heads/main' }}
           sha: ${{ github.sha }}
 
       # A rejected upload leaves the Security tab stale without failing the
       # job, so it is called out where the run is read.
       - name: Report failed uploads
-        if: always() && (steps.upload-web.outcome == 'failure' || steps.upload-model-server.outcome == 'failure' || steps.upload-backend.outcome == 'failure' || steps.upload-sandbox.outcome == 'failure')
+        if: always() && (steps.upload-web.outcome == 'failure' || steps.upload-model-server.outcome == 'failure' || steps.upload-backend.outcome == 'failure' || steps.upload-craft-runtime.outcome == 'failure')
         env:
           WEB: ${{ steps.upload-web.outcome }}
           MODEL_SERVER: ${{ steps.upload-model-server.outcome }}
           BACKEND: ${{ steps.upload-backend.outcome }}
-          SANDBOX: ${{ steps.upload-sandbox.outcome }}
+          CRAFT_RUNTIME: ${{ steps.upload-craft-runtime.outcome }}
         run: |
           failed=""
           [ "${WEB}" = failure ] && failed="${failed} web"
           [ "${MODEL_SERVER}" = failure ] && failed="${failed} model-server"
           [ "${BACKEND}" = failure ] && failed="${failed} backend"
-          [ "${SANDBOX}" = failure ] && failed="${failed} sandbox"
+          [ "${CRAFT_RUNTIME}" = failure ] && failed="${failed} craft-runtime"
           echo "::warning::The Security tab upload failed for:${failed}. The tab is stale until the next nightly upload succeeds."
           echo "Security tab upload failed for:${failed}" >> "${GITHUB_STEP_SUMMARY}"
 
@@ -1849,365 +1850,17 @@ jobs:
             $(printf '%s\n%s\n' "${META_TAGS}" "${META_DEV_TAGS}" | sed '/^$/d' | xargs -I {} echo -t {}) \
             $IMAGES
 
-  prepare-sandbox:
-    needs:
-      - determine-builds
-      - audit-gate
-    if: needs.determine-builds.outputs.build-sandbox == 'true'
-    runs-on: ubuntu-slim
-    timeout-minutes: 10
-    environment: release
-    permissions:
-      contents: read
-      id-token: write
-    outputs:
-      context-tag: ${{ steps.context.outputs.context-tag }}
-      context-exists: ${{ steps.exists.outputs.context-exists }}
-    env:
-      REGISTRY_IMAGE: onyxdotapp/sandbox
-      SANDBOX_CONTEXT: backend/onyx/server/features/sandbox/image
-    steps:
-      - name: Require a passing sandbox audit before sandbox publication
-        env:
-          SANDBOX_STATUS: ${{ needs.audit-gate.outputs.sandbox-status }}
-        run: |
-          if [ "$SANDBOX_STATUS" != success ]; then
-            echo "::error::Sandbox image audit failed. See audit-gate for the policy and vulnerability findings."
-            exit 1
-          fi
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Compute sandbox context tag
-        id: context
-        run: |
-          set -euo pipefail
-          digest="$(git ls-files -s -z "$SANDBOX_CONTEXT" | sort -z | sha256sum | cut -d' ' -f1)"
-          echo "context-tag=ctx-${digest:0:20}" >> "$GITHUB_OUTPUT"
-
-      - name: Configure AWS credentials
-        if: needs.determine-builds.outputs.is-test-run != 'true' && vars.DOCKER_NO_CACHE != 'true'
-        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
-        with:
-          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
-          aws-region: us-east-2
-
-      - name: Get AWS Secrets
-        if: needs.determine-builds.outputs.is-test-run != 'true' && vars.DOCKER_NO_CACHE != 'true'
-        uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
-        with:
-          secret-ids: |
-            DOCKER_USERNAME, deploy/docker-username
-            DOCKER_TOKEN, deploy/docker-token
-          parse-json-secrets: true
-
-      - name: Login to Docker Hub
-        if: needs.determine-builds.outputs.is-test-run != 'true' && vars.DOCKER_NO_CACHE != 'true'
-        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4
-        with:
-          username: ${{ env.DOCKER_USERNAME }}
-          password: ${{ env.DOCKER_TOKEN }}
-
-      - name: Check for existing context image
-        id: exists
-        env:
-          CONTEXT_TAG: ${{ steps.context.outputs.context-tag }}
-          DOCKER_NO_CACHE: ${{ vars.DOCKER_NO_CACHE == 'true' && 'true' || 'false' }}
-          IS_TEST_RUN: ${{ needs.determine-builds.outputs.is-test-run }}
-        run: |
-          if [ "${IS_TEST_RUN}" = "true" ] || [ "${DOCKER_NO_CACHE}" = "true" ]; then
-            echo "context-exists=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if docker buildx imagetools inspect "${REGISTRY_IMAGE}:${CONTEXT_TAG}" >/dev/null 2>&1; then
-            echo "context-exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "context-exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  build-sandbox-amd64:
-    needs:
-      - determine-builds
-      - prepare-sandbox
-    if: needs.prepare-sandbox.result == 'success' && needs.prepare-sandbox.outputs.context-exists != 'true'
-    runs-on:
-      - runs-on
-      - runner=4cpu-linux-x64
-      - run-id=${{ github.run_id }}-sandbox-amd64
-      - extras=ecr-cache
-    timeout-minutes: 90
-    environment: release
-    permissions:
-      contents: read
-      id-token: write
-    outputs:
-      digest: ${{ steps.build.outputs.digest }}
-    env:
-      REGISTRY_IMAGE: onyxdotapp/sandbox
-    steps:
-      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
-        with:
-          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
-          aws-region: us-east-2
-
-      - name: Get AWS Secrets
-        uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
-        with:
-          secret-ids: |
-            DOCKER_USERNAME, deploy/docker-username
-            DOCKER_TOKEN, deploy/docker-token
-          parse-json-secrets: true
-
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
-        with:
-          images: ${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }}
-          flavor: |
-            latest=false
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4
-        with:
-          username: ${{ env.DOCKER_USERNAME }}
-          password: ${{ env.DOCKER_TOKEN }}
-
-      - name: Build and push AMD64
-        id: build
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
-        with:
-          context: ./backend/onyx/server/features/sandbox/image
-          file: ./backend/onyx/server/features/sandbox/image/Dockerfile
-          platforms: linux/amd64
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: |
-            type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/sandbox:edge
-            type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/sandbox:latest
-          cache-to: type=inline
-          outputs: type=image,name=${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
-
-  build-sandbox-arm64:
-    needs:
-      - determine-builds
-      - prepare-sandbox
-    if: needs.prepare-sandbox.result == 'success' && needs.prepare-sandbox.outputs.context-exists != 'true'
-    runs-on:
-      - runs-on
-      - runner=4cpu-linux-arm64
-      - run-id=${{ github.run_id }}-sandbox-arm64
-      - extras=ecr-cache
-    timeout-minutes: 90
-    environment: release
-    permissions:
-      contents: read
-      id-token: write
-    outputs:
-      digest: ${{ steps.build.outputs.digest }}
-    env:
-      REGISTRY_IMAGE: onyxdotapp/sandbox
-    steps:
-      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
-        with:
-          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
-          aws-region: us-east-2
-
-      - name: Get AWS Secrets
-        uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
-        with:
-          secret-ids: |
-            DOCKER_USERNAME, deploy/docker-username
-            DOCKER_TOKEN, deploy/docker-token
-          parse-json-secrets: true
-
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
-        with:
-          images: ${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }}
-          flavor: |
-            latest=false
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4
-        with:
-          username: ${{ env.DOCKER_USERNAME }}
-          password: ${{ env.DOCKER_TOKEN }}
-
-      - name: Build and push ARM64
-        id: build
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
-        with:
-          context: ./backend/onyx/server/features/sandbox/image
-          file: ./backend/onyx/server/features/sandbox/image/Dockerfile
-          platforms: linux/arm64
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: |
-            type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/sandbox:edge
-            type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/sandbox:latest
-          cache-to: type=inline
-          outputs: type=image,name=${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
-
-  merge-sandbox:
-    needs:
-      - determine-builds
-      - prepare-sandbox
-      - build-sandbox-amd64
-      - build-sandbox-arm64
-    if: always() && needs.prepare-sandbox.result == 'success' && (needs.prepare-sandbox.outputs.context-exists == 'true' || (needs.build-sandbox-amd64.result == 'success' && needs.build-sandbox-arm64.result == 'success'))
-    runs-on:
-      - runs-on
-      - runner=2cpu-linux-x64
-      - run-id=${{ github.run_id }}-merge-sandbox
-      - extras=ecr-cache
-    timeout-minutes: 90
-    environment: release
-    permissions:
-      id-token: write
-    env:
-      REGISTRY_IMAGE: onyxdotapp/sandbox
-    steps:
-      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
-        with:
-          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
-          aws-region: us-east-2
-
-      - name: Get AWS Secrets
-        uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
-        with:
-          secret-ids: |
-            DOCKER_USERNAME, deploy/docker-username
-            DOCKER_TOKEN, deploy/docker-token
-          parse-json-secrets: true
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4
-        with:
-          username: ${{ env.DOCKER_USERNAME }}
-          password: ${{ env.DOCKER_TOKEN }}
-
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
-        with:
-          images: ${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }}
-          flavor: |
-            latest=false
-          tags: |
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('sandbox-{0}', needs.determine-builds.outputs.sanitized-tag) || github.ref_name }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta-standalone == 'true' && 'beta' || '' }}
-            type=semver,pattern={{version}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
-            type=semver,pattern={{major}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
-
-      # -dev twins of the tags above, pointing at the same manifest — see the merge-web dev note.
-      # The sandbox image resolves off the same version knob as the rest of the deployment
-      # (IMAGE_TAG in compose, global.version in the helm chart), so it needs the twins too.
-      - name: Docker meta (dev)
-        id: meta-dev
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
-        with:
-          images: ${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }}
-          flavor: |
-            latest=false
-          tags: |
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('sandbox-{0}-dev', needs.determine-builds.outputs.sanitized-tag) || format('{0}-dev', github.ref_name) }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest-dev' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge-dev' || '' }}
-            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta-standalone == 'true' && 'beta-dev' || '' }}
-            type=semver,pattern={{version}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
-            type=semver,pattern={{major}}.{{minor}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
-            type=semver,pattern={{major}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
-
-      - name: Create and push manifest
-        env:
-          IMAGE_REPO: ${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }}
-          CONTEXT_TAG: ${{ needs.prepare-sandbox.outputs.context-tag }}
-          AMD64_DIGEST: ${{ needs.build-sandbox-amd64.outputs.digest }}
-          ARM64_DIGEST: ${{ needs.build-sandbox-arm64.outputs.digest }}
-          META_TAGS: ${{ steps.meta.outputs.tags }}
-          META_DEV_TAGS: ${{ steps.meta-dev.outputs.tags }}
-          DOCKER_NO_CACHE: ${{ vars.DOCKER_NO_CACHE == 'true' && 'true' || 'false' }}
-          IS_TEST_RUN: ${{ needs.determine-builds.outputs.is-test-run }}
-        run: |
-          mapfile -t tags < <(printf '%s\n%s\n' "${META_TAGS}" "${META_DEV_TAGS}" | sed '/^$/d')
-          tag_args=()
-          for tag in "${tags[@]}"; do
-            tag_args+=("-t" "$tag")
-          done
-
-          if [[ "$IS_TEST_RUN" == "true" ]]; then
-            if [[ -z "$AMD64_DIGEST" || -z "$ARM64_DIGEST" ]]; then
-              echo "::error::Missing sandbox image digest(s); cannot create test manifest"
-              exit 1
-            fi
-            images="${IMAGE_REPO}@${AMD64_DIGEST} ${IMAGE_REPO}@${ARM64_DIGEST}"
-            docker buildx imagetools create \
-              "${tag_args[@]}" \
-              $images
-          elif [[ "$DOCKER_NO_CACHE" != "true" ]] && docker buildx imagetools inspect "${REGISTRY_IMAGE}:${CONTEXT_TAG}" >/dev/null 2>&1; then
-            docker buildx imagetools create \
-              "${tag_args[@]}" \
-              "${REGISTRY_IMAGE}:${CONTEXT_TAG}"
-          else
-            if [[ -z "$AMD64_DIGEST" || -z "$ARM64_DIGEST" ]]; then
-              echo "::error::Missing sandbox image digest(s); cannot create ${CONTEXT_TAG}"
-              exit 1
-            fi
-            tag_args=("-t" "${REGISTRY_IMAGE}:${CONTEXT_TAG}" "${tag_args[@]}")
-            images="${IMAGE_REPO}@${AMD64_DIGEST} ${IMAGE_REPO}@${ARM64_DIGEST}"
-            docker buildx imagetools create \
-              "${tag_args[@]}" \
-              $images
-          fi
-
   dispatch-cloud-deployment:
     needs:
       - determine-builds
       - merge-web-cloud
       - merge-backend
       - merge-model-server
-      - merge-sandbox
     if: >-
       always()
       && needs.merge-web-cloud.result == 'success'
       && needs.merge-backend.result == 'success'
       && needs.merge-model-server.result == 'success'
-      && needs.merge-sandbox.result == 'success'
       && needs.determine-builds.outputs.is-cloud-tag == 'true'
       && needs.determine-builds.outputs.is-test-run != 'true'
     # NOTE: Github-hosted runners have about 20s faster queue times and are preferred here.
@@ -2270,7 +1923,7 @@ jobs:
     needs: [determine-builds, audit-gate, merge-web, merge-backend, merge-model-server]
     if: >-
       always() && !cancelled() && needs.determine-builds.outputs.is-test-run != 'true' &&
-      (needs.audit-gate.result == 'failure' || needs.audit-gate.outputs.sandbox-status == 'failure' || startsWith(github.ref_name, 'v'))
+      (needs.audit-gate.result == 'failure' || needs.audit-gate.outputs.craft-runtime-status == 'failure' || startsWith(github.ref_name, 'v'))
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -2313,11 +1966,7 @@ jobs:
       - build-model-server-amd64
       - build-model-server-arm64
       - merge-model-server
-      - prepare-sandbox
-      - build-sandbox-amd64
-      - build-sandbox-arm64
-      - merge-sandbox
-    if: always() && (needs.audit-gate.result == 'failure' || needs.create-release.result == 'failure' || needs.build-desktop.result == 'failure' || needs.publish-desktop-update-feed.result == 'failure' || needs.build-web-amd64.result == 'failure' || needs.build-web-arm64.result == 'failure' || needs.merge-web.result == 'failure' || needs.build-web-cloud-amd64.result == 'failure' || needs.build-web-cloud-arm64.result == 'failure' || needs.merge-web-cloud.result == 'failure' || needs.build-backend-amd64.result == 'failure' || needs.build-backend-arm64.result == 'failure' || needs.merge-backend.result == 'failure' || needs.build-model-server-amd64.result == 'failure' || needs.build-model-server-arm64.result == 'failure' || needs.merge-model-server.result == 'failure' || needs.prepare-sandbox.result == 'failure' || needs.build-sandbox-amd64.result == 'failure' || needs.build-sandbox-arm64.result == 'failure' || needs.merge-sandbox.result == 'failure') && needs.determine-builds.outputs.is-test-run != 'true'
+    if: always() && (needs.audit-gate.result == 'failure' || needs.create-release.result == 'failure' || needs.build-desktop.result == 'failure' || needs.publish-desktop-update-feed.result == 'failure' || needs.build-web-amd64.result == 'failure' || needs.build-web-arm64.result == 'failure' || needs.merge-web.result == 'failure' || needs.build-web-cloud-amd64.result == 'failure' || needs.build-web-cloud-arm64.result == 'failure' || needs.merge-web-cloud.result == 'failure' || needs.build-backend-amd64.result == 'failure' || needs.build-backend-arm64.result == 'failure' || needs.merge-backend.result == 'failure' || needs.build-model-server-amd64.result == 'failure' || needs.build-model-server-arm64.result == 'failure' || needs.merge-model-server.result == 'failure') && needs.determine-builds.outputs.is-test-run != 'true'
     # NOTE: Github-hosted runners have about 20s faster queue times and are preferred here.
     runs-on: ubuntu-slim
     timeout-minutes: 90
@@ -2381,18 +2030,6 @@ jobs:
           if [ "${NEEDS_MERGE_MODEL_SERVER_RESULT}" == "failure" ]; then
             FAILED_JOBS="${FAILED_JOBS}• merge-model-server\\n"
           fi
-          if [ "${NEEDS_PREPARE_SANDBOX_RESULT}" == "failure" ]; then
-            FAILED_JOBS="${FAILED_JOBS}• prepare-sandbox\\n"
-          fi
-          if [ "${NEEDS_BUILD_SANDBOX_AMD64_RESULT}" == "failure" ]; then
-            FAILED_JOBS="${FAILED_JOBS}• build-sandbox-amd64\\n"
-          fi
-          if [ "${NEEDS_BUILD_SANDBOX_ARM64_RESULT}" == "failure" ]; then
-            FAILED_JOBS="${FAILED_JOBS}• build-sandbox-arm64\\n"
-          fi
-          if [ "${NEEDS_MERGE_SANDBOX_RESULT}" == "failure" ]; then
-            FAILED_JOBS="${FAILED_JOBS}• merge-sandbox\\n"
-          fi
           # Remove trailing \n and set output
           FAILED_JOBS=$(printf '%s' "$FAILED_JOBS" | sed 's/\\n$//')
           echo "jobs=$FAILED_JOBS" >> "$GITHUB_OUTPUT"
@@ -2413,10 +2050,6 @@ jobs:
           NEEDS_BUILD_MODEL_SERVER_AMD64_RESULT: ${{ needs.build-model-server-amd64.result }}
           NEEDS_BUILD_MODEL_SERVER_ARM64_RESULT: ${{ needs.build-model-server-arm64.result }}
           NEEDS_MERGE_MODEL_SERVER_RESULT: ${{ needs.merge-model-server.result }}
-          NEEDS_PREPARE_SANDBOX_RESULT: ${{ needs.prepare-sandbox.result }}
-          NEEDS_BUILD_SANDBOX_AMD64_RESULT: ${{ needs.build-sandbox-amd64.result }}
-          NEEDS_BUILD_SANDBOX_ARM64_RESULT: ${{ needs.build-sandbox-arm64.result }}
-          NEEDS_MERGE_SANDBOX_RESULT: ${{ needs.merge-sandbox.result }}
 
       - name: Send Slack notification
         uses: ./.github/actions/slack-notify

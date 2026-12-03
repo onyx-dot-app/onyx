@@ -11,7 +11,6 @@ on:
       - "backend/onyx/sandbox_proxy/**"
       - "backend/onyx/configs/sandbox_configs.py"
       - "backend/onyx/server/features/sandbox/docker/**"
-      - "backend/onyx/server/features/sandbox/image/Dockerfile"
       - "backend/onyx/server/features/sandbox/image/firewall-init.sh"
       - "backend/onyx/server/features/sandbox/labels.py"
       - "backend/tests/unit/sandbox_proxy/**"

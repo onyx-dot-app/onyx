@@ -54,18 +54,6 @@ updates:
     open-pull-requests-limit: 3
     labels:
       - "dependabot:javascript"
-  - package-ecosystem: "bun"
-    directory: "/backend/onyx/server/features/sandbox/image/templates/outputs/web"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 3
-    assignees:
-      - "wenxi-onyx"
-    labels:
-      - "dependabot:javascript"
-      - "dependabot:sandbox"
   # Security updates only (limit 0 turns off version updates). Each Go bump
   # needs the Craft Firecracker KVM tests.
   - package-ecosystem: "gomod"

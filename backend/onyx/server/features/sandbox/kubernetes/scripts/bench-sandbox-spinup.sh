@@ -18,11 +18,11 @@
 #
 # Examples:
 #   # Compare current dev image against a candidate
-#   bench-sandbox-spinup.sh onyxdotapp/sandbox:dev onyxdotapp/sandbox:candidate
+#   bench-sandbox-spinup.sh onyxdotapp/craft-runtime:dev-container onyxdotapp/craft-runtime:candidate-container
 #
 #   # Override defaults
 #   REPS=5 NS=onyx-sandboxes \
-#     bench-sandbox-spinup.sh onyxdotapp/sandbox:dev
+#     bench-sandbox-spinup.sh onyxdotapp/craft-runtime:dev-container
 #
 # Env knobs: REPS (3), NS (onyx-sandboxes), KIND_CLUSTER (onyx-dev),
 # KIND_NODE (<cluster>-control-plane), WAIT_TIMEOUT (300s).

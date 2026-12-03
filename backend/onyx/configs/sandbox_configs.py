@@ -111,9 +111,6 @@ SANDBOX_RESOURCE_GRACE_SECONDS = int(
 
 SANDBOX_NAMESPACE = os.environ.get("SANDBOX_NAMESPACE", "onyx-sandboxes")
 
-# Set to "Always" only in internal environments that deliberately pin a mutable
-# tag. Non-dev deployments should use app-aligned immutable tags.
-SANDBOX_IMAGE_PULL_POLICY = os.environ.get("SANDBOX_IMAGE_PULL_POLICY", "IfNotPresent")
 
 # Gates the built-in `browser` skill. Defaults on to match the sandbox image's
 # build-time ENABLE_BROWSER ARG (also on); a browserless sandbox build must set

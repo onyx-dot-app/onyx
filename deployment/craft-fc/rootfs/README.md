@@ -1,19 +1,14 @@
 # Craft Firecracker VM root drive
 
-This directory converts the Craft sandbox image (`onyxdotapp/sandbox:<version>`)
-into the read-only root drive of a Craft Firecracker VM. It also has the guest
-init. The pod runtime keeps using the sandbox image as it is: the build does not
-change the image or its Dockerfile.
-
-The separate `onyxdotapp/craft-runtime:<Onyx version>` userspace image can also
-be passed to `--image` for the new integrated harness. Existing Craft continues
-to use `onyxdotapp/sandbox`. The new image supplies tools without OpenCode or the
-pod sidecar. The converter still owns init, the Go daemon and relay, the
-overlays and the rootfs manifest. See `../../craft-runtime/README.md`.
-Choosing that input does not change the pod or Docker image settings.
+This directory converts the `onyxdotapp/craft-runtime:<Onyx version>` userspace
+image into the read-only root drive of a Craft Firecracker VM. It also has the
+guest init. The build does not change the image or its Dockerfile. The converter
+owns init, the Go daemon and relay, the overlays and the rootfs manifest. See
+`../../craft-runtime/README.md`.
 
 `craft-runtime` is the source of the published root drive (see "Delivery to
-nodes"). `onyxdotapp/sandbox:<tag>` still works as a fallback source.
+nodes"). Releases no longer publish `onyxdotapp/sandbox`, but its existing tags
+still work as a fallback source.
 
 ## Files
 
