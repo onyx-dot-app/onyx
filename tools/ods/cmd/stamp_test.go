@@ -128,3 +128,33 @@ func TestStampAuthorPolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestStampStackApprovesWholeStack(t *testing.T) {
+	calls := gitrelFakeGH(t, `
+"api user "*) echo reviewer ;;
+"pr view 3 "*) echo '{"number":3,"baseRefName":"b2","headRefName":"b3"}' ;;
+*"--head main "*) echo '[{"number":9,"baseRefName":"other","headRefName":"main","isCrossRepository":true}]' ;;
+*"--head b1 "*) echo '[{"number":1,"baseRefName":"main","headRefName":"b1"}]' ;;
+*"--head b2 "*) echo '[{"number":2,"baseRefName":"b1","headRefName":"b2"}]' ;;
+*"--base b3 "*) echo '[{"number":5,"baseRefName":"b3","headRefName":"b5"},{"number":4,"baseRefName":"b3","headRefName":"b4"}]' ;;
+*"--base b4 "*) echo '[{"number":6,"baseRefName":"b4","headRefName":"b6"}]' ;;
+"pr list "*) echo '[]' ;;
+"api graphql "*) echo '{"state":"OPEN"}' ;;`)
+	cmd := NewStampCommand()
+	var output bytes.Buffer
+	cmd.SetOut(&output)
+	cmd.SetArgs([]string{"--allow-oss", "--stack", "3"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var approved []string
+	for _, args := range gitrelCallsWithPrefix(calls(), "pr", "review") {
+		approved = append(approved, args[2])
+	}
+	if !slices.Equal(approved, []string{"1", "2", "3", "4", "5", "6"}) {
+		t.Fatalf("approved %v", approved)
+	}
+	if !strings.Contains(output.String(), "Stack for #3: #1 -> #2 -> #3 -> #4 -> #5 -> #6") {
+		t.Fatalf("missing stack summary: %s", &output)
+	}
+}
