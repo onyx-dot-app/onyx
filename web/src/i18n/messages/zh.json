@@ -16491,7 +16491,6 @@
         "no_access": "无访问权限",
         "turned_off": "管理员已关闭",
         "not_added": "未添加",
-        "more_than_one": "多个匹配",
         "not_supported": "不支持"
       },
       "note": {
@@ -16512,6 +16511,11 @@
         "variable": "URL 使用了变量。Onyx 不会填充变量。",
         "credential": "URL 中包含凭据。Onyx 不会保存它。",
         "invalid": "URL 不是有效的 http 或 https URL。"
+      },
+      "label": "集成",
+      "columns": {
+        "name": "名称",
+        "status": "状态"
       }
     },
     "upload": {

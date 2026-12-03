@@ -33,7 +33,6 @@ export type PluginNeedState =
   | "no_access"
   | "turned_off"
   | "not_added"
-  | "more_than_one"
   | "not_supported";
 
 export type PluginNeedUrlProblem = "variable" | "credential" | "invalid";

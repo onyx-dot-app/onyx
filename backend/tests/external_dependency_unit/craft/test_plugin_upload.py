@@ -468,14 +468,18 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
         db_session,
     )
     plugin_id = saved.plugin.id
-    assert _need_states(author, plugin_id, db_session) == [
+    states = _need_states(author, plugin_id, db_session)
+    # Two integrations share the twins URL: the need uses one that is on.
+    twins = states.pop()
+    assert twins[:2] == ("twins", PluginNeedState.ON)
+    assert twins[2] in (twin_a.id, twin_b.id)
+    assert states == [
         ("gone", PluginNeedState.ON, gone_id),
         ("local", PluginNeedState.NOT_SUPPORTED, None),
         ("main", PluginNeedState.ON, available_id),
         ("private", PluginNeedState.NOT_ADDED, None),
-        ("twins", PluginNeedState.MORE_THAN_ONE, None),
     ]
-    assert (saved.plugin.available_count, saved.plugin.needed_count) == (2, 4)
+    assert (saved.plugin.available_count, saved.plugin.needed_count) == (3, 4)
     assert not db_session.scalars(
         select(Integration__User).where(Integration__User.user_id == author.id)
     ).all()

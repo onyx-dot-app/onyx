@@ -16491,7 +16491,6 @@
         "no_access": "لا يوجد وصول",
         "turned_off": "أوقفه المسؤول",
         "not_added": "غير مضاف",
-        "more_than_one": "أكثر من تطابق",
         "not_supported": "غير مدعوم"
       },
       "note": {
@@ -16512,6 +16511,11 @@
         "variable": "يستخدم عنوان URL متغيرًا. لا يملأ Onyx المتغيرات.",
         "credential": "يحتوي عنوان URL على بيانات اعتماد. لا يحتفظ Onyx بها.",
         "invalid": "عنوان URL ليس عنوان http أو https صالحًا."
+      },
+      "label": "عمليات التكامل",
+      "columns": {
+        "name": "الاسم",
+        "status": "الحالة"
       }
     },
     "upload": {

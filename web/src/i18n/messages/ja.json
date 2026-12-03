@@ -16491,7 +16491,6 @@
         "no_access": "アクセス権なし",
         "turned_off": "管理者がオフに設定",
         "not_added": "未追加",
-        "more_than_one": "複数が一致",
         "not_supported": "非対応"
       },
       "note": {
@@ -16512,6 +16511,11 @@
         "variable": "URL に変数が含まれています。Onyx は変数を埋めません。",
         "credential": "URL に認証情報が含まれています。Onyx はそれを保存しません。",
         "invalid": "URL は有効な http または https の URL ではありません。"
+      },
+      "label": "インテグレーション",
+      "columns": {
+        "name": "名前",
+        "status": "ステータス"
       }
     },
     "upload": {

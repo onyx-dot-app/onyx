@@ -959,8 +959,9 @@ the app from the same rule
     linked (`integration.extra_server_urls`, any kind). `integrations_for_needs` adds the
     server URL and linked URLs of each no-access integration for the match only, so a
     group-limited integration is `no_access`; the member list never shows that
-    URL. One match gives that integration's member state; two give
-    `more_than_one`. The save
+    URL. A need takes the member state of its match; with several
+    matches, the one closest to usable (on, turn on, sign in, turned off,
+    no access; `integrations/plugin_needs.py:_STATE_RANK`). The save
     (`server/features/skill/api.py:save_plugin_upload`) adds a version to a
     plugin with the same name that the user authored and that is not a skill:
     the user's uploads first, then the Organization library

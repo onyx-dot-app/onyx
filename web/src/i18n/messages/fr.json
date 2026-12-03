@@ -16491,7 +16491,6 @@
         "no_access": "Pas d'accès",
         "turned_off": "Désactivé par l'admin",
         "not_added": "Non ajouté",
-        "more_than_one": "Plusieurs correspondances",
         "not_supported": "Non pris en charge"
       },
       "note": {
@@ -16512,6 +16511,11 @@
         "variable": "L'URL utilise une variable. Onyx ne remplit pas les variables.",
         "credential": "L'URL contient un identifiant. Onyx ne le conserve pas.",
         "invalid": "L'URL n'est pas une URL http ou https valide."
+      },
+      "label": "Intégrations",
+      "columns": {
+        "name": "Nom",
+        "status": "Statut"
       }
     },
     "upload": {

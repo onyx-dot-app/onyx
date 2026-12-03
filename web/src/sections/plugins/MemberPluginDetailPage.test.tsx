@@ -212,7 +212,7 @@ test("turning on a plugin refreshes the integration rows it turned on", async ()
   const user = setupUser();
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  const row = await screen.findByLabelText("search");
+  const row = await screen.findByRole("row", { name: /^search / });
   expect(await within(row).findByText("Turn on")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Install" }));
 
@@ -256,8 +256,12 @@ test("the turn-on dialog lists only the integrations that are not on", async () 
   await user.click(await screen.findByRole("button", { name: "Install" }));
 
   const dialog = await screen.findByRole("dialog");
-  expect(await within(dialog).findByLabelText("docs")).toBeInTheDocument();
-  expect(within(dialog).queryByLabelText("search")).not.toBeInTheDocument();
+  expect(
+    await within(dialog).findByRole("row", { name: /^docs / })
+  ).toBeInTheDocument();
+  expect(
+    within(dialog).queryByRole("row", { name: /^search / })
+  ).not.toBeInTheDocument();
 });
 
 test("the owner shares, uploads a new version and deletes the plugin from its page", async () => {

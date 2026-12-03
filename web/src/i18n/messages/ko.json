@@ -16491,7 +16491,6 @@
         "no_access": "액세스 권한 없음",
         "turned_off": "관리자가 끔",
         "not_added": "추가되지 않음",
-        "more_than_one": "여러 개 일치",
         "not_supported": "지원되지 않음"
       },
       "note": {
@@ -16512,6 +16511,11 @@
         "variable": "URL에 변수가 있습니다. Onyx는 변수를 채우지 않습니다.",
         "credential": "URL에 자격 증명이 있습니다. Onyx는 이를 저장하지 않습니다.",
         "invalid": "URL이 유효한 http 또는 https URL이 아닙니다."
+      },
+      "label": "통합",
+      "columns": {
+        "name": "이름",
+        "status": "상태"
       }
     },
     "upload": {

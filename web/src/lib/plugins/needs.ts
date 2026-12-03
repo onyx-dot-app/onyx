@@ -30,7 +30,6 @@ export function needAction(
     case "no_access":
       return { kind: "askAdmin" };
     case "turned_off":
-    case "more_than_one":
     case "not_supported":
       return { kind: "none" };
     case "not_added":

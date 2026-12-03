@@ -98,3 +98,20 @@ def test_a_linked_url_matches_an_app() -> None:
     [view] = need_views([need], [app])
 
     assert (view.state, view.integration_id) == (PluginNeedState.ON, 2)
+
+
+def test_two_integrations_with_one_url_use_the_one_closest_to_usable() -> None:
+    need = PluginNeed(name="tickets", url="https://tickets.test/mcp", transport="http")
+    off = _integration(1, IntegrationKind.MCP, "https://tickets.test/mcp")
+    off = off.model_copy(
+        update={
+            "access": off.access.model_copy(
+                update={"state": MemberIntegrationState.TURN_ON}
+            )
+        }
+    )
+    on = _integration(2, IntegrationKind.MCP, "https://tickets.test/mcp/")
+
+    [view] = need_views([need], [off, on])
+
+    assert (view.state, view.integration_id) == (PluginNeedState.ON, 2)
