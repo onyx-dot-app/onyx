@@ -75,7 +75,8 @@ class ListingBehavior:
     """How the low-level server answers ``tools/list``, set by each test."""
 
     def __init__(self) -> None:
-        # "ok", "fail_second_page", "repeat_cursor" or "endless".
+        # "ok", "fail_second_page", "repeat_cursor", "endless" or
+        # "empty_cursor".
         self.mode = "ok"
 
 
@@ -111,6 +112,11 @@ def _lowlevel_server() -> Server:
         tools = [_tool(name) for name in names[start : start + 1]]
         if _behavior.mode == "repeat_cursor":
             return ListToolsResult(tools=tools, nextCursor="1")
+        if _behavior.mode == "empty_cursor" and cursor is None:
+            # An opaque cursor can be the empty string.
+            return ListToolsResult(tools=tools, nextCursor="")
+        if _behavior.mode == "empty_cursor" and cursor == "":
+            return ListToolsResult(tools=[_tool("after_empty_cursor")])
         if _behavior.mode == "endless":
             return ListToolsResult(tools=tools, nextCursor=str(page + 1))
         more = start + 1 < len(names)
@@ -351,3 +357,26 @@ def test_the_refresh_timer_is_per_integration_for_a_shared_credential(
                 integration_id, user.id, per_user=False
             )
     assert start.call_count == 1
+
+
+def test_an_empty_string_cursor_reads_the_next_page(
+    db_session: Session,
+    admin: User,
+    created: list[int],
+    per_user_url: str,
+    behavior: ListingBehavior,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session,
+        server_url=per_user_url,
+        tools=("after_empty_cursor",),
+        header_template={"Authorization": "Bearer alice-key"},
+    )
+    created.append(integration.id)
+    give_access(db_session, [integration])
+    behavior.mode = "empty_cursor"
+
+    admin_api.refresh_integration_actions(integration.id, admin, db_session)
+
+    # The tool on the page after "" stays, with its policies.
+    assert _keys(integration.id, db_session) == ["after_empty_cursor", "shared"]
