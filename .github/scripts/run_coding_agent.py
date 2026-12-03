@@ -212,6 +212,25 @@ def _is_unchanged_symlink(source_path: Path, destination_path: Path) -> bool:
     )
 
 
+def _reject_changed_symlinks(
+    source_path: Path, destination_path: Path, allowed_path: Path
+) -> None:
+    """Existing symlinks must stay as they are; the agent cannot add any."""
+    for root_path in (source_path, destination_path):
+        if not root_path.is_dir() or root_path.is_symlink():
+            continue
+        for child_path in root_path.rglob("*"):
+            relative_path = child_path.relative_to(root_path)
+            if not child_path.is_symlink() or _relative_path_is_ignored(
+                allowed_path / relative_path
+            ):
+                continue
+            if not _is_unchanged_symlink(
+                source_path / relative_path, destination_path / relative_path
+            ):
+                raise AgentConfigError(f"Symlink paths are not allowed: {child_path}")
+
+
 def _collect_existing_modes(root_path: Path, allowed_path: Path) -> dict[Path, int]:
     modes: dict[Path, int] = {}
     if root_path.is_symlink():
@@ -250,6 +269,7 @@ def _validate_source_tree(
     allowed_path: Path,
 ) -> Mapping[Path, int]:
     original_modes = _collect_existing_modes(destination_path, allowed_path)
+    _reject_changed_symlinks(source_path, destination_path, allowed_path)
     _reject_symlink_in_path(source_path, isolated_working_directory)
     if not source_path.exists():
         return original_modes
@@ -288,10 +308,8 @@ def _validate_source_tree(
         destination_child_path = destination_path / relative_path.relative_to(
             allowed_path
         )
-        if child_path.is_symlink() or destination_child_path.is_symlink():
-            if _is_unchanged_symlink(child_path, destination_child_path):
-                continue
-            raise AgentConfigError(f"Symlink paths are not allowed: {child_path}")
+        if child_path.is_symlink():
+            continue
         if child_path.is_dir():
             if destination_child_path.exists() and destination_child_path.is_file():
                 raise AgentConfigError(

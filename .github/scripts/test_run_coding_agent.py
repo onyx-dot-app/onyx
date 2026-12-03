@@ -301,7 +301,17 @@ class RunCodingAgentTest(unittest.TestCase):
             link.unlink()
             link.write_text("replaced", encoding="utf-8")
 
-        for change_symlink in (retarget_symlink, replace_symlink_with_file):
+        def delete_symlink(
+            _command: Sequence[str], cwd: Path, _env: Mapping[str, str]
+        ) -> None:
+            (cwd / "pkg" / "code.txt").write_text("newer", encoding="utf-8")
+            (cwd / "pkg" / "CLAUDE.md").unlink()
+
+        for change_symlink in (
+            retarget_symlink,
+            replace_symlink_with_file,
+            delete_symlink,
+        ):
             with self._patch_popen(on_launch=change_symlink):
                 with self.assertRaisesRegex(AgentConfigError, "Symlink"):
                     run_coding_agent.run_agent(

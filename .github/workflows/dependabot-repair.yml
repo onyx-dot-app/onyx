@@ -111,8 +111,9 @@ jobs:
         run: |
           runs="$(gh api "repos/${GH_REPO}/actions/runs?head_sha=${HEAD_SHA}&event=pull_request&per_page=100" \
             --jq '.workflow_runs')"
+          # A newer run of a workflow for the same head replaces the older one.
           runs="$(jq -c --argjson watched "${WATCHED_WORKFLOWS}" \
-            '[.[] | select(.name as $n | $watched | index($n))]' <<< "${runs}")"
+            '[.[] | select(.name as $n | $watched | index($n))] | group_by(.name) | map(max_by(.id))' <<< "${runs}")"
           if ! jq -e 'any(.[]; .conclusion == "failure")' <<< "${runs}" > /dev/null; then
             exit 0
           fi
@@ -125,8 +126,11 @@ jobs:
           if [ "${finished}" != true ]; then
             exit 0
           fi
-          comments="$(gh api --paginate "repos/${GH_REPO}/issues/${PR}/comments" --jq '.[].body')"
-          if grep -qF "<!-- dependabot-repair:${HEAD_SHA} -->" <<< "${comments}"; then
+          # Only a bot comment that starts with the marker counts, so a person
+          # cannot stop the repair by quoting it.
+          markers="$(gh api --paginate "repos/${GH_REPO}/issues/${PR}/comments" \
+            --jq '.[] | select(.user.type == "Bot") | .body | split("\n")[0]')"
+          if grep -qxF "<!-- dependabot-repair:${HEAD_SHA} -->" <<< "${markers}"; then
             echo "::notice::${HEAD_SHA} already had a repair attempt."
             exit 0
           fi
@@ -390,7 +394,9 @@ jobs:
           read -r -a approved <<< "${AGENT_PATHS}"
           while IFS= read -r f; do
             ok=false
-            if [[ "${f}" =~ (^|/)bun\.lock$|^uv\.lock$|^backend/requirements/[^/]+\.txt$ ]]; then
+            if [[ "${f}" == .github/* ]]; then
+              :
+            elif [[ "${f}" =~ (^|/)bun\.lock$|^uv\.lock$|^backend/requirements/[^/]+\.txt$ ]]; then
               ok=true
             fi
             for p in "${approved[@]}"; do
