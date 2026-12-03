@@ -8,7 +8,7 @@ import { packetsByCall } from "@/lib/timeline/chat/packetHelpers";
 
 export interface AgentTool {
   action: "spawn" | "send" | "interrupt" | "wait";
-  /** The argument that names the agent; null for a call that names none. */
+  /** The argument that names the agent, or null when the call names none. */
   nameArg: string | null;
   /** Whether the server turns each `/` of the name into `-` for the
    *  agent's path, as it does for a description. */
@@ -41,7 +41,6 @@ const AGENT_TOOLS: ReadonlyMap<string, AgentTool> = new Map([
     "interrupt_agent",
     { action: "interrupt", nameArg: "target", messageArg: null },
   ],
-  // Only the OpenAI family has a wait tool.
   ["wait_agent", { action: "wait", nameArg: null, messageArg: null }],
 ]);
 

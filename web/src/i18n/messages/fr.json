@@ -12820,7 +12820,7 @@
           },
           "wait": {
             "running": "En attente des sous-agents",
-            "done": "Sous-agents attendus",
+            "done": "Attente des sous-agents terminée",
             "failed": "Impossible d'attendre les sous-agents"
           }
         },
