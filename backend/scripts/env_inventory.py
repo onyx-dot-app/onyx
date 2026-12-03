@@ -74,6 +74,7 @@ ENV_HELPER_FUNCS = {
     "lock_timeout_from_env": "int",
     "_fc_env_int": "int",
     "_fc_env_float": "float",
+    "_int_env_or_default": "int",
 }
 
 # Deployment files to cross-reference.
