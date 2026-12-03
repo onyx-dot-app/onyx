@@ -1122,9 +1122,11 @@ def _regenerate_with_deep_research(
     listed: bool = True,
     enabled: bool | None = None,
     picks_research: bool = True,
+    option: bool = False,
 ) -> tuple[ChatTurnSetup, Mock]:
     """Regenerate the answer to `parent` with the Deep Research pick in the
-    request, which is accepted when the skill is listed."""
+    request, or the `deep_research` option in its place. The pick is accepted
+    when the skill is listed."""
     monkeypatch.setattr(
         "onyx.chat.process_message.list_chat_skills",
         lambda *_args, **_kwargs: [_DEEP_RESEARCH_SKILL] if listed else [],
@@ -1158,11 +1160,12 @@ def _regenerate_with_deep_research(
         SendMessageRequest(
             message="Question",
             chat_session_id=chat_session.id,
+            deep_research=option,
             mentions=[
                 SkillMention(name="review"),
                 *(
                     [SkillMention(name=_DEEP_RESEARCH_SKILL.name)]
-                    if picks_research
+                    if picks_research and not option
                     else []
                 ),
             ],
@@ -1262,6 +1265,41 @@ def test_incognito_regeneration_without_the_deep_research_pick_accepts_no_pick(
     accept.assert_not_called()
     assert setup.mentions == []
     store.prepare_messages.assert_called_once()
+
+
+def test_regeneration_with_the_deep_research_option_adds_the_pick(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    setup, _accept = _regenerate_with_deep_research(
+        monkeypatch, chat_session, parent, option=True
+    )
+
+    assert [mention.name for mention in setup.mentions] == [_DEEP_RESEARCH_SKILL.name]
+    assert not setup.new_msg_req.deep_research
+    assert parent.mentions == []
+    setup.admission.release()
+
+
+def test_regeneration_with_the_deep_research_option_is_refused_when_turned_off(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    with pytest.raises(OnyxError) as raised:
+        _regenerate_with_deep_research(
+            monkeypatch,
+            chat_session,
+            parent,
+            listed=False,
+            enabled=False,
+            option=True,
+        )
+
+    assert raised.value.error_code == OnyxErrorCode.FEATURE_DISABLED
 
 
 def test_regeneration_without_the_deep_research_pick_accepts_no_pick(
