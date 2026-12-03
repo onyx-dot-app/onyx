@@ -146,7 +146,7 @@ jobs:
           # backend/tests/external_dependency_unit/.test_durations.
           solo_dirs="auth craft_helm utils"
           declare -A splits=([craft_helm]=3)
-          pool_jobs=25
+          pool_jobs=22
 
           jobs=""
           pool_paths=""
