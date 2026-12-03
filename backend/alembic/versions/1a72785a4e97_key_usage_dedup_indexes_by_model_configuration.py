@@ -29,7 +29,8 @@ every few seconds. An admin who resets a user's usage or deletes a user also
 writes. The build blocks these writes until the schema's migration
 transaction commits, after the later revisions of the run. Users do not
 notice the blocked recorder writes: the buffer holds the usage until the write
-completes. The admin requests wait for the commit.
+completes. The buffer is bounded, so if it fills first, the recorder drops new
+samples. The admin requests wait for the commit.
 
 The rebuild drops the old uq_* index, and the downgrade locks the table. Both
 take an ACCESS EXCLUSIVE lock, so reads of user_usage also wait until the same
