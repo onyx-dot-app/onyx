@@ -233,11 +233,15 @@ describe("text formats", () => {
       const view = renderPreview(name);
 
       await screen.findByText(/hello/);
-      expect(
-        view.container.querySelector(
-          ".bg-background-code-01, .from-background-code-01"
-        ) !== null
-      ).toBe(codeBackground);
+      // The body and the footer's fade each match the file kind
+      for (const selector of [
+        ".bg-background-code-01",
+        ".from-background-code-01",
+      ]) {
+        expect(view.container.querySelector(selector) !== null).toBe(
+          codeBackground
+        );
+      }
     }
   );
 
