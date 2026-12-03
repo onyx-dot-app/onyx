@@ -1,9 +1,9 @@
 from urllib.parse import urlsplit
 
 from onyx.connectors.exceptions import ConnectorValidationError
-from onyx.connectors.outbound_http import validate_connector_url
+from onyx.connectors.outbound_http import connector_outbound_params
 from onyx.connectors.sharepoint.config import is_site_url_well_formed
-from onyx.utils.url import SSRFException
+from onyx.utils.url import SSRFException, validate_outbound_http_url
 
 # OneDrive sites live on '<tenant>-my.<suffix>' instead of '<tenant>.<suffix>'.
 ONEDRIVE_HOST_SUFFIX = "-my"
@@ -62,7 +62,8 @@ def validate_site_url(
     site_url: str, sharepoint_domain_suffix: str, tenant_domain: str | None
 ) -> None:
     """A full site URL, on the tenant's host, that the shared connector SSRF
-    policy lets the server call."""
+    policy lets the server call. The SDK's requests have no connect-time
+    guard, so a host that does not resolve is refused here."""
     if not is_site_url_well_formed(site_url):
         raise SiteUrlFormatError(
             f"`{site_url}` is not a full SharePoint or OneDrive site URL "
@@ -70,7 +71,11 @@ def validate_site_url(
             "https://tenant-my.sharepoint.com/personal/name)."
         )
     try:
-        validate_connector_url(site_url, https_only=True)
+        validate_outbound_http_url(
+            site_url,
+            https_only=True,
+            **connector_outbound_params()._asdict(),
+        )
     except (SSRFException, ValueError) as e:
         raise SiteUrlBlockedError(f"Invalid site URL '{site_url}': {e}") from e
     validate_site_url_host(site_url, sharepoint_domain_suffix, tenant_domain)

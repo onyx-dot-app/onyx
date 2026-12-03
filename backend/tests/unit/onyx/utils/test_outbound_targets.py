@@ -538,6 +538,8 @@ def test_a_connector_url_that_does_not_resolve_is_not_refused(
         patch.object(
             wiki, "family_class_dispatch", side_effect=RuntimeError("site detection")
         ),
+        # The connector guards pywikibot's process-wide session.
+        patch.dict(wiki.pywikibot_http.session.adapters),
         pytest.raises(RuntimeError, match="site detection"),
     ):
         settings.return_value.ssrf_protection_level = level
@@ -546,4 +548,26 @@ def test_a_connector_url_that_does_not_resolve_is_not_refused(
             categories=[],
             pages=["Main_Page"],
             recurse_depth=0,
+        )
+
+
+def test_sharepoint_refuses_a_site_host_that_does_not_resolve() -> None:
+    """SharePoint's SDK requests have no connect-time guard, so its URL check
+    still refuses a host it cannot resolve at the strictest level."""
+    from onyx.connectors.sharepoint.connector_utils import (
+        SiteUrlBlockedError,
+        validate_site_url,
+    )
+
+    with (
+        patch("onyx.connectors.outbound_http.get_security_settings") as settings,
+        patch(
+            "onyx.utils.url.socket.getaddrinfo",
+            side_effect=socket.gaierror(socket.EAI_NONAME, "unknown"),
+        ),
+        pytest.raises(SiteUrlBlockedError),
+    ):
+        settings.return_value.ssrf_protection_level = SSRFProtectionLevel.VALIDATE_ALL
+        validate_site_url(
+            "https://tenant.sharepoint.com/sites/MySite", "sharepoint.com", "tenant"
         )

@@ -34,9 +34,9 @@ def validate_connector_url(url: str, *, https_only: bool = False) -> None:
     """Raise ``SSRFException`` or ``ValueError`` when
     ``connector_outbound_params`` refuses ``url``. A host name that does not
     resolve passes: its requests fail with a connection error, which a later
-    run can clear, not with a refusal that stops the connector. Requests sent
-    through ``connector_http_session`` are checked again when they connect;
-    a caller without it relies on this check alone."""
+    run can clear, not with a refusal that stops the connector. Use it only
+    where every request goes through ``connector_http_session``, which checks
+    the address again when it connects."""
     try:
         validate_outbound_http_url(
             url, https_only=https_only, **connector_outbound_params()._asdict()
