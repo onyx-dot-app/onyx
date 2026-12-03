@@ -19,14 +19,10 @@ index is built plainly, with no concurrent build, in milliseconds. Readers and
 writers of chat_artifact, and writers of "user", wait until the schema's
 migration transaction commits.
 
-The upgrade and the downgrade run in with_bounded_lock_wait. All pending
-revisions of a schema share one transaction, so the locks of earlier
-revisions stay held while this revision waits for a lock. A short lock
-timeout keeps other queries from queueing long behind that wait. A retry
-rides out a transaction that holds a table for a few seconds, such as a
-worker that a deploy has not stopped yet, instead of failing the schema. Each
-attempt runs in a savepoint, so a retry starts from the state before the
-revision.
+The upgrade and the downgrade run in with_bounded_lock_wait. It keeps each
+lock wait short and retries after a lock timeout, so a transaction that holds
+a table for a few seconds delays the schema and does not fail it. Each attempt
+runs in a savepoint, so a retry starts from the state before the revision.
 """
 
 from alembic import op
