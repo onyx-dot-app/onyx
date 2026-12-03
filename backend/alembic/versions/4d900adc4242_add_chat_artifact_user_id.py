@@ -13,14 +13,13 @@ store.
 
 The whole upgrade runs in the schema's migration transaction. chat_artifact
 holds one row per published chat file, so it is small. Chat file publishes,
-renames and deletes, chat deletes and background artifact indexing write it.
-The foreign key is
-added valid, because its check reads only these rows, and the index is built
-plainly, with no concurrent build, in milliseconds. Readers and writers of
-chat_artifact, and writers of "user", wait until the schema's migration
-transaction commits. A short lock timeout bounds the wait for each lock and
-fails the schema instead of making other queries queue behind it. The
-downgrade sets the same lock timeout.
+renames and deletes, chat deletes and background artifact indexing write it. The
+foreign key is added valid, because its check reads only these rows, and the
+index is built plainly, with no concurrent build, in milliseconds. Readers and
+writers of chat_artifact, and writers of "user", wait until the schema's
+migration transaction commits. A short lock timeout bounds the wait for each
+lock and fails the schema instead of making other queries queue behind it.
+The downgrade sets the same lock timeout.
 """
 
 from alembic import op
@@ -65,7 +64,7 @@ def upgrade() -> None:
     )
     op.execute("DELETE FROM chat_artifact WHERE user_id IS NULL")
     op.alter_column("chat_artifact", "user_id", nullable=False)
-    op.create_foreign_key(  # migration-design: allow not-valid - chat_artifact is small; the check reads its few rows in this transaction
+    op.create_foreign_key(  # migration-design: allow not-valid - chat_artifact is small per schema and written by chat file publishes, renames and deletes, chat deletes and background artifact indexing; the check reads its rows in this transaction
         FK_NAME,
         "chat_artifact",
         "user",

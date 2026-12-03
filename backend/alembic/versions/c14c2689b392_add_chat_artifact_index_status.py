@@ -12,13 +12,12 @@ this revision; the files of deleted chats start REMOVED.
 
 The whole upgrade runs in the schema's migration transaction. chat_artifact
 holds one row per published chat file, so it is small. Chat file publishes,
-renames and deletes, chat deletes and background artifact indexing write it.
-The index is built
-plainly, with no concurrent build, in milliseconds. Readers and writers of
-chat_artifact wait until the schema's migration transaction commits. A short
-lock timeout bounds the wait for the lock and fails the schema instead of
-making other queries queue behind it. The downgrade sets the same lock
-timeout.
+renames and deletes, chat deletes and background artifact indexing write it. The
+index is built plainly, with no concurrent build, in milliseconds. Readers and
+writers of chat_artifact wait until the schema's migration transaction
+commits. A short lock timeout bounds the wait for the lock and fails the
+schema instead of making other queries queue behind it. The downgrade sets the
+same lock timeout.
 """
 
 from alembic import op

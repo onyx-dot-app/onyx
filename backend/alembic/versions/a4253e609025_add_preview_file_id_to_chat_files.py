@@ -51,7 +51,7 @@ def upgrade() -> None:
     op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
     for table in TABLES:
         op.add_column(table, sa.Column("preview_file_id", sa.String(), nullable=True))
-        op.create_foreign_key(  # migration-design: allow not-valid - the table is small; the check reads its few rows in this transaction
+        op.create_foreign_key(  # migration-design: allow not-valid - chat_artifact_version and user_file are small per schema and written by chat file publishes, preview links, user uploads, project changes and background user file processing; the check reads their rows in this transaction
             f"{table}_preview_file_id_fkey",
             table,
             "file_record",
