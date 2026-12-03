@@ -314,6 +314,18 @@ def test_a_start_that_outlives_its_mark_is_counted_again(
         _start(tenant)
 
 
+def test_an_unchecked_start_is_counted_by_later_checks(
+    plans: SetPlan, new_tenant: NewTenant
+) -> None:
+    tenant = new_tenant()
+    plans(tenant, NON_PAYING)
+    with patch.object(fair_use, "_admit", return_value="unchecked"):
+        _start(tenant)
+    _start(tenant)
+    with pytest.raises(SandboxBusyError):
+        _start(tenant)
+
+
 def test_limits_off_admit_everything(
     plans: SetPlan, new_tenant: NewTenant, monkeypatch: pytest.MonkeyPatch
 ) -> None:

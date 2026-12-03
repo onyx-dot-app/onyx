@@ -270,6 +270,28 @@ def _release(lock: CacheLock) -> None:
         lock.release()
 
 
+def _hold_locks(
+    stack: ExitStack,
+    plan: TenantSandboxPlan,
+    tenant_cache: CacheBackend,
+    shared_cache: CacheBackend,
+) -> list[CacheLock] | None:
+    """Take the locks that guard the sets the plan writes, released with
+    `stack`. None when a wait runs out."""
+    caches = [(tenant_cache, _TENANT_LOCK)]
+    if plan.tier is SandboxTier.NON_PAYING:
+        # The cluster lock first: every holder takes both in this order.
+        caches.insert(0, (shared_cache, _NON_PAYING_LOCK))
+    locks: list[CacheLock] = []
+    for cache, name in caches:
+        lock = cache.lock(name, timeout=_LOCK_LEASE_SECONDS)
+        if not lock.acquire(blocking_timeout=_LOCK_WAIT_SECONDS):
+            return None
+        stack.callback(_release, lock)
+        locks.append(lock)
+    return locks
+
+
 def _admit(
     tenant_id: str,
     sandbox_id: UUID,
@@ -283,22 +305,15 @@ def _admit(
     non_paying = plan.tier is SandboxTier.NON_PAYING
     member = _non_paying_member(tenant_id, sandbox_id)
     with ExitStack() as stack:
-        locks = [(tenant_cache, _TENANT_LOCK)]
-        if non_paying:
-            # The cluster lock first: every holder takes both in this order.
-            locks.insert(0, (shared_cache, _NON_PAYING_LOCK))
-        for cache, name in locks:
-            lock = cache.lock(name, timeout=_LOCK_LEASE_SECONDS)
-            if not lock.acquire(blocking_timeout=_LOCK_WAIT_SECONDS):
-                logger.warning(
-                    "sandbox_fair_use_lock_wait_ended tenant=%s sandbox=%s lock=%s",
-                    tenant_id,
-                    sandbox_id,
-                    name,
-                )
-                return "unchecked"
-            stack.callback(_release, lock)
-            liveness.locks.append(lock)
+        locks = _hold_locks(stack, plan, tenant_cache, shared_cache)
+        if locks is None:
+            logger.warning(
+                "sandbox_fair_use_lock_wait_ended tenant=%s sandbox=%s",
+                tenant_id,
+                sandbox_id,
+            )
+            return "unchecked"
+        liveness.locks = locks
 
         limit = tenant_sandbox_limit(plan)
         running = _running_tenant_sandboxes(
@@ -402,8 +417,8 @@ def sandbox_start_admission(
         if outcome == "admitted" and start_may_run is not None:
             _end_start_mark(tenant_cache, sandbox_id, keep=start_may_run)
         raise
-    if outcome == "admitted":
-        _end_started(tenant_cache, tenant_id, sandbox_id, plan)
+    # An unchecked start joins the sets too, so later checks count it.
+    _end_started(tenant_cache, tenant_id, sandbox_id, plan)
 
 
 def _runs(tenant_id: str, sandbox_id: UUID, running: Callable[[], bool]) -> bool | None:
@@ -426,15 +441,23 @@ def _end_started(
     sandbox_id: UUID,
     plan: TenantSandboxPlan,
 ) -> None:
-    """After a start that succeeded: add the sandbox to its sets again (a
-    check may have dropped it if the start outlived its mark; adding is
-    idempotent), then delete the mark: its record now counts it."""
+    """After a start that succeeded: add the sandbox to its sets again,
+    under the locks so that no scan drops it after the add (a check may have
+    dropped it if the start outlived its mark, or never added it if the start
+    ran unchecked). Then delete the mark: its record now counts it."""
+    shared_cache = get_shared_cache_backend()
     try:
-        tenant_cache.set_add(_TENANT_SET_KEY, str(sandbox_id))
-        if plan.tier is SandboxTier.NON_PAYING:
-            get_shared_cache_backend().set_add(
-                _NON_PAYING_SET_KEY, _non_paying_member(tenant_id, sandbox_id)
-            )
+        with ExitStack() as stack:
+            if _hold_locks(stack, plan, tenant_cache, shared_cache) is None:
+                logger.warning(
+                    "sandbox_fair_use_membership_lock_wait_ended sandbox=%s",
+                    sandbox_id,
+                )
+            tenant_cache.set_add(_TENANT_SET_KEY, str(sandbox_id))
+            if plan.tier is SandboxTier.NON_PAYING:
+                shared_cache.set_add(
+                    _NON_PAYING_SET_KEY, _non_paying_member(tenant_id, sandbox_id)
+                )
     except CACHE_TRANSIENT_ERRORS:
         logger.warning(
             "sandbox_fair_use_membership_write_failed sandbox=%s", sandbox_id
