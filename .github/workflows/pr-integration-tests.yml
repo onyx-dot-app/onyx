@@ -87,14 +87,6 @@ jobs:
       # see every change in its stack.
       skip_reason: ${{ steps.stack.outputs.skip_reason }}
       integration: ${{ steps.run.outputs.integration }}
-      gateway: ${{ steps.filter.outputs.gateway || 'true' }}
-      # Live connector suites that this run skips. See the "Pick live connector
-      # suites" step.
-      skipped_connector_suites: ${{ steps.connectors.outputs.skipped }}
-      # The reindex port suite is slow (each test waits for a full re-embed and
-      # swap). PRs run it only for related changes, and main runs skip it; the
-      # daily run and tag runs always include it.
-      reindex_port: ${{ steps.run.outputs.reindex_port }}
       test-dirs: ${{ steps.set-matrix.outputs.test-dirs }}
       editions: ${{ steps.set-editions.outputs.editions }}
     steps:
