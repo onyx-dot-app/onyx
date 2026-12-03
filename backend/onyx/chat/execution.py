@@ -1175,11 +1175,13 @@ def construct_chat_tools(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
+                    built_ins=not setup.new_msg_req.deep_research,
                 ),
                 SkillsReadTool(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
+                    built_ins=not setup.new_msg_req.deep_research,
                 ),
             ]
         # The chat agent and its subagents share one sandbox turn. Deep

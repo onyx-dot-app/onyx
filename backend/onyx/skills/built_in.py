@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from onyx.configs.sandbox_configs import ENABLE_BROWSER
 from onyx.db.enums import ExternalAppType
 from onyx.image_gen.generation import is_image_generation_configured
+from onyx.server.settings.store import load_settings
 from onyx.skills.metadata import SKILLS_DIR, parse_skill_document
 from onyx.skills.models import SkillName, SkillUsage
 
@@ -54,6 +55,11 @@ def iter_builtin_skill_files(source_dir: Path) -> Iterator[Path]:
 
 def _always_available(_: Session) -> bool:
     return True
+
+
+def _is_deep_research_enabled(_: Session) -> bool:
+    # An unset setting means on, as the admin page shows it.
+    return load_settings().deep_research_enabled is not False
 
 
 class BuiltInPluginSkill(BaseModel):
@@ -115,6 +121,9 @@ class BuiltInSkillDefinition(BaseModel):
     built_in_skill_id: SkillName
     is_available: Callable[[Session], bool] = _always_available
     unavailable_reason: str | None = None
+    # False for a skill of instructions alone, which a chat with no sandbox
+    # tools can follow.
+    needs_sandbox: bool = True
 
     @computed_field
     @property
@@ -141,6 +150,7 @@ class BuiltInProvider(BaseModel):
     skill_id: SkillName
     is_available: Callable[[Session], bool] = _always_available
     unavailable_reason: str | None = None
+    needs_sandbox: bool = True
 
     def to_definition(self) -> BuiltInSkillDefinition:
         # source_dir is derived by the definition from built_in_skill_id; the
@@ -149,6 +159,7 @@ class BuiltInProvider(BaseModel):
             built_in_skill_id=self.skill_id,
             is_available=self.is_available,
             unavailable_reason=self.unavailable_reason,
+            needs_sandbox=self.needs_sandbox,
         )
 
 
@@ -240,6 +251,15 @@ _REGISTRY: Final = BuiltInSkillRegistry(
             is_available=lambda _: ENABLE_BROWSER,
             unavailable_reason="Browser runtime is not enabled for this deployment.",
         ),
+        SeededBuiltInProvider(
+            skill_id="deep-research",
+            is_available=_is_deep_research_enabled,
+            unavailable_reason=(
+                "Deep Research is turned off — an admin can turn it on at "
+                "/admin/chat-preferences."
+            ),
+            needs_sandbox=False,
+        ),
         ExternalAppBuiltInProvider(skill_id="slack", app_type=ExternalAppType.SLACK),
         ExternalAppBuiltInProvider(skill_id="linear", app_type=ExternalAppType.LINEAR),
         ExternalAppBuiltInProvider(
@@ -298,7 +318,7 @@ RETIRED_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"craft-documentat
 # Each must run in the chat VM without Onyx API access and have no template:
 # every chat VM gets the same files. Chats browse with the browser tools
 # (browser_tools.py), not the browser skill.
-CHAT_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"pptx"})
+CHAT_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"pptx", "deep-research"})
 
 
 # Named handles so callers avoid bare identity literals.

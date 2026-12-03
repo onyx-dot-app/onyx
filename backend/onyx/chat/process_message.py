@@ -638,7 +638,12 @@ def prepare_chat_turn(
             )
             # One read serves the catalog's context reservation and the skills
             # that an accepted question picked.
-            chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
+            chat_skills = list_chat_skills(
+                db_session,
+                user,
+                with_sandbox=sandbox_tools,
+                built_ins=not new_msg_req.deep_research,
+            )
             # A question records its picks when it is accepted, after the
             # checks that can reject it; regeneration reuses the record.
             accepts_question = queued_turn is not None or (

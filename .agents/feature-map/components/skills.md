@@ -225,9 +225,15 @@
   of sharing settings for the selection. The single-skill editor accepts
   sharing before creation. These use the same sharing checks as later edits.
 - **In chat**, the agent sees the names and descriptions of the user's
-  enabled custom skills and, when the turn has the sandbox tools, the
+  enabled custom skills and the
   available chat built-ins (`skills/built_in.py:CHAT_BUILT_IN_SKILL_IDS`:
-  pptx; chats browse with the browser tools, not the browser skill). In this catalog, a skill's
+  pptx and deep-research; chats browse with the browser tools, not the browser skill).
+  A turn without the sandbox tools lists only the built-ins whose provider sets
+  `needs_sandbox=False`: deep-research (`onyx:deep-research`), which is
+  instructions alone and is available while the `deep_research_enabled`
+  setting is not off. So each user who is not anonymous has a chat skill and
+  gets the skill tools. A Deep Research turn lists no built-in
+  (`db/skill.py:list_chat_skills`, `built_ins=False`). In this catalog, a skill's
   `metadata.short-description` replaces its description when it has one;
   `skills_list` shows the full description. The agent reads a skill's
   SKILL.md with its skill read tool (`skills_read`, or `skill` for Claude
@@ -1319,7 +1325,9 @@ the app from the same rule
   and the providers in `skills/built_in.py:_REGISTRY`. Import-time checks fail
   on a duplicate id, a duplicate app type, a missing source file, or
   frontmatter whose `name` does not match the directory. A seeded
-  built-in needs a migration that creates its row. An app built-in gets its
+  built-in needs a migration that creates its row. Chat lists it only when
+  its id is in `CHAT_BUILT_IN_SKILL_IDS`; copy `deep-research` for one that
+  a chat with no sandbox can follow. An app built-in gets its
   row when an admin connects the app ([[craft-external-apps]]).
 - `add-skill-mutation-route` **Add a skill mutation route.** Copy `share_current_user_skill` in
   `server/features/skill/api.py`: check access, apply the change, then

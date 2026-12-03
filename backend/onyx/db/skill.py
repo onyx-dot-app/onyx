@@ -424,9 +424,19 @@ def list_runtime_skills_for_user(
     ]
 
 
-def list_chat_built_in_skills(db_session: Session) -> list[RuntimeSkill]:
+def list_chat_built_in_skills(
+    db_session: Session, *, with_sandbox: bool
+) -> list[RuntimeSkill]:
     """The available built-ins that chat shows and that load_skill copies
-    into the VM. They do not depend on the user."""
+    into the VM. They do not depend on the user. Without the sandbox tools,
+    only those that need no sandbox."""
+    built_in_skill_ids = [
+        built_in_skill_id
+        for built_in_skill_id in CHAT_BUILT_IN_SKILL_IDS
+        if with_sandbox or not BUILT_IN_SKILLS[built_in_skill_id].needs_sandbox
+    ]
+    if not built_in_skill_ids:
+        return []
     return [
         RuntimeSkill(
             id=row.id,
@@ -438,21 +448,27 @@ def list_chat_built_in_skills(db_session: Session) -> list[RuntimeSkill]:
         )
         for row in db_session.scalars(
             _built_in_skill_select(db_session, include_unavailable=False).where(
-                Skill.built_in_skill_id.in_(CHAT_BUILT_IN_SKILL_IDS)
+                Skill.built_in_skill_id.in_(built_in_skill_ids)
             )
         )
     ]
 
 
 def list_chat_skills(
-    db_session: Session, user: User, *, with_sandbox: bool
+    db_session: Session, user: User, *, with_sandbox: bool, built_ins: bool = True
 ) -> list[ChatSkill]:
-    """Built-ins only ``with_sandbox``: when the turn has the sandbox tools."""
+    """``with_sandbox``: the turn has the sandbox tools, which most built-ins
+    need. ``built_ins`` is False for the Deep Research agent, which the deep
+    research skill would send into itself."""
     if user.is_anonymous:
         return []
     selection = _user_skill_selection(user, db_session)
     skills: list[ChatSkill] = []
-    for built_in in list_chat_built_in_skills(db_session) if with_sandbox else ():
+    for built_in in (
+        list_chat_built_in_skills(db_session, with_sandbox=with_sandbox)
+        if built_ins
+        else ()
+    ):
         built_in_skill_id = built_in.built_in_skill_id or ""
         for plugin_skill in BUILT_IN_SKILLS[built_in_skill_id].skills:
             address = built_in_skill_address(
@@ -500,14 +516,21 @@ def list_chat_skills(
 
 
 def find_chat_skill(
-    name: str, db_session: Session, user: User, *, with_sandbox: bool
+    name: str,
+    db_session: Session,
+    user: User,
+    *,
+    with_sandbox: bool,
+    built_ins: bool = True,
 ) -> ChatSkill | None:
     """The user's chat skill with this name (``onyx.skills.naming``), as
     ``list_chat_skills`` lists it."""
     return next(
         (
             skill
-            for skill in list_chat_skills(db_session, user, with_sandbox=with_sandbox)
+            for skill in list_chat_skills(
+                db_session, user, with_sandbox=with_sandbox, built_ins=built_ins
+            )
             if skill.name == name
         ),
         None,

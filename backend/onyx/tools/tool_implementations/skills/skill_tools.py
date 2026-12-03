@@ -99,10 +99,16 @@ class _SkillTool(Tool):
     arguments: type[BaseModel]
 
     def __init__(
-        self, user: User, read_shape: SkillReadShape, *, with_sandbox: bool
+        self,
+        user: User,
+        read_shape: SkillReadShape,
+        *,
+        with_sandbox: bool,
+        built_ins: bool = True,
     ) -> None:
         self.user = user
         self.with_sandbox = with_sandbox
+        self.built_ins = built_ins
         # The skill read tool of the model's tool family, which the tools name.
         self.read_shape = read_shape
 
@@ -137,7 +143,10 @@ class SkillsListTool(_SkillTool):
         request = parse_tool_arguments(SkillsListArguments, invocation.arguments)
         with get_session_with_current_tenant() as db_session:
             skills = list_chat_skills(
-                db_session, self.user, with_sandbox=self.with_sandbox
+                db_session,
+                self.user,
+                with_sandbox=self.with_sandbox,
+                built_ins=self.built_ins,
             )
         page = skills[request.offset : request.offset + SKILLS_PER_PAGE]
         lines = [
@@ -165,9 +174,16 @@ class SkillsReadTool(_SkillTool):
     )
 
     def __init__(
-        self, user: User, read_shape: SkillReadShape, *, with_sandbox: bool
+        self,
+        user: User,
+        read_shape: SkillReadShape,
+        *,
+        with_sandbox: bool,
+        built_ins: bool = True,
     ) -> None:
-        super().__init__(user, read_shape, with_sandbox=with_sandbox)
+        super().__init__(
+            user, read_shape, with_sandbox=with_sandbox, built_ins=built_ins
+        )
         self.arguments = read_shape.arguments
 
     @property
@@ -180,7 +196,11 @@ class SkillsReadTool(_SkillTool):
         ).request()
         with get_session_with_current_tenant() as db_session:
             skill = find_chat_skill(
-                request.name, db_session, self.user, with_sandbox=self.with_sandbox
+                request.name,
+                db_session,
+                self.user,
+                with_sandbox=self.with_sandbox,
+                built_ins=self.built_ins,
             )
             if skill is None:
                 raise ToolCallException(
@@ -225,7 +245,10 @@ def skills_catalog_message(
         return None
     with get_session_with_current_tenant() as db_session:
         skills = list_chat_skills(
-            db_session, list_tool.user, with_sandbox=list_tool.with_sandbox
+            db_session,
+            list_tool.user,
+            with_sandbox=list_tool.with_sandbox,
+            built_ins=list_tool.built_ins,
         )
         catalog = render_skills_catalog(
             skills,
