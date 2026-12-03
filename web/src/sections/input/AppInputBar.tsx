@@ -561,6 +561,9 @@ const AppInputBar = React.memo(
     const questionRefusesFiles =
       questionWaits && currentMessageFiles.length > 0;
 
+    // The edit ends with the choice the draft had, so a cancelled edit does
+    // not leave research on for the draft.
+    const editTurnedResearchOn = useRef(false);
     function beginEdit(
       messageId: number,
       edited: ComposedMessage,
@@ -581,7 +584,10 @@ const AppInputBar = React.memo(
       const researched = edited.mentions.some(
         (mention) => mention.name === DEEP_RESEARCH_SKILL_NAME
       );
-      if (researched && !deepResearchEnabled) toggleDeepResearch();
+      if (researched && !deepResearchEnabled) {
+        toggleDeepResearch();
+        editTurnedResearchOn.current = true;
+      }
       setCurrentMessageFiles(files);
       setCursorToEnd();
     }
@@ -603,6 +609,9 @@ const AppInputBar = React.memo(
     function endEdit(stash: ChatDraft) {
       setHeldSendKey(null);
       setEditing(null);
+      if (editTurnedResearchOn.current && deepResearchEnabled)
+        toggleDeepResearch();
+      editTurnedResearchOn.current = false;
       setMessage(stash.message, stash.mentions);
       setCurrentMessageFiles(releaseUploads(stash.files ?? []));
     }
