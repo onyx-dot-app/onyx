@@ -1,6 +1,7 @@
-"""The one chat tool of an app that the user has not connected."""
+"""The one chat tool of an integration that the user has not connected, and
+the wait of a call that needs the user to connect."""
 
-from onyx.agents.tools import ToolInvocation
+from onyx.agents.tools import PendingToolInput, ToolInvocation
 from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import ConnectionProblem
 from onyx.llm.models import ToolDefinition, ToolResult
@@ -14,10 +15,27 @@ from onyx.tools.tool_implementations.http_request import failed_tool_result
 from onyx.tools.tool_name import connect_tool_name
 
 
+def ask_to_connect_or(
+    failure: ToolResult,
+    *,
+    context: ToolContext,
+    call_id: str,
+    integration_id: int,
+    integration_name: str,
+    user_can_connect: bool,
+) -> ToolResult | PendingToolInput:
+    """Make the call wait for the user to connect the integration, or give
+    `failure` where no user can answer: a run with no person, a subagent, or
+    a program's call, which cannot wait on a card."""
+    if not user_can_connect or context.ask_to_connect is None or context.program_call:
+        return failure
+    return context.ask_to_connect(call_id, integration_id, integration_name)
+
+
 class AppConnectTool(Tool):
-    """The one tool of an app that the user can use on the agent and has no
-    usable sign-in for. A call tells the model why the app does not work,
-    and the chat shows the user a card that opens the sign-in."""
+    """The one tool of an integration that the user can use on the agent and
+    has no usable sign-in for. A call waits for the user to connect, or where
+    it cannot wait, fails with a reason and the chat shows the sign-in card."""
 
     rank = ToolRank.INTEGRATION
 
@@ -56,7 +74,7 @@ class AppConnectTool(Tool):
             f"{self._integration_name} is available to the user but is not "
             "connected, so you have no other tool for it. Call this tool when "
             f"the user asks for something that needs {self._integration_name}: "
-            "it asks the user to connect."
+            "it asks the user to connect and waits for the answer."
         )
 
     @property
@@ -70,7 +88,9 @@ class AppConnectTool(Tool):
             parameters={"type": "object", "properties": {}},
         )
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+    def _run(
+        self, invocation: ToolInvocation, context: ToolContext
+    ) -> ToolResult | PendingToolInput:
         message = (
             f"{self._integration_name} is not connected. The user now sees a "
             "card to connect it. Tell the user to connect and then to send the "
@@ -79,9 +99,16 @@ class AppConnectTool(Tool):
             else f"{self._integration_name} cannot sign in: {self._reason} "
             "Tell the user that an admin must fix its sign-in."
         )
-        return failed_tool_result(
-            tool_name=self._name,
+        return ask_to_connect_or(
+            failed_tool_result(
+                tool_name=self._name,
+                integration_id=self._integration_id,
+                message=message,
+                is_auth_error=self._user_can_connect,
+            ),
+            context=context,
+            call_id=invocation.call_id,
             integration_id=self._integration_id,
-            message=message,
-            is_auth_error=self._user_can_connect,
+            integration_name=self._integration_name,
+            user_can_connect=self._user_can_connect,
         )

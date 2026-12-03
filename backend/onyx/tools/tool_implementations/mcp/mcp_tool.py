@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import JsonValue
 
-from onyx.agents.tools import ToolInvocation
+from onyx.agents.tools import PendingToolInput, ToolInvocation
 from onyx.db.enums import MCPTransport
 from onyx.integrations.call_credentials import (
     credentials_near_expiry,
@@ -46,6 +46,7 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.api_app.connect_tool import ask_to_connect_or
 from onyx.tools.tool_implementations.http_request import failed_tool_result
 from onyx.tools.tool_name import normalize_external_tool_name, sanitize_tool_name
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION
@@ -211,7 +212,23 @@ class MCPTool(Tool):
             is_error=True,
         )
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+    def _sign_in_failed(
+        self, failure: ToolResult, invocation: ToolInvocation, context: ToolContext
+    ) -> ToolResult | PendingToolInput:
+        """A call that could not sign in waits for the user to connect again,
+        when the sign-in is the user's own."""
+        return ask_to_connect_or(
+            failure,
+            context=context,
+            call_id=invocation.call_id,
+            integration_id=self._integration_id,
+            integration_name=self._integration_name,
+            user_can_connect=self._credentials.connection_user_id is not None,
+        )
+
+    def _run(
+        self, invocation: ToolInvocation, context: ToolContext
+    ) -> ToolResult | PendingToolInput:
         """Check credentials, call the server, and report tool or authentication errors."""
         _start = time.monotonic()
         _server = self._integration_name
@@ -246,12 +263,16 @@ class MCPTool(Tool):
                         resolved.code.value,
                     )
                     outcome = MCPToolCallStatus.AUTH_ERROR
-                    return failed_tool_result(
-                        tool_name=self._name,
-                        integration_id=self._integration_id,
-                        message=f"The {self._name} tool from "
-                        f"{self._integration_name} cannot run: {resolved.reason}",
-                        is_auth_error=True,
+                    return self._sign_in_failed(
+                        failed_tool_result(
+                            tool_name=self._name,
+                            integration_id=self._integration_id,
+                            message=f"The {self._name} tool from "
+                            f"{self._integration_name} cannot run: {resolved.reason}",
+                            is_auth_error=True,
+                        ),
+                        invocation,
+                        context,
                     )
                 self._credentials = resolved
             credentials = self._credentials
@@ -335,15 +356,19 @@ class MCPTool(Tool):
 
             if is_auth_error:
                 outcome = MCPToolCallStatus.AUTH_ERROR
-                return failed_tool_result(
-                    tool_name=self._name,
-                    integration_id=self._integration_id,
-                    message=f"Authentication failed for the {self._name} tool "
-                    f"from {self._integration_name}. Reconnect "
-                    f"{self._integration_name} in Customize > Integrations. "
-                    f"Original error: {e}",
-                    status_code=status_code,
-                    is_auth_error=True,
+                return self._sign_in_failed(
+                    failed_tool_result(
+                        tool_name=self._name,
+                        integration_id=self._integration_id,
+                        message=f"Authentication failed for the {self._name} tool "
+                        f"from {self._integration_name}. Reconnect "
+                        f"{self._integration_name} in Customize > Integrations. "
+                        f"Original error: {e}",
+                        status_code=status_code,
+                        is_auth_error=True,
+                    ),
+                    invocation,
+                    context,
                 )
             if is_unreachable_error(e):
                 return failed_tool_result(

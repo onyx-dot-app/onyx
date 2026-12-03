@@ -12862,6 +12862,20 @@
       "toolApproval": {
         "agentRequest": "{agent} quiere ejecutar {tool}"
       },
+      "toolConnect": {
+        "card": {
+          "title": "Conecta {name} para continuar",
+          "description": "La respuesta continúa cuando te conectas."
+        },
+        "notNow": {
+          "label": "Ahora no"
+        },
+        "step": {
+          "waiting": "Esperando a que conectes {name}",
+          "connected": "{name} conectado",
+          "notConnected": "{name} no se conectó"
+        }
+      },
       "toolQuestion": {
         "header": "{count, plural, one {El agente tiene una pregunta} other {El agente tiene # preguntas}}",
         "other": {

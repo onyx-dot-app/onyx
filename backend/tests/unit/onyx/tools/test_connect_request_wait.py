@@ -1,0 +1,243 @@
+"""A call that needs the user to connect an integration waits where a user
+can answer, and fails as before where none can."""
+
+from datetime import datetime, timezone
+from uuid import uuid4
+
+import pytest
+
+from onyx.agents.events import InputEndedEvent, InputRequiredEvent
+from onyx.agents.tools import (
+    InputMode,
+    PendingToolInput,
+    ToolInvocation,
+)
+from onyx.chat.models import SavedToolQuestion
+from onyx.chat.renderer import ToolRenderer
+from onyx.chat.tool_questions import (
+    CONNECT_QUESTION_ID,
+    CONNECTED_LABEL,
+    NOT_CONNECTED_LABEL,
+    connect_target,
+    connected,
+    question_answer,
+)
+from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
+from onyx.integrations.connection_models import ConnectionState
+from onyx.integrations.connections import ConnectionProblem
+from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.models import ToolCall, ToolResult
+from onyx.server.query_and_chat.placement import Placement
+from onyx.server.query_and_chat.streaming_models import (
+    ToolQuestionRequest,
+    ToolQuestionResolved,
+)
+from onyx.tools.models import ToolContext
+from onyx.tools.tool_implementations.api_app.connect_tool import (
+    AppConnectTool,
+    ask_to_connect_or,
+)
+from onyx.tools.tool_implementations.question.models import (
+    ConnectTarget,
+    ToolQuestion,
+    ToolQuestionAnswer,
+    ToolQuestionOption,
+)
+
+FAILURE = ToolResult(content="Not connected", is_error=True)
+QUESTION = ToolQuestion(
+    id=CONNECT_QUESTION_ID,
+    header="Connect",
+    question="Connect GitHub to continue.",
+    options=[
+        ToolQuestionOption(label=CONNECTED_LABEL, description="Sign in."),
+        ToolQuestionOption(label=NOT_CONNECTED_LABEL, description="Continue."),
+    ],
+    connect=ConnectTarget(integration_id=9, name="GitHub"),
+)
+REQUEST = PendingToolInput(
+    request_id=str(uuid4()),
+    prompt="Connect GitHub to continue.",
+    mode=InputMode.RESULT,
+    display_name="GitHub",
+    display_arguments={"questions": [QUESTION.model_dump(mode="json")]},
+)
+
+
+def _asks(asked: list[tuple[str, int, str]]) -> ToolContext:
+    def ask(call_id: str, integration_id: int, name: str) -> PendingToolInput:
+        asked.append((call_id, integration_id, name))
+        return REQUEST
+
+    return ToolContext(ask_to_connect=ask)
+
+
+def _invocation() -> ToolInvocation:
+    return ToolInvocation(
+        call_id="call",
+        arguments={},
+        cancellation=CancellationSignal(),
+        update=lambda _: None,
+    )
+
+
+def test_a_call_waits_for_the_user_to_connect() -> None:
+    asked: list[tuple[str, int, str]] = []
+    outcome = ask_to_connect_or(
+        FAILURE,
+        context=_asks(asked),
+        call_id="call",
+        integration_id=9,
+        integration_name="GitHub",
+        user_can_connect=True,
+    )
+    assert outcome is REQUEST
+    assert asked == [("call", 9, "GitHub")]
+
+
+@pytest.mark.parametrize(
+    "context, user_can_connect",
+    [
+        (ToolContext(), True),
+        (_asks([]), False),
+        (_asks([]).model_copy(update={"program_call": True}), True),
+    ],
+    ids=["no user to ask", "only an admin can connect", "a program's call"],
+)
+def test_a_call_that_cannot_wait_fails(
+    context: ToolContext, user_can_connect: bool
+) -> None:
+    outcome = ask_to_connect_or(
+        FAILURE,
+        context=context,
+        call_id="call",
+        integration_id=9,
+        integration_name="GitHub",
+        user_can_connect=user_can_connect,
+    )
+    assert outcome is FAILURE
+
+
+def _connect_tool(code: ConnectionState, shared: bool = False) -> AppConnectTool:
+    return AppConnectTool(
+        integration_id=9,
+        integration_name="GitHub",
+        problem=ConnectionProblem(code=code, reason="Sign in to GitHub."),
+        shared=shared,
+    )
+
+
+def test_the_connect_tool_waits_for_a_sign_in_the_user_can_make() -> None:
+    asked: list[tuple[str, int, str]] = []
+    tool = _connect_tool(ConnectionState.NOT_CONNECTED)
+    assert tool.run(_invocation(), _asks(asked)) is REQUEST
+    assert asked == [("call", 9, "GitHub")]
+
+
+def test_the_connect_tool_fails_for_a_sign_in_only_an_admin_can_fix() -> None:
+    asked: list[tuple[str, int, str]] = []
+    tool = _connect_tool(ConnectionState.NOT_CONNECTED, shared=True)
+    outcome = tool.run(_invocation(), _asks(asked))
+    assert isinstance(outcome, ToolResult) and outcome.is_error
+    assert asked == []
+
+
+def _saved(
+    label: str | None, via: QuestionAnsweredVia = QuestionAnsweredVia.CARD
+) -> SavedToolQuestion:
+    now = datetime.now(timezone.utc)
+    return SavedToolQuestion(
+        id=uuid4(),
+        chat_message_id=1,
+        tool_call_id="call",
+        questions=[QUESTION],
+        answers=None
+        if label is None
+        else [
+            ToolQuestionAnswer(question_id=CONNECT_QUESTION_ID, option_labels=[label])
+        ],
+        message="use the docs instead" if label is None else None,
+        outcome=QuestionOutcome.ANSWERED,
+        answered_via=via,
+        created_at=now,
+        resolved_at=now,
+    )
+
+
+def test_the_model_reads_that_the_integration_is_connected() -> None:
+    saved = _saved(CONNECTED_LABEL)
+    assert connect_target(saved.questions) == QUESTION.connect
+    assert connected(saved.answers)
+    answer = question_answer(saved.id, saved)
+    assert answer.result is not None and not answer.result.is_error
+    assert "GitHub is connected now" in answer.result.text
+
+
+def test_the_model_reads_that_the_user_did_not_connect() -> None:
+    saved = _saved(NOT_CONNECTED_LABEL)
+    assert not connected(saved.answers)
+    answer = question_answer(saved.id, saved)
+    assert answer.result is not None
+    assert "chose not to connect GitHub" in answer.result.text
+
+
+def test_a_typed_message_answers_a_connect_request_as_typed() -> None:
+    saved = _saved(None, QuestionAnsweredVia.MESSAGE)
+    answer = question_answer(saved.id, saved)
+    assert answer.result is not None
+    assert answer.result.text == "use the docs instead"
+
+
+def test_the_models_own_questions_are_not_a_connect_request() -> None:
+    plain = QUESTION.model_copy(update={"connect": None})
+    assert connect_target([plain]) is None
+    assert connect_target([QUESTION, QUESTION]) is None
+
+
+def test_a_waiting_call_shows_its_connect_card_and_how_it_ended() -> None:
+    call = ToolCall(id="call", name="app__9__connect", arguments={})
+    renderer = ToolRenderer(call, Placement(turn_index=0))
+    saved = _saved(CONNECTED_LABEL)
+    [asked] = renderer.consume(
+        InputRequiredEvent(
+            run_id="1",
+            message_id="message",
+            step_index=0,
+            tool_call=call,
+            request=REQUEST,
+        )
+    )
+    assert isinstance(asked.obj, ToolQuestionRequest)
+    assert asked.obj.questions == [QUESTION]
+    assert asked.obj.question_request_id == REQUEST.request_id
+    [ended] = renderer.consume(
+        InputEndedEvent(
+            run_id="1",
+            message_id="message",
+            step_index=0,
+            tool_call=call,
+            request=REQUEST,
+            answer=question_answer(saved.id, saved),
+        )
+    )
+    assert isinstance(ended.obj, ToolQuestionResolved)
+    assert ended.obj.outcome == "answered"
+    assert connected(ended.obj.answers)
+
+
+def test_a_tools_other_result_request_has_no_card() -> None:
+    call = ToolCall(id="call", name="other", arguments={})
+    renderer = ToolRenderer(call, Placement(turn_index=0))
+    request = REQUEST.model_copy(update={"display_arguments": None})
+    assert (
+        renderer.consume(
+            InputRequiredEvent(
+                run_id="1",
+                message_id="message",
+                step_index=0,
+                tool_call=call,
+                request=request,
+            )
+        )
+        == []
+    )

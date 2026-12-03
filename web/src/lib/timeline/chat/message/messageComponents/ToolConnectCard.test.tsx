@@ -1,0 +1,151 @@
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import { requestBody } from "@tests/setup/integrationTestUtils";
+import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
+import {
+  PENDING_QUESTION,
+  type ToolQuestionStatus,
+} from "@/lib/chat/toolQuestions";
+import {
+  PacketType,
+  type ToolQuestionRequest,
+} from "@/app/app/services/streamingModels";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { followChatStream } from "@/lib/chat/settleChatSession";
+import type { MemberIntegration } from "@/lib/integrations/types";
+
+jest.mock("@/lib/chat/settleChatSession", () => ({
+  ...jest.requireActual("@/lib/chat/settleChatSession"),
+  followChatStream: jest.fn(),
+}));
+jest.mock("@/lib/chat/sessionReadiness", () => ({
+  fetchSettledChatSession: jest.fn(),
+  readChatSessionStatus: jest.fn(),
+  waitForChatResponseEnd: jest.fn(),
+}));
+
+const mockIntegrations: { current: MemberIntegration[] } = { current: [] };
+jest.mock("@/lib/integrations/hooks", () => ({
+  useMemberIntegrations: () => ({ data: mockIntegrations.current }),
+}));
+jest.mock("@/sections/plugins/IntegrationConnectButton", () => ({
+  __esModule: true,
+  default: ({ integration }: { integration: MemberIntegration }) => (
+    <button type="button">Connect {integration.name}</button>
+  ),
+}));
+
+const request: ToolQuestionRequest = {
+  type: PacketType.TOOL_QUESTION_REQUEST,
+  question_request_id: "connect-1",
+  tool_call_id: "call-1",
+  questions: [
+    {
+      id: "connect",
+      header: "Connect",
+      question: "Connect Linear to continue.",
+      options: [
+        { label: "Connect", description: "Sign in to Linear." },
+        { label: "Not now", description: "Continue without Linear." },
+      ],
+      multi_select: false,
+      connect: { integration_id: 1, name: "Linear" },
+    },
+  ],
+};
+
+function Harness({ ended }: { ended?: ToolQuestionStatus }) {
+  const status = useToolRequestUi((state) =>
+    state.localAnswers.get(request.question_request_id)
+  );
+  return (
+    <ToolQuestionCard
+      question={{
+        turnIndex: 1,
+        request,
+        status: ended ?? status ?? PENDING_QUESTION,
+      }}
+    />
+  );
+}
+
+/** The answers that the card posted for the request. */
+function posted(fetchSpy: jest.SpyInstance): unknown {
+  return requestBody(
+    fetchSpy,
+    "POST",
+    "/api/chat/question-requests/connect-1/answers"
+  );
+}
+
+function answered() {
+  return jest.spyOn(global, "fetch").mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({
+          question_request_id: "connect-1",
+          continuation: { stream_id: 900, response_ids: [82] },
+        }),
+        { status: 200 }
+      )
+  );
+}
+
+beforeEach(() => {
+  mockIntegrations.current = [makeMemberIntegration()];
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  jest.mocked(followChatStream).mockReset();
+});
+afterEach(() => jest.restoreAllMocks());
+
+test("a connect request shows the connect card, not the agent's options", async () => {
+  render(<Harness />);
+  expect(screen.getByText("Connect Linear to continue")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Connect Linear" })
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+});
+
+test("Not now answers the request and follows the response", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  render(<Harness />);
+  await user.click(screen.getByRole("button", { name: "Not now" }));
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      { question_id: "connect", option_labels: ["Not now"], user_note: null },
+    ],
+  });
+  // The step says how the request ended, so the card shows nothing.
+  expect(screen.queryByTestId("tool-connect-card")).not.toBeInTheDocument();
+});
+
+test("the response continues once the integration shows as connected", async () => {
+  const fetchSpy = answered();
+  mockIntegrations.current = [
+    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+  ];
+  render(<Harness />);
+  await waitFor(() => expect(followChatStream).toHaveBeenCalledTimes(1));
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      { question_id: "connect", option_labels: ["Connect"], user_note: null },
+    ],
+  });
+});
+
+test("a request that ended shows no card", () => {
+  const { container } = render(<Harness ended={{ kind: "cancelled" }} />);
+  expect(container).toBeEmptyDOMElement();
+});

@@ -342,10 +342,20 @@ preset's URL scope and the request matches only its own action. The
 setting, chat grant or run mode makes it Allow, it is Blocked with no person to
 answer, and its card offers no approval for the whole chat. `ApiTool` (REST and GraphQL) and
 `PresetActionTool` send through `tools/tool_implementations/http_request.py:send_tool_request`,
-which refuses redirects and caps the response. A preset, REST or GraphQL app whose
-credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `app__<id>__connect`):
-a call tells the model to ask the user to connect, and its auth error opens the
-connect card for the integration. Tool names use the integration id
+which refuses redirects and caps the response. An MCP server or a preset, REST or GraphQL app whose
+credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `app__<id>__connect`).
+Its call waits for the user to connect (`ask_to_connect_or`), and so does an
+`MCPTool` call whose sign-in the server rejects: the wait is a connect request, a
+question row that the server writes (`chat/tool_questions.py:open_connect_request`,
+`ToolQuestion.connect`), so the run parks and resumes as for a question. The
+root agent of a turn that can ask questions gives its tools the wait
+(`ToolContext.ask_to_connect`); a subagent, a program's call, a run with no
+person and a shared sign-in get the auth error and the sign-in card as before.
+The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`)
+connects in place and answers "Connect" once the integration shows as
+connected, or "Not now". The answers route accepts "Connect" only when the
+sign-in resolves, and the resumed run builds the integration's tools. The
+mobile app shows the request as a plain question. Tool names use the integration id
 (`mcp__<id>__<name>__<tool>`, `custom__<id>__<operationId>` (or `custom__<id>__<query|mutation>.<field>`, sanitized),
 `app__<id>__<action>`), and each tool has `id = None`.
 A failed `MCPTool` call returns `failed_tool_result` like the API tools, so

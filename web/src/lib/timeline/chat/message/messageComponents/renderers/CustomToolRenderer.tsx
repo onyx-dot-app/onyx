@@ -32,6 +32,11 @@ import {
   type ToolField,
 } from "@/lib/timeline/chat/toolPayload";
 import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
+import {
+  connectTarget,
+  readToolQuestions,
+  saysConnected,
+} from "@/lib/chat/toolQuestions";
 import { useToolIntegration } from "@/lib/integrations/hooks";
 import { integrationLogo, isMcpToolName } from "@/lib/integrations/registry";
 
@@ -64,6 +69,12 @@ function constructCustomToolState(
   const integrationId = latestDelta?.integration_id ?? null;
   const qualifiedName = toolStart?.tool_name ?? latestDelta?.tool_name;
 
+  // A call that waited for the user to connect its integration.
+  const connectRequest =
+    readToolQuestions(packets).entries.find(
+      (entry) => connectTarget(entry.request) !== null
+    ) ?? null;
+
   const isRunning = Boolean(toolStart && !toolEnd);
   const isComplete = Boolean(toolStart && toolEnd);
   const notRun = approvalStoppedCall(packets);
@@ -73,6 +84,7 @@ function constructCustomToolState(
     toolId,
     integrationId,
     qualifiedName,
+    connectRequest,
     toolArgs,
     responseType,
     data,
@@ -130,6 +142,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     toolId,
     integrationId,
     qualifiedName,
+    connectRequest,
     toolArgs,
     responseType,
     data: rawData,
@@ -360,6 +373,30 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       t,
     ]
   );
+
+  // The call waited for the user to connect: its title says how that ended,
+  // and it has no body, since the result only tells the model to go on.
+  const connect = connectRequest && connectTarget(connectRequest.request);
+  if (connectRequest && connect) {
+    const name = `**${escapeMarkdown(stripBidiControls(connect.name))}**`;
+    const { resolution } = connectRequest;
+    return children([
+      {
+        icon,
+        status: markdown(t("toolConnect.step.waiting", { name })),
+        doneStatus:
+          resolution === null
+            ? null
+            : markdown(
+                saysConnected(resolution.answers)
+                  ? t("toolConnect.step.connected", { name })
+                  : t("toolConnect.step.notConnected", { name })
+              ),
+        supportsCollapsible: false,
+        content: null,
+      },
+    ]);
+  }
 
   // Blocked, unreachable, or auth error: always render FULL with error surface
   if (error && (error.status_code === null || error.is_auth_error)) {

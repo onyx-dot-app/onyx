@@ -177,6 +177,51 @@ describe("CustomToolRenderer", () => {
     expect(screen.queryByText("error:")).not.toBeInTheDocument();
   });
 
+  function connectPackets(labels: string[] | null): CustomToolPacket[] {
+    const [start, , end] = packets(null, "app__9__connect", "GitHub");
+    const question = {
+      placement,
+      obj: {
+        type: PacketType.TOOL_QUESTION_REQUEST,
+        question_request_id: "connect-1",
+        tool_call_id: "call-1",
+        questions: [
+          {
+            id: "connect",
+            header: "Connect",
+            question: "Connect GitHub to continue.",
+            options: [],
+            multi_select: false,
+            connect: { integration_id: 9, name: "GitHub" },
+          },
+        ],
+      },
+    };
+    const resolved = labels && {
+      placement,
+      obj: {
+        type: PacketType.TOOL_QUESTION_RESOLVED,
+        question_request_id: "connect-1",
+        outcome: "answered",
+        answered_via: "card",
+        answers: [{ question_id: "connect", option_labels: labels }],
+      },
+    };
+    return [start, question, ...(resolved ? [resolved, end] : [])].filter(
+      Boolean
+    ) as unknown as CustomToolPacket[];
+  }
+
+  test.each<[string, string[] | null, string]>([
+    ["waits", null, "Waiting for you to connect GitHub"],
+    ["connected", ["Connect"], "Connected GitHub"],
+    ["did not connect", ["Not now"], "GitHub was not connected"],
+  ])("a call whose user %s says so, with no body", (_, labels, title) => {
+    renderPackets(connectPackets(labels));
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.queryByText(/Executed/)).not.toBeInTheDocument();
+  });
+
   test("a call with no integration, or a custom one, keeps the tool icon", () => {
     expect(stepIcon()).toBe(STEP_ICONS.tool);
     mockIntegration.current = { preset_id: null, name: "Reports API" };

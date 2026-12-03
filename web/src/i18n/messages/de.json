@@ -12862,6 +12862,20 @@
       "toolApproval": {
         "agentRequest": "{agent} möchte {tool} ausführen"
       },
+      "toolConnect": {
+        "card": {
+          "title": "Verbinden Sie {name}, um fortzufahren",
+          "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind."
+        },
+        "notNow": {
+          "label": "Nicht jetzt"
+        },
+        "step": {
+          "waiting": "Warten auf Ihre Verbindung mit {name}",
+          "connected": "{name} verbunden",
+          "notConnected": "{name} wurde nicht verbunden"
+        }
+      },
       "toolQuestion": {
         "header": "{count, plural, one {Der Agent hat eine Frage} other {Der Agent hat # Fragen}}",
         "other": {

@@ -21,6 +21,15 @@ class ToolQuestionOption(BaseModel):
     )
 
 
+class ConnectTarget(BaseModel):
+    """The integration that a connect request asks the user to connect."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    integration_id: int
+    name: str
+
+
 class ToolQuestion(BaseModel):
     """One question as the card shows it and the row saves it, whatever
     shape asked it. Each shape limits its questions within these bounds. `id`
@@ -34,6 +43,9 @@ class ToolQuestion(BaseModel):
     question: str = Field(min_length=1)
     options: list[ToolQuestionOption] = Field(min_length=2, max_length=4)
     multi_select: bool = False
+    # Set on the one question of a connect request (tool_questions.py): its
+    # card connects this integration, and the options are the two outcomes.
+    connect: ConnectTarget | None = None
 
 
 class ToolQuestionAnswer(BaseModel):
