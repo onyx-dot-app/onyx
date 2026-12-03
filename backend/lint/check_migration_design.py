@@ -39,8 +39,9 @@ _FIXES = {
         "blocked writes users notice, commit and build the index CONCURRENTLY on an "
         "AUTOCOMMIT connection, as in 9d8f310ac672. For a unique or primary key constraint, "
         "add the constraint after the build with ADD CONSTRAINT ... USING INDEX and a "
-        "short lock_timeout. For a primary key, first set its columns NOT NULL safely. "
-        "An exclusion constraint has no concurrent build. Otherwise keep the plain build, "
+        "short lock_timeout. For a primary key, first set its columns NOT NULL through a "
+        "validated CHECK (col IS NOT NULL). Otherwise, or for an exclusion constraint, "
+        "keep the plain build, "
         "run SET LOCAL lock_timeout before it, reset it after the build, and add "
         "'# migration-design: allow blocking-index - <expected table size and its writers>'."
     ),
