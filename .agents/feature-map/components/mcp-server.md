@@ -270,7 +270,9 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
 ## Recipes
 
 - `mcp-server-tool` **A tool or resource.** Copy `search_web` in `mcp_server/tools/search.py`
-  for a tool, or `mcp_server/resources/document_sets.py` for a resource; list
+  for a tool, or `mcp_server/resources/document_sets.py` for a resource. A URI
+  template read drops the decorator's `mime_type`, so return `ResourceContent`
+  with it, as `mcp_server/resources/documents.py` does. List
   the current set with `git grep -n '@mcp_server\.' backend/onyx/mcp_server`.
   Import a new module in the package `__init__.py`. Call an API route; do not
   query the database ([[#acl-from-search-route]]). Add the route to
