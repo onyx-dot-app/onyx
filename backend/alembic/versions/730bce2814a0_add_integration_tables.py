@@ -1534,33 +1534,41 @@ def upgrade() -> None:
     quoted_schema = bind.dialect.identifier_preparer.quote_identifier(schema)
     # Each step commits on the migration connection, so env.py pins the tenant
     # search_path at the start of every transaction.
-    steps: list[list[str]] = []
     if has_tool_selection:
-        steps.append(
-            [
-                _FILL_TOOL_OPTIONS,
-                # A parked run saved before tool options continues with the
-                # tools of its agent.
+
+        def move_tool_selection() -> None:
+            bind.exec_driver_sql(_FILL_TOOL_OPTIONS)
+            # A parked run saved before tool options continues with the tools
+            # of its agent.
+            bind.exec_driver_sql(
                 f"UPDATE {quoted_schema}.chat_response_checkpoint "
                 "SET state = state - 'tool_selection' "
-                "WHERE state ? 'tool_selection'",
-                f"ALTER TABLE {quoted_schema}.chat_session DROP COLUMN tool_selection",
-            ]
+                "WHERE state ? 'tool_selection'"
+            )
+            bind.exec_driver_sql(
+                f"ALTER TABLE {quoted_schema}.chat_session DROP COLUMN tool_selection"
+            )
+
+        with_bounded_lock_wait(
+            bind, move_tool_selection, "Moving chat_session.tool_selection"
         )
+        bind.commit()
+
     for table in RECORD_TABLES:
-        steps.append(
-            [_SET_RECORD_INTEGRATIONS.format(table=f"{quoted_schema}.{table}")]
+        qualified_table = f"{quoted_schema}.{table}"
+
+        def fill_record_integrations(qualified_table: str = qualified_table) -> None:
+            bind.exec_driver_sql(_SET_RECORD_INTEGRATIONS.format(table=qualified_table))
+
+        with_bounded_lock_wait(
+            bind, fill_record_integrations, f"Filling {table}.integration_id"
         )
-        steps.append(
-            [
-                f"ALTER TABLE {quoted_schema}.{table} "
-                f"VALIDATE CONSTRAINT fk_{table}_integration_id"
-            ]
-        )
-    for statements in steps:
+        bind.commit()
         bind.exec_driver_sql(f"SET LOCAL lock_timeout = '{VALIDATE_LOCK_TIMEOUT}'")
-        for statement in statements:
-            bind.exec_driver_sql(statement)
+        bind.exec_driver_sql(
+            f"ALTER TABLE {qualified_table} "
+            f"VALIDATE CONSTRAINT fk_{table}_integration_id"
+        )
         bind.commit()
 
 

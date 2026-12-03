@@ -12,11 +12,13 @@ import sys
 from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.exc import IntegrityError
 
@@ -1960,3 +1962,50 @@ def test_migration_imports_no_app_code() -> None:
         )
         == []
     )
+
+
+def test_tool_selection_drop_retries_while_chat_session_is_locked(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reader holds a lock on chat_session when the upgrade drops
+    tool_selection after its commit. The DROP times out, the reader ends during
+    the retry delay, and the retry succeeds."""
+    migration = _migration_module()
+    _migrate("upgrade", REVISION)
+    _migrate("downgrade", migration.down_revision)
+    monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
+    reader = engine.connect()
+    retries: list[float] = []
+
+    def end_the_reader(delay: float) -> None:
+        retries.append(delay)
+        reader.rollback()
+
+    monkeypatch.setattr(
+        migration_lock_wait, "time", SimpleNamespace(sleep=end_the_reader)
+    )
+
+    def lock_chat_session_before_the_drop(
+        bind: Connection, change: Any, description: str
+    ) -> None:
+        if description == "Moving chat_session.tool_selection":
+            reader.execute(text("SELECT count(*) FROM chat_session"))
+        migration_lock_wait.with_bounded_lock_wait(bind, change, description)
+
+    monkeypatch.setattr(
+        migration, "with_bounded_lock_wait", lock_chat_session_before_the_drop
+    )
+    try:
+        with engine.connect() as conn:
+            with Operations.context(MigrationContext.configure(conn)):
+                migration.upgrade()
+            conn.execute(
+                text("UPDATE alembic_version SET version_num = :revision"),
+                {"revision": REVISION},
+            )
+            conn.commit()
+    finally:
+        reader.close()
+    assert retries == [migration_lock_wait.RETRY_DELAY_SECONDS]
+    with engine.connect() as conn:
+        assert _has_tool_selection(conn) is False

@@ -42,7 +42,10 @@ def with_bounded_lock_wait(
     """Run `change` in a savepoint with a short lock_timeout, and retry it after
     a lock timeout or a deadlock. Other errors, and the error of the last
     attempt, are raised. A failed attempt leaves no part of `change` behind.
-    Afterwards the transaction's lock_timeout is back at its default."""
+    Afterwards the transaction's lock_timeout is back at its default.
+
+    `change` must not commit: a commit ends the savepoint, so a retry cannot
+    roll back the attempt."""
     for attempt in range(1, LOCK_ATTEMPTS + 1):
         try:
             with bind.begin_nested():
