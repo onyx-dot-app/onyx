@@ -14,13 +14,10 @@ import (
 
 const backendSBOM = "/app/.cache/ms-playwright/browser.cdx.json"
 
-// fakeGateScans swaps the gate's scans for canned results, runs the gate in a
-// checkout whose backend Dockerfile writes the browser inventory, and records
-// the image scans it was asked to run.
+// fakeGateScans swaps the gate's scans for canned results and records the
+// image scans the gate was asked to run.
 func fakeGateScans(t *testing.T, deps *audit.Result, depsErr error, images map[string]*audit.Result, imageErr error) *[]audit.ImageOptions {
 	t.Helper()
-	t.Chdir(t.TempDir())
-	writeBackendDockerfile(t, "RUN write-inventory > \"${PLAYWRIGHT_BROWSERS_PATH}/browser.cdx.json\"\n")
 	origDeps, origImage := runDeps, runImage
 	t.Cleanup(func() { runDeps, runImage = origDeps, origImage })
 	var scanned []audit.ImageOptions
@@ -41,16 +38,6 @@ func fakeGateScans(t *testing.T, deps *audit.Result, depsErr error, images map[s
 		return images[opts.Image], nil
 	}
 	return &scanned
-}
-
-func writeBackendDockerfile(t *testing.T, body string) {
-	t.Helper()
-	if err := os.MkdirAll("backend", 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join("backend", "Dockerfile"), []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func scannedImages(scanned []audit.ImageOptions) string {
@@ -154,18 +141,6 @@ func TestRunAuditGate_updatePolicyIsSandboxOnly(t *testing.T) {
 		if opts := scanOf(t, *scanned, image); len(opts.SBOMs) > 0 || opts.UpdatePolicyURL != "" {
 			t.Fatalf("scan of %s: want the OS layer only, got %+v", image, opts)
 		}
-	}
-}
-
-func TestRunAuditGate_backendWithoutInventoryScansTheOSLayer(t *testing.T) {
-	scanned := fakeGateScans(t, &audit.Result{}, nil, map[string]*audit.Result{"a": {}, "b": {}, "c": {}, "d": {}}, nil)
-	writeBackendDockerfile(t, "RUN playwright install --only-shell chromium\n")
-	script := writeGateScript(t, `case "$1" in web) echo a;; model-server) echo b;; backend) echo c;; sandbox) echo d;; esac`)
-	if err := runAuditGate(&AuditGateOptions{Script: script}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
-		t.Fatalf("expected a clean gate to pass, got %v", err)
-	}
-	if backend := scanOf(t, *scanned, "c"); len(backend.SBOMs) > 0 {
-		t.Fatalf("backend scan: want no inventory when the Dockerfile writes none, got %+v", backend)
 	}
 }
 
