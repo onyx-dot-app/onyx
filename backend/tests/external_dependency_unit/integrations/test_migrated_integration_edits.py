@@ -403,9 +403,15 @@ def _secrets(db_session: Session, integration_id: int) -> dict[UUID | None, Any]
             IntegrationConnection.integration_id == integration_id
         )
     ).all()
-    for row in rows:
+    # A user who disconnects from a migrated custom app keeps a disconnected row.
+    connected = [
+        row
+        for row in rows
+        if row.status is not IntegrationConnectionStatus.DISCONNECTED
+    ]
+    for row in connected:
         assert row.status is IntegrationConnectionStatus.CONNECTED, row.user_id
-    return {row.user_id: row.secret.get_value(apply_mask=False) for row in rows}
+    return {row.user_id: row.secret.get_value(apply_mask=False) for row in connected}
 
 
 def _client_secret(db_session: Session, integration_id: int) -> tuple[Any, ...]:
@@ -507,7 +513,9 @@ def test_a_member_connect_and_disconnect_keep_the_migrated_credentials(
             integration_id, ConnectionFieldsRequest(fields=fields), other, db_session
         )
     assert status.state is ConnectionState.CONNECTED
-    api.delete_member_connection(integration_id, other, db_session)
+    status = api.delete_member_connection(integration_id, other, db_session)
+
+    assert status.state is ConnectionState.NOT_CONNECTED
 
     assert _secrets(db_session, integration_id) == secrets
     assert _headers(db_session, seeded) == seeded.headers
