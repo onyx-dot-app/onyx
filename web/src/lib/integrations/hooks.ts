@@ -5,6 +5,7 @@ import useSWR, { useSWRConfig } from "swr";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { useAvailableTools } from "@/lib/tools/hooks";
 import type {
   RequestedServer,
   AdminIntegration,
@@ -80,6 +81,25 @@ export function useMemberIntegrations() {
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
+}
+
+/** A tool call's integration: the one the call names (an app tool has no
+ *  tool ID), else the tool list's. Null until the user's list loads. */
+export function useToolIntegration(
+  toolId: number | null | undefined,
+  appIntegrationId: number | null | undefined
+): { integrationId: number | null; integration: MemberIntegration | null } {
+  const { tools } = useAvailableTools();
+  const { data: integrations } = useMemberIntegrations();
+  const integrationId =
+    appIntegrationId ??
+    tools.find((tool) => tool.id === toolId)?.integration_id ??
+    null;
+  const integration =
+    integrationId === null
+      ? null
+      : (integrations?.find((item) => item.id === integrationId) ?? null);
+  return { integrationId, integration };
 }
 
 /** The user's "Don't ask me" choices. Pass `null` to skip the request. */

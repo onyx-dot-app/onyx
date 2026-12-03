@@ -394,6 +394,10 @@ list does not name.
 `sections/plugins/IntegrationConnectPrompt.tsx` is the chat connect prompt. It
 reads the integration statuses again when the user opens it. A tool sign-in
 card (`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`) also reads them again; a turn does not.
+The card names the call's integration, and a tool step of a preset integration
+shows the integration's logo; both resolve the integration through
+`useToolIntegration` (`web/src/lib/integrations/hooks.ts`), from the call's
+integration ID or the tool list.
 
 When a signed-in user changes tools or filters in an existing chat, the store
 keeps the change as an unconfirmed edit, and the chat's save loop PATCHes

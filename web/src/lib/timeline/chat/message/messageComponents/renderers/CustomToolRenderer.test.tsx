@@ -6,8 +6,21 @@ import {
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
   PacketType,
 } from "@/app/app/services/streamingModels";
+import { SvgGitHub } from "@opal/logos";
+import { STEP_ICONS } from "@/lib/timeline/icons";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import { CustomToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
+
+const mockIntegration: { current: { preset_id: string | null } | null } = {
+  current: null,
+};
+
+jest.mock("@/lib/integrations/hooks", () => ({
+  useToolIntegration: () => ({
+    integrationId: mockIntegration.current ? 4 : null,
+    integration: mockIntegration.current,
+  }),
+}));
 
 const placement = { turn_index: 0, tab_index: 0 };
 
@@ -78,7 +91,43 @@ function renderPackets(toolPackets: CustomToolPacket[]) {
   );
 }
 
+function stepIcon(): unknown {
+  let icon: unknown = null;
+  render(
+    <CustomToolRenderer
+      packets={packets(null)}
+      nestedCalls={[]}
+      state={{}}
+      onComplete={jest.fn()}
+      renderType={RenderType.FULL}
+      animate={false}
+      stopPacketSeen={false}
+    >
+      {(results) => {
+        icon = results[0]?.icon;
+        return <></>;
+      }}
+    </CustomToolRenderer>
+  );
+  return icon;
+}
+
 describe("CustomToolRenderer", () => {
+  afterEach(() => {
+    mockIntegration.current = null;
+  });
+
+  test("a call of a preset integration shows the integration's logo", () => {
+    mockIntegration.current = { preset_id: "GITHUB" };
+    expect(stepIcon()).toBe(SvgGitHub);
+  });
+
+  test("a call with no integration, or a custom one, keeps the tool icon", () => {
+    expect(stepIcon()).toBe(STEP_ICONS.tool);
+    mockIntegration.current = { preset_id: null };
+    expect(stepIcon()).toBe(STEP_ICONS.tool);
+  });
+
   test("shows a blocked destination as blocked on the error surface", () => {
     const message =
       "The get_meta_data tool could not run because its destination is not allowed.";

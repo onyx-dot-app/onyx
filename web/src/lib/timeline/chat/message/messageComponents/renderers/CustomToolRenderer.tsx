@@ -30,6 +30,8 @@ import {
   type ToolField,
 } from "@/lib/timeline/chat/toolPayload";
 import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
+import { useToolIntegration } from "@/lib/integrations/hooks";
+import { integrationLogo } from "@/lib/integrations/registry";
 
 function constructCustomToolState(
   packets: CustomToolPacket[],
@@ -56,6 +58,8 @@ function constructCustomToolState(
   const data = latestDelta?.data;
   const fileIds = latestDelta?.file_ids || null;
   const error = latestDelta?.error || null;
+  const toolId = toolStart?.tool_id ?? latestDelta?.tool_id ?? null;
+  const integrationId = latestDelta?.integration_id ?? null;
 
   const isRunning = Boolean(toolStart && !toolEnd);
   const isComplete = Boolean(toolStart && toolEnd);
@@ -63,6 +67,8 @@ function constructCustomToolState(
 
   return {
     toolName,
+    toolId,
+    integrationId,
     toolArgs,
     responseType,
     data,
@@ -116,6 +122,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   const t = useTranslations("chat.messages");
   const {
     toolName,
+    toolId,
+    integrationId,
     toolArgs,
     responseType,
     data,
@@ -176,7 +184,11 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     return markdown(t("customTool.completedStatus.text", { toolName: chip }));
   }, [toolName, responseType, error, isComplete, notRun, t]);
 
-  const icon = STEP_ICONS.tool;
+  // A call of an integration shows the integration's logo. A custom
+  // integration has none, so it keeps the tool icon.
+  const { integration } = useToolIntegration(toolId, integrationId);
+  const logo = integration && integrationLogo(integration.preset_id);
+  const icon = logo ?? STEP_ICONS.tool;
 
   const toolArgsJson = useMemo(
     () => (toolArgs ? JSON.stringify(toolArgs, null, 2) : ""),

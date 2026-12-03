@@ -50,6 +50,14 @@ export function getAppTypeLogo(
   return _BUILT_IN_LOGOS[app_type] ?? SvgPlug;
 }
 
+/** The logo of an integration made from a preset, or null for a custom one,
+ * which has no logo of its own. */
+export function integrationLogo(
+  presetId: string | null
+): IconFunctionComponent | null {
+  return _BUILT_IN_LOGOS[appType(presetId)] ?? null;
+}
+
 // Keep in sync with backend Pydantic models in
 // `backend/onyx/external_apps/models.py`.
 
