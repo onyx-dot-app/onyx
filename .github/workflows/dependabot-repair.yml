@@ -1,4 +1,4 @@
-### Repairs a Dependabot PR whose CI failed because a generated file is stale.
+### Repairs a Dependabot PR whose CI failed.
 ###
 ### Dependabot cannot always update every file that CI checks. Bun has no
 ### Dependabot security updates, so an npm security update edits a package.json
@@ -6,18 +6,34 @@
 ### this workflow runs the generators that CI checks (bun lockfiles, uv.lock and
 ### its backend/requirements exports) and commits their output onto the PR.
 ###
-### The regenerate job runs package-manager code with no secrets and a
-### read-only token. The publish job runs no PR code: it applies the patch,
-### which may touch only lockfiles and exports, and pushes it with the App
-### token, so CI runs again on the new head.
+### When the generators change nothing and every watched CI run for the head
+### has finished with a failure, a coding agent reads the failed job logs and
+### edits the code of the project that the bump changed, such as web/ for a
+### /web bump. The generators then run again on its edits. The repairs stop
+### after MAX_REPAIR_COMMITS commits on the PR, with a comment.
+###
+### The regenerate and agent jobs check out the PR with a read-only token. The
+### agent job runs the agent before any package-manager code. The publish job
+### runs no PR code: it applies the patch only inside the approved paths and
+### pushes it with the App token, so CI runs again on the new head.
 
 name: Dependabot Repair
 
 on:
-  # workflow_run runs main's copy of this file with secrets, so the jobs below
-  # check out the PR only in the job that has no secrets.
+  # workflow_run runs main's copy of this file with secrets. Only the publish
+  # job holds the App token, and it runs no PR code.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: ["Quality Checks PR"]
+    # Keep in sync with WATCHED_WORKFLOWS below.
+    workflows:
+      - Quality Checks PR
+      - Run Jest Tests
+      - Python Checks
+      - Python Unit Tests
+      - Database Tests
+      - Desktop
+      - Golang Tests
+      - Run Integration Tests v2
+      - Run Playwright Tests
     types: [completed]
     branches: ["dependabot/**"]
 
@@ -31,19 +47,29 @@ defaults:
   run:
     shell: bash
 
+env:
+  WATCHED_WORKFLOWS: >-
+    ["Quality Checks PR", "Run Jest Tests", "Python Checks", "Python Unit Tests",
+    "Database Tests", "Desktop", "Golang Tests", "Run Integration Tests v2",
+    "Run Playwright Tests"]
+  # Dependabot's commit plus three repairs.
+  MAX_REPAIR_COMMITS: 4
+
 jobs:
   regenerate:
-    if: >-
-      github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     outputs:
       pr: ${{ steps.pr.outputs.number }}
       changed: ${{ steps.patch.outputs.changed }}
+      agent: ${{ steps.ci.outputs.agent }}
+      failed-runs: ${{ steps.ci.outputs.failed-runs }}
+      limit: ${{ steps.ci.outputs.limit }}
     steps:
       # Repair only the head of an open Dependabot PR: a newer push makes this
       # failure stale.
@@ -69,8 +95,54 @@ jobs:
           echo "number=${number}" >> "${GITHUB_OUTPUT}"
           gh pr view "${number}" --json files --jq '.files[].path' > "${RUNNER_TEMP}/files.txt"
 
-      - name: Checkout the PR
+      # A failed run starts the generators. The watched run that finishes last
+      # runs them too, and decides whether the agent repairs the head, so the
+      # agent sees every failure. The publish job's comment carries a marker
+      # for the head, so each head gets one agent run or one stop comment.
+      - name: Read the CI state of the head
+        id: ci
         if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          runs="$(gh api "repos/${GH_REPO}/actions/runs?head_sha=${HEAD_SHA}&event=pull_request&per_page=100" \
+            --jq '.workflow_runs')"
+          # A newer run of a workflow for the same head replaces the older one.
+          runs="$(jq -c --argjson watched "${WATCHED_WORKFLOWS}" \
+            '[.[] | select(.name as $n | $watched | index($n))] | group_by(.name) | map(max_by(.id))' <<< "${runs}")"
+          if ! jq -e 'any(.[]; .conclusion == "failure")' <<< "${runs}" > /dev/null; then
+            exit 0
+          fi
+          finished="$(jq 'all(.[]; .status == "completed")' <<< "${runs}")"
+          commits="$(gh pr view "${PR}" --json commits --jq '.commits | length')"
+          if [ "${commits}" -lt "${MAX_REPAIR_COMMITS}" ] \
+            && { [ "${CONCLUSION}" = "failure" ] || [ "${finished}" = true ]; }; then
+            echo "regenerate=true" >> "${GITHUB_OUTPUT}"
+          fi
+          if [ "${finished}" != true ]; then
+            exit 0
+          fi
+          # Only a bot comment that starts with the marker counts, so a person
+          # cannot stop the repair by quoting it.
+          markers="$(gh api --paginate "repos/${GH_REPO}/issues/${PR}/comments" \
+            --jq '.[] | select(.user.type == "Bot") | .body | split("\n")[0]')"
+          if grep -qxF "<!-- dependabot-repair:${HEAD_SHA} -->" <<< "${markers}"; then
+            echo "::notice::${HEAD_SHA} already had a repair attempt."
+            exit 0
+          fi
+          echo "failed-runs=$(jq -r '[.[] | select(.conclusion == "failure") | .id] | join(" ")' <<< "${runs}")" >> "${GITHUB_OUTPUT}"
+          if [ "${commits}" -ge "${MAX_REPAIR_COMMITS}" ]; then
+            echo "limit=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "agent=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Checkout the PR
+        if: steps.ci.outputs.regenerate == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
@@ -79,7 +151,7 @@ jobs:
 
       # Run main's script: the PR branch can predate it.
       - name: Checkout trusted tooling
-        if: steps.pr.outputs.number != ''
+        if: steps.ci.outputs.regenerate == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
@@ -88,20 +160,20 @@ jobs:
           sparse-checkout: .github/scripts
 
       - name: Set up bun
-        if: steps.pr.outputs.number != ''
+        if: steps.ci.outputs.regenerate == 'true'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning] ephemeral runner; the patch goes through the publish job's path check
         with:
           bun-version: "1.3.13"
 
       - name: Set up uv
-        if: steps.pr.outputs.number != ''
+        if: steps.ci.outputs.regenerate == 'true'
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
         with:
           version: "0.13.8"
           enable-cache: false
 
       - name: Regenerate lockfiles and exports
-        if: steps.pr.outputs.number != ''
+        if: steps.ci.outputs.regenerate == 'true'
         working-directory: repo
         run: |
           mapfile -t files < "${RUNNER_TEMP}/files.txt"
@@ -109,7 +181,7 @@ jobs:
 
       - name: Save the patch
         id: patch
-        if: steps.pr.outputs.number != ''
+        if: steps.ci.outputs.regenerate == 'true'
         working-directory: repo
         run: |
           mkdir -p "${RUNNER_TEMP}/repair"
@@ -124,17 +196,158 @@ jobs:
           name: dependabot-repair
           path: ${{ runner.temp }}/repair
 
-  publish:
+  agent:
     needs: regenerate
-    if: needs.regenerate.outputs.changed == 'true'
+    if: needs.regenerate.outputs.agent == 'true' && needs.regenerate.outputs.changed != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      paths: ${{ steps.paths.outputs.paths }}
+    env:
+      PR: ${{ needs.regenerate.outputs.pr }}
+    steps:
+      - name: Checkout the PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: repo
+
+      - name: Checkout trusted tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+          path: trusted
+          sparse-checkout: |
+            .github/actions/run-coding-agent
+            .github/prompts
+            .github/scripts
+
+      # The agent may edit the project of each manifest that the bump changed:
+      # the nearest directory with a lockfile or go.mod. Nothing under .github/.
+      - name: Pick the paths the agent may edit
+        id: paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/context" "${RUNNER_TEMP}/repair"
+          gh pr view "${PR}" --json title,body,files > "${RUNNER_TEMP}/context/pr.json"
+          paths=()
+          while IFS= read -r f; do
+            case "${f}" in
+              .github/*) continue ;;
+              pyproject.toml | uv.lock | backend/requirements/*)
+                paths+=(backend pyproject.toml)
+                continue
+                ;;
+            esac
+            dir="$(dirname "${f}")"
+            while [ "${dir}" != "." ]; do
+              for lock in bun.lock package-lock.json Cargo.lock go.mod; do
+                [ -f "repo/${dir}/${lock}" ] && break 2
+              done
+              dir="$(dirname "${dir}")"
+            done
+            if [ "${dir}" != "." ]; then
+              paths+=("${dir}")
+            elif [[ "${f}" =~ (^|/)(package\.json|bun\.lock)$ ]]; then
+              # The root bun workspace.
+              paths+=(package.json widget examples/widget)
+            fi
+          done < <(jq -r '.files[].path' "${RUNNER_TEMP}/context/pr.json")
+          echo "paths=$(printf '%s\n' "${paths[@]}" | sort -u | xargs)" >> "${GITHUB_OUTPUT}"
+
+      - name: Collect the failed job logs
+        if: steps.paths.outputs.paths != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED_RUNS: ${{ needs.regenerate.outputs.failed-runs }}
+        run: |
+          for id in ${FAILED_RUNS}; do
+            echo "=== $(gh run view "${id}" --json workflowName --jq .workflowName) ==="
+            gh run view "${id}" --log-failed | tail -n 3000 || true
+          done > "${RUNNER_TEMP}/failure_context.txt"
+          wc -c "${RUNNER_TEMP}/failure_context.txt"
+
+      # Runs before any package-manager code in this job, so no package code
+      # can read the key.
+      - name: Run the coding agent
+        if: steps.paths.outputs.paths != ''
+        continue-on-error: true
+        uses: ./trusted/.github/actions/run-coding-agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PR_FILE: ${{ runner.temp }}/context/pr.json
+        with:
+          prompt-file: ${{ github.workspace }}/trusted/.github/prompts/dependabot-repair.md
+          working-directory: ${{ github.workspace }}/repo
+          prompt-vars: PR_FILE
+          additional-directories: ${{ runner.temp }}/context
+          allowed-files: ${{ steps.paths.outputs.paths }}
+          rationale-file: ${{ runner.temp }}/repair/rationale.md
+          failure-context-file: ${{ runner.temp }}/failure_context.txt
+
+      - name: Set up bun
+        if: steps.paths.outputs.paths != ''
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning] ephemeral runner; the patch goes through the publish job's path check
+        with:
+          bun-version: "1.3.13"
+
+      - name: Set up uv
+        if: steps.paths.outputs.paths != ''
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
+        with:
+          version: "0.13.8"
+          enable-cache: false
+
+      - name: Regenerate lockfiles and exports for the agent's edits
+        if: steps.paths.outputs.paths != ''
+        working-directory: repo
+        run: |
+          git add -A
+          mapfile -t files < <(git diff --cached --name-only)
+          if [ "${#files[@]}" -gt 0 ]; then
+            bash "${GITHUB_WORKSPACE}/trusted/.github/scripts/dependabot-regenerate.sh" "${files[@]}"
+          fi
+          git add -A
+          git diff --cached --binary > "${RUNNER_TEMP}/repair/changes.patch"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # ratchet:actions/upload-artifact@v4
+        if: always() && steps.paths.outputs.paths != ''
+        with:
+          name: dependabot-repair
+          path: ${{ runner.temp }}/repair
+
+  publish:
+    needs: [regenerate, agent]
+    if: >-
+      always() && needs.regenerate.outputs.pr != '' &&
+      (needs.regenerate.outputs.changed == 'true' ||
+       needs.regenerate.outputs.limit == 'true' ||
+       needs.agent.result == 'success' || needs.agent.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
     env:
       BRANCH: ${{ github.event.workflow_run.head_branch }}
+      PR: ${{ needs.regenerate.outputs.pr }}
+      AGENT_RAN: ${{ needs.agent.result == 'success' || needs.agent.result == 'failure' }}
+      AGENT_PATHS: ${{ needs.agent.outputs.paths }}
+      LIMIT: ${{ needs.regenerate.outputs.limit }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
+      # Missing when the agent job stopped before its upload or did not run.
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: dependabot-repair
           path: ${{ runner.temp }}/repair
@@ -146,6 +359,7 @@ jobs:
           client-id: ${{ vars.CHERRY_PICK_APP_ID }}
           private-key: ${{ secrets.CHERRY_PICK_APP_PRIVATE_KEY }}
           permission-contents: write
+          permission-pull-requests: write
 
       - name: Checkout the PR
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
@@ -163,25 +377,80 @@ jobs:
           git config user.name "${APP_SLUG}[bot]"
           git config user.email "${bot_user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
 
-      # The patch comes from a job that ran package-manager code, so it may
-      # only modify lockfiles and exports.
+      # The patch comes from a job that ran package-manager code or the agent,
+      # so it may only add, change, or delete regular files in the generated
+      # files (bun.lock, go.mod, go.sum, uv.lock, the exports) and the paths
+      # the agent job approved before it ran.
       - name: Apply the patch
+        id: apply
         run: |
           patch="${RUNNER_TEMP}/repair/changes.patch"
-          # --summary lists creates, deletes, renames, and mode changes.
-          if [ -n "$(git apply --summary "${patch}")" ]; then
-            echo "::error::The patch does more than modify files"
+          if [ ! -s "${patch}" ]; then
+            exit 0
+          fi
+          if git apply --summary "${patch}" | grep -vE '^ (create|delete) mode 100644 '; then
+            echo "::error::The patch does more than add, change, or delete regular files"
             exit 1
           fi
-          files="$(git apply --numstat "${patch}" | cut -f3)"
-          if unexpected="$(grep -vE '(^|/)bun\.lock$|^uv\.lock$|^backend/requirements/[^/]+\.txt$' <<< "${files}")"; then
-            echo "::error::Unexpected changes: ${unexpected}"
-            exit 1
-          fi
+          read -r -a approved <<< "${AGENT_PATHS}"
+          while IFS= read -r f; do
+            ok=false
+            if [[ "${f}" == .github/* ]]; then
+              :
+            elif [[ "${f}" =~ (^|/)(bun\.lock|go\.mod|go\.sum)$|^uv\.lock$|^backend/requirements/[^/]+\.txt$ ]]; then
+              ok=true
+            fi
+            for p in "${approved[@]}"; do
+              if [ "${f}" = "${p}" ] || [[ "${f}" == "${p}/"* ]]; then
+                ok=true
+              fi
+            done
+            if [ "${ok}" != true ]; then
+              echo "::error::Unexpected change: ${f}"
+              exit 1
+            fi
+          done < <(git apply --numstat "${patch}" | cut -f3)
           git apply "${patch}"
+          echo "changed=true" >> "${GITHUB_OUTPUT}"
 
       # A plain push fails if the branch moved since the failed run.
       - name: Commit and push
+        id: push
+        if: steps.apply.outputs.changed == 'true'
         run: |
-          git commit -am "chore(deps): regenerate lockfiles and exports"
+          git add -A
+          if [ "${AGENT_RAN}" = true ]; then
+            git commit -m "fix(deps): adapt the code to the dependency update"
+          else
+            git commit -m "chore(deps): regenerate lockfiles and exports"
+          fi
           git push origin "HEAD:refs/heads/${BRANCH}"
+          echo "sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
+
+      - name: Comment on the PR
+        if: env.LIMIT == 'true' || env.AGENT_RAN == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ steps.push.outputs.sha }}
+        run: |
+          body="${RUNNER_TEMP}/comment.md"
+          echo "<!-- dependabot-repair:${HEAD_SHA} -->" > "${body}"
+          if [ "${LIMIT}" = true ]; then
+            echo "CI still fails, and this PR has ${MAX_REPAIR_COMMITS} or more commits, so [Dependabot Repair](${RUN_URL}) stopped. Fix the PR by hand or close it." >> "${body}"
+          else
+            {
+              if [ -z "${AGENT_PATHS}" ]; then
+                echo "CI failed, and this update changes no project that [Dependabot Repair](${RUN_URL}) may edit. Fix the PR by hand or close it."
+              elif [ -n "${SHA}" ]; then
+                echo "CI failed, so [Dependabot Repair](${RUN_URL}) pushed ${SHA}. CI runs again on it."
+              else
+                echo "CI failed, and [Dependabot Repair](${RUN_URL}) changed no files. Fix the PR by hand or close it."
+              fi
+              if [ -s "${RUNNER_TEMP}/repair/rationale.md" ]; then
+                echo
+                cat "${RUNNER_TEMP}/repair/rationale.md"
+              fi
+            } >> "${body}"
+          fi
+          gh pr comment "${PR}" --body-file "${body}"
