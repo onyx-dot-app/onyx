@@ -245,6 +245,8 @@ def test_drain_stops_new_starts_and_returns_with_nothing_running() -> None:
     lock = threading.Lock()
     active = 0
     started = 0
+    # No task ends before the drain, so no fourth task can start first
+    drained = threading.Event()
 
     def page() -> list[AdaptiveTask]:
         nonlocal active, started
@@ -253,7 +255,8 @@ def test_drain_stops_new_starts_and_returns_with_nothing_running() -> None:
             started += 1
             if started == 3:
                 pool.drain()
-        time.sleep(0.02)
+                drained.set()
+        assert drained.wait(timeout=5)
         with lock:
             active -= 1
         return [page]
