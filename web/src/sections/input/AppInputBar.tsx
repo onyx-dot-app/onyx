@@ -513,6 +513,8 @@ const AppInputBar = React.memo(
       if (draft && !initialMessage && !hasMessage) {
         setMessage(draft.message, draft.mentions, { focus: false });
         setEditing(draft.edit ?? null);
+        if (draft.edit && restoreDeepResearch(draft.mentions))
+          editTurnedResearchOn.current = true;
       }
     }, [
       chatDraftLoaded,
@@ -534,7 +536,18 @@ const AppInputBar = React.memo(
         skipNextDraftSaveRef.current = false;
         return;
       }
-      saveChatDraft(toStoredChatDraft(composed, currentMessageFiles, editing));
+      // An edit's Deep Research pick has no tile, so the draft records it.
+      const saved =
+        editing && deepResearchEnabled
+          ? {
+              ...composed,
+              mentions: [
+                ...composed.mentions,
+                { type: "skill" as const, name: DEEP_RESEARCH_SKILL_NAME },
+              ],
+            }
+          : composed;
+      saveChatDraft(toStoredChatDraft(saved, currentMessageFiles, editing));
     }, [
       composed,
       currentMessageFiles,
@@ -542,6 +555,7 @@ const AppInputBar = React.memo(
       draftGeneration,
       saveChatDraft,
       editing,
+      deepResearchEnabled,
     ]);
 
     const handleRecordingChange = useCallback((nextIsRecording: boolean) => {
