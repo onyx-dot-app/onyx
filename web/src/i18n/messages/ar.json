@@ -13553,8 +13553,7 @@
         "stopFailed": "تعذّر إيقاف الوكيل."
       },
       "files": {
-        "title": "الملفات",
-        "viewAll": "{count, plural, one {عرض # ملف} other {عرض كل الملفات (#)}}"
+        "title": "الملفات"
       }
     },
     "find": {

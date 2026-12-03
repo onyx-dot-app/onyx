@@ -13553,8 +13553,7 @@
         "stopFailed": "エージェントを停止できませんでした。"
       },
       "files": {
-        "title": "ファイル",
-        "viewAll": "{count, plural, other {#件のファイルをすべて表示}}"
+        "title": "ファイル"
       }
     },
     "find": {

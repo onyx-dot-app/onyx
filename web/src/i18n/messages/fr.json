@@ -13553,8 +13553,7 @@
         "stopFailed": "Impossible d'arrêter l'agent."
       },
       "files": {
-        "title": "Fichiers",
-        "viewAll": "{count, plural, one {Voir # fichier} other {Voir les # fichiers}}"
+        "title": "Fichiers"
       }
     },
     "find": {

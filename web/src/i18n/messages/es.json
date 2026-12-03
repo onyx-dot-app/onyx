@@ -13553,8 +13553,7 @@
         "stopFailed": "No se pudo detener el agente."
       },
       "files": {
-        "title": "Archivos",
-        "viewAll": "{count, plural, one {Ver # archivo} other {Ver los # archivos}}"
+        "title": "Archivos"
       }
     },
     "find": {
