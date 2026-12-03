@@ -3,7 +3,9 @@ argument, and the agent's value replaces the model's. A value can read a
 header of the chat request; a turn without that header fails the call, and
 a turn after an approval uses the value that the chat saved."""
 
+import json
 from collections.abc import Callable, Generator
+from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID, uuid4
 
 import httpx
@@ -82,11 +84,28 @@ def _create_agent(
 
 
 @pytest.fixture
+def created_agents(admin_user: DATestUser) -> Generator[list[int], None, None]:
+    """Teardown deletes the agents whose ids the test adds."""
+    persona_ids: list[int] = []
+    try:
+        yield persona_ids
+    finally:
+        for persona_id in persona_ids:
+            client.delete(
+                f"{API_SERVER_URL}/persona/{persona_id}",
+                headers=admin_user.headers,
+                cookies=admin_user.cookies,
+            )
+
+
+@pytest.fixture
 def new_chat(
-    connected_mcp_server: ConnectedMCPServer, admin_user: DATestUser
+    connected_mcp_server: ConnectedMCPServer,
+    admin_user: DATestUser,
+    created_agents: list[int],
 ) -> Generator[NewChat, None, None]:
-    """Teardown deletes the chats and their agents."""
-    chats: list[tuple[DATestChatSession, int]] = []
+    """Teardown deletes the chats; `created_agents` deletes their agents."""
+    chats: list[DATestChatSession] = []
 
     def create(overrides: dict[str, dict[str, str]]) -> UUID:
         response = _create_agent(
@@ -94,22 +113,18 @@ def new_chat(
         )
         response.raise_for_status()
         persona_id = response.json()["id"]
+        created_agents.append(persona_id)
         chat = ChatSessionManager.create(
             persona_id=persona_id, user_performing_action=admin_user
         )
-        chats.append((chat, persona_id))
+        chats.append(chat)
         return chat.id
 
     try:
         yield create
     finally:
-        for chat, persona_id in chats:
+        for chat in chats:
             ChatSessionManager.delete(chat, admin_user)
-            client.delete(
-                f"{API_SERVER_URL}/persona/{persona_id}",
-                headers=admin_user.headers,
-                cookies=admin_user.cookies,
-            )
 
 
 def _allow(server: ConnectedMCPServer, policy: IntegrationActionPolicyValue) -> None:
@@ -120,13 +135,17 @@ def _with_header(user: DATestUser, value: str) -> DATestUser:
     return user.model_copy(update={"headers": {**user.headers, VISITOR_HEADER: value}})
 
 
-def _offered_parameters(request: RecordedRequest, tool_name: str) -> dict:
+def _offered_tool(request: RecordedRequest, tool_name: str) -> dict:
     [tool] = [
         tool
         for tool in request.body.get("tools", [])
         if tool.get("function", {}).get("name") == tool_name
     ]
-    return tool["function"]["parameters"]
+    return tool["function"]
+
+
+def _offered_parameters(request: RecordedRequest, tool_name: str) -> dict:
+    return _offered_tool(request, tool_name)["parameters"]
 
 
 def _hello_call(server: ConnectedMCPServer, name: str) -> ToolCall:
@@ -168,6 +187,10 @@ def test_an_overridden_argument_is_hidden_and_takes_the_header_value(
     parameters = _offered_parameters(first, hello.name)
     assert "name" not in parameters.get("properties", {})
     assert "name" not in parameters.get("required", [])
+    # The description names the preset argument, never its value.
+    description = _offered_tool(first, hello.name)["description"]
+    assert "set by the agent's configuration" in description
+    assert "name" in description and visitor not in json.dumps(first.body)
     tool_result = second.tool_result(CALL_ID)
     assert tool_result is not None
     assert f"Hello, visitor {visitor}!" in tool_result
@@ -310,6 +333,7 @@ def test_a_call_after_an_approval_uses_the_saved_header_value(
 def test_an_unsupported_placeholder_is_rejected(
     connected_mcp_server: ConnectedMCPServer,
     admin_user: DATestUser,
+    created_agents: list[int],
 ) -> None:
     """Only header placeholders are supported; `{{user.email}}` would
     otherwise reach the tool as literal text."""
@@ -318,5 +342,77 @@ def test_an_unsupported_placeholder_is_rejected(
         connected_mcp_server.integration_id,
         {"hello": {"name": "{{user.email}}"}},
     )
+    if response.is_success:
+        created_agents.append(response.json()["id"])
 
     assert response.status_code == 422, response.text
+
+
+def test_each_queued_message_uses_the_headers_that_queued_it(
+    connected_mcp_server: ConnectedMCPServer,
+    new_chat: NewChat,
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """Two messages queued with different header values run with their own
+    values, not the last values that the chat saved."""
+    _allow(connected_mcp_server, IntegrationActionPolicyValue.ALLOW)
+    gate = uuid4().hex
+    first, second = f"first {gate}", f"second {gate}"
+    hello_a = ToolCall(
+        id="call_a", name=connected_mcp_server.callable_name("hello"), arguments={}
+    )
+    hello_b = ToolCall(
+        id="call_b", name=connected_mcp_server.callable_name("hello"), arguments={}
+    )
+    mock_llm.conversation(
+        "chat",
+        Reply(text="Working.", pause_after_first_chunk=gate),
+        Reply(
+            tool_calls=[hello_a], conditions=RequestConditions(prompt_contains=[first])
+        ),
+        Reply(text="A done.", conditions=RequestConditions(has_results_for=["call_a"])),
+        Reply(
+            tool_calls=[hello_b], conditions=RequestConditions(prompt_contains=[second])
+        ),
+        Reply(text="B done.", conditions=RequestConditions(has_results_for=["call_b"])),
+    )
+    chat_session_id = new_chat({"hello": {"name": f"{{{{header.{VISITOR_HEADER}}}}}"}})
+
+    def queue(message: str, visitor: str) -> None:
+        user = _with_header(admin_user, visitor)
+        client.post(
+            f"{API_SERVER_URL}/chat/chat-session/{chat_session_id}/pending-messages",
+            json={"message": message, "delivery": "queue"},
+            headers=user.headers,
+            cookies=user.cookies,
+        ).raise_for_status()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        try:
+            held = executor.submit(
+                ChatSessionManager.send_message,
+                chat_session_id,
+                "Start.",
+                _with_header(admin_user, "visitor-0"),
+            )
+            mock_llm.wait_for_requests(
+                "chat", 1, timeout=30, failure_message="The first turn did not start"
+            )
+            queue(first, "visitor-a")
+            queue(second, "visitor-b")
+        finally:
+            mock_llm.release_gate(gate)
+        held.result(timeout=60)
+    mock_llm.wait_for_requests(
+        "chat", 5, timeout=60, failure_message="The queued turns did not finish"
+    )
+    requests = mock_llm.requests_in("chat")
+    result_a = next(
+        r.tool_result("call_a") for r in requests if r.tool_result("call_a")
+    )
+    result_b = next(
+        r.tool_result("call_b") for r in requests if r.tool_result("call_b")
+    )
+    assert result_a is not None and "Hello, visitor-a!" in result_a
+    assert result_b is not None and "Hello, visitor-b!" in result_b
