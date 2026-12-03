@@ -50,7 +50,8 @@ but no CPU limits on the Onyx services. A CPU limit slows a container even when 
 If you set your own resources, keep a memory limit and do not add a CPU limit.
 To set the maximum CPU threads of a model server,
 set `inferenceCapability.numThreads` or `indexCapability.numThreads` (Helm),
-or `MODEL_SERVER_NUM_THREADS` (Docker Compose).
+or `MODEL_SERVER_NUM_THREADS` (Docker Compose). If a model server has a CPU limit, Helm ignores `numThreads`,
+and the CPU limit sets the maximum threads.
 The chart's [sizing guide](https://github.com/onyx-dot-app/onyx/blob/main/deployment/helm/charts/onyx/SIZING.md)
 has small, medium, and large values snippets.
 
