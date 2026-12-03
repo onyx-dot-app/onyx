@@ -2591,7 +2591,6 @@ def test_everyone_who_can_read_the_chat_can_download_a_published_file(
             Request({"type": "http", "headers": []}),
             parsed=False,
             user=reader,
-            db_session=db_session,
         ).status_code
 
     try:

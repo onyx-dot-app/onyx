@@ -2697,7 +2697,6 @@ def test_a_delete_from_another_chat_asks_then_removes_every_version(
             Request({"type": "http", "headers": []}),
             parsed=False,
             user=user,
-            db_session=db_session,
         )
 
 

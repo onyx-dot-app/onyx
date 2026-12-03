@@ -1403,7 +1403,6 @@ def fetch_chat_file(
     parsed: bool = Query(False),
     preview: Annotated[Literal["pdf"] | None, Query()] = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> Response:
     """Download a chat file that you can read. `parsed=true` returns a
     spreadsheet as JSON sheets. `preview=pdf` returns the stored PDF preview
@@ -1413,7 +1412,10 @@ def fetch_chat_file(
     upload is being deleted), and 409 `PREVIEW_NOT_READY` when
     no PDF is stored yet: ask for it with `POST /chat/file/{file_id}/preview`.
     A file that you cannot read is 404."""
-    file_record = _readable_chat_file_record(file_id, user, db_session)
+    # A short session: the file store read and the response stream hold no
+    # database connection.
+    with get_session_with_current_tenant() as db_session:
+        file_record = _readable_chat_file_record(file_id, user, db_session)
     file_id = file_record.file_id
     file_store = get_default_file_store()
     file_name = file_record.display_name or file_id
@@ -1467,7 +1469,7 @@ def fetch_chat_file(
         )
 
     if preview is not None:
-        stored = read_stored_chat_file_preview(db_session, file_record)
+        stored = read_stored_chat_file_preview(file_record)
         if stored is None:
             raise OnyxError(
                 OnyxErrorCode.PREVIEW_NOT_READY, "The PDF preview is not made yet"
@@ -1499,7 +1501,6 @@ def fetch_chat_file(
 def make_chat_file_preview(
     file_id: str,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> StreamingResponse:
     """The PDF preview of a PowerPoint or Word file of a chat upload or a
     published file that you can read: the stored PDF, else the PDF that the
@@ -1512,12 +1513,14 @@ def make_chat_file_preview(
     convert within its time limit, or no sandbox in the deployment):
     download the file instead. 503 when the sandbox cannot start or be
     reached now: try again."""
-    file_record = _readable_chat_file_record(file_id, user, db_session)
+    # A short session: the conversion holds no database connection.
+    with get_session_with_current_tenant() as db_session:
+        file_record = _readable_chat_file_record(file_id, user, db_session)
     media_type, security_headers = _chat_file_preview_disposition(
         file_record.display_name or file_record.file_id
     )
     return StreamingResponse(
-        convert_chat_file_preview_pdf(db_session, file_record),
+        convert_chat_file_preview_pdf(file_record),
         media_type=media_type,
         headers={
             "Cache-Control": "private, no-store",
