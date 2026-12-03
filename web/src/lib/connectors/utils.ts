@@ -553,10 +553,13 @@ export function getSourceMetadata(sourceType: ValidSources): SourceMetadata {
 
 /** False on Onyx Cloud for a source that only a self-hosted Onyx offers. */
 export function isSourceAvailable(sourceType: ValidSources): boolean {
-  return !(
-    NEXT_PUBLIC_CLOUD_ENABLED &&
-    SOURCE_METADATA_MAP[sourceType]?.selfHostedOnly === true
-  );
+  return isMetadataAvailable(SOURCE_METADATA_MAP[sourceType]);
+}
+
+function isMetadataAvailable(
+  metadata: { selfHostedOnly?: boolean } | undefined
+): boolean {
+  return !(NEXT_PUBLIC_CLOUD_ENABLED && metadata?.selfHostedOnly === true);
 }
 
 export function listSourceMetadata(): SourceMetadata[] {
@@ -564,7 +567,7 @@ export function listSourceMetadata(): SourceMetadata[] {
   display in the Add Connector page */
   const entries = Object.entries(SOURCE_METADATA_MAP)
     .filter(
-      ([source, _]) =>
+      ([source, metadata]) =>
         source !== "not_applicable" &&
         source !== "ingestion_api" &&
         source !== "mock_connector" &&
@@ -576,7 +579,7 @@ export function listSourceMetadata(): SourceMetadata[] {
         source !== "chat_artifact" &&
         // craft_file holds files of the former user library; nothing adds more
         source !== "craft_file" &&
-        isSourceAvailable(source as ValidSources)
+        isMetadataAvailable(metadata)
     )
     .map(([source, metadata]) => {
       return fillSourceMetadata(metadata, source as ValidSources);
