@@ -153,8 +153,10 @@ jobs:
 
       # Everything a shipped image holds outside its lockfiles: the pinned
       # runtime base for web and model-server, the backend's and the sandbox's
-      # os stage built here. All four are scanned before the step fails, so one run shows
-      # every blocker, and --strict keeps an empty scan from passing.
+      # os stage built here, with the browser each os stage carries. All four are
+      # scanned before the step fails, so one run shows every blocker, and
+      # --strict keeps an empty scan from passing. Only the sandbox browser has
+      # update deadlines.
       - name: Run base image audit
         id: base-image-audit
         run: |
@@ -162,9 +164,10 @@ jobs:
           for component in web model-server backend sandbox; do
             image="$(.github/scripts/base-image-ref.sh "${component}")"
             args=()
-            if [ "${component}" = sandbox ]; then
-              args+=(--sbom /opt/chrome/browser.cdx.json --update-policy s3://onyx-internal-tools/audit/updates.json)
-            fi
+            case "${component}" in
+              backend) args+=(--sbom /app/.cache/ms-playwright/browser.cdx.json) ;;
+              sandbox) args+=(--sbom /opt/chrome/browser.cdx.json --update-policy s3://onyx-internal-tools/audit/updates.json) ;;
+            esac
             component_status=success
             ods-audit image "${image}" "${args[@]}" --fail-on=critical --strict --format=sarif,text > "image-audit-${component}.sarif" || component_status=failure
             if [ "${component}" = sandbox ]; then

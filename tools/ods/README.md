@@ -1096,18 +1096,20 @@ Docker must be available. Missing inventory, empty inventory, and scanner errors
 Use `--sbom-only` when a job checks only software from supplemental inventories.
 The same advisory exceptions, JSON/SARIF reports, and CVE alerts apply to both scanners.
 
-Deployment opts into update deadlines with `--update-policy s3://onyx-internal-tools/audit/updates.json`.
+Deployment applies update deadlines to the sandbox browser with `--update-policy s3://onyx-internal-tools/audit/updates.json`.
+The backend's Playwright Chromium has no update deadlines. Its critical findings block a release like other backend findings.
 PR audits and CVE collection scan vulnerabilities without reading update policy.
 Missing or invalid policy fails deployment audits.
 This state is separate from advisory exceptions. It records an emergency minimum and each release's first observation.
 Routine updates warn after 24 hours and block after 72 hours. Emergency minimums block immediately.
 Stale upstream observations warn without resetting recorded deadlines.
 Image scans leave freshness checks disabled unless `--update-policy` is supplied.
-`ods audit gate` includes freshness checks as part of its deployment checks.
+`ods audit gate` applies the same deadlines to the sandbox browser.
 
 CVE Tracking owns policy observation and S3 writes. Its manual `minimum` input raises Chrome's emergency minimum.
 It saves this minimum before upstream discovery, preserving release timestamps even if discovery fails.
-It checks main and supported release branches. Update Sandbox Browser opens or updates pin PRs for stale branches.
+It checks main and supported release branches. Update Browsers opens or updates pin PRs for stale branches.
+On the same branches, it updates the backend's Playwright pin when a newer Playwright release bundles a newer Chromium.
 CI builds the audit binary from source. Installed ODS commands receive these features through the normal devtools release.
 
 #### Audit the Craft Firecracker guest kernel and Firecracker
@@ -1133,7 +1135,9 @@ ods audit craft-fc --fail-on=high
 `ods audit gate` runs the deploy gate on the checked-out tree: the lockfiles,
 Dependabot alerts, pinned Actions, and the OS layer each shipped image carries
 (the pinned runtime base for web and model-server, the apt stages of backend
-and the sandbox built from their Dockerfiles). A critical here is the one that would fail the tag
+and the sandbox built from their Dockerfiles, with the browser each of them carries).
+The gate scans the backend's browser only when the branch's `backend/Dockerfile` writes its inventory.
+A critical here is the one that would fail the tag
 build, so run it on the release branch at the commit you are about to tag. It
 scans the same hardened bases CI ships, so it needs Docker, `docker login
 dhi.io`, and a signed-in `gh` for the Dependabot alerts; every scan is strict,
