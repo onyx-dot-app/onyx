@@ -39,7 +39,11 @@ export default function ToolConnectCard({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { mutate } = useSWRConfig();
-  const card = useNudgedCard(request.question_request_id);
+  const {
+    ref: cardRef,
+    shaking,
+    onAnimationEnd,
+  } = useNudgedCard(request.question_request_id);
   const sendAnswers = useToolQuestionAnswers(request.question_request_id);
   const { data: integrations } = useMemberIntegrations();
   const integration =
@@ -114,10 +118,10 @@ export default function ToolConnectCard({
   const name = integration?.name ?? target.name;
   return (
     <div
-      ref={card.ref}
+      ref={cardRef}
       data-testid="tool-connect-card"
-      className={cn(card.shaking && "motion-safe:animate-shake")}
-      onAnimationEnd={card.onAnimationEnd}
+      className={cn(shaking && "motion-safe:animate-shake")}
+      onAnimationEnd={onAnimationEnd}
     >
       <MessageCard
         outerPadding={1}

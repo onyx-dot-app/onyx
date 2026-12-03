@@ -69,11 +69,20 @@ function constructCustomToolState(
   const integrationId = latestDelta?.integration_id ?? null;
   const qualifiedName = toolStart?.tool_name ?? latestDelta?.tool_name;
 
-  // A call that waited for the user to connect its integration.
-  const connectRequest =
-    readToolQuestions(packets).entries.find(
-      (entry) => connectTarget(entry.request) !== null
-    ) ?? null;
+  // A call that waited for the user to connect its integration: the name
+  // asked for, and how the wait ended (null while it is open).
+  let connectName: string | null = null;
+  let connected: boolean | null = null;
+  for (const entry of readToolQuestions(packets).entries) {
+    const target = connectTarget(entry.request);
+    if (target === null) continue;
+    connectName = target.name;
+    connected =
+      entry.resolution === null
+        ? null
+        : saysConnected(entry.resolution.answers);
+    break;
+  }
 
   const isRunning = Boolean(toolStart && !toolEnd);
   const isComplete = Boolean(toolStart && toolEnd);
@@ -84,7 +93,8 @@ function constructCustomToolState(
     toolId,
     integrationId,
     qualifiedName,
-    connectRequest,
+    connectName,
+    connected,
     toolArgs,
     responseType,
     data,
@@ -142,7 +152,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     toolId,
     integrationId,
     qualifiedName,
-    connectRequest,
+    connectName,
+    connected,
     toolArgs,
     responseType,
     data: rawData,
@@ -190,6 +201,22 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   const status = markdown(
     t("customTool.runningStatus.text", { toolName: named })
   );
+  // The titles of a call that waited for the user to connect.
+  const connectStatus = useMemo(() => {
+    if (connectName === null) return null;
+    const name = `**${escapeMarkdown(stripBidiControls(connectName))}**`;
+    return {
+      waiting: markdown(t("toolConnect.step.waiting", { name })),
+      ended:
+        connected === null
+          ? null
+          : markdown(
+              connected
+                ? t("toolConnect.step.connected", { name })
+                : t("toolConnect.step.notConnected", { name })
+            ),
+    };
+  }, [connectName, connected, t]);
   const doneStatus = useMemo(() => {
     if (!isComplete) return null;
     if (notRun)
@@ -376,22 +403,12 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
 
   // The call waited for the user to connect: its title says how that ended,
   // and it has no body, since the result only tells the model to go on.
-  const connect = connectRequest && connectTarget(connectRequest.request);
-  if (connectRequest && connect) {
-    const name = `**${escapeMarkdown(stripBidiControls(connect.name))}**`;
-    const { resolution } = connectRequest;
+  if (connectStatus !== null) {
     return children([
       {
         icon,
-        status: markdown(t("toolConnect.step.waiting", { name })),
-        doneStatus:
-          resolution === null
-            ? null
-            : markdown(
-                saysConnected(resolution.answers)
-                  ? t("toolConnect.step.connected", { name })
-                  : t("toolConnect.step.notConnected", { name })
-              ),
+        status: connectStatus.waiting,
+        doneStatus: connectStatus.ended,
         supportsCollapsible: false,
         content: null,
       },
