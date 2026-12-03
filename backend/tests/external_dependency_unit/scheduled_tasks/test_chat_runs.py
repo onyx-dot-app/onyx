@@ -37,6 +37,7 @@ from onyx.db.chat import (
     delete_chat_session,
     get_chat_sessions_by_user,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationActionPolicyValue,
     PluginInstallationPolicy,
@@ -57,6 +58,7 @@ from onyx.db.models import (
 )
 from onyx.db.scheduled_task import (
     create_scheduled_task,
+    get_scheduled_task,
     has_in_flight_run_for_task,
     insert_run,
     latest_runs_for_tasks,
@@ -120,7 +122,8 @@ def _task(
         user_id=owner.id,
         name="Daily digest",
         prompt="Summarize my day",
-        cron_expression="0 9 * * *",
+        rrule="DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+        timezone="UTC",
         editor_mode="advanced",
         integrations=integrations,
     )
@@ -240,6 +243,36 @@ def _approval_notification_dismissed(
     ]
     db_session.refresh(notification)
     return notification.dismissed
+
+
+def test_a_locked_read_sees_a_change_that_another_session_committed(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = create_scheduled_task(
+        db_session=db_session,
+        user_id=owner.id,
+        name="Digest",
+        prompt="Send the digest",
+        rrule="DTSTART:20260101T090000\nRRULE:FREQ=DAILY",
+        timezone="UTC",
+        editor_mode="advanced",
+    )
+    db_session.commit()
+    get_scheduled_task(db_session=db_session, task_id=task.id, user_id=owner.id)
+    with get_session_with_current_tenant() as other_session:
+        get_scheduled_task(
+            db_session=other_session, task_id=task.id, user_id=owner.id
+        ).status = ScheduledTaskStatus.PAUSED
+        other_session.commit()
+
+    locked = get_scheduled_task(
+        db_session=db_session, task_id=task.id, user_id=owner.id, lock=True
+    )
+
+    assert locked.status == ScheduledTaskStatus.PAUSED
+    db_session.commit()
 
 
 @pytest.mark.parametrize(
@@ -380,8 +413,8 @@ def test_a_fire_that_fails_to_dispatch_records_a_failed_run(
     cleanup: list[int],  # noqa: ARG001
 ) -> None:
     task = _task(db_session, owner, due=True)
-    # Valid syntax with no future fire, so advancing next_run_at raises.
-    task.cron_expression = "0 0 30 2 *"
+    # A stored rule that does not parse, so advancing next_run_at raises.
+    task.rrule = "not a rule"
     db_session.commit()
 
     sent = _dispatch_with_fake_broker()
@@ -393,6 +426,38 @@ def test_a_fire_that_fails_to_dispatch_records_a_failed_run(
     # Paused, so the next tick does not fail on it again.
     assert task.status == ScheduledTaskStatus.PAUSED
     assert task.next_run_at is None
+
+
+def test_the_last_fire_of_a_rule_completes_the_task(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    now = datetime.now(timezone.utc)
+    fire = now - timedelta(minutes=10)
+    task = create_scheduled_task(
+        db_session=db_session,
+        user_id=owner.id,
+        name="Reminder",
+        prompt="Remind me to send the report",
+        rrule=f"DTSTART:{fire:%Y%m%dT%H%M00}\nRRULE:FREQ=DAILY;COUNT=1",
+        timezone="UTC",
+        editor_mode="advanced",
+        # Saved before its only fire, which is due now.
+        now=fire - timedelta(minutes=1),
+    )
+    db_session.commit()
+    assert task.next_run_at is not None and task.next_run_at <= now
+
+    sent = _dispatch_with_fake_broker()
+
+    db_session.expire_all()
+    [run] = _task_runs(db_session, task)
+    assert run.status == ScheduledTaskRunStatus.QUEUED
+    assert [UUID(message["kwargs"]["run_id"]) for message in sent] == [run.id]
+    assert task.status == ScheduledTaskStatus.COMPLETED
+    assert task.next_run_at is None
+    assert _dispatch_with_fake_broker() == []
 
 
 def test_a_run_that_waits_a_day_for_approval_is_cancelled(
@@ -736,6 +801,33 @@ def test_a_run_of_a_deactivated_owner_fails_before_its_chat(
     assert task.status == ScheduledTaskStatus.PAUSED
     assert task.next_run_at is None
     assert _notifications(db_session, owner) == [NotificationType.SCHEDULED_TASK_FAILED]
+
+
+def test_a_last_run_whose_owner_cannot_chat_keeps_the_task_completed(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    task.status = ScheduledTaskStatus.COMPLETED
+    task.next_run_at = None
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    owner.is_active = False
+    db_session.commit()
+    try:
+        run_scheduled_task_logic(run.id)
+    finally:
+        owner.is_active = True
+        db_session.commit()
+
+    db_session.expire_all()
+    assert run.error_class == ScheduledTaskErrorClass.OWNER_CANNOT_CHAT
+    assert run.error_detail == "The task owner can no longer chat."
+    assert task.status == ScheduledTaskStatus.COMPLETED
 
 
 def test_an_unexpected_error_keeps_only_its_type_for_the_owner(

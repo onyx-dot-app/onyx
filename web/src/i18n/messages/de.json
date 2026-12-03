@@ -17002,8 +17002,9 @@
   "scheduledTasks": {
     "unviewedResults": "Neue Ergebnisse",
     "runStatus": "{status, select, QUEUED {In Warteschlange} RUNNING {Läuft} AWAITING_APPROVAL {Wartet auf Genehmigung} SUCCEEDED {Erfolgreich} FAILED {Fehlgeschlagen} CANCELLED {Abgebrochen} SKIPPED {Übersprungen} other {Unbekannt}}",
+    "taskStatus": "{status, select, ACTIVE {Aktiv} COMPLETED {Abgeschlossen} other {Pausiert}}",
     "schedule": {
-      "cron": "Cron (UTC): {cron}",
+      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {Jede Minute} other {Alle # Minuten}}",
       "everyHours": "{count, plural, one {Jede Stunde} other {Alle # Stunden}}",
       "everyDays": "{count, plural, one {Jeden Tag um {time}} other {Alle # Tage um {time}}}",
@@ -17025,6 +17026,7 @@
         "runFailed": "Die Ausführung konnte nicht gestartet werden.",
         "resumed": "Aufgabe fortgesetzt.",
         "paused": "Aufgabe pausiert.",
+        "completed": "Diese Aufgabe hat keine weiteren Ausführungen und ist daher abgeschlossen.",
         "statusFailed": "Der Aufgabenstatus konnte nicht geändert werden.",
         "deleted": "„{name}“ gelöscht.",
         "deleteFailed": "Die Aufgabe konnte nicht gelöscht werden."
@@ -17077,7 +17079,9 @@
       "overview": {
         "prompt": "Prompt",
         "schedule": "Zeitplan",
+        "timeZone": "Zeitzone",
         "nextRun": "Nächste Ausführung",
+        "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Nicht geplant",
         "lastRun": "Letzte Ausführung",
         "never": "Nie"
@@ -17119,7 +17123,12 @@
           "placeholder": "Beschreiben Sie, was bei jeder Ausführung passieren soll"
         },
         "schedule": {
-          "label": "Zeitplan"
+          "label": "Zeitplan",
+          "timeZone": "Zeitzone: {timeZone}",
+          "timeZoneChange": "Diese Aufgabe läuft in {taskTimeZone}. Beim Speichern wechselt sie zu Ihrer Zeitzone, {timeZone}.",
+          "readOnly": "Der Editor kann diesen Zeitplan nicht anzeigen. Beim Speichern bleibt er erhalten.",
+          "completed": "Diese Aufgabe ist abgeschlossen. Ihr Zeitplan hat keine weiteren Ausführungen.",
+          "nextRuns": "Nächste Ausführungen in {timeZone}: {runs}"
         }
       }
     },
@@ -17170,7 +17179,7 @@
       }
     },
     "scheduleEditor": {
-      "localTimeHint": "Zeiten verwenden Ihre lokale Zeitzone.",
+      "timeZoneHint": "Zeiten verwenden die Zeitzone {timeZone}.",
       "dailyWeekly": {
         "atLabel": "Uhrzeit",
         "daysLabel": "Tage",
@@ -17201,13 +17210,11 @@
       },
       "advanced": {
         "cronLabel": "Cron-Ausdruck",
-        "hint": "Fünf Felder: Minute, Stunde, Tag, Monat, Wochentag. Der Ausdruck läuft in UTC.",
+        "hint": "Fünf Felder: Minute, Stunde, Tag, Monat, Wochentag. Der Ausdruck läuft in der Zeitzone {timeZone}.",
         "placeholder": "Zum Beispiel 0 9 * * 1-5"
       },
       "errors": {
         "intervalNotPositiveInteger": "Das Intervall muss eine ganze Zahl von mindestens 1 sein.",
-        "minutesIntervalTooLong": "Verwenden Sie Stunden für Intervalle über 59 Minuten.",
-        "hoursIntervalTooLong": "Verwenden Sie einen täglichen Zeitplan für Intervalle über 23 Stunden.",
         "dayIntervalTimeRequired": "Wählen Sie eine Uhrzeit für Intervalle in Tagen.",
         "timeRequired": "Wählen Sie eine Uhrzeit.",
         "weekdayOutOfRange": "Wochentagswerte müssen zwischen 0 und 6 liegen (So..Sa).",

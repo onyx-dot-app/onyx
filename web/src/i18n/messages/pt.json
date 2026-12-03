@@ -17002,8 +17002,9 @@
   "scheduledTasks": {
     "unviewedResults": "Novos resultados",
     "runStatus": "{status, select, QUEUED {Na fila} RUNNING {Em execução} AWAITING_APPROVAL {Aguardando aprovação} SUCCEEDED {Concluída} FAILED {Falhou} CANCELLED {Cancelada} SKIPPED {Ignorada} other {Desconhecido}}",
+    "taskStatus": "{status, select, ACTIVE {Ativa} COMPLETED {Concluída} other {Pausada}}",
     "schedule": {
-      "cron": "Cron (UTC): {cron}",
+      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {A cada minuto} other {A cada # minutos}}",
       "everyHours": "{count, plural, one {A cada hora} other {A cada # horas}}",
       "everyDays": "{count, plural, one {Todos os dias às {time}} other {A cada # dias às {time}}}",
@@ -17025,6 +17026,7 @@
         "runFailed": "Não foi possível iniciar a execução.",
         "resumed": "Tarefa retomada.",
         "paused": "Tarefa pausada.",
+        "completed": "Esta tarefa não tem mais execuções, por isso foi concluída.",
         "statusFailed": "Não foi possível alterar o status da tarefa.",
         "deleted": "\"{name}\" excluída.",
         "deleteFailed": "Não foi possível excluir a tarefa."
@@ -17077,7 +17079,9 @@
       "overview": {
         "prompt": "Prompt",
         "schedule": "Agendamento",
+        "timeZone": "Fuso horário",
         "nextRun": "Próxima execução",
+        "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Não agendada",
         "lastRun": "Última execução",
         "never": "Nunca"
@@ -17119,7 +17123,12 @@
           "placeholder": "Descreva o que fazer em cada execução"
         },
         "schedule": {
-          "label": "Agendamento"
+          "label": "Agendamento",
+          "timeZone": "Fuso horário: {timeZone}",
+          "timeZoneChange": "Esta tarefa é executada em {taskTimeZone}. Ao salvar, ela muda para o seu fuso horário, {timeZone}.",
+          "readOnly": "O editor não pode mostrar este agendamento. Ao salvar, ele é mantido.",
+          "completed": "Esta tarefa foi concluída. O agendamento não tem mais execuções.",
+          "nextRuns": "Próximas execuções em {timeZone}: {runs}"
         }
       }
     },
@@ -17170,7 +17179,7 @@
       }
     },
     "scheduleEditor": {
-      "localTimeHint": "Os horários usam seu fuso horário local.",
+      "timeZoneHint": "Os horários usam o fuso horário {timeZone}.",
       "dailyWeekly": {
         "atLabel": "Horário",
         "daysLabel": "Dias",
@@ -17201,13 +17210,11 @@
       },
       "advanced": {
         "cronLabel": "Expressão cron",
-        "hint": "Cinco campos: minuto, hora, dia, mês, dia da semana. A expressão é executada em UTC.",
+        "hint": "Cinco campos: minuto, hora, dia, mês, dia da semana. A expressão é executada no fuso horário {timeZone}.",
         "placeholder": "Por exemplo, 0 9 * * 1-5"
       },
       "errors": {
         "intervalNotPositiveInteger": "O intervalo deve ser um número inteiro de pelo menos 1.",
-        "minutesIntervalTooLong": "Use horas para intervalos acima de 59 minutos.",
-        "hoursIntervalTooLong": "Use um agendamento diário para intervalos acima de 23 horas.",
         "dayIntervalTimeRequired": "Escolha um horário para intervalos em dias.",
         "timeRequired": "Escolha um horário.",
         "weekdayOutOfRange": "Os dias da semana devem ser 0-6 (dom..sáb).",

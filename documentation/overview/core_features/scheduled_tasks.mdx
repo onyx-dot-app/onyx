@@ -63,12 +63,12 @@ Replace the text in square brackets, such as `[your industry]`, before you save.
 
   <Step title="Choose a schedule">
     Use **Interval** to run every set number of minutes or hours. Use **Daily / Weekly** to choose a time and,
-    optionally, specific days of the week. Use **Advanced** to enter a five-field cron expression, which runs in UTC.
+    optionally, specific days of the week. Use **Advanced** to enter a five-field cron expression.
   </Step>
 
   <Step title="Choose integrations">
-    Under **Integrations**, turn on only the integrations that the task must use without you present.
-    A new task starts with each integration off.
+    Under **Integrations**, keep on only the integrations that the task must use without you present.
+    A new task starts with each available integration on.
     The list shows the integrations that you turned on in **Customize → Integrations** and that a task can use.
     When you edit a task, the list also shows each integration that the task already uses, so a save keeps its settings.
     Open **Manage actions** on an integration to set a value for each of its actions.
@@ -109,18 +109,16 @@ For example:
 
 ### Understand schedule timing
 
-Onyx stores each schedule in UTC. **Daily / Weekly** times use the local time of your browser when you save the task.
-**Interval** schedules run on repeating clock boundaries, not at a fixed delay after the previous run ends. By default,
+Each task runs in a time zone. When you create a task or change its schedule, Onyx uses the time zone of your browser.
+The task page shows the time zone. Daily, weekly,
+and cron schedules keep their local time when daylight saving time starts or ends.
+Minute and hour intervals count elapsed time, so their local clock times move by the change.
+**Interval** schedules repeat at a fixed interval from when you set the interval,
+not at a fixed delay after the previous run ends. By default,
 Onyx queues each run up to five minutes after its scheduled time. The delay is the same for every run of a task,
-so tasks that share a schedule do not all start at the same time. **Next run** shows the time with this delay.
+so tasks that share a schedule do not all start at the same time.
+**Next run** shows the scheduled time in the time zone of the task; the run starts up to five minutes later.
 When many runs are due at the same time, a run can also wait in the queue for a free worker.
-
-<Note>
-  A saved daily or weekly time does not change when your UTC offset changes,
-  for example after a daylight-saving transition. The task pages show the true local time of each run.
-  After a daylight-saving transition or a change of time zone, edit the task, select the local time again, and save.
-  Saving without selecting the time again keeps the old UTC time.
-</Note>
 
 ## Set task action settings carefully
 
@@ -199,6 +197,10 @@ Open the actions menu of a task in the **Scheduled** sidebar to use these action
 | **Delete**   | Removes the task and its run history from Scheduled Tasks and stops future runs.                        |
 
 Deleting a task does not cancel a run that is already queued or running.
+
+A task whose schedule has no more runs becomes **Completed** after its last run, or when you resume it after that.
+It stays in the list with its run history, and **Run once** still works.
+You cannot resume a completed task or change its schedule. To run the prompt on a schedule again, create a new task.
 
 On the page of a task, **Run once** and **Edit** are buttons in the header.
 The **Run on schedule** switch pauses and resumes the task. **Delete** is in the actions menu of the page.

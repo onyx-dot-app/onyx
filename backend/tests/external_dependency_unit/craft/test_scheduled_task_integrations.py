@@ -89,7 +89,8 @@ def _create(
         user_id=owner.id,
         name="Report",
         prompt="Create a report",
-        cron_expression="0 9 * * *",
+        rrule="DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+        timezone="UTC",
         editor_mode="advanced",
         integrations=links,
     )

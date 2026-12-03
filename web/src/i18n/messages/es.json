@@ -17002,8 +17002,9 @@
   "scheduledTasks": {
     "unviewedResults": "Resultados nuevos",
     "runStatus": "{status, select, QUEUED {En cola} RUNNING {En ejecución} AWAITING_APPROVAL {Esperando aprobación} SUCCEEDED {Completada} FAILED {Fallida} CANCELLED {Cancelada} SKIPPED {Omitida} other {Desconocido}}",
+    "taskStatus": "{status, select, ACTIVE {Activa} COMPLETED {Completada} other {En pausa}}",
     "schedule": {
-      "cron": "Cron (UTC): {cron}",
+      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {Cada minuto} other {Cada # minutos}}",
       "everyHours": "{count, plural, one {Cada hora} other {Cada # horas}}",
       "everyDays": "{count, plural, one {Todos los días a las {time}} other {Cada # días a las {time}}}",
@@ -17025,6 +17026,7 @@
         "runFailed": "No se pudo iniciar la ejecución.",
         "resumed": "Tarea reanudada.",
         "paused": "Tarea en pausa.",
+        "completed": "Esta tarea no tiene más ejecuciones, así que está completada.",
         "statusFailed": "No se pudo cambiar el estado de la tarea.",
         "deleted": "Se eliminó «{name}».",
         "deleteFailed": "No se pudo eliminar la tarea."
@@ -17077,7 +17079,9 @@
       "overview": {
         "prompt": "Prompt",
         "schedule": "Programación",
+        "timeZone": "Zona horaria",
         "nextRun": "Próxima ejecución",
+        "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Sin programar",
         "lastRun": "Última ejecución",
         "never": "Nunca"
@@ -17119,7 +17123,12 @@
           "placeholder": "Describe qué hacer en cada ejecución"
         },
         "schedule": {
-          "label": "Programación"
+          "label": "Programación",
+          "timeZone": "Zona horaria: {timeZone}",
+          "timeZoneChange": "Esta tarea se ejecuta en {taskTimeZone}. Al guardar, cambia a tu zona horaria, {timeZone}.",
+          "readOnly": "El editor no puede mostrar esta programación. Al guardar, se conserva.",
+          "completed": "Esta tarea está completada. Su programación no tiene más ejecuciones.",
+          "nextRuns": "Próximas ejecuciones en {timeZone}: {runs}"
         }
       }
     },
@@ -17170,7 +17179,7 @@
       }
     },
     "scheduleEditor": {
-      "localTimeHint": "Las horas usan tu zona horaria local.",
+      "timeZoneHint": "Las horas usan la zona horaria {timeZone}.",
       "dailyWeekly": {
         "atLabel": "Hora",
         "daysLabel": "Días",
@@ -17201,13 +17210,11 @@
       },
       "advanced": {
         "cronLabel": "Expresión cron",
-        "hint": "Cinco campos: minuto, hora, día, mes, día de la semana. La expresión se ejecuta en UTC.",
+        "hint": "Cinco campos: minuto, hora, día, mes, día de la semana. La expresión se ejecuta en la zona horaria {timeZone}.",
         "placeholder": "Por ejemplo, 0 9 * * 1-5"
       },
       "errors": {
         "intervalNotPositiveInteger": "El intervalo debe ser un número entero de al menos 1.",
-        "minutesIntervalTooLong": "Usa horas para intervalos de más de 59 minutos.",
-        "hoursIntervalTooLong": "Usa una programación diaria para intervalos de más de 23 horas.",
         "dayIntervalTimeRequired": "Elige una hora del día para los intervalos en días.",
         "timeRequired": "Elige una hora del día.",
         "weekdayOutOfRange": "Los días de la semana deben ser 0-6 (dom..sáb).",

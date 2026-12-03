@@ -17002,8 +17002,9 @@
   "scheduledTasks": {
     "unviewedResults": "Nouveaux résultats",
     "runStatus": "{status, select, QUEUED {En file d'attente} RUNNING {En cours} AWAITING_APPROVAL {En attente d'approbation} SUCCEEDED {Réussie} FAILED {Échouée} CANCELLED {Annulée} SKIPPED {Ignorée} other {Inconnu}}",
+    "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Terminée} other {En pause}}",
     "schedule": {
-      "cron": "Cron (UTC) : {cron}",
+      "cron": "Cron : {cron}",
       "everyMinutes": "{count, plural, one {Toutes les minutes} other {Toutes les # minutes}}",
       "everyHours": "{count, plural, one {Toutes les heures} other {Toutes les # heures}}",
       "everyDays": "{count, plural, one {Tous les jours à {time}} other {Tous les # jours à {time}}}",
@@ -17025,6 +17026,7 @@
         "runFailed": "Impossible de démarrer l'exécution.",
         "resumed": "Tâche reprise.",
         "paused": "Tâche mise en pause.",
+        "completed": "Cette tâche n'a plus d'exécution prévue, elle est donc terminée.",
         "statusFailed": "Impossible de modifier le statut de la tâche.",
         "deleted": "« {name} » supprimée.",
         "deleteFailed": "Impossible de supprimer la tâche."
@@ -17077,7 +17079,9 @@
       "overview": {
         "prompt": "Prompt",
         "schedule": "Planification",
+        "timeZone": "Fuseau horaire",
         "nextRun": "Prochaine exécution",
+        "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Non planifiée",
         "lastRun": "Dernière exécution",
         "never": "Jamais"
@@ -17119,7 +17123,12 @@
           "placeholder": "Décrivez ce qu'il faut faire à chaque exécution"
         },
         "schedule": {
-          "label": "Planification"
+          "label": "Planification",
+          "timeZone": "Fuseau horaire : {timeZone}",
+          "timeZoneChange": "Cette tâche s'exécute dans le fuseau {taskTimeZone}. L'enregistrement la passe à votre fuseau horaire, {timeZone}.",
+          "readOnly": "L'éditeur ne peut pas afficher cette planification. L'enregistrement la conserve.",
+          "completed": "Cette tâche est terminée. Sa planification ne prévoit plus d'exécution.",
+          "nextRuns": "Prochaines exécutions ({timeZone}) : {runs}"
         }
       }
     },
@@ -17170,7 +17179,7 @@
       }
     },
     "scheduleEditor": {
-      "localTimeHint": "Les heures utilisent votre fuseau horaire local.",
+      "timeZoneHint": "Les heures utilisent le fuseau horaire {timeZone}.",
       "dailyWeekly": {
         "atLabel": "Heure",
         "daysLabel": "Jours",
@@ -17201,13 +17210,11 @@
       },
       "advanced": {
         "cronLabel": "Expression cron",
-        "hint": "Cinq champs : minute, heure, jour, mois, jour de la semaine. L'expression s'exécute en UTC.",
+        "hint": "Cinq champs : minute, heure, jour, mois, jour de la semaine. L'expression s'exécute dans le fuseau horaire {timeZone}.",
         "placeholder": "Par exemple, 0 9 * * 1-5"
       },
       "errors": {
         "intervalNotPositiveInteger": "L'intervalle doit être un nombre entier d'au moins 1.",
-        "minutesIntervalTooLong": "Utilisez des heures pour les intervalles de plus de 59 minutes.",
-        "hoursIntervalTooLong": "Utilisez une planification quotidienne pour les intervalles de plus de 23 heures.",
         "dayIntervalTimeRequired": "Choisissez une heure pour les intervalles en jours.",
         "timeRequired": "Choisissez une heure.",
         "weekdayOutOfRange": "Les jours de la semaine doivent être compris entre 0 et 6 (dim..sam).",

@@ -17002,8 +17002,9 @@
   "scheduledTasks": {
     "unviewedResults": "New results",
     "runStatus": "{status, select, QUEUED {Queued} RUNNING {Running} AWAITING_APPROVAL {Awaiting approval} SUCCEEDED {Succeeded} FAILED {Failed} CANCELLED {Cancelled} SKIPPED {Skipped} other {Unknown}}",
+    "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Completed} other {Paused}}",
     "schedule": {
-      "cron": "Cron (UTC): {cron}",
+      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {Every minute} other {Every # minutes}}",
       "everyHours": "{count, plural, one {Every hour} other {Every # hours}}",
       "everyDays": "{count, plural, one {Every day at {time}} other {Every # days at {time}}}",
@@ -17025,6 +17026,7 @@
         "runFailed": "Could not start the run.",
         "resumed": "Task resumed.",
         "paused": "Task paused.",
+        "completed": "This task has no more runs, so it is completed.",
         "statusFailed": "Could not change the task status.",
         "deleted": "Deleted \"{name}\".",
         "deleteFailed": "Could not delete the task."
@@ -17077,7 +17079,9 @@
       "overview": {
         "prompt": "Prompt",
         "schedule": "Schedule",
+        "timeZone": "Time Zone",
         "nextRun": "Next Run",
+        "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Not scheduled",
         "lastRun": "Last Run",
         "never": "Never"
@@ -17119,7 +17123,12 @@
           "placeholder": "Describe what to do on each run"
         },
         "schedule": {
-          "label": "Schedule"
+          "label": "Schedule",
+          "timeZone": "Time zone: {timeZone}",
+          "timeZoneChange": "This task runs in {taskTimeZone}. A save changes it to your time zone, {timeZone}.",
+          "readOnly": "The editor cannot show this schedule. A save keeps it.",
+          "completed": "This task is completed. Its schedule has no more runs.",
+          "nextRuns": "Next runs in {timeZone}: {runs}"
         }
       }
     },
@@ -17170,7 +17179,7 @@
       }
     },
     "scheduleEditor": {
-      "localTimeHint": "Times use your local time zone.",
+      "timeZoneHint": "Times use the {timeZone} time zone.",
       "dailyWeekly": {
         "atLabel": "Time",
         "daysLabel": "Days",
@@ -17201,13 +17210,11 @@
       },
       "advanced": {
         "cronLabel": "Cron Expression",
-        "hint": "Five fields: minute, hour, day, month, weekday. The expression runs in UTC.",
+        "hint": "Five fields: minute, hour, day, month, weekday. The expression runs in the {timeZone} time zone.",
         "placeholder": "For example, 0 9 * * 1-5"
       },
       "errors": {
         "intervalNotPositiveInteger": "Interval must be a whole number of at least 1.",
-        "minutesIntervalTooLong": "Use hours for intervals over 59 minutes.",
-        "hoursIntervalTooLong": "Use a daily schedule for intervals over 23 hours.",
         "dayIntervalTimeRequired": "Pick a time of day for day-cadence intervals.",
         "timeRequired": "Pick a time of day.",
         "weekdayOutOfRange": "Weekday values must be 0-6 (Sun..Sat).",

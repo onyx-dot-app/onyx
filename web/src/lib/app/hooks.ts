@@ -81,7 +81,7 @@ export function useChatSessionSupportsRetrieval(): boolean | null {
   );
 }
 
-function subscribeToNothing(): () => void {
+export function subscribeToNothing(): () => void {
   return () => {};
 }
 

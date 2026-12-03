@@ -17002,11 +17002,12 @@
   "scheduledTasks": {
     "unviewedResults": "新结果",
     "runStatus": "{status, select, QUEUED {排队中} RUNNING {运行中} AWAITING_APPROVAL {等待批准} SUCCEEDED {成功} FAILED {失败} CANCELLED {已取消} SKIPPED {已跳过} other {未知}}",
+    "taskStatus": "{status, select, ACTIVE {活跃} COMPLETED {已完成} other {已暂停}}",
     "schedule": {
-      "cron": "Cron (UTC)：{cron}",
-      "everyMinutes": "{count, plural, one {每分钟} other {每 # 分钟}}",
-      "everyHours": "{count, plural, one {每小时} other {每 # 小时}}",
-      "everyDays": "{count, plural, one {每天 {time}} other {每 # 天 {time}}}",
+      "cron": "Cron：{cron}",
+      "everyMinutes": "{count, plural, =1 {每分钟} other {每 # 分钟}}",
+      "everyHours": "{count, plural, =1 {每小时} other {每 # 小时}}",
+      "everyDays": "{count, plural, =1 {每天 {time}} other {每 # 天 {time}}}",
       "daily": "每天 {time}",
       "weekly": "{days} {time}"
     },
@@ -17025,6 +17026,7 @@
         "runFailed": "无法开始运行。",
         "resumed": "任务已恢复。",
         "paused": "任务已暂停。",
+        "completed": "此任务没有更多运行，因此已完成。",
         "statusFailed": "无法更改任务状态。",
         "deleted": "已删除“{name}”。",
         "deleteFailed": "无法删除任务。"
@@ -17077,7 +17079,9 @@
       "overview": {
         "prompt": "提示词",
         "schedule": "计划",
+        "timeZone": "时区",
         "nextRun": "下次运行",
+        "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "未计划",
         "lastRun": "上次运行",
         "never": "从未"
@@ -17119,7 +17123,12 @@
           "placeholder": "描述每次运行时要做什么"
         },
         "schedule": {
-          "label": "计划"
+          "label": "计划",
+          "timeZone": "时区：{timeZone}",
+          "timeZoneChange": "此任务按 {taskTimeZone} 运行。保存后将改为您的时区 {timeZone}。",
+          "readOnly": "编辑器无法显示此计划。保存时会保留该计划。",
+          "completed": "此任务已完成。其计划没有更多运行。",
+          "nextRuns": "后续运行（{timeZone}）：{runs}"
         }
       }
     },
@@ -17170,7 +17179,7 @@
       }
     },
     "scheduleEditor": {
-      "localTimeHint": "时间使用您所在的本地时区。",
+      "timeZoneHint": "时间使用 {timeZone} 时区。",
       "dailyWeekly": {
         "atLabel": "运行时间",
         "daysLabel": "日期",
@@ -17201,13 +17210,11 @@
       },
       "advanced": {
         "cronLabel": "Cron 表达式",
-        "hint": "五个字段：分钟、小时、日、月、星期。表达式按 UTC 运行。",
+        "hint": "五个字段：分钟、小时、日、月、星期。表达式按 {timeZone} 时区运行。",
         "placeholder": "例如 0 9 * * 1-5"
       },
       "errors": {
         "intervalNotPositiveInteger": "间隔必须是不小于 1 的整数。",
-        "minutesIntervalTooLong": "超过 59 分钟的间隔请使用小时。",
-        "hoursIntervalTooLong": "超过 23 小时的间隔请使用每日计划。",
         "dayIntervalTimeRequired": "请为按天的间隔选择一天中的时间。",
         "timeRequired": "请选择一天中的时间。",
         "weekdayOutOfRange": "星期值必须为 0-6（周日..周六）。",

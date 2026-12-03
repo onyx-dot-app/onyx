@@ -17002,8 +17002,9 @@
   "scheduledTasks": {
     "unviewedResults": "新しい結果",
     "runStatus": "{status, select, QUEUED {待機中} RUNNING {実行中} AWAITING_APPROVAL {承認待ち} SUCCEEDED {成功} FAILED {失敗} CANCELLED {キャンセル済み} SKIPPED {スキップ} other {不明}}",
+    "taskStatus": "{status, select, ACTIVE {有効} COMPLETED {完了} other {一時停止中}}",
     "schedule": {
-      "cron": "cron (UTC): {cron}",
+      "cron": "cron: {cron}",
       "everyMinutes": "{count, plural, other {# 分ごと}}",
       "everyHours": "{count, plural, other {# 時間ごと}}",
       "everyDays": "{count, plural, other {# 日ごとの {time}}}",
@@ -17025,6 +17026,7 @@
         "runFailed": "実行を開始できませんでした。",
         "resumed": "タスクを再開しました。",
         "paused": "タスクを一時停止しました。",
+        "completed": "このタスクにはこれ以上の実行がないため、完了しました。",
         "statusFailed": "タスクのステータスを変更できませんでした。",
         "deleted": "「{name}」を削除しました。",
         "deleteFailed": "タスクを削除できませんでした。"
@@ -17077,7 +17079,9 @@
       "overview": {
         "prompt": "プロンプト",
         "schedule": "スケジュール",
+        "timeZone": "タイムゾーン",
         "nextRun": "次回の実行",
+        "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "未スケジュール",
         "lastRun": "前回の実行",
         "never": "なし"
@@ -17119,7 +17123,12 @@
           "placeholder": "各実行で行うことを説明してください"
         },
         "schedule": {
-          "label": "スケジュール"
+          "label": "スケジュール",
+          "timeZone": "タイムゾーン: {timeZone}",
+          "timeZoneChange": "このタスクは {taskTimeZone} で実行されます。保存すると、あなたのタイムゾーン ({timeZone}) に変わります。",
+          "readOnly": "エディターではこのスケジュールを表示できません。保存してもスケジュールは変わりません。",
+          "completed": "このタスクは完了しました。スケジュールにこれ以上の実行はありません。",
+          "nextRuns": "次回の実行（{timeZone}）: {runs}"
         }
       }
     },
@@ -17170,7 +17179,7 @@
       }
     },
     "scheduleEditor": {
-      "localTimeHint": "時刻にはローカルのタイムゾーンを使用します。",
+      "timeZoneHint": "時刻にはタイムゾーン {timeZone} を使用します。",
       "dailyWeekly": {
         "atLabel": "時刻",
         "daysLabel": "曜日",
@@ -17201,13 +17210,11 @@
       },
       "advanced": {
         "cronLabel": "cron 式",
-        "hint": "5 つのフィールド: 分、時、日、月、曜日。式は UTC で実行されます。",
+        "hint": "5 つのフィールド: 分、時、日、月、曜日。式はタイムゾーン {timeZone} で実行されます。",
         "placeholder": "例: 0 9 * * 1-5"
       },
       "errors": {
         "intervalNotPositiveInteger": "間隔は 1 以上の整数である必要があります。",
-        "minutesIntervalTooLong": "59 分を超える間隔には時間単位を使用してください。",
-        "hoursIntervalTooLong": "23 時間を超える間隔には毎日のスケジュールを使用してください。",
         "dayIntervalTimeRequired": "日単位の間隔には時刻を選択してください。",
         "timeRequired": "時刻を選択してください。",
         "weekdayOutOfRange": "曜日の値は 0〜6（日〜土）である必要があります。",

@@ -17002,8 +17002,9 @@
   "scheduledTasks": {
     "unviewedResults": "نتائج جديدة",
     "runStatus": "{status, select, QUEUED {في قائمة الانتظار} RUNNING {قيد التشغيل} AWAITING_APPROVAL {بانتظار الموافقة} SUCCEEDED {نجح} FAILED {فشل} CANCELLED {أُلغي} SKIPPED {تم التخطي} other {غير معروف}}",
+    "taskStatus": "{status, select, ACTIVE {نشطة} COMPLETED {مكتملة} other {متوقفة مؤقتًا}}",
     "schedule": {
-      "cron": "Cron (UTC): {cron}",
+      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {كل دقيقة} other {كل # دقائق}}",
       "everyHours": "{count, plural, one {كل ساعة} other {كل # ساعات}}",
       "everyDays": "{count, plural, one {كل يوم في {time}} other {كل # أيام في {time}}}",
@@ -17025,6 +17026,7 @@
         "runFailed": "تعذّر بدء التشغيل.",
         "resumed": "تم استئناف المهمة.",
         "paused": "تم إيقاف المهمة مؤقتًا.",
+        "completed": "لا توجد تشغيلات أخرى لهذه المهمة، لذا اكتملت.",
         "statusFailed": "تعذّر تغيير حالة المهمة.",
         "deleted": "تم حذف «{name}».",
         "deleteFailed": "تعذّر حذف المهمة."
@@ -17077,7 +17079,9 @@
       "overview": {
         "prompt": "الموجّه",
         "schedule": "الجدول الزمني",
+        "timeZone": "المنطقة الزمنية",
         "nextRun": "التشغيل التالي",
+        "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "غير مجدولة",
         "lastRun": "آخر تشغيل",
         "never": "أبدًا"
@@ -17119,7 +17123,12 @@
           "placeholder": "صف ما يجب فعله في كل تشغيل"
         },
         "schedule": {
-          "label": "الجدول الزمني"
+          "label": "الجدول الزمني",
+          "timeZone": "المنطقة الزمنية: {timeZone}",
+          "timeZoneChange": "تعمل هذه المهمة بتوقيت {taskTimeZone}. يؤدي الحفظ إلى تغييرها إلى منطقتك الزمنية، {timeZone}.",
+          "readOnly": "لا يمكن للمحرر عرض هذا الجدول. يحتفظ الحفظ به كما هو.",
+          "completed": "اكتملت هذه المهمة. لا يتضمن جدولها مزيدًا من التشغيلات.",
+          "nextRuns": "التشغيلات التالية بتوقيت {timeZone}: {runs}"
         }
       }
     },
@@ -17170,7 +17179,7 @@
       }
     },
     "scheduleEditor": {
-      "localTimeHint": "تستخدم الأوقات منطقتك الزمنية المحلية.",
+      "timeZoneHint": "تستخدم الأوقات المنطقة الزمنية {timeZone}.",
       "dailyWeekly": {
         "atLabel": "الوقت",
         "daysLabel": "الأيام",
@@ -17201,13 +17210,11 @@
       },
       "advanced": {
         "cronLabel": "تعبير cron",
-        "hint": "خمسة حقول: الدقيقة، الساعة، اليوم، الشهر، يوم الأسبوع. يعمل التعبير بتوقيت UTC.",
+        "hint": "خمسة حقول: الدقيقة، الساعة، اليوم، الشهر، يوم الأسبوع. يعمل التعبير بالمنطقة الزمنية {timeZone}.",
         "placeholder": "على سبيل المثال، 0 9 * * 1-5"
       },
       "errors": {
         "intervalNotPositiveInteger": "يجب أن يكون الفاصل الزمني عددًا صحيحًا لا يقل عن 1.",
-        "minutesIntervalTooLong": "استخدم الساعات للفواصل الزمنية التي تزيد على 59 دقيقة.",
-        "hoursIntervalTooLong": "استخدم جدولًا يوميًا للفواصل الزمنية التي تزيد على 23 ساعة.",
         "dayIntervalTimeRequired": "اختر وقتًا من اليوم للفواصل الزمنية بالأيام.",
         "timeRequired": "اختر وقتًا من اليوم.",
         "weekdayOutOfRange": "يجب أن تكون قيم أيام الأسبوع بين 0 و6 (الأحد..السبت).",
