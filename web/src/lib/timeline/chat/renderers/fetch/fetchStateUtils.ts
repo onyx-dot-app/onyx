@@ -21,7 +21,7 @@ export interface FetchState {
   hasStarted: boolean;
   isLoading: boolean;
   isComplete: boolean;
-  /** The step ended with URLs to open and no opened page. */
+  /** The server ended the step with URLs to open and no opened page. */
   failed: boolean;
 }
 
@@ -71,6 +71,14 @@ export const constructCurrentFetchState = (packets: Packet[]): FetchState => {
     hasStarted,
     isLoading,
     isComplete,
-    failed: isComplete && urls.length > 0 && documents.length === 0,
+    // An end that the client added means a stop cut the fetch off.
+    failed:
+      isComplete &&
+      !(
+        sectionEnd?.obj.type === PacketType.SECTION_END &&
+        sectionEnd.obj.synthetic
+      ) &&
+      urls.length > 0 &&
+      documents.length === 0,
   };
 };

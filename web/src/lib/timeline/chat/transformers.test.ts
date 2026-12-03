@@ -421,6 +421,15 @@ describe("toChatTimelineEntry status", () => {
     return { ...execStep({}), packets, streamPackets: packets };
   }
 
+  it("a page fetch that a stop cut off is not a failure", () => {
+    const state = processPackets(createInitialState(1), [
+      ...fetchStep(false, false).packets,
+      { placement: at(1), obj: { type: PacketType.STOP } },
+    ]);
+    const [step] = transformPacketGroups(state.toolGroups);
+    expect(step && toChatTimelineEntry(step).status).toBe("done");
+  });
+
   it.each<[string, boolean, boolean, "streaming" | "done" | "error"]>([
     ["opened its page", true, true, "done"],
     ["opened no page", false, true, "error"],
