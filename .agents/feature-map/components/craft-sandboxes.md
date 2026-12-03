@@ -377,15 +377,16 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   non-paying tenant (trial or no subscription, from the cached control-plane
   billing; EE `get_tenant_sandbox_plan`) gets 2 running sandboxes and all
   non-paying tenants together 30% of the capacity (`max_vms` of live nodes
-  that are not draining, plus `SANDBOX_FAIR_USE_CONTAINER_CAPACITY`; no
-  share when it is 0). A paying tenant gets 1 per seat, at most 50. A refused
+  that are not draining, plus `SANDBOX_FAIR_USE_CONTAINER_CAPACITY`; the
+  share is not enforced when the capacity is 0). A paying tenant gets 1 per seat, at most 50. A refused
   start raises `SandboxBusyError`, a `HarnessSandboxError`, so the tool call
   gets "Sandboxes are busy"; nothing running is stopped. The admitted sets
   (per tenant in the tenant cache, non-paying in the shared cache) drop a
-  member at the next check when it has no start mark, no container record
-  with activity within the container idle timeout plus the start mark time
-  (a record outlives a deleted pod), and no placement or reservation on a
-  live node, so stop paths need no hook. A cache error
+  member at the next check when it has no start mark (a failed start whose
+  VM or container may still run keeps it until its TTL), no container record
+  that the container sweep saw lately or that has recent activity (a record
+  outlives a deleted pod), and no placement on a live node, so stop paths
+  need no hook. A cache error
   or a lock wait that runs out lets the start run unchecked. Non-paying
   sandboxes stop after `SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS` (600) idle
   (`is_idle_for_tenant`, in the Firecracker evictor and the container idle

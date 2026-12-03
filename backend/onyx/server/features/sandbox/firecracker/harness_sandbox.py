@@ -70,6 +70,7 @@ from onyx.microvm.registry import (
     get_registered_node,
     get_sandbox_daemon_key,
     get_sandbox_placement,
+    get_sandbox_reservation,
     is_node_draining,
     touch_sandbox_placement,
 )
@@ -237,7 +238,13 @@ class FirecrackerHarnessSandbox(
         # A placement on a live node runs (or restarts) the counted VM;
         # anything else starts a new one.
         admission = sandbox_start_admission(
-            sandbox.tenant_id, sandbox.sandbox_id, running=placed_on_live_node
+            sandbox.tenant_id,
+            sandbox.sandbox_id,
+            running=placed_on_live_node,
+            # A kept reservation: a Create whose outcome is unknown.
+            start_may_run=lambda: (
+                get_sandbox_reservation(tenant_cache, sandbox.sandbox_id) is not None
+            ),
         )
         with admission:
             return self._wake(shared_cache, tenant_cache, sandbox, request)

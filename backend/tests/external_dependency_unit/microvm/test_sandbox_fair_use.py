@@ -12,11 +12,9 @@ from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.microvm.models import NodeInfo
 from onyx.microvm.registry import (
-    SandboxReservation,
     get_node_registration,
     record_node_info,
     record_node_report,
-    reserve_sandbox,
 )
 from onyx.server.features.sandbox import fair_use
 from onyx.server.features.sandbox.container.models import (
@@ -30,6 +28,7 @@ from onyx.server.features.sandbox.container.state import (
 from onyx.server.features.sandbox.fair_use import (
     SandboxBusyError,
     is_idle_for_tenant,
+    mark_container_seen,
     sandbox_start_admission,
 )
 from onyx.server.features.sandbox.firecracker.harness_sandbox import (
@@ -153,8 +152,8 @@ def test_running_sandbox_is_never_refused(
 def test_stale_container_record_frees_its_slot(
     plans: SetPlan, new_tenant: NewTenant
 ) -> None:
-    """A record whose pod is gone (no activity past the idle timeout and the
-    start mark time) stops counting."""
+    """A record whose pod is gone (no sweep sees it, no recent activity)
+    stops counting."""
     tenant = new_tenant()
     plans(tenant, NON_PAYING)
     first = _start(tenant)
@@ -165,31 +164,28 @@ def test_stale_container_record_frees_its_slot(
     set_container_record(
         get_cache_backend(tenant_id=tenant), first, _record(first, stale)
     )
+    # The sweep still sees the container: an idle but busy one keeps its slot.
+    mark_container_seen(tenant, first)
+    with pytest.raises(SandboxBusyError):
+        _start(tenant)
+    get_cache_backend(tenant_id=tenant).delete(
+        fair_use._CONTAINER_SEEN_PREFIX + str(first)
+    )
     _start(tenant)
 
 
-def test_reservation_on_a_live_node_keeps_its_slot(
-    plans: SetPlan,
-    new_tenant: NewTenant,
-    add_node: AddNode,
-    shared_cache: CacheBackend,
+def test_failed_start_whose_vm_may_run_keeps_its_slot(
+    plans: SetPlan, new_tenant: NewTenant
 ) -> None:
-    """A Create with an unknown outcome leaves only a reservation: its VM may
-    run, so the sandbox keeps counting."""
-    node_id = f"fairuse-{uuid4().hex[:6]}"
-    add_node(node_id)
-    record_node_report(shared_cache, node_id, int(time.time()))
+    """A Create with an unknown outcome (a kept reservation) may leave a
+    running VM: its start mark stays until adoption or the TTL."""
     tenant = new_tenant()
     plans(tenant, NON_PAYING)
-    tenant_cache = get_cache_backend(tenant_id=tenant)
-    reserved = uuid4()
-    with sandbox_start_admission(tenant, reserved, running=lambda: False):
-        assert reserve_sandbox(
-            tenant_cache,
-            reserved,
-            SandboxReservation(attempt=1, node_id=node_id, owner="test"),
-            replaces=None,
-        )
+    with pytest.raises(RuntimeError):
+        with sandbox_start_admission(
+            tenant, uuid4(), running=lambda: False, start_may_run=lambda: True
+        ):
+            raise RuntimeError("Create outcome unknown")
     _start(tenant)
     with pytest.raises(SandboxBusyError):
         _start(tenant)
@@ -200,7 +196,9 @@ def test_failed_start_frees_its_slot(plans: SetPlan, new_tenant: NewTenant) -> N
     plans(tenant, NON_PAYING)
     _start(tenant)
     with pytest.raises(RuntimeError):
-        with sandbox_start_admission(tenant, uuid4(), running=lambda: False):
+        with sandbox_start_admission(
+            tenant, uuid4(), running=lambda: False, start_may_run=lambda: False
+        ):
             raise RuntimeError("no node accepts")
     _start(tenant)
 

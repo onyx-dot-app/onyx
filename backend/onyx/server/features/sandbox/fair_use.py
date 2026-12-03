@@ -19,10 +19,10 @@ sandbox tools return to the model as a tool error.
 State: a set of admitted sandboxes per tenant (tenant cache) and one set of
 admitted non-paying sandboxes (shared cache). Each check, under the tenant
 lock (and the non-paying lock first for a non-paying tenant), drops the
-members that no longer run: no start in progress (a start mark with a TTL),
-no container record with activity within the container idle timeout plus the
-start mark time, and no placement or reservation on a live Firecracker node.
-So no stop path needs to update the sets. A cache error or a lock wait that runs out
+members that no longer run: no start mark (a TTL; a failed start whose VM
+may still run keeps it), no container record that the container sweep saw
+lately or that has recent activity, and no placement on a live Firecracker
+node. So no stop path needs to update the sets. A cache error or a lock wait that runs out
 lets the start run unchecked: a cache outage must not block sandboxes.
 """
 
@@ -50,7 +50,6 @@ from onyx.microvm.registry import (
     get_live_node,
     get_node_info,
     get_sandbox_placement,
-    get_sandbox_reservation,
     is_node_draining,
     list_live_nodes,
 )
@@ -78,6 +77,10 @@ START_MARK_SECONDS = 600
 _LOCK_LEASE_SECONDS = 60
 _LOCK_WAIT_SECONDS = 15.0
 _MAX_MEMBERS = 100_000
+_CONTAINER_SEEN_PREFIX = "sandbox_fair_use:container_seen:"
+# Three container sweeps (every 10 min): one missed sweep keeps the mark.
+_CONTAINER_SEEN_SECONDS = 1800
+# A record with activity this recent counts before the first sweep sees it.
 _CONTAINER_RECORD_COUNTS_SECONDS = (
     SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS + START_MARK_SECONDS
 )
@@ -166,30 +169,37 @@ class _Liveness:
         return up
 
     def running(self, tenant_id: str, sandbox_id: UUID) -> bool:
-        """A start in progress, a container record with recent activity, a
-        placement on a live node, or a reservation on a live node (a Create
-        whose outcome is unknown: the VM may run until adoption)."""
+        """A start in progress or just ended without a known outcome (start
+        mark), a container that the sweep saw or that has recent activity,
+        or a placement on a live node."""
         tenant_cache = get_cache_backend(tenant_id=tenant_id)
         if tenant_cache.exists(_STARTING_PREFIX + str(sandbox_id)):
             return True
         record = get_container_record(tenant_cache, sandbox_id)
-        # A record has no TTL and outlives a pod that Kubernetes deleted. A
-        # running container is stopped by its idle timeout, so a record past
-        # that and a sweep's slack no longer counts.
-        if (
-            record is not None
-            and self._now - record.last_active < _CONTAINER_RECORD_COUNTS_SECONDS
+        # A record has no TTL and outlives a pod that Kubernetes deleted: it
+        # counts while the container sweep sees its container, or while its
+        # activity is recent.
+        if record is not None and (
+            self._now - record.last_active < _CONTAINER_RECORD_COUNTS_SECONDS
+            or tenant_cache.exists(_CONTAINER_SEEN_PREFIX + str(sandbox_id))
         ):
             return True
         placement = get_sandbox_placement(tenant_cache, sandbox_id)
-        if placement is not None and self._node_up(placement.node_id):
-            return True
-        reservation = get_sandbox_reservation(tenant_cache, sandbox_id)
-        return (
-            reservation is not None
-            and bool(reservation[0].node_id)
-            and self._node_up(reservation[0].node_id)
+        return placement is not None and self._node_up(placement.node_id)
+
+
+def mark_container_seen(tenant_id: str, sandbox_id: UUID) -> None:
+    """The container sweep found the sandbox's container."""
+    if not SANDBOX_FAIR_USE_LIMITS_ENABLED:
+        return
+    try:
+        get_cache_backend(tenant_id=tenant_id).set(
+            _CONTAINER_SEEN_PREFIX + str(sandbox_id),
+            b"1",
+            ex=_CONTAINER_SEEN_SECONDS,
         )
+    except CACHE_TRANSIENT_ERRORS:
+        logger.warning("sandbox_fair_use_seen_mark_failed sandbox=%s", sandbox_id)
 
 
 def _non_paying_member(tenant_id: str, sandbox_id: UUID) -> str:
@@ -320,12 +330,21 @@ def _admit(
 
 @contextmanager
 def sandbox_start_admission(
-    tenant_id: str, sandbox_id: UUID, *, running: Callable[[], bool]
+    tenant_id: str,
+    sandbox_id: UUID,
+    *,
+    running: Callable[[], bool],
+    start_may_run: Callable[[], bool] | None = None,
 ) -> Iterator[None]:
     """Wrap a call that starts the sandbox unless `running()` (read only
     when the limits are on). Raises SandboxBusyError when a fair-use limit
-    refuses the start. The start mark ends with the block: then the sandbox
-    counts while its container record or placement exists."""
+    refuses the start.
+
+    The start mark counts the sandbox until its record exists: a start that
+    succeeds deletes it. A failed start deletes it only when
+    `start_may_run()` is False; else the mark expires after
+    `START_MARK_SECONDS`, by which time a VM with an unknown Create outcome
+    is adopted into a placement or stopped as an orphan."""
     if not SANDBOX_FAIR_USE_LIMITS_ENABLED or running():
         yield
         return
@@ -347,12 +366,21 @@ def sandbox_start_admission(
     record_sandbox_start(plan.tier.value, outcome)
     try:
         yield
-    finally:
-        if outcome == "admitted":
-            try:
-                tenant_cache.delete(_STARTING_PREFIX + str(sandbox_id))
-            except CACHE_TRANSIENT_ERRORS:
-                logger.warning(
-                    "sandbox_fair_use_start_mark_delete_failed sandbox=%s",
-                    sandbox_id,
-                )
+    except BaseException:
+        if outcome == "admitted" and start_may_run is not None:
+            _end_start_mark(tenant_cache, sandbox_id, keep=start_may_run)
+        raise
+    if outcome == "admitted":
+        _end_start_mark(tenant_cache, sandbox_id, keep=lambda: False)
+
+
+def _end_start_mark(
+    tenant_cache: CacheBackend, sandbox_id: UUID, *, keep: Callable[[], bool]
+) -> None:
+    try:
+        if not keep():
+            tenant_cache.delete(_STARTING_PREFIX + str(sandbox_id))
+    except CACHE_TRANSIENT_ERRORS:
+        logger.warning(
+            "sandbox_fair_use_start_mark_delete_failed sandbox=%s", sandbox_id
+        )

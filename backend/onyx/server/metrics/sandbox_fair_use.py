@@ -17,7 +17,8 @@ SandboxStartOutcome = Literal[
 SANDBOX_STARTS = Counter(
     "onyx_sandbox_fair_use_starts_total",
     "New harness sandbox starts by tenant tier and fair-use outcome. "
-    "'unchecked' starts ran without a check because the cache failed.",
+    "'unchecked' starts ran without a check: a cache error, or a fair-use "
+    "lock wait that ran out.",
     ["tier", "outcome"],
 )
 NON_PAYING_RUNNING = Gauge(

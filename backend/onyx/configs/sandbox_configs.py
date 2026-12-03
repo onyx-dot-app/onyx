@@ -298,15 +298,18 @@ SANDBOX_NON_PAYING_MAX_PER_TENANT = _env_number(
 )
 # The share of the cluster's sandbox capacity that all non-paying tenants
 # together may use.
-SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT = min(
-    _env_number(
-        "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT",
-        os.environ.get("SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT"),
-        30.0,
-        float,
-    ),
-    100.0,
+SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT = _env_number(
+    "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT",
+    os.environ.get("SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT"),
+    30.0,
+    float,
 )
+if SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT > 100:
+    _logger.error(
+        "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT=%s is over 100. Using 100.",
+        SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT,
+    )
+    SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT = 100.0
 # Non-paying sandboxes stop after this long idle; a longer backend idle
 # timeout applies to paying tenants only.
 SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS = _env_number(

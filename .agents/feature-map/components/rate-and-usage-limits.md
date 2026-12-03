@@ -47,7 +47,7 @@ which one you are touching before you change it.
 | API key and PAT call cap | One tenant usage limit, counted per request | Tenant | `tenant_usage.api_calls` | `check_api_key_usage` |
 | HTTP rate limits | Requests to the auth and OAuth provider routers, and to chat feedback | IP and User-Agent, or user | Redis (`fastapi_limiter`) | `get_auth_rate_limiters`, `get_feedback_rate_limiters` |
 | Signup and invite limits | Scripted abuse on cloud | IP, admin, tenant | Cache backend, plus `tenant_invite_counter` | `enforce_signup_rate_limit`, `enforce_invite_rate_limit` |
-| Sandbox fair-use limits | Running chat sandboxes on cloud ([[craft-sandboxes]]) | Tenant by billing tier, and all non-paying tenants | Cache backend sets | `sandbox_start_admission` |
+| Sandbox fair-use limits | Starts of chat sandboxes on cloud, by the sandboxes already running ([[craft-sandboxes]]) | Tenant by billing tier, and all non-paying tenants | Cache backend sets | `sandbox_start_admission` |
 
 Its neighbours own:
 - [[observability]]: the tracing pipeline that writes `user_usage`.

@@ -67,6 +67,7 @@ from onyx.server.features.sandbox.daemon_harness import (
 )
 from onyx.server.features.sandbox.fair_use import (
     is_idle_for_tenant,
+    mark_container_seen,
     sandbox_start_admission,
 )
 from onyx.server.features.sandbox.firecracker.harness_state import (
@@ -331,15 +332,22 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                     )
                     if instance is not None:
                         return instance
-                logger.info(
-                    "sandbox_container_replaced sandbox=%s name=%s",
-                    sandbox_id,
-                    record.name,
-                )
-                self._discard(tenant_cache, sandbox_id, record.name, record.attempt)
+            # Before the discard: a refused start keeps the old container.
             with sandbox_start_admission(
-                sandbox.tenant_id, sandbox_id, running=lambda: False
+                sandbox.tenant_id,
+                sandbox_id,
+                running=lambda: False,
+                start_may_run=lambda: (
+                    get_container_record(tenant_cache, sandbox_id) is not None
+                ),
             ):
+                if record is not None:
+                    logger.info(
+                        "sandbox_container_replaced sandbox=%s name=%s",
+                        sandbox_id,
+                        record.name,
+                    )
+                    self._discard(tenant_cache, sandbox_id, record.name, record.attempt)
                 return self._create(tenant_cache, sandbox, lock)
         finally:
             if lock.owned():
@@ -623,6 +631,13 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                     get_cache_backend(tenant_id=found.tenant_id), found.sandbox_id
                 )
             )
+            if (
+                record is not None
+                and record.name == found.name
+                and found.tenant_id is not None
+                and found.sandbox_id is not None
+            ):
+                mark_container_seen(found.tenant_id, found.sandbox_id)
             if record is None or record.name != found.name:
                 if (now - found.created_at).total_seconds() < self._orphan_grace:
                     continue
