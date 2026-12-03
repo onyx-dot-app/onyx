@@ -6343,7 +6343,8 @@ class Integration(Base):
             name="ck_integration_auth_mode",
         ),
         CheckConstraint(
-            "auth_method IN ('oauth2', 'api_key', 'onyx_login', 'managed')",
+            "auth_method IN "
+            "('oauth2', 'api_key', 'onyx_login', 'managed', 'client_credentials')",
             name="ck_integration_auth_method",
         ),
         Index("ix_integration_api_app_id", "api_app_id", unique=True),

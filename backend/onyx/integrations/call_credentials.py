@@ -15,6 +15,7 @@ from onyx.db.enums import (
 )
 from onyx.db.integration import get_integration_by_id, get_mcp_server_for_integration
 from onyx.db.integration_connection import (
+    delete_connection__no_commit,
     get_connection_by_id,
     get_oauth_client,
     mark_connection_needs_reconnect__no_commit,
@@ -48,7 +49,11 @@ from onyx.server.features.mcp.oauth import (
 
 # Sign-in methods whose credential is a bearer token.
 _TOKEN_METHODS = frozenset(
-    {IntegrationAuthMethod.OAUTH2, IntegrationAuthMethod.ONYX_LOGIN}
+    {
+        IntegrationAuthMethod.OAUTH2,
+        IntegrationAuthMethod.ONYX_LOGIN,
+        IntegrationAuthMethod.CLIENT_CREDENTIALS,
+    }
 )
 
 
@@ -211,18 +216,32 @@ def mark_credential_rejected(
     credentials: CallCredentials, *, rejected_token_fingerprint: str | None = None
 ) -> None:
     """Set Needs reconnect on an API key or OAuth2 connection that the
-    service rejected, when the row still holds the secret the call sent.
-    ``rejected_token_fingerprint``: the access token that the server rejected,
-    which can be a token that the call renewed."""
+    service rejected, when the row still holds the secret the call sent. A
+    client credentials token is deleted instead, so the next call gets a new
+    one. ``rejected_token_fingerprint``: the access token that the server
+    rejected, which can be a token that the call renewed."""
     if (
         credentials.auth_method
-        not in (IntegrationAuthMethod.API_KEY, IntegrationAuthMethod.OAUTH2)
+        not in (
+            IntegrationAuthMethod.API_KEY,
+            IntegrationAuthMethod.OAUTH2,
+            IntegrationAuthMethod.CLIENT_CREDENTIALS,
+        )
         or credentials.connection_id is None
     ):
         return
+    client_credentials = (
+        credentials.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS
+    )
     with get_session_with_current_tenant() as db_session:
+        # A client credentials save writes the token in its own open
+        # transaction and then loads the tools; waiting for that row here
+        # would block the save forever. The save replaces the token anyway.
         connection = get_connection_by_id(
-            db_session, credentials.connection_id, for_update=True
+            db_session,
+            credentials.connection_id,
+            for_update=True,
+            skip_locked=client_credentials,
         )
         if connection is None:
             return
@@ -236,6 +255,12 @@ def mark_credential_rejected(
         else:
             still_current = secret_fingerprint(secret) == credentials.secret_fingerprint
         if not still_current:
+            return
+        if client_credentials:
+            delete_connection__no_commit(
+                db_session, credentials.integration_id, connection.user_id
+            )
+            db_session.commit()
             return
         mark_connection_needs_reconnect__no_commit(
             db_session, connection, SIGN_IN_REJECTED_REASON

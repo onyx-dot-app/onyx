@@ -167,7 +167,10 @@ def _legacy_auth(
         return MCPAuthenticationType.NONE, performer
     if integration.auth_method is IntegrationAuthMethod.ONYX_LOGIN:
         return MCPAuthenticationType.PT_OAUTH, performer
-    if integration.auth_method is IntegrationAuthMethod.OAUTH2:
+    if integration.auth_method in (
+        IntegrationAuthMethod.OAUTH2,
+        IntegrationAuthMethod.CLIENT_CREDENTIALS,
+    ):
         return MCPAuthenticationType.OAUTH, performer
     return MCPAuthenticationType.API_TOKEN, performer
 

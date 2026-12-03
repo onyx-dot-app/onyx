@@ -1131,6 +1131,8 @@ class IntegrationAuthMethod(str, PyEnum):
     # Onyx sends the user's own Onyx login token.
     ONYX_LOGIN = "onyx_login"
     MANAGED = "managed"
+    # Onyx gets its own token with the OAuth client credentials grant.
+    CLIENT_CREDENTIALS = "client_credentials"
 
 
 class IntegrationActionSource(str, PyEnum):

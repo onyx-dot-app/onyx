@@ -158,6 +158,16 @@ OpenAPI tool, external app). Queries are in `db/integration_connection.py`.
   the organization row together. `onyx_login` stores no row: it
   sends the user's Onyx login token and refreshes it with no web request
   (`auth/oauth_refresher.py:refresh_oauth_account_sync`).
+- `client_credentials` (MCP servers, `shared` mode only) stores the token URL,
+  client ID, secret and scopes in `integration_oauth_client` and gets the
+  organization token itself (`integrations/connections.py:_client_credentials_grant`). Create
+  and a sign-in settings save get a token in the caller's session, so a refused
+  client fails the save. With no organization row, `resolve_connection` gets the
+  first token under the refresh lock. The refresh gets a new token instead of
+  setting `needs_reconnect` when there is no refresh token. `invalid_client`,
+  `unauthorized_client`, `invalid_scope` and `invalid_grant` set
+  `needs_reconnect`. An MCP 401 deletes the row, so the next call gets a new
+  token. `PUT .../organization-connection` with no fields gets a new token.
 - `render_headers(header_template, secret)` fills `{placeholder}` from the token
   values and `secret.fields`; `{{` and `}}` are literal braces. The template is
   `secret.headers` (headers the connection itself sends) with `header_template`
