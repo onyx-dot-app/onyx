@@ -38,22 +38,24 @@ test("escapes the code in highlighted lines", async () => {
 });
 
 test.each([
-  { stderr: "", title: "Ran Python" },
-  // Error output marks the step failed (isFailurePacket), so the title agrees.
+  { stderr: "", error: false, title: "Ran Python" },
   {
     stderr: "ZeroDivisionError: division by zero",
+    error: false,
     title: "Python code failed",
   },
+  { stderr: "", error: true, title: "Python code failed" },
 ])(
-  "a run with error output '$stderr' is titled $title",
-  ({ stderr, title }) => {
+  "a run with error output '$stderr' and error packet $error is titled $title",
+  ({ stderr, error, title }) => {
+    const placement = { turn_index: 0 };
     const packets: PythonToolPacket[] = [
       {
-        placement: { turn_index: 0 },
+        placement,
         obj: { type: PacketType.PYTHON_TOOL_START, code: "print(1 / 0)" },
       },
       {
-        placement: { turn_index: 0 },
+        placement,
         obj: {
           type: PacketType.PYTHON_TOOL_DELTA,
           stdout: "",
@@ -61,8 +63,9 @@ test.each([
           file_ids: [],
         },
       },
-      { placement: { turn_index: 0 }, obj: { type: PacketType.SECTION_END } },
     ];
+    if (error) packets.push({ placement, obj: { type: PacketType.ERROR } });
+    packets.push({ placement, obj: { type: PacketType.SECTION_END } });
 
     render(
       <PythonToolRenderer

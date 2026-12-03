@@ -12249,7 +12249,7 @@
           "text": "이미지 생성 중지됨"
         },
         "failedStatus": {
-          "text": "이미지를 생성할 수 없습니다"
+          "text": "이미지를 생성하지 못했습니다"
         }
       },
       "markdownImage": {
@@ -12378,7 +12378,7 @@
             "status": "파일 읽는 중..."
           },
           "failed": {
-            "status": "파일을 읽을 수 없습니다"
+            "status": "파일을 읽지 못했습니다"
           },
           "notRead": {
             "status": "파일을 읽지 않음"
@@ -12493,11 +12493,8 @@
           "viewMemoriesButton": {
             "tooltip": "메모리 보기"
           },
-          "added": {
-            "status": "메모리에 추가됨"
-          },
           "failed": {
-            "status": "메모리를 업데이트할 수 없습니다"
+            "status": "메모리를 업데이트하지 못했습니다"
           },
           "notUpdated": {
             "status": "메모리가 업데이트되지 않음"
@@ -12559,7 +12556,7 @@
             "nextPage": "다음 페이지"
           },
           "failed": {
-            "status": "지식 베이스를 조회할 수 없습니다"
+            "status": "지식 베이스를 조회하지 못했습니다"
           },
           "chatHistory": {
             "querying": {
@@ -12569,7 +12566,7 @@
               "status": "채팅 기록 검색됨"
             },
             "failed": {
-              "status": "채팅 기록을 검색할 수 없습니다"
+              "status": "채팅 기록을 검색하지 못했습니다"
             }
           }
         },
@@ -12593,7 +12590,7 @@
             "status": "Python을 실행했습니다"
           },
           "failed": {
-            "status": "Python 코드 실패"
+            "status": "Python 코드가 실패했습니다"
           }
         },
         "reasoning": {

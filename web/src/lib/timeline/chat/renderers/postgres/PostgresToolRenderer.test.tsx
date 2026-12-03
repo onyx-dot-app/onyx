@@ -1,5 +1,6 @@
 import { render, screen } from "@tests/setup/test-utils";
-import { toPlainString } from "@opal/components/text/InlineMarkdown";
+import { RunStep } from "@/lib/timeline/components/RunStep";
+import type { TimelineEntryStatus } from "@/lib/timeline/types";
 import {
   PacketType,
   PostgresToolPacket,
@@ -23,8 +24,8 @@ function call(query: PostgresToolQuery, end: End): PostgresToolPacket[] {
   return packets;
 }
 
-// The title of a finished step, as RunStep picks it.
-function renderTitle(packets: PostgresToolPacket[]) {
+// The step's row, as the timeline composes it for a step with that status.
+function renderRow(packets: PostgresToolPacket[], status: TimelineEntryStatus) {
   render(
     <PostgresToolRenderer
       packets={packets}
@@ -33,10 +34,14 @@ function renderTitle(packets: PostgresToolPacket[]) {
       onComplete={() => {}}
       renderType={RenderType.COMPACT}
       animate={false}
-      stopPacketSeen={false}
+      stopPacketSeen={status !== "streaming"}
     >
       {(steps) => (
-        <>{toPlainString(steps[0]?.doneStatus ?? steps[0]?.status ?? "")}</>
+        <RunStep
+          status={status}
+          title={steps[0]?.status ?? undefined}
+          doneTitle={steps[0]?.doneStatus ?? undefined}
+        />
       )}
     </PostgresToolRenderer>
   );
@@ -56,6 +61,18 @@ test.each<{ table: string; end: End; title: string }>([
     title: "Could not search chat history",
   },
 ])("a $end query of $table is titled $title", ({ table, end, title }) => {
-  renderTitle(call({ table }, end));
+  const status =
+    end === "running" ? "streaming" : end === "error" ? "error" : "done";
+  renderRow(call({ table }, end), status);
   expect(screen.getByText(title)).toBeInTheDocument();
+});
+
+test("a query the stream left open is not titled as still querying", () => {
+  renderRow(call({ table: "document" }, "running"), "done");
+  expect(screen.getByText("Queried knowledge base")).toBeInTheDocument();
+});
+
+test("a query the user stopped keeps its running title", () => {
+  renderRow(call({ table: "document" }, "running"), "stopped");
+  expect(screen.getByText("Querying knowledge base...")).toBeInTheDocument();
 });

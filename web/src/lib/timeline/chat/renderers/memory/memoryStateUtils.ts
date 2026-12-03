@@ -16,7 +16,6 @@ export interface MemoryState {
   memoryId: number | null;
   index: number | null;
   isComplete: boolean;
-  /** The call ended with an error packet. */
   failed: boolean;
 }
 

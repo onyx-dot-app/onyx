@@ -12493,9 +12493,6 @@
           "viewMemoriesButton": {
             "tooltip": "メモリを表示"
           },
-          "added": {
-            "status": "メモリに追加しました"
-          },
           "failed": {
             "status": "メモリを更新できませんでした"
           },

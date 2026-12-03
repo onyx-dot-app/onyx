@@ -12493,9 +12493,6 @@
           "viewMemoriesButton": {
             "tooltip": "查看记忆"
           },
-          "added": {
-            "status": "已添加到记忆"
-          },
           "failed": {
             "status": "无法更新记忆"
           },

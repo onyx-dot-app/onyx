@@ -1,5 +1,6 @@
 import { render, screen } from "@tests/setup/test-utils";
-import { toPlainString } from "@opal/components/text/InlineMarkdown";
+import { RunStep } from "@/lib/timeline/components/RunStep";
+import type { TimelineEntryStatus } from "@/lib/timeline/types";
 import {
   MemoryToolPacket,
   PacketType,
@@ -33,8 +34,8 @@ function call(end: End): MemoryToolPacket[] {
   return packets;
 }
 
-// The title of a finished step, as RunStep picks it.
-function renderTitle(packets: MemoryToolPacket[]) {
+// The step's row, as the timeline composes it for a step with that status.
+function renderRow(packets: MemoryToolPacket[], status: TimelineEntryStatus) {
   render(
     <MemoryToolRenderer
       packets={packets}
@@ -43,10 +44,14 @@ function renderTitle(packets: MemoryToolPacket[]) {
       onComplete={() => {}}
       renderType={RenderType.COMPACT}
       animate={false}
-      stopPacketSeen={false}
+      stopPacketSeen={status !== "streaming"}
     >
       {(steps) => (
-        <>{toPlainString(steps[0]?.doneStatus ?? steps[0]?.status ?? "")}</>
+        <RunStep
+          status={status}
+          title={steps[0]?.status ?? undefined}
+          doneTitle={steps[0]?.doneStatus ?? undefined}
+        />
       )}
     </MemoryToolRenderer>
   );
@@ -54,12 +59,25 @@ function renderTitle(packets: MemoryToolPacket[]) {
 
 test.each<{ end: End; title: string }>([
   { end: "running", title: "Updating memory..." },
-  { end: "add", title: "Added to memory" },
+  // The step's tag tells an add from an update.
+  { end: "add", title: "Updated memory" },
   { end: "update", title: "Updated memory" },
   // Rejected (an incognito chat, a failed write) or stopped: nothing saved.
   { end: "ended", title: "Memory not updated" },
   { end: "error", title: "Could not update memory" },
 ])("a $end memory call is titled $title", ({ end, title }) => {
-  renderTitle(call(end));
+  const status =
+    end === "running" ? "streaming" : end === "error" ? "error" : "done";
+  renderRow(call(end), status);
   expect(screen.getByText(title)).toBeInTheDocument();
+});
+
+test("a memory call the stream left open is not titled as still updating", () => {
+  renderRow(call("running"), "done");
+  expect(screen.getByText("Memory not updated")).toBeInTheDocument();
+});
+
+test("a memory call the user stopped keeps its running title", () => {
+  renderRow(call("running"), "stopped");
+  expect(screen.getByText("Updating memory...")).toBeInTheDocument();
 });

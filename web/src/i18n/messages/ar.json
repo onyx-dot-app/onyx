@@ -12493,9 +12493,6 @@
           "viewMemoriesButton": {
             "tooltip": "عرض الذكريات"
           },
-          "added": {
-            "status": "تمت الإضافة إلى الذاكرة"
-          },
           "failed": {
             "status": "تعذّر تحديث الذاكرة"
           },

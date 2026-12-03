@@ -126,8 +126,7 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
     {
       icon: SvgServer,
       status: runningLabel,
-      // A call that never ended keeps its running title.
-      doneStatus: isComplete ? endedLabel : null,
+      doneStatus: endedLabel,
       supportsCollapsible: true,
       timelineLayout: "timeline",
       // The same body as internal search: the query's parts, then the

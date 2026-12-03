@@ -1,5 +1,6 @@
 import { render, screen } from "@tests/setup/test-utils";
-import { toPlainString } from "@opal/components/text/InlineMarkdown";
+import { RunStep } from "@/lib/timeline/components/RunStep";
+import type { TimelineEntryStatus } from "@/lib/timeline/types";
 import {
   FileReaderToolPacket,
   PacketType,
@@ -36,8 +37,11 @@ function call(end: End): FileReaderToolPacket[] {
   return packets;
 }
 
-// The title of a finished step, as RunStep picks it.
-function renderTitle(packets: FileReaderToolPacket[]) {
+// The step's row, as the timeline composes it for a step with that status.
+function renderRow(
+  packets: FileReaderToolPacket[],
+  status: TimelineEntryStatus
+) {
   render(
     <FileReaderToolRenderer
       packets={packets}
@@ -46,10 +50,14 @@ function renderTitle(packets: FileReaderToolPacket[]) {
       onComplete={() => {}}
       renderType={RenderType.COMPACT}
       animate={false}
-      stopPacketSeen={false}
+      stopPacketSeen={status !== "streaming"}
     >
       {(steps) => (
-        <>{toPlainString(steps[0]?.doneStatus ?? steps[0]?.status ?? "")}</>
+        <RunStep
+          status={status}
+          title={steps[0]?.status ?? undefined}
+          doneTitle={steps[0]?.doneStatus ?? undefined}
+        />
       )}
     </FileReaderToolRenderer>
   );
@@ -57,11 +65,29 @@ function renderTitle(packets: FileReaderToolPacket[]) {
 
 test.each<{ end: End; title: string }>([
   { end: "running", title: "Reading file..." },
-  { end: "read", title: "Read notes.txt (chars 0–500 of 12,000)" },
   // Rejected or stopped: the packets do not tell which.
   { end: "ended", title: "File not read" },
   { end: "error", title: "Could not read file" },
 ])("a $end file read is titled $title", ({ end, title }) => {
-  renderTitle(call(end));
+  const status =
+    end === "running" ? "streaming" : end === "error" ? "error" : "done";
+  renderRow(call(end), status);
   expect(screen.getByText(title)).toBeInTheDocument();
+});
+
+test("a finished file read names the file and the range it read", () => {
+  renderRow(call("read"), "done");
+  expect(screen.getByText("notes.txt").parentElement).toHaveTextContent(
+    "Read notes.txt (chars 0–500 of 12,000)"
+  );
+});
+
+test("a file read the stream left open is not titled as still reading", () => {
+  renderRow(call("running"), "done");
+  expect(screen.getByText("File not read")).toBeInTheDocument();
+});
+
+test("a file read the user stopped keeps its running title", () => {
+  renderRow(call("running"), "stopped");
+  expect(screen.getByText("Reading file...")).toBeInTheDocument();
 });

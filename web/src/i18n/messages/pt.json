@@ -12493,9 +12493,6 @@
           "viewMemoriesButton": {
             "tooltip": "Ver memórias"
           },
-          "added": {
-            "status": "Adicionado à memória"
-          },
           "failed": {
             "status": "Não foi possível atualizar a memória"
           },

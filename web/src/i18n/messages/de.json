@@ -12493,9 +12493,6 @@
           "viewMemoriesButton": {
             "tooltip": "Erinnerungen ansehen"
           },
-          "added": {
-            "status": "Zur Erinnerung hinzugefügt"
-          },
           "failed": {
             "status": "Erinnerung konnte nicht aktualisiert werden"
           },

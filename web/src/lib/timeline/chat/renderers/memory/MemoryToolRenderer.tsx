@@ -27,7 +27,6 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
     noAccess,
     memoryText,
     operation,
-    isComplete,
     failed,
     memoryId,
     index,
@@ -93,12 +92,8 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
   const unsavedStatusLabel = failed
     ? t("memory.failed.status")
     : t("memory.notUpdated.status");
-  const savedStatusLabel =
-    operation === "add" ? t("memory.added.status") : t("memory.updated.status");
-  const endedStatusLabel =
-    operation === null ? unsavedStatusLabel : savedStatusLabel;
-  // A call that never ended keeps its running title.
-  const doneStatusLabel = isComplete ? endedStatusLabel : null;
+  const doneStatusLabel =
+    operation === null ? unsavedStatusLabel : t("memory.updated.status");
 
   const memoryContent = (
     <div className="flex flex-col">
