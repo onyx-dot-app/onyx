@@ -100,8 +100,11 @@ export class CustomizePluginPage {
     ).toBeVisible();
   }
 
+  /** The row of the plugin's Integrations table whose name is `name`. */
   needRow(name: string): Locator {
-    return this.page.getByLabel(name, { exact: true });
+    return this.page
+      .getByRole("row")
+      .filter({ has: this.page.getByText(name, { exact: true }) });
   }
 
   async expectNeed(name: string, state: string, note?: string): Promise<void> {
