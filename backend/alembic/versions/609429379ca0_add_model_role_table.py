@@ -1,7 +1,7 @@
 """add model_role table
 
 Revision ID: 609429379ca0
-Revises: d50e6cd658ac
+Revises: a3f9c27e5b14
 Create Date: 2026-11-25 15:31:09.986790
 
 Moves the deployment's model choices ("which model answers chats") out of the
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = "609429379ca0"
-down_revision = "d50e6cd658ac"
+down_revision = "a3f9c27e5b14"
 branch_labels = None
 depends_on = None
 
