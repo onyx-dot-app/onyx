@@ -157,9 +157,9 @@ def test_a_writer_that_holds_the_table_past_the_lock_timeout_fails_the_migration
     before = [] if direction == "upgrade" else added
     module = _module_at(previous if direction == "upgrade" else revision, revision)
     monkeypatch.setattr(module, "LOCK_TIMEOUT", "100ms")
-    # The table of the last new column: the upgrade reaches its lock after it
-    # changed the other tables.
-    table = columns[-1][0]
+    # A table that the migration locks after it changes another table, when the
+    # revision changes more than one table.
+    table = columns[-1][0] if direction == "upgrade" else columns[0][0]
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text(f"LOCK TABLE {table} IN ROW EXCLUSIVE MODE"))
         # Bounds the wait of a migration that has no lock timeout.

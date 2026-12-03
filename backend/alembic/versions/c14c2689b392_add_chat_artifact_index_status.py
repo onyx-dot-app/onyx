@@ -11,7 +11,9 @@ live chats start PENDING, so the beat also indexes the files published before
 this revision; the files of deleted chats start REMOVED.
 
 The whole upgrade runs in the schema's migration transaction. chat_artifact
-holds one row per published chat file, so it is small, and the index is built
+holds one row per published chat file, so it is small. Chat file publishes,
+renames and deletes, chat deletes and background artifact indexing write it.
+The index is built
 plainly, with no concurrent build, in milliseconds. Readers and writers of
 chat_artifact wait until the schema's migration transaction commits. A short
 lock timeout bounds the wait for the lock and fails the schema instead of
@@ -70,7 +72,7 @@ def upgrade() -> None:
         "WHERE chat_session.id = chat_artifact.chat_session_id "
         "AND chat_session.deleted"
     )
-    op.create_index(  # migration-design: allow blocking-index - chat_artifact is small per schema and written by chat file publishes and background artifact indexing; the lock lasts until this schema's migration commits
+    op.create_index(  # migration-design: allow blocking-index - chat_artifact is small per schema and written by chat file publishes, renames and deletes, chat deletes and background artifact indexing; the lock lasts until this schema's migration commits
         INDEX_NAME,
         "chat_artifact",
         ["id"],

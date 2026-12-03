@@ -12,7 +12,9 @@ its versions and their thumbnails. Their stored objects stay in the file
 store.
 
 The whole upgrade runs in the schema's migration transaction. chat_artifact
-holds one row per published chat file, so it is small. The foreign key is
+holds one row per published chat file, so it is small. Chat file publishes,
+renames and deletes, chat deletes and background artifact indexing write it.
+The foreign key is
 added valid, because its check reads only these rows, and the index is built
 plainly, with no concurrent build, in milliseconds. Readers and writers of
 chat_artifact, and writers of "user", wait until the schema's migration
@@ -71,7 +73,7 @@ def upgrade() -> None:
         ["id"],
         ondelete="CASCADE",
     )
-    op.create_index(  # migration-design: allow blocking-index - chat_artifact is small per schema and written by chat file publishes and background artifact indexing; the lock lasts until this schema's migration commits
+    op.create_index(  # migration-design: allow blocking-index - chat_artifact is small per schema and written by chat file publishes, renames and deletes, chat deletes and background artifact indexing; the lock lasts until this schema's migration commits
         INDEX_NAME,
         "chat_artifact",
         ["user_id", sa.text("updated_at DESC")],

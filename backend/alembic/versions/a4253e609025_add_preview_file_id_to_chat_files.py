@@ -12,19 +12,19 @@ record clears the link.
 Also indexes user_file.file_id, not unique: several user files can share one
 file, and the preview finds the file's user file by it.
 
-The whole upgrade runs in the schema's migration transaction. Both tables are
-small on the largest deployment, self-hosted or multi-tenant.
-chat_artifact_version holds one row per published chat file. user_file holds
-one row per file that a user uploads to a chat or project, so its size grows
-with uploads in one schema, not with connector documents. Chat file
-publishes, user uploads and background user file processing write them. So
-the foreign keys are added valid, because their checks read only these rows,
-and the unique constraints and the file_id index are built plainly, with no
-concurrent build, in milliseconds.
-Readers and writers of both tables, and writers of file_record, wait until
-the schema's migration transaction commits. A short lock timeout bounds the
-wait for each lock and fails the schema instead of making other queries
-queue behind it.
+The whole upgrade runs in the schema's migration transaction. Both tables
+are small on any deployment. chat_artifact_version holds one row per
+published chat file. user_file holds one row per file that a user uploads to
+a chat or project, so it grows with uploads, not with connector documents.
+Chat file publishes, renames and preview links write chat_artifact_version.
+User uploads, project changes, preview links and background user file
+processing write user_file. The foreign key checks read only these rows, so
+the upgrade adds the foreign keys valid. It builds the unique constraints and
+the file_id index plainly, with no concurrent build, in milliseconds. Readers
+and writers of both tables, and writers of file_record, wait until the
+schema's migration transaction commits. A short lock timeout bounds the wait
+for each lock and fails the schema instead of making other queries queue
+behind it.
 
 A downgrade drops the columns and the file_id index, with the same lock
 timeout. The preview PDFs stay in the file store with no link, and no delete
@@ -59,10 +59,10 @@ def upgrade() -> None:
             ["file_id"],
             ondelete="SET NULL",
         )
-        op.create_unique_constraint(  # migration-design: allow blocking-index - chat_artifact_version and user_file are small per schema and written by chat file publishes, user uploads and background user file processing; the lock lasts until this schema's migration commits
+        op.create_unique_constraint(  # migration-design: allow blocking-index - chat_artifact_version and user_file are small per schema and written by chat file publishes, preview links, user uploads, project changes and background user file processing; the lock lasts until this schema's migration commits
             f"{table}_preview_file_id_key", table, ["preview_file_id"]
         )
-    op.create_index(  # migration-design: allow blocking-index - user_file is small per schema and written by user uploads and background user file processing; the lock lasts until this schema's migration commits
+    op.create_index(  # migration-design: allow blocking-index - user_file is small per schema and written by user uploads, project changes, preview links and background user file processing; the lock lasts until this schema's migration commits
         FILE_ID_INDEX, "user_file", ["file_id"]
     )
     op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
