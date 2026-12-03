@@ -7322,13 +7322,13 @@
           "label": "Letzte 24 Stunden"
         },
         "month": {
-          "label": "Letzter Monat"
+          "label": "Letzte 30 Tage"
         },
         "week": {
-          "label": "Letzte Woche"
+          "label": "Letzte 7 Tage"
         },
         "year": {
-          "label": "Letztes Jahr"
+          "label": "Letzte 12 Monate"
         }
       }
     },
@@ -11828,23 +11828,6 @@
         }
       }
     },
-    "documentSidebar": {
-      "citedSources": {
-        "title": "Zitierte Quellen"
-      },
-      "closeButton": {
-        "tooltip": "Seitenleiste schließen"
-      },
-      "foundSources": {
-        "title": "Gefundene Quellen"
-      },
-      "moreSources": {
-        "title": "Weitere"
-      },
-      "userFiles": {
-        "title": "Benutzerdateien"
-      }
-    },
     "federatedOAuth": {
       "connectButton": {
         "label": "Verbinden"
@@ -13500,7 +13483,10 @@
         "olderVersion": "<isolate>{name}</isolate> (v{version} von {latest})"
       },
       "sourcesTab": {
-        "label": "Quellen"
+        "label": "Quellen",
+        "search": {
+          "placeholder": "Quellen durchsuchen"
+        }
       },
       "toggleButton": {
         "label": "Bereich ein- oder ausblenden"
@@ -13725,6 +13711,28 @@
           "unifiedTooltip": "Zur einheitlichen Ansicht wechseln"
         }
       }
+    },
+    "sourcesPanel": {
+      "title": "Quellen",
+      "cited": "Zitiert",
+      "alsoFound": "Ebenfalls gefunden",
+      "found": "Gefunden",
+      "attachedFiles": "Angehängte Dateien",
+      "closeButton": {
+        "tooltip": "Seitenleiste schließen"
+      },
+      "sourceFilter": {
+        "all": "Alle Quellen",
+        "count": "{count, plural, one {# Quelle} other {# Quellen}}"
+      },
+      "timeFilter": {
+        "all": "Beliebiger Zeitraum",
+        "day": "Letzte 24 Stunden",
+        "week": "Letzte 7 Tage",
+        "month": "Letzte 30 Tage",
+        "year": "Letzte 12 Monate"
+      },
+      "noMatch": "Keine passenden Quellen."
     }
   },
   "common": {

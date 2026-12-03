@@ -1,5 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
+import { FilePreviewPanelPage } from "@tests/e2e/pages/FilePreviewPanelPage";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
 import {
@@ -543,6 +544,15 @@ Key advantages include:
               "Onyx platform architecture document covering microservices, data flow, and deployment topology.",
             is_internet: false,
           },
+          // An uploaded file has no link: it opens its preview
+          {
+            document_id: "file-doc-1",
+            semantic_identifier: "Team notes.md",
+            link: "",
+            source_type: "file",
+            blurb: "Notes from the Q3 planning meeting.",
+            is_internet: false,
+          },
         ];
 
         const internalResponse = `Based on your company's internal documents, here is the engineering roadmap:
@@ -568,6 +578,7 @@ The platform architecture document provides additional context on how these impr
               citations: {
                 1: "confluence-doc-1",
                 2: "gdrive-doc-1",
+                3: "file-doc-1",
               },
               isInternetSearch: false,
             }),
@@ -587,6 +598,19 @@ The platform architecture document provides additional context on how these impr
         );
 
         await screenshotToolbarButtonHoverStates(page, "chat-internal-search");
+
+        // The Sources button opens the answer's sources in the right panel
+        await chat.openSources();
+        const sources = chat.sourcesPanel();
+        await expect(sources).toContainText("Cited");
+        await expect(sources).toContainText("Q3 2025 Engineering Roadmap");
+        await expect(sources).toContainText(
+          "Platform Architecture Overview.pdf"
+        );
+
+        // A cited document without a link opens its preview as a panel tab
+        await chat.openSource("Team notes.md");
+        await new FilePreviewPanelPage(page, "Team notes.md").expectOpen();
       });
     });
 

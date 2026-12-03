@@ -3,6 +3,7 @@
  */
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
+  contentTabId,
   RIGHT_PANEL_FILES_TAB,
   RIGHT_PANEL_SOURCES_TAB,
   rightPanelFileTab,
@@ -160,6 +161,25 @@ describe("the right panel, per chat", () => {
     expect(panel("first")?.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
   });
 
+  test("a document's preview tab comes back through a reload", () => {
+    const document = {
+      document_id: "file__abc",
+      semantic_identifier: "notes.pdf",
+    };
+    openChat("first");
+    useChatSessionStore
+      .getState()
+      .updateCurrentRightPanel({ type: "openDocument", document });
+
+    reload();
+    openChat("first");
+    expect(panel("first")).toMatchObject({
+      mode: "medium",
+      tabs: [{ document }],
+      activeId: contentTabId({ document }),
+    });
+  });
+
   test("a panel stored on the browser opens on the last shown Files tab, else closes", () => {
     const store = useChatSessionStore.getState();
     openChat("first");
@@ -227,5 +247,20 @@ describe("the right panel, per chat", () => {
     } finally {
       setItem.mockRestore();
     }
+  });
+});
+
+describe("the Sources filters", () => {
+  test("start over when another answer is selected, as the message switcher does, and stay for the same answer", () => {
+    openChat("first");
+    const store = useChatSessionStore.getState();
+    store.updateCurrentSelectedNodeForDocDisplay(2);
+    store.updateCurrentRightPanel({ type: "setSourcesSearch", search: "q3" });
+
+    store.updateCurrentSelectedNodeForDocDisplay(2);
+    expect(panel("first")?.sourcesSearch).toBe("q3");
+
+    store.updateCurrentSelectedNodeForDocDisplay(4);
+    expect(panel("first")?.sourcesSearch).toBe("");
   });
 });

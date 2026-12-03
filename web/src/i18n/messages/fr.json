@@ -7322,13 +7322,13 @@
           "label": "Dernières 24 heures"
         },
         "month": {
-          "label": "Mois dernier"
+          "label": "30 derniers jours"
         },
         "week": {
-          "label": "Semaine dernière"
+          "label": "7 derniers jours"
         },
         "year": {
-          "label": "Année dernière"
+          "label": "12 derniers mois"
         }
       }
     },
@@ -11828,23 +11828,6 @@
         }
       }
     },
-    "documentSidebar": {
-      "citedSources": {
-        "title": "Sources citées"
-      },
-      "closeButton": {
-        "tooltip": "Fermer la barre latérale"
-      },
-      "foundSources": {
-        "title": "Sources trouvées"
-      },
-      "moreSources": {
-        "title": "Plus"
-      },
-      "userFiles": {
-        "title": "Fichiers de l'utilisateur"
-      }
-    },
     "federatedOAuth": {
       "connectButton": {
         "label": "Connecter"
@@ -13500,7 +13483,10 @@
         "olderVersion": "<isolate>{name}</isolate> (v{version} sur {latest})"
       },
       "sourcesTab": {
-        "label": "Sources"
+        "label": "Sources",
+        "search": {
+          "placeholder": "Rechercher des sources"
+        }
       },
       "toggleButton": {
         "label": "Afficher ou masquer le panneau"
@@ -13725,6 +13711,28 @@
           "unifiedTooltip": "Passer en vue unifiée"
         }
       }
+    },
+    "sourcesPanel": {
+      "title": "Sources",
+      "cited": "Citées",
+      "alsoFound": "Également trouvées",
+      "found": "Trouvées",
+      "attachedFiles": "Fichiers joints",
+      "closeButton": {
+        "tooltip": "Fermer la barre latérale"
+      },
+      "sourceFilter": {
+        "all": "Toutes les sources",
+        "count": "{count, plural, one {# source} other {# sources}}"
+      },
+      "timeFilter": {
+        "all": "Toute période",
+        "day": "Dernières 24 heures",
+        "week": "7 derniers jours",
+        "month": "30 derniers jours",
+        "year": "12 derniers mois"
+      },
+      "noMatch": "Aucune source ne correspond."
     }
   },
   "common": {

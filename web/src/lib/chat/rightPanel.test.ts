@@ -1,5 +1,6 @@
 import {
   INITIAL_RIGHT_PANEL,
+  contentTabId,
   RIGHT_PANEL_BROWSER_TAB,
   RIGHT_PANEL_FILES_TAB,
   openCardFileAction,
@@ -57,12 +58,10 @@ const openBrowser: ChatRightPanelAction = { type: "openBrowser" };
 const fileTabs = (state: ChatRightPanelState) =>
   state.tabs.filter((tab) => typeof tab === "object");
 const tabIds = (state: ChatRightPanelState): string[] =>
-  fileTabs(state).map((tab) => rightPanelFileTab(tab.file));
-// The open tabs in strip order, files by tab ID
+  fileTabs(state).map(contentTabId);
+// The open tabs in strip order, content tabs by tab ID
 const stripIds = (state: ChatRightPanelState): string[] =>
-  state.tabs.map((tab) =>
-    typeof tab === "string" ? tab : rightPanelFileTab(tab.file)
-  );
+  state.tabs.map((tab) => (typeof tab === "string" ? tab : contentTabId(tab)));
 
 describe("rightPanelReducer", () => {
   test("the panel shows one tab at a time; closing the panel hides it, keeping its tabs", () => {
@@ -230,6 +229,42 @@ describe("rightPanelReducer", () => {
         overTabId: FILE_A,
       })
     ).toBe(state);
+  });
+
+  test("a document opens its preview in one tab, after the open tabs", () => {
+    const document = {
+      document_id: "file__abc",
+      semantic_identifier: "notes.pdf",
+    };
+    let state = apply(openFile("a"), { type: "openDocument", document });
+    expect(tabIds(state)).toEqual([FILE_A, contentTabId({ document })]);
+    expect(state.activeId).toBe(contentTabId({ document }));
+    expect(showsFiles(state)).toBe(true);
+    // Opening it again shows the same tab
+    state = rightPanelReducer(state, { type: "showTab", tabId: FILE_A });
+    state = rightPanelReducer(state, { type: "openDocument", document });
+    expect(tabIds(state)).toEqual([FILE_A, contentTabId({ document })]);
+    expect(state.activeId).toBe(contentTabId({ document }));
+    // Closing it returns to the tab used before it
+    state = rightPanelReducer(state, closeTab(contentTabId({ document })));
+    expect(state.activeId).toBe(FILE_A);
+  });
+
+  test("another answer's sources start without the search and filters", () => {
+    const filtered = apply(
+      { type: "setSourcesSearch", search: "pricing" },
+      { type: "setSourcesConnectors", connectors: ["slack"] },
+      { type: "setSourcesUpdated", updated: "week" }
+    );
+    const reset = rightPanelReducer(filtered, { type: "resetSourcesFilters" });
+    expect(reset).toMatchObject({
+      sourcesSearch: "",
+      sourcesConnectors: [],
+      sourcesUpdated: null,
+    });
+    expect(rightPanelReducer(reset, { type: "resetSourcesFilters" })).toBe(
+      reset
+    );
   });
 
   test("a file tab moves to the place of the tab it drops on", () => {
@@ -549,6 +584,17 @@ describe("parseStoredRightPanel", () => {
       activeId: FILE_A,
       history: [FILE_A],
     });
+  });
+
+  test("a stored file tab with a stray document field stays a file tab", () => {
+    expect(
+      panelOf({
+        mode: "medium",
+        tabs: [{ file: file("a"), pinned: false, document: null }],
+        activeId: FILE_A,
+        history: [FILE_A],
+      }).tabs
+    ).toEqual([{ file: file("a"), pinned: false }]);
   });
 
   test("an active tab that is not restored gives way to the last shown Files tab, else the first tab", () => {

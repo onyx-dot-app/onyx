@@ -23,8 +23,8 @@ import { getTextContent } from "@/app/app/services/packetUtils";
 import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { useIncognitoOptional } from "@/providers/IncognitoProvider";
-import SourceTag from "@/refresh-components/buttons/source-tag/SourceTag";
-import { citationsToSourceInfoArray } from "@/refresh-components/buttons/source-tag/sourceTagUtils";
+import { documentIcon } from "@/refresh-components/WebResultIcon";
+import { panelContentDomId } from "@/sections/output-panel/PanelTabStrip";
 import { CopyButton, SelectButton } from "@opal/components";
 import ModelSelector from "@/sections/model-selector/ModelSelector";
 import { SvgRefreshCw, SvgThumbsDown, SvgThumbsUp } from "@opal/icons";
@@ -42,7 +42,7 @@ import { findModelConfigId } from "@/lib/languageModels/options";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import { Section } from "@opal/layouts";
 
-interface SouurcesTagWrapperProps {
+interface SourcesButtonProps {
   citations: StreamingCitation[];
   documentMap: Map<string, OnyxDocument>;
   nodeId: number;
@@ -52,8 +52,8 @@ interface SouurcesTagWrapperProps {
   updateCurrentSelectedNodeForDocDisplay: (nodeId: number | null) => void;
 }
 
-// Wrapper component for SourceTag in toolbar to handle memoization
-const SourcesTagWrapper = React.memo(function SourcesTagWrapper({
+// Opens the answer's sources in the right panel, and closes them there
+const SourcesButton = React.memo(function SourcesButton({
   citations,
   documentMap,
   nodeId,
@@ -61,19 +61,20 @@ const SourcesTagWrapper = React.memo(function SourcesTagWrapper({
   sourcesPanelVisible,
   updateCurrentRightPanel,
   updateCurrentSelectedNodeForDocDisplay,
-}: SouurcesTagWrapperProps) {
+}: SourcesButtonProps) {
   const t = useTranslations("chat.messages");
-  // Convert citations to SourceInfo array
-  const sources = useMemo(
-    () => citationsToSourceInfoArray(citations, documentMap),
-    [citations, documentMap]
-  );
+  // The first cited document's icon, else the first found document's
+  const lead =
+    citations
+      .map((citation) => documentMap.get(citation.document_id))
+      .find((document) => document !== undefined) ??
+    documentMap.values().next().value;
+  const shown = selectedMessageForDocDisplay === nodeId && sourcesPanelVisible;
 
-  // Handle click to toggle sidebar
   const handleSourceClick = useCallback(() => {
-    if (selectedMessageForDocDisplay === nodeId && sourcesPanelVisible) {
+    // Closing keeps the answer selected, so opening it again keeps its filters
+    if (shown) {
       updateCurrentRightPanel({ type: "hideSources" });
-      updateCurrentSelectedNodeForDocDisplay(null);
     } else {
       updateCurrentSelectedNodeForDocDisplay(nodeId);
       updateCurrentRightPanel({
@@ -83,22 +84,25 @@ const SourcesTagWrapper = React.memo(function SourcesTagWrapper({
     }
   }, [
     nodeId,
-    selectedMessageForDocDisplay,
-    sourcesPanelVisible,
+    shown,
     updateCurrentRightPanel,
     updateCurrentSelectedNodeForDocDisplay,
   ]);
 
-  if (sources.length === 0) return null;
+  if (!lead) return null;
 
   return (
-    <SourceTag
-      variant="button"
-      displayName={t("toolbar.sourcesTag.label")}
-      sources={sources}
-      onSourceClick={handleSourceClick}
-      toggleSource
-    />
+    <SelectButton
+      size="xs"
+      icon={documentIcon(lead)}
+      aria-expanded={shown}
+      aria-controls={
+        shown ? panelContentDomId(RIGHT_PANEL_SOURCES_TAB) : undefined
+      }
+      onClick={handleSourceClick}
+    >
+      {t("toolbar.sourcesTag.label")}
+    </SelectButton>
   );
 });
 
@@ -436,7 +440,7 @@ export default function MessageToolbar({
             )}
 
           {nodeId && (citations.length > 0 || documentMap.size > 0) && (
-            <SourcesTagWrapper
+            <SourcesButton
               citations={citations}
               documentMap={documentMap}
               nodeId={nodeId}

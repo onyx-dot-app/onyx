@@ -20,7 +20,6 @@ import {
   shouldSubmitOnLoad,
 } from "@/app/app/services/searchParams";
 
-import { OnyxDocument } from "@/lib/search/types";
 import {
   useChatSessionStore,
   useCurrentMessageHistory,
@@ -53,7 +52,6 @@ interface UseChatSessionControllerProps {
   firstMessage?: string;
 
   // UI state setters
-  setSelectedDocuments: (documents: OnyxDocument[]) => void;
   setCurrentMessageFiles: (
     files: ProjectFile[] | ((prev: ProjectFile[]) => ProjectFile[])
   ) => void;
@@ -85,7 +83,6 @@ export default function useChatSessionController({
   existingChatSessionId,
   searchParams,
   firstMessage,
-  setSelectedDocuments,
   setCurrentMessageFiles,
   chatSessionIdRef,
   loadedIdSessionRef,
@@ -157,13 +154,6 @@ export default function useChatSessionController({
     // chat's draft files.
     if (isCreatingNewSession || isSwitchingBetweenSessions) {
       setCurrentMessageFiles([]);
-    }
-
-    // Only reset selections when switching between existing sessions. The
-    // search filters need no reset: they live on the chat's tool
-    // configuration, so the next chat reads its own.
-    if (isSwitchingBetweenSessions) {
-      setSelectedDocuments([]);
     }
 
     // Each run owns its load: cleanup cancels the request and stops the run.

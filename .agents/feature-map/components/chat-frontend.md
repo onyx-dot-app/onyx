@@ -385,7 +385,8 @@
   with a click or the arrow keys, reorder by drag or Alt+arrow among the
   file tabs (on a touch screen, a swipe scrolls the strip and a press and
   hold starts the drag), and closing
-  the active tab returns to the Files list or file tab used before it, else to its
+  the active tab returns to the Files list, file tab or document tab used
+  before it, else to its
   neighbor; with no tab left, the panel closes. Files, Sources and the
   browser close with their close buttons but cannot move, and a file tab
   cannot drop on them. File
@@ -433,8 +434,8 @@
   Escape leaves full
   screen first, before a run's Escape stops the run; a narrow page has no
   full screen, so Escape skips that step. Then it closes the active file's
-  tab, back on its tile, or on the Files tab for a file without one, then
-  closes the panel. Multi-model turns have no sandbox, so they publish no files.
+  tab, back on its tile, or on the Files tab for a file without one, or the
+  active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
 - **A user rates, copies or shares an answer.** Copy turns markdown tables into
   tab-separated text so a spreadsheet keeps the columns. Each answer table
   also has its own copy button, which writes HTML with links and full source
@@ -649,7 +650,7 @@ is built from the output-panel parts (`sections/output-panel/` and
 `lib/outputPanel/`): the presentational parts,
 the tab rules, and `sections/output-panel/PanelResize.tsx:useOutputPanelWorkspace`, which measures
 the workspace, resizes the panel, makes the covered page inert after it moves
-focus out, and restores a full panel on Escape. A file tab and
+focus out, and restores a full panel on Escape. A file tab, a document tab and
 `PreviewModal` show a file through `sections/file-preview/FilePreview.tsx:FilePreviewBody`,
 with one renderer per format in `sections/file-preview/`. Each loads the file
 with `lib/filePreview/hooks.ts:useChatFilePreview`, an SWR read that
@@ -716,7 +717,15 @@ files hold a newer version (`newestVersion`). A card
 saved without `artifact_id` whose file the list holds opens the listed
 file, so the card and its tile share one tab. The panel shows a pinned tab's file, else the newest
 version of its artifact, so a card always opens its own file, also one that
-the list does not hold. A background
+the list does not hold. A document tab (`ChatDocumentTab`, keyed by
+`contentTabId` on the document ID) previews a chat file that the answer
+cites or a question holds: the `openDocument` action adds it to `tabs` at
+the end, as a file tab is, keeping only the document's ID and name.
+`ChatRightPanel` shows both content tab kinds with one
+`sections/chat/PublishedFileViews.tsx:PublishedFilePreview`; a document's file ID comes
+from `lib/search/utils.ts:documentFileId`, as in `PreviewModal`. A document
+tab's URL bar shows its name, with no search and no reload, and it names
+the panel; only the Files list and file tabs mark the listed files seen. A background
 subagent's files are not in the root stream; they appear at the next
 latest-page load, for example when the turn that its results start settles.
 Foreground subagent publishes stream nested in the root answer.
@@ -755,11 +764,13 @@ packet, stripped where it renders.
 The panel's state and its transitions are one pure module,
 `lib/chat/rightPanel.ts:rightPanelReducer`, which owns the tabs: the mode
 (closed, medium or full), the open tabs in strip order (`tabs`: the Files
-list, Sources, `RIGHT_PANEL_BROWSER_TAB` and each file tab with its file),
-width, search and seen files. All tabs follow the shared tab rules
-(`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`); the history
-holds only the Files list and file tabs. The browser's pages show as tabs in the browser's
-place while `tabs` holds it (`openBrowser`; `closeTab` of
+list, Sources, `RIGHT_PANEL_BROWSER_TAB`, each file tab with its file and
+each document tab with its document), width, the Files search (`search`),
+the Sources search (`sourcesSearch`) and seen files. All tabs follow the
+shared tab rules (`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`);
+the history holds only the Files list and content tabs (`isFilesTab`). The
+browser's pages show as tabs in the
+browser's place while `tabs` holds it (`openBrowser`; `closeTab` of
 `RIGHT_PANEL_BROWSER_TAB` closes it), and `RIGHT_PANEL_BROWSER_TAB` is the
 active tab while the browser shows. The page list and the selected page come
 from the stream, not from this state; `useChatBrowserTabs` gives each page a
@@ -802,8 +813,42 @@ showed as lag and a shifting layout. Only a panel without a reserve (NRF's
 Sources) slides; it carries transition timing only while it slides, because
 CSS `transition-property` defaults to `all`. The chat panel throws without the
 workspace context.
-In the panel, `sections/document-sidebar/DocumentsSidebar.tsx` gets no
-`closeSidebar` and draws no frame; NRF draws its frame. `sections/chat/ChatSidePanel.tsx` is
+In the panel, `sections/chat/SourcesPanel.tsx` gets no `onClose` and draws
+no frame; for NRF it draws its frame and close button. It lists the selected
+answer's cited documents in citation order (`getCitations` of its packets),
+the other documents it found, and the files attached to its question, as
+Opal `LineItemButton` rows. A row shows the source icon (a web result's site
+favicon, `refresh-components/WebResultIcon.tsx:documentIcon`, one component
+per host, which uses the timeline's `faviconIcon`: a private host gets the
+globe and is never looked up), the title, a details line (the connector's name or
+the site's host, the age of `updated_at`, and the first three `metadata`
+entries), with none of the document's text; an attached file's row shows
+its name. The details are a plain string,
+not markdown, so an address or URL in them is no link inside the row's
+button. On the Sources tab the panel's URL bar is the search; it matches
+what a row shows (the title and the details line, from one
+`documentDetails` helper) and an attached file's name. Two filter tiles under it filter by connector (a
+multi-select over every connector of a document,
+`lib/search/utils.ts:getDocumentSourceTypes`; web results count as one,
+and only the shown answer's connectors apply) and by a time range on `updated_at`. The search and
+filters live in the panel state (`sourcesSearch`, `sourcesConnectors`,
+`sourcesUpdated`); they start over when the store selects another answer
+(`updateSelectedNodeForDocDisplay` applies `resetSourcesFilters`), from the
+Sources button, the message switcher or a new answer, and stay when Sources
+closes and opens on the same answer. A source or time filter hides the attached
+files. A row opens through
+`lib/search/utils.ts:openDocument`: the link in a new tab, else, for a file,
+the panel's opener. On the chat page (`presentInPanel` in
+`views/AppPage.tsx`) and the shared view, that opener dispatches
+`openDocument`, for Sources rows, inline citations, a question's attached
+files, chat file links in an answer and a subagent's conversation. The project panel,
+the input bar's attachments, the Search page and NRF's Sources panel open
+`PreviewModal`.
+The toolbar's Sources button
+(`lib/timeline/chat/message/messageComponents/MessageToolbar.tsx:SourcesButton`) is an Opal `SelectButton` with the first
+cited document's icon, else the first found one's; a click opens Sources on
+that answer, or closes it when it shows that answer already; `aria-expanded` marks the answer whose sources the
+panel shows and keeps that answer's footer shown. `sections/chat/ChatSidePanel.tsx` is
 the sliding panel frame: it returns focus to the opener on close. It records
 the opener in a layout effect, before the covering panel's layout effect
 moves focus to the panel toggle. The chat

@@ -19,7 +19,7 @@ import {
   useOpenArtifactFromUrl,
   useSendChatMessageFromURL,
 } from "@/lib/chat/hooks";
-import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
+import { MinimalOnyxDocument } from "@/lib/search/types";
 import { useToolConfiguration } from "@/lib/tools/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import Dropzone from "react-dropzone";
@@ -40,7 +40,7 @@ import { NoAgentModal } from "@/lib/agents/components";
 import PreviewModal from "@/sections/modals/PreviewModal";
 import { useSendMessageToParent } from "@/lib/extension/hooks";
 import { FederatedConnectorDetail } from "@/lib/types";
-import DocumentsSidebar from "@/sections/document-sidebar/DocumentsSidebar";
+import { SourcesPanel } from "@/sections/chat/SourcesPanel";
 import {
   CHAT_FILES_PANEL,
   CurrentChatRightPanel,
@@ -350,10 +350,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const loadedIdSessionRef = useRef<string | null>(currentChatSessionId);
   const submitOnLoadPerformed = useRef<boolean>(false);
 
-  const [selectedDocuments, setSelectedDocuments] = useState<OnyxDocument[]>(
-    []
-  );
-
   // Access chat state directly from the store
   const currentChatState = useCurrentChatState();
   const isReady = useIsReady();
@@ -533,7 +529,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       availableAgents: agents,
       activeAgent,
       existingChatSessionId: currentChatSessionId,
-      selectedDocuments,
       searchParams,
       resetInputBar,
       restoreInputBar,
@@ -544,7 +539,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       existingChatSessionId: currentChatSessionId,
       searchParams,
       firstMessage,
-      setSelectedDocuments,
       setCurrentMessageFiles,
       chatSessionIdRef,
       loadedIdSessionRef,
@@ -597,15 +591,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     // The agent can retrieve, so it can still cite sources.
     if (retrievalEnabled) return;
 
-    // The user picked documents by hand.
-    if (selectedDocuments.length > 0) return;
-
     updateCurrentRightPanel({ type: "hideSources" });
   }, [
     sourcesPanelVisible,
     appPosition,
     retrievalEnabled,
-    selectedDocuments,
     updateCurrentRightPanel,
   ]);
 
@@ -704,6 +694,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     if (incognitoEnabled) setAppMode("chat");
   }, [incognitoEnabled, setAppMode]);
 
+  // A document that the chat cites or holds opens in the right panel
+  const presentInPanel = useCallback(
+    (document: MinimalOnyxDocument) =>
+      updateCurrentRightPanel({ type: "openDocument", document }),
+    [updateCurrentRightPanel]
+  );
+
   const handleSearchDocumentClick = useCallback(
     (doc: MinimalOnyxDocument) => setPresentingDocument(doc),
     []
@@ -765,15 +762,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const sourcesView = useMemo(
     () =>
       retrievalEnabled ? (
-        /* IMPORTANT: this is a memoized component, and it's very important
-        for performance reasons that this stays true. MAKE SURE that all
-        function props are wrapped in useCallback. */
-        <DocumentsSidebar
-          setPresentingDocument={setPresentingDocument}
-          selectedDocuments={selectedDocuments}
-        />
+        <SourcesPanel setPresentingDocument={presentInPanel} />
       ) : null,
-    [retrievalEnabled, selectedDocuments]
+    [retrievalEnabled, presentInPanel]
   );
 
   const sourcesHaveContent =
@@ -996,7 +987,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                           sessionId={currentChatSessionId}
                           agentId={shownSubagentId}
                           parentTitle={currentChatSession?.name || null}
-                          setPresentingDocument={setPresentingDocument}
+                          setPresentingDocument={presentInPanel}
                         />
                       ) : (
                         // The store's session, not the URL's: the store takes
@@ -1025,7 +1016,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             deepResearchEnabled={
                               deepResearchEnabledForCurrentWorkflow
                             }
-                            setPresentingDocument={setPresentingDocument}
+                            setPresentingDocument={presentInPanel}
                             onSubmit={onSubmit}
                             onMessageSelection={onMessageSelection}
                             stopGenerating={stopGenerating}

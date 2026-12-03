@@ -20,7 +20,7 @@ icon: "comment"
 
 Click **Attach Files** to add files to the chat. You can also drag files into the chat or paste an image.
 Onyx processes each file before you can send the message.
-Attached files appear under **User Files** in the sources sidebar.
+Attached files appear under **Attached files** in the sources panel.
 
 <Note>
   To use a web page, paste its link in your message. The **Open URL** action reads it. Pages behind logins, captchas,
@@ -109,16 +109,32 @@ find searches only the most recent messages and shows how many it searched.
 
 ## Sources Panel
 
-<img className="rounded-image" src="/assets/overview/core_features/sources_sidebar.webp" alt="Sources panel with Cited Sources and More"/>
+<img className="rounded-image" src="/assets/overview/core_features/sources_sidebar.webp" alt="Sources panel with the search bar, the source and time filters, and the cited documents"/>
 
 When an answer used **Internal Search** or **Web Search**, a **Sources** button appears under it.
-Select it to open the sources panel on the right. Answers that ran no search have no **Sources** button.
+Select it to open the sources panel on the right. Select it again to close the panel.
+Answers that ran no search have no **Sources** button.
 
 The panel lists the documents from that search:
-- **Cited Sources**: documents the answer cites, in citation order.
-- **Found Sources** (or **More** when there are also cited documents): the other documents the search returned.
+- **Cited**: documents the answer cites, in citation order.
+- **Found** (or **Also found** when there are also cited documents): the other documents the search returned.
+- **Attached files**: files attached to the question.
 
-Select a document in the panel to include its full content in your next message.
+Each document from a search shows its title, its connector or website, the time since its last update,
+and up to three details from the connector, for example the Slack channel. An attached file shows its name.
+
+To find a document in the list:
+- Type in **Search sources** to show only the documents whose title, source, or details contain the text you type.
+- Select **All sources** to show only the documents from the connectors that you select.
+- Select **Any time** to show only the documents updated in the past 24 hours, week, month, or year.
+- Select the clear button on a filter to remove it.
+
+A source or time filter hides the attached files. They come back when you clear both filters.
+The search also applies to their names.
+
+Select a document to open its link in a new browser tab. An uploaded file has no link,
+so it opens as a preview in a new tab of the panel. Inline citations of uploaded files, files attached to a question,
+and file links in an answer also open in the panel. Shared chats open them in the same way.
 
 ## Files Panel
 

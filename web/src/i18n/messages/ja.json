@@ -11828,23 +11828,6 @@
         }
       }
     },
-    "documentSidebar": {
-      "citedSources": {
-        "title": "引用したソース"
-      },
-      "closeButton": {
-        "tooltip": "サイドバーを閉じる"
-      },
-      "foundSources": {
-        "title": "見つかったソース"
-      },
-      "moreSources": {
-        "title": "その他"
-      },
-      "userFiles": {
-        "title": "ユーザーファイル"
-      }
-    },
     "federatedOAuth": {
       "connectButton": {
         "label": "接続"
@@ -13500,7 +13483,10 @@
         "olderVersion": "<isolate>{name}</isolate>（v{version}/{latest}）"
       },
       "sourcesTab": {
-        "label": "ソース"
+        "label": "ソース",
+        "search": {
+          "placeholder": "ソースを検索"
+        }
       },
       "toggleButton": {
         "label": "パネルの表示を切り替え"
@@ -13725,6 +13711,28 @@
           "unifiedTooltip": "統合表示に切り替え"
         }
       }
+    },
+    "sourcesPanel": {
+      "title": "ソース",
+      "cited": "引用",
+      "alsoFound": "その他の検索結果",
+      "found": "検索結果",
+      "attachedFiles": "添付ファイル",
+      "closeButton": {
+        "tooltip": "サイドバーを閉じる"
+      },
+      "sourceFilter": {
+        "all": "すべてのソース",
+        "count": "{count, plural, other {# 件のソース}}"
+      },
+      "timeFilter": {
+        "all": "すべての期間",
+        "day": "過去24時間",
+        "week": "過去1週間",
+        "month": "過去1か月",
+        "year": "過去1年"
+      },
+      "noMatch": "一致するソースはありません。"
     }
   },
   "common": {

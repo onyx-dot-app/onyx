@@ -11828,23 +11828,6 @@
         }
       }
     },
-    "documentSidebar": {
-      "citedSources": {
-        "title": "Fuentes citadas"
-      },
-      "closeButton": {
-        "tooltip": "Cerrar la barra lateral"
-      },
-      "foundSources": {
-        "title": "Fuentes encontradas"
-      },
-      "moreSources": {
-        "title": "Más"
-      },
-      "userFiles": {
-        "title": "Archivos del usuario"
-      }
-    },
     "federatedOAuth": {
       "connectButton": {
         "label": "Conectar"
@@ -13500,7 +13483,10 @@
         "olderVersion": "<isolate>{name}</isolate> (v{version} de {latest})"
       },
       "sourcesTab": {
-        "label": "Fuentes"
+        "label": "Fuentes",
+        "search": {
+          "placeholder": "Buscar fuentes"
+        }
       },
       "toggleButton": {
         "label": "Mostrar u ocultar el panel"
@@ -13725,6 +13711,28 @@
           "unifiedTooltip": "Cambiar a vista unificada"
         }
       }
+    },
+    "sourcesPanel": {
+      "title": "Fuentes",
+      "cited": "Citadas",
+      "alsoFound": "También encontradas",
+      "found": "Encontradas",
+      "attachedFiles": "Archivos adjuntos",
+      "closeButton": {
+        "tooltip": "Cerrar la barra lateral"
+      },
+      "sourceFilter": {
+        "all": "Todas las fuentes",
+        "count": "{count, plural, one {# fuente} other {# fuentes}}"
+      },
+      "timeFilter": {
+        "all": "Cualquier fecha",
+        "day": "Últimas 24 horas",
+        "week": "Última semana",
+        "month": "Último mes",
+        "year": "Último año"
+      },
+      "noMatch": "Ninguna fuente coincide."
     }
   },
   "common": {

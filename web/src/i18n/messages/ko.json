@@ -7322,13 +7322,13 @@
           "label": "지난 24시간"
         },
         "month": {
-          "label": "지난달"
+          "label": "지난 30일"
         },
         "week": {
-          "label": "지난주"
+          "label": "지난 7일"
         },
         "year": {
-          "label": "지난해"
+          "label": "지난 12개월"
         }
       }
     },
@@ -11828,23 +11828,6 @@
         }
       }
     },
-    "documentSidebar": {
-      "citedSources": {
-        "title": "인용된 출처"
-      },
-      "closeButton": {
-        "tooltip": "사이드바 닫기"
-      },
-      "foundSources": {
-        "title": "찾은 출처"
-      },
-      "moreSources": {
-        "title": "더 보기"
-      },
-      "userFiles": {
-        "title": "사용자 파일"
-      }
-    },
     "federatedOAuth": {
       "connectButton": {
         "label": "연결"
@@ -13500,7 +13483,10 @@
         "olderVersion": "<isolate>{name}</isolate> (v{version}/{latest})"
       },
       "sourcesTab": {
-        "label": "출처"
+        "label": "출처",
+        "search": {
+          "placeholder": "출처 검색"
+        }
       },
       "toggleButton": {
         "label": "패널 표시 전환"
@@ -13725,6 +13711,28 @@
           "unifiedTooltip": "통합 보기로 전환"
         }
       }
+    },
+    "sourcesPanel": {
+      "title": "출처",
+      "cited": "인용됨",
+      "alsoFound": "추가로 검색됨",
+      "found": "검색됨",
+      "attachedFiles": "첨부 파일",
+      "closeButton": {
+        "tooltip": "사이드바 닫기"
+      },
+      "sourceFilter": {
+        "all": "모든 출처",
+        "count": "{count, plural, other {출처 #개}}"
+      },
+      "timeFilter": {
+        "all": "전체 기간",
+        "day": "지난 24시간",
+        "week": "지난 7일",
+        "month": "지난 30일",
+        "year": "지난 12개월"
+      },
+      "noMatch": "일치하는 출처가 없습니다."
     }
   },
   "common": {

@@ -7322,13 +7322,13 @@
           "label": "آخر 24 ساعة"
         },
         "month": {
-          "label": "الشهر الماضي"
+          "label": "آخر 30 يومًا"
         },
         "week": {
-          "label": "الأسبوع الماضي"
+          "label": "آخر 7 أيام"
         },
         "year": {
-          "label": "العام الماضي"
+          "label": "آخر 12 شهرًا"
         }
       }
     },
@@ -11828,23 +11828,6 @@
         }
       }
     },
-    "documentSidebar": {
-      "citedSources": {
-        "title": "المصادر المُستشهَد بها"
-      },
-      "closeButton": {
-        "tooltip": "إغلاق الشريط الجانبي"
-      },
-      "foundSources": {
-        "title": "المصادر التي عُثر عليها"
-      },
-      "moreSources": {
-        "title": "المزيد"
-      },
-      "userFiles": {
-        "title": "ملفات المستخدم"
-      }
-    },
     "federatedOAuth": {
       "connectButton": {
         "label": "ربط"
@@ -13500,7 +13483,10 @@
         "olderVersion": "<isolate>{name}</isolate> (الإصدار {version} من {latest})"
       },
       "sourcesTab": {
-        "label": "المصادر"
+        "label": "المصادر",
+        "search": {
+          "placeholder": "البحث في المصادر"
+        }
       },
       "toggleButton": {
         "label": "تبديل اللوحة"
@@ -13725,6 +13711,28 @@
           "unifiedTooltip": "التبديل إلى العرض الموحد"
         }
       }
+    },
+    "sourcesPanel": {
+      "title": "المصادر",
+      "cited": "المقتبسة",
+      "alsoFound": "عُثر عليها أيضًا",
+      "found": "المصادر التي عُثر عليها",
+      "attachedFiles": "الملفات المرفقة",
+      "closeButton": {
+        "tooltip": "إغلاق الشريط الجانبي"
+      },
+      "sourceFilter": {
+        "all": "كل المصادر",
+        "count": "{count, plural, zero {لا مصادر} one {مصدر واحد} two {مصدران} few {# مصادر} many {# مصدرًا} other {# مصدر}}"
+      },
+      "timeFilter": {
+        "all": "أي وقت",
+        "day": "آخر 24 ساعة",
+        "week": "آخر 7 أيام",
+        "month": "آخر 30 يومًا",
+        "year": "آخر 12 شهرًا"
+      },
+      "noMatch": "لا توجد مصادر مطابقة."
     }
   },
   "common": {

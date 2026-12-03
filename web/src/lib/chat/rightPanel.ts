@@ -1,7 +1,8 @@
 /**
  * The state and transitions of the chat's right panel: its mode, its tabs,
  * width, Files search and seen files. The open tabs are one ordered list:
- * the Files list, Sources, the browser and the file tabs, each at the place
+ * the Files list, Sources, the browser, and the file and document tabs, each
+ * at the place
  * where it opened, by the output panel's shared tab rules. The Files list,
  * Sources and the browser open at most once each and cannot move. The
  * browser's pages and its selected page come from its stream, not from this
@@ -19,12 +20,15 @@ import {
   type OutputPanelMode,
 } from "@/lib/outputPanel/layout";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
+import type { MinimalOnyxDocument } from "@/lib/search/types";
+import type { TimeFilter } from "@opal/time";
 import { artifactKey, newestVersion } from "@/lib/chat/publishedFiles";
 
 export const RIGHT_PANEL_FILES_TAB = "files";
 export const RIGHT_PANEL_SOURCES_TAB = "sources";
 export const RIGHT_PANEL_BROWSER_TAB = "browser";
 const FILE_TAB_PREFIX = "file:";
+const DOCUMENT_TAB_PREFIX = "document:";
 // Session storage of each chat's panel width.
 export const CHAT_PANEL_STORAGE_PREFIX = "onyx:chat:output-panel:v1:";
 
@@ -35,7 +39,10 @@ export function rightPanelFileTab(
   return `${FILE_TAB_PREFIX}${artifactKey(file)}`;
 }
 
-/** The Files list or a file's tab, as opposed to Sources or the browser. */
+/**
+ * The Files list or a content tab (a file or a document), as opposed to
+ * Sources or the browser.
+ */
 function isFilesTab(tabId: string): boolean {
   return tabId !== RIGHT_PANEL_SOURCES_TAB && tabId !== RIGHT_PANEL_BROWSER_TAB;
 }
@@ -50,30 +57,55 @@ export interface ChatFileTab {
   pinned: boolean;
 }
 
-/** An open tab: the Files list, Sources, the browser or a file. */
+/** An open preview of a document that the chat cites or holds. */
+export interface ChatDocumentTab {
+  document: MinimalOnyxDocument;
+}
+
+/** A tab with content of its own: a published file or a document. */
+export type ChatContentTab = ChatFileTab | ChatDocumentTab;
+
+export function isDocumentTab(tab: ChatContentTab): tab is ChatDocumentTab {
+  return "document" in tab;
+}
+
+/** A content tab's ID. */
+export function contentTabId(tab: ChatContentTab): string {
+  return isDocumentTab(tab)
+    ? `${DOCUMENT_TAB_PREFIX}${tab.document.document_id}`
+    : rightPanelFileTab(tab.file);
+}
+
+/** An open tab: the Files list, Sources, the browser, a file or a document. */
 export type ChatPanelTab =
   | typeof RIGHT_PANEL_FILES_TAB
   | typeof RIGHT_PANEL_SOURCES_TAB
   | typeof RIGHT_PANEL_BROWSER_TAB
-  | ChatFileTab;
+  | ChatContentTab;
 const idOf = (tab: ChatPanelTab): string =>
-  typeof tab === "string" ? tab : rightPanelFileTab(tab.file);
+  typeof tab === "string" ? tab : contentTabId(tab);
 
 export interface ChatRightPanelState {
   mode: OutputPanelMode;
   // The open tabs, in strip order. A file tab keeps the file that it opened
-  // with, also when the Files list does not hold it. While the browser is
+  // with, also when the Files list does not hold it; a document tab keeps
+  // its document. While the browser is
   // open, its pages show as tabs in its place and its view stays mounted;
   // the browser selects the page that it shows.
   tabs: ChatPanelTab[];
-  // The active tab: the Files list, Sources, the browser or a file tab
+  // The active tab: the Files list, Sources, the browser or a content tab
   activeId: string;
-  // The Files list and the open file tabs by most recent use. It picks the
+  // The Files list and the open content tabs by most recent use. It picks the
   // tab after a closed one, and the tab that the panel toggle shows again.
   history: string[];
   // The panel's share of the workspace at medium size
   proportion: number;
   search: string;
+  // The Sources search and filters: the connectors shown (all when empty)
+  // and how recently the documents changed
+  sourcesSearch: string;
+  sourcesConnectors: string[];
+  sourcesUpdated: TimeFilter | null;
   // Files the user has seen
   seenFileIds: string[];
   // Whether the panel has shown files yet. The files listed then count as
@@ -88,27 +120,34 @@ export const INITIAL_RIGHT_PANEL: ChatRightPanelState = {
   history: [],
   proportion: DEFAULT_PANEL_PROPORTION,
   search: "",
+  sourcesSearch: "",
+  sourcesConnectors: [],
+  sourcesUpdated: null,
   seenFileIds: [],
   seenInitialized: false,
 };
 
 export type ChatRightPanelAction =
   // Shows the panel on the Files list, Sources, the open browser or an open
-  // file tab
+  // content tab
   | { type: "showTab"; tabId: string }
   // Opens the browser and shows it
   | { type: "openBrowser" }
   // Opens the browser, which already has pages, and shows it on `show`
   | { type: "resumeBrowser"; show: boolean }
-  // Shows the panel on its last shown Files tab: the list or an open file
+  // Shows the panel on its last shown Files tab: the list or an open file or
+  // document
   | { type: "showFiles" }
   // Opens a file in its artifact's tab, pinned to its version or following
   // the newest
   | ({ type: "openFile" } & ChatFileTab)
+  // Opens a document's preview in its own tab
+  | ({ type: "openDocument" } & ChatDocumentTab)
   // Closes a tab. A closed active tab gives way to the last shown Files tab,
   // else its neighbor; without one, the panel closes.
   | { type: "closeTab"; tabId: string }
-  // Moves a file tab to another file tab's place, as a drop on that tab does
+  // Moves a content tab to another content tab's place, as a drop on that
+  // tab does
   | { type: "reorderTab"; tabId: string; overTabId: string }
   | { type: "closePanel" }
   // Closes the Sources tab, and the panel when Sources is the active tab
@@ -116,6 +155,11 @@ export type ChatRightPanelAction =
   | { type: "setMode"; mode: Exclude<OutputPanelMode, "closed"> }
   | { type: "setProportion"; proportion: number }
   | { type: "setSearch"; search: string }
+  | { type: "setSourcesSearch"; search: string }
+  | { type: "setSourcesConnectors"; connectors: string[] }
+  | { type: "setSourcesUpdated"; updated: TimeFilter | null }
+  // Another answer's sources: the search and filters start over
+  | { type: "resetSourcesFilters" }
   // The panel shows files for the first time: the listed ones count as seen
   | { type: "initializeSeen"; fileIds: string[] }
   // The panel shows a file, such as a new version in its open tab
@@ -149,7 +193,7 @@ function activate(
         ? opened.tabs
         : opened.tabs.map((tab) => (idOf(tab) === id ? target : tab)),
     activeId: id,
-    // The history holds only Files tabs
+    // The history holds only the Files list and content tabs
     history: isFilesTab(id) ? opened.history : state.history,
   };
 }
@@ -211,6 +255,14 @@ export function rightPanelReducer(
         { file: action.file, pinned: action.pinned }
       );
     }
+    case "openDocument":
+      // The tab keeps only what names and loads the document
+      return activate(state, {
+        document: {
+          document_id: action.document.document_id,
+          semantic_identifier: action.document.semantic_identifier,
+        },
+      });
     case "closeTab": {
       if (openTab(action.tabId) === undefined) return state;
       const closed = closePanelTab(
@@ -234,7 +286,7 @@ export function rightPanelReducer(
     case "reorderTab": {
       const tab = openTab(action.tabId);
       const over = openTab(action.overTabId);
-      // Only file tabs move, among themselves
+      // Only file and document tabs move, among themselves
       return typeof tab === "object" && typeof over === "object"
         ? {
             ...state,
@@ -262,6 +314,23 @@ export function rightPanelReducer(
       return { ...state, proportion: action.proportion };
     case "setSearch":
       return { ...state, search: action.search };
+    case "setSourcesSearch":
+      return { ...state, sourcesSearch: action.search };
+    case "setSourcesConnectors":
+      return { ...state, sourcesConnectors: action.connectors };
+    case "setSourcesUpdated":
+      return { ...state, sourcesUpdated: action.updated };
+    case "resetSourcesFilters":
+      return state.sourcesSearch === "" &&
+        state.sourcesConnectors.length === 0 &&
+        state.sourcesUpdated === null
+        ? state
+        : {
+            ...state,
+            sourcesSearch: "",
+            sourcesConnectors: [],
+            sourcesUpdated: null,
+          };
     case "initializeSeen":
       return state.seenInitialized
         ? state
@@ -291,6 +360,16 @@ const storedFileTabSchema = yup.object({
     .defined(),
 });
 
+// A document tab in session storage
+const storedDocumentTabSchema = yup.object({
+  document: yup
+    .object({
+      document_id: yup.string().defined(),
+      semantic_identifier: yup.string().nullable().defined(),
+    })
+    .defined(),
+});
+
 /**
  * The panel that session storage holds for a chat: its width, mode, tabs
  * without the browser, active tab and history. Malformed values are dropped.
@@ -313,13 +392,16 @@ export function parseStoredRightPanel(
     "tabs" in stored && Array.isArray(stored.tabs) ? stored.tabs : []
   )
     // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Parses untrusted browser storage at the I/O boundary.
-    .flatMap((tab: unknown): ChatPanelTab[] =>
-      tab === RIGHT_PANEL_FILES_TAB ||
-      tab === RIGHT_PANEL_SOURCES_TAB ||
-      storedFileTabSchema.isValidSync(tab, { strict: true })
-        ? [tab]
-        : []
-    );
+    .flatMap((tab: unknown): ChatPanelTab[] => {
+      if (tab === RIGHT_PANEL_FILES_TAB || tab === RIGHT_PANEL_SOURCES_TAB)
+        return [tab];
+      // Only the validated fields, so a stray field cannot pick the other kind
+      if (storedFileTabSchema.isValidSync(tab, { strict: true }))
+        return [{ file: tab.file, pinned: tab.pinned }];
+      if (storedDocumentTabSchema.isValidSync(tab, { strict: true }))
+        return [{ document: tab.document }];
+      return [];
+    });
   const tabIds = tabs.map(idOf);
   // The history holds only open Files tabs
   const history = (

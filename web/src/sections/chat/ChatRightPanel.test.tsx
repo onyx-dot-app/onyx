@@ -1326,6 +1326,129 @@ test("a file tab's URL bar shows its path and the preview's actions", async () =
   expect(within(shown).queryByRole("link", { name: "Download" })).toBeNull();
 });
 
+describe("a document's tab", () => {
+  // A citation's ID carries the chat file after its source prefix
+  const DOCUMENT = {
+    document_id: "FILE_CONNECTOR__file-doc",
+    semantic_identifier: "notes.md",
+  };
+  const tabNames = () =>
+    within(screen.getByRole("tablist"))
+      .getAllByRole("tab")
+      .map((tab) => tab.getAttribute("aria-label") ?? tab.textContent);
+
+  test("opens after the open tabs, shows the preview, and has a URL bar with its name and no reload", async () => {
+    renderChat([[REPORT]]);
+    act(() => openPublishedFileInChat(REPORT));
+    expect(await preview("Q3 report")).toBeVisible();
+
+    update({ type: "openDocument", document: DOCUMENT });
+    expect(tabNames()).toEqual(["Files", "Q3 report", "notes.md"]);
+    const tab = screen.getByRole("tab", { name: "notes.md" });
+    expect(tab).toHaveAttribute("aria-selected", "true");
+
+    const tabPanel = screen.getByRole("tabpanel", { name: "notes.md" });
+    expect(
+      await within(tabPanel).findByRole("region", {
+        name: "Preview of notes.md",
+      })
+    ).toBeVisible();
+    expect(fetchChatFile).toHaveBeenLastCalledWith(
+      "file-doc",
+      "original",
+      expect.any(AbortSignal)
+    );
+    expect(screen.queryByText("Cannot preview this file")).toBeNull();
+
+    expect(screen.getByTestId("url-bar-pill")).toHaveTextContent("notes.md");
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Refresh files" })).toBeNull();
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Close notes.md" }).click();
+    });
+    expect(tabNames()).toEqual(["Files", "Q3 report"]);
+    expect(screen.getByRole("tab", { name: "Q3 report" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+  });
+
+  test("an opening from outside the panel focuses its preview, and Escape closes the tab, not the panel", async () => {
+    renderChat([[REPORT]]);
+    act(() => openPublishedFileInChat(REPORT));
+    expect(await preview("Q3 report")).toBeVisible();
+
+    update({ type: "openDocument", document: DOCUMENT });
+    const region = await preview("notes.md");
+    expect(region).toHaveFocus();
+
+    fireEvent.keyDown(region, { key: "Escape" });
+    expect(tabNames()).toEqual(["Files", "Q3 report"]);
+    expect(panel().mode).not.toBe("closed");
+  });
+
+  test("focus goes to the shown tab's preview when a hidden tab previews the same file", async () => {
+    renderChat([[REPORT]]);
+    act(() => openPublishedFileInChat(REPORT));
+    expect(await preview("Q3 report")).toBeVisible();
+
+    update({
+      type: "openDocument",
+      document: {
+        document_id: `FILE_CONNECTOR__${REPORT.file_id}`,
+        semantic_identifier: "Cited report",
+      },
+    });
+    expect(await preview("Cited report")).toHaveFocus();
+  });
+
+  test("puts its preview's actions in the URL bar and names the panel after the document", async () => {
+    renderChat([[REPORT]]);
+    update({ type: "openDocument", document: DOCUMENT });
+    const tabPanel = screen.getByRole("tabpanel", { name: "notes.md" });
+    await within(tabPanel).findByRole("region", {
+      name: "Preview of notes.md",
+    });
+
+    const bar = screen.getByTestId("url-bar-pill").parentElement!;
+    expect(
+      await within(bar).findByRole("link", { name: "Download" })
+    ).toBeVisible();
+    expect(
+      within(tabPanel).queryByRole("link", { name: "Download" })
+    ).toBeNull();
+    expect(
+      screen.getByRole("complementary", { name: "notes.md" })
+    ).toBeInTheDocument();
+  });
+
+  test("does not mark the listed files seen", () => {
+    renderChat([[REPORT]]);
+    update({ type: "openDocument", document: DOCUMENT });
+    expect(panel().seenInitialized).toBe(false);
+    expect(panel().seenFileIds).toEqual([]);
+
+    update({ type: "showTab", tabId: "files" });
+    expect(panel().seenInitialized).toBe(true);
+    expect(panel().seenFileIds).toEqual([REPORT.file_id]);
+  });
+
+  test("on Sources, the URL bar is the Sources search", () => {
+    renderChat([[REPORT]]);
+    update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+    expect(screen.queryByRole("button", { name: "Refresh files" })).toBeNull();
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Search sources" }),
+      {
+        target: { value: "roadmap" },
+      }
+    );
+    expect(panel().sourcesSearch).toBe("roadmap");
+    expect(panel().search).toBe("");
+  });
+});
+
 // The chat browser's websocket, which a test drives by hand
 class FakeSocket extends EventTarget {
   static instances: FakeSocket[] = [];
