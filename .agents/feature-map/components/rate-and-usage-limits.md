@@ -41,8 +41,8 @@ limits are CE.
   connector's form says a file may be up to 100 MB; a larger upload, or a
   larger file inside a zip, is refused before anything is saved. A
   playground team may store 2 GB (`USAGE_LIMIT_STORAGE_MB_PLAYGROUND`) of
-  uploaded files, over chat, projects, the
-  Craft library and File connectors; an upload that would pass it is refused
+  uploaded files, over chat, projects and File connectors; an upload that
+  would pass it is refused
   with a sentence that names the limit. No page shows the total beforehand.
 - **A playground user** may send 100 messages and start 3 deep research runs
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
@@ -308,15 +308,13 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `USAGE_LIMIT_STORAGE_MB_PLAYGROUND` (2048) MB of uploaded files:
   `UsageType.STORAGE_BYTES`, a `DERIVED` tenant allowance in bytes, counted by
   `backend/onyx/db/usage.py:count_stored_upload_bytes`: the stored size of
-  `USER_FILE` records (chat, project and Craft library files) and of
+  `USER_FILE` records (chat and project files) and of
   connector records that carry the sha256 that `upload_files` writes on every
   File connector upload. Files that connectors save while indexing, generated
   files and caches do not count. `backend/onyx/server/usage_limits.py:check_storage_limit`
   checks usage plus the upload's size before anything is saved, without a
-  lock. Callers: `backend/onyx/server/documents/connector.py:upload_files`
-  (chat and project files and every File connector upload) and the Craft
-  library's `/user-library/upload` and `/upload-zip`
-  (`backend/onyx/server/features/build/user_library/api.py`). The refusal is
+  lock. Caller: `backend/onyx/server/documents/connector.py:upload_files`
+  (chat and project files and every File connector upload). The refusal is
   the usual 429; nothing shows the total before it.
 - **Refusals.** Every usage-limit refusal is one `OnyxError` `RATE_LIMITED` from
   `check_usage_and_raise`. Its body carries `detail`, the sentence written
@@ -495,7 +493,7 @@ rejected signup attempt still counts.
   invisible spend ceiling. ENG-4480 makes the data caps the one kind an admin
   sees before hitting them, on the pages where things are added, so their
   notices and refusal sentences carry the number. The storage limit is the
-  exception: it is spread over chat, projects, Craft and connectors, no one
+  exception: it is spread over chat, projects and connectors, no one
   page owns it, so only its refusal sentence names it.
 - **The playground's per-user limits are soft; the tenant inventory caps are
   strict.** A per-user check reads a count and reserves nothing, and the chat
