@@ -58,6 +58,7 @@ export const InMessageImage = memo(function InMessageImage({
 
   const handleDownload = async (e: React.MouseEvent) => {
     e.stopPropagation(); // Prevent opening the full image modal
+    const downloadName = fileName || `image-${fileId}.png`;
 
     try {
       const response = await fetch(buildImgUrl(fileId));
@@ -69,7 +70,7 @@ export const InMessageImage = memo(function InMessageImage({
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = fileName || `image-${fileId}.png`;
+      a.download = downloadName;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -106,7 +107,7 @@ export const InMessageImage = memo(function InMessageImage({
             [GALLERY_ALT_ATTR]: t("inMessageImage.image.alt"),
           }}
           onClick={openGallery}
-          onKeyDown={clickOnKeyDown(openGallery)}
+          onKeyDown={(event) => clickOnKeyDown(openGallery)(event)}
         >
           {!imageLoaded && (
             <div className="absolute inset-0 bg-background-tint-02 animate-pulse rounded-lg" />

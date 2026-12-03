@@ -671,47 +671,7 @@
     // React Compiler baseline. Remove a file once it is clean for that rule. Never add one.
     {
       "files": [
-        "src/hooks/useChatSessionController.ts",
-        "src/lib/chatScroll/components/ScrollContainerContext.tsx",
-        "src/lib/timeline/chat/message/MultiModelResponseView.tsx",
-        "src/sections/chat/ChatUI.tsx"
-      ],
-      "rules": {
-        "react/immutability": "warn"
-      }
-    },
-    {
-      "files": [
-        "src/lib/timeline/chat/message/MultiModelResponseView.tsx",
-        "src/lib/timeline/chat/renderers/postgres/PostgresToolRenderer.tsx"
-      ],
-      "rules": {
-        "react/preserve-manual-memoization": "warn"
-      }
-    },
-    {
-      "files": [
-        "src/lib/timeline/chat/AgentTimeline.tsx",
-        "src/lib/timeline/chat/message/Resubmit.tsx"
-      ],
-      "rules": {
-        "react/purity": "warn"
-      }
-    },
-    {
-      "files": [
-        "src/app/app/components/files/images/InMessageImage.tsx",
-        "src/lib/timeline/chat/hooks/usePacedTurnGroups.ts",
-        "src/lib/timeline/chat/hooks/usePacketProcessor.ts",
-        "src/lib/timeline/chat/message/messageComponents/AgentMessage.tsx",
-        "src/lib/timeline/chat/message/messageComponents/ToolApprovalCard.tsx",
-        "src/lib/timeline/chat/message/messageComponents/ToolQuestionCard.tsx",
-        "src/lib/timeline/chat/message/messageComponents/markdownUtils.tsx",
-        "src/lib/timeline/chat/message/messageComponents/renderers/MessageTextRenderer.tsx",
-        "src/lib/timeline/components/bodies/SearchChipList.tsx",
-        "src/sections/chat/ChatUI.tsx",
-        "src/sections/chat/browser/BrowserSurface.tsx",
-        "src/views/AppPage.tsx"
+        "src/lib/timeline/chat/hooks/usePacketProcessor.ts"
       ],
       "rules": {
         "react/refs": "warn"

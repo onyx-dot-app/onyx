@@ -1299,6 +1299,10 @@ Opening or deleting the chat clears its record. Signing out clears all records.
    same packet objects, and give a rebuilt list new ones.
    `lib/timeline/chat/message/messageComponents/AgentMessage.tsx:AgentMessage` memoizes
    on `packetCount` and the array, because a send mutates its array in place.
+   The React Compiler compares by identity too. `usePacketProcessor` changes
+   `citations`, `citationMap` and `documentMap` in place, so it stays in the
+   compiler `refs` baseline. A compiled `AgentMessage` would show stale citation
+   chips. It does not compile today only because of `nextAnswerRef++` in a map.
 2. `packet-type-web-sets` **A new packet type needs more than an enum entry.**
    [[streaming-protocol]] lists the hand-mirrored places, including
    `findRenderer`. The web client keeps more hand-written sets that switch on

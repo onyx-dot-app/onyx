@@ -1,4 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "next-intl";
 import type { Components } from "react-markdown";
 
@@ -79,6 +85,10 @@ function getRevealPosition(markdown: string, cleanChars: number): number {
   return mdIndex;
 }
 
+function currentChatSessionId(): string | null {
+  return useChatSessionStore.getState().currentSessionId;
+}
+
 export const MessageTextRenderer: MessageRenderer<
   ChatPacket,
   FullChatState
@@ -101,8 +111,10 @@ export const MessageTextRenderer: MessageRenderer<
     (state) => state.setIsStreamDraining
   );
 
-  const lastStableSyncedContentRef = useRef("");
-  const lastVisibleContentRef = useRef("");
+  // The last content that voice sync showed. It only grows while synced.
+  const [lastStableSyncedContent, setLastStableSyncedContent] = useState("");
+  // The content at the user's cancel, which stays frozen.
+  const [cancelledContent, setCancelledContent] = useState<string | null>(null);
 
   // Timeout guard: if TTS doesn't start within 5s of voice sync
   // activating, fall back to normal streaming. Prevents permanent
@@ -170,7 +182,7 @@ export const MessageTextRenderer: MessageRenderer<
   // Normal streaming hands full text to the typewriter. Voice-sync
   // paths pre-slice and bypass. If shouldUseAutoPlaybackSync is false
   // (including after the 5s timeout), all paths fall through to fullContent.
-  const computedContent = useMemo(() => {
+  const getComputedContent = () => {
     if (shouldUseAutoPlaybackSync && isAwaitingAutoPlaybackStart) {
       return "";
     }
@@ -185,36 +197,26 @@ export const MessageTextRenderer: MessageRenderer<
     }
 
     if (shouldUseAutoPlaybackSync && !stopPacketSeen) {
-      return lastStableSyncedContentRef.current;
+      return lastStableSyncedContent;
     }
 
     return fullContent;
-  }, [
-    shouldUseAutoPlaybackSync,
-    isAwaitingAutoPlaybackStart,
-    isAudioSyncActive,
-    revealedCharCount,
-    fullContent,
-    stopPacketSeen,
-  ]);
+  };
+  const computedContent = getComputedContent();
 
-  // Monotonic guard for voice sync + freeze on user cancel.
-  const content = useMemo(() => {
-    const wasUserCancelled = stopReason === StopReason.USER_CANCELLED;
+  const wasUserCancelled = stopReason === StopReason.USER_CANCELLED;
 
-    if (wasUserCancelled && animate) {
-      return lastVisibleContentRef.current;
-    }
-
+  // Monotonic guard for voice sync.
+  const getSyncedContent = () => {
     if (!shouldUseAutoPlaybackSync) {
       return computedContent;
     }
 
     if (computedContent.length === 0) {
-      return lastStableSyncedContentRef.current;
+      return lastStableSyncedContent;
     }
 
-    const last = lastStableSyncedContentRef.current;
+    const last = lastStableSyncedContent;
     if (computedContent.startsWith(last)) {
       return computedContent;
     }
@@ -224,30 +226,30 @@ export const MessageTextRenderer: MessageRenderer<
     }
 
     return computedContent;
-  }, [
-    computedContent,
-    shouldUseAutoPlaybackSync,
-    stopPacketSeen,
-    stopReason,
-    animate,
-  ]);
+  };
+  const syncedContent = getSyncedContent();
 
-  useEffect(() => {
-    if (stopReason === StopReason.USER_CANCELLED) {
-      return;
-    }
-    if (!shouldUseAutoPlaybackSync) {
-      lastStableSyncedContentRef.current = "";
-    } else if (content.length > 0) {
-      lastStableSyncedContentRef.current = content;
-    }
-  }, [content, shouldUseAutoPlaybackSync, stopReason]);
+  // Freeze on user cancel.
+  const isFrozen = wasUserCancelled && animate;
+  if (isFrozen && cancelledContent === null) {
+    setCancelledContent(syncedContent);
+  } else if (!isFrozen && cancelledContent !== null) {
+    setCancelledContent(null);
+  }
+  const content = isFrozen
+    ? (cancelledContent ?? syncedContent)
+    : syncedContent;
 
-  useEffect(() => {
-    if (content.length > 0) {
-      lastVisibleContentRef.current = content;
+  if (!wasUserCancelled) {
+    const nextStableSyncedContent = !shouldUseAutoPlaybackSync
+      ? ""
+      : content.length > 0
+        ? content
+        : lastStableSyncedContent;
+    if (nextStableSyncedContent !== lastStableSyncedContent) {
+      setLastStableSyncedContent(nextStableSyncedContent);
     }
-  }, [content]);
+  }
 
   const isStreamingAnimationEnabled =
     animate &&
@@ -279,9 +281,7 @@ export const MessageTextRenderer: MessageRenderer<
   const wasEverAnimatingRef = useRef(animate);
 
   // Keep scroll-draining updates on the session that mounted this renderer.
-  const sessionIdAtMountRef = useRef(
-    useChatSessionStore.getState().currentSessionId
-  );
+  const [sessionIdAtMount] = useState(currentChatSessionId);
   useEffect(() => {
     if (streamFullyDisplayed) onComplete();
   }, [streamFullyDisplayed, onComplete]);
@@ -291,21 +291,20 @@ export const MessageTextRenderer: MessageRenderer<
   // the actively-animating renderer writes — historical mounts never
   // enter the drain branch in useTypewriter.
   useEffect(() => {
-    if (!wasEverAnimatingRef.current || !sessionIdAtMountRef.current) return;
-    setIsStreamDraining(sessionIdAtMountRef.current, isDraining);
-  }, [isDraining, setIsStreamDraining]);
+    if (!wasEverAnimatingRef.current || !sessionIdAtMount) return;
+    setIsStreamDraining(sessionIdAtMount, isDraining);
+  }, [isDraining, setIsStreamDraining, sessionIdAtMount]);
 
-  const processedContent = useMemo(
-    () => stripPartialCitations(displayedContent),
-    [displayedContent]
-  );
+  const processedContent = stripPartialCitations(displayedContent);
 
   // Components for ReactMarkdown. Their identities change only with `docs`
   // and `citations`, so memoized blocks re-render on a citation update. The
   // other `state` fields flow through a ref, so a typewriter tick does not
   // invalidate reconciliation of the markdown subtree.
   const stateRef = useRef(state);
-  stateRef.current = state;
+  useLayoutEffect(() => {
+    stateRef.current = state;
+  });
   // Finished answer blocks are memoized and re-render only when these
   // components change, so new citation data must change their identity.
   const docs = state?.docs;

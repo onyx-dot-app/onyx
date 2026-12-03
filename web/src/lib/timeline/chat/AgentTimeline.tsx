@@ -161,18 +161,14 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     useTimelineStepState(turnGroups);
   const streamingStartTime = useStreamingStartTime();
 
-  const steps = useMemo<ChatRunStep[]>(
-    () =>
-      groupSpawnSteps(turnGroups.flatMap((group) => group.steps)).map(
-        (step) => ({
-          id: step.key,
-          status: runStatus(step, stopPacketSeen, userStopped),
-          step,
-        })
-      ),
-    [turnGroups, stopPacketSeen, userStopped]
-  );
-  // The run works until the stream ends or text follows it. A wait for an
+  const steps: ChatRunStep[] = groupSpawnSteps(
+    turnGroups.flatMap((group) => group.steps)
+  ).map((step) => ({
+    id: step.key,
+    status: runStatus(step, stopPacketSeen, userStopped),
+    step,
+  }));
+  // The run works until the stream ends or text follows it; a wait for an
   // approval or an answer keeps it working after text.
   const isActive =
     !stopPacketSeen && (!hasDisplayContent || awaitingUser !== null);
@@ -203,15 +199,20 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   const [runStartedAt, setRunStartedAt] = useState<number | undefined>(() =>
     isActive && steps.length > 0 ? Date.now() : undefined
   );
-  if (runStartedAt === undefined && isActive && steps.length > 0) {
-    setRunStartedAt(Date.now());
-  }
+  const hasSteps = steps.length > 0;
+  useLayoutEffect(() => {
+    if (runStartedAt === undefined && isActive && hasSteps) {
+      setRunStartedAt(Date.now());
+    }
+  }, [runStartedAt, isActive, hasSteps]);
   // When the run stopped working here, for a run card that first mounts
   // after that and so never timed the run itself.
   const [runEndedAt, setRunEndedAt] = useState<number | undefined>();
-  if (runStartedAt !== undefined && !isActive && runEndedAt === undefined) {
-    setRunEndedAt(Date.now());
-  }
+  useLayoutEffect(() => {
+    if (runStartedAt !== undefined && !isActive && runEndedAt === undefined) {
+      setRunEndedAt(Date.now());
+    }
+  }, [runStartedAt, isActive, runEndedAt]);
   if (isActive && runEndedAt !== undefined) setRunEndedAt(undefined);
   const localDurationSeconds =
     runStartedAt !== undefined && runEndedAt !== undefined

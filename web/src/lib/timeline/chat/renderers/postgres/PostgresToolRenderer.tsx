@@ -81,16 +81,12 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
       shouldRetryOnError: false,
     }
   );
-  const chips = useMemo(
-    () =>
-      postgresQueryChips(
-        start?.query ?? {},
-        (key, values) => t(`postgres.query.${key}`, values),
-        locale,
-        sourceName,
-        folder?.title
-      ),
-    [start, t, locale, folder?.title]
+  const chips = postgresQueryChips(
+    start?.query ?? {},
+    (key, values) => t(`postgres.query.${key}`, values),
+    locale,
+    sourceName,
+    folder?.title
   );
   // A count (or a count grouped by a field) answers with a number.
   const query = start?.query ?? {};
