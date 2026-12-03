@@ -197,7 +197,7 @@ export function ShareAgentModal({
   // A failed refetch falls back to the cached snapshot.
   const [agentRefreshSettled, setAgentRefreshSettled] = useState(!agentId);
   const { data: refreshedAgent } = useSWR<FullAgent>(
-    agentId ? [SWR_KEYS.agent(agentId), "share-modal"] : null,
+    agentId ? SWR_KEYS.agentForSharing(agentId) : null,
     ([url]: [string, string]) => errorHandlingFetcher<FullAgent>(url),
     {
       revalidateOnMount: true,

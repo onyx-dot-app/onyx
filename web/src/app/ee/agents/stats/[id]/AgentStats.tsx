@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import useSWR from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   errorHandlingFetcher,
   FetchError,
@@ -71,17 +72,18 @@ export function AgentStats({ agentId }: AgentStatsProps) {
     return agents.find((a) => a.id === agentId);
   }, [agents, agentId]);
 
-  const statsUrl = `/api/analytics/assistant/${agentId}/stats?start=${
-    dateRange?.from?.toISOString() || ""
-  }&end=${dateRange?.to?.toISOString() || ""}`;
   const {
     data: agentStats,
     error: statsError,
     isLoading,
-  } = useSWR<AgentStatsResponse>(statsUrl, errorHandlingFetcher, {
-    keepPreviousData: true,
-    onErrorRetry: skipRetryOnAuthError,
-  });
+  } = useSWR<AgentStatsResponse>(
+    SWR_KEYS.agentStats(agentId, dateRange?.from, dateRange?.to),
+    errorHandlingFetcher,
+    {
+      keepPreviousData: true,
+      onErrorRetry: skipRetryOnAuthError,
+    }
+  );
   const error = statsError
     ? statsError instanceof FetchError && statsError.status === 403
       ? t("agentStats.permissionDenied.message")

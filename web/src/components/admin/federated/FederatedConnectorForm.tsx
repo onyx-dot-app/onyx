@@ -5,6 +5,7 @@ import { IconLoader } from "@opal/loaders";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import { useState } from "react";
 import useSWR from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -269,7 +270,7 @@ export function FederatedConnectorForm({
   } = useSWR(
     preloadedCredentialSchema
       ? null
-      : `/api/federated/sources/federated_${connector}/credentials/schema`,
+      : SWR_KEYS.federatedCredentialSchema(connector),
     fetchCredentialSchema
   );
   const schema =
@@ -280,7 +281,7 @@ export function FederatedConnectorForm({
 
   const { data: configurationSchema = null, error: configurationFetchError } =
     useSWR(
-      `/api/federated/sources/federated_${connector}/configuration/schema`,
+      SWR_KEYS.federatedConfigurationSchema(connector),
       fetchConfigurationSchema
     );
   const configurationSchemaError = configurationFetchError

@@ -12,6 +12,7 @@ import {
 } from "@/sections/model-selector/setting-controls";
 import * as Yup from "yup";
 import useSWR from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { useFormikContext } from "formik";
 import type { useTranslations } from "next-intl";
 import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
@@ -250,12 +251,12 @@ export function useRefetchSavedModels(
   const apiBase = initialValues.api_base;
   useSWR(
     providerId && apiBase
-      ? [name, providerId, apiBase, initialValues.api_key ?? ""]
+      ? SWR_KEYS.savedProviderModels(name, providerId, apiBase)
       : null,
-    ([, id, base, key]: [string, number, string, string]) =>
+    ([, id, base]: readonly [string, number, string]) =>
       fetchModels({
         api_base: base,
-        api_key: key || undefined,
+        api_key: initialValues.api_key || undefined,
         provider_id: id,
       }),
     {

@@ -131,7 +131,7 @@ export function useFederatedConnector(
   const t = useTranslations("admin.federated");
   const { data: connectorData, error: connectorError } =
     useSWR<FederatedConnectorDetail>(
-      connectorId ? `/api/federated/${connectorId}` : null,
+      connectorId ? SWR_KEYS.federatedConnector(connectorId) : null,
       (url: string) =>
         fetchFederatedJson<FederatedConnectorDetail>(url, "connector")
     );
@@ -144,10 +144,7 @@ export function useFederatedConnector(
   const { data: credentialSchema, error: schemaError } =
     useSWR<CredentialSchemaResponse>(
       sourceType
-        ? ([
-            "federated-credential-schema",
-            `/api/federated/sources/federated_${sourceType}/credentials/schema`,
-          ] as const)
+        ? SWR_KEYS.federatedCredentialSchemaResponse(sourceType)
         : null,
       ([, url]: readonly [string, string]) =>
         fetchFederatedJson<CredentialSchemaResponse>(url, "schema")

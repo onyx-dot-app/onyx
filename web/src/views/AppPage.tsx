@@ -775,11 +775,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     .join(",");
   const projectTokenCountKey: [string, number, string] | null =
     !currentChatSessionId && currentProjectId !== null
-      ? [
-          SWR_KEYS.projectTokenCount(currentProjectId),
+      ? SWR_KEYS.projectTokenCountForFiles(
           currentProjectId,
-          projectFilesSignature,
-        ]
+          projectFilesSignature
+        )
       : null;
   const { data: projectTokenCountData } = useSWR(
     projectTokenCountKey,

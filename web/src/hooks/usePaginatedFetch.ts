@@ -21,7 +21,7 @@ interface PaginatedApiResponse<T extends PaginatedType> {
 interface PaginationConfig {
   itemsPerPage: number;
   pagesPerBatch: number;
-  endpoint: string;
+  batchKey: (params: URLSearchParams) => string;
   query?: string;
   filter?: Record<string, string | boolean | number | string[] | Date>;
   refreshIntervalInMs?: number;
@@ -57,7 +57,7 @@ async function fetchBatch<T extends PaginatedType>(
 function usePaginatedFetch<T extends PaginatedType>({
   itemsPerPage,
   pagesPerBatch,
-  endpoint,
+  batchKey,
   query,
   filter,
   refreshIntervalInMs = 5000,
@@ -102,7 +102,7 @@ function usePaginatedFetch<T extends PaginatedType>({
         }
       }
     }
-    return `${endpoint}?${params.toString()}`;
+    return batchKey(params);
   };
 
   // SWR skips the refresh while the tab is hidden.
