@@ -12362,6 +12362,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {Webseiten aufgerufen} one {# Webseite aufgerufen} other {# Webseiten aufgerufen}}"
+          },
+          "failed": {
+            "status": "{count, plural, one {Webseite konnte nicht aufgerufen werden} other {# Webseiten konnten nicht aufgerufen werden}}"
           }
         },
         "fileReader": {

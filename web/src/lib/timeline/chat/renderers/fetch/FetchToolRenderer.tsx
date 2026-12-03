@@ -61,7 +61,7 @@ export const FetchToolRenderer: MessageRenderer<FetchToolPacket, {}> = ({
 }) => {
   const t = useTranslations("chat.messages.timeline");
   const fetchState = constructCurrentFetchState(packets);
-  const { urls, documents, pendingUrls, pageCount, hasStarted } = fetchState;
+  const { urls, documents, pendingUrls, hasStarted, failed } = fetchState;
   // Once done, only the pages it read, so URLs that failed do not count as
   // browsed.
   const readCount = documents.length;
@@ -129,11 +129,14 @@ export const FetchToolRenderer: MessageRenderer<FetchToolPacket, {}> = ({
     ]);
   }
 
+  const failedStatus = t("fetch.failed.status", { count: urls.length });
   return children([
     {
       icon: STEP_ICONS.fetch,
-      status: t("fetch.reading.status"),
-      doneStatus: t("fetch.read.status", { count: readCount }),
+      status: failed ? failedStatus : t("fetch.reading.status"),
+      doneStatus: failed
+        ? failedStatus
+        : t("fetch.read.status", { count: readCount }),
       supportsCollapsible: false,
       timelineLayout: "timeline",
       content: (

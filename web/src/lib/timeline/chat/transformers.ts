@@ -1,5 +1,6 @@
 import { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
 import { isSpawnPacket } from "@/lib/timeline/chat/renderers/agent/agentTools";
+import { constructCurrentFetchState } from "@/lib/timeline/chat/renderers/fetch/fetchStateUtils";
 import {
   CodeModeProgram,
   NestedCall,
@@ -146,12 +147,17 @@ function sendsInterrupt(step: TransformedStep): boolean {
   );
 }
 
+/** A page fetch that ended without opening any of its URLs. */
+function openedNoPage(step: TransformedStep): boolean {
+  return constructCurrentFetchState(step.packets).failed;
+}
+
 function chatStepStatus(step: TransformedStep): TimelineEntryStatus {
   const interrupted = sendsInterrupt(step);
   const failed = step.packets.some((packet) =>
     isFailurePacket(packet, interrupted)
   );
-  if (failed) return "error";
+  if (failed || openedNoPage(step)) return "error";
   return step.packets.some(isGroupEndPacket) ? "done" : "streaming";
 }
 
