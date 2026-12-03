@@ -483,7 +483,7 @@ def test_response_save_includes_children_registered_through_execution_view() -> 
                         content=[TextContent(text="Research findings")]
                     )
                 ),
-                generation_context=GenerationContext(flow=LLMFlow.RESEARCH_AGENT),
+                generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
             ),
             name="research",
             description="Find supporting evidence",

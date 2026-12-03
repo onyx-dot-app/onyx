@@ -59,10 +59,10 @@ def test_agent_passes_operation_tag_to_model() -> None:
 
     run = Agent(
         TaggedModel(lambda *_: AssistantMessage()),
-        generation_context=GenerationContext(flow=LLMFlow.RESEARCH_AGENT),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
     ).start(max_steps=1, background=False)
     assert run.result().stop_reason == RunStatus.COMPLETE
-    assert flows == [LLMFlow.RESEARCH_AGENT]
+    assert flows == [LLMFlow.CHAT_RESPONSE]
 
 
 def tool() -> AgentTool:
