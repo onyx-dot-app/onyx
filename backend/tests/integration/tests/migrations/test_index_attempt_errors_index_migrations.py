@@ -7,7 +7,6 @@ time. A writer that outlasts the lock wait fails them, and the rollback
 leaves the table as it was."""
 
 import importlib.util
-import logging
 from collections.abc import Callable, Generator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -261,7 +260,6 @@ def _locked_migration(
     file_name: str,
     direction: Direction,
     monkeypatch: pytest.MonkeyPatch,
-    lock_attempts: int,
 ) -> Callable[[], None]:
     """Sets the start state of the case, shortens the lock wait budget, and
     returns the upgrade or downgrade to run."""
@@ -270,14 +268,9 @@ def _locked_migration(
     if direction == "downgrade" and file_name == RESOLUTION_FILE:
         _commit_resolution_columns(engine)
     monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
-    monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", lock_attempts)
-    monkeypatch.setattr(migration_lock_wait, "RETRY_DELAY_SECONDS", 0.1)
+    monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", 3)
     migration = _load_migration(file_name)
     return migration.upgrade if direction == "upgrade" else migration.downgrade
-
-
-def _lock_retries(caplog: pytest.LogCaptureFixture) -> int:
-    return sum("timed out waiting for a lock" in r.getMessage() for r in caplog.records)
 
 
 @pytest.mark.parametrize("direction", get_args(Direction))
@@ -287,20 +280,22 @@ def test_migration_waits_for_a_writer_that_holds_index_attempt_errors_briefly(
     file_name: str,
     direction: Direction,
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A writer holds the table past one lock_timeout but ends within the
     wait budget: the upgrade or downgrade retries and completes."""
-    run = _locked_migration(engine, file_name, direction, monkeypatch, 3)
-    caplog.set_level(logging.WARNING, logger=migration_lock_wait.logger.name)
+    run = _locked_migration(engine, file_name, direction, monkeypatch)
 
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text("LOCK TABLE index_attempt_errors IN ROW EXCLUSIVE MODE"))
+        retry_delays: list[float] = []
+
+        def end_writer(delay: float) -> None:
+            retry_delays.append(delay)
+            writer.rollback()
+
         # The writer ends during the delay after the first lock timeout.
         monkeypatch.setattr(
-            migration_lock_wait,
-            "time",
-            SimpleNamespace(sleep=lambda _: writer.rollback()),
+            migration_lock_wait, "time", SimpleNamespace(sleep=end_writer)
         )
         # Bounds the wait of a migration that has no lock timeout.
         conn.execute(text("SET statement_timeout = '10s'"))
@@ -310,7 +305,7 @@ def test_migration_waits_for_a_writer_that_holds_index_attempt_errors_briefly(
         assert conn.execute(text("SHOW lock_timeout")).scalar_one() == lock_timeout
         conn.commit()
 
-    assert _lock_retries(caplog) == 1
+    assert len(retry_delays) == 1
     indexes, columns = _state(engine)
     names = [name for name, _, _ in indexes]
     assert (INDEX_NAMES[file_name] in names) == (direction == "upgrade")
@@ -325,14 +320,16 @@ def test_migration_fails_cleanly_while_a_writer_outlasts_the_lock_wait(
     file_name: str,
     direction: Direction,
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A writer outlasts every lock wait attempt: the upgrade or downgrade
     fails, its rollback leaves the table as it was, and a rerun after the
     writer ends completes."""
-    run = _locked_migration(engine, file_name, direction, monkeypatch, 3)
-    caplog.set_level(logging.WARNING, logger=migration_lock_wait.logger.name)
+    run = _locked_migration(engine, file_name, direction, monkeypatch)
     start = _state(engine)
+    retry_delays: list[float] = []
+    monkeypatch.setattr(
+        migration_lock_wait, "time", SimpleNamespace(sleep=retry_delays.append)
+    )
 
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text("LOCK TABLE index_attempt_errors IN ROW EXCLUSIVE MODE"))
@@ -343,7 +340,7 @@ def test_migration_fails_cleanly_while_a_writer_outlasts_the_lock_wait(
                 run()
         conn.rollback()
         writer.rollback()
-    assert _lock_retries(caplog) == 2
+    assert len(retry_delays) == 2
     assert _state(engine) == start
 
     _migrate(engine, run, commit=True)
