@@ -6,6 +6,10 @@ version: 2
 # entry finds no dependencies and opens no pull requests. The
 # .github/workflows/update-base-image-digests.yml job covers them instead, by
 # running `ods update-base-digests`.
+#
+# Assignees are NOT set here: Dependabot assigns every listed login. The
+# .github/workflows/dependabot-assignee.yml job assigns each PR to one random
+# person instead.
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -61,8 +65,6 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 3
-    assignees:
-      - "wenxi-onyx"
     labels:
       - "dependabot:javascript"
       - "dependabot:sandbox"
