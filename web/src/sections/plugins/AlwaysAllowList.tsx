@@ -87,10 +87,10 @@ export default function AlwaysAllowList({
     void save(
       Object.fromEntries(
         runnable
-          // Rewriting a saved Allow fails once the admin stops new grants.
+          // Rewriting a saved Allow fails once the admin stops new grants;
+          // an Ask that only follows the admin is still saved as the user's.
           .filter(
-            (action) =>
-              canPick(action, value) && currentPolicy(action) !== value
+            (action) => canPick(action, value) && action.user_policy !== value
           )
           .map((action) => [action.key, value])
       )
@@ -158,8 +158,8 @@ export default function AlwaysAllowList({
                       canAllow={canPick(action, "allow")}
                       disabled={saving}
                       onChange={(value) => {
-                        // A saved Allow can fail to save again.
-                        if (value !== currentPolicy(action))
+                        // A saved choice can fail to save again.
+                        if (value !== action.user_policy)
                           void save({ [action.key]: value });
                       }}
                     />

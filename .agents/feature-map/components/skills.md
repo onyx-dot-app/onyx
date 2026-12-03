@@ -944,7 +944,8 @@ the app from the same rule
     `integrations/plugin_needs.py:need_views` matches it at read time against
     the integrations of `integrations_for_needs`, so a private integration
     the user cannot see is `not_added`. The match key
-    (`utils/url.py:mcp_server_match_key`) drops the query and fragment, and
+    (`utils/url.py:mcp_server_match_key`) drops the fragment and the `client`
+    query parameter and keeps the other parameters, sorted, and
     an integration matches on its MCP `server_url` or on any URL a manager
     linked (`integration.extra_server_urls`, any kind). `integrations_for_needs` adds the
     server URL and linked URLs of each no-access integration for the match only, so a

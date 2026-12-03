@@ -72,6 +72,24 @@ test("clicking the selected Allow of a saved grant saves nothing", async () => {
   );
 });
 
+test("Ask on an action the admin asks for is saved as the user's own", async () => {
+  const fetchMock = mockFetch({
+    [URL_POLICIES]: policies(true, null),
+    [`PUT ${URL_POLICIES}`]: policies(true, "ask"),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const choice = await screen.findByRole("group", { name: choiceName });
+  await u.click(within(choice).getByRole("button", { name: "Ask" }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
+      actions: { list_issues: "ask" },
+    })
+  );
+});
+
 test("offers no new grant when the admin stops new grants", async () => {
   mockFetch({ [URL_POLICIES]: policies(false, null) });
   render(<AlwaysAllowList integrationId={1} />);
