@@ -38,9 +38,7 @@ def _render(args: list[str], app_version: str | None, tmp_path: Path) -> list[An
             text = chart_yaml.read_text()
             assert "\nappVersion: latest\n" in text
             chart_yaml.write_text(
-                text.replace(
-                    "\nappVersion: latest\n", f"\nappVersion: {app_version}\n"
-                )
+                text.replace("\nappVersion: latest\n", f"\nappVersion: {app_version}\n")
             )
         command[command.index(str(CHART_DIR))] = str(chart)
         command[command.index(str(CHART_DIR / "values-ci.yaml"))] = str(
