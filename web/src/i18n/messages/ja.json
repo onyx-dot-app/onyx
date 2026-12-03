@@ -16202,8 +16202,6 @@
       "adminDescription": "組織全体のスキルとアクセス権を管理します。",
       "selected": "{count, plural, one {# 件選択中} other {# 件選択中}}",
       "share": "共有",
-      "enable": "自分用に有効化",
-      "disable": "自分用に無効化",
       "delete": "アンインストール",
       "updated": "{count, plural, one {# 件のスキルを更新しました} other {# 件のスキルを更新しました}}",
       "failed": "スキルを更新できませんでした。もう一度お試しください。",
@@ -16225,7 +16223,6 @@
         "title": "公開は取り消せません",
         "description": "適用すると、組織内の全員が選択したスキルを使用できます。公開したスキルを非公開に戻すことはできません。削除できるのは組織全体のスキル管理者のみです。"
       },
-      "skipped": "{count, plural, other {オン/オフを切り替えられない # 件のスキルをスキップしました}}",
       "editSharing": "共有を編集"
     },
     "reviewRequests": {
@@ -16762,8 +16759,7 @@
       "apply": "{count, plural, one {# 件のプラグインに適用} other {# 件のプラグインに適用}}",
       "publishWarning": {
         "description": "適用すると、組織内の全員が選択したプラグインを使用できます。公開したプラグインを非公開に戻すことはできません。削除できるのは組織全体のスキル管理者のみです。"
-      },
-      "skipped": "{count, plural, other {オン/オフを切り替えられない # 件のプラグインをスキップしました}}"
+      }
     }
   },
   "integrations": {

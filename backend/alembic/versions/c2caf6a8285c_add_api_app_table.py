@@ -9,17 +9,16 @@ integration.api_app_id. Copies each OpenAPI tool row that an integration
 points at into api_app. A GraphQL integration points only at its api_app
 row, and its actions have the source 'graphql', so two checks change. The integration keeps its tool_id: for one release
 the app writes both rows, so a version rollback still finds the tool row.
-"""
 
-import logging
-import time
-from collections.abc import Callable
+An ALTER TABLE on integration or integration_action waits for the open
+transactions on it, and chat queries queue behind that wait. Each such change
+runs with a bounded lock wait.
+"""
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.exc import DBAPIError
 
-logger = logging.getLogger("alembic.runtime.migration")
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
@@ -32,14 +31,8 @@ INDEX_NAME = "ix_integration_api_app_id"
 FK_NAME = "fk_integration_api_app"
 SINGLE_KIND = "ck_integration_single_kind_row"
 ACTION_SOURCE = "ck_integration_action_source"
-LOCK_TIMEOUT = "60s"
-# Alembic runs all pending revisions of a schema in one transaction, so while
-# this retries, the locks of earlier revisions stay held. Keep the budget short.
-_LOCK_TIMEOUT = "5s"
-_LOCK_ATTEMPTS = 6
-_RETRY_DELAY_S = 2
-# SQLSTATE lock_not_available: the error a lock_timeout raises.
-_LOCK_NOT_AVAILABLE = "55P03"
+# The lock wait of each statement on the AUTOCOMMIT connection.
+AUTOCOMMIT_LOCK_TIMEOUT = "60s"
 
 # The id of each copied row is the id of its integration, so the link needs
 # no lookup.
@@ -126,41 +119,6 @@ def _index_state(conn: sa.engine.Connection, qualified_name: str) -> bool | None
     ).scalar_one_or_none()
 
 
-def _is_lock_timeout(error: DBAPIError) -> bool:
-    # psycopg2 and SQLAlchemy's asyncpg adapter both set `pgcode` on the
-    # driver error, but the DBAPI error type does not declare it.
-    pgcode = getattr(error.orig, "pgcode", None)  # ods: ignore[getattr]
-    return pgcode == _LOCK_NOT_AVAILABLE
-
-
-def _with_bounded_lock_wait(change: Callable[[], None]) -> None:
-    """Runs a change with a bounded lock wait, as 730bce2814a0 does.
-
-    An ALTER TABLE on integration waits for the open transactions on it, and
-    the chat queries queue behind that wait. A short lock_timeout keeps each
-    wait short; each attempt runs in a savepoint, so a timeout retries
-    instead of failing the migration.
-    """
-    bind = op.get_bind()
-    for attempt in range(1, _LOCK_ATTEMPTS + 1):
-        try:
-            with bind.begin_nested():
-                bind.execute(sa.text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
-                change()
-            break
-        except DBAPIError as e:
-            if attempt == _LOCK_ATTEMPTS or not _is_lock_timeout(e):
-                raise
-            logger.warning(
-                "The api_app change timed out waiting for a "
-                "lock (attempt %s/%s). Retrying in %ss.",
-                attempt,
-                _LOCK_ATTEMPTS,
-                _RETRY_DELAY_S,
-            )
-            time.sleep(_RETRY_DELAY_S)
-
-
 def _replace_check(table: str, name: str, condition: str) -> None:
     op.drop_constraint(name, table, type_="check")
     op.create_check_constraint(name, table, condition, postgresql_not_valid=True)
@@ -216,8 +174,11 @@ def _create_api_app_and_copy() -> None:
     op.execute(_SET_API_APP_SEQUENCE)
     # integration stays locked from the ALTER to the commit, so it is altered
     # last, with only the link after it.
-    _with_bounded_lock_wait(_alter_integration_action)
-    _with_bounded_lock_wait(_alter_integration)
+    bind = op.get_bind()
+    with_bounded_lock_wait(
+        bind, _alter_integration_action, "Altering integration_action"
+    )
+    with_bounded_lock_wait(bind, _alter_integration, "Altering integration")
     op.execute(_LINK_INTEGRATIONS)
 
 
@@ -234,7 +195,7 @@ def upgrade() -> None:
     # env.py owns the transaction, so Alembic's autocommit_block cannot be used.
     bind.commit()
     with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.exec_driver_sql(f"SET lock_timeout = '{LOCK_TIMEOUT}'")
+        conn.exec_driver_sql(f"SET lock_timeout = '{AUTOCOMMIT_LOCK_TIMEOUT}'")
         # A plain SET outlives the statement on this pooled connection.
         try:
             _build_index_and_validate(conn, schema)
@@ -295,11 +256,14 @@ def _refuse_graphql_apps() -> None:
 
 
 def downgrade() -> None:
+    bind = op.get_bind()
     # The count also waits for locks on integration, so it gets the same
-    # bound. The refusal is not a lock timeout, so it is not retried.
-    _with_bounded_lock_wait(_refuse_graphql_apps)
+    # bound. The refusal is not a lock error, so it is not retried.
+    with_bounded_lock_wait(bind, _refuse_graphql_apps, "Counting GraphQL apps")
     # The old checks come back NOT VALID, so the downgrade does not scan the
     # tables while it holds the lock.
-    _with_bounded_lock_wait(_restore_integration_action)
-    _with_bounded_lock_wait(_restore_integration)
-    op.drop_table("api_app")
+    with_bounded_lock_wait(
+        bind, _restore_integration_action, "Restoring integration_action"
+    )
+    with_bounded_lock_wait(bind, _restore_integration, "Restoring integration")
+    with_bounded_lock_wait(bind, lambda: op.drop_table("api_app"), "Dropping api_app")

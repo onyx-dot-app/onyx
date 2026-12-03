@@ -16202,8 +16202,6 @@
       "adminDescription": "Gestiona las habilidades y el acceso en toda tu organización.",
       "selected": "{count, plural, one {# seleccionada} other {# seleccionadas}}",
       "share": "Compartir",
-      "enable": "Activar para mí",
-      "disable": "Desactivar para mí",
       "delete": "Desinstalar",
       "updated": "{count, plural, one {# habilidad actualizada} other {# habilidades actualizadas}}",
       "failed": "No se pudieron actualizar las habilidades. Inténtalo de nuevo.",
@@ -16225,7 +16223,6 @@
         "title": "La publicación no se puede deshacer",
         "description": "Después de aplicar, todos en la organización pueden usar las habilidades seleccionadas. Las habilidades publicadas no se pueden volver a hacer privadas. Solo un administrador de skills de toda la organización puede eliminarlas."
       },
-      "skipped": "{count, plural, one {# habilidad no se puede activar ni desactivar y se omitió} other {# habilidades no se pueden activar ni desactivar y se omitieron}}",
       "editSharing": "Editar uso compartido"
     },
     "reviewRequests": {
@@ -16762,8 +16759,7 @@
       "apply": "{count, plural, one {Aplicar a # plugin} other {Aplicar a # plugins}}",
       "publishWarning": {
         "description": "Después de aplicar, todos en la organización pueden usar los plugins seleccionados. Los plugins publicados no se pueden volver a hacer privados. Solo un administrador de skills de toda la organización puede eliminarlos."
-      },
-      "skipped": "{count, plural, one {# plugin no se puede activar ni desactivar y se omitió} other {# plugins no se pueden activar ni desactivar y se omitieron}}"
+      }
     }
   },
   "integrations": {

@@ -1388,6 +1388,24 @@ describe("a document's tab", () => {
     expect(panel().mode).not.toBe("closed");
   });
 
+  test("previews the file the backend gives, whatever the document's ID", async () => {
+    renderChat([[REPORT]]);
+    update({
+      type: "openDocument",
+      document: {
+        document_id: "zip-metadata-id__part",
+        semantic_identifier: "notes.md",
+        file_id: "stored-file",
+      },
+    });
+    await preview("notes.md");
+    expect(fetchChatFile).toHaveBeenLastCalledWith(
+      "stored-file",
+      "original",
+      expect.any(AbortSignal)
+    );
+  });
+
   test("focus goes to the shown tab's preview when a hidden tab previews the same file", async () => {
     renderChat([[REPORT]]);
     act(() => openPublishedFileInChat(REPORT));

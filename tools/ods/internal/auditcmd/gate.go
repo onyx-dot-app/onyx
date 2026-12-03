@@ -1,10 +1,13 @@
 package auditcmd
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -18,8 +21,25 @@ type AuditGateOptions struct {
 	Script    string
 }
 
-// gateComponents are the images whose OS layer ships, in scan order.
-var gateComponents = []string{"web", "model-server", "backend", "sandbox"}
+// gateScan is one image the gate scans: the base-image-ref.sh component and
+// the browser inventory it carries.
+type gateScan struct {
+	component string
+	sbom      string
+	// sbomDockerfile is the Dockerfile that writes the inventory. A release
+	// branch whose Dockerfile does not write it is scanned without it.
+	sbomDockerfile string
+	// updatePolicy applies the sandbox browser's update deadlines.
+	updatePolicy bool
+}
+
+// gateScans are the images whose OS layer ships, in scan order.
+var gateScans = []gateScan{
+	{component: "web"},
+	{component: "model-server"},
+	{component: "backend", sbom: "/app/.cache/ms-playwright/browser.cdx.json", sbomDockerfile: "backend/Dockerfile"},
+	{component: "sandbox", sbom: "/opt/chrome/browser.cdx.json", updatePolicy: true},
+}
 
 // The scans behind the gate, swapped for canned results in tests.
 var (
@@ -38,7 +58,8 @@ func newAuditGateCommand() *cobra.Command {
 Scans what deployment.yml's audit-gate scans: the lockfiles, the open Dependabot
 alerts, the pinned Actions, and the OS layer each shipped image carries (the
 pinned runtime base for web and model-server, the apt stages of backend and
-the sandbox built from their Dockerfiles). Run it from the repository root on the commit you are
+the sandbox built from their Dockerfiles, with the browser each of them
+carries). Run it from the repository root on the commit you are
 about to tag; a critical here is the one that would fail the tag build. Every
 scan is strict, so a source that cannot be read (gh not signed in, no
 docker login dhi.io) fails the gate instead of passing silently.
@@ -70,42 +91,53 @@ func runAuditGate(opts *AuditGateOptions, stdout, stderr io.Writer) error {
 		return failf("Audit failed: %v", err)
 	}
 	blocking := len(result.Blocking)
-	for _, component := range gateComponents {
-		resolve := exec.Command(opts.Script, component)
+	for _, scan := range gateScans {
+		resolve := exec.Command(opts.Script, scan.component)
 		resolve.Stderr = stderr
 		out, err := resolve.Output()
 		// The resolver exits 2 for a component it does not know: a release
 		// branch from before that component joined the gate ships without it.
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() == 2 {
-			_, _ = fmt.Fprintf(stderr, "\nSkipping %s: this branch's gate does not scan it\n", component)
+			_, _ = fmt.Fprintf(stderr, "\nSkipping %s: this branch's gate does not scan it\n", scan.component)
 			continue
 		}
 		if err != nil {
-			return failf("Failed to resolve the %s image: %v", component, err)
+			return failf("Failed to resolve the %s image: %v", scan.component, err)
 		}
 		ref := strings.TrimSpace(string(out))
-		_, _ = fmt.Fprintf(stderr, "\nScanning %s: %s\n", component, ref)
-		var sboms []string
-		if component == "sandbox" {
-			sboms = []string{"/opt/chrome/browser.cdx.json"}
+		_, _ = fmt.Fprintf(stderr, "\nScanning %s: %s\n", scan.component, ref)
+		imageOpts := audit.ImageOptions{
+			Image:     ref,
+			Format:    "text",
+			FailOn:    audit.SeverityCritical,
+			IgnoreURL: opts.IgnoreURL,
+			Strict:    true,
+			Stdout:    stdout,
+			Stderr:    stderr,
 		}
-		res, err := runImage(audit.ImageOptions{
-			Image:           ref,
-			SBOMs:           sboms,
-			UpdatePolicyURL: audit.DefaultUpdatePolicyURL,
-			Format:          "text",
-			FailOn:          audit.SeverityCritical,
-			IgnoreURL:       opts.IgnoreURL,
-			Strict:          true,
-			Stdout:          stdout,
-			Stderr:          stderr,
-		})
+		if scan.sbom != "" {
+			writesSBOM := true
+			if scan.sbomDockerfile != "" {
+				dockerfile, err := os.ReadFile(scan.sbomDockerfile)
+				if err != nil {
+					return failf("Failed to read %s: %v", scan.sbomDockerfile, err)
+				}
+				writesSBOM = bytes.Contains(dockerfile, []byte(path.Base(scan.sbom)))
+			}
+			if writesSBOM {
+				imageOpts.SBOMs = []string{scan.sbom}
+			}
+		}
+		if scan.updatePolicy {
+			imageOpts.UpdatePolicyURL = audit.DefaultUpdatePolicyURL
+		}
+		res, err := runImage(imageOpts)
 		if err != nil {
-			return failf("Image audit of %s failed: %v", component, err)
+			return failf("Image audit of %s failed: %v", scan.component, err)
 		}
 		if res.BlockingUpdates() > 0 {
-			return failf("%s has overdue package updates", component)
+			return failf("%s has overdue package updates", scan.component)
 		}
 		blocking += len(res.Blocking)
 	}

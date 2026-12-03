@@ -16202,8 +16202,6 @@
       "adminDescription": "조직 전체의 스킬과 액세스를 관리합니다.",
       "selected": "{count, plural, one {#개 선택됨} other {#개 선택됨}}",
       "share": "공유",
-      "enable": "내 스킬 활성화",
-      "disable": "내 스킬 비활성화",
       "delete": "제거",
       "updated": "{count, plural, one {스킬 #개 업데이트됨} other {스킬 #개 업데이트됨}}",
       "failed": "스킬을 업데이트하지 못했습니다. 다시 시도하세요.",
@@ -16225,7 +16223,6 @@
         "title": "게시는 취소할 수 없습니다",
         "description": "적용하면 조직의 모든 사용자가 선택한 스킬을 사용할 수 있습니다. 게시된 스킬은 다시 비공개로 만들 수 없습니다. 조직 전체 스킬 관리자만 삭제할 수 있습니다."
       },
-      "skipped": "{count, plural, other {켜거나 끌 수 없는 스킬 #개를 건너뛰었습니다}}",
       "editSharing": "공유 편집"
     },
     "reviewRequests": {
@@ -16762,8 +16759,7 @@
       "apply": "{count, plural, one {플러그인 #개에 적용} other {플러그인 #개에 적용}}",
       "publishWarning": {
         "description": "적용하면 조직의 모든 사용자가 선택한 플러그인을 사용할 수 있습니다. 게시된 플러그인은 다시 비공개로 만들 수 없습니다. 조직 전체 스킬 관리자만 삭제할 수 있습니다."
-      },
-      "skipped": "{count, plural, other {켜거나 끌 수 없는 플러그인 #개를 건너뛰었습니다}}"
+      }
     }
   },
   "integrations": {
