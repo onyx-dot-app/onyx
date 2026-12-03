@@ -235,6 +235,9 @@ jobs:
     if: needs.changes.outputs.integration == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # Download test durations from the last main run.
     outputs:
       test-dirs: ${{ steps.set-matrix.outputs.test-dirs }}
       editions: ${{ steps.set-editions.outputs.editions }}
@@ -338,6 +341,43 @@ jobs:
           else
             echo 'editions=["ee","mit"]' >> $GITHUB_OUTPUT
           fi
+
+      # pytest-split balances jobs by test duration. Durations come from the
+      # last main run, over the committed .test_durations for tests it did
+      # not run.
+      - name: Find the last main run
+        id: last-main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow pr-integration-tests.yml \
+            --branch main --event push --status completed --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty') || run_id=""
+          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download test durations from the last main run
+        if: steps.last-main.outputs.run-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.last-main.outputs.run-id }}
+          github-token: ${{ github.token }}
+          pattern: test-durations-ee-*
+          path: main-durations
+
+      - name: Merge test durations
+        run: |
+          shopt -s nullglob
+          # A truncated artifact fails the merge; split by the committed file then.
+          jq -s 'add' backend/tests/integration/.test_durations main-durations/*/test_durations.json > test_durations.json \
+            || cp backend/tests/integration/.test_durations test_durations.json
+          echo "Durations for $(jq length test_durations.json) tests"
+
+      - name: Upload merged test durations
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: test-durations-latest
+          path: test_durations.json
 
   build-model-server-image:
     needs: changes
@@ -564,6 +604,12 @@ jobs:
           devcontainer-image: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
           save-cache: ${{ strategy.job-index == 0 }}
 
+      - name: Download test durations
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v4
+        with:
+          name: test-durations-latest
+          path: test_durations_latest
+
       - name: Start Mock Services
         if: matrix.test-dir.path == 'tests/integration/tests/indexing'
         run: |
@@ -599,12 +645,12 @@ jobs:
             # missing prerequisite a hard failure instead of a skip.
             GATEWAY_CLIENTS_STRICT=""
             # pytest-split reads and writes one durations file. Jobs other than
-            # code mode write their test durations to a copy, which is uploaded
-            # for refreshing .test_durations. Code mode reruns the same test ids.
-            DURATIONS="--durations-path tests/integration/.test_durations"
+            # code mode replace it with the durations of the tests they ran,
+            # for the next run's split. Code mode reruns the same test ids.
+            cp test_durations_latest/test_durations.json test_durations.json
+            DURATIONS="--durations-path /workspace/test_durations.json"
             if [ "${{ matrix.test-dir.code_mode }}" != "true" ]; then
-              cp backend/tests/integration/.test_durations test_durations.json
-              DURATIONS="--durations-path /workspace/test_durations.json --store-durations --clean-durations"
+              DURATIONS="$DURATIONS --store-durations --clean-durations"
             fi
             RUN_CMD="uv run --no-sync pytest -v --durations=5 --tb=short -rs ${{ matrix.test-dir.path }} ${{ matrix.test-dir.splits && format('--splits {0} --group {1}', matrix.test-dir.splits, matrix.test-dir.group) || '' }} $DURATIONS"
             if [ "${{ matrix.test-dir.path }}" = "tests/integration/tests/gateway_clients" ]; then
@@ -706,6 +752,15 @@ jobs:
         with:
           name: docker-all-logs-${{ matrix.edition }}-${{ matrix.test-dir.name }}
           path: ${{ github.workspace }}/docker-compose.log
+
+      # A file pytest did not rewrite holds old durations; do not upload it.
+      # A separate step also covers a final attempt that hit its timeout.
+      - name: Drop unchanged test durations
+        if: always()
+        run: |
+          if cmp -s test_durations.json test_durations_latest/test_durations.json; then
+            rm test_durations.json
+          fi
 
       - name: Upload test durations
         if: always()
