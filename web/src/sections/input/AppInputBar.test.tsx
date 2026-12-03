@@ -551,6 +551,28 @@ describe("edit a sent message in the composer", () => {
     expect(toggleDeepResearch).toHaveBeenCalledTimes(1);
   });
 
+  test("turns Deep Research on for a rejected edit that was sent with it", () => {
+    const inputBarRef = createRef<AppInputBarHandle>();
+    const toggleDeepResearch = jest.fn();
+    mockProjectsContext.currentMessageFiles = [];
+    render(
+      <Composer
+        inputBarRef={inputBarRef}
+        toggleDeepResearch={toggleDeepResearch}
+      />
+    );
+    act(() =>
+      inputBarRef.current?.restore({
+        message: "sent question",
+        mentions: [{ type: "skill", name: "onyx:deep-research" }],
+        files: [],
+        messageIdToResend: 5,
+      })
+    );
+    expect(toggleDeepResearch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Editing in the composer")).toBeInTheDocument();
+  });
+
   test("does not start while a response streams", () => {
     const { inputBarRef } = startEdit([], "streaming");
     act(() => inputBarRef.current?.editMessage(edit));

@@ -78,6 +78,16 @@ export function placeMentions(
  * sends. The server refuses a question whose pick of it cannot run. */
 export const DEEP_RESEARCH_SKILL_NAME = "onyx:deep-research";
 
+/** The mentions with the Deep Research pick, which has no tile, so a
+ * message kept outside a request still says that it asked for research. */
+export function withDeepResearchPick(
+  mentions: readonly ComposedMention[]
+): ComposedMention[] {
+  return mentions.some((mention) => mention.name === DEEP_RESEARCH_SKILL_NAME)
+    ? [...mentions]
+    : [...mentions, { type: "skill", name: DEEP_RESEARCH_SKILL_NAME }];
+}
+
 /** Each mention once, in order, capped at `MAX_MENTIONS_PER_MESSAGE`.
  * `deepResearch` puts the deep research skill first, which has no tile in
  * the text, so the cap never cuts it. */

@@ -91,6 +91,7 @@ import {
   settleChatSession,
 } from "@/lib/chat/settleChatSession";
 import type { ComposedMessage, UnsentMessage } from "@/lib/chat/types";
+import { withDeepResearchPick } from "@/lib/chat/mentions";
 import {
   stopChatSession,
   STOP_BEFORE_DISPATCH,
@@ -393,7 +394,9 @@ export default function useChatController({
         if ((incognitoEnabledRef.current ?? false) !== incognito) return;
         const unsent: UnsentMessage = {
           message,
-          mentions,
+          // The Deep Research pick has no tile, so the composer restores the
+          // button from this mention.
+          mentions: deepResearch ? withDeepResearchPick(mentions) : mentions,
           files: currentMessageFiles,
         };
         // A rejected edit comes back as the same edit.

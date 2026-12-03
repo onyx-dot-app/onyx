@@ -497,7 +497,11 @@ version id and path (`chat/models.py:picked_skill_messages`).
 after the checks that can reject the question (the Deep Research and
 incognito checks), and stores the records in `chat_message.mentions` and the
 messages in the deferred column `chat_message.skill_messages`;
-regeneration reuses them. Only `db/chat.py:load_message_branch`, the branch
+regeneration reuses them. A regeneration whose request holds the deep
+research pick, for a question without it, accepts that one pick for its
+response (`skills/chat.py:regenerated_research_pick`): the turn's mentions
+and captured history hold it, the saved question does not, and a pick that
+cannot run is refused as for a new question. Only `db/chat.py:load_message_branch`, the branch
 load for model history, loads `skill_messages`. Chat loads for display,
 shared views and exports do not. A row of a content-free session stores no
 skill messages; temporary history holds them. A send into a running response

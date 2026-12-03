@@ -991,6 +991,124 @@ def test_regeneration_reuses_user_message_without_writing(
     setup.admission.release()
 
 
+def _regenerate_with_deep_research(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    parent: ChatMessage,
+    *,
+    listed: bool = True,
+    enabled: bool | None = None,
+    picks_research: bool = True,
+) -> tuple[ChatTurnSetup, Mock]:
+    """Regenerate the answer to `parent` with the Deep Research pick in the
+    request, which is accepted when the skill is listed."""
+    monkeypatch.setattr(
+        "onyx.chat.process_message.list_pick_only_chat_skills",
+        lambda *_args: [_DEEP_RESEARCH_SKILL] if listed else [],
+    )
+    monkeypatch.setattr(
+        "onyx.skills.built_in.load_settings",
+        lambda: Settings(deep_research_enabled=enabled),
+    )
+    record = RecordedSkillMention(
+        name=_DEEP_RESEARCH_SKILL.name, version_id=_DEEP_RESEARCH_SKILL.version_id
+    )
+    skill_message = PickedSkillMessage(
+        version_id=_DEEP_RESEARCH_SKILL.version_id,
+        path="",
+        content="<skill>research</skill>",
+        token_count=3,
+    )
+    accept = Mock(
+        side_effect=lambda picks, skills, *_args, **_kwargs: [
+            AcceptedPicks(mentions=[record], skill_messages=[skill_message])
+            if skills and picks[0]
+            else AcceptedPicks()
+        ]
+    )
+    monkeypatch.setattr("onyx.chat.process_message.accept_picked_skills", accept)
+    monkeypatch.setattr(
+        "onyx.chat.process_message.load_message_branch",
+        lambda *_args, **_kwargs: ([parent], parent),
+    )
+    setup = prepare_chat_turn(
+        SendMessageRequest(
+            message="Question",
+            chat_session_id=chat_session.id,
+            mentions=[
+                SkillMention(name="review"),
+                *(
+                    [SkillMention(name=_DEEP_RESEARCH_SKILL.name)]
+                    if picks_research
+                    else []
+                ),
+            ],
+        ),
+        User(id=uuid4(), email="reader@example.com"),
+        llm_overrides=None,
+    )
+    return setup, accept
+
+
+def test_regeneration_adds_the_deep_research_pick_for_its_response(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    setup, accept = _regenerate_with_deep_research(monkeypatch, chat_session, parent)
+
+    # Only the research pick is accepted, and the saved question keeps its record.
+    assert [mention.name for mention in accept.call_args.args[0][0]] == [
+        _DEEP_RESEARCH_SKILL.name
+    ]
+    assert [mention.name for mention in setup.mentions] == [_DEEP_RESEARCH_SKILL.name]
+    assert parent.mentions == []
+    assert any(
+        isinstance(message, UserMessage)
+        and message.content == "<skill>research</skill>"
+        for message in setup.input_messages
+    )
+    setup.admission.release()
+
+
+@pytest.mark.parametrize(
+    ("enabled", "error_code"),
+    [(False, OnyxErrorCode.FEATURE_DISABLED), (None, OnyxErrorCode.BAD_REQUEST)],
+)
+def test_regeneration_with_a_deep_research_pick_that_cannot_run_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    enabled: bool | None,
+    error_code: OnyxErrorCode,
+) -> None:
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    with pytest.raises(OnyxError) as raised:
+        _regenerate_with_deep_research(
+            monkeypatch, chat_session, parent, listed=False, enabled=enabled
+        )
+
+    assert raised.value.error_code == error_code
+    assert parent.mentions == []
+
+
+def test_regeneration_without_the_deep_research_pick_accepts_no_pick(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    setup, accept = _regenerate_with_deep_research(
+        monkeypatch, chat_session, parent, picks_research=False
+    )
+
+    accept.assert_not_called()
+    assert setup.mentions == []
+    assert len(setup.input_messages) == 1
+    setup.admission.release()
+
+
 @pytest.mark.parametrize("expiry_stage", ["files", "conversion", "history_load"])
 def test_expired_history_preparation_cannot_append_after_new_owner_claims(
     chat_session: ChatSession,

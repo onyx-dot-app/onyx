@@ -1240,9 +1240,14 @@ research skill pick in `mentions`, not `deep_research` ([[skills]]). The pick
 has no tile in the composer: the button holds it. It counts toward the mention
 limit, and `sections/input/AppInputBar.tsx:restoreDeepResearch` turns the
 button on from the recorded mention when a question sent with it is edited,
-when a queued message returns to the composer, and when an edit comes back
-from its saved draft, which records the pick while the edit is open. Ending
-the edit turns the button off again if the edit turned it on. A preference does not restrict which available tools may run.
+when a queued message returns to the composer, when an edit comes back
+from its saved draft, which records the pick while the edit is open, and when
+a send that the server rejects comes back
+(`web/src/hooks/useChatController.ts:restoreSubmittedInput` keeps the pick with
+`lib/chat/mentions.ts:withDeepResearchPick`). Ending
+the edit turns the button off again if the edit turned it on. A regeneration
+with the button on sends the pick too, and the server adds it to that
+response. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
 **The development `/api` proxy.**

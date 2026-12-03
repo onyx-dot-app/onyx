@@ -12,6 +12,7 @@ from onyx.chat.mention_models import (
     AcceptedPicks,
     Mention,
     PickedSkillMessage,
+    RecordedMention,
     RecordedSkillMention,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -228,6 +229,18 @@ def accept_picked_skills(
             )
         accepted.append(message)
     return accepted
+
+
+def regenerated_research_pick(
+    requested: Sequence[Mention], recorded: Sequence[RecordedMention]
+) -> list[Mention]:
+    """The deep research pick that a regeneration adds to its question's
+    recorded picks. Empty when the request has none or the question has it."""
+    if any(mention.name == DEEP_RESEARCH_SKILL_NAME for mention in recorded):
+        return []
+    return [
+        mention for mention in requested if mention.name == DEEP_RESEARCH_SKILL_NAME
+    ][:1]
 
 
 def require_deep_research_pick(

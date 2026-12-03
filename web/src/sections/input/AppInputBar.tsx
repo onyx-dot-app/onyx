@@ -55,6 +55,7 @@ import {
   filterMentionEntries,
   MENTION_TRIGGER,
   placeMentions,
+  withDeepResearchPick,
 } from "@/lib/chat/mentions";
 import { cn } from "@opal/utils";
 import { firstStrongTextDir } from "@/lib/rehypeDirection";
@@ -540,13 +541,7 @@ const AppInputBar = React.memo(
       // An edit's Deep Research pick has no tile, so the draft records it.
       const saved =
         editing && deepResearchEnabled
-          ? {
-              ...composed,
-              mentions: [
-                ...composed.mentions,
-                { type: "skill" as const, name: DEEP_RESEARCH_SKILL_NAME },
-              ],
-            }
+          ? { ...composed, mentions: withDeepResearchPick(composed.mentions) }
           : composed;
       saveChatDraft(toStoredChatDraft(saved, currentMessageFiles, editing));
     }, [
@@ -701,6 +696,7 @@ const AppInputBar = React.memo(
         // Keep a draft the user started while the failed send was pending.
         if (message.trim() || currentMessageFiles.length > 0) return;
         setMessage(unsent.message, unsent.mentions);
+        restoreDeepResearch(unsent.mentions);
         setCurrentMessageFiles(unsent.files);
         setCursorToEnd();
         // A send that created the chat moved to its URL, so the composer
