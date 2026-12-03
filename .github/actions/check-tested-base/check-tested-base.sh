@@ -149,6 +149,7 @@ wait_for_entries() {
       }' \
       -f owner="${REPO%%/*}" -f name="${REPO#*/}" -f branch="${TARGET}" \
       --jq '.data.repository.mergeQueue.entries.nodes[] | "\(.pullRequest.number) \(.state) \(.pullRequest.headRefOid)"')"; then
+      seen_failure=""
       echo "Could not read the merge queue ($((DEADLINE - SECONDS)) seconds left). Trying again."
       sleep 20
       continue
@@ -201,21 +202,27 @@ wait_for_entries() {
 # A PR in a GitHub stack merges only with the whole stack (gh stack merge),
 # because the stack tip's run is the one that tests the PRs below it.
 # shellcheck disable=SC2016 # GraphQL variables, not shell expansions.
-stack_json="$(gh_read api graphql \
+read_stack() {
+  gh_read api graphql \
   -f query='query($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
       pullRequest(number: $number) {
-        stack { number entries(first: 100) { nodes { pullRequest { id number state } } } }
+        stack { number entries(first: 100) { nodes { pullRequest { id number state headRefOid mergeQueueEntry { id } } } } }
       }
     }
   }' \
   -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F number="${PR_NUMBER}" \
-  --jq '.data.repository.pullRequest.stack')"
-# Open PRs of the GitHub stack, bottom to top, as "number:node id" lines.
+  --jq '.data.repository.pullRequest.stack'
+}
+stack_snapshot() {
+  jq -r '.entries.nodes[].pullRequest | select(.state == "OPEN") | "\(.number):\(.id):\(.headRefOid):\(.mergeQueueEntry.id // "")"'
+}
+stack_json="$(read_stack)"
+# Open PRs of the GitHub stack, bottom to top, as "number:PR ID:head SHA:queue entry ID" lines.
 STACK_PRS=""
 if [[ -n "${stack_json}" && "${stack_json}" != "null" ]]; then
   STACK_NUMBER="$(jq -r '.number' <<<"${stack_json}")"
-  STACK_PRS="$(jq -r '.entries.nodes[].pullRequest | select(.state == "OPEN") | "\(.number):\(.id)"' <<<"${stack_json}")"
+  STACK_PRS="$(stack_snapshot <<<"${stack_json}")"
   too_deep "$(jq '[.entries.nodes[].pullRequest | select(.state == "OPEN")] | length' <<<"${stack_json}")" && exit 1
   load_queue
   missing=""
@@ -236,28 +243,27 @@ fi
 # the runs of each lower PR, can call this, so a PR that is no longer in the
 # queue is skipped and a failed dequeue is only a warning.
 dequeue_stack() {
-  local reason="$1" queued pr id out removed=""
+  local reason="$1" pr id sha entry current out removed="" expected="${STACK_PRS}"
   [[ -z "${STACK_PRS}" ]] && return 0
-  # shellcheck disable=SC2016 # GraphQL variables, not shell expansions.
-  if ! queued=" $(gh_read api graphql \
-    -f query='query($owner: String!, $name: String!, $branch: String!) {
-      repository(owner: $owner, name: $name) {
-        mergeQueue(branch: $branch) { entries(first: 100) { nodes { pullRequest { number } } } }
-      }
-    }' \
-    -f owner="${REPO%%/*}" -f name="${REPO#*/}" -f branch="${TARGET}" \
-    --jq '.data.repository.mergeQueue.entries.nodes[].pullRequest.number' | tr '\n' ' ')"; then
-    echo "::warning::Could not read the merge queue, so stack #${STACK_NUMBER} stays in it. Remove its PRs from the queue by hand."
-    return 0
-  fi
-  while IFS=: read -r pr id; do
-    [[ -z "${pr}" || "${queued}" != *" ${pr} "* ]] && continue
+  while IFS=: read -r pr id sha entry; do
+    [[ -z "${entry}" ]] && continue
+    # Stop if GitHub replaced this merge group or requeued this PR.
+    if ! current="$(gh_read api "repos/${REPO}/git/ref/${MERGE_GROUP_HEAD_REF#refs/}" --jq '.object.sha')" ||
+      [[ "${current}" != "${GITHUB_SHA}" ]]; then
+      echo "::warning::The merge group changed or could not be read. Stopping stack removal."
+      return 0
+    fi
+    if ! current="$(read_stack | stack_snapshot)" || [[ "${current}" != "${expected}" ]]; then
+      echo "::warning::The stack changed or could not be read. Stopping stack removal."
+      return 0
+    fi
     # shellcheck disable=SC2016 # GraphQL variables, not shell expansions.
     if out="$(gh api graphql \
       -f query='mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }' \
       -f id="${id}" 2>&1)"; then
       echo "Removed PR #${pr} of stack #${STACK_NUMBER} from the merge queue: ${reason}"
       removed+=" #${pr}"
+      expected="${expected/"${pr}:${id}:${sha}:${entry}"/"${pr}:${id}:${sha}:"}"
     else
       echo "::warning::Could not remove PR #${pr} from the merge queue: ${out}"
     fi
