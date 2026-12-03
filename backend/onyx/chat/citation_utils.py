@@ -4,10 +4,10 @@ from collections.abc import Mapping, Sequence
 from onyx.agents.models import InputMessageMetadata, InputSource
 from onyx.chat.citation_processor import CitationMapping
 from onyx.chat.models import ChatMessageMetadata, ReceivedAgentInputs
+from onyx.chat.research_models import ResearchMessageMetadata
 from onyx.chat.tool_results import tool_result_sources
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc
-from onyx.deep_research.models import ResearchMessageMetadata
 from onyx.file_store.models import ContextFileMetadata
 from onyx.llm.models import Message, ToolResultMessage, UserMessage
 from onyx.tools.constants import (

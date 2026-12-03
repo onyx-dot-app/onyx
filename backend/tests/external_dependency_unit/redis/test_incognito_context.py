@@ -54,10 +54,10 @@ from onyx.chat.models import (
 )
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import prepare_prompt
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.stream_buffer import _chunk_key
 from onyx.configs.constants import CacheBackendType, DocumentSource, MessageType
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
-from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.file_store.models import ChatFileType, ChatLoadedFile, FileToolMetadata
 from onyx.llm.models import (
     AssistantMessage,

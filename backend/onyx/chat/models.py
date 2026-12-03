@@ -33,6 +33,7 @@ from onyx.agents.tools import InputDecision
 from onyx.cache.interface import CacheBackend
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.mention_models import Mentions, PickedSkillMessage, RecordedMention
+from onyx.chat.research_models import ResearchConfiguration
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -45,7 +46,6 @@ from onyx.db.enums import (
     QuestionOutcome,
 )
 from onyx.db.models import SAVED_TOOL_RESULT_TYPES, SavedToolResultDetails, UserFile
-from onyx.deep_research.models import ResearchConfiguration
 from onyx.file_store.models import (
     ChatLoadedFile,
     ExtractedContextFiles,

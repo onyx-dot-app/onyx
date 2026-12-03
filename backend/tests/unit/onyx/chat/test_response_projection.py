@@ -35,10 +35,10 @@ from onyx.chat.models import (
 from onyx.chat.persistence import ChatResponsePersistence
 from onyx.chat.presentation import ResponsePresenter, project_response
 from onyx.chat.process_message import gather_stream_full
+from onyx.chat.research_models import ResearchMessageMetadata, ResearchPhase
 from onyx.chat.stream_buffer import ChatDelivery
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc
-from onyx.deep_research.models import ResearchMessageMetadata, ResearchPhase
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import (
     AssistantMessage,

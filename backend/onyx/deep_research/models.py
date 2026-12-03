@@ -1,43 +1,14 @@
 from collections.abc import Mapping, Sequence
-from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
+from onyx.chat.research_models import ResearchConfiguration, ResearchMessageMetadata
 from onyx.context.search.models import SearchDoc, new_or_changed
 from onyx.file_store.models import FileToolMetadata
 from onyx.llm.models import Message, ReasoningEffort
 from onyx.tools.file_snapshot import SavedContextFiles
 from onyx.tools.tool_implementations.search.models import SearchContext
-
-
-class ResearchConfiguration(BaseModel):
-    """Settings needed to rebuild a research agent for another run."""
-
-    language_section: str
-    reasoning_effort: ReasoningEffort
-
-
-class ResearchAgentCallResult(BaseModel):
-    type: Literal["research_result"] = "research_result"
-    intermediate_report: str
-    citation_mapping: dict[int, SearchDoc]
-
-
-class ResearchPhase(str, Enum):
-    CLARIFICATION = "clarification"
-    PLANNING = "planning"
-    RESEARCH = "research"
-    REPORT = "report"
-
-
-class ResearchMessageMetadata(BaseModel):
-    """Research phase and source references attached to a generated message."""
-
-    phase: ResearchPhase
-    is_intermediate: bool = False
-    sources: dict[int, SearchDoc] = Field(default_factory=dict)
-    elapsed_seconds: float = 0
 
 
 def new_sources(

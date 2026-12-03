@@ -22,6 +22,7 @@ from onyx.cache.factory import get_cache_backend
 from onyx.chat.chat_utils import capture_chat_history, convert_chat_history
 from onyx.chat.models import MessageRendering, ResponseRecord, SavedAgentContext
 from onyx.chat.prompt_utils import prepare_prompt
+from onyx.chat.research_models import ResearchConfiguration
 from onyx.chat.restoration import restore_chat_agent
 from onyx.chat.run_store import ChatRunStore
 from onyx.configs.constants import DocumentSource, MessageType
@@ -33,7 +34,6 @@ from onyx.db.chat_response import (
 )
 from onyx.db.chat_subagents import load_agent_history, load_chat_branch
 from onyx.db.models import ChatMessage, ChatSession, User
-from onyx.deep_research.models import ResearchConfiguration
 from onyx.deep_research.research_agent import ResearchFeature
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext, LLMUserIdentity

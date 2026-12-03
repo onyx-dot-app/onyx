@@ -21,14 +21,11 @@ from onyx.chat.models import (
     SavedAgentContext,
     StagedChatFiles,
 )
+from onyx.chat.research_models import ResearchConfiguration
 from onyx.configs.constants import FileOrigin
 from onyx.db.chat_response import CHECKPOINT_DUMP_CLEANUP
 from onyx.deep_research.agent import DeepResearchFeature
-from onyx.deep_research.models import (
-    DeepResearchFeatureState,
-    ResearchConfiguration,
-    ResearchFeatureState,
-)
+from onyx.deep_research.models import DeepResearchFeatureState, ResearchFeatureState
 from onyx.deep_research.research_agent import ResearchFeature
 from onyx.file_store.constants import AGENT_CHECKPOINT_FILE_PREFIX
 from onyx.file_store.file_store import get_default_file_store

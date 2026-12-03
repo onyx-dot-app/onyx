@@ -28,15 +28,17 @@ from onyx.chat.prompt_utils import (
     prepare_prompt,
     with_language_section,
 )
+from onyx.chat.research_models import (
+    ResearchAgentCallResult,
+    ResearchConfiguration,
+    ResearchMessageMetadata,
+    ResearchPhase,
+)
 from onyx.configs.chat_configs import (
     DR_REPORT_LLM_TIMEOUT_S,
 )
 from onyx.deep_research.models import (
     DeepResearchFeatureState,
-    ResearchAgentCallResult,
-    ResearchConfiguration,
-    ResearchMessageMetadata,
-    ResearchPhase,
     ResearchTask,
     new_sources,
 )

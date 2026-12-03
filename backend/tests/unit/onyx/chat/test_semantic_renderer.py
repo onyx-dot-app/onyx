@@ -43,11 +43,11 @@ from onyx.chat.renderer import (
     ResponseLayout,
     ToolRenderer,
 )
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.response import response_record
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc
 from onyx.db.models import StoredToolResult
-from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext

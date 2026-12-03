@@ -10,12 +10,12 @@ from onyx.agents.models import AgentState, AgentStep, StepInput, StepResult
 from onyx.agents.runtime import _prepare_step
 from onyx.agents.tools import AgentTool
 from onyx.chat.prompt_utils import build_language_section
+from onyx.chat.research_models import ResearchMessageMetadata, ResearchPhase
 from onyx.db.enums import SupportedLanguage
 from onyx.deep_research.agent import (
     DEEP_RESEARCH_FORCE_REPORT_SECONDS,
     DeepResearchFeature,
 )
-from onyx.deep_research.models import ResearchMessageMetadata, ResearchPhase
 from onyx.deep_research.research_agent import ResearchFeature
 from onyx.deep_research.tool_definitions import (
     GENERATE_PLAN_TOOL_NAME,

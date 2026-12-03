@@ -11,10 +11,10 @@ from onyx.agents.runtime import Run
 from onyx.agents.tools import ToolInvocation
 from onyx.chat.models import ChatMessageMetadata
 from onyx.chat.presentation import project_response
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.deep_research.agent import DeepResearchFeature
-from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.deep_research.research_agent import ResearchFeature
 from onyx.deep_research.tool_definitions import (
     GENERATE_REPORT_TOOL_NAME,
@@ -389,7 +389,7 @@ def test_research_cycles_keep_system_and_tool_phase_stable(
     reasoning: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from onyx.agents.models import AgentStep, StepInput, StepResult
-    from onyx.deep_research.models import ResearchMessageMetadata, ResearchPhase
+    from onyx.chat.research_models import ResearchMessageMetadata, ResearchPhase
     from onyx.llm.models import GenerationOptions
 
     monkeypatch.setattr(
@@ -532,7 +532,7 @@ def test_deep_research_steps_hold_new_sources_and_the_report_holds_all(
     report: bool,
 ) -> None:
     from onyx.agents.models import AgentStep, StepInput, StepResult
-    from onyx.deep_research.models import ResearchMessageMetadata, ResearchPhase
+    from onyx.chat.research_models import ResearchMessageMetadata, ResearchPhase
     from onyx.llm.models import GenerationOptions
 
     a, b = _source("a"), _source("b")
@@ -599,7 +599,7 @@ class _CitingWebSearch(EchoTool):
 
 
 def test_research_steps_hold_new_sources_and_the_report_holds_all() -> None:
-    from onyx.deep_research.models import ResearchMessageMetadata
+    from onyx.chat.research_models import ResearchMessageMetadata
 
     def search(value: str) -> Delta:
         return Delta(

@@ -24,15 +24,14 @@ from onyx.chat.prompt_utils import (
     prepare_prompt,
     with_language_section,
 )
-from onyx.configs.chat_configs import DR_REPORT_LLM_TIMEOUT_S
-from onyx.context.search.models import SearchDocsResponse
-from onyx.deep_research.models import (
+from onyx.chat.research_models import (
     ResearchConfiguration,
-    ResearchFeatureState,
     ResearchMessageMetadata,
     ResearchPhase,
-    new_sources,
 )
+from onyx.configs.chat_configs import DR_REPORT_LLM_TIMEOUT_S
+from onyx.context.search.models import SearchDocsResponse
+from onyx.deep_research.models import ResearchFeatureState, new_sources
 from onyx.deep_research.tool_definitions import (
     GENERATE_REPORT_TOOL_DESCRIPTION,
     GENERATE_REPORT_TOOL_NAME,
