@@ -349,7 +349,7 @@ jobs:
       - name: Download test durations from the last main run
         if: steps.run.outputs.integration == 'true' && steps.last-main.outputs.run-id != ''
         continue-on-error: true
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # ratchet:actions/download-artifact@v4
         with:
           run-id: ${{ steps.last-main.outputs.run-id }}
           github-token: ${{ github.token }}
@@ -595,7 +595,7 @@ jobs:
           save-cache: ${{ strategy.job-index == 0 }}
 
       - name: Download test durations
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # ratchet:actions/download-artifact@v4
         with:
           name: test-durations-latest
           path: test_durations_latest
