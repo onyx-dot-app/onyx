@@ -1,4 +1,5 @@
 import { render, screen } from "@tests/setup/test-utils";
+import { ValidSources } from "@/lib/connectors/types/source";
 import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 
 // The notice renders as Opal markdown. Under Jest, react-markdown's default
@@ -28,6 +29,41 @@ describe("playground caps notice", () => {
     );
     expect(
       screen.getByText(/reached the playground's limit of 5 connectors/)
+    ).toBeInTheDocument();
+  });
+
+  test("adds the sitemap limit on the web connector form", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ connectors: { used: 2, limit: 5 }, sitemap_pages: 200 }}
+        source={ValidSources.Web}
+      />
+    );
+    expect(
+      screen.getByText(/sitemap may list up to 200 pages/)
+    ).toBeInTheDocument();
+  });
+
+  test("leaves the sitemap limit off other sources", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ connectors: { used: 2, limit: 5 }, sitemap_pages: 200 }}
+        source={ValidSources.Slack}
+      />
+    );
+    expect(screen.getByText(/2 of 5 connectors/)).toBeInTheDocument();
+    expect(screen.queryByText(/200 pages/)).not.toBeInTheDocument();
+  });
+
+  test("shows the sitemap limit when the connector cap is lifted", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ sitemap_pages: 200 }}
+        source={ValidSources.Web}
+      />
+    );
+    expect(
+      screen.getByText(/sitemap may list up to 200 pages/)
     ).toBeInTheDocument();
   });
 

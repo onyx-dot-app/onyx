@@ -981,7 +981,9 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                       </Button>,
                     ]}
                   >
-                    {!edit && <PlaygroundCapsNotice caps={caps} />}
+                    {!edit && (
+                      <PlaygroundCapsNotice caps={caps} source={connector} />
+                    )}
                     {hasFederatedOption && !edit && (
                       <MessageCard
                         variant="info"
