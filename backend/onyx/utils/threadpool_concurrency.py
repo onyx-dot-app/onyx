@@ -9,14 +9,7 @@ import threading
 import time
 import uuid
 from collections import deque
-from collections.abc import (
-    Callable,
-    Coroutine,
-    Iterable,
-    Iterator,
-    MutableMapping,
-    Sequence,
-)
+from collections.abc import Callable, Coroutine, Iterator, MutableMapping, Sequence
 from concurrent.futures import (
     FIRST_COMPLETED,
     Future,
@@ -304,25 +297,6 @@ class CallableProtocol(Protocol):
     def __call__(self, *args: Any, **kwargs: Any) -> Any: ...
 
 
-def _completed_with_poll(
-    futures: Iterable[Future[Any]], poll: Callable[[], None], poll_seconds: float
-) -> Iterator[Future[Any]]:
-    """Each future as it completes, like as_completed, calling ``poll`` on the
-    calling thread about every ``poll_seconds`` while futures still run."""
-    pending = set(futures)
-    next_poll = time.monotonic() + poll_seconds
-    while pending:
-        done, pending = wait(
-            pending,
-            timeout=max(next_poll - time.monotonic(), 0.0),
-            return_when=FIRST_COMPLETED,
-        )
-        if time.monotonic() >= next_poll:
-            poll()
-            next_poll = time.monotonic() + poll_seconds
-        yield from done
-
-
 def run_functions_tuples_in_parallel(
     functions_with_args: Sequence[tuple[CallableProtocol, tuple[Any, ...]]],
     allow_failures: bool = False,
@@ -331,8 +305,6 @@ def run_functions_tuples_in_parallel(
     timeout_callback: (
         Callable[[int, CallableProtocol, tuple[Any, ...]], Any] | None
     ) = None,
-    poll: Callable[[], None] | None = None,
-    poll_seconds: float = 30.0,
 ) -> list[Any]:
     """
     Executes multiple functions in parallel and returns a list of the results for each function.
@@ -353,17 +325,10 @@ def run_functions_tuples_in_parallel(
             for each timed-out function. If provided, its return value is used as the result.
             If not provided and allow_failures is False, TimeoutError is raised.
             If not provided and allow_failures is True, None is returned for timed-out functions.
-        poll: Optional call made on the calling thread about every ``poll_seconds``
-            while the functions run, e.g. to renew a lease. Its error is raised
-            after the functions already running finish. Not used with ``timeout``.
 
     Returns:
         list: A list of results from each function, in the same order as the input functions.
     """
-    if poll is not None and timeout is not None:
-        raise ValueError("poll cannot be combined with timeout")
-    if poll is not None and poll_seconds <= 0:
-        raise ValueError("poll_seconds must be positive")
     workers = (
         min(max_workers, len(functions_with_args))
         if max_workers is not None
@@ -421,12 +386,7 @@ def run_functions_tuples_in_parallel(
                 # Attempt to cancel (only effective if not yet started)
                 future.cancel()
         else:
-            completed = (
-                as_completed(future_to_index)
-                if poll is None
-                else _completed_with_poll(future_to_index, poll, poll_seconds)
-            )
-            for future in completed:
+            for future in as_completed(future_to_index):
                 index = future_to_index[future]
                 try:
                     results.append((index, future.result()))
@@ -447,22 +407,14 @@ def run_functions_tuples_in_parallel(
 
 
 def run_calls_in_parallel(
-    calls: Sequence[Callable[[], R]],
-    max_workers: int | None = None,
-    poll: Callable[[], None] | None = None,
-    poll_seconds: float = 30.0,
+    calls: Sequence[Callable[[], R]], max_workers: int | None = None
 ) -> list[R]:
     """Runs the calls on a thread pool and returns their results in the order
     of ``calls``. The caller's contextvars ride along. The first failure is
     raised. Give each call its arguments with ``functools.partial``, so that
-    the type checker reads them. ``poll`` runs on the calling thread about
-    every ``poll_seconds`` while the calls run. When ``poll`` raises, its error
-    surfaces only after the calls already running finish."""
+    the type checker reads them."""
     results = run_functions_tuples_in_parallel(
-        [(call, ()) for call in calls],
-        max_workers=max_workers,
-        poll=poll,
-        poll_seconds=poll_seconds,
+        [(call, ()) for call in calls], max_workers=max_workers
     )
     return cast(list[R], results)
 
