@@ -35,9 +35,11 @@ def _desired(
     min_nodes: int = 1,
     max_nodes: int = 1000,
     fallback: int = 0,
+    pause_pod_nodes: list[str] | None = None,
 ) -> int | None:
     demand = compute_node_demand(
         nodes,
+        pause_pod_nodes=pause_pod_nodes or [],
         headroom_vms=headroom,
         min_nodes=min_nodes,
         max_nodes=max_nodes,
@@ -81,7 +83,12 @@ def test_nodes_with_vms_are_never_released() -> None:
 def test_a_node_without_info_counts_as_a_node_with_vms() -> None:
     nodes = [_node("a"), _node("b", used=None, max_vms=None)]
     demand = compute_node_demand(
-        nodes, headroom_vms=0, min_nodes=0, max_nodes=10, fallback_vms_per_node=0
+        nodes,
+        pause_pod_nodes=[],
+        headroom_vms=0,
+        min_nodes=0,
+        max_nodes=10,
+        fallback_vms_per_node=0,
     )
     assert demand is not None
     assert demand.nodes_with_vms == 1
@@ -95,12 +102,18 @@ def test_draining_and_stale_nodes_add_no_slots() -> None:
         _node("stale", used=60, live=False),
     ]
     demand = compute_node_demand(
-        nodes, headroom_vms=30, min_nodes=1, max_nodes=10, fallback_vms_per_node=0
+        nodes,
+        pause_pod_nodes=["a"],
+        headroom_vms=30,
+        min_nodes=1,
+        max_nodes=10,
+        fallback_vms_per_node=0,
     )
     assert demand == NodeDemand(
         desired_nodes=1,
         live_nodes=2,
         nodes_with_vms=1,
+        held_pause_pods=0,
         vm_slots_used=10,
         vm_slots_free=50,
     )
@@ -124,9 +137,25 @@ def test_stale_nodes_block_only_scale_down() -> None:
         desired_nodes=2,
         live_nodes=2,
         nodes_with_vms=0,
+        held_pause_pods=0,
         vm_slots_used=0,
         vm_slots_free=120,
     )
     assert next_node_demand_replicas(demand, current_replicas=4, stale_nodes=1) == 4
     assert next_node_demand_replicas(demand, current_replicas=1, stale_nodes=1) == 2
     assert next_node_demand_replicas(demand, current_replicas=4, stale_nodes=0) == 2
+
+
+def test_pause_pods_on_nodes_without_new_vms_add_replicas() -> None:
+    # One node, drained and cordoned: its pause pod stays, so the count must
+    # go above it for the autoscaler to add a node.
+    draining = [_node("a", used=5, draining=True)]
+    assert _desired(draining, pause_pod_nodes=["a"]) == 2
+    assert _desired(draining) == 1
+    # A stale node's pause pod holds a replica too.
+    stale = [_node("a", used=10), _node("b", used=10, live=False)]
+    assert _desired(stale, pause_pod_nodes=["a", "b"]) == 2
+    # An empty draining node is about to go, and a node that has not
+    # registered yet is a new node.
+    empty = [_node("a"), _node("b", draining=True)]
+    assert _desired(empty, pause_pod_nodes=["a", "b", "new"]) == 1

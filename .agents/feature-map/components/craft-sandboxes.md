@@ -149,7 +149,9 @@ cluster-wide) sets their replicas to
 `backend/onyx/microvm/node_demand.py:compute_node_demand`: VM slots in use
 plus headroom over `max_vms`, on the live nodes that accept new VMs
 (`availability.list_node_statuses`), clamped to min and max, never below the
-nodes with VMs (a node with no info counts). While a registered node's
+nodes with VMs (a node with no info counts), plus one per pause pod on a
+node that takes no new VM (stale, or draining with VMs; the task lists the
+pause pods). While a registered node's
 reports stopped, the replicas only go up. A cache or Kubernetes API error
 skips the pass.
 

@@ -434,10 +434,6 @@ otherwise.
 {{- (.Values.harnessSandbox | default dict).daemonPort | default 8052 | int -}}
 {{- end }}
 
-{{/* Tolerations (default: the sandbox tolerations) plus the onyx.app/kvm taint
-that Terraform puts on Firecracker nodes (kubelet does not count VM memory).
-Only the host agent and the preflight use this; pod sandboxes and the
-prepuller must not. Call with (dict "ctx" $ "tolerations" $list). */}}
 {{/* Node selector of the pods on the Firecracker (KVM) nodes:
 craft.hostAgent.nodeSelector, else sandboxPod.nodeSelector (or
 onyx.app/workload=sandbox) plus onyx.app/kvm=true. */}}
@@ -461,6 +457,10 @@ true
 {{- include "onyx.resourceName" (list . "craft-fc-node-demand") -}}
 {{- end }}
 
+{{/* Tolerations (default: the sandbox tolerations) plus the onyx.app/kvm taint
+that Terraform puts on Firecracker nodes (kubelet does not count VM memory).
+Only the host agent, the node demand pods and the preflight use this; pod sandboxes and the
+prepuller must not. Call with (dict "ctx" $ "tolerations" $list). */}}
 {{- define "onyx.craftKvmNodeTolerations" -}}
 {{- $sandboxPod := .ctx.Values.sandboxPod | default dict -}}
 {{- $base := .tolerations | default (index $sandboxPod "tolerations") | default (list (dict "key" "workload" "operator" "Equal" "value" "sandbox" "effect" "NoSchedule")) -}}

@@ -1,6 +1,7 @@
 """Celery tasks for chat sandbox session saves and Firecracker node demand."""
 
 import time
+from functools import lru_cache
 from uuid import UUID
 
 from celery import Task, shared_task
@@ -111,6 +112,14 @@ def stop_idle_harness_container_task(
     task_logger.info("Harness sandbox %s idle stop: %s", sandbox_id, outcome.value)
 
 
+@lru_cache(maxsize=1)
+def _node_demand_kube_apis() -> tuple[client.AppsV1Api, client.CoreV1Api]:
+    """Built once per process; a failed build raises and is tried again."""
+    load_kube_config()
+    api_client = build_runtime_api_client()
+    return client.AppsV1Api(api_client), client.CoreV1Api(api_client)
+
+
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.SCALE_SANDBOX_FC_NODE_DEMAND,
     bind=True,
@@ -133,10 +142,11 @@ def scale_sandbox_fc_node_demand_task(
         )
         return
     try:
-        load_kube_config()
+        apps_api, core_api = _node_demand_kube_apis()
         demand = scale_node_demand(
             get_shared_cache_backend(),
-            client.AppsV1Api(api_client=build_runtime_api_client()),
+            apps_api,
+            core_api,
             namespace=SANDBOX_FC_NODE_DEMAND_NAMESPACE,
             deployment=SANDBOX_FC_NODE_DEMAND_DEPLOYMENT,
             headroom_vms=SANDBOX_FC_NODE_DEMAND_HEADROOM_VMS,

@@ -22,6 +22,7 @@ from onyx.server.metrics.sandbox_node_demand_metrics import (
 
 NAMESPACE = "onyx-sandbox-runtime"
 DEPLOYMENT = "onyx-craft-fc-node-demand"
+SELECTOR = "app.kubernetes.io/component=craft-fc-node-demand"
 
 ReportNode = Callable[..., str]
 
@@ -67,12 +68,18 @@ def report_node(shared_cache: CacheBackend) -> Generator[ReportNode, None, None]
 
 
 @pytest.fixture
-def apps_api(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+def core_api() -> MagicMock:
+    """The CoreV1Api that the task builds, with no pause pods to start."""
+    api = MagicMock(spec=client.CoreV1Api)
+    api.list_namespaced_pod.return_value = client.V1PodList(items=[])
+    return api
+
+
+@pytest.fixture
+def apps_api(monkeypatch: pytest.MonkeyPatch, core_api: MagicMock) -> MagicMock:
     """The AppsV1Api that the task builds, with 1 replica to start."""
     api = MagicMock(spec=client.AppsV1Api)
-    api.read_namespaced_deployment_scale.return_value = client.V1Scale(
-        spec=client.V1ScaleSpec(replicas=1)
-    )
+    _set_replicas(api, 1)
     monkeypatch.setattr(tasks, "SANDBOX_FC_NODE_DEMAND_ENABLED", True)
     monkeypatch.setattr(tasks, "SANDBOX_FC_NODE_DEMAND_NAMESPACE", NAMESPACE)
     monkeypatch.setattr(tasks, "SANDBOX_FC_NODE_DEMAND_DEPLOYMENT", DEPLOYMENT)
@@ -80,14 +87,23 @@ def apps_api(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     monkeypatch.setattr(tasks, "SANDBOX_FC_NODE_DEMAND_MIN_NODES", 1)
     monkeypatch.setattr(tasks, "SANDBOX_FC_NODE_DEMAND_MAX_NODES", 10)
     monkeypatch.setattr(tasks, "SANDBOX_FC_NODE_DEMAND_VMS_PER_NODE", 60)
-    monkeypatch.setattr(tasks, "load_kube_config", lambda: None)
-    monkeypatch.setattr(tasks.client, "AppsV1Api", lambda api_client: api)  # noqa: ARG005
+    monkeypatch.setattr(tasks, "_node_demand_kube_apis", lambda: (api, core_api))
     return api
 
 
 def _set_replicas(apps_api: MagicMock, replicas: int) -> None:
     apps_api.read_namespaced_deployment_scale.return_value = client.V1Scale(
-        spec=client.V1ScaleSpec(replicas=replicas)
+        spec=client.V1ScaleSpec(replicas=replicas),
+        status=client.V1ScaleStatus(replicas=replicas, selector=SELECTOR),
+    )
+
+
+def _set_pause_pods(core_api: MagicMock, node_names: list[str]) -> None:
+    core_api.list_namespaced_pod.return_value = client.V1PodList(
+        items=[
+            client.V1Pod(spec=client.V1PodSpec(containers=[], node_name=name))
+            for name in node_names
+        ]
     )
 
 
@@ -133,13 +149,40 @@ def test_idle_nodes_scale_down_but_nodes_with_vms_stay(
 
 
 @pytest.mark.usefixtures("shared_cache")
-def test_draining_node_slots_do_not_count(
+def test_empty_draining_node_adds_nothing(
     report_node: ReportNode, apps_api: MagicMock
 ) -> None:
     report_node(0)
-    report_node(60, draining=True)
+    report_node(0, draining=True)
     tasks.scale_sandbox_fc_node_demand_task()
+    # Its slots add no demand, and an empty draining node needs no replacement.
     assert _patched_replicas(apps_api) is None
+
+
+@pytest.mark.usefixtures("shared_cache")
+def test_drained_node_pause_pod_gets_a_replacement(
+    report_node: ReportNode, apps_api: MagicMock, core_api: MagicMock
+) -> None:
+    node_id = report_node(20, draining=True)
+    _set_pause_pods(core_api, [node_id])
+    tasks.scale_sandbox_fc_node_demand_task()
+    assert _patched_replicas(apps_api) == 2
+    core_api.list_namespaced_pod.assert_called_once_with(
+        NAMESPACE, label_selector=SELECTOR
+    )
+
+
+@pytest.mark.usefixtures("shared_cache")
+def test_stale_node_pause_pod_gets_a_replacement(
+    report_node: ReportNode, apps_api: MagicMock, core_api: MagicMock
+) -> None:
+    _set_replicas(apps_api, 2)
+    full = report_node(60)
+    stale = report_node(30, age=SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS + 60)
+    _set_pause_pods(core_api, [full, stale])
+    tasks.scale_sandbox_fc_node_demand_task()
+    # ceil((60 + 30) / 60) = 2 for the live node, plus the stale node's pod.
+    assert _patched_replicas(apps_api) == 3
 
 
 @pytest.mark.usefixtures("shared_cache")

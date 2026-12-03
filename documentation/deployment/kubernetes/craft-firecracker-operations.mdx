@@ -167,6 +167,8 @@ ceil((microVM slots in use + headroomVms) / craft.hostAgent.maxVms)
 ```
 
 The count is between `minNodes` and `maxNodes`, and it is never less than the number of nodes that run microVMs.
+A pause pod on a node that takes no new microVMs adds one to the count,
+so that the autoscaler adds a node to replace it. Such a node has stopped reporting, or drains while it runs microVMs.
 The count uses only live nodes that accept new microVMs, from their state reports.
 While a registered node has stopped reporting, the count does not go down.
 
@@ -179,15 +181,17 @@ The maximum size of the KVM node group is the real limit. Set it to the most KVM
 
 Node demand needs:
 
+- Celery beat and the heavy worker. The chart refuses node demand with `vectorDB.enabled=false`.
 - A cluster autoscaler on the KVM node group. Karpenter is not supported, because it does not read the scale-down guard.
-- `craft.hostAgent.maxVms` above 0. The count measures demand in microVM slots, not memory.
-  If nodes refuse microVMs with `CAPACITY_MEMORY` before they are full, lower `maxVms`.
+- `craft.hostAgent.maxVms` above 0. The count measures demand in microVM slots, not memory or disk.
+  If nodes refuse microVMs with `CAPACITY_MEMORY` before they are full, lower `maxVms`. For `CAPACITY_DISK`,
+  add nodes or disk by hand.
 - A node group that the autoscaler can grow from its current size. Keep the minimum size at 1 or more,
   unless your autoscaler can read the `onyx.app/kvm` label and taint of an empty group.
 
 The chart gives the release service account (`serviceAccount.name`, and `craft.extraBoundServiceAccounts`)
-`get` and `patch` on the scale of this one Deployment. The heavy worker uses that account.
-The pause pods use the PriorityClass value -1: they never preempt other pods.
+`get` and `patch` on the scale of this one Deployment, and `list` on pods in the host agent namespace.
+The heavy worker uses that account. The pause pods use the PriorityClass value -1: they never preempt other pods.
 The autoscaler ignores pending pods below `--expendable-pods-priority-cutoff` (default -10),
 so if you set `nodeDemand.priorityClassName`, keep its value above that cutoff.
 
@@ -524,8 +528,9 @@ The dashboard row "Node memory and disk" shows the trend.
 
 **Fix.**
 
-- Capacity on all nodes: add KVM nodes, or turn on [node demand](#add-kvm-nodes-for-microvm-demand).
-  With node demand on, check that the node group is not at its maximum size.
+- Capacity on all nodes: add KVM nodes. For `CAPACITY_VM_SLOTS`, you can also turn on
+  [node demand](#add-kvm-nodes-for-microvm-demand). With node demand on,
+  check that the node group is not at its maximum size.
 - Capacity on one node: look for microVMs that should have stopped (`agent List`). Stop the microVMs that the API
   server does not know.
 - `CAPACITY_DISK`: look for large files in `<data directory>/captures` and old templates in

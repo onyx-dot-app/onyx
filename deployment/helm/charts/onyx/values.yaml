@@ -2293,12 +2293,15 @@ craft:
     # replicas every 30 s to
     #   clamp(ceil((VM slots in use + headroomVms) / maxVms), minNodes, maxNodes)
     # over the live nodes that accept new VMs, never below the nodes that run
-    # VMs. A pending pause pod makes the autoscaler add a node; a node without
+    # VMs, plus one for each pause pod on a node that takes no new VM (stale,
+    # or draining with VMs). A pending pause pod makes the autoscaler add a
+    # node; a node without
     # a pause pod and without VMs can go. The node group maximum is the real
     # cap. The heavy worker's ServiceAccount (serviceAccount.name, plus
     # craft.extraBoundServiceAccounts) gets "get" and "patch" on this
-    # Deployment's scale. Needs maxVms above 0 and a cluster autoscaler on
-    # the KVM node group.
+    # Deployment's scale, and "list" on pods in the agent namespace. Needs maxVms above 0, Celery beat and the heavy
+    # worker (not vectorDB.enabled=false), and a cluster autoscaler on the
+    # KVM node group.
     nodeDemand:
       enabled: false
       # Free VM slots to keep on top of the slots in use.

@@ -586,8 +586,8 @@ up to `craft_sandbox_node_max_size`, which is the real limit. Keep
 `craft_sandbox_node_min_size` at 1 or more: the group has no node-template tags,
 so the autoscaler cannot grow it from zero.
 
-Kubelet does not count microVM memory, so only the Firecracker host agent and
-the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes do not run
+Kubelet does not count microVM memory, so only the Firecracker host agent, the
+preflight check and the node demand pods tolerate the `onyx.app/kvm` taint. Pod sandboxes do not run
 on these nodes. To keep pod sandboxes, add a
 small pod sandbox group next to the Firecracker group:
 

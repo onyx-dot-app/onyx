@@ -75,6 +75,11 @@ def test_pause_pods_one_per_kvm_node() -> None:
     requests = spec["containers"][0]["resources"]["requests"]
     assert requests == {"cpu": "10m", "memory": "16Mi"}
     assert spec["automountServiceAccountToken"] is False
+    # A surge pod would need another KVM node.
+    assert deployment["spec"]["strategy"]["rollingUpdate"] == {
+        "maxSurge": 0,
+        "maxUnavailable": 1,
+    }
 
 
 def test_priority_is_low_but_not_expendable() -> None:
@@ -105,7 +110,9 @@ def test_worker_may_scale_only_this_deployment() -> None:
             "resources": ["deployments/scale"],
             "resourceNames": [_NAME],
             "verbs": ["get", "patch"],
-        }
+        },
+        # The nodes of the pause pods.
+        {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]},
     ]
     binding = _by_kind(docs, "RoleBinding")
     assert binding["roleRef"]["name"] == role["metadata"]["name"]
@@ -155,3 +162,17 @@ def test_host_agent_node_selector_is_shared(template: str) -> None:
     kind = "DaemonSet" if "host-agent" in template else "Deployment"
     spec = _by_kind(docs, kind)["spec"]["template"]["spec"]
     assert spec["nodeSelector"] == {"pool": "kvm"}
+
+
+@pytest.mark.parametrize(
+    "off",
+    [
+        ["--set", "vectorDB.enabled=false"],
+        ["--set", "celery_worker_heavy.replicaCount=0"],
+        ["--set", "celery_beat.replicaCount=0"],
+    ],
+)
+def test_needs_beat_and_the_heavy_worker(off: list[str]) -> None:
+    result = render_chart([*_ON, *off, "--show-only", _TEMPLATE])
+    assert result.returncode != 0
+    assert "needs Celery beat and the heavy worker" in result.stderr

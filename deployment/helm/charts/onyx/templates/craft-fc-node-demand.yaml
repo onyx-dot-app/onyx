@@ -8,6 +8,7 @@ autoscaler add a node; a node without a pause pod and without VMs can go
 (the scale-down guard keeps nodes with VMs).
 
 - No spec.replicas: the worker owns the count, and an upgrade keeps it.
+- Needs Celery beat and the heavy worker (not with vectorDB.enabled=false).
 - Priority -1 by default: under normal pods, but above the autoscaler's
   expendable cutoff (-10), so pending pause pods still add nodes.
 - configmap.yaml sets the SANDBOX_FC_NODE_DEMAND_* keys.
@@ -17,6 +18,9 @@ backend/tests/external_dependency_unit/craft_helm/test_craft_fc_node_demand.py.
 {{- if include "onyx.craftFcNodeDemandEnabled" . }}
 {{- $agent := (.Values.craft | default dict).hostAgent | default dict }}
 {{- $demand := $agent.nodeDemand | default dict }}
+{{- if not (and .Values.vectorDB.enabled (gt (int .Values.celery_beat.replicaCount) 0) (gt (int .Values.celery_worker_heavy.replicaCount) 0)) }}
+{{- fail "craft.hostAgent.nodeDemand needs Celery beat and the heavy worker (vectorDB.enabled=true, celery_beat and celery_worker_heavy replicaCount above 0): the heavy worker sets the replicas" }}
+{{- end }}
 {{- if not (gt (int64 (hasKey $agent "maxVms" | ternary $agent.maxVms 60)) 0) }}
 {{- fail "craft.hostAgent.nodeDemand needs craft.hostAgent.maxVms above 0: the node count is VM slots / maxVms" }}
 {{- end }}
@@ -54,6 +58,13 @@ spec:
     matchLabels:
       {{- include "onyx.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: craft-fc-node-demand
+  # Stop the old pod first: anti-affinity keeps a new pod off its node, so
+  # a surge pod would need another KVM node.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   template:
     metadata:
       labels:
@@ -98,7 +109,9 @@ spec:
             capabilities:
               drop: [ALL]
 ---
-{{- /* The heavy worker reads and sets the replicas of this one Deployment. */}}
+{{- /* The heavy worker reads and sets the replicas of this one Deployment,
+and lists the pods of the namespace to find the nodes of the pause pods
+(RBAC cannot limit list to a label). */}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -112,6 +125,9 @@ rules:
     resources: [deployments/scale]
     resourceNames: [{{ $name | quote }}]
     verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
