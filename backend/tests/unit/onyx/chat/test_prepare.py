@@ -1093,6 +1093,54 @@ def test_regeneration_with_a_deep_research_pick_that_cannot_run_is_refused(
     assert parent.mentions == []
 
 
+def test_incognito_regeneration_with_the_deep_research_pick_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    chat_session.incognito_record_mode = IncognitoRecordMode.USAGE_ONLY
+    parent = ChatMessage(id=2, message_type=MessageType.USER, message="", mentions=[])
+    store = MagicMock()
+    with (
+        patch("onyx.chat.process_message.RedisChatHistoryStore", return_value=store),
+        pytest.raises(OnyxError) as raised,
+    ):
+        _regenerate_with_deep_research(monkeypatch, chat_session, parent)
+
+    assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
+    assert raised.value.detail == "Deep research cannot run for this message."
+    assert parent.mentions == []
+    store.prepare_messages.assert_not_called()
+
+
+def test_incognito_regeneration_without_the_deep_research_pick_accepts_no_pick(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    chat_session.incognito_record_mode = IncognitoRecordMode.USAGE_ONLY
+    parent = ChatMessage(id=2, message_type=MessageType.USER, message="", mentions=[])
+    store = MagicMock()
+    store.prepare_messages.return_value = (
+        ChatHistoryResult(
+            messages=[UserMessage(id="chat:2", content="Question")],
+            input_start=0,
+            all_injected_file_metadata={},
+        ),
+        None,
+        None,
+    )
+    with patch("onyx.chat.process_message.RedisChatHistoryStore", return_value=store):
+        setup, accept = _regenerate_with_deep_research(
+            monkeypatch, chat_session, parent, picks_research=False
+        )
+    setup.admission.release()
+
+    accept.assert_not_called()
+    assert setup.mentions == []
+    store.prepare_messages.assert_called_once()
+
+
 def test_regeneration_without_the_deep_research_pick_accepts_no_pick(
     monkeypatch: pytest.MonkeyPatch,
     chat_session: ChatSession,

@@ -501,7 +501,9 @@ regeneration reuses them. A regeneration whose request holds the deep
 research pick, for a question without it, accepts that one pick for its
 response (`skills/chat.py:regenerated_research_pick`): the turn's mentions
 and captured history hold it, the saved question does not, and a pick that
-cannot run is refused as for a new question. Only `db/chat.py:load_message_branch`, the branch
+cannot run is refused as for a new question. An incognito chat refuses that
+pick the same way and accepts none: it runs no research agents, and its
+regeneration reads the question back from temporary history. Only `db/chat.py:load_message_branch`, the branch
 load for model history, loads `skill_messages`. Chat loads for display,
 shared views and exports do not. A row of a content-free session stores no
 skill messages; temporary history holds them. A send into a running response

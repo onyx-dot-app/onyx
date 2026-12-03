@@ -676,6 +676,12 @@ def prepare_chat_turn(
                 if regenerates
                 else []
             )
+            # An incognito chat runs no research agents, and its regeneration
+            # reads the question back from temporary history, which holds no
+            # pick added for one response. So that pick is refused below.
+            accepts_picks = accepts_question or (
+                bool(picked) and chat_session.incognito_record_mode is None
+            )
             picks = (
                 accept_picked_skills(
                     [picked],
@@ -684,7 +690,7 @@ def prepare_chat_turn(
                     db_session,
                     with_sandbox=sandbox_tools,
                 )[0]
-                if accepts_question or picked
+                if accepts_picks
                 else AcceptedPicks()
             )
             if accepts_question or picked:
