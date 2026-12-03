@@ -82,6 +82,7 @@ _NON_PAYING_LOCK = "sandbox_fair_use:non_paying_lock"
 START_MARK_SECONDS = 600
 _LOCK_LEASE_SECONDS = 60
 _LOCK_WAIT_SECONDS = 15.0
+_END_LOCK_WAIT_SECONDS = 2.0
 _MAX_MEMBERS = 100_000
 _RENEW_EVERY_CHECKS = 50
 _CONTAINER_SEEN_PREFIX = "sandbox_fair_use:container_seen:"
@@ -266,8 +267,9 @@ def _running_non_paying_sandboxes(
 
 
 def _release(lock: CacheLock) -> None:
-    """Best effort: a lease that ran out or a cache error must not fail the
-    sandbox call; the lease expires on its own."""
+    """Best effort: a lost lock or a cache error must not fail the sandbox
+    call. A Redis lease expires on its own; a Postgres advisory lock ends
+    with its session."""
     try:
         if lock.owned():
             lock.release()
@@ -280,9 +282,10 @@ def _hold_locks(
     plan: TenantSandboxPlan,
     tenant_cache: CacheBackend,
     shared_cache: CacheBackend,
+    wait_seconds: float,
 ) -> list[CacheLock] | None:
     """Take the locks that guard the sets the plan writes, released with
-    `stack`. None when a wait runs out."""
+    `stack`. None, with no lock held, when a wait runs out."""
     caches = [(tenant_cache, _TENANT_LOCK)]
     if plan.tier is SandboxTier.NON_PAYING:
         # The cluster lock first: every holder takes both in this order.
@@ -290,7 +293,9 @@ def _hold_locks(
     locks: list[CacheLock] = []
     for cache, name in caches:
         lock = cache.lock(name, timeout=_LOCK_LEASE_SECONDS)
-        if not lock.acquire(blocking_timeout=_LOCK_WAIT_SECONDS):
+        if not lock.acquire(blocking_timeout=wait_seconds):
+            for held in locks:
+                _release(held)
             return None
         stack.callback(_release, lock)
         locks.append(lock)
@@ -310,7 +315,7 @@ def _admit(
     non_paying = plan.tier is SandboxTier.NON_PAYING
     member = _non_paying_member(tenant_id, sandbox_id)
     with ExitStack() as stack:
-        locks = _hold_locks(stack, plan, tenant_cache, shared_cache)
+        locks = _hold_locks(stack, plan, tenant_cache, shared_cache, _LOCK_WAIT_SECONDS)
         if locks is None:
             logger.warning(
                 "sandbox_fair_use_lock_wait_ended tenant=%s sandbox=%s",
@@ -453,7 +458,14 @@ def _end_started(
     shared_cache = get_shared_cache_backend()
     try:
         with ExitStack() as stack:
-            if _hold_locks(stack, plan, tenant_cache, shared_cache) is None:
+            # A short wait: the sandbox already runs and the call waits.
+            held = _hold_locks(
+                stack, plan, tenant_cache, shared_cache, _END_LOCK_WAIT_SECONDS
+            )
+            if held is None:
+                # Best effort without the locks: a scan that read the
+                # sandbox as stopped before its record existed may still
+                # drop it; the next start of this sandbox adds it again.
                 logger.warning(
                     "sandbox_fair_use_membership_lock_wait_ended sandbox=%s",
                     sandbox_id,
@@ -463,7 +475,7 @@ def _end_started(
                 shared_cache.set_add(
                     _NON_PAYING_SET_KEY, _non_paying_member(tenant_id, sandbox_id)
                 )
-    except CACHE_TRANSIENT_ERRORS:
+    except (*CACHE_TRANSIENT_ERRORS, CacheLockLostError):
         logger.warning(
             "sandbox_fair_use_membership_write_failed sandbox=%s", sandbox_id
         )
