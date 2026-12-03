@@ -4,10 +4,10 @@ import { type Packet, PacketType } from "@/app/app/services/streamingModels";
 // can still grow into a sentence, so it is not a title yet.
 const SECTION_TITLE = /(?:\*\*([^*\n]+)\*\*[ \t]*\n|#{1,6}[ \t]+([^\n]+)\n)/y;
 
-const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})/gm;
+const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})([^\n]*)/gm;
 
-// Code blocks as [start, end) ranges. A block closes only on a fence of
-// its own character that is at least as long as its opening one.
+// Code blocks as [start, end) ranges. A block closes only on a bare fence
+// of its own character that is at least as long as its opening one.
 function codeBlocks(text: string): [number, number][] {
   const blocks: [number, number][] = [];
   let open: { fence: string; start: number } | null = null;
@@ -17,7 +17,8 @@ function codeBlocks(text: string): [number, number][] {
       open = { fence, start: match.index };
     } else if (
       fence[0] === open.fence[0] &&
-      fence.length >= open.fence.length
+      fence.length >= open.fence.length &&
+      !(match[2] ?? "").trim()
     ) {
       blocks.push([open.start, match.index]);
       open = null;

@@ -137,6 +137,9 @@ describe("reasoningPreview", () => {
     expect(reasoningPreview(nested)).toBe("Real");
     const mixed = "## Real\n```\n~~~\n```\n# Outside\n";
     expect(reasoningPreview(mixed)).toBe("Outside");
+    // A fence with text after it is content of the open block.
+    const example = "## Real\n```md\n```python\n# a comment\n";
+    expect(reasoningPreview(example)).toBe("Real");
   });
 
   it("finds a late title in a very long text", () => {
