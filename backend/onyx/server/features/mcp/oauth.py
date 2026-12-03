@@ -129,6 +129,18 @@ class MCPClientRegistrationConflict(Exception):
     """Another request persisted the shared client registration first."""
 
 
+def same_issuer(a: str, b: str) -> bool:
+    """Whether two issuer identifiers name one server, after the URL
+    normalization of the SDK model. Only for stored bindings; the callback
+    compares ``iss`` exactly."""
+    if issuers_match(a, b):
+        return True
+    try:
+        return AnyHttpUrl(a) == AnyHttpUrl(b)
+    except ValidationError:
+        return False
+
+
 class MCPEnteredClientIssuerChanged(OnyxError):
     """The authorization server changed, and an admin entered the client.
     Onyx does not replace a client that an admin entered."""
@@ -436,14 +448,8 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         fetched = self.fetched_issuer
         if metadata is None or fetched is None:
             return None
-        # The SDK model normalizes the URL, so normalize the raw one the same
-        # way to tie the two. The callback compares the raw string.
-        try:
-            if AnyHttpUrl(fetched.issuer) != metadata.issuer:
-                return None
-        except ValidationError:
-            return None
-        return fetched
+        # The SDK model normalizes the URL. The callback compares the raw one.
+        return fetched if same_issuer(fetched.issuer, str(metadata.issuer)) else None
 
     def _sent_token_fingerprint(self, request: httpx.Request) -> str | None:
         """The fingerprint of the stored access token, when the request sent it."""
@@ -799,6 +805,7 @@ class IntegrationTokenStorage(TokenStorage):
         check_settings_unchanged: Callable[[Session], None] | None = None,
         check_destination: Callable[[Session], None] | None = None,
         replace_client_on_issuer_change: bool = False,
+        expected_issuer: str | None = None,
     ) -> None:
         self.integration_id = integration_id
         self.user_id = user_id
@@ -816,6 +823,12 @@ class IntegrationTokenStorage(TokenStorage):
         self.replace_client_on_issuer_change = replace_client_on_issuer_change
         # get_client_info gave the SDK a client that an admin entered.
         self.entered_client_loaded = False
+        # The client that get_client_info gave the SDK, to find a change by
+        # another flow before set_client_info writes.
+        self._client_loaded = False
+        self._loaded_client: OAuthClientInformationFull | None = None
+        # The issuer that a pending sign-in started with.
+        self.expected_issuer = expected_issuer
         self.refresh_attempt_id: str | None = None
         self._oauth_context: OAuthContext | None = None
 
@@ -893,6 +906,7 @@ class IntegrationTokenStorage(TokenStorage):
                 mcp_oauth_client_information_fingerprint(client_information) != expected
                 or stored is None
                 or mcp_oauth_client_information_fingerprint(stored) != expected
+                or not client_issuer_unchanged(self.expected_issuer, stored)
             ):
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
@@ -1075,7 +1089,10 @@ class IntegrationTokenStorage(TokenStorage):
                 return None
             credentials = read_oauth_client(oauth_client)
             self.entered_client_loaded = _is_entered_client(credentials)
-            return self._client_information_of(oauth_client, credentials)
+            client_info = self._client_information_of(oauth_client, credentials)
+            self._client_loaded = True
+            self._loaded_client = client_info
+            return client_info
 
     async def set_client_info(  # ty: ignore[invalid-method-override]
         self, info: OAuthClientInformationFull
@@ -1095,6 +1112,12 @@ class IntegrationTokenStorage(TokenStorage):
             credentials = read_oauth_client(oauth_client)
             registration = dict(credentials.registration)
             existing = self._client_information_of(oauth_client, credentials)
+            if self._client_loaded and existing != self._loaded_client:
+                # Another flow changed the client after this flow read it.
+                # Retry from the current client, not from a stale one.
+                raise MCPClientRegistrationConflict(
+                    "The MCP client registration changed during discovery"
+                )
             if existing is not None and existing != info:
                 if _is_entered_client(credentials):
                     raise MCPEnteredClientIssuerChanged()
@@ -1105,7 +1128,7 @@ class IntegrationTokenStorage(TokenStorage):
                     existing.issuer is None
                     or (
                         info.issuer is not None
-                        and issuers_match(existing.issuer, info.issuer)
+                        and same_issuer(existing.issuer, info.issuer)
                     )
                     or not self.replace_client_on_issuer_change
                 ):
@@ -1132,6 +1155,19 @@ class IntegrationTokenStorage(TokenStorage):
                 registration=registration,
             )
             db_session.commit()
+
+
+def client_issuer_unchanged(
+    expected_issuer: str | None, client_info: OAuthClientInformationFull
+) -> bool:
+    """A known issuer of the sign-in must still be the issuer of the client.
+    A client metadata document id is portable across servers."""
+    return (
+        expected_issuer is None
+        or client_info.issuer is None
+        or is_mcp_oauth_cimd_client_id(client_info.client_id)
+        or same_issuer(expected_issuer, client_info.issuer)
+    )
 
 
 def _is_entered_client(credentials: OAuthClientCredentials) -> bool:

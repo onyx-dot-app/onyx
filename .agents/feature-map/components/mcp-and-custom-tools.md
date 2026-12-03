@@ -181,7 +181,14 @@ present `iss` exactly and rejects a missing one when the server advertises it
 (`integrations/oauth.py:_check_response_issuer`), before the token exchange or
 any display of a provider error. A rejected response still uses up the
 attempt. Entered endpoints, presets and manual clients have no recorded issuer
-and skip the check.
+and skip the check. A discovery start whose metadata came from storage, not
+from this flow, fails with `discovery_failed`, so every discovery attempt has
+an issuer. The callback also rejects an attempt whose issuer is not the issuer
+of the stored client (a sign-in left pending at an old server), before the
+exchange and again under the row lock (`client_issuer_unchanged`). CIMD clients
+are exempt. `set_client_info` gives a conflict when the stored client is not the
+one this flow loaded, so a late registration does not replace a newer client.
+Provider error text is cut to one line before it is shown or logged.
 
 **Integration connections.** `backend/onyx/integrations/connections.py` makes,
 stores, refreshes and applies the credentials of every integration (MCP server,

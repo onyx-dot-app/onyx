@@ -50,7 +50,11 @@ from onyx.server.features.integrations.models import (
     IntegrationOAuthCallbackRequest,
     IntegrationOAuthStartRequest,
 )
-from onyx.server.features.mcp.oauth import OAuthAuthorizationRequired
+from onyx.server.features.mcp.models import MCPAuthorizationServerIssuer
+from onyx.server.features.mcp.oauth import (
+    OAuthAuthorizationRequired,
+    OnyxOAuthClientProvider,
+)
 from onyx.server.features.mcp.oauth_flow import OAuthAuthorizationRedirect
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
@@ -426,11 +430,16 @@ def test_first_mcp_discovery_sign_in_registers_a_client_and_completes(
     async def discover_and_register(
         oauth_provider: OAuthClientProvider, **_: Any
     ) -> OAuthAuthorizationRedirect:
+        assert isinstance(oauth_provider, OnyxOAuthClientProvider)
         context = oauth_provider.context
         context.oauth_metadata = OAuthMetadata(
             issuer=AnyHttpUrl("https://auth.example.test"),
             authorization_endpoint=AnyHttpUrl(AUTHORIZE_URL),
             token_endpoint=AnyHttpUrl(TOKEN_URL),
+        )
+        # A real discovery records the issuer of the fetched metadata.
+        oauth_provider.fetched_issuer = MCPAuthorizationServerIssuer(
+            issuer="https://auth.example.test"
         )
         registered = OAuthClientInformationFull(
             client_id="registered-client",

@@ -99,6 +99,7 @@ https://<your-onyx-domain>/mcp/oauth/callback
   Onyx builds OAuth callback URLs from `WEB_DOMAIN`. Set `WEB_DOMAIN` to the URL that users open in their browser.
 </Warning>
 
+With **Register a client automatically**,
 Onyx checks that each sign-in response comes from the authorization server that Onyx sent the user to.
 If the response names a different server, or leaves out the server name when the server publishes that it sends it,
 the sign-in fails and Onyx does not use the response.
