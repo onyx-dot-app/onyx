@@ -1,10 +1,14 @@
-"""Unit tests for the cloud usage limit policies and their enforcement."""
+"""Unit tests for the usage limit policies, their windows and enforcement."""
 
-from unittest.mock import MagicMock, patch
+from collections.abc import Generator
+from datetime import datetime, timedelta, timezone
+from functools import partial
+from unittest.mock import ANY, MagicMock, patch
+from uuid import UUID
 
 import pytest
 
-from onyx.db.usage import UsageLimitExceededError, UsageType
+from onyx.db.usage import UsageLimitExceededError, UsagePeriod, UsageType
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server import usage_limits
@@ -23,23 +27,38 @@ from onyx.server.usage_limits import (
     CLOUD_PAID,
     CLOUD_TRIAL,
     NO_LIMIT,
+    PLAYGROUND,
+    TENANT_WEEK,
+    WHOLE_TRIAL,
     check_llm_cost_limit_for_provider,
     check_usage_and_raise,
     get_limit_for_usage_type,
+    period_for,
     policy_for_plan,
+    record_usage,
 )
 
 _TENANT = "tenant_test"
+
+
+# Cloud limits these. Image generations are limited on the playground only.
+_CLOUD_TYPES = {
+    UsageType.LLM_COST,
+    UsageType.CHUNKS_INDEXED,
+    UsageType.API_CALLS,
+    UsageType.NON_STREAMING_API_CALLS,
+}
 
 
 class TestPolicies:
     @pytest.mark.parametrize(
         "policy", [CLOUD_TRIAL, CLOUD_PAID], ids=lambda p: p.name.value
     )
-    def test_cloud_policies_cover_every_type_as_weekly_tenant_counters(
+    def test_cloud_policies_cover_their_types_as_weekly_tenant_counters(
         self, policy: LimitPolicy
     ) -> None:
-        for usage_type in UsageType:
+        assert set(policy.allowances) == _CLOUD_TYPES
+        for usage_type in _CLOUD_TYPES:
             allowance = policy.allowances[usage_type]
             assert allowance.scope == LimitScope.TENANT
             assert allowance.measure == LimitMeasure.COUNTER
@@ -47,14 +66,16 @@ class TestPolicies:
             assert allowance.override_field is not None
 
     def test_override_fields_name_the_plan(self) -> None:
-        for usage_type in UsageType:
+        for usage_type in _CLOUD_TYPES:
             trial = CLOUD_TRIAL.allowances[usage_type].override_field
             paid = CLOUD_PAID.allowances[usage_type].override_field
             assert trial is not None and trial.value.endswith("_trial")
             assert paid is not None and paid.value.endswith("_paid")
 
     def test_every_policy_name_has_one_policy(self) -> None:
-        assert {CLOUD_TRIAL.name, CLOUD_PAID.name} == set(LimitPolicyName)
+        assert {CLOUD_TRIAL.name, CLOUD_PAID.name, PLAYGROUND.name} == set(
+            LimitPolicyName
+        )
 
     def test_plan_selects_policy(self) -> None:
         assert policy_for_plan(True) is CLOUD_TRIAL
@@ -64,31 +85,9 @@ class TestPolicies:
         with pytest.raises(ValueError, match="needs a length"):
             LimitWindow(anchor=WindowAnchor.CALENDAR)
 
-    def test_counter_on_another_window_is_rejected(self) -> None:
-        daily = LimitWindow(anchor=WindowAnchor.CALENDAR, length_seconds=86400)
-        policy = LimitPolicy(
-            name=LimitPolicyName.CLOUD_TRIAL,
-            allowances={UsageType.LLM_COST: Allowance(limit=100, window=daily)},
-        )
-        with pytest.raises(ValueError, match="cannot read or write"):
-            usage_limits._require_supported_windows(policy)
-
-    def test_counter_on_another_window_is_never_measured(self) -> None:
-        daily = LimitWindow(anchor=WindowAnchor.CALENDAR, length_seconds=86400)
-        policy = LimitPolicy(
-            name=LimitPolicyName.CLOUD_TRIAL,
-            allowances={UsageType.LLM_COST: Allowance(limit=100, window=daily)},
-        )
-        with (
-            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
-            patch.object(usage_limits, "is_tenant_on_trial_fn", return_value=True),
-            patch.object(usage_limits, "policy_for_plan", return_value=policy),
-            patch.object(usage_limits, "get_limit_for_usage_type", return_value=100),
-            patch.object(usage_limits, "check_usage_limit") as read,
-            pytest.raises(RuntimeError, match="cannot read"),
-        ):
-            check_usage_and_raise(MagicMock(), UsageType.LLM_COST, _TENANT)
-        read.assert_not_called()
+    def test_non_positive_window_length_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="must be positive"):
+            LimitWindow(anchor=WindowAnchor.TENANT_START, length_seconds=0)
 
     def test_counter_without_window_is_rejected(self) -> None:
         with pytest.raises(ValueError, match="needs a window"):
@@ -211,6 +210,7 @@ class TestCheckUsageAndRaise:
                 usage_type=UsageType.API_CALLS,
                 limit=10,
                 pending_amount=1,
+                period=ANY,
             )
 
     @pytest.mark.parametrize(
@@ -309,3 +309,362 @@ class TestCheckLlmCostLimitForProvider:
                 tenant_id=_TENANT,
                 pending_amount=0,
             )
+
+
+_START = datetime(2026, 11, 25, 14, 7, tzinfo=timezone.utc)  # a Wednesday afternoon
+
+
+@pytest.fixture(autouse=True)
+def _empty_trial_start_warnings() -> Generator[None, None, None]:
+    """Every test starts with no recorded warnings and leaves none behind:
+    period_for records one whenever the trial start is missing."""
+    with patch.dict(usage_limits._trial_start_warned_at, {}, clear=True):
+        yield
+
+
+class TestPeriodFor:
+    def test_calendar_week_runs_monday_to_monday(self) -> None:
+        now = datetime(2026, 11, 27, 9, 0, tzinfo=timezone.utc)
+        week = LimitWindow(anchor=WindowAnchor.CALENDAR, length_seconds=604_800)
+        monday = datetime(2026, 11, 23, tzinfo=timezone.utc)
+        assert period_for(week, "t", now) == UsagePeriod(
+            anchor=WindowAnchor.CALENDAR, start=monday, end=monday + timedelta(days=7)
+        )
+
+    def test_calendar_day_is_honoured(self) -> None:
+        day = LimitWindow(anchor=WindowAnchor.CALENDAR, length_seconds=86_400)
+        now = datetime(2026, 11, 27, 9, 0, tzinfo=timezone.utc)
+        midnight = datetime(2026, 11, 27, tzinfo=timezone.utc)
+        assert period_for(day, "t", now) == UsagePeriod(
+            anchor=WindowAnchor.CALENDAR,
+            start=midnight,
+            end=midnight + timedelta(days=1),
+        )
+
+    @pytest.mark.parametrize(
+        ("elapsed", "window_number"),
+        [
+            (timedelta(0), 0),
+            (timedelta(days=6, hours=23, minutes=59), 0),
+            (timedelta(days=7), 1),
+            (timedelta(days=13, hours=23), 1),
+            (timedelta(days=14), 2),
+        ],
+    )
+    def test_tenant_week_counts_seven_days_from_the_trial_start(
+        self, elapsed: timedelta, window_number: int
+    ) -> None:
+        block_start = _START + timedelta(days=7 * window_number)
+        with patch.object(usage_limits, "tenant_trial_start_fn", return_value=_START):
+            assert period_for(TENANT_WEEK, "t", _START + elapsed) == UsagePeriod(
+                anchor=WindowAnchor.TENANT_START,
+                start=block_start,
+                end=block_start + timedelta(days=7),
+            )
+
+    def test_whole_trial_is_one_period_that_never_ends(self) -> None:
+        with patch.object(usage_limits, "tenant_trial_start_fn", return_value=_START):
+            assert period_for(
+                WHOLE_TRIAL, "t", _START + timedelta(days=20)
+            ) == UsagePeriod(anchor=WindowAnchor.TENANT_START, start=_START)
+
+    @pytest.mark.parametrize(
+        "start",
+        [None, _START.replace(tzinfo=None), _START + timedelta(days=1)],
+        ids=["missing", "naive", "in_the_future"],
+    )
+    def test_invalid_trial_start_falls_back_to_the_calendar_week(
+        self, start: datetime | None
+    ) -> None:
+        monday = datetime(2026, 11, 23, tzinfo=timezone.utc)
+        with (
+            patch.object(usage_limits, "tenant_trial_start_fn", return_value=start),
+            patch("onyx.db.usage.USAGE_LIMIT_WINDOW_SECONDS", 604_800),
+        ):
+            assert period_for(TENANT_WEEK, "t", _START) == UsagePeriod(
+                anchor=WindowAnchor.CALENDAR,
+                start=monday,
+                end=monday + timedelta(days=7),
+            )
+
+
+class TestLengthWithoutATrialStart:
+    def test_falls_back_to_calendar_periods_of_its_own_length(self) -> None:
+        """A one-day limit counted from the trial start falls back to calendar
+        days, not calendar weeks."""
+        one_day = LimitWindow(anchor=WindowAnchor.TENANT_START, length_seconds=86_400)
+        midnight = datetime(2026, 11, 25, tzinfo=timezone.utc)
+        with patch.object(usage_limits, "tenant_trial_start_fn", return_value=None):
+            assert period_for(one_day, "t", _START) == UsagePeriod(
+                anchor=WindowAnchor.CALENDAR,
+                start=midnight,
+                end=midnight + timedelta(days=1),
+            )
+
+
+class TestWholeTrialWithoutATrialStart:
+    @pytest.mark.parametrize(
+        "start",
+        [None, _START.replace(tzinfo=None), _START + timedelta(days=30)],
+        ids=["missing", "naive", "in_the_future"],
+    )
+    def test_counts_in_one_period_that_never_ends(self, start: datetime | None) -> None:
+        """A whole-trial limit must not reset weekly when the trial start is
+        missing: every week lands in the same period."""
+        with patch.object(usage_limits, "tenant_trial_start_fn", return_value=start):
+            this_week = period_for(WHOLE_TRIAL, "t", _START)
+            weeks_later = period_for(WHOLE_TRIAL, "t", _START + timedelta(days=20))
+        assert this_week == weeks_later
+        assert this_week.end is None
+
+
+class TestPlayground:
+    def test_policy_splits_cost_weekly_and_counts_chunks_for_the_whole_trial(
+        self,
+    ) -> None:
+        assert PLAYGROUND.allowances[UsageType.LLM_COST].window == TENANT_WEEK
+        assert PLAYGROUND.allowances[UsageType.CHUNKS_INDEXED].window == WHOLE_TRIAL
+        assert UsageType.API_CALLS not in PLAYGROUND.allowances
+        assert UsageType.NON_STREAMING_API_CALLS not in PLAYGROUND.allowances
+
+    def test_every_tenant_is_held_to_the_playground_policy(self) -> None:
+        with patch.object(usage_limits, "IS_PLAYGROUND", True):
+            assert policy_for_plan(True) is PLAYGROUND
+            assert policy_for_plan(False) is PLAYGROUND
+
+    def test_check_skips_the_billing_lookup(self) -> None:
+        with (
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "is_tenant_on_trial_fn") as billing,
+            patch.object(usage_limits, "check_usage_limit"),
+        ):
+            check_usage_and_raise(MagicMock(), UsageType.LLM_COST, _TENANT)
+            billing.assert_not_called()
+
+    def test_api_calls_are_not_limited(self) -> None:
+        with (
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "check_usage_limit") as read,
+        ):
+            check_usage_and_raise(
+                MagicMock(), UsageType.API_CALLS, _TENANT, pending_amount=1
+            )
+            read.assert_not_called()
+
+    def test_cost_is_read_from_the_current_tenant_week_row(self) -> None:
+        session = MagicMock()
+        with (
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "tenant_trial_start_fn", return_value=_START),
+            patch.object(usage_limits, "check_usage_limit") as read,
+        ):
+            check_usage_and_raise(session, UsageType.LLM_COST, _TENANT)
+        period = read.call_args.kwargs["period"]
+        assert period.anchor == WindowAnchor.TENANT_START
+        assert period.start >= _START
+        assert (period.start - _START) % timedelta(days=7) == timedelta(0)
+        assert period.end == period.start + timedelta(days=7)
+        assert (
+            read.call_args.kwargs["limit"]
+            == PLAYGROUND.allowances[UsageType.LLM_COST].limit
+        )
+
+
+class TestRecordUsage:
+    def test_cloud_adds_to_the_calendar_week_row(self) -> None:
+        session = MagicMock()
+        with (
+            patch.object(usage_limits, "_INCREMENT_POLICY", CLOUD_TRIAL),
+            patch.object(usage_limits.tenant_usage_db, "increment_usage") as add,
+            patch.object(usage_limits, "is_tenant_on_trial_fn") as billing,
+        ):
+            record_usage(session, UsageType.LLM_COST, 12.5, _TENANT)
+        billing.assert_not_called()
+        add.assert_called_once_with(
+            session,
+            UsageType.LLM_COST,
+            12.5,
+            period_for(CALENDAR_WEEK, _TENANT),
+        )
+
+    def test_playground_adds_to_the_same_row_the_check_reads(self) -> None:
+        now = _START + timedelta(days=9)
+        with (
+            patch.object(usage_limits, "_INCREMENT_POLICY", PLAYGROUND),
+            patch.object(usage_limits, "tenant_trial_start_fn", return_value=_START),
+            patch.object(usage_limits.tenant_usage_db, "increment_usage") as add,
+            patch.object(usage_limits, "datetime") as clock,
+        ):
+            clock.now.return_value = now
+            record_usage(MagicMock(), UsageType.LLM_COST, 1, _TENANT)
+        assert add.call_args.args[3] == UsagePeriod(
+            anchor=WindowAnchor.TENANT_START,
+            start=_START + timedelta(days=7),
+            end=_START + timedelta(days=14),
+        )
+
+    def test_type_the_policy_does_not_list_uses_the_default_row(self) -> None:
+        with (
+            patch.object(usage_limits, "_INCREMENT_POLICY", PLAYGROUND),
+            patch.object(usage_limits.tenant_usage_db, "increment_usage") as add,
+        ):
+            record_usage(MagicMock(), UsageType.API_CALLS, 1, _TENANT)
+        assert add.call_args.args[3] is None
+
+
+class TestPlaygroundOverrides:
+    def test_override_from_the_control_plane_replaces_the_amount(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=15000),
+            patch.object(usage_limits, "_get_tenant_override") as legacy,
+        ):
+            assert get_limit_for_usage_type(UsageType.LLM_COST, True, _TENANT) == 15000
+        legacy.assert_not_called()
+
+    def test_no_override_means_the_playground_amount(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=None),
+        ):
+            assert (
+                get_limit_for_usage_type(UsageType.CHUNKS_INDEXED, True, _TENANT)
+                == PLAYGROUND.allowances[UsageType.CHUNKS_INDEXED].limit
+            )
+
+    def test_cloud_never_reads_the_playground_source(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", False),
+            patch.object(usage_limits, "tenant_limit_override_fn") as playground,
+            patch.object(usage_limits, "_get_tenant_override", return_value=None),
+        ):
+            get_limit_for_usage_type(UsageType.LLM_COST, True, _TENANT)
+        playground.assert_not_called()
+
+
+class TestMissingTrialStartWarning:
+    def test_warns_once_an_hour_per_tenant(self) -> None:
+        with (
+            patch.object(usage_limits, "tenant_trial_start_fn", return_value=None),
+            patch.object(usage_limits, "logger") as log,
+            patch.object(usage_limits.time, "monotonic", side_effect=[0, 10, 10, 4000]),
+        ):
+            period_for(TENANT_WEEK, "t1", _START)
+            period_for(TENANT_WEEK, "t1", _START)
+            period_for(TENANT_WEEK, "t2", _START)
+            period_for(TENANT_WEEK, "t1", _START)
+        warned = [c.args[1] for c in log.warning.call_args_list]
+        assert warned == ["t1", "t2", "t1"]
+
+
+_USER = UUID("00000000-0000-0000-0000-000000000001")
+
+
+class TestImageGenerationsPerUser:
+    """The playground allows each user 5 chat images for the whole trial,
+    counted from the images their chats already generated."""
+
+    def test_the_playground_limits_images_per_user_by_counting_rows(self) -> None:
+        allowance = PLAYGROUND.allowances[UsageType.IMAGE_GENERATIONS]
+        assert allowance.scope == LimitScope.USER
+        assert allowance.measure == LimitMeasure.DERIVED
+        assert allowance.window is None
+        assert UsageType.IMAGE_GENERATIONS not in CLOUD_TRIAL.allowances
+        assert UsageType.IMAGE_GENERATIONS not in CLOUD_PAID.allowances
+
+    def test_a_counter_cannot_count_one_user(self) -> None:
+        with pytest.raises(ValueError):
+            Allowance(limit=5, scope=LimitScope.USER, window=CALENDAR_WEEK)
+
+    def test_a_derived_count_cannot_have_a_window_yet(self) -> None:
+        with pytest.raises(ValueError):
+            Allowance(limit=5, measure=LimitMeasure.DERIVED, window=CALENDAR_WEEK)
+
+    @pytest.mark.parametrize(
+        ("playground", "enabled", "limited"),
+        [(True, True, True), (False, True, False), (True, False, False)],
+    )
+    def test_only_the_playground_limits_images(
+        self, playground: bool, enabled: bool, limited: bool
+    ) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", playground),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", enabled),
+        ):
+            assert (
+                usage_limits.is_usage_type_limited(UsageType.IMAGE_GENERATIONS)
+                is limited
+            )
+
+    @pytest.mark.parametrize(("used", "refused"), [(4, False), (5, True)])
+    def test_refuses_the_image_after_the_fifth(self, used: int, refused: bool) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=None),
+            patch.object(
+                usage_limits.tenant_usage_db,
+                "count_generated_images",
+                return_value=used,
+            ) as count,
+        ):
+            limit = PLAYGROUND.allowances[UsageType.IMAGE_GENERATIONS].limit
+            call = partial(
+                check_usage_and_raise,
+                MagicMock(),
+                UsageType.IMAGE_GENERATIONS,
+                "t",
+                pending_amount=1,
+                user_id=_USER,
+            )
+            if refused and used >= limit:
+                with pytest.raises(OnyxError) as exc_info:
+                    call()
+                assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+                assert f"used your {limit} images" in exc_info.value.detail
+            else:
+                call()
+        count.assert_called_once_with(ANY, _USER)
+
+    def test_a_request_without_a_user_is_not_counted(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(
+                usage_limits.tenant_usage_db, "count_generated_images"
+            ) as count,
+        ):
+            check_usage_and_raise(
+                MagicMock(), UsageType.IMAGE_GENERATIONS, "t", pending_amount=1
+            )
+        count.assert_not_called()
+
+    def test_cloud_neither_looks_up_billing_nor_counts(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", False),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "is_tenant_on_trial_fn") as billing,
+            patch.object(
+                usage_limits.tenant_usage_db, "count_generated_images"
+            ) as count,
+        ):
+            check_usage_and_raise(
+                MagicMock(),
+                UsageType.IMAGE_GENERATIONS,
+                "t",
+                pending_amount=1,
+                user_id=_USER,
+            )
+        billing.assert_not_called()
+        count.assert_not_called()
+
+    def test_adding_usage_writes_nothing_for_a_derived_count(self) -> None:
+        with (
+            patch.object(usage_limits, "_INCREMENT_POLICY", PLAYGROUND),
+            patch.object(usage_limits.tenant_usage_db, "increment_usage") as add,
+        ):
+            record_usage(MagicMock(), UsageType.IMAGE_GENERATIONS, 1, "t")
+        add.assert_not_called()

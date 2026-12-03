@@ -202,16 +202,21 @@ def test_other_user_cannot_mutate_personal_skill(
     assert name in _user_custom_names(basic_user)
 
 
-def test_create_personal_skill_rejects_reserved_slug(
+def test_create_personal_skill_rejects_the_onyx_name_and_takes_a_built_in_name(
     basic_user: DATestUser,
 ) -> None:
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
-        SkillManager.create_personal(basic_user, name="slack")
-    response = exc_info.value.response
-    assert response.status_code == 400
-    body = response.json()
-    detail = str(body.get("detail") or body)
-    assert "reserved" in detail.lower()
+    slack = SkillManager.create_personal(basic_user, name="slack")
+    try:
+        assert slack.name == "slack"
+        with pytest.raises(httpx.HTTPStatusError) as exc_info:
+            SkillManager.create_personal(basic_user, name="onyx")
+        response = exc_info.value.response
+        assert response.status_code == 400
+        body = response.json()
+        detail = str(body.get("detail") or body)
+        assert "reserved" in detail.lower()
+    finally:
+        SkillManager.delete_personal(slack, basic_user)
 
 
 def test_duplicate_name_across_users(
@@ -227,7 +232,7 @@ def test_duplicate_name_across_users(
     assert second.enabled is True
 
 
-def test_same_name_enable_requires_explicit_replacement(
+def test_a_shared_skill_with_the_name_of_an_own_skill_turns_on_too(
     basic_user: DATestUser,
     other_basic_user: DATestUser,
 ) -> None:
@@ -250,20 +255,30 @@ def test_same_name_enable_requires_explicit_replacement(
         for skill in SkillManager.list_for_user(basic_user).customs
         if skill.id == second.id
     ] == [False]
+    # The sharer's handle: the local part of their email as one name segment.
+    sharer = other_basic_user.email.split("@")[0].replace("_", "-")
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
-        SkillManager.set_enabled(second, basic_user, True)
-    assert exc_info.value.response.status_code == 409
-    assert exc_info.value.response.json()["error_code"] == "SKILL_NAME_CONFLICT"
-
-    SkillManager.set_enabled(second, basic_user, True, replace_conflict=True)
+    SkillManager.set_enabled(second, basic_user, True)
     matching = [
         skill
         for skill in SkillManager.list_for_user(basic_user).customs
         if skill.name == name
     ]
     assert len(matching) == 2
-    assert [skill.id for skill in matching if skill.enabled] == [second.id]
+    assert all(skill.enabled and skill.name_in_use is None for skill in matching)
+    listed = client.get(
+        f"{API_SERVER_URL}/plugins/chat-skills", headers=basic_user.headers
+    )
+    listed.raise_for_status()
+    assert {
+        skill["plugin_id"]: skill["name"]
+        for skill in listed.json()
+        if skill["plugin_id"] in (str(first.id), str(second.id))
+    } == {str(first.id): f"uploads:{name}", str(second.id): f"{sharer}:{name}"}
+    second_listed = next(
+        skill for skill in listed.json() if skill["plugin_id"] == str(second.id)
+    )
+    assert second_listed["source"] == other_basic_user.email
 
 
 def test_personal_and_shared_skills_can_have_the_same_name(

@@ -286,7 +286,9 @@ Standard integration tests. Every test in `backend/tests/integration` runs again
 mock anything in these tests. Prefer writing integration tests (or External Dependency Unit Tests if mocking/internal
 verification is necessary) over any other type of test.
 
-Tests are parallelized at a directory level.
+CI runs most suites as one pool and splits it into jobs of equal duration, so tests from
+different directories share a job. The durations come from the last main run. The committed
+`backend/tests/integration/.test_durations` covers tests that run did not.
 
 When writing integration tests, make sure to check the root `conftest.py` for useful fixtures + the `backend/tests/integration/common_utils` directory for utilities. Prefer (if one exists), calling the appropriate Manager
 class in the utils over directly calling the APIs with a library like `requests`. Prefer using fixtures rather than

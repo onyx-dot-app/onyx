@@ -7,7 +7,7 @@ import { toast } from "@opal/layouts";
 import { usePanel } from "@/lib/customize/hooks";
 import { newSkillHref, pluginHref } from "@/lib/customize/paths";
 import { stageSkillCreationDraft } from "@/lib/skills/creationDraft";
-import { useRefreshPluginLists } from "@/lib/skills/hooks";
+import { useNameInUseCopy, useRefreshPluginLists } from "@/lib/skills/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import UploadPluginModal from "@/sections/modals/plugins/UploadPluginModal";
 
@@ -29,6 +29,7 @@ export default function UploadPluginFlow({
   const panel = usePanel();
   const navigation = useNavigation();
   const revalidate = useRefreshPluginLists();
+  const nameInUseCopy = useNameInUseCopy();
   const { mutate } = useSWRConfig();
   return (
     <UploadPluginModal
@@ -39,10 +40,7 @@ export default function UploadPluginFlow({
         onClose();
         navigation.go(newSkillHref(stageSkillCreationDraft(draft)));
       }}
-      onSaved={(
-        { target, plugin, unchanged, name_conflicts },
-        needsAttention
-      ) => {
+      onSaved={({ target, plugin, unchanged }, needsAttention) => {
         onClose();
         revalidate();
         // The plugin page can be open already, and the navigation below then
@@ -55,16 +53,8 @@ export default function UploadPluginFlow({
         };
         if (unchanged) {
           toast.info(uploadCopy("saved.unchanged", values));
-        } else if (name_conflicts.length > 0) {
-          toast.warning(
-            uploadCopy(
-              target.kind === "new_version" ? "saved.clash" : "saved.off",
-              {
-                ...values,
-                names: name_conflicts.join(", "),
-              }
-            )
-          );
+        } else if (plugin.name_in_use) {
+          toast.warning(nameInUseCopy(plugin.name_in_use));
         } else {
           toast.success(
             target.kind === "new_version"

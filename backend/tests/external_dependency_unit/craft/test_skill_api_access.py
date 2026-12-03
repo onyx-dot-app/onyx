@@ -51,6 +51,7 @@ from onyx.server.features.skill.models import (
 )
 from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.bundle import SKILL_MD_NAME, build_single_file_bundle, build_skill_md
+from onyx.skills.naming import RESERVED_NAME_DETAIL
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_external_app,
@@ -168,7 +169,7 @@ def test_viewer_share_cannot_patch_skill(
     assert exc_info.value.error_code == OnyxErrorCode.NOT_FOUND
 
 
-def test_create_reserved_name_rejects_from_bundle_metadata(
+def test_create_onyx_name_rejects_from_bundle_metadata(
     db_session: Session,
     test_user: User,  # noqa: ARG001
 ) -> None:
@@ -176,8 +177,8 @@ def test_create_reserved_name_rejects_from_bundle_metadata(
     bundle = build_single_file_bundle(
         SKILL_MD_NAME,
         build_skill_md(
-            name="pptx",
-            description="Reserved built-in name",
+            name="onyx",
+            description="Reserved namespace",
             instructions_markdown="Do the thing.",
         ).encode("utf-8"),
     )
@@ -190,7 +191,7 @@ def test_create_reserved_name_rejects_from_bundle_metadata(
         )
 
     assert exc_info.value.error_code == OnyxErrorCode.INVALID_INPUT
-    assert exc_info.value.detail == "skill name 'pptx' is reserved"
+    assert exc_info.value.detail == RESERVED_NAME_DETAIL
 
 
 def test_editor_create_rejects_whitespace_only_fields(
@@ -509,7 +510,8 @@ def test_required_creation_preserves_same_name_personal_preference(
         db_session=db_session,
     )
     assert response.enabled
-    assert db_session.get(UserPluginPreference, (owner.id, response.id)) is None
+    new_preference = db_session.get(UserPluginPreference, (owner.id, response.id))
+    assert new_preference is not None and new_preference.enabled
     personal_preference = db_session.get(UserPluginPreference, (owner.id, personal.id))
     assert personal_preference is not None and personal_preference.enabled
     share_current_user_skill(

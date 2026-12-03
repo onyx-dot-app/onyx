@@ -15913,15 +15913,6 @@
           "configureButton": "Configurer l’accès"
         }
       },
-      "nameConflict": {
-        "body": "La nouvelle compétence démarrera désactivée. Vous pouvez changer celle qui est active depuis la page Compétences.",
-        "confirmButton": {
-          "label": "Créer quand même",
-          "pendingLabel": "Création..."
-        },
-        "description": "Vous avez déjà une compétence activée portant ce nom.",
-        "title": "Créer une autre compétence “{name}” ?"
-      },
       "preview": {
         "closeButton": {
           "label": "Fermer"
@@ -16139,23 +16130,11 @@
       "search": {
         "placeholder": "Rechercher des compétences..."
       },
-      "switchModal": {
-        "body": "Continuer désactivera la compétence actuellement activée et activera celle-ci.",
-        "description": "Une seule compétence nommée « {name} » peut être activée à la fois.",
-        "submit": {
-          "label": "Changer",
-          "pendingLabel": "Changement..."
-        },
-        "title": "Activer « {name} » ?",
-        "descriptionNamed": "{names} utilise déjà un nom de compétence que « {name} » utilise aussi. Un seul peut être activé à la fois.",
-        "bodyNamed": "Activer « {name} » désactive {names}."
-      },
       "toasts": {
         "disableFailed": "Échec de la désactivation de {name}",
         "enableFailed": "Échec de l'activation de {name}",
         "refreshFailed": "{name} a été mise à jour, mais la liste des compétences n'a pas pu être actualisée.",
-        "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification.",
-        "requiredHolder": "Impossible d'activer {name}. Une compétence obligatoire porte déjà ce nom."
+        "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification."
       }
     },
     "sections": {
@@ -16544,8 +16523,6 @@
         "newPlugin": "Nouveau plugin : {name}",
         "unchanged": "Aucun changement. {name} est déjà à la version Onyx {version}."
       },
-      "willBeOff": "Le plugin est enregistré désactivé. {names} a déjà une compétence du même nom.",
-      "willClash": "{names} a déjà une compétence du même nom. Une seule d'entre elles peut être activée.",
       "saveAsNew": {
         "label": "Enregistrer comme Nouveau Plugin",
         "description": "Le plugin qui porte ce nom reste inchangé."
@@ -16576,9 +16553,7 @@
       "saved": {
         "newPlugin": "{name} ajouté.",
         "newVersion": "{name} mis à jour vers la version Onyx {version}.",
-        "unchanged": "Aucun changement. {name} est déjà à la version Onyx {version}.",
-        "off": "{name} ajouté. Il est désactivé car {names} a déjà une compétence du même nom.",
-        "clash": "{name} a été mis à jour vers la version Onyx {version}. {names} a déjà une compétence du même nom, une seule d'entre elles est donc activée."
+        "unchanged": "Aucun changement. {name} est déjà à la version Onyx {version}."
       }
     },
     "turnOn": {
@@ -16591,7 +16566,7 @@
       "status": {
         "ok": "Prêt",
         "blocked": "Impossible d'installer",
-        "not_supported": "Non pris en charge"
+        "not_supported": "Pas encore pris en charge"
       },
       "scope": {
         "personal": "Personnel",
@@ -16612,9 +16587,9 @@
         "version": "v{version}",
         "willInstall": "Sera installé",
         "skills": "{count, plural, one {Compétence} other {Compétences}} : {names}",
+        "remoteSource": "Depuis {repository}",
         "showUnusable": "{count, plural, one {Afficher # entrée qu'Onyx ne peut pas utiliser} other {Afficher # entrées qu'Onyx ne peut pas utiliser}}",
-        "hideUnusable": "Masquer les entrées qu'Onyx ne peut pas utiliser",
-        "summary": "{ready} Prêts · {blocked} Impossible à installer · {unsupported} Non pris en charge"
+        "hideUnusable": "Masquer les entrées qu'Onyx ne peut pas utiliser"
       },
       "add": {
         "menuItem": "Ajouter un marketplace",
@@ -16735,10 +16710,8 @@
       "readOnly": "Votre administrateur gère cette marketplace.",
       "reason": {
         "skills_and_mcp_only": "Onyx n'exécute que des skills et des serveurs MCP.",
-        "pastLimit": "Onyx n'a pas lu ce dépôt.",
-        "external_repository_limit": "Onyx synchronise au plus {limit} dépôts externes par marketplace.",
-        "external_repository_limit_without_login": "Connectez GitHub pour synchroniser plus de {limit} dépôts externes.",
-        "limitTitle": "Certains plugins viennent de dépôts qu'Onyx n'a pas lus"
+        "sync_limit": "Cette synchronisation a atteint sa limite de taille ou de durée avant ce plugin. Synchronisez à nouveau pour l'ajouter ou le mettre à jour.",
+        "unusedParts": "Contient {parts}, qu'Onyx n'exécute pas encore."
       },
       "errors": {
         "rateLimited": "La limite de l'API GitHub est atteinte. Réessayez dans quelques minutes. Connectez GitHub pour augmenter la limite.",
@@ -16938,7 +16911,7 @@
         "clear": "Afficher tous les plugins"
       },
       "integrations": "{available} intégrations disponibles sur {needed}",
-      "nameHeld": "Désactivé : {names} utilise le même nom de compétence"
+      "nameInUse": "Non chargé : {name} est déjà utilisé par {plugin} ({source})"
     },
     "skillPage": {
       "title": "Compétence",

@@ -147,7 +147,7 @@ deferred `chat_message.skill_messages`, which only
 response in its accepted input, with its records in its metadata
 (`chat/models.py:ChatInputMetadata`). History puts one user-role `<skill>`
 message for each pick right after the message that picked it (id
-`<message id>:skill:<version id>`), built from the stored message:
+`<message id>:skill:<version id>:<skill path>`), built from the stored message:
 `chat/chat_utils.py:convert_chat_history` for a question and
 `chat/models.py:accepted_input_messages` for an accepted send.
 Old turns never read the skill again, so their prompt stays the same after

@@ -1,13 +1,10 @@
 import { FetchError } from "@/lib/fetcher";
 import {
   bulkUpdateSkills,
-  createCustomSkillFromEditor,
   deletePlugin,
-  isSkillNameConflict,
   isSkillVersionStale,
   patchPlugin,
   setSkillEnabled,
-  skillNameConflictNames,
 } from "@/lib/skills/api";
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -39,44 +36,14 @@ describe("skills API", () => {
     global.fetch = fetchMock;
   });
 
-  it("sends the confirmed disabled state through editor creation", async () => {
-    await createCustomSkillFromEditor({
-      name: "report-writer",
-      description: "Writes reports",
-      instructions_markdown: "Write the report.",
-      auto_enable: false,
-    });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]![0]).toBe("/api/plugins/editor");
-    expect(
-      (fetchMock.mock.calls[0]![1]!.body as FormData).get("auto_enable")
-    ).toBe("false");
-  });
-
-  it("reads a name conflict and its names from the server error", async () => {
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse(409, {
-        error_code: "SKILL_NAME_CONFLICT",
-        detail: "Another skill named report-writer is on.",
-        conflict_names: ["report-writer"],
-      })
-    );
-
-    const error = await rejection(setSkillEnabled("skill-1", true));
+  it("sends only the enabled state", async () => {
+    await setSkillEnabled("skill-1", true);
 
     expect(fetchMock).toHaveBeenCalledWith("/api/plugins/skill-1/enabled", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: true, replace_conflict: false }),
+      body: JSON.stringify({ enabled: true }),
     });
-    expect(error).toBeInstanceOf(FetchError);
-    expect((error as FetchError).message).toBe(
-      "Another skill named report-writer is on."
-    );
-    expect(isSkillNameConflict(error)).toBe(true);
-    expect(isSkillVersionStale(error)).toBe(false);
-    expect(skillNameConflictNames(error)).toEqual(["report-writer"]);
   });
 
   it("reads a stale version from the server error", async () => {
@@ -93,19 +60,6 @@ describe("skills API", () => {
 
     expect(fetchMock.mock.calls[0]![0]).toBe("/api/plugins/skill-1");
     expect(isSkillVersionStale(error)).toBe(true);
-    expect(isSkillNameConflict(error)).toBe(false);
-    expect(skillNameConflictNames(error)).toEqual([]);
-  });
-
-  it("recognizes only the dedicated skill-name conflict", () => {
-    expect(
-      isSkillNameConflict(
-        new FetchError("Different conflict", 409, {
-          error_code: "DUPLICATE_RESOURCE",
-        })
-      )
-    ).toBe(false);
-    expect(isSkillNameConflict(new Error("No structured code"))).toBe(false);
   });
 
   it("keeps a FetchError when the error body is not JSON", async () => {

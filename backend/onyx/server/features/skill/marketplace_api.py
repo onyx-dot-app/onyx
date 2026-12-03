@@ -1,5 +1,7 @@
 """Every route authorizes before any GitHub call."""
 
+from time import monotonic
+from typing import Final
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
@@ -46,19 +48,26 @@ from onyx.server.features.skill.marketplace_models import (
 from onyx.server.models import MinimalUserSnapshot
 from onyx.skills.marketplace.compare import entry_result
 from onyx.skills.marketplace.models import (
+    CompleteMarketplace,
+    FailedMarketplace,
     GitHubMarketplaceConfig,
+    LocalPlugin,
     MarketplaceEntryResult,
+    MarketplaceEntryStatus,
+    ReadBudget,
     ReadyPlugin,
+    RemotePlugin,
 )
 from onyx.skills.marketplace.provider import (
     GitHubMarketplaceAdapter,
     marketplace_config,
 )
+from onyx.skills.marketplace.reader import build_entries, read_marketplace_archive
 from onyx.skills.marketplace.sync import (
     marketplace_syncing,
-    read_marketplace_repository,
     request_marketplace_sync,
 )
+from onyx.skills.models import PluginNeed
 from onyx.utils.github import (
     GitHubRevision,
     GitHubSource,
@@ -69,6 +78,9 @@ from onyx.utils.github import (
 router = APIRouter(prefix="/marketplaces")
 
 _MARKETPLACE_CLEANUP = "marketplace delete cleanup"
+# A catalog of many large local entries cannot hold a request for long; the
+# sync reads the entries past this.
+PREVIEW_BUDGET: Final = ReadBudget(max_bytes=64 * 1024 * 1024, seconds=20)
 
 
 def _is_manager(user: User, http_request: Request) -> bool:
@@ -177,6 +189,7 @@ def _detail(
                 status=entry.status,
                 reason=entry.reason,
                 reason_code=entry.reason_code,
+                unused_parts=entry.unused_parts,
                 plugin_id=plugins[entry.key].id if entry.key in plugins else None,
             )
             for entry in entries
@@ -224,33 +237,59 @@ def preview_marketplace(
     # End the read transaction before the GitHub calls.
     db_session.commit()
     config, default_branch = _source_config(request, authorization)
-    read = read_marketplace_repository(
-        GitHubMarketplaceAdapter(config, authorization), config.folder
+    adapter = GitHubMarketplaceAdapter(config, authorization)
+    revision, repository, read = read_marketplace_archive(adapter, config.folder)
+    catalog = read.entries if isinstance(read, CompleteMarketplace) else ()
+    # Other repositories are not read, so the preview stays fast; the sync
+    # reads them.
+    built_entries = build_entries(
+        catalog,
+        repository,
+        None,
+        PREVIEW_BUDGET,
+        lambda _names: {},
+        started=monotonic(),
     )
-    integrations = integrations_for_needs(user, db_session)
-    added_personal, added_company = source_added_for(
-        config, user.id, db_session, default_branch
-    )
-    entries: list[MarketplacePreviewEntry] = []
-    for entry in read.entries:
-        result = entry_result(entry)
-        if not isinstance(entry, ReadyPlugin):
-            entries.append(
-                MarketplacePreviewEntry(
-                    key=result.key,
-                    path=result.path,
-                    status=result.status,
-                    reason=result.reason,
-                    reason_code=result.reason_code,
-                )
+    # The generator holds the marketplace files only for the local entries.
+    del repository
+    previews: dict[str, MarketplacePreviewEntry] = {}
+    # The needs of each ready entry, turned into views after the builds, so
+    # no transaction is open while they run.
+    needs_by_key: dict[str, list[PluginNeed]] = {}
+    for entry in built_entries:
+        if isinstance(entry, LocalPlugin | RemotePlugin):
+            # A remote entry, or one past the preview's budget; the preview
+            # shows what the marketplace file says about it.
+            description = entry.entry.get("description")
+            version = entry.entry.get("version")
+            previews[entry.entry_key] = MarketplacePreviewEntry(
+                key=entry.entry_key,
+                path=None,
+                status=MarketplaceEntryStatus.CHECKED_DURING_SYNC,
+                reason=None,
+                description=description if isinstance(description, str) else None,
+                version=version if isinstance(version, str) else None,
+                source=f"{entry.source.owner}/{entry.source.repo}"
+                if isinstance(entry, RemotePlugin)
+                else None,
             )
-            continue
-        manifest = entry.bundle.manifest
-        entries.append(
-            MarketplacePreviewEntry(
+        elif not isinstance(entry, ReadyPlugin):
+            result = entry_result(entry)
+            previews[entry.entry_key] = MarketplacePreviewEntry(
                 key=result.key,
                 path=result.path,
                 status=result.status,
+                reason=result.reason,
+                reason_code=result.reason_code,
+                unused_parts=result.unused_parts,
+            )
+        else:
+            manifest = entry.bundle.manifest
+            needs_by_key[entry.entry_key] = entry.bundle.needs
+            previews[entry.entry_key] = MarketplacePreviewEntry(
+                key=entry.entry_key,
+                path=entry.path,
+                status=MarketplaceEntryStatus.OK,
                 reason=None,
                 description=manifest.description,
                 version=manifest.version,
@@ -260,19 +299,23 @@ def preview_marketplace(
                     )
                     for skill in entry.bundle.skills
                 ],
-                needs=need_views(entry.bundle.needs, integrations),
                 warnings=entry.bundle.warnings,
             )
-        )
+    integrations = integrations_for_needs(user, db_session)
+    for key, needs in needs_by_key.items():
+        previews[key].needs = need_views(needs, integrations)
+    added_personal, added_company = source_added_for(
+        config, user.id, db_session, default_branch
+    )
     return MarketplacePreviewResponse(
         repository=config.repository,
         folder=config.folder,
         ref=config.ref,
-        revision=read.revision,
-        status="failed" if read.failure is not None else "complete",
-        name=read.name,
-        reason=read.failure,
-        entries=entries,
+        revision=revision,
+        status="complete" if isinstance(read, CompleteMarketplace) else "failed",
+        name=read.name if isinstance(read, CompleteMarketplace) else None,
+        reason=read.reason if isinstance(read, FailedMarketplace) else None,
+        entries=[previews[entry.entry_key] for entry in catalog],
         added_personal=added_personal,
         added_company=added_company,
     )

@@ -49,7 +49,9 @@
   and install settings change in Onyx; a personal one has neither. On the web, the Plugins tab Add menu
   (`sections/customize/AddSkillMenu.tsx`) has Add marketplace
   (`sections/marketplaces/AddMarketplaceModal.tsx`: source, then a confirm
-  step with the resolved source and each entry's Will install list). A Marketplaces
+  step with the resolved source, a Will install list for each ready entry, and
+  each `CHECKED_DURING_SYNC` entry with what the marketplace file says about
+  it). A Marketplaces
   section below the plugin list (`CustomizePluginsPage`, `id="marketplaces"`, in
   both panels; `/app/customize/plugins/marketplaces` redirects to the tab) has
   the table (`sections/marketplaces/MarketplacesTable.tsx`); Add marketplace is
@@ -195,7 +197,7 @@
   does not change what earlier turns see. A skill that cannot be read when
   the message is accepted is not applied. In a turn with the sandbox tools,
   the SKILL.md (from `skills_read` or a pick) of a skill with other files
-  starts with a `Skill files: /var/lib/onyx/skills/<name>/ (read-only)` line that tells
+  starts with a `Skill files: /var/lib/onyx/skills/<folder>/ (read-only)` line that tells
   the model to call `load_skill` first (`skills/content.py:read_chat_skills_md`;
   a custom version with no `file_manifest` keeps the line).
   `load_skill` copies the skill's files, built-in or custom, at the version
@@ -213,8 +215,9 @@
   `skill` row id, with `built_in_skill_id` set.
   In the chat input, `@` at the start of a word opens a picker of these
   skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
-  filtered by name prefix without case. In an incognito, multi-model or
-  Deep Research chat the picker leaves built-ins out (`useChatSkills({ builtIns })`).
+  filtered without case by a prefix of the full name or of its last `:`
+  segment. A row with a source prefix also shows the source. In an incognito, multi-model or
+  Deep Research chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
   A row shows the skill's short
   description when it has one, else its description. A skill change in the
   library, the skill editor, a plugin's Skills tab or an app connection
@@ -246,20 +249,20 @@
   gets no mentions.
 
 When it fails:
-- A bundle with bad frontmatter, an unsafe path, a reserved name, or a
-  `.template` file is rejected with a message. A direct upload over a size or
-  file count limit is rejected with a 413 that names the limit. Batch uploads
+- A bundle with bad frontmatter, an unsafe path, the reserved name `onyx`
+  for a skill or plugin, or a `.template` file is rejected with a message.
+  A direct upload over a size limit, or one that takes the user past
+  `skills/limits.py:SKILL_WRITE_MAX_FILES` files, is rejected with a 413 that names the limit. Batch uploads
   list the Skill in `not_imported`.
   A frontmatter field that Onyx does not read (`license`, `compatibility`,
   `metadata`, `allowed-tools`) with a value it cannot read is kept as written
   and does not block the skill. Messages name the field in plain words.
-- Turning on a skill whose name another enabled skill the user can see uses
-  returns a name conflict. The client can retry with `replace_conflict` to
-  switch skills. The kept choice of a skill the user can no longer see neither
-  blocks the switch nor changes.
-- When two enabled skills still share a name, for example after a share or a
-  publish, the sandbox gets one of them by the name order. The other shows as
-  off.
+- When two skills still share a name after the source prefix, for example
+  the same repository added as a personal and a company marketplace, chat
+  gets the first (Architecture, Skill names). The plugin of the other
+  stays on and shows "Not loaded" with the name, and the plugin and source
+  that use it (`SkillResponse.name_in_use`, filled by
+  `db/skill.py:skill_user_states`).
 - A required skill rejects a toggle.
 
 ---
@@ -292,12 +295,12 @@ chat turn: load_skill            tools/tool_implementations/sandbox/sandbox_tool
                                          version the user runs and its recorded size
          _assemble_skills                one fit loop: whole plugins within 900 MB and
                                          10,000 files; built-ins from disk, custom from
-                                         the FileStore bundle of that version, in a
-                                         folder named by plugin.name, also written
-                                         to its SKILL.md frontmatter name (each
-                                         skill folder of a plugin version in its own
-                                         folder); resolves ${CLAUDE_SKILL_DIR}
-  -> HarnessSandbox.install_skill   one skill into /var/lib/onyx/skills/<name>
+                                         the FileStore bundle of that version; each
+                                         skill in the folder of its name
+                                         (skills/naming.py), also written to its
+                                         SKILL.md frontmatter name; resolves
+                                         ${CLAUDE_SKILL_DIR}
+  -> HarnessSandbox.install_skill   one skill into /var/lib/onyx/skills/<folder>
 ```
 
 **One data model.** A custom skill is a plugin (`db/plugin.py`,
@@ -318,7 +321,7 @@ preference lock, then plugin rows in id order.
 
 **The runtime gate.** `db/skill.py:list_runtime_skills_for_user` decides what
 a sandbox gets. It combines visibility, enablement
-and the name order (`_user_skill_selection`), bundle validity
+and the skill names (`_user_skill_selection`), bundle validity
 (`is_valid` of the version the user runs not false), the built-in app skills
 the user gets ([[#built-in-app-skill-rule]]) and built-in availability
 (`_built_in_skill_select`). Every user gets each available built-in. These inputs stay independent. A
@@ -334,14 +337,38 @@ available is on after an opt-in, a hidden plugin is off and its saved choice
 stays. Built-ins are on.
 `db/skill.py:_user_skill_selection` reads it for one user.
 
-**Name order.** When two enabled skills of a user have one name,
-`db/plugin_access.py:order_skill_names` keeps one: a built-in name, then a
-plugin required for the user, then a published one, then the user's own,
-then a shared one. The older plugin (`plugin.created_at`, then id) wins a
-tie. It returns the one set of plugins that lose a name: they do not load and
-show as off. Only skills that can run take part, and the names of the
-built-in skills the user gets, and of their nested skills, are reserved. The toggle and the auto-enable
-count a conflict by the same rule (`db/skill.py:_UserSkillSelection.other_skills_named`).
+**Skill names.** `skills/naming.py` is the one owner of skill names. For the
+skills a user can run it gives each one a `SkillAddress`: the name that the
+catalog, the skill tools, `load_skill`, `@` mentions and `GET
+/api/plugins/chat-skills` use, and the sandbox folder. A built-in is
+`onyx:<name>`, a skill of a built-in plugin is `onyx:<built-in>:<skill>`, a
+skill of a plugin version (`skills/<x>/SKILL.md`) is
+`plugin:skill`, and a standalone skill (SKILL.md at the root) has its plugin
+name. The source prefix applies only within one kind: when two runnable
+plugins share a plugin name, or two standalone skills share a name, each gets
+its source in front. A plugin and a standalone skill with the same name keep
+their names, because a plugin skill name has the extra `:skill` segment. The
+source is the marketplace name as one
+segment, `uploads` for the user's own "My uploads", or the sharer's handle
+(the email local part as one segment, `alice` for alice@acme.com) for an
+upload that another user shares (`name_custom_skills`). The source label is
+the marketplace name or the sharer's email. A source prefix that would be
+`onyx` or `uploads` without meaning that source gets `-marketplace` or
+`-user` (`skills/naming.py:name_segment`). A name that
+still clashes goes to the first in one order (`name_custom_skills`: a published
+plugin, of the Organization library or a company marketplace, before
+others, then the older plugin); the others are
+skipped, leave the catalog and the chat VM, and do not count for the write
+limit when no skill of the plugin loads. Only the word `onyx` is reserved, for
+plugin and standalone skill names; `skills/naming.py:name_error` is the one check of
+that and of the name grammar for uploads, the editor, plugin.json and
+marketplace entries. The chat VM folder is the name with `:` replaced by
+`--` (`skills/naming.py:skill_folder`); a name segment never holds `--`, so
+each name has its own folder. Built-in Markdown files name their folder as
+`${CLAUDE_SKILL_DIR}`, never a fixed path, which the chat VM copy and the
+skill read path (`skills/content.py:read_chat_skills_md`) resolve. Chat finds a skill by
+name with `db/skill.py:find_chat_skill`. No runtime address is stored: names can change
+when the user's plugins change, and a re-sent pick under an old name drops.
 
 **Templates.** A built-in with a SKILL.md.template is not sent to chat. The
 skill view renders built-in app skills (`server/features/skill/response_helpers.py`):
@@ -355,8 +382,9 @@ chat gets: the custom skills the sandbox loads for the user
 `list_runtime_skills_for_user`: install settings, the user's choice, the name
 order and a version that is not invalid), with the name, description,
 `metadata.short-description` and id of the version the user runs. With
-`with_sandbox`, it also lists `list_chat_built_in_skills`, the built-ins that
-`load_skill` copies into the VM; they do not depend on the user. Anonymous users get none. `chat/process_message.py:prepare_chat_turn` reads it for the
+`with_sandbox` (a turn with the sandbox tools), it also lists
+`list_chat_built_in_skills`, the built-ins that `load_skill` copies into the
+VM; they do not depend on the user. Anonymous users get none. `chat/process_message.py:prepare_chat_turn` reads it for the
 turn's picks and reservation, each agent reads it once when it is built (for
 its catalog), each skill tool call reads it, and so does each accepted
 mid-run message with picks. The `@` picker reads it through
@@ -390,9 +418,11 @@ SKILL.md, frontmatter included, as Codex does. Each text over 8,000 bytes is
 cut there, with a note that gives the character to continue reading from.
 A skill that is not in the list or whose SKILL.md cannot be read is not
 recorded. The result (`AcceptedPicks`) keeps two lists: the records
-(`RecordedSkillMention`: type, name and version id) and, for each record,
-the `<skill>` message it gives the model (`PickedSkillMessage`: version id,
-content and the token count taken at acceptance).
+(`RecordedSkillMention`: type, name, version id and skill path) and, for each
+record, the `<skill>` message it gives the model (`PickedSkillMessage`:
+version id, path, content and the token count taken at acceptance). Two
+picks from one plugin version are two records and two messages, keyed by
+version id and path (`chat/models.py:picked_skill_messages`).
 `prepare_chat_turn` accepts a question's picks against the turn's list,
 after the checks that can reject the question (the Deep Research and
 incognito checks), and stores the records in `chat_message.mentions` and the
@@ -504,42 +534,51 @@ the app from the same rule
    it, so the opt-out returns when the policy goes back to default.
 3. `name-uniqueness-in-db` **Only plugin.name is unique, per marketplace.**
    `uq_plugin_marketplace_name`: a user create, upload, publish or transfer
-   with a used name is refused with `CONFLICT` and `taken_name` in the body
+   with a name that the target marketplace holds is refused with `CONFLICT`
+   and `taken_name` in the body
    (`db/plugin.py:plugin_name_taken_error`), also when a concurrent create
    takes the name first. The UI asks for another name
    (`web/src/sections/skills/TakenNameField.tsx`) and blocks a taken one. The
    inner skill names of a multi-skill plugin repeat across plugins; never
-   compare one with `plugin.name`. A single-skill plugin's skill name is
-   `plugin.name`. Two skills with one name can both be
-   Default or Required; the run-time name order picks one. A toggle conflicts only with skills the user can see. Every write that
+   compare one with `plugin.name`. Only a standalone skill (SKILL.md at the
+   bundle root) is named `plugin.name`; a skill of a plugin is `plugin:skill`,
+   also when the plugin has one skill. Skills with one name can all be on; `skills/naming.py`
+   gives each its own name and folder (Architecture, Skill names), so a
+   toggle never refuses for a name. Every write that
    enables a preference first takes `db/skill_limit.py:lock_user_skill_preferences`,
-   a `FOR NO KEY UPDATE` lock on the user row. The lock orders concurrent
-   enables of one name, so the second one gets `SKILL_NAME_CONFLICT`. The
+   a `FOR NO KEY UPDATE` lock on the user row. The lock serializes one
+   user's writes against the skill limit. The
    lock does not block the `FOR KEY SHARE` locks that foreign-key checks take,
    so sharing writes that reference the user still run. A new preference
    writer, such as an auto-enable, must take the same lock.
-   The run-time name order (Architecture, Name order) keeps one skill for each name,
-   because the name is the sandbox directory, so a duplicate never fails a
-   load. For a custom skill that name is `plugin.name`; for each skill of a
-   plugin version it is `frontmatter->>'name'` of the version the user runs.
+   A name that still clashes after the source prefix goes to one skill,
+   because the name gives the sandbox folder, so a duplicate never fails a
+   load.
 4. `name-immutable` **A skill name never changes.** The frontmatter `name`,
    `Skill.name` and the bundle's wrapper directory, when there is one, must
    match (`skills/metadata.py:parse_skill_document`). Storage removes the
    wrapper. A user cannot rename a skill. Onyx owns a custom skill's name:
    `plugin.name`. The SKILL.md name only pre-fills it, so a `-N` rename on
-   publish or transfer changes the name in every response, the name order,
-   chat and the sandbox (`db/plugin_access.py:load_user_plugin_states`,
-   `load_plugin_access`), and the stored frontmatter keeps the old name.
-   Custom names cannot match a built-in.
+   publish or transfer changes the name in every response, the skill names,
+   chat and the sandbox (`skills/naming.py`, `load_plugin_access`), and the
+   stored frontmatter keeps the old name. Only the name `onyx` is refused,
+   for a plugin or a standalone skill. A marketplace can be named `onyx`; its
+   source prefix is then `onyx-marketplace` (`skills/naming.py:name_segment`).
 5. `validate-before-sandbox` **Validate before content reaches a sandbox.**
-   `_assemble_fileset` unzips the bundle of the version a user runs only when
-   that version's `is_valid` is true, or after
-   `skills/validation.py:validate_stored_custom_skill` passes for an
-   unclassified version (it checks the skill's name and the SKILL.md).
+   `db/skill.py:list_runtime_skills_for_user` runs
+   `skills/validation.py:validate_stored_custom_skill` (it checks the skill's
+   name and the SKILL.md) on each runnable standalone version that is still
+   unclassified before it names the skills, so an invalid version takes no
+   name or source prefix and a valid skill with its name loads in one pass.
    `db/skill.py:persist_skill_validity` writes the result to the plugin
-   versions that hold that bundle and are still unclassified.
-   Writes check four limits in `skills/bundle.py:normalize_custom_bundle`.
-   Count all non-directory archive entries, including ignored files. Check
+   versions that hold that bundle and are still unclassified. Read-only
+   requests (the catalog, `GET /api/plugins/chat-skills`) never validate,
+   because a GET never writes; they see the result after the first
+   `load_skill`. `_assemble_skills` unzips a standalone version only when its
+   `is_valid` is true.
+   Writes check four limits in `skills/bundle.py:normalize_custom_bundle`:
+   the ZIP size, the ZIP file-list size ([[#bundle-file-list-memory]]), the
+   size of each file and the expanded total. No limit counts files. Check
    both the incoming and normalized ZIP sizes. Raw uploads use the per-file
    read cap; ZIP uploads use the ZIP cap.
    Stored-bundle reads follow `bundle-size-limits`.
@@ -611,8 +650,7 @@ the app from the same rule
     Organization library or a company GitHub marketplace) is written by
     `db/plugin.py:set_marketplace_default__no_commit`, which refuses
     `REQUIRED` only for the Organization library (a company marketplace can be
-    Required, as in Claude). A Required plugin keeps its skill names first; the plugin that loses
-    one shows `name_held_by` (see the name order above). EDIT on a skill is not enough
+    Required, as in Claude). EDIT on a skill is not enough
     to change its groups: any
     change to the group set or levels is a `MANAGE_PLUGINS` action within scope
     (`auth/scoped_permissions.py:assert_within_scope`, [[authorization]]).
@@ -647,37 +685,40 @@ the app from the same rule
     each item in a savepoint. Bulk enable and disable change only the caller's preference.
     `POST /plugins/skill-bundles` and GitHub import create each bundle through
     `db/skill.py:create_skill_from_bundle__no_commit`, one savepoint per skill,
-    so a bad bundle or a name conflict under a DEFAULT or REQUIRED policy lands
-    in `not_imported` and the other skills still import.
+    so a bad bundle or a taken plugin name lands in `not_imported` and the
+    other skills still import.
 10. `built-in-removal-needs-migration` **Removing a built-in needs a
-    migration that deletes its rows.** `_assemble_fileset` skips, with a
-    warning, a `skill` row whose `built_in_skill_id` is not in
-    `skills/built_in.py:_REGISTRY`, so the rows otherwise stay.
+    migration that deletes its rows.** `_assemble_skills` skips every
+    built-in row without a `skills/built_in.py:_REGISTRY` check. The skill
+    listing (`server/features/skill/response_helpers.py`) hides, with a
+    warning, a `skill` row whose `built_in_skill_id` is not in `_REGISTRY`,
+    so the rows otherwise stay.
 11. `skill-dir-placeholder` **Skill paths resolve to the sandbox folder.**
-    `skills/skill_files.py:_resolve_skill_dir` replaces each `${CLAUDE_SKILL_DIR}` in
-    a skill's root SKILL.md with `<root>/<name>`: `/var/lib/onyx/skills`
-    (`CHAT_SKILLS_PATH`) for a chat VM copy. In a turn
+    `skills/skill_files.py:_prepare_skill_files` sets the frontmatter `name`
+    of a skill's root SKILL.md to its name and replaces each
+    `${CLAUDE_SKILL_DIR}` in every UTF-8 Markdown file of the skill with
+    `<root>/<folder>`: `/var/lib/onyx/skills` (`CHAT_SKILLS_PATH`) for a chat
+    VM copy. In a turn
     with the sandbox tools, `skills/content.py:read_chat_skills_md` resolves
     it to the same chat folder in the text the model reads. Only the
-    sent bytes change. The stored bundle, its SHA-256 and other files keep the
-    placeholder. A resolved SKILL.md over the per-file limit skips that whole
+    sent bytes change. The stored bundle, its SHA-256 and non-Markdown files
+    keep the placeholder. A changed Markdown file over the per-file limit skips that whole
     Skill with a warning. The resolved bytes count in the run-time total
     ([[#runtime-skill-limit]]). Files without placeholders keep their previous
     delivery behavior.
 12. `bundle-size-limits` **Upload limits do not apply to saved bundles.**
     `skills/bundle.py` limits are constants, not env vars: 25 MiB per file and
-    100 MiB expanded for every bundle, plus a 25 MiB ZIP and 500 files for new
+    100 MiB expanded for every bundle, plus a 25 MiB ZIP for new
     uploads. Stored reads
     (`skills/validation.py:read_stored_bundle_bytes`) stop at
     `STORED_ZIP_MAX_BYTES` (the expanded-total limit), and an edit that would
     save a larger ZIP is refused, so every saved bundle loads again. They skip
-    the ZIP-size
-    and file-count limits. `skills/validation.py:validate_stored_custom_skill`
+    the ZIP-size limit. `skills/validation.py:validate_stored_custom_skill`
     returns `is_valid=None` for `PAYLOAD_TOO_LARGE`, so a chat load skips the Skill
     without saving it invalid. Edits that cannot add files (a SKILL.md rewrite, a
     file removal) and the editor's re-ingest use
     `skills/bundle.py:normalize_stored_bundle`, so a saved bundle over the ZIP-size
-    or file-count limit stays editable. Merges that add files keep the upload
+    limit stays editable. Merges that add files keep the upload
     limits, so repeated merges cannot pass them. A full-replacement upload in the
     editor does not read the current bundle. One limit applies to every new
     version, edits included: `skills/bundle.py:check_skill_md_size` refuses a
@@ -711,8 +752,8 @@ the app from the same rule
     a transfer to a marketplace that has the plugin name is refused, or
     takes a free name on request (`db/plugin.py:_move_plugin__no_commit`).
     A transfer can set a new `name` (`TransferSkillOwnershipRequest.name`);
-    the API refuses a built-in skill name there and in an upload `name`
-    (`server/features/skill/api.py:_requested_name`).
+    the API refuses the reserved name `onyx` there and in an upload `name`
+    (`server/features/skill/api.py:_requested_name`, `skills/naming.py:name_error`).
     No foreign key checks the
     version pointers (`current_version_id`, `published_version_id`,
     `pending_version_id`); write them only through `db/plugin.py`, which sets
@@ -841,7 +882,7 @@ the app from the same rule
     (`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`). A skill
     mention is accepted only once, when its message is accepted
     (`skills/chat.py:accept_picked_skills`), and stored as a record (type,
-    name, version id) and a `<skill>` message with the cut SKILL.md and its
+    name, version id, path) and a `<skill>` message with the cut SKILL.md and its
     token count (`chat_message.mentions` and the deferred
     `chat_message.skill_messages`, or the accepted input). Never parse message text for mentions, and do not resolve or read
     stored mentions again against the user's current skills, or old turns
@@ -890,13 +931,10 @@ the app from the same rule
     two uploads of one new name make one plugin with two versions. A new version
     keeps shares, publishing and user choices. An upload with the files and
     skill folders of the current version adds no version and returns
-    `unchanged`. A new plugin
-    with a skill name that another plugin the user runs holds is saved off;
-    the preview and the save name those plugins (`name_conflicts`). A plugin
-    the user turned on that loses a skill name gets `name_held_by`, the
-    plugins ahead of it on a shared name, also one that loses another name
-    (`db/skill.py:skill_user_states`); a 409
-    `SKILL_NAME_CONFLICT` on a turn-on has `conflict_names`.
+    `unchanged`. A new upload is saved on. A plugin that is on but one of
+    whose skills does not load, because a skill of another plugin keeps the
+    name, gets `name_in_use` (the name, that plugin and its source label,
+    `db/skill.py:skill_user_states`).
     `GET /plugins/{id}/skill?path=` returns one skill's SKILL.md
     instructions in the version the user runs. `GET /plugins` marks each custom
     skill `member_visible`: false for one a global `MANAGE_PLUGINS` user sees
@@ -913,13 +951,13 @@ the app from the same rule
     reloads the user's Craft sessions when one changed. Bulk enable does this
     one time for all the enabled plugins. An integration that the user lost
     access to after the read is skipped, so the enable does not fail.
-    The on/off switch and the name order stay per plugin: a plugin that
-    loses any skill name does not load.
+    The on/off switch stays per plugin; a name clash skips only the skills
+    that clash.
 21. `write-skill-limit` **A user's own write, other than a turn-off, never
     moves that user past 500 MB or 5,000 files of skills.** Limits are `skills/limits.py` constants. A
     user's total is the recorded size (`plugin_version.unpacked_size_bytes`,
     `file_count`) of the version the user runs, for each plugin on for the user
-    that can run (`db/plugin_access.py:skill_usage_by_user`), plus the built-ins
+    that can run and has a skill that loads (`db/skill_limit.py:skill_usage_by_user`), plus the built-ins
     (`skills/built_in.py:built_in_skills_usage`, read once on first use).
     `db/skill_limit.py:check_skill_limit` takes the user row lock (`lock_user_skill_preferences`), measures the user
     before and after the write, and refuses an under -> over move with 413
@@ -957,7 +995,8 @@ the app from the same rule
     `GitHubMarketplaceConfig`. Skill responses add `marketplace` (id, name, kind,
     repository and `personal`) and `content_locked`. `skills/marketplace/reader.py:read_marketplace` reads
     `.claude-plugin/marketplace.json` (then `.agents/plugins/marketplace.json`)
-    and builds one bundle per entry through
+    into entries; `skills/marketplace/reader.py:build_entries` builds them,
+    one at a time, with `build_entry_bundle` through
     `skills/plugin_bundle.py:read_plugin_bundle`: the folder's plugin.json
     over the entry fields, or the entry fields alone; an entry `skills` list
     adds to plugin.json's `skills` folders, and the built plugin.json names
@@ -965,44 +1004,174 @@ the app from the same rule
     keeps only those folders and the MCP files that the entry names. A
     `skills` folder that is missing or has no SKILL.md is a warning. A bad entry is blocked and the rest go on;
     `github`, `url` and `git-subdir` sources on github.com are fetched from
-    their repository (20 per sync, one repository in memory at a time); other
+    their repository (`REMOTE_REPOSITORY_FETCH_WORKERS` at a time; a worker
+    downloads and extracts one archive, and the calling thread builds and
+    frees it). Besides the per-entry records below, a sync holds one batch:
+    each fetch worker holds one compressed archive (up to
+    `skills/ingest_from_github.py:GITHUB_ARCHIVE_MAX_BYTES`) and its extracted
+    files (up to `_ARCHIVE_UNPACKED_MAX_BYTES`); other
     sources and hosts are not supported, with a reason that names the source
     kind or the host. `skills/ingest_from_github.py:read_repository_archive`
-    records symbolic links, and only an entry whose folder holds one is
-    blocked. `skills/marketplace/reader.py:BundleBudget` holds the
-    skill and size limits for local and remote plugins together.
-    `skills/marketplace/compare.py:plan_marketplace_sync` decides the writes.
+    keeps files, symbolic links (path to target) and, by escaped path with a
+    reason, names or link targets that are not UTF-8 (`\xNN` per byte, a
+    literal backslash doubled); names and link targets count toward
+    `_ARCHIVE_UNPACKED_MAX_BYTES`. The repository-wide data has no verdicts:
+    `copy_repository_paths` follows links (`cp -RL`) only from the paths one
+    entry's bundle keeps (its whole folder; for a root entry of listed
+    skills, the MCP paths that resolve to regular files
+    (`repository_file_paths`) and the skill folders in each listed folder,
+    which `listed_skill_paths` finds without reading other files, where a
+    SKILL.md that resolves to a folder holds no skill; each listed folder
+    counts once, and the listed folders and the names in them stop at
+    `_ARCHIVE_MAX_MEMBERS`, so links
+    that list one large folder again cannot grow the work), so a link
+    elsewhere in the repository never blocks an entry, but a link on the way
+    to a kept path does. `first_repository_file` reads the first manifest
+    candidate (`MARKETPLACE_MANIFEST_PATHS`, `PLUGIN_MANIFEST_PATHS`) that
+    resolves to a regular file; a candidate that is missing, a folder, or a
+    link that cannot be followed is skipped. The manifest choice, the
+    SKILL.md check and the MCP paths share this rule
+    (`skills/ingest_from_github.py:_regular_file`). The whole-folder copy leaves
+    out every plugin.json candidate (the built plugin.json replaces them), so
+    a link there never blocks. A kept path inside another adds nothing, but
+    two links to one file are two copies, and each counts toward the bundle
+    limits. The copy resolves each path one name at a
+    time as a checkout does, so `..` after a link goes to the parent of the
+    link's target, and it skips each file and link at a path that
+    `skills/bundle.py:is_dropped_bundle_path` drops (ignored files, templates,
+    `__pycache__`). A link that is empty or absolute, has a target longer than
+    `_PATH_MAX_BYTES`, leaves the repository, points to nothing, points back
+    to a folder that the copy is in (the folder stack of `cp -RL`), is part
+    of a cycle, or would pass `_LINK_MAX_HOPS` links followed in one path
+    resolution (nested and cached links included, as Linux `MAXSYMLINKS`)
+    blocks the entry with a reason that names it. Each pending folder copy
+    holds its ancestry as one frame of a shared `_LinkFrame` chain, so its
+    memory does not grow with depth. The copy stops at the
+    bundle limits (`DEFAULT_TOTAL_MAX_BYTES` for contents,
+    `ZIP_DIRECTORY_MAX_BYTES` for the file list, where each copied file is a
+    `ZIP_FILE_RECORD_BYTES` record plus its path, and each followed folder
+    link is that record, its path and one more byte; `_PATH_MAX_BYTES` per
+    path), and at more skipped dropped
+    entries than `_ARCHIVE_MAX_MEMBERS`, so link fan-out and long link
+    chains cannot grow the work. An `mcpServers` path that leaves the plugin
+    is skipped with a warning. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a
+    bundle with no skill and no MCP server, which `build_entry_bundle` reports
+    as blocked or not supported. `skills/marketplace/compare.py:needs_version` decides whether an
+    entry needs a stored bundle, and `plan_marketplace_sync` decides the writes.
     A synced plugin has the name of its entry, and the plan matches plugins
     to entries by that name (unique per marketplace); the plugin.json name
     does not name it. An entry gets a version only when its file list or
     its skill folders changed (equal files can hold other skills when Onyx
     reads plugin.json differently); every gone entry deletes its plugin; a blocked entry keeps its
     plugin. "Is synced" is the marketplace kind (`db/plugin.py:is_synced`).
-    `skills/marketplace/sync.py:sync_marketplace` stores only the bundles to
-    write, then `db/marketplace.py:apply_marketplace_sync__no_commit` compares
-    again under the marketplace row lock and writes all in one transaction. A
-    failed read or a GitHub error only sets `last_error`. A failure before the
-    commit deletes the stored bundles. One sync runs at a time per
+    `skills/marketplace/reader.py:build_entries` is the one entry generator
+    of the sync and the preview. It yields each entry as it is built, so the
+    caller holds one bundle, and yields a local or remote entry unbuilt when
+    it deferred it. It reads local entries, then remote ones by repository,
+    each in catalog order, within one `ReadBudget` (`max_bytes`, `seconds`).
+    The caller gives a loader of its stored plugins with their file lists;
+    the read loads them for each fetch batch, or for up to
+    `LOCAL_COMPARE_BATCH` local entries, and drops them after the batch.
+    A ready bundle that is new to its stored plugin
+    (`needs_version`) costs its unpacked bytes plus a ZIP file record
+    (`ZIP_FILE_RECORD_BYTES` and the path) for each file; one that the
+    stored plugin holds comes back as a `ReadyEntry` without bytes. The read stops at the first
+    bundle that would exceed `max_bytes`, or `seconds` after the `started`
+    time that the caller gives: no later entry is built and no new fetch
+    batch starts (a batch that started in time is built until
+    `build_seconds`, if set), and every later local or remote entry is
+    deferred.
+    `skills/marketplace/sync.py:sync_marketplace` reads with `SYNC_BUDGET`
+    (`skills/limits.py:SKILL_WRITE_MAX_BYTES`, `SYNC_MAX_SECONDS` less
+    10 minutes, and a batch build that stops
+    `SYNC_APPLY_RESERVE_SECONDS` before `SYNC_MAX_SECONDS` to leave time
+    for the apply), all from the start of the run, so the
+    marketplace download counts, and stores each new or changed bundle as it
+    comes. For the whole catalog, the run holds the parsed entries, the
+    results of the last run, the name and id of each plugin
+    (`db/marketplace.py:synced_plugin_ids`), and one result per entry; these
+    grow with the marketplace. It holds stored file lists
+    (`get_synced_plugins`) for one batch at a time, and keeps only the
+    result of an unchanged ready entry. Each stored bundle keeps a
+    `ReadyEntry` with its file list and a `PluginVersionContent` with its
+    skill text; `SKILL_WRITE_MAX_BYTES` bounds them per run, because the
+    budget charges each file. A deferred entry, changed or not, is
+    blocked with `SYNC_LIMIT` and keeps its plugin. The database is the only
+    record of progress: every run writes its commit and one result per
+    entry. A run that is not `full` keeps, unread, each entry whose stored
+    result is from the same marketplace commit (`last_synced_revision`) and
+    is not `SYNC_LIMIT` (a ready one also needs its plugin; one deleted
+    between runs is read again); a remote entry that tracks a branch keeps it too, so
+    a chain moves on. `plan_marketplace_sync` takes that
+    `MarketplaceEntryResult` as it is and keeps its plugin; a kept ready entry
+    whose plugin is gone needs a bundle that the run did not store.
+    `request_marketplace_sync` (add, Sync now, login replacement) queues a
+    `full` run, which makes every entry eligible for the read within
+    `SYNC_BUDGET`, because a remote that tracks a branch can change at the
+    same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then
+    compares again under the marketplace row lock and writes all in one
+    transaction. It loads the file lists only of the plugins with a stored
+    bundle, and uses plugin names and ids for the other entries and for
+    deletions. A change that the read did not store (a plugin deleted
+    meanwhile) fails the sync with `MARKETPLACE_CHANGED_DURING_SYNC`. After
+    the commit, a run queues the next run when it deferred at least one, but
+    not all, of the local and remote entries it had to read
+    (`0 < deferred < to_read`, `MarketplaceSyncResult.more_to_store`; entries
+    that the manifest settled count in neither). A run that read none of
+    them ends the chain, and its entries show `SYNC_LIMIT`. This includes a
+    run whose only entries to read were in a fetch batch that finished past
+    `build_seconds`, because that batch defers its entries. The next run, with `full=False`, is queued before the run
+    releases the lock, so the marketplace reads as syncing between runs;
+    `run_marketplace_sync` then sends it to a worker, or in Onyx Lite runs it
+    in the same background task. Only the lock owner queues the next run. A
+    failed send records `SYNC_CONTINUE_FAILED_ERROR` as `last_error`. A failed read of the marketplace
+    repository only sets `last_error`; a remote repository that GitHub
+    refuses blocks only its entries. Any failure before the commit deletes the stored
+    bundles. One sync runs at a time per
     marketplace (cache lock `marketplace_sync:{id}`); a sync that finds the
     lock held does nothing. `skills/marketplace/sync.py:marketplace_syncing`
     is true while `marketplace_sync_queued:{id}` (task expiry TTL; a failed
     send deletes it) or `marketplace_syncing:{id}` (lock TTL, 5 minutes) is
     set. The run deletes the running key only while it still holds the lock.
     A running sync extends the lock and the key between steps (read, each
-    other repository, each staged bundle, apply) and stops after 30 minutes,
-    so a killed worker frees the marketplace within 5 minutes.
+    batch of other repositories, each entry, apply) and every
+    `skills/marketplace/reader.py:HEARTBEAT_SECONDS` while a download runs on a worker. The first
+    heartbeat past 30 minutes stops the sync with `SYNC_TIMEOUT_ERROR` as
+    `last_error` (downloads in flight finish first, and the heartbeat goes
+    on while they do, also after a failed download), and a killed worker frees the
+    marketplace within 5 minutes. A run checks the lock again after the
+    apply and before the commit; a run that lost it records nothing.
     `request_marketplace_sync` does nothing while `marketplace_syncing` is
     true, and the web turns Sync now off then. A sync whose lock expired writes nothing. A folder URL
     (`.../tree/<ref>/<folder>`) and `github.com/owner/repo` fill the ref and
     the folder. A personal add of a source that a company marketplace has is
     refused with CONFLICT. A missing branch and a missing repository give
-    their own `last_error`. Remote entries read at most `REMOTE_REPOSITORY_MAX_COUNT` (20) other
-    repositories without a GitHub login and
-    `REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN` (200) with one
-    (`skills/marketplace/provider.py`); entries past it are blocked with a
-    `MarketplaceReasonCode`, and the web shows one note for them. A plugin
-    with only commands, agents or hooks is not supported with
-    `SKILLS_AND_MCP_ONLY`. The web translates `reason_code` and keeps
+    their own `last_error`. A remote repository downloads from codeload by
+    its `sha`, its `ref` or `HEAD`, which does not count against GitHub's API
+    limit; when a login exists, any repository that codeload refuses uses the
+    logged-in `/tarball` API. The preview
+    (`server/features/skill/marketplace_api.py:preview_marketplace`) reads only
+    the marketplace repository: it calls `build_entries` with no adapter, so
+    every remote entry is deferred unfetched, with `PREVIEW_BUDGET` and no
+    current plugins. Its local entries get the statuses that a sync stores.
+    Remote entries, and local ones past the budget, come back
+    `CHECKED_DURING_SYNC` with what the marketplace file says about them. The web counts them with the ready
+    entries in one "{name}: N plugins to add" line, without a badge.
+    `utils/github.py:_with_github_retries`
+    runs each whole GitHub operation (a lookup, or an archive download with
+    its login fallback and body read) again after a transient failure: 429,
+    500, 502, 503, 504, a rate-limited 403, a lost connection or an
+    interrupted read. It runs an operation at most `GITHUB_MAX_RETRIES` + 1
+    times and waits from Retry-After, the rate limit reset when no quota
+    remains, or backoff, each with jitter and a floor. A rate limit with neither
+    header, or one that asks for a wait over `GITHUB_RETRY_MAX_WAIT_SECONDS`,
+    gives the rate-limit error at once; TLS failures and other 4xx answers
+    are not retried. A failed anonymous request goes to the logged-in request
+    at once when a login exists. A plugin
+    with only commands, agents, hooks or other parts Onyx does not run, as
+    files or as plugin.json or entry keys (`skills/plugin_bundle.py:unused_parts`),
+    is not supported with `SKILLS_AND_MCP_ONLY` and its `unused_parts`, which
+    the preview and the stored sync results carry and the web names. The web translates `reason_code` and keeps
     `reason` as the fallback (`lib/marketplaces/hooks.ts:useMarketplaceCopy`).
     `utils/github.py:github_rate_limited` puts GitHub's reset time in the
     error (`reset_at`), and a 422 for a ref that names no commit counts as
@@ -1105,8 +1274,9 @@ the app from the same rule
   commit once. Chat reads the new state on its next load.
 - `investigate-skill-missing` **Investigate "my skill is not in the sandbox".** Check the inputs of
   `list_runtime_skills_for_user` one at a time for that user: visibility,
-  `load_user_plugin_states` (setting and choice), the name order
-  (`order_skill_names`: another skill may hold the name), `plugin_version.is_valid` of the
+  `load_user_plugin_states` (setting and choice), the skill names
+  (`skills/naming.py:name_custom_skills`: another skill may keep the name;
+  the plugin then shows `name_in_use`), `plugin_version.is_valid` of the
   version the user runs (`version_user_runs`), and built-in availability.
   For a built-in app skill, check `db/app_skill.py:built_in_app_skills`. Then
   check that `skills/skill_files.py:build_chat_skill_files` returns files for

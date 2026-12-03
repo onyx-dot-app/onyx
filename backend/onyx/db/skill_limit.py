@@ -17,9 +17,9 @@ from sqlalchemy.orm import Session
 
 from onyx.db.models import User
 from onyx.db.plugin_access import (
+    UserPluginState,
     active_skill_user,
     load_user_plugin_states,
-    skill_usage_by_user,
     users_with_usage_past,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -27,6 +27,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.skills import limits
 from onyx.skills.built_in import built_in_skills_usage
 from onyx.skills.models import SkillLimitRefusal, SkillUsage, UserPastWriteLimit
+from onyx.skills.naming import name_custom_skills
 
 _MB = 1024 * 1024
 
@@ -62,6 +63,31 @@ def skill_limit_error(usage: SkillUsage) -> OnyxError:
     )
 
 
+def skill_usage_by_user(states: Iterable[UserPluginState]) -> dict[UUID, SkillUsage]:
+    """Usage of the plugins each user can run. A plugin none of whose skills
+    loads, because other skills keep their names (``name_custom_skills``),
+    does not count. A version with no recorded size counts as 0. Built-in
+    skills are not plugins and are not counted."""
+    by_user: dict[UUID, list[UserPluginState]] = {}
+    for state in states:
+        if state.can_run:
+            by_user.setdefault(state.user_id, []).append(state)
+    usage: dict[UUID, SkillUsage] = {}
+    for user_id, user_states in by_user.items():
+        loaded = {
+            plugin_id for plugin_id, _ in name_custom_skills(user_states).addresses
+        }
+        usage[user_id] = sum(
+            (
+                state.usage or SkillUsage()
+                for state in user_states
+                if state.plugin_id in loaded
+            ),
+            SkillUsage(),
+        )
+    return usage
+
+
 def _usage(users: Iterable[UUID], db_session: Session) -> dict[UUID, SkillUsage]:
     return skill_usage_by_user(
         load_user_plugin_states(users, db_session, runnable_only=True)
@@ -72,8 +98,8 @@ def _usage(users: Iterable[UUID], db_session: Session) -> dict[UUID, SkillUsage]
 def check_skill_limit(db_session: Session, user_id: UUID) -> Iterator[None]:
     """Refuse with 413 when the user's own write in the block moves them past
     the write limit. Holds the user's lock, so two writes of one user check
-    one at a time. Compares whole totals: a write can change which same-name
-    plugin wins, and so the usage of plugins it does not touch."""
+    one at a time. Compares whole totals: a write can change which plugin
+    keeps a skill name, and so the usage of plugins it does not touch."""
     lock_user_skill_preferences(user_id, db_session)
     db_session.flush()
     before = _usage([user_id], db_session).get(user_id, SkillUsage())

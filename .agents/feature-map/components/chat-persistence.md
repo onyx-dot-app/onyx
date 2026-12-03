@@ -425,7 +425,9 @@ background thread. The purge is best effort: a failure is logged and the
 delete stands. A chat deleted during its first sandbox call can leave its
 directory until the VM stops.
 Hard delete
-(`HARD_DELETE_CHATS` or the `hard_delete` parameter) runs
+(`HARD_DELETE_CHATS` or the `hard_delete` parameter; the playground ignores the
+parameter, since its per-user image limit counts the images of the user's chats,
+see [[rate-and-usage-limits]]) runs
 `db/chat.py:delete_messages_and_files_from_chat_session` over the session and
 its child sessions: first the files, thumbnails and preview PDFs of the root
 session's `chat_artifact` versions, through `delete_chat_artifact_files` (this covers a
@@ -512,7 +514,7 @@ Community downgrade clears it ([[billing]]).
    clears citations and skips sources and tool calls when `persist_content` is
    false, and `save_response_content` keeps only `response_status`. Error text
    becomes a generic message. A question keeps its `mentions` record (for a
-   skill, its name and version id) in a content-free session, because a
+   skill, its name, version id and skill path) in a content-free session, because a
    mention identifies a record, not conversation content. The skill text is
    content: a content-free row leaves `chat_message.skill_messages` empty,
    and temporary history keeps the skill messages.

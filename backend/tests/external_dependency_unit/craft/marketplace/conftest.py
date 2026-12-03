@@ -4,6 +4,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy.orm import Session
 
+from onyx.cache.factory import get_cache_backend
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.marketplace import (
     delete_github_marketplace__no_commit,
@@ -89,3 +90,8 @@ def marketplace_ids(db_session: Session) -> Iterator[list[UUID]]:
         db_session.commit()
         for file_id in file_ids:
             delete_bundle_blob(file_store, file_id)
+    # After the rows, so a cache failure does not leave them behind.
+    cache = get_cache_backend()
+    for marketplace_id in ids:
+        for key in ("sync_cursor", "sync_queued", "syncing"):
+            cache.delete(f"marketplace_{key}:{marketplace_id}")

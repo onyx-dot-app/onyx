@@ -20,5 +20,6 @@ def sync_marketplace_task(
     *,
     marketplace_id: str,
     tenant_id: str,  # noqa: ARG001
+    full: bool,
 ) -> None:
-    run_marketplace_sync(UUID(marketplace_id))
+    run_marketplace_sync(UUID(marketplace_id), full)

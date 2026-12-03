@@ -15913,15 +15913,6 @@
           "configureButton": "アクセス権を設定"
         }
       },
-      "nameConflict": {
-        "body": "新しいスキルは無効な状態で作成されます。どちらを有効にするかは「スキル」ページで切り替えられます。",
-        "confirmButton": {
-          "label": "このまま作成",
-          "pendingLabel": "作成中..."
-        },
-        "description": "この名前の有効なスキルがすでに存在します。",
-        "title": "「{name}」という名前のスキルをもう 1 つ作成しますか？"
-      },
       "preview": {
         "closeButton": {
           "label": "閉じる"
@@ -16139,23 +16130,11 @@
       "search": {
         "placeholder": "スキルを検索..."
       },
-      "switchModal": {
-        "body": "続行すると、現在有効なスキルが無効になり、このスキルが有効になります。",
-        "description": "「{name}」という名前のスキルは一度に1つだけ有効にできます。",
-        "submit": {
-          "label": "切り替え",
-          "pendingLabel": "切り替え中..."
-        },
-        "title": "「{name}」をオンにしますか？",
-        "descriptionNamed": "{names} は「{name}」と同じスキル名をすでに使用しています。一度にオンにできるのは1つだけです。",
-        "bodyNamed": "「{name}」をオンにすると、{names} がオフになります。"
-      },
       "toasts": {
         "disableFailed": "{name}を無効にできませんでした",
         "enableFailed": "{name}を有効にできませんでした",
         "refreshFailed": "{name}は更新されましたが、スキル一覧を更新できませんでした。",
-        "listRefreshFailed": "スキル一覧を更新できませんでした。ページを再読み込みして変更を確認してください。",
-        "requiredHolder": "{name} をオンにできません。必須スキルがすでにこの名前を使用しています。"
+        "listRefreshFailed": "スキル一覧を更新できませんでした。ページを再読み込みして変更を確認してください。"
       }
     },
     "sections": {
@@ -16544,8 +16523,6 @@
         "newPlugin": "新しいプラグイン: {name}",
         "unchanged": "変更はありません。{name} はすでに Onyx バージョン {version} です。"
       },
-      "willBeOff": "プラグインはオフで保存されます。{names} に同じ名前のスキルがあります。",
-      "willClash": "{names} には同じ名前のスキルがすでにあります。オンにできるのはどちらか一方だけです。",
       "saveAsNew": {
         "label": "新しいプラグインとして保存",
         "description": "この名前のプラグインは変更しません。"
@@ -16576,9 +16553,7 @@
       "saved": {
         "newPlugin": "{name} を追加しました。",
         "newVersion": "{name} を Onyx バージョン {version} に更新しました。",
-        "unchanged": "変更はありません。{name} はすでに Onyx バージョン {version} です。",
-        "off": "{name} を追加しました。{names} に同じ名前のスキルがあるため、オフになっています。",
-        "clash": "{name} を Onyx バージョン {version} に更新しました。{names} には同じ名前のスキルがすでにあるため、オンになるのは一方だけです。"
+        "unchanged": "変更はありません。{name} はすでに Onyx バージョン {version} です。"
       }
     },
     "turnOn": {
@@ -16591,7 +16566,7 @@
       "status": {
         "ok": "準備完了",
         "blocked": "インストール不可",
-        "not_supported": "未対応"
+        "not_supported": "まだサポートされていません"
       },
       "scope": {
         "personal": "個人",
@@ -16612,9 +16587,9 @@
         "version": "v{version}",
         "willInstall": "インストールされるもの",
         "skills": "{count, plural, one {スキル} other {スキル}}: {names}",
+        "remoteSource": "{repository} から",
         "showUnusable": "{count, plural, one {Onyx が使えない # 件のエントリを表示} other {Onyx が使えない # 件のエントリを表示}}",
-        "hideUnusable": "Onyx が使えないエントリを非表示",
-        "summary": "準備完了 {ready} · インストール不可 {blocked} · 非対応 {unsupported}"
+        "hideUnusable": "Onyx が使えないエントリを非表示"
       },
       "add": {
         "menuItem": "マーケットプレイスを追加",
@@ -16735,10 +16710,8 @@
       "readOnly": "このマーケットプレイスは管理者が管理しています。",
       "reason": {
         "skills_and_mcp_only": "Onyx はスキルと MCP サーバーのみを実行します。",
-        "pastLimit": "Onyx はこのリポジトリを読み込みませんでした。",
-        "external_repository_limit": "Onyx が 1 つのマーケットプレイスで同期する外部リポジトリは最大 {limit} 件です。",
-        "external_repository_limit_without_login": "{limit} 件を超える外部リポジトリを同期するには GitHub を接続してください。",
-        "limitTitle": "一部のプラグインは Onyx が読み込まなかったリポジトリから提供されています"
+        "sync_limit": "この同期は、このプラグインの前にサイズまたは時間の上限に達しました。もう一度同期すると、このプラグインを追加または更新します。",
+        "unusedParts": "{parts} が含まれていますが、Onyx はまだ実行できません。"
       },
       "errors": {
         "rateLimited": "GitHub の API レート制限に達しました。数分後にもう一度お試しください。制限を引き上げるには GitHub を接続してください。",
@@ -16938,7 +16911,7 @@
         "clear": "すべてのプラグインを表示"
       },
       "integrations": "{needed} 件中 {available} 件の連携が利用可能",
-      "nameHeld": "オフ: {names} が同じスキル名を使用しています"
+      "nameInUse": "未読み込み: {name} は {plugin}（{source}）がすでに使用しています"
     },
     "skillPage": {
       "title": "スキル",

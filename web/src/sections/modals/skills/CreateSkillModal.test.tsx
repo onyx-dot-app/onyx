@@ -128,9 +128,7 @@ describe("CreateSkillModal", () => {
     const onImported = jest.fn();
     const onContinue = jest.fn();
     mockUploadSkillBundles.mockResolvedValue({
-      imported: [
-        { skill: { id: "alpha", name: "alpha" }, disabled_reason: null },
-      ],
+      imported: [{ skill: { id: "alpha", name: "alpha" } }],
       not_imported: [
         { path: "beta.zip", name: "beta.zip", reason: "Invalid SKILL.md" },
       ],
@@ -178,12 +176,48 @@ describe("CreateSkillModal", () => {
     expect(mockInspectSkillBundle).not.toHaveBeenCalled();
   });
 
-  it("starts a fresh batch when the dialog is reopened", async () => {
+  it("names an imported skill that does not load and the skill that keeps its name", async () => {
     const user = setupUser();
     mockUploadSkillBundles.mockResolvedValue({
       imported: [
-        { skill: { id: "alpha", name: "alpha" }, disabled_reason: null },
+        {
+          skill: {
+            id: "alpha",
+            name: "alpha",
+            name_in_use: {
+              name: "uploads:alpha",
+              used_by_plugin: "alpha",
+              used_by_source: "My uploads",
+            },
+          },
+        },
       ],
+      not_imported: [],
+    });
+    render(
+      <CreateSkillModal
+        open
+        onClose={jest.fn()}
+        onContinue={jest.fn()}
+        onImported={jest.fn()}
+      />
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Select multiple bundles" })
+    );
+    await user.click(screen.getByRole("button", { name: "Import 2 skills" }));
+
+    expect(
+      await screen.findByText(
+        "alpha: Not loaded: uploads:alpha is already used by alpha (My uploads)"
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("starts a fresh batch when the dialog is reopened", async () => {
+    const user = setupUser();
+    mockUploadSkillBundles.mockResolvedValue({
+      imported: [{ skill: { id: "alpha", name: "alpha" } }],
       not_imported: [],
     });
     const props = {

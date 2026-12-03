@@ -19,10 +19,8 @@ The rule, once:
 - Enabled: REQUIRED is on. DEFAULT is on unless the user turned it off.
   AVAILABLE is on only when the user turned it on. A hidden plugin is off; its
   saved choice stays.
-- Name order: when two enabled plugins of a user hold one skill name, a
-  built-in skill keeps it, then a plugin REQUIRED for the user, then a
-  published plugin, then the user's own, then a shared one. The older plugin
-  wins a tie.
+- Skill names: ``onyx.skills.naming`` names the skills of the plugins a user
+  can run.
 - Version a user runs: the author and share recipients run current_version_id.
   Users who see the plugin only through the organization run
   published_version_id, or current_version_id when it is empty.
@@ -32,7 +30,7 @@ aliases of them) and a user id, which can be a value or a column, so one query
 can compute access for many users or many plugins.
 """
 
-from collections.abc import Collection, Iterable
+from collections.abc import Iterable
 from datetime import datetime
 from enum import IntEnum
 from uuid import UUID
@@ -417,16 +415,6 @@ POLICY_OF_RANK: dict[int, PluginInstallationPolicy] = {
 }
 
 
-class SkillNameRank(IntEnum):
-    """Who keeps a skill name that two enabled skills of a user hold. Lower
-    wins."""
-
-    REQUIRED = 0
-    PUBLISHED = 1
-    OWN = 2
-    SHARED = 3
-
-
 class KeepGroup(IntEnum):
     """Run-time keep order: a lower group stays first."""
 
@@ -450,13 +438,19 @@ class UserPluginState(BaseModel):
     version_id: UUID
     bundle_file_id: str | None
     version_is_valid: bool | None
-    # The user's choice under the setting, before the name order.
+    # The user's choice under the setting.
     enabled: bool
     # Enabled and the version is not invalid. Only these plugins count for the
     # skill limits.
     can_run: bool
     created_at: datetime
     plugin_name: str
+    marketplace_kind: MarketplaceKind
+    marketplace_name: str
+    # The email of the user who owns the marketplace, such as the owner of a
+    # "My uploads". None for a company marketplace.
+    marketplace_owner_email: str | None
+    # The frontmatter names and paths of the version's skills, by path.
     skill_names: tuple[str, ...]
     skill_paths: tuple[str, ...]
     # Recorded size of the version the user runs; a NULL size or file count
@@ -469,16 +463,6 @@ class UserPluginState(BaseModel):
     # The latest share or group row the user gets the plugin through, else
     # when the plugin was created.
     shared_at: datetime
-
-    @property
-    def name_rank(self) -> SkillNameRank:
-        if self.installation_policy == PluginInstallationPolicy.REQUIRED:
-            return SkillNameRank.REQUIRED
-        if self.published:
-            return SkillNameRank.PUBLISHED
-        if self.is_author:
-            return SkillNameRank.OWN
-        return SkillNameRank.SHARED
 
     @property
     def keep_key(self) -> tuple[KeepGroup, float, UUID]:
@@ -697,6 +681,7 @@ def load_user_plugin_states(
         return []
     pairs = _user_plugin_pairs(user_filter, plugins)
     enabled = _enabled_in_pairs(pairs)
+    marketplace_owner = User.__table__.alias("marketplace_owner")
 
     def version_skills(
         column: ColumnElement[str] | InstrumentedAttribute[str],
@@ -721,6 +706,9 @@ def load_user_plugin_states(
             enabled.label("enabled"),
             pairs.c.created_at,
             Plugin.name.label("plugin_name"),
+            Marketplace.kind.label("marketplace_kind"),
+            Marketplace.name.label("marketplace_name"),
+            marketplace_owner.c.email.label("marketplace_owner_email"),
             version_skills(PluginSkill.frontmatter["name"].astext).label("skill_names"),
             version_skills(PluginSkill.path).label("skill_paths"),
             PluginVersion.unpacked_size_bytes,
@@ -731,6 +719,10 @@ def load_user_plugin_states(
         )
         .join(PluginVersion, PluginVersion.id == pairs.c.version_id)
         .join(Plugin, Plugin.id == pairs.c.plugin_id)
+        .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
+        .outerjoin(
+            marketplace_owner, marketplace_owner.c.id == Marketplace.owner_user_id
+        )
         .outerjoin(
             UserPluginPreference,
             and_(
@@ -759,12 +751,10 @@ def load_user_plugin_states(
                 can_run=can_run,
                 created_at=row.created_at,
                 plugin_name=row.plugin_name,
-                # Onyx owns a skill's name: its plugin name, not the frontmatter.
-                skill_names=(
-                    (row.plugin_name,)
-                    if row.skill_paths == [""]
-                    else tuple(row.skill_names or ())
-                ),
+                marketplace_kind=row.marketplace_kind,
+                marketplace_name=row.marketplace_name,
+                marketplace_owner_email=row.marketplace_owner_email,
+                skill_names=tuple(row.skill_names or ()),
                 skill_paths=tuple(row.skill_paths or ()),
                 usage=(
                     None
@@ -781,35 +771,13 @@ def load_user_plugin_states(
     return states
 
 
-def skill_usage_by_user(states: Iterable[UserPluginState]) -> dict[UUID, SkillUsage]:
-    """Usage of the plugins each user can run, after the name order between
-    those plugins (``order_skill_names``): a plugin that loses a name does not
-    load, so it does not count. A version with no recorded size counts as 0.
-    Built-in skills are not plugins and are not counted."""
-    by_user: dict[UUID, list[UserPluginState]] = {}
-    for state in states:
-        if state.can_run:
-            by_user.setdefault(state.user_id, []).append(state)
-    usage: dict[UUID, SkillUsage] = {}
-    for user_id, user_states in by_user.items():
-        hidden = order_skill_names(user_states)
-        usage[user_id] = sum(
-            (
-                state.usage or SkillUsage()
-                for state in user_states
-                if state.plugin_id not in hidden
-            ),
-            SkillUsage(),
-        )
-    return usage
-
-
 def users_with_usage_past(
     user_filter: ColumnElement[bool], usage: SkillUsage
 ) -> Select[tuple[UUID]]:
     """Users whose enabled, not invalid plugins add up past ``usage`` in bytes
-    or files, before the name order. It narrows the users that need the full
-    read of ``skill_usage_by_user``, which can only count less."""
+    or files, counting plugins that do not load. It narrows the users that
+    need the full read of ``onyx.db.skill_limit.skill_usage_by_user``, which can only count
+    less."""
     pairs = _user_plugin_pairs(user_filter, None)
     return (
         select(pairs.c.user_id)
@@ -853,35 +821,6 @@ def active_skill_user() -> ColumnElement[bool]:
     return and_(
         user.is_active.is_(True), user.account_type.not_in(_NO_SKILL_DISK_ACCOUNTS)
     )
-
-
-def name_order_key(state: UserPluginState) -> tuple[SkillNameRank, datetime, UUID]:
-    """The order in which plugins win a skill name: lowest first."""
-    return (state.name_rank, state.created_at, state.plugin_id)
-
-
-def order_skill_names(
-    states: Iterable[UserPluginState],
-    reserved_names: Collection[str] = (),
-) -> frozenset[UUID]:
-    """The plugins that lose a skill name to another plugin one user can run,
-    or to one of ``reserved_names`` (the user's built-in skills, which always
-    win). A plugin that loses any of its names does not load, and shows as off.
-    Only plugins that can run take part."""
-    contenders: dict[str, list[UserPluginState]] = {}
-    for state in states:
-        if not state.can_run:
-            continue
-        for name in state.skill_names:
-            contenders.setdefault(name, []).append(state)
-
-    hidden: set[UUID] = set()
-    for name, named in contenders.items():
-        ordered = sorted(named, key=name_order_key)
-        if name not in reserved_names:
-            ordered = ordered[1:]
-        hidden.update(state.plugin_id for state in ordered)
-    return frozenset(hidden)
 
 
 # --- Access of plugins for responses ----------------------------------------

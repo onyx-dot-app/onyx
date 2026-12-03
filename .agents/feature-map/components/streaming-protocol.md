@@ -117,7 +117,7 @@ is the only kind. A queued or interrupting turn sends them in the first line
 of its own stream. Session history returns the
 same field on the question. A shared view empties `mentions` on question
 details and on replayed `user_message` packets. Packets and ID lines carry
-only the record of a pick (type, name and version id), never its skill text. A
+only the record of a pick (type, name, version id and skill path), never its skill text. A
 per-model error puts `model_index` in `StreamingError.details`. The resume
 endpoint adds a sixth kind,
 `backend/onyx/server/query_and_chat/streaming_models.py:StreamCursor`, first and after each batch. It

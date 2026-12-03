@@ -90,12 +90,20 @@ def test_ingest_rejects_missing_frontmatter() -> None:
     file_store.save_file.assert_not_called()
 
 
-def test_ingest_rejects_built_in_name() -> None:
-    skill_md = b"---\nname: pptx\ndescription: Desc\n---\n\nBody\n"
+def test_ingest_rejects_the_onyx_namespace_and_takes_a_built_in_name() -> None:
     file_store = MagicMock(spec=FileStore)
+    file_store.save_file.return_value = "stored-bundle"
 
-    with pytest.raises(OnyxError, match="skill name 'pptx' is reserved"):
-        ingest_skill_bundle(skill_md, "SKILL.md", file_store)
+    with pytest.raises(OnyxError, match="The name 'onyx' is reserved"):
+        ingest_skill_bundle(
+            b"---\nname: onyx\ndescription: Desc\n---\n\nBody\n",
+            "SKILL.md",
+            file_store,
+        )
+    ingested = ingest_skill_bundle(
+        b"---\nname: pptx\ndescription: Desc\n---\n\nBody\n", "SKILL.md", file_store
+    )
+    assert ingested.canonical_name == "pptx"
 
 
 def test_ingest_replacement_rejects_changed_name() -> None:
