@@ -241,8 +241,10 @@
   `FEATURE_DISABLED` when the setting is off, else `BAD_REQUEST`): a direct
   send before it is saved, a queued or interrupting message as a failed
   response that shows the refusal's text. Other
-  left-out picks, and all picks of a message sent into a running response,
-  are dropped with no error. In this catalog, a skill's
+  left-out picks are dropped with no error. A message sent into a running
+  response has its picks accepted against that response's skills
+  (`chat/run_store.py:receive_inputs`), pick-only skills included where the
+  response accepts them, and a pick it cannot use is dropped with no error. In this catalog, a skill's
   `metadata.short-description` replaces its description when it has one;
   `skills_list` shows the full description. The agent reads a skill's
   SKILL.md with its skill read tool (`skills_read`, or `skill` for Claude
