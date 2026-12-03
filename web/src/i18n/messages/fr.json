@@ -11879,7 +11879,8 @@
         "deepResearchButton": {
           "disabledTooltip": "La recherche approfondie est désactivée en mode multi-modèle",
           "incognitoTooltip": "La recherche approfondie n'est pas disponible en mode incognito",
-          "label": "Recherche approfondie"
+          "label": "Recherche approfondie",
+          "mentionLimitTooltip": "Retirez une compétence du message pour utiliser la recherche approfondie"
         },
         "incognitoNotice": {
           "text": "Cette discussion n'apparaîtra pas dans votre historique et ne sera pas utilisée pour la mémoire."

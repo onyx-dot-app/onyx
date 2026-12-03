@@ -11879,7 +11879,8 @@
         "deepResearchButton": {
           "disabledTooltip": "多模型模式下无法使用深度研究",
           "incognitoTooltip": "无痕模式下无法使用深度研究",
-          "label": "深度研究"
+          "label": "深度研究",
+          "mentionLimitTooltip": "从消息中移除一个技能后才能使用深度研究"
         },
         "incognitoNotice": {
           "text": "此聊天不会出现在您的历史记录中，也不会用于记忆。"

@@ -50,6 +50,7 @@ import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
 import type { PickerEntry } from "@/lib/skills/picker";
 import type { CaretText } from "@/lib/contentEditable";
 import {
+  DEEP_RESEARCH_SKILL_NAME,
   filterMentionEntries,
   MENTION_TRIGGER,
   placeMentions,
@@ -329,17 +330,25 @@ const AppInputBar = React.memo(
     });
     // At the limit of distinct mentions, the `@` menu offers only the skills
     // already picked; a menu with no match stays closed.
-    const mentionEntries = useMemo(() => {
+    const pickedNames = useMemo(() => {
       const picked = new Set(mentions.map((mention) => mention.name));
-      return picked.size < MAX_MENTIONS_PER_MESSAGE
+      // The Deep Research button's pick has no tile but takes a place.
+      if (deepResearchEnabled) picked.add(DEEP_RESEARCH_SKILL_NAME);
+      return picked;
+    }, [mentions, deepResearchEnabled]);
+    const atMentionLimit = pickedNames.size >= MAX_MENTIONS_PER_MESSAGE;
+    const mentionEntries = useMemo(() => {
+      return !atMentionLimit
         ? chatSkills.entries
         : {
             ...chatSkills.entries,
             skills: chatSkills.entries.skills.filter((skill) =>
-              picked.has(skill.name)
+              pickedNames.has(skill.name)
             ),
           };
-    }, [chatSkills.entries, mentions]);
+    }, [chatSkills.entries, pickedNames, atMentionLimit]);
+    // Turning Deep Research on would push a picked skill past the limit.
+    const deepResearchFull = atMentionLimit && !deepResearchEnabled;
     const insertMention = useCallback(
       (entry: PickerEntry, token: CaretText) => {
         // Each mention kind maps its picker entry kind; chat mentions skills.
@@ -1207,7 +1216,12 @@ const AppInputBar = React.memo(
             ) : (
               showDeepResearch && (
                 <SelectButton
-                  disabled={disabled || isMultiModelActive || incognitoEnabled}
+                  disabled={
+                    disabled ||
+                    isMultiModelActive ||
+                    incognitoEnabled ||
+                    deepResearchFull
+                  }
                   variant="select-light"
                   icon={SvgHourglass}
                   onClick={toggleDeepResearch}
@@ -1218,7 +1232,11 @@ const AppInputBar = React.memo(
                       ? t("appInputBar.deepResearchButton.incognitoTooltip")
                       : isMultiModelActive
                         ? t("appInputBar.deepResearchButton.disabledTooltip")
-                        : undefined
+                        : deepResearchFull
+                          ? t(
+                              "appInputBar.deepResearchButton.mentionLimitTooltip"
+                            )
+                          : undefined
                   }
                 >
                   {t("appInputBar.deepResearchButton.label")}
