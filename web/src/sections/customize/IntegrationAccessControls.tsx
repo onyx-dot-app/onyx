@@ -212,12 +212,13 @@ export function InstallButton({ integration, returnPath }: InstallButtonProps) {
           if (installedByAttempt.current)
             await setIntegrationEnabled(integration.id, true);
         }}
-        onConnectFailed={() => {
-          if (installedByAttempt.current)
-            void change.run(async () => {
-              await setIntegrationEnabled(integration.id, false);
-            });
-        }}
+        onConnectFailed={() =>
+          installedByAttempt.current
+            ? change.run(async () => {
+                await setIntegrationEnabled(integration.id, false);
+              })
+            : undefined
+        }
       />
     );
 

@@ -112,6 +112,10 @@ export class CustomizePage {
       return;
     }
     if (state === "no_access") {
+      // The catalog loads after the search field shows.
+      await expect(
+        this.page.getByText("Loading …", { exact: true })
+      ).toHaveCount(0);
       await expect(this.integrationRow(name)).toHaveCount(0);
       return;
     }

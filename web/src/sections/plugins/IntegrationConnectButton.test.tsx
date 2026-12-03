@@ -40,3 +40,36 @@ test("the sign-in tab opens before the work that runs before sign-in", async () 
   await waitFor(() => expect(onBeforeConnect).toHaveBeenCalled());
   expect(order).toEqual(["open", "before"]);
 });
+
+test("a retry waits for the rollback of a cancelled sign-in", async () => {
+  mockFetch({});
+  let finish: () => void = () => {};
+  const onConnectFailed = jest.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+  );
+  render(
+    <IntegrationConnectButton
+      integration={makeMemberIntegration({
+        auth_method: "api_key",
+        credential_fields: [{ key: "token", label: "API Token", secret: true }],
+      })}
+      returnPath="/app/customize/integrations/1"
+      label={{ text: "Install", ariaLabel: "Install Linear" }}
+      onConnectFailed={onConnectFailed}
+    />
+  );
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  const install = screen.getByRole("button", { name: "Install Linear" });
+
+  await user.click(install);
+  await screen.findByRole("dialog");
+  await user.keyboard("{Escape}");
+
+  await waitFor(() => expect(onConnectFailed).toHaveBeenCalled());
+  expect(install).toBeDisabled();
+  finish();
+  await waitFor(() => expect(install).toBeEnabled());
+});

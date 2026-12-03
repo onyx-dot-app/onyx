@@ -24,12 +24,13 @@ export class CustomizeIntegrationPage {
     await this.expectLoaded();
   }
 
-  /** Waits for the integration: its name heads the page. */
+  /** Waits for the integration: Advanced shows only once it loaded, not
+   * beside the fallback heading of the loading page. */
   async expectLoaded(): Promise<void> {
     await expect(
       this.page
         .locator("[data-main-container]")
-        .getByRole("heading", { level: 1 })
+        .getByRole("button", { name: "Advanced", exact: true })
     ).toBeVisible();
   }
 

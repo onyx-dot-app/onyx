@@ -27,7 +27,9 @@ interface IntegrationConnectButtonProps {
   allowConnect?: boolean;
   onConnected?: () => void;
   /** Called when a connect attempt fails or is abandoned. */
-  onConnectFailed?: () => void;
+  /** The button stays busy until a returned promise settles, so a retry
+   * cannot start before the rollback ends. */
+  onConnectFailed?: () => void | Promise<void>;
   /** Called before a blocked popup moves the sign-in to this tab. */
   onRedirect?: () => void;
   label?: { text: string; ariaLabel: string };
@@ -109,7 +111,7 @@ export default function IntegrationConnectButton({
               ? error.message
               : t("failed"))
         );
-      onConnectFailed?.();
+      await onConnectFailed?.();
       await refresh();
     } finally {
       setBusy(false);
@@ -178,7 +180,10 @@ export default function IntegrationConnectButton({
           integration={integration}
           onClose={() => {
             setCredentialsOpen(false);
-            onConnectFailed?.();
+            setBusy(true);
+            void Promise.resolve(onConnectFailed?.()).finally(() =>
+              setBusy(false)
+            );
             window.requestAnimationFrame(() =>
               connectRef.current?.querySelector("button")?.focus()
             );
