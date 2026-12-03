@@ -66,6 +66,67 @@ def test_fixed_values_and_schema_defaults_pass(line: str) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("imports", "iterable"),
+    [
+        ("from onyx.configs.constants import DocumentSource", "DocumentSource"),
+        ("from onyx.configs.constants import DocumentSource as Source", "Source"),
+        ("import onyx.configs.constants", "onyx.configs.constants.DocumentSource"),
+        ("import onyx.configs.constants as constants", "constants.DocumentSource"),
+    ],
+)
+@pytest.mark.parametrize(
+    "loop",
+    [
+        "for source in {iterable}:\n        op.execute(insert(t).values(source=source.value))",
+        "op.bulk_insert(t, [{{'source': s.value}} for s in {iterable}])",
+        "op.bulk_insert(t, [{{'source': s.value}} for s in list({iterable})])",
+    ],
+)
+def test_loops_over_app_imports_are_flagged(
+    imports: str, iterable: str, loop: str
+) -> None:
+    source = f"{imports}\n\n\n{_in_upgrade(loop.format(iterable=iterable))}"
+    assert check_migration_determinism.find_run_dependent_values(source) == [5]
+
+
+def test_loop_over_module_alias_of_app_value_is_flagged() -> None:
+    source = (
+        "from onyx.configs.constants import DocumentSource\n"
+        "SOURCES: list[DocumentSource] = list(DocumentSource)\n\n\n"
+        + _in_upgrade(
+            "for s in SOURCES:\n        op.execute(insert(t).values(source=s))"
+        )
+    )
+    assert check_migration_determinism.find_run_dependent_values(source) == [6]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'SOURCES = ("SLACK", "WEB")\n\n\n'
+        + _in_upgrade(
+            "for name in SOURCES:\n        op.execute(insert(t).values(source=name))"
+        ),
+        "from onyx.configs.constants import DocumentSource\n\n\n"
+        + _in_upgrade("op.execute(insert(t).values(source=DocumentSource.SLACK.name))"),
+        "from onyx.db.enums import Reason\n\n\n"
+        + _in_upgrade(
+            "for column in (sa.Column('c', sa.Enum(Reason)),):\n"
+            "        op.add_column('t', column)"
+        ),
+        "from itertools import count\n\n\n"
+        + _in_upgrade("for n in zip(count(), (1, 2)):\n        pass"),
+        "from onyx.configs.constants import DocumentSource\n\n\n"
+        + _in_upgrade(
+            "for s in DocumentSource:  # migration-determinism: allow\n        pass"
+        ),
+    ],
+)
+def test_loops_over_revision_values_pass(source: str) -> None:
+    assert check_migration_determinism.find_run_dependent_values(source) == []
+
+
 def test_marker_exempts_only_its_own_value() -> None:
     source = (
         "def upgrade() -> None:\n    op.execute(\n"

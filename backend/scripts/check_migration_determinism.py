@@ -5,6 +5,8 @@ The template schema is migrated once, snapshotted and cloned into every new
 tenant, and the deploy gate compares it with a fresh build of the chain. A
 row a revision inserts must therefore be the same on every schema: fixed ids
 and literal values, no generated uuids, clock reads, randomness or env reads.
+A loop over an enum or registry imported from the application yields whatever
+members the running code has, so the revision must list the values itself.
 Schema defaults such as server_default now() are not rows and are fine.
 Revisions at or before the marker are history and are left alone by walking
 the chain from it.
@@ -51,14 +53,17 @@ _CLOCKS = {"datetime", "date"}
 _DEFAULT_CALLS = {"now", "gen_random_uuid"}
 _NOT_ROW_CALLS = {"Column", "create_table", "add_column", "alter_column"}
 _SQLALCHEMY_MODULES = {"sa", "sqlalchemy"}
+# Packages whose contents change between releases, unlike a revision file.
+_APP_PACKAGES = {"onyx", "ee", "shared_configs"}
 
 
 class _RunDependentFinder(ast.NodeVisitor):
     """Collects values that differ between runs, erring toward flagging. The
     allow marker clears the rare deliberate exception."""
 
-    def __init__(self, lines: list[str]) -> None:
+    def __init__(self, lines: list[str], app_names: set[str]) -> None:
         self._lines = lines
+        self._app_names = app_names
         self._statement: ast.stmt | None = None
         self._not_row_depth = 0
         self.found: set[int] = set()
@@ -89,6 +94,16 @@ class _RunDependentFinder(ast.NodeVisitor):
         # A docstring may describe values without producing one.
         if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
             return
+        self.generic_visit(node)
+
+    def visit_For(self, node: ast.For) -> None:
+        if _is_app_value(node.iter, self._app_names):
+            self._flag(node.iter)
+        self.generic_visit(node)
+
+    def visit_comprehension(self, node: ast.comprehension) -> None:
+        if _is_app_value(node.iter, self._app_names):
+            self._flag(node.iter)
         self.generic_visit(node)
 
     def visit_Subscript(self, node: ast.Subscript) -> None:
@@ -144,6 +159,44 @@ def _is_sqlalchemy_update(call: ast.Call) -> bool:
     )
 
 
+def _is_app_value(node: ast.expr, app_names: set[str]) -> bool:
+    """`Enum`, `module.REGISTRY.items()`, `list(Enum)`: an app value or a
+    call over one. A literal that only holds app values is fixed."""
+    if isinstance(node, ast.Name):
+        return node.id in app_names
+    if isinstance(node, ast.Attribute | ast.Subscript):
+        return _is_app_value(node.value, app_names)
+    if isinstance(node, ast.Call):
+        return any(_is_app_value(part, app_names) for part in [node.func, *node.args])
+    return False
+
+
+def _app_names(tree: ast.Module) -> set[str]:
+    """Names bound to application modules or their contents, by import or by a
+    module-level assignment such as `SOURCES = list(DocumentSource)`."""
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            if node.module.split(".")[0] in _APP_PACKAGES:
+                names.update(alias.asname or alias.name for alias in node.names)
+        elif isinstance(node, ast.Import):
+            names.update(
+                alias.asname or alias.name.split(".")[0]
+                for alias in node.names
+                if alias.name.split(".")[0] in _APP_PACKAGES
+            )
+    for statement in tree.body:
+        if isinstance(statement, ast.Assign | ast.AnnAssign) and statement.value:
+            if _is_app_value(statement.value, names):
+                targets = (
+                    statement.targets
+                    if isinstance(statement, ast.Assign)
+                    else [statement.target]
+                )
+                names.update(t.id for t in targets if isinstance(t, ast.Name))
+    return names
+
+
 def _terminal_name(node: ast.expr | None) -> str | None:
     if isinstance(node, ast.Name):
         return node.id
@@ -152,8 +205,9 @@ def _terminal_name(node: ast.expr | None) -> str | None:
 
 def find_run_dependent_values(source: str) -> list[int]:
     """One-based line numbers of run-dependent values outside downgrade."""
-    finder = _RunDependentFinder(source.splitlines())
-    finder.visit(ast.parse(source))
+    tree = ast.parse(source)
+    finder = _RunDependentFinder(source.splitlines(), _app_names(tree))
+    finder.visit(tree)
     return sorted(finder.found)
 
 
@@ -202,7 +256,10 @@ def main(paths: list[str]) -> int:
     if not failures:
         return 0
     print(
-        "Migration rows must be the same on every schema. Use fixed ids and literal values:"
+        "Migration rows must be the same on every schema. Use fixed ids and literal values,"
+    )
+    print(
+        "and list enum or registry members in the revision instead of looping over app code:"
     )
     print("\n".join(f"  {failure}" for failure in failures))
     print(f"A deliberate exception may carry `# {ALLOW_MARKER}`.")
