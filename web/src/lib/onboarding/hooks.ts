@@ -456,37 +456,12 @@ export function useShowOnboarding({
   const hideOnboarding = dismissOnboarding;
   const finishOnboarding = dismissOnboarding;
 
-  // Onboarding that began without a provider locks the input through Connect
-  // LLM, even after a provider is connected there. Held per user, so another
-  // account starts unlocked.
-  const [needsProviderUserId, setNeedsProviderUserId] = useState<
-    string | undefined
-  >(undefined);
-  if (
-    userId !== undefined &&
-    showOnboarding &&
-    !onboardingDismissed &&
-    !isLoadingOnboarding &&
-    !hasAnyProvider &&
-    needsProviderUserId !== userId
-  )
-    setNeedsProviderUserId(userId);
-  const locksComposer =
-    userId !== undefined &&
-    needsProviderUserId === userId &&
-    showOnboarding &&
-    !onboardingDismissed &&
-    !isLoadingOnboarding &&
-    onboardingState.stepIndex < STEP_CONFIG[OnboardingStep.OptionalSetup].index;
-
   return {
     showOnboarding,
     onboardingDismissed,
     onboardingState,
     onboardingActions,
     isLoadingOnboarding,
-    /** While shown, the onboarding steps keep the chat input disabled. */
-    locksComposer,
     // The onboarding decision for the current user is final: the user is
     // known, and either onboarding was dismissed or the provider and chat
     // session requests have settled.
@@ -508,4 +483,38 @@ export function useOnboardingLayout(visible: boolean, isReady: boolean) {
   if (!isReady && !visible && laidOut) setLaidOut(false);
   const onExited = useCallback(() => setLaidOut(false), []);
   return { laidOut, onExited };
+}
+
+interface UseOnboardingInputLockParams {
+  /** The onboarding panel is on screen. */
+  visible: boolean;
+  /** The current agent has no provider to chat with. */
+  noProvider: boolean;
+  userId: string | undefined;
+  stepIndex: number;
+}
+
+/**
+ * Whether the onboarding steps keep the chat input disabled. A panel that first
+ * shows without a provider locks the input through Connect LLM, even after a
+ * provider is connected there. Held per user, so another account starts
+ * unlocked.
+ */
+export function useOnboardingInputLock({
+  visible,
+  noProvider,
+  userId,
+  stepIndex,
+}: UseOnboardingInputLockParams): boolean {
+  const [lockedUserId, setLockedUserId] = useState<string | undefined>(
+    undefined
+  );
+  if (visible && noProvider && userId !== undefined && lockedUserId !== userId)
+    setLockedUserId(userId);
+  return (
+    visible &&
+    userId !== undefined &&
+    lockedUserId === userId &&
+    stepIndex < STEP_CONFIG[OnboardingStep.OptionalSetup].index
+  );
 }
