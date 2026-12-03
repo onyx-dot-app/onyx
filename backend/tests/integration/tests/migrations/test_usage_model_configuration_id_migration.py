@@ -5,12 +5,11 @@ indexes key on the id. The downgrade folds rows that differ only by id back
 into one."""
 
 import importlib.util
-import logging
 from collections.abc import Callable, Generator
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -476,25 +475,26 @@ def test_upgrade_converges_in_the_migration_transaction(
 
 
 @pytest.fixture
-def lock_wait_retries(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> Generator[list[logging.LogRecord], None, None]:
-    """Shortens the lock waits to 3 attempts of 100 ms, and returns the retry
-    warnings as they are logged."""
+def stub_retry_sleep(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[[Callable[[], None]], list[float]]:
+    """Shortens the lock waits to 3 attempts of 100 ms. The returned function
+    replaces the retry delay with `on_sleep`, and returns the delays as the
+    helper asks for them."""
     monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
     monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", 3)
-    monkeypatch.setattr(migration_lock_wait, "RETRY_DELAY_SECONDS", 0.1)
-    # _run_migrations sets the alembic logger to CRITICAL. This child keeps WARNING.
-    caplog.set_level(logging.WARNING, logger=migration_lock_wait.logger.name)
-    retries: list[logging.LogRecord] = []
 
-    def record_retry(record: logging.LogRecord) -> bool:
-        retries.append(record)
-        return True
+    def stub(on_sleep: Callable[[], None]) -> list[float]:
+        sleeps: list[float] = []
 
-    migration_lock_wait.logger.addFilter(record_retry)
-    yield retries
-    migration_lock_wait.logger.removeFilter(record_retry)
+        def sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+            on_sleep()
+
+        monkeypatch.setattr(migration_lock_wait, "time", SimpleNamespace(sleep=sleep))
+        return sleeps
+
+    return stub
 
 
 _LOCK_WAIT_CASES = [
@@ -535,7 +535,7 @@ def _hold_user_usage(writer: Connection) -> None:
 @pytest.mark.parametrize(("start", "target", "migrate"), _LOCK_WAIT_CASES)
 def test_migration_waits_for_a_writer_that_releases_user_usage(
     engine: Engine,
-    lock_wait_retries: list[logging.LogRecord],
+    stub_retry_sleep: Callable[[Callable[[], None]], list[float]],
     start: str,
     target: str,
     migrate: Callable[..., None],
@@ -548,25 +548,17 @@ def test_migration_waits_for_a_writer_that_releases_user_usage(
 
     with engine.connect() as writer:
         _hold_user_usage(writer)
+        sleeps = stub_retry_sleep(writer.rollback)
+        migrate(database="postgres", config_name="alembic", revision=target)
 
-        def release(_record: logging.LogRecord) -> bool:
-            writer.rollback()
-            return True
-
-        migration_lock_wait.logger.addFilter(release)
-        try:
-            migrate(database="postgres", config_name="alembic", revision=target)
-        finally:
-            migration_lock_wait.logger.removeFilter(release)
-
-    assert len(lock_wait_retries) == 1
+    assert len(sleeps) == 1
     assert _usage_schema(engine) == expected
 
 
 @pytest.mark.parametrize(("start", "target", "migrate"), _LOCK_WAIT_CASES)
 def test_migration_fails_cleanly_while_a_writer_holds_user_usage(
     engine: Engine,
-    lock_wait_retries: list[logging.LogRecord],
+    stub_retry_sleep: Callable[[Callable[[], None]], list[float]],
     start: str,
     target: str,
     migrate: Callable[..., None],
@@ -579,12 +571,13 @@ def test_migration_fails_cleanly_while_a_writer_holds_user_usage(
     _at_revision(start)
     before = _usage_schema(engine)
 
+    sleeps = stub_retry_sleep(lambda: None)
     with engine.connect() as writer:
         _hold_user_usage(writer)
         with pytest.raises(DBAPIError, match="lock timeout"):
             migrate(database="postgres", config_name="alembic", revision=target)
         writer.rollback()
-    assert len(lock_wait_retries) == migration_lock_wait.LOCK_ATTEMPTS - 1
+    assert len(sleeps) == migration_lock_wait.LOCK_ATTEMPTS - 1
     assert _usage_schema(engine) == before
 
     migrate(database="postgres", config_name="alembic", revision=target)
