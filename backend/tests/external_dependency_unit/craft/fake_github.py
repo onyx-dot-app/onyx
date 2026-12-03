@@ -24,6 +24,10 @@ class FakeRepository:
         self.refs: dict[str, str] = {}
         self.commits: dict[str, dict[str, bytes]] = {}
 
+    def resolve(self, ref: str) -> str | None:
+        """The commit a branch, tag, HEAD or full SHA names, if any."""
+        return self.refs.get(ref) or (ref if ref in self.commits else None)
+
     def tarball(self, owner: str, repo: str, sha: str) -> bytes:
         out = io.BytesIO()
         with tarfile.open(fileobj=out, mode="w:gz") as archive:
@@ -115,11 +119,7 @@ class FakeGitHub:
             owner, repo = parts[0], parts[1]
             ref = unquote("/".join(parts[3:]))
             repository = self.repositories.get((owner, repo))
-            sha = (
-                repository.refs.get(ref) or (ref if ref in repository.commits else None)
-                if repository is not None
-                else None
-            )
+            sha = repository.resolve(ref) if repository is not None else None
             signed = parsed.query == "signed"
             if repository is None or sha is None or (repository.private and not signed):
                 return self._response(404)
@@ -140,9 +140,7 @@ class FakeGitHub:
         kind = parts[3]
         if kind == "commits":
             ref = unquote("/".join(parts[4:]))
-            sha = repository.refs.get(ref) or (
-                ref if ref in repository.commits else None
-            )
+            sha = repository.resolve(ref)
             if sha is None:
                 # GitHub answers 422 for a ref that names no commit.
                 return self._response(422)
