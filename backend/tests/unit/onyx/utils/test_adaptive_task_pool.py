@@ -271,6 +271,27 @@ def test_drain_stops_new_starts_and_returns_with_nothing_running() -> None:
     assert pool.pending_count == 6
 
 
+def test_a_drain_after_the_start_check_stops_that_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    concurrency = AdaptiveConcurrency(PushbackObserver(), initial=1, maximum=1)
+    pool = AdaptiveTaskPool(concurrency)
+    started: list[int] = []
+    observe = concurrency.observe
+
+    def observe_then_drain(in_flight: int) -> None:
+        # The pool observes after its drain check and before it starts a task.
+        observe(in_flight=in_flight)
+        pool.drain()
+
+    monkeypatch.setattr(concurrency, "observe", observe_then_drain)
+    pool.add(lambda: started.append(1))
+    pool.run()
+
+    assert started == []
+    assert pool.pending_count == 1
+
+
 def test_the_limit_is_readable_and_starts_the_next_pool() -> None:
     observer = PushbackObserver()
     first = AdaptiveTaskPool(AdaptiveConcurrency(observer, initial=8, maximum=8))
