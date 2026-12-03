@@ -459,10 +459,14 @@ def _run_search(
     # Map LLM-facing JSON entries to SearchResults (one per merged section).
     llm_facing_text = tool_response.text
     entries = json.loads(llm_facing_text)["results"] if llm_facing_text else []
+    citation_mapping = (
+        details.citation_mapping if isinstance(details, SearchDocsResponse) else {}
+    )
     return SearchResponse(
         results=[
             SearchResult(
                 citation_id=entry["document"],
+                document_id=citation_mapping.get(entry["document"]),
                 title=entry["title"],
                 content=entry["content"],
                 link=entry.get("url"),

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 import httpx
 from fastmcp.server.auth.auth import AccessToken
 from fastmcp.server.dependencies import get_access_token
@@ -35,6 +37,15 @@ class AgentEntry(BaseModel):
 
 
 logger = setup_logger()
+
+DOCUMENT_URI_PREFIX = "onyx://documents/"
+
+
+def document_uri(document_id: str) -> str:
+    """The `document` resource URI. Document ids often hold "/", so the id is
+    percent-encoded as RFC 6570 simple expansion does."""
+    return DOCUMENT_URI_PREFIX + quote(document_id, safe="")
+
 
 # Shared HTTP client reused across requests
 _http_client: httpx.AsyncClient | None = None
