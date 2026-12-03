@@ -15972,7 +15972,8 @@
           "label": "完了"
         },
         "header": {
-          "transferTitle": "*{name}* を譲渡"
+          "transferTitle": "*{name}* を譲渡",
+          "title": "{name} を共有"
         },
         "loading": {
           "message": "共有設定を読み込み中..."

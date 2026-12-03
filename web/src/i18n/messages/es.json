@@ -15972,7 +15972,8 @@
           "label": "Listo"
         },
         "header": {
-          "transferTitle": "Transferir *{name}*"
+          "transferTitle": "Transferir *{name}*",
+          "title": "Compartir {name}"
         },
         "loading": {
           "message": "Cargando los detalles de uso compartido..."

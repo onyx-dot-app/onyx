@@ -12,7 +12,7 @@ import useShareableGroups, {
   type MinimalUserGroupSnapshot,
 } from "@/hooks/useShareableGroups";
 import useShareableUsers from "@/hooks/useShareableUsers";
-import { Content, Section, toast } from "@opal/layouts";
+import { Content, ContentAction, Section, toast } from "@opal/layouts";
 import { useUser } from "@/providers/UserProvider";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Modal } from "@opal/components";
@@ -57,14 +57,20 @@ import {
 } from "@/lib/skills/sharing";
 import SkillGroupAccess from "@/sections/modals/skills/SkillGroupAccess";
 import { Permission, type MinimalUserSnapshot } from "@/lib/types";
-import { Button, InputSingleSelect, MessageCard, Text } from "@opal/components";
+import {
+  Button,
+  Divider,
+  InputSingleSelect,
+  MessageCard,
+  Text,
+} from "@opal/components";
 import {
   SvgArrowExchange,
   SvgArrowLeft,
   SvgBubbleText,
   SvgLock,
   SvgOrganization,
-  SvgBlocks,
+  SvgShare,
   SvgUser,
   SvgUserManage,
   SvgUsers,
@@ -522,7 +528,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     if (!skill || !draftState || !effectiveState) return null;
 
     return (
-      <Section gap={6} height="auto" alignItems="stretch">
+      <Section gap={4} height="auto" alignItems="stretch">
         <Section gap={3} height="auto" alignItems="stretch">
           <Content font="main-ui-action" title={t("share.accessTitle")} />
           {isPublished ? (
@@ -589,23 +595,31 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
           )}
         </Section>
 
+        {(isOrganizationManager || canSetGroupSettings) && (
+          <Divider paddingParallel={0} paddingPerpendicular={0} />
+        )}
         {isOrganizationManager && (
           <Section gap={3} height="auto" alignItems="stretch">
-            <Content
+            <ContentAction
               font="main-ui-action"
               title={t("share.installation.title")}
               description={t(`${shareCopy}.installation.description`)}
-            />
-            <InputSingleSelect
-              placeholder={t("share.installation.title")}
-              value={toPolicyChoice(installationPolicy)}
-              defaultOption={INHERIT}
-              options={companyOptions}
-              disabled={saving || !canEditShares}
-              onValueChange={(value) => {
-                if (isPolicyChoice(value))
-                  setInstallationPolicy(fromPolicyChoice(value));
-              }}
+              padding={0}
+              rightChildren={
+                <Section width={15} height="auto">
+                  <InputSingleSelect
+                    placeholder={t("share.installation.title")}
+                    value={toPolicyChoice(installationPolicy)}
+                    defaultOption={INHERIT}
+                    options={companyOptions}
+                    disabled={saving || !canEditShares}
+                    onValueChange={(value) => {
+                      if (isPolicyChoice(value))
+                        setInstallationPolicy(fromPolicyChoice(value));
+                    }}
+                  />
+                </Section>
+              }
             />
             <Text as="p" color="text-03" font="secondary-body" role="status">
               {policyCopy.description(installationPolicy)}
@@ -647,6 +661,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
           />
         )}
 
+        <Divider paddingParallel={0} paddingPerpendicular={0} />
         {effectiveState.isPublic && (
           <Section height="auto" alignItems="start">
             <Button
@@ -790,6 +805,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
             )}
           </Section>
         )}
+        <Divider paddingParallel={0} paddingPerpendicular={0} />
         <Section gap={3} height="auto" alignItems="stretch">
           <Content font="main-ui-action" title={t("share.ownershipTitle")} />
           {skill.owner ? (
@@ -846,11 +862,11 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     <Modal open={open} onOpenChange={(isOpen) => !isOpen && closeModal()}>
       <Modal.Content
         height={props.mode === "edit" && view !== "transfer" ? "lg" : "fit"}
-        width={view === "transfer" ? "sm" : "lg"}
+        width={view === "transfer" ? "sm" : "md"}
         maxHeight="80dvh"
       >
         <Modal.Header
-          icon={view === "transfer" ? SvgArrowExchange : SvgBlocks}
+          icon={view === "transfer" ? SvgArrowExchange : SvgShare}
           title={
             !skill
               ? props.mode === "edit"
@@ -860,14 +876,12 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                 ? markdown(
                     t("share.header.transferTitle", { name: skill.name })
                   )
-                : skill.name
+                : t("share.header.title", { name: skill.name })
           }
           description={
-            view === "transfer"
-              ? undefined
-              : props.mode === "edit"
-                ? loadedSkill?.description
-                : t("share.description")
+            view === "share" && props.mode === "create"
+              ? t("share.description")
+              : undefined
           }
           gap={1}
           onClose={closeModal}

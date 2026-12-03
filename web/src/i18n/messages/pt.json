@@ -15972,7 +15972,8 @@
           "label": "Concluído"
         },
         "header": {
-          "transferTitle": "Transferir *{name}*"
+          "transferTitle": "Transferir *{name}*",
+          "title": "Compartilhar {name}"
         },
         "loading": {
           "message": "Carregando os detalhes de compartilhamento..."

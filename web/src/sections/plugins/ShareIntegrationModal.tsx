@@ -7,6 +7,7 @@ import useSWR, { useSWRConfig } from "swr";
 import {
   BasicModalFooter,
   Button,
+  Divider,
   InputSingleSelect,
   MessageCard,
   Modal,
@@ -306,6 +307,9 @@ export default function ShareIntegrationModal({
               </Section>
             </Section>
           )}
+          {isPrivate && managesOrganization && (
+            <Divider paddingParallel={0} paddingPerpendicular={0} />
+          )}
           {managesOrganization && (
             <ContentAction
               font="main-ui-action"
@@ -316,25 +320,28 @@ export default function ShareIntegrationModal({
                   : installation("description")
               }
               padding={0}
-              fillRight
               rightChildren={
-                <InputSingleSelect
-                  placeholder={installation("select", {
-                    name: integration.name,
-                  })}
-                  value={
-                    organization.needs_setup ? "NOT_AVAILABLE" : (policy ?? "")
-                  }
-                  disabled={settingsLocked}
-                  options={policyOptions}
-                  onValueChange={(picked) =>
-                    setPolicy(
-                      INSTALLATION_POLICIES.find(
-                        (option) => option === picked
-                      ) ?? policy
-                    )
-                  }
-                />
+                <Section width={15} height="auto">
+                  <InputSingleSelect
+                    placeholder={installation("select", {
+                      name: integration.name,
+                    })}
+                    value={
+                      organization.needs_setup
+                        ? "NOT_AVAILABLE"
+                        : (policy ?? "")
+                    }
+                    disabled={settingsLocked}
+                    options={policyOptions}
+                    onValueChange={(picked) =>
+                      setPolicy(
+                        INSTALLATION_POLICIES.find(
+                          (option) => option === picked
+                        ) ?? policy
+                      )
+                    }
+                  />
+                </Section>
               }
             />
           )}

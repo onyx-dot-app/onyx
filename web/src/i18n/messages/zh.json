@@ -15972,7 +15972,8 @@
           "label": "完成"
         },
         "header": {
-          "transferTitle": "转移 *{name}*"
+          "transferTitle": "转移 *{name}*",
+          "title": "共享 {name}"
         },
         "loading": {
           "message": "正在加载共享详情…"

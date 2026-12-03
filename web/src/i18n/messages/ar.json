@@ -15972,7 +15972,8 @@
           "label": "تم"
         },
         "header": {
-          "transferTitle": "نقل *{name}*"
+          "transferTitle": "نقل *{name}*",
+          "title": "مشاركة {name}"
         },
         "loading": {
           "message": "جارٍ تحميل تفاصيل المشاركة..."

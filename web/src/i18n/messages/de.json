@@ -15972,7 +15972,8 @@
           "label": "Fertig"
         },
         "header": {
-          "transferTitle": "*{name}* übertragen"
+          "transferTitle": "*{name}* übertragen",
+          "title": "{name} teilen"
         },
         "loading": {
           "message": "Freigabedetails werden geladen..."

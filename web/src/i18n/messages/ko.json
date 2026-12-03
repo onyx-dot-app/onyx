@@ -15972,7 +15972,8 @@
           "label": "완료"
         },
         "header": {
-          "transferTitle": "*{name}* 이전"
+          "transferTitle": "*{name}* 이전",
+          "title": "{name} 공유"
         },
         "loading": {
           "message": "공유 정보를 불러오는 중..."

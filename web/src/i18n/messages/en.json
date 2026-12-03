@@ -15972,7 +15972,8 @@
           "label": "Done"
         },
         "header": {
-          "transferTitle": "Transfer *{name}*"
+          "transferTitle": "Transfer *{name}*",
+          "title": "Share {name}"
         },
         "loading": {
           "message": "Loading sharing details..."
