@@ -2,7 +2,8 @@
  * Guards what the type system cannot see inside the message strings:
  * - every message in every locale parses as ICU,
  * - each translation uses exactly the same ICU placeholders as its English
- *   source.
+ *   source,
+ * - no plural branch carries text that the locale never shows.
  *
  * Key parity (no missing or extra keys per locale) is a compile-time check —
  * see src/i18n/messages/keyParity.ts.
@@ -137,6 +138,7 @@ const flatEnglish = flatten(en as MessageTree);
 
 // Plural branches that the locale never selects (its CLDR rules have no such
 // category) but whose text differs from `other`, so the reader never sees it.
+// Use an exact branch such as `=1` for text meant for one specific count.
 function unusedPluralBranches(
   elements: MessageFormatElement[],
   categories: ReadonlySet<string>
@@ -194,13 +196,11 @@ describe("i18n message catalogs", () => {
       }
     });
 
-    test(`${locale}: each plural branch of the scheduled task approval with its own text is one that the locale selects`, () => {
+    test(`${locale}: each plural branch with its own text is one that the locale selects`, () => {
       const categories = new Set<string>(
         new Intl.PluralRules(locale).resolvedOptions().pluralCategories
       );
-      const approval = (catalog.scheduledTasks as MessageTree)
-        .approval as MessageTree;
-      for (const [key, message] of Object.entries(flatten(approval))) {
+      for (const [key, message] of Object.entries(flatten(catalog))) {
         expect({
           key,
           unused: unusedPluralBranches(parse(message), categories),

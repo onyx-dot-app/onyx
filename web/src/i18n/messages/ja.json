@@ -6111,9 +6111,9 @@
         "unsupportedTooltip": "このクラスターは OpenSearch {current} で動作しています。このレベルを使用するには、OpenSearch を {version} 以降にアップグレードしてください。"
       },
       "wontPortConsentModal": {
-        "title": "{count, plural, one {このコネクタは削除されます} other {これら # 個のコネクタは削除されます}}",
+        "title": "{count, plural, =1 {このコネクタは削除されます} other {これら # 個のコネクタは削除されます}}",
         "submit": "削除して再インデックス",
-        "description": "{count, plural, one {再インデックスでは一時停止中および無効なコネクタはスキップされるため、このコネクタは新しいインデックスに移行されません。{appName} はこのコネクタと、それがインデックスしたドキュメントを削除します:} other {再インデックスでは一時停止中および無効なコネクタはスキップされるため、これら # 個は新しいインデックスに移行されません。{appName} はこれらのコネクタと、それらがインデックスしたドキュメントを削除します:}}",
+        "description": "{count, plural, =1 {再インデックスでは一時停止中および無効なコネクタはスキップされるため、このコネクタは新しいインデックスに移行されません。{appName} はこのコネクタと、それがインデックスしたドキュメントを削除します:} other {再インデックスでは一時停止中および無効なコネクタはスキップされるため、これら # 個は新しいインデックスに移行されません。{appName} はこれらのコネクタと、それらがインデックスしたドキュメントを削除します:}}",
         "connector": "{name} — {status}",
         "statusInvalid": "無効",
         "statusPaused": "一時停止中",
@@ -12800,7 +12800,7 @@
         "agentRequest": "{agent} が {tool} を実行しようとしています"
       },
       "toolQuestion": {
-        "header": "{count, plural, one {エージェントから質問があります} other {エージェントから # 件の質問があります}}",
+        "header": "{count, plural, =1 {エージェントから質問があります} other {エージェントから # 件の質問があります}}",
         "other": {
           "placeholder": "その他: 独自の回答を入力",
           "ariaLabel": "{header} へのその他の回答"
@@ -15928,7 +15928,7 @@
           "label": "完了"
         },
         "submitButton": {
-          "importLabel": "{count, plural, one {スキルをインポート} other {# 件のスキルをインポート}}",
+          "importLabel": "{count, plural, =1 {スキルをインポート} other {# 件のスキルをインポート}}",
           "importingLabel": "インポート中…"
         },
         "sharing": {
@@ -16205,9 +16205,9 @@
       }
     },
     "sharingSummary": {
-      "organization": "{count, plural, one {組織内の全員がこのスキルにアクセスできます。} other {組織内の全員がこれらのスキルにアクセスできます。}}",
+      "organization": "{count, plural, =1 {組織内の全員がこのスキルにアクセスできます。} other {組織内の全員がこれらのスキルにアクセスできます。}}",
       "selected": "{users, plural, one {# 人のユーザー} other {# 人のユーザー}}と{groups, plural, one {# 個のグループ} other {# 個のグループ}}に共有されています。",
-      "private": "{count, plural, one {このスキルにアクセスできるのは自分だけです。} other {これらのスキルにアクセスできるのは自分だけです。}}"
+      "private": "{count, plural, =1 {このスキルにアクセスできるのは自分だけです。} other {これらのスキルにアクセスできるのは自分だけです。}}"
     },
     "bulk": {
       "adminDescription": "組織全体のスキルとアクセス権を管理します。",
@@ -16222,7 +16222,7 @@
       "deleted": "{count, plural, one {# 件のスキルを削除しました} other {# 件のスキルを削除しました}}",
       "deleteFailure": "{count, plural, one {# 件のスキルを削除できませんでした} other {# 件のスキルを削除できませんでした}}",
       "deleteTitle": "{count, plural, one {# 件のスキルを削除しますか？} other {# 件のスキルを削除しますか？}}",
-      "deleteDescription": "{count, plural, one {アクセス権を持つすべてのユーザーに対して、選択したスキルを削除します。この操作は元に戻せません。} other {アクセス権を持つすべてのユーザーに対して、選択した # 件のスキルをすべて削除します。この操作は元に戻せません。}}",
+      "deleteDescription": "{count, plural, =1 {アクセス権を持つすべてのユーザーに対して、選択したスキルを削除します。この操作は元に戻せません。} other {アクセス権を持つすべてのユーザーに対して、選択した # 件のスキルをすべて削除します。この操作は元に戻せません。}}",
       "deleteOneTitle": "{name} を削除しますか？",
       "deleteOneDescription": "アクセス権を持つすべてのユーザーに対して、このスキルを削除します。この操作は元に戻せません。",
       "shareTitle": "{count, plural, one {# 件のスキルのアクセス権を更新} other {# 件のスキルのアクセス権を更新}}",
@@ -16707,7 +16707,7 @@
       "remove": {
         "label": "削除",
         "title": "{name} を削除しますか？",
-        "description": "マーケットプレイスと{count, plural, one {そのプラグイン} other {その # 件のプラグイン}}を削除します。メンバーはこれらのプラグインを使えなくなります。",
+        "description": "マーケットプレイスと{count, plural, =1 {そのプラグイン} other {その # 件のプラグイン}}を削除します。メンバーはこれらのプラグインを使えなくなります。",
         "listLabel": "削除するプラグイン",
         "noPlugins": "このマーケットプレイスにはプラグインがありません。",
         "confirm": "削除",
@@ -16715,7 +16715,7 @@
         "failed": "マーケットプレイスを削除できませんでした。",
         "loadFailed": "このマーケットプレイスのプラグインを読み込めませんでした。",
         "retry": "再試行",
-        "personalDescription": "マーケットプレイスと{count, plural, one {そのプラグイン} other {その # 件のプラグイン}}を削除します。あなたはこれらのプラグインを使えなくなります。"
+        "personalDescription": "マーケットプレイスと{count, plural, =1 {そのプラグイン} other {その # 件のプラグイン}}を削除します。あなたはこれらのプラグインを使えなくなります。"
       },
       "detail": {
         "title": "マーケットプレイス",
@@ -16747,7 +16747,7 @@
       "deleted": "{count, plural, one {# 件のプラグインを削除しました} other {# 件のプラグインを削除しました}}",
       "deleteFailure": "{count, plural, one {# 件のプラグインを削除できませんでした} other {# 件のプラグインを削除できませんでした}}",
       "deleteTitle": "{count, plural, one {# 件のプラグインを削除しますか？} other {# 件のプラグインを削除しますか？}}",
-      "deleteDescription": "{count, plural, one {アクセス権を持つすべてのユーザーに対して、選択したプラグインを削除します。この操作は元に戻せません。} other {アクセス権を持つすべてのユーザーに対して、選択した # 件のプラグインをすべて削除します。この操作は元に戻せません。}}",
+      "deleteDescription": "{count, plural, =1 {アクセス権を持つすべてのユーザーに対して、選択したプラグインを削除します。この操作は元に戻せません。} other {アクセス権を持つすべてのユーザーに対して、選択した # 件のプラグインをすべて削除します。この操作は元に戻せません。}}",
       "deleteOneTitle": "{name} を削除しますか？",
       "deleteOneDescription": "アクセス権を持つすべてのユーザーに対して、このプラグインを削除します。この操作は元に戻せません。",
       "shareTitle": "{count, plural, one {# 件のプラグインのアクセス権を更新} other {# 件のプラグインのアクセス権を更新}}",
