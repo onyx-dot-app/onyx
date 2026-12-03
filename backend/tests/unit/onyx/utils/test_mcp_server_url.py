@@ -46,6 +46,7 @@ def test_refuses_what_cannot_match(url: str) -> None:
     ("url", "problem"),
     [
         ("https://${HOST}/mcp", "variable"),
+        ("https://example.com/$\n{HOST}/mcp", "variable"),
         ("ftp://mcp.example.com/mcp", "invalid"),
         ("https://mcp.example.com:99999/mcp", "invalid"),
         ("https://user:secret@mcp.example.com/mcp", "credential"),
