@@ -217,7 +217,7 @@
   skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
   filtered without case by a prefix of the full name or of its last `:`
   segment. A row with a source prefix also shows the source. In an incognito, multi-model or
-  Deep Research chat the picker leaves built-ins out (`useChatSkills("none")`).
+  Deep Research chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
   A row shows the skill's short
   description when it has one, else its description. A skill change in the
   library, the skill editor, a plugin's Skills tab or an app connection
@@ -573,7 +573,7 @@ the app from the same rule
    versions that hold that bundle and are still unclassified. Read-only
    requests (the catalog, `GET /api/plugins/chat-skills`) never validate,
    because a GET never writes; they see the result after the first
-   `load_skill`. `_assemble_fileset` unzips a standalone version only when its
+   `load_skill`. `_assemble_skills` unzips a standalone version only when its
    `is_valid` is true.
    Writes check four limits in `skills/bundle.py:normalize_custom_bundle`:
    the ZIP size, the ZIP file-list size ([[#bundle-file-list-memory]]), the
@@ -687,7 +687,7 @@ the app from the same rule
     so a bad bundle or a taken plugin name lands in `not_imported` and the
     other skills still import.
 10. `built-in-removal-needs-migration` **Removing a built-in needs a
-    migration that deletes its rows.** `_assemble_fileset` skips, with a
+    migration that deletes its rows.** `_assemble_skills` skips, with a
     warning, a `skill` row whose `built_in_skill_id` is not in
     `skills/built_in.py:_REGISTRY`, so the rows otherwise stay.
 11. `skill-dir-placeholder` **Skill paths resolve to the sandbox folder.**
