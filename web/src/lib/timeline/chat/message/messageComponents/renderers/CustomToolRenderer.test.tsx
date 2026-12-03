@@ -79,6 +79,45 @@ function renderPackets(toolPackets: CustomToolPacket[]) {
 }
 
 describe("CustomToolRenderer", () => {
+  test("shows the files of a result next to its data, with images inline", () => {
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "chart",
+          display_name: "chart",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "chart",
+          response_type: "json",
+          data: { tool_result: "Q2 sales" },
+          file_ids: ["img-1", "pdf-1"],
+          files: [
+            { file_id: "img-1", name: "chart.png", mime_type: "image/png" },
+            { file_id: "pdf-1", name: "q2.pdf", mime_type: "application/pdf" },
+          ],
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+
+    expect(screen.getByText("Q2 sales")).toBeInTheDocument();
+    expect(screen.getByText("q2.pdf")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "chart.png" })).toHaveAttribute(
+      "src",
+      expect.stringContaining("img-1")
+    );
+    expect(
+      screen.queryByRole("img", { name: "q2.pdf" })
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByText("Open")).toHaveLength(2);
+  });
+
   test("shows a blocked destination as blocked on the error surface", () => {
     const message =
       "The get_meta_data tool could not run because its destination is not allowed.";

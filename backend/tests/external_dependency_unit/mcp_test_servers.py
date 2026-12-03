@@ -62,10 +62,14 @@ def request_header(server: Server, name: str) -> str | None:
     return request.headers.get(name) if isinstance(request, Request) else None
 
 
-def raw_results_app(results: Mapping[str, dict[str, Any]]) -> Starlette:
+def raw_results_app(
+    results: Mapping[str, dict[str, Any]],
+    output_schemas: Mapping[str, dict[str, Any]] | None = None,
+) -> Starlette:
     """A stateless MCP server that answers JSON, at ``/mcp``. ``tools/call``
     of a name returns ``results[name]`` as it is, so a test can send what the
-    SDK types cannot build, such as structured content that is an array."""
+    SDK types cannot build, such as structured content that is an array.
+    ``tools/list`` declares ``output_schemas[name]`` for a name."""
 
     async def handle(request: Request) -> Response:
         message = await request.json()
@@ -81,7 +85,15 @@ def raw_results_app(results: Mapping[str, dict[str, Any]]) -> Starlette:
         elif method == "tools/list":
             result = {
                 "tools": [
-                    {"name": name, "inputSchema": {"type": "object"}}
+                    {
+                        "name": name,
+                        "inputSchema": {"type": "object"},
+                        **(
+                            {"outputSchema": output_schemas[name]}
+                            if output_schemas and name in output_schemas
+                            else {}
+                        ),
+                    }
                     for name in results
                 ]
             }

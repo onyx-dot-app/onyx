@@ -294,7 +294,9 @@ def test_a_program_gets_structured_content_of_any_json_type(
     db_session: Session, make_test_user: MakeTestUser, server_url: str
 ) -> None:
     user = make_test_user("typed-program")
-    persona, namespace = _persona(db_session, user, server_url, ["rows", "nothing"])
+    persona, namespace = _persona(
+        db_session, user, server_url, ["rows", "nothing", "bad_forecast"]
+    )
     chat_session = create_chat_session_from_request(
         chat_session_request=ChatSessionCreationRequest(persona_id=persona.id),
         user=user,
@@ -305,8 +307,16 @@ def test_a_program_gets_structured_content_of_any_json_type(
         f"nothing = await tools.{namespace}__nothing(name='q2')\n"
         "print(type(rows['structuredContent']).__name__, len(rows['structuredContent']))\n"
         "print('structuredContent' in nothing, nothing['structuredContent'])\n"
+        f"bad = await tools.{namespace}__bad_forecast(name='q2')\n"
+        "print(bad['isError'], bad['content'][0]['text'])\n"
     )
     llm = ChatLLM([code_step(OPENAI_CODE_MODE, "code", program), Delta(content="Ok.")])
 
     assert final_answer(send(chat_session.id, user, llm, "Read rows.")) == "Ok."
-    assert "list 2\nTrue None" in last_tool_text(llm, "code")
+    output = last_tool_text(llm, "code")
+    assert "list 2\nTrue None" in output
+    # The schema failure reaches the program as an error result.
+    assert (
+        "True raw returned an invalid result for bad_forecast. The structured "
+        "content does not match" in output
+    )

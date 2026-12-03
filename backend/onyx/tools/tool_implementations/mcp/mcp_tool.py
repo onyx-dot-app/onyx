@@ -282,13 +282,26 @@ class MCPTool(Tool):
             schema_error = output_schema_error(tool_result, self._output_schema)
             if schema_error is not None:
                 logger.info("MCP tool '%s' result failed its schema", self._name)
+                message = (
+                    f"{self._integration_name} returned an invalid result for "
+                    f"{self._mcp_tool_name}. {schema_error}"
+                )
+                # A program reads the failure the way it reads a server's own.
+                program_content = call_result.get("content")
                 return self._error_result(
+                    {"message": message, "result": view.payload},
                     {
-                        "message": f"{self._integration_name} returned an invalid "
-                        f"result for {self._mcp_tool_name}. {schema_error}",
-                        "result": view.payload,
+                        **call_result,
+                        "isError": True,
+                        "content": [
+                            {"type": "text", "text": message},
+                            *(
+                                program_content
+                                if isinstance(program_content, list)
+                                else []
+                            ),
+                        ],
                     },
-                    call_result,
                     view.files,
                 )
 
