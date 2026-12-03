@@ -99,3 +99,9 @@ def test_match_key_keeps_the_path() -> None:
     assert mcp_server_match_key("https://mcp.example.com/a") != mcp_server_match_key(
         "https://mcp.example.com/b"
     )
+
+
+def test_normalizing_twice_changes_nothing() -> None:
+    once = normalize_mcp_server_url("https://mcp.example.com/mcp//")
+    assert once == "https://mcp.example.com/mcp"
+    assert once is not None and normalize_mcp_server_url(once) == once

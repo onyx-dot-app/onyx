@@ -1353,7 +1353,9 @@ def normalize_mcp_server_url(url: str) -> str | None:
     if port is not None and port != _DEFAULT_PORTS[scheme]:
         host = f"{host}:{port}"
     return urlunsplit(
-        (scheme, host, parts.path.removesuffix("/"), parts.query, parts.fragment)
+        # All trailing slashes go, so normalizing a normalized URL changes
+        # nothing.
+        (scheme, host, parts.path.rstrip("/"), parts.query, parts.fragment)
     )
 
 
