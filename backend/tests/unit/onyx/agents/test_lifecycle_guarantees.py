@@ -34,9 +34,6 @@ from onyx.chat.agent import ChatFeature
 from onyx.chat.emitter import Emitter
 from onyx.chat.errors import chat_error
 from onyx.chat.presentation import ResponsePresenter
-from onyx.deep_research.agent import DeepResearchFeature
-from onyx.deep_research.research_agent import ResearchFeature
-from onyx.deep_research.tool_definitions import GENERATE_REPORT_TOOL_NAME
 from onyx.file_store.models import ExtractedContextFiles
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.exceptions import ClassifiedLLMError, LLMRateLimitError, LLMTimeoutError
@@ -52,7 +49,6 @@ from onyx.llm.models import (
     GenerationDoneEvent,
     GenerationEvent,
     GenerationRequest,
-    ReasoningEffort,
     TextContent,
     TextDeltaEvent,
     ToolCall,
@@ -316,50 +312,6 @@ def _chat(*, code_mode: bool = False, sandbox: bool = False) -> tuple[Agent, obj
     return feature.agent(AgentState()), feature
 
 
-def _research() -> tuple[Agent, object]:
-    feature = ResearchFeature(
-        [EchoTool()],
-        # A step without calls continues; the step after it writes the report.
-        ScriptedLLM([ECHO_CALL, Delta(content="notes"), Delta(content="done")]),
-        len,
-        None,
-        "",
-        ReasoningEffort.LOW,
-    )
-    return feature.agent(), feature
-
-
-def _deep_research() -> tuple[Agent, object]:
-    feature = DeepResearchFeature(
-        [],
-        ScriptedLLM(
-            [
-                Delta(content="Plan"),
-                Delta(
-                    tool_calls=[
-                        ChatCompletionDeltaToolCall(
-                            index=0,
-                            id="report",
-                            function=ResponseFunctionCall(
-                                name=GENERATE_REPORT_TOOL_NAME, arguments="{}"
-                            ),
-                        )
-                    ]
-                ),
-                Delta(content="done"),
-            ],
-            128000,
-        ),
-        len,
-        None,
-        "",
-        ReasoningEffort.LOW,
-        None,
-        skip_clarification=True,
-    )
-    return feature.agent(AgentState()), feature
-
-
 @pytest.mark.parametrize(
     "build",
     [
@@ -367,16 +319,12 @@ def _deep_research() -> tuple[Agent, object]:
         _chat,
         partial(_chat, code_mode=True),
         partial(_chat, sandbox=True),
-        _research,
-        _deep_research,
     ],
     ids=[
         "agent",
         "chat",
         "chat-code-mode",
         "chat-sandbox",
-        "research",
-        "deep-research",
     ],
 )
 def test_finished_agent_and_run_are_freed_without_a_garbage_collection_pass(

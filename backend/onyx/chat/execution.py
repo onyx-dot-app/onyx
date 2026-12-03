@@ -47,7 +47,6 @@ from onyx.chat.models import (
 )
 from onyx.chat.persistence import ChatResponsePersistence
 from onyx.chat.presentation import ResponsePresenter, overall_stop
-from onyx.chat.prompt_utils import build_language_section
 from onyx.chat.restoration import restore_chat_agent, restore_subagent
 from onyx.chat.run_store import (
     RETRYABLE_START_ERRORS,
@@ -61,7 +60,6 @@ from onyx.chat.stream_buffer import ChatDelivery, ChatStream, StreamBufferWriter
 from onyx.configs.chat_configs import (
     CHAT_EXECUTION_TIMEOUT_S,
     CODE_MODE_ENABLED,
-    SKIP_DEEP_RESEARCH_CLARIFICATION,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource
 from onyx.db.chat_checkpoint import chat_has_checkpoint, resumable_parked_runs
@@ -71,14 +69,11 @@ from onyx.db.chat_subagents import load_chat_branch
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import record_mode_persists_content
 from onyx.db.models import User
-from onyx.deep_research.agent import DeepResearchFeature
-from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.models import ExtractedContextFiles
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal, cancellation_scope
-from onyx.llm.factory import get_llm_token_counter, get_search_selection_llm
+from onyx.llm.factory import get_search_selection_llm
 from onyx.llm.interfaces import LLM
 from onyx.server.query_and_chat.models import (
     ModelResponseSlot,
@@ -391,10 +386,9 @@ class ChatTurnExecution:
                     self._stopped_models.add(packet.placement.model_index or 0)
 
     def run(self, *, startup_error: BaseException | None = None) -> None:
-        research = self.setup.is_deep_research
         # The trace stays open while background agents still own work.
         with trace(
-            "run_deep_research" if research else "chat",
+            "chat",
             group_id=str(self.setup.chat_session_id),
             metadata=ChatTraceMetadata(
                 chat_session_id=str(self.setup.chat_session_id),
@@ -717,7 +711,7 @@ class ChatTurnExecution:
                 and len(self.setup.responses) == 1
             )
 
-            def adopt_root(feature: ChatFeature | DeepResearchFeature) -> None:
+            def adopt_root(feature: ChatFeature) -> None:
                 """Adopt a new or restored root, once its run store is bound."""
                 # The root's own tools, such as the scheduled task tools, can
                 # wait for approval too.
@@ -727,15 +721,8 @@ class ChatTurnExecution:
                 persistence.tool_ids = {
                     tool.name: tool.id for tool in feature.application_tools
                 }
-                if isinstance(feature, DeepResearchFeature):
-                    if self.setup.research_tool_id is None:
-                        raise ValueError("Deep research tool configuration is missing")
-                    persistence.tool_ids[RESEARCH_AGENT_TOOL_NAME] = (
-                        self.setup.research_tool_id
-                    )
-                else:
-                    persistence.initial_citations = dict(feature.initial_citations)
-                    self._timezone = feature.timezone
+                persistence.initial_citations = dict(feature.initial_citations)
+                self._timezone = feature.timezone
 
             new_root = (
                 create_chat_agent(
@@ -752,12 +739,7 @@ class ChatTurnExecution:
             if new_root is not None:
                 _, feature = new_root
                 # Restored and child agents build their own tools from these.
-                # Deep research offers its tools unchanged.
-                tools = (
-                    feature.application_tools
-                    if isinstance(feature, DeepResearchFeature)
-                    else feature.configured_tools
-                )
+                tools = feature.configured_tools
                 # A new root ends its sandbox turn itself, and the run store
                 # restores no root of this turn.
                 on_root_drained = None
@@ -976,7 +958,7 @@ def bind_run_store(
     root_response: RunStore | None,
     on_child_released: Callable[[], None] | None,
     on_root_drained: Callable[[], None] | None,
-    on_root_restored: Callable[[ChatFeature | DeepResearchFeature], None] | None = None,
+    on_root_restored: Callable[[ChatFeature], None] | None = None,
     on_root_parked: Callable[[Run], None] | None = None,
 ) -> tuple[ChatRunStore, AgentCoordinator]:
     """Bind the run store of a response's branch and register the visible
@@ -1068,8 +1050,6 @@ def host_agent_work(
     ):
         try:
             response = setup.responses[0]
-            if setup.is_deep_research:
-                raise ValueError("Agent work requires a chat agent")
             # The host restores only child agents, so no root ends the
             # sandbox turn.
             tools, _ = construct_chat_tools(
@@ -1232,7 +1212,7 @@ def create_chat_agent(
     auto_detect_search_filters: bool,
     *,
     with_subagents: bool,
-) -> tuple[Agent, ChatFeature | DeepResearchFeature]:
+) -> tuple[Agent, ChatFeature]:
     """The root agent of a new response, and its feature."""
     tools, turn = construct_chat_tools(
         setup, user, response_index, cancellation, auto_detect_search_filters
@@ -1251,40 +1231,6 @@ def create_chat_agent(
 
     agent_id = str(setup.chat_session_id)
 
-    if setup.is_deep_research:
-        feature = DeepResearchFeature(
-            allowed_tools=tools,
-            additional_context=setup.additional_context,
-            context_files=ExtractedContextFiles(
-                file_texts=[],
-                image_files=setup.extracted_context_files.image_files,
-                use_as_search_filter=False,
-                total_token_count=sum(
-                    image.token_count
-                    for image in setup.extracted_context_files.image_files
-                ),
-                file_metadata=[],
-                uncapped_token_count=None,
-            ),
-            llm=llm,
-            token_counter=get_llm_token_counter(llm),
-            user_identity=setup.user_identity,
-            language_section=build_language_section(
-                setup.user_memory_context.user_info.language
-            ),
-            reasoning_effort=setup.reasoning_effort,
-            all_injected_file_metadata=setup.all_injected_file_metadata,
-            skip_clarification=SKIP_DEEP_RESEARCH_CLARIFICATION
-            or setup.skip_clarification,
-        )
-        return (
-            feature.agent(
-                AgentState(messages=list(setup.messages), checkpoint=setup.checkpoint),
-                agent_id=agent_id,
-                previous_run_id=setup.previous_run_id,
-            ),
-            feature,
-        )
     return build_chat_agent(
         AgentState(messages=list(setup.messages), checkpoint=setup.checkpoint),
         agent_id,

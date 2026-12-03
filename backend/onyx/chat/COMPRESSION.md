@@ -1,6 +1,6 @@
 # Chat history compaction
 
-The shared Agent compacts context during execution. Chat and research agents, including their children, use the same stage.
+The shared Agent compacts context during execution. Chat agents, including their children, use the same stage.
 See [the runtime guide](../agents/README.md#compaction) for its behavior.
 
 Each checkpoint records summary text and the ID of the last covered message.
@@ -43,7 +43,7 @@ Regeneration validates the cutoff against the selected history before using it.
 A user who returns after the provider's cache entry expires makes the next turn write the whole history to the cache again.
 `chat/cache_expiry.py` compacts an idle chat shortly before that happens, when compaction costs at most half of the write it saves:
 
-- Only models whose prompt cache adapter gives a lifetime qualify (`cache_lifetime_seconds`), and only a turn that the server starts with the question tool: one model, no deep research, no bot or incognito chat, and a deployment with Celery workers.
+- Only models whose prompt cache adapter gives a lifetime qualify (`cache_lifetime_seconds`), and only a turn that the server starts with the question tool: one model, no bot or incognito chat, and a deployment with Celery workers.
   The light worker consumes the `chat_compaction` queue (`CELERY_WORKER_QUEUES`); a deployment that starts it with its own `-Q` list must include that queue, or the tasks expire unused.
 - When such a turn completes and saves, `schedule_compaction_before_expiry` applies the cost rule to the last request's usage with the model's prices (`llm/cost.py`).
   When it holds, the turn sends a delayed task on the `chat_compaction` queue. It runs 60 seconds before the entry expires and expires itself at the deadline.
