@@ -77,20 +77,20 @@ def audit_browser(
     location, served by a fake aws.
     """
     with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        component = {"name": "chrome", "version": version}
+        root: Path = Path(directory)
+        component: dict[str, str] = {"name": "chrome", "version": version}
         if cpe == "matching":
             cpe = f"cpe:2.3:a:google:chrome:{version}:*:*:*:*:*:*:*"
         if cpe is not None:
             component["cpe"] = cpe
-        inventory = root / "browser.cdx.json"
+        inventory: Path = root / "browser.cdx.json"
         inventory.write_text(json.dumps({"components": [component]}))
-        report = root / "report.json"
+        report: Path = root / "report.json"
         report.write_text(json.dumps({"matches": matches or []}))
-        allowlist = root / "ignores.json"
+        allowlist: Path = root / "ignores.json"
         if ignores is not None:
             allowlist.write_text(json.dumps({"ignores": list(ignores)}))
-        fakes = {
+        fakes: dict[str, str] = {
             "docker": 'case "$1" in\n'
             "create) echo test-container;;\n"
             'cp) [ "$2" = "test-container:$TEST_SBOM" ] && cp "$TEST_INVENTORY" "$3";;\n'
@@ -109,10 +109,10 @@ def audit_browser(
             + "'",
         }
         for name, body in fakes.items():
-            executable = root / name
+            executable: Path = root / name
             executable.write_text(f"#!/bin/sh\n{body}\n")
             executable.chmod(0o755)
-        env = {
+        env: dict[str, str] = {
             **os.environ,
             "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
             "TEST_SBOM": sbom,
@@ -269,8 +269,10 @@ class ImageResolverTests(unittest.TestCase):
                     self.assertIn("grype ran", result.stderr)
 
     def test_only_allowlisted_critical_findings_pass(self) -> None:
-        critical = grype_match("CVE-2026-1", "Critical", related="GHSA-1")
-        high = grype_match("CVE-2026-2", "High")
+        critical: dict[str, object] = grype_match(
+            "CVE-2026-1", "Critical", related="GHSA-1"
+        )
+        high: dict[str, object] = grype_match("CVE-2026-2", "High")
         for name, matches, ignores, passes in (
             ("no findings", [], [], True),
             ("below critical", [high], [], True),
@@ -305,14 +307,14 @@ class ImageResolverTests(unittest.TestCase):
             ("unreadable allowlist", [critical], None, False),
         ):
             with self.subTest(name):
-                result = audit_browser(
+                result: subprocess.CompletedProcess[str] = audit_browser(
                     "159.0.8154.6", BACKEND_SBOM, matches=matches, ignores=ignores
                 )
                 self.assertEqual(result.returncode == 0, passes, result.stderr)
                 self.assertIn("grype ran", result.stderr)
 
     def test_the_allowlist_comes_from_the_audit_s3_location(self) -> None:
-        result = audit_browser(
+        result: subprocess.CompletedProcess[str] = audit_browser(
             "159.0.8154.6",
             BACKEND_SBOM,
             matches=[grype_match("CVE-2026-1", "Critical")],
