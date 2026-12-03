@@ -140,6 +140,21 @@ The agent reads the sandbox-proxy CA ConfigMap at each Create and sends it with
 `SetKey`; the guest daemon installs it at `Init`. So one drive and one template
 key serve every deployment CA.
 
+KVM node count (Firecracker only): the host agent's scale-down guard keeps a
+node with VMs, and `craft.hostAgent.nodeDemand` (default off,
+`deployment/helm/charts/onyx/templates/craft-fc-node-demand.yaml`) adds
+nodes. It runs pause pods on the KVM nodes, one per node, at priority -1. The
+heavy worker's beat task (`scale_sandbox_fc_node_demand`, every 30 s,
+cluster-wide) sets their replicas to
+`backend/onyx/microvm/node_demand.py:compute_node_demand`: VM slots in use
+plus headroom over `max_vms`, on the live nodes that accept new VMs
+(`availability.list_node_statuses`), clamped to min and max, never below the
+nodes with VMs (a node with no info counts), plus one per pause pod on a
+node that takes no new VM (stale, or draining with VMs; the task lists the
+pause pods). While a registered node's
+reports stopped, the replicas only go up. A cache or Kubernetes API error
+skips the pass.
+
 Operator guides: `backend/onyx/server/features/sandbox/README.md` (layout,
 IPv6, image notes), `backend/onyx/server/features/sandbox/docker/README.md`
 (Docker backend), `deployment/helm/dev/README.md` (local kind cluster), and

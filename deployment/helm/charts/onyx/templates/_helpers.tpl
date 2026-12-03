@@ -434,9 +434,32 @@ otherwise.
 {{- (.Values.harnessSandbox | default dict).daemonPort | default 8052 | int -}}
 {{- end }}
 
+{{/* Node selector of the pods on the Firecracker (KVM) nodes:
+craft.hostAgent.nodeSelector, else sandboxPod.nodeSelector (or
+onyx.app/workload=sandbox) plus onyx.app/kvm=true. */}}
+{{- define "onyx.craftKvmNodeSelector" -}}
+{{- $agent := (.Values.craft | default dict).hostAgent | default dict -}}
+{{- $nodeSelector := $agent.nodeSelector -}}
+{{- if not $nodeSelector -}}
+{{- $nodeSelector = merge (dict "onyx.app/kvm" "true") (deepCopy (index (.Values.sandboxPod | default dict) "nodeSelector" | default (dict "onyx.app/workload" "sandbox"))) -}}
+{{- end -}}
+{{- toYaml $nodeSelector -}}
+{{- end }}
+
+{{/* "true" when the KVM node demand Deployment renders (craft.hostAgent.nodeDemand). */}}
+{{- define "onyx.craftFcNodeDemandEnabled" -}}
+{{- if and (include "onyx.craftFcEnabled" .) (eq (toString (dig "hostAgent" "nodeDemand" "enabled" false (.Values.craft | default dict))) "true") -}}
+true
+{{- end -}}
+{{- end }}
+
+{{- define "onyx.craftFcNodeDemandName" -}}
+{{- include "onyx.resourceName" (list . "craft-fc-node-demand") -}}
+{{- end }}
+
 {{/* Tolerations (default: the sandbox tolerations) plus the onyx.app/kvm taint
 that Terraform puts on Firecracker nodes (kubelet does not count VM memory).
-Only the host agent and the preflight use this; pod sandboxes and the
+Only the host agent, the node demand pods and the preflight use this; pod sandboxes and the
 prepuller must not. Call with (dict "ctx" $ "tolerations" $list). */}}
 {{- define "onyx.craftKvmNodeTolerations" -}}
 {{- $sandboxPod := .ctx.Values.sandboxPod | default dict -}}
