@@ -78,7 +78,7 @@ interface ToolFieldsProps {
   fields: ToolField[];
 }
 
-export function ToolFields({ fields }: ToolFieldsProps) {
+function ToolFields({ fields }: ToolFieldsProps) {
   return (
     <Section
       alignItems="stretch"

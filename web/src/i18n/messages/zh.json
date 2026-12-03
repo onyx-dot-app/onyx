@@ -12711,7 +12711,8 @@
               "status": "{phase, select, running {正在等待页面} failed {页面未就绪} canceled {已取消} other {已等待页面}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {正在运行页面脚本} failed {页面脚本运行失败} canceled {已取消} other {已运行页面脚本}}"
+              "status": "{phase, select, running {正在运行页面脚本} failed {页面脚本运行失败} canceled {已取消} other {已运行页面脚本}}",
+              "emptyResult": "结果为空"
             },
             "dialog": {
               "status": "{phase, select, running {正在响应页面对话框} failed {无法响应页面对话框} canceled {已取消} other {已响应页面对话框}}"

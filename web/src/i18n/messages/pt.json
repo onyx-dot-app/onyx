@@ -12711,7 +12711,8 @@
               "status": "{phase, select, running {Aguardando a página} failed {A página não ficou pronta} canceled {Cancelado} other {Página aguardada}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {Executando um script da página} failed {O script da página falhou} canceled {Cancelado} other {Script da página executado}}"
+              "status": "{phase, select, running {Executando um script da página} failed {O script da página falhou} canceled {Cancelado} other {Script da página executado}}",
+              "emptyResult": "Resultado vazio"
             },
             "dialog": {
               "status": "{phase, select, running {Respondendo a um diálogo da página} failed {Não foi possível responder ao diálogo da página} canceled {Cancelado} other {Diálogo da página respondido}}"

@@ -12711,7 +12711,8 @@
               "status": "{phase, select, running {ページを待っています} failed {ページの準備ができませんでした} canceled {キャンセルしました} other {ページを待ちました}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {ページスクリプトを実行しています} failed {ページスクリプトが失敗しました} canceled {キャンセルしました} other {ページスクリプトを実行しました}}"
+              "status": "{phase, select, running {ページスクリプトを実行しています} failed {ページスクリプトが失敗しました} canceled {キャンセルしました} other {ページスクリプトを実行しました}}",
+              "emptyResult": "結果は空です"
             },
             "dialog": {
               "status": "{phase, select, running {ページのダイアログに応答しています} failed {ページのダイアログに応答できませんでした} canceled {キャンセルしました} other {ページのダイアログに応答しました}}"
