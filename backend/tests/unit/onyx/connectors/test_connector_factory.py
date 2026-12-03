@@ -309,8 +309,8 @@ class TestValidateCCPairForUser:
                 return_value=MagicMock(),
             ),
             patch(
-                "onyx.connectors.factory.instantiate_connector",
-                return_value=runnable_connector,
+                "onyx.connectors.factory.instantiate_connector_isolated",
+                return_value=(runnable_connector, {}),
             ),
             pytest.raises(ConnectorValidationError) as exc_info,
         ):
@@ -344,8 +344,8 @@ class TestValidateCCPairForUser:
                 return_value=MagicMock(),
             ),
             patch(
-                "onyx.connectors.factory.instantiate_connector",
-                return_value=runnable_connector,
+                "onyx.connectors.factory.instantiate_connector_isolated",
+                return_value=(runnable_connector, {}),
             ),
         ):
             valid = validate_ccpair_for_user(
@@ -379,8 +379,8 @@ class TestValidateCCPairForUser:
                 return_value=MagicMock(),
             ),
             patch(
-                "onyx.connectors.factory.instantiate_connector",
-                return_value=runnable_connector,
+                "onyx.connectors.factory.instantiate_connector_isolated",
+                return_value=(runnable_connector, {}),
             ),
             pytest.raises(UnexpectedValidationError),
         ):

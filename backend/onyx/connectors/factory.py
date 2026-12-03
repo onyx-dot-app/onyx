@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission
-from onyx.configs.app_configs import INTEGRATION_TESTS_MODE
+from onyx.configs.app_configs import INTEGRATION_TESTS_MODE, REQUEST_TIMEOUT_SECONDS
 from onyx.configs.constants import DocumentSource
 from onyx.configs.llm_configs import get_image_extraction_and_analysis_enabled
 from onyx.connectors.capability_checks.models import ProposedPairingValidation
@@ -20,7 +20,11 @@ from onyx.connectors.connector_config import CredentialBinding
 from onyx.connectors.credential_families import to_source_credential_json
 from onyx.connectors.credentials_provider import build_db_credentials_provider
 from onyx.connectors.event_inbox.connector import EventInboxConnector
-from onyx.connectors.exceptions import ConnectorValidationError, ValidationError
+from onyx.connectors.exceptions import (
+    ConnectorValidationError,
+    TimedOutValidationError,
+    ValidationError,
+)
 from onyx.connectors.interfaces import (
     BaseConnector,
     CheckpointedConnector,
@@ -40,6 +44,7 @@ from onyx.db.credentials import (
     fetch_credential_by_id,
     fetch_credential_by_id_for_user,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType, CapabilityCheckTrigger, Permission
 from onyx.db.models import ConnectorCredentialPair, Credential, User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -48,6 +53,7 @@ from onyx.file_store.staging import RawFileCallback
 from onyx.redis.redis_run_scoped_cache import RedisRunScopedCache
 from onyx.utils.credential_audit import emit_credential_access
 from onyx.utils.logger import setup_logger
+from onyx.utils.threadpool_concurrency import run_with_timeout
 
 logger = setup_logger()
 
@@ -283,6 +289,49 @@ def instantiate_connector(
         connector.set_source_api_limiter(source_api_limiter)
 
     return connector
+
+
+def instantiate_connector_isolated(
+    *,
+    source: DocumentSource,
+    input_type: InputType | None,
+    connector_specific_config: dict[str, Any],
+    credential_id: int,
+) -> tuple[BaseConnector, dict[str, Any]]:
+    """Instantiates the connector on a session owned by the calling thread.
+
+    ``run_with_timeout`` abandons its thread on timeout while the thread keeps
+    executing, and instantiation can write: ``load_credentials`` may return
+    refreshed tokens, which ``backend_update_credential_json`` persists with a
+    commit. Owning the session and the credential instance here keeps an
+    abandoned thread from committing through state the caller still uses.
+    Returns the connector and the credential material as loaded after
+    instantiation, so a refreshed token reaches checks instead of the caller's
+    pre-refresh copy.
+    """
+    with get_session_with_current_tenant() as db_session:
+        credential = fetch_credential_by_id(credential_id, db_session)
+        if credential is None:
+            raise RuntimeError(f"Credential {credential_id} does not exist.")
+        # Construction can call the source, so no transaction stays open
+        # through it.
+        db_session.commit()
+        connector = instantiate_connector(
+            db_session=db_session,
+            source=source,
+            input_type=input_type,
+            connector_specific_config=connector_specific_config,
+            credential=credential,
+        )
+        credential_json = to_source_credential_json(
+            source,
+            (
+                credential.credential_json.get_value(apply_mask=False)
+                if credential.credential_json
+                else {}
+            ),
+        )
+        return connector, credential_json
 
 
 def _credential_binding_class(
@@ -574,9 +623,10 @@ def validate_connector_credential_bindings(
 _SOURCES_WITHOUT_PAIRING_VALIDATION = frozenset(
     {DocumentSource.INGESTION_API, DocumentSource.MOCK_CONNECTOR}
 )
-# Pairing and edit validations run the named checks; indexing and perm-sync
-# attempts keep the legacy validation.
-_NAMED_CHECK_TRIGGERS = frozenset(
+# Pairing and edit validations, which an admin waits on. They run the named
+# checks, and their source calls stop at REQUEST_TIMEOUT_SECONDS. Indexing and
+# perm-sync attempts keep the legacy validation.
+_ADMIN_TRIGGERS = frozenset(
     {
         CapabilityCheckTrigger.CC_PAIR_VALIDATION,
         CapabilityCheckTrigger.CONNECTOR_CONFIG_UPDATE,
@@ -593,25 +643,45 @@ def _build_and_validate_connector(
     credential: Credential,
     access_type: AccessType,
     run_legacy_validation: bool,
+    time_limit_seconds: float,
 ) -> None:
     """Checks the credential binding and builds the connector. Construction
     validates parts of the config (for example the Microsoft hosts), so it
     gates the named checks too. With ``run_legacy_validation``, also runs the
     connector's settings validation, and its perm-sync validation for a
-    perm-synced access type."""
+    perm-synced access type.
+
+    Commits ``db_session`` first: construction and validation call the
+    source, and an open transaction would hold its connection and snapshot for
+    as long as the source takes. They run on their own thread for at most
+    ``time_limit_seconds``.
+
+    Raises:
+        TimedOutValidationError: The time limit passed. The thread is
+            abandoned and runs on until the source answers.
+    """
     validate_credential_binding(source, connector_specific_config, credential)
-    runnable_connector = instantiate_connector(
-        db_session=db_session,
-        source=source,
-        input_type=input_type,
-        connector_specific_config=connector_specific_config,
-        credential=credential,
-    )
-    if not run_legacy_validation:
-        return
-    runnable_connector.validate_connector_settings()
-    if access_type.is_perm_synced():
-        runnable_connector.validate_perm_sync()
+    db_session.commit()
+
+    def build_and_validate() -> None:
+        runnable_connector, _ = instantiate_connector_isolated(
+            source=source,
+            input_type=input_type,
+            connector_specific_config=connector_specific_config,
+            credential_id=credential.id,
+        )
+        if not run_legacy_validation:
+            return
+        runnable_connector.validate_connector_settings()
+        if access_type.is_perm_synced():
+            runnable_connector.validate_perm_sync()
+
+    try:
+        run_with_timeout(time_limit_seconds, build_and_validate)
+    except TimeoutError as e:
+        raise TimedOutValidationError(
+            f"The source did not finish validation within {time_limit_seconds} seconds."
+        ) from e
 
 
 def validate_proposed_pairing(
@@ -634,7 +704,9 @@ def validate_proposed_pairing(
 
     Writes no capability report, starts no background run, and records no
     validation outcome. Like any construction, ``instantiate_connector`` can
-    still store a credential that the connector refreshed.
+    still store a credential that the connector refreshed. Commits
+    ``db_session`` before it calls the source (see
+    ``_build_and_validate_connector``).
     """
     if INTEGRATION_TESTS_MODE or source in _SOURCES_WITHOUT_PAIRING_VALIDATION:
         return ProposedPairingValidation()
@@ -657,6 +729,7 @@ def validate_proposed_pairing(
             credential=credential,
             access_type=access_type,
             run_legacy_validation=not use_named_checks,
+            time_limit_seconds=REQUEST_TIMEOUT_SECONDS,
         )
     except ValidationError as e:
         return ProposedPairingValidation(validation_error=str(e))
@@ -698,7 +771,8 @@ def validate_ccpair_for_user(
     """Validates pairing the connector with the credential. ``user`` is who
     asks for the pairing, held to ``assert_user_can_use_credential`` before
     anything builds the connector; None only for system work on an existing
-    pair (for example a perm-sync attempt)."""
+    pair (for example a perm-sync attempt). Commits ``db_session`` before it
+    calls the source (see ``_build_and_validate_connector``)."""
     connector = fetch_connector_by_id(connector_id, db_session)
     credential = fetch_credential_by_id(
         credential_id,
@@ -758,6 +832,8 @@ def validate_and_record_pairing(
     the pairing's capability report under ``trigger``. ``cc_pair_id`` is the
     edited pair whose fresh dry-run results are reused; None for a new
     pairing. ``user_id`` is who asks for it, whose check skips are reused. An edit passes its proposed values before it writes them.
+    Commits ``db_session`` before it calls the source (see
+    ``_build_and_validate_connector``).
 
     Raises:
         ValidationError: The binding, the construction or a required check
@@ -790,8 +866,11 @@ def validate_and_record_pairing(
     from onyx.connectors.capability_checks.registry import (
         has_named_capability_checks,
     )
+    from onyx.connectors.capability_checks.runner import (
+        CAPABILITY_CHECK_TIMEOUT_SECONDS,
+    )
 
-    use_named_checks = trigger in _NAMED_CHECK_TRIGGERS and has_named_capability_checks(
+    use_named_checks = trigger in _ADMIN_TRIGGERS and has_named_capability_checks(
         source
     )
     try:
@@ -803,6 +882,12 @@ def validate_and_record_pairing(
             credential=credential,
             access_type=access_type,
             run_legacy_validation=not use_named_checks,
+            # A background attempt gets the capability checks' hang guard.
+            time_limit_seconds=(
+                REQUEST_TIMEOUT_SECONDS
+                if trigger in _ADMIN_TRIGGERS
+                else CAPABILITY_CHECK_TIMEOUT_SECONDS
+            ),
         )
     except ValidationError as e:
         _record_outcome(e, perm_sync_validated=False)
