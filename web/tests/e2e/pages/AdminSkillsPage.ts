@@ -90,10 +90,6 @@ export class AdminSkillsPage {
     await expect(this.page.getByRole("dialog")).toBeHidden();
   }
 
-  async expectCardText(name: string, text: string): Promise<void> {
-    await expect(this.card(name).getByText(text)).toBeVisible();
-  }
-
   async filterByGroup(group: string): Promise<void> {
     await this.page.getByRole("combobox", { name: "Filter by group" }).click();
     await this.page.getByRole("option", { name: group }).click();

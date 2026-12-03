@@ -6,21 +6,17 @@ import { IconLoader } from "@opal/loaders";
 import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
-import {
-  Button,
-  MessageCard,
-  Dropdown,
-  InputSingleSelect,
-} from "@opal/components";
+import { Button, MessageCard, Dropdown } from "@opal/components";
 import { IllustrationContent, Section, toast } from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
-import { SvgEdit, SvgPlus, SvgUploadCloud, SvgUsers } from "@opal/icons";
+import { SvgEdit, SvgPlus, SvgUploadCloud } from "@opal/icons";
 import { usePluginBulkActions } from "@/sections/skills/usePluginBulkActions";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import useOnMount from "@/hooks/useOnMount";
 import useUserSkills from "@/hooks/useUserSkills";
 import AdminSkillsTable from "@/sections/skills/AdminSkillsTable";
+import GroupFilter, { useGroupFilter } from "@/sections/skills/GroupFilter";
 import { AdminListLayout } from "@/sections/customize/CustomizeList";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
@@ -56,7 +52,6 @@ export default function AdminSkillsPage() {
     });
   }
   const [searchQuery, setSearchQuery] = useState("");
-  const [groupFilter, setGroupFilter] = useState("");
   const [libraryOnly, setLibraryOnly] = useState(false);
   const [shareTarget, setShareTarget] = useState<CustomSkill | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -81,23 +76,7 @@ export default function AdminSkillsPage() {
   const hasAny = items.length > 0;
   const enablement = usePluginEnablement(refresh);
 
-  // The groups of the summaries the caller may see.
-  const groupOptions = useMemo(() => {
-    const names = new Map<number, string>();
-    for (const item of items) {
-      for (const summary of item.group_summaries) {
-        names.set(summary.group_id, summary.group_name);
-      }
-    }
-    return Array.from(names, ([id, name]) => ({ id, name })).sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
-    );
-  }, [items]);
-  const activeGroupId =
-    groupOptions.find((group) => String(group.id) === groupFilter)?.id ?? null;
-  // A group that left every summary after a refresh clears the filter, so it
-  // does not come back on when the group returns.
-  if (groupFilter !== "" && activeGroupId === null) setGroupFilter("");
+  const groupFilter = useGroupFilter(items);
 
   // The Organization library is the published skills; All adds the
   // private ones.
@@ -112,10 +91,7 @@ export default function AdminSkillsPage() {
     return items.filter(
       (item) =>
         (!libraryOnly || item.published_version_number !== null) &&
-        (activeGroupId === null ||
-          item.group_summaries.some(
-            (summary) => summary.group_id === activeGroupId
-          )) &&
+        groupFilter.matches(item) &&
         (!q ||
           [
             item.name,
@@ -125,7 +101,13 @@ export default function AdminSkillsPage() {
             ...item.group_summaries.map((summary) => summary.group_name),
           ].some((field) => field.toLowerCase().includes(q)))
     );
-  }, [activeGroupId, libraryOnly, items, searchQuery, organizationLibrary]);
+  }, [
+    groupFilter.matches,
+    libraryOnly,
+    items,
+    searchQuery,
+    organizationLibrary,
+  ]);
 
   const bulk = usePluginBulkActions({
     items: visibleItems,
@@ -220,29 +202,11 @@ export default function AdminSkillsPage() {
               readOnly: bulk.busy,
             }}
             filters={
-              groupOptions.length > 0 && (
-                <InputSingleSelect
-                  search
-                  placeholder={t("groups.filter.placeholder")}
-                  value={activeGroupId === null ? "all" : String(activeGroupId)}
-                  defaultOption="all"
+              groupFilter.groups.length > 0 && (
+                <GroupFilter
+                  filter={groupFilter}
                   disabled={bulk.busy}
-                  options={[
-                    {
-                      value: "all",
-                      title: t("groups.filter.all"),
-                      icon: SvgUsers,
-                    },
-                    ...groupOptions.map((group) => ({
-                      value: String(group.id),
-                      title: group.name,
-                      icon: SvgUsers,
-                    })),
-                  ]}
-                  onValueChange={(value) => {
-                    setGroupFilter(value === "all" ? "" : value);
-                    bulk.reset();
-                  }}
+                  onChange={bulk.reset}
                 />
               )
             }
@@ -258,7 +222,7 @@ export default function AdminSkillsPage() {
                 description={
                   !hasAny
                     ? t("page.empty.noSkills.description")
-                    : activeGroupId !== null
+                    : groupFilter.active !== null
                       ? t("page.empty.noMatches.groupDescription")
                       : t("page.empty.noMatches.description")
                 }

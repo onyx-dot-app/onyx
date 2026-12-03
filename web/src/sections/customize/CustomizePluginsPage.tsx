@@ -50,6 +50,7 @@ import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import AdminSkillsTable from "@/sections/skills/AdminSkillsTable";
+import GroupFilter, { useGroupFilter } from "@/sections/skills/GroupFilter";
 import { usePluginBulkActions } from "@/sections/skills/usePluginBulkActions";
 
 /** The Plugins tab is the catalog of plugins to install; the admin panel
@@ -120,9 +121,11 @@ export default function CustomizePluginsPage() {
   const adminSources = [...new Set(allAdminRows.map(sourceOf))].sort(
     (a, b) => Number(b === organization) - Number(a === organization)
   );
+  const groupFilter = useGroupFilter(allAdminRows.map((entry) => entry.skill));
   const adminRows = allAdminRows
     .filter((entry) => source === null || sourceOf(entry) === source)
-    .map((entry) => entry.skill);
+    .map((entry) => entry.skill)
+    .filter(groupFilter.matches);
   const bulk = usePluginBulkActions({
     items: adminRows,
     enablement,
@@ -279,6 +282,15 @@ export default function CustomizePluginsPage() {
               placeholder: t("search"),
               readOnly: bulk.busy,
             }}
+            filters={
+              groupFilter.groups.length > 0 && (
+                <GroupFilter
+                  filter={groupFilter}
+                  disabled={bulk.busy}
+                  onChange={bulk.reset}
+                />
+              )
+            }
             actions={bulk.toolbarActions}
             emptyState={emptyState}
             label={adminCopy("title")}

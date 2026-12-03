@@ -83,7 +83,11 @@ export function SearchableTable<TData>({
               onChange={(event) => search.onChange(event.target.value)}
             />
           </Section>
-          {filters}
+          {filters && (
+            <Section width={12} height="auto">
+              {filters}
+            </Section>
+          )}
           {actions}
         </Section>
       </Section>

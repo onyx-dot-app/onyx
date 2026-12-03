@@ -16286,7 +16286,7 @@
         "placeholder": "그룹으로 필터링",
         "all": "모든 그룹"
       },
-      "card": "그룹: {groups}",
+      "title": "그룹",
       "entry": "{name}: {policy}"
     },
     "limit": {

@@ -17,7 +17,7 @@ All [`Table`](../table/README.md) props, and:
 | --------- | ----------------------- | ------- | ------------------------------------------------------------------------------ |
 | `search`  | `SearchableTableSearch` | —       | `value`, `onChange`, `placeholder` (also the label), optional `ref`, `readOnly` |
 | `summary` | `ReactNode`             | —       | At the start of the bar, such as "3 selected"                                  |
-| `filters` | `ReactNode`             | —       | Before the search field, such as a filter button                               |
+| `filters` | `ReactNode`             | —       | After the search field, in a 12rem box, such as a select                       |
 | `actions` | `ReactNode`             | —       | At the end of the bar, after the search                                        |
 
 ## Usage
@@ -25,7 +25,7 @@ All [`Table`](../table/README.md) props, and:
 ```tsx
 <SearchableTable
   search={{ value: query, onChange: setQuery, placeholder: "Search skills" }}
-  filters={<FilterButton ... />}
+  filters={<InputSingleSelect ... />}
   actions={selected.length > 0 && <BulkMenu />}
   items={visibleRows}
   columns={columns}

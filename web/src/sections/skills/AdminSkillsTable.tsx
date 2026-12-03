@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import {
   Text,
   type TableColumn,
@@ -12,7 +12,7 @@ import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { Content, Section } from "@opal/layouts";
 import { SvgArrowUpRight, SvgShare, SvgXCircle } from "@opal/icons";
-import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
+import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import useScreenSize from "@/hooks/useScreenSize";
 import { canShareSkill, hasUnpublishedChanges } from "@/lib/skills/sharing";
 import type { CustomSkill } from "@/lib/skills/types";
@@ -50,11 +50,9 @@ export default function AdminSkillsTable({
   emptyState,
 }: AdminSkillsTableProps) {
   const t = useTranslations("skills.adminTable");
-  const skillCopy = useTranslations("skills");
   const tagCopy = useTranslations("customize.skills.tag");
   const cardCopy = useTranslations("cards");
-  const format = useFormatter();
-  const policyCopy = useInstallationPolicyCopy();
+  const audience = useSkillAudience();
   const menuCopy = useTranslations("customize.skills.menu");
   const { isMobile } = useScreenSize();
 
@@ -115,44 +113,9 @@ export default function AdminSkillsTable({
       title: t("columns.audience"),
       width: { weight: 26 },
       cell: (skill) => (
-        <Section gap={0} alignItems="stretch" height="auto">
-          <Text
-            font="main-ui-body"
-            color="text-03"
-            maxLines={1}
-            overflowTooltip
-          >
-            {skill.public_permission === null
-              ? skill.is_personal
-                ? (skill.owner?.email ?? t("private"))
-                : t("shared")
-              : policyCopy.label(skill.installation_policy, {
-                  scope: "skill",
-                  policy: skill.default_installation_policy,
-                })}
-          </Text>
-          {skill.group_summaries.length > 0 && (
-            <Text
-              font="secondary-body"
-              color="text-03"
-              maxLines={1}
-              overflowTooltip
-            >
-              {skillCopy("groups.card", {
-                groups: format.list(
-                  skill.group_summaries.map((summary) =>
-                    summary.installation_policy === null
-                      ? summary.group_name
-                      : skillCopy("groups.entry", {
-                          name: summary.group_name,
-                          policy: policyCopy.label(summary.installation_policy),
-                        })
-                  )
-                ),
-              })}
-            </Text>
-          )}
-        </Section>
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
+          {audience.label(skill)}
+        </Text>
       ),
     },
     {

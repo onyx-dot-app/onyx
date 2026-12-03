@@ -16286,7 +16286,7 @@
         "placeholder": "グループで絞り込む",
         "all": "すべてのグループ"
       },
-      "card": "グループ: {groups}",
+      "title": "グループ",
       "entry": "{name}: {policy}"
     },
     "limit": {

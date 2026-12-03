@@ -16286,7 +16286,7 @@
         "placeholder": "التصفية حسب المجموعة",
         "all": "كل المجموعات"
       },
-      "card": "المجموعات: {groups}",
+      "title": "المجموعات",
       "entry": "{name}: {policy}"
     },
     "limit": {

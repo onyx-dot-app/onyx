@@ -135,6 +135,30 @@ test("an owner sees Overview, Contents and Versions", async () => {
   expect(await screen.findByText("Version 2")).toBeVisible();
 });
 
+test("Overview shows the audience and the group access", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+      public_permission: "VIEWER",
+      installation_policy: "REQUIRED",
+      group_summaries: [
+        {
+          group_id: 3,
+          group_name: "Sales",
+          permission: "VIEWER",
+          installation_policy: "AVAILABLE",
+        },
+      ],
+    })
+  );
+
+  expect(await screen.findByText("Audience")).toBeVisible();
+  expect(screen.getByText("Required")).toBeVisible();
+  expect(screen.getByText("Groups")).toBeVisible();
+  expect(screen.getByText("Sales: Available")).toBeVisible();
+});
+
 test("a viewer has no Versions tab and no Share", async () => {
   open(
     detail({

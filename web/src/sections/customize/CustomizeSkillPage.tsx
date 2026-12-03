@@ -33,6 +33,8 @@ import type { SkillEditableDetail, SkillPreview } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
+import { FactsCard } from "@/sections/customize/CustomizeDetailLayout";
+import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
@@ -110,6 +112,7 @@ export default function CustomizeSkillPage({
   const removeModal = useCreateModal();
 
   const skill = detail.data ?? (canEdit ? undefined : listed);
+  const audience = useSkillAudience();
   const instructions =
     detail.data?.instructions_markdown ?? preview.data?.instructions_markdown;
   const files = detail.data?.files ?? preview.data?.files ?? null;
@@ -207,7 +210,7 @@ export default function CustomizeSkillPage({
         {
           value: "overview",
           label: t("tabs.overview"),
-          // Overview shows the SKILL.md, as a plugin's skill does, after a
+          // Overview shows who gets the skill and its SKILL.md, after a
           // warning when another skill keeps its name.
           content: (
             <Section gap={2} alignItems="stretch" height="auto">
@@ -217,6 +220,7 @@ export default function CustomizeSkillPage({
                   title={nameInUseCopy(skill.name_in_use)}
                 />
               )}
+              <FactsCard facts={audience.facts(skill)} />
               {instructions === undefined ? (
                 preview.error ? (
                   <MessageCard

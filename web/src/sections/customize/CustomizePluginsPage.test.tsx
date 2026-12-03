@@ -374,6 +374,44 @@ describe("admin page", () => {
     );
   });
 
+  test("filters the plugins by group, as the skills table does", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    const summary = (group_id: number, group_name: string) => ({
+      group_id,
+      group_name,
+      permission: null,
+      installation_policy: "AVAILABLE",
+    });
+    mockFetch({
+      "/api/plugins": {
+        builtins: [],
+        customs: [
+          plugin("design", "design-kit", {
+            group_summaries: [summary(3, "Design")],
+          }),
+          plugin("ops", "ops-kit", { group_summaries: [summary(4, "Ops")] }),
+        ],
+      },
+      "/api/marketplaces": { marketplaces: [] },
+    });
+    render(<CustomizePluginsPage />);
+    const user = setupUser();
+
+    const filter = await screen.findByRole("combobox", {
+      name: "Filter by group",
+    });
+    expect(filter).toHaveValue("All groups");
+    await user.click(filter);
+    await user.click(screen.getByRole("option", { name: "Ops" }));
+
+    expect(
+      screen.getByRole("row", { name: "Open ops-kit" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("row", { name: "Open design-kit" })
+    ).not.toBeInTheDocument();
+  });
+
   test("every plugin outside a marketplace is under one Organization library pill", async () => {
     window.history.replaceState(null, "", "/admin/plugins");
     mockFetch({

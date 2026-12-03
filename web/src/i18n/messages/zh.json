@@ -16286,7 +16286,7 @@
         "placeholder": "按群组筛选",
         "all": "所有群组"
       },
-      "card": "群组：{groups}",
+      "title": "群组",
       "entry": "{name}：{policy}"
     },
     "limit": {

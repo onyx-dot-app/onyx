@@ -157,8 +157,10 @@
   is open.
   `SkillResponse.group_summaries` lists the `plugin__user_group` rows (group,
   permission or none, setting) to a caller who may edit the skill, and to a
-  scoped manager only the rows of their groups. The admin table shows them in
-  the Audience column, and the list has a group filter built from them.
+  scoped manager only the rows of their groups. The Overview of a skill or
+  plugin shows them as a Groups fact (`sections/skills/useSkillAudience.ts`),
+  and Admin Skills and Admin Plugins have a group filter built from them
+  (`sections/skills/GroupFilter.tsx`).
   The Audience column shows the install setting of a published skill, else
   the owner's email (else "Only the owner") or "Shared with people or groups" from `public_permission`
   and the server's `is_personal`; share-detail arrays can be hidden, so empty

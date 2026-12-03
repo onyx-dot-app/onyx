@@ -67,6 +67,7 @@ import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
+import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import CustomizePanel, {
   type Crumb,
@@ -90,6 +91,7 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const switchCopy = useTranslations("plugins.member.detail.switch");
   const customizeCopy = useTranslations("customize");
   const nameInUseCopy = useNameInUseCopy();
+  const audience = useSkillAudience();
   const { blocked } = pluginSwitch(entry);
   const nameInUse = entry.skill.name_in_use;
   const sections = useTranslations("plugins.member.sections");
@@ -112,6 +114,7 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
           value: sections(entry.section),
         },
         !!entry.ownerEmail && { label: t("owner"), value: entry.ownerEmail },
+        ...audience.facts(entry.skill),
         entry.skill.needed_count > 0 && {
           label: customizeCopy("tabs.integrations"),
           value: customizeCopy("plugins.integrations", {

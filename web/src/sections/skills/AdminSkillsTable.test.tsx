@@ -59,11 +59,12 @@ function renderTable(skills: CustomSkill[]) {
   return { onShare, onDelete, onOpen };
 }
 
-test("shows the audience and groups of each skill, with no source column or switch", () => {
+test("shows the audience of each skill, with no groups, source column or switch", () => {
   renderTable([published, viewed]);
   const row = screen.getByRole("row", { name: "Open weekly-report" });
   expect(within(row).getAllByText("Required", { exact: true })).toHaveLength(2);
-  expect(within(row).getByText("Groups: Sales: Available")).toBeVisible();
+  // Group access shows only on the skill's own page.
+  expect(within(row).queryByText(/Sales/)).toBeNull();
   expect(within(row).queryByText("Organization library")).toBeNull();
   expect(within(row).queryByRole("switch")).toBeNull();
   // The version column is hidden until an admin shows it.
