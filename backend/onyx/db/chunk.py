@@ -1,8 +1,8 @@
-from sqlalchemy import Float, Integer, String, delete, func, literal, or_, select
+from sqlalchemy import Float, Integer, delete, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.orm import Session
 
-from onyx.db.models import ChunkStats
+from onyx.db.models import ChunkStats, NullFilteredString
 from onyx.indexing.models import UpdatableChunkData
 
 
@@ -11,22 +11,26 @@ def update_chunk_boost_components__no_commit(
     db_session: Session,
 ) -> None:
     """Stores the boost score of each chunk in one statement. A chunk with no
-    row and a neutral score gets no row. Each chunk appears once in
-    `chunk_data`."""
-    if not chunk_data:
-        return
-
+    row and a neutral score gets no row. When a chunk id repeats (a large
+    chunk shares the id of its first chunk), the last score wins."""
     for data in chunk_data:
         if data.chunk_id < 0:
             raise ValueError(f"Chunk ID is empty for chunk {data}")
+    chunk_data = list(
+        {(data.document_id, data.chunk_id): data for data in chunk_data}.values()
+    )
+    if not chunk_data:
+        return
 
     rows = (
         func.unnest(
             literal(
                 [f"{data.document_id}__{data.chunk_id}" for data in chunk_data],
-                ARRAY(String),
+                ARRAY(NullFilteredString),
             ),
-            literal([data.document_id for data in chunk_data], ARRAY(String)),
+            literal(
+                [data.document_id for data in chunk_data], ARRAY(NullFilteredString)
+            ),
             literal([data.chunk_id for data in chunk_data], ARRAY(Integer)),
             literal([data.boost_score for data in chunk_data], ARRAY(Float)),
         )

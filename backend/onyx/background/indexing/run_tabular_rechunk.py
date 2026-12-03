@@ -216,7 +216,8 @@ class _RechunkAdapter(DocumentIndexingBatchAdapter):
         self, documents: list[Document]
     ) -> Generator[BatchTransactionOpener, None, None]:
         with super().lock_context(documents) as open_transaction:
-            with open_transaction() as db_session:
+            # A read: as a step of its own it would count as part of the write.
+            with get_session_with_current_tenant() as db_session:
                 # The scan checks this once a page; a batch embeds for minutes.
                 if (
                     get_current_search_settings(db_session).index_name

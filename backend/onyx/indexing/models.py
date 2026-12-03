@@ -286,7 +286,8 @@ class IndexingBatchAdapter(Protocol):
         """Keep other writers of these documents out while the batch writes
         them, and yield the opener of each step's database transaction. The
         pipeline opens one for the reads before the document-index write and
-        one for the writes after it, so no transaction needs to span the
+        one for the writes after it. An adapter whose lock is a row lock
+        returns the same session from each, in one transaction that spans the
         write."""
 
     def prepare_enrichment(

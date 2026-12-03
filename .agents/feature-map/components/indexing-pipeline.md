@@ -339,7 +339,8 @@ the error type on purpose in auth code.
    ignores rows with `targeted_reindex_job_id`. A targeted reindex and a full
    crawl run at the same time. The per-document write lock of
    `indexing/adapters/document_indexing_adapter.py:DocumentIndexingBatchAdapter.lock_context`
-   keeps their writes apart ([[#no-transaction-across-index-write]]). The heartbeat check and the primary worker startup orphan check
+   keeps their writes apart while its leases hold
+   ([[#no-transaction-across-index-write]]). The heartbeat check and the primary worker startup orphan check
    (`IndexingCoordination.get_orphaned_index_attempt_ids`) skip these attempts
    too; the targeted-reindex job owns their lifecycle. The indexing validator fails a job and its open
    attempts if the job waits over 10 minutes or runs over 30 minutes, plus a
@@ -396,19 +397,24 @@ the error type on purpose in auth code.
     and a clipped breakdown says how much it shows. The tests in
     `backend/tests/unit/onyx/indexing/test_workbook_chunks.py` hold the cases.
 16. `no-transaction-across-index-write` **No database transaction stays open
-    across the document-index write.** `index_doc_batch` opens one short
-    transaction from `lock_context` for the enrichment reads and another for
-    the post-index updates. A slow index write must not hold row locks or a
-    connection for minutes. The connector adapter keeps writers of a document
-    apart with a cache lease per document, taken in id order and renewed by
-    `utils/lease_heartbeat.py:LeaseHeartbeat`. When a lease expires before the
-    post-index commit, the batch raises `CacheLockLostError` and commits
-    nothing; a write already sent to the index still lands. Permission and
+    across the index write of a connector document.** `index_doc_batch` opens
+    one short transaction from `lock_context` for the enrichment reads and
+    another for the post-index updates. A slow index write must not hold row
+    locks or a connection for minutes.
+    `indexing/document_write_lock.py:document_write_lock` keeps the writers of
+    a document apart with a cache lease per document, taken in id order and
+    renewed by `utils/lease_heartbeat.py:LeaseHeartbeat`. The connector
+    adapter, the cleanup task (pruning and connector deletion) and the
+    ingestion API delete hold it across their index I/O. Each confirms its
+    leases just before a commit, and a lost lease raises `CacheLockLostError`
+    instead of the commit. A write already sent to the index still lands, so
+    the lock keeps writers apart only while its leases hold. Permission and
     metadata changes do not wait for the write. The post-index transaction
-    sets `last_modified` after the write, so the metadata sync repairs chunks
-    written with older access. Keep that update in that transaction. The
-    user-file and published-file adapters keep one transaction with a row
-    lock across the write, because their deletes wait on that lock.
+    sets `last_modified` after the write, and a batch that fails after its
+    enrichment read marks its documents modified. The metadata sync then
+    repairs chunks written with older access. Keep both. The user-file and
+    published-file adapters keep one transaction with a row lock across the
+    write, because their deletes wait on that lock.
 
 ## Decisions
 

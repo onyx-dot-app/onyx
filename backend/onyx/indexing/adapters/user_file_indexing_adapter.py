@@ -100,7 +100,8 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
         self, documents: list[Document]
     ) -> Generator[BatchTransactionOpener, None, None]:
         """Lock the user file rows in one transaction that spans the write, so
-        a delete of a file waits for its write. Every step runs in it."""
+        a delete of a file waits for its write. The database work of every
+        step runs in it."""
         self.db_session.commit()  # ensure that we're not in a transaction
         lock_acquired = False
         for i in range(_NUM_LOCK_ATTEMPTS):

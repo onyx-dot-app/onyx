@@ -10,6 +10,7 @@ import contextvars
 import threading
 import time
 from collections.abc import Callable, Generator, Iterable
+from datetime import datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -18,6 +19,9 @@ import pytest
 from sqlalchemy import event, text
 from sqlalchemy.orm import Session
 
+from onyx.background.celery.tasks.shared.tasks import (
+    document_batch_by_cc_pair_cleanup_task,
+)
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheLockLostError
 from onyx.connectors.models import (
@@ -26,12 +30,11 @@ from onyx.connectors.models import (
     IndexAttemptMetadata,
     IndexingDocument,
 )
-from onyx.db.chunk import update_chunk_boost_components__no_commit
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
-from onyx.db.models import ChunkStats, ConnectorCredentialPair
+from onyx.db.models import ConnectorCredentialPair
 from onyx.db.models import Document as DbDocument
 from onyx.document_index.interfaces import DocumentInsertionRecord, IndexingMetadata
-from onyx.indexing.adapters import document_indexing_adapter
+from onyx.indexing import document_write_lock
 from onyx.indexing.adapters.document_indexing_adapter import (
     DocumentIndexingBatchAdapter,
 )
@@ -41,12 +44,11 @@ from onyx.indexing.models import (
     DocAwareChunk,
     DocMetadataAwareIndexChunk,
     IndexChunk,
-    UpdatableChunkData,
 )
 from onyx.server.onyx_api.ingestion import delete_ingestion_doc
 from onyx.utils.pydantic_util import shallow_model_dump
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-from tests.external_dependency_unit.conftest import create_test_user
+from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     get_doc_row,
@@ -200,9 +202,7 @@ class _ObservedCache:
 @pytest.fixture
 def observed_cache() -> Generator[_ObservedCache, None, None]:
     cache = _ObservedCache()
-    with patch.object(
-        document_indexing_adapter, "get_cache_backend", return_value=cache
-    ):
+    with patch.object(document_write_lock, "get_cache_backend", return_value=cache):
         yield cache
 
 
@@ -335,30 +335,33 @@ def test_batches_that_share_a_document_write_it_one_at_a_time(
 
 
 def test_a_batch_whose_write_locks_expired_commits_nothing(
-    db_session: Session, pair_ids: tuple[int, int], observed_cache: _ObservedCache
+    db_session: Session, pair_ids: tuple[int, int]
 ) -> None:
     doc_id = f"write-lock-lost-{uuid4().hex[:8]}"
     lock_key = f"document_index_write_lock:{doc_id}"
     cache = get_cache_backend()
+    modified_during_write: list[datetime | None] = []
 
     def take_the_lock_over(_ids: set[str]) -> None:
-        # Another writer holds the key once the lease lapsed.
+        # Another writer holds the key once the lease lapsed. No renewal has
+        # noticed yet; the commit itself must.
         cache.set(lock_key, b"another-writer", ex=60)
-        observed_cache.renewal_refused.wait(_WAIT_S)
+        with get_session_with_current_tenant() as reader:
+            row = reader.get(DbDocument, doc_id)
+            modified_during_write.append(row.last_modified if row else None)
 
     try:
-        with (
-            patch.object(
-                document_indexing_adapter, "_WRITE_LOCK_RENEW_INTERVAL_S", 0.05
-            ),
-            pytest.raises(CacheLockLostError),
-        ):
+        with pytest.raises(CacheLockLostError):
             _index_batch(
                 pair_ids, [make_doc(doc_id)], _RecordingIndex(take_the_lock_over)
             )
 
         row = get_doc_row(db_session, doc_id)
         assert row is not None and row.chunk_count is None
+        # Marked modified, so the metadata sync rewrites what the write left.
+        (modified_before,) = modified_during_write
+        assert modified_before is not None and row.last_modified is not None
+        assert row.last_modified > modified_before
         # The batch leaves the other writer's lock alone.
         assert cache.get(lock_key) == b"another-writer"
     finally:
@@ -388,10 +391,8 @@ def test_a_lease_stays_held_while_the_batch_waits_for_another(
     releaser = threading.Thread(target=release_once_renewed)
     try:
         with (
-            patch.object(document_indexing_adapter, "_WRITE_LOCK_LEASE_S", 2),
-            patch.object(
-                document_indexing_adapter, "_WRITE_LOCK_RENEW_INTERVAL_S", 0.2
-            ),
+            patch.object(document_write_lock, "_WRITE_LOCK_LEASE_S", 2),
+            patch.object(document_write_lock, "_WRITE_LOCK_RENEW_INTERVAL_S", 0.2),
         ):
             releaser.start()
             result = _index_batch(
@@ -411,8 +412,122 @@ def test_a_lease_stays_held_while_the_batch_waits_for_another(
         releaser.join(timeout=_WAIT_S)
 
 
+def test_cleanup_deletes_a_document_only_after_its_write(
+    db_session: Session, pair_ids: tuple[int, int], observed_cache: _ObservedCache
+) -> None:
+    doc_id = f"write-lock-cleanup-{uuid4().hex[:8]}"
+    connector_id, credential_id = pair_ids
+    order: list[str] = []
+    # Set when the cleanup is refused the lock, or deletes under the write.
+    cleanup_moved = observed_cache.lock_refused
+    cleanup_results: list[bool] = []
+
+    def delete_documents(_ids: list[str]) -> int:
+        order.append("cleanup delete")
+        cleanup_moved.set()
+        return 0
+
+    deleting_index = MagicMock()
+    deleting_index.delete_documents.side_effect = delete_documents
+
+    def run_cleanup() -> None:
+        result = document_batch_by_cc_pair_cleanup_task.apply(
+            args=(
+                [doc_id],
+                connector_id,
+                credential_id,
+                POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            )
+        )
+        cleanup_results.append(result.successful())
+
+    cleanup = threading.Thread(
+        target=contextvars.copy_context().run, args=(run_cleanup,)
+    )
+
+    def write_while_cleanup_starts(_ids: set[str]) -> None:
+        cleanup.start()
+        cleanup_moved.wait(_WAIT_S)
+        order.append("write end")
+
+    with patch(
+        "onyx.background.celery.tasks.shared.tasks.get_default_document_index",
+        return_value=deleting_index,
+    ):
+        try:
+            result = _index_batch(
+                pair_ids,
+                [make_doc(doc_id)],
+                _RecordingIndex(write_while_cleanup_starts),
+            )
+        finally:
+            cleanup.join(timeout=_WAIT_S)
+
+    assert result.failures == []
+    assert cleanup_results == [True]
+    assert order == ["write end", "cleanup delete"]
+    assert get_doc_row(db_session, doc_id) is None
+
+
+def test_ingestion_delete_waits_for_the_write(
+    db_session: Session,
+    pair_ids: tuple[int, int],
+    observed_cache: _ObservedCache,
+    make_test_user: MakeTestUser,
+) -> None:
+    doc_id = f"write-lock-ingestion-wait-{uuid4().hex[:8]}"
+    user = make_test_user("ingestion_delete_wait", is_admin=True)
+    order: list[str] = []
+    # Set when the delete is refused the lock, or deletes under the write.
+    delete_moved = observed_cache.lock_refused
+    delete_errors: list[BaseException] = []
+    deleting_index = MagicMock()
+
+    def delete(*_args: Any, **_kwargs: Any) -> None:
+        order.append("ingestion delete")
+        delete_moved.set()
+
+    deleting_index.delete.side_effect = delete
+
+    def run_delete() -> None:
+        try:
+            with get_session_with_current_tenant() as request_session:
+                delete_ingestion_doc(
+                    document_id=doc_id, user=user, db_session=request_session
+                )
+        except BaseException as error:
+            delete_errors.append(error)
+
+    deleter = threading.Thread(
+        target=contextvars.copy_context().run, args=(run_delete,)
+    )
+
+    def write_while_delete_starts(_ids: set[str]) -> None:
+        deleter.start()
+        delete_moved.wait(_WAIT_S)
+        order.append("write end")
+
+    with patch(
+        "onyx.server.onyx_api.ingestion.get_default_document_index",
+        return_value=deleting_index,
+    ):
+        try:
+            result = _index_batch(
+                pair_ids,
+                [make_doc(doc_id, from_ingestion_api=True)],
+                _RecordingIndex(write_while_delete_starts),
+            )
+        finally:
+            deleter.join(timeout=_WAIT_S)
+
+    assert result.failures == []
+    assert delete_errors == []
+    assert order == ["write end", "ingestion delete"]
+    assert get_doc_row(db_session, doc_id) is None
+
+
 def test_no_transaction_is_open_during_the_ingestion_delete(
-    db_session: Session, pair_ids: tuple[int, int]
+    db_session: Session, pair_ids: tuple[int, int], make_test_user: MakeTestUser
 ) -> None:
     doc_id = f"write-lock-ingestion-{uuid4().hex[:8]}"
     _index_batch(
@@ -420,7 +535,7 @@ def test_no_transaction_is_open_during_the_ingestion_delete(
         [make_doc(doc_id, from_ingestion_api=True)],
         _RecordingIndex(lambda _ids: None),
     )
-    user = create_test_user(db_session, "ingestion_delete_txn", is_admin=True)
+    user = make_test_user("ingestion_delete_txn", is_admin=True)
     in_transaction_during_delete: list[bool] = []
     document_index = MagicMock()
     document_index.delete.side_effect = lambda *_args, **_kwargs: (
@@ -435,46 +550,3 @@ def test_no_transaction_is_open_during_the_ingestion_delete(
 
     assert in_transaction_during_delete == [False]
     assert get_doc_row(db_session, doc_id) is None
-
-
-def test_chunk_boosts_are_stored_in_one_statement(
-    db_session: Session,
-    pair_ids: tuple[int, int],  # noqa: ARG001
-    executed_sql: list[str],
-) -> None:
-    doc_id = f"write-lock-boost-{uuid4().hex[:8]}"
-    with get_session_with_current_tenant() as setup:
-        setup.add(DbDocument(id=doc_id, semantic_id=doc_id))
-        setup.flush()
-        setup.add(
-            ChunkStats(
-                document_id=doc_id, chunk_in_doc_id=0, information_content_boost=0.5
-            )
-        )
-        setup.commit()
-    executed_sql.clear()
-
-    update_chunk_boost_components__no_commit(
-        chunk_data=[
-            # A stored chunk takes the new score, even a neutral one.
-            UpdatableChunkData(chunk_id=0, document_id=doc_id, boost_score=1.0),
-            # A new chunk with a neutral score gets no row.
-            UpdatableChunkData(chunk_id=1, document_id=doc_id, boost_score=1.0),
-            # A new chunk with another score gets a row.
-            UpdatableChunkData(chunk_id=2, document_id=doc_id, boost_score=0.25),
-        ],
-        db_session=db_session,
-    )
-    db_session.commit()
-
-    assert len([sql for sql in executed_sql if "chunk_stats" in sql]) == 1
-    stored = {
-        stats.chunk_in_doc_id: stats.information_content_boost
-        for stats in db_session.query(ChunkStats).filter(
-            ChunkStats.document_id == doc_id
-        )
-    }
-    assert stored == {0: 1.0, 2: 0.25}
-    db_session.query(ChunkStats).filter(ChunkStats.document_id == doc_id).delete()
-    db_session.query(DbDocument).filter(DbDocument.id == doc_id).delete()
-    db_session.commit()

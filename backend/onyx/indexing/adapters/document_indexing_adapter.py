@@ -1,14 +1,11 @@
 import contextlib
 import time
 from collections.abc import Generator
-from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
 from onyx.access.access import get_access_for_documents
 from onyx.access.models import DocumentAccess
-from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheLockLostError
 from onyx.configs.constants import DEFAULT_BOOST, DocumentSource
 from onyx.connectors.models import Document, IndexAttemptMetadata
 from onyx.db.chunk import update_chunk_boost_components__no_commit
@@ -18,6 +15,7 @@ from onyx.db.document import (
     get_cc_pair_ids_for_documents,
     get_document_source_types,
     mark_document_as_indexed_for_cc_pair__no_commit,
+    mark_documents_as_modified__no_commit,
     update_docs_chunk_count__no_commit,
     update_docs_created_at__no_commit,
     update_docs_last_modified__no_commit,
@@ -27,6 +25,7 @@ from onyx.db.document_set import fetch_document_sets_for_documents
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.index_attempt_metrics import safe_record_single_event_if_set
 from onyx.db.index_attempt_metrics_models import IndexAttemptStage
+from onyx.indexing.document_write_lock import document_write_lock
 from onyx.indexing.indexing_pipeline import (
     DocumentBatchPrepareContext,
     index_doc_batch_prepare,
@@ -47,16 +46,9 @@ from onyx.redis.redis_hierarchy import (
 
 # no-direct-redis: allow hierarchy cache of the Celery indexing pipeline
 from onyx.redis.redis_pool import get_redis_client
-from onyx.utils.lease_heartbeat import LeaseHeartbeat
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-
-_WRITE_LOCK_PREFIX = "document_index_write_lock"
-_WRITE_LOCK_LEASE_S = 60
-_WRITE_LOCK_RENEW_INTERVAL_S = 15
-_WRITE_LOCK_WAIT_S = 90
-_WRITE_LOCK_POLL_S = 0.2
 
 
 class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
@@ -125,80 +117,47 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
     def lock_context(
         self, documents: list[Document]
     ) -> Generator[BatchTransactionOpener, None, None]:
-        """Hold a cache lease on each document while the batch writes it, so
-        two batches that share a document write it one after the other.
+        """Hold the write lock of each document while the batch writes it.
 
-        Leases are taken in document id order, so batches cannot deadlock, and
-        a background thread renews them. Each step opens its own short
-        transaction, which commits only while the leases are still held.
+        Each step opens its own short transaction, which commits only after
+        the locks are confirmed. When the batch fails after its first step,
+        the documents are marked modified, so the metadata sync rewrites the
+        access of any chunks the write left behind.
         """
-        cache = get_cache_backend(tenant_id=self.tenant_id)
-        token = uuid4().hex.encode()
-        keys = [
-            f"{_WRITE_LOCK_PREFIX}:{document_id}"
-            for document_id in sorted({document.id for document in documents})
-        ]
-        held: list[str] = []
-        # Renews each lease from when it is taken, so one taken early cannot
-        # expire while the batch waits for the next.
-        heartbeat = LeaseHeartbeat(
-            name=f"document index write of {len(keys)} documents",
-            renew=lambda: all(
-                cache.renew_if_value(key, token, _WRITE_LOCK_LEASE_S)
-                for key in tuple(held)
-            ),
-            interval=_WRITE_LOCK_RENEW_INTERVAL_S,
-            max_silence=_WRITE_LOCK_LEASE_S - _WRITE_LOCK_RENEW_INTERVAL_S,
-            max_duration=None,
-        )
-
-        @contextlib.contextmanager
-        def open_transaction() -> Generator[Session, None, None]:
-            with get_session_with_current_tenant() as db_session:
-                yield db_session
-                if heartbeat.is_lost():
-                    raise CacheLockLostError(
-                        "The document write locks expired before the commit"
-                    )
-                db_session.commit()
-
+        document_ids = [document.id for document in documents]
+        committed_steps = 0
         acquire_start = time.monotonic()
-        try:
-            with heartbeat:
-                for key in keys:
-                    while not cache.set_if_absent(key, token, ex=_WRITE_LOCK_LEASE_S):
-                        if heartbeat.is_lost():
-                            raise CacheLockLostError(
-                                "A document write lock expired while the batch waited for the others"
-                            )
-                        if time.monotonic() - acquire_start >= _WRITE_LOCK_WAIT_S:
-                            raise RuntimeError(
-                                f"Timed out waiting for the write locks of documents: {keys}"
-                            )
-                        time.sleep(_WRITE_LOCK_POLL_S)
-                    held.append(key)
-                if heartbeat.is_lost():
-                    raise CacheLockLostError(
-                        "A document write lock expired while the batch waited for the others"
-                    )
-                acquire_ms = max(0, int((time.monotonic() - acquire_start) * 1000))
+        with document_write_lock(self.tenant_id, document_ids) as confirm_held:
+            safe_record_single_event_if_set(
+                IndexAttemptStage.DOC_LOCK_ACQUIRE_WAIT,
+                self.index_attempt_metadata.attempt_id,
+                max(0, int((time.monotonic() - acquire_start) * 1000)),
+            )
+
+            @contextlib.contextmanager
+            def open_transaction() -> Generator[Session, None, None]:
+                nonlocal committed_steps
+                with get_session_with_current_tenant() as db_session:
+                    yield db_session
+                    confirm_held()
+                    db_session.commit()
+                committed_steps += 1
+
+            try:
                 yield open_transaction
-        finally:
-            for key in held:
-                try:
-                    cache.delete_if_value(key, token)
-                except CACHE_TRANSIENT_ERRORS:
-                    logger.warning(
-                        "Could not release document write lock %s; it expires "
-                        "with its lease",
-                        key,
-                        exc_info=True,
-                    )
-        safe_record_single_event_if_set(
-            IndexAttemptStage.DOC_LOCK_ACQUIRE_WAIT,
-            self.index_attempt_metadata.attempt_id,
-            acquire_ms,
-        )
+            except Exception:
+                if committed_steps:
+                    try:
+                        with get_session_with_current_tenant() as db_session:
+                            mark_documents_as_modified__no_commit(
+                                document_ids, db_session
+                            )
+                            db_session.commit()
+                    except Exception:
+                        logger.exception(
+                            "Could not mark the documents of a failed batch modified"
+                        )
+                raise
 
     def prepare_enrichment(
         self,

@@ -37,6 +37,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.indexing.adapters.document_indexing_adapter import (
     DocumentIndexingBatchAdapter,
 )
+from onyx.indexing.document_write_lock import document_write_lock
 from onyx.indexing.embedder import DefaultIndexingEmbedder
 from onyx.indexing.indexing_pipeline import run_indexing_pipeline
 from onyx.server.onyx_api.models import (
@@ -49,6 +50,9 @@ from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
+
+# A request waits less for an in-flight index write than a background task.
+_DELETE_WRITE_LOCK_WAIT_S = 30
 
 # not using /api to avoid confusion with nginx api path routing
 router = APIRouter(prefix="/onyx-api", tags=PUBLIC_API_TAGS)
@@ -296,11 +300,15 @@ def delete_ingestion_doc(
         active_search_settings.secondary,
     )
     try:
-        document_index.delete(
-            document_id,
-            chunk_count=document.chunk_count,
-        )
-        delete_documents_complete(db_session, [document_id])
+        with document_write_lock(
+            get_current_tenant_id(), [document_id], wait_s=_DELETE_WRITE_LOCK_WAIT_S
+        ) as confirm_held:
+            document_index.delete(
+                document_id,
+                chunk_count=document.chunk_count,
+            )
+            confirm_held()
+            delete_documents_complete(db_session, [document_id])
     except Exception:
         # A failed DB delete leaves the session aborted; roll back before the candidate
         # cleanup or it raises and masks the real error. The doc stays live (no retry here),
