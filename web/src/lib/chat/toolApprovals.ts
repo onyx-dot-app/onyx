@@ -40,6 +40,12 @@ export interface ToolApprovalEntry {
   outcome: ToolApprovalResolved["outcome"] | null;
 }
 
+/** Where a call sits in its response, which names the step that shows it. */
+export type ToolCallPlacement = Pick<
+  ToolApprovalEntry,
+  "turnIndex" | "tabIndex" | "subTurnIndex"
+>;
+
 export interface ToolApproval {
   turnIndex: number;
   request: ToolApprovalRequest;
@@ -254,11 +260,7 @@ export function readWaitingQuestions(
  * timeline.
  */
 export type ToolRequestRecord =
-  | ({
-      kind: "approval";
-      tabIndex: number;
-      subTurnIndex: number | null;
-    } & ToolApproval)
+  | ({ kind: "approval" } & ToolApproval & ToolCallPlacement)
   | ({ kind: "question" } & ToolQuestionCall);
 
 /** The status the server's answer to this client's decision shows. */

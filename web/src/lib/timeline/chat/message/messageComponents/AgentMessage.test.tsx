@@ -993,6 +993,137 @@ test("an approval record follows the step of its call, before a parallel call's 
   }
 });
 
+const closeIssueStart: Packet["obj"] = {
+  type: PacketType.CUSTOM_TOOL_START,
+  tool_name: "mcp__3__github__close_issue",
+  display_name: "Close issue",
+};
+
+function renderLive(packets: Packet[]) {
+  return (
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+}
+
+test("two approval records of one step keep packet order after it", async () => {
+  seedSessionAwaitingAnswer();
+  const first = { turn_index: 0, tab_index: 0 };
+  const packets: Packet[] = [
+    { placement: first, obj: closeIssueStart },
+    {
+      placement: { turn_index: 0, tab_index: 1 },
+      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
+    },
+    ...approvalPackets(first, "one", "Close issue"),
+    ...approvalPackets(first, "two", "Delete branch"),
+  ];
+  const view = render(renderLive(packets));
+  try {
+    const one = await screen.findAllByText("Approved: Close issue");
+    const two = screen.getAllByText("Approved: Delete branch");
+    const secondStep = screen.getAllByText("Searching the web...")[0]!;
+    expect(follows(one.at(-1)!, two[0]!)).toBe(true);
+    expect(follows(two.at(-1)!, secondStep)).toBe(true);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a step's image shows before its approval record", async () => {
+  seedSessionAwaitingAnswer();
+  const first = { turn_index: 0, tab_index: 0 };
+  const packets: Packet[] = [
+    { placement: first, obj: { type: PacketType.IMAGE_GENERATION_TOOL_START } },
+    {
+      placement: first,
+      obj: {
+        type: PacketType.IMAGE_GENERATION_TOOL_DELTA,
+        images: [
+          {
+            file_id: "generated-1",
+            url: "/api/chat/file/generated-1",
+            revised_prompt: "An onyx stone",
+          },
+        ],
+      },
+    },
+    {
+      placement: { turn_index: 0, tab_index: 1 },
+      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
+    },
+    ...approvalPackets(first, "approval", "Generate image"),
+  ];
+  const view = render(renderLive(packets));
+  try {
+    const records = await screen.findAllByText("Approved: Generate image");
+    const image = screen.getByRole("img", { name: "Chat attachment" });
+    const secondStep = screen.getAllByText("Searching the web...")[0]!;
+    expect(follows(image, records[0]!)).toBe(true);
+    expect(follows(records.at(-1)!, secondStep)).toBe(true);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("an approval record waits at the end of its turn until its step shows", async () => {
+  jest.useFakeTimers();
+  seedSessionAwaitingAnswer();
+  const second = { turn_index: 0, tab_index: 1 };
+  const packets: Packet[] = [
+    {
+      placement: { turn_index: 0, tab_index: 0 },
+      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: false },
+    },
+    { placement: second, obj: closeIssueStart },
+    {
+      placement: { turn_index: 0, tab_index: 2 },
+      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
+    },
+    ...approvalPackets(second, "approval", "Close issue"),
+  ];
+  // Steps that arrive after the mount are paced: each shows after a delay.
+  const view = render(renderLive(packets.slice(0, 1)));
+  try {
+    await act(async () => {});
+    view.rerender(renderLive(packets));
+    await act(async () => {});
+    const waiting = screen.getAllByText("Approved: Close issue");
+    expect(screen.getAllByText(/Close issue/)).toEqual(waiting);
+    expect(screen.queryByText("Searching the web...")).not.toBeInTheDocument();
+    expect(
+      follows(
+        screen.getAllByText("Searching internal documents...").at(-1)!,
+        waiting[0]!
+      )
+    ).toBe(true);
+
+    await act(async () => {
+      jest.advanceTimersByTime(200);
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(200);
+    });
+    const records = screen.getAllByText("Approved: Close issue");
+    const ownStep = screen
+      .getAllByText(/Close issue/)
+      .find((element) => !records.includes(element))!;
+    expect(follows(ownStep, records[0]!)).toBe(true);
+    expect(
+      follows(records.at(-1)!, screen.getAllByText("Searching the web...")[0]!)
+    ).toBe(true);
+  } finally {
+    view.unmount();
+  }
+});
+
 test("an approval record whose call has no step of its own follows the turn's steps", async () => {
   seedSessionAwaitingAnswer();
   const cell = { turn_index: 0, tab_index: 0 };

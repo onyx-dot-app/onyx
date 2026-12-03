@@ -46,7 +46,10 @@ import {
   useAuthErrors,
 } from "@/lib/timeline/chat/message/messageComponents/hooks/useAuthErrors";
 import { useToolRequests } from "@/lib/chat/hooks";
-import type { ToolRequestRecord } from "@/lib/chat/toolApprovals";
+import type {
+  ToolCallPlacement,
+  ToolRequestRecord,
+} from "@/lib/chat/toolApprovals";
 import { getMessageSwitching } from "@/lib/timeline/chat/message/messageComponents/messageSwitching";
 import { RendererComponent } from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
 import { GeneratedImageGrid } from "@/lib/timeline/chat/message/messageComponents/renderers/ImageToolRenderer";
@@ -744,7 +747,7 @@ const AgentMessage = React.memo(function AgentMessage({
                               // A run that text follows has settled. A run that
                               // an image or a record split off can still have a
                               // running parallel step, which keeps its own
-                              // status; only the live run's header works.
+                              // status. Only the live run's header works.
                               const settled =
                                 !isLastSection ||
                                 segments
@@ -950,11 +953,7 @@ function packetTurn(group: TurnGroup): number {
 const LIVE_RUN_KEY = "live";
 
 /** The key of the step that shows a call, direct or made by a program. */
-function callStepKey(call: {
-  turnIndex: number;
-  tabIndex: number;
-  subTurnIndex: number | null;
-}): string {
+function callStepKey(call: ToolCallPlacement): string {
   const callKey = getToolKey(call.turnIndex, call.tabIndex);
   return call.subTurnIndex === null
     ? callKey
