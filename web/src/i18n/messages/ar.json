@@ -12585,6 +12585,21 @@
         "stepsButton": {
           "label": "{count, plural, one {خطوة واحدة} other {# خطوات}}"
         },
+        "runSummary": {
+          "webSearch": "بحث في الويب",
+          "search": "بحث في مستنداتك",
+          "read": "قرأ صفحات ويب",
+          "browser": "استخدم المتصفح",
+          "command": "{count, plural, one {نفّذ أمرًا} other {نفّذ # أوامر}}",
+          "edit": "عدّل ملفات",
+          "publish": "نشر ملفات",
+          "file": "{count, plural, one {قرأ ملفًا} other {قرأ # ملفات}}",
+          "agent": "شغّل وكلاء",
+          "skill": "{count, plural, one {استخدم مهارة} other {استخدم # مهارات}}",
+          "tool": "{count, plural, one {استخدم أداة} other {استخدم # أدوات}}",
+          "image": "أنشأ صورًا",
+          "memory": "حدّث الذاكرة"
+        },
         "thoughtDuration": {
           "label": "عمل لمدة {duration}"
         },

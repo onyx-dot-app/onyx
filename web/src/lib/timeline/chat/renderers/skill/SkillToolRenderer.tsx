@@ -34,6 +34,11 @@ function skillTool(packets: readonly Packet[]): SkillTool | undefined {
   return undefined;
 }
 
+/** A call that lists the skills uses none of them. */
+export function isSkillListCall(packets: readonly Packet[]): boolean {
+  return skillTool(packets)?.kind === "list";
+}
+
 export function isSkillToolPacket(packet: Packet): boolean {
   return skillTool([packet]) !== undefined;
 }
