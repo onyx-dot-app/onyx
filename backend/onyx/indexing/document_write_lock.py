@@ -1,4 +1,5 @@
 import contextlib
+import threading
 import time
 from collections.abc import Callable, Generator, Iterable
 from uuid import uuid4
@@ -19,6 +20,8 @@ _WRITE_LOCK_LEASE_S = 60
 _WRITE_LOCK_RENEW_INTERVAL_S = 15
 _WRITE_LOCK_WAIT_S = 90
 _WRITE_LOCK_POLL_S = 0.2
+# A holder whose thread hangs loses its locks after this long.
+_WRITE_LOCK_MAX_HOLD_S = 30 * 60
 
 
 @contextlib.contextmanager
@@ -37,7 +40,7 @@ def document_write_lock(
     `confirm_held`, which renews every lock and raises CacheLockLostError when
     one is gone. Call it just before a commit of work the locks guard: a lock
     it renewed stays held for a whole lease. Raises CacheLockAcquisitionError
-    when a lock is not free within `wait_s`.
+    when the locks are not all taken within `wait_s` in total.
     """
     cache = get_cache_backend(tenant_id=tenant_id)
     token = uuid4().hex.encode()
@@ -46,22 +49,29 @@ def document_write_lock(
         for document_id in sorted(set(document_ids))
     ]
     held: list[str] = []
+    one_lost = threading.Event()
 
     def renew_held() -> bool:
-        return all(
+        # A lost lock does not stop the renewals: the write in flight still
+        # needs the others.
+        renewed = [
             cache.renew_if_value(key, token, _WRITE_LOCK_LEASE_S) for key in tuple(held)
-        )
+        ]
+        if not all(renewed):
+            one_lost.set()
+        return True
 
     heartbeat = LeaseHeartbeat(
         name=f"document write locks of {len(keys)} documents",
         renew=renew_held,
         interval=_WRITE_LOCK_RENEW_INTERVAL_S,
         max_silence=_WRITE_LOCK_LEASE_S - _WRITE_LOCK_RENEW_INTERVAL_S,
-        max_duration=None,
+        max_duration=_WRITE_LOCK_MAX_HOLD_S,
     )
 
     def confirm_held() -> None:
-        if heartbeat.is_lost() or not renew_held():
+        renew_held()
+        if one_lost.is_set() or heartbeat.is_lost():
             raise CacheLockLostError("A document write lock expired")
 
     acquire_start = time.monotonic()
@@ -69,7 +79,7 @@ def document_write_lock(
         with heartbeat:
             for key in keys:
                 while not cache.set_if_absent(key, token, ex=_WRITE_LOCK_LEASE_S):
-                    if heartbeat.is_lost():
+                    if one_lost.is_set() or heartbeat.is_lost():
                         raise CacheLockLostError(
                             "A document write lock expired while waiting for the others"
                         )

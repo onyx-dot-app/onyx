@@ -173,7 +173,7 @@ def _pipeline_fakes() -> Generator[None, None, None]:
 
 class _ObservedCache:
     """The cache operations of the write lock, on the real backend, with
-    events for a refused lock and a refused renewal."""
+    events for a refused lock and for renewals."""
 
     def __init__(self) -> None:
         self._cache = get_cache_backend()
@@ -182,7 +182,12 @@ class _ObservedCache:
         self.renewed = threading.Event()
         self.renewals_needed = 1
         self._renewals = 0
-        self.renewal_refused = threading.Event()
+        # Set once `watched_key` has been renewed `watched_renewals_needed`
+        # times since `watched_renewals` was reset.
+        self.watched_key = ""
+        self.watched_renewals = 0
+        self.watched_renewals_needed = 1
+        self.watched_renewed = threading.Event()
 
     def set_if_absent(self, key: str, value: bytes, ex: int | None = None) -> bool:
         stored = self._cache.set_if_absent(key, value, ex=ex)
@@ -192,9 +197,11 @@ class _ObservedCache:
 
     def renew_if_value(self, key: str, expected: bytes, seconds: int) -> bool:
         renewed = self._cache.renew_if_value(key, expected, seconds)
-        if not renewed:
-            self.renewal_refused.set()
-        else:
+        if renewed and key == self.watched_key:
+            self.watched_renewals += 1
+            if self.watched_renewals >= self.watched_renewals_needed:
+                self.watched_renewed.set()
+        if renewed:
             self._renewals += 1
             if self._renewals >= self.renewals_needed:
                 self.renewed.set()
@@ -329,6 +336,7 @@ def test_batches_that_share_a_document_write_it_one_at_a_time(
         thread.start()
     for thread in threads:
         thread.join(timeout=60)
+        assert not thread.is_alive()
 
     assert errors == []
     assert [result.failures for result in results] == [[], []]
@@ -373,6 +381,38 @@ def test_a_batch_whose_write_locks_expired_commits_nothing(
         cache.delete(lock_key)
 
 
+def test_the_other_leases_stay_renewed_after_one_is_lost(
+    pair_ids: tuple[int, int], observed_cache: _ObservedCache
+) -> None:
+    prefix = f"write-lock-renew-{uuid4().hex[:8]}"
+    lost_key = f"document_index_write_lock:{prefix}-a"
+    observed_cache.watched_key = f"document_index_write_lock:{prefix}-b"
+    cache = get_cache_backend()
+
+    def lose_the_first_lease(_ids: set[str]) -> None:
+        cache.set(lost_key, b"another-writer", ex=60)
+        # The write is still in flight: the other lease must stay renewed
+        # after the renewal that found the first one lost.
+        observed_cache.watched_renewed.clear()
+        observed_cache.watched_renewals = 0
+        observed_cache.watched_renewals_needed = 3
+        observed_cache.watched_renewed.wait(_WAIT_S)
+
+    try:
+        with (
+            patch.object(document_write_lock, "_WRITE_LOCK_RENEW_INTERVAL_S", 0.1),
+            pytest.raises(CacheLockLostError),
+        ):
+            _index_batch(
+                pair_ids,
+                [make_doc(f"{prefix}-a"), make_doc(f"{prefix}-b")],
+                _RecordingIndex(lose_the_first_lease),
+            )
+        assert observed_cache.watched_renewed.is_set()
+    finally:
+        cache.delete(lost_key)
+
+
 def test_a_lease_stays_held_while_the_batch_waits_for_another(
     pair_ids: tuple[int, int], observed_cache: _ObservedCache
 ) -> None:
@@ -415,6 +455,7 @@ def test_a_lease_stays_held_while_the_batch_waits_for_another(
     finally:
         cache.delete(busy_key)
         releaser.join(timeout=_WAIT_S)
+        assert not releaser.is_alive()
 
 
 def test_cleanup_deletes_a_document_only_after_its_write(
@@ -467,6 +508,7 @@ def test_cleanup_deletes_a_document_only_after_its_write(
             )
         finally:
             cleanup.join(timeout=_WAIT_S)
+            assert not cleanup.is_alive()
 
     assert result.failures == []
     assert cleanup_results == [True]
@@ -597,6 +639,7 @@ def test_ingestion_delete_waits_for_the_write(
             )
         finally:
             deleter.join(timeout=_WAIT_S)
+            assert not deleter.is_alive()
 
     assert result.failures == []
     assert delete_errors == []
