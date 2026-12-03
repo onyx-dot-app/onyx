@@ -7,26 +7,34 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 
-SCRIPT: Path = Path(__file__).with_name("base-image-ref.sh")
+SCRIPT = Path(__file__).with_name("base-image-ref.sh")
+BACKEND_BROWSER = "/app/.cache/ms-playwright/browser.cdx.json"
+SANDBOX_BROWSER = "/opt/chrome/browser.cdx.json"
+# The browser audit arguments each gated os stage passes after its image.
+BROWSER_AUDITS = {
+    "backend": BACKEND_BROWSER,
+    "sandbox": f"{SANDBOX_BROWSER} --require-stable",
+}
 
 
 def resolve_image(
     component: str, browser_status: int, gate: bool
 ) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as directory:
-        root: Path = Path(directory)
-        scripts: Path = root / ".github/scripts"
+        root = Path(directory)
+        scripts = root / ".github/scripts"
         scripts.mkdir(parents=True)
         shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
         (scripts / "audit-browser-sbom.sh").write_text(
             f'echo "browser audit ran: $*" >&2\nexit {browser_status}\n'
         )
-        docker: Path = root / "docker"
+        docker = root / "docker"
         docker.write_text('#!/bin/sh\n[ "$1" = build ] || exit 99\n')
         docker.chmod(0o755)
-        arguments: list[str] = ["bash", str(scripts / SCRIPT.name), component]
+        arguments = ["bash", str(scripts / SCRIPT.name), component]
         if not gate:
             arguments.append("--report")
         return subprocess.run(
@@ -39,12 +47,93 @@ def resolve_image(
         )
 
 
+def grype_match(
+    vulnerability: str, severity: str, related: str | None = None
+) -> dict[str, object]:
+    return {
+        "vulnerability": {"id": vulnerability, "severity": severity},
+        "relatedVulnerabilities": [{"id": related}] if related else [],
+        "artifact": {"name": "chrome", "version": "1", "type": "UnknownPackage"},
+    }
+
+
+def audit_browser(
+    version: str,
+    sbom: str,
+    *flags: str,
+    stable: str | None = None,
+    cpe: str | None = "matching",
+    matches: list[dict[str, object]] | None = None,
+    ignores: Sequence[dict[str, str]] | None = (),
+    ignore_url: str | None = "",
+) -> subprocess.CompletedProcess[str]:
+    """Run the browser audit against a fake image, Grype, allowlist and Chrome feed.
+
+    cpe "matching" means the inventory's correct CPE and None leaves it out. ignores
+    None makes the allowlist unreadable. ignore_url "" points the audit at the
+    fake allowlist file, and None keeps its default S3 location, served by a
+    fake aws.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        component = {"name": "chrome", "version": version}
+        if cpe == "matching":
+            cpe = f"cpe:2.3:a:google:chrome:{version}:*:*:*:*:*:*:*"
+        if cpe is not None:
+            component["cpe"] = cpe
+        inventory = root / "browser.cdx.json"
+        inventory.write_text(json.dumps({"components": [component]}))
+        report = root / "report.json"
+        report.write_text(json.dumps({"matches": matches or []}))
+        allowlist = root / "ignores.json"
+        if ignores is not None:
+            allowlist.write_text(json.dumps({"ignores": list(ignores)}))
+        fakes = {
+            "docker": 'case "$1" in\n'
+            "create) echo test-container;;\n"
+            'cp) [ "$2" = "test-container:$TEST_SBOM" ] && cp "$TEST_INVENTORY" "$3";;\n'
+            'run) echo "grype ran" >&2; cat "$TEST_REPORT";;\n'
+            "rm) ;;\n"
+            "*) exit 99;;\nesac",
+            "aws": 'echo "aws $*" >&2\ncp "$TEST_ALLOWLIST" "$5"',
+            "curl": "echo '"
+            + json.dumps({"channels": {"Stable": {"version": stable or version}}})
+            + "'",
+        }
+        for name, body in fakes.items():
+            executable = root / name
+            executable.write_text(f"#!/bin/sh\n{body}\n")
+            executable.chmod(0o755)
+        env = {
+            **os.environ,
+            "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
+            "TEST_SBOM": sbom,
+            "TEST_INVENTORY": str(inventory),
+            "TEST_REPORT": str(report),
+            "TEST_ALLOWLIST": str(allowlist),
+        }
+        env.pop("AUDIT_IGNORE_URL", None)
+        if ignore_url is not None:
+            env["AUDIT_IGNORE_URL"] = ignore_url or str(allowlist)
+        return subprocess.run(
+            [
+                "bash",
+                str(SCRIPT.with_name("audit-browser-sbom.sh")),
+                "test-image",
+                sbom,
+                *flags,
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+
 INSTALLER = (
     SCRIPT.parents[2]
     / "backend/onyx/server/features/build/sandbox/image/install-browser.sh"
 )
-BACKEND_SBOM = "/app/.cache/ms-playwright/browser.cdx.json"
-SANDBOX_SBOM = "/opt/chrome/browser.cdx.json"
 ARCHIVES = {"linux64": b"amd64 archive", "linux-arm64": b"arm64 archive"}
 
 
@@ -120,112 +209,126 @@ class BrowserUpdateTests(unittest.TestCase):
 
 
 class ImageResolverTests(unittest.TestCase):
-    def test_browser_inventory_and_scan_failures(self) -> None:
-        version: str = "157.0.8103.38"
-        expected_cpe: str = f"cpe:2.3:a:google:chrome:{version}:*:*:*:*:*:*:*"
-        # (cpe, stable version, require stable, scanner status, diagnostic)
-        cases: list[tuple[str | None, str | None, bool, int, str | None]] = [
-            (None, version, True, 0, "Invalid browser inventory"),
-            ("", version, True, 0, "Invalid browser inventory"),
+    def test_browser_inventory_requires_the_version_specific_chrome_cpe(self) -> None:
+        version = "157.0.8103.38"
+        expected_cpe = f"cpe:2.3:a:google:chrome:{version}:*:*:*:*:*:*:*"
+        for cpe in (
+            None,
+            "",
+            expected_cpe.replace("google", "other"),
+            expected_cpe.replace(version, "156.0.8078.79"),
+            expected_cpe,
+        ):
+            with self.subTest(cpe=cpe):
+                result = audit_browser(
+                    version,
+                    SANDBOX_BROWSER,
+                    "--require-stable",
+                    stable=version,
+                    cpe=cpe,
+                )
+                if cpe == expected_cpe:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("grype ran", result.stderr)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn("grype ran", result.stderr)
+
+    def test_browser_audit_explains_each_failure_before_the_scan(self) -> None:
+        version = "157.0.8103.38"
+        for name, cpe, stable, diagnostic in (
+            ("no CPE", None, version, "Invalid browser inventory"),
             (
-                expected_cpe.replace("google", "other"),
-                version,
-                True,
-                0,
-                "Invalid browser inventory",
-            ),
-            (
-                expected_cpe.replace(version, "156.0.8078.79"),
-                version,
-                True,
-                0,
-                "Invalid browser inventory",
-            ),
-            (None, version, False, 0, "Invalid browser inventory"),
-            (
-                expected_cpe,
-                None,
-                True,
-                0,
+                "unreadable stable version",
+                "matching",
+                "unknown",
                 "Could not read the current stable Chrome version",
             ),
-            (expected_cpe, "158.0.0.0", True, 0, "is not current stable"),
-            (expected_cpe, version, True, 2, None),
-            (expected_cpe, version, True, 3, None),
-            (expected_cpe, version, True, 0, None),
-            # Without --require-stable only the scan decides.
-            (expected_cpe, None, False, 0, None),
-            (expected_cpe, "158.0.0.0", False, 0, None),
-            (expected_cpe, "158.0.0.0", False, 2, None),
-        ]
-        sbom: str = "/inventory/in/image.cdx.json"
-        for cpe, stable_version, require_stable, scanner_status, diagnostic in cases:
-            with (
-                self.subTest(
+            ("stale browser", "matching", "158.0.0.0", "is not current stable"),
+        ):
+            with self.subTest(name):
+                result = audit_browser(
+                    version,
+                    SANDBOX_BROWSER,
+                    "--require-stable",
+                    stable=stable,
                     cpe=cpe,
-                    stable=stable_version,
-                    require_stable=require_stable,
-                    scanner=scanner_status,
-                ),
-                tempfile.TemporaryDirectory() as directory,
-            ):
-                root: Path = Path(directory)
-                component: dict[str, str] = {"name": "chrome", "version": version}
-                if cpe is not None:
-                    component["cpe"] = cpe
-                inventory: Path = root / "browser.cdx.json"
-                inventory.write_text(json.dumps({"components": [component]}))
-                docker: Path = root / "docker"
-                docker.write_text(
-                    '#!/bin/sh\ncase "$1" in\n'
-                    "create) echo test-container;;\n"
-                    'cp) [ "$2" = "test-container:$TEST_SBOM" ] || exit 98\n'
-                    'cp "$TEST_INVENTORY" "$3";;\n'
-                    'run) echo "grype ran"; exit "$TEST_SCANNER_STATUS";;\n'
-                    "rm) ;;\n"
-                    "*) exit 99;;\nesac\n"
                 )
-                docker.chmod(0o755)
-                curl: Path = root / "curl"
-                stable_response: str = json.dumps(
-                    {"channels": {"Stable": {"version": stable_version}}}
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertNotIn("grype ran", result.stderr)
+
+    def test_the_stable_chrome_check_is_opt_in(self) -> None:
+        for flags, passes in (((), True), (("--require-stable",), False)):
+            with self.subTest(flags=flags):
+                result = audit_browser(
+                    "145.0.7632.6", BACKEND_BROWSER, *flags, stable="999.0.0.0"
                 )
-                curl.write_text(f"#!/bin/sh\necho '{stable_response}'\n")
-                curl.chmod(0o755)
-                arguments: list[str] = [
-                    "bash",
-                    str(SCRIPT.with_name("audit-browser-sbom.sh")),
-                    "test-image",
-                    sbom,
-                ]
-                if require_stable:
-                    arguments.append("--require-stable")
-                result: subprocess.CompletedProcess[str] = subprocess.run(
-                    arguments,
-                    env={
-                        **os.environ,
-                        "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
-                        "TEST_INVENTORY": str(inventory),
-                        "TEST_SBOM": sbom,
-                        "TEST_SCANNER_STATUS": str(scanner_status),
-                    },
-                    capture_output=True,
-                    text=True,
-                    check=False,
+                self.assertEqual(result.returncode == 0, passes, result.stderr)
+                self.assertEqual("grype ran" in result.stderr, passes)
+
+    def test_only_allowlisted_critical_findings_pass(self) -> None:
+        critical = grype_match("CVE-2026-1", "Critical", related="GHSA-1")
+        high = grype_match("CVE-2026-2", "High")
+        for name, matches, ignores, passes in (
+            ("no findings", [], [], True),
+            ("below critical", [high], [], True),
+            ("critical", [critical, high], [], False),
+            ("allowlisted id", [critical], [{"id": "cve-2026-1"}], True),
+            ("allowlisted related id", [critical], [{"id": "GHSA-1"}], True),
+            ("other id", [critical], [{"id": "CVE-2026-2"}], False),
+            (
+                "expired entry",
+                [critical],
+                [{"id": "CVE-2026-1", "expires": "2000-01-01"}],
+                False,
+            ),
+            (
+                "entry valid through a later date",
+                [critical],
+                [{"id": "CVE-2026-1", "expires": "2999-01-01"}],
+                True,
+            ),
+            (
+                "entry for another ecosystem",
+                [critical],
+                [{"id": "CVE-2026-1", "ecosystem": "npm"}],
+                False,
+            ),
+            (
+                "entry for the browser's ecosystem",
+                [critical],
+                [{"id": "CVE-2026-1", "ecosystem": "unknownpackage"}],
+                True,
+            ),
+            ("unreadable allowlist", [critical], None, False),
+        ):
+            with self.subTest(name):
+                result = audit_browser(
+                    "159.0.8154.6", BACKEND_BROWSER, matches=matches, ignores=ignores
                 )
-                if diagnostic is not None:
-                    self.assertEqual(result.returncode, 1, result.stderr)
-                    self.assertIn(diagnostic, result.stderr)
-                    self.assertNotIn("grype ran", result.stdout)
-                else:
-                    self.assertEqual(result.returncode, scanner_status, result.stderr)
-                    self.assertIn("grype ran", result.stdout)
+                self.assertEqual(result.returncode == 0, passes, result.stderr)
+                self.assertIn("grype ran", result.stderr)
+
+    def test_the_allowlist_comes_from_the_audit_s3_location(self) -> None:
+        result = audit_browser(
+            "159.0.8154.6",
+            BACKEND_BROWSER,
+            matches=[grype_match("CVE-2026-1", "Critical")],
+            ignores=[{"id": "CVE-2026-1"}],
+            ignore_url=None,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "aws s3 cp --quiet s3://onyx-internal-tools/audit/ignores.json",
+            result.stderr,
+        )
 
     def test_release_collects_os_reports_before_failing_the_browser_gate(self) -> None:
-        workflow: Path = SCRIPT.parent.parent / "workflows/deployment.yml"
-        lines: list[str] = workflow.read_text().splitlines()
-        step: int = lines.index("      - name: Run base image audit")
-        start: int = lines.index("        run: |", step) + 1
+        workflow = SCRIPT.parent.parent / "workflows/deployment.yml"
+        lines = workflow.read_text().splitlines()
+        step = lines.index("      - name: Run base image audit")
+        start = lines.index("        run: |", step) + 1
         commands: list[str] = []
         for line in lines[start:]:
             if line and not line.startswith("          "):
@@ -237,10 +340,10 @@ class ImageResolverTests(unittest.TestCase):
                 self.subTest(browser_status=browser_status),
                 tempfile.TemporaryDirectory() as directory,
             ):
-                root: Path = Path(directory)
-                scripts: Path = root / ".github/scripts"
+                root = Path(directory)
+                scripts = root / ".github/scripts"
                 scripts.mkdir(parents=True)
-                resolver: Path = scripts / SCRIPT.name
+                resolver = scripts / SCRIPT.name
                 shutil.copyfile(SCRIPT, resolver)
                 resolver.chmod(0o755)
                 (scripts / "audit-browser-sbom.sh").write_text(
@@ -250,10 +353,10 @@ class ImageResolverTests(unittest.TestCase):
                     "docker": '[ "$1" = build ] || exit 99',
                     "uv": 'echo \'{"version":"2.1.0","runs":[]}\'',
                 }.items():
-                    executable: Path = root / name
+                    executable = root / name
                     executable.write_text(f"#!/bin/sh\n{body}\n")
                     executable.chmod(0o755)
-                result: subprocess.CompletedProcess[str] = subprocess.run(
+                result = subprocess.run(
                     ["bash", "-e", "-o", "pipefail", "-c", "\n".join(commands)],
                     cwd=root,
                     env={
@@ -270,24 +373,22 @@ class ImageResolverTests(unittest.TestCase):
                     result.returncode, int(browser_status != 0), result.stderr
                 )
                 self.assertIn(
-                    f"browser audit ran: onyx-backend-os:audit {BACKEND_SBOM}\n",
+                    f"browser audit ran: onyx-backend-os:audit {BACKEND_BROWSER}\n",
                     result.stderr,
                 )
                 self.assertIn(
-                    f"browser audit ran: onyx-sandbox-os:audit {SANDBOX_SBOM} --require-stable\n",
+                    f"browser audit ran: onyx-sandbox-os:audit {SANDBOX_BROWSER} --require-stable\n",
                     result.stderr,
                 )
                 for component in ("web", "model-server", "backend", "sandbox"):
-                    report: Path = root / f"image-audit-{component}.sarif"
+                    report = root / f"image-audit-{component}.sarif"
                     self.assertEqual(json.loads(report.read_text())["version"], "2.1.0")
 
     def test_report_collection_does_not_run_the_browser_gate(self) -> None:
-        for component in ("backend", "sandbox"):
+        for component in BROWSER_AUDITS:
             for status in (1, 2, 3):
                 with self.subTest(component=component, browser_status=status):
-                    result: subprocess.CompletedProcess[str] = resolve_image(
-                        component, status, gate=False
-                    )
+                    result = resolve_image(component, status, gate=False)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(
                         result.stdout.strip(), f"onyx-{component}-os:audit"
@@ -295,37 +396,27 @@ class ImageResolverTests(unittest.TestCase):
                     self.assertNotIn("browser audit ran", result.stderr)
 
     def test_browser_failures_cannot_be_mistaken_for_unknown_components(self) -> None:
-        for component in ("backend", "sandbox"):
+        for component in BROWSER_AUDITS:
             for status in (1, 2, 3):
                 with self.subTest(component=component, browser_status=status):
-                    result: subprocess.CompletedProcess[str] = resolve_image(
-                        component, status, gate=True
-                    )
+                    result = resolve_image(component, status, gate=True)
                     self.assertEqual(result.returncode, 1, result.stderr)
                     self.assertEqual(result.stdout, "")
                     self.assertIn("browser audit ran", result.stderr)
 
     def test_clean_browser_gate_returns_the_image(self) -> None:
-        # Only the sandbox browser must be the current stable Chrome.
-        for component, browser_arguments in (
-            ("backend", BACKEND_SBOM),
-            ("sandbox", f"{SANDBOX_SBOM} --require-stable"),
-        ):
+        for component, arguments in BROWSER_AUDITS.items():
             with self.subTest(component=component):
-                result: subprocess.CompletedProcess[str] = resolve_image(
-                    component, 0, gate=True
-                )
+                result = resolve_image(component, 0, gate=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.strip(), f"onyx-{component}-os:audit")
-                self.assertIn(
-                    f"browser audit ran: onyx-{component}-os:audit {browser_arguments}\n",
+                self.assertEqual(
                     result.stderr,
+                    f"browser audit ran: onyx-{component}-os:audit {arguments}\n",
                 )
 
     def test_unknown_component_keeps_its_distinct_exit_status(self) -> None:
-        result: subprocess.CompletedProcess[str] = resolve_image(
-            "unknown", 0, gate=True
-        )
+        result = resolve_image("unknown", 0, gate=True)
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertNotIn("browser audit ran", result.stderr)
 
