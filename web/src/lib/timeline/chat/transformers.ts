@@ -147,33 +147,44 @@ export function didExecFail(end: ExecEnd, sentInterrupt: boolean): boolean {
   );
 }
 
-/** The step sent Ctrl+C to a running process. */
-function sendsInterrupt(step: TransformedStep): boolean {
-  return step.packets.some(
+/** The call sent Ctrl+C to a running process. */
+function sendsInterrupt(packets: Packet[]): boolean {
+  return packets.some(
     (packet) =>
       packet.obj.type === PacketType.WRITE_STDIN_START &&
       isInterruptInput(packet.obj.chars)
   );
 }
 
-/** A page fetch that ended without opening any of its URLs. */
-function openedNoPage(step: TransformedStep): boolean {
-  return constructCurrentFetchState(step.packets).failed;
-}
-
-function chatStepStatus(step: TransformedStep): TimelineEntryStatus {
-  const interrupted = sendsInterrupt(step);
+function chatStepStatus(packets: Packet[]): TimelineEntryStatus {
+  const interrupted = sendsInterrupt(packets);
   // A step that groups calls fails when every call failed, and ends when
   // every call ended.
-  const calls = packetsByCall(step.packets);
+  const calls = packetsByCall(packets);
   if (calls.length === 0) return "streaming";
   const failed = calls.every((call) =>
     call.some((packet) => isFailurePacket(packet, interrupted))
   );
-  if (failed || openedNoPage(step)) return "error";
+  // A page fetch that ended without opening any of its URLs failed too.
+  if (failed || constructCurrentFetchState(packets).failed) return "error";
   return calls.every((call) => call.some(isGroupEndPacket))
     ? "done"
     : "streaming";
+}
+
+/**
+ * The status of a step's row, from the step's own packets. A step that never
+ * closed counts as done once the stream ends, or as stopped when the user
+ * stopped it.
+ */
+export function runStatus(
+  packets: Packet[],
+  stopPacketSeen: boolean,
+  userStopped: boolean
+): TimelineEntryStatus {
+  const status = chatStepStatus(packets);
+  if (status !== "streaming" || !stopPacketSeen) return status;
+  return userStopped ? "stopped" : "done";
 }
 
 /** A chat step as a timeline entry. */
@@ -182,7 +193,7 @@ export function toChatTimelineEntry(
 ): TimelineEntry<TransformedStep> {
   return {
     id: step.key,
-    status: chatStepStatus(step),
+    status: chatStepStatus(step.packets),
     groupId: null,
     payload: step,
   };

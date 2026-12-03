@@ -916,6 +916,9 @@ Each `NestedCall` holds one call's packets placed at parent level, so the tool's
 own renderer reads it as a direct call. The snapshot reuses the object of each
 unchanged call, so memoized renderers of finished calls do not redraw.
 `ResearchAgentRenderer` draws each entry of `nestedCalls` with the renderer of its tool.
+It has no row of its own: the status of each of its rows comes from
+`lib/timeline/chat/transformers.ts:runStatus`, as a direct step's does, and its
+task row says that the agent failed or was stopped.
 After the answer starts, a tool packet of a group whose tool has not started
 is a new tool call and sets `finalAnswerComing` back to false. The tool starts
 with its first tool packet other than a pre-start packet
