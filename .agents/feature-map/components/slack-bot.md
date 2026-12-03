@@ -104,9 +104,10 @@ missing or disabled bot.
 
 **Database sessions.** The bot holds no database session across a Slack API
 call, the chat turn, the embedding model warm-up, or a socket client start.
-Each step reads what it needs in a short session and then closes it. Writes
-open a new short session. ORM rows that pass between steps are detached, so
-read a relationship inside the session that loads the row. Passing a session
+Each step reads what it needs in a short session and then closes it. A write
+opens its own short session; user provisioning reads and writes in one. ORM
+rows that pass between steps are detached, so read a relationship inside the
+session that loads the row. Passing a session
 into `handle_regular_answer` or `handle_standard_answers` would hold a
 connection for the whole LLM turn.
 `backend/tests/external_dependency_unit/slack_bot/test_slack_bot_releases_db_connection.py`

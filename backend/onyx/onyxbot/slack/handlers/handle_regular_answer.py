@@ -227,8 +227,6 @@ def handle_regular_answer(
             document_set_names = [
                 document_set.name for document_set in persona.document_sets
             ]
-            # Prefer retrieval when this persona has usable search. Evidence and
-            # citation safeguards still apply when the model chooses to search.
             preferred_search_tool_id = next(
                 (
                     tool.id
@@ -237,10 +235,6 @@ def handle_regular_answer(
                 ),
                 None,
             )
-            if preferred_search_tool_id is not None and not SearchTool.is_available(
-                db_session
-            ):
-                preferred_search_tool_id = None
 
     # usage_user is set whenever persona is; the check narrows its type.
     if persona is None or usage_user is None:
@@ -404,6 +398,14 @@ def handle_regular_answer(
             document_set=document_set_names,
             tags=channel_tags or None,
         )
+
+        # Prefer retrieval when this persona has usable search. Evidence and
+        # citation safeguards still apply when the model chooses to search.
+        if preferred_search_tool_id is not None:
+            with get_session_with_current_tenant() as db_session:
+                search_available = SearchTool.is_available(db_session)
+            if not search_available:
+                preferred_search_tool_id = None
 
         new_message_request = SendMessageRequest(
             message=user_message.message,
