@@ -87,7 +87,11 @@ export default function AlwaysAllowList({
     void save(
       Object.fromEntries(
         runnable
-          .filter((action) => canPick(action, value))
+          // Rewriting a saved Allow fails once the admin stops new grants.
+          .filter(
+            (action) =>
+              canPick(action, value) && currentPolicy(action) !== value
+          )
           .map((action) => [action.key, value])
       )
     );

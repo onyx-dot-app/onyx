@@ -16,6 +16,12 @@ jest.mock("next/navigation", () => ({
   ).nextNavigationMock,
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
+  useParams: () => {
+    const id = /^\/app\/customize\/skills\/(?!installed$)([^/]+)$/.exec(
+      window.location.pathname
+    )?.[1];
+    return id ? { id } : {};
+  },
 }));
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
@@ -198,4 +204,32 @@ test("a source that a search empties shows the other sources again", async () =>
   await user.type(screen.getByRole("searchbox"), "standup");
 
   expect(await screen.findByText("standup")).toBeVisible();
+});
+
+test("a link to a skill that is gone says so, not the catalog", async () => {
+  open([], "/app/customize/skills/gone-skill");
+  expect(
+    await screen.findByText(messages.customize.skillPage.loadFailed)
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Open standup" })
+  ).not.toBeInTheDocument();
+});
+
+test("an invalid skill's + is disabled, since the server rejects it", async () => {
+  window.history.replaceState(null, "", "/app/customize/skills");
+  mockFetch({
+    "/api/plugins/chat-skills": [],
+    "/api/plugins": {
+      builtins: [],
+      customs: [{ ...off, can_toggle: false }],
+    },
+  });
+  render(<CustomizeSkillsPage />);
+
+  expect(
+    await screen.findByRole("button", {
+      name: messages.customize.catalog.install.replace("{name}", "standup"),
+    })
+  ).toBeDisabled();
 });

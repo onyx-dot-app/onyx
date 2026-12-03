@@ -233,8 +233,8 @@ export interface CreatePageChrome {
 
 interface CreatePageProps extends CreatePageChrome {
   parts: {
-    title: string;
-    description?: string;
+    title: string | RichStr;
+    description?: string | RichStr;
     body: ReactNode;
     footer: ReactNode;
   };

@@ -254,14 +254,14 @@ and the agent gets an error that explains why:
 | --- | --- |
 | **Server URL** | The URL of the MCP server. |
 | **Sign-in** | The sign-in mode and method. See [Sign-in](#sign-in). |
-| **Users Can Save Always Allow** | Lets each user skip the approval prompt for a tool with the **Ask** policy. When you turn this setting off, the policies on the **Actions** tab are final for all users. |
+| **Users Can Save Always Allow** | Lets each user skip the approval prompt for a tool with the **Ask** policy. When you turn this setting off, users cannot change **Ask** to **Allow**. Users can still set an action to **Ask** or **Blocked** for themselves. |
 | **Organization Connection** | Shows only for one account for the organization. Click **Connect** to connect the account. For [client credentials](#client-credentials), click **Get new token** to replace the token now. |
 
 If you change the server URL, the sign-in method, the client, the URLs, or the scopes,
 each connection needs a reconnect. A new placeholder in the header template has the same effect.
 Users must connect again. With client credentials, Onyx requests a new token when you save, so nobody reconnects.
 
-Use **More actions** in the page header to uninstall the server.
+Click **Uninstall** in the page header to uninstall the server.
 
 To uninstall several integrations, select them in the table on **Admin Panel → Integrations**.
 Then open the **…** menu next to the search and select **Uninstall**.

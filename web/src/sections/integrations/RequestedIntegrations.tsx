@@ -23,7 +23,10 @@ import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
 
 interface RequestedServers {
+  /** The servers that match the search. */
   servers: RequestedServer[];
+  /** All the servers, for the pill. */
+  total: number;
   /** The list failed to load, so an empty list says nothing. */
   failed: boolean;
   retry: () => void;
@@ -38,6 +41,7 @@ export function useRequestedServers(search: string): RequestedServers {
     servers: (data ?? []).filter((server) =>
       `${server.name} ${server.url}`.toLocaleLowerCase().includes(search)
     ),
+    total: data?.length ?? 0,
     failed: error !== undefined,
     retry: () => void mutate(),
   };

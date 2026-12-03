@@ -185,6 +185,9 @@ test("an integration with no access shows the reason and the owner", async () =>
       "No access: ana@example.com has not shared it with you."
     )
   ).toBeVisible();
+  expect(
+    screen.getByText(messages.customize.integrations.row.status.off)
+  ).toBeVisible();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("heading", {
@@ -231,6 +234,32 @@ test("Uninstall shows after the API key form connects", async () => {
   ).toBeVisible();
 });
 
+test("closing the sign-in of an installed integration leaves it installed", async () => {
+  const fetchMock = open(
+    makeMemberIntegration({
+      id: 2,
+      name: "Reports API",
+      auth_method: "api_key",
+      credential_fields: [{ key: "token", label: "API Token", secret: true }],
+      status: { state: "needs_reconnect", reason: null },
+    }),
+    { "PUT /api/integrations/2/enabled": {} }
+  );
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: "Install Reports API" })
+  );
+  await screen.findByRole("dialog");
+  await u.keyboard("{Escape}");
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  );
+
+  expect(
+    fetchMock.mock.calls.some(([url]) => String(url).endsWith("/enabled"))
+  ).toBe(false);
+});
+
 test.each(["connected", "needs_reconnect"] as const)(
   "a turned off integration keeps Disconnect in its menu for a %s connection",
   async (state) => {
@@ -265,7 +294,7 @@ test.each(["connected", "needs_reconnect"] as const)(
   }
 );
 
-test("an expired sign-in shows its reason and Install signs in again", async () => {
+test("an expired sign-in shows its reason, Install signs in again, and Uninstall stays", async () => {
   open(
     makeMemberIntegration({
       status: { state: "needs_reconnect", reason: "The token expired." },
@@ -274,8 +303,8 @@ test("an expired sign-in shows its reason and Install signs in again", async () 
   expect(await screen.findByText("The token expired.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Install Linear" })).toBeVisible();
   expect(
-    screen.queryByRole("button", { name: "Uninstall Linear" })
-  ).not.toBeInTheDocument();
+    screen.getByRole("button", { name: "Uninstall Linear" })
+  ).toBeVisible();
 });
 
 test("a broken Onyx login asks the member to sign in again, not the admin", async () => {

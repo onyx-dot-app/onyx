@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
 import {
   BasicModalFooter,
   Button,
@@ -32,6 +31,7 @@ import {
   type NewIntegrationPrefill,
 } from "@/lib/customize/paths";
 import { FetchError } from "@/lib/fetcher";
+import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import { createIntegration } from "@/lib/integrations/svc";
 import type {
   AuthMethod,
@@ -46,7 +46,6 @@ import { integrationDetailHref } from "@/lib/integrations/utils";
 import { streamMCPServerProbe } from "@/lib/mcp/svc";
 import type { MCPSetupProbeResult } from "@/lib/mcp/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
 import {
@@ -183,7 +182,7 @@ export default function AddIntegrationForm({
 }: AddIntegrationFormProps) {
   const t = useTranslations("admin.integrations.add");
   const navigation = useNavigation();
-  const { mutate } = useSWRConfig();
+  const refreshIntegrationLists = useRefreshIntegrationLists();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   // Built-in Apps are added from the Customize catalog too, so a global
   // action manager can choose the organization from either panel.
@@ -466,16 +465,12 @@ export default function AddIntegrationForm({
       if (request.for_organization) request.installation_policy = "DEFAULT";
       const created = await createIntegration(request);
       toast.success(t("created", { name: created.name }));
+      await refreshIntegrationLists();
       if (prefill?.returnTo) {
-        await Promise.all([
-          mutate(SWR_KEYS.integrations),
-          mutate(SWR_KEYS.adminIntegrations),
-        ]);
         navigation.go(prefill.returnTo);
         return;
       }
       if (from === "admin") {
-        void mutate(SWR_KEYS.adminIntegrations);
         navigation.go(
           integrationDetailHref(
             created.id,
@@ -483,8 +478,6 @@ export default function AddIntegrationForm({
           )
         );
       } else {
-        // The member page reads the new integration from the list.
-        await mutate(SWR_KEYS.integrations);
         navigation.go(integrationHref(created.id));
       }
     } catch (error) {
@@ -807,7 +800,7 @@ export default function AddIntegrationForm({
 
   const backButton =
     step === "connect" || flow === "preset" ? (
-      <Button prominence="secondary" onClick={onClose}>
+      <Button prominence="secondary" disabled={busy} onClick={onClose}>
         {t("cancel")}
       </Button>
     ) : (
@@ -822,7 +815,7 @@ export default function AddIntegrationForm({
       : undefined;
   const body = (
     <>
-      {prefill && (
+      {prefill && normalizedUrl(url) === normalizedUrl(prefill.serverUrl) && (
         <UseExistingSuggestion
           serverName={prefill.name}
           serverUrl={prefill.serverUrl}

@@ -218,6 +218,8 @@ export function InstallButton({ integration, returnPath }: InstallButtonProps) {
     ariaLabel: t("toggle.onLabel", { name: integration.name }),
   };
 
+  // In sign_in the integration is already installed and only reconnects.
+  const installs = integration.access.state === "turn_on";
   if (connectAction(integration) !== null)
     return (
       <IntegrationConnectButton
@@ -225,13 +227,14 @@ export function InstallButton({ integration, returnPath }: InstallButtonProps) {
         returnPath={returnPath}
         label={label}
         onBeforeConnect={async () => {
-          await setIntegrationEnabled(integration.id, true);
+          if (installs) await setIntegrationEnabled(integration.id, true);
         }}
-        onConnectFailed={() =>
-          void change.run(async () => {
-            await setIntegrationEnabled(integration.id, false);
-          })
-        }
+        onConnectFailed={() => {
+          if (installs)
+            void change.run(async () => {
+              await setIntegrationEnabled(integration.id, false);
+            });
+        }}
       />
     );
 
@@ -292,7 +295,7 @@ export function IntegrationStatus({ integration }: IntegrationStatusProps) {
   const group = integrationGroup(integration);
   const { access, auth_mode } = integration;
   if (integration.status.state === "not_set_up") return t("status.notSetUp");
-  if (group === "available") return t("status.off");
+  if (group !== "on") return t("status.off");
   const forYou = access.user_choice === true || !access.shared_with_everyone;
   return (
     <>

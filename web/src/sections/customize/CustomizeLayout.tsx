@@ -1,6 +1,6 @@
 "use client";
 
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { InputTypeIn } from "@opal/components";
@@ -9,7 +9,7 @@ import type { CustomizeTab } from "@/lib/customize/paths";
 
 interface CustomizeLayoutProps {
   tab: CustomizeTab;
-  description?: string;
+  description?: string | RichStr;
   headerChildren?: ReactNode;
   /** With `onQueryChange`, the header has the search field. The admin pages
    * leave it out: their table has the search. */

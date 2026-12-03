@@ -67,7 +67,7 @@ export default function MarketplaceEntries({
       title: t("entries.column"),
       weight: 75,
       // The search matches the name, the path and the reason.
-      value: (entry) => `${entry.key} ${detail(entry)}`,
+      value: (entry) => `${entry.key} ${entry.path ?? ""} ${detail(entry)}`,
       cell: (_value: TableCellValue, entry: MarketplaceEntry) => (
         <Content
           title={entry.key}

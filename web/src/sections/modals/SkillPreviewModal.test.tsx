@@ -1,7 +1,8 @@
-import { render, screen } from "@tests/setup/test-utils";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { Modal } from "@opal/components";
 import { markdown } from "@opal/utils";
 import SkillPreviewModal, {
+  SkillInstructionsPanel,
   SkillPreviewContent,
 } from "@/sections/modals/SkillPreviewModal";
 import type { SkillPreview } from "@/lib/skills/types";
@@ -82,4 +83,19 @@ it("preserves formatted custom close labels", () => {
   );
   const button = screen.getByRole("button", { name: "Back to skills" });
   expect(button.querySelector("strong")).toHaveTextContent("Back");
+});
+
+test("the SKILL.md source quotes a value that YAML would misread", async () => {
+  render(
+    <SkillInstructionsPanel
+      instructionsMarkdown="Deploy it."
+      frontmatter={{ name: "deploy", description: "Use: staging" }}
+    />
+  );
+
+  await setupUser().click(screen.getByRole("button", { name: "Show source" }));
+
+  expect(
+    screen.getByText(/name: deploy\sdescription: "Use: staging"/)
+  ).toBeInTheDocument();
 });

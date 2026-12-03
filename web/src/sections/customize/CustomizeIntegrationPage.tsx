@@ -78,7 +78,7 @@ function MainAction({ integration }: MainActionProps) {
       {group === "available" && (
         <InstallButton integration={integration} returnPath={returnPath} />
       )}
-      {group === "on" && canUninstall(integration) && (
+      {canUninstall(integration) && (
         <UninstallButton integration={integration} />
       )}
       <IntegrationMenu integration={integration} />

@@ -101,11 +101,16 @@ export default function AdminSkillsPage() {
   // The Organization library is the published skills; All adds the
   // private ones.
   const organizationLibrary = t("adminTable.organizationLibrary");
+  const hasLibrary = items.some(
+    (item) => item.published_version_number !== null
+  );
+  // With no published skill the pill is gone, so the filter falls back to All.
+  const libraryActive = libraryOnly && hasLibrary;
   const visibleItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return items.filter(
       (item) =>
-        (!libraryOnly || item.published_version_number !== null) &&
+        (!libraryActive || item.published_version_number !== null) &&
         (activeGroupId === null ||
           item.group_summaries.some(
             (summary) => summary.group_id === activeGroupId
@@ -119,7 +124,7 @@ export default function AdminSkillsPage() {
             ...item.group_summaries.map((summary) => summary.group_name),
           ].some((field) => field.toLowerCase().includes(q)))
     );
-  }, [activeGroupId, libraryOnly, items, searchQuery, organizationLibrary]);
+  }, [activeGroupId, libraryActive, items, searchQuery, organizationLibrary]);
 
   const bulk = usePluginBulkActions({
     items: visibleItems,
@@ -140,11 +145,9 @@ export default function AdminSkillsPage() {
       testId="SkillsPage/container"
       description={bulkCopy("adminDescription")}
       sources={
-        items.some((item) => item.published_version_number !== null)
-          ? [{ value: "library", title: organizationLibrary }]
-          : []
+        hasLibrary ? [{ value: "library", title: organizationLibrary }] : []
       }
-      source={libraryOnly ? "library" : null}
+      source={libraryActive ? "library" : null}
       onSource={(next) => {
         if (bulk.busy) return;
         setLibraryOnly(next !== null);

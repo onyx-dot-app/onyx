@@ -1657,6 +1657,45 @@ describe("Use existing", () => {
     ).toEqual({ url: "https://api.githubcopilot.com/mcp" });
   });
 
+  test("a changed URL no longer offers to link the original one", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    mockFetch({
+      "/api/admin/integrations": [],
+      "/api/integrations": [
+        makeMemberIntegration({
+          id: 16,
+          name: "GitHub",
+          shape: "preset",
+          preset_id: "GITHUB",
+          server_url: null,
+          access: makeAccess({ can_manage: true }),
+        }),
+      ],
+    });
+    const { user } = open({
+      kind: "prefill",
+      prefill: {
+        name: "github",
+        serverUrl: "https://api.githubcopilot.com/mcp",
+        transport: "STREAMABLE_HTTP",
+      },
+    });
+    expect(
+      await screen.findByRole("button", { name: "Use GitHub" })
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: add.back }));
+    const url = screen.getByRole("textbox", { name: add.mcp.url.title });
+    await user.clear(url);
+    await user.type(url, "https://other.example.com/mcp");
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await screen.findByText(add.mcp.probe.oauth);
+
+    expect(
+      screen.queryByRole("button", { name: "Use GitHub" })
+    ).not.toBeInTheDocument();
+  });
+
   test("an organization request does not offer a private integration", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     mockFetch({

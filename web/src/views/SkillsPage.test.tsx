@@ -179,6 +179,36 @@ describe("admin SkillsPage", () => {
     );
   });
 
+  it("drops the library filter when no published skill is left", async () => {
+    skillsData.customs = [
+      {
+        ...customSkill("first-id", "first-skill"),
+        published_version_number: 1,
+      },
+      customSkill("second-id", "second-skill"),
+    ];
+    const { rerender } = render(<SkillsPage />);
+    await setupUser().click(
+      screen.getByRole("button", { name: "Organization library" })
+    );
+    expect(
+      screen.queryByRole("row", { name: "Open second-skill" })
+    ).not.toBeInTheDocument();
+
+    skillsData = {
+      ...skillsData,
+      customs: skillsData.customs.map((skill) => ({
+        ...skill,
+        published_version_number: null,
+      })),
+    };
+    rerender(<SkillsPage />);
+
+    expect(
+      screen.getByRole("row", { name: "Open second-skill" })
+    ).toBeInTheDocument();
+  });
+
   it("leaves plugins out: they have their own admin page", () => {
     skillsData.customs = [
       customSkill("skill-id", "notes"),

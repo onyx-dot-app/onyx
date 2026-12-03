@@ -381,6 +381,76 @@ test("Select all and Uninstall removes every selected integration", async () => 
   );
 });
 
+test("a server that an uninstalled integration served goes back to Requested", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  let deleted = false;
+  mockList({
+    "DELETE /api/admin/integrations/1": () => {
+      deleted = true;
+      return null;
+    },
+    "DELETE /api/admin/integrations/2": null,
+    "/api/admin/integrations/requested": () =>
+      deleted
+        ? [
+            {
+              name: "airtable",
+              url: "https://mcp.airtable.com/mcp",
+              transport: "http",
+              plugins: [{ id: "p1", name: "airtable-sync" }],
+            },
+          ]
+        : [],
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByText("Linear");
+  await user.click(screen.getAllByRole("checkbox")[0]!);
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  await user.click(
+    await screen.findByRole("menuitem", {
+      name: copy.detail.overview.delete.label,
+    })
+  );
+  await user.click(
+    await screen.findByRole("button", {
+      name: copy.detail.overview.delete.confirm,
+    })
+  );
+
+  expect(
+    await screen.findByRole("button", {
+      name: `${copy.requested.title} (1)`,
+    })
+  ).toBeVisible();
+});
+
+test("a search with no requested match keeps the Requested pill", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockList({
+    "/api/admin/integrations/requested": [
+      {
+        name: "airtable",
+        url: "https://mcp.airtable.com/mcp",
+        transport: "http",
+        plugins: [{ id: "p1", name: "airtable-sync" }],
+      },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  await user.type(
+    await screen.findByRole("searchbox", { name: copy.search }),
+    "linear"
+  );
+
+  expect(
+    screen.getByRole("button", { name: `${copy.requested.title} (1)` })
+  ).toBeVisible();
+});
+
 test("a failed list of requested servers says so", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList({

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
@@ -29,6 +29,19 @@ export function useRequestedIntegrations(enabled: boolean) {
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
+}
+
+/** Refreshes every list that adding or uninstalling an integration changes,
+ * including the servers that plugins request. */
+export function useRefreshIntegrationLists(): () => Promise<void> {
+  const { mutate } = useSWRConfig();
+  return useCallback(async () => {
+    await Promise.all([
+      mutate(SWR_KEYS.adminIntegrations),
+      mutate(SWR_KEYS.adminRequestedIntegrations),
+      mutate(SWR_KEYS.integrations),
+    ]);
+  }, [mutate]);
 }
 
 /** The integrations that the user can attach to an agent. */

@@ -68,3 +68,21 @@ test("a saved plugin with a skill that does not load says why", async () => {
   );
   expect(success).not.toHaveBeenCalled();
 });
+
+test("a save replaces the upload page, so Back does not reopen it", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins/upload");
+  const entries = window.history.length;
+  const onClose = jest.fn();
+  render(
+    <UploadPluginFlow
+      onClose={onClose}
+      page={{ trail: [], icon: SvgUploadCloud }}
+    />
+  );
+
+  await setupUser().click(screen.getByRole("button", { name: "Save" }));
+
+  expect(window.location.pathname).toBe("/app/customize/plugins/kit");
+  expect(window.history.length).toBe(entries);
+  expect(onClose).not.toHaveBeenCalled();
+});

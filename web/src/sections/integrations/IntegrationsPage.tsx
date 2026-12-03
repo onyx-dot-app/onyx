@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useSWRConfig } from "swr";
 import { useLocale, useTranslations } from "next-intl";
 import { Button, type TableColumn } from "@opal/components";
 import AdminTable, {
@@ -27,9 +26,11 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useScreenSize } from "@opal/hooks";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
-import { useAdminIntegrations } from "@/lib/integrations/hooks";
+import {
+  useAdminIntegrations,
+  useRefreshIntegrationLists,
+} from "@/lib/integrations/hooks";
 import { deleteIntegration } from "@/lib/integrations/svc";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
   AdminIntegration,
   IntegrationKind,
@@ -86,7 +87,7 @@ export default function IntegrationsPage() {
   );
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [uninstalling, setUninstalling] = useState(false);
-  const { mutate } = useSWRConfig();
+  const refreshIntegrationLists = useRefreshIntegrationLists();
   const bulkCopy = useTranslations("admin.integrations.bulk");
   const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const filterCopy = useTranslations("admin.integrations.filters");
@@ -141,7 +142,7 @@ export default function IntegrationsPage() {
     const results = await Promise.allSettled(
       selected.map((row) => deleteIntegration(row.id))
     );
-    await mutate(SWR_KEYS.adminIntegrations);
+    await refreshIntegrationLists();
     const failed = results.filter((result) => result.status === "rejected");
     const done = results.length - failed.length;
     if (done > 0) toast.success(bulkCopy("deleted", { count: done }));
@@ -203,15 +204,13 @@ export default function IntegrationsPage() {
         { value: "mcp", title: filterCopy("mcp") },
         { value: "api", title: filterCopy("api") },
         // The MCP servers that plugins need, in the same table.
-        ...(requested.servers.length > 0 ||
-        requested.failed ||
-        kind === "requested"
+        ...(requested.total > 0 || requested.failed || kind === "requested"
           ? [
               {
                 value: "requested",
                 title: requested.failed
                   ? requestedCopy("title")
-                  : `${requestedCopy("title")} (${requested.servers.length})`,
+                  : `${requestedCopy("title")} (${requested.total})`,
               },
             ]
           : []),

@@ -13,6 +13,7 @@ import {
 } from "@opal/icons";
 import { deleteIntegration, updateIntegration } from "@/lib/integrations/svc";
 import type { AdminIntegration } from "@/lib/integrations/types";
+import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import InstallToggleButton from "@/sections/customize/InstallToggleButton";
 
@@ -36,6 +37,7 @@ export default function IntegrationAdminMenu({
   const t = useTranslations("admin.integrations.detail.overview");
   const tableCopy = useTranslations("skills.adminTable");
   const { mutate } = useSWRConfig();
+  const refreshIntegrationLists = useRefreshIntegrationLists();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -62,7 +64,7 @@ export default function IntegrationAdminMenu({
     setBusy(true);
     try {
       await deleteIntegration(integration.id);
-      await mutate(SWR_KEYS.adminIntegrations);
+      await refreshIntegrationLists();
       toast.success(t("deleted", { name: integration.name }));
       setConfirmDelete(false);
       onDeleted?.();

@@ -16696,7 +16696,7 @@
       "remove": {
         "label": "Désinstaller",
         "title": "Désinstaller {name} ?",
-        "description": "Cela désinstalle la marketplace et {count, plural, one {son plugin} other {ses # plugins}}. Les membres perdent ces plugins.",
+        "description": "Cela désinstalle la marketplace et {count, plural, =0 {ses # plugins} one {son plugin} other {ses # plugins}}. Les membres perdent ces plugins.",
         "listLabel": "Plugins à désinstaller",
         "noPlugins": "Ce marketplace n’a aucun plugin.",
         "confirm": "Désinstaller",
@@ -16704,7 +16704,7 @@
         "failed": "Impossible de désinstaller le marketplace.",
         "loadFailed": "Impossible de charger les plugins de ce marketplace.",
         "retry": "Réessayer",
-        "personalDescription": "Cela désinstalle la marketplace et {count, plural, one {son plugin} other {ses # plugins}}. Vous perdez ces plugins."
+        "personalDescription": "Cela désinstalle la marketplace et {count, plural, =0 {ses # plugins} one {son plugin} other {ses # plugins}}. Vous perdez ces plugins."
       },
       "detail": {
         "title": "Marketplace",

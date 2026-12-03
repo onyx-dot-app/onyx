@@ -16696,7 +16696,7 @@
       "remove": {
         "label": "Desinstalar",
         "title": "Desinstalar {name}?",
-        "description": "Isso desinstala o marketplace e {count, plural, one {seu plugin} other {seus # plugins}}. Os membros perdem esses plugins.",
+        "description": "Isso desinstala o marketplace e {count, plural, =0 {seus # plugins} one {seu plugin} other {seus # plugins}}. Os membros perdem esses plugins.",
         "listLabel": "Plugins a desinstalar",
         "noPlugins": "Este marketplace não tem plugins.",
         "confirm": "Desinstalar",
@@ -16704,7 +16704,7 @@
         "failed": "Não foi possível desinstalar o marketplace.",
         "loadFailed": "Não foi possível carregar os plugins deste marketplace.",
         "retry": "Tentar novamente",
-        "personalDescription": "Isso desinstala o marketplace e {count, plural, one {seu plugin} other {seus # plugins}}. Você perde esses plugins."
+        "personalDescription": "Isso desinstala o marketplace e {count, plural, =0 {seus # plugins} one {seu plugin} other {seus # plugins}}. Você perde esses plugins."
       },
       "detail": {
         "title": "Marketplace",

@@ -122,7 +122,9 @@ export default function Footer(props: FooterProps) {
             rangeStart:
               props.totalItems === 0
                 ? 0
-                : (props.currentPage - 1) * props.pageSize + 1,
+                : isFinite(props.pageSize)
+                  ? (props.currentPage - 1) * props.pageSize + 1
+                  : 1,
             rangeEnd: Math.min(
               props.currentPage * props.pageSize,
               props.totalItems

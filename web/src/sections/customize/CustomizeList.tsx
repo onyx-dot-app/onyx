@@ -508,7 +508,7 @@ export function CustomizeCatalog({
 interface AdminListLayoutProps {
   tab: CustomizeTab;
   icon: IconFunctionComponent;
-  description: string;
+  description: string | RichStr;
   /** The pills after All: a title, or a value with its title. */
   sources: (string | { value: string; title: string })[];
   /** The open source, or null for All. */

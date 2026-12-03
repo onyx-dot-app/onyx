@@ -33,6 +33,7 @@ import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import { useIntegrationCatalog } from "@/sections/integrations/useIntegrationCatalog";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
+import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useIntegrationChange } from "@/sections/customize/IntegrationAccessControls";
 import {
   CustomizeCatalog,
@@ -61,6 +62,7 @@ export default function CustomizeIntegrationsPage() {
   const subtitle = useTranslations("customize.skills");
   const groupTitle = useCatalogGroupTitle();
   const kindLabel = useTranslations("customize.integrations.kind");
+  const pageCopy = useTranslations("customize.integrationPage");
   const change = useIntegrationChange();
 
   function open(integrationId: number) {
@@ -70,7 +72,8 @@ export default function CustomizeIntegrationsPage() {
   const integrations = data ?? [];
   const all = groupIntegrations(integrations, "", locale);
   const matches = groupIntegrations(integrations, query, locale);
-  const presets = useIntegrationCatalog(canAdd);
+  const catalog = useIntegrationCatalog(canAdd);
+  const presets = catalog.items;
   const search = query.trim().toLocaleLowerCase(locale);
   const presetMatches = presets.filter((item) =>
     item.name.toLocaleLowerCase(locale).includes(search)
@@ -91,7 +94,7 @@ export default function CustomizeIntegrationsPage() {
   // An integration and the add form are subpages; the installed ones are in
   // the sidebar, so the page itself is the catalog.
   if (Number.isInteger(selected) && selected > 0)
-    return <CustomizeIntegrationPage integrationId={selected} />;
+    return <CustomizeIntegrationPage key={selected} integrationId={selected} />;
   if (openAdd)
     return addStart ? (
       <AddIntegrationForm
@@ -101,7 +104,16 @@ export default function CustomizeIntegrationsPage() {
         onClose={toList}
         page={{ trail: [listCrumb], icon: SvgPlug }}
       />
-    ) : null;
+    ) : (
+      // A link to a preset that is added or gone.
+      <CustomizePanel
+        trail={[listCrumb]}
+        icon={SvgPlug}
+        title={pageCopy("title")}
+        loading={catalog.loading}
+        error={pageCopy("loadFailed")}
+      />
+    );
 
   const card = (integration: MemberIntegration): CatalogCard => ({
     id: String(integration.id),
@@ -163,8 +175,8 @@ export default function CustomizeIntegrationsPage() {
       onQueryChange={setQuery}
       available={available}
       installed={installed}
-      loading={isLoading}
-      error={error ? t("loadFailed") : false}
+      loading={isLoading || catalog.loading}
+      error={error || catalog.failed ? t("loadFailed") : false}
       controls={
         canAdd && (
           <>

@@ -148,7 +148,9 @@ export default function CustomizeSkillsPage() {
                 ...skillCard(item.skill, source),
                 add: {
                   label: catalogCopy("install", { name: item.skill.name }),
-                  disabled: enablement.isPending(item.skill.id),
+                  disabled:
+                    !item.skill.can_toggle ||
+                    enablement.isPending(item.skill.id),
                   onClick: () => void enablement.setEnabled(item.skill, true),
                 },
               },
@@ -199,8 +201,8 @@ export default function CustomizeSkillsPage() {
         basePath={skillHref(openId)}
       />
     );
-  if (openId && openKind === "skill")
-    return <CustomizeSkillPage key={openId} skillId={openId} />;
+  // The skill page also shows the loading and not-found states.
+  if (openId) return <CustomizeSkillPage key={openId} skillId={openId} />;
 
   // The installed skills are in the sidebar and one click away; the page is
   // the catalog of the ones to install.

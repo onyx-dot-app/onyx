@@ -109,6 +109,39 @@ test("Set all allows every action the user can change in one save", async () => 
   );
 });
 
+test("Set all leaves out a saved grant that the server would reject", async () => {
+  const fetchMock = mockFetch({
+    [URL_POLICIES]: {
+      users_can_save_always_allow: false,
+      actions: [
+        {
+          ...makeAction({ effective_admin_policy: "ask" }),
+          user_policy: "allow",
+        },
+        {
+          ...makeAction({
+            key: "create_issue",
+            display_name: "Create issue",
+            effective_admin_policy: "allow",
+          }),
+          user_policy: "ask",
+        },
+      ],
+    },
+    [`PUT ${URL_POLICIES}`]: policies(false, "allow"),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const setAll = await screen.findByRole("group", { name: copy.setAll.label });
+  await u.click(within(setAll).getByRole("button", { name: "Allow" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
+      actions: { create_issue: "allow" },
+    })
+  );
+});
+
 test("a user can block an action the admin allows", async () => {
   const fetchMock = mockFetch({
     [URL_POLICIES]: {

@@ -80,7 +80,7 @@ export function AdminBulkMenu({ items, disabled }: AdminBulkMenuProps) {
 
 interface AdminNameCellProps {
   icon: IconFunctionComponent;
-  title: string;
+  title: string | RichStr;
   description?: string | RichStr;
   badge?: BadgeProps | BadgeProps[];
 }

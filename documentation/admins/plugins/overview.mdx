@@ -89,22 +89,27 @@ The list shows each integration with its type next to the name, and its **Instal
 The sign-in shows on the integration's page. Under the name, a private integration shows its owner.
 If you manage an integration that is not shared with you, the row shows **No access** and the reason.
 Use the pills under the title (**All**, **MCP servers**, **Apps**) and the search field to find an integration.
-Click **...** on a row to edit its name and description, or to delete it.
+Click **...** on a row to view its details, to turn it on, or to uninstall it.
+**Turn on** shows only for an integration that is off.
 An integration that needs your attention shows a badge next to its name: **Needs setup**, **Needs reconnect**,
 or **Off**. An integration that needs setup comes first. Point to the badge to see the reason,
 for example a missing organization connection or OAuth client.
 
 The list shows ten integrations to a page. Use the arrows below it to see the next page.
 
-Under the list,
-**Requested** shows each MCP server that a plugin in the Organization library or a company marketplace needs,
-when no integration has its URL. Each row shows the URL and the plugins that use it.
-Click **Add integration** to add the server for the organization.
-If you already have an integration for the same service, for example the GitHub app for GitHub's MCP server,
-the dialog offers it. Click **Use GitHub** to link the URL to it instead of adding a second integration.
+The **Requested** tab, next to the **MCP** and **API** tabs,
+shows each MCP server that a plugin in the Organization library or a company marketplace needs,
+when no integration has its URL. The tab shows only when at least one such server exists,
+with the number of servers in its title. Each row shows the URL and the plugins that use it. Click a row,
+or click **...** and then **Add integration**, to open the add integration page. The page fills in the name, the URL,
+and the transport of the server. If you already have an integration for the same service,
+for example the GitHub app for GitHub's MCP server, the page offers it.
+The integration must be one that you manage and that is available to members.
+Click **Use GitHub** to link the URL to it instead of adding a second integration.
 Only admins with the organization-wide **Manage Actions** permission see **Requested**.
 
-Deleting an integration removes it from each agent and scheduled task, and deletes its connections and action settings.
+Uninstalling an integration removes it from each agent and scheduled task,
+and deletes its connections and action settings.
 
 ## Access and install setting
 
@@ -175,7 +180,7 @@ Click an integration to open its detail page.
 
 | Tab | Settings |
 | --- | --- |
-| **Overview** | Name, description, type, sign-in, owner, **Install Setting**, and **Group Access**. Under **More actions**, the page header holds **Uninstall** |
+| **Overview** | Name, description, type, sign-in, owner, **Install Setting**, and **Group Access**. The page header holds **Uninstall** |
 | **Configuration** | Server URL, **Import a Spec** with the base URL and endpoints, or GraphQL endpoint and schema, sign-in mode and method, OAuth client, header template, **Users Can Save Always Allow**, and the organization connection |
 | **Actions** | **Default for New Actions**, then the read-only actions and the write actions, each with **Allow**, **Ask**, or **Blocked** |
 

@@ -5,6 +5,7 @@ import {
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import CustomizeIntegrationsPage from "@/sections/customize/CustomizeIntegrationsPage";
+import messages from "@/i18n/messages/en.json";
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -150,6 +151,43 @@ test("an integration the user cannot use is not shown", async () => {
   await screen.findByRole("button", { name: "Open Box" });
 
   expect(screen.queryByText("Drive")).not.toBeInTheDocument();
+});
+
+test("a catalog that fails to load says so, not that nothing exists", async () => {
+  mockGlobalHolder = true;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/presets": () => {
+      throw new Error("boom");
+    },
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  expect(
+    await screen.findByText(messages.customize.integrations.loadFailed)
+  ).toBeVisible();
+});
+
+test("a link to a preset that is already added says it is not available", async () => {
+  mockGlobalHolder = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/new?preset=ZENDESK"
+  );
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/admin/integrations": [
+      { id: 9, name: "Zendesk", preset_id: "ZENDESK" },
+    ],
+    "/api/admin/integrations/presets": [ZENDESK_PRESET],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  expect(
+    await screen.findByText(messages.customize.integrationPage.loadFailed)
+  ).toBeVisible();
 });
 
 test("a manager sees the catalog and a link to the admin page", async () => {

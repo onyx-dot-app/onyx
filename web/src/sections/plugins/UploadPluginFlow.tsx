@@ -42,14 +42,14 @@ export default function UploadPluginFlow({
       onClose={onClose}
       page={page}
       onContinueSkill={(draft: SkillCreationDraft) => {
-        onClose();
-        navigation.go(newSkillHref(stageSkillCreationDraft(draft), panel));
+        navigation.go(newSkillHref(stageSkillCreationDraft(draft), panel), {
+          replace: true,
+        });
       }}
       onSaved={(
         { target, plugin, unchanged }: PluginUploadResult,
         needsAttention: boolean
       ) => {
-        onClose();
         revalidate();
         // The plugin page can be open already, and the navigation below then
         // keeps it, so refresh its detail and versions here.
@@ -71,7 +71,8 @@ export default function UploadPluginFlow({
           );
         }
         const tab = needsAttention ? "integrations" : undefined;
-        navigation.go(pluginHref(plugin.id, tab, panel));
+        // Replace the upload page, so Back does not open it again.
+        navigation.go(pluginHref(plugin.id, tab, panel), { replace: true });
       }}
     />
   );

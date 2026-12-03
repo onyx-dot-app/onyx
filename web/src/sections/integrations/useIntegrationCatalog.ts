@@ -14,7 +14,13 @@ export interface CatalogItem {
   preset: IntegrationPreset;
 }
 
-export function useIntegrationCatalog(enabled: boolean): CatalogItem[] {
+export interface IntegrationCatalog {
+  items: CatalogItem[];
+  loading: boolean;
+  failed: boolean;
+}
+
+export function useIntegrationCatalog(enabled: boolean): IntegrationCatalog {
   const locale = useLocale();
   const presets = useIntegrationPresets(enabled);
   const integrations = useAdminIntegrations(enabled);
@@ -22,7 +28,7 @@ export function useIntegrationCatalog(enabled: boolean): CatalogItem[] {
   const added = new Set(
     (integrations.data ?? []).map((integration) => integration.preset_id)
   );
-  return (failed ? [] : (presets.data ?? []))
+  const items = (failed ? [] : (presets.data ?? []))
     .filter((preset) => !added.has(preset.id))
     .map((preset) => ({
       id: preset.id,
@@ -33,4 +39,9 @@ export function useIntegrationCatalog(enabled: boolean): CatalogItem[] {
     .sort((a, b) =>
       a.name.localeCompare(b.name, locale, { sensitivity: "base" })
     );
+  return {
+    items,
+    loading: presets.isLoading || integrations.isLoading,
+    failed,
+  };
 }

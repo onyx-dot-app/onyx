@@ -58,6 +58,13 @@ interface SkillInstructionsPanelProps {
   editDisabledReason?: string;
 }
 
+/** A plain YAML scalar when safe, else a JSON string, which YAML also reads. */
+function yamlScalar(value: string): string {
+  return value === "" || /[:#\n"'\\]|^[\s\-?{}[\],&*!|>%@`]|\s$/.test(value)
+    ? JSON.stringify(value)
+    : value;
+}
+
 /** A SKILL.md: folded frontmatter, then the instructions rendered, with copy,
  * source and edit buttons. */
 export function SkillInstructionsPanel({
@@ -70,7 +77,7 @@ export function SkillInstructionsPanel({
   const [source, setSource] = useState(false);
   const [frontmatterOpen, setFrontmatterOpen] = useState(false);
   const frontmatterText = frontmatter
-    ? `name: ${frontmatter.name}\ndescription: ${frontmatter.description}`
+    ? `name: ${yamlScalar(frontmatter.name)}\ndescription: ${yamlScalar(frontmatter.description)}`
     : null;
   const fullText = frontmatterText
     ? `---\n${frontmatterText}\n---\n\n${instructionsMarkdown}`
@@ -78,9 +85,40 @@ export function SkillInstructionsPanel({
 
   return (
     <Card padding={4} rounding={4} border="solid">
-      {/* The toolbar sits over the top end corner, so the text starts at the top. */}
-      <div className="relative">
-        <div className="absolute end-0 top-0 z-[1]">
+      <Section gap={3} height="auto" alignItems="stretch">
+        <Section
+          flexDirection="row"
+          justifyContent="between"
+          alignItems="center"
+          height="auto"
+          gap={2}
+        >
+          <Section width="fit" height="auto">
+            {frontmatterText && !source && (
+              <TextButton
+                passive
+                aria-expanded={frontmatterOpen}
+                onClick={() => setFrontmatterOpen(!frontmatterOpen)}
+              >
+                {richNodes(
+                  <>
+                    {t("frontmatter")}
+                    {frontmatterOpen ? (
+                      <SvgChevronDown
+                        size={14}
+                        className="ms-1 inline align-[-2px]"
+                      />
+                    ) : (
+                      <SvgChevronRight
+                        size={14}
+                        className="ms-1 inline align-[-2px]"
+                      />
+                    )}
+                  </>
+                )}
+              </TextButton>
+            )}
+          </Section>
           <Section width="fit" height="auto">
             <Card padding={0.5} rounding={3} border="solid">
               <Section
@@ -114,57 +152,22 @@ export function SkillInstructionsPanel({
               </Section>
             </Card>
           </Section>
-        </div>
-        <Section gap={3} height="auto" alignItems="stretch">
-          {frontmatterText &&
-            !source && (
-              // As tall as the toolbar beside it, so the text starts below both.
-              <Section
-                alignItems="start"
-                justifyContent="center"
-                height="auto"
-                minHeight={1.875}
-              >
-                <TextButton
-                  passive
-                  aria-expanded={frontmatterOpen}
-                  onClick={() => setFrontmatterOpen(!frontmatterOpen)}
-                >
-                  {richNodes(
-                    <>
-                      {t("frontmatter")}
-                      {frontmatterOpen ? (
-                        <SvgChevronDown
-                          size={14}
-                          className="ms-1 inline align-[-2px]"
-                        />
-                      ) : (
-                        <SvgChevronRight
-                          size={14}
-                          className="ms-1 inline align-[-2px]"
-                        />
-                      )}
-                    </>
-                  )}
-                </TextButton>
-              </Section>
-            )}
-          {source ? (
-            <pre className="m-0 whitespace-pre-wrap wrap-break-word font-mono text-xs leading-5 text-text-04">
-              {fullText}
-            </pre>
-          ) : (
-            <>
-              {frontmatterText && frontmatterOpen && (
-                <pre className="m-0 whitespace-pre-wrap wrap-break-word font-mono text-xs leading-5 text-text-03">
-                  {frontmatterText}
-                </pre>
-              )}
-              <CompactMarkdown>{instructionsMarkdown}</CompactMarkdown>
-            </>
-          )}
         </Section>
-      </div>
+        {source ? (
+          <pre className="m-0 whitespace-pre-wrap wrap-break-word font-mono text-xs leading-5 text-text-04">
+            {fullText}
+          </pre>
+        ) : (
+          <>
+            {frontmatterText && frontmatterOpen && (
+              <pre className="m-0 whitespace-pre-wrap wrap-break-word font-mono text-xs leading-5 text-text-03">
+                {frontmatterText}
+              </pre>
+            )}
+            <CompactMarkdown>{instructionsMarkdown}</CompactMarkdown>
+          </>
+        )}
+      </Section>
     </Card>
   );
 }

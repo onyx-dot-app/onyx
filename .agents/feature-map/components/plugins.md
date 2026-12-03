@@ -181,8 +181,9 @@ Group or user restriction needs EE.
   for a user with manage:actions, Onyx: the presets not added yet
   (`sections/integrations/useIntegrationCatalog.ts`, shared with the add
   form). A card shows the kind, with "Shared by <owner>" or "Waiting for an
-  admin" when it applies. Its + does not install: an integration card opens
-  the integration page, and a preset card opens the add form at that preset. Onyx suggests no public MCP
+  admin" when it applies. Its + installs an integration that needs no sign-in
+  in place; one that needs a sign-in opens the integration page, and a
+  preset card opens the add form at that preset. Onyx suggests no public MCP
   servers. No access, Turned off and not-set-up integrations are not shown. The header has a gear to `/admin/integrations`
   for that user. Each logo comes from `sections/integrations/integrationLogo.ts`
   (preset, then server host, then a brand word in the name, else the kind's
@@ -305,8 +306,8 @@ integrations), which the integration page reads for "Used by N plugins";
 the admin Overview tab lists the linked URLs
 (`sections/integrations/LinkedServerUrls.tsx`, from `AdminIntegrationDetail.extra_server_urls`;
 `MemberIntegration.extra_server_urls` is `exclude=True`, for server-side matching only), with remove. `lib/plugins/directory.ts:pluginSwitch` gives its switch
-(`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`,
-so a skill name conflict asks to switch in `SkillSwitchModal`); when the response leaves a supported need not
+(`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`;
+a skill whose name another skill uses shows the `name_in_use` warning); when the response leaves a supported need not
 on, `sections/modals/plugins/PluginTurnOnModal.tsx` lists the needs. Each integration row carries `access`; its
 `installation_policy` is the user's own setting (group settings and shares
 included). `sections/plugins/ShareIntegrationModal.tsx` reads and replaces the
