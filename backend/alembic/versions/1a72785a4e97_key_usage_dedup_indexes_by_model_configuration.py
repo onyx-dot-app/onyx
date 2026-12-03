@@ -12,8 +12,8 @@ DISTINCT; the upserts name the same expression as their conflict target.
 The indexes are rebuilt without CONCURRENTLY, inside the schema's migration
 transaction. A concurrent build waits for the table's writers and then for
 every transaction in the database, in all schemas, whose snapshot is older
-than its second scan. Cloud runs this revision once per tenant schema, so
-those waits add up. A plain rebuild waits only for transactions that lock
+than its second scan. A multi-tenant deployment runs this revision once per
+tenant schema, so those waits add up. A plain rebuild waits only for transactions that lock
 user_usage.
 
 user_usage holds one row per actor, day, model, flow, provider, incognito mode
@@ -148,7 +148,7 @@ def _rebuild(indexes: list[_DedupIndex], want_model_key: bool) -> None:
         ):
             continue
         op.drop_index(index.name, table_name="user_usage", if_exists=True)
-        op.create_index(  # migration-design: allow blocking-index - user_usage is small per schema (about 7M rows a year on a large self-hosted deployment) and is mostly written by the background usage recorder; the lock lasts until this schema's migration commits
+        op.create_index(  # migration-design: allow blocking-index - user_usage grows with active users and days, not with calls, and is mostly written by the background usage recorder; the lock lasts until this schema's migration commits
             index.name,
             "user_usage",
             [sa.text(column) for column in index.columns],
