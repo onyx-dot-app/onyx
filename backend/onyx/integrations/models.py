@@ -259,8 +259,21 @@ class PluginNeedView(PluginNeed):
     integration_id: int | None
 
 
+class RequestedPlugin(BaseModel):
+    id: UUID
+    name: str
+
+
+class RequestedServer(BaseModel):
+    name: str
+    url: str
+    transport: str | None
+    plugins: list[RequestedPlugin]
+
+
 class NeedCounts(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     available_count: int
     needed_count: int
+    integration_ids: list[int] = []

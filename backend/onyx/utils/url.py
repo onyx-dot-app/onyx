@@ -1300,6 +1300,7 @@ def normalize_url(url: str) -> str:
 
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
+_URL_DROPPED_CHARS = str.maketrans("", "", "\t\r\n")
 
 
 McpUrlProblem = Literal["variable", "credential", "invalid"]
@@ -1319,7 +1320,8 @@ def mcp_server_url_problem(url: str) -> McpUrlProblem | None:
     """Why an MCP server URL cannot be a match key. Each viewer of a plugin
     sees the key, so a URL with a credential (user info, or a query or
     fragment value such as ``api_key``) is refused."""
-    if "${" in url:
+    # urlsplit drops tabs and line breaks, which can split a "${".
+    if "${" in url.translate(_URL_DROPPED_CHARS):
         return "variable"
     try:
         parts = urlsplit(url.strip())
@@ -1353,8 +1355,32 @@ def normalize_mcp_server_url(url: str) -> str | None:
     if port is not None and port != _DEFAULT_PORTS[scheme]:
         host = f"{host}:{port}"
     return urlunsplit(
-        (scheme, host, parts.path.removesuffix("/"), parts.query, parts.fragment)
+        # All trailing slashes go, so normalizing a normalized URL changes
+        # nothing.
+        (scheme, host, parts.path.rstrip("/"), parts.query, parts.fragment)
     )
+
+
+# Query parameters that tag the client and do not select a server, such as
+# Context7's `client=claude-code-plugin`. Others, such as a workspace, do.
+_MCP_CLIENT_TAG_PARAMS = frozenset({"client"})
+
+
+def mcp_server_match_key(url: str) -> str | None:
+    """The normalized URL without its fragment and client tags, with the other
+    query parameters sorted, so two URLs of one server match."""
+    normalized = normalize_mcp_server_url(url)
+    if normalized is None:
+        return None
+    parts = urlsplit(normalized)
+    query = urlencode(
+        sorted(
+            (key, value)
+            for key, value in parse_qsl(parts.query, keep_blank_values=True)
+            if key not in _MCP_CLIENT_TAG_PARAMS
+        )
+    )
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
 def add_url_params(url: str, params: dict) -> str:

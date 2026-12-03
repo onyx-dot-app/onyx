@@ -1458,3 +1458,59 @@ def test_a_new_version_of_an_enabled_plugin_turns_on_its_new_integrations(
     assert _need_states(author, plugin_id, db_session) == [
         ("main", PluginNeedState.ON, integration_id)
     ]
+
+
+def test_requested_servers_list_organization_plugins_missing_servers(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+    integration_ids: list[int],
+    created_user_ids: list[UUID],
+) -> None:
+    """A published plugin's server with no integration is requested; a
+    matched server and a server of a private plugin are not. The viewer's own
+    private integration of the server does not meet the request."""
+    author, _, _ = users
+    admin = make_user(db_session, is_admin=True)
+    db_session.commit()
+    created_user_ids.append(admin.id)
+    added, _ = make_mcp_integration(db_session, server_url=MCP_URL)
+    give_access(db_session, [added])
+    integration_ids.append(added.id)
+    missing = "https://missing.plugin-upload.test/mcp"
+    own, _ = make_mcp_integration(db_session, server_url=missing)
+    give_access(db_session, [own], published=False, owner_user_id=admin.id)
+    integration_ids.append(own.id)
+    published_id = _save(
+        author,
+        _plugin_zip(
+            "requests-kit",
+            ["one"],
+            servers={
+                "missing": _http(f"{missing}?client=claude-code-plugin"),
+                "added": _http(),
+            },
+        ),
+        db_session,
+    ).plugin.id
+    plugin = db_session.get(Plugin, published_id)
+    assert plugin is not None
+    publish_skill__no_commit(plugin, None, admin, db_session)
+    db_session.commit()
+    _save(
+        author,
+        _plugin_zip(
+            "private-kit",
+            ["one"],
+            servers={"private": _http("https://private.plugin-upload.test/mcp")},
+        ),
+        db_session,
+    )
+
+    requested = {
+        server.url: [plugin.name for plugin in server.plugins]
+        for server in plugin_needs.requested_servers(admin, db_session)
+        if "plugin-upload.test" in server.url
+    }
+
+    assert requested == {f"{missing}?client=claude-code-plugin": ["requests-kit"]}

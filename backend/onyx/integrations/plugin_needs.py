@@ -6,19 +6,32 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import IntegrationKind
-from onyx.db.integration import list_mcp_servers_by_integration
+from onyx.db.integration import (
+    get_extra_server_urls,
+    list_mcp_servers_by_integration,
+    organization_integration_ids,
+)
 from onyx.db.integration_access import (
     load_user_integration_states,
     set_integration_preferences__no_commit,
 )
 from onyx.db.models import User
-from onyx.db.plugin import get_versions_needs
+from onyx.db.plugin import get_versions_needs, list_organization_plugin_versions
 from onyx.integrations.connection_models import ConnectionState
-from onyx.integrations.models import NeedCounts, PluginNeedState, PluginNeedView
+from onyx.integrations.models import (
+    NeedCounts,
+    PluginNeedState,
+    PluginNeedView,
+    RequestedPlugin,
+    RequestedServer,
+)
 from onyx.integrations.service import list_member_integrations
-from onyx.server.features.integrations.models import MemberIntegration
+from onyx.server.features.integrations.models import (
+    MemberIntegration,
+    MemberIntegrationState,
+)
 from onyx.skills.models import PluginNeed
-from onyx.utils.url import mcp_server_url_problem, normalize_mcp_server_url
+from onyx.utils.url import mcp_server_match_key, mcp_server_url_problem
 
 
 def need_views(
@@ -26,11 +39,13 @@ def need_views(
 ) -> list[PluginNeedView]:
     by_url: dict[str, list[MemberIntegration]] = {}
     for integration in integrations:
-        if integration.kind is not IntegrationKind.MCP or not integration.server_url:
-            continue
-        key = normalize_mcp_server_url(integration.server_url)
-        if key is not None:
-            by_url.setdefault(key, []).append(integration)
+        urls = list(integration.extra_server_urls)
+        if integration.kind is IntegrationKind.MCP and integration.server_url:
+            urls.append(integration.server_url)
+        keys = {mcp_server_match_key(url) for url in urls}
+        for key in keys:
+            if key is not None:
+                by_url.setdefault(key, []).append(integration)
 
     views: list[PluginNeedView] = []
     for need in needs:
@@ -38,7 +53,8 @@ def need_views(
         if url_problem is not None:
             # A version saved before a URL rule existed still holds that URL.
             need = need.model_copy(update={"url": None, "url_problem": url_problem})
-        matches = by_url.get(need.url, []) if need.url is not None else []
+        key = mcp_server_match_key(need.url) if need.url is not None else None
+        matches = by_url.get(key, []) if key is not None else []
         if not need.supported:
             state = PluginNeedState.NOT_SUPPORTED
         elif not matches:
@@ -72,23 +88,78 @@ def integrations_for_needs(user: User, db_session: Session) -> list[MemberIntegr
         ],
         db_session,
     )
+    # A no-access row carries no linked URLs either; load them to match.
+    linked = get_extra_server_urls(
+        [
+            integration.id
+            for integration in integrations
+            if integration.access.state is MemberIntegrationState.NO_ACCESS
+        ],
+        db_session,
+    )
     return [
-        (
-            integration.model_copy(
-                update={"server_url": servers[integration.id].server_url}
-            )
-            if integration.id in servers
-            else integration
+        integration.model_copy(
+            update={
+                **(
+                    {"server_url": servers[integration.id].server_url}
+                    if integration.id in servers
+                    else {}
+                ),
+                **(
+                    {"extra_server_urls": linked[integration.id]}
+                    if integration.id in linked
+                    else {}
+                ),
+            }
         )
         for integration in integrations
     ]
 
 
-def need_counts(views: Iterable[PluginNeedView]) -> NeedCounts:
+def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
+    plugins = list_organization_plugin_versions(user.id, db_session)
+    needs = get_versions_needs([plugin.version_id for plugin in plugins], db_session)
+    if not needs:
+        return []
+    # A request is met by an integration the organization offers, not by one
+    # that only the viewer (or its owner) can use.
+    offered = organization_integration_ids(db_session)
+    integrations = [
+        integration
+        for integration in integrations_for_needs(user, db_session)
+        if integration.id in offered
+    ]
+    servers: dict[str, RequestedServer] = {}
+    for plugin in plugins:
+        for view in need_views(needs.get(plugin.version_id, []), integrations):
+            if view.state is not PluginNeedState.NOT_ADDED or view.url is None:
+                continue
+            key = mcp_server_match_key(view.url)
+            if key is None:
+                continue
+            server = servers.setdefault(
+                key,
+                RequestedServer(
+                    name=view.name, url=view.url, transport=view.transport, plugins=[]
+                ),
+            )
+            if all(existing.id != plugin.plugin_id for existing in server.plugins):
+                server.plugins.append(
+                    RequestedPlugin(id=plugin.plugin_id, name=plugin.name)
+                )
+    return sorted(
+        servers.values(), key=lambda server: (-len(server.plugins), server.name.lower())
+    )
+
+
+def need_counts(views: Sequence[PluginNeedView]) -> NeedCounts:
     supported = [view for view in views if view.supported]
     return NeedCounts(
         available_count=sum(view.state is PluginNeedState.ON for view in supported),
         needed_count=len(supported),
+        integration_ids=sorted(
+            {view.integration_id for view in views if view.integration_id is not None}
+        ),
     )
 
 

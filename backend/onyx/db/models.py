@@ -6276,6 +6276,9 @@ class Integration(Base):
     users_can_save_always_allow: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
+    extra_server_urls: Mapped[list[str]] = mapped_column(
+        postgresql.ARRAY(String), nullable=False, default=list, server_default="{}"
+    )
     # The row of its kind that holds the settings: exactly one is set, and it
     # matches kind. Deleting that row deletes the integration.
     mcp_server_id: Mapped[int | None] = mapped_column(
