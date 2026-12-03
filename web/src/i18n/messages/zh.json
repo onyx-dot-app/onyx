@@ -10407,8 +10407,7 @@
             "remove": "移除 {url}",
             "removeFailed": "无法移除关联。"
           },
-          "menuFor": "{name} 的更多操作",
-          "turnOff": "关闭"
+          "menuFor": "{name} 的更多操作"
         },
         "configuration": {
           "readOnly": "您可以查看此集成，但无法更改。",

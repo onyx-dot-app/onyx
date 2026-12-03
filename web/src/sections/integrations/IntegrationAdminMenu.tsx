@@ -8,7 +8,6 @@ import { ConfirmationModalLayout, toast } from "@opal/layouts";
 import {
   SvgArrowUpRight,
   SvgMoreHorizontal,
-  SvgPauseCircle,
   SvgPlayCircle,
   SvgXCircle,
 } from "@opal/icons";
@@ -47,11 +46,10 @@ export default function IntegrationAdminMenu({
     ]);
   }
 
-  // Off hides the integration from everyone and keeps its credentials.
-  async function setEnabled(enabled: boolean) {
+  async function turnOn() {
     setBusy(true);
     try {
-      await updateIntegration(integration.id, { enabled });
+      await updateIntegration(integration.id, { enabled: true });
       await refresh();
     } catch (failure) {
       toast.error(failure instanceof Error ? failure.message : t("saveFailed"));
@@ -89,15 +87,15 @@ export default function IntegrationAdminMenu({
           },
         ]
       : []),
-    ...(integration.can_manage
+    ...(integration.can_manage && !integration.enabled
       ? [
           {
             kind: "action" as const,
             id: "turnOn",
-            icon: integration.enabled ? SvgPauseCircle : SvgPlayCircle,
-            title: integration.enabled ? t("turnOff") : t("turnOn"),
+            icon: SvgPlayCircle,
+            title: t("turnOn"),
             disabled: busy,
-            onSelect: () => void setEnabled(!integration.enabled),
+            onSelect: () => void turnOn(),
           },
         ]
       : []),
@@ -121,14 +119,14 @@ export default function IntegrationAdminMenu({
     <>
       {placement === "header" ? (
         <>
-          {integration.can_manage && (
+          {integration.can_manage && !integration.enabled && (
             <Button
               prominence="secondary"
-              icon={integration.enabled ? SvgPauseCircle : SvgPlayCircle}
+              icon={SvgPlayCircle}
               disabled={busy}
-              onClick={() => void setEnabled(!integration.enabled)}
+              onClick={() => void turnOn()}
             >
-              {integration.enabled ? t("turnOff") : t("turnOn")}
+              {t("turnOn")}
             </Button>
           )}
           {integration.can_delete && (

@@ -10407,8 +10407,7 @@
             "remove": "{url} を削除",
             "removeFailed": "リンクを削除できませんでした。"
           },
-          "menuFor": "{name} のその他の操作",
-          "turnOff": "オフにする"
+          "menuFor": "{name} のその他の操作"
         },
         "configuration": {
           "readOnly": "この連携は表示できますが、変更はできません。",

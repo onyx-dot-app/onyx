@@ -327,7 +327,7 @@ test("a long list shows ten rows a page", async () => {
   expect(screen.queryByText("Server 01")).not.toBeInTheDocument();
 });
 
-test("each row has a menu with View details, Turn off and Uninstall", async () => {
+test("each row has a menu with View details and Uninstall", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList();
   render(<IntegrationsPage />);
@@ -339,7 +339,6 @@ test("each row has a menu with View details, Turn off and Uninstall", async () =
     (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
   ).toEqual([
     messages.skills.adminTable.viewDetails,
-    copy.detail.overview.turnOff,
     copy.detail.overview.delete.label,
   ]);
 });

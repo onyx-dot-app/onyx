@@ -10407,8 +10407,7 @@
             "remove": "Quitar {url}",
             "removeFailed": "No se pudo quitar el vínculo."
           },
-          "menuFor": "Más acciones para {name}",
-          "turnOff": "Desactivar"
+          "menuFor": "Más acciones para {name}"
         },
         "configuration": {
           "readOnly": "Puedes ver esta integración, pero no puedes cambiarla.",

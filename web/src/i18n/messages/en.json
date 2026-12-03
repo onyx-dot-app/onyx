@@ -10407,8 +10407,7 @@
             "remove": "Remove {url}",
             "removeFailed": "Could not remove the link."
           },
-          "menuFor": "More actions for {name}",
-          "turnOff": "Turn off"
+          "menuFor": "More actions for {name}"
         },
         "configuration": {
           "readOnly": "You can see this integration. You cannot change it.",

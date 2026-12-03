@@ -10407,8 +10407,7 @@
             "remove": "Retirer {url}",
             "removeFailed": "Impossible de retirer le lien."
           },
-          "menuFor": "Plus d'actions pour {name}",
-          "turnOff": "Désactiver"
+          "menuFor": "Plus d'actions pour {name}"
         },
         "configuration": {
           "readOnly": "Vous pouvez voir cette intégration, mais pas la modifier.",

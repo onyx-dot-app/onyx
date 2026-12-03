@@ -10407,8 +10407,7 @@
             "remove": "{url} 제거",
             "removeFailed": "연결을 제거하지 못했습니다."
           },
-          "menuFor": "{name} 추가 작업",
-          "turnOff": "끄기"
+          "menuFor": "{name} 추가 작업"
         },
         "configuration": {
           "readOnly": "이 연동을 볼 수는 있지만 변경할 수는 없습니다.",
