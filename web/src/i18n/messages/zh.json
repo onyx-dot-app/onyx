@@ -12247,6 +12247,9 @@
         },
         "stoppedStatus": {
           "text": "图片生成已停止"
+        },
+        "failedStatus": {
+          "text": "无法生成图片"
         }
       },
       "markdownImage": {
@@ -12373,6 +12376,12 @@
           },
           "reading": {
             "status": "正在读取文件..."
+          },
+          "failed": {
+            "status": "无法读取文件"
+          },
+          "notRead": {
+            "status": "未读取文件"
           }
         },
         "header": {
@@ -12483,6 +12492,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "查看记忆"
+          },
+          "failed": {
+            "status": "无法更新记忆"
+          },
+          "notUpdated": {
+            "status": "未更新记忆"
           }
         },
         "memoryTag": {
@@ -12539,6 +12554,20 @@
             "message": "消息 {id}",
             "allRetrieved": "所有检索到的",
             "nextPage": "下一页"
+          },
+          "failed": {
+            "status": "无法查询知识库"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "正在搜索聊天记录..."
+            },
+            "queried": {
+              "status": "已搜索聊天记录"
+            },
+            "failed": {
+              "status": "无法搜索聊天记录"
+            }
           }
         },
         "python": {
@@ -12559,6 +12588,9 @@
           },
           "ran": {
             "status": "已运行 Python"
+          },
+          "failed": {
+            "status": "Python 代码运行失败"
           }
         },
         "reasoning": {

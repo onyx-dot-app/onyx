@@ -12247,6 +12247,9 @@
         },
         "stoppedStatus": {
           "text": "Génération d'images arrêtée"
+        },
+        "failedStatus": {
+          "text": "Impossible de générer l'image"
         }
       },
       "markdownImage": {
@@ -12373,6 +12376,12 @@
           },
           "reading": {
             "status": "Lecture du fichier..."
+          },
+          "failed": {
+            "status": "Impossible de lire le fichier"
+          },
+          "notRead": {
+            "status": "Fichier non lu"
           }
         },
         "header": {
@@ -12483,6 +12492,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "Voir les mémoires"
+          },
+          "failed": {
+            "status": "Impossible de mettre à jour la mémoire"
+          },
+          "notUpdated": {
+            "status": "Mémoire non mise à jour"
           }
         },
         "memoryTag": {
@@ -12539,6 +12554,20 @@
             "message": "Message {id}",
             "allRetrieved": "Tous les résultats récupérés",
             "nextPage": "Page suivante"
+          },
+          "failed": {
+            "status": "Impossible d'interroger la base de connaissances"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "Consultation de l'historique des discussions..."
+            },
+            "queried": {
+              "status": "Historique des discussions consulté"
+            },
+            "failed": {
+              "status": "Impossible de consulter l'historique des discussions"
+            }
           }
         },
         "python": {
@@ -12559,6 +12588,9 @@
           },
           "ran": {
             "status": "Python exécuté"
+          },
+          "failed": {
+            "status": "Échec du code Python"
           }
         },
         "reasoning": {
