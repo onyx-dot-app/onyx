@@ -12740,6 +12740,11 @@
             "runningUnnamed": "スキルをロード中",
             "doneUnnamed": "スキルをロードしました",
             "failedUnnamed": "スキルをロードできませんでした"
+          },
+          "list": {
+            "running": "スキルを一覧表示中",
+            "done": "スキルを一覧表示しました",
+            "failed": "スキルを一覧表示できませんでした"
           }
         },
         "agentTool": {

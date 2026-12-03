@@ -12740,6 +12740,11 @@
             "runningUnnamed": "Carregando a habilidade",
             "doneUnnamed": "Habilidade carregada",
             "failedUnnamed": "Não foi possível carregar a habilidade"
+          },
+          "list": {
+            "running": "Listando as habilidades",
+            "done": "Habilidades listadas",
+            "failed": "Não foi possível listar as habilidades"
           }
         },
         "agentTool": {

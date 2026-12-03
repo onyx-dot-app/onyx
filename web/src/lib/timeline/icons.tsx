@@ -1,6 +1,7 @@
 import {
   SvgActions,
   SvgAlertCircle,
+  SvgBookOpen,
   SvgCheckCircle,
   SvgBrain,
   SvgCpu,
@@ -11,9 +12,9 @@ import {
   SvgLoader,
   SvgMessageCircle,
   SvgSearch,
-  SvgSparkle,
   SvgStop,
   SvgTerminal,
+  SvgTextLines,
 } from "@opal/icons";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 import { cn } from "@opal/utils";
@@ -34,7 +35,8 @@ export const STEP_ICONS = {
   tool: SvgActions,
   image: SvgImage,
   agent: SvgCpu,
-  skill: SvgSparkle,
+  skill: SvgBookOpen,
+  skillList: SvgTextLines,
   /** An approval or a question that waited for the user. */
   request: SvgMessageCircle,
   done: SvgCheckCircle,

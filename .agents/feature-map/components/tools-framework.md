@@ -260,10 +260,8 @@ tool catalog rows. A direct read (`skills_read` or `skill`) or `load_skill`
 call renders as a skill step with the skill icon, titled "Read skill {name}"
 or "Loaded skill {name}", with no body
 (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`). A direct
-`skills_list` call renders as a generic tool card
-(`web/src/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer.tsx`),
-not the SKILL.md text. The card shows the arguments as fields, and hides a
-response whose fields all repeat a request field (same key and value). In code mode they are `IMMEDIATE`
+`skills_list` call renders through the same renderer as a skill step titled
+"Listed skills", with a list icon and no body. In code mode they are `IMMEDIATE`
 functions that return text (`tools.skills_list`, `tools.skills_read` or
 `tools.skill`), and the
 chat agent's skills catalog names them so. SKILL.md text that the program

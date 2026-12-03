@@ -12740,6 +12740,11 @@
             "runningUnnamed": "스킬 불러오는 중",
             "doneUnnamed": "스킬 불러옴",
             "failedUnnamed": "스킬을 불러올 수 없음"
+          },
+          "list": {
+            "running": "스킬 목록 조회 중",
+            "done": "스킬 목록 조회함",
+            "failed": "스킬 목록을 조회할 수 없음"
           }
         },
         "agentTool": {

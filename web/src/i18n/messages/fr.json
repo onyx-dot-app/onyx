@@ -12740,6 +12740,11 @@
             "runningUnnamed": "Chargement de la compétence",
             "doneUnnamed": "Compétence chargée",
             "failedUnnamed": "Impossible de charger la compétence"
+          },
+          "list": {
+            "running": "Liste des compétences en cours",
+            "done": "Compétences listées",
+            "failed": "Impossible de lister les compétences"
           }
         },
         "agentTool": {
