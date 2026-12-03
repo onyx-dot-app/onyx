@@ -9,18 +9,18 @@ import {
   SvgFileText,
   SvgGlobe,
   SvgImage,
-  SvgLoader,
   SvgMessageCircle,
   SvgSearch,
   SvgStop,
   SvgTerminal,
   SvgTextLines,
 } from "@opal/icons";
+import { OnyxLoader } from "@opal/components";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
-import { cn } from "@opal/utils";
 
-function SpinningLoader({ className, ...props }: IconProps) {
-  return <SvgLoader {...props} className={cn(className, "animate-spin")} />;
+// The loader is sized in pixels, not by class: 16 fills the rail's icon box.
+function RunningMark({ size = 16 }: IconProps) {
+  return <OnyxLoader size={size} color="inherit" />;
 }
 
 /** The rail's step icons, one per kind of step. */
@@ -41,7 +41,7 @@ export const STEP_ICONS = {
   request: SvgMessageCircle,
   done: SvgCheckCircle,
   /** Replaces the kind's icon while the step runs. */
-  running: SpinningLoader,
+  running: RunningMark,
   /** Replaces the kind's icon when the step failed. */
   failed: SvgAlertCircle,
   /** Replaces the kind's icon when the user stopped the step. */
