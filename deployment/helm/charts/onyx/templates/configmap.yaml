@@ -23,6 +23,20 @@ data:
   SANDBOX_FC_TEMPLATE: {{ include "onyx.craftFcRootfsVersion" . | quote }}
   {{- end }}
   {{- end }}
+  {{- $nodeDemandKeys := list }}
+  {{- if include "onyx.craftFcNodeDemandEnabled" . }}
+  {{- $agent := .Values.craft.hostAgent }}
+  {{- $demand := $agent.nodeDemand }}
+  {{- $nodeDemandKeys = list "SANDBOX_FC_NODE_DEMAND_ENABLED" "SANDBOX_FC_NODE_DEMAND_NAMESPACE" "SANDBOX_FC_NODE_DEMAND_DEPLOYMENT" "SANDBOX_FC_NODE_DEMAND_HEADROOM_VMS" "SANDBOX_FC_NODE_DEMAND_MIN_NODES" "SANDBOX_FC_NODE_DEMAND_MAX_NODES" "SANDBOX_FC_NODE_DEMAND_VMS_PER_NODE" }}
+  SANDBOX_FC_NODE_DEMAND_ENABLED: "true"
+  SANDBOX_FC_NODE_DEMAND_NAMESPACE: {{ include "onyx.craftHostAgentNamespace" . | quote }}
+  SANDBOX_FC_NODE_DEMAND_DEPLOYMENT: {{ include "onyx.craftFcNodeDemandName" . | quote }}
+  SANDBOX_FC_NODE_DEMAND_HEADROOM_VMS: {{ hasKey $demand "headroomVms" | ternary $demand.headroomVms 30 | int64 | quote }}
+  SANDBOX_FC_NODE_DEMAND_MIN_NODES: {{ hasKey $demand "minNodes" | ternary $demand.minNodes 1 | int64 | quote }}
+  SANDBOX_FC_NODE_DEMAND_MAX_NODES: {{ hasKey $demand "maxNodes" | ternary $demand.maxNodes 1000 | int64 | quote }}
+  {{- /* Slots per node before the first node report. */}}
+  SANDBOX_FC_NODE_DEMAND_VMS_PER_NODE: {{ hasKey $agent "maxVms" | ternary $agent.maxVms 60 | int64 | quote }}
+  {{- end }}
   INTERNAL_URL: "http://{{ include "onyx.resourceName" (list . "api-service") }}:{{ .Values.api.service.servicePort | default 8080 }}"
   {{- if .Values.postgresql.enabled }}
   POSTGRES_HOST: {{ .Release.Name }}-pg-rw
@@ -57,7 +71,8 @@ data:
 {{- $skipCraftApiKey := and $sandboxProxy (eq $key "ONYX_SERVER_URL") }}
 {{- $skipSandboxRuntimeKey := and $sandboxRuntime (eq $key "SANDBOX_RUNTIME") }}
 {{- $skipHarnessKey := and (include "onyx.harnessSandboxEnabled" $) (has $key (list "SANDBOX_CONTAINER_HARNESS" "SANDBOX_HARNESS_IMAGE" "SANDBOX_HARNESS_DAEMON_PORT")) }}
-{{- if and (not (empty $value)) (not $skipCraftProxyKey) (not $skipPostgresTlsKey) (not $skipRedisTlsKey) (not $skipBundledS3Key) (not $skipCraftApiKey) (not $skipSandboxRuntimeKey) (not $skipHarnessKey) }}
+{{- $skipNodeDemandKey := has $key $nodeDemandKeys }}
+{{- if and (not (empty $value)) (not $skipCraftProxyKey) (not $skipPostgresTlsKey) (not $skipRedisTlsKey) (not $skipBundledS3Key) (not $skipCraftApiKey) (not $skipSandboxRuntimeKey) (not $skipHarnessKey) (not $skipNodeDemandKey) }}
   {{ $key }}: "{{ $value }}"
 {{- end }}
 {{- end }}
