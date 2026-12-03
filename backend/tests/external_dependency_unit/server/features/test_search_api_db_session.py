@@ -6,7 +6,6 @@ transaction, for the whole search. Runs the real routes against real Postgres
 and reads the pool's checked-out count from inside the search call.
 """
 
-from collections.abc import Generator
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
@@ -21,29 +20,30 @@ from onyx.context.search.models import SearchDocsResponse
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.db.models import User
 from onyx.llm.models import ToolResult
+from onyx.server.api_key_usage import check_api_key_usage
 from onyx.server.features.search import api as search_api
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
-from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from tests.external_dependency_unit.conftest import MakeTestUser
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
 
 
 @pytest.fixture
-def search_user(db_session: Session) -> Generator[User, None, None]:
-    user = create_test_user(db_session, "search-db-session")
+def search_user(db_session: Session, make_test_user: MakeTestUser) -> User:
+    user = make_test_user("search-db-session")
+    # Ends the fixture's transaction so the measurement starts from a free pool.
     db_session.commit()
-    try:
-        yield user
-    finally:
-        delete_test_user(db_session, user)
+    return user
 
 
 def _search_app(user: User) -> FastAPI:
     app = FastAPI()
     app.include_router(search_api.router)
     app.dependency_overrides[current_user] = lambda: user
+    # Only the route's own session is under test.
     app.dependency_overrides[check_token_rate_limits] = lambda: None
+    app.dependency_overrides[check_api_key_usage] = lambda: None
     return app
 
 
