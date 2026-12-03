@@ -63,6 +63,7 @@ class FakeAuthorizationServer(BaseModel):
     iss_supported: bool = True
     callback_iss: CallbackIss = "correct"
     callback_error: str | None = None
+    metadata_status: int = 200
     registrations: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     authorize_queries: dict[str, list[dict[str, str]]] = Field(default_factory=dict)
     token_forms: dict[str, list[dict[str, str]]] = Field(default_factory=dict)
@@ -97,7 +98,9 @@ def _app(server: FakeAuthorizationServer) -> FastAPI:
         }
 
     @app.get("/.well-known/oauth-authorization-server/{name}")
-    def metadata(name: str) -> dict[str, Any]:
+    def metadata(name: str) -> Any:
+        if server.metadata_status != 200:
+            return Response(status_code=server.metadata_status)
         issuer = server.issuer(name)
         return {
             "issuer": issuer,
@@ -405,6 +408,113 @@ def test_metadata_stored_by_one_sign_in_does_not_break_a_pending_one(
     _callback(second, db_session, second_params)
 
     assert get_connection(db_session, integration.id, second.id) is not None
+
+
+def test_a_sign_in_pending_at_an_old_server_is_rejected_before_the_exchange(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    auth_server: FakeAuthorizationServer,
+) -> None:
+    """A sign-in started at as-a must not complete after the client moved to
+    as-b: the code and the client never go to as-a's token endpoint."""
+    integration = _integration(db_session, auth_server)
+    first = make_test_user("mcp_iss_race_first")
+    pending = make_test_user("mcp_iss_race_pending")
+    moved = make_test_user("mcp_iss_race_moved")
+    _sign_in(integration, first, db_session)
+    pending_params = _authorize(
+        start_integration_oauth(integration, pending, db_session)
+    )
+    auth_server.active = "as-b"
+    _sign_in(integration, moved, db_session)
+
+    with pytest.raises(OnyxError):
+        _callback(pending, db_session, pending_params)
+
+    assert len(auth_server.token_forms["as-a"]) == 1
+    db_session.expire_all()
+    assert get_connection(db_session, integration.id, pending.id) is None
+    moved_connection = get_connection(db_session, integration.id, moved.id)
+    assert moved_connection is not None
+    assert moved_connection.status is IntegrationConnectionStatus.CONNECTED
+    oauth_client = get_oauth_client(db_session, integration.id)
+    assert oauth_client is not None
+    assert read_oauth_client(oauth_client).client_id == "as-b-client-1"
+
+
+def test_a_late_registration_does_not_replace_a_newer_client(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    auth_server: FakeAuthorizationServer,
+) -> None:
+    """A registration that started before another sign-in moved the client
+    gets a conflict, not a server change."""
+    integration = _integration(db_session, auth_server)
+    first = make_test_user("mcp_iss_late_first")
+    moved = make_test_user("mcp_iss_late_moved")
+    _sign_in(integration, first, db_session)
+    late = IntegrationTokenStorage(
+        integration.id, first.id, replace_client_on_issuer_change=True
+    )
+    asyncio.run(late.get_client_info())
+    auth_server.active = "as-b"
+    _sign_in(integration, moved, db_session)
+
+    with pytest.raises(MCPClientRegistrationConflict):
+        asyncio.run(
+            late.set_client_info(
+                OAuthClientInformationFull(
+                    client_id="late-client",
+                    redirect_uris=[AnyUrl(mcp_oauth_redirect_uri())],
+                    issuer=f"{auth_server.base_url}/as-c",
+                )
+            )
+        )
+
+    db_session.expire_all()
+    oauth_client = get_oauth_client(db_session, integration.id)
+    assert oauth_client is not None
+    assert read_oauth_client(oauth_client).client_id == "as-b-client-1"
+    moved_connection = get_connection(db_session, integration.id, moved.id)
+    assert moved_connection is not None
+    assert moved_connection.status is IntegrationConnectionStatus.CONNECTED
+
+
+def test_sign_in_without_fresh_metadata_fails_instead_of_skipping_the_check(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    auth_server: FakeAuthorizationServer,
+) -> None:
+    integration = _integration(db_session, auth_server)
+    first = make_test_user("mcp_iss_stale_first")
+    _sign_in(integration, first, db_session)
+    auth_server.metadata_status = 404
+    user = make_test_user("mcp_iss_stale")
+
+    with pytest.raises(OnyxError) as error:
+        start_integration_oauth(integration, user, db_session)
+
+    assert error.value.extra == {"oauth_error": "discovery_failed"}
+
+
+def test_provider_error_text_is_one_line(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    auth_server: FakeAuthorizationServer,
+) -> None:
+    auth_server.callback_error = "access_denied"
+    integration = _integration(db_session, auth_server)
+    user = make_test_user("mcp_iss_one_line")
+    params = _authorize(start_integration_oauth(integration, user, db_session))
+
+    with pytest.raises(OnyxError) as error:
+        _callback(
+            user,
+            db_session,
+            {**params, "error_description": "Denied\nINFO forged log line"},
+        )
+
+    assert error.value.detail == "Denied INFO forged log line"
 
 
 def test_a_tool_call_does_not_replace_the_client_of_an_old_server(
