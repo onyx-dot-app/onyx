@@ -3,6 +3,67 @@ entries:
   onyx:
   - annotations:
       artifacthub.io/changes: |
+        - kind: changed
+          description: The docconversion worker is always deployed when
+            vectorDB.enabled is true. Google Drive and SharePoint indexing
+            always uses the conversion stage, and the chart no longer sets
+            ENABLE_CONVERSION_STAGE.
+        - kind: removed
+          description: celery_worker_docconversion.enabled. The chart ignores it.
+      category: Productivity
+      images: |
+        - name: webserver
+          image: docker.io/onyxdotapp/onyx-web-server:latest
+        - name: background
+          image: docker.io/onyxdotapp/onyx-backend:latest
+      licenses: MIT
+      org.opencontainers.image.source: https://github.com/onyx-dot-app/onyx
+    apiVersion: v2
+    appVersion: v5.2.0
+    created: "2026-12-03T01:46:34.464899783Z"
+    dependencies:
+    - alias: postgresql
+      condition: postgresqlOperator.enabled,postgresql.enabled
+      name: cloudnative-pg
+      repository: https://cloudnative-pg.github.io/charts
+      version: 0.26.0
+    - condition: postgresql.installCRDs,postgresqlOperator.enabled,postgresql.enabled
+      name: onyx-cnpg-crds
+      repository: file://../onyx-cnpg-crds
+      version: 0.1.0
+    - condition: opensearch.enabled
+      name: opensearch
+      repository: https://opensearch-project.github.io/helm-charts
+      version: 3.11.0
+    - alias: nginx
+      condition: nginx.enabled
+      name: ingress-nginx
+      repository: https://kubernetes.github.io/ingress-nginx
+      version: 4.13.3
+    - condition: redisOperator.enabled,redis.enabled
+      name: redis-operator
+      repository: https://ot-container-kit.github.io/helm-charts
+      version: 0.24.0
+    - condition: redis.enabled
+      name: redis
+      repository: https://ot-container-kit.github.io/helm-charts
+      version: 0.16.6
+    - condition: minio.enabled
+      name: minio
+      repository: https://charts.min.io/
+      version: 5.4.0
+    description: Onyx application and sandbox deployment chart
+    digest: fdfc5180a4c3f8e51e64c523b25c217454502657fe609f9295f16b3ae495c95e
+    home: https://www.onyx.app/
+    name: onyx
+    sources:
+    - https://github.com/onyx-dot-app/onyx
+    type: application
+    urls:
+    - https://github.com/onyx-dot-app/onyx/releases/download/helm/onyx-0.13.0/onyx-0.13.0.tgz
+    version: 0.13.0
+  - annotations:
+      artifacthub.io/changes: |
         - kind: added
           description: The light worker reads the chat_compaction queue, which
             compacts idle chats before their prompt cache expires.
@@ -13078,4 +13139,4 @@ entries:
     urls:
     - https://github.com/onyx-dot-app/onyx/releases/download/onyx-stack-0.2.4/onyx-stack-0.2.4.tgz
     version: 0.2.4
-generated: "2026-12-02T23:46:03.408292711Z"
+generated: "2026-12-03T01:46:34.465233017Z"
