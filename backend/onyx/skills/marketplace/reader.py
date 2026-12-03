@@ -3,6 +3,7 @@ import json
 import math
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import suppress
 from functools import partial
 from time import monotonic
 from typing import Final
@@ -19,6 +20,7 @@ from onyx.skills.bundle import (
 from onyx.skills.ingest_from_github import (
     RepositoryArchive,
     copy_repository_paths,
+    first_repository_file,
     read_repository_archive,
 )
 from onyx.skills.marketplace.compare import needs_version
@@ -149,18 +151,23 @@ def _plugin_files(
     marketplace root, the bundle keeps only those folders, the MCP files and
     plugin.json. Otherwise it keeps the whole folder, so skills/ loads too."""
     listed_only = listed_skills_only and "skills" in entry
-    folder_files = copy_repository_paths(
-        repository, root, PLUGIN_MANIFEST_PATHS if listed_only else [""]
-    )
+    folder_files = {} if listed_only else copy_repository_paths(repository, root, [""])
     if not folder_files and not listed_only:
         raise ValueError(f"The plugin folder '{root or '.'}' is missing.")
-    manifest_path = next(
-        (path for path in PLUGIN_MANIFEST_PATHS if path in folder_files), None
+    manifest_file = (
+        first_repository_file(repository, root, PLUGIN_MANIFEST_PATHS)
+        if listed_only
+        else next(
+            (
+                (path, folder_files[path])
+                for path in PLUGIN_MANIFEST_PATHS
+                if path in folder_files
+            ),
+            None,
+        )
     )
     folder_manifest = (
-        _json_object(folder_files[manifest_path], manifest_path)
-        if manifest_path is not None
-        else {}
+        _json_object(manifest_file[1], manifest_file[0]) if manifest_file else {}
     )
     manifest = {
         field: entry[field] for field in _ENTRY_FIELDS if field in entry
@@ -181,11 +188,13 @@ def _plugin_files(
                 if isinstance(declared_servers, list)
                 else [declared_servers]
             )
-            server_paths = {
-                server_file.removeprefix("./")
-                for server_file in [MCP_JSON_PATH, *server_files]
-                if isinstance(server_file, str) and server_file.removeprefix("./")
-            }
+            server_paths = {MCP_JSON_PATH}
+            for server_file in server_files:
+                # read_plugin_bundle warns about a path outside the plugin.
+                if isinstance(server_file, str):
+                    with suppress(ValueError):
+                        server_paths.add(relative_bundle_path(server_file))
+            server_paths.discard("")
             # declared_skill_folders warns about the entries skipped here.
             listed = [
                 result[1]
@@ -401,18 +410,16 @@ def read_marketplace(
     local and remote ones."""
     base = folder or ""
     try:
-        manifests = copy_repository_paths(repository, base, MARKETPLACE_MANIFEST_PATHS)
-        manifest_path = next(
-            (path for path in MARKETPLACE_MANIFEST_PATHS if path in manifests), None
+        manifest_file = first_repository_file(
+            repository, base, MARKETPLACE_MANIFEST_PATHS
         )
-        if manifest_path is None:
+        if manifest_file is None:
             return FailedMarketplace(
                 reason=f"No {MARKETPLACE_MANIFEST_PATHS[0]} in "
                 f"{f'the folder {base}' if base else 'the repository root'}."
             )
-        manifest = _json_object(
-            manifests[manifest_path], join_bundle_path(base, manifest_path)
-        )
+        manifest_path, manifest_bytes = manifest_file
+        manifest = _json_object(manifest_bytes, join_bundle_path(base, manifest_path))
         name = manifest.get("name")
         if not isinstance(name, str) or not name.strip():
             raise ValueError("The marketplace needs a 'name'.")

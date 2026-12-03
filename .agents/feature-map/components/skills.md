@@ -983,20 +983,27 @@ the app from the same rule
     `_ARCHIVE_UNPACKED_MAX_BYTES`. The repository-wide data has no verdicts:
     `copy_repository_paths` follows links (`cp -RL`) only from the paths one
     entry's bundle keeps (its whole folder; for a root entry of listed
-    skills, the listed paths, the MCP files and plugin.json), so a link
-    elsewhere never blocks an entry. It resolves each path one name at a
+    skills, the listed paths, the MCP files and the first plugin.json of
+    `PLUGIN_MANIFEST_PATHS`), so a link elsewhere in the repository never
+    blocks an entry, but a link on the way to a kept path does.
+    `first_repository_file` reads the first manifest candidate that exists
+    and not the ones after it. A kept path inside another adds nothing, so
+    each file counts once. The copy resolves each path one name at a
     time as a checkout does, so `..` after a link goes to the parent of the
     link's target, and it skips each file and link at a path that
     `skills/bundle.py:is_dropped_bundle_path` drops (ignored files, templates,
-    `__pycache__`). A link that is absolute, leaves the repository, points to
-    nothing, points back to a folder that the copy is in (the folder stack
-    of `cp -RL`), is part of a cycle, or comes after `_LINK_MAX_HOPS` others
-    blocks the entry with a reason that names it. The copy stops at the
+    `__pycache__`). A link that is absolute, has a target longer than
+    `_PATH_MAX_BYTES`, leaves the repository, points to nothing, points back
+    to a folder that the copy is in (the folder stack of `cp -RL`), is part
+    of a cycle, or comes after `_LINK_MAX_HOPS` others (cached resolutions
+    included) blocks the entry with a reason that names it. The copy stops at the
     bundle limits (`DEFAULT_TOTAL_MAX_BYTES` for contents,
     `ZIP_DIRECTORY_MAX_BYTES` for the file list, where each copied file and
     each followed folder link is a `ZIP_FILE_RECORD_BYTES` record plus its
-    path, and `_PATH_MAX_BYTES` per path), so link fan-out and long link
-    chains cannot grow the work. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a
+    path, and `_PATH_MAX_BYTES` per path), and at more skipped dropped
+    entries than `_ARCHIVE_MAX_MEMBERS`, so link fan-out and long link
+    chains cannot grow the work. An `mcpServers` path that leaves the plugin
+    is skipped with a warning. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a
     bundle with no skill and no MCP server, which `build_entry_bundle` reports
     as blocked or not supported. `skills/marketplace/compare.py:needs_version` decides whether an
     entry needs a stored bundle, and `plan_marketplace_sync` decides the writes.

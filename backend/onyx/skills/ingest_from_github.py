@@ -5,7 +5,7 @@ import io
 import posixpath
 import tarfile
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from functools import cached_property
 from typing import Final
 
@@ -178,14 +178,17 @@ def copy_repository_paths(
     with each symbolic link on the way followed as ``cp -RL`` does: a link to
     a file is a copy of the file, and a link to a folder a copy of the folder.
     A link resolves as in a checkout, so ".." after a link goes to the parent
-    of its target. A path that is not in the repository has no files. Each
+    of its target. A path that is not in the repository has no files. A path
+    inside another of ``paths`` adds nothing, so each file counts once. Each
     file and link at a path that a bundle drops is skipped.
 
     Raises ValueError with the reason of the first link that cannot be
     followed: one that points to an absolute path, outside the repository,
-    to nothing, back to a folder that the copy is in, or that is part of a
-    cycle or comes after ``_LINK_MAX_HOPS`` other links. Raises OnyxError
-    when the copies pass the bundle limits. Each followed folder link counts
+    to nothing, to a path longer than ``_PATH_MAX_BYTES``, back to a folder
+    that the copy is in, or that is part of a cycle or comes after
+    ``_LINK_MAX_HOPS`` other links. Also raises it when links make the copy
+    skip more dropped entries than the repository has. Raises OnyxError when
+    the copies pass the bundle limits. Each followed folder link counts
     toward the file list limit like a folder record, so the limits bound the
     work."""
     files, links, unreadable = (
@@ -194,8 +197,9 @@ def copy_repository_paths(
         repository.unreadable,
     )
     sorted_paths = repository.sorted_paths
-    # The real path, with no link on it, of each link followed so far.
-    followed: dict[str, str] = {}
+    # The real path, with no link on it, of each link followed so far, and
+    # the most links in a row, the link included, that resolving it took.
+    followed: dict[str, tuple[str, int]] = {}
     # The links being followed, outermost first.
     chain: list[str] = []
 
@@ -209,12 +213,13 @@ def copy_repository_paths(
             )
         ]
 
-    def real_path(path: str, base: str = "", link: str = "") -> str | None:
+    def real_path(path: str, base: str = "", link: str = "") -> tuple[str, int] | None:
         """The real path of ``path`` in the real folder ``base``, resolved
-        one name at a time as the system does, or None when a name on it is
-        missing or a file has more names after it. ``link`` is the link
-        whose target ``path`` is."""
+        one name at a time as the system does, and the most links in a row
+        that it followed; or None when a name on it is missing or a file has
+        more names after it. ``link`` is the link whose target ``path`` is."""
         real = base
+        hops = 0
         for part in path.split("/"):
             if real in files:
                 return None
@@ -232,7 +237,8 @@ def copy_repository_paths(
             if candidate in unreadable:
                 raise ValueError(unreadable[candidate])
             if candidate in links:
-                real = follow(candidate)
+                real, link_hops = follow(candidate)
+                hops = max(hops, link_hops)
             elif candidate in files or (
                 (index := bisect.bisect_left(sorted_paths, f"{candidate}/"))
                 < len(sorted_paths)
@@ -241,10 +247,12 @@ def copy_repository_paths(
                 real = candidate
             else:
                 return None
-        return real
+        return real, hops
 
-    def follow(link: str) -> str:
-        if link in followed:
+    def follow(link: str) -> tuple[str, int]:
+        # A cached link that would pass the hop limit here resolves again, so
+        # the error names the link past the limit.
+        if link in followed and len(chain) + followed[link][1] <= _LINK_MAX_HOPS:
             return followed[link]
         if link in chain:
             raise ValueError(
@@ -256,25 +264,33 @@ def copy_repository_paths(
                 "other links in a row. Replace it with a regular file."
             )
         target = links[link]
+        if len(target.encode()) > _PATH_MAX_BYTES:
+            raise ValueError(
+                f"The symbolic link at '{link}' points to a path longer than "
+                f"{_PATH_MAX_BYTES:,} bytes. Replace it with a regular file."
+            )
         if target.startswith("/"):
             raise ValueError(
                 f"The symbolic link at '{link}' points to an absolute path. "
                 "Point it inside the repository or replace it with a regular file."
             )
         chain.append(link)
-        real = real_path(target, posixpath.dirname(link), link)
+        resolved = real_path(target, posixpath.dirname(link), link)
         chain.pop()
-        if real is None:
+        if resolved is None:
             raise ValueError(
                 f"The symbolic link at '{link}' points to '{target}', "
                 "which is not in the repository."
             )
-        followed[link] = real
-        return real
+        followed[link] = (resolved[0], resolved[1] + 1)
+        return followed[link]
 
     copies: dict[str, bytes] = {}
     content_bytes = 0
     file_list_bytes = 0
+    # Without links, no copy visits a repository entry twice, so more dropped
+    # entries than the repository holds means links repeat them.
+    dropped_entries = 0
     # The real folders that the copy is in, as in the folder stack of
     # cp -RL, by how many copies are in each.
     held: Counter[str] = Counter()
@@ -283,10 +299,15 @@ def copy_repository_paths(
     # Each folder to copy: its real path, its path in the copy, how many
     # folders it is in (``entered`` and itself), and the folders it adds.
     pending: list[tuple[str, str, int, tuple[str, ...]]] = []
-    for path in paths:
-        real = real_path("/".join(part for part in (root, path) if part))
-        if real is not None:
-            pending.append((real, path, 1, ()))
+    # Sorted by name, a path comes right after the paths it is inside.
+    kept: list[str] = []
+    for path in sorted(set(paths), key=lambda path: path.split("/")):
+        if kept and (not kept[-1] or path.startswith(f"{kept[-1]}/")):
+            continue
+        kept.append(path)
+        resolved = real_path("/".join(part for part in (root, path) if part))
+        if resolved is not None:
+            pending.append((resolved[0], path, 1, ()))
     while pending:
         real, copy_path, depth, folders = pending.pop()
         while len(entered) >= depth:
@@ -310,6 +331,13 @@ def copy_repository_paths(
             )
         for path, entry_copy_path in entries:
             if is_dropped_bundle_path(entry_copy_path):
+                dropped_entries += 1
+                if dropped_entries > _ARCHIVE_MAX_MEMBERS:
+                    raise ValueError(
+                        "The symbolic links copy the files that a bundle leaves "
+                        f"out more than {_ARCHIVE_MAX_MEMBERS:,} times. Remove "
+                        "links that copy the same folder again."
+                    )
                 continue
             path_bytes = len(entry_copy_path.encode())
             if path_bytes > _PATH_MAX_BYTES:
@@ -320,7 +348,7 @@ def copy_repository_paths(
             if path in unreadable:
                 raise ValueError(unreadable[path])
             if path in links:
-                target = follow(path)
+                target, _ = follow(path)
                 if target not in files:
                     # The folders from the one being copied down to the
                     # link's, which the copy of the target is in.
@@ -350,3 +378,16 @@ def copy_repository_paths(
                 raise bundle_file_list_too_large_error(ZIP_DIRECTORY_MAX_BYTES)
             copies[entry_copy_path] = content
     return copies
+
+
+def first_repository_file(
+    repository: RepositoryArchive, root: str, candidates: Sequence[str]
+) -> tuple[str, bytes] | None:
+    """The first of ``candidates`` that is a file in the folder ``root``, with
+    its content, copied as ``copy_repository_paths`` copies it. The candidates
+    after it are not read, so a link there does not matter."""
+    for candidate in candidates:
+        copied = copy_repository_paths(repository, root, [candidate])
+        if candidate in copied:
+            return candidate, copied[candidate]
+    return None

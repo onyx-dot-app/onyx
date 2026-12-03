@@ -435,6 +435,58 @@ def test_a_linked_marketplace_manifest_is_read() -> None:
     assert [entry.entry_key for entry in result.entries] == ["alpha"]
 
 
+def test_a_broken_link_at_an_unused_manifest_does_not_matter() -> None:
+    files = {
+        CLAUDE: catalog(
+            {"name": "kit", "source": "./", "skills": ["./skills/kit"]},
+            {"name": "alpha", "source": "./plugins/alpha"},
+        ),
+        ".claude-plugin/plugin.json": plugin_json("kit", description="Root"),
+        "skills/kit/SKILL.md": skill_md("kit"),
+        "plugins/alpha/skills/alpha/SKILL.md": skill_md("alpha"),
+    }
+    links = {CODEX: "/etc/passwd", "plugin.json": "missing"}
+    entries = _complete(files, links=links)
+    assert [entry.entry_key for entry in entries] == ["kit", "alpha"]
+    assert _bundle_manifest(_ready(entries, "kit"))["description"] == "Root"
+
+
+def test_a_skill_folder_inside_another_listed_folder_counts_once() -> None:
+    # Three 20 MiB files are 60 MiB, under the 100 MiB bundle limit.
+    content = b"x" * (20 * 1024 * 1024)
+    files = {
+        CLAUDE: catalog(
+            {"name": "kit", "source": "./", "skills": ["./skills", "./skills/foo"]}
+        ),
+        "skills/foo/SKILL.md": skill_md("foo"),
+        **{f"skills/foo/{index}.bin": content for index in range(3)},
+    }
+    assert _ready(_complete(files), "kit").skill_paths == ["skills/foo"]
+
+
+def test_an_mcp_file_outside_the_plugin_is_skipped_with_a_warning() -> None:
+    files = {
+        CLAUDE: catalog(
+            {
+                "name": "tools",
+                "source": "./",
+                "skills": ["./skills/xlsx"],
+                "mcpServers": ["../outside.json", "./config/mcp.json"],
+            }
+        ),
+        "skills/xlsx/SKILL.md": skill_md("xlsx"),
+        "config/mcp.json": json.dumps(
+            {"mcpServers": {"main": {"type": "http", "url": "https://mcp.test/mcp"}}}
+        ).encode(),
+    }
+    entry = _ready(_complete(files), "tools")
+    assert [need.name for need in entry.bundle.needs] == ["main"]
+    assert (
+        "Onyx skips the MCP file '../outside.json'. The path '../outside.json' "
+        "must stay in the repository." in entry.bundle.warnings
+    )
+
+
 def test_bad_entries_block_only_themselves() -> None:
     files = {
         CLAUDE: catalog(

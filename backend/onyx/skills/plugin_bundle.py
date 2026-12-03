@@ -302,11 +302,10 @@ def _servers(
     from_manifest: bool,
 ) -> dict[str, JsonValue]:
     if isinstance(value, str) and from_manifest:
-        path = value.removeprefix("./")
-        if path not in paths:
+        if value not in paths:
             raise _invalid(f"{source} names the MCP file {value}, which is missing.")
         return _servers(
-            _read_json(bundle_zip, path), path, bundle_zip, paths, from_manifest=False
+            _read_json(bundle_zip, value), value, bundle_zip, paths, from_manifest=False
         )
     if not isinstance(value, dict):
         raise _invalid(f"The MCP servers in {source} must be a JSON object.")
@@ -398,9 +397,16 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
             declared_entries = declared
         elif "mcpServers" in raw_manifest:
             declared_entries = [declared]
-        sources.extend((entry, manifest_path, True) for entry in declared_entries)
+        for entry in declared_entries:
+            if isinstance(entry, str):
+                try:
+                    entry = relative_bundle_path(entry)
+                except ValueError as exc:
+                    warnings.append(f"Onyx skips the MCP file '{entry}'. {exc}")
+                    continue
+            sources.append((entry, manifest_path, True))
         if MCP_JSON_PATH in paths and not any(
-            entry in (MCP_JSON_PATH, f"./{MCP_JSON_PATH}") for entry in declared_entries
+            value == MCP_JSON_PATH for value, _, _ in sources
         ):
             sources.append(
                 (_read_json(bundle_zip, MCP_JSON_PATH), MCP_JSON_PATH, False)

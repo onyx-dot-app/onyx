@@ -14,6 +14,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from onyx.error_handling.exceptions import OnyxError
+from onyx.skills import ingest_from_github
 from onyx.skills.bundle import (
     ZIP_DIRECTORY_MAX_BYTES,
     ZIP_FILE_RECORD_BYTES,
@@ -206,6 +207,40 @@ def test_a_chain_of_links_resolves_up_to_the_hop_limit() -> None:
         copy_repository_paths(chain(41), "", ["l0"])
 
 
+def test_cached_links_count_toward_the_hop_limit() -> None:
+    # Each link points to the one before it, so a copy of the root follows
+    # the shorter chains first and reuses them.
+    def chain(length: int) -> RepositoryArchive:
+        links = {f"l{index}": f"l{index - 1}" for index in range(1, length)}
+        return RepositoryArchive(files={"f": b"end"}, links={"l0": "f", **links})
+
+    assert copy_repository_paths(chain(40), "", [""])["l39"] == b"end"
+    with pytest.raises(ValueError, match="'l0' comes after 40 other links in a row"):
+        copy_repository_paths(chain(41), "", [""])
+
+
+def test_a_link_to_a_path_past_the_path_limit_is_refused() -> None:
+    repository = RepositoryArchive(
+        files={"plugin/f": b""}, links={"plugin/l": "./" * 2100 + "f"}
+    )
+    with pytest.raises(
+        ValueError, match="'plugin/l' points to a path longer than 4,096 bytes"
+    ):
+        copy_repository_paths(repository, "plugin", [""])
+
+
+def test_a_path_inside_another_kept_path_counts_once() -> None:
+    # Three 20 MiB files are 60 MiB, under the 100 MiB bundle limit.
+    content = b"x" * (20 * 1024 * 1024)
+    repository = RepositoryArchive(
+        files={f"plugin/skills/foo/{index}.bin": content for index in range(3)}
+    )
+    copied = copy_repository_paths(
+        repository, "plugin", ["skills/foo", "skills", "skills/foo/0.bin"]
+    )
+    assert sorted(copied) == [f"skills/foo/{index}.bin" for index in range(3)]
+
+
 def test_nested_folder_links_stop_at_the_path_limit() -> None:
     # Each folder links to the next, so every copy path is one level longer.
     depth = 600
@@ -295,3 +330,33 @@ def test_many_links_into_a_long_chain_of_folder_links_stop_at_the_file_list_size
         "zip_metadata_bytes",
         lookups,
     )
+
+
+def test_folder_links_that_repeat_dropped_files_stop_at_the_entry_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 2**12 copies of a folder of 3,000 dropped files through 24 links.
+    checks = 0
+    is_dropped = ingest_from_github.is_dropped_bundle_path
+
+    def counted(path: str) -> bool:
+        nonlocal checks
+        checks += 1
+        return is_dropped(path)
+
+    monkeypatch.setattr(ingest_from_github, "is_dropped_bundle_path", counted)
+    depth = 12
+    links = {
+        f"level{index}/{side}": f"../level{index + 1}"
+        for index in range(depth)
+        for side in ("a", "b")
+    }
+    files = {f"level{depth}/page{index}.md.template": b"" for index in range(3000)}
+    repository = RepositoryArchive(
+        files={**files, f"level{depth}/kept.md": b""},
+        links={"plugin/start": "../level0", **links},
+    )
+    with pytest.raises(ValueError, match="leaves out more than 10,000 times"):
+        copy_repository_paths(repository, "plugin", [""])
+    records = ZIP_DIRECTORY_MAX_BYTES // ZIP_FILE_RECORD_BYTES
+    assert checks <= 10_000 + records + 1

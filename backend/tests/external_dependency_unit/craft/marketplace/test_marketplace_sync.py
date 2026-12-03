@@ -975,11 +975,10 @@ def test_a_bundle_builds_with_no_earlier_bundle_in_memory(
     real_build = reader.build_entry_bundle
 
     def counting_build(
-        files: Mapping[str, bytes],
+        repository: RepositoryArchive,
         root: str,
         entry: Mapping[str, JsonValue],
         entry_key: str,
-        links: frozenset[str],
         *,
         listed_skills_only: bool,
     ) -> ReadyPlugin | BlockedPlugin | UnsupportedPlugin:
@@ -989,7 +988,7 @@ def test_a_bundle_builds_with_no_earlier_bundle_in_memory(
                 sum(isinstance(item, ReadyPlugin) for item in gc.get_objects())
             )
         return real_build(
-            files, root, entry, entry_key, links, listed_skills_only=listed_skills_only
+            repository, root, entry, entry_key, listed_skills_only=listed_skills_only
         )
 
     with patch.object(reader, "build_entry_bundle", counting_build):
