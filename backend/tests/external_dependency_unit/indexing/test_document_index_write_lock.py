@@ -413,6 +413,30 @@ def test_the_other_leases_stay_renewed_after_one_is_lost(
         cache.delete(lost_key)
 
 
+def test_a_nested_lock_reuses_the_locks_its_context_holds(
+    tenant_context: None,  # noqa: ARG001
+) -> None:
+    prefix = f"write-lock-nested-{uuid4().hex[:8]}"
+    outer_key = f"document_index_write_lock:{prefix}-a"
+    inner_key = f"document_index_write_lock:{prefix}-b"
+    cache = get_cache_backend()
+
+    with document_write_lock.document_write_lock(
+        POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, [f"{prefix}-a"]
+    ):
+        with document_write_lock.document_write_lock(
+            POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            [f"{prefix}-a", f"{prefix}-b"],
+            wait_s=1,
+        ) as confirm_held:
+            confirm_held()
+            assert cache.get(inner_key) is not None
+        # The inner block leaves the lock it did not take.
+        assert cache.get(outer_key) is not None
+        assert cache.get(inner_key) is None
+    assert cache.get(outer_key) is None
+
+
 def test_a_lease_stays_held_while_the_batch_waits_for_another(
     pair_ids: tuple[int, int], observed_cache: _ObservedCache
 ) -> None:

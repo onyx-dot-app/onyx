@@ -403,7 +403,8 @@ the error type on purpose in auth code.
     locks or a connection for minutes.
     `indexing/document_write_lock.py:document_write_lock` keeps the writers of
     a document apart with a cache lease per document, taken in id order and
-    renewed by `utils/lease_heartbeat.py:LeaseHeartbeat`. The connector
+    renewed by `utils/lease_heartbeat.py:LeaseHeartbeat`. A nested call
+    reuses the locks its context holds. The connector
     adapter, the cleanup task (pruning and connector deletion) and the
     ingestion API delete hold it across their index I/O. Each confirms its
     leases just before a commit, and a lost lease raises `CacheLockLostError`

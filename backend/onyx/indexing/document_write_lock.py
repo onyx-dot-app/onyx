@@ -1,4 +1,5 @@
 import contextlib
+import contextvars
 import threading
 import time
 from collections.abc import Callable, Generator, Iterable
@@ -21,6 +22,11 @@ _WRITE_LOCK_RENEW_INTERVAL_S = 15
 _WRITE_LOCK_WAIT_S = 90
 _WRITE_LOCK_POLL_S = 0.2
 
+# The (tenant, lock key) pairs that the current context holds.
+_held_locks: contextvars.ContextVar[frozenset[tuple[str, str]]] = (
+    contextvars.ContextVar("document_write_locks_held", default=frozenset())
+)
+
 
 @contextlib.contextmanager
 def document_write_lock(
@@ -39,12 +45,20 @@ def document_write_lock(
     one is gone. Call it just before a commit of work the locks guard: a lock
     it renewed stays held for a whole lease. Raises CacheLockAcquisitionError
     when the locks are not all taken within `wait_s` in total.
+
+    A nested call reuses the locks that its context already holds, so a
+    holder can run a writer that takes the same documents' locks.
     """
     cache = get_cache_backend(tenant_id=tenant_id)
     token = uuid4().hex.encode()
+    held_by_context = _held_locks.get()
     keys = [
-        f"{_WRITE_LOCK_PREFIX}:{document_id}"
-        for document_id in sorted(set(document_ids))
+        key
+        for key in (
+            f"{_WRITE_LOCK_PREFIX}:{document_id}"
+            for document_id in sorted(set(document_ids))
+        )
+        if (tenant_id, key) not in held_by_context
     ]
     held: list[str] = []
     one_lost = threading.Event()
@@ -89,7 +103,13 @@ def document_write_lock(
                         )
                     time.sleep(_WRITE_LOCK_POLL_S)
                 held.append(key)
-            yield confirm_held
+            context_token = _held_locks.set(
+                held_by_context | {(tenant_id, key) for key in held}
+            )
+            try:
+                yield confirm_held
+            finally:
+                _held_locks.reset(context_token)
     finally:
         for key in held:
             try:
