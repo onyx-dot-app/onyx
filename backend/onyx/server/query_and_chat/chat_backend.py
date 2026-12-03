@@ -1599,6 +1599,9 @@ def search_chats(
 # ~32 KiB decompressed per chunk → ~1 MiB peak per read; a full-buffer replay
 # would otherwise materialize up to the whole decompressed buffer at once.
 _RESUME_MAX_CHUNKS_PER_READ = 32
+# How long a reader waits for the final flush of a writer that released its
+# chat; past it, the writer counts as dead.
+_WRITER_FINAL_FLUSH_GRACE_S = 10.0
 
 
 @router.get("/chat-session/{session_id}/status", tags=PUBLIC_API_TAGS)
@@ -1920,8 +1923,8 @@ def resume_chat_stream(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
 ) -> StreamingResponse:
-    """Replay buffered output from ``cursor`` and tail it while its worker is live.
-    Serves any pod: the buffer lives in the shared cache. 404 when nothing can
+    """Replay buffered output from ``cursor`` and tail it until the buffer is
+    done (``_tail_stream_buffer``). Serves any pod: the buffer lives in the shared cache. 404 when nothing can
     be served at ``cursor``: no running stream, a different ``stream_id``, or
     a buffer that is missing or has a gap there. The client then refetches
     the session. A 200 stream starts with a cursor packet; a stream that ends
@@ -1963,8 +1966,12 @@ def _tail_stream_buffer(
     cursor: int,
     writer_live: Callable[[], bool],
 ) -> StreamingResponse:
-    """Replay a stream buffer from ``cursor`` and tail it while ``writer_live``.
-    404 when the buffer is missing or has a gap at ``cursor``."""
+    """Replay a stream buffer from ``cursor`` and tail it until the buffer is
+    done, which the writer's final flush marks. A writer releases its chat
+    before that flush, so the stream ends only
+    ``_WRITER_FINAL_FLUSH_GRACE_S`` after ``writer_live`` turns False with no
+    done mark (a dead writer). 404 when the buffer is missing or has a gap at
+    ``cursor``."""
     first_read = read_stream_chunks(
         cache,
         buffer_session_id,
@@ -1981,7 +1988,9 @@ def _tail_stream_buffer(
 
     def stream_buffered_run(read: StreamChunkRead) -> Generator[str, None, None]:
         chunk_cursor = cursor
-        writer_stopped = False
+        # When the writer stopped being live: it releases the chat before its
+        # final flush, which marks the buffer done.
+        writer_stopped_at: float | None = None
         last_emit = time.monotonic()
         yield get_json_line(
             StreamCursor(
@@ -2004,17 +2013,21 @@ def _tail_stream_buffer(
                 # Drain the backlog before sleeping; done is only trusted once
                 # a read comes back empty (a capped read can precede the tail).
                 last_emit = time.monotonic()
-            elif read.done or writer_stopped:
+            elif read.done:
                 return
-            elif not writer_live():
-                # Drain once more after ownership ends to catch the writer's
-                # last flush.
-                writer_stopped = True
+            elif writer_stopped_at is None and not writer_live():
+                writer_stopped_at = time.monotonic()
             else:
                 now = time.monotonic()
                 if now - last_emit >= CHAT_HEARTBEAT_INTERVAL_S:
                     yield get_json_line(heartbeat_packet().model_dump())
                     last_emit = now
+                # A writer that never marks the buffer done died; end its stream.
+                if (
+                    writer_stopped_at is not None
+                    and now - writer_stopped_at >= _WRITER_FINAL_FLUSH_GRACE_S
+                ):
+                    return
                 time.sleep(CHAT_RESUME_POLL_INTERVAL_S)
             next_read = read_stream_chunks(
                 cache,

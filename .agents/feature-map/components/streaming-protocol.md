@@ -81,10 +81,11 @@ send-chat-message -> chat/process_message.py:_stream_chat_turn   prepare, start_
        -> pending replay lines -> flush on the same EventDispatcher worker (50 ms or 32 KiB)
             -> StreamBufferWriter                   zlib chunks in the cache
 
-resume-stream: get_processing_stream_id (must match stream_id) -> read_stream_chunks(cursor, 32 per read)
+resume-stream: get_processing_stream (must match stream_id) -> read_stream_chunks(cursor, 32 per read)
   before the response starts (404 when it finds no buffer or a gap)
   -> StreamCursor line, then blocks + StreamCursor line per batch
-  -> poll until done or the owner lapses, with heartbeats
+  -> poll until done, with heartbeats; the turn releases the chat before its final
+     flush, so after the owner lapses it waits up to 10 s for done (a dead writer)
 
 background subagent run (chat/agent_stream.py:BackgroundRunStream, from ChatRunStore.register)
   -> its own ResponsePresenter -> StreamBufferWriter(agent session ID, stream_id = ms at start)
@@ -631,7 +632,8 @@ its background task end ([[#pure-asgi-middleware]]).
   continues the run. `resume_chat_stream` sends heartbeats until the session
   admission lease lapses (the `chat/chat_processing_checker.py:ChatTurnAdmission`
   owner key: 60 s after publish, 120 s during preparation), not the response
-  owner lease in `ChatRunStore`. It then ends with no done marker and no error line. The client
+  owner lease in `ChatRunStore`, and then waits 10 s more for a done marker
+  (`_WRITER_FINAL_FLUSH_GRACE_S`). It then ends with no done marker and no error line. The client
   must reload the saved session.
 - **The parse fallback cannot recover a packet.** When a line fails to parse,
   `handleSSEStream` and the mobile buffer extract flat `{...}` objects. Every
