@@ -76,3 +76,48 @@ test("a query the user stopped keeps its running title", () => {
   renderRow(call({ table: "document" }, "running"), "stopped");
   expect(screen.getByText("Querying knowledge base...")).toBeInTheDocument();
 });
+
+test("a failed query is titled as failed and shows its error", () => {
+  const error = "'limit' must be an integer.";
+  const packets: PostgresToolPacket[] = [
+    {
+      placement,
+      obj: {
+        type: PacketType.POSTGRES_TOOL_START,
+        query: { table: "document" },
+      },
+    },
+    {
+      placement,
+      obj: { type: PacketType.POSTGRES_TOOL_DOCUMENTS, documents: [], error },
+    },
+    { placement, obj: { type: PacketType.SECTION_END } },
+  ];
+  render(
+    <PostgresToolRenderer
+      packets={packets}
+      nestedCalls={[]}
+      state={{}}
+      onComplete={() => {}}
+      renderType={RenderType.FULL}
+      animate={false}
+      stopPacketSeen
+    >
+      {(steps) => (
+        <>
+          <RunStep
+            status="error"
+            title={steps[0]?.status ?? undefined}
+            doneTitle={steps[0]?.doneStatus ?? undefined}
+          />
+          {steps[0]?.content}
+        </>
+      )}
+    </PostgresToolRenderer>
+  );
+  expect(
+    screen.getByText("Could not query knowledge base")
+  ).toBeInTheDocument();
+  expect(screen.getByText(error)).toBeInTheDocument();
+  expect(screen.queryByText("Documents read")).not.toBeInTheDocument();
+});

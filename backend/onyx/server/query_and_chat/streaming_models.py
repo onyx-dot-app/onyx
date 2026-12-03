@@ -428,6 +428,9 @@ class PostgresToolDocuments(BaseObj):
         StreamingType.POSTGRES_TOOL_DOCUMENTS.value
     )
     documents: list[SearchDoc]
+    # The error result of a failed query, as the model reads it. It comes
+    # with no documents.
+    error: str | None = None
 
 
 ################################################

@@ -437,4 +437,20 @@ describe("toChatTimelineEntry status", () => {
   ])("a page fetch that %s is %s", (_, opened, ended, status) => {
     expect(toChatTimelineEntry(fetchStep(opened, ended)).status).toBe(status);
   });
+
+  it.each<[string, string | null, "done" | "error"]>([
+    ["failed", "'limit' must be an integer.", "error"],
+    ["found no rows", null, "done"],
+  ])("a knowledge base query that %s is %s", (_, error, status) => {
+    const packets: Packet[] = [
+      { placement: at(0), obj: { type: PacketType.POSTGRES_TOOL_START } },
+      {
+        placement: at(0),
+        obj: { type: PacketType.POSTGRES_TOOL_DOCUMENTS, documents: [], error },
+      },
+      { placement: at(0), obj: { type: PacketType.SECTION_END } },
+    ];
+    const step = { ...execStep({}), packets, streamPackets: packets };
+    expect(toChatTimelineEntry(step).status).toBe(status);
+  });
 });

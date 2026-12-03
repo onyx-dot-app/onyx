@@ -1254,6 +1254,19 @@ class ToolRenderer:
         if result is None:
             return []
         if (
+            self.call.name == PostgresTool.NAME
+            and result.is_error
+            and result.details is None
+            and not self._not_approved
+        ):
+            # Without it a failed query reads as one with no rows.
+            return [
+                packets.Packet(
+                    placement=self.placement,
+                    obj=packets.PostgresToolDocuments(documents=[], error=result.text),
+                )
+            ]
+        if (
             self._generic_display
             and result.is_error
             and result.details is None

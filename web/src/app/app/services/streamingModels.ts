@@ -402,6 +402,8 @@ export interface PostgresToolStart extends BaseObj {
 export interface PostgresToolDocuments extends BaseObj {
   type: "postgres_tool_documents";
   documents: OnyxDocument[];
+  // The error result of a failed query, which comes with no documents.
+  error?: string | null;
 }
 
 // Reasoning Packets
