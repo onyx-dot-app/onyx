@@ -3,10 +3,7 @@ name: Merge Group-Specific
 on:
   merge_group:
 
-permissions:
-  contents: read
-  pull-requests: read
-  statuses: read
+permissions: {}
 
 jobs:
   # `required` and `playwright-required` are required checks on main. Their
@@ -22,6 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     # A lower stack PR waits up to about 27 minutes for its stack tip.
     timeout-minutes: 29
+    permissions:
+      contents: read
+      # dequeuePullRequest: a stack that cannot merge leaves the queue.
+      pull-requests: write
+      statuses: read
     steps:
       - name: Checkout check-tested-base action
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
@@ -36,6 +38,11 @@ jobs:
     runs-on: ubuntu-latest
     # A lower stack PR waits up to about 27 minutes for its stack tip.
     timeout-minutes: 29
+    permissions:
+      contents: read
+      # dequeuePullRequest: a stack that cannot merge leaves the queue.
+      pull-requests: write
+      statuses: read
     steps:
       - name: Checkout check-tested-base action
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
