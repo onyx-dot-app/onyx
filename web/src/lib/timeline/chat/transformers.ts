@@ -96,7 +96,7 @@ function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
     case PacketType.ERROR:
       return true;
     case PacketType.PYTHON_TOOL_DELTA:
-      return !!obj.stderr;
+      return !!obj.stderr || isFailedExitCode(obj.exit_code);
     case PacketType.EXEC_END:
       return didExecFail(obj, interrupted);
     case PacketType.APPLY_PATCH_END:
@@ -111,6 +111,10 @@ function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
     default:
       return false;
   }
+}
+
+export function isFailedExitCode(exitCode: number | null | undefined): boolean {
+  return exitCode != null && exitCode !== 0;
 }
 
 /** Input that holds Ctrl+C, e.g. to stop a running dev server. */
@@ -136,8 +140,7 @@ export function didExecFail(end: ExecEnd, sentInterrupt: boolean): boolean {
   return (
     end.completion !== "canceled" &&
     !isExpectedInterrupt(end, sentInterrupt) &&
-    ((end.exit_code !== null && end.exit_code !== 0) ||
-      end.completion === "signaled")
+    (isFailedExitCode(end.exit_code) || end.completion === "signaled")
   );
 }
 

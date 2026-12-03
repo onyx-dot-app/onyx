@@ -558,7 +558,9 @@ def test_legacy_python_call_of_the_retired_tool_keeps_its_code_and_output() -> N
         PythonToolStart(code="print(1)")
     ]
     deltas = [p.obj for p in packets if isinstance(p.obj, PythonToolDelta)]
-    assert [(d.stdout, d.file_ids) for d in deltas] == [("1\n", ["out"])]
+    assert [(d.stdout, d.file_ids, d.exit_code) for d in deltas] == [
+        ("1\n", ["out"], None)
+    ]
     assert [
         p.obj.content for p in packets if isinstance(p.obj, AgentResponseDelta)
     ] == ["Saved answer"]

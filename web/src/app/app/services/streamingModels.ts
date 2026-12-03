@@ -220,6 +220,7 @@ export interface PythonToolDelta extends BaseObj {
   stdout: string;
   stderr: string;
   file_ids: string[];
+  exit_code?: number | null;
 }
 
 export interface ToolCallArgumentDelta extends BaseObj {

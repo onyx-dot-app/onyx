@@ -316,6 +316,8 @@ class PythonToolDelta(BaseObj):
     stdout: str = ""
     stderr: str = ""
     file_ids: list[str] = []
+    # None when the result holds no exit code.
+    exit_code: int | None = None
 
 
 # Custom tool being called, first allocate a placeholder block for it on the UI

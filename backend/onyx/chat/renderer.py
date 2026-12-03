@@ -1076,6 +1076,7 @@ class ToolRenderer:
                         for file in details.generated_files
                         if file.file_link not in self._files
                     ],
+                    exit_code=details.exit_code,
                 )
             )
             self._files.update(file.file_link for file in details.generated_files)
