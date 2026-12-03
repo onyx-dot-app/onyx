@@ -94,7 +94,8 @@ def test_the_upgrade_adds_the_columns_and_index_and_the_downgrade_drops_them(
             conn.execute(
                 text(
                     "SELECT count(*) FROM information_schema.columns "
-                    "WHERE column_name = 'preview_file_id' AND table_name IN "
+                    "WHERE table_schema = current_schema() "
+                    "AND column_name = 'preview_file_id' AND table_name IN "
                     "('chat_artifact_version', 'user_file')"
                 )
             ).scalar_one()

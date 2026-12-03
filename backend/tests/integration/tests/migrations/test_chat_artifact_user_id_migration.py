@@ -162,7 +162,8 @@ def test_the_upgrade_fills_the_owner_and_the_downgrade_drops_it(
                 conn.execute(
                     text(
                         "SELECT count(*) FROM information_schema.columns "
-                        "WHERE table_name = 'chat_artifact' AND column_name = 'user_id'"
+                        "WHERE table_schema = current_schema() "
+                        "AND table_name = 'chat_artifact' AND column_name = 'user_id'"
                     )
                 ).scalar_one()
                 == 0
