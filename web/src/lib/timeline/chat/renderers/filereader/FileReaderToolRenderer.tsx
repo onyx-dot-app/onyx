@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { codeSpan, markdown } from "@opal/utils";
 import { useTranslations } from "next-intl";
 import { STEP_ICONS } from "@/lib/timeline/icons";
+import { hasToolError } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 import {
   PacketType,
   FileReaderToolPacket,
@@ -56,7 +57,7 @@ function constructFileReaderState(
 export const FileReaderToolRenderer: MessageRenderer<
   FileReaderToolPacket,
   {}
-> = ({ packets, onComplete, stopPacketSeen, renderType, children }) => {
+> = ({ packets, onComplete, renderType, children }) => {
   const t = useTranslations("chat.messages.timeline");
   const tRead = useTranslations("chat.toolCards.read");
   const state = constructFileReaderState(packets);
@@ -75,14 +76,21 @@ export const FileReaderToolRenderer: MessageRenderer<
 
   const statusText = t("fileReader.reading.status");
   // The file name reads as code.
-  const doneStatusText = state.fileName
+  // A call that ended with no result was rejected or stopped: the packets
+  // do not tell which, so its title only says the file was not read.
+  const unreadStatusText = hasToolError(packets)
+    ? t("fileReader.failed.status")
+    : t("fileReader.notRead.status");
+  const endedStatusText = state.fileName
     ? markdown(
         t("fileReader.read.status", {
           fileName: codeSpan(state.fileName),
           ...charRange,
         })
       )
-    : statusText;
+    : unreadStatusText;
+  // A call that never ended keeps its running title.
+  const doneStatusText = state.isComplete ? endedStatusText : null;
 
   const isCompact = renderType === RenderType.COMPACT;
 

@@ -79,7 +79,7 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
   children,
 }) => {
   const t = useTranslations("chat.messages.timeline");
-  const { code, stdout, stderr, fileIds, isExecuting, isComplete } =
+  const { code, stdout, stderr, fileIds, isExecuting, isComplete, hasError } =
     constructCurrentPythonState(packets);
 
   useEffect(() => {
@@ -89,7 +89,10 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
   }, [isComplete, onComplete]);
 
   const status = t("python.running.status");
-  const doneStatus = t("python.ran.status");
+  // Error output marks the step failed, so its title says so too.
+  const doneStatus = hasError
+    ? t("python.failed.status")
+    : t("python.ran.status");
 
   // Nothing to open until the code starts streaming in.
   const hasBody = code.trim().length > 0 || !!stdout || !!stderr || isComplete;
