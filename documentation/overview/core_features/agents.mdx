@@ -102,8 +102,9 @@ Common plugin actions:
 
 ### Tool Argument Overrides
 
-A tool argument override sets one argument of a plugin action for the Agent. The model does not see the argument,
-and Onyx replaces any value that the model sends. Use an override when the model must not choose a value,
+A tool argument override sets one argument of a plugin action for the Agent.
+The model sees that the Agent sets the argument, but it does not see the value.
+Onyx replaces any value that the model sends. Use an override when the model must not choose a value,
 for example the ID of the customer whose data a tool reads.
 
 <Steps>
@@ -132,11 +133,17 @@ so limit who can use an Agent with a header value.
 
 Header values have these rules:
 - `{{header.Name}}` is the only placeholder. Header names are not case sensitive.
-- If a request does not send the header, each call of the action fails. The model does not get to choose the value.
-- The chat saves the values of the headers that its Agent's overrides read. Turns that Onyx continues later,
-  such as a turn after a user approves an action, use the saved values. Onyx saves no other headers.
+- If a request does not send the header and the chat has no saved value for it, each call of the action fails.
+- If a request does not send a header that an earlier request in the chat sent, Onyx uses the saved value.
+- The model never chooses the value.
+- The chat saves the values of the headers that its Agent's overrides read. Onyx saves no other headers.
+- A queued message uses the header values of the request that queued it.
+- Turns that Onyx continues later, such as a turn after a user approves an action, use the chat's saved values.
 - Slack bots and scheduled tasks send no request headers, so actions with header values fail there.
   Fixed values work everywhere.
+
+Commands that the Agent runs in a chat sandbox cannot call an action that has overrides.
+Onyx cannot replace the arguments of those requests.
 
 <Warning>
   Users who can use the Agent can read its override values through the API. Do not put secrets, such as API keys,

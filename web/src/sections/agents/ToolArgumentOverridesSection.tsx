@@ -2,7 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { Button, InputSingleSelect, InputTypeIn, Text } from "@opal/components";
-import { Content, Section } from "@opal/layouts";
+import { Content, InputPadder, Section } from "@opal/layouts";
+import { IconLoader } from "@opal/loaders";
 import { SvgMinusCircle, SvgPlus } from "@opal/icons";
 import {
   argumentOverrideError,
@@ -70,7 +71,7 @@ function OverrideRowEditor({
           value: current,
           title: t("tool.option", {
             integration: draft.integration_name,
-            action: row.action,
+            action: action?.display_name ?? row.action,
           }),
           draftIndex: entry.draftIndex,
           actionKey: row.action,
@@ -184,22 +185,25 @@ export default function ToolArgumentOverridesSection({
   onChange,
 }: ToolArgumentOverridesSectionProps) {
   const t = useTranslations("agents.editor.argumentOverrides");
-  const { data } = useAgentIntegrationCatalog();
+  const { data, isLoading } = useAgentIntegrationCatalog();
   const catalog = data ?? [];
 
+  // An action with no arguments has nothing to override.
   const tools: ToolChoice[] = value.flatMap((draft, draftIndex) =>
     (
       catalog.find((integration) => integration.id === draft.integration_id)
         ?.actions ?? []
-    ).map((action) => ({
-      value: toolValue(draft.integration_id, action.key),
-      title: t("tool.option", {
-        integration: draft.integration_name,
-        action: action.display_name,
-      }),
-      draftIndex,
-      actionKey: action.key,
-    }))
+    )
+      .filter((action) => action.argument_names.length > 0)
+      .map((action) => ({
+        value: toolValue(draft.integration_id, action.key),
+        title: t("tool.option", {
+          integration: draft.integration_name,
+          action: action.display_name,
+        }),
+        draftIndex,
+        actionKey: action.key,
+      }))
   );
 
   const rows: OverrideRow[] = value.flatMap((draft, draftIndex) =>
@@ -281,29 +285,39 @@ export default function ToolArgumentOverridesSection({
         title={t("title")}
         description={t("description", { example: HEADER_EXAMPLE })}
       />
-      {rows.map((entry) => (
-        <OverrideRowEditor
-          key={`${entry.draft.integration_id}-${entry.rowIndex}`}
-          entry={entry}
-          tools={tools}
-          catalogLoaded={data !== undefined}
-          takenArguments={takenArguments(entry)}
-          onToolChange={(tool) => changeTool(entry, tool)}
-          onChange={(row) => changeRow(entry, row)}
-          onRemove={() => onChange(removeRow(entry))}
-        />
-      ))}
+      {rows.length > 0 && (
+        <InputPadder>
+          <Section gap={1} alignItems="stretch" height="auto">
+            {rows.map((entry) => (
+              <OverrideRowEditor
+                key={`${entry.draft.integration_id}-${entry.rowIndex}`}
+                entry={entry}
+                tools={tools}
+                catalogLoaded={data !== undefined}
+                takenArguments={takenArguments(entry)}
+                onToolChange={(tool) => changeTool(entry, tool)}
+                onChange={(row) => changeRow(entry, row)}
+                onRemove={() => onChange(removeRow(entry))}
+              />
+            ))}
+          </Section>
+        </InputPadder>
+      )}
       <Section flexDirection="row" justifyContent="start" height="auto">
-        <Button
-          icon={SvgPlus}
-          size="sm"
-          prominence="secondary"
-          disabled={tools.length === 0}
-          tooltip={tools.length === 0 ? t("add.disabledTooltip") : undefined}
-          onClick={add}
-        >
-          {t("add.label")}
-        </Button>
+        {isLoading ? (
+          <IconLoader />
+        ) : (
+          <Button
+            icon={SvgPlus}
+            size="sm"
+            prominence="secondary"
+            disabled={tools.length === 0}
+            tooltip={tools.length === 0 ? t("add.disabledTooltip") : undefined}
+            onClick={add}
+          >
+            {t("add.label")}
+          </Button>
+        )}
       </Section>
     </Section>
   );
