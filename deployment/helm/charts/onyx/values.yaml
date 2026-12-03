@@ -2088,7 +2088,7 @@ craft:
   # backend and sandbox-proxy. Mirrors the Terraform craft_sandbox_runtime.
   # - "auto" (default): Firecracker on the onyx.app/kvm=true nodes, when the
   #   chart has every input: auth.sandboxNodeRegistration and a stable,
-  #   beta or nightly-latest release tag (global.version or the chart
+  #   beta, cloud or nightly-latest release tag (global.version or the chart
   #   appVersion; not "latest", "edge", "beta" or a dev build), or
   #   craft.hostAgent.image.tag and a root drive tag.
   #   Then the chart deploys the host agent below, sandbox-proxy and the

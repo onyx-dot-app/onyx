@@ -391,12 +391,10 @@ def test_explicit_drive_image_needs_its_template_in_auto() -> None:
     assert _agent(docs) is not None
 
 
-@pytest.mark.parametrize(
-    "version", ["dev-build-craft-fc-56750c9", "edge", "v6.0.0-cloud.3"]
-)
+@pytest.mark.parametrize("version", ["dev-build-craft-fc-56750c9", "edge"])
 def test_tags_without_firecracker_images_render_no_agent_in_auto(version: str) -> None:
-    """Releases publish the Firecracker images only for stable, beta and
-    nightly-latest tags."""
+    """Releases publish the Firecracker images only for stable, beta, cloud
+    and nightly-latest tags."""
     docs = _render(["--set-string", f"global.version={version}", *_REGISTRATION])
     assert _agent(docs) is None
     assert _configmap(docs)["SANDBOX_RUNTIME"] == "auto"
@@ -421,8 +419,10 @@ def test_a_dev_build_renders_the_agent_with_explicit_image_tags() -> None:
     )
 
 
-@pytest.mark.parametrize("version", ["v6.0.0-beta.2", "nightly-latest-20261125"])
-def test_beta_and_nightly_tags_render_the_agent_in_auto(version: str) -> None:
+@pytest.mark.parametrize(
+    "version", ["v6.0.0-beta.2", "v6.0.0-cloud.3", "nightly-latest-20261125"]
+)
+def test_beta_cloud_and_nightly_tags_render_the_agent_in_auto(version: str) -> None:
     docs = _render(["--set-string", f"global.version={version}", *_REGISTRATION])
     agent = _agent(docs)
     assert agent is not None
