@@ -105,6 +105,7 @@ def _integration_tools(
                 integration_name=integration.name,
                 problem=credentials,
                 shared=integration.auth_mode is IntegrationAuthMode.SHARED,
+                auth_method=integration.auth_method,
             )
         ]
 

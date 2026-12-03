@@ -124,13 +124,28 @@ def test_a_call_that_cannot_wait_fails(
     assert outcome is FAILURE
 
 
-def _connect_tool(code: ConnectionState, shared: bool = False) -> AppConnectTool:
+def _connect_tool(
+    code: ConnectionState,
+    shared: bool = False,
+    auth_method: IntegrationAuthMethod = IntegrationAuthMethod.API_KEY,
+) -> AppConnectTool:
     return AppConnectTool(
         integration_id=9,
         integration_name="GitHub",
         problem=ConnectionProblem(code=code, reason="Sign in to GitHub."),
         shared=shared,
+        auth_method=auth_method,
     )
+
+
+def test_the_connect_tool_fails_for_a_sign_in_the_card_cannot_make() -> None:
+    asked: list[tuple[str, int, str]] = []
+    tool = _connect_tool(
+        ConnectionState.NEEDS_RECONNECT, auth_method=IntegrationAuthMethod.ONYX_LOGIN
+    )
+    outcome = tool.run(_invocation(), _asks(asked))
+    assert isinstance(outcome, ToolResult) and outcome.is_error
+    assert asked == []
 
 
 def test_the_connect_tool_waits_for_a_sign_in_the_user_can_make() -> None:

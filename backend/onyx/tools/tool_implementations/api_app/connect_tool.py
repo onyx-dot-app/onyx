@@ -2,6 +2,7 @@
 the wait of a call that needs the user to connect."""
 
 from onyx.agents.tools import PendingToolInput, ToolInvocation
+from onyx.db.enums import IntegrationAuthMethod
 from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import ConnectionProblem
 from onyx.llm.models import ToolDefinition, ToolResult
@@ -32,6 +33,12 @@ def ask_to_connect_or(
     return context.ask_to_connect(call_id, integration_id, integration_name)
 
 
+def card_can_connect(auth_method: IntegrationAuthMethod | None) -> bool:
+    """Whether the user signs in to the integration from its card: with an
+    OAuth sign-in or an API key. Any other sign-in has no connect action."""
+    return auth_method in (IntegrationAuthMethod.OAUTH2, IntegrationAuthMethod.API_KEY)
+
+
 class AppConnectTool(Tool):
     """The one tool of an integration that the user can use on the agent and
     has no usable sign-in for. A call waits for the user to connect, or where
@@ -46,12 +53,15 @@ class AppConnectTool(Tool):
         integration_name: str,
         problem: ConnectionProblem,
         shared: bool,
+        auth_method: IntegrationAuthMethod | None,
     ) -> None:
         self._integration_id = integration_id
         self._integration_name = integration_name
         # Only an admin can fix a shared sign-in.
         self._user_can_connect = (
-            not shared and problem.code is not ConnectionState.NOT_SET_UP
+            not shared
+            and problem.code is not ConnectionState.NOT_SET_UP
+            and card_can_connect(auth_method)
         )
         self._reason = problem.reason
         self._name = connect_tool_name(integration_id)

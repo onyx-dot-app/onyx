@@ -47,7 +47,10 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
-from onyx.tools.tool_implementations.api_app.connect_tool import ask_to_connect_or
+from onyx.tools.tool_implementations.api_app.connect_tool import (
+    ask_to_connect_or,
+    card_can_connect,
+)
 from onyx.tools.tool_implementations.http_request import failed_tool_result
 from onyx.tools.tool_name import normalize_external_tool_name, sanitize_tool_name
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION
@@ -225,7 +228,8 @@ class MCPTool(Tool):
             call_id=invocation.call_id,
             integration_id=self._integration_id,
             integration_name=self._integration_name,
-            user_can_connect=self._credentials.connection_user_id is not None,
+            user_can_connect=self._credentials.connection_user_id is not None
+            and card_can_connect(self._credentials.auth_method),
         )
         # A run that takes the answer without a park keeps this tool, so its
         # next call reads the user's new sign-in.
