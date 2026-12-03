@@ -986,8 +986,9 @@ the app from the same rule
     skills, the MCP paths that resolve to regular files
     (`repository_file_paths`) and the skill folders in each listed folder,
     which `listed_skill_paths` finds without reading other files, where a
-    SKILL.md that resolves to a folder holds no skill; the listed
-    folders and the names in them stop at `_ARCHIVE_MAX_MEMBERS`, so links
+    SKILL.md that resolves to a folder holds no skill; each listed folder
+    counts once, and the listed folders and the names in them stop at
+    `_ARCHIVE_MAX_MEMBERS`, so links
     that list one large folder again cannot grow the work), so a link
     elsewhere in the repository never blocks an entry, but a link on the way
     to a kept path does. `first_repository_file` reads the first manifest

@@ -520,7 +520,8 @@ def listed_skill_paths(
 
     kept: list[str] = []
     scanned = 0
-    for folder in folders:
+    # A folder that both skills fields list is scanned once.
+    for folder in dict.fromkeys(folders):
         scanned += 1
         if scanned > _ARCHIVE_MAX_MEMBERS:
             raise _listed_too_large_error()

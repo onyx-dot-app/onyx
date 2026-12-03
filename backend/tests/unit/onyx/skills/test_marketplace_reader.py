@@ -804,7 +804,8 @@ def test_the_read_holds_the_stored_plugins_of_one_batch_at_a_time() -> None:
         if isinstance(entry, ReadyPlugin)
     }
     files["p1/skills/p1/SKILL.md"] += b"changed"
-    read = read_marketplace(files, None)
+    repository = RepositoryArchive(files=files)
+    read = read_marketplace(repository, None)
     assert isinstance(read, CompleteMarketplace), read
     loaded: list[weakref.ref[CurrentSyncedPlugin]] = []
     peak = 0
@@ -820,7 +821,7 @@ def test_the_read_holds_the_stored_plugins_of_one_batch_at_a_time() -> None:
     built = list(
         build_entries(
             read.entries,
-            RepositoryArchive(files=files),
+            repository,
             None,
             ReadBudget(max_bytes=10**9, seconds=60),
             load_current,

@@ -4,6 +4,7 @@ names a link on the kept paths that Onyx cannot follow, and the bundle limits
 bound the work."""
 
 import bisect
+import json
 import os
 import tempfile
 import tracemalloc
@@ -12,6 +13,7 @@ from collections.abc import Callable
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from pydantic import JsonValue
 
 from onyx.error_handling.exceptions import OnyxError
 from onyx.skills import ingest_from_github
@@ -21,7 +23,7 @@ from onyx.skills.bundle import (
     is_dropped_bundle_path,
 )
 from onyx.skills.ingest_from_github import RepositoryArchive, copy_repository_paths
-from onyx.skills.marketplace.models import BlockedPlugin
+from onyx.skills.marketplace.models import BlockedPlugin, ReadyPlugin
 from onyx.skills.marketplace.reader import build_entry_bundle
 
 # The repository folder of a checkout is "repo", which no target names, so a
@@ -427,3 +429,34 @@ def test_listed_folders_that_link_to_a_large_folder_stop_at_the_entry_limit(
     assert lookups() <= 3 * ingest_from_github._ARCHIVE_MAX_MEMBERS
     assert isinstance(result, BlockedPlugin)
     assert "more than 10,000 entries" in result.reason
+
+
+def test_a_folder_listed_in_both_skills_fields_is_scanned_once(
+    lookups: Callable[[], int],
+) -> None:
+    folders = [f"skills/s{index}" for index in range(3)]
+    files = {
+        f"{folder}/SKILL.md": f"---\nname: s{index}\ndescription: d\n---\n".encode()
+        for index, folder in enumerate(folders)
+    }
+    entry: dict[str, JsonValue] = {
+        "name": "kit",
+        "source": "./",
+        "skills": [f"./{folder}" for folder in folders],
+    }
+
+    def build(manifest_skills: list[str]) -> int:
+        manifest = json.dumps({"name": "kit", "skills": manifest_skills}).encode()
+        start = lookups()
+        result = build_entry_bundle(
+            RepositoryArchive(files={**files, ".claude-plugin/plugin.json": manifest}),
+            "",
+            entry,
+            "kit",
+            listed_skills_only=True,
+        )
+        assert isinstance(result, ReadyPlugin), result
+        assert result.skill_paths == folders
+        return lookups() - start
+
+    assert build([f"{folder}/" for folder in folders]) == build([])
