@@ -37,6 +37,7 @@ from onyx.server.documents.models import (
     ConnectorUpdateRequest,
     ConnectorWithCredentialCreateRequest,
 )
+from onyx.utils.threadpool_concurrency import TimeoutThread
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 
@@ -206,17 +207,7 @@ def test_a_source_that_does_not_answer_fails_the_pairing_at_the_time_limit(
     monkeypatch.setattr(factory, "REQUEST_TIMEOUT_SECONDS", 0.5)
     release = threading.Event()
     source_probe.side_effect = lambda: release.wait(30)
-    workers: list[threading.Thread] = []
-    run_with_timeout = factory.run_with_timeout
-
-    def run_recording_the_worker(timeout: float, func: Callable[[], None]) -> None:
-        def recorded() -> None:
-            workers.append(threading.current_thread())
-            func()
-
-        run_with_timeout(timeout, recorded)
-
-    monkeypatch.setattr(factory, "run_with_timeout", run_recording_the_worker)
+    threads_before = set(threading.enumerate())
     name = f"{_NAME_PREFIX}{uuid4().hex[:8]}"
 
     started = time.monotonic()
@@ -224,6 +215,11 @@ def test_a_source_that_does_not_answer_fails_the_pairing_at_the_time_limit(
         with pytest.raises(OnyxError) as error:
             _associate(db_session, owner, credential, name)
     finally:
+        workers = [
+            thread
+            for thread in set(threading.enumerate()) - threads_before
+            if isinstance(thread, TimeoutThread)
+        ]
         release.set()
         for worker in workers:
             worker.join(10)
