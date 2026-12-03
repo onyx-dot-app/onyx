@@ -16,6 +16,10 @@ import httpx
 from mcp.client.auth import OAuthClientProvider, PKCEParameters, TokenStorage
 from mcp.client.auth.exceptions import OAuthFlowError
 from mcp.client.auth.oauth2 import OAuthContext
+from mcp.client.auth.utils import (
+    build_oauth_authorization_server_metadata_discovery_urls,
+    issuers_match,
+)
 from mcp.shared.auth import (
     OAuthClientInformationFull,
     OAuthClientMetadata,
@@ -37,6 +41,7 @@ from onyx.db.integration_connection import (
     get_connection,
     get_oauth_client,
     mark_connection_needs_reconnect__no_commit,
+    mark_integration_connections_needs_reconnect__no_commit,
     set_oauth_client_credentials__no_commit,
     upsert_connection__no_commit,
 )
@@ -51,6 +56,7 @@ from onyx.integrations.connection_models import (
     OAUTH_CLIENT_INFO_KEY,
     OAUTH_METADATA_KEY,
     SIGN_IN_REJECTED_REASON,
+    SIGN_IN_SERVER_CHANGED_REASON,
     ConnectionSecret,
     OAuthClientCredentials,
     access_token_fingerprint,
@@ -63,7 +69,9 @@ from onyx.integrations.connection_models import (
 from onyx.oauth.authorization_attempt import generate_authorization_state
 from onyx.oauth.protocol import ensure_offline_access_auth_params
 from onyx.server.features.mcp.client_metadata import (
+    MCPOAuthClientRegistrationMetadata,
     is_mcp_oauth_cimd_client_id,
+    mcp_oauth_application_type,
     mcp_oauth_redirect_uri,
     validated_mcp_oauth_client_metadata_url,
 )
@@ -71,6 +79,7 @@ from onyx.server.features.mcp.credentials import (
     mcp_oauth_client_information_fingerprint,
 )
 from onyx.server.features.mcp.models import (
+    MCPAuthorizationServerIssuer,
     MCPPendingOAuthAuthorization,
     MCPServerConnection,
 )
@@ -118,6 +127,20 @@ class MCPRefreshLogContext(TypedDict):
 
 class MCPClientRegistrationConflict(Exception):
     """Another request persisted the shared client registration first."""
+
+
+class MCPEnteredClientIssuerChanged(OnyxError):
+    """The authorization server changed, and an admin entered the client.
+    Onyx does not replace a client that an admin entered."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            OnyxErrorCode.INVALID_INPUT,
+            "The MCP server now uses a different authorization server. An admin "
+            "must enter an OAuth client for the new server in the integration "
+            "settings.",
+            extra={"oauth_error": "issuer_changed"},
+        )
 
 
 class MCPRefreshSuperseded(Exception):
@@ -309,6 +332,9 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         # The refresh token the in-flight refresh attempt redeemed; guards the
         # invalid_grant discard against wiping a concurrently stored grant.
         self.redeemed_refresh_token: str | None = None
+        # The SDK model drops the raw issuer string and the RFC 9207 flag, so
+        # read both from the metadata response before the SDK parses it.
+        self.fetched_issuer: MCPAuthorizationServerIssuer | None = None
 
     async def async_auth_flow(
         self, request: httpx.Request
@@ -363,6 +389,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
                 response = yield pending
                 if pending is request and response.status_code == 401:
                     rejected_token_fingerprint = self._sent_token_fingerprint(request)
+                await self._record_metadata_issuer(pending, response)
                 try:
                     pending = await sdk_flow.asend(response)
                 except StopAsyncIteration:
@@ -372,6 +399,36 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             raise
         finally:
             await sdk_flow.aclose()
+
+    async def _record_metadata_issuer(
+        self, request: httpx.Request, response: httpx.Response
+    ) -> None:
+        if request.method != "GET" or response.status_code != 200:
+            return
+        metadata_urls = build_oauth_authorization_server_metadata_discovery_urls(
+            self.context.auth_server_url, self.context.server_url
+        )
+        if not any(request.url == httpx.URL(url) for url in metadata_urls):
+            return
+        try:
+            self.fetched_issuer = MCPAuthorizationServerIssuer.model_validate_json(
+                await response.aread()
+            )
+        except ValidationError:
+            self.fetched_issuer = None
+
+    def recorded_issuer(self) -> MCPAuthorizationServerIssuer | None:
+        """The issuer of the metadata that the SDK accepted in this flow.
+        None when the metadata came from storage or from entered endpoints."""
+        metadata = self.context.oauth_metadata
+        fetched = self.fetched_issuer
+        if (
+            metadata is None
+            or fetched is None
+            or not issuers_match(fetched.issuer, str(metadata.issuer))
+        ):
+            return None
+        return fetched
 
     def _sent_token_fingerprint(self, request: httpx.Request) -> str | None:
         """The fingerprint of the stored access token, when the request sent it."""
@@ -429,6 +486,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             authorization_url=authorization_url,
             state=state,
             code_verifier=pkce.code_verifier,
+            issuer=self.recorded_issuer(),
         )
 
     async def _perform_authorization_code_grant(self) -> tuple[str, str]:
@@ -650,6 +708,7 @@ def make_oauth_provider_with_storage(
     authorization_state_factory: Callable[[], str] = generate_authorization_state,
 ) -> OnyxOAuthClientProvider:
     """Build the shared provider for persisted or pending connections."""
+    redirect_uri = mcp_oauth_redirect_uri()
     client_metadata_url = (
         validated_mcp_oauth_client_metadata_url()
         if mcp_server.oauth_provider_mode is MCPOAuthProviderMode.AUTO_DISCOVERY
@@ -659,9 +718,10 @@ def make_oauth_provider_with_storage(
     provider = OnyxOAuthClientProvider(
         refresh_log_context=_refresh_log_context(mcp_server, connection_config_id),
         server_url=mcp_server.server_url,
-        client_metadata=OAuthClientMetadata(
+        client_metadata=MCPOAuthClientRegistrationMetadata(
             client_name=f"Onyx - {mcp_server.name}",
-            redirect_uris=[AnyUrl(mcp_oauth_redirect_uri())],
+            redirect_uris=[AnyUrl(redirect_uri)],
+            application_type=mcp_oauth_application_type(redirect_uri),
             grant_types=["authorization_code", "refresh_token"],
             response_types=["code"],
             scope=REQUESTED_SCOPE,  # TODO(evan): do we need to pass this in? maybe make configurable
@@ -936,7 +996,33 @@ class IntegrationTokenStorage(TokenStorage):
     def _client_information(
         self, db_session: Session
     ) -> OAuthClientInformationFull | None:
-        credentials = self._credentials(db_session)
+        oauth_client = get_oauth_client(db_session, self.integration_id)
+        if oauth_client is None:
+            return None
+        return self._client_information_of(oauth_client)
+
+    def _client_information_of(
+        self, oauth_client: IntegrationOAuthClient
+    ) -> OAuthClientInformationFull | None:
+        credentials = read_oauth_client(oauth_client)
+        client_info = self._stored_client_information(credentials)
+        if (
+            client_info is None
+            or client_info.issuer is not None
+            or oauth_client.provider_mode is not IntegrationOAuthProviderMode.DISCOVERY
+            or is_mcp_oauth_cimd_client_id(client_info.client_id)
+        ):
+            return client_info
+        # A registration from before issuer binding, or an entered client,
+        # belongs to the server whose metadata the last sign-in stored. The
+        # binding makes the SDK drop it when the server changes.
+        return client_info.model_copy(
+            update={"issuer": _stored_metadata_issuer(credentials)}
+        )
+
+    def _stored_client_information(
+        self, credentials: OAuthClientCredentials
+    ) -> OAuthClientInformationFull | None:
         stored_raw = credentials.registration.get(OAUTH_CLIENT_INFO_KEY)
         if stored_raw:
             client_info = OAuthClientInformationFull.model_validate(stored_raw)
@@ -969,6 +1055,8 @@ class IntegrationTokenStorage(TokenStorage):
     async def set_client_info(  # ty: ignore[invalid-method-override]
         self, info: OAuthClientInformationFull
     ) -> None:
+        """Stores a new registration. The SDK registers again only when no
+        client is stored or the stored client belongs to another issuer."""
         with get_session_with_current_tenant() as db_session:
             if self.check_settings_unchanged is not None:
                 self.check_settings_unchanged(db_session)
@@ -979,17 +1067,31 @@ class IntegrationTokenStorage(TokenStorage):
                 raise OnyxError(
                     OnyxErrorCode.NOT_FOUND, "The integration has no OAuth client."
                 )
-            registration = dict(read_oauth_client(oauth_client).registration)
-            existing_raw = registration.get(OAUTH_CLIENT_INFO_KEY)
-            if existing_raw is not None:
-                existing = OAuthClientInformationFull.model_validate(existing_raw)
-                usable = self.cimd_enabled or not is_mcp_oauth_cimd_client_id(
-                    existing.client_id
-                )
-                if usable and existing != info:
+            credentials = read_oauth_client(oauth_client)
+            registration = dict(credentials.registration)
+            existing = self._client_information_of(oauth_client)
+            if existing is not None and existing != info:
+                if registration.get(OAUTH_CLIENT_INFO_KEY) is None:
+                    raise MCPEnteredClientIssuerChanged()
+                if (
+                    existing.issuer is None
+                    or info.issuer is None
+                    or issuers_match(existing.issuer, info.issuer)
+                ):
                     raise MCPClientRegistrationConflict(
                         "Concurrent MCP client registration selected a different client"
                     )
+                # The grants of the old server do not work with the new
+                # client, so every connection must sign in again.
+                logger.info(
+                    "MCP authorization server changed for integration %s; "
+                    "replacing the client registration",
+                    self.integration_id,
+                )
+                mark_integration_connections_needs_reconnect__no_commit(
+                    db_session, self.integration_id, SIGN_IN_SERVER_CHANGED_REASON
+                )
+                registration.pop(OAUTH_METADATA_KEY, None)
             registration[OAUTH_CLIENT_INFO_KEY] = info.model_dump(mode="json")
             set_oauth_client_credentials__no_commit(
                 db_session,
@@ -999,6 +1101,12 @@ class IntegrationTokenStorage(TokenStorage):
                 registration=registration,
             )
             db_session.commit()
+
+
+def _stored_metadata_issuer(credentials: OAuthClientCredentials) -> str | None:
+    metadata = credentials.registration.get(OAUTH_METADATA_KEY)
+    issuer = metadata.get("issuer") if isinstance(metadata, dict) else None
+    return issuer if isinstance(issuer, str) else None
 
 
 def integration_mcp_server_connection(

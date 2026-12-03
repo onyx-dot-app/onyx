@@ -41,6 +41,7 @@ from onyx.integrations.connection_models import (
     IntegrationMCPAttempt,
     IntegrationOAuthAttemptPayload,
     IntegrationOAuthCallbackResult,
+    OAuthProviderError,
     preset_credentials_to_secret,
     read_oauth_client,
 )
@@ -64,7 +65,10 @@ from onyx.server.features.mcp.client_metadata import mcp_oauth_redirect_uri
 from onyx.server.features.mcp.credentials import (
     mcp_oauth_client_information_fingerprint,
 )
-from onyx.server.features.mcp.models import MCPPendingOAuthAuthorization
+from onyx.server.features.mcp.models import (
+    MCPAuthorizationServerIssuer,
+    MCPPendingOAuthAuthorization,
+)
 from onyx.server.features.mcp.oauth import (
     IntegrationTokenStorage,
     MCPClientRegistrationConflict,
@@ -412,6 +416,7 @@ def _start_mcp(
                 authorization_server_url=context.auth_server_url,
                 protocol_version=context.protocol_version,
                 scope=context.client_metadata.scope,
+                issuer=authorization.issuer,
             ),
         )
 
@@ -456,13 +461,17 @@ def _start_mcp(
 
 
 def complete_integration_oauth(
-    code: str,
+    code: str | None,
     state: str,
     user: User,
     db_session: Session,
     *,
+    iss: str | None = None,
+    provider_error: OAuthProviderError | None = None,
     token_may_manage: bool = True,
 ) -> IntegrationOAuthCallbackResult:
+    """Completes a sign-in from the parameters of the authorization response.
+    A provider error consumes the attempt and raises after the issuer check."""
     payload = INTEGRATION_OAUTH_ATTEMPTS.consume(
         owner_id=str(user.id), state=state
     ).payload
@@ -473,6 +482,22 @@ def complete_integration_oauth(
     if for_organization != payload.for_organization:
         _raise_settings_changed()
     oauth_client = _check_settings_unchanged(integration, payload, db_session)
+    _check_response_issuer(
+        integration, payload.mcp.issuer if payload.mcp else None, iss
+    )
+    if provider_error is not None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            provider_error.error_description
+            or f"{integration.name} did not complete the sign-in "
+            f"({provider_error.error}).",
+            extra={"oauth_error": provider_error.error},
+        )
+    if not code:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"{integration.name} returned no authorization code.",
+        )
     owner_id = _owner_id(user, for_organization)
 
     if integration.kind is IntegrationKind.MCP:
@@ -486,6 +511,44 @@ def complete_integration_oauth(
         for_organization=for_organization,
         return_path=payload.return_path,
     )
+
+
+def _check_response_issuer(
+    integration: Integration,
+    recorded: MCPAuthorizationServerIssuer | None,
+    iss: str | None,
+) -> None:
+    """RFC 9207 as the MCP authorization spec applies it: compare a present
+    ``iss`` exactly, and require it only when the server advertises it.
+    Without a recorded issuer (entered endpoints, presets) nothing is known
+    to compare against."""
+    if recorded is None:
+        return
+    if iss is None:
+        if recorded.authorization_response_iss_parameter_supported:
+            logger.warning(
+                "OAuth callback for integration %s has no iss", integration.id
+            )
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"The sign-in response for {integration.name} did not name its "
+                "authorization server. Try again. If this repeats, ask an admin "
+                "to check the integration's OAuth settings.",
+                extra={"oauth_error": "issuer_missing"},
+            )
+        return
+    if not secrets.compare_digest(iss.encode(), recorded.issuer.encode()):
+        logger.warning(
+            "OAuth callback for integration %s has a different iss", integration.id
+        )
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"The sign-in response for {integration.name} came from a different "
+            "authorization server than the one Onyx sent you to. Onyx did not "
+            "use it. Try again. If this repeats, ask an admin to check the "
+            "integration's OAuth settings.",
+            extra={"oauth_error": "issuer_mismatch"},
+        )
 
 
 def _raise_settings_changed() -> None:

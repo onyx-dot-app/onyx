@@ -29,7 +29,7 @@ type RequestBody =
   | { group_settings: IntegrationGroupSettingChange[] }
   | { enabled: boolean }
   | IntegrationSharesUpdate
-  | { code: string; state: string }
+  | IntegrationOAuthCallbackParams
   | { actions: Record<string, "allow" | null> }
   | { openapi_document: string }
   | { spec_url: string }
@@ -211,15 +211,27 @@ export async function deleteUserConnection(
   return res.json();
 }
 
-/** Exchanges the code of an OAuth callback. The code is single-use. */
+/** The query parameters of an OAuth authorization response. */
+export interface IntegrationOAuthCallbackParams {
+  state: string;
+  code: string | null;
+  iss: string | null;
+  error: string | null;
+  error_description: string | null;
+}
+
+/**
+ * Sends an OAuth callback to the backend, which checks the issuer before it
+ * exchanges the code or shows a provider error. The code is single-use.
+ */
 export async function completeIntegrationOAuth(
-  code: string,
-  state: string
+  params: IntegrationOAuthCallbackParams
 ): Promise<IntegrationOAuthCallbackResult> {
-  const res = await request(`${SWR_KEYS.integrations}/oauth/callback`, "POST", {
-    code,
-    state,
-  });
+  const res = await request(
+    `${SWR_KEYS.integrations}/oauth/callback`,
+    "POST",
+    params
+  );
   return res.json();
 }
 

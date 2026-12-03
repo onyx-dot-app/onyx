@@ -149,6 +149,33 @@ repeats the check at connect time and fails with `client_metadata_rejected`. The
 setup page then turns CIMD off and retries with DCR. The redirect URI and the
 metadata URL both come from the backend `WEB_DOMAIN`. If `WEB_DOMAIN` does not
 match the origin that users open, the provider rejects the callback.
+Dynamic registration sends `application_type`: `native` when the redirect host
+is loopback (a localhost `WEB_DOMAIN`), else `web`
+(`server/features/mcp/client_metadata.py:mcp_oauth_application_type`). The
+CIMD document carries it too.
+
+**Issuer binding.** A registration belongs to one authorization server
+issuer. The SDK stamps new registrations and drops a stored client whose issuer
+is not the server that protected resource metadata names. An unstamped stored
+client (an old DCR registration, or a client the admin entered, in
+`DISCOVERY` mode) gets the issuer of the stored metadata of the last sign-in
+(`server/features/mcp/oauth.py:IntegrationTokenStorage._client_information_of`).
+CIMD clients are portable and get no stamp. `IntegrationTokenStorage.set_client_info`
+then tells the cases apart: a new client with the same issuer is a concurrent
+registration (`MCPClientRegistrationConflict`, the start retries once); a new
+issuer replaces the registration, drops the stored metadata and sets every
+connection to Needs reconnect; an entered client is never replaced
+(`MCPEnteredClientIssuerChanged`, `oauth_error: issuer_changed`).
+
+**Callback issuer check (RFC 9207).** `OnyxOAuthClientProvider` reads the
+issuer string and `authorization_response_iss_parameter_supported` from the
+metadata response before the SDK parses it (`_record_metadata_issuer`), and the
+attempt stores them (`IntegrationMCPAttempt.issuer`). The callback compares a
+present `iss` exactly and rejects a missing one when the server advertises it
+(`integrations/oauth.py:_check_response_issuer`), before the token exchange or
+any display of a provider error. A rejected response still uses up the
+attempt. Entered endpoints, presets and manual clients have no recorded issuer
+and skip the check.
 
 **Integration connections.** `backend/onyx/integrations/connections.py` makes,
 stores, refreshes and applies the credentials of every integration (MCP server,

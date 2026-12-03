@@ -48,10 +48,30 @@ test("posts the code to the integration API and goes to the return path", async 
     )
   );
   expect(requestBody(fetchMock, "POST", CALLBACK)).toEqual({
-    code: "code-1",
     state: "attempt-1",
+    code: "code-1",
+    iss: null,
+    error: null,
+    error_description: null,
   });
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("forwards the issuer of the authorization response", async () => {
+  mockParams = new URLSearchParams({
+    code: "code-1",
+    state: "attempt-1",
+    iss: "https://auth.example.com",
+  });
+  const fetchMock = mockFetch({
+    [`POST ${CALLBACK}`]: { integration_id: 4, return_path: "/app" },
+  });
+  render(<IntegrationOAuthCallback />);
+  await waitFor(() => expect(mockLoadPage).toHaveBeenCalled());
+  expect(requestBody(fetchMock, "POST", CALLBACK)).toMatchObject({
+    code: "code-1",
+    iss: "https://auth.example.com",
+  });
 });
 
 test("goes to the Plugins page when the return path is not a page of the app", async () => {
@@ -92,13 +112,45 @@ test("shows the error of a failed exchange", async () => {
   expect(screen.getByText(copy.errorTitle)).toBeVisible();
 });
 
-test("a provider error sends no code", async () => {
+test("a provider error goes to the backend for the issuer check", async () => {
   mockParams = new URLSearchParams({
     error: "access_denied",
+    error_description: "<b>Call 555-0100</b>",
     state: "attempt-1",
+    iss: "https://evil.example.com",
+  });
+  const fetchMock = mockFetch({
+    [`POST ${CALLBACK}`]: new Response(
+      JSON.stringify({
+        detail: "The sign-in response came from a different server.",
+      }),
+      { status: 400 }
+    ),
+  });
+  render(<IntegrationOAuthCallback />);
+  expect(
+    await screen.findByText(
+      "The sign-in response came from a different server."
+    )
+  ).toBeVisible();
+  expect(screen.queryByText("<b>Call 555-0100</b>")).toBeNull();
+  expect(requestBody(fetchMock, "POST", CALLBACK)).toEqual({
+    state: "attempt-1",
+    code: null,
+    iss: "https://evil.example.com",
+    error: "access_denied",
+    error_description: "<b>Call 555-0100</b>",
+  });
+});
+
+test("a provider error without an attempt shows no provider text", async () => {
+  mockParams = new URLSearchParams({
+    error: "access_denied",
+    error_description: "Call 555-0100",
   });
   const fetchMock = mockFetch({});
   render(<IntegrationOAuthCallback />);
   expect(await screen.findByText(copy.cancelled)).toBeVisible();
+  expect(screen.queryByText("Call 555-0100")).toBeNull();
   expect(fetchMock).not.toHaveBeenCalled();
 });
