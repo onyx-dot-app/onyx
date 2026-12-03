@@ -1,7 +1,7 @@
 """add file_id to search_doc
 
 Revision ID: 6fb778103ec0
-Revises: db8e1bfe4729
+Revises: a3f9c27e5b14
 Create Date: 2026-12-03 09:24:14.633576
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = "6fb778103ec0"
-down_revision = "db8e1bfe4729"
+down_revision = "a3f9c27e5b14"
 branch_labels = None
 depends_on = None
 
