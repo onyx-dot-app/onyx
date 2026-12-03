@@ -193,7 +193,10 @@ and closes it before the search starts, so no request transaction stays open
 during the LLM, embedding and index calls. `ee/onyx/search/process_search_query.py`
 calls `search_pipeline` directly, with its own expansion and section target,
 and is the only caller of `FORCED_DOCUMENT_SET_NAMES` scope
-(`context/search/forced_document_set.py`). `backend/onyx/server/query_and_chat/query_backend.py:admin_search`
+(`context/search/forced_document_set.py`). It reads the search settings, access
+filters, federated sources and forced scope in one short session and passes them
+to `search_pipeline` as prefetched data, so expansion, retrieval and LLM
+selection hold no database connection. `backend/onyx/server/query_and_chat/query_backend.py:admin_search`
 calls the index directly for admin document inspection.
 
 ---
@@ -214,12 +217,12 @@ calls the index directly for admin document inspection.
    a chat turn before it starts. `SearchTool.search` makes the same check for
    every caller of the tool; in chat, its error becomes a tool result, not a
    user error ([[tools-framework#run-errors-become-results]]).
-   `SearchTool` calls `search_pipeline` with prefetched ACL filters and no
-   `db_session`, so the check in `context/search/pipeline.py:_build_index_filters`
-   does not run on that
-   path. It covers callers that pass a session, such as the EE Search page. Keep
-   the last two. Removing either lets a user replace the agent's document sets
-   with any name.
+   `ee/onyx/search/process_search_query.py:stream_search_query` makes it in its
+   prefetch session for the EE Search page. Both call `search_pipeline` with
+   prefetched ACL filters and no `db_session`, so the check in
+   `context/search/pipeline.py:_build_index_filters` runs only for a caller
+   that passes a session. Keep the last two. Removing either lets a user
+   replace the agent's document sets with any name.
 3. `slack-lane-unfiltered` **The Slack lane gets none of the index filters.**
    `tools/tool_implementations/search/search_tool.py:SearchTool._run_slack_search` gets no `effective_filters`, so time,
    document-set and agent filters do not limit Slack results. The token decides

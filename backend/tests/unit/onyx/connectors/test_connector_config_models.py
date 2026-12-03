@@ -64,18 +64,18 @@ def test_config_model_matches_connector_init(mapping: ConnectorMapping) -> None:
 
 def test_build_connector_kwargs_coerces_and_keeps_only_set_keys() -> None:
     kwargs = build_connector_kwargs(
-        DocumentSource.MOCK_CONNECTOR,
-        {"mock_server_host": "localhost", "mock_server_port": "8001"},
+        DocumentSource.DISCOURSE,
+        {"base_url": "https://forum.example.com", "batch_size": "8"},
     )
 
-    assert kwargs == {"mock_server_host": "localhost", "mock_server_port": 8001}
+    assert kwargs == {"base_url": "https://forum.example.com", "batch_size": 8}
 
 
 def test_build_connector_kwargs_passes_invalid_config_through() -> None:
-    invalid_config = {"mock_server_host": "localhost", "unknown_key": True}
+    invalid_config = {"base_url": "https://forum.example.com", "unknown_key": True}
 
     assert (
-        build_connector_kwargs(DocumentSource.MOCK_CONNECTOR, invalid_config)
+        build_connector_kwargs(DocumentSource.DISCOURSE, invalid_config)
         == invalid_config
     )
 

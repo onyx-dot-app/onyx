@@ -148,9 +148,7 @@ def _upload(
     return user_file
 
 
-def _open(
-    db_session: Session, user: User, file_id: str, etag: str | None = None
-) -> Response:
+def _open(user: User, file_id: str, etag: str | None = None) -> Response:
     """`GET /chat/file/{file_id}?preview=pdf`, with `etag` as If-None-Match."""
     return fetch_chat_file(
         file_id,
@@ -163,13 +161,12 @@ def _open(
         parsed=False,
         preview="pdf",
         user=user,
-        db_session=db_session,
     )
 
 
-def _make(db_session: Session, user: User, file_id: str) -> Response:
+def _make(user: User, file_id: str) -> Response:
     """`POST /chat/file/{file_id}/preview`."""
-    return make_chat_file_preview(file_id, user=user, db_session=db_session)
+    return make_chat_file_preview(file_id, user=user)
 
 
 def _body(response: Response) -> bytes:
@@ -232,7 +229,7 @@ def test_an_upload_converts_once_and_later_opens_serve_the_linked_pdf(
     upload = _upload(db_session, user, name, mime_type, b"office bytes")
     sandbox_id = str(get_or_create_sandbox(db_session, user.id).id)
 
-    first = _make(db_session, user, upload.file_id)
+    first = _make(user, upload.file_id)
 
     # The fake LibreOffice writes "%PDF-" and the source.
     assert first.status_code == 200
@@ -255,7 +252,7 @@ def test_an_upload_converts_once_and_later_opens_serve_the_linked_pdf(
     assert not user_can_access_chat_file(preview_file_id, user, db_session)
 
     # The GET by the user file's id serves the linked PDF.
-    again = _open(db_session, user, str(upload.id))
+    again = _open(user, str(upload.id))
 
     assert again.status_code == 200
     assert again.media_type == PDF_MIME_TYPE
@@ -287,8 +284,8 @@ def test_a_published_version_without_a_pdf_converts_and_links_it(
         target=ArtifactAtPath(chat_session_id=chat_session.id, path="/w/q3.pptx"),
     )
 
-    assert _body(_make(db_session, user, published.file_id)) == b"%PDF-deck"
-    assert _body(_make(db_session, user, published.file_id)) == b"%PDF-deck"
+    assert _body(_make(user, published.file_id)) == b"%PDF-deck"
+    assert _body(_make(user, published.file_id)) == b"%PDF-deck"
 
     assert len(_conversions(node)) == 1
     db_session.expire_all()
@@ -312,7 +309,7 @@ def test_a_user_without_access_gets_not_found_and_starts_no_render(
     upload = _upload(db_session, user, "deck.pptx", PRESENTATION_MIME_TYPE, b"deck")
     stranger = make_test_user("chat_file_preview_stranger")
 
-    assert _preview_error(lambda: _make(db_session, stranger, upload.file_id)) == (
+    assert _preview_error(lambda: _make(stranger, upload.file_id)) == (
         OnyxErrorCode.NOT_FOUND
     )
 
@@ -350,7 +347,7 @@ def test_a_file_with_no_possible_pdf_gets_preview_unavailable(
             db_session, user, "deck.pptx", PRESENTATION_MIME_TYPE, b"deck"
         ).file_id
 
-    assert _preview_error(lambda: _make(db_session, user, file_id)) == (
+    assert _preview_error(lambda: _make(user, file_id)) == (
         OnyxErrorCode.PREVIEW_UNAVAILABLE
     )
     assert _conversions(node) == []
@@ -386,7 +383,7 @@ def test_a_file_that_does_not_convert_gets_preview_unavailable(
     name = f"{uuid4().hex}.pptx"
     upload = _upload(db_session, user, name, PRESENTATION_MIME_TYPE, b"deck")
 
-    assert _preview_error(lambda: _make(db_session, user, upload.file_id)) == (
+    assert _preview_error(lambda: _make(user, upload.file_id)) == (
         OnyxErrorCode.PREVIEW_UNAVAILABLE
     )
 
@@ -421,7 +418,7 @@ def test_a_sandbox_that_cannot_convert_now_gets_a_retryable_error(
     name = f"{uuid4().hex}.pptx"
     upload = _upload(db_session, user, name, PRESENTATION_MIME_TYPE, b"deck")
 
-    assert _preview_error(lambda: _make(db_session, user, upload.file_id)) == error_code
+    assert _preview_error(lambda: _make(user, upload.file_id)) == error_code
     assert error_code.status_code == 503
 
     assert _linked_preview(db_session, upload.id) is None
@@ -452,12 +449,12 @@ def test_the_open_that_links_second_serves_its_pdf_and_deletes_only_its_copy(
 
     monkeypatch.setattr(file_preview, "link_chat_file_preview", link_after_the_winner)
 
-    assert _body(_make(db_session, user, upload.file_id)) == b"%PDF-deck"
+    assert _body(_make(user, upload.file_id)) == b"%PDF-deck"
 
     assert _linked_preview(db_session, upload.id) == winner
     assert _preview_records(db_session, name) == [winner]
     monkeypatch.setattr(file_preview, "link_chat_file_preview", real_link)
-    assert _body(_make(db_session, user, upload.file_id)) == b"%PDF-winner"
+    assert _body(_make(user, upload.file_id)) == b"%PDF-winner"
     assert len(_conversions(node)) == 1
 
 
@@ -479,7 +476,7 @@ def test_the_link_updates_only_the_oldest_user_file_of_a_shared_file(
     oldest, newest = sorted([upload.id, other.id])
 
     # The request names the newest user file.
-    assert _body(_make(db_session, user, str(newest))) == b"%PDF-deck"
+    assert _body(_make(user, str(newest))) == b"%PDF-deck"
 
     assert _linked_preview(db_session, oldest) is not None
     assert _linked_preview(db_session, newest) is None
@@ -498,7 +495,7 @@ def test_a_link_that_fails_deletes_the_saved_pdf(
     monkeypatch.setattr(file_preview, "link_chat_file_preview", fail)
 
     with pytest.raises(RuntimeError, match="the database is gone"):
-        _make(db_session, user, upload.file_id)
+        _make(user, upload.file_id)
 
     assert _preview_records(db_session, name) == []
 
@@ -519,7 +516,7 @@ def test_a_render_bug_is_not_a_retryable_error(
     monkeypatch.setattr(sandbox, "render_preview", broken)
 
     with pytest.raises(ValueError, match="a bug"):
-        _make(db_session, user, upload.file_id)
+        _make(user, upload.file_id)
 
 
 @pytest.mark.usefixtures("sandbox")
@@ -530,7 +527,7 @@ def test_a_user_file_being_deleted_gets_no_conversion(
     upload.status = UserFileStatus.DELETING
     db_session.commit()
 
-    assert _preview_error(lambda: _make(db_session, user, upload.file_id)) == (
+    assert _preview_error(lambda: _make(user, upload.file_id)) == (
         OnyxErrorCode.PREVIEW_UNAVAILABLE
     )
 
@@ -563,7 +560,7 @@ def test_a_reader_of_a_public_chat_converts_in_the_owners_sandbox(
     )
     reader = make_test_user("chat_file_preview_reader")
 
-    first = _make(db_session, reader, published.file_id)
+    first = _make(reader, published.file_id)
 
     assert first.status_code == 200
     assert _body(first) == b"%PDF-deck"
@@ -574,7 +571,7 @@ def test_a_reader_of_a_public_chat_converts_in_the_owners_sandbox(
         == []
     )
 
-    assert _body(_open(db_session, user, published.file_id)) == b"%PDF-deck"
+    assert _body(_open(user, published.file_id)) == b"%PDF-deck"
 
     assert len(_conversions(node)) == 1
 
@@ -593,26 +590,26 @@ def test_the_get_serves_only_a_stored_pdf(
     notes = _upload(db_session, user, "notes.md", "text/markdown", b"notes")
     stranger = make_test_user("chat_file_preview_stranger")
 
-    assert _preview_error(lambda: _open(db_session, user, upload.file_id)) == (
+    assert _preview_error(lambda: _open(user, upload.file_id)) == (
         OnyxErrorCode.PREVIEW_NOT_READY
     )
-    assert _preview_error(lambda: _open(db_session, stranger, upload.file_id)) == (
+    assert _preview_error(lambda: _open(stranger, upload.file_id)) == (
         OnyxErrorCode.NOT_FOUND
     )
-    assert _preview_error(lambda: _open(db_session, user, notes.file_id)) == (
+    assert _preview_error(lambda: _open(user, notes.file_id)) == (
         OnyxErrorCode.PREVIEW_UNAVAILABLE
     )
     assert _conversions(node) == []
     assert _linked_preview(db_session, upload.id) is None
 
-    _make(db_session, user, upload.file_id)
-    stored = _open(db_session, user, upload.file_id)
+    _make(user, upload.file_id)
+    stored = _open(user, upload.file_id)
 
     etag = f'"{upload.file_id}-preview-pdf-{chat_backend.RESPONSE_POLICY_VERSION}"'
     assert stored.status_code == 200
     assert stored.headers["etag"] == etag
     assert _body(stored) == b"%PDF-deck"
-    assert _open(db_session, user, upload.file_id, etag=etag).status_code == 304
+    assert _open(user, upload.file_id, etag=etag).status_code == 304
     assert len(_conversions(node)) == 1
 
 

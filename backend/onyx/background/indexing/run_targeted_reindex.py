@@ -118,8 +118,8 @@ def _flush_batch(
     distinguishable in logs and sentry breadcrumbs.
 
     Returns `(landed_doc_ids, failures by doc_id)`. The pipeline's adapter
-    already wraps writes in `prepare_to_modify_documents`, so concurrent
-    full-crawl writes on the same docs are safely serialized.
+    holds a write lock on each document, so concurrent full-crawl writes on
+    the same docs are safely serialized.
     """
     if not documents:
         return set(), {}

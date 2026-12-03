@@ -560,211 +560,204 @@ class OpenURLTool(Tool):
             )
             urls = urls[:MAX_URLS_PER_CALL]
 
-        with get_session_with_current_tenant() as db_session:
-            url_to_doc_id: dict[str, str] = {}
-            timeout_occurred = [False]
-            # Each requested URL by its normalized form, as crawled pages
-            # name it.
-            requested_by_normalized: dict[str, list[str]] = {}
-            for url in urls:
-                requested_by_normalized.setdefault(
-                    normalize_web_content_url(url), []
-                ).append(url)
-            # Every page the crawl fetched, as it arrives. A timeout returns
-            # these, so the pages the display showed are also in the result.
-            fetched_pages: list[OpenedPage] = []
-            # Once the result takes its snapshot, a worker that timed out
-            # may neither add nor show a page.
-            pages_lock = threading.Lock()
-            pages_closed = [False]
+        url_to_doc_id: dict[str, str] = {}
+        timeout_occurred = [False]
+        # Each requested URL by its normalized form, as crawled pages
+        # name it.
+        requested_by_normalized: dict[str, list[str]] = {}
+        for url in urls:
+            requested_by_normalized.setdefault(
+                normalize_web_content_url(url), []
+            ).append(url)
+        # Every page the crawl fetched, as it arrives. A timeout returns
+        # these, so the pages the display showed are also in the result.
+        fetched_pages: list[OpenedPage] = []
+        # Once the result takes its snapshot, a worker that timed out
+        # may neither add nor show a page.
+        pages_lock = threading.Lock()
+        pages_closed = [False]
 
-            def _on_crawled(url: str, page: OpenedPage, report: bool) -> None:
+        def _on_crawled(url: str, page: OpenedPage, report: bool) -> None:
+            with pages_lock:
+                if pages_closed[0]:
+                    return
+                fetched_pages.append(page)
+                if report:
+                    _report_opened(
+                        invocation,
+                        [page.section],
+                        requested_by_normalized.get(normalize_web_content_url(url), []),
+                    )
+
+        def _close_pages() -> list[OpenedPage]:
+            """The pages fetched so far; later ones are dropped."""
+            with pages_lock:
+                pages_closed[0] = True
+                return list(fetched_pages)
+
+        def _timeout_handler(
+            index: int,  # noqa: ARG001
+            func: Any,  # noqa: ARG001
+            args: tuple[Any, ...],  # noqa: ARG001
+        ) -> None:
+            timeout_occurred[0] = True
+            return None
+
+        if DISABLE_VECTOR_DB:
+            if self._web_fetch_disabled:
+                # No index to serve from and crawling is off — nothing to do.
+                # (construct_tools normally drops the tool in this config;
+                # this is a defensive fallback.)
+                return ToolResult(content=WEB_FETCH_DISABLED_REASON, is_error=True)
+            # Crawl-only: no indexed retrieval / link-based fallback without a vector DB.
+            crawled_result = run_functions_tuples_in_parallel(
+                [
+                    (
+                        self._fetch_web_content,
+                        (
+                            urls,
+                            context.url_snippet_map,
+                            lambda url, page: _on_crawled(url, page, True),
+                        ),
+                    )
+                ],
+                allow_failures=True,
+                timeout=OPEN_URL_TIMEOUT_SECONDS,
+                timeout_callback=_timeout_handler,
+            )[0]
+            indexed_result = IndexedRetrievalResult(
+                sections=[], missing_document_ids=[]
+            )
+            fetched_so_far = _close_pages()
+            crawled_pages, failed_web_fetches = crawled_result or (
+                fetched_so_far,
+                [],
+            )
+
+            if (
+                timeout_occurred[0]
+                and not indexed_result.sections
+                and not crawled_pages
+            ):
+                return ToolResult(content="The call timed out", is_error=True)
+        else:
+            # A short session for the URL and access filter reads only: the
+            # crawl and the index reads hold no connection.
+            with get_session_with_current_tenant() as db_session:
+                url_requests, unresolved_urls = _resolve_urls_to_document_ids(
+                    urls, db_session
+                )
+                filters = self._build_index_filters(db_session)
+
+            all_requests = _dedupe_document_requests(url_requests)
+
+            for request in url_requests:
+                if request.original_url:
+                    url_to_doc_id[request.original_url] = request.document_id
+
+            def _retrieve_indexed_with_filters(
+                requests: list[IndexedDocumentRequest],
+            ) -> IndexedRetrievalResult:
+                result = self._retrieve_indexed_documents_with_filters(
+                    requests, filters
+                )
+                # The merge below prefers an indexed page with content.
+                opened_sections = [
+                    section for section in result.sections if section.combined_content
+                ]
+                opened_ids = {
+                    section.center_chunk.document_id for section in opened_sections
+                }
                 with pages_lock:
-                    if pages_closed[0]:
-                        return
-                    fetched_pages.append(page)
-                    if report:
+                    if not pages_closed[0]:
                         _report_opened(
                             invocation,
-                            [page.section],
-                            requested_by_normalized.get(
-                                normalize_web_content_url(url), []
-                            ),
+                            opened_sections,
+                            [
+                                url
+                                for url, document_id in url_to_doc_id.items()
+                                if document_id in opened_ids
+                            ],
                         )
+                return result
 
-            def _close_pages() -> list[OpenedPage]:
-                """The pages fetched so far; later ones are dropped."""
-                with pages_lock:
-                    pages_closed[0] = True
-                    return list(fetched_pages)
+            # An indexed copy of a URL wins over its crawl, so a crawled
+            # page shows at once only when its URL has no indexed copy.
+            indexed_urls = {normalize_web_content_url(url) for url in url_to_doc_id}
 
-            def _timeout_handler(
-                index: int,  # noqa: ARG001
-                func: Any,  # noqa: ARG001
-                args: tuple[Any, ...],  # noqa: ARG001
-            ) -> None:
-                timeout_occurred[0] = True
-                return None
+            def _report_crawled(url: str, page: OpenedPage) -> None:
+                _on_crawled(
+                    url, page, normalize_web_content_url(url) not in indexed_urls
+                )
 
-            if DISABLE_VECTOR_DB:
-                if self._web_fetch_disabled:
-                    # No index to serve from and crawling is off — nothing to do.
-                    # (construct_tools normally drops the tool in this config;
-                    # this is a defensive fallback.)
-                    return ToolResult(content=WEB_FETCH_DISABLED_REASON, is_error=True)
-                # Crawl-only: no indexed retrieval / link-based fallback without a vector DB.
-                crawled_result = run_functions_tuples_in_parallel(
-                    [
-                        (
-                            self._fetch_web_content,
-                            (
-                                urls,
-                                context.url_snippet_map,
-                                lambda url, page: _on_crawled(url, page, True),
-                            ),
-                        )
-                    ],
+            if self._web_fetch_disabled:
+                # Indexed-only: never crawl. Unresolved URLs are seeded as
+                # failed (with the disabled reason) so the link-based
+                # fallback below still gets a chance to serve them from the
+                # index; whatever it can't rescue is reported as
+                # unavailable rather than silently fetched from the web.
+                indexed_result = run_functions_tuples_in_parallel(
+                    [(_retrieve_indexed_with_filters, (all_requests,))],
                     allow_failures=True,
                     timeout=OPEN_URL_TIMEOUT_SECONDS,
                     timeout_callback=_timeout_handler,
                 )[0]
-                indexed_result = IndexedRetrievalResult(
-                    sections=[], missing_document_ids=[]
-                )
-                fetched_so_far = _close_pages()
-                crawled_pages, failed_web_fetches = crawled_result or (
-                    fetched_so_far,
+                crawled_result = (
                     [],
+                    [
+                        FailedFetch(url=url, failure_reason=WEB_FETCH_DISABLED_REASON)
+                        for url in unresolved_urls
+                    ],
                 )
-
-                if (
-                    timeout_occurred[0]
-                    and not indexed_result.sections
-                    and not crawled_pages
-                ):
-                    return ToolResult(content="The call timed out", is_error=True)
             else:
-                url_requests, unresolved_urls = _resolve_urls_to_document_ids(
-                    urls, db_session
+                # Indexed + crawl in parallel; allow_failures keeps partial results.
+                indexed_result, crawled_result = run_functions_tuples_in_parallel(
+                    [
+                        (_retrieve_indexed_with_filters, (all_requests,)),
+                        (
+                            self._fetch_web_content,
+                            (urls, context.url_snippet_map, _report_crawled),
+                        ),
+                    ],
+                    allow_failures=True,
+                    timeout=OPEN_URL_TIMEOUT_SECONDS,
+                    timeout_callback=_timeout_handler,
                 )
 
-                all_requests = _dedupe_document_requests(url_requests)
-
-                for request in url_requests:
-                    if request.original_url:
-                        url_to_doc_id[request.original_url] = request.document_id
-
-                # Build filters before parallel execution (session-safe)
-                filters = self._build_index_filters(db_session)
-
-                def _retrieve_indexed_with_filters(
-                    requests: list[IndexedDocumentRequest],
-                ) -> IndexedRetrievalResult:
-                    result = self._retrieve_indexed_documents_with_filters(
-                        requests, filters
-                    )
-                    # The merge below prefers an indexed page with content.
-                    opened_sections = [
-                        section
-                        for section in result.sections
-                        if section.combined_content
-                    ]
-                    opened_ids = {
-                        section.center_chunk.document_id for section in opened_sections
-                    }
-                    with pages_lock:
-                        if not pages_closed[0]:
-                            _report_opened(
-                                invocation,
-                                opened_sections,
-                                [
-                                    url
-                                    for url, document_id in url_to_doc_id.items()
-                                    if document_id in opened_ids
-                                ],
-                            )
-                    return result
-
-                # An indexed copy of a URL wins over its crawl, so a crawled
-                # page shows at once only when its URL has no indexed copy.
-                indexed_urls = {normalize_web_content_url(url) for url in url_to_doc_id}
-
-                def _report_crawled(url: str, page: OpenedPage) -> None:
-                    _on_crawled(
-                        url, page, normalize_web_content_url(url) not in indexed_urls
-                    )
-
-                if self._web_fetch_disabled:
-                    # Indexed-only: never crawl. Unresolved URLs are seeded as
-                    # failed (with the disabled reason) so the link-based
-                    # fallback below still gets a chance to serve them from the
-                    # index; whatever it can't rescue is reported as
-                    # unavailable rather than silently fetched from the web.
-                    indexed_result = run_functions_tuples_in_parallel(
-                        [(_retrieve_indexed_with_filters, (all_requests,))],
-                        allow_failures=True,
-                        timeout=OPEN_URL_TIMEOUT_SECONDS,
-                        timeout_callback=_timeout_handler,
-                    )[0]
-                    crawled_result = (
-                        [],
-                        [
-                            FailedFetch(
-                                url=url, failure_reason=WEB_FETCH_DISABLED_REASON
-                            )
-                            for url in unresolved_urls
-                        ],
-                    )
-                else:
-                    # Indexed + crawl in parallel; allow_failures keeps partial results.
-                    indexed_result, crawled_result = run_functions_tuples_in_parallel(
-                        [
-                            (_retrieve_indexed_with_filters, (all_requests,)),
-                            (
-                                self._fetch_web_content,
-                                (urls, context.url_snippet_map, _report_crawled),
-                            ),
-                        ],
-                        allow_failures=True,
-                        timeout=OPEN_URL_TIMEOUT_SECONDS,
-                        timeout_callback=_timeout_handler,
-                    )
-
-                indexed_result = indexed_result or IndexedRetrievalResult(
-                    sections=[], missing_document_ids=[]
-                )
-                fetched_so_far = _close_pages()
-                crawled_pages, failed_web_fetches = crawled_result or (
-                    fetched_so_far,
-                    [],
-                )
-
-                # Before link-based fallback (retries index retrieval with no timeout).
-                if (
-                    timeout_occurred[0]
-                    and not indexed_result.sections
-                    and not crawled_pages
-                ):
-                    return ToolResult(content="The call timed out", is_error=True)
-
-                # Last-resort: link-based lookup when doc-ID resolve + crawl both fail.
-                failed_web_fetches = self._fallback_link_lookup(
-                    unresolved_urls=unresolved_urls,
-                    failed_web_fetches=failed_web_fetches,
-                    db_session=db_session,
-                    indexed_result=indexed_result,
-                    url_to_doc_id=url_to_doc_id,
-                    filters=filters,
-                )
-
-            # Prefer indexed when available, else crawled
-            opened = self._merge_indexed_and_crawled_results(
-                indexed_result.sections,
-                crawled_pages,
-                url_to_doc_id,
-                urls,
-                failed_web_fetches,
+            indexed_result = indexed_result or IndexedRetrievalResult(
+                sections=[], missing_document_ids=[]
             )
+            fetched_so_far = _close_pages()
+            crawled_pages, failed_web_fetches = crawled_result or (
+                fetched_so_far,
+                [],
+            )
+
+            # Before link-based fallback (retries index retrieval with no timeout).
+            if (
+                timeout_occurred[0]
+                and not indexed_result.sections
+                and not crawled_pages
+            ):
+                return ToolResult(content="The call timed out", is_error=True)
+
+            # Last-resort: link-based lookup when doc-ID resolve + crawl both fail.
+            failed_web_fetches = self._fallback_link_lookup(
+                unresolved_urls=unresolved_urls,
+                failed_web_fetches=failed_web_fetches,
+                indexed_result=indexed_result,
+                url_to_doc_id=url_to_doc_id,
+                filters=filters,
+            )
+
+        # Prefer indexed when available, else crawled
+        opened = self._merge_indexed_and_crawled_results(
+            indexed_result.sections,
+            crawled_pages,
+            url_to_doc_id,
+            urls,
+            failed_web_fetches,
+        )
         inference_sections = [page.section for page in opened]
 
         if not inference_sections:
@@ -871,7 +864,6 @@ class OpenURLTool(Tool):
         self,
         unresolved_urls: list[str],
         failed_web_fetches: list[FailedFetch],
-        db_session: Session,
         indexed_result: IndexedRetrievalResult,
         url_to_doc_id: dict[str, str],
         filters: IndexFilters,
@@ -881,7 +873,6 @@ class OpenURLTool(Tool):
         Args:
             unresolved_urls: URLs that couldn't be resolved to document IDs
             failed_web_fetches: URLs that failed crawling, with per-URL reasons
-            db_session: Database session
             indexed_result: Result object to update with found sections
             url_to_doc_id: Mapping to update with resolved URLs
             filters: Pre-built index filters for document retrieval
@@ -898,7 +889,8 @@ class OpenURLTool(Tool):
         if not fallback_urls:
             return failed_web_fetches
 
-        fallback_requests = _lookup_document_ids_by_link(fallback_urls, db_session)
+        with get_session_with_current_tenant() as db_session:
+            fallback_requests = _lookup_document_ids_by_link(fallback_urls, db_session)
 
         if not fallback_requests:
             return failed_web_fetches

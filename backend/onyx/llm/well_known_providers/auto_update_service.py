@@ -9,10 +9,12 @@ import httpx
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import AUTO_LLM_CONFIG_URL
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LLMModelFlowType
 from onyx.db.llm import (
     fetch_auto_mode_providers,
     fetch_default_model,
+    get_llm_provider_by_pk,
     set_model_visibility,
     sync_auto_mode_models,
     update_default_model,
@@ -84,8 +86,11 @@ def fetch_llm_recommendations_from_github(
         return None
 
 
-def sync_auto_update_providers(db_session: Session) -> dict[str, int]:
+def sync_auto_update_providers() -> dict[str, int]:
     """Sync every auto-update provider with its lab's model catalog.
+
+    The catalog fetches hold no database connection: the providers are read
+    in one short session, and each provider's changes are written in another.
 
     Returns a dict of provider id -> number of changes made.
     """
@@ -94,11 +99,12 @@ def sync_auto_update_providers(db_session: Session) -> dict[str, int]:
         get_recommendations,
     )
 
-    providers = [
-        provider
-        for provider in fetch_auto_mode_providers(db_session)
-        if provider.provider in AUTO_UPDATE_PROVIDERS
-    ]
+    with get_session_with_current_tenant() as db_session:
+        providers = [
+            provider
+            for provider in fetch_auto_mode_providers(db_session)
+            if provider.provider in AUTO_UPDATE_PROVIDERS
+        ]
     if not providers:
         return {}
 
@@ -108,12 +114,20 @@ def sync_auto_update_providers(db_session: Session) -> dict[str, int]:
     offered_by_provider: dict[int, set[str]] = {}
     for provider in providers:
         catalog = fetch_latest_models_for_provider(provider.provider)
-        changes = _sync_catalog(db_session, provider, recommendations, catalog)
-        if IS_PLAYGROUND:
-            offered = _offered_on_playground(provider, recommendations, catalog)
-            if offered is not None:
-                offered_by_provider[provider.id] = offered
-                changes += set_model_visibility(db_session, provider, offered)
+        if catalog is None:
+            continue
+        with get_session_with_current_tenant() as db_session:
+            current = get_llm_provider_by_pk(db_session, provider.id)
+            # The admin can delete the provider or turn auto-update off
+            # during the fetch.
+            if current is None or not current.is_auto_mode:
+                continue
+            changes = _sync_catalog(db_session, current, recommendations, catalog)
+            if IS_PLAYGROUND:
+                offered = _offered_on_playground(current, recommendations, catalog)
+                if offered is not None:
+                    offered_by_provider[current.id] = offered
+                    changes += set_model_visibility(db_session, current, offered)
         if changes:
             results[str(provider.id)] = changes
             logger.info(
@@ -121,10 +135,18 @@ def sync_auto_update_providers(db_session: Session) -> dict[str, int]:
                 changes,
                 provider.name or provider.provider,
             )
-    if IS_PLAYGROUND:
-        _replace_unoffered_chat_default(
-            db_session, providers, recommendations, offered_by_provider
-        )
+    if offered_by_provider:
+        with get_session_with_current_tenant() as db_session:
+            _replace_unoffered_chat_default(
+                db_session,
+                [
+                    provider
+                    for provider in fetch_auto_mode_providers(db_session)
+                    if provider.id in offered_by_provider
+                ],
+                recommendations,
+                offered_by_provider,
+            )
     return results
 
 
@@ -132,12 +154,10 @@ def _sync_catalog(
     db_session: Session,
     provider: LLMProvider,
     recommendations: LLMRecommendations,
-    catalog: list[str] | None,
+    catalog: list[str],
 ) -> int:
     """Add the models the lab released since the last sync and remove the ones
     it retired. Returns the number of changes."""
-    if catalog is None:
-        return 0
     try:
         seen = _load_seen_catalog(provider)
     except ValueError:
@@ -169,7 +189,7 @@ def _sync_catalog(
 def _offered_on_playground(
     provider: LLMProvider,
     recommendations: LLMRecommendations,
-    catalog: list[str] | None,
+    catalog: list[str],
 ) -> set[str] | None:
     """The provider's models the playground shows: exactly those its price
     rule offers. The rule owns visibility there, since playground admins cannot
@@ -178,12 +198,9 @@ def _offered_on_playground(
     qualifying is hidden.
 
     Only models in the lab's current catalog count: a retired model kept
-    hidden because an agent still uses it stays hidden. None without a
-    catalog, so that run changes nothing, and None for a provider on the
-    tenant's own key: the rule, like the playground's model check, only bounds
-    what runs on Onyx's keys."""
-    if catalog is None:
-        return None
+    hidden because an agent still uses it stays hidden. None for a provider
+    on the tenant's own key: the rule, like the playground's model check, only
+    bounds what runs on Onyx's keys."""
     api_key = provider.api_key.get_value(apply_mask=False) if provider.api_key else None
     if not is_onyx_managed_api_key(api_key):
         return None

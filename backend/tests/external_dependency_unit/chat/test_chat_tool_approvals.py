@@ -1674,9 +1674,7 @@ def test_a_response_that_parks_after_its_chat_was_deleted_ends(
     assert owned.run.wait_until_settled(10).status == RunStatus.SUSPENDED
     assert owned.run.wait_for_idle(10)
 
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=False, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=False, user=chat.user)
     owned.owner.poll_control()
 
     assert owned.run.wait_until_settled(10).status == RunStatus.CANCELLED
@@ -1722,9 +1720,7 @@ def test_soft_deleting_a_chat_ends_its_parked_response_and_its_dump(
     _hand_off(_program(chat, owned_runs, _gated_function(chat, [])))
     assert len(dumps()) == 1
 
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=False, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=False, user=chat.user)
 
     db_session.expire_all()
     response = db_session.get(ChatMessage, chat.response_id)

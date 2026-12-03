@@ -139,11 +139,45 @@ jobs:
             # A PR that only deletes test directories still needs a matrix.
             [ -n "$selected" ] || selected="$all"
           fi
-          dirs=$(echo "$selected" | jq -R -s -c 'split("\n") | map(select(length > 0))')
-          echo "Test directories: $dirs"
+          # These directories need their own job setup, so each runs alone:
+          # auth starts the mock OIDC server, craft_helm needs Helm, and utils
+          # needs Chromium. The other directories run as one pool, which
+          # pytest-split cuts into jobs of equal duration with
+          # backend/tests/external_dependency_unit/.test_durations.
+          solo_dirs="auth craft_helm utils"
+          declare -A splits=([craft_helm]=3)
+          pool_jobs=22
+
+          jobs=""
+          pool_paths=""
+          pool_dirs=0
+          # Args: job name, setup directory, pytest paths, job count.
+          add_jobs() {
+            for group in $(seq 1 "$4"); do
+              name="$1"
+              [ "$4" -eq 1 ] || name="$1-$group"
+              jobs="$jobs{\"name\":\"$name\",\"dir\":\"$2\",\"paths\":\"$3\",\"splits\":$4,\"group\":$group},"
+            done
+          }
+          for dir in $selected; do
+            if [[ " $solo_dirs " == *" $dir "* ]]; then
+              add_jobs "$dir" "$dir" "$root/$dir" "${splits[$dir]:-1}"
+            else
+              pool_paths="$pool_paths $root/$dir"
+              pool_dirs=$((pool_dirs + 1))
+            fi
+          done
+          if [ "$pool_dirs" -gt 0 ]; then
+            # A PR that runs only a few directories does not need the whole pool.
+            [ "$pool_dirs" -ge "$pool_jobs" ] || pool_jobs=$pool_dirs
+            add_jobs pool "" "${pool_paths# }" "$pool_jobs"
+          fi
+          dirs="[${jobs%,}]"
+          echo "Test jobs: $(jq -c 'map(.name)' <<<"$dirs")"
           echo "test-dirs=$dirs" >> "$GITHUB_OUTPUT"
 
   external-dependency-unit-tests:
+    name: external-dependency-unit-tests (${{ matrix.test-dir.name }})
     needs: discover-test-dirs
     if: needs.discover-test-dirs.outputs.skip_reason == '' && needs.discover-test-dirs.outputs.relevant == 'true'
     # Use larger runner with more resources for OpenSearch
@@ -185,17 +219,17 @@ jobs:
             backend/requirements/ee.txt
 
       - name: Install Chromium for browser request tests
-        if: matrix.test-dir == 'utils'
+        if: matrix.test-dir.dir == 'utils'
         run: python -m playwright install --with-deps chromium
 
       - name: Setup Helm
-        if: matrix.test-dir == 'craft_helm'
+        if: matrix.test-dir.dir == 'craft_helm'
         uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # ratchet:azure/setup-helm@v5.0.1
         with:
           version: v3.19.0
 
       - name: Build Helm chart dependencies
-        if: matrix.test-dir == 'craft_helm'
+        if: matrix.test-dir.dir == 'craft_helm'
         run: |
           # Register every repo the lockfile pins, then vendor the deps the
           # pod-spec tests need to render the chart (charts/*.tgz is gitignored).
@@ -240,13 +274,19 @@ jobs:
 
       - name: Run migrations
         working-directory: backend
+        env:
+          # With no AUTH_TYPE, a migration installs a trigger that fires on
+          # the first user insert and then drops itself. An insert of two
+          # users fails on it, so a job passed only when a test with a
+          # one-user insert ran first.
+          AUTH_TYPE: basic
         run: |
           alembic upgrade head
 
       # A real OIDC server for the live multi-provider login test. Auth leg only.
       # Fail if it never becomes ready, otherwise the live tests would silently skip.
       - name: Start mock OIDC server
-        if: matrix.test-dir == 'auth'
+        if: matrix.test-dir.dir == 'auth'
         run: |
           docker run -d --name mock-oidc -p 8086:8080 \
             ghcr.io/navikt/mock-oauth2-server:2.1.10
@@ -258,18 +298,46 @@ jobs:
           curl -sf "$ready" >/dev/null \
             || { echo "mock OIDC server never became ready"; exit 1; }
 
-      - name: Run Tests for ${{ matrix.test-dir }}
+      - name: Run Tests for ${{ matrix.test-dir.name }}
         shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"
         env:
-          TEST_DIR: ${{ matrix.test-dir }}
+          TEST_PATHS: ${{ matrix.test-dir.paths }}
+          SPLITS: ${{ matrix.test-dir.splits }}
+          GROUP: ${{ matrix.test-dir.group }}
         run: |
+          # `--durations-path=` with the equals sign: a separate path argument
+          # would move the pytest rootdir, and the test ids with it.
+          STATUS=0
+          # shellcheck disable=SC2086
           py.test \
             --durations=8 \
             -o junit_family=xunit2 \
             -xv \
             --ff \
             -m "not nightly" \
-            backend/tests/external_dependency_unit/${TEST_DIR}
+            --splits "$SPLITS" --group "$GROUP" \
+            --durations-path=backend/tests/external_dependency_unit/.test_durations \
+            --store-durations --clean-durations \
+            $TEST_PATHS || STATUS=$?
+          # pytest-split can leave the last groups empty, and pytest exits 5
+          # when it collects no tests. Group 1 always has tests.
+          if [ "$STATUS" -eq 5 ] && [ "$GROUP" != "1" ]; then
+            echo "No tests in this group."
+            STATUS=0
+          fi
+          exit "$STATUS"
+
+      # Merge these files to refresh the committed .test_durations. A failed
+      # job still uploads the tests it ran.
+      - name: Upload test durations
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: test-durations-${{ matrix.test-dir.name }}
+          path: backend/tests/external_dependency_unit/.test_durations
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Collect Docker logs on failure
         if: failure()
@@ -294,6 +362,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: docker-logs-${{ matrix.test-dir }}
+          name: docker-logs-${{ matrix.test-dir.name }}
           path: docker-logs/
           retention-days: 7
