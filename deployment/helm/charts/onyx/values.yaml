@@ -189,8 +189,8 @@ opensearch:
   # ActiveProcessorCount sets the processor count that OpenSearch sizes its
   # thread pools and GC threads from. Without a CPU limit, the JVM otherwise
   # uses every core of the node. Keep it in this value when you override it.
-  # If you set resources.limits.cpu, set it to that limit, or remove it so the
-  # JVM reads the limit.
+  # If you set resources.limits.cpu, set it to that limit in whole cores (2 for
+  # 2000m, 1 for 1.5), or remove it so the JVM reads the limit.
   opensearchJavaOpts: "-Xmx4g -Xms4g -XX:ActiveProcessorCount=4"
 
 persistent:

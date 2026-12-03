@@ -145,7 +145,8 @@ For self-managed OpenSearch, set the heap with `OPENSEARCH_JAVA_OPTS` (Docker Co
   and 4 GB (Helm).
 
 In Helm, keep `-XX:ActiveProcessorCount` in `opensearchJavaOpts` when you change the heap.
-If OpenSearch has a CPU limit, set `-XX:ActiveProcessorCount` to that limit, or remove the flag.
+If OpenSearch has a CPU limit, set `-XX:ActiveProcessorCount` to that limit in whole cores (`2` for `2000m`,
+`1` for `1.5`), or remove the flag. The flag accepts only a whole number.
 
 Amazon OpenSearch Service sets the heap for you.
 
