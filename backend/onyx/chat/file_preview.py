@@ -104,16 +104,17 @@ def convert_chat_file_preview_pdf(file_record: FileRecord) -> IO[bytes]:
     so a later request tries again. Raises OnyxError SERVICE_UNAVAILABLE or
     SANDBOX_CAPACITY_UNAVAILABLE when the sandbox cannot start or be reached
     now. The file store reads and the render hold no database connection."""
-    stored = read_stored_chat_file_preview(file_record)
-    if stored is not None:
-        return stored
     with get_session_with_current_tenant() as db_session:
         preview_row, owner_id, mime_type = resolve_chat_file_preview(
             db_session, file_record
         )
+    file_store = get_default_file_store()
+    if preview_row.preview_file_id is not None:
+        return file_store.read_file(
+            preview_row.preview_file_id, mode="b", use_tempfile=True
+        )
     file_id = file_record.file_id
     file_name = file_record.display_name or file_id
-    file_store = get_default_file_store()
     try:
         sandbox = get_harness_sandbox()
     except HarnessSandboxUnavailableError as e:

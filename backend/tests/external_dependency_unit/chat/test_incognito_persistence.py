@@ -265,7 +265,7 @@ def test_teardown_deletes_the_stamped_blobs(db_session: Session) -> None:
     file_id = _content_free_blob(session_id)
     file_store = get_default_file_store()
 
-    assert delete_incognito_generated_files(session_id, db_session)
+    assert delete_incognito_generated_files(session_id)
 
     with pytest.raises(FileRecordNotFoundError):
         file_store.read_file(file_id)
@@ -281,12 +281,12 @@ def test_a_refused_deletion_keeps_the_stamp(db_session: Session) -> None:
     with patch.object(
         type(file_store), "delete_file", side_effect=RuntimeError("store blip")
     ):
-        assert not delete_incognito_generated_files(session_id, db_session)
+        assert not delete_incognito_generated_files(session_id)
 
     assert get_incognito_file_ids(str(session_id), db_session) == [file_id]
     assert str(session_id) in get_session_ids_with_incognito_files(db_session)
 
-    assert delete_incognito_generated_files(session_id, db_session)
+    assert delete_incognito_generated_files(session_id)
     with pytest.raises(FileRecordNotFoundError):
         file_store.read_file(file_id)
 
@@ -299,4 +299,4 @@ def test_the_sweep_lookup_samples_under_a_limit(db_session: Session) -> None:
 
     assert len(get_session_ids_with_incognito_files(db_session, limit=1)) == 1
 
-    assert delete_incognito_generated_files(session_id, db_session)
+    assert delete_incognito_generated_files(session_id)

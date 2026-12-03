@@ -694,11 +694,11 @@ def test_sync_task_holds_no_connection_during_catalog_fetch(
     baseline = pool.checkedout()
     fetches: list[int] = []
 
-    catalogs = iter([["gpt-a"], ["gpt-a", "gpt-new"]])
+    current_catalog: list[str] = []
 
     def fetch_catalog(_provider: str) -> list[str]:
         fetches.append(pool.checkedout() - baseline)
-        return next(catalogs)
+        return list(current_catalog)
 
     with (
         patch(_CATALOG_PATH, side_effect=fetch_catalog),
@@ -706,13 +706,15 @@ def test_sync_task_holds_no_connection_during_catalog_fetch(
             llm_update_tasks, "AUTO_LLM_CONFIG_URL", "https://example.com/llm.json"
         ),
     ):
-        # The first run records the catalog; the second applies it.
-        results = [
-            llm_update_tasks.check_for_auto_llm_updates.apply(
-                kwargs={"tenant_id": POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE}
-            ).get()
-            for _ in range(2)
-        ]
+        # The first run records the catalog; the second applies the release.
+        results = []
+        for catalog in (["gpt-a"], ["gpt-a", "gpt-new"]):
+            current_catalog[:] = catalog
+            results.append(
+                llm_update_tasks.check_for_auto_llm_updates.apply(
+                    kwargs={"tenant_id": POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE}
+                ).get()
+            )
 
     assert results == [True, True]
     assert fetches and all(count == 0 for count in fetches)

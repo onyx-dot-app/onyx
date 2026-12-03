@@ -26,6 +26,7 @@ from onyx.chat.incognito_context import (
     incognito_sessions_ended,
 )
 from onyx.configs.constants import INCOGNITO_FILE_CLEANUP_BATCH
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import IncognitoRecordMode, record_mode_persists_content
 from onyx.db.file_record import (
     get_incognito_file_ids,
@@ -155,7 +156,7 @@ def sweep_incognito_generated_files(db_session: Session) -> None:
         if is_chat_session_processing(session_id, cache):
             continue
         try:
-            delete_incognito_generated_files(session_id, db_session)
+            delete_incognito_generated_files(session_id)
         except Exception:
             # One unreachable blob must not strand every session behind it.
             logger.exception("Incognito file cleanup failed for session %s", session_id)
@@ -240,17 +241,18 @@ def content_free_file_descriptors(
     ]
 
 
-def delete_incognito_generated_files(
-    chat_session_id: UUID, db_session: Session
-) -> bool:
+def delete_incognito_generated_files(chat_session_id: UUID) -> bool:
     """Delete the blobs the session's tools saved. True when none remain.
 
     The file record carries the session stamp, so deleting the blob deletes the
     handle with it. A blob the store refuses keeps both, which is what the
-    cleanup sweep retries from."""
+    cleanup sweep retries from. The ids are read in a short session, so the
+    store deletes hold no database connection."""
+    with get_session_with_current_tenant() as db_session:
+        file_ids = get_incognito_file_ids(str(chat_session_id), db_session)
     file_store = get_default_file_store()
     outstanding = False
-    for file_id in get_incognito_file_ids(str(chat_session_id), db_session):
+    for file_id in file_ids:
         try:
             file_store.delete_file(file_id, error_on_missing=False)
         except Exception:

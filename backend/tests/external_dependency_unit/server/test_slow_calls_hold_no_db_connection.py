@@ -29,14 +29,16 @@ from ee.onyx.search import process_search_query
 from ee.onyx.server.query_and_chat import search_backend
 from onyx.auth.users import current_user
 from onyx.configs.constants import DocumentSource, FileOrigin
+from onyx.db.chat import create_chat_session
 from onyx.db.engine.sql_engine import SqlEngine
-from onyx.db.enums import UserFileStatus
+from onyx.db.enums import IncognitoRecordMode, UserFileStatus
 from onyx.db.models import User, UserFile
 from onyx.file_processing.file_types import PRESENTATION_MIME_TYPE
 from onyx.file_store.file_store import get_default_file_store
 from onyx.server import usage_limits
 from onyx.server.features.persona.api import basic_router as persona_router
 from onyx.server.query_and_chat import chat_backend
+from shared_configs.contextvars import CURRENT_CONTENT_FREE_SESSION_ID_CONTEXTVAR
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
     create_test_persona,
@@ -273,3 +275,44 @@ def test_persona_avatar_holds_no_connection_during_file_read(
         persona.uploaded_image_id = None
         db_session.commit()
         get_default_file_store().delete_file(file_id)
+
+
+def test_incognito_chat_delete_holds_no_connection_during_file_deletes(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user = make_test_user("incognito_delete_connection")
+    chat = create_chat_session(
+        db_session,
+        description=None,
+        user_id=user.id,
+        persona_id=None,
+        incognito_record_mode=IncognitoRecordMode.USAGE_ONLY,
+    )
+    store = get_default_file_store()
+    # A blob that a tool saves in the incognito chat.
+    token = CURRENT_CONTENT_FREE_SESSION_ID_CONTEXTVAR.set(str(chat.id))
+    try:
+        file_id = store.save_file(
+            content=BytesIO(b"generated"),
+            display_name="chart.png",
+            file_origin=FileOrigin.CHAT_IMAGE_GEN,
+            file_type="image/png",
+        )
+    finally:
+        CURRENT_CONTENT_FREE_SESSION_ID_CONTEXTVAR.reset(token)
+    held = _connection_counter(db_session)
+    delete_file = store.delete_file
+    deletes: list[int] = []
+
+    def recording_delete(deleted_id: str, *args: Any, **kwargs: Any) -> None:
+        if deleted_id == file_id:
+            deletes.append(held())
+        delete_file(deleted_id, *args, **kwargs)
+
+    with patch.object(store, "delete_file", side_effect=recording_delete):
+        response = _client(chat_backend.router, user).delete(
+            f"/chat/delete-chat-session/{chat.id}"
+        )
+
+    assert response.status_code == 200
+    assert deletes == [0]

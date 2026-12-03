@@ -83,13 +83,13 @@ def _build_filters(*, force: bool) -> IndexFilters:
     )
 
 
-def test_build_index_filters_applies_scope_with_flag() -> None:
-    """Search UI path (flag on) → the forced scope is set on IndexFilters."""
+def test_build_index_filters_applies_a_given_forced_scope() -> None:
+    """Search UI path (a forced scope) → the scope is set on IndexFilters."""
     filters = _build_filters(force=True)
     assert filters.forced_document_set == ["Eng"]
 
 
-def test_build_index_filters_no_scope_without_flag() -> None:
-    """Chat / other callers (flag off) → the forced scope is NOT applied."""
+def test_build_index_filters_no_scope_when_none() -> None:
+    """Chat / other callers (no forced scope) → no scope is applied."""
     filters = _build_filters(force=False)
     assert filters.forced_document_set is None

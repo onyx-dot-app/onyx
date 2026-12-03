@@ -776,17 +776,16 @@ def patch_chat_session(
     return None
 
 
-def _teardown_incognito_after_delete(
-    chat_session_id: UUID, user_id: UUID, db_session: Session
-) -> None:
+def _teardown_incognito_after_delete(chat_session_id: UUID, user_id: UUID) -> None:
     """The rows are already gone, so a failed teardown is logged rather than
     failing a delete the caller cannot retry. The context TTL is the backstop.
 
     Uploads are queued here too, so deleting a chat cleans up the same things
     the dedicated teardown endpoint does."""
     try:
-        mark_incognito_user_files_deleting(db_session, chat_session_id, user_id)
-        db_session.commit()
+        with get_session_with_current_tenant() as db_session:
+            mark_incognito_user_files_deleting(db_session, chat_session_id, user_id)
+            db_session.commit()
     except Exception:
         logger.exception("Incognito file cleanup failed for %s", chat_session_id)
     try:
@@ -798,13 +797,15 @@ def _teardown_incognito_after_delete(
 @router.delete("/delete-all-chat-sessions", tags=PUBLIC_API_TAGS)
 def delete_all_chat_sessions(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> None:
-    incognito_session_ids = get_incognito_session_ids_for_user(user.id, db_session)
+    # Short sessions: the file store and index deletes hold no database
+    # connection.
+    with get_session_with_current_tenant() as db_session:
+        incognito_session_ids = get_incognito_session_ids_for_user(user.id, db_session)
     # Blobs first, and nothing is deleted while any remain: their ids live on
     # the rows this is about to drop, so the other order strands them.
     if not all(
-        delete_incognito_generated_files(incognito_id, db_session)
+        delete_incognito_generated_files(incognito_id)
         for incognito_id in incognito_session_ids
     ):
         raise OnyxError(
@@ -812,18 +813,21 @@ def delete_all_chat_sessions(
             "Some generated files could not be deleted yet. Try again shortly.",
         )
     try:
-        deleted_ids, artifact_ids = delete_all_chat_sessions_for_user(
-            user=user, db_session=db_session
-        )
+        with get_session_with_current_tenant() as db_session:
+            deleted_ids, artifact_ids = delete_all_chat_sessions_for_user(
+                user=user, db_session=db_session
+            )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
     delete_chat_artifacts_from_index(artifact_ids)
     purge_deleted_chat_sessions(user.id, deleted_ids)
     # Read after the delete commits: a park either commits first or refuses.
     if not HARD_DELETE_CHATS:
-        _end_parked_responses(parked_response_ids(db_session, user.id))
+        with get_session_with_current_tenant() as db_session:
+            parked_ids = parked_response_ids(db_session, user.id)
+        _end_parked_responses(parked_ids)
     for incognito_id in incognito_session_ids:
-        _teardown_incognito_after_delete(incognito_id, user.id, db_session)
+        _teardown_incognito_after_delete(incognito_id, user.id)
 
 
 def _end_parked_responses(response_ids: list[int]) -> None:
@@ -857,34 +861,37 @@ def delete_chat_session_by_id(
     session_id: UUID,
     hard_delete: bool | None = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> None:
     user_id = user.id
+    actual_hard_delete = _hard_delete_for_request(hard_delete)
+    # Short sessions: the file store and index deletes hold no database
+    # connection.
     try:
-        session = get_chat_session_by_id(
-            chat_session_id=session_id, user_id=user_id, db_session=db_session
-        )
+        with get_session_with_current_tenant() as db_session:
+            session = get_chat_session_by_id(
+                chat_session_id=session_id, user_id=user_id, db_session=db_session
+            )
         is_incognito = session.incognito_record_mode is not None
-        if is_incognito and not delete_incognito_generated_files(
-            session_id, db_session
-        ):
+        if is_incognito and not delete_incognito_generated_files(session_id):
             raise OnyxError(
                 OnyxErrorCode.SERVICE_UNAVAILABLE,
                 "Some generated files could not be deleted yet. Try again shortly.",
             )
-        actual_hard_delete = _hard_delete_for_request(hard_delete)
-        artifact_ids = delete_chat_session(
-            user_id, session_id, db_session, hard_delete=actual_hard_delete
-        )
+        with get_session_with_current_tenant() as db_session:
+            artifact_ids = delete_chat_session(
+                user_id, session_id, db_session, hard_delete=actual_hard_delete
+            )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
     delete_chat_artifacts_from_index(artifact_ids)
     purge_deleted_chat_sessions(user_id, [session_id])
     # Read after the delete commits: a park either commits first or refuses.
     if not actual_hard_delete:
-        _end_parked_responses(parked_response_ids(db_session, user.id, session_id))
+        with get_session_with_current_tenant() as db_session:
+            parked_ids = parked_response_ids(db_session, user.id, session_id)
+        _end_parked_responses(parked_ids)
     if is_incognito:
-        _teardown_incognito_after_delete(session_id, user.id, db_session)
+        _teardown_incognito_after_delete(session_id, user.id)
 
 
 class IncognitoAvailabilityResponse(BaseModel):
@@ -908,7 +915,6 @@ def end_incognito_session(
     session_id: UUID,
     bg_tasks: BackgroundTasks,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> None:
     """Drop an incognito session's live context the moment the chat closes.
 
@@ -917,13 +923,18 @@ def end_incognito_session(
     when the user leaves, or one attached before any message created the
     session, is queued for deletion just the same.
     """
-    if not is_incognito_teardown_target(db_session, session_id, user.id):
-        return
-    # Durable file marking runs before the Redis teardown: the beacon is
-    # one-shot, so a failure after this point still leaves the files queued
-    # for deletion rather than stored but hidden.
-    deletable_ids = mark_incognito_user_files_deleting(db_session, session_id, user.id)
-    db_session.commit()
+    # A short session: the file store deletes and the teardown hold no
+    # database connection.
+    with get_session_with_current_tenant() as db_session:
+        if not is_incognito_teardown_target(db_session, session_id, user.id):
+            return
+        # Durable file marking runs before the Redis teardown: the beacon is
+        # one-shot, so a failure after this point still leaves the files queued
+        # for deletion rather than stored but hidden.
+        deletable_ids = mark_incognito_user_files_deleting(
+            db_session, session_id, user.id
+        )
+        db_session.commit()
 
     # Nothing past the commit may raise. This is a one-shot beacon, so an error
     # reaches nobody who can act on it, and raising would discard the response
@@ -934,7 +945,7 @@ def end_incognito_session(
     for what, step in (
         (
             "delete generated files",
-            lambda: delete_incognito_generated_files(session_id, db_session),
+            lambda: delete_incognito_generated_files(session_id),
         ),
         ("end the context", lambda: teardown_incognito_session(session_id)),
     ):
@@ -1379,7 +1390,7 @@ def _readable_chat_file_record(
     if not user_can_access_chat_file(file_id, user, db_session):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
     try:
-        file_record = get_default_file_store().read_file_record(file_id)
+        file_record = get_default_file_store().read_file_record(file_id, db_session)
     except FileRecordNotFoundError:
         file_record = None
     if not file_record:
