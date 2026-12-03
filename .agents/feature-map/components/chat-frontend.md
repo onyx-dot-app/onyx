@@ -775,7 +775,8 @@ applies it with `useReducer`. The store keeps each chat's width, mode, tabs
 without the browser, active tab and history in session storage
 (`lib/outputPanel/preferences.ts`) on each change to them, except for an
 incognito chat, which ends once left, and a new
-session reads them back, dropping malformed values; a stored active tab
+session reads them back (`lib/chat/rightPanel.ts:parseStoredRightPanel`),
+dropping malformed values; a stored active tab
 that is not restored gives way to the last shown Files tab, else the first
 tab, else a closed panel. Every load of a chat applies its approvals version and published
 files in one place (`app/app/stores/useChatSessionStore.ts:applyLoadedSession`). The panel shows one tab at a time. A move

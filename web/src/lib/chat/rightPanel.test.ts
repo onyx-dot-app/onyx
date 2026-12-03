@@ -3,6 +3,7 @@ import {
   RIGHT_PANEL_BROWSER_TAB,
   RIGHT_PANEL_FILES_TAB,
   openCardFileAction,
+  parseStoredRightPanel,
   RIGHT_PANEL_SOURCES_TAB,
   rightPanelFileTab,
   rightPanelReducer,
@@ -504,5 +505,72 @@ describe("rightPanelReducer", () => {
         closed
       );
     });
+  });
+});
+
+describe("parseStoredRightPanel", () => {
+  const panelOf = (stored: unknown): ChatRightPanelState => ({
+    ...INITIAL_RIGHT_PANEL,
+    ...parseStoredRightPanel(stored),
+  });
+
+  test("malformed values fall back to the initial panel", () => {
+    for (const stored of [
+      null,
+      "medium",
+      { mode: "huge", tabs: "files", activeId: 3 },
+      {
+        mode: "medium",
+        tabs: [RIGHT_PANEL_BROWSER_TAB, { file: { file_id: 1 }, pinned: true }],
+        activeId: RIGHT_PANEL_BROWSER_TAB,
+        history: [RIGHT_PANEL_BROWSER_TAB],
+      },
+    ])
+      expect(panelOf(stored)).toEqual(INITIAL_RIGHT_PANEL);
+  });
+
+  test("valid tabs stay; a malformed tab, a closed tab in the history and a bad width are dropped", () => {
+    expect(
+      panelOf({
+        proportion: 4,
+        mode: "medium",
+        tabs: [
+          RIGHT_PANEL_SOURCES_TAB,
+          { file: { ...file("a"), size: "1" }, pinned: false },
+          { file: file("a"), pinned: false },
+        ],
+        activeId: "file:gone",
+        history: [FILE_A, "file:gone", 7],
+      })
+    ).toEqual({
+      ...INITIAL_RIGHT_PANEL,
+      mode: "medium",
+      tabs: [RIGHT_PANEL_SOURCES_TAB, { file: file("a"), pinned: false }],
+      activeId: FILE_A,
+      history: [FILE_A],
+    });
+  });
+
+  test("an active tab that is not restored gives way to the last shown Files tab, else the first tab", () => {
+    const tabs = [
+      RIGHT_PANEL_SOURCES_TAB,
+      { file: file("a"), pinned: false },
+      { file: file("b"), pinned: true },
+    ];
+    expect(
+      parseStoredRightPanel({
+        mode: "full",
+        tabs,
+        activeId: RIGHT_PANEL_BROWSER_TAB,
+        history: [FILE_B, FILE_A],
+      })
+    ).toMatchObject({ mode: "full", activeId: FILE_B });
+    expect(
+      parseStoredRightPanel({
+        mode: "full",
+        tabs,
+        activeId: RIGHT_PANEL_BROWSER_TAB,
+      })
+    ).toMatchObject({ mode: "full", activeId: RIGHT_PANEL_SOURCES_TAB });
   });
 });

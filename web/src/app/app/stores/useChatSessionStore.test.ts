@@ -3,9 +3,6 @@
  */
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
-  CHAT_PANEL_STORAGE_PREFIX,
-  INITIAL_RIGHT_PANEL,
-  RIGHT_PANEL_BROWSER_TAB,
   RIGHT_PANEL_FILES_TAB,
   RIGHT_PANEL_SOURCES_TAB,
   rightPanelFileTab,
@@ -211,52 +208,5 @@ describe("the right panel, per chat", () => {
     } finally {
       setItem.mockRestore();
     }
-  });
-
-  test("malformed storage falls back to the initial panel, keeping what is valid", () => {
-    const key = `${CHAT_PANEL_STORAGE_PREFIX}first`;
-    for (const raw of [
-      "{",
-      "null",
-      '"medium"',
-      JSON.stringify({ mode: "huge", tabs: "files", activeId: 3 }),
-      JSON.stringify({
-        mode: "medium",
-        tabs: [RIGHT_PANEL_BROWSER_TAB, { file: { file_id: 1 }, pinned: true }],
-        activeId: RIGHT_PANEL_BROWSER_TAB,
-        history: [RIGHT_PANEL_BROWSER_TAB],
-      }),
-    ]) {
-      window.sessionStorage.setItem(key, raw);
-      reload();
-      openChat("first");
-      expect(panel("first")).toEqual(INITIAL_RIGHT_PANEL);
-    }
-
-    // Valid tabs stay; a malformed tab, a closed tab in the history and a
-    // bad width are dropped
-    window.sessionStorage.setItem(
-      key,
-      JSON.stringify({
-        proportion: 4,
-        mode: "medium",
-        tabs: [
-          RIGHT_PANEL_SOURCES_TAB,
-          { file: { ...FILE_A, size: "1" }, pinned: false },
-          { file: FILE_A, pinned: false },
-        ],
-        activeId: "file:gone",
-        history: [rightPanelFileTab(FILE_A), "file:gone", 7],
-      })
-    );
-    reload();
-    openChat("first");
-    expect(panel("first")).toEqual({
-      ...INITIAL_RIGHT_PANEL,
-      mode: "medium",
-      tabs: [RIGHT_PANEL_SOURCES_TAB, { file: FILE_A, pinned: false }],
-      activeId: rightPanelFileTab(FILE_A),
-      history: [rightPanelFileTab(FILE_A)],
-    });
   });
 });

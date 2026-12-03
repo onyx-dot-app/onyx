@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import * as yup from "yup";
 import {
   ChatState,
   RegenerationState,
@@ -23,13 +22,10 @@ import {
 import {
   CHAT_PANEL_STORAGE_PREFIX,
   INITIAL_RIGHT_PANEL,
+  parseStoredRightPanel,
   RIGHT_PANEL_BROWSER_TAB,
-  RIGHT_PANEL_FILES_TAB,
-  RIGHT_PANEL_SOURCES_TAB,
-  rightPanelFileTab,
   rightPanelReducer,
   showsSources,
-  type ChatPanelTab,
   type ChatRightPanelAction,
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
@@ -228,26 +224,6 @@ interface ChatSessionStore {
   cleanupOldSessions: (maxSessions?: number) => void;
 }
 
-// A file tab in session storage
-const storedFileTabSchema = yup.object({
-  pinned: yup.boolean().defined(),
-  file: yup
-    .object({
-      file_id: yup.string().defined(),
-      name: yup.string().defined(),
-      title: yup.string().nullable().defined(),
-      path: yup.string().defined(),
-      display_path: yup.string().defined(),
-      size: yup.number().defined(),
-      mime_type: yup.string().defined(),
-      artifact_id: yup.string().nullable().defined(),
-      version: yup.number().nullable().defined(),
-      chat_id: yup.string().nullable(),
-      thumbnail_file_id: yup.string().nullable().defined(),
-    })
-    .defined(),
-});
-
 const createInitialSessionData = (
   sessionId: string,
   initialData?: Partial<ChatSessionData>
@@ -265,68 +241,10 @@ const createInitialSessionData = (
   hasPerformedInitialScroll: true,
   rightPanel: {
     ...INITIAL_RIGHT_PANEL,
-    // The chat's panel from session storage: its width, mode and tabs. The
-    // browser's pages come from its stream, so the browser is not stored.
-    // Malformed values are dropped.
+    // The browser's pages come from its stream, so the browser is not stored
     ...readPanelPreferences(
       `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
-      // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Parses untrusted browser storage at the I/O boundary.
-      (stored: unknown): Partial<ChatRightPanelState> | undefined => {
-        if (typeof stored !== "object" || stored === null) return undefined;
-        const proportion =
-          "proportion" in stored &&
-          typeof stored.proportion === "number" &&
-          stored.proportion > 0 &&
-          stored.proportion < 1
-            ? stored.proportion
-            : INITIAL_RIGHT_PANEL.proportion;
-        const tabs = (
-          "tabs" in stored && Array.isArray(stored.tabs) ? stored.tabs : []
-        )
-          // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Parses untrusted browser storage at the I/O boundary.
-          .flatMap((tab: unknown): ChatPanelTab[] =>
-            tab === RIGHT_PANEL_FILES_TAB ||
-            tab === RIGHT_PANEL_SOURCES_TAB ||
-            storedFileTabSchema.isValidSync(tab, { strict: true })
-              ? [tab]
-              : []
-          );
-        const tabIds = tabs.map((tab) =>
-          typeof tab === "string" ? tab : rightPanelFileTab(tab.file)
-        );
-        // The history holds only open Files tabs
-        const history = (
-          "history" in stored && Array.isArray(stored.history)
-            ? stored.history
-            : []
-        ).filter(
-          (id: unknown): id is string =>
-            typeof id === "string" &&
-            id !== RIGHT_PANEL_SOURCES_TAB &&
-            tabIds.includes(id)
-        );
-        // A stored active tab that is not restored, such as the browser,
-        // gives way to the last shown Files tab, else the first tab
-        const activeId =
-          "activeId" in stored &&
-          typeof stored.activeId === "string" &&
-          tabIds.includes(stored.activeId)
-            ? stored.activeId
-            : (history[0] ?? tabIds[0]);
-        const mode =
-          "mode" in stored &&
-          (stored.mode === "medium" || stored.mode === "full") &&
-          activeId !== undefined
-            ? stored.mode
-            : "closed";
-        return {
-          proportion,
-          mode,
-          tabs,
-          history,
-          activeId: activeId ?? INITIAL_RIGHT_PANEL.activeId,
-        };
-      }
+      parseStoredRightPanel
     ),
   },
   hasSentLocalUserMessage: false,
