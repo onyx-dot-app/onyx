@@ -227,7 +227,7 @@
   as checkboxes; the user toggles any of them and can also write in Other.
   The record joins several chosen options as a list. The record is a closed
   timeline step titled "Answered N questions", or with the outcome when the
-  card has no answers; it opens onto each question and its answer. The user submits on the last page,
+  card has no answers (a cancelled or closed question shows as a stopped step, with the stop icon); it opens onto each question and its answer. The user submits on the last page,
   where Submit replaces Next. Submit stays disabled, with a hint that
   names the unanswered questions, until each question has an answer.
   Waiting cards show in their own region after the approval
@@ -951,7 +951,10 @@ states, so the latest report replaces the earlier ones in place. Pacing
 compares the last packet of each step, because a new report can have as many
 packets as the old one. The program, its output, wait tool (`wait` or `poll`)
 calls, yields and closing records have no step. A program without tool calls
-shows no step. `expandCodeModeSteps` returns the steps and `codeModeWorking`
+shows no step, with one exception: a program that ended as `failed` or
+`timed_out` before its cell made a call shows one failed step, "The program
+failed", with its error as the body (`CodeModeProgram.failed`,
+`web/src/lib/timeline/chat/renderers/code/CodeModeRenderer.tsx`). Mobile does not show this step. `expandCodeModeSteps` returns the steps and `codeModeWorking`
 in one pass: a program runs from `code_mode_start` until a `code_mode_delta`
 reports a status, and a running program whose cell has no running call sets
 it. A yield (status `running`) ends the program's turn: the model acts next.
@@ -960,9 +963,10 @@ it. A yield (status `running`) ends the program's turn: the model acts next.
 The header names a step's activity from its own first packet; nested packets
 do not decide it. A step with no activity of its own reads "Working". A
 command step names its program (`web/src/lib/timeline/chat/commandProgramName.ts`, from T3 Code).
-A reasoning step shows the title of its latest section, a bold line or a
-heading (`reasoningPreview`), or "Thinking" before the first title. Its own
-step card also shows this title while it streams. The
+A reasoning step shows the title of its latest section, a line of only bold
+text or a heading outside code blocks (`reasoningPreview`), or "Thinking" before the first title. Its own
+step card shows this title while it streams and keeps it once done; without a title a done step reads "Thought". A title that opens the
+reasoning is not repeated in the step's body (`reasoningBody`). The
 collapsed run card shows this header while it works. Once done, its title
 says what the run did by kind, in the order the run first did each ("Searched
 the web, ran 2 commands", `runStepKind`), with the duration beside the step

@@ -12345,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "طي الخط الزمني"
         },
+        "codeMode": {
+          "failed": {
+            "status": "فشل البرنامج"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "خطة البحث"

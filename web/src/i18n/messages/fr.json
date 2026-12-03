@@ -12345,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "Réduire la chronologie"
         },
+        "codeMode": {
+          "failed": {
+            "status": "Échec du programme"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "Plan de recherche"

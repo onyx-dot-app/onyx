@@ -12345,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "Collapse timeline"
         },
+        "codeMode": {
+          "failed": {
+            "status": "The program failed"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "Research Plan"
