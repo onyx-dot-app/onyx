@@ -417,8 +417,17 @@ class CloudEmbedding:
             api_key=self._resolve_api_key(),
             timeout=OPENAI_EMBEDDING_TIMEOUT,
             base_url=base_url,
-            # A configured base URL goes through the SSRF-guarded client.
-            http_client=self.http_client if base_url else None,
+            # A configured base URL goes through an SSRF-guarded client, which
+            # follows redirects as the SDK's own client does.
+            http_client=(
+                SSRFGuardAsyncClient(
+                    configured_server_ssrf_params(allow_loopback=True),
+                    timeout=OPENAI_EMBEDDING_TIMEOUT,
+                    follow_redirects=True,
+                )
+                if base_url
+                else None
+            ),
             max_retries=(
                 0 if self.policy.counts_every_request else openai.DEFAULT_MAX_RETRIES
             ),
@@ -426,18 +435,19 @@ class CloudEmbedding:
 
         final_embeddings: list[Embedding] = []
 
-        for text_batch in batch_list(texts, _OPENAI_MAX_INPUT_LEN):
-            response = await self.policy.send_async(
-                partial(
-                    client.embeddings.create,
-                    input=text_batch,
-                    model=model,
-                    dimensions=reduced_dimension or openai.omit,
+        async with client:
+            for text_batch in batch_list(texts, _OPENAI_MAX_INPUT_LEN):
+                response = await self.policy.send_async(
+                    partial(
+                        client.embeddings.create,
+                        input=text_batch,
+                        model=model,
+                        dimensions=reduced_dimension or openai.omit,
+                    )
                 )
-            )
-            final_embeddings.extend(
-                [embedding.embedding for embedding in response.data]
-            )
+                final_embeddings.extend(
+                    [embedding.embedding for embedding in response.data]
+                )
         return final_embeddings
 
     async def _embed_cohere(

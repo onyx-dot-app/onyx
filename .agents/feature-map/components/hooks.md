@@ -111,8 +111,9 @@ separate session keeps the failure log.
    `ee/onyx/server/features/hooks/api.py:_check_ssrf_safety` always requires
    HTTPS and follows the admin SSRF protection level.
    At delivery, `utils/external_endpoint.py:post_json_to_endpoint` sends
-   through `utils/url.py:SSRFGuardClient` with the same level, so it connects
-   only to an address the level allows, and it refuses redirects. A new place
+   through `utils/url.py:SSRFGuardClient` with the same level, so a direct
+   connection goes only to an address the level allows (a proxied https
+   delivery is the exception below), and it refuses redirects. A new place
    that stores an endpoint must call `utils/url.py:validate_outbound_http_url`.
 4. `query-hook-full-history-only` **The query-processing hook sends the raw
    query and the user's email out.** That is why it runs only for a

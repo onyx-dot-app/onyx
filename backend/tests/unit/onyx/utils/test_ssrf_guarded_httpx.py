@@ -352,8 +352,11 @@ def test_a_proxy_receives_an_ipv4_address_when_the_host_has_both(
 def test_a_slow_lookup_counts_against_the_connect_timeout() -> None:
     import time
 
+    release, finished = threading.Event(), threading.Event()
+
     def slow(*_args: Any, **_kwargs: Any) -> list:
-        threading.Event().wait(2)
+        release.wait(5)
+        finished.set()
         return _fake_getaddrinfo("public.test", 80)
 
     async def run() -> None:
@@ -363,13 +366,18 @@ def test_a_slow_lookup_counts_against_the_connect_timeout() -> None:
             )
 
     started = time.monotonic()
-    with (
-        patch("onyx.utils.url.socket.getaddrinfo", side_effect=slow),
-        pytest.raises(httpx.ConnectTimeout),
-    ):
-        asyncio.run(run())
+    try:
+        with (
+            patch("onyx.utils.url.socket.getaddrinfo", side_effect=slow),
+            pytest.raises(httpx.ConnectTimeout),
+        ):
+            asyncio.run(run())
+        elapsed = time.monotonic() - started
+    finally:
+        release.set()
+        finished.wait(5)
 
-    assert time.monotonic() - started < 1.5
+    assert elapsed < 1.5
 
 
 def test_every_address_shares_the_async_connect_timeout() -> None:
@@ -409,9 +417,12 @@ def test_a_slow_proxied_lookup_counts_against_the_connect_timeout(
 ) -> None:
     import time
 
+    release, finished = threading.Event(), threading.Event()
+
     def slow(host: str, port: Any, *args: Any, **kwargs: Any) -> list:
         if host == "public.test":
-            threading.Event().wait(2)
+            release.wait(5)
+            finished.set()
         return _fake_getaddrinfo(host, port, *args, **kwargs)
 
     async def run() -> None:
@@ -423,11 +434,16 @@ def test_a_slow_proxied_lookup_counts_against_the_connect_timeout(
             )
 
     started = time.monotonic()
-    with (
-        patch("onyx.utils.url.socket.getaddrinfo", side_effect=slow),
-        pytest.raises(httpx.ConnectTimeout),
-    ):
-        asyncio.run(run())
+    try:
+        with (
+            patch("onyx.utils.url.socket.getaddrinfo", side_effect=slow),
+            pytest.raises(httpx.ConnectTimeout),
+        ):
+            asyncio.run(run())
+        elapsed = time.monotonic() - started
+    finally:
+        release.set()
+        finished.wait(5)
 
-    assert time.monotonic() - started < 1.5
+    assert elapsed < 1.5
     assert server.paths == []
