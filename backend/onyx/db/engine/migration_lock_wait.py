@@ -6,6 +6,9 @@ queries on a table also queue behind a waiting lock request. A short
 lock_timeout keeps each wait short, and a retry rides out a transaction that
 holds the table for a few seconds, such as a worker that the deploy has not
 stopped yet.
+
+Migration revisions import this module, so keep its path and the signature of
+with_bounded_lock_wait unchanged.
 """
 
 import logging

@@ -137,8 +137,7 @@ def test_blocking_index_offers_both_build_methods(tmp_path: Path) -> None:
     assert "docstring" in message
     assert "CONCURRENTLY on an AUTOCOMMIT connection" in message
     assert "9d8f310ac672" in message
-    assert "lock_timeout" in message
-    assert "reset it after the build" in message
+    assert "with_bounded_lock_wait" in message
     assert "USING INDEX" in message
     assert "NOT NULL" in message
     assert "exclusion constraint" in message
@@ -161,7 +160,7 @@ def test_not_valid_offers_valid_build_on_small_table(tmp_path: Path) -> None:
     message = failures[0]
     assert "postgresql_not_valid=True" in message
     assert "small table" in message
-    assert "lock_timeout" in message
+    assert "with_bounded_lock_wait" in message
     assert (
         "# migration-design: allow not-valid - "
         "<expected table size and its writers>" in message

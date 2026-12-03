@@ -200,6 +200,11 @@ rule, and `# migration-determinism: allow` marks a deliberate exception.
 
 A deploy runs every pending revision in one transaction (`alembic/env.py`).
 
+- Run DDL that takes a lock on an existing table, such as a plain index build, in
+  `with_bounded_lock_wait(op.get_bind(), change, description)` from
+  `onyx/db/engine/migration_lock_wait.py`. While a revision waits for a lock, the earlier revisions
+  keep their locks, and other queries on the table queue behind the wait. The helper keeps each
+  wait short and retries a lock timeout. A failed attempt leaves no part of the change.
 - Do not add deferrable constraints. Their checks wait until commit, so an `ALTER TABLE` on the
   table in a later revision of the same deploy fails with "pending trigger events".
   `tests/integration/tests/migrations/test_no_deferrable_constraints.py` enforces this.
@@ -209,10 +214,9 @@ A deploy runs every pending revision in one transaction (`alembic/env.py`).
   with `postgresql_not_valid=True`. Commit, then validate it, as `9d8f310ac672` does. A later
   revision is not enough, because it runs in the same transaction and keeps the lock.
   On a small table, you can add it valid in the migration transaction. Make the same decision as
-  for an index build (`blocking-index` below), and use the same `lock_timeout` and reset.
+  for an index build (`blocking-index` below), and add it in `with_bounded_lock_wait`.
 - A downgrade that drops an index, column or constraint takes an ACCESS EXCLUSIVE lock on the
-  table, which also blocks reads. Set the same short `SET LOCAL lock_timeout` as for a plain index
-  build before the drops, and reset it after them.
+  table, which also blocks reads. Run the drops in `with_bounded_lock_wait`.
 - Test a backfill with seeded rows and a single upgrade to `head`, as
   `tests/integration/tests/migrations/test_plugin_backfill_single_run_upgrade.py` does.
 
@@ -247,23 +251,22 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
 
   Build concurrently only when the table is large and users notice the blocked
   writes, as for `chat_message` and `document`. Otherwise use a plain build in
-  the migration transaction with a `lock_timeout`. Each method has these costs:
+  the migration transaction in `with_bounded_lock_wait`. Each method has these costs:
   - A plain build runs in the migration transaction. It blocks writes to that table
     until the schema's migration transaction commits. Reads continue, unless an
     earlier step in the transaction altered the table. It waits only for
     transactions that use that table. A failed build leaves nothing behind.
-    Set a short `SET LOCAL lock_timeout` before the build. While the build waits
-    for a long writer, new writers queue behind it. The timeout fails the schema
-    instead of letting that queue grow. The setting lasts until commit, so reset
-    it after the build with `SET LOCAL lock_timeout = DEFAULT`. Record the
+    While the build waits for a long writer, new writers queue behind it.
+    `with_bounded_lock_wait` keeps that queue short, and fails the schema when
+    the writer does not end. Record the
     answers to 1 and 2 in the allow marker:
     `# migration-design: allow blocking-index - <expected table size and its writers>`.
   - A concurrent build lets writes continue. Commit first and use a separate
     AUTOCOMMIT connection, as in `9d8f310ac672`. `postgresql_concurrently=True`
     alone leaves the build inside the migration transaction. For a unique or
     primary key constraint, build the unique index concurrently, then add the
-    constraint with `ADD CONSTRAINT ... USING INDEX` and a short
-    `lock_timeout`. For a primary key, the columns must already be NOT NULL.
+    constraint with `ADD CONSTRAINT ... USING INDEX` in
+    `with_bounded_lock_wait`. For a primary key, the columns must already be NOT NULL.
     Otherwise Postgres sets NOT NULL and scans the whole table under an
     ACCESS EXCLUSIVE lock. To set NOT NULL safely first, add
     `CHECK (col IS NOT NULL) NOT VALID`, validate it, then set NOT NULL.
