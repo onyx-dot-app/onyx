@@ -58,15 +58,11 @@ jobs:
               - '.github/workflows/pr-jest-tests.yml'
 
   web-tests:
-    name: Web Jest tests (shard ${{ matrix.shard }}/3)
+    name: Web Jest tests
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
@@ -94,9 +90,7 @@ jobs:
       # Use every core: the default 50% leaves half of the runner idle.
       - name: Run Jest tests
         working-directory: ./web
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: bun run test -- --ci --maxWorkers=100% --shard="${SHARD}/3"
+        run: bun run test -- --ci --maxWorkers=100%
 
   widget-tests:
     name: Widget unit tests
