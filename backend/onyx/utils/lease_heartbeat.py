@@ -10,11 +10,12 @@ logger = setup_logger()
 
 
 class LeaseHeartbeat:
-    """Renews a Postgres-held lease on a background thread while a job runs.
+    """Renews a lease on a background thread while a job runs.
 
-    `renew` returns False when the job row is no longer ours (e.g. the reaper
-    failed it). The heartbeat then stops and sets `lost`. An exception from
-    `renew` (e.g. a DB blip) is logged and retried on the next interval.
+    `renew` returns False when the lease is no longer ours (e.g. the reaper
+    failed the job row, or a cache key expired and another holder took it).
+    The heartbeat then stops and sets `lost`. An exception from `renew`
+    (e.g. a DB blip) is logged and retried on the next interval.
 
     The job must stop doing work once `is_lost()` returns True. That is also
     the case when no renewal has succeeded for `max_silence` seconds: the

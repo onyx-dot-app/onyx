@@ -78,7 +78,7 @@ docprocessing_task, one per batch                  docprocessing/tasks.py
   -> run_indexing_pipeline                         indexing/indexing_pipeline.py
        prepare: upsert Document rows, dedup gate   get_docs_to_update
        chunk -> [contextual RAG] -> embed          ChunkBatchStore spills to local disk
-       lock rows -> enrich (ACL, sets, boost) -> write_chunks_to_vector_db_with_backoff
+       lock docs -> enrich (ACL, sets, boost) -> write_chunks_to_vector_db_with_backoff
   -> IndexingCoordination.update_batch_completion_and_docs   attempt row lock
   -> resolve_index_attempt_errors_for_documents              one UPDATE, no lock
 check_for_indexing (next tick): completed_batches >= total_batches -> mark done
@@ -337,9 +337,10 @@ the error type on purpose in auth code.
    reindex on purpose.**
    `db/indexing_coordination.py:IndexingCoordination.try_create_index_attempt`
    ignores rows with `targeted_reindex_job_id`. A targeted reindex and a full
-   crawl run at the same time. The per-document row lock in
-   `backend/onyx/db/document.py:prepare_to_modify_documents` keeps their writes
-   apart. The heartbeat check and the primary worker startup orphan check
+   crawl run at the same time. The per-document write lock of
+   `indexing/adapters/document_indexing_adapter.py:DocumentIndexingBatchAdapter.lock_context`
+   keeps their writes apart while its leases hold
+   ([[#no-transaction-across-index-write]]). The heartbeat check and the primary worker startup orphan check
    (`IndexingCoordination.get_orphaned_index_attempt_ids`) skip these attempts
    too; the targeted-reindex job owns their lifecycle. The indexing validator fails a job and its open
    attempts if the job waits over 10 minutes or runs over 30 minutes, plus a
@@ -395,6 +396,26 @@ the error type on purpose in auth code.
     never assume a locale. Percentages and mixed currencies are never summed,
     and a clipped breakdown says how much it shows. The tests in
     `backend/tests/unit/onyx/indexing/test_workbook_chunks.py` hold the cases.
+16. `no-transaction-across-index-write` **No database transaction stays open
+    across the index write of a connector document.** `index_doc_batch` opens
+    one short transaction from `lock_context` for the enrichment reads and
+    another for the post-index updates. A slow index write must not hold row
+    locks or a connection for minutes.
+    `indexing/document_write_lock.py:document_write_lock` keeps the writers of
+    a document apart with a cache lease per document, taken in id order and
+    renewed by `utils/lease_heartbeat.py:LeaseHeartbeat`. A nested call
+    reuses the locks its context holds. The connector
+    adapter, the cleanup task (pruning and connector deletion) and the
+    ingestion API delete hold it across their index I/O. Each confirms its
+    leases just before a commit, and a lost lease raises `CacheLockLostError`
+    instead of the commit. A write already sent to the index still lands, so
+    the lock keeps writers apart only while its leases hold. Permission and
+    metadata changes do not wait for the write. The post-index transaction
+    sets `last_modified` after the write, and a batch that fails after its
+    enrichment read marks its documents modified. The metadata sync then
+    repairs chunks written with older access. Keep both. The user-file and
+    published-file adapters keep one transaction with a row lock across the
+    write, because their deletes wait on that lock.
 
 ## Decisions
 

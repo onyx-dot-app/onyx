@@ -1,5 +1,6 @@
 import contextlib
-from collections.abc import Generator
+from collections.abc import Callable, Generator
+from contextlib import AbstractContextManager
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional, Protocol
 from uuid import UUID
@@ -258,6 +259,10 @@ class ChunkEnrichmentContext(Protocol):
     ) -> DocMetadataAwareIndexChunk: ...
 
 
+# Opens the database transaction of one step of a locked batch write.
+BatchTransactionOpener = Callable[[], AbstractContextManager[Session]]
+
+
 class IndexingBatchAdapter(Protocol):
     connector_id: int | None
     credential_id: int | None
@@ -275,8 +280,15 @@ class IndexingBatchAdapter(Protocol):
     ) -> Optional["DocumentBatchPrepareContext"]: ...
 
     @contextlib.contextmanager
-    def lock_context(self, documents: list[Document]) -> Generator[Session, None, None]:
-        """Acquire row locks and yield the session for the critical section."""
+    def lock_context(
+        self, documents: list[Document]
+    ) -> Generator[BatchTransactionOpener, None, None]:
+        """Keep other writers of these documents out while the batch writes
+        them, and yield the opener of each step's database transaction. The
+        pipeline opens one for the reads before the document-index write and
+        one for the writes after it. An adapter whose lock is a row lock
+        returns the same session from each, in one transaction that spans the
+        write."""
 
     def prepare_enrichment(
         self,

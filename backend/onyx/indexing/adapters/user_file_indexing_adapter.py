@@ -27,6 +27,7 @@ from onyx.db.user_file import (
 from onyx.file_store.utils import store_user_file_plaintext
 from onyx.indexing.indexing_pipeline import DocumentBatchPrepareContext
 from onyx.indexing.models import (
+    BatchTransactionOpener,
     ChunkEnrichmentContext,
     DocAwareChunk,
     DocMetadataAwareIndexChunk,
@@ -95,7 +96,12 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
         )
 
     @contextlib.contextmanager
-    def lock_context(self, documents: list[Document]) -> Generator[Session, None, None]:
+    def lock_context(
+        self, documents: list[Document]
+    ) -> Generator[BatchTransactionOpener, None, None]:
+        """Lock the user file rows in one transaction that spans the write, so
+        a delete of a file waits for its write. The database work of every
+        step runs in it."""
         self.db_session.commit()  # ensure that we're not in a transaction
         lock_acquired = False
         for i in range(_NUM_LOCK_ATTEMPTS):
@@ -106,7 +112,7 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
                         user_file_ids=[doc.id for doc in documents],
                     )
                     if lock_acquired:
-                        yield self.db_session
+                        yield lambda: contextlib.nullcontext(self.db_session)
                         self.db_session.commit()
                         break
             except OperationalError as e:
