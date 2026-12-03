@@ -58,7 +58,7 @@ def test_subdomain_from_credential(value: str) -> None:
 
 def test_client_errors_are_not_retried() -> None:
     with patch(
-        "onyx.connectors.zendesk.source_operations.requests.get",
+        "onyx.connectors.zendesk.source_operations.requests.Session.get",
         return_value=_response(401, {"error": "Couldn't authenticate you"}),
     ) as get:
         with pytest.raises(CredentialExpiredError):
@@ -69,7 +69,7 @@ def test_client_errors_are_not_retried() -> None:
 def test_server_errors_are_retried() -> None:
     with (
         patch(
-            "onyx.connectors.zendesk.source_operations.requests.get",
+            "onyx.connectors.zendesk.source_operations.requests.Session.get",
             side_effect=[_response(503, {}), _response(200, {"user": {"id": 1}})],
         ) as get,
         patch("time.sleep"),
@@ -174,7 +174,7 @@ def test_article_indexing_fails_on_a_cursor_that_does_not_advance(
 def test_an_inactive_support_product_is_a_validation_error() -> None:
     """Permanent, so not retried, and reported as a validation error."""
     with patch(
-        "onyx.connectors.zendesk.source_operations.requests.get",
+        "onyx.connectors.zendesk.source_operations.requests.Session.get",
         return_value=_response(403, {"error": "SupportProductInactive"}),
     ) as get:
         connector = ZendeskConnector(content_type="tickets")
@@ -188,7 +188,7 @@ def test_a_non_json_403_is_a_permission_error() -> None:
     response = _response(403, {})
     response.json.side_effect = ValueError("not json")
     with patch(
-        "onyx.connectors.zendesk.source_operations.requests.get",
+        "onyx.connectors.zendesk.source_operations.requests.Session.get",
         return_value=response,
     ) as get:
         with pytest.raises(InsufficientPermissionsError):
@@ -199,7 +199,7 @@ def test_a_non_json_403_is_a_permission_error() -> None:
 @pytest.mark.parametrize("status_code", [404, 403])
 def test_get_user_returns_none_when_zendesk_refuses(status_code: int) -> None:
     with patch(
-        "onyx.connectors.zendesk.source_operations.requests.get",
+        "onyx.connectors.zendesk.source_operations.requests.Session.get",
         return_value=_response(status_code, {}),
     ):
         assert _gateway().get_user(user_id=5) is None
@@ -210,7 +210,7 @@ def test_get_user_raises_when_zendesk_is_unreachable() -> None:
 
     with (
         patch(
-            "onyx.connectors.zendesk.source_operations.requests.get",
+            "onyx.connectors.zendesk.source_operations.requests.Session.get",
             side_effect=requests.exceptions.ConnectionError("down"),
         ),
         patch("time.sleep"),

@@ -1,8 +1,10 @@
 from typing import Any
 
-import requests
-
 from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS
+from onyx.connectors.outbound_http import connector_http_session
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 
 class BookStackClientRequestFailedError(ConnectionError):
@@ -26,11 +28,12 @@ class BookStackApiClient:
         self.base_url = base_url
         self.token_id = token_id
         self.token_secret = token_secret
+        self.session = connector_http_session()
 
     def get(self, endpoint: str, params: dict[str, str]) -> dict[str, Any]:
         url: str = self._build_url(endpoint)
         headers = self._build_headers()
-        response = requests.get(
+        response = self.session.get(
             url, headers=headers, params=params, timeout=REQUEST_TIMEOUT_SECONDS
         )
 
@@ -40,11 +43,14 @@ class BookStackApiClient:
             json = {}
 
         if response.status_code >= 300:
-            error = response.reason
-            response_error = json.get("error", {}).get("message", "")
-            if response_error:
-                error = response_error
-            raise BookStackClientRequestFailedError(response.status_code, error)
+            logger.warning(
+                "BookStack request failed: status=%s body=%s",
+                response.status_code,
+                json.get("error", {}).get("message", ""),
+            )
+            raise BookStackClientRequestFailedError(
+                response.status_code, response.reason
+            )
 
         return json
 

@@ -1,10 +1,12 @@
+import functools
 import ipaddress
 import socket
+import sys
 import threading
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from enum import Enum
-from typing import Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
 from urllib.parse import (
     parse_qs,
     parse_qsl,
@@ -18,8 +20,20 @@ from urllib.parse import (
 import requests
 import urllib3
 from requests.adapters import HTTPAdapter
+from requests.utils import select_proxy
+from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+from urllib3.exceptions import (
+    ConnectTimeoutError,
+    NameResolutionError,
+    NewConnectionError,
+)
+from urllib3.util.connection import allowed_gai_family, create_connection
 
 from onyx.utils.logger import setup_logger
+
+if TYPE_CHECKING:
+    from requests.adapters import _HostParams, _PoolKwargs
 
 logger = setup_logger()
 
@@ -50,6 +64,19 @@ _CLOUD_METADATA_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, .
 
 class SSRFException(Exception):
     """Exception raised when an SSRF attempt is detected."""
+
+
+class HostnameResolutionError(SSRFException):
+    """A host name did not resolve, so no address of it could be checked."""
+
+
+class OutboundSSRFParams(NamedTuple):
+    """The kwargs of ``validate_outbound_http_url`` and the guarded requests that
+    say which destinations an outbound request may reach."""
+
+    allow_private_network: bool
+    block_loopback_and_link_local: bool
+    block_link_local_only: bool
 
 
 def _is_ip_private_or_reserved(ip_str: str) -> bool:
@@ -125,6 +152,48 @@ def _hostname_resolves_to_targeted_blocked_ip(
     return None
 
 
+def _allowed_ips(
+    hostname: str,
+    addresses: list[str],
+    *,
+    allow_private_network: bool,
+    block_loopback: bool,
+    block_link_local: bool,
+) -> list[str]:
+    """The resolved ``addresses`` of ``hostname`` a request may connect to, in
+    resolver order. Without ``allow_private_network`` one private or reserved
+    address refuses the whole host. With it, only the targeted-blocked classes
+    (see ``_is_targeted_blocked_ip``) are dropped."""
+    unique = list(dict.fromkeys(addresses))
+    if not unique:
+        raise HostnameResolutionError(f"Could not resolve hostname '{hostname}'")
+
+    if not allow_private_network:
+        for ip_str in unique:
+            if _is_ip_private_or_reserved(ip_str):
+                raise SSRFException(
+                    f"Hostname '{hostname}' resolves to internal/private IP address "
+                    f"'{ip_str}'. Access to internal networks is not allowed."
+                )
+        return unique
+
+    def is_blocked(ip_str: str) -> bool:
+        try:
+            ip_obj = ipaddress.ip_address(ip_str)
+        except ValueError:
+            return True
+        return _is_targeted_blocked_ip(
+            ip_obj, block_loopback=block_loopback, block_link_local=block_link_local
+        )
+
+    allowed = [ip_str for ip_str in unique if not is_blocked(ip_str)]
+    if not allowed:
+        raise SSRFException(
+            f"Hostname '{hostname}' resolves only to blocked address classes."
+        )
+    return allowed
+
+
 def _validate_and_resolve_url(url: str) -> tuple[str, str, int]:
     """
     Validate a URL for SSRF and resolve it to a safe IP address.
@@ -185,27 +254,18 @@ def _validate_and_resolve_url(url: str) -> tuple[str, str, int]:
         addr_info = socket.getaddrinfo(hostname, port)
     except socket.gaierror as e:
         logger.warning("DNS resolution failed for hostname '%s': %s", hostname, e)
-        raise SSRFException(f"Could not resolve hostname '{hostname}': {e}")
+        raise HostnameResolutionError(
+            f"Could not resolve hostname '{hostname}': {e}"
+        ) from e
 
-    if not addr_info:
-        raise SSRFException(f"Could not resolve hostname '{hostname}'")
-
-    # Find the first valid (non-private) IP address
-    validated_ip = None
-    for info in addr_info:
-        ip_str = info[4][0]
-        if _is_ip_private_or_reserved(str(ip_str)):
-            raise SSRFException(
-                f"Hostname '{hostname}' resolves to internal/private IP address "
-                f"'{ip_str}'. Access to internal networks is not allowed."
-            )
-        if validated_ip is None:
-            validated_ip = ip_str
-
-    if validated_ip is None:
-        raise SSRFException(f"Could not resolve hostname '{hostname}'")
-
-    return validated_ip, hostname, port  # ty: ignore[invalid-return-type]
+    allowed = _allowed_ips(
+        hostname,
+        [str(info[4][0]) for info in addr_info],
+        allow_private_network=False,
+        block_loopback=True,
+        block_link_local=True,
+    )
+    return allowed[0], hostname, port
 
 
 def _enforce_targeted_block(
@@ -293,11 +353,16 @@ def validate_outbound_http_url(
         raise SSRFException("URLs with embedded credentials are not allowed.")
 
     hostname = parsed.hostname.lower()
-    if hostname in BLOCKED_HOSTNAMES:
-        raise SSRFException(f"Access to hostname '{parsed.hostname}' is not allowed.")
-
     block_loopback = block_loopback_and_link_local
     block_link_local = block_loopback_and_link_local or block_link_local_only
+
+    # localhost names the loopback interface, so it is reachable wherever
+    # loopback addresses are; the other blocked names never are.
+    loopback_allowed = allow_private_network and not block_loopback
+    if hostname in BLOCKED_HOSTNAMES and not (
+        hostname == "localhost" and loopback_allowed
+    ):
+        raise SSRFException(f"Access to hostname '{parsed.hostname}' is not allowed.")
 
     if allow_private_network:
         if block_loopback or block_link_local:
@@ -358,6 +423,23 @@ class _NoRedirectSession(requests.Session):
         return iter(())
 
 
+def _address_url(url: str, ip: str, hostname: str, port: int) -> tuple[str, str]:
+    """``url`` with ``ip`` in place of its host and without its fragment, and
+    the Host header that names ``hostname``."""
+    parsed = urlparse(url)
+    ip_literal = f"[{ip}]" if ":" in ip else ip
+    default_port = 443 if parsed.scheme == "https" else 80
+    netloc = f"{ip_literal}:{port}" if port != default_port else ip_literal
+    host = f"[{hostname}]" if ":" in hostname else hostname
+    host_header = f"{host}:{port}" if port != default_port else host
+    return (
+        urlunparse(
+            (parsed.scheme, netloc, parsed.path, parsed.params, parsed.query, "")
+        ),
+        host_header,
+    )
+
+
 def _pinned_request(
     method: str,
     url: str,
@@ -372,14 +454,9 @@ def _pinned_request(
     """Send to the already-validated IP directly, presenting ``hostname`` for the
     Host header and (on https) SNI + certificate verification."""
     parsed = urlparse(url)
-    ip_literal = f"[{validated_ip}]" if ":" in validated_ip else validated_ip
-    default_port = 443 if parsed.scheme == "https" else 80
-    netloc = f"{ip_literal}:{port}" if port != default_port else ip_literal
-    request_url = urlunparse(
-        (parsed.scheme, netloc, parsed.path, parsed.params, parsed.query, "")
-    )
+    request_url, host_header = _address_url(url, validated_ip, hostname, port)
     request_headers = headers.copy() if headers else {}
-    request_headers["Host"] = f"{hostname}:{port}" if port != default_port else hostname
+    request_headers["Host"] = host_header
 
     with _NoRedirectSession() as session:
         session.trust_env = trust_env
@@ -411,18 +488,16 @@ def _resolve_permissive_ip(
     try:
         addr_info = socket.getaddrinfo(hostname, port)
     except socket.gaierror as e:
-        raise SSRFException(f"Could not resolve hostname '{hostname}': {e}")
-    for info in addr_info:
-        ip_str = str(info[4][0])
-        if not _is_targeted_blocked_ip(
-            ipaddress.ip_address(ip_str),
-            block_loopback=block_loopback,
-            block_link_local=block_link_local,
-        ):
-            return ip_str
-    raise SSRFException(
-        f"Hostname '{hostname}' resolves only to blocked address classes."
-    )
+        raise HostnameResolutionError(
+            f"Could not resolve hostname '{hostname}': {e}"
+        ) from e
+    return _allowed_ips(
+        hostname,
+        [str(info[4][0]) for info in addr_info],
+        allow_private_network=True,
+        block_loopback=block_loopback,
+        block_link_local=block_link_local,
+    )[0]
 
 
 def ssrf_safe_request(
@@ -594,6 +669,222 @@ def ssrf_safe_get(
         raise
 
     return response
+
+
+def _resolve_allowed(host: str, port: int, policy: OutboundSSRFParams) -> list[str]:
+    """The addresses of ``host`` that ``policy`` allows, in resolver order.
+    Raises ``socket.gaierror`` when ``host`` does not resolve and
+    ``SSRFException`` when ``policy`` refuses it."""
+    addr_info = socket.getaddrinfo(host, port, allowed_gai_family(), socket.SOCK_STREAM)
+    if not addr_info:
+        raise socket.gaierror(socket.EAI_NONAME, f"No address for '{host}'")
+    return _allowed_ips(
+        host,
+        [str(info[4][0]) for info in addr_info],
+        allow_private_network=policy.allow_private_network,
+        block_loopback=policy.block_loopback_and_link_local,
+        block_link_local=policy.block_loopback_and_link_local
+        or policy.block_link_local_only,
+    )
+
+
+def _connect_allowed(conn: HTTPConnection, policy: OutboundSSRFParams) -> socket.socket:
+    """Open the socket of ``conn`` to an address ``policy`` allows. The
+    addresses checked are the addresses connected to, so a DNS answer that
+    changes after a check cannot move the request. Errors match urllib3's
+    own ``_new_conn``, so callers see the same exceptions for an unknown or
+    unreachable host."""
+    try:
+        addresses = _resolve_allowed(conn._dns_host, conn.port, policy)
+    except socket.gaierror as e:
+        raise NameResolutionError(conn.host, conn, e) from e
+    last_error: OSError | None = None
+    for ip_str in addresses:
+        try:
+            sock = create_connection(
+                (ip_str, conn.port),
+                conn.timeout,
+                source_address=conn.source_address,
+                socket_options=conn.socket_options,
+            )
+        except OSError as e:
+            last_error = e
+            continue
+        sys.audit("http.client.connect", conn, conn.host, conn.port)
+        return sock
+    if isinstance(last_error, TimeoutError):
+        raise ConnectTimeoutError(
+            conn,
+            f"Connection to {conn.host} timed out. (connect timeout={conn.timeout})",
+        ) from last_error
+    raise NewConnectionError(
+        conn, f"Failed to establish a new connection: {last_error}"
+    ) from last_error
+
+
+@functools.cache
+def _guarded_pool_classes(
+    policy: OutboundSSRFParams,
+) -> dict[str, type[HTTPConnectionPool]]:
+    class _GuardedHTTPConnection(HTTPConnection):
+        def _new_conn(self) -> socket.socket:
+            return _connect_allowed(self, policy)
+
+    class _GuardedHTTPSConnection(HTTPSConnection):
+        def _new_conn(self) -> socket.socket:
+            return _connect_allowed(self, policy)
+
+    class _GuardedHTTPConnectionPool(HTTPConnectionPool):
+        ConnectionCls = _GuardedHTTPConnection
+
+    class _GuardedHTTPSConnectionPool(HTTPSConnectionPool):
+        ConnectionCls = _GuardedHTTPSConnection
+
+    return {"http": _GuardedHTTPConnectionPool, "https": _GuardedHTTPSConnectionPool}
+
+
+class _ProxiedRequest(requests.PreparedRequest):
+    """A copy of a request with a checked address in place of its host, for a
+    proxy, which would otherwise resolve the host again.
+    ``server_hostname`` is the original host, for TLS SNI and certificate
+    verification."""
+
+    server_hostname: str
+
+
+class _SSRFGuardAdapter(HTTPAdapter):
+    """Checks each request URL, and opens direct connections only to addresses
+    the policy allows. Behind a proxy it resolves the host once and sends the
+    request to an allowed address, so the proxy connects to that address.
+    When the proxy cannot open a tunnel to one address, it tries the next, as
+    a direct connection does."""
+
+    __attrs__ = [*HTTPAdapter.__attrs__, "_policy"]
+
+    def __init__(self, policy: OutboundSSRFParams, **kwargs: Any) -> None:
+        # HTTPAdapter.__init__ calls init_poolmanager, which reads the policy.
+        self._policy = policy
+        super().__init__(**kwargs)
+
+    def init_poolmanager(self, *args: Any, **kwargs: Any) -> None:
+        super().init_poolmanager(*args, **kwargs)
+        self.poolmanager.pool_classes_by_scheme = dict(
+            _guarded_pool_classes(self._policy)
+        )
+
+    def send(
+        self,
+        request: requests.PreparedRequest,
+        stream: bool = False,
+        timeout: Any = None,
+        verify: bool | str = True,
+        cert: Any = None,
+        proxies: Mapping[str, str] | None = None,
+    ) -> requests.Response:
+        if request.url is None:
+            raise ValueError("Request has no URL")
+        validate_outbound_http_url(
+            request.url, **self._policy._asdict(), resolve_dns=False
+        )
+        proxy = select_proxy(request.url, proxies)
+        if proxy is None:
+            return super().send(
+                request,
+                stream=stream,
+                timeout=timeout,
+                verify=verify,
+                cert=cert,
+                proxies=proxies,
+            )
+
+        parsed = urlparse(request.url)
+        hostname = parsed.hostname or ""
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        try:
+            addresses = _resolve_allowed(hostname, port, self._policy)
+        except socket.gaierror as e:
+            raise requests.ConnectionError(
+                f"Failed to resolve '{hostname}' ({e})", request=request
+            ) from e
+
+        def send_to(address: str) -> requests.Response:
+            proxied = _ProxiedRequest()
+            proxied.__dict__.update(request.copy().__dict__)
+            proxied.url, proxied.headers["Host"] = _address_url(
+                str(request.url), address, hostname, port
+            )
+            proxied.server_hostname = hostname
+            return HTTPAdapter.send(
+                self,
+                proxied,
+                stream=stream,
+                timeout=timeout,
+                verify=verify,
+                cert=cert,
+                proxies={parsed.scheme: proxy},
+            )
+
+        for address in addresses[:-1]:
+            try:
+                response = send_to(address)
+                break
+            except requests.exceptions.ProxyError:
+                # A failed tunnel or proxy connection sends no part of the
+                # request, so the next address can take it.
+                continue
+        else:
+            response = send_to(addresses[-1])
+        # Redirects, cookies and callers read the request as it was sent.
+        response.url = request.url
+        response.request = request
+        return response
+
+    def build_connection_pool_key_attributes(
+        self,
+        request: requests.PreparedRequest,
+        verify: bool | str,
+        cert: str | tuple[str, str] | None = None,
+    ) -> "tuple[_HostParams, _PoolKwargs]":
+        host_params, pool_kwargs = super().build_connection_pool_key_attributes(
+            request, verify, cert
+        )
+        if isinstance(request, _ProxiedRequest) and host_params["scheme"] == "https":
+            # urllib3 pool keys the requests stubs do not list.
+            pool_kwargs = cast(
+                "_PoolKwargs",
+                {
+                    **pool_kwargs,
+                    "server_hostname": request.server_hostname,
+                    "assert_hostname": request.server_hostname,
+                },
+            )
+        return host_params, pool_kwargs
+
+
+def mount_ssrf_guard(
+    session: requests.Session, policy: OutboundSSRFParams
+) -> requests.Session:
+    """Make every request of ``session``, redirects included, reach only the
+    destinations ``policy`` allows. Replaces each adapter the session has,
+    including ones a client library mounted for its own URL prefix, and keeps
+    their retry and pool settings. An adapter mounted later is not guarded, so
+    call this after the library has built the session. Returns ``session``."""
+    for prefix, adapter in list(session.adapters.items()):
+        if isinstance(adapter, _SSRFGuardAdapter) and adapter._policy == policy:
+            continue
+        if not isinstance(adapter, HTTPAdapter):
+            raise TypeError(f"Cannot guard the adapter {type(adapter).__name__}")
+        session.mount(
+            prefix,
+            _SSRFGuardAdapter(
+                policy,
+                max_retries=adapter.max_retries,
+                pool_connections=adapter._pool_connections,
+                pool_maxsize=adapter._pool_maxsize,
+                pool_block=adapter._pool_block,
+            ),
+        )
+    return session
 
 
 _BODY_CHUNK_BYTES = 64 * 1024

@@ -215,14 +215,15 @@ because one process serves many workspaces.
 Self-hosted only. How strictly Onyx validates outbound HTTP requests against private and internal IP ranges,
 to block server-side request forgery.
 
-- **Validate All Requests** (default): every outbound path, including the Web and GitHub connectors,
-  refuses private and internal IPs.
+- **Validate All Requests** (default): Onyx refuses private and internal IPs for URL fetches started by the LLM
+  (`open_url`, MCP, OAuth), JWT key fetches, and connectors that use a server address you enter, such as Jira,
+  Confluence, GitHub, and the Web connector. The redirects of these requests are also validated.
 - **Validate LLM Requests**: URL fetches started by the LLM (`open_url`, MCP, OAuth) are validated.
   Connectors an admin configured can still reach private IPs.
 - **Allow Private Network**: like Validate LLM Requests, and admin-configured MCP and OAuth endpoints, OpenAPI
   schema URLs and GraphQL introspection may also reach private LAN hosts.
   Loopback and cloud metadata addresses stay blocked.
-- **Disabled**: connectors are not validated, and MCP, OAuth, and JWT key fetches may reach private and loopback
+- **Disabled**: connectors and MCP, OAuth, and JWT key fetches may reach private and loopback
   hosts. Cloud metadata addresses stay blocked, and `open_url` still refuses loopback. Use only on a trusted network,
   for example to reach a local LLM backend.
 

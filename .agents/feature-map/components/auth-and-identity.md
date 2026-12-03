@@ -208,13 +208,31 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    URL that an admin, a user or the LLM sets goes through the SSRF guard.** Use
    `utils/url.py:ssrf_safe_get` or `ssrf_safe_request`, which resolve DNS once
    and connect to the checked IP, so a rebinding DNS server cannot swap the
-   target. A client that cannot use them checks the URL with
+   target. A `requests` session that a client library builds gets the same
+   guard on every request and redirect from `utils/url.py:mount_ssrf_guard`,
+   which checks the addresses when it opens each connection. Behind a proxy it
+   resolves the host once and sends the request to a checked address, with the
+   original Host header and TLS name. It guards only the adapters the session
+   has when it is called, so call it after the library mounts its adapters.
+   A name that the policy allows but that does not resolve raises
+   `requests.ConnectionError`, not `SSRFException`; a refused name is refused
+   before any lookup. Behind a proxy that cannot open a tunnel to one checked
+   address, it tries the next. Connectors with a
+   configured server address use `connectors/outbound_http.py:connector_http_session`.
+   The name `localhost` follows the loopback flags; the other
+   `BLOCKED_HOSTNAMES` stay refused at every level.
+   A client that cannot use them checks the URL with
    `validate_outbound_http_url` before each request and after each redirect.
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`
    before it navigates.
    Take the flags from the admin SSRF protection level:
    `backend/onyx/server/security/models.py:outbound_ssrf_params` for LLM-initiated and
-   admin-endpoint paths, `connector_ssrf_enforced` for connector URLs. Most
+   admin-endpoint paths, `connectors/outbound_http.py:connector_outbound_params`
+   for connector URLs (the Web connector reads `connector_ssrf_enforced`).
+   A connector checks its configured URL when it is built with
+   `connectors/outbound_http.py:validate_connector_url`. A host that does not
+   resolve passes it (`utils/url.py:HostnameResolutionError` is not a
+   refusal) and fails later, at connect time. Most
    callers read the level with the default env fallback; only
    `sandbox_proxy/destination_policy.py` reads it strictly
    ([[#security-settings-strict-read]]). Admin-set identity URLs
@@ -222,7 +240,7 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    `validate_discovered_endpoints`; env-pinned URLs are trusted.
    `auth/jwt.py:verify_jwt_token` also throttles public-key refetches, because a
    caller can force one. List the current callers with
-   `git grep -l 'ssrf_safe_\|validate_outbound_http_url' backend`.
+   `git grep -l 'ssrf_safe_\|validate_outbound_http_url\|connector_http_session\|validate_connector_url' backend`.
 5. `user-auth-secret-signs-many` **`USER_AUTH_SECRET` signs many things.** It
    signs reset and verify tokens, OAuth state, the SSO workspace token,
    anonymous-user JWTs and the DNS proof for SSO domains

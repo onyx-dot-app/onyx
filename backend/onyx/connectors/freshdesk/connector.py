@@ -5,9 +5,11 @@ from typing import List
 
 import requests
 
-from onyx.configs.app_configs import INDEX_BATCH_SIZE
+from onyx.configs.app_configs import INDEX_BATCH_SIZE, REQUEST_TIMEOUT_SECONDS
 from onyx.configs.constants import DocumentSource
-from onyx.connectors.cross_connector_utils.rate_limit_wrapper import rl_requests
+from onyx.connectors.cross_connector_utils.rate_limit_wrapper import (
+    wrap_request_to_handle_ratelimiting,
+)
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
     LoadConnector,
@@ -20,6 +22,7 @@ from onyx.connectors.models import (
     HierarchyNode,
     TextSection,
 )
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.file_processing.html_utils import parse_html_page_basic
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
@@ -85,9 +88,11 @@ _STATUS_NUMBER_TYPE_MAP: dict[int, str] = {
 # TODO: unify this with other generic rate limited requests with retries (e.g. Axero, Notion?)
 @retry_builder(tries=3, delay=1, backoff=2)
 def _rate_limited_freshdesk_get(
-    url: str, auth: tuple, params: dict
+    session: requests.Session, url: str, auth: tuple, params: dict
 ) -> requests.Response:
-    return rl_requests.get(url, auth=auth, params=params)
+    return wrap_request_to_handle_ratelimiting(session.get)(
+        url, auth=auth, params=params, timeout=REQUEST_TIMEOUT_SECONDS
+    )
 
 
 def _parse_freshdesk_datetime(raw: str | None) -> datetime | None:
@@ -219,6 +224,7 @@ class FreshdeskConnector(PollConnector, LoadConnector):
 
         self.api_key = str(api_key)
         self.domain = domain
+        self._session = connector_http_session()
 
     def _fetch_tickets(
         self,
@@ -255,6 +261,7 @@ class FreshdeskConnector(PollConnector, LoadConnector):
         while True:
             # Freshdesk API uses API key as the username and any value as the password.
             response = _rate_limited_freshdesk_get(
+                self._session,
                 base_url,
                 auth=(self.api_key, "CanYouBelieveFreshdeskDoesThis"),
                 params=params,
