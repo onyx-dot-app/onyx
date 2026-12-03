@@ -23,7 +23,7 @@ every transaction in the database, in all schemas, whose snapshot is older
 than its second scan, and it cannot run in the migration transaction. A short
 lock_timeout makes a schema with a long-running writer fail quickly instead of
 queueing the pipeline's writes behind the migration; the transaction then
-rolls back, so a rerun starts from a clean state.
+rolls back every change of the attempt, so a rerun starts from the same state.
 
 The FK is added valid: its check scans index_attempt_errors under ADD COLUMN's
 lock, measured at 95 ms on 3M rows, and a NOT VALID add would need a raw

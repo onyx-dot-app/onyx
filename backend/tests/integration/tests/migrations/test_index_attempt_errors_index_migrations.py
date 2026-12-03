@@ -334,6 +334,21 @@ def _seed_errors_under_a_resolved_run(engine: Engine) -> tuple[int, int, datetim
     return error_ids[0], error_ids[1], resolved_at
 
 
+def _seeded_errors(engine: Engine) -> list[tuple[int, bool, datetime]]:
+    with engine.connect() as conn:
+        return [
+            (error_id, is_resolved, created)
+            for error_id, is_resolved, created in conn.execute(
+                text(
+                    "SELECT e.id, e.is_resolved, e.time_created "
+                    "FROM index_attempt_errors e JOIN connector_credential_pair p "
+                    "ON p.id = e.connector_credential_pair_id "
+                    "WHERE p.name = 'iae-backfill' ORDER BY e.id"
+                )
+            )
+        ]
+
+
 def _delete_seeded_rows(engine: Engine) -> None:
     with engine.begin() as conn:
         pairs = conn.execute(
@@ -366,8 +381,10 @@ def test_backfill_closes_errors_filed_by_their_run_resolution(engine: Engine) ->
     head closes only the error filed by the time the admin resolved the run."""
     before_id, after_id, resolved_at = _seed_errors_under_a_resolved_run(engine)
     try:
+        seeded = _seeded_errors(engine)
         _upgrade(engine, _load_migration(RESOLUTION_FILE), commit=False)
         assert _state(engine)[1] == []
+        assert _seeded_errors(engine) == seeded
 
         upgrade_postgres(database="postgres", config_name="alembic", revision="head")
         with engine.connect() as conn:

@@ -17,8 +17,8 @@ an admin who resolves a run's errors also writes. The table is small on most
 deployments (at most about 80k rows in a cloud tenant schema). A self-hosted
 deployment with 3M rows blocks these writes for a few seconds. The build waits
 only for transactions that lock this table, so it does not wait for
-transactions in other schemas, and a failure rolls back with nothing left
-behind. A short lock_timeout makes a schema with a long-running writer fail
+transactions in other schemas, and a failure rolls back every change of the
+attempt. A short lock_timeout makes a schema with a long-running writer fail
 quickly instead of queueing the pipeline's writes behind the build.
 
 A concurrent build of this revision that failed can leave an INVALID index
