@@ -965,9 +965,7 @@ the app from the same rule
     keeps only those folders and the MCP files that the entry names. A
     `skills` folder that is missing or has no SKILL.md is a warning. A bad entry is blocked and the rest go on;
     `github`, `url` and `git-subdir` sources on github.com are fetched from
-    their repository (`REMOTE_REPOSITORY_FETCH_WORKERS` at a time; a worker
-    downloads and extracts one archive, and the calling thread builds it and
-    frees it before the next batch downloads); other
+    their repository (20 per sync, one repository in memory at a time); other
     sources and hosts are not supported, with a reason that names the source
     kind or the host. `skills/ingest_from_github.py:read_repository_archive`
     records symbolic links, and only an entry whose folder holds one is
@@ -991,9 +989,7 @@ the app from the same rule
     send deletes it) or `marketplace_syncing:{id}` (lock TTL, 5 minutes) is
     set. The run deletes the running key only while it still holds the lock.
     A running sync extends the lock and the key between steps (read, each
-    batch of other repositories, each built remote entry, each staged bundle,
-    apply) and every `SYNC_HEARTBEAT_SECONDS` while a download runs on a
-    worker, and stops after 30 minutes,
+    other repository, each staged bundle, apply) and stops after 30 minutes,
     so a killed worker frees the marketplace within 5 minutes.
     `request_marketplace_sync` does nothing while `marketplace_syncing` is
     true, and the web turns Sync now off then. A sync whose lock expired writes nothing. A folder URL
@@ -1007,11 +1003,9 @@ the app from the same rule
     `MarketplaceReasonCode`, and the web shows one note for them. A remote
     repository downloads from codeload by its `sha`, its `ref` or `HEAD`,
     which does not count against GitHub's API limit; when a login exists, any
-    repository that codeload refuses uses the logged-in `/tarball` API. The
-    calling thread builds remote entries in catalog order, so the same
-    marketplace gives the same error. `utils/github.py:_with_github_retries`
-    runs each whole GitHub operation (a lookup, or an archive download with
-    its login fallback and body read) again after a transient failure: 429,
+    repository that codeload refuses uses the logged-in `/tarball` API.
+    `utils/github.py:_with_github_retries` runs each whole GitHub operation
+    (a lookup, or an archive download with its login fallback and body read) again after a transient failure: 429,
     500, 502, 503, 504, a rate-limited 403, a lost connection or an
     interrupted read. It runs an operation at most `GITHUB_MAX_RETRIES` + 1
     times and waits from Retry-After, the rate limit reset when no quota

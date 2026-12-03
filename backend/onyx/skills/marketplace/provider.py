@@ -19,8 +19,7 @@ from onyx.utils.github import (
     resolve_github_revision,
 )
 
-# Bounds the external repositories one sync downloads. Public downloads come
-# from codeload and make no API call; only a login's /tarball fallback does.
+# Without a GitHub login, each read counts against GitHub's anonymous limit.
 REMOTE_REPOSITORY_MAX_COUNT: Final = 20
 REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN: Final = 200
 
