@@ -60,21 +60,43 @@ function applyCors(
   return true;
 }
 
+/** The request body. Past the size limit it rejects with a 413 and reads
+ * and drops the rest, so the client gets the response. Node's request
+ * timeout bounds how long that takes. */
+function readBody(request: IncomingMessage): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let tooLarge = false;
+    request.on("data", (chunk: Buffer | string) => {
+      if (tooLarge) return;
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      size += buffer.length;
+      if (size > MAX_BODY_BYTES) {
+        tooLarge = true;
+        chunks.length = 0;
+        reject(new HttpError(413, "Request body is too large"));
+        return;
+      }
+      chunks.push(buffer);
+    });
+    request.on("end", () => {
+      if (!tooLarge) resolve(Buffer.concat(chunks));
+    });
+    request.on("error", reject);
+    // A client that leaves mid-upload ends no body.
+    request.on("close", () => {
+      if (!request.complete) reject(new HttpError(400, "Request body ended early"));
+    });
+  });
+}
+
 async function readJsonBody(request: IncomingMessage): Promise<JsonObject> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buffer.length;
-    if (size > MAX_BODY_BYTES) {
-      throw new HttpError(413, "Request body is too large");
-    }
-    chunks.push(buffer);
-  }
-  if (size === 0) return {};
+  const body = await readBody(request);
+  if (body.length === 0) return {};
   let parsed: unknown;
   try {
-    parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    parsed = JSON.parse(body.toString("utf8"));
   } catch {
     throw new HttpError(400, "Request body is not valid JSON");
   }
@@ -109,13 +131,11 @@ async function forward(
   route: Route,
   body: string | undefined,
   config: ProxyConfig,
-  extraHeaders: Record<string, string>
+  extraHeaders: Record<string, string>,
+  upstreamAbort: AbortController
 ): Promise<void> {
-  // Stop the Onyx request when the widget goes away mid-stream.
-  const upstreamAbort = new AbortController();
-  response.on("close", () => {
-    if (!response.writableFinished) upstreamAbort.abort();
-  });
+  // The widget went away while the hooks ran.
+  if (upstreamAbort.signal.aborted) return;
 
   // The proxy's own headers win over the hook's.
   const headers: Record<string, string> = {
@@ -190,6 +210,12 @@ async function handle(
   const route = findRoute(request.method ?? "", url.pathname);
   if (!route) throw new HttpError(404, "Not found");
 
+  // Stop the Onyx request when the widget goes away, also while the hooks run.
+  const upstreamAbort = new AbortController();
+  response.on("close", () => {
+    if (!response.writableFinished) upstreamAbort.abort();
+  });
+
   let user: EndUser | null;
   try {
     user = await hooks.authenticate(request, bearerToken(request));
@@ -213,7 +239,8 @@ async function handle(
     route,
     body,
     config,
-    chatContext.requestHeaders ?? {}
+    chatContext.requestHeaders ?? {},
+    upstreamAbort
   );
 }
 

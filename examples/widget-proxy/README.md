@@ -88,8 +88,9 @@ Node.js. Put it on its own HTTPS domain, such as `https://chat-proxy.example.com
 
 1. Copy this folder into a Git repository that you own as `widget-proxy/`, with your edited
    `src/hooks.ts`. `render.yaml` expects that folder name.
-2. In [Render](https://render.com), choose **New > Blueprint** and select the repository. Render reads
-   `render.yaml`.
+2. In [Render](https://render.com), choose **New > Blueprint** and select the repository. Set
+   **Blueprint Path** to `widget-proxy/render.yaml`. Render looks for `render.yaml` at the repository
+   root unless you set it.
 3. Enter the values that Render asks for, then deploy.
 4. Open `https://<your-service>.onrender.com/healthz`. It returns `{"status":"ok"}`.
 
@@ -115,8 +116,9 @@ Leave out `api-key`. Give the widget your user's token through `tokenProvider`:
 </script>
 ```
 
-When the token is a JWT, the widget keeps a separate saved conversation for each `sub`. Two people who
-use the same browser then do not see each other's chats.
+When the token is a JWT, the widget checks its `sub` before it restores a saved conversation after a
+page reload. Call `widget.resetConversation()` when a user signs out or changes accounts without a
+reload.
 
 ## Development
 

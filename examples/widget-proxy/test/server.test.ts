@@ -238,13 +238,24 @@ describe("forwarding", () => {
   it("sends MCP headers, not additional context, with an approval decision", async () => {
     await withProxy(signedInHooks, async (proxyUrl) => {
       await post(`${proxyUrl}/chat/approvals/${SESSION_ID}/decision`, {
-        decision: "APPROVED",
+        decision: "approve_once",
         mcp_headers: { Authorization: "Bearer stolen" },
       });
       assert.deepEqual(captured[0]?.body, {
-        decision: "APPROVED",
+        decision: "approve_once",
         mcp_headers: { Authorization: "Bearer mcp-token" },
       });
+    });
+  });
+
+  it("answers a too-large body with a 413", async () => {
+    await withProxy(signedInHooks, async (proxyUrl) => {
+      const response = await post(`${proxyUrl}/chat/send-chat-message`, {
+        message: "x".repeat(2 * 1024 * 1024),
+        chat_session_id: SESSION_ID,
+      });
+      assert.equal(response.status, 413);
+      assert.equal(captured.length, 0);
     });
   });
 

@@ -2,8 +2,8 @@
 
 > Thin clients that bring Onyx outside the main web app: a Tauri desktop
 > shell, a chat widget that a site embeds, and a Chrome extension. None runs
-> product logic, and only the widget and the desktop launcher call the chat
-> endpoints themselves.
+> product logic, and only the widget, the desktop launcher and the example
+> widget proxy (`examples/widget-proxy/`) call the chat endpoints themselves.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
 **Edition:** CE. JWT passthrough for the widget works on single-tenant
