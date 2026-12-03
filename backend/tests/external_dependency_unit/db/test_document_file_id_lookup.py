@@ -15,13 +15,14 @@ query (1) and would hide the section-mutation behavior of (2).
 """
 
 from collections.abc import Generator
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource
-from onyx.connectors.models import InputType
+from onyx.connectors.models import Document, InputType, TextSection
 from onyx.context.search.models import InferenceChunk, InferenceSection, SearchDoc
 from onyx.context.search.utils import populate_file_ids_on_sections
 from onyx.db.chat import (
@@ -34,6 +35,7 @@ from onyx.db.document import (
 )
 from onyx.db.models import Connector
 from onyx.db.models import Document as DBDocument
+from onyx.indexing.indexing_pipeline import _delete_replaced_files
 from onyx.kg.models import KGStage
 
 
@@ -298,28 +300,67 @@ def test_saved_search_doc_keeps_file_id(
         db_session.rollback()
 
 
-def test_cleanup_keeps_files_a_connector_lists(
+@pytest.fixture
+def file_connector(
     db_session: Session,
-    doc_cleanup: list[str],
-) -> None:
-    listed_file = f"file-{uuid4().hex[:8]}"
-    removed_file = f"file-{uuid4().hex[:8]}"
-    listed_doc = f"doc-{uuid4().hex[:8]}"
-    removed_doc = f"doc-{uuid4().hex[:8]}"
-    _seed_doc(db_session, doc_cleanup, listed_doc, file_id=listed_file)
-    _seed_doc(db_session, doc_cleanup, removed_doc, file_id=removed_file)
+    tenant_context: None,  # noqa: ARG001
+) -> Generator[Connector, None, None]:
     connector = Connector(
         name=f"files-{uuid4().hex[:8]}",
         source=DocumentSource.FILE,
         input_type=InputType.LOAD_STATE,
-        connector_specific_config={"file_locations": [listed_file]},
+        connector_specific_config={"file_locations": ["listed-file"]},
     )
     db_session.add(connector)
-    db_session.flush()
+    db_session.commit()
     try:
-        assert get_file_ids_for_document_ids(db_session, [listed_doc, removed_doc]) == [
-            removed_file
-        ]
+        yield connector
     finally:
         db_session.delete(connector)
         db_session.commit()
+
+
+def test_cleanup_keeps_files_a_connector_lists(
+    db_session: Session,
+    doc_cleanup: list[str],
+    file_connector: Connector,  # noqa: ARG001
+) -> None:
+    listed_doc = f"doc-{uuid4().hex[:8]}"
+    removed_doc = f"doc-{uuid4().hex[:8]}"
+    _seed_doc(db_session, doc_cleanup, listed_doc, file_id="listed-file")
+    _seed_doc(db_session, doc_cleanup, removed_doc, file_id="removed-file")
+
+    assert get_file_ids_for_document_ids(db_session, [listed_doc, removed_doc]) == [
+        "removed-file"
+    ]
+
+
+def test_replacement_keeps_files_a_connector_lists(
+    db_session: Session,
+    file_connector: Connector,  # noqa: ARG001
+) -> None:
+    documents = [
+        Document(
+            id=doc_id,
+            sections=[TextSection(text="text")],
+            source=DocumentSource.FILE,
+            semantic_identifier=doc_id,
+            metadata={},
+            file_id="new-file",
+        )
+        for doc_id in ("shared-id", "other-id")
+    ]
+    file_store = MagicMock()
+    with patch(
+        "onyx.indexing.indexing_pipeline.get_default_file_store",
+        return_value=file_store,
+    ):
+        _delete_replaced_files(
+            documents,
+            {"shared-id": "listed-file", "other-id": "unlisted-file"},
+            db_session,
+        )
+
+    file_store.delete_file.assert_called_once_with(
+        "unlisted-file", error_on_missing=False
+    )
