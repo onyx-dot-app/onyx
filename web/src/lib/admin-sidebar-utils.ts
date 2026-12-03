@@ -24,12 +24,8 @@ export type AdminNavItemId =
   | "imageGeneration"
   | "voice"
   | "decisionModels"
-  | "codeInterpreter"
   | "chatPreferences"
   | "llmGateway"
-  | "craftAccess"
-  | "craftApps"
-  | "craftPreferences"
   | "skills"
   | "customAnalytics"
   | "agents"
@@ -57,6 +53,7 @@ export type AdminNavItemId =
   | "tracing"
   | "exportLogs"
   | "serviceStatus"
+  | "sandboxStatus"
   | "upgradePlan";
 
 /**
@@ -64,7 +61,6 @@ export type AdminNavItemId =
  * `sidebar.adminNav.sections.<id>.label` message.
  */
 export type AdminNavSectionId =
-  | "craft"
   | "agentsAndPlugins"
   | "documentsAndKnowledge"
   | "channels"
@@ -85,12 +81,8 @@ export const NAV_ITEM_IDS: Record<
   WEB_SEARCH: "webSearch",
   IMAGE_GENERATION: "imageGeneration",
   VOICE: "voice",
-  CODE_INTERPRETER: "codeInterpreter",
   CHAT_PREFERENCES: "chatPreferences",
   LLM_GATEWAY: "llmGateway",
-  CRAFT_ACCESS: "craftAccess",
-  CRAFT_APPS: null,
-  CRAFT_PREFERENCES: "craftPreferences",
   SKILLS: "skills",
   CUSTOM_ANALYTICS: "customAnalytics",
   AGENTS: "agents",
@@ -121,6 +113,7 @@ export const NAV_ITEM_IDS: Record<
   QUERY_HISTORY: "queryHistory",
   TRACING: "tracing",
   EXPORT_LOGS: "exportLogs",
+  SANDBOX_STATUS: "sandboxStatus",
   SERVICE_STATUS: "serviceStatus",
   STANDARD_ANSWERS: null,
   DOCUMENTS: null,
@@ -174,7 +167,6 @@ const NAV_SECTION_IDS: readonly (readonly [
   section: string,
   id: AdminNavSectionId,
 ])[] = [
-  ["Craft", "craft"],
   ["Agents & Plugins", "agentsAndPlugins"],
   ["Documents & Knowledge", "documentsAndKnowledge"],
   ["Channels", "channels"],
@@ -182,11 +174,6 @@ const NAV_SECTION_IDS: readonly (readonly [
   ["Organization", "organization"],
   ["Usage", "usage"],
 ];
-
-/** Sections whose heading shows a Beta tag. */
-export const BETA_SECTION_IDS: ReadonlySet<AdminNavSectionId> = new Set([
-  "craft",
-]);
 
 /** `null` for the unlabeled (default) section. */
 function sectionIdFor(section: string): AdminNavSectionId | null {

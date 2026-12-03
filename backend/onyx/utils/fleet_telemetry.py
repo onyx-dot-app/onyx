@@ -126,7 +126,6 @@ class ToolKind(str, Enum):
     MCP = "mcp"
     CUSTOM = "custom"
     IMAGE = "image"
-    PYTHON = "python"
     CODE_MODE = "code_mode"
     SANDBOX = "sandbox"
     OTHER = "other"
@@ -344,8 +343,6 @@ _FIELDS: dict[str, frozenset[str]] = {
             "agents_used_7d",
             "uploads_7d",
             "failed_uploads_7d",
-            "craft_sessions_7d",
-            "craft_sessions_total",
         }
     ),
     "setup": frozenset(

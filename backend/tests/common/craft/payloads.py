@@ -6,21 +6,6 @@ from typing import Any
 
 from onyx.db.enums import ActionPolicy
 from onyx.external_apps.matching.engine import MatchedAction
-from onyx.server.features.build.sandbox.models import CraftLLMProviderConfig
-
-
-def default_llm_config(
-    provider: str = "openai",
-    model_name: str = "gpt-6-luna",
-    api_key: str = "test-key",
-) -> CraftLLMProviderConfig:
-    """Standard ``CraftLLMProviderConfig`` for tests that don't care about specifics."""
-    return CraftLLMProviderConfig(
-        provider=provider,
-        model_name=model_name,
-        api_key=api_key,
-        api_base=None,
-    )
 
 
 def action_entry(

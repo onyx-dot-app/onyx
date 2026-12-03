@@ -5,7 +5,7 @@ from uuid import UUID
 
 from onyx.configs.constants import MessageType
 from onyx.db.chat import (
-    create_chat_session,
+    create_chat_session__no_commit,
     create_new_chat_message,
     get_or_create_root_message,
 )
@@ -34,7 +34,9 @@ def seed_chat_history(
     with get_session_with_current_tenant() as db_session:
         logger.info("Seeding %s sessions.", num_sessions)
         for y in range(num_sessions):
-            create_chat_session(db_session, f"pytest_session_{y}", user_id, persona_id)
+            create_chat_session__no_commit(
+                db_session, f"pytest_session_{y}", user_id, persona_id
+            )
 
         # randomize all session times
         logger.info("Seeding %s messages per session.", num_messages)
@@ -77,8 +79,6 @@ def seed_chat_history(
 
                 if current_message_type == MessageType.ASSISTANT:
                     chat_message.model_display_name = "pytest-model"
-
-                db_session.commit()
 
                 current_message_type = (
                     MessageType.ASSISTANT

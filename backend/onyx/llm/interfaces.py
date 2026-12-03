@@ -6,6 +6,7 @@ from collections.abc import Generator
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.custom_config_mapping import map_custom_config_to_model_kwargs
 from onyx.llm.model_capabilities import (
     ToolFamily,
     is_claude_model,
@@ -73,6 +74,17 @@ class LLMConfig(BaseModel):
     model_configuration_id: int | None = None
     # This disables the "model_" protected namespace for pydantic
     model_config = ConfigDict(protected_namespaces=())
+
+    @property
+    def endpoint(self) -> str | None:
+        """The API base that requests go to: `api_base`, or the one that
+        `custom_config` sets when it is unset, as at dispatch."""
+        if self.api_base:
+            return self.api_base
+        endpoint = map_custom_config_to_model_kwargs(
+            self.model_provider, self.custom_config, self.api_key, None
+        ).model_kwargs.get("api_base")
+        return endpoint if isinstance(endpoint, str) else None
 
     @property
     def tool_family(self) -> ToolFamily:

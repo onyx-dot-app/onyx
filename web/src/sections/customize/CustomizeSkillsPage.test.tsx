@@ -47,8 +47,8 @@ const off = customFixture({
 function open(chatSkills: ChatSkill[] = []) {
   window.history.replaceState(null, "", "/app/customize/skills");
   const fetchMock = mockFetch({
-    "/api/skills/chat": chatSkills,
-    "/api/skills": {
+    "/api/plugins/chat-skills": chatSkills,
+    "/api/plugins": {
       builtins: [builtinFixture({ id: "pptx", name: "pptx" })],
       customs: [
         off,
@@ -60,7 +60,7 @@ function open(chatSkills: ChatSkill[] = []) {
         }),
       ],
     },
-    "PUT /api/skills/off-skill/enabled": { ...off, enabled: true },
+    "PUT /api/plugins/off-skill/enabled": { ...off, enabled: true },
   });
   render(<CustomizeSkillsPage />);
   return fetchMock;
@@ -87,7 +87,8 @@ test("lists the skills in groups and hides built-ins that chat does not offer", 
 test("shows the built-in skills that chat offers", async () => {
   open([
     {
-      name: "pptx",
+      name: "onyx:pptx",
+      source: null,
       description: "Make slides",
       short_description: null,
       version_id: "pptx",
@@ -108,16 +109,16 @@ test("Turn on enables a skill that is off", async () => {
     within(mine).getByRole("button", { name: copy.menu.turnOn })
   );
   expect(
-    requestBody(fetchMock, "PUT", "/api/skills/off-skill/enabled")
-  ).toEqual({ enabled: true, replace_conflict: false });
+    requestBody(fetchMock, "PUT", "/api/plugins/off-skill/enabled")
+  ).toEqual({ enabled: true });
 });
 
 test("the second click of a double-click on Turn on does not open the skill", async () => {
   window.history.replaceState(null, "", "/app/customize/skills");
   let enabled = false;
   mockFetch({
-    "/api/skills": () => ({ builtins: [], customs: [{ ...off, enabled }] }),
-    "PUT /api/skills/off-skill/enabled": () => {
+    "/api/plugins": () => ({ builtins: [], customs: [{ ...off, enabled }] }),
+    "PUT /api/plugins/off-skill/enabled": () => {
       enabled = true;
       return { ...off, enabled };
     },
@@ -143,7 +144,7 @@ test("the second click of a double-click on Turn on does not open the skill", as
 test("a synced skill names its marketplace and whether it is personal", async () => {
   window.history.replaceState(null, "", "/app/customize/skills");
   mockFetch({
-    "/api/skills": {
+    "/api/plugins": {
       builtins: [],
       customs: [
         customFixture({
@@ -165,5 +166,33 @@ test("a synced skill names its marketplace and whether it is personal", async ()
 
   expect(
     await screen.findByText(/^from anthropic-agent-skills \(personal\)/)
+  ).toBeInTheDocument();
+});
+
+test("a skill whose name another skill keeps says it is not loaded", async () => {
+  window.history.replaceState(null, "", "/app/customize/skills");
+  mockFetch({
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        customFixture({
+          id: "held-skill",
+          name: "notes",
+          owner: { id: "other", email: "alice@example.com" },
+          name_in_use: {
+            name: "alice:notes",
+            used_by_plugin: "notes",
+            used_by_source: "alice@example.com",
+          },
+        }),
+      ],
+    },
+  });
+  render(<CustomizeSkillsPage />);
+
+  expect(
+    await screen.findByText(
+      /Not loaded: alice:notes is already used by notes \(alice@example\.com\)/
+    )
   ).toBeInTheDocument();
 });

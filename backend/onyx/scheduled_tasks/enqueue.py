@@ -8,12 +8,12 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
+from onyx.configs.sandbox_configs import SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.scheduled_task import (
     fail_queued_run__no_commit,
     notify_run_owner__no_commit,
 )
-from onyx.server.features.build.timeouts import SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()

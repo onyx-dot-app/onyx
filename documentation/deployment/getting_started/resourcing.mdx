@@ -68,7 +68,7 @@ All together, this comes out to a total available node size of at least ~12 CPU 
 
 ## Container-Specific Resourcing (Lite)
 
-Docker Compose Lite starts six services. File storage, cache data, and sessions use PostgreSQL.
+Docker Compose Lite starts five services. File storage, cache data, and sessions use PostgreSQL.
 
 | Component | CPU | Memory |
 | --- | --- | --- |
@@ -76,13 +76,11 @@ Docker Compose Lite starts six services. File storage, cache data, and sessions 
 | `web_server` | 250m (1/4) | 512 Mi |
 | `postgres` | 1 | 1 Gi |
 | `nginx` | 250m (1/4) | 128 Mi |
-| `code-interpreter` | 100m | 512 Mi |
 | `mcp_server` | 250m (1/4) | 256 Mi |
 
 <Info>
   Memory usage in Lite mode scales with the number of user-uploaded files, since PostgreSQL handles file storage,
-  caching, and session management. The code interpreter can use additional resources when it runs code.
-  Helm Lite starts additional workloads unless you disable them explicitly;
+  caching, and session management. Helm Lite starts additional workloads unless you disable them explicitly;
   see the [Helm Lite configuration](/deployment/configuration/configuration#deploying-onyx-lite-with-helm).
 </Info>
 
@@ -140,9 +138,6 @@ For self-managed OpenSearch, set the heap with `OPENSEARCH_JAVA_OPTS` (Docker Co
 - Keep the heap at or below 31 GB. Above about 32 GB, Java turns off compressed object pointers, and performance drops.
 - When you give OpenSearch more RAM, raise the heap setting to match. The defaults are 2 GB (Docker Compose)
   and 4 GB (Helm).
-- Keep `-XX:-UseBASE64Intrinsics` in the setting, for example `-Xms8g -Xmx8g -XX:-UseBASE64Intrinsics`.
-  The default includes it. It turns off the JVM's native Base64 decoder,
-  which is affected by Java4Shell (CVE-2026-114938), until the OpenSearch image ships a fixed JDK.
 
 Amazon OpenSearch Service sets the heap for you.
 

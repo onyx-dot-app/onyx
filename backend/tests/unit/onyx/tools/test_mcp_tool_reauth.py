@@ -1,5 +1,6 @@
 """An MCP call sends the credential that construction resolved, resolves it
-again only when its token is near expiry, and a service that rejects an API
+again when its token is near expiry or an OAuth provider sends the stored
+token, and a service that rejects an API
 key sets that connection to Needs reconnect."""
 
 from datetime import datetime, timedelta, timezone
@@ -211,10 +212,35 @@ def test_a_token_near_expiry_resolves_again_once(
         _run(tool)
 
     resolve.assert_called_once()
-    assert resolve.call_args.args[0] == 5
+    assert resolve.call_args.args[0].integration_id == 5
     assert call.call_args.kwargs["connection_headers"]["Authorization"] == (
         "Bearer fresh"
     )
+
+
+def test_an_oauth_provider_call_checks_the_endpoint_each_time() -> None:
+    """The provider sends the stored token, which a reconnect can replace."""
+    tool = _tool(
+        _credentials(IntegrationAuthMethod.OAUTH2, expires_in=timedelta(hours=1))
+    )
+    tool._oauth_server = MagicMock()
+    with (
+        patch(
+            f"{MODULE}.resolve_fresh_call_credentials",
+            return_value=ConnectionProblem(
+                code=ConnectionState.NOT_SET_UP,
+                reason="The integration settings changed during this chat.",
+            ),
+        ) as resolve,
+        patch(f"{MODULE}.mcp_oauth_provider"),
+        patch(f"{MODULE}.call_mcp_tool") as call,
+        patch(f"{MODULE}.record_mcp_client_tool_outcome"),
+    ):
+        response = _run(tool)
+
+    resolve.assert_called_once()
+    call.assert_not_called()
+    assert response.is_error
 
 
 def test_an_api_key_with_an_expiry_does_not_resolve_again() -> None:

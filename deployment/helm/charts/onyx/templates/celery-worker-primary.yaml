@@ -73,7 +73,7 @@ spec:
               {{- end }}
               "--hostname=primary@%n",
               "-Q",
-              "celery,periodic_tasks",
+              "celery",
             ]
           ports:
             - name: metrics

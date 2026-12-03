@@ -60,7 +60,7 @@ def synced(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     return synced_plugins(db_session, marketplace.id)["alpha"]
 
 

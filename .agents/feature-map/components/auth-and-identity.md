@@ -82,7 +82,7 @@ Neighbours own:
 OAuth-provider bearer (onyx_oat_ prefix)    -> that grant's user; never falls back to the cookie
 session cookie or mobile bearer             -> fastapi-users strategy (AUTH_BACKEND)
 JWT bearer (if a JWT public key URL is set) -> _check_for_saml_and_jwt
-PAT                                         -> its owner; request.state.token_scopes = pat.scopes
+PAT (USER type only)                        -> its owner; request.state.token_scopes = pat.scopes
 API key                                     -> its SERVICE_ACCOUNT user, only if that user is active
 ```
 
@@ -202,8 +202,7 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    `AUTH_BACKEND` when you change session code.
 3. `password-write-revokes-pats` **Password writes revoke PATs in the same
    commit.** `onyx/auth/users.py:UserManager._update` calls
-   `db/pat.py:revoke_all_pats_for_user__no_commit`. This includes Craft PATs; a
-   running sandbox gets a new PAT at its next reservation. API keys belong to
+   `db/pat.py:revoke_all_pats_for_user__no_commit`. API keys belong to
    service accounts and stay valid.
 4. `outbound-fetch-uses-ssrf-guard` **Every fetch from the Onyx backend to a
    URL that an admin, a user or the LLM sets goes through the SSRF guard.** Use
@@ -287,16 +286,16 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
     writes the user, and `_invalidate_license_cache_after_seat_change` after a
     seat change ([[billing#seat-lock-before-write]],
     [[billing#two-seat-counts]]).
-13. `logout-clears-craft-storage` **Logout clears Craft and chat panel
+13. `logout-clears-craft-storage` **Logout clears chat panel and old Craft
     browser storage by prefix.** `web/src/lib/users/svc.ts:logout` removes
     every `sessionStorage` key that starts with `onyx:craft:`,
     `onyx:draft:craft:` or `onyx:chat:output-panel:v1:` (the chat's right panel
     width, `web/src/lib/chat/rightPanel.ts:CHAT_PANEL_STORAGE_PREFIX`),
     every `localStorage` key that starts with `onyx:draft:chat:` (the chat
     composer's drafts) and the tab's `onyx:unseen-runs:v1` (the sidebar's unseen runs,
-    `web/src/lib/chat/runStatus.ts`), and clears the Craft thumbnail cache. New Craft browser storage must use the
-    `onyx:craft:` prefix, or it survives logout ([[craft-frontend]],
-    [[chat-frontend]]).
+    `web/src/lib/chat/runStatus.ts`). The Craft prefixes clear data that older
+    versions saved. New per-user browser storage needs a prefix in that list, or
+    it survives logout ([[chat-frontend]]).
 
 ---
 

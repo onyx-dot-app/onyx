@@ -1,7 +1,6 @@
 import hashlib
 import logging
 import math
-import os
 import re
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
@@ -46,6 +45,7 @@ from onyx.db.models import (
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.users import assign_user_to_default_groups__no_commit
+from onyx.document_index.opensearch import pre_swap_warmup
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.constants import LlmProviderNames
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
@@ -100,6 +100,14 @@ def no_leaked_db_session_settings() -> Generator[None, None, None]:
             f"{leaks}. Use SET LOCAL, reset the setting, or run on the "
             "`isolated_engine` fixture."
         )
+
+
+@pytest.fixture(autouse=True)
+def no_pre_swap_warmup() -> Generator[None, None, None]:
+    """Turns off the pre-swap warm-up, so swap gate tests do not wait on a warm-up
+    task that no worker runs. Warm-up tests turn it on with their own patch."""
+    with patch.object(pre_swap_warmup, "PRE_SWAP_WARMUP_MAX_QUERIES", 0):
+        yield
 
 
 @pytest.fixture(scope="function")
@@ -349,13 +357,15 @@ def make_test_user(db_session: Session) -> Generator[MakeTestUser, None, None]:
             )
 
 
-def ensure_default_llm_provider(db_session: Session, provider_name: str) -> None:
+def ensure_default_llm_provider(
+    db_session: Session, provider_name: str, api_key: str
+) -> None:
     """Make the test provider's model the default chat model."""
     provider = upsert_llm_provider(
         llm_provider_upsert_request=LLMProviderUpsertRequest(
             name=provider_name,
             provider=LlmProviderNames.OPENAI,
-            api_key=os.environ.get("OPENAI_API_KEY", "test"),
+            api_key=api_key,
             is_public=True,
             model_configurations=[
                 ModelConfigurationUpsertRequest(
@@ -373,7 +383,9 @@ def ensure_default_llm_provider(db_session: Session, provider_name: str) -> None
 
 
 @contextmanager
-def temporary_default_llm_provider(db_session: Session) -> Generator[None, None, None]:
+def temporary_default_llm_provider(
+    db_session: Session, api_key: str
+) -> Generator[None, None, None]:
     """Use a private test provider and restore the previous chat default."""
     previous = fetch_default_model(db_session, LLMModelFlowType.CHAT)
     previous_default = (
@@ -381,7 +393,7 @@ def temporary_default_llm_provider(db_session: Session) -> Generator[None, None,
     )
     provider_name = f"test-provider-{uuid4().hex}"
     try:
-        ensure_default_llm_provider(db_session, provider_name)
+        ensure_default_llm_provider(db_session, provider_name, api_key)
         yield
     finally:
         db_session.rollback()
@@ -395,7 +407,8 @@ def temporary_default_llm_provider(db_session: Session) -> Generator[None, None,
 
 @pytest.fixture
 def default_llm_provider(db_session: Session) -> Generator[None, None, None]:
-    with temporary_default_llm_provider(db_session):
+    """A default provider for tests that mock the LLM, so its key is never used."""
+    with temporary_default_llm_provider(db_session, "test"):
         yield
 
 

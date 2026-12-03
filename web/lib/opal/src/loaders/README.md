@@ -1,11 +1,12 @@
 # Loaders
 
-**Import:** `import { PageLoader, CardLoader, ChatMessageLoader, DropdownLoader, LineLoader, SidebarLoader, TextLoader, IconLoader } from "@opal/loaders";`
+**Import:** `import { PageLoader, CardLoader, ChatInputLoader, ChatMessageLoader, DropdownLoader, LineLoader, SidebarLoader, TextLoader, IconLoader } from "@opal/loaders";`
 
 | Loader              | Use it for                                                                                                                                      |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PageLoader`        | A page or route that is loading: the Onyx mark with a label, centered.                                                                          |
 | `CardLoader`        | A card that has not loaded: a bordered card with a shimmering icon, title and description.                                                      |
+| `ChatInputLoader`   | A chat input that has not loaded: one shimmering block with the input bar's height and rounding.                                               |
 | `ChatMessageLoader` | A chat message that has not loaded: shimmering lines shaped like a user message (a bubble, at the inline end) or a reply (at the inline start). |
 | `DropdownLoader`    | A select or combo box that has not loaded: the input's chrome with a shimmering icon and label.                                                 |
 | `LineLoader`        | Lines of text that have not loaded: shimmering rectangles.                                                                                      |
@@ -13,7 +14,7 @@
 | `TextLoader`        | Real text for a status still in progress: the text itself shimmers.                                                                             |
 | `IconLoader`        | An inline spinner, e.g. beside a label or in a row.                                                                                             |
 
-`LineLoader`, `CardLoader`, `DropdownLoader` and `TextLoader` share one wave: 40% of the length but at least 40px, a 2s crossing whatever the length, then a 1s pause. Only the colours differ. The shimmer and the spinner hold still under reduced motion (the OS setting or `data-motion="reduced"`). `CardLoader`, `DropdownLoader`, `LineLoader`, `SidebarLoader` and `IconLoader` announce themselves to screen readers with the Opal loading label; `TextLoader` shows real text, so it says nothing extra.
+`LineLoader`, `CardLoader`, `ChatInputLoader`, `DropdownLoader` and `TextLoader` share one wave: 40% of the length but at least 40px, a 2s crossing whatever the length, then a 1s pause. Only the colours differ. The shimmer and the spinner hold still under reduced motion (the OS setting or `data-motion="reduced"`). `CardLoader`, `ChatInputLoader`, `DropdownLoader`, `LineLoader`, `SidebarLoader` and `IconLoader` announce themselves to screen readers with the Opal loading label; `TextLoader` shows real text, so it says nothing extra.
 
 ## CardLoader
 
@@ -24,6 +25,15 @@
 ```
 
 Props: `descriptionLines` (default `1`), plus the plain-mode `Card` props it forwards (`padding`, `rounding`, `color`, `border`, `borderColor`, `shadow`, `disabled`, `ref`, `data-*`). `children` and `expandable` are not accepted: the loader fills the body and is never expandable. Unset, the card is transparent and solid-bordered, with `rounding={4}` and `padding={4}`. The inside imitates a `ContentAction` row; it is not a `Content`.
+
+## ChatInputLoader
+
+```tsx
+<ChatInputLoader />                  // the chat input: text row and controls row
+<ChatInputLoader controls={false} /> // the search input: text row only
+```
+
+Props: `controls` (default `true`). One shimmering block as tall and as round as the input bar at rest: 88px with the controls row, 44px without it. The input replaces it without a shift. It fills its column.
 
 ## ChatMessageLoader
 

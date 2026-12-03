@@ -100,8 +100,8 @@ export function isTypingTarget(target: EventTarget | null): boolean {
  * // "/" focuses the search field.
  * useHotkey("/", () => searchRef.current?.focus());
  *
- * // ⌘E / Ctrl+E toggles the sidebar.
- * useHotkey("mod+e", () => setFolded((folded) => !folded));
+ * // ⌘⇧S / Ctrl+Shift+S toggles the sidebar.
+ * useHotkey("mod+shift+s", () => setFolded((folded) => !folded));
  * ```
  */
 export default function useHotkey(

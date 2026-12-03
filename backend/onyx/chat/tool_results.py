@@ -5,17 +5,14 @@ its sources, its saved form, its restored form, and the type that stages its
 files. Callers do not branch on result types; a new type changes only this module.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from functools import partial
 
 from pydantic import BaseModel
 
 from onyx.chat.citation_processor import cited_documents
 from onyx.chat.models import (
-    ChatCodeModeResult,
-    ChatSearchResult,
     ResultSources,
-    StagedChatFiles,
 )
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.deep_research.models import ResearchAgentCallResult
@@ -25,7 +22,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeExecutionResult,
 )
-from onyx.utils.pydantic_util import as_base, shallow_model_dump
+from onyx.utils.pydantic_util import as_base
 
 
 def _by_id(documents: Sequence[SearchDoc]) -> dict[str, SearchDoc]:
@@ -164,49 +161,6 @@ def _restored_call(
             }
         )
     return call.model_copy(update={"details": details})
-
-
-def staged_result_details(
-    details: BaseModel | None,
-    known_file_ids: set[str],
-    read_files: Callable[[Mapping[str, str]], list[ChatFile]],
-) -> BaseModel | None:
-    """The result with the files of its searches staged for later Python calls.
-
-    `read_files` reads files, by file ID, under the names that the searches
-    gave them. Files that the result already stages, or that are in
-    `known_file_ids`, are not read again.
-    """
-    staged_type: type[StagedChatFiles]
-    if isinstance(details, SearchDocsResponse):
-        staged_type = ChatSearchResult
-    elif isinstance(details, CodeModeExecutionResult):
-        staged_type = ChatCodeModeResult
-    else:
-        return details
-    staged = list(details.staged_files) if isinstance(details, StagedChatFiles) else []
-    staged_ids = {file.file_id for file in staged}
-    # By file ID: the name of each new file that a search found a tool of the
-    # chat can open; the first search that names a file names it.
-    added: dict[str, str] = {}
-    for search in (
-        [details]
-        if isinstance(details, SearchDocsResponse)
-        else [
-            call.details
-            for call in details.all_calls()
-            if isinstance(call.details, SearchDocsResponse)
-        ]
-    ):
-        for file_id, name in search.openable_file_names.items():
-            if file_id not in staged_ids and file_id not in known_file_ids:
-                added.setdefault(file_id, name)
-    if isinstance(details, StagedChatFiles) and not added:
-        return details
-    staged.extend(read_files(added))
-    fields = shallow_model_dump(details)
-    fields.pop("staged_files", None)
-    return staged_type(**fields, staged_files=staged)
 
 
 def merged_chat_files(

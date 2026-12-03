@@ -47,8 +47,8 @@ class TracingProviderType(str, Enum):
 
 
 class UsageCredentialType(str, Enum):
-    """CRAFT_PAT is separate from PAT because Craft sandbox tokens are
-    agent-driven yet carry the owning human's user_id."""
+    """CRAFT_PAT marks usage from the retired Craft sandbox tokens. Stored
+    usage rows keep it; new requests never get it."""
 
     SESSION = "session"
     JWT = "jwt"

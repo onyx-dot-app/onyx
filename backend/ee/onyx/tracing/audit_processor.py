@@ -4,9 +4,7 @@ by an external client (the ``llm_gateway`` flow).
 A tracing processor sees the generation span of every gateway path (chat
 completions, responses, messages, provider passthroughs, streaming or not),
 so the event needs no per-route code. Token counts come from the span; prompt
-and completion text never reach the event. Craft sandbox calls use the same
-routes under the ``craft_llm_generation`` flow and are left out on purpose:
-they are the Craft agent's own steps, not a user's request.
+and completion text never reach the event.
 """
 
 from typing import Any

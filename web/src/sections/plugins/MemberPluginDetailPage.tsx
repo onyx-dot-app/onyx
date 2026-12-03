@@ -50,6 +50,7 @@ import { needsAttention } from "@/lib/plugins/needs";
 import type { PluginDetail, PluginSkillSummary } from "@/lib/plugins/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
+  useNameInUseCopy,
   useRefreshPluginLists,
   usePluginDelete,
   usePluginEnablement,
@@ -68,7 +69,6 @@ import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
 import UploadPluginFlow from "@/sections/modals/plugins/UploadPluginFlow";
-import SkillSwitchModal from "@/sections/modals/skills/SkillSwitchModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import CustomizeDetailLayout, {
@@ -88,7 +88,7 @@ interface PluginSwitchProps extends PluginTabProps {
 function PluginSwitch({ entry, enablement }: PluginSwitchProps) {
   const t = useTranslations("plugins.member.detail.switch");
   const { blocked } = pluginSwitch(entry);
-  const skill = entry.skills[0];
+  const { skill } = entry;
 
   return (
     <Section flexDirection="row" width="auto" height="auto" gap={1} padding={1}>
@@ -97,10 +97,10 @@ function PluginSwitch({ entry, enablement }: PluginSwitchProps) {
       </Text>
       <InputSwitch
         aria-label={t("label", { name: entry.name })}
-        checked={skill ? enablement.enabledOf(skill) : false}
-        disabled={!skill || enablement.isPending(skill.id) || blocked !== null}
+        checked={enablement.enabledOf(skill)}
+        disabled={enablement.isPending(skill.id) || blocked !== null}
         onCheckedChange={(checked) => {
-          if (skill) void enablement.setEnabled(skill, checked);
+          void enablement.setEnabled(skill, checked);
         }}
       />
     </Section>
@@ -144,13 +144,13 @@ function ManagedNote({ marketplace }: ManagedNoteProps) {
 
 /** The header shows the description and the switch, and the tabs count the
  * skills, so the overview lists only the other facts, and why the switch is
- * disabled or the plugin is off. */
+ * disabled or a skill does not load. */
 function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const t = useTranslations("plugins.member.detail.overview");
   const switchCopy = useTranslations("plugins.member.detail.switch");
-  const customizeCopy = useTranslations("customize");
+  const nameInUseCopy = useNameInUseCopy();
   const { blocked } = pluginSwitch(entry);
-  const heldBy = entry.skills[0]?.name_held_by ?? [];
+  const nameInUse = entry.skill.name_in_use;
   const sections = useTranslations("plugins.member.sections");
   const unusedCopy = useTranslations("plugins.upload.unusedParts");
   const manifest = plugin?.manifest ?? null;
@@ -163,13 +163,11 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
         facts={[
           ...(blocked
             ? [{ label: switchCopy("title"), value: switchCopy(blocked) }]
-            : heldBy.length > 0
+            : nameInUse
               ? [
                   {
                     label: switchCopy("title"),
-                    value: customizeCopy("plugins.nameHeld", {
-                      names: heldBy.join(", "),
-                    }),
+                    value: nameInUseCopy(nameInUse),
                   },
                 ]
               : []),
@@ -281,23 +279,22 @@ function SkillsTab({ entry, plugin }: OverviewTabProps) {
         )}
       </Section>
     );
+  const { skill } = entry;
   return (
     <Section gap={2} alignItems="stretch" height="auto">
-      {entry.skills.map((skill) => (
-        <Card key={skill.id} padding={4}>
-          <Content
-            title={skill.name}
-            description={skill.description}
-            badge={
-              skill.is_valid === false
-                ? { title: t("invalid"), color: "error" }
-                : !skill.enabled
-                  ? { title: t("off") }
-                  : undefined
-            }
-          />
-        </Card>
-      ))}
+      <Card padding={4}>
+        <Content
+          title={skill.name}
+          description={skill.description}
+          badge={
+            skill.is_valid === false
+              ? { title: t("invalid"), color: "error" }
+              : !skill.enabled
+                ? { title: t("off") }
+                : undefined
+          }
+        />
+      </Card>
     </Section>
   );
 }
@@ -344,7 +341,7 @@ export default function MemberPluginDetailPage({
     user?.email ?? null,
     locale
   ).find((candidate) => candidate.id === pluginId);
-  const isPlugin = entry?.skills[0]?.kind === "plugin";
+  const isPlugin = entry?.skill.kind === "plugin";
   const detail = usePluginDetail(isPlugin ? pluginId : null);
   const plugin = isPlugin ? (detail.data?.plugin ?? null) : null;
   const refreshLists = useRefreshPluginLists();
@@ -355,22 +352,18 @@ export default function MemberPluginDetailPage({
   const deletion = usePluginDelete({ noun: "plugin" });
   const removeModal = useCreateModal();
   const removeCopy = useTranslations("plugins.member.detail.remove");
-  const enablement = usePluginEnablement(
-    skills.data?.customs ?? [],
-    skills.refresh,
-    (updated) => {
-      if (isPlugin) {
-        void detail.refresh();
-        void mutate(SWR_KEYS.integrations);
-      }
-      if (needsAttention(updated.plugin?.needs ?? [])) setTurnedOn(updated);
+  const enablement = usePluginEnablement(skills.refresh, (updated) => {
+    if (isPlugin) {
+      void detail.refresh();
+      void mutate(SWR_KEYS.integrations);
     }
-  );
+    if (needsAttention(updated.plugin?.needs ?? [])) setTurnedOn(updated);
+  });
   const loading =
     skills.isLoading || (isPlugin && plugin === null && !detail.error);
   const skillOnlyId =
-    skills.data && entry !== undefined && !isPlugin && entry.skills.length === 1
-      ? entry.skills[0]?.id
+    skills.data && entry !== undefined && !isPlugin
+      ? entry.skill.id
       : undefined;
   const listHref = pluginsHref(panel);
   useEffect(() => {
@@ -382,11 +375,9 @@ export default function MemberPluginDetailPage({
         { replace: true }
       );
   }, [panel, navigation, skillOnlyId]);
-  const skill = entry?.skills.length === 1 ? entry.skills[0] : undefined;
+  const skill = entry?.skill;
   const canEdit = skill !== undefined && canManageSkill(skill);
-  const skillCount = plugin
-    ? plugin.skills.length
-    : (entry?.skills.length ?? 0);
+  const skillCount = plugin ? plugin.skills.length : entry ? 1 : 0;
   const needCount = plugin?.needs.length ?? 0;
   async function refresh(): Promise<void> {
     await Promise.all([skills.refresh(), isPlugin ? detail.refresh() : null]);
@@ -490,7 +481,7 @@ export default function MemberPluginDetailPage({
   return (
     <CustomizeDetailLayout
       back={<BackLink to={listHref} label={tabCopy("plugins")} />}
-      icon={entry?.skills[0] ? skillIcon(entry.skills[0]) : SvgBlocks}
+      icon={entry ? skillIcon(entry.skill) : SvgBlocks}
       title={entry?.name ?? t("title")}
       description={entry?.description ?? undefined}
       loading={loading || skillOnlyId !== undefined}
@@ -550,7 +541,6 @@ export default function MemberPluginDetailPage({
           : undefined
       }
     >
-      <SkillSwitchModal enablement={enablement} />
       {skill && (
         <ShareSkillModal
           mode="edit"
@@ -561,7 +551,11 @@ export default function MemberPluginDetailPage({
           onSaved={() => void refresh()}
         />
       )}
-      <UploadPluginFlow open={uploading} onClose={() => setUploading(false)} />
+      <UploadPluginFlow
+        open={uploading}
+        pluginId={pluginId}
+        onClose={() => setUploading(false)}
+      />
       <removeModal.Provider>
         {skill && (
           <ConfirmEntityModal

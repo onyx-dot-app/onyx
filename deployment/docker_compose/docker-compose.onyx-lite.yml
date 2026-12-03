@@ -5,7 +5,7 @@
 # no model servers, and no background workers. Only PostgreSQL is required. In
 # this mode, connectors and RAG search are disabled, but the core chat
 # experience (LLM conversations, tools, user file uploads, Projects, Agent
-# knowledge, code interpreter) still works.
+# knowledge) still works.
 #
 # Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.onyx-lite.yml up -d

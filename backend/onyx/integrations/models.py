@@ -206,6 +206,9 @@ class CallCredentials(BaseModel):
     secret_fingerprint: str | None = None
     # When the bearer token of a token method expires; None when unknown.
     expires_at: datetime | None = None
+    # ``sign_in_host`` of a token method, so a token resolved again after an
+    # endpoint change does not go to the old endpoint.
+    sign_in_host: str | None = None
 
 
 class UsableIntegrationIds(BaseModel):

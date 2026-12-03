@@ -76,8 +76,7 @@ func (r *mcpServerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"`API_TOKEN`. An OAuth server is refused while the plan is built, because the flow " +
 			"needs a browser round-trip that Terraform cannot perform.\n\n" +
 			"Which tools the server exposes is not part of this resource. Onyx learns them by " +
-			"calling the server, and both the tool selection and the Craft approval policies are " +
-			"rejected for a tool it has never seen.",
+			"calling the server, and it rejects a tool selection for a tool it has never seen.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -198,11 +197,11 @@ func (r *mcpServerResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 					"the server, including any added from the admin panel.",
 			},
 			"available_in_craft": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  booldefault.StaticBool(false),
-				MarkdownDescription: "Whether the Craft agent may use this server. Onyx keeps this on " +
-					"a different endpoint from the rest, so setting it costs a second call.",
+				Optional:            true,
+				Computed:            true,
+				Default:             booldefault.StaticBool(false),
+				DeprecationMessage:  craftRemovedDeprecation,
+				MarkdownDescription: "Deprecated: " + craftRemovedDeprecation,
 			},
 			"owner": schema.StringAttribute{
 				Computed: true,
@@ -498,7 +497,11 @@ func applyRemoteMCPServer(ctx context.Context, model *mcpServerResourceModel, re
 	model.AuthType = types.StringValue(stringOrEmpty(remote.AuthType))
 	model.AuthPerformer = types.StringValue(stringOrEmpty(remote.AuthPerformer))
 	model.IsPublic = types.BoolValue(remote.IsPublic)
-	model.AvailableInCraft = types.BoolValue(remote.AvailableInCraft)
+	// Deprecated and never sent: keep the configured value, and give an
+	// import the schema default so its first plan shows no change.
+	if model.AvailableInCraft.IsNull() || model.AvailableInCraft.IsUnknown() {
+		model.AvailableInCraft = types.BoolValue(false)
+	}
 	model.Owner = types.StringValue(remote.Owner)
 	model.Status = types.StringValue(remote.Status)
 	model.ToolCount = types.Int64Value(remote.ToolCount)
@@ -555,22 +558,6 @@ func mcpStringSet(ctx context.Context, current types.Set, values []string, diags
 	return value
 }
 
-// applyCraftAvailability applies available_in_craft, which the upsert does not
-// carry, and reports what ended up stored.
-func (r *mcpServerResource) applyCraftAvailability(ctx context.Context, id int64, desired bool, remote *client.MCPServer) error {
-	if remote != nil && remote.AvailableInCraft == desired {
-		return nil
-	}
-	updated, err := r.client.PatchMCPServer(ctx, id, client.MCPServerPatch{AvailableInCraft: &desired})
-	if err != nil {
-		return err
-	}
-	if remote != nil {
-		remote.AvailableInCraft = updated.AvailableInCraft
-	}
-	return nil
-}
-
 func (r *mcpServerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan mcpServerResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -605,13 +592,8 @@ func (r *mcpServerResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	craftErr := r.applyCraftAvailability(ctx, id, plan.AvailableInCraft.ValueBool(), remote)
-
 	applyRemoteMCPServer(ctx, &plan, remote, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
-	if craftErr != nil {
-		resp.Diagnostics.AddError("Failed to set Craft availability on the new Onyx MCP server", craftErr.Error())
-	}
 }
 
 func (r *mcpServerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -677,13 +659,8 @@ func (r *mcpServerResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 
-	craftErr := r.applyCraftAvailability(ctx, id, plan.AvailableInCraft.ValueBool(), remote)
-
 	applyRemoteMCPServer(ctx, &plan, remote, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
-	if craftErr != nil {
-		resp.Diagnostics.AddError("Failed to set Craft availability on the Onyx MCP server", craftErr.Error())
-	}
 }
 
 func (r *mcpServerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

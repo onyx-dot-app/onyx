@@ -42,10 +42,9 @@
   A pending message carries the skills picked in it with `@`
   ([[skills]]): sent into the running response, they apply to that response.
   Pending submission takes no attached files and is unavailable in incognito
-  and for anonymous users. Craft keeps its own queue; only the queue display and
-  keyboard navigation are shared.
+  and for anonymous users.
 - **A user drives the chat from the keyboard.** Cmd/Ctrl+Shift+O starts a
-  new session, Cmd/Ctrl+E folds the sidebar, Cmd/Ctrl+/ opens or closes the
+  new session, Cmd/Ctrl+Shift+S folds the sidebar, Cmd/Ctrl+Shift+E opens or closes the shown chat's right panel (only while a chat is shown: the store keeps the last chat on other windows), Cmd/Ctrl+/ opens or closes the
   model picker, Alt+Up and Alt+Down open the previous or next Recents chat,
   and Cmd+Option on Mac or Ctrl+Alt with 1–9 opens the Nth Recents chat.
   Holding those modifiers shows the shortcut at the end of each chat row. All but
@@ -55,8 +54,10 @@
   `web/src/lib/shortcuts/constants.ts` lists them;
   `sections/sidebar/ChatShortcuts.tsx` binds them with Opal's `useHotkey`.
   Cmd/Ctrl+K opens or closes the sidebar's search menu
-  (`sections/sidebar/ChatSearchCommandMenu.tsx`). The menu shows Recent
-  Sessions and Shortcuts. Search matches chat sessions and shortcut labels.
+  (`sections/sidebar/ChatSearchCommandMenu.tsx`). One menu wraps the
+  sidebar in every app window (`AppSidebar`; Admin has no search menu), and the Chat sidebar's `ChatSearchTrigger` opens
+  it, so a window switch or a docking peek keeps an open search. The menu
+  shows Recent Sessions and Shortcuts. Search matches chat sessions and shortcut labels.
   Shortcuts includes New Session and shows the keys for the user's platform.
   Each shortcut action runs after the menu closes.
 - **A user finds text in the open chat.** Cmd/Ctrl+F opens a find bar
@@ -268,7 +269,7 @@
   reply shows no file cards; the right panel and its toggle update live. When
   the turn ends (stopped and failed turns too), each file that the turn
   published shows as a download card after the answer, with its title (else
-  its file name), type and size. As in Craft, a reply shows at most five
+  its file name), type and size. A reply shows at most five
   cards of the chat's own files, then a "View all N files" button that opens
   the panel's Files list; a file of another chat, which that list leaves out,
   always shows as a card (`belongsToChat`, the chat ID from
@@ -284,8 +285,8 @@
   files that the call asked for and how it ended. Shared chats show the same
   cards.
 - **Each page of the chat's sandbox browser is a tab of the right panel.**
-  The page tabs sit in the strip with Files, Sources and the file tabs
-  (display ID `browser:<page id>`; `RIGHT_PANEL_BROWSER_TAB` stands for the
+  The page tabs sit together in the strip, at the place where the browser
+  opened, with Files, Sources and the file tabs (display ID `browser:<page id>`; `RIGHT_PANEL_BROWSER_TAB` stands for the
   browser until the stream lists its pages). The browser service owns the
   page list and each viewer's selection: the `tabs` message's `selected`
   marks the active page tab, and a tab click sends `selectTab`, close sends
@@ -294,12 +295,25 @@
   agent's `browser_open` tool in the open chat, also on a followed
   continuation (`followChatSession`), but not on reload or replay,
   and from the strip's "+" menu (shown when
-  `settings.chat_browser_available`), which sends `newTab`. It closes when
-  the last page of a live browser closes. `ChatRightPanel` gets the stream
+  `settings.chat_browser_available`), which sends `newTab`. Each time the
+  panel opens on a chat whose browser is closed in the panel, a `resume`
+  connect (`countRunningBrowserPages`) asks for the chat's pages without
+  waking the VM or starting Chrome: if the running browser has pages, `resumeBrowser` opens
+  the browser. It shows the browser when the user opened the panel and did
+  not change the tab meanwhile; a panel that was already open, such as one
+  that a reload restores, keeps its tab. It
+  closes when the last page of a live browser closes. A page tab shows
+  `SvgAgent` while the agent drives it (the `tabs` message's
+  `controller`), else the globe. `ChatRightPanel` gets the stream
   and the page tabs from `useChatBrowserTabs`, which owns the stream
   (`useBrowserStream`) and the download and error toasts: its websocket
-  (`/api/chat/sessions/{id}/browser/ws`, cookie auth, owner only) is open
-  while the panel and the chat's browser are open. One view
+  (`/api/chat/sessions/{id}/browser/ws`, owner only) is open
+  while the panel and the chat's browser are open. It authenticates with
+  the session cookie. A page in a frame (`pageIsFramed`), such as the Chrome
+  extension's side panel, may send no cookie on a websocket, so each of its
+  connects sends a one-use token from `POST /api/voice/ws-token`
+  (`fetchWebSocketToken`) instead. The api_server checks the viewer again
+  by its session cookie when it has one, else by user ID. One view
   (`sections/chat/browser/`, ported from T3 Code) serves all page tabs; only
   the viewer that controls the tab can send input or navigate, and the
   service adds a missing URL scheme. Page dialogs and file choosers name
@@ -322,10 +336,9 @@
   closes any tab, Sources too; on a hidden panel, also one whose stored state
   shows Sources that the page hides, it shows the last shown Files tab, else
   the Files list, whose empty state says that the chat has no files. The panel
-  has no close button of its own. The right panel looks and
-  behaves like Craft's output panel: a tab strip (Files, Sources, and a
-  closable tab per opened file), a URL bar, and the active tab's content. As
-  in Craft's, the URL bar of a Files tab starts with a refresh button, which
+  has no close button of its own. The right panel has a tab strip (Files,
+  Sources, the browser's pages and a closable tab per opened file), a URL bar, and the active
+  tab's content. The URL bar of a Files tab starts with a refresh button, which
   loads the chat's file list again
   (`lib/chat/pagedSession.ts:reloadChatPublishedFiles`, the latest page of
   `get-chat-session`, which has the server's list; a shared chat reads its
@@ -340,14 +353,19 @@
   unless it loaded the saved history. A file tab's URL bar shows the file's
   path, then the preview's actions: source toggle, copy and download. It
   opens at half the page; the user drags its edge, or uses the arrow keys on
-  the edge, to resize it, and the width is kept per chat through a reload. A
+  the edge, to resize it. A reload keeps each chat's panel: its width, size,
+  open tabs, active tab and history, but not the browser's pages, which come
+  back from the browser (`resumeBrowser`). A stored active tab that is not
+  restored, such as the browser, gives way to another tab. A
   button expands it over the whole page and back. A page too narrow for both
   the chat and the panel shows the panel over the page, without the size
   button. A panel over the page covers only the page column,
-  not the sidebar, and the page under it cannot be focused. Files and Sources
-  lead the tab strip while they are open. Each has at most one tab, which
-  stays while other tabs show; opening it again shows that tab. A citation's Sources control opens the panel on Sources. The
-  Files tab shows Craft's output tiles for the files published in the chat,
+  not the sidebar, and the page under it cannot be focused. Every tab, Files,
+  Sources and the browser too, opens at the end of the strip, in the order
+  that it opened. The browser's page tabs stay together in the browser's
+  place, so a later page does not open at the end. Files and Sources each have at most one tab, which
+  stays while other tabs show; opening it again shows that tab in place. A citation's Sources control opens the panel on Sources. The
+  Files tab shows output tiles for the files published in the chat,
   on every branch, also by answers that are not loaded and by subagents: one
   tile per artifact, its newest version, newest artifact first (a new
   version keeps its artifact's place), with its title or else its
@@ -362,15 +380,16 @@
   its icon when it has none or the image fails. Other tiles show an image
   thumbnail or the file's icon. The first time the panel shows Files, by
   any route, every listed file counts as seen; a file published later shows
-  Craft's new-file marker until the panel shows it, also as a new version
+  a new-file marker until the panel shows it, also as a new version
   in its open tab. Several files can be open at once; tabs switch
   with a click or the arrow keys, reorder by drag or Alt+arrow among the
   file tabs (on a touch screen, a swipe scrolls the strip and a press and
   hold starts the drag), and closing
-  the active tab returns to the tab used before it, else to Sources, else to
-  the browser; with no tab left, the panel closes. Files and Sources close
-  with their close buttons but cannot move, and a file tab cannot move
-  before them. File
+  the active tab returns to the Files list, file tab or document tab used
+  before it, else to its
+  neighbor; with no tab left, the panel closes. Files, Sources and the
+  browser close with their close buttons but cannot move, and a file tab
+  cannot drop on them. File
   tabs of one shown name show their paths. An artifact has one tab, which
   follows its newest version: a reload's list or a live publish of a newer
   version updates an open tab. A card of an older version, or an artifact
@@ -379,7 +398,7 @@
   updates it, also on a pinned tab. The five most recent file viewers stay
   mounted, so switching back does not load the file again; a hidden one
   leaves layout (`content-visibility: hidden`). During a drag of the panel's
-  edge, the content follows the width live, as in Craft, under an overlay
+  edge, the content follows the width live, under an overlay
   so the pointer hovers nothing in it. A file tab and
   the preview modal show a file the same way: markdown as a document, a CSV
   or workbook as a grid with a sheet bar, a PDF one page at a time with page
@@ -389,7 +408,7 @@
   panel, HTML as its page in a sandboxed frame, SVG as an image, and code,
   data and text as highlighted source with line numbers (plain text wraps
   instead). Markdown, CSV, HTML and SVG have a "Show source" button that becomes "Show preview" (an eye) on the source. The PDF view
-  shares Craft's toolbar and resizable thumbnail column
+  has a toolbar and a resizable thumbnail column
   (`sections/file-preview/PreviewControls.tsx`). The column is one tab stop,
   the current page, and the arrow keys move it, with focus. A
   preview under 480 px wide, as on a phone, starts with the column hidden:
@@ -415,8 +434,8 @@
   Escape leaves full
   screen first, before a run's Escape stops the run; a narrow page has no
   full screen, so Escape skips that step. Then it closes the active file's
-  tab, back on its tile, or on the Files tab for a file without one, then
-  closes the panel. Multi-model turns have no sandbox, so they publish no files.
+  tab, back on its tile, or on the Files tab for a file without one, or the
+  active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
 - **A user rates, copies or shares an answer.** Copy turns markdown tables into
   tab-separated text so a spreadsheet keeps the columns. Each answer table
   also has its own copy button, which writes HTML with links and full source
@@ -480,8 +499,7 @@ This component owns:
   of [[llm-providers]];
 - the development `/api` proxy route.
 
-It owns the chat file previews; [[craft-frontend]] has its own previewers
-for sandbox files.
+It owns the chat file previews.
 
 Neighbours own the rest. [[streaming-protocol]] owns the packet vocabulary,
 the enum mirrors, line framing and heartbeats. [[citations]] owns marker
@@ -628,12 +646,11 @@ a version, then drops the parameters. Any other user gets not-found. `parseArtif
 backend's `parse_artifact_url` read the same example links
 (`backend/tests/unit/onyx/tools/sandbox/artifact_links.json`).
 The right panel (`sections/chat/ChatRightPanel.tsx`)
-is built from the output-panel parts that it shares with Craft's panel
-(`sections/output-panel/` and `lib/outputPanel/`): the presentational parts,
+is built from the output-panel parts (`sections/output-panel/` and
+`lib/outputPanel/`): the presentational parts,
 the tab rules, and `sections/output-panel/PanelResize.tsx:useOutputPanelWorkspace`, which measures
 the workspace, resizes the panel, makes the covered page inert after it moves
-focus out, and restores a full panel on Escape. [[craft-frontend]] lists the
-parts, and a change to them changes Craft's panel too. A file tab and
+focus out, and restores a full panel on Escape. A file tab, a document tab and
 `PreviewModal` show a file through `sections/file-preview/FilePreview.tsx:FilePreviewBody`,
 with one renderer per format in `sections/file-preview/`. Each loads the file
 with `lib/filePreview/hooks.ts:useChatFilePreview`, an SWR read that
@@ -671,8 +688,7 @@ are read up to the format's limit while they stream, because the server sends
 no length. Text over 100,000 characters shows without highlighting, and
 markdown over 200,000 shows as source. Nothing makes an object URL. PDF.js loads only for a PDF, from
 the build's `/pdfjs/` assets, with `isEvalSupported` off.
-Markdown shows raw HTML as text. Craft's previewers read sandbox paths, not
-chat files. Published files belong to the chat, not to a branch.
+Markdown shows raw HTML as text. Published files belong to the chat, not to a branch.
 `lib/chat/publishedFiles.ts:chatPublishedFiles` owns the Files list: the
 newest load's `published_files` (the newest version of each artifact, by
 the artifact's first publish), then the files that packets published after
@@ -692,7 +708,7 @@ files. A version that the chat added to another chat's artifact (its
 `chat_id` is that chat) stays out, as the list leaves it out; its reply
 card shows it.
 A shared chat has no live publishes, so its load's list alone gives its
-files, until the panel's reload adds a newer page's list. A file tab (`ChatRightPanelState.fileTabs`, keyed by
+files, until the panel's reload adds a newer page's list. A file tab (in `ChatRightPanelState.tabs`, keyed by
 `rightPanelFileTab`, the artifact) keeps the file that it opened with and
 whether it is pinned: both panel openers (`openPublishedFileInChat`, the
 shared view's opener) build the action with `openCardFileAction`, which
@@ -701,7 +717,15 @@ files hold a newer version (`newestVersion`). A card
 saved without `artifact_id` whose file the list holds opens the listed
 file, so the card and its tile share one tab. The panel shows a pinned tab's file, else the newest
 version of its artifact, so a card always opens its own file, also one that
-the list does not hold. A background
+the list does not hold. A document tab (`ChatDocumentTab`, keyed by
+`contentTabId` on the document ID) previews a chat file that the answer
+cites or a question holds: the `openDocument` action adds it to `tabs` at
+the end, as a file tab is, keeping only the document's ID and name.
+`ChatRightPanel` shows both content tab kinds with one
+`sections/chat/PublishedFileViews.tsx:PublishedFilePreview`; a document's file ID comes
+from `lib/search/utils.ts:documentFileId`, as in `PreviewModal`. A document
+tab's URL bar shows its name, with no search and no reload, and it names
+the panel; only the Files list and file tabs mark the listed files seen. A background
 subagent's files are not in the root stream; they appear at the next
 latest-page load, for example when the turn that its results start settles.
 Foreground subagent publishes stream nested in the root answer.
@@ -739,14 +763,14 @@ packet, stripped where it renders.
 
 The panel's state and its transitions are one pure module,
 `lib/chat/rightPanel.ts:rightPanelReducer`, which owns the tabs: the mode
-(closed, medium or full, as Craft's), the open files (`filesOpen` and
-`sourcesOpen` say whether Files and Sources have tabs; only the active tab
-and the history name them), width,
-search and seen files. The Files list and the file tabs follow the shared
-tab rules (`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`), with
-the open Files list first;
-Sources and the browser stand apart: `browserOpen` says whether the
-browser's pages show as tabs (`openBrowser`; `closeTab` of
+(closed, medium or full), the open tabs in strip order (`tabs`: the Files
+list, Sources, `RIGHT_PANEL_BROWSER_TAB`, each file tab with its file and
+each document tab with its document), width, the Files search (`search`),
+the Sources search (`sourcesSearch`) and seen files. All tabs follow the
+shared tab rules (`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`);
+the history holds only the Files list and content tabs (`isFilesTab`). The
+browser's pages show as tabs in the
+browser's place while `tabs` holds it (`openBrowser`; `closeTab` of
 `RIGHT_PANEL_BROWSER_TAB` closes it), and `RIGHT_PANEL_BROWSER_TAB` is the
 active tab while the browser shows. The page list and the selected page come
 from the stream, not from this state; `useChatBrowserTabs` gives each page a
@@ -756,14 +780,20 @@ browser. The browser protocol
 (`lib/chat/browser/stream.ts`), and the view's state
 (`lib/chat/browser/hooks.ts:useBrowserStream`, `useChatBrowserTabs`) match the
 api_server's browser route. In dev, `next.config.js` rewrites the
-websocket to the backend, as Craft's HMR route. A file that the panel shows
+websocket to the backend. A file that the panel shows
 counts as seen
-(`markSeen`); the first time the panel shows files, the panel marks the
-listed files seen once (`initializeSeen`). The store keeps one state per
+(`markSeen`); the first time the panel shows files after the chat loads,
+the panel marks the listed files seen once (`initializeSeen`). The store keeps one state per
 session and applies the reducer (`updateCurrentRightPanel`); the shared view
-applies it with `useReducer`. The store keeps each chat's width in session
-storage (`lib/outputPanel/preferences.ts`, which Craft's preferences also
-use), and every load of a chat applies its approvals version and published
+applies it with `useReducer`. The store keeps each chat's width, mode, tabs
+without the browser, active tab and history in session storage
+(`lib/outputPanel/preferences.ts`) on each change to them, except for an
+incognito chat, which ends once left; a chat that is still loading stores
+them once its load says it is not incognito (`initializeSession`). A new
+session reads them back (`lib/chat/rightPanel.ts:parseStoredRightPanel`),
+dropping malformed values; a stored active tab
+that is not restored gives way to the last shown Files tab, else the first
+tab, else a closed panel. Every load of a chat applies its approvals version and published
 files in one place (`app/app/stores/useChatSessionStore.ts:applyLoadedSession`). The panel shows one tab at a time. A move
 (`reorderTab`) names the tab that it drops on. The automatic close
 (`hideSources`) closes the panel only when Sources is active. The panel lives
@@ -783,8 +813,42 @@ showed as lag and a shifting layout. Only a panel without a reserve (NRF's
 Sources) slides; it carries transition timing only while it slides, because
 CSS `transition-property` defaults to `all`. The chat panel throws without the
 workspace context.
-In the panel, `sections/document-sidebar/DocumentsSidebar.tsx` gets no
-`closeSidebar` and draws no frame; NRF draws its frame. `sections/chat/ChatSidePanel.tsx` is
+In the panel, `sections/chat/SourcesPanel.tsx` gets no `onClose` and draws
+no frame; for NRF it draws its frame and close button. It lists the selected
+answer's cited documents in citation order (`getCitations` of its packets),
+the other documents it found, and the files attached to its question, as
+Opal `LineItemButton` rows. A row shows the source icon (a web result's site
+favicon, `refresh-components/WebResultIcon.tsx:documentIcon`, one component
+per host, which uses the timeline's `faviconIcon`: a private host gets the
+globe and is never looked up), the title, a details line (the connector's name or
+the site's host, the age of `updated_at`, and the first three `metadata`
+entries), with none of the document's text; an attached file's row shows
+its name. The details are a plain string,
+not markdown, so an address or URL in them is no link inside the row's
+button. On the Sources tab the panel's URL bar is the search; it matches
+what a row shows (the title and the details line, from one
+`documentDetails` helper) and an attached file's name. Two filter tiles under it filter by connector (a
+multi-select over every connector of a document,
+`lib/search/utils.ts:getDocumentSourceTypes`; web results count as one,
+and only the shown answer's connectors apply) and by a time range on `updated_at`. The search and
+filters live in the panel state (`sourcesSearch`, `sourcesConnectors`,
+`sourcesUpdated`); they start over when the store selects another answer
+(`updateSelectedNodeForDocDisplay` applies `resetSourcesFilters`), from the
+Sources button, the message switcher or a new answer, and stay when Sources
+closes and opens on the same answer. A source or time filter hides the attached
+files. A row opens through
+`lib/search/utils.ts:openDocument`: the link in a new tab, else, for a file,
+the panel's opener. On the chat page (`presentInPanel` in
+`views/AppPage.tsx`) and the shared view, that opener dispatches
+`openDocument`, for Sources rows, inline citations, a question's attached
+files, chat file links in an answer and a subagent's conversation. The project panel,
+the input bar's attachments, the Search page and NRF's Sources panel open
+`PreviewModal`.
+The toolbar's Sources button
+(`lib/timeline/chat/message/messageComponents/MessageToolbar.tsx:SourcesButton`) is an Opal `SelectButton` with the first
+cited document's icon, else the first found one's; a click opens Sources on
+that answer, or closes it when it shows that answer already; `aria-expanded` marks the answer whose sources the
+panel shows and keeps that answer's footer shown. `sections/chat/ChatSidePanel.tsx` is
 the sliding panel frame: it returns focus to the opener on close. It records
 the opener in a layout effect, before the covering panel's layout effect
 moves focus to the panel toggle. The chat
@@ -878,7 +942,7 @@ so pacing still knows restored steps. The expanded timeline renders one list
 keyed by step (a parallel group by its first step), not by position, because a
 cell's new call can move later steps into another turn group. The rail
 primitives, `RunStep` and that list (`TimelineSteps`) live in
-`web/src/lib/timeline/`, which Craft shares ([[craft-frontend]]).
+`web/src/lib/timeline/`.
 `web/src/lib/timeline/chat/transformers.ts:groupStepsByTurn` gives every
 step its own group, in turn order. Concurrent calls of one program show as
 sequential steps, not parallel tabs: on replay the backend emits each call's
@@ -900,9 +964,12 @@ keeps its `replay` position with the stream ID it belongs to.
 `prepareSavedChat` keeps the local rows only when their `replay` belongs to
 the same stream; other rows reset, and the stream replays from cursor 0.
 `lib/chat/settleChatSession.ts:followChatSession` calls `resumeStream` with
-the stream ID and that cursor. In a multi-model turn it routes each packet to
-the row at `placement.model_index` in `response_ids`, and gives the overall
-stop to every answer. It publishes packets only at each `StreamCursor` line, so the cursor
+the stream ID and that cursor. Live and resumed multi-model streams use the
+same routing rule. An indexed packet goes to the answer at that position in
+`response_ids`. The router drops packets with indices outside the list or
+with non-integer indices. An unindexed stop goes to every answer. Other
+unindexed packets go to the first answer. Resume publishes packets only at
+each `StreamCursor` line, so the cursor
 and the packets it covers are stored together
 ([[streaming-protocol#buffer-gap-ends-resume]]). It holds the backlog until
 `replay_complete`, and marks it with `restoredPacketCount` so that
@@ -1030,7 +1097,7 @@ while a chat is open: it renders `SubagentView` in the ChatUI slot (no
 `MultiModelSelector` and `AppInputBar`. The sidebar and right panel stay the
 parent chat's; subagents never open in the output panel. The header title
 reads `{chat title} / {subagent name}` (`layouts/chromes/AppChrome.tsx:ChatTitle`),
-and the chat title gives way first on a narrow screen.
+and the chat title links back to the parent chat. It gives way first on a narrow screen.
 `sections/chat/SubagentView.tsx:SubagentView` starts with T3 Code's "Subagent
 of · {chat title}" divider, a pill that opens the parent, then renders the
 agent's conversation read-only, as the shared view does (`HumanMessage`,
@@ -1072,7 +1139,7 @@ The card portals into the page column's
 `activitySlot` (`layouts/chromes/AppWorkspace.tsx`) and pins under the header
 at the chat region's top end, so the header keeps its width and buttons. With
 no output panel open it sets `data-activity-docked`, and in a workspace at
-least 64rem wide (`@container/workspace`) the chat's scrolled content, the
+least 60rem wide (`@container/workspace`) the chat's scrolled content, the
 input row (`data-activity-room` in `views/AppPage.tsx`) and the footer make
 room for it: at least its 1rem end gutter, plus what the gutter of the
 centered chat column
@@ -1106,12 +1173,14 @@ ignores keys during IME composition.
 **First-run onboarding.** `AppPage` renders
 `web/src/lib/onboarding/components/OnboardingFlow.tsx`, and
 `web/src/lib/onboarding/hooks.ts:useShowOnboarding` decides whether it shows.
-The welcome screen shows a loader until `isOnboardingResolved` is true, so it
-mounts once in its final layout. A saved dismissal resolves the decision at
+Until `isOnboardingResolved` is true, the welcome screen shows Opal's
+`ChatInputLoader` in the composer row and hides the greeting and suggestions,
+so they mount once in their final layout. A saved dismissal resolves the decision at
 once. Otherwise the hook waits until the provider and chat session requests
 stop loading; a failed request also stops loading. While onboarding shows,
-the grid's bottom row is a fixed 30% of the page, so steps grow upward and the
-input's place does not depend on the previous layout or the load order.
+the grid's bottom row is half the page less half the resting input bar's
+height, so the input is centered as on the plain welcome screen, steps grow upward, and the input's
+place does not depend on the previous layout or the load order.
 The step order is in `web/src/lib/onboarding/constants.ts:STEP_CONFIG`.
 Dismissal and an admin's saved step live in `localStorage`, keyed by user id,
 so another browser starts again. The input lock is a comparison against
@@ -1137,17 +1206,45 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 ---
 
-**The sidebar.** `web/src/sections/sidebar/AppSidebar.tsx:AppSidebar` shows
-its header tabs and section titles at once. Each section (agents, projects,
-recents) shows Opal's `SidebarLoader` until its own data loads, so a fast
-section does not wait for a slow one; `usePinnedAgents` stays loading until the
-user's pins are in its list. Folded, the header keeps the unfolded button
-order. The header is
-`web/src/sections/sidebar/BrandedSidebarHeader.tsx:BrandedSidebarHeader`, which
-the admin and Craft sidebars share: the logo mark and the wordmark from
-[[whitelabelling-and-theme]], and the fold button, which moves with the
-column's edge as the sidebar folds. A sidebar renders it rather than setting
-up its own branding.
+**The rail and the sidebar.** The app shell is a thin rail of windows and a
+sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
+the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. `lib/sidebar/utils.ts:sidebarWindow`
+maps the path to a window, and the sidebar shows that window's content:
+Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
+its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
+that screen, its menu the details), Scheduled (`/app/scheduled-tasks/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`). `AppSidebar` and `AdminSidebar` both pass
+`AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
+and admin pages. Open, the rail's top corner is the close button, and the
+sidebar's header shows the full logo: the mark and the wordmark together, so a
+whitelabel logo and name stay side by side (a `logo_only` style shows no name,
+and `name_only` no mark, so its folded corner is always the open button). Under the rail, that logo links to the shown window's home, also in a peek; in Admin it returns to Chats, where the Chats tab goes (`lib/sidebar/hooks.ts:useRailLink`, which the rail tabs use too). `lib/sidebar/hooks.ts:useWindowHomes` is the one table of window homes: the open window's rail tab and the New Session tab use it too, while another window's rail tab returns to that window's last page. Chats' home also clears a new session's query. Fold (⌘⇧S or the button) hides the
+sidebar fully and keeps the rail; the corner then shows the square logo mark,
+and hovering the rail (or a peek) shows the open button in its place. Folded on desktop, hovering a
+window's rail tab peeks its sidebar as a card over the page (`AppSidebar`
+holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
+`peek`/`onPeekChange` and `SidebarLayouts.RailPeek` do the timing). Folded,
+a window tab under the pointer shows its peek and no name tooltip; keyboard focus and an open sidebar show the tooltip. The admin sidebar
+does not peek. Clicking a window's rail tab, or the admin gear, opens the
+sidebar; a click while peeking docks the card in place. A window's tab returns
+to the page the user last had in that window, and the tab of the window shown
+goes to its home (Chats: a new session); folded, that click only opens the
+sidebar. `lib/sidebar/hooks.ts:useRecordWindowPlace`, mounted by the rail, records each window's last page
+in `sessionStorage` (`lib/sidebar/windowPlaces.ts`), per browser tab. It records
+a chat once its load and its run lookup end, and skips incognito and shared chats; `app/app/services/lib.tsx:deleteChatSession` and
+`app/app/services/lib.tsx:deleteAllChatSessions` forget deleted chats, and a
+successful `lib/users/svc.ts:logout` forgets every place. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
+sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
+and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
+
+Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
+own data loads, so a fast section does not wait for a slow one;
+`usePinnedAgents` stays loading until the user's pins are in its list. The
+header is `web/src/sections/sidebar/BrandedSidebarHeader.tsx:BrandedSidebarHeader`,
+which the app and admin sidebars share: the logo mark and the wordmark from
+[[whitelabelling-and-theme]]. Under a rail it shows the mark and the wordmark
+without a fold button. A sidebar renders it rather than setting up its own
+branding.
 
 **Run status on chat rows.** Each chat row (`sections/sidebar/ChatButton.tsx`)
 shows live status from the session store and unseen Done or Failed status
@@ -1351,9 +1448,6 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     in `lib/chatScroll/scrollMemory.ts`; the opening layout effect restores
     them from loaded rows only, so a switch never waits on the network. Rows
     use `lib/chat/rowIds.ts:messageRowId`.
-    Craft's transcript (`app/craft/components/ChatPanel.tsx`) uses the same
-    `ChatScrollContainer`, with its composer in the `footer` slot. Its rows are
-    not turn groups, so Craft has no space below its latest turn.
 
 ---
 

@@ -15,6 +15,22 @@ from mitmproxy.tools.dump import DumpMaster
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.configs.sandbox_configs import (
+    ONYX_SERVER_URL,
+    SANDBOX_FIRECRACKER_ENABLED,
+    SANDBOX_NAMESPACE,
+    SANDBOX_PROXY_ALLOW_GLOBAL_CLIENTS,
+    SANDBOX_PROXY_HEALTHZ_PORT,
+    SANDBOX_PROXY_INTERNAL_CIDRS,
+    SANDBOX_PROXY_LISTEN_HOST,
+    SANDBOX_PROXY_LISTEN_PORT,
+    SANDBOX_PROXY_RELAY_TLS_ALLOWED_SANS,
+    SANDBOX_PROXY_RELAY_TLS_CERT_PATH,
+    SANDBOX_PROXY_RELAY_TLS_CLIENT_CA_PATH,
+    SANDBOX_PROXY_RELAY_TLS_KEY_PATH,
+    SANDBOX_PROXY_RELAY_TLS_PORT,
+    SANDBOX_PROXY_SSL_VERIFY_UPSTREAM_TRUSTED_CA,
+)
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.certificate_authority.bootstrap import (
@@ -47,23 +63,6 @@ from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
     CacheSandboxPlacementLookup,
 )
 from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
-from onyx.server.features.build.configs import (
-    ONYX_SERVER_URL,
-    SANDBOX_NAMESPACE,
-    SANDBOX_PROXY_ALLOW_GLOBAL_CLIENTS,
-    SANDBOX_PROXY_HEALTHZ_PORT,
-    SANDBOX_PROXY_INTERNAL_CIDRS,
-    SANDBOX_PROXY_LISTEN_HOST,
-    SANDBOX_PROXY_LISTEN_PORT,
-    SANDBOX_PROXY_RELAY_TLS_ALLOWED_SANS,
-    SANDBOX_PROXY_RELAY_TLS_CERT_PATH,
-    SANDBOX_PROXY_RELAY_TLS_CLIENT_CA_PATH,
-    SANDBOX_PROXY_RELAY_TLS_KEY_PATH,
-    SANDBOX_PROXY_RELAY_TLS_PORT,
-    SANDBOX_PROXY_SSL_VERIFY_UPSTREAM_TRUSTED_CA,
-    SANDBOX_RUNTIME,
-    SandboxRuntime,
-)
 from onyx.utils.encryption import validate_encryption_configuration
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import set_is_ee_if_available
@@ -281,9 +280,9 @@ def _build_destination_policy() -> DestinationPolicyConfig:
 def _relay_tls_config() -> RelayTLSConfig | None:
     if not SANDBOX_PROXY_RELAY_TLS_PORT:
         return None
-    if SANDBOX_RUNTIME is not SandboxRuntime.FIRECRACKER:
+    if not SANDBOX_FIRECRACKER_ENABLED:
         raise ValueError(
-            "SANDBOX_PROXY_RELAY_TLS_PORT needs SANDBOX_RUNTIME=firecracker"
+            "SANDBOX_PROXY_RELAY_TLS_PORT needs SANDBOX_RUNTIME=firecracker or auto"
         )
     paths = (
         SANDBOX_PROXY_RELAY_TLS_CERT_PATH,
@@ -381,7 +380,7 @@ def main() -> int:
                 placement=CacheSandboxPlacementLookup(cache_factory),
                 replay_guard=CacheReplayGuard(cache_factory),
             )
-            if SANDBOX_RUNTIME is SandboxRuntime.FIRECRACKER
+            if SANDBOX_FIRECRACKER_ENABLED
             else None
         )
         gate = GateAddon(

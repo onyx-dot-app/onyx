@@ -6,44 +6,458 @@ mode: "wide"
 rss: true
 ---
 
-<Update label="v5.1.0" description="Upcoming" tags={["New Features"]}>
+<Update label="v5.2.0" description="December 2nd, 2026" tags={["New Features", "Deployment Changes", "Bug Fixes"]}>
+
+  ## v5.2.0
+
+  Onyx 5.2 makes answers survive disconnects: chat, deep research and coding now run on one server-owned runtime,
+  so a closed tab or a dropped connection no longer loses a response. Spending Limits replace token rate limits,
+  image generation works with any connected LLM provider, and prompts are built so providers can cache them.
+  Connectors get Azure Data Lake Storage and clearer status pages. Read the Deployment Changes before upgrading:
+  this release removes two APIs. Thank you to our contributors for helping make this release possible!
+
+  ## [Update] Deployment Changes
+
+  - **Spending Limits replace token rate limits (Enterprise).** The `/admin/token-rate-limits/*` API is removed;
+    use `/admin/spending-limits`. Limits now use `DAILY`, `WEEKLY` or `MONTHLY` calendar periods (UTC;
+    a week starts on Monday) instead of `period_hours`. On upgrade,
+    each limit moves to the nearest standard period that is at least as long, so no limit allows more spend than before;
+    enabled duplicates merge into the smaller budget, a limit linked to several groups becomes one limit per group,
+    and group limits with no group (never enforced) are deleted.
+    The usage APIs return `period` and `budget_period` instead of `period_hours` and `budget_period_hours`.
+    Update scripts and Terraform that call the old endpoints or read the old fields.
+  - **Chat API: `forced_tool_id` is now `preferred_tool_id`.** The API rejects a non-null `forced_tool_id`, and rejects
+    a tool preference combined with Deep Research. A selected Action is now a preference:
+    the model can use another tool or answer without one.
+    An `llm_override` must name a model that is configured on its provider,
+    or the request fails with `INVALID_INPUT` (400 from non-streaming `send-chat-message`,
+    which returned 500 for setup errors).
+  - **Deploy the server before its clients.** The web, mobile, widget and CLI clients wait for the new session-status
+    endpoint before they send the next message, so upgrade the API server first.
+    API server shutdown now waits for running chat work to finish saving. The widget moves to 1.1.1.
+    Temporary (incognito) sessions keep their conversation in short-lived cache storage and save only usage;
+    old temporary sessions lose their context on upgrade, and their older questions cannot be regenerated.
+  - **Prompt caching is always on.** `ENABLE_PROMPT_CACHING` and `PROMPT_CACHE_CHAT_HISTORY` are removed; delete them
+    from `.env` and Helm values.
+  - **Removed setting.** `CELERY_INDEXING_LOCK_TIMEOUT` is removed with the cross-batch indexing lock, which could
+    stall docprocessing for about three hours after a worker died.
+  - **New optional settings.**
+    - `SLACK_API_URL`: set `https://slack-gov.com/api/` for GovSlack. It applies to the Slack bot, the connector,
+      federated search, Slack OAuth and the Craft Slack app. Other hosts log an error and fall back to `slack.com`.
+    - `MCP_SERVER_SEARCH_RETRIEVAL_ONLY=true` runs every MCP document search with no LLM calls.
+    - `WEBHOOK_PUBLIC_URL` sets where providers reach the new webhook server when that is not `WEB_DOMAIN`.
+    - `AZURE_DATALAKE_PERMISSION_DOC_SYNC_FREQUENCY`, `AZURE_DATALAKE_PERMISSION_GROUP_SYNC_FREQUENCY` and
+      `AZURE_DATALAKE_ACL_READ_CONCURRENCY` tune the new Azure Data Lake Storage connector.
+  - **New optional services.** A webhook server (Helm `webhookServer.enabled`, or the Compose `webhook` profile in
+    `COMPOSE_PROFILES`) serves only health and metrics in this release; on Helm with ingress it publishes `/webhook`,
+    which returns 404 for now. Kubernetes log export (Helm `logExport.kubernetes.enabled`) adds every pod's logs,
+    crashed containers' logs, `pods.json` and `events.txt` to the admin log export.
+    It adds a `<fullname>-api-server` service account (for example `<release>-onyx-api-server`)
+    and a Role that reads pods, pod logs and events.
+    IRSA and Workload Identity users must annotate that service account and allow the name that the chart renders in
+    their trust policy.
+  - **Search and indexing.** New OpenSearch indices no longer store a second copy of chunk text (about 17.5% smaller,
+    not counting vectors); existing indices keep it until they are re-indexed. Documents gain a source type and size,
+    filled in for older documents by their next full re-index.
+  - **Indexing errors and permission sync.** Open errors under runs that finished before the upgrade are marked
+    resolved without retry, so they leave the failed-documents list (retry can still pick them up).
+    Failing document permission syncs back off from 5 minutes up to 6 hours; a manual sync ignores the backoff.
+    Pausing a connector cancels its permission syncs instead of failing them,
+    and a manual sync on a paused connector returns 409.
+    A user file gets at most 3 processing attempts (`USER_FILE_PROCESSING_MAX_ATTEMPTS`);
+    its next pickup marks it failed instead of retrying forever.
+  - **LLM Auto Update changes.** Auto Update now adds newly released models and removes retired ones. It no longer
+    hides models, locks selections or moves the default,
+    and it never removes a model that holds a default or an image config. Only OpenAI,
+    Anthropic and Vertex AI keep Auto Update; it turns off for every other provider.
+    The first sync after the upgrade only records a baseline.
+  - **Craft.** With Helm `customCACerts`, the sandbox proxy trusts
+    private CAs for MCP OAuth refresh and upstream TLS. Firecracker sandboxes are an opt-in preview, off by default.
+  - **Operations.** Code Interpreter moves to 0.4.10 (security release; `import cv2` works again).
+    `onyx_celery_task_completed_total{outcome="failure"}` and `onyx_db_pool_checkout_timeout_total` start at 0,
+    so `rate()` alerts catch the first failure. Celery task logs now go to the Onyx log files,
+    so expect more log volume. nginx no longer fails to start when the MCP or webhook includes are missing.
+    Fleet telemetry adds permission-sync timing and error categories, never error text.
+    Custom image builds can pass `ONYX_COMMIT_SHA`, `ONYX_COMMIT_DATE` and `ONYX_GIT_REF`.
+  - **Terraform.** The AWS `eks`, `onyx`, `opensearch`, `redis`, `vpc` and `waf` modules need provider `~> 6.59`,
+    and `eks` needs the EKS module `~> 21.23`; the `s3` and `postgres` modules still accept AWS provider 5.x.
+    The default OpenSearch engine version is now 3.7, so a domain on the default upgrades on its next `apply`;
+    set `opensearch_engine_version` to keep yours. Terraform provider 0.4.0 supports Onyx v4.8.0 and later;
+    pin `~> 0.3.0` for older versions.
+  - **Versions and migrations.** Dependency updates include `joserfc` 1.7.6. 16 database migrations run on upgrade;
+    usage-table indexes are rebuilt concurrently. During a rolling upgrade, the usage (tokens and cost)
+    of requests that old API server pods serve between the index rebuild and their replacement is not recorded,
+    so it is missing from usage reports and spending limits. To avoid this,
+    stop the old API servers before the new ones start, for example by scaling the API server to zero first.
+
+  ## Key Improvements
+
+  ### Answers Survive Disconnects
+
+  Chat, deep research and coding now run on one runtime that the server owns.
+  An answer keeps running and saving when the browser closes,
+  and a returning user reconnects to the stream or sees the saved result. A reload keeps tool steps, partial text,
+  errors and citations.
+
+  - **Reliable send and stop:** Send waits until the server confirms the previous message is saved, and Stop targets
+    the exact response.
+  - **Every client:** Mobile, the widget and the CLI get the same behavior.
+  - **Faster tool steps:** Parallel tool results finish independently, so a fast search no longer waits on a slow one.
+
+  ### Spending Limits
+
+  A new **Admin Panel → Spending Limits** page replaces token rate limits (Enterprise).
+  Set a shared workspace budget and a per-user limit, and a shared budget and per-member limit for each group.
+  Each limit is daily, weekly or monthly, with a cost budget, a token budget or both, for all models or one model.
+
+  - **Clear usage:** Shared budgets show this period's usage, in red when over.
+  - **Group pools:** A user passes if any of their groups has room, and the largest per-member allowance applies.
+    Group managers can edit and reset their group's pool.
+  - **Reset Limit Usage Now:** Start a limit over before its period ends. Usage history and exports stay.
+  - **Model-only blocks:** When a budget blocks one model, a banner says other models are still available.
+
+  See the Deployment Changes for how existing limits move.
+
+  ### Image Generation from Any Connected Provider
+
+  Image generation is no longer limited to OpenAI, Azure and Vertex AI.
+  Connect an image model from any LLM provider you already connected, with one click and no second copy of the key,
+  so key rotation applies to it too. In chat, the agent can keep using tools after it generates an image,
+  and images show above the answer as soon as they arrive, on web and mobile.
+
+  ### Lower LLM Cost Through Prompt Caching
+
+  Prompt caching is always on,
+  and prompts keep a stable layout so providers can reuse earlier context across steps and turns.
+
+  - **OpenAI and Azure OpenAI:** Requests get cache breakpoints on tool results and user messages.
+  - **Fewer repeat searches:** Saved tool results stay available to follow-up turns until the context is summarized.
+  - **Accurate costs:** OpenAI cache-write tokens now count correctly in usage and cost reports.
+
+  ### Faster Chat and Navigation
+
+  Switching chats, starting a session or opening an agent updates on click, without waiting for the server.
+  Long chats load 20 messages at a time and load older ones as you scroll up,
+  and only messages near the screen are drawn, so long chats open without freezing.
+  The sidebar and the More Agents page load each section on its own. Browser find (⌘F)
+  matches only the messages on screen.
+
+  ### Azure Data Lake Storage Connector
+
+  Index an ADLS Gen2 container, with an optional path prefix and start date. Sign in with a client secret,
+  a certificate or an account key; the app registration is shared with the other Microsoft sources.
+  Enterprise permission sync follows Azure RBAC and ACLs and fails closed.
+
+  ### Connector Status and Errors
+
+  The Indexing Status page has a new header, summary and graph cards, an Activities panel,
+  and connectors grouped by source with status filters and recent runs.
+  A connector page splits into Configuration and Indexing tabs.
+
+  - **Clearer runs:** Queued runs show their place in line, and deleting connectors show when deletion started.
+  - **Errors that close themselves:** An error closes when a later run fixes it, and admins can resolve an error
+    without a retry.
+  - **Document breakdown:** Drive, SharePoint, OneDrive, File and storage connectors show the count and size of
+    indexed documents per type.
+  - **Sync failures:** Group sync cards list the users and groups that failed to sync.
+
+  ### OpenAI-Compatible Embedding Providers
+
+  Point Onyx at any `POST /v1/embeddings` endpoint, such as vLLM, TEI or Ollama.
+  An optional **Embedding Dimensions** field gives shorter vectors, and Onyx tests the endpoint before indexing.
+
+  ### Onyx for Claude Code and Codex
+
+  A new Onyx agent plugin tells Claude Code and Codex CLI to search Onyx before other search tools or answering from
+  company knowledge. It ships as `onyx-agent-plugin.zip`,
+  with an optional strict mode that blocks other search tools until Onyx has run.
+
+  ### New First-Run Setup
+
+  Onboarding now has Name, Connect LLM, Optional Setup and Finish steps. The LLM step offers six providers directly,
+  with a link to the full list, and setup resumes where the admin left it.
+
+  ## Contributor Highlights
+
+  - [@cksaneesh](https://github.com/cksaneesh) contributed the **Azure Data Lake Storage connector**.
+  - [@sudoleg](https://github.com/sudoleg) co-authored **OpenAI-compatible embedding providers**.
+  - [@omarhammouri-hadrian](https://github.com/omarhammouri-hadrian) built and tested **GovSlack support**.
+  - [@oedokumaci](https://github.com/oedokumaci) added **retrieval-only search** for `/search` and MCP.
+  - [@viliamgonda](https://github.com/viliamgonda) stopped **MCP tool calls fetching the server's full tool list** on
+    every call, and fixed **nginx failing to start** without the MCP and webhook includes.
+  - [@theluckystrike](https://github.com/theluckystrike) fixed **scheduled Craft runs leaking event streams**.
+
+  ## Additional Improvements
+
+  ### Chat
+
+  - A response that hits its time limit says so, instead of looking stopped by the user; partial answers stay after a
+    reload.
+  - A complete answer is kept when the provider connection drops after it finished.
+  - With Claude models, the thinking level stays on for every tool step, not only the first.
+  - The selected Action stays selected across messages, and queued messages keep sending after a short answer.
+  - Auto-scroll resumes after a reply finishes, and inline citations sit on the text line again as compact badges.
+  - Chrome no longer offers saved payment cards in search fields.
+  - Widget: `resetConversation()` cancels an in-flight send, so the next signed-in user cannot see the previous reply.
+
+  ### Search and Indexing
+
+  - `/search` and the MCP `search_indexed_documents` tool accept `retrieval_only`, which skips all LLM calls.
+  - A **Search Decision Model** setting replaces Search Selection Model. With a decision model selected, it ranks search
+    results and decides how much context to add, and falls back to the language model if it fails.
+  - PDF text is kept when image extraction fails, and image captioning shrinks images over 3 MB.
+    The unused **Max Image Size for Analysis** setting is removed.
+  - Context expansion applies Salesforce per-record access rules to neighboring chunks.
+  - OpenSearch write-block errors no longer flood the logs.
+
+  ### Connectors
+
+  - SharePoint group sync includes Entra groups that only a folder or file grants, including nested groups.
+  - Asana has named checks on the create form.
+  - Confluence and Jira **Document Access** no longer resets to Sync when the form re-renders.
+  - A Google Drive permission crawl resumes from its checkpoint after a pause.
+  - The Azure Data Lake group check reads more pages, so working credentials are no longer rejected.
+  - The File connector and other upload fields have a **Select File(s)** button.
+
+  ### Plugins, MCP, and Craft
+
+  - Stopping a chat cancels running MCP tool calls.
+  - MCP tool errors reach the model as failures, and image- or audio-only results give the model a short notice.
+  - Chat no longer offers MCP tools that the user has no credentials for.
+  - OAuth for MCP servers, plugins, tools and Craft apps opens in a new tab (the system browser on desktop), and the
+    original page refreshes when sign-in completes.
+  - Scheduled Craft tasks mark unviewed results, with **Mark all viewed**; Craft sessions close faster.
+
+  ### Authentication and Users
+
+  - The Basic group has a **Create Agents** setting, off by default.
+
+  ### LLM Providers
+
+  - Recommended models are refreshed, including GPT-6.1 Sol, Claude Opus, Sonnet and Haiku 5.5, and Gemini 4 Argon.
+  - Model prices are synced from models.dev.
+  - Model rows show **Vision** and **Decision** tags; Vision shows for every model that accepts images.
+
+  ### Admin and UI
+
+  - A new **About** page in the account menu shows the version, commit and instance URL.
+  - Modals open at the top and animate in and out, scrolling modals show shadows, and toasts stay clickable above
+    modals.
+  - The sidebar logo fades in place when the sidebar folds, a custom logo and name apply separately, and ⌘E / Ctrl+E
+    folds the sidebar even while typing.
+  - Index Settings: embedding rate limits are number inputs with bounds, and the page spacing is consistent.
+  - Badges such as Beta, Legacy, Default, Business and Enterprise look the same everywhere.
+
+  ### Terraform Provider 0.4.0
+
+  - Fixes apply failures on current Onyx, and `onyx_cc_pair` supports `sync_restricted` with `data_access_group_ids`.
+  - New `onyx_agent_label`, `onyx_tools` and `onyx_user_groups` resources, and new settings, connector and LLM
+    provider attributes.
+
+</Update>
+
+<Update label="v5.1.0" description="November 3rd, 2026" tags={["New Features", "Deployment Changes", "Bug Fixes"]}>
 
   ## v5.1.0
 
-  ## [Update] Where Things Moved
+  Onyx 5.1 brings current embedding models, Decision Models in beta, and MCP setup that checks a server before it saves.
+  Connector checks explain what to fix and can run one at a time,
+  connector pages show permission and group sync next to indexing, and admins get finer-grained permissions,
+  owner-only credentials and SSO provider deletion. Skills gain sharing and installation policies and an admin page.
+  Read the Deployment Changes before upgrading. Thank you to our contributors for helping make this release possible!
 
-  MCP servers, OpenAPI apps, and Craft Apps are now integrations in **Admin Panel → Integrations**. Existing servers,
-  tools, credentials, and Craft App settings stay the same. Only the location changed.
+  ## [Update] Deployment Changes
 
-  | Before | Now |
-  | --- | --- |
-  | **Admin Panel → MCP Actions** (`/admin/mcp-actions`) | **Admin Panel → Integrations**, type **MCP server** |
-  | **Admin Panel → OpenAPI Actions** (`/admin/openapi-actions`) | **Admin Panel → Integrations**, type **OpenAPI app** |
-  | **Admin Panel → Craft → Apps** (`/admin/craft/apps`) | **Admin Panel → Integrations**, type **App** or **Custom app** |
-  | A plugin detail page (`/admin/plugins/mcp/…`, `/admin/plugins/openapi/…`) | The integration detail page (`/admin/integrations/…`) |
-  | **Admin Panel → Integrations** (Slack and Discord bots) | **Admin Panel → Channels** |
-  | **Admin Panel → Integrations → Service Accounts** | **Admin Panel → Permissions → Service Accounts** |
-  | **Admin Panel → Integrations → Hook Extensions** | **Admin Panel → Organization → Hook Extensions** |
-  | **Craft → Apps** (`/craft/v1/apps`) | **Plugins** in the Craft sidebar (`/craft/v1/plugins`) |
+  - **New embedding models and default.** Fresh self-hosted installs use `ibm-granite/granite-embedding-97m-multilingual-r2`
+    (384 dimensions, bundled in the image). Existing deployments keep their model until an admin starts a re-index.
+    16 older models, such as nomic, E5, GTE-small, Cohere v3 and v4, and Voyage v2, are now legacy:
+    their indexes keep working, but they cannot be chosen as a new target. On startup,
+    the API server waits until the model server can embed with the self-hosted model in use,
+    and the model server downloads it first if it is not cached. The image bundles only Granite,
+    so an air-gapped deployment that keeps another self-hosted model, such as nomic,
+    must have it in the model server's cache before the upgrade. On Helm,
+    the cache survives a pod replacement only with a persistent volume at `/app/.cache/huggingface`
+    (`inferenceCapability.volumes` and `inferenceCapability.volumeMounts`, with a claim that you create);
+    Compose keeps it in the `model_cache_huggingface` volume.
+    Otherwise the API server stops after `LOCAL_EMBEDDING_MODEL_STARTUP_TIMEOUT` (default 1800 seconds);
+    set it to `0` to skip the wait.
+  - **Owner-only credentials.** Only a credential's owner can edit, share, rename or delete it, also through the admin
+    routes; admins and group members can only use it and run its checks. `DELETE /admin/credential/{id}` is owner-only,
+    and the create and update endpoints refuse masked values sent back.
+  - **API changes.**
+    - Cost overrides are set per model configuration: `POST /admin/cost-overrides` creates one, and
+      `PUT` and `DELETE /admin/cost-overrides/{model_configuration_id}` update and delete it.
+      The old upsert `PUT` and the name-based `DELETE` are removed. On upgrade,
+      each override is copied to every model it priced, and overrides that match no model are dropped.
+    - `GET /manage/admin/permissions/registry` returns `manage_connectors` and `manage_document_sets` instead of
+      `manage_connectors_and_document_sets`. Groups that had the old permission keep both.
+    - `DELETE /admin/sso/provider/{id}` deletes an SSO provider. The legacy `SAML_CONF_DIR` import now runs only once, so a
+      deleted imported provider stays deleted after a restart.
+    - `PATCH /admin/default-assistant/tools` adds or removes only the listed tools.
+    - `GET /admin/connector/google-drive/check-auth/{id}` returns 502 when Google does not answer, instead of
+      `authenticated=false`.
+  - **OpenSearch.** The default JVM options add `-XX:-UseBASE64Intrinsics` for CVE-2026-114938 (Compose
+    `OPENSEARCH_JAVA_OPTS`, Helm `opensearch.opensearchJavaOpts`); keep the flag if you set your own options.
+    OpenSearch restarts once on upgrade. The bundled OpenSearch moves from 3.6.0 to 3.10.1.
+    New self-hosted indexes preload their files into memory,
+    so the first search after a restart takes about 1 second instead of about 18;
+    a restart takes about 2 minutes longer, and the page cache needs memory.
+    Existing indexes change only when re-indexed.
+  - **Model changes during a re-index.** During a "re-index then switch", a full re-index, a connector edit that needs
+    one, and starting the switch while a full run is running or queued return 409.
+    A queued full run waits and runs on the new index after the swap.
+  - **Compose: MinIO stays off on fresh installs.** `env.template` sets `MINIO_REPLICAS=0`, and `object-store-copy`
+    follows it. An older `.env` without the variable keeps MinIO running.
+    `env.prod.template` now names the object store and its key pair.
+    Keep `MINIO_REPLICAS` unset or `1` until the retire command succeeds;
+    see [Object Store Migration](https://docs.onyx.app/admins/advanced_configs/object_store_migration)
+    for the complete steps.
+  - **New optional settings.** `OPEN_URL_PLAYWRIGHT_FALLBACK_ENABLED`, `OPEN_URL_PLAYWRIGHT_TIMEOUT_SECONDS`,
+    `OPEN_URL_PLAYWRIGHT_MAX_MEMORY_MB` and `OPEN_URL_PLAYWRIGHT_MAX_CONCURRENCY` limit the headless-browser fallback
+    that opens pages a plain fetch cannot.
+  - **Security.** SharePoint site URLs follow the SSRF policy: they can reach private hosts at `VALIDATE_LLM` and more
+    relaxed levels, and `VALIDATE_ALL` blocks them; cloud metadata addresses stay blocked.
+    The Craft sandbox browser moves from Debian Chromium to checksum-verified Chrome for Testing 158.0.8127.88;
+    existing sandboxes keep the old image until they are replaced.
+    Dependency updates include `authlib` 1.9.0 (GHSA-6v38-4h7w-rj9h), `fsspec` 2026.6.0, `graphql-core` 3.2.12,
+    `aiohttp` 3.14.4, `pypdf` 6.21.2, PyJWT 2.15.0, `fastmcp` 3.4.10, `mcp` 1.30.0 and `oauthlib` 4.0.0.
+  - **Craft.** On Helm, Kubernetes sandbox callbacks use the internal API service unless `ONYX_SERVER_URL` is set, and
+    sandbox managers can list Services and Secrets.
+    Image builds behind a TLS-inspection proxy can pass a BuildKit CA secret.
+    The sandbox image adds LibreOffice Writer and Calc. nginx keeps the incoming host and port for HTML previews,
+    so check custom nginx configs.
 
-  Old links open the integration list.
+  ## Key Improvements
 
-  See [Plugins](https://docs.onyx.app/admins/plugins/overview).
+  ### Current Embedding Models
 
-  ## [Update] Deprecated Action and MCP Server Routes
+  Choose from 11 current embedding models: self-hosted Granite, Voyage 4 Nano and Nemotron 3 Embed 1B,
+  and hosted Cohere embed v5.0, `gemini-embedding-2`, OpenAI text-embedding-3 and Voyage 4.
+  Model cards show CPU speed and memory estimates. Legacy models keep working, but a new target must be a current model.
 
-  The admin routes for custom tools (`/admin/tool/custom`) and MCP servers (`/admin/mcp/servers`, `/admin/mcp/server`)
-  are deprecated. A later release removes them. Use the integrations API (`/admin/integrations`) instead.
+  ### Decision Models (Beta)
 
-  The Terraform provider adds the `onyx_integration` resource, and deprecates `onyx_mcp_server` and `onyx_custom_tool`.
+  Set up decision models from TypeSafe AI, OpenAI, OpenRouter, Zoom (Decisions and Decisions Pro) and Vercel AI Gateway,
+  next to your language models. The selection starts unset and never falls back to the chat model,
+  and decision models stay out of chat. Zoom shares one connection with Voice.
 
-  ## [Update] Audit Logs Need an Enterprise License
+  ### MCP Setup That Checks Before It Saves
 
-  Onyx writes the audit-event stream only when the license tier is Enterprise. After the upgrade,
-  deployments with a Business license or no license stop writing audit events.
-  Deployments with an Enterprise license write the same events as before.
+  Onyx checks a server's authentication and tool discovery before it saves a new server or an edit,
+  so a failed attempt leaves your working connection unchanged and keeps your draft.
 
-  See [Audit Logs & SIEM Integration](https://docs.onyx.app/admins/auditing/audit_logs).
+  - **One-click hosted servers:** Suggested servers such as Notion connect in one click, with a client metadata check
+    that falls back to dynamic registration.
+  - **Editable URLs:** Users who can edit a server can change its URL.
+  - **Clear OAuth errors:** When a provider rejects Onyx's client metadata document, the modal says so and offers to
+    turn it off.
+
+  ### Connector Checks You Can Act On
+
+  Check rows show what they found ("34 spaces visible") and expand to show the fix and a docs link. Run, re-run,
+  skip or stop a single check, and see which check blocked another ("Not run: Sign in to Slack failed").
+
+  - **Microsoft sources:** SharePoint, OneDrive and Outlook have named checks with exact grant guidance and one
+    "Sign in to Microsoft" row that reports an expired secret or certificate.
+  - **Faster runs:** Checks run in parallel, timeouts get their own rows, and a stalled run ends with a message.
+  - **Scheduled checks:** A **Run Checks Every** field runs checks on a schedule.
+  - **Smoother forms:** Changing a setting re-runs only the checks it affects. Confluence has Index Everything,
+    Select Spaces/Pages and CQL Query tabs with **Test Query**, and GitHub repositories are an add-more list.
+  - **Targeted retries:** A retry re-fetches only the failed documents for Linear, Box, Canvas, Slack, Jira,
+    Salesforce, HubSpot, OneDrive, Gmail, GitHub and Outlook.
+
+  ### Sync and Indexing at a Glance
+
+  A connector's status card shows permission sync and group sync next to indexing,
+  with "Not synced yet" when search can leave out documents, and finished syncs show their rate.
+  Indexing Status adds a Deleting badge, status filters, charts in your time zone, and a **Sync Permissions** action.
+  Resolving errors and retrying now work as expected.
+
+  ### Finer-Grained Admin Control
+
+  - **Separate permissions:** Groups get **Manage Connectors** and **Manage Document Sets** toggles,
+    so a group can build document sets without adding connectors or credentials.
+  - **Owner-only credentials:** Only the owner changes a credential; others use it.
+  - **Delete SSO providers:** Users of a deleted provider sign in through another one into the same account. The
+    confirmation shows how many users are linked.
+
+  ### Skills Sharing and Policies
+
+  Set each custom skill to Available, Installed by default or Required, and share it from the editor, the overview card,
+  or while you create it. A new **Admin Panel → Skills** page lists every custom skill, including private ones,
+  with bulk Share, Enable, Disable and Delete, and sharing can be set during a multi-file upload or GitHub import.
+
+  ### Safer Embedding-Model Switch
+
+  Re-index tasks run ahead of routine refreshes, a "re-index then switch" swaps as soon as the copy finishes,
+  and documents edited during the re-index are updated in the new index.
+
+  ### Craft Previews
+
+  Craft previews DOCX, spreadsheet, audio and video files, chat attachments open in the output panel,
+  and static HTML outputs appear in the Apps tab without starting a server.
+
+  ## Contributor Highlights
+
+  - [@jrlprost](https://github.com/jrlprost) fixed the **Onyx Cloud signup link** in the READMEs.
+
+  ## Additional Improvements
+
+  ### Chat
+
+  - The Share Agent modal has a searchable people picker and a table of who has access.
+  - Search follows "check X first, then Y" instructions across turns.
+  - The full-width toggle animates the chat width.
+
+  ### Search and Indexing
+
+  - A resumed indexing attempt no longer loses documents or stalls with `NoSuchKey`.
+  - An instant re-index switchover no longer leaves a moment with no current search settings.
+  - A prune whose worker died no longer shows Running for days.
+
+  ### Connectors
+
+  - HubSpot windows with more than 10,000 changed records no longer time out.
+  - SharePoint waits and retries on Graph throttling instead of skipping a site.
+  - Salesforce no longer fails with `MALFORMED_QUERY` on child objects that cannot sort by `Id`.
+  - Web connector errors use the HTTP status, so URLs that contain "401" or "404" are no longer misread.
+  - The shared rate limiter for HubSpot, Drupal Wiki, ClickUp and Braintrust works under parallel calls.
+  - Upload fields accept pasted files.
+
+  ### Plugins, MCP, and Craft
+
+  - "Public" access is renamed **Organization** in MCP, document sets, connectors, agents and the Slack bot.
+  - Concurrent changes to the default assistant's tools no longer fail or drop tools.
+  - Craft sandbox cleanup retries failed deletions and saves session files first, and a reload timeout no longer fails
+    every later turn.
+  - User Library files no longer raise false connector-failure alerts.
+
+  ### Authentication and Users
+
+  - Signed-out pages, such as login, use the workspace default language.
+
+  ### LLM Providers
+
+  - Bedrock can call a model in another AWS account with **Role ARN to assume** and **External ID**.
+  - User information moves out of the system prompt into its own message, so users of the same agent share a cached
+    prompt prefix.
+  - Gemini models behind an OpenAI-compatible provider no longer fail tool calls, and self-hosted templates such as Qwen
+    on vLLM no longer fail with "System message must be at the beginning".
+  - Gemini 4 honors the reasoning setting, and Vertex no longer fails when thinking uses the whole output budget.
+  - Cost overrides are edited per model in a modal, so two accounts of the same provider can have different rates.
+  - Recommended models are refreshed, including GPT-6.1 Sol, Fable 5.1 and Gemini 4 Argon.
+
+  ### Admin and UI
+
+  - Chat Preferences has Chat and Search cards, and "Disable Default Chat" is now **Always Start with an Agent**.
+    Temperature and Reasoning Control move to Language Models.
+  - Admin pages fade in with a standard loader and error state, and toasts stack with a "+N more" pile above modals.
+  - Error toasts can offer Retry, and inline saves and copy actions no longer show success toasts.
+  - Date fields accept typed or pasted dates, and the Groups page supports keyboard navigation.
+
+  ### Desktop
+
+  - OAuth popups open in the app, macOS dialogs work and gain Back and Forward, and file downloads and drops work.
 
 </Update>
 

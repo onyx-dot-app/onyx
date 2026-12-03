@@ -2,7 +2,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ee.onyx.db.external_perm import ExternalUserGroup
 from ee.onyx.external_permissions.microsoft_utils.entra_groups import (
     ResolvedEntraGroup,
 )
@@ -328,7 +327,7 @@ def test_assignment_without_bindings_grants_access() -> None:
 
 
 @patch(f"{MODULE}._get_groups_and_members_recursively")
-def test_default_skips_ad_enumeration(mock_recursive: MagicMock) -> None:
+def test_site_groups_never_list_the_tenant(mock_recursive: MagicMock) -> None:
     mock_recursive.return_value = GroupsResult(
         groups_to_emails={"SiteGroup_abc": {"alice@contoso.com"}},
         found_public_group=False,
@@ -447,28 +446,6 @@ def test_group_sync_skips_users_and_limited_access() -> None:
     groups = get_sharepoint_external_groups(reader, SITE_URL)
 
     assert [group.id for group in groups] == [f"{SITE_URL}::Members"]
-
-
-@patch(f"{MODULE}.enumerate_entra_groups")
-@patch(f"{MODULE}._get_groups_and_members_recursively")
-def test_enumerate_all_includes_ad_groups(
-    mock_recursive: MagicMock,
-    mock_enum: MagicMock,
-) -> None:
-    mock_recursive.return_value = GroupsResult(
-        groups_to_emails={"SiteGroup_abc": {"alice@contoso.com"}},
-        found_public_group=False,
-    )
-    mock_enum.return_value = [
-        ExternalUserGroup(id="ADGroup_xyz", user_emails=["bob@contoso.com"]),
-    ]
-
-    results = get_sharepoint_external_groups(
-        FakeSharepointReader(), SITE_URL, enumerate_all_ad_groups=True
-    )
-
-    assert {r.id for r in results} == {"SiteGroup_abc", "ADGroup_xyz"}
-    mock_enum.assert_called_once()
 
 
 def test_site_page_access_reads_the_page_assignments() -> None:

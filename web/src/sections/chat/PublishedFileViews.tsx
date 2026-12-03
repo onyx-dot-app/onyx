@@ -33,7 +33,7 @@ import {
   FilePreviewScope,
 } from "@/sections/file-preview/FilePreview";
 
-// A text tile shows the start of its file, as Craft's: files up to this size
+// A text tile shows the start of its file: files up to this size
 // load for it
 const TILE_TEXT_MAX_BYTES = 256 * 1024;
 const TILE_TEXT_CHARACTERS = 4000;
@@ -57,7 +57,7 @@ interface TextTilePreviewProps {
 
 /**
  * The start of a text, markdown or CSV file as its tile's preview, scaled
- * down as Craft's, or an SVG's image. It loads once the tile nears the view.
+ * down, or an SVG's image. It loads once the tile nears the view.
  */
 function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -127,7 +127,7 @@ function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
 interface PublishedFilesGridProps {
   // The newest version of each artifact, newest artifact first
   files: PublishedFile[];
-  // Files to mark with Craft's new-file marker
+  // Files to mark with the new-file marker
   unseenFileIds: string[];
   // Shown in place of the tiles when `files` is empty
   emptyLabel: string | RichStr;
@@ -135,7 +135,7 @@ interface PublishedFilesGridProps {
 }
 
 /**
- * The Files tab of the chat's right panel: Craft's output tiles for the files
+ * The Files tab of the chat's right panel: output tiles for the files
  * the model published. Files of one shown name also show their path.
  */
 export const PublishedFilesGrid = memo(function PublishedFilesGrid({
@@ -226,7 +226,9 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
 });
 
 interface PublishedFilePreviewProps {
-  file: PublishedFile;
+  // The chat file to load, its name, which decides its format, and its
+  // title, which the preview's label prefers
+  file: Pick<PublishedFile, "file_id" | "name" | "title">;
 }
 
 function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
@@ -252,10 +254,12 @@ function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
 }
 
 /**
- * A published file's preview, the content of its tab. Memoized on the file,
- * so streamed packets that change nothing in the panel do not render it. Each
- * version mounts its own preview: a tab that moves to another version drops
- * the old bytes, stops the old download and starts with fresh controls.
+ * A chat file's preview, the content of its tab: a published file, or an
+ * uploaded file that the chat cites or that a question attached. Memoized on
+ * the file, so streamed packets that change nothing in the panel do not
+ * render it. Each file mounts its own preview: a tab that moves to another
+ * version drops the old bytes, stops the old download and starts with fresh
+ * controls.
  */
 export const PublishedFilePreview = memo(function PublishedFilePreview({
   file,

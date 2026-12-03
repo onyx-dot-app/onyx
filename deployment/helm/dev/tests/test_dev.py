@@ -31,7 +31,7 @@ def options(**overrides: object) -> argparse.Namespace:
         "cluster_name": "test",
         "namespace": "onyx",
         "sandbox_namespace": "sandboxes",
-        "only": "sandbox",
+        "only": "backend",
         "check": False,
         "force": False,
         "reuse": False,
@@ -44,10 +44,13 @@ def options(**overrides: object) -> argparse.Namespace:
 
 
 class DevTests(unittest.TestCase):
-    def test_doctor_reports_invalid_image_without_exposing_secrets(self) -> None:
+    def test_doctor_checks_the_harness_template_without_exposing_secrets(
+        self,
+    ) -> None:
         """Keep doctor diagnostics useful without disclosing resolved credentials."""
         server_version = "v1.37.0"
-        template_image = dev.IMAGES["sandbox"][0]
+        template_rendered = True
+        template_commands: list[tuple[str, ...]] = []
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".venv").symlink_to(
@@ -57,7 +60,7 @@ class DevTests(unittest.TestCase):
             env_file = root / ".vscode/.env.k8s"
             env_file.write_text(
                 "POSTGRES_HOST=onyx-pg-rw\nSANDBOX_PROXY_HOST=proxy\n"
-                f"SANDBOX_CONTAINER_IMAGE={dev.IMAGES['sandbox'][0]}\nONYX_SERVER_URL=http://localhost\n"
+                "ONYX_SERVER_URL=http://localhost\n"
                 "ONYX_SANDBOX_PUSH_PRIVATE_KEY=private-value\nGEN_AI_API_KEY=secret-value\n"
                 "K8S_CONTEXT=kind-test\nSANDBOX_BACKEND=kubernetes\nSANDBOX_NAMESPACE=sandboxes\n"
             )
@@ -73,8 +76,6 @@ class DevTests(unittest.TestCase):
                         {
                             "missing": [],
                             "model_key": bool(env.get("GEN_AI_API_KEY")),
-                            "image": env.get("SANDBOX_CONTAINER_IMAGE")
-                            == dev.IMAGES["sandbox"][0],
                         }
                     )
                     return subprocess.CompletedProcess(
@@ -90,26 +91,12 @@ class DevTests(unittest.TestCase):
                         }
                     )
                 elif "podtemplate" in command:
-                    body = json.dumps(
-                        {
-                            "template": {
-                                "spec": {
-                                    "containers": [
-                                        {
-                                            "name": name,
-                                            "image": template_image,
-                                            "imagePullPolicy": "IfNotPresent",
-                                        }
-                                        for name in (
-                                            "sandbox",
-                                            "sandbox-init",
-                                            "sidecar",
-                                        )
-                                    ]
-                                }
-                            }
-                        }
-                    )
+                    template_commands.append(command)
+                    if not template_rendered:
+                        return subprocess.CompletedProcess(
+                            command, 1, stdout="", stderr="NotFound"
+                        )
+                    body = f"podtemplate/{dev.HARNESS_POD_TEMPLATE}"
                 elif "nodes" in command:
                     body = json.dumps(
                         {
@@ -146,27 +133,25 @@ class DevTests(unittest.TestCase):
                 contextlib.redirect_stdout(output),
             ):
                 self.assertEqual(dev.doctor(options()), 0)
-                env_file.write_text(
-                    env_file.read_text().replace(
-                        f"SANDBOX_CONTAINER_IMAGE={dev.IMAGES['sandbox'][0]}",
-                        "SANDBOX_CONTAINER_IMAGE=wrong:tag",
-                    )
-                )
-                self.assertEqual(dev.doctor(options()), 1)
-                env_file.write_text(
-                    env_file.read_text().replace(
-                        "SANDBOX_CONTAINER_IMAGE=wrong:tag",
-                        f"SANDBOX_CONTAINER_IMAGE={dev.IMAGES['sandbox'][0]}",
-                    )
-                )
                 server_version = "v1.33.1"
                 self.assertEqual(dev.doctor(options()), 1)
                 server_version = "v1.37.0"
-                template_image = "sandbox:edge"
+                template_rendered = False
                 self.assertEqual(dev.doctor(options()), 1)
             self.assertNotIn("private-value", output.getvalue())
             self.assertNotIn("secret-value", output.getvalue())
-            self.assertIn("Effective sandbox image matches", output.getvalue())
+            self.assertIn(
+                f"Chat sandbox PodTemplate {dev.HARNESS_POD_TEMPLATE} is rendered",
+                output.getvalue(),
+            )
+            self.assertIn(
+                f"Chat sandbox PodTemplate {dev.HARNESS_POD_TEMPLATE} is missing",
+                output.getvalue(),
+            )
+            self.assertTrue(template_commands)
+            for command in template_commands:
+                self.assertIn(dev.HARNESS_POD_TEMPLATE, command)
+                self.assertIn("sandboxes", command)
 
     def test_doctor_continues_after_unavailable_tools_and_timeouts(self) -> None:
         """Report all prerequisite failures even when diagnostic commands fail or time out."""
@@ -213,14 +198,19 @@ class DevTests(unittest.TestCase):
                 source.unlink()
                 self.assertNotEqual(added, dev.source_hash("backend"))
 
-    def test_refresh_patches_main_and_init_images_without_deleting_pods(self) -> None:
-        """Keep sandbox container images aligned without destroying running workspaces."""
+    def test_refresh_patches_backend_workloads_without_deleting_pods(self) -> None:
+        """Point the proxy and API server at the new image and keep Telepresence's agent."""
         calls: list[tuple[str, ...]] = []
-        template = {
-            "template": {
-                "spec": {
-                    "containers": [{"name": "sandbox"}],
-                    "initContainers": [{"name": "sandbox-init"}, {"name": "sidecar"}],
+        workload = {
+            "spec": {
+                "template": {
+                    "spec": {
+                        "containers": [
+                            {"name": "api-server"},
+                            {"name": "sandbox-proxy"},
+                            {"name": "traffic-agent"},
+                        ]
+                    }
                 }
             }
         }
@@ -228,7 +218,7 @@ class DevTests(unittest.TestCase):
         def run(*args: str, **_kwargs: object) -> str:
             calls.append(args)
             return (
-                json.dumps(template) if "get" in args and "podtemplate" in args else ""
+                json.dumps(workload) if "get" in args and "deployment" in args else ""
             )
 
         with (
@@ -247,11 +237,14 @@ class DevTests(unittest.TestCase):
         for call in commands.call_args_list:
             if call.args[:2] in (("docker", "build"), ("kind", "load")):
                 self.assertIsNone(call.kwargs["timeout"])
-        command = next(call for call in calls if "patch" in call)
-        self.assertIn("kind-test", command)
-        self.assertIn("sandboxes", command)
-        patches = json.loads(command[-1])
-        self.assertEqual(len(patches), 6)
+        patch_calls = [call for call in calls if "patch" in call]
+        self.assertEqual(len(patch_calls), 2)
+        for command in patch_calls:
+            self.assertIn("kind-test", command)
+            patches = json.loads(command[-1])
+            # Two fields for each of api-server and sandbox-proxy, not traffic-agent.
+            self.assertEqual(len(patches), 4)
+        self.assertFalse(any("podtemplate" in call for call in calls))
         self.assertFalse(any("delete" in call for call in calls))
 
     def test_build_passes_trusted_ca_as_a_secret(self) -> None:

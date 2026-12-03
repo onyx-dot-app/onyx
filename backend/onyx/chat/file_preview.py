@@ -26,17 +26,17 @@ from onyx.file_store.staging import delete_files_best_effort
 from onyx.microvm.agent_client import HostAgentError
 from onyx.microvm.daemon_client import SandboxDaemonError
 from onyx.microvm.lifecycle import SandboxVmUnusableError
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     RENDER_PREVIEW_BUDGET_SECONDS,
     RENDER_PREVIEW_MAX_INPUT_BYTES,
     RENDER_PREVIEW_PDF_MIME_TYPES,
     RenderBudgetSpentError,
 )
-from onyx.server.features.build.sandbox.harness_factory import (
+from onyx.server.features.sandbox.harness_factory import (
     HarnessSandboxUnavailableError,
     get_harness_sandbox,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     HarnessSandboxKey,
     RenderFileBytes,
     SandboxProvisionContentionError,

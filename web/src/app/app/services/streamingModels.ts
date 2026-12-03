@@ -93,9 +93,9 @@ export enum PacketType {
   TOOL_QUESTION_RESOLVED = "tool_question_resolved",
 }
 
+// Tool types of the removed Python tool, which saved chats still hold.
 export const CODE_INTERPRETER_TOOL_TYPES = {
-  // Legacy LLM-facing name; still present in sessions persisted before the
-  // rename (OpenAI reserves the function name "python" and rejects it).
+  // The name before the rename (OpenAI reserves the function name "python").
   PYTHON: "python",
   RUN_PYTHON: "run_python",
 } as const;

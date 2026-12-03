@@ -47,6 +47,7 @@ from onyx.db.tasks import fail_task_with_id, get_task_with_id, register_task
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
+from onyx.file_store.serving import build_content_disposition
 from onyx.server.documents.models import PaginatedReturn
 from onyx.server.query_and_chat.models import ChatSessionDetails, ChatSessionsResponse
 from onyx.server.settings.store import load_settings
@@ -450,7 +451,11 @@ def download_query_history_csv(
         return StreamingResponse(
             iter(csv_stream),
             media_type=FileType.CSV,
-            headers={"Content-Disposition": f"attachment;filename={report_name}"},
+            headers={
+                "Content-Disposition": build_content_disposition(
+                    "attachment", report_name
+                )
+            },
         )
 
     # If the file doesn't exist yet, it may still be processing.

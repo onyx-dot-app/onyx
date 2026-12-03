@@ -263,7 +263,7 @@ def get_version() -> VersionResponse:
 
 
 # Keep these images in sync with deployment/docker_compose/docker-compose.template.yml.
-DOCUMENT_INDEX_IMAGE = "opensearchproject/opensearch:3.6.0"
+DOCUMENT_INDEX_IMAGE = "opensearchproject/opensearch:3.10.1"
 NGINX_IMAGE = "nginx:1.30.7-alpine"
 
 

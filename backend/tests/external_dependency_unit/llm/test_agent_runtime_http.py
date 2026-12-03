@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from onyx.agents.compaction import context_budget
 from onyx.agents.models import AgentState
 from onyx.agents.runtime import Agent, RunFailed
 from onyx.agents.tools import AgentTool
@@ -22,6 +23,7 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.llm.multi_llm import LitellmLLM
+from onyx.prompts.compression_prompts import AGENT_COMPACTION_BATCH_PROMPT
 from onyx.tracing.flows import LLMFlow
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.mock_services.mock_llm_server.models import (
@@ -92,6 +94,9 @@ def test_tool_result_reaches_next_provider_request(script: MockLLMScript) -> Non
 def test_compaction_summary_is_used_without_replacing_recorded_history(
     script: MockLLMScript,
 ) -> None:
+    llm = model(script, input_limit=3000)
+    # The history is not marked cacheable, so the summary uses transcript
+    # batches with their own system prompt.
     script.conversation(
         "summaries",
         *[
@@ -101,7 +106,12 @@ def test_compaction_summary_is_used_without_replacing_recorded_history(
             for _ in range(8)
         ],
         conditions=RequestConditions(
-            has_tools=False, prompt_contains=["Summarize conversation history"]
+            has_tools=False,
+            prompt_contains=[
+                AGENT_COMPACTION_BATCH_PROMPT.format(
+                    summary_tokens=context_budget(llm).summary
+                )
+            ],
         ),
     )
     script.conversation(
@@ -123,7 +133,7 @@ def test_compaction_summary_is_used_without_replacing_recorded_history(
             ]
         )
     agent = Agent(
-        model(script, input_limit=3000),
+        llm,
         state=AgentState(messages=history),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
     )

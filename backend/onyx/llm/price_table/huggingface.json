@@ -1,6 +1,34 @@
 {
   "aliases": {},
   "models": {
+    "ByteDance-Seed/UI-TARS-1.5-7B": {
+      "attachment": true,
+      "cost": {
+        "input": 0.1,
+        "output": 0.2
+      },
+      "family": "ui-tars",
+      "limit": {
+        "context": 128000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "UI-TARS 1.5 7B",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2025-04-16",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": false
+    },
     "CohereLabs/command-a-plus-05-2026-bf16": {
       "attachment": true,
       "cost": {
@@ -55,6 +83,33 @@
       "structured_output": true,
       "temperature": true,
       "tool_call": false
+    },
+    "LiquidAI/LFM2.5-24B-A2B": {
+      "attachment": false,
+      "cost": {
+        "input": 0.05,
+        "output": 0.7
+      },
+      "family": "lfm",
+      "limit": {
+        "context": 128000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "LFM2.5 24B A2B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-13",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
     },
     "MiniMaxAI/MiniMax-M1-80k": {
       "attachment": false,
@@ -297,6 +352,33 @@
       "temperature": true,
       "tool_call": false
     },
+    "Qwen/Qwen2.5-72B-Instruct": {
+      "attachment": false,
+      "cost": {
+        "input": 0.36,
+        "output": 0.4
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 32768,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Qwen2.5 72B Instruct",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2024-09-19",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "Qwen/Qwen2.5-Coder-32B-Instruct": {
       "attachment": false,
       "cost": {
@@ -348,6 +430,33 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-01-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "Qwen/Qwen3-14B": {
+      "attachment": false,
+      "cost": {
+        "input": 0.1,
+        "output": 0.22
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 40960,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Qwen3 14B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2025-04-28",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -587,10 +696,11 @@
           "text"
         ]
       },
-      "name": "Qwen3-Coder-480B-A35B-Instruct",
+      "name": "Qwen3-Coder 480B-A35B Instruct",
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-07-22",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -675,7 +785,7 @@
     "Qwen/Qwen3-Next-80B-A3B-Instruct": {
       "attachment": false,
       "cost": {
-        "input": 0.09,
+        "input": 0.1,
         "output": 1.1
       },
       "family": "qwen",
@@ -701,12 +811,12 @@
     "Qwen/Qwen3-VL-235B-A22B-Instruct": {
       "attachment": true,
       "cost": {
-        "input": 0.2,
-        "output": 0.88
+        "input": 0.21,
+        "output": 1.9
       },
       "family": "qwen-vl",
       "limit": {
-        "context": 262144,
+        "context": 131072,
         "output": 32768
       },
       "modalities": {
@@ -779,6 +889,34 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-10-04",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "Qwen/Qwen3-VL-8B-Instruct": {
+      "attachment": true,
+      "cost": {
+        "input": 0.25,
+        "output": 0.75
+      },
+      "family": "qwen-vl",
+      "limit": {
+        "context": 262144,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Qwen3 VL 8B Instruct",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2025-10-15",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1548,8 +1686,8 @@
     "deepseek-ai/DeepSeek-V4-Flash": {
       "attachment": false,
       "cost": {
-        "input": 0.07,
-        "output": 0.14
+        "input": 0.09,
+        "output": 0.18
       },
       "family": "deepseek-flash",
       "limit": {
@@ -1630,8 +1768,8 @@
     "deepseek-ai/DeepSeek-V4-Pro": {
       "attachment": false,
       "cost": {
-        "input": 0.53249,
-        "output": 1.5651
+        "input": 0.888188,
+        "output": 1.5069
       },
       "family": "deepseek-pro",
       "limit": {
@@ -1877,8 +2015,8 @@
     "google/gemma-4-26B-A4B-it": {
       "attachment": true,
       "cost": {
-        "input": 0.0675,
-        "output": 0.225
+        "input": 0.07,
+        "output": 0.24
       },
       "family": "gemma",
       "limit": {
@@ -2201,8 +2339,8 @@
     "meta-llama/Llama-3.3-70B-Instruct": {
       "attachment": false,
       "cost": {
-        "input": 0.22,
-        "output": 0.5
+        "input": 0.1,
+        "output": 0.32
       },
       "family": "llama",
       "limit": {
@@ -2364,6 +2502,33 @@
       "temperature": true,
       "tool_call": true
     },
+    "microsoft/phi-4": {
+      "attachment": false,
+      "cost": {
+        "input": 0.07,
+        "output": 0.14
+      },
+      "family": "phi",
+      "limit": {
+        "context": 16384,
+        "output": 16384
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Phi-4",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2024-12-12",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": false
+    },
     "mistralai/Mistral-Large-4-1T-A52B": {
       "attachment": true,
       "cost": {
@@ -2391,6 +2556,33 @@
       "structured_output": true,
       "temperature": true,
       "tool_call": true
+    },
+    "moondream/moondream3.1-9B-A2B": {
+      "attachment": true,
+      "cost": {
+        "input": 0.3,
+        "output": 2.5
+      },
+      "family": "moondream",
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Moondream 3.1",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-07-07",
+      "temperature": true,
+      "tool_call": false
     },
     "moonshotai/Kimi-K2-Instruct": {
       "attachment": false,
@@ -2967,8 +3159,8 @@
     "tencent/Hy4": {
       "attachment": true,
       "cost": {
-        "input": 0.7089,
-        "output": 2.12585
+        "input": 0.834,
+        "output": 2.501
       },
       "family": "hy",
       "limit": {
@@ -2996,8 +3188,8 @@
     "tencent/Hy4-flash": {
       "attachment": true,
       "cost": {
-        "input": 0.07,
-        "output": 0.281
+        "input": 0.05,
+        "output": 0.2
       },
       "family": "hy-flash",
       "limit": {
@@ -3160,6 +3352,33 @@
       "release_date": "2026-07-30",
       "temperature": true,
       "tool_call": true
+    },
+    "tngtech/DeepSeek-TNG-R1T2-Chimera": {
+      "attachment": false,
+      "cost": {
+        "input": 1,
+        "output": 2.625
+      },
+      "family": "chimera",
+      "limit": {
+        "context": 131072,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek R1T2 Chimera",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2025-07-02",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": false
     },
     "zai-org/AutoGLM-Phone-9B-Multilingual": {
       "attachment": true,
@@ -3455,8 +3674,8 @@
     "zai-org/GLM-5.2": {
       "attachment": false,
       "cost": {
-        "input": 0.5625,
-        "output": 1.8
+        "input": 0.0069,
+        "output": 2.61
       },
       "family": "glm",
       "limit": {
@@ -3482,8 +3701,8 @@
     "zai-org/GLM-5.3": {
       "attachment": false,
       "cost": {
-        "input": 0.0699,
-        "output": 1.4
+        "input": 0.0698,
+        "output": 1.32
       },
       "family": "glm",
       "limit": {
@@ -3509,8 +3728,8 @@
     "zai-org/GLM-5.3-Flash": {
       "attachment": true,
       "cost": {
-        "input": 0.042,
-        "output": 0.184
+        "input": 0.0356,
+        "output": 0.0815
       },
       "family": "glm-flash",
       "limit": {

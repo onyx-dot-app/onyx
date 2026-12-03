@@ -1630,6 +1630,7 @@
         "input": 0.1,
         "output": 0.2
       },
+      "family": "ui-tars",
       "limit": {
         "context": 128000,
         "output": 2048
@@ -1950,13 +1951,13 @@
     "deepseek/deepseek-r1-0528": {
       "attachment": false,
       "cost": {
-        "input": 0.571,
-        "output": 2.286
+        "input": 0.5,
+        "output": 2.18
       },
       "family": "deepseek-r",
       "limit": {
         "context": 163840,
-        "output": 32000
+        "output": 32768
       },
       "modalities": {
         "input": [
@@ -2090,7 +2091,7 @@
       "cost": {
         "cache_read": 0.035,
         "input": 0.0456,
-        "output": 0.3
+        "output": 0.27
       },
       "family": "deepseek-flash",
       "limit": {
@@ -2168,9 +2169,9 @@
     "deepseek/deepseek-v4-pro": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.22,
-        "input": 0.51221,
-        "output": 1.5651
+        "cache_read": 0.2,
+        "input": 0.888188,
+        "output": 1.5069
       },
       "family": "deepseek-pro",
       "limit": {
@@ -3863,9 +3864,9 @@
     "google/gemma-4-26b-a4b-it": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0375,
-        "input": 0.0675,
-        "output": 0.225
+        "cache_read": 0.05,
+        "input": 0.09,
+        "output": 0.3
       },
       "family": "gemma",
       "limit": {
@@ -6045,6 +6046,7 @@
         "input": 0.3,
         "output": 2.5
       },
+      "family": "moondream",
       "limit": {
         "context": 32000,
         "output": 4096
@@ -6072,6 +6074,7 @@
         "input": 0.3,
         "output": 2.5
       },
+      "family": "moondream",
       "limit": {
         "context": 32000,
         "output": 4096
@@ -6295,9 +6298,9 @@
     "moonshotai/kimi-k3.1-pro": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.2,
-        "input": 0.2403,
-        "output": 8.4023
+        "cache_read": 0.18,
+        "input": 0.253,
+        "output": 8.8
       },
       "family": "kimi-pro",
       "limit": {
@@ -6703,12 +6706,12 @@
       "cost": {
         "cache_read": 0.1,
         "input": 0.5,
-        "output": 2.2
+        "output": 2.15
       },
       "family": "nemotron-ultra",
       "limit": {
         "context": 262144,
-        "output": 16384
+        "output": 128000
       },
       "modalities": {
         "input": [
@@ -10134,14 +10137,14 @@
     "openai/gpt-oss-20b": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.03,
-        "input": 0.03,
-        "output": 0.13
+        "cache_read": 0.0375,
+        "input": 0.075,
+        "output": 0.3
       },
       "family": "gpt-oss",
       "limit": {
         "context": 131072,
-        "output": 131072
+        "output": 65536
       },
       "modalities": {
         "input": [
@@ -11420,7 +11423,7 @@
       "family": "qwen-vl",
       "limit": {
         "context": 262144,
-        "output": 235929
+        "output": 32768
       },
       "modalities": {
         "input": [
@@ -11434,7 +11437,7 @@
       "name": "Qwen3 VL 8B Instruct",
       "open_weights": true,
       "reasoning": false,
-      "release_date": "2025-10-14",
+      "release_date": "2025-10-15",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -12328,8 +12331,8 @@
     "reflection/beam-1.0-501b-a23b": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.05,
-        "input": 0.25,
+        "cache_read": 0.04,
+        "input": 0.3,
         "output": 1
       },
       "family": "beam",
@@ -14446,9 +14449,9 @@
     "z-ai/glm-4.7": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.11,
-        "input": 0.6,
-        "output": 2.2
+        "cache_read": 0.08,
+        "input": 0.4,
+        "output": 1.75
       },
       "family": "glm",
       "limit": {
@@ -14585,9 +14588,9 @@
     "z-ai/glm-5.2": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.14,
-        "input": 0.62,
-        "output": 2.42
+        "cache_read": 0.006,
+        "input": 0.007,
+        "output": 6.8
       },
       "family": "glm",
       "limit": {
@@ -14665,8 +14668,8 @@
       "attachment": true,
       "cost": {
         "cache_read": 0.03,
-        "input": 0.15,
-        "output": 0.5
+        "input": 0.0356,
+        "output": 0.0815
       },
       "family": "glm-flash",
       "limit": {
@@ -15053,14 +15056,14 @@
     "~deepseek/deepseek-v4-flash-latest": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.001442,
-        "input": 0.04532,
-        "output": 0.13596
+        "cache_read": 0.035,
+        "input": 0.0456,
+        "output": 0.27
       },
       "family": "deepseek",
       "limit": {
         "context": 1048576,
-        "output": 131072
+        "output": 943718
       },
       "modalities": {
         "input": [
@@ -15169,9 +15172,9 @@
     "~moonshotai/kimi-latest": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.18,
-        "input": 0.1824,
-        "output": 11.0055
+        "cache_read": 0.14,
+        "input": 0.1453,
+        "output": 12.2894
       },
       "family": "kimi",
       "limit": {
@@ -15194,6 +15197,31 @@
       "release_date": "2026-04-27",
       "structured_output": true,
       "temperature": true,
+      "tool_call": true
+    },
+    "~moonshotai/kimi-pro-latest": {
+      "cost": {
+        "cache_read": 0.19999999999999998,
+        "input": 0.2403,
+        "output": 8.1523
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 943718
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "MoonshotAI: Kimi Pro Latest",
+      "reasoning": true,
+      "structured_output": true,
       "tool_call": true
     },
     "~openai/gpt-astra-latest": {
@@ -15534,14 +15562,14 @@
     "~z-ai/glm-latest": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.0689,
-        "input": 0.0699,
-        "output": 1.4
+        "cache_read": 0.0703,
+        "input": 0.0698,
+        "output": 1.32
       },
       "family": "glm",
       "limit": {
         "context": 1048576,
-        "output": 943718
+        "output": 131072
       },
       "modalities": {
         "input": [

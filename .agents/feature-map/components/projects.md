@@ -64,7 +64,7 @@ prepare_chat_turn                        chat/process_message.py
   resolve_context_user_files             project files and custom agent files, apart
                                          (ContextUserFiles); a file in both is the agent's
   capture_user_file_metadata             db/user_file.py: copies rows before the DB session closes
-  custom prompt                          project + agent instructions, built inline
+  custom prompt                          prompt_utils.combine_chat_instructions
   calculate_reserved_tokens
   extract_context_files                  all-or-nothing fit check, after the session closes
      fits    -> file_texts, image_files  -> project message (context-assembly)
@@ -120,7 +120,7 @@ get tool metadata.
    `chat/files.py:resolve_context_user_files` once. It returns the
    project's files and the custom agent's files apart (a file in both is the
    agent's), and the result feeds prompt loading, the `read_file` id list,
-   the Python tool's file staging and, in a turn with the sandbox, the
+   and, in a turn with the sandbox, the
    background copy into the chat's VM (`chat/files.py:place_chat_files`:
    the chat's attachments/project/ and attachments/agent/, [[code-execution]]). A
    path that collects project or agent files on its own can drop a source or

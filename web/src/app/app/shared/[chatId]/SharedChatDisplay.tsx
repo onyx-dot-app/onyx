@@ -12,14 +12,13 @@ import MultiModelResponseView from "@/lib/timeline/chat/message/MultiModelRespon
 import { getMultiModelResponses } from "@/lib/timeline/chat/message/multiModel";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
-import OnyxInitializingLoader from "@/components/OnyxInitializingLoader";
+import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
 import { IllustrationContent, RootLayout, Section } from "@opal/layouts";
 import SvgNotFound from "@opal/illustrations/not-found";
-import { Button, Text, useCreateModal } from "@opal/components";
+import { Button, Text } from "@opal/components";
 import { Agent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { MinimalOnyxDocument } from "@/lib/search/types";
-import PreviewModal from "@/sections/modals/PreviewModal";
 import useOnMount from "@/hooks/useOnMount";
 import SharedAppInputBar from "@/sections/input/SharedAppInputBar";
 import {
@@ -58,17 +57,16 @@ export default function SharedChatDisplay({
 }: SharedChatDisplayProps) {
   const t = useTranslations("chat.sharedChat");
   const locale = useLocale();
-  const [presentingDocument, setPresentingDocument] =
-    useState<MinimalOnyxDocument | null>(null);
-  const previewModal = useCreateModal();
-  const presentDocument = (document: MinimalOnyxDocument) => {
-    setPresentingDocument(document);
-    previewModal.toggle(true);
-  };
   // The page keeps the panel's state: a shared chat has no chat store entry
   const [rightPanel, dispatchRightPanel] = useReducer(
     rightPanelReducer,
     INITIAL_RIGHT_PANEL
+  );
+  // A cited or attached document opens in the right panel
+  const presentDocument = useCallback(
+    (document: MinimalOnyxDocument) =>
+      dispatchRightPanel({ type: "openDocument", document }),
+    []
   );
 
   // A shared chat has no live publishes: its load's list, or without one
@@ -154,6 +152,9 @@ export default function SharedChatDisplay({
 
   const { messageTree } = chat;
   const messages = getLatestMessageChain(messageTree);
+  // The latest answer shows its actions without hover: the last row, or
+  // every response of a multi-model turn after the last question.
+  const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
 
   const firstMessage = messages[0];
   const filesPanel: PublishedFilesPanel = {
@@ -184,15 +185,6 @@ export default function SharedChatDisplay({
   return (
     <ToolRequestDeciderContext.Provider value={false}>
       <PublishedFilesPanelContext.Provider value={filesPanel}>
-        <previewModal.Provider>
-          {presentingDocument && (
-            <PreviewModal
-              presentingDocument={presentingDocument}
-              onClose={() => previewModal.toggle(false)}
-            />
-          )}
-        </previewModal.Provider>
-
         {/* Always mounted, so a reply card opens its file whatever the Files
           list holds. A shared chat has no Sources view. */}
         <RootLayout.RightPanel>
@@ -282,6 +274,7 @@ export default function SharedChatDisplay({
                           <HumanMessage
                             content={message.message}
                             files={message.files}
+                            setPresentingDocument={presentDocument}
                             nodeId={message.nodeId}
                           />
                         </div>
@@ -300,6 +293,7 @@ export default function SharedChatDisplay({
                               llmManager={null}
                               parentMessage={message}
                               readOnly
+                              alwaysShowFooter={i === latestUserIndex}
                             />
                           </div>
                         )}
@@ -362,6 +356,7 @@ export default function SharedChatDisplay({
                               message.type === "error" ||
                               messages[i + 1]?.type === "agent_results"
                             }
+                            alwaysShowFooter={i === messages.length - 1}
                             disableTTS={message.type === "error"}
                           />
                         )}
@@ -381,8 +376,14 @@ export default function SharedChatDisplay({
                 })}
               </Section>
             ) : (
-              <Section gap={0}>
-                <OnyxInitializingLoader />
+              <Section
+                justifyContent="start"
+                height="auto"
+                gap={0}
+                padding={4}
+                className="flex-1 min-h-0"
+              >
+                <ChatHistoryLoader className="max-w-200" />
               </Section>
             )}
           </Section>

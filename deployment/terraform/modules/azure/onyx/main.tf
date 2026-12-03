@@ -189,7 +189,7 @@ module "storage" {
   allowed_subnet_ids       = var.restrict_storage_to_cluster ? [local.aks_subnet_id] : []
 }
 
-# Craft sandbox session archives, in their own account so the expiry policy
+# chat sandbox session archives, in their own account so the expiry policy
 # and the customer-managed key touch nothing else. No identity gets a data
 # role on it: the api_server will hand out SAS URLs.
 # The archive's expiry rules must never land on the file store account.

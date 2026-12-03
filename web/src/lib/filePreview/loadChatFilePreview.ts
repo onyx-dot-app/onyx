@@ -1,4 +1,5 @@
 import mime from "mime";
+import { readBoundedResponseChunks } from "@/lib/fetchUtils";
 import { fetchChatFile } from "@/lib/chat/svc";
 import { FetchError } from "@/lib/fetcher";
 import { parseSpreadsheetPreview } from "@/lib/csv";
@@ -111,35 +112,11 @@ async function readBody(
   format: BodyFormat,
   maxBytes: number
 ): Promise<ChatFilePreviewData> {
-  const tooLarge: ChatFilePreviewData = {
-    ...identity,
-    kind: "tooLarge",
-    limitMB: maxBytes / MB,
-  };
-  if (Number(response.headers.get("Content-Length")) > maxBytes) {
-    await response.body?.cancel();
-    return tooLarge;
-  }
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
-  let size = 0;
-  // An empty response has no body
-  const reader = response.body?.getReader();
-  if (reader) {
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > maxBytes) {
-          await reader.cancel();
-          return tooLarge;
-        }
-        chunks.push(value);
-      }
-    } finally {
-      reader.releaseLock();
-    }
-  }
+  const body = await readBoundedResponseChunks(response, maxBytes);
+  if (body.kind === "tooLarge")
+    return { ...identity, kind: "tooLarge", limitMB: maxBytes / MB };
+  const { chunks, size } =
+    body.kind === "chunks" ? body : { chunks: [], size: 0 };
   // PDF.js takes ownership of an ArrayBuffer it is given, so a PDF stays a
   // Blob, built from the chunks without a joined copy
   if (format.kind === "pdf")

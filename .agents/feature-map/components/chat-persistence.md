@@ -305,7 +305,9 @@ whichever agent's message started it, except a run that `interrupt_agent` stops:
 its row is deleted first (`db/chat_inputs.py:withdraw_agent_result__no_commit`),
 so it wakes no agent. A run that the `stop-subagents` route stops keeps its row for
 its spawner but records `STOPPED_BY_USER`, so it wakes no agent either; the spawner
-reads it as a notice at its next step. Agent messages to the root have no target run; a root run
+reads it as a notice at its next step. A child that finishes, or reaches its deadline, after the route
+returns and before its owner's control poll reads the Stop, records the Stop too:
+`ChatRunStore._save_output` reads the Stop key before it saves a terminal child. Agent messages to the root have no target run; a root run
 reads them at its next step, and dispatch never starts a root run for them. The runtime suspends a subagent before
 completion while its unread results include running children
 (`RunOwnership.delegated_runs`).
@@ -416,7 +418,7 @@ pending set (`retry_incognito_teardowns`).
 parked responses, which nothing can decide anymore
 (`server/query_and_chat/chat_backend.py:_end_parked_responses`): their
 requests, checkpoints and program dumps go. After the commit, both delete
-routes call `server/features/build/sandbox/firecracker/purge.py:purge_deleted_chat_sessions`:
+routes call `server/features/sandbox/firecracker/purge.py:purge_deleted_chat_sessions`:
 when the user has a sandbox row, it purges each chat's sandbox directory and
 saves. A single delete purges before it returns; delete-all purges in a
 background thread. The purge is best effort: a failure is logged and the
@@ -454,8 +456,8 @@ artifact of a kept file. The EE task
 hard-deletes in batches the sessions whose last activity, child sessions
 included, is older than the window (`db/chat.py:get_chat_sessions_older_than`).
 It purges no sandbox files itself. When the chain ends, it queues the sweep
-that purges the Craft Firecracker session saves the window no longer keeps,
-deleted chats' saves included ([[craft-sandboxes]]).
+that purges the harness session saves of chats that are gone
+([[craft-sandboxes]]).
 A change to `maximum_chat_retention_days` needs the Enterprise tier, and the
 Community downgrade clears it ([[billing]]).
 
@@ -510,7 +512,7 @@ Community downgrade clears it ([[billing]]).
    clears citations and skips sources and tool calls when `persist_content` is
    false, and `save_response_content` keeps only `response_status`. Error text
    becomes a generic message. A question keeps its `mentions` record (for a
-   skill, its name and version id) in a content-free session, because a
+   skill, its name, version id and skill path) in a content-free session, because a
    mention identifies a record, not conversation content. The skill text is
    content: a content-free row leaves `chat_message.skill_messages` empty,
    and temporary history keeps the skill messages.
@@ -574,12 +576,17 @@ Community downgrade clears it ([[billing]]).
    runtime replay; `USAGE_ONLY` sessions still take the legacy path.
    The legacy marker is what
    `db/chat_response.py:save_chat_response_to_db` appends. Legacy dispatch is
-   on the class name ([[tools-framework#replay-by-class-name]]), and its
-   `run_python` builder parses the saved result JSON
+   on the class name ([[tools-framework#replay-by-class-name]]). The removed
+   Python tool has no row (migration `78c400af5cba`), so legacy replay draws
+   a call without a row as a Python step when its saved response is
+   `{stdout, stderr, ...}` and its arguments have `code`
+   (`server/query_and_chat/session_loading.py:create_python_tool_packets`). Runtime replay still
+   draws saved `run_python` results
    ([[code-execution#run-python-result-json]]).
 9. `tool-id-not-foreign-key` **`ToolCall.tool_id` is not a foreign key.**
    Runtime replay skips a call and its child steps when the stored result type
-   is unknown. Legacy replay skips a call when its catalog row is missing.
+   is unknown. Legacy replay skips a call when its catalog row is missing,
+   except a saved call of the removed Python tool.
    Both keep the separately saved assistant answer. Code mode has no tool row: `persistence.tool_ids`
    maps the run and wait tools to None, and their calls save with a
    NULL `tool_id`.

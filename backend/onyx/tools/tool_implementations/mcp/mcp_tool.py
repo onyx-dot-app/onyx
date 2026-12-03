@@ -103,9 +103,9 @@ def _normalize_parameters_schema(schema: dict[str, Any] | None) -> dict[str, Any
 
 class MCPTool(Tool):
     """One tool of an MCP server integration. A call sends the credential
-    that construction resolved, and resolves it again only when its token
-    is near expiry. ``oauth_server`` lets the MCP SDK refresh an OAuth2
-    token during the call."""
+    that construction resolved, and resolves it again when its token is near
+    expiry or ``oauth_server`` is set. ``oauth_server`` lets the MCP SDK
+    refresh an OAuth2 token during the call."""
 
     rank = ToolRank.INTEGRATION
 
@@ -231,9 +231,13 @@ class MCPTool(Tool):
                     self._name,
                     denylisted,
                 )
-            if credentials_near_expiry(self._credentials):
+            # The OAuth provider sends the stored token, which can be newer
+            # than the construction credential.
+            if self._oauth_server is not None or credentials_near_expiry(
+                self._credentials
+            ):
                 resolved = resolve_fresh_call_credentials(
-                    self._integration_id, self._acting_user_id
+                    self._credentials, self._acting_user_id
                 )
                 if isinstance(resolved, ConnectionProblem):
                     logger.warning(

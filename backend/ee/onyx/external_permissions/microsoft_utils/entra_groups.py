@@ -2,8 +2,7 @@
 
 Lives outside the SharePoint module because any Microsoft source that mirrors
 permissions names Entra groups and needs the same two things from Graph:
-expand one group into its members and nested groups, and enumerate a tenant's
-groups outright. SharePoint is the caller today.
+expand one group into its members and nested groups. SharePoint is the caller today.
 
 The external group id is the Entra group id. Display names change and are not
 unique, and OneDrive and Azure Data Lake store the same id, so one Entra group
@@ -16,12 +15,8 @@ models where they need extra fields. Graph is reached only through the
 caller's :class:`EntraGroupReader`.
 """
 
-from collections.abc import Generator
-
 from pydantic import BaseModel
 
-from ee.onyx.db.external_perm import ExternalUserGroup
-from onyx.connectors.microsoft_utils.entra import iter_entra_items
 from onyx.connectors.microsoft_utils.models import (
     EntraMemberKind,
 )
@@ -34,12 +29,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 MICROSOFT_DOMAIN = ".onmicrosoft"
-
-# Tenant-wide enumeration walks every group and every member. Past this many
-# groups the run is not worth the memory or the Graph budget, so it stops and
-# leaves the rest to be resolved from the source's own references.
-ENTRA_GROUP_ENUMERATION_THRESHOLD = 100_000
-ENTRA_GROUP_MEMBER_THRESHOLD = 1_000_000
 
 
 class ResolvedEntraGroup(BaseModel):
@@ -98,56 +87,3 @@ def list_nested_entra_groups(
         ResolvedEntraGroup(id=group.id)
         for group in reader.list_nested_entra_groups(group_id=group_id)
     }
-
-
-def enumerate_entra_groups(
-    reader: EntraGroupReader,
-    already_resolved: set[str],
-    threshold: int = ENTRA_GROUP_ENUMERATION_THRESHOLD,
-) -> Generator[ExternalUserGroup, None, None]:
-    """Yield every Entra group in the tenant as an ExternalUserGroup.
-
-    Skips groups whose id is already in ``already_resolved``. Stops once
-    ``threshold`` groups have been seen.
-    """
-    total_groups = 0
-
-    groups = iter_entra_items(
-        lambda next_link: reader.list_entra_groups(next_link=next_link),
-        "Entra group listing",
-    )
-    for group in groups:
-        group_id = group.id
-        if not group_id:
-            continue
-
-        total_groups += 1
-        if total_groups > threshold:
-            logger.warning(
-                "Entra group enumeration exceeded %s groups, stopping to avoid excessive memory and API usage. Remaining groups will be resolved from source references only.",
-                threshold,
-            )
-            return
-
-        if group_id in already_resolved:
-            continue
-
-        member_emails: list[str] = []
-        members = iter_entra_items(
-            lambda next_link, group_id=group_id: reader.list_entra_group_member_page(
-                group_id=group_id, next_link=next_link
-            ),
-            f"Entra group `{group_id}` members",
-        )
-        for member in members:
-            email = member.user_principal_name or member.mail
-            if email:
-                member_emails.append(normalize_email(email))
-            if len(member_emails) > ENTRA_GROUP_MEMBER_THRESHOLD:
-                raise RuntimeError(
-                    f"Entra group `{group_id}` exceeds the member count limit."
-                )
-
-        yield ExternalUserGroup(id=group_id, user_emails=member_emails)
-
-    logger.info("Enumerated %s Entra groups via paginated Graph API", total_groups)

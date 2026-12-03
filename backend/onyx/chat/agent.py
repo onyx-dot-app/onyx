@@ -8,11 +8,9 @@ from onyx.agents.agent_coordination import MAX_CHILD_DEPTH
 from onyx.agents.models import (
     AgentState,
     PreparedStep,
-    ReleaseFailed,
     RunHooks,
     StepInput,
     StepResult,
-    ToolCallContext,
     ToolResultAmendment,
     ToolResultContext,
 )
@@ -24,7 +22,6 @@ from onyx.chat.citation_utils import (
     remap_received_citations,
 )
 from onyx.chat.errors import build_empty_llm_response_error
-from onyx.chat.files import build_python_chat_files_from_search_docs
 from onyx.chat.models import (
     ChatFeatureState,
     ChatMessageMetadata,
@@ -42,7 +39,6 @@ from onyx.chat.prompt_utils import (
 )
 from onyx.chat.tool_results import (
     merged_chat_files,
-    staged_result_details,
     tool_result_parts,
     tool_result_sources,
 )
@@ -73,7 +69,6 @@ from onyx.prompts.chat_prompts import (
     SUBAGENT_INSTRUCTIONS,
 )
 from onyx.server.query_and_chat.models import MessageOrigin
-from onyx.tools.constants import PYTHON_TOOL_NAME
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -252,11 +247,6 @@ class ChatFeature(AgentFeature):
             ),
             None,
         )
-        # Only the Python tool reads the files of found documents; a sandbox
-        # chat copies them into the VM instead.
-        self.stages_files = self._sandbox_turn is None and any(
-            tool.name == PYTHON_TOOL_NAME for tool in self.configured_tools
-        )
         # Each step's deduplicated search results, for later requests.
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
@@ -424,7 +414,6 @@ class ChatFeature(AgentFeature):
             ),
             prepare_step=self._prepare_step,
             after_step=self._after_step,
-            after_tool_call=self._finalize_tool,
             # In a chat with a sandbox, large results go to a file in the VM.
             prepare_tool_result=partial(
                 self._prepare_sandbox_result, self._sandbox_turn
@@ -556,7 +545,6 @@ class ChatFeature(AgentFeature):
             url_snippet_map=extract_url_snippet_map(self.gathered_documents.values()),
             called_name=self.called_name,
             inject_memories_in_prompt=self.inject_memories,
-            python_stages_search_files=self.stages_files,
             sandbox_search_files=self._sandbox_turn.search_files.offer
             if self._sandbox_turn is not None
             else None,
@@ -697,31 +685,13 @@ class ChatFeature(AgentFeature):
             )
         return bool(result.message.tool_calls)
 
-    def _finalize_tool(
-        self, _context: ToolCallContext, result: ToolResult
-    ) -> ToolResult:
-        return self._staged(result)
-
-    def _staged(self, result: ToolResult) -> ToolResult:
-        """Stage the files of the result's documents for the Python tool."""
-        if not self.stages_files:
-            return result
-        known = {file.file_id for file in self.chat_files if file.file_id is not None}
-        return result.model_copy(
-            update={
-                "details": staged_result_details(
-                    result.details, known, build_python_chat_files_from_search_docs
-                )
-            }
-        )
-
     def _finished_cells(
         self, results: list[ToolResultMessage]
     ) -> list[ToolResultAmendment]:
         """Stop the response's open cells and save their final records."""
         if self.code_cells is None:
             return []
-        return self._staged_release(partial(self.code_cells.finish, results))
+        return self.code_cells.finish(results)
 
     def _suspended_cells(
         self, results: list[ToolResultMessage]
@@ -730,25 +700,7 @@ class ChatFeature(AgentFeature):
         records; see CodeCells.suspend."""
         if self.code_cells is None:
             return []
-        return self._staged_release(partial(self.code_cells.suspend, results))
-
-    def _staged_release(
-        self, release: Callable[[], list[ToolResultAmendment]]
-    ) -> list[ToolResultAmendment]:
-        try:
-            return self._staged_amendments(release())
-        except ReleaseFailed as failed:
-            raise ReleaseFailed(
-                failed.error, self._staged_amendments(failed.amendments)
-            ) from failed.error
-
-    def _staged_amendments(
-        self, amendments: list[ToolResultAmendment]
-    ) -> list[ToolResultAmendment]:
-        return [
-            amendment.model_copy(update={"result": self._staged(amendment.result)})
-            for amendment in amendments
-        ]
+        return self.code_cells.suspend(results)
 
 
 def build_chat_agent(

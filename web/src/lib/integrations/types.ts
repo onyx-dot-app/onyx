@@ -6,7 +6,12 @@ export type IntegrationShape =
   | "preset"
   | "custom";
 export type AuthMode = "none" | "shared" | "individual";
-export type AuthMethod = "oauth2" | "api_key" | "onyx_login" | "managed";
+export type AuthMethod =
+  | "oauth2"
+  | "api_key"
+  | "onyx_login"
+  | "managed"
+  | "client_credentials";
 export type ConnectionState =
   | "connected"
   | "not_connected"

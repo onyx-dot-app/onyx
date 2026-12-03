@@ -35,10 +35,6 @@ class LLMFlow(StrEnum):
     MEMORY_UPDATE = "memory_update"
     SUGGESTED_QUESTIONS = "suggested_questions"
 
-    # Build session (assistants)
-    BUILD_SESSION_NAMING = "build_session_naming"
-    CRAFT_LLM_GENERATION = "craft_llm_generation"
-
     # LLM gateway (external clients via use:llm_gateway PATs)
     LLM_GATEWAY = "llm_gateway"
 

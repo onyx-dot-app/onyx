@@ -31,6 +31,7 @@ from onyx.db.tasks import fail_task_with_id, get_all_tasks_with_prefix
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.constants import STANDARD_CHUNK_SIZE
+from onyx.file_store.serving import build_content_disposition
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -138,7 +139,9 @@ def read_usage_report(
     return StreamingResponse(
         content=iterfile(),
         media_type=USAGE_REPORT_MEDIA_TYPE,
-        headers={"Content-Disposition": f"attachment; filename={report_name}"},
+        headers={
+            "Content-Disposition": build_content_disposition("attachment", report_name)
+        },
     )
 
 

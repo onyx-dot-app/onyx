@@ -182,7 +182,7 @@ function parseSegment(text: string, budget: number): TerminalSpan[] {
 }
 
 // `truncation_marker` in backend/onyx/tools/tool_implementations/utils.py, and
-// the gap note in backend/onyx/server/features/build/sandbox/exec_output.py.
+// the gap note in backend/onyx/server/features/sandbox/exec_output.py.
 const OMISSION =
   /\.\.\. \[output truncated, \d+ characters omitted\](?: \.\.\.)?|\[\.\.\. \d+ bytes of (?:stdout|stderr) lost \.\.\.\]/g;
 

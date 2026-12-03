@@ -1,6 +1,6 @@
 ---
 title: "Connect an Agent (MCP)"
-description: "Connect Claude Code, Cursor, Codex, or Onyx Craft to your wiki over MCP"
+description: "Connect Claude Code, Cursor, Codex, or Onyx to your wiki over MCP"
 icon: "plug"
 ---
 
@@ -94,8 +94,8 @@ Open **Agents & Actions** in the left sidebar.
     ```
   </Tab>
 
-  <Tab title="Onyx Craft">
-    In Onyx, the agent that works with MCP servers is **Craft**. Connecting takes two parts:
+  <Tab title="Onyx">
+    Onyx chat agents can use the wiki as an MCP server. Connecting takes two parts:
     an admin registers the wiki once for the organization, then each person connects their own key.
 
     **Admin — register the wiki (once)**
@@ -115,21 +115,15 @@ Open **Agents & Actions** in the left sidebar.
       <Step title="Select the tools to expose">
         Onyx lists the wiki's tools and lets you choose which are available to agents across the organization.
       </Step>
-
-      <Step title="Turn it on for Craft">
-        Turn on **Enable for Craft** in the server's **Configuration** tab. Until this is on,
-        Craft cannot see the wiki at all. Set Craft approval policies in the **Tools** tab, under **Approval settings**.
-      </Step>
     </Steps>
 
     **Each user — connect (once)**
 
-    Open **Customize → Integrations** in the Chat or Craft sidebar, find the wiki, click **Connect**,
-    and paste your API key from **Agents & Actions**. The credential is shared across surfaces:
-    connect in Craft and you are connected in chat too, and vice versa.
+    Open **Customize → Integrations** in the sidebar, find the wiki, click **Connect**,
+    and paste your API key from **Agents & Actions**.
 
     <Note>
-      Craft tool calls are gated per tool at the sandbox boundary. By default the agent asks before each call,
+      Tool calls are gated per tool. By default the agent asks before each call,
       unless the server marks the tool as read-only;
       admins can set a tool to **Allow** or **Blocked** in **Admin Panel → Integrations**.
     </Note>

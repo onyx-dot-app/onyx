@@ -1,6 +1,8 @@
 # docs: https://docs.celeryq.dev/en/stable/userguide/configuration.html
 import urllib.parse
 
+from kombu import Exchange, Queue
+
 from onyx.configs.app_configs import (
     CELERY_BROKER_POOL_LIMIT,
     CELERY_RESULT_EXPIRES,
@@ -22,7 +24,12 @@ from onyx.configs.app_configs import (
     REDIS_SSL_KEYFILE,
     USE_REDIS_IAM_AUTH,
 )
-from onyx.configs.constants import REDIS_SOCKET_KEEPALIVE_OPTIONS, OnyxCeleryPriority
+from onyx.configs.constants import (
+    CELERY_WORKER_QUEUES,
+    REDIS_SOCKET_KEEPALIVE_OPTIONS,
+    OnyxCeleryPriority,
+    OnyxCeleryWorker,
+)
 
 CELERY_SEPARATOR = ":"
 
@@ -197,3 +204,13 @@ result_expires = CELERY_RESULT_EXPIRES  # 86400 seconds is the default
 # result_serializer = "pickle-bzip2"
 # accept_content=["pickle", "pickle-bzip2"]
 # endregion
+
+
+def worker_task_queues(worker: OnyxCeleryWorker) -> list[Queue]:
+    """The task_queues of a worker config, from CELERY_WORKER_QUEUES."""
+    # The shape of the queue that Celery creates for a name it does not know, so
+    # producers and workers bind the same exchange.
+    return [
+        Queue(name, Exchange(name), routing_key=name)
+        for name in CELERY_WORKER_QUEUES[worker]
+    ]

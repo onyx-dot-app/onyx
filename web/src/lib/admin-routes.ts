@@ -28,9 +28,8 @@ import {
   SvgPieChart,
   SvgPlug,
   SvgSearchMenu,
+  SvgServer,
   SvgShield,
-  SvgSliders,
-  SvgTerminal,
   SvgThumbsUp,
   SvgUser,
   SvgUserCheck,
@@ -53,7 +52,6 @@ export interface FeatureFlags {
   isPlayground: boolean;
   hooksEnabled: boolean;
   queryHistoryEnabled: boolean;
-  craftAvailable: boolean;
 }
 
 /**
@@ -161,16 +159,6 @@ export const ADMIN_ROUTES = {
     requiredTier: null,
     visibleWhen: null,
   },
-  CODE_INTERPRETER: {
-    path: "/admin/code-interpreter",
-    icon: SvgTerminal,
-    title: "Code Interpreter",
-    sidebarLabel: "Code Interpreter",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "",
-    requiredTier: null,
-    visibleWhen: null,
-  },
   CHAT_PREFERENCES: {
     path: "/admin/chat-preferences",
     icon: SvgBubbleText,
@@ -191,37 +179,6 @@ export const ADMIN_ROUTES = {
     section: "",
     requiredTier: Tier.BUSINESS,
     visibleWhen: null,
-  },
-  // ── Craft ─────────────────────────────────────────────────────────
-  CRAFT_ACCESS: {
-    path: "/admin/craft/access",
-    icon: SvgUserCheck,
-    title: "Access",
-    sidebarLabel: "Access",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "Craft",
-    requiredTier: null,
-    visibleWhen: (f: FeatureFlags) => f.craftAvailable,
-  },
-  CRAFT_APPS: {
-    path: "/admin/craft/apps",
-    icon: SvgPlug,
-    title: "Apps",
-    sidebarLabel: "",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "Craft",
-    requiredTier: null,
-    visibleWhen: (f: FeatureFlags) => f.craftAvailable,
-  },
-  CRAFT_PREFERENCES: {
-    path: "/admin/craft/preferences",
-    icon: SvgSliders,
-    title: "Preferences",
-    sidebarLabel: "Preferences",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "Craft",
-    requiredTier: null,
-    visibleWhen: (f: FeatureFlags) => f.craftAvailable,
   },
   CUSTOM_ANALYTICS: {
     path: "/admin/performance/custom-analytics",
@@ -550,6 +507,17 @@ export const ADMIN_ROUTES = {
     visibleWhen: (f: FeatureFlags) => !f.enableCloud,
   },
   // Cloud shares the search cluster across tenants, so it has no status page.
+  // The sandbox node registry is cluster-wide; not on multi-tenant cloud.
+  SANDBOX_STATUS: {
+    path: "/admin/sandbox",
+    icon: SvgServer,
+    title: "Sandbox Status",
+    sidebarLabel: "Sandbox Status",
+    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
+    section: "Usage",
+    requiredTier: null,
+    visibleWhen: (f: FeatureFlags) => !f.enableCloud,
+  },
   SERVICE_STATUS: {
     path: "/admin/service-status",
     icon: SvgHardDrive,

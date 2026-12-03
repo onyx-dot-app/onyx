@@ -44,6 +44,8 @@ export interface MultiModelResponseViewProps {
    * disabled, and nothing persists. The preferred response is still marked.
    */
   readOnly?: boolean;
+  /** Show each answer's footer at all times (the latest turn). */
+  alwaysShowFooter?: boolean;
 }
 
 /** Fades the last 6rem of a panel that has more content below the fold. */
@@ -97,6 +99,7 @@ export default function MultiModelResponseView({
   onHiddenPanelsChange,
   selectionDisabled = false,
   readOnly = false,
+  alwaysShowFooter = false,
 }: MultiModelResponseViewProps) {
   // preferredIndex mirrors the tree's preferred_response_id, which the backend
   // pairs with latest_child: it marks the response the flow continued through.
@@ -614,6 +617,7 @@ export default function MultiModelResponseView({
         onMessageSelection,
         onRegenerate,
         parentMessage,
+        alwaysShowFooter,
       },
       errorMessage: response.errorMessage,
       errorCode: response.errorCode,
@@ -637,6 +641,7 @@ export default function MultiModelResponseView({
       onMessageSelection,
       onRegenerate,
       parentMessage,
+      alwaysShowFooter,
       isGenerating,
     ]
   );

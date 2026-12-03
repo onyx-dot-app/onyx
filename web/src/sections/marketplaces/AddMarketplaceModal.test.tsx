@@ -6,6 +6,7 @@ import {
   detailFixture,
   previewFixture,
 } from "@/sections/marketplaces/__fixtures__/marketplace";
+import type { MarketplacePreviewEntry } from "@/lib/marketplaces/types";
 
 let mockIsManager = false;
 jest.mock("@/lib/permissions/hooks", () => ({
@@ -176,54 +177,96 @@ test("GitHub's rate limit says when it resets", async () => {
   ).toBeInTheDocument();
 });
 
-test("entries past the external repository limit share one note", async () => {
-  const limited = {
-    path: null,
-    status: "blocked" as const,
-    reason: "Connect GitHub to sync more than 20 external repositories.",
-    reason_code: "external_repository_limit_without_login" as const,
-    description: null,
-    version: null,
-    skills: [],
-    needs: [],
-    warnings: [],
-  };
+test("the preview lists a plugin from another repository as checked during sync", async () => {
   const preview = previewFixture();
   mockFetch({
     "POST /api/marketplaces/preview": {
       ...preview,
       entries: [
         ...preview.entries,
-        { ...limited, key: "remote-one" },
-        { ...limited, key: "remote-two" },
         {
-          ...limited,
-          key: "commands-only",
+          key: "remote-kit",
+          path: null,
+          source: "other/remote-kit",
+          status: "checked_during_sync" as const,
+          reason: null,
+          reason_code: null,
+          unused_parts: [],
+          description: "Plugins from another repository.",
+          version: "2.0.0",
+          skills: [],
+          needs: [],
+          warnings: [],
+        },
+      ],
+    },
+  });
+  render(<AddMarketplaceModal open onClose={jest.fn()} onAdded={jest.fn()} />);
+  await resolveSource();
+
+  expect(
+    screen.getByText("acme-plugins: 2 plugins to add")
+  ).toBeInTheDocument();
+  expect(screen.getByText("remote-kit")).toBeInTheDocument();
+  // Plugins Onyx adds or checks show no status badge.
+  expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+  expect(
+    screen.getByText("Plugins from another repository.")
+  ).toBeInTheDocument();
+  expect(screen.getByText("From other/remote-kit")).toBeInTheDocument();
+  expect(screen.queryByText("Cannot install")).not.toBeInTheDocument();
+});
+
+test("a sync limit reason and a not yet supported plugin show their copy", async () => {
+  const preview = previewFixture();
+  const entry: Omit<
+    MarketplacePreviewEntry,
+    "key" | "status" | "reason" | "reason_code" | "unused_parts"
+  > = {
+    path: "plugins/kit",
+    source: null,
+    description: null,
+    version: null,
+    skills: [],
+    needs: [],
+    warnings: [],
+  };
+  mockFetch({
+    "POST /api/marketplaces/preview": {
+      ...preview,
+      entries: [
+        {
+          ...entry,
+          key: "big-kit",
+          status: "blocked" as const,
+          reason: "The server's English reason.",
+          reason_code: "sync_limit" as const,
+          unused_parts: [],
+        },
+        {
+          ...entry,
+          key: "command-kit",
           status: "not_supported" as const,
           reason: "Onyx runs only skills and MCP servers.",
           reason_code: "skills_and_mcp_only" as const,
+          unused_parts: ["commands" as const, "agents" as const],
         },
       ],
     },
   });
   render(<AddMarketplaceModal open onClose={jest.fn()} onAdded={jest.fn()} />);
   const user = await resolveSource();
+  await user.click(screen.getByRole("button", { name: /Show 2 entr/ }));
 
   expect(
-    screen.getByText("1 Ready · 3 Cannot install · 1 Not supported")
-  ).toBeInTheDocument();
-  expect(
-    screen.getAllByText(
-      "Connect GitHub to sync more than 20 external repositories."
+    screen.getByText(
+      "This sync reached its size or time limit before this plugin. Sync again to add or update it."
     )
-  ).toHaveLength(1);
-  await user.click(
-    screen.getByRole("button", { name: /that Onyx cannot use$/ })
-  );
+  ).toBeInTheDocument();
+  expect(screen.getByText("Not yet supported")).toBeInTheDocument();
   expect(
-    screen.getAllByText("Onyx did not read this repository.")
-  ).toHaveLength(2);
-  expect(
-    screen.getByText("Onyx runs only skills and MCP servers.")
+    screen.getByText(
+      "Contains Commands and Agents, which Onyx doesn't run yet."
+    )
   ).toBeInTheDocument();
 });

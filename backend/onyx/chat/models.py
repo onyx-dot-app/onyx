@@ -153,10 +153,10 @@ def recorded_mentions(message: Message) -> list[RecordedMention]:
     )
 
 
-def skill_message_id(message_id: str, version_id: UUID) -> str:
-    """The id of the `<skill>` message that a message's pick of a skill
-    version gives the model."""
-    return f"{message_id}:skill:{version_id}"
+def skill_message_id(message_id: str, version_id: UUID, path: str) -> str:
+    """The id of the `<skill>` message that a message's pick of the skill at
+    `path` in a plugin version gives the model."""
+    return f"{message_id}:skill:{version_id}:{path}"
 
 
 def picked_skill_messages(
@@ -166,15 +166,17 @@ def picked_skill_messages(
 ) -> list[UserMessage]:
     """The `<skill>` messages that follow a message in history, in the order
     it picked the skills."""
-    by_version = {message.version_id: message for message in skill_messages}
-    if by_version.keys() != {mention.version_id for mention in mentions}:
+    by_skill = {
+        (message.version_id, message.path): message for message in skill_messages
+    }
+    if by_skill.keys() != {(mention.version_id, mention.path) for mention in mentions}:
         raise ValueError("Each picked skill needs its saved skill message")
     return [
         UserMessage(
-            id=skill_message_id(message_id, mention.version_id),
-            content=by_version[mention.version_id].content,
+            id=skill_message_id(message_id, mention.version_id, mention.path),
+            content=by_skill[(mention.version_id, mention.path)].content,
             metadata=PromptMetadata(
-                token_count=by_version[mention.version_id].token_count,
+                token_count=by_skill[(mention.version_id, mention.path)].token_count,
                 is_input_context=True,
             ),
         )
@@ -483,6 +485,19 @@ class ParkedRun(BaseModel):
     model_configuration_id: int | None = None
     temperature: float | None = None
     tool_options: ToolOptions | None = None
+
+    def matches_host_settings(
+        self,
+        *,
+        model_configuration_id: int | None,
+        temperature: float | None,
+        tool_options: ToolOptions | None,
+    ) -> bool:
+        return (
+            self.model_configuration_id == model_configuration_id
+            and self.temperature == temperature
+            and self.tool_options == tool_options
+        )
 
     @property
     def is_root(self) -> bool:
@@ -1057,6 +1072,9 @@ class ChatTurnSetup(BaseModel):
     # The suspended response that this turn continues after its approvals,
     # under a new stream ID; None for a turn that starts a response.
     resumed_response_id: int | None = None
+    # Prepared only to rebuild the next turn's request (`prepare_chat_turn`'s
+    # `request_rebuild`): its tools declare themselves and run nothing.
+    request_rebuild: bool = False
 
     @property
     def is_deep_research(self) -> bool:

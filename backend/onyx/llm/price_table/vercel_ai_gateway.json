@@ -3926,11 +3926,6 @@
     },
     "google/gemini-3.8-flash-lite-tts": {
       "attachment": false,
-      "cost": {
-        "input": 0.5,
-        "output": 6,
-        "output_audio": 6
-      },
       "family": "gemini-tts-flash-lite",
       "limit": {
         "context": 8192,
@@ -3953,11 +3948,6 @@
     },
     "google/gemini-3.8-flash-tts": {
       "attachment": false,
-      "cost": {
-        "input": 0.5,
-        "output": 9,
-        "output_audio": 9
-      },
       "family": "gemini-tts-flash",
       "limit": {
         "context": 8192,
@@ -4521,8 +4511,9 @@
     "humansand/ampersand-v0.1": {
       "attachment": false,
       "cost": {
-        "input": 0,
-        "output": 0
+        "cache_read": 0.2,
+        "input": 1,
+        "output": 5.2
       },
       "family": "ampersand",
       "limit": {
@@ -5104,9 +5095,10 @@
         ]
       },
       "name": "LFM2.5-24B-A2B",
-      "open_weights": false,
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-13",
+      "temperature": true,
       "tool_call": true
     },
     "meituan/longcat-2.5": {
@@ -11492,9 +11484,9 @@
     "tencent/hy4-flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0015,
-        "input": 0.035,
-        "output": 0.1405
+        "cache_read": 0.003,
+        "input": 0.07,
+        "output": 0.281
       },
       "family": "hy-flash",
       "limit": {

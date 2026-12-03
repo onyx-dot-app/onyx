@@ -590,7 +590,9 @@ def _user_skills(monkeypatch: pytest.MonkeyPatch) -> User:
     monkeypatch.setattr(
         "onyx.tools.tool_implementations.skills.skill_tools.list_chat_skills",
         lambda _session, _user, **_kwargs: [
-            ChatSkill(name="triage", description="Sort.", version_id=uuid4())
+            ChatSkill(
+                name="triage", folder="triage", description="Sort.", version_id=uuid4()
+            )
         ],
     )
     return User(id=uuid4())

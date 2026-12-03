@@ -448,9 +448,8 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
         default=AccountType.STANDARD,
         server_default="STANDARD",
     )
-    # Admin-controlled per-user Craft override: None = follow the workspace
-    # default (Settings.craft_default_enabled). ANDed with the deployment-level
-    # Craft gate (PostHog flag / ENABLE_CRAFT).
+    # Per-user Craft override from before Craft was removed. Nothing reads it;
+    # the column keeps the stored values.
     craft_enabled: Mapped[bool | None] = mapped_column(
         Boolean, nullable=True, default=None
     )
@@ -6344,7 +6343,8 @@ class Integration(Base):
             name="ck_integration_auth_mode",
         ),
         CheckConstraint(
-            "auth_method IN ('oauth2', 'api_key', 'onyx_login', 'managed')",
+            "auth_method IN "
+            "('oauth2', 'api_key', 'onyx_login', 'managed', 'client_credentials')",
             name="ck_integration_auth_method",
         ),
         Index("ix_integration_api_app_id", "api_app_id", unique=True),
@@ -9057,7 +9057,8 @@ class ScimGroupMapping(Base):
 
 
 class CodeInterpreterServer(Base):
-    """Details about the code interpreter server"""
+    """The removed Code Interpreter service's on/off switch. Nothing reads it;
+    the table stays so that old pods of a rolling deploy keep working."""
 
     __tablename__ = "code_interpreter_server"
 

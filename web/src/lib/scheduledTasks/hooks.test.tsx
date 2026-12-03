@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { renderHook } from "@testing-library/react";
 import englishMessages from "@/i18n/messages/en.json";
-import { compileLocalPayloadToUtcCron } from "@/app/craft/v1/tasks/schedule";
+import { compileLocalPayloadToUtcCron } from "@/lib/scheduledTasks/schedule";
 import { useScheduledTaskFormat } from "@/lib/scheduledTasks/hooks";
 
 const LOCAL_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;

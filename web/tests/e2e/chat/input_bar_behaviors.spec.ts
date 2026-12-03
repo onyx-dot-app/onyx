@@ -11,6 +11,7 @@ import {
   skillMessage,
   uniqueSkillName,
 } from "@tests/e2e/utils/skills";
+import { pluginZip, uploadPlugin } from "@tests/e2e/utils/plugins";
 import {
   addMockLlmConversation,
   MOCK_LLM_DEFAULT_RESPONSE,
@@ -786,6 +787,32 @@ test.describe("Skill Mentions", () => {
       for (const skill of skills) {
         await deleteSkill(chatPage.page.request, skill.id);
       }
+    }
+  });
+
+  test("`@` finds a plugin's skill by its last name part and sends it as `@plugin:skill`", async ({
+    chatPage,
+  }) => {
+    const plugin = uniqueSkillName("pw-ns");
+    const skill = uniqueSkillName("ns-review");
+    const name = `${plugin}:${skill}`;
+    const pluginId = await uploadPlugin(
+      chatPage.page.request,
+      await pluginZip({ name: plugin, skills: [skill] })
+    );
+    try {
+      await chatPage.goto(undefined, { skills: true });
+
+      await chatPage.inputBar.typeText(`use @${skill.slice(0, -1)}`);
+      await chatPage.inputBar.pickSkill(name, "Enter");
+      await expect(chatPage.inputBar.tile).toHaveCount(1);
+      await chatPage.inputBar.send();
+      await chatPage.expectAnswerParagraph(MOCK_LLM_DEFAULT_RESPONSE);
+
+      await chatPage.expectHumanMessage(`use @${name}`);
+      await expect(chatPage.skillMentionChips(0)).toHaveText([`@${name}`]);
+    } finally {
+      await deleteSkill(chatPage.page.request, pluginId);
     }
   });
 

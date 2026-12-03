@@ -3,7 +3,7 @@ import os
 import platform
 import re
 import socket
-from enum import Enum, auto
+from enum import Enum, StrEnum, auto
 
 ONYX_DEFAULT_APPLICATION_NAME = "Onyx"
 ONYX_DISCORD_URL = "https://discord.gg/4NA5SbzrWb"
@@ -404,7 +404,6 @@ class NotificationType(str, Enum):
     SCHEDULED_TASK_FAILED = "scheduled_task_failed"
     SCHEDULED_TASK_AWAITING_APPROVAL = "scheduled_task_awaiting_approval"
     SCHEDULED_TASK_PRE_APPROVED_ACTION = "scheduled_task_pre_approved_action"
-    APPROVAL_REQUESTED = "approval_requested"
     # A critical issue on the OpenSearch cluster, for full admins.
     OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue"
 
@@ -571,7 +570,6 @@ class OnyxCeleryQueues:
     VESPA_METADATA_SYNC = "vespa_metadata_sync"
     DOC_PERMISSIONS_UPSERT = "doc_permissions_upsert"
     CONNECTOR_DELETION = "connector_deletion"
-    LLM_MODEL_UPDATE = "llm_model_update"
     CHECKPOINT_CLEANUP = "checkpoint_cleanup"
     INDEX_ATTEMPT_CLEANUP = "index_attempt_cleanup"
     # Post-reindex old-index deletion (bounded delete_by_query drains; kept off the
@@ -626,6 +624,70 @@ class OnyxCeleryQueues:
     # seconds (a decision call, an LLM call and a few searches), so they stay
     # off the primary queue.
     SUGGESTED_QUESTIONS = "suggested_questions"
+
+    # Chat compaction before the prompt cache expires, consumed by the light
+    # worker. A delayed task must start near its countdown, before the cache
+    # entry expires, so it does not wait behind document sync.
+    CHAT_COMPACTION = "chat_compaction"
+
+
+class OnyxCeleryWorker(StrEnum):
+    """A Celery worker, named after its onyx.background.celery.versioned_apps
+    module and its celery/configs module."""
+
+    PRIMARY = "primary"
+    LIGHT = "light"
+    HEAVY = "heavy"
+    DOCPROCESSING = "docprocessing"
+    DOCCONVERSION = "docconversion"
+    DOCFETCHING = "docfetching"
+    USER_FILE_PROCESSING = "user_file_processing"
+    SCHEDULED_TASKS = "scheduled_tasks"
+    MONITORING = "monitoring"
+
+
+# The queues that each Celery worker consumes. A worker started without -Q
+# reads its entry from its config. Each OnyxCeleryQueues value belongs to
+# exactly one worker; backend/lint/check_celery_queue_consumers.py enforces
+# this and keeps the Helm worker templates equal to this map.
+CELERY_WORKER_QUEUES: dict[OnyxCeleryWorker, tuple[str, ...]] = {
+    OnyxCeleryWorker.PRIMARY: (OnyxCeleryQueues.PRIMARY,),
+    OnyxCeleryWorker.LIGHT: (
+        OnyxCeleryQueues.VESPA_METADATA_SYNC,
+        OnyxCeleryQueues.CONNECTOR_DELETION,
+        OnyxCeleryQueues.DOC_PERMISSIONS_UPSERT,
+        OnyxCeleryQueues.CHECKPOINT_CLEANUP,
+        OnyxCeleryQueues.INDEX_ATTEMPT_CLEANUP,
+        OnyxCeleryQueues.INDEX_RECLAIM,
+        OnyxCeleryQueues.CHAT_TTL_DELETION,
+        OnyxCeleryQueues.CAPABILITY_CHECKS_DRAFT,
+        OnyxCeleryQueues.SUGGESTED_QUESTIONS,
+        OnyxCeleryQueues.CHAT_COMPACTION,
+    ),
+    OnyxCeleryWorker.HEAVY: (
+        OnyxCeleryQueues.CONNECTOR_PRUNING,
+        OnyxCeleryQueues.CONNECTOR_DOC_PERMISSIONS_SYNC,
+        OnyxCeleryQueues.CONNECTOR_EXTERNAL_GROUP_SYNC,
+        OnyxCeleryQueues.CSV_GENERATION,
+        OnyxCeleryQueues.SANDBOX,
+        OnyxCeleryQueues.CONNECTOR_HIERARCHY_FETCHING,
+        OnyxCeleryQueues.CAPABILITY_CHECKS,
+    ),
+    OnyxCeleryWorker.DOCPROCESSING: (
+        OnyxCeleryQueues.DOCPROCESSING,
+        OnyxCeleryQueues.PORT,
+    ),
+    OnyxCeleryWorker.DOCCONVERSION: (OnyxCeleryQueues.DOCCONVERSION,),
+    OnyxCeleryWorker.DOCFETCHING: (OnyxCeleryQueues.CONNECTOR_DOC_FETCHING,),
+    OnyxCeleryWorker.USER_FILE_PROCESSING: (
+        OnyxCeleryQueues.USER_FILE_PROCESSING,
+        OnyxCeleryQueues.USER_FILE_PROJECT_SYNC,
+        OnyxCeleryQueues.USER_FILE_DELETE,
+        OnyxCeleryQueues.USER_FILE_PORT,
+    ),
+    OnyxCeleryWorker.SCHEDULED_TASKS: (OnyxCeleryQueues.SCHEDULED_TASKS,),
+    OnyxCeleryWorker.MONITORING: (OnyxCeleryQueues.MONITORING,),
+}
 
 
 class OnyxRedisLocks:
@@ -698,10 +760,6 @@ class OnyxRedisLocks:
     # Release notes
     RELEASE_NOTES_FETCH_LOCK = "da_lock:release_notes_fetch"
 
-    # Sandbox cleanup
-    CLEANUP_IDLE_SANDBOXES_BEAT_LOCK = "da_lock:cleanup_idle_sandboxes_beat"
-    SESSION_CREATE_LOCK_PREFIX = "session_create"
-
 
 class OnyxRedisSignals:
     BLOCK_VALIDATE_INDEXING_FENCES = "signal:block_validate_indexing_fences"
@@ -771,6 +829,9 @@ class OnyxCeleryTask:
     DELETE_SINGLE_USER_FILE = "delete_single_user_file"
     CHECK_FOR_INCOGNITO_FILE_CLEANUP = "check_for_incognito_file_cleanup"
 
+    # Chat compaction before the prompt cache expires
+    COMPACT_CHAT_BEFORE_CACHE_EXPIRY = "compact_chat_before_cache_expiry"
+
     # Playground suggested questions
     GENERATE_SUGGESTED_QUESTIONS_POOL = "generate_suggested_questions_pool"
     GENERATE_SUGGESTED_QUESTIONS_FOR_USER = "generate_suggested_questions_for_user"
@@ -786,6 +847,7 @@ class OnyxCeleryTask:
     RUN_PORT_ATTEMPT = "run_port_attempt"
     RUN_USER_FILE_PORT_ATTEMPT = "run_user_file_port_attempt"
     CHECK_FOR_PORT = "check_for_port"
+    WARM_INDEX_BEFORE_SWAP = "warm_index_before_swap"
 
     # Connector checkpoint cleanup
     CHECK_FOR_CHECKPOINT_CLEANUP = "check_for_checkpoint_cleanup"
@@ -869,10 +931,9 @@ class OnyxCeleryTask:
     RECLAIM_LICENSE = "reclaim_license"
 
     # Sandbox cleanup
-    CLEANUP_IDLE_SANDBOXES = "cleanup_idle_sandboxes"
-    RECONCILE_SANDBOX_RUNTIMES = "reconcile_sandbox_runtimes"
     PURGE_EXPIRED_HARNESS_SESSIONS = "purge_expired_harness_sessions"
-    PUSH_SKILLS_TO_USERS = "push_skills_to_users"
+    SWEEP_HARNESS_CONTAINERS = "sweep_harness_containers"
+    STOP_IDLE_HARNESS_CONTAINER = "stop_idle_harness_container"
     SYNC_MARKETPLACE = "sync_marketplace"
 
     # Scheduled tasks (Craft)
