@@ -17,6 +17,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
+from sqlalchemy.pool import NullPool
 
 from onyx.configs.app_configs import (
     POSTGRES_HOST,
@@ -54,7 +55,9 @@ def _engine() -> Engine:
             host=POSTGRES_HOST,
             port=POSTGRES_PORT,
             db_api=SYNC_DB_API,
-        )
+        ),
+        # The tests run migrations in-process and set session state.
+        poolclass=NullPool,
     )
 
 
