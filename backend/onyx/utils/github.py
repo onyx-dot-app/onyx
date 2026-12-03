@@ -58,9 +58,11 @@ def github_retry_wait(
 ) -> float | None:
     """Seconds to wait before retry number ``retry`` (from 0): the server's
     Retry-After, else the reset when no quota remains, else exponential
-    backoff. None for a rate limit that gives neither: GitHub asks for at
-    least a minute before retrying it, so it is not retried. Jitter keeps
-    parallel callers from retrying together."""
+    backoff. None when the server asks for more than
+    ``GITHUB_RETRY_MAX_WAIT_SECONDS``, or for a rate limit that gives neither:
+    GitHub asks for at least a minute before retrying it, so it is not
+    retried. Jitter keeps parallel callers from retrying together and never
+    takes the wait past the maximum."""
     wait = parse_retry_after_seconds(headers.get("Retry-After"))
     reset = headers.get("X-RateLimit-Reset")
     if (
@@ -72,12 +74,17 @@ def github_retry_wait(
         wait = int(reset) - datetime.now(timezone.utc).timestamp()
     if wait is None and rate_limited:
         return None
+    if wait is not None and wait > GITHUB_RETRY_MAX_WAIT_SECONDS:
+        return None
     base = (
         _GITHUB_RETRY_BASE_SECONDS * 2**retry
         if wait is None
         else max(wait, _GITHUB_RETRY_MIN_SECONDS)
     )
-    return base + _GITHUB_RETRY_BASE_SECONDS * random.random()
+    return min(
+        base + _GITHUB_RETRY_BASE_SECONDS * random.random(),
+        GITHUB_RETRY_MAX_WAIT_SECONDS,
+    )
 
 
 def github_rate_limited(headers: Mapping[str, str]) -> OnyxError:
@@ -203,7 +210,7 @@ def _with_github_retries[T](attempt: Callable[[], T]) -> T:
                 if retry < GITHUB_MAX_RETRIES
                 else None
             )
-            if wait is None or wait > GITHUB_RETRY_MAX_WAIT_SECONDS:
+            if wait is None:
                 raise exc.error from exc
             logger.info("%s Retrying in %.1fs", exc.error.detail, wait)
             sleep(wait)

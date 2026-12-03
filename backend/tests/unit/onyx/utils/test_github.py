@@ -390,6 +390,46 @@ class TestRetries:
         assert len(waits) == 1
         assert 5.0 <= waits[0] < 6.0
 
+    def test_retry_after_at_the_cap_is_waited_for(
+        self, waits: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(github.random, "random", lambda: 0.99)
+        limited = _mock_response(
+            [],
+            status_code=429,
+            headers=CaseInsensitiveDict(
+                {"Retry-After": str(int(GITHUB_RETRY_MAX_WAIT_SECONDS))}
+            ),
+        )
+        with patch(
+            "onyx.utils.github.ssrf_safe_get",
+            side_effect=[limited, _commit_response()],
+        ) as get:
+            assert resolve_github_revision(_SOURCE).revision == _SHA
+
+        assert get.call_count == 2
+        assert waits == [GITHUB_RETRY_MAX_WAIT_SECONDS]
+
+    def test_retry_after_just_over_the_cap_fails_at_once(
+        self, waits: list[float]
+    ) -> None:
+        limited = _mock_response(
+            [],
+            status_code=429,
+            headers=CaseInsensitiveDict(
+                {"Retry-After": str(int(GITHUB_RETRY_MAX_WAIT_SECONDS) + 1)}
+            ),
+        )
+        with (
+            patch("onyx.utils.github.ssrf_safe_get", return_value=limited) as get,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            resolve_github_revision(_SOURCE)
+
+        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert get.call_count == 1
+        assert waits == []
+
     def test_long_retry_after_fails_at_once(self, waits: list[float]) -> None:
         limited = _mock_response(
             [],
