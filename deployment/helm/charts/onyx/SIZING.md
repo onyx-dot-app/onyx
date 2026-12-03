@@ -22,9 +22,18 @@ Rough tiers, matching the `size` input of the terraform module in
 
 ## Principles (learned from production fleets)
 
-- **Requests are for scheduling, limits are for bursts.** Steady-state usage
-  is a fraction of the defaults' requests; what breaks deployments is almost
-  always a *limit* (CPU throttling, OOM), not a request.
+- **CPU requests set the guaranteed share; CPU limits only add throttling.**
+  A pod that uses up its CPU limit stalls, even on an idle node. Requests
+  already share CPU fairly when pods compete, so the chart sets no CPU limits
+  on Onyx services. Memory limits stay: they stop one pod from taking all node
+  memory. Steady-state usage is a fraction of the defaults' requests.
+- **`numThreads` sets how many cores one model server request can use.**
+  The CPU request sets the guaranteed share. `inferenceCapability.numThreads`
+  and `indexCapability.numThreads` are upper bounds (defaults 4 and 6). The
+  thread count is the smaller of `numThreads` and the physical cores of the
+  node. The chart applies `numThreads` only to a model server without
+  `resources.limits.cpu`. With a CPU limit, the thread count is the smaller
+  of the floored CPU limit and the physical cores.
 - **Scale the api-server out, not up.** Use the HPA with a CPU target only —
   idle api-server RSS (~1.1Gi) sits near the memory request, so a memory
   target pins the HPA at max.
@@ -32,10 +41,11 @@ Rough tiers, matching the `size` input of the terraform module in
   page cache). Raise the container memory as the index grows, but keep the
   Java heap at ~4g until you have heap-usage evidence — do not scale heap
   proportionally.
-- **A pegged indexing model server is not just slow.** An embedder stuck at
-  its CPU limit for hours during a large re-index can starve docprocessing
-  heartbeats and trip the indexing stall watchdog. Raise the indexing limit
-  (and add a replica) before a planned bulk re-index.
+- **A starved indexing model server is not just slow.** An embedder that
+  cannot get CPU for hours during a large re-index can starve docprocessing
+  heartbeats and trip the indexing stall watchdog. Before a planned bulk
+  re-index, raise the indexing CPU request and `numThreads` together (and add
+  a replica).
 
 ## Small — trim for a single node
 
@@ -45,27 +55,29 @@ webserver:
 
 # Embedding traffic is light and bursty at this scale.
 inferenceCapability:
+  numThreads: 3
   resources:
     requests: {cpu: 500m, memory: 3Gi}
-    limits: {cpu: 3000m, memory: 10Gi}
+    limits: {memory: 10Gi}
 indexCapability:
+  numThreads: 3
   resources:
     requests: {cpu: 500m, memory: 3Gi}
-    limits: {cpu: 3000m, memory: 6Gi}
+    limits: {memory: 6Gi}
 
 # Coordination singletons measure single-digit millicores in production.
 celery_beat:
   resources:
     requests: {cpu: 250m, memory: 512Mi}
-    limits: {cpu: 1000m, memory: 1Gi}
+    limits: {memory: 1Gi}
 celery_worker_monitoring:
   resources:
     requests: {cpu: 250m, memory: 512Mi}
-    limits: {cpu: 1000m, memory: 4Gi}
+    limits: {memory: 4Gi}
 celery_worker_primary:
   resources:
     requests: {cpu: 250m, memory: 2Gi}
-    limits: {cpu: 1000m, memory: 4Gi}
+    limits: {memory: 4Gi}
 
 # Scheduled-task worker; set back to 1 if you use scheduled tasks.
 celery_worker_scheduled_tasks:
@@ -75,7 +87,7 @@ celery_worker_scheduled_tasks:
 opensearch:
   resources:
     requests: {cpu: 1000m, memory: 4Gi}
-    limits: {cpu: 2000m, memory: 8Gi}
+    limits: {memory: 8Gi}
 ```
 
 With an external data plane this renders ~6.9 vCPU / ~22 GiB of requests —
@@ -105,7 +117,7 @@ celery_worker_docfetching:
 opensearch:
   resources:
     requests: {cpu: 2000m, memory: 6Gi}
-    limits: {cpu: 4000m, memory: 12Gi}
+    limits: {memory: 12Gi}
   persistence:
     size: 128Gi  # existing PVCs must be expanded manually
   # Pin to the dedicated index node group if you provisioned one — see the
@@ -127,11 +139,9 @@ webserver:
   replicaCount: 3
 
 api:
-  # Generous CPU limit: bursty agent work (deep research, file staging)
-  # exhausting the CFS quota stalls /health and causes liveness kills.
   resources:
     requests: {cpu: 1000m, memory: 2Gi}
-    limits: {cpu: 4000m, memory: 8Gi}
+    limits: {memory: 8Gi}
   autoscaling:
     enabled: true
     minReplicas: 4
@@ -139,12 +149,15 @@ api:
     targetCPUUtilizationPercentage: 70
     targetMemoryUtilizationPercentage: null
 
-# Two embedders with high CPU limits — see Principles on pegged embedders.
+# Two embedders with 4 guaranteed cores each. Each batch uses the smaller of
+# numThreads and the physical cores of the node (8 on m7i.4xlarge) — see
+# Principles on starved embedders.
 indexCapability:
   replicaCount: 2
+  numThreads: 12
   resources:
     requests: {cpu: 4000m, memory: 3Gi}
-    limits: {cpu: 12000m, memory: 6Gi}
+    limits: {memory: 6Gi}
 
 celery_worker_docfetching:
   replicaCount: 2
@@ -156,7 +169,7 @@ celery_worker_docprocessing:
 #   replicaCount: 3
   resources:
     requests: {cpu: 500m, memory: 2Gi}
-    limits: {cpu: 1000m, memory: 18Gi}
+    limits: {memory: 18Gi}
 
 # Metadata-sync throughput: one light worker drains ~800 tasks/min, which
 # means multi-day backlogs after resyncs of multi-million-doc document sets.
@@ -167,14 +180,15 @@ celery_worker_user_file_processing:
   replicaCount: 2
   resources:
     requests: {cpu: 500m, memory: 512Mi}
-    limits: {cpu: 2000m, memory: 4Gi}
+    limits: {memory: 4Gi}
 
 # If your document index is in-cluster:
 opensearch:
   resources:
     requests: {cpu: 2000m, memory: 12Gi}
-    limits: {cpu: 4000m, memory: 16Gi}
-  opensearchJavaOpts: "-Xmx6g -Xms6g"
+    limits: {memory: 16Gi}
+  # Keep ActiveProcessorCount: it sizes the OpenSearch thread pools.
+  opensearchJavaOpts: "-Xmx6g -Xms6g -XX:ActiveProcessorCount=4"
   persistence:
     size: 512Gi
   # Pin the index to the dedicated document-index node group created by the
