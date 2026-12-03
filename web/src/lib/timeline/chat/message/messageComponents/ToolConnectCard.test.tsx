@@ -47,9 +47,11 @@ jest.mock("@/lib/integrations/hooks", () => ({
 const mockRead: { current: () => Promise<unknown> } = {
   current: async () => mockIntegrations.current,
 };
+// One function, as SWR gives: a new one each render would rerun the read.
+const mockMutate = () => mockRead.current();
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
-  useSWRConfig: () => ({ mutate: () => mockRead.current() }),
+  useSWRConfig: () => ({ mutate: mockMutate }),
 }));
 jest.mock("@/sections/plugins/IntegrationConnectButton", () => ({
   __esModule: true,
