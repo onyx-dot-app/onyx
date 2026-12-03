@@ -46,6 +46,7 @@ import {
   useAuthErrors,
 } from "@/lib/timeline/chat/message/messageComponents/hooks/useAuthErrors";
 import { useToolRequests } from "@/lib/chat/hooks";
+import { useRunStepOpenState } from "@/lib/timeline/components/RunStep";
 import type {
   ToolCallPlacement,
   ToolRequestRecord,
@@ -252,6 +253,9 @@ const AgentMessage = React.memo(function AgentMessage({
 
   const authErrors = useAuthErrors(rawPackets);
   const toolRequests = useToolRequests(rawPackets);
+  // One set for all runs: an image or a record can move an open step to a
+  // new run.
+  const stepOpenState = useRunStepOpenState();
 
   const sections = useMemo(() => {
     const sections: ResponseSection[] = [
@@ -761,8 +765,14 @@ const AgentMessage = React.memo(function AgentMessage({
                                     turnGroups={segment.turnGroups}
                                     chatState={effectiveChatState}
                                     stopPacketSeen={stopPacketSeen || settled}
+                                    // A stop also ends the split-off run's
+                                    // unfinished steps.
+                                    stopReason={
+                                      settled ? undefined : stopReason
+                                    }
                                     hasDisplayContent
                                     finalAnswerComing
+                                    stepOpenState={stepOpenState}
                                   />
                                 ),
                               };
@@ -800,6 +810,7 @@ const AgentMessage = React.memo(function AgentMessage({
                                     isLastSection && codeModeWorking
                                   }
                                   awaitingUser={awaitingUser}
+                                  stepOpenState={stepOpenState}
                                   isFirstRun={
                                     sectionIndex === 0 &&
                                     !segments

@@ -1124,6 +1124,46 @@ test("an approval record waits at the end of its turn until its step shows", asy
   }
 });
 
+test("an open step stays open when a record moves it to a new run", async () => {
+  seedSessionAwaitingAnswer();
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  const first = { turn_index: 0, tab_index: 0 };
+  const second = { turn_index: 0, tab_index: 1 };
+  const [request, resolution] = approvalPackets(
+    first,
+    "approval",
+    "Close issue"
+  );
+  const waiting: Packet[] = [
+    { placement: first, obj: closeIssueStart },
+    {
+      placement: second,
+      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
+    },
+    {
+      placement: second,
+      obj: { type: "search_tool_queries_delta", queries: ["public policy"] },
+    },
+    request!,
+  ];
+  const view = render(renderLive(waiting));
+  try {
+    await openRun();
+    expect(screen.getByText("public policy")).toBeVisible();
+    expect(screen.queryByText("Approved: Close issue")).not.toBeInTheDocument();
+
+    view.rerender(renderLive([...waiting, resolution!]));
+    await screen.findAllByText("Approved: Close issue");
+    expect(screen.getByText("public policy")).toBeVisible();
+  } finally {
+    view.unmount();
+  }
+});
+
 test("an approval record whose call has no step of its own follows the turn's steps", async () => {
   seedSessionAwaitingAnswer();
   const cell = { turn_index: 0, tab_index: 0 };

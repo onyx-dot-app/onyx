@@ -147,6 +147,8 @@
   (`AgentMessage:buildSectionSegments`, keyed by the request packet's
   placement), also when the turn made parallel calls. A record splits its
   run, so later steps of the turn start a new run card, as with images. A
+  step that moves this way stays open: `AgentMessage` holds one set of open
+  steps for all runs of a reply (`AgentTimeline` `stepOpenState`). A
   record whose call shows no step follows the steps and text of its turn: a
   question, and a code mode program's call, whose request arrives at the
   program's placement. A reload replays it there. While the turn waits, its
