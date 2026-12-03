@@ -64,6 +64,18 @@ def _worker_kinds(docs: list[Any]) -> set[str]:
         (["--set-string", "global.version=v5.2.0"], None),
         (["--set-string", "global.version=v5.1.3-dev"], None),
         (["--set-string", "celery_shared.image.tag=v5.2.0"], None),
+        # The worker runs the Celery image, whatever the other tags are.
+        (
+            [
+                "--set-string",
+                "global.version=v6.0.0",
+                "--set-string",
+                "api.image.tag=v6.0.0",
+                "--set-string",
+                "celery_shared.image.tag=v5.2.0",
+            ],
+            None,
+        ),
     ],
 )
 def test_a_release_before_v6_gets_no_docconversion_worker(
@@ -80,6 +92,17 @@ def test_a_release_before_v6_gets_no_docconversion_worker(
         ([], "v6.0.0"),
         (["--set-string", "global.version=v6.0.0"], None),
         (["--set-string", "global.version=edge"], None),
+        (
+            [
+                "--set-string",
+                "global.version=v5.2.0",
+                "--set-string",
+                "api.image.tag=v5.2.0",
+                "--set-string",
+                "celery_shared.image.tag=v6.0.0",
+            ],
+            None,
+        ),
     ],
 )
 def test_v6_and_main_images_get_the_docconversion_worker(
