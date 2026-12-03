@@ -5,48 +5,6 @@ import { Section } from "@opal/layouts";
 import { markdown } from "@opal/utils";
 
 /**
- * Splits reasoning into a short title (a leading markdown heading) and the
- * rest. Without such a heading, the title is null and the text is unchanged.
- */
-export function splitThinkingTitle(content: string): {
-  title: string | null;
-  remainingContent: string;
-} {
-  if (!content || content.trim().length === 0) {
-    return { title: null, remainingContent: content };
-  }
-
-  const trimmed = content.trim();
-
-  // Split by double newline (paragraph break) or single newline
-  const lines = trimmed.split(/\n\n|\n/);
-  const firstLine = lines[0]?.trim();
-
-  if (!firstLine) {
-    return { title: null, remainingContent: content };
-  }
-
-  // Only treat as title if it's an actual markdown heading (starts with #)
-  const isMarkdownHeading = /^#+\s/.test(firstLine);
-  if (!isMarkdownHeading) {
-    return { title: null, remainingContent: content };
-  }
-
-  // Remove markdown heading markers (# ## ### etc.)
-  const cleanTitle = firstLine.replace(/^#+\s*/, "").trim();
-
-  // Only use as title if it's reasonably short (under ~60 chars for UI fit)
-  if (cleanTitle.length > 60) {
-    return { title: null, remainingContent: content };
-  }
-
-  // Remove the first line from content
-  const remainingContent = trimmed.slice(firstLine.length).replace(/^\n+/, "");
-
-  return { title: cleanTitle, remainingContent };
-}
-
-/**
  * Splits off a leading bold line ("**Checking the notes**"), the heading a
  * model often starts a reasoning block with. Without one, the heading is null.
  */

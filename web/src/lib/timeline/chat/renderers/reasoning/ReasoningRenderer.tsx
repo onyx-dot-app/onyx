@@ -9,12 +9,10 @@ import {
   MessageRenderer,
   FullChatState,
 } from "@/lib/timeline/chat/message/messageComponents/types";
-import {
-  ThinkingBody,
-  splitThinkingTitle,
-} from "@/lib/timeline/components/bodies/ThinkingBody";
+import { ThinkingBody } from "@/lib/timeline/components/bodies/ThinkingBody";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import {
+  reasoningBody,
   reasoningPreview,
   reasoningText,
 } from "@/lib/timeline/chat/renderers/reasoning/reasoningPreview";
@@ -29,8 +27,7 @@ function constructCurrentReasoningState(packets: ReasoningPacket[]) {
     (p) =>
       p.obj.type === PacketType.SECTION_END ||
       p.obj.type === PacketType.ERROR ||
-      // Support reasoning_done from backend
-      (p.obj as any).type === PacketType.REASONING_DONE
+      p.obj.type === PacketType.REASONING_DONE
   );
 
   return { hasStart, hasEnd, content: reasoningText(packets) };
@@ -49,16 +46,14 @@ export const ReasoningRenderer: MessageRenderer<
     [packets]
   );
 
-  const { title, remainingContent } = useMemo(
-    () => splitThinkingTitle(content),
-    [content]
+  const title = useMemo(
+    () => reasoningPreview(content, hasEnd),
+    [content, hasEnd]
   );
-
-  const preview = useMemo(() => reasoningPreview(content), [content]);
-  const displayStatus = hasEnd
-    ? title || thinkingStatus
-    : preview || thinkingStatus;
-  const displayContent = title ? remainingContent : content;
+  const displayContent = useMemo(
+    () => reasoningBody(content, hasEnd),
+    [content, hasEnd]
+  );
 
   // Track reasoning timing for minimum display duration
   const [reasoningStartTime, setReasoningStartTime] = useState<number | null>(
@@ -124,11 +119,11 @@ export const ReasoningRenderer: MessageRenderer<
   return children([
     {
       icon: STEP_ICONS.thinking,
-      status: displayStatus,
-      // A title from the reasoning itself stays; the default turns past tense.
+      status: title || thinkingStatus,
+      // A title from the reasoning itself stays. The default turns past tense.
       doneStatus: title || thoughtStatus,
-      // Nothing to open until body text arrives; a heading moves into the
-      // title.
+      // An opening title is the step's title, so there is nothing to open
+      // until body text arrives.
       content: displayContent.trim() ? reasoningContent : null,
       expandedText: reasoningContent,
     },
