@@ -62,6 +62,7 @@ from onyx.server.features.sandbox.container.state import get_container_record
 from onyx.server.features.sandbox.harness_base import HarnessSandboxError
 from onyx.server.features.sandbox.models import SandboxTier, TenantSandboxPlan
 from onyx.server.metrics.sandbox_fair_use import (
+    UNKNOWN_TIER,
     SandboxStartOutcome,
     record_non_paying_usage,
     record_sandbox_start,
@@ -371,18 +372,18 @@ def sandbox_start_admission(
         yield
         return
     runs = _runs(tenant_id, sandbox_id, running)
-    if runs is True:
+    if runs is None:
+        # No billing read: with the cache down it would call the control
+        # plane on the start path.
+        record_sandbox_start(UNKNOWN_TIER, "unchecked")
+    if runs is not False:
         yield
         return
     plan = tenant_sandbox_plan(tenant_id)
     tenant_cache = get_cache_backend(tenant_id=tenant_id)
     outcome: SandboxStartOutcome
     try:
-        outcome = (
-            "unchecked"
-            if runs is None
-            else _admit(tenant_id, sandbox_id, plan, tenant_cache)
-        )
+        outcome = _admit(tenant_id, sandbox_id, plan, tenant_cache)
     except SandboxBusyError as e:
         record_sandbox_start(plan.tier.value, e.outcome)
         raise

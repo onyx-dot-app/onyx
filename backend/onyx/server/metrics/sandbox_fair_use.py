@@ -14,9 +14,13 @@ SandboxStartOutcome = Literal[
     "admitted", "tenant_limit", "cluster_share_limit", "unchecked"
 ]
 
+# The tier of an unchecked start whose running check failed: no billing read.
+UNKNOWN_TIER = "unknown"
+
 SANDBOX_STARTS = Counter(
     "onyx_sandbox_fair_use_starts_total",
-    "New harness sandbox starts by tenant tier and fair-use outcome. "
+    "New harness sandbox starts by tenant tier (paying, non_paying, or unknown "
+    "when the check failed before the billing read) and fair-use outcome. "
     "'unchecked' starts ran without a check: a cache error, or a fair-use "
     "lock wait that ran out.",
     ["tier", "outcome"],

@@ -292,7 +292,7 @@ def test_cache_error_in_the_running_check_lets_the_start_run(
         with sandbox_start_admission(tenant, uuid4(), running=broken):
             started = True
     assert started
-    record.assert_called_once_with(SandboxTier.NON_PAYING.value, "unchecked")
+    record.assert_called_once_with("unknown", "unchecked")
 
 
 def test_a_start_that_outlives_its_mark_is_counted_again(
