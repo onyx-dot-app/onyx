@@ -72,7 +72,7 @@ function documentDetails(document: OnyxDocument, locale: string): string {
 interface SourceRowProps {
   document: OnyxDocument;
   // The details line, which the search matches too
-  details: string;
+  details: string | RichStr;
   onPresent: (document: MinimalOnyxDocument) => void;
 }
 
