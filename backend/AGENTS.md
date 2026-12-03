@@ -240,9 +240,10 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
     until the schema's migration transaction commits. Reads continue, unless an
     earlier step in the transaction altered the table. It waits only for
     transactions that use that table. A failed build leaves nothing behind.
-    Set a short `SET LOCAL lock_timeout` before the build, so a long writer fails
-    the schema instead of queueing writers behind the build. The setting lasts
-    until commit, so reset it after the build, as `ff11c4042c42` does. Record the
+    Set a short `SET LOCAL lock_timeout` before the build. While the build waits
+    for a long writer, new writers queue behind it. The timeout fails the schema
+    instead of letting that queue grow. The setting lasts until commit, so reset
+    it after the build with `SET LOCAL lock_timeout = DEFAULT`. Record the
     answers to 1 and 2 in the allow marker:
     `# migration-design: allow blocking-index - <expected table size and its writers>`.
   - A concurrent build lets writes continue. Commit first and use a separate
