@@ -1,5 +1,6 @@
 import io
 import json
+import math
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import partial
@@ -490,14 +491,17 @@ def build_entries(
     comes back unbuilt was deferred: the read stopped before it, at the first
     ready bundle new to ``current`` that would pass ``budget.max_bytes``, or
     ``budget.seconds`` after the ``monotonic`` time ``started``. A fetch
-    batch that started in time is built in full. Every later local or remote
-    entry is deferred too.
+    batch that started in time is built until ``budget.build_seconds`` after
+    ``started``. Every later local or remote entry is deferred too.
     Without an ``adapter``, no other repository is fetched and every remote
     entry is deferred.
     Local entries and the ones the manifest settled come first, then remote
     ones by repository, each in catalog order. Pass the only reference to
     ``repository``, so its files are freed after the local entries."""
     deadline = started + budget.seconds
+    build_deadline = started + (
+        budget.build_seconds if budget.build_seconds is not None else math.inf
+    )
     spent = 0
     stopped = False
 
@@ -567,6 +571,7 @@ def build_entries(
             # batch downloads with none of these in memory.
             files = archives.pop(0)
             for remote in group:
+                stopped = stopped or monotonic() > build_deadline
                 if stopped:
                     yield remote
                     continue

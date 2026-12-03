@@ -230,4 +230,8 @@ class ReadBudget(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     max_bytes: int
+    # No fetch batch or local entry starts after this.
     seconds: float
+    # A fetch batch that started in time stops building after this; its
+    # other entries are deferred. None builds the batch in full.
+    build_seconds: float | None = None

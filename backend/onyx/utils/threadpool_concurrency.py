@@ -355,7 +355,9 @@ def run_functions_tuples_in_parallel(
             If not provided and allow_failures is True, None is returned for timed-out functions.
         poll: Optional call made on the calling thread about every ``poll_seconds``
             while the functions run, e.g. to renew a lease. Its error is raised
-            after the functions already running finish. Not used with ``timeout``.
+            after the functions already running finish. After a failure, the
+            functions not started yet are cancelled and the poll goes on until
+            the running ones finish. Not used with ``timeout``.
 
     Returns:
         list: A list of results from each function, in the same order as the input functions.
@@ -426,7 +428,10 @@ def run_functions_tuples_in_parallel(
                 if poll is None
                 else _completed_with_poll(future_to_index, poll, poll_seconds)
             )
+            failure: Exception | None = None
             for future in completed:
+                if future.cancelled():
+                    continue
                 index = future_to_index[future]
                 try:
                     results.append((index, future.result()))
@@ -434,8 +439,17 @@ def run_functions_tuples_in_parallel(
                     _log_function_failure("Function at index", index, e)
                     results.append((index, None))
 
-                    if not allow_failures:
+                    if allow_failures:
+                        continue
+                    if poll is None:
                         raise
+                    # The calls not started yet never run; the poll goes on
+                    # while the running ones finish.
+                    failure = failure or e
+                    for other in future_to_index:
+                        other.cancel()
+            if failure is not None:
+                raise failure
     finally:
         # When timeout is used, don't wait for timed-out threads to complete
         # (they will continue running in the background)

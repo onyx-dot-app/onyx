@@ -517,15 +517,24 @@ def test_a_slow_batch_renews_the_sync_lock(
 ) -> None:
     _push_remote_marketplace(fake_github, ["one"], pinned={"one"})
     monkeypatch.setattr(reader, "HEARTBEAT_SECONDS", 0.01)
-    # The download finishes only after the batch renewed the lock twice.
+    lease_seconds = 1
+    lock = get_cache_backend().lock(
+        f"test-marketplace-lock-{uuid4()}", timeout=lease_seconds
+    )
+    assert lock.acquire(blocking=False)
+    renew = sync._lock_heartbeat(uuid4(), lock, monotonic())
+    # The download outlasts the lock's first lease, so only the renewals keep
+    # the lock.
     downloaded = threading.Event()
     fake_github.gates = {f"{ARCHIVE}/{_UPSTREAM}/": downloaded}
     calls: list[str] = []
+    started = monotonic()
 
     def heartbeat() -> None:
+        renew()
         # Only the calling thread may renew the lock.
         calls.append(threading.current_thread().name)
-        if len(calls) >= 5:
+        if monotonic() - started > lease_seconds * 2:
             downloaded.set()
 
     adapter = GitHubMarketplaceAdapter(
@@ -545,9 +554,12 @@ def test_a_slow_batch_renews_the_sync_lock(
         )
     )
 
-    assert [type(entry) for entry in built] == [ReadyPlugin]
-    assert len(calls) >= 5
-    assert set(calls) == {threading.current_thread().name}
+    try:
+        assert [type(entry) for entry in built] == [ReadyPlugin]
+        assert lock.owned()
+        assert set(calls) == {threading.current_thread().name}
+    finally:
+        lock.release()
 
 
 def test_the_marketplace_download_and_each_build_renew_the_sync_lock(
@@ -1122,6 +1134,53 @@ def test_a_fetch_batch_that_ends_past_the_deadline_is_built(
         (item["key"], item["status"], item["reason_code"])
         for item in reload(db_session, marketplace).last_sync_result or []
     ] == [("one", "ok", None), ("two", "blocked", "sync_limit")]
+    assert set(synced_plugins(db_session, marketplace.id)) == {"one"}
+
+
+def test_a_fetch_batch_that_builds_into_the_apply_reserve_defers_the_rest(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+    clock: list[float],
+) -> None:
+    """A batch that ends near the hard limit stops building before the
+    apply's reserve, so the run stores what it built instead of failing."""
+    owner = users[0]
+    _push_remote_marketplace(fake_github, ["one", "two"], pinned={"one", "two"})
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    reserve = sync.SYNC_APPLY_RESERVE_SECONDS
+    build_seconds = sync.SYNC_MAX_SECONDS - reserve
+    real_fetch = GitHubMarketplaceAdapter.fetch_remote
+    real_build = reader.build_entry_bundle
+
+    def slow_fetch(
+        adapter: GitHubMarketplaceAdapter, source: GitHubRepoSource
+    ) -> RepositoryArchive:
+        archive = real_fetch(adapter, source)
+        clock[0] = max(clock[0], build_seconds - 1)
+        return archive
+
+    def slow_build(*args: Any, **kwargs: Any) -> reader.BuiltEntry:
+        clock[0] += reserve / 2 + 1
+        return real_build(*args, **kwargs)
+
+    monkeypatch.setattr(GitHubMarketplaceAdapter, "fetch_remote", slow_fetch)
+    monkeypatch.setattr(reader, "build_entry_bundle", slow_build)
+    lock = get_cache_backend().lock(f"test-marketplace-lock-{uuid4()}", timeout=60)
+    assert lock.acquire(blocking=False)
+    try:
+        result = sync.sync_marketplace(marketplace.id, lock, full=True)
+    finally:
+        lock.release()
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert result.blocked == ["two"]
+    assert result.more_to_store
     assert set(synced_plugins(db_session, marketplace.id)) == {"one"}
 
 

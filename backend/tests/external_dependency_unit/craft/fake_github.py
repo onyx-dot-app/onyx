@@ -117,8 +117,8 @@ class FakeGitHub:
                 if part in url:
                     barrier.wait(timeout=30)
             for part, gate in self.gates.items():
-                if part in url:
-                    gate.wait(timeout=30)
+                if part in url and not gate.wait(timeout=30):
+                    raise TimeoutError(f"The gate for {part} never opened.")
             if self.rate_limit_reset is not None:
                 return self._response(
                     403,

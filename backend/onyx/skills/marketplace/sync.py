@@ -67,10 +67,14 @@ SYNC_LOCK_TIMEOUT_SECONDS: Final = 5 * 60
 # Celery thread pools do not enforce time limits, so the heartbeat stops a
 # sync that runs past this, for example on a download that hangs.
 SYNC_MAX_SECONDS: Final = 30 * 60
-# Both count from the start of the run. The read leaves the rest of
+# The time a fetch batch build leaves for the apply before SYNC_MAX_SECONDS.
+SYNC_APPLY_RESERVE_SECONDS: Final = 2 * 60
+# All count from the start of the run. The read leaves the rest of
 # SYNC_MAX_SECONDS for the fetch batch in flight and the apply.
 SYNC_BUDGET: Final = ReadBudget(
-    max_bytes=SKILL_WRITE_MAX_BYTES, seconds=SYNC_MAX_SECONDS - 10 * 60
+    max_bytes=SKILL_WRITE_MAX_BYTES,
+    seconds=SYNC_MAX_SECONDS - 10 * 60,
+    build_seconds=SYNC_MAX_SECONDS - SYNC_APPLY_RESERVE_SECONDS,
 )
 SYNC_TASK_EXPIRES_SECONDS: Final = 60 * 60
 LOGIN_GONE_ERROR: Final = (

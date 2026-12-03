@@ -996,11 +996,14 @@ the app from the same rule
     comes back as a `ReadyEntry` without bytes. The read stops at the first
     bundle that would pass `max_bytes`, or `seconds` after the `started`
     time that the caller gives: no later entry is built and no new fetch
-    batch starts (a batch that started in time is built in full), and every
-    later local or remote entry is deferred.
+    batch starts (a batch that started in time is built until
+    `build_seconds`, if set), and every later local or remote entry is
+    deferred.
     `skills/marketplace/sync.py:sync_marketplace` reads with `SYNC_BUDGET`
-    (`skills/limits.py:SKILL_WRITE_MAX_BYTES`, and `SYNC_MAX_SECONDS` less
-    10 minutes for the apply), both from the start of the run, so the
+    (`skills/limits.py:SKILL_WRITE_MAX_BYTES`, `SYNC_MAX_SECONDS` less
+    10 minutes, and a batch build that stops
+    `SYNC_APPLY_RESERVE_SECONDS` before `SYNC_MAX_SECONDS` to leave time
+    for the apply), all from the start of the run, so the
     marketplace download counts, and stores each new or changed bundle as it
     comes. Each entry keeps a `ReadyEntry`, and each stored bundle a
     `PluginVersionContent`: file lists of paths and sizes, and the stored
@@ -1042,7 +1045,8 @@ the app from the same rule
     batch of other repositories, each entry, apply) and every
     `skills/marketplace/reader.py:HEARTBEAT_SECONDS` while a download runs on a worker. The first
     heartbeat past 30 minutes stops the sync with `SYNC_TIMEOUT_ERROR` as
-    `last_error` (downloads in flight finish first), and a killed worker frees the
+    `last_error` (downloads in flight finish first, and the heartbeat goes
+    on while they do, also after a failed download), and a killed worker frees the
     marketplace within 5 minutes. A run checks the lock again after the
     apply and before the commit; a run that lost it records nothing.
     `request_marketplace_sync` does nothing while `marketplace_syncing` is
