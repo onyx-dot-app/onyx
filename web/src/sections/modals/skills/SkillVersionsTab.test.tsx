@@ -211,9 +211,15 @@ describe("SkillVersionsTab", () => {
 
     mockIsManager = true;
     renderTab({ skill: { ...SKILL, published_version_number: 2 } });
-    expect(
-      await screen.findByRole("button", { name: "Publish update" })
-    ).toBeVisible();
+    const button = await screen.findByRole("button", {
+      name: "Publish update",
+    });
+    expect(button).toBeVisible();
+    // It sits in the current version's row.
+    expect(button.closest('[role="listitem"]')).toHaveAttribute(
+      "aria-label",
+      "Version 3"
+    );
   });
 
   it("hides the button while the current version is pending", async () => {

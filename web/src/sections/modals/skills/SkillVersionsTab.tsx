@@ -152,6 +152,26 @@ export default function SkillVersionsTab({
     );
   }
 
+  // The current version's row publishes it, as the older rows restore.
+  function publishControl() {
+    if (!canPublish || !unpublishedChanges || isPending || locked) return null;
+    if (publishAction === "off")
+      return (
+        <Text font="secondary-body" color="text-03">
+          {t("publishUpdate.offNotice")}
+        </Text>
+      );
+    return (
+      <Button
+        size="sm"
+        disabled={busy || isStale || !currentVersion}
+        onClick={() => void handlePublishUpdate()}
+      >
+        {t("publishUpdate.label")}
+      </Button>
+    );
+  }
+
   function versionDetails(version: SkillVersion): string {
     return [
       version.manifest_version,
@@ -208,22 +228,6 @@ export default function SkillVersionsTab({
           {t("locked")}
         </Text>
       )}
-      {canPublish && unpublishedChanges && !isPending && !locked && (
-        <Section flexDirection="row" justifyContent="end" height="auto">
-          {publishAction === "off" ? (
-            <Text font="secondary-body" color="text-03">
-              {t("publishUpdate.offNotice")}
-            </Text>
-          ) : (
-            <Button
-              disabled={busy || isStale || !currentVersion}
-              onClick={() => void handlePublishUpdate()}
-            >
-              {t("publishUpdate.label")}
-            </Button>
-          )}
-        </Section>
-      )}
       <Section gap={0.25} alignItems="stretch" height="auto" role="list">
         {versions.map((version) => (
           <Section
@@ -259,7 +263,9 @@ export default function SkillVersionsTab({
               description={versionDetails(version)}
               descriptionMaxLines={1}
               padding={2}
-              rightChildren={restoreButton(version)}
+              rightChildren={
+                version.is_current ? publishControl() : restoreButton(version)
+              }
             />
           </Section>
         ))}
