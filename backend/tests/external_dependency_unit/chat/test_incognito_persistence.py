@@ -324,11 +324,14 @@ def test_the_sweep_holds_no_connection_during_blob_deletes(db_session: Session) 
             deletes.append(pool.checkedout() - baseline)
         delete_file(deleted_id, *args, **kwargs)
 
-    with (
-        patch.object(file_store, "delete_file", side_effect=recording_delete),
-        get_session_with_current_tenant() as sweep_session,
-    ):
-        sweep_incognito_generated_files(sweep_session)
+    try:
+        with (
+            patch.object(file_store, "delete_file", side_effect=recording_delete),
+            get_session_with_current_tenant() as sweep_session,
+        ):
+            sweep_incognito_generated_files(sweep_session)
 
-    assert deletes == [0]
-    assert get_incognito_file_ids(str(session_id), db_session) == []
+        assert deletes == [0]
+        assert get_incognito_file_ids(str(session_id), db_session) == []
+    finally:
+        file_store.delete_file(file_id, error_on_missing=False)
