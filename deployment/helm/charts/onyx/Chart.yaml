@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.14.0
+version: 0.14.1
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,11 +20,10 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: added
-      description: craft.hostAgent.nodeDemand (default off). The chart runs
-        low-priority pause pods on the KVM nodes, one per node, and the heavy
-        worker sets their replicas to the node count that Firecracker VM
-        demand needs, so the cluster autoscaler adds KVM nodes.
+    - kind: fixed
+      description: The chart deploys no docconversion worker when the Celery
+        image is an Onyx release before v6.0.0. Those images do not have the
+        worker, so its pod could not start.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

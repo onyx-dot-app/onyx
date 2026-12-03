@@ -1396,11 +1396,16 @@ immutable.
 {{- end }}
 
 {{/*
-"true" when the chart deploys a docconversion worker.
+"true" when the chart deploys a docconversion worker. The worker runs the
+celery_shared image, and Onyx images before v6.0.0 do not have it, so the
+chart deploys none for them. A "latest" tag is the chart appVersion
+(onyx.craftAppVersionIsLatest).
 */}}
 {{- define "onyx.docconversion.deployed" -}}
 {{- $worker := .Values.celery_worker_docconversion -}}
-{{- if and .Values.vectorDB.enabled (or $worker.autoscaling.enabled (gt (int $worker.replicaCount) 0)) -}}
+{{- $tag := toString (dig "image" "tag" "" (.Values.celery_shared | default dict) | default .Values.global.version | default "latest") -}}
+{{- if eq (trimSuffix "-dev" $tag) "latest" -}}{{- $tag = toString .Chart.AppVersion -}}{{- end -}}
+{{- if and .Values.vectorDB.enabled (not (include "onyx.craftPreV6Version" $tag)) (or $worker.autoscaling.enabled (gt (int $worker.replicaCount) 0)) -}}
 true
 {{- end -}}
 {{- end }}
