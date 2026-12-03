@@ -1536,16 +1536,16 @@ def upgrade() -> None:
     # Each step commits on the migration connection, so env.py pins the tenant
     # search_path at the start of every transaction.
     if has_tool_selection:
-        # The fill commits first, so a retry of the DROP refills only the rows
-        # written after that commit and holds few row locks.
+        # The fill commits first, so a retry of the DROP refills only the chats
+        # added after that commit and holds few row locks.
 
         def fill_tool_options() -> None:
             bind.exec_driver_sql(_FILL_TOOL_OPTIONS)
 
         def drop_tool_selection() -> None:
             # Fills the chats added after the first commit. A change that old
-            # app code makes to tool_selection of a filled chat in that window
-            # is lost.
+            # app code makes to tool_selection of a filled chat between the two
+            # commits is lost.
             fill_tool_options()
             # A parked run saved before tool options continues with the tools
             # of its agent.
