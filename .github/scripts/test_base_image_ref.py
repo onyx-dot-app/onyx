@@ -20,8 +20,8 @@ def resolve_image(
         scripts: Path = root / ".github/scripts"
         scripts.mkdir(parents=True)
         shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
-        (scripts / "audit-sandbox-browser.sh").write_text(
-            f'echo "browser audit ran" >&2\nexit {browser_status}\n'
+        (scripts / "audit-browser-sbom.sh").write_text(
+            f'echo "browser audit ran: $*" >&2\nexit {browser_status}\n'
         )
         docker: Path = root / "docker"
         docker.write_text('#!/bin/sh\n[ "$1" = build ] || exit 99\n')
@@ -43,6 +43,8 @@ INSTALLER = (
     SCRIPT.parents[2]
     / "backend/onyx/server/features/build/sandbox/image/install-browser.sh"
 )
+BACKEND_SBOM = "/app/.cache/ms-playwright/browser.cdx.json"
+SANDBOX_SBOM = "/opt/chrome/browser.cdx.json"
 ARCHIVES = {"linux64": b"amd64 archive", "linux-arm64": b"arm64 archive"}
 
 
@@ -121,30 +123,50 @@ class ImageResolverTests(unittest.TestCase):
     def test_browser_inventory_and_scan_failures(self) -> None:
         version: str = "157.0.8103.38"
         expected_cpe: str = f"cpe:2.3:a:google:chrome:{version}:*:*:*:*:*:*:*"
-        cases: list[tuple[str | None, str | None, int, str | None]] = [
-            (None, version, 0, "Invalid sandbox browser inventory"),
-            ("", version, 0, "Invalid sandbox browser inventory"),
+        # (cpe, stable version, require stable, scanner status, diagnostic)
+        cases: list[tuple[str | None, str | None, bool, int, str | None]] = [
+            (None, version, True, 0, "Invalid browser inventory"),
+            ("", version, True, 0, "Invalid browser inventory"),
             (
                 expected_cpe.replace("google", "other"),
                 version,
+                True,
                 0,
-                "Invalid sandbox browser inventory",
+                "Invalid browser inventory",
             ),
             (
                 expected_cpe.replace(version, "156.0.8078.79"),
                 version,
+                True,
                 0,
-                "Invalid sandbox browser inventory",
+                "Invalid browser inventory",
             ),
-            (expected_cpe, None, 0, "Could not read the current stable Chrome version"),
-            (expected_cpe, "158.0.0.0", 0, "is not current stable"),
-            (expected_cpe, version, 2, None),
-            (expected_cpe, version, 3, None),
-            (expected_cpe, version, 0, None),
+            (None, version, False, 0, "Invalid browser inventory"),
+            (
+                expected_cpe,
+                None,
+                True,
+                0,
+                "Could not read the current stable Chrome version",
+            ),
+            (expected_cpe, "158.0.0.0", True, 0, "is not current stable"),
+            (expected_cpe, version, True, 2, None),
+            (expected_cpe, version, True, 3, None),
+            (expected_cpe, version, True, 0, None),
+            # Without --require-stable only the scan decides.
+            (expected_cpe, None, False, 0, None),
+            (expected_cpe, "158.0.0.0", False, 0, None),
+            (expected_cpe, "158.0.0.0", False, 2, None),
         ]
-        for cpe, stable_version, scanner_status, diagnostic in cases:
+        sbom: str = "/inventory/in/image.cdx.json"
+        for cpe, stable_version, require_stable, scanner_status, diagnostic in cases:
             with (
-                self.subTest(cpe=cpe, stable=stable_version, scanner=scanner_status),
+                self.subTest(
+                    cpe=cpe,
+                    stable=stable_version,
+                    require_stable=require_stable,
+                    scanner=scanner_status,
+                ),
                 tempfile.TemporaryDirectory() as directory,
             ):
                 root: Path = Path(directory)
@@ -157,7 +179,8 @@ class ImageResolverTests(unittest.TestCase):
                 docker.write_text(
                     '#!/bin/sh\ncase "$1" in\n'
                     "create) echo test-container;;\n"
-                    'cp) cp "$TEST_INVENTORY" "$3";;\n'
+                    'cp) [ "$2" = "test-container:$TEST_SBOM" ] || exit 98\n'
+                    'cp "$TEST_INVENTORY" "$3";;\n'
                     'run) echo "grype ran"; exit "$TEST_SCANNER_STATUS";;\n'
                     "rm) ;;\n"
                     "*) exit 99;;\nesac\n"
@@ -169,16 +192,21 @@ class ImageResolverTests(unittest.TestCase):
                 )
                 curl.write_text(f"#!/bin/sh\necho '{stable_response}'\n")
                 curl.chmod(0o755)
+                arguments: list[str] = [
+                    "bash",
+                    str(SCRIPT.with_name("audit-browser-sbom.sh")),
+                    "test-image",
+                    sbom,
+                ]
+                if require_stable:
+                    arguments.append("--require-stable")
                 result: subprocess.CompletedProcess[str] = subprocess.run(
-                    [
-                        "bash",
-                        str(SCRIPT.with_name("audit-sandbox-browser.sh")),
-                        "test-image",
-                    ],
+                    arguments,
                     env={
                         **os.environ,
                         "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
                         "TEST_INVENTORY": str(inventory),
+                        "TEST_SBOM": sbom,
                         "TEST_SCANNER_STATUS": str(scanner_status),
                     },
                     capture_output=True,
@@ -215,8 +243,8 @@ class ImageResolverTests(unittest.TestCase):
                 resolver: Path = scripts / SCRIPT.name
                 shutil.copyfile(SCRIPT, resolver)
                 resolver.chmod(0o755)
-                (scripts / "audit-sandbox-browser.sh").write_text(
-                    f'echo "browser audit ran" >&2\nexit {browser_status}\n'
+                (scripts / "audit-browser-sbom.sh").write_text(
+                    f'echo "browser audit ran: $*" >&2\nexit {browser_status}\n'
                 )
                 for name, body in {
                     "docker": '[ "$1" = build ] || exit 99',
@@ -241,38 +269,58 @@ class ImageResolverTests(unittest.TestCase):
                 self.assertEqual(
                     result.returncode, int(browser_status != 0), result.stderr
                 )
-                self.assertIn("browser audit ran", result.stderr)
+                self.assertIn(
+                    f"browser audit ran: onyx-backend-os:audit {BACKEND_SBOM}\n",
+                    result.stderr,
+                )
+                self.assertIn(
+                    f"browser audit ran: onyx-sandbox-os:audit {SANDBOX_SBOM} --require-stable\n",
+                    result.stderr,
+                )
                 for component in ("web", "model-server", "backend", "sandbox"):
                     report: Path = root / f"image-audit-{component}.sarif"
                     self.assertEqual(json.loads(report.read_text())["version"], "2.1.0")
 
     def test_report_collection_does_not_run_the_browser_gate(self) -> None:
-        for status in (1, 2, 3):
-            with self.subTest(browser_status=status):
-                result: subprocess.CompletedProcess[str] = resolve_image(
-                    "sandbox", status, gate=False
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.strip(), "onyx-sandbox-os:audit")
-                self.assertNotIn("browser audit ran", result.stderr)
+        for component in ("backend", "sandbox"):
+            for status in (1, 2, 3):
+                with self.subTest(component=component, browser_status=status):
+                    result: subprocess.CompletedProcess[str] = resolve_image(
+                        component, status, gate=False
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(
+                        result.stdout.strip(), f"onyx-{component}-os:audit"
+                    )
+                    self.assertNotIn("browser audit ran", result.stderr)
 
     def test_browser_failures_cannot_be_mistaken_for_unknown_components(self) -> None:
-        for status in (1, 2, 3):
-            with self.subTest(browser_status=status):
-                result: subprocess.CompletedProcess[str] = resolve_image(
-                    "sandbox", status, gate=True
-                )
-                self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertEqual(result.stdout, "")
-                self.assertIn("browser audit ran", result.stderr)
+        for component in ("backend", "sandbox"):
+            for status in (1, 2, 3):
+                with self.subTest(component=component, browser_status=status):
+                    result: subprocess.CompletedProcess[str] = resolve_image(
+                        component, status, gate=True
+                    )
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("browser audit ran", result.stderr)
 
     def test_clean_browser_gate_returns_the_image(self) -> None:
-        result: subprocess.CompletedProcess[str] = resolve_image(
-            "sandbox", 0, gate=True
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "onyx-sandbox-os:audit")
-        self.assertIn("browser audit ran", result.stderr)
+        # Only the sandbox browser must be the current stable Chrome.
+        for component, browser_arguments in (
+            ("backend", BACKEND_SBOM),
+            ("sandbox", f"{SANDBOX_SBOM} --require-stable"),
+        ):
+            with self.subTest(component=component):
+                result: subprocess.CompletedProcess[str] = resolve_image(
+                    component, 0, gate=True
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), f"onyx-{component}-os:audit")
+                self.assertIn(
+                    f"browser audit ran: onyx-{component}-os:audit {browser_arguments}\n",
+                    result.stderr,
+                )
 
     def test_unknown_component_keeps_its_distinct_exit_status(self) -> None:
         result: subprocess.CompletedProcess[str] = resolve_image(
