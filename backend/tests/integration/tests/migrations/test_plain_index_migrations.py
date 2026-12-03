@@ -1,8 +1,11 @@
 """Migrations 4d900adc4242, c14c2689b392 and a4253e609025 build their indexes
 plainly in the schema's migration transaction. A failure later in that
-transaction undoes each step of the upgrade or downgrade, and a writer that
-holds a table past the lock timeout fails the upgrade or downgrade."""
+transaction undoes each step of the upgrade or downgrade. The upgrade and
+downgrade wait out a writer that holds a table for a short time, and fail when
+the writer holds it past the bounded lock wait."""
 
+import logging
+import threading
 from collections.abc import Generator
 from pathlib import Path
 from types import ModuleType
@@ -22,6 +25,7 @@ from onyx.configs.app_configs import (
     POSTGRES_PORT,
     POSTGRES_USER,
 )
+from onyx.db.engine import migration_lock_wait
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
@@ -142,9 +146,58 @@ def test_a_rollback_of_the_migration_transaction_undoes_each_step(
         assert _existing(conn, columns, indexes) == before
 
 
+def _locked_table(direction: str, columns: list[tuple[str, str]]) -> str:
+    """A table that the migration locks after it changes another table, when
+    the revision changes more than one table."""
+    return columns[-1][0] if direction == "upgrade" else columns[0][0]
+
+
 @pytest.mark.parametrize("direction", DIRECTIONS)
 @pytest.mark.parametrize(PARAMS, CASES)
-def test_a_writer_that_holds_the_table_past_the_lock_timeout_fails_the_migration(
+def test_the_migration_waits_out_a_writer_that_holds_the_table_briefly(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    engine: Engine,
+    direction: str,
+    previous: str,
+    revision: str,
+    columns: list[tuple[str, str]],
+    indexes: list[str],
+) -> None:
+    added = [f"{table}.{column}" for table, column in columns] + indexes
+    after = added if direction == "upgrade" else []
+    module = _module_at(previous if direction == "upgrade" else revision, revision)
+    # A budget of about 4 s, in attempts of 100 ms.
+    monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
+    monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", 20)
+    monkeypatch.setattr(migration_lock_wait, "RETRY_DELAY_SECONDS", 0.1)
+    table = _locked_table(direction, columns)
+    with engine.connect() as writer, engine.connect() as conn:
+        writer.execute(text(f"LOCK TABLE {table} IN ROW EXCLUSIVE MODE"))
+        # Holds the table past the first attempt, and ends well in the budget.
+        release = threading.Timer(0.5, writer.rollback)
+        release.start()
+        try:
+            # Bounds the wait of a migration that has no lock timeout.
+            conn.execute(text("SET statement_timeout = '10s'"))
+            with caplog.at_level(
+                logging.WARNING, logger=migration_lock_wait.logger.name
+            ):
+                with Operations.context(MigrationContext.configure(conn)):
+                    (module.upgrade if direction == "upgrade" else module.downgrade)()
+        finally:
+            release.join()
+        assert _existing(conn, columns, indexes) == after
+    # The first attempt timed out behind the writer, so the change ran again.
+    assert any(
+        "timed out waiting for a lock" in record.getMessage()
+        for record in caplog.records
+    )
+
+
+@pytest.mark.parametrize("direction", DIRECTIONS)
+@pytest.mark.parametrize(PARAMS, CASES)
+def test_a_writer_that_holds_the_table_past_the_lock_wait_fails_the_migration(
     monkeypatch: pytest.MonkeyPatch,
     engine: Engine,
     direction: str,
@@ -156,10 +209,10 @@ def test_a_writer_that_holds_the_table_past_the_lock_timeout_fails_the_migration
     added = [f"{table}.{column}" for table, column in columns] + indexes
     before = [] if direction == "upgrade" else added
     module = _module_at(previous if direction == "upgrade" else revision, revision)
-    monkeypatch.setattr(module, "LOCK_TIMEOUT", "100ms")
-    # A table that the migration locks after it changes another table, when the
-    # revision changes more than one table.
-    table = columns[-1][0] if direction == "upgrade" else columns[0][0]
+    monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
+    monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", 3)
+    monkeypatch.setattr(migration_lock_wait, "RETRY_DELAY_SECONDS", 0.1)
+    table = _locked_table(direction, columns)
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text(f"LOCK TABLE {table} IN ROW EXCLUSIVE MODE"))
         # Bounds the wait of a migration that has no lock timeout.

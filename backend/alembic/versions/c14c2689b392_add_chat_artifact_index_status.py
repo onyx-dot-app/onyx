@@ -15,13 +15,22 @@ holds one row per published chat file, so it is small. Chat file publishes,
 renames and deletes, chat deletes and background artifact indexing write it. The
 index is built plainly, with no concurrent build, in milliseconds. Readers and
 writers of chat_artifact wait until the schema's migration transaction
-commits. A short lock timeout bounds the wait for the lock and fails the
-schema instead of making other queries queue behind it. The downgrade sets the
-same lock timeout.
+commits.
+
+The upgrade and the downgrade run in with_bounded_lock_wait. All pending
+revisions of a schema share one transaction, so the locks of earlier
+revisions stay held while this revision waits for a lock. A short lock
+timeout keeps other queries from queueing long behind that wait. A retry
+rides out a transaction that holds the table for a few seconds, such as a
+worker that a deploy has not stopped yet, instead of failing the schema. Each
+attempt runs in a savepoint, so a retry starts from the state before the
+revision.
 """
 
 from alembic import op
 import sqlalchemy as sa
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
@@ -31,58 +40,61 @@ branch_labels = None
 depends_on = None
 
 INDEX_NAME = "ix_chat_artifact_index_pending"
-# Other queries on a table queue behind a waiting lock request, and the
-# locks of earlier revisions in the transaction stay held. Keep it short.
-LOCK_TIMEOUT = "5s"
 
 
 def upgrade() -> None:
-    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
-    # Constant defaults: both additions change only the catalog.
-    op.add_column(
-        "chat_artifact",
-        sa.Column(
-            "index_status",
-            sa.Enum(
-                "PENDING",
-                "INDEXED",
-                "FAILED",
-                "REMOVED",
-                name="chatartifactindexstatus",
-                native_enum=False,
+    def add_index_status() -> None:
+        # Constant defaults: both additions change only the catalog.
+        op.add_column(
+            "chat_artifact",
+            sa.Column(
+                "index_status",
+                sa.Enum(
+                    "PENDING",
+                    "INDEXED",
+                    "FAILED",
+                    "REMOVED",
+                    name="chatartifactindexstatus",
+                    native_enum=False,
+                ),
+                nullable=False,
+                server_default="PENDING",
             ),
-            nullable=False,
-            server_default="PENDING",
-        ),
+        )
+        op.add_column(
+            "chat_artifact",
+            sa.Column(
+                "index_attempts",
+                sa.Integer(),
+                nullable=False,
+                server_default=sa.text("0"),
+            ),
+        )
+        # The files of deleted chats have no document to write.
+        op.execute(
+            "UPDATE chat_artifact SET index_status = 'REMOVED' "
+            "FROM chat_session "
+            "WHERE chat_session.id = chat_artifact.chat_session_id "
+            "AND chat_session.deleted"
+        )
+        op.create_index(  # migration-design: allow blocking-index - chat_artifact is small per schema and written by chat file publishes, renames and deletes, chat deletes and background artifact indexing; the lock lasts until this schema's migration commits
+            INDEX_NAME,
+            "chat_artifact",
+            ["id"],
+            postgresql_where=sa.text("index_status = 'PENDING'"),
+        )
+
+    with_bounded_lock_wait(
+        op.get_bind(), add_index_status, "Adding chat_artifact.index_status"
     )
-    op.add_column(
-        "chat_artifact",
-        sa.Column(
-            "index_attempts",
-            sa.Integer(),
-            nullable=False,
-            server_default=sa.text("0"),
-        ),
-    )
-    # The files of deleted chats have no document to write.
-    op.execute(
-        "UPDATE chat_artifact SET index_status = 'REMOVED' "
-        "FROM chat_session "
-        "WHERE chat_session.id = chat_artifact.chat_session_id "
-        "AND chat_session.deleted"
-    )
-    op.create_index(  # migration-design: allow blocking-index - chat_artifact is small per schema and written by chat file publishes, renames and deletes, chat deletes and background artifact indexing; the lock lasts until this schema's migration commits
-        INDEX_NAME,
-        "chat_artifact",
-        ["id"],
-        postgresql_where=sa.text("index_status = 'PENDING'"),
-    )
-    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
 
 
 def downgrade() -> None:
-    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
-    op.drop_index(INDEX_NAME, table_name="chat_artifact")
-    op.drop_column("chat_artifact", "index_attempts")
-    op.drop_column("chat_artifact", "index_status")
-    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
+    def drop_index_status() -> None:
+        op.drop_index(INDEX_NAME, table_name="chat_artifact")
+        op.drop_column("chat_artifact", "index_attempts")
+        op.drop_column("chat_artifact", "index_status")
+
+    with_bounded_lock_wait(
+        op.get_bind(), drop_index_status, "Dropping chat_artifact.index_status"
+    )
