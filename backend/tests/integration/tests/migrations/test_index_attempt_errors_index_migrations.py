@@ -13,6 +13,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.pool import NullPool
 
 from onyx.configs.app_configs import (
     POSTGRES_HOST,
@@ -56,15 +57,25 @@ def engine() -> Generator[Engine, None, None]:
             host=POSTGRES_HOST,
             port=POSTGRES_PORT,
             db_api=SYNC_DB_API,
-        )
+        ),
+        # Migration code changes session state; no connection goes back to a pool.
+        poolclass=NullPool,
     )
     try:
         yield engine
     finally:
-        _drop_resolution_columns(engine)
-        _upgrade(engine, _load_migration(UNRESOLVED_FILE), commit=True)
         upgrade_postgres(database="postgres", config_name="alembic", revision="head")
         engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _restore_start_state(engine: Engine) -> Generator[None, None, None]:
+    """Each test starts at START_REVISION's schema and leaves it there."""
+    try:
+        yield
+    finally:
+        _drop_resolution_columns(engine)
+        _upgrade(engine, _load_migration(UNRESOLVED_FILE), commit=True)
 
 
 def _load_migration(file_name: str) -> ModuleType:
@@ -205,7 +216,6 @@ _STATE_STEPS: dict[str, Callable[[Engine], None]] = {
 def test_upgrade_converges_in_the_migration_transaction(
     engine: Engine, file_name: str, steps: list[str]
 ) -> None:
-    _drop_resolution_columns(engine)
     for step in steps:
         _STATE_STEPS[step](engine)
     start = _state(engine)
@@ -240,7 +250,6 @@ def test_upgrade_fails_cleanly_while_a_writer_holds_index_attempt_errors(
 ) -> None:
     """A writer outlasts lock_timeout: the upgrade fails, its rollback leaves the
     table as it was, and a rerun after the writer ends completes."""
-    _drop_resolution_columns(engine)
     if file_name == UNRESOLVED_FILE:
         _drop_index(engine, UNRESOLVED_INDEX)
     start = _state(engine)

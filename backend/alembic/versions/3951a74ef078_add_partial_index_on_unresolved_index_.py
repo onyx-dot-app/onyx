@@ -9,16 +9,17 @@ this index the UPDATE scans all of the pair's errors, so its cost grows with
 the pair's error history.
 
 The index is built without CONCURRENTLY, inside the schema's migration
-transaction. The build blocks writes to index_attempt_errors until the
-transaction commits; reads continue, unless an index with this name exists and
-the upgrade drops it. Only the background indexing and
-docprocessing pipeline writes to the table, and the table is small on most
-deployments (at most about 80k rows in a cloud tenant schema). A self-hosted
-deployment with 3M rows blocks indexing-error writes for a few seconds. The
-build waits only for transactions that lock this table, so it does not wait
-for transactions in other schemas, and a failure rolls back with nothing left
-behind. A short lock_timeout makes a schema with a long-running writer fail
-quickly instead of queueing the pipeline's writes behind the build.
+transaction. The build blocks writes to index_attempt_errors until that
+transaction commits, after the later revisions of the run. Reads continue,
+unless an index with this name exists and the upgrade drops it. The background
+indexing and docprocessing pipeline writes most rows; an admin who resolves a
+run's errors also writes. The table is small on most deployments (at most
+about 80k rows in a cloud tenant schema). A self-hosted deployment with 3M
+rows blocks these writes for a few seconds. The build waits only for
+transactions that lock this table, so it does not wait for transactions in
+other schemas, and a failure rolls back with nothing left behind. A short
+lock_timeout makes a schema with a long-running writer fail quickly instead of
+queueing the pipeline's writes behind the build.
 
 A concurrent build of this revision that failed can leave an INVALID index
 with the same name, so the upgrade drops any index with that name and builds
@@ -43,7 +44,7 @@ LOCK_TIMEOUT = "5s"
 def upgrade() -> None:
     op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
     op.drop_index(_INDEX_NAME, table_name=_TABLE, if_exists=True)
-    op.create_index(  # migration-design: allow blocking-index - index_attempt_errors is small per schema and only the background indexing pipeline writes to it
+    op.create_index(  # migration-design: allow blocking-index - index_attempt_errors is small per schema and its writers are mostly background indexing
         _INDEX_NAME,
         _TABLE,
         ["connector_credential_pair_id", "document_id"],
