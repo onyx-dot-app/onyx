@@ -489,34 +489,46 @@ jobs:
       contents: read
     runs-on:
       - runs-on
-      - runner=8cpu-linux-arm64
+      - runner=${{ matrix.runner }}
       - "run-id=${{ github.run_id }}-playwright-tests-${{ matrix.project }}-${{ matrix.shard }}"
       - "extras=ecr-cache"
       - volume=50gb
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      # Each entry is one parallel runner. `admin` (the bulk of the suite) is
-      # split into shards via Playwright's `--shard=index/total`; the smaller
-      # `exclusive` project runs as a single shard (1/1). Visual-regression
-      # screenshots are merged back together per-project in the
-      # `visual-regression` job below, so individual shards only ever hold a
-      # subset of screenshots.
+      # Each entry is one parallel runner, split with Playwright's
+      # `--shard=index/total`. Each runner has its own stack, so the serial
+      # `exclusive` project can be sharded too; it runs one worker, so 4 CPUs
+      # are enough. Visual-regression screenshots are merged back together
+      # per-project in the `visual-regression` job below, so individual shards
+      # only ever hold a subset of screenshots.
       matrix:
         include:
           - project: admin
             shard: 1
             shards: 2
+            runner: 8cpu-linux-arm64
           - project: admin
             shard: 2
             shards: 2
+            runner: 8cpu-linux-arm64
           - project: exclusive
             shard: 1
-            shards: 1
+            shards: 3
+            runner: 4cpu-linux-arm64
+          - project: exclusive
+            shard: 2
+            shards: 3
+            runner: 4cpu-linux-arm64
+          - project: exclusive
+            shard: 3
+            shards: 3
+            runner: 4cpu-linux-arm64
           # The `@code-mode` specs again, against a backend with code mode on.
           - project: code-mode
             shard: 1
             shards: 1
+            runner: 8cpu-linux-arm64
     # Read by the backend through the compose .env and by the specs.
     env:
       CODE_MODE_ENABLED: ${{ matrix.project == 'code-mode' }}
