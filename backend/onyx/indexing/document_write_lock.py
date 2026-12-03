@@ -20,8 +20,6 @@ _WRITE_LOCK_LEASE_S = 60
 _WRITE_LOCK_RENEW_INTERVAL_S = 15
 _WRITE_LOCK_WAIT_S = 90
 _WRITE_LOCK_POLL_S = 0.2
-# A holder whose thread hangs loses its locks after this long.
-_WRITE_LOCK_MAX_HOLD_S = 30 * 60
 
 
 @contextlib.contextmanager
@@ -66,7 +64,9 @@ def document_write_lock(
         renew=renew_held,
         interval=_WRITE_LOCK_RENEW_INTERVAL_S,
         max_silence=_WRITE_LOCK_LEASE_S - _WRITE_LOCK_RENEW_INTERVAL_S,
-        max_duration=_WRITE_LOCK_MAX_HOLD_S,
+        # No cap: a write in progress must keep its locks. A holder whose
+        # thread hangs keeps them until its process exits.
+        max_duration=None,
     )
 
     def confirm_held() -> None:
