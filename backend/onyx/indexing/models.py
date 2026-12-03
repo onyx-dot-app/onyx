@@ -286,9 +286,9 @@ class IndexingBatchAdapter(Protocol):
         """Keep other writers of these documents out while the batch writes
         them, and yield the opener of each step's database transaction. The
         pipeline opens one for the reads before the document-index write and
-        one for the writes after it. An adapter whose lock is a row lock
-        returns the same session from each, in one transaction that spans the
-        write."""
+        one for the writes after it, and calls after_index_write between
+        them. An adapter may instead return the same session from each, in
+        one transaction that spans the write."""
 
     def prepare_enrichment(
         self,
@@ -304,6 +304,17 @@ class IndexingBatchAdapter(Protocol):
         passed here as the base ``DocAwareChunk`` type).
         """
         ...
+
+    def after_index_write(
+        self,
+        context: "DocumentBatchPrepareContext",  # noqa: ARG002
+        enrichment: ChunkEnrichmentContext,  # noqa: ARG002
+        index_to_secondary: bool,  # noqa: ARG002
+        failed_document_ids: set[str],  # noqa: ARG002
+    ) -> None:
+        """Work outside Postgres (for example file-store writes) after the
+        index write and before post_index."""
+        return None
 
     def post_index(
         self,

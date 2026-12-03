@@ -397,7 +397,7 @@ the error type on purpose in auth code.
     and a clipped breakdown says how much it shows. The tests in
     `backend/tests/unit/onyx/indexing/test_workbook_chunks.py` hold the cases.
 16. `no-transaction-across-index-write` **No database transaction stays open
-    across the index write of a connector document.** `index_doc_batch` opens
+    across the index write of a connector document or a user file.** `index_doc_batch` opens
     one short transaction from `lock_context` for the enrichment reads and
     another for the post-index updates. A slow index write must not hold row
     locks or a connection for minutes.
@@ -413,9 +413,13 @@ the error type on purpose in auth code.
     metadata changes do not wait for the write. The post-index transaction
     sets `last_modified` after the write, and a batch that fails after its
     enrichment read marks its documents modified. The metadata sync then
-    repairs chunks written with older access. Keep both. The user-file and
-    published-file adapters keep one transaction with a row lock across the
-    write, because their deletes wait on that lock.
+    repairs chunks written with older access. Keep both. Work outside
+    Postgres between the two steps, such as a file-store write, goes in
+    `after_index_write`. The user-file adapter holds the same write lock,
+    which its delete and project sync also take, and takes its row lock
+    again for each step ([[file-store-and-user-files]]). The published-file
+    adapter keeps one transaction with a row lock across the write, because
+    its delete waits on that lock.
 
 ## Decisions
 
