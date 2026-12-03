@@ -46,19 +46,19 @@ Built = ReadyPlugin | BlockedPlugin | UnsupportedPlugin | RemotePlugin
 def _complete(
     files: dict[str, bytes],
     folder: str | None = None,
-    links: frozenset[str] = frozenset(),
+    links: dict[str, str] | None = None,
 ) -> list[Built]:
     """The entries with each local one built, as ``build_entries`` builds
     them."""
-    result = read_marketplace(files, folder)
+    repository = RepositoryArchive(files=files, links=links or {})
+    result = read_marketplace(repository, folder)
     assert isinstance(result, CompleteMarketplace), result
     return [
         build_entry_bundle(
-            files,
+            repository,
             entry.root,
             entry.entry,
             entry.entry_key,
-            links,
             listed_skills_only=entry.listed_skills_only,
         )
         if isinstance(entry, LocalPlugin)
@@ -98,7 +98,7 @@ def test_local_entry_merges_plugin_json_over_entry_fields() -> None:
         ),
         "plugins/formatter/skills/format/SKILL.md": skill_md("format"),
     }
-    read = read_marketplace(files, None)
+    read = read_marketplace(RepositoryArchive(files=files), None)
     assert isinstance(read, CompleteMarketplace)
     assert read.name == "test"
     entry = _ready(_complete(files), "formatter")
@@ -366,21 +366,73 @@ def test_remote_sources() -> None:
     )
 
 
-def test_symbolic_link_blocks_only_the_plugin_that_holds_it() -> None:
+def test_links_block_only_the_plugin_that_keeps_them() -> None:
     files = {
         CLAUDE: catalog(
             {"name": "alpha", "source": "./plugins/alpha"},
             {"name": "beta", "source": "./plugins/beta"},
+            {"name": "gamma", "source": "./plugins/gamma"},
         ),
         "plugins/alpha/skills/alpha/SKILL.md": skill_md("alpha"),
         "plugins/beta/skills/beta/SKILL.md": skill_md("beta"),
+        "shared/CLAUDE.md": b"Shared rules.",
+        "shared/skills/helper/SKILL.md": skill_md("helper"),
     }
-    links = frozenset({"docs/CLAUDE.md", "plugins/beta/README.md"})
+    links = {
+        "plugins/alpha/CLAUDE.md": "../../shared/CLAUDE.md",
+        "plugins/alpha/skills/helper": "../../../shared/skills/helper",
+        "plugins/beta/escape.md": "../../../outside.md",
+        "plugins/gamma": "../shared",
+        "docs/broken.md": "/etc/passwd",
+    }
     entries = {entry.entry_key: entry for entry in _complete(files, links=links)}
-    assert isinstance(entries["alpha"], ReadyPlugin)
-    beta = entries["beta"]
-    assert isinstance(beta, BlockedPlugin)
-    assert "plugins/beta/README.md" in beta.reason
+
+    alpha = _ready(list(entries.values()), "alpha")
+    assert alpha.skill_paths == ["skills/alpha", "skills/helper"]
+    with open_bundle_zip(alpha.bundle.content) as bundle:
+        assert bundle.read("CLAUDE.md") == b"Shared rules."
+    assert entries["beta"] == BlockedPlugin(
+        entry_key="beta",
+        path="plugins/beta",
+        reason="The symbolic link at 'plugins/beta/escape.md' points outside "
+        "the repository. Replace it with a regular file.",
+    )
+    assert _ready(list(entries.values()), "gamma").skill_paths == ["skills/helper"]
+
+
+def test_a_root_entry_of_listed_skills_follows_only_the_links_it_keeps() -> None:
+    files = {
+        CLAUDE: catalog(
+            {"name": "kit", "source": "./", "skills": ["./skills/linked"]},
+            {"name": "other", "source": "./", "skills": ["./skills/broken"]},
+        ),
+        "shared/linked/SKILL.md": skill_md("linked"),
+    }
+    links = {
+        "skills/linked": "../shared/linked",
+        "skills/broken": "missing",
+        "plugins/elsewhere/escape.md": "../../../outside.md",
+    }
+    entries = {entry.entry_key: entry for entry in _complete(files, links=links)}
+
+    assert _ready(list(entries.values()), "kit").skill_paths == ["skills/linked"]
+    assert entries["other"] == BlockedPlugin(
+        entry_key="other",
+        path="",
+        reason="The symbolic link at 'skills/broken' points to 'skills/missing', "
+        "which is not in the repository.",
+    )
+
+
+def test_a_linked_marketplace_manifest_is_read() -> None:
+    files = {
+        "catalog.json": catalog({"name": "alpha", "source": "./plugins/alpha"}),
+        "plugins/alpha/skills/alpha/SKILL.md": skill_md("alpha"),
+    }
+    repository = RepositoryArchive(files=files, links={CODEX: "../../catalog.json"})
+    result = read_marketplace(repository, None)
+    assert isinstance(result, CompleteMarketplace), result
+    assert [entry.entry_key for entry in result.entries] == ["alpha"]
 
 
 def test_bad_entries_block_only_themselves() -> None:
@@ -601,7 +653,9 @@ def test_plugin_root_folder() -> None:
     }
     entry = _ready(_complete(files, "market"), "tool")
     assert entry.path == "market/plugins/tool"
-    assert isinstance(read_marketplace(files, None), FailedMarketplace)
+    assert isinstance(
+        read_marketplace(RepositoryArchive(files=files), None), FailedMarketplace
+    )
 
 
 def test_claude_manifest_comes_before_codex() -> None:
@@ -638,11 +692,14 @@ def test_same_files_give_the_same_bundle() -> None:
     ],
 )
 def test_bad_manifest_fails_the_whole_read(manifest: bytes) -> None:
-    assert isinstance(read_marketplace({CLAUDE: manifest}, None), FailedMarketplace)
+    assert isinstance(
+        read_marketplace(RepositoryArchive(files={CLAUDE: manifest}), None),
+        FailedMarketplace,
+    )
 
 
 def test_missing_manifest_fails() -> None:
-    result = read_marketplace({"README.md": b"hi"}, None)
+    result = read_marketplace(RepositoryArchive(files={"README.md": b"hi"}), None)
     assert isinstance(result, FailedMarketplace)
     assert CLAUDE in result.reason
 
@@ -668,6 +725,6 @@ def test_deeply_nested_plugin_json_blocks_only_its_entry() -> None:
 
 
 def test_deeply_nested_marketplace_json_fails_cleanly() -> None:
-    result = read_marketplace({CLAUDE: _DEEP}, None)
+    result = read_marketplace(RepositoryArchive(files={CLAUDE: _DEEP}), None)
     assert isinstance(result, FailedMarketplace)
     assert "nested too deeply" in result.reason

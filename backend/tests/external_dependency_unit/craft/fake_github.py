@@ -1,7 +1,6 @@
 import hashlib
 import io
 import json
-import tarfile
 import threading
 from urllib.parse import unquote, urlparse
 
@@ -9,6 +8,7 @@ import pytest
 import requests
 
 from onyx.utils import github
+from tests.unit.onyx.skills.marketplace_fixtures import tar_archive
 
 API = "https://api.github.fake"
 ARCHIVE = "https://codeload.github.fake"
@@ -24,19 +24,19 @@ class FakeRepository:
         self.private = private
         self.refs: dict[str, str] = {}
         self.commits: dict[str, dict[str, bytes]] = {}
+        # The symbolic links of each commit: path to target.
+        self.links: dict[str, dict[str, str]] = {}
 
     def resolve(self, ref: str) -> str | None:
         """The commit a branch, tag, HEAD or full SHA names, if any."""
         return self.refs.get(ref) or (ref if ref in self.commits else None)
 
     def tarball(self, owner: str, repo: str, sha: str) -> bytes:
-        out = io.BytesIO()
-        with tarfile.open(fileobj=out, mode="w:gz") as archive:
-            for path, data in sorted(self.commits[sha].items()):
-                info = tarfile.TarInfo(f"{owner}-{repo}-{sha[:7]}/{path}")
-                info.size = len(data)
-                archive.addfile(info, io.BytesIO(data))
-        return out.getvalue()
+        return tar_archive(
+            self.commits[sha],
+            wrapper=f"{owner}-{repo}-{sha[:7]}/",
+            links=self.links[sha],
+        )
 
 
 class FakeGitHub:
@@ -65,6 +65,7 @@ class FakeGitHub:
         *,
         ref: str = "main",
         private: bool = False,
+        links: dict[str, str] | None = None,
     ) -> str:
         repository = self.repositories.setdefault(
             (owner, repo), FakeRepository(private)
@@ -73,9 +74,22 @@ class FakeGitHub:
             owner.encode(),
             repo.encode(),
             str(len(repository.commits)).encode(),
-            *(part for path in sorted(files) for part in (path.encode(), files[path])),
+            *(
+                part
+                for path in sorted(files)
+                for part in (path.encode(errors="surrogateescape"), files[path])
+            ),
+            *(
+                part
+                for path, target in sorted((links or {}).items())
+                for part in (
+                    path.encode(errors="surrogateescape"),
+                    target.encode(errors="surrogateescape"),
+                )
+            ),
         )
         repository.commits[sha] = dict(files)
+        repository.links[sha] = dict(links or {})
         repository.refs[ref] = sha
         repository.refs["HEAD"] = sha
         return sha

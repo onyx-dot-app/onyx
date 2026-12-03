@@ -65,6 +65,11 @@ _UNUSED_PART_KEYS: Final[Mapping[PluginUnusedPart, str]] = {
 }
 
 
+class NoSkillOrMcpServerError(OnyxError):
+    """The bundle has no skill and no MCP server. The detail starts with
+    ``NO_SKILL_OR_MCP_SERVER`` and goes on with the warnings."""
+
+
 def unused_parts(
     file_paths: Iterable[str], manifest: Mapping[str, JsonValue]
 ) -> list[PluginUnusedPart]:
@@ -400,7 +405,9 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
                 servers[name] = entry
 
     if not skills and not servers:
-        raise _invalid(" ".join([NO_SKILL_OR_MCP_SERVER, *warnings]))
+        raise NoSkillOrMcpServerError(
+            OnyxErrorCode.INVALID_INPUT, " ".join([NO_SKILL_OR_MCP_SERVER, *warnings])
+        )
     return PluginBundle(
         content=normalized.content,
         manifest=manifest,

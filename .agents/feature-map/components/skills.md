@@ -977,8 +977,21 @@ the app from the same rule
     files (up to `_ARCHIVE_UNPACKED_MAX_BYTES`); other
     sources and hosts are not supported, with a reason that names the source
     kind or the host. `skills/ingest_from_github.py:read_repository_archive`
-    records symbolic links, and only an entry whose folder holds one is
-    blocked. `skills/marketplace/compare.py:needs_version` decides whether an
+    keeps files, symbolic links (path to target) and, by escaped path with a
+    reason, names or link targets that are not UTF-8; names and link targets
+    count toward `_ARCHIVE_UNPACKED_MAX_BYTES`. The repository-wide data has
+    no verdicts: `copy_repository_paths` follows links (`cp -RL`) only from
+    the paths one entry's bundle keeps (its whole folder; for a root entry of
+    listed skills, the listed paths, the MCP files and plugin.json), so a
+    link elsewhere never blocks an entry. A link that is absolute, leaves the
+    repository (lexical `..`), points to nothing or to a folder that holds
+    it, is part of a cycle, or comes after `_LINK_MAX_HOPS` others blocks the
+    entry with a reason that names it. The copy stops at the bundle limits
+    (`DEFAULT_TOTAL_MAX_BYTES` for contents, `ZIP_DIRECTORY_MAX_BYTES` for
+    the file list, `_PATH_MAX_BYTES` per path), so link fan-out cannot grow
+    the work. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a
+    bundle with no skill and no MCP server, which `build_entry_bundle` reports
+    as blocked or not supported. `skills/marketplace/compare.py:needs_version` decides whether an
     entry needs a stored bundle, and `plan_marketplace_sync` decides the writes.
     A synced plugin has the name of its entry, and the plan matches plugins
     to entries by that name (unique per marketplace); the plugin.json name
