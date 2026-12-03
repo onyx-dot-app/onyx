@@ -1,13 +1,12 @@
 /**
  * The state and transitions of the chat's right panel: its mode, its tabs,
- * width, Files search and seen files. The Files list, Sources and the
- * browser are fixed tabs, then the file tabs, so only the file tabs are
- * stored in order. Each fixed tab opens at most once and closes as any tab.
- * The browser's pages and its selected page come from its stream, not from
- * this state. The Files list and the file tabs follow the
- * output panel's shared tab rules; Sources and the browser stand apart.
- * The chat store applies the transitions per chat session; the shared view
- * applies them with useReducer.
+ * width, Files search and seen files. The open tabs are one ordered list:
+ * the Files list, Sources, the browser and the file tabs, each at the place
+ * where it opened, by the output panel's shared tab rules. The Files list,
+ * Sources and the browser open at most once each and cannot move. The
+ * browser's pages and its selected page come from its stream, not from this
+ * state. The chat store applies the transitions per chat session; the shared
+ * view applies them with useReducer.
  */
 import {
   closePanelTab,
@@ -50,26 +49,24 @@ export interface ChatFileTab {
   pinned: boolean;
 }
 
-// The shared tab rules take the Files list's ID and the open files
-type FilesPanelTab = string | ChatFileTab;
-const idOf = (tab: FilesPanelTab): string =>
+/** An open tab: the Files list, Sources, the browser or a file. */
+export type ChatPanelTab =
+  | typeof RIGHT_PANEL_FILES_TAB
+  | typeof RIGHT_PANEL_SOURCES_TAB
+  | typeof RIGHT_PANEL_BROWSER_TAB
+  | ChatFileTab;
+const idOf = (tab: ChatPanelTab): string =>
   typeof tab === "string" ? tab : rightPanelFileTab(tab.file);
-const isFile = (tab: FilesPanelTab): tab is ChatFileTab =>
-  typeof tab !== "string";
 
 export interface ChatRightPanelState {
   mode: OutputPanelMode;
-  // The open file tabs, in order: each with the file that it opened with,
-  // also when the Files list does not hold it
-  fileTabs: ChatFileTab[];
+  // The open tabs, in strip order. A file tab keeps the file that it opened
+  // with, also when the Files list does not hold it. While the browser is
+  // open, its pages show as tabs in its place and its view stays mounted;
+  // the browser selects the page that it shows.
+  tabs: ChatPanelTab[];
   // The active tab: the Files list, Sources, the browser or a file tab
   activeId: string;
-  // Whether the Files list and Sources have tabs
-  filesOpen: boolean;
-  sourcesOpen: boolean;
-  // Whether the chat's browser is open in the panel: its pages show as tabs
-  // and its view stays mounted. The browser selects the page that it shows.
-  browserOpen: boolean;
   // The Files list and the open file tabs by most recent use. It picks the
   // tab after a closed one, and the tab that the panel toggle shows again.
   history: string[];
@@ -85,11 +82,8 @@ export interface ChatRightPanelState {
 
 export const INITIAL_RIGHT_PANEL: ChatRightPanelState = {
   mode: "closed",
-  fileTabs: [],
+  tabs: [],
   activeId: RIGHT_PANEL_SOURCES_TAB,
-  filesOpen: false,
-  sourcesOpen: false,
-  browserOpen: false,
   history: [],
   proportion: DEFAULT_PANEL_PROPORTION,
   search: "",
@@ -111,7 +105,7 @@ export type ChatRightPanelAction =
   // the newest
   | ({ type: "openFile" } & ChatFileTab)
   // Closes a tab. A closed active tab gives way to the last shown Files tab,
-  // else Sources, else the browser; without one, the panel closes.
+  // else its neighbor; without one, the panel closes.
   | { type: "closeTab"; tabId: string }
   // Moves a file tab to another file tab's place, as a drop on that tab does
   | { type: "reorderTab"; tabId: string; overTabId: string }
@@ -126,72 +120,37 @@ export type ChatRightPanelAction =
   // The panel shows a file, such as a new version in its open tab
   | { type: "markSeen"; fileId: string };
 
-// The Files list, while open, and the file tabs
-function filesPanelTabs(state: ChatRightPanelState): FilesPanelTab[] {
-  return state.filesOpen
-    ? [RIGHT_PANEL_FILES_TAB, ...state.fileTabs]
-    : state.fileTabs;
-}
-
+/** Opens `target` at the end, unless it is open, and shows it. */
 function activate(
   state: ChatRightPanelState,
-  target: FilesPanelTab
+  target: ChatPanelTab
 ): ChatRightPanelState {
   const mode = state.mode === "closed" ? "medium" : state.mode;
-  if (target === RIGHT_PANEL_SOURCES_TAB || target === RIGHT_PANEL_BROWSER_TAB)
-    return state.mode === mode &&
-      state.activeId === target &&
-      (target !== RIGHT_PANEL_SOURCES_TAB || state.sourcesOpen)
-      ? state
-      : {
-          ...state,
-          mode,
-          activeId: target,
-          sourcesOpen: state.sourcesOpen || target === RIGHT_PANEL_SOURCES_TAB,
-        };
-  const filesOpen = state.filesOpen || target === RIGHT_PANEL_FILES_TAB;
-  const opened = openPanelTab<FilesPanelTab>(
-    { tabs: filesPanelTabs({ ...state, filesOpen }), history: state.history },
+  const id = idOf(target);
+  if (
+    typeof target === "string" &&
+    state.mode === mode &&
+    state.activeId === id &&
+    state.tabs.includes(target)
+  )
+    return state;
+  const opened = openPanelTab(
+    { tabs: state.tabs, history: state.history },
     target,
     idOf
   );
   return {
     ...state,
     mode,
-    filesOpen,
     // An open artifact's tab takes the version that opens it
-    fileTabs: opened.tabs
-      .filter(isFile)
-      .map((tab) =>
-        isFile(target) && idOf(tab) === idOf(target) ? target : tab
-      ),
-    activeId: idOf(target),
-    history: opened.history,
+    tabs:
+      typeof target === "string"
+        ? opened.tabs
+        : opened.tabs.map((tab) => (idOf(tab) === id ? target : tab)),
+    activeId: id,
+    // The history holds only Files tabs
+    history: isFilesTab(id) ? opened.history : state.history,
   };
-}
-
-/**
- * The panel after its active tab closes: on the last shown Files tab, else
- * the first open one, else Sources, else the browser, else closed.
- */
-function leaveClosedTab(state: ChatRightPanelState): ChatRightPanelState {
-  const filesTab = filesPanelTabs(state)[0];
-  const next =
-    state.history[0] ??
-    (filesTab !== undefined
-      ? idOf(filesTab)
-      : state.sourcesOpen
-        ? RIGHT_PANEL_SOURCES_TAB
-        : state.browserOpen
-          ? RIGHT_PANEL_BROWSER_TAB
-          : null);
-  return next === null
-    ? { ...state, mode: "closed" }
-    : { ...state, activeId: next };
-}
-
-function isOpenFileTab(state: ChatRightPanelState, tabId: string): boolean {
-  return state.fileTabs.some((file) => idOf(file) === tabId);
 }
 
 function markSeen(
@@ -211,63 +170,51 @@ export function rightPanelReducer(
   action: ChatRightPanelAction
 ): ChatRightPanelState {
   const open = state.mode !== "closed";
+  const openTab = (tabId: string | undefined) =>
+    state.tabs.find((tab) => idOf(tab) === tabId);
   switch (action.type) {
-    case "showTab":
-      return action.tabId === RIGHT_PANEL_FILES_TAB ||
-        action.tabId === RIGHT_PANEL_SOURCES_TAB ||
-        (action.tabId === RIGHT_PANEL_BROWSER_TAB && state.browserOpen) ||
-        isOpenFileTab(state, action.tabId)
-        ? activate(state, action.tabId)
-        : state;
+    case "showTab": {
+      const target =
+        openTab(action.tabId) ??
+        (action.tabId === RIGHT_PANEL_FILES_TAB ||
+        action.tabId === RIGHT_PANEL_SOURCES_TAB
+          ? action.tabId
+          : undefined);
+      return target === undefined ? state : activate(state, target);
+    }
     case "openBrowser":
-      return activate(
-        state.browserOpen ? state : { ...state, browserOpen: true },
-        RIGHT_PANEL_BROWSER_TAB
-      );
+      return activate(state, RIGHT_PANEL_BROWSER_TAB);
     case "resumeBrowser": {
-      if (state.browserOpen) return state;
-      const resumed = { ...state, browserOpen: true };
+      if (state.tabs.includes(RIGHT_PANEL_BROWSER_TAB)) return state;
+      const resumed: ChatRightPanelState = {
+        ...state,
+        tabs: [...state.tabs, RIGHT_PANEL_BROWSER_TAB],
+      };
       return action.show && open
         ? activate(resumed, RIGHT_PANEL_BROWSER_TAB)
         : resumed;
     }
     case "showFiles":
       // The history leads with the active tab when it is a Files tab
-      return activate(state, state.history[0] ?? RIGHT_PANEL_FILES_TAB);
-    case "openFile":
+      return activate(
+        state,
+        openTab(state.history[0]) ?? RIGHT_PANEL_FILES_TAB
+      );
+    case "openFile": {
+      const seen = markSeen(state, [action.file.file_id]);
       // A file that opens the panel opens its Files list too
       return activate(
-        {
-          ...markSeen(state, [action.file.file_id]),
-          filesOpen: state.filesOpen || !open,
-        },
-        {
-          file: action.file,
-          pinned: action.pinned,
-        }
+        open || seen.tabs.includes(RIGHT_PANEL_FILES_TAB)
+          ? seen
+          : { ...seen, tabs: [...seen.tabs, RIGHT_PANEL_FILES_TAB] },
+        { file: action.file, pinned: action.pinned }
       );
+    }
     case "closeTab": {
-      const active = open && state.activeId === action.tabId;
-      if (
-        action.tabId === RIGHT_PANEL_BROWSER_TAB ||
-        action.tabId === RIGHT_PANEL_SOURCES_TAB
-      ) {
-        const browser = action.tabId === RIGHT_PANEL_BROWSER_TAB;
-        if (!(browser ? state.browserOpen : state.sourcesOpen)) return state;
-        const closed = browser
-          ? { ...state, browserOpen: false }
-          : { ...state, sourcesOpen: false };
-        return active ? leaveClosedTab(closed) : closed;
-      }
-      if (
-        !(action.tabId === RIGHT_PANEL_FILES_TAB
-          ? state.filesOpen
-          : isOpenFileTab(state, action.tabId))
-      )
-        return state;
-      const closed = closePanelTab<FilesPanelTab>(
+      if (openTab(action.tabId) === undefined) return state;
+      const closed = closePanelTab(
         {
-          tabs: filesPanelTabs(state),
+          tabs: state.tabs,
           activeId: state.activeId,
           history: state.history,
         },
@@ -276,36 +223,38 @@ export function rightPanelReducer(
       );
       const next = {
         ...state,
-        filesOpen: closed.tabs.includes(RIGHT_PANEL_FILES_TAB),
-        fileTabs: closed.tabs.filter(isFile),
-        history: closed.history,
+        tabs: closed.tabs,
+        history: closed.history.filter(isFilesTab),
       };
-      if (!active) return next;
       return closed.activeId === null
-        ? leaveClosedTab(next)
+        ? { ...next, mode: "closed" }
         : { ...next, activeId: closed.activeId };
     }
-    case "reorderTab":
-      return isOpenFileTab(state, action.tabId) &&
-        isOpenFileTab(state, action.overTabId)
+    case "reorderTab": {
+      const tab = openTab(action.tabId);
+      const over = openTab(action.overTabId);
+      // Only file tabs move, among themselves
+      return typeof tab === "object" && typeof over === "object"
         ? {
             ...state,
-            fileTabs: movePanelTab(
-              state.fileTabs,
+            tabs: movePanelTab(
+              state.tabs,
               action.tabId,
-              state.fileTabs.findIndex(
-                (file) => idOf(file) === action.overTabId
-              ),
+              state.tabs.indexOf(over),
               idOf
             ),
           }
         : state;
+    }
     case "closePanel":
       return open ? { ...state, mode: "closed" } : state;
-    case "hideSources":
-      if (open && state.activeId === RIGHT_PANEL_SOURCES_TAB)
-        return { ...state, mode: "closed", sourcesOpen: false };
-      return state.sourcesOpen ? { ...state, sourcesOpen: false } : state;
+    case "hideSources": {
+      if (!state.tabs.includes(RIGHT_PANEL_SOURCES_TAB)) return state;
+      const tabs = state.tabs.filter((tab) => tab !== RIGHT_PANEL_SOURCES_TAB);
+      return open && state.activeId === RIGHT_PANEL_SOURCES_TAB
+        ? { ...state, mode: "closed", tabs }
+        : { ...state, tabs };
+    }
     case "setMode":
       return open ? { ...state, mode: action.mode } : state;
     case "setProportion":

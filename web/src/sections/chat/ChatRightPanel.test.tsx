@@ -24,6 +24,7 @@ import {
   useSourcesShown,
 } from "@/app/app/stores/useChatSessionStore";
 import {
+  RIGHT_PANEL_BROWSER_TAB,
   RIGHT_PANEL_SOURCES_TAB,
   type ChatRightPanelAction,
 } from "@/lib/chat/rightPanel";
@@ -394,7 +395,7 @@ test("an older version's card opens that version in the artifact's tab, which sa
     "original",
     expect.any(AbortSignal)
   );
-  expect(panel().fileTabs).toHaveLength(1);
+  expect(panel().tabs.filter((tab) => typeof tab === "object")).toHaveLength(1);
   expect(screen.getByRole("tab", { name: "Final report" })).toBeVisible();
   expect(screen.queryByRole("tab", { name: /v\d of/ })).toBeNull();
 });
@@ -567,7 +568,7 @@ test("only file tabs move, and the strip announces only real moves", async () =>
   update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
   act(() => openPublishedFileInChat(REPORT));
   act(() => openPublishedFileInChat(CHART));
-  const fileTabs = () => panel().fileTabs;
+  const fileTabs = () => panel().tabs.filter((tab) => typeof tab === "object");
   const order = fileTabs();
   const moved = () => screen.queryByText(/^Tab moved to position/);
 
@@ -1126,7 +1127,9 @@ test("a card saved without an artifact shares its listed file's tab, and Escape 
     screen.getByRole("button", { name: "Open Q3 report" }).click();
   });
 
-  expect(panel().fileTabs).toEqual([{ file: REPORT, pinned: false }]);
+  expect(panel().tabs.filter((tab) => typeof tab === "object")).toEqual([
+    { file: REPORT, pinned: false },
+  ]);
   fireEvent.keyDown(await preview("Q3 report"), { key: "Escape" });
   expect(screen.getByRole("button", { name: "Open Q3 report" })).toHaveFocus();
 });
@@ -1405,7 +1408,7 @@ describe("the chat's browser", () => {
       within(strip)
         .getAllByRole("tab")
         .map((tab) => tab.getAttribute("aria-label") ?? tab.textContent)
-    ).toEqual(["Files", "Sources", "Example Domain", "docs.example.org"]);
+    ).toEqual(["Sources", "Files", "Example Domain", "docs.example.org"]);
     const example = screen.getByRole("tab", { name: "Example Domain" });
     expect(example).toHaveAttribute("aria-selected", "true");
     for (const name of ["Example Domain", "docs.example.org"])
@@ -1485,7 +1488,7 @@ describe("the chat's browser", () => {
       "aria-selected",
       "true"
     );
-    expect(panel().browserOpen).toBe(false);
+    expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false);
     expect(socket().readyState).toBe(3);
   });
 
@@ -1500,11 +1503,11 @@ describe("the chat's browser", () => {
       within(strip)
         .getAllByRole("tab")
         .map((tab) => tab.getAttribute("aria-label") ?? tab.textContent);
-    expect(tabNames()).toEqual(["Files", "Sources", "Browser"]);
+    expect(tabNames()).toEqual(["Sources", "Files", "Browser"]);
 
     // Opening Files again shows its one tab
     update({ type: "showFiles" });
-    expect(tabNames()).toEqual(["Files", "Sources", "Browser"]);
+    expect(tabNames()).toEqual(["Sources", "Files", "Browser"]);
     expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute(
       "aria-selected",
       "true"
@@ -1515,6 +1518,66 @@ describe("the chat's browser", () => {
     act(() => screen.getByRole("button", { name: "Close Sources" }).click());
     expect(tabNames()).toEqual(["Browser"]);
     expect(panel().mode).not.toBe("closed");
+  });
+
+  test("every tab opens at the strip's end, Files from the + menu too, and an open tab shows in place", async () => {
+    renderChat([[REPORT]]);
+    update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+    act(() => openPublishedFileInChat(REPORT));
+    act(() => openBrowserInChat("session"));
+    await flush();
+    act(() => socket().open());
+    receive({ type: "tabs", tabs: [PAGE, DOCS_PAGE], selected: "t1" });
+    const tabNames = () =>
+      within(screen.getByRole("tablist"))
+        .getAllByRole("tab")
+        .map((tab) => tab.getAttribute("aria-label") ?? tab.textContent);
+    const openFromMenu = async (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "Open a tab" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name }));
+    };
+    expect(tabNames()).toEqual([
+      "Sources",
+      "Q3 report",
+      "Example Domain",
+      "docs.example.org",
+    ]);
+
+    await openFromMenu("Files");
+    const order = [
+      "Sources",
+      "Q3 report",
+      "Example Domain",
+      "docs.example.org",
+      "Files",
+    ];
+    expect(tabNames()).toEqual(order);
+    expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+
+    await openFromMenu("Sources");
+    expect(tabNames()).toEqual(order);
+    expect(screen.getByRole("tab", { name: "Sources" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+
+    // A page that the browser adds joins the browser's pages
+    receive({
+      type: "tabs",
+      tabs: [PAGE, DOCS_PAGE, { ...PAGE, id: "t3", title: "Agent page" }],
+      selected: "t3",
+    });
+    expect(tabNames()).toEqual([
+      "Sources",
+      "Q3 report",
+      "Example Domain",
+      "docs.example.org",
+      "Agent page",
+      "Files",
+    ]);
   });
 
   test("an incognito chat's + menu offers no browser", async () => {
@@ -1580,7 +1643,7 @@ describe("the chat's browser", () => {
     await flush();
     // Closing the browser before it connects drops the new page
     act(() => screen.getByRole("button", { name: "Close Browser" }).click());
-    expect(panel().browserOpen).toBe(false);
+    expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false);
     act(() => openBrowserInChat("session"));
     await flush();
     act(() => socket().open());
@@ -1713,7 +1776,7 @@ describe("the chat's browser", () => {
       act(() =>
         screen.getByRole("button", { name: "Close docs.example.org" }).click()
       );
-      expect(panel().browserOpen).toBe(false);
+      expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false);
       expect(
         screen.queryByRole("tab", { name: "Example Domain" })
       ).not.toBeInTheDocument();
@@ -1789,7 +1852,7 @@ describe("the chat's browser", () => {
       );
       await flush();
       expect(resumeSocket().readyState).toBe(3);
-      expect(panel().browserOpen).toBe(true);
+      expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
       expect(panel().activeId).toBe("browser");
       // The view connects and lists the pages
       act(() => socket().open());
@@ -1817,7 +1880,7 @@ describe("the chat's browser", () => {
         )
       );
       await flush();
-      expect(panel().browserOpen).toBe(false);
+      expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false);
 
       update({ type: "closePanel" });
       update({ type: "showFiles" });
@@ -1826,7 +1889,7 @@ describe("the chat's browser", () => {
         resumeSocket().receive({ type: "tabs", tabs: [], selected: null })
       );
       await flush();
-      expect(panel().browserOpen).toBe(false);
+      expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false);
       expect(viewSockets()).toHaveLength(0);
     });
 
@@ -1841,7 +1904,7 @@ describe("the chat's browser", () => {
         resumeSocket().receive({ type: "tabs", tabs: [PAGE], selected: "t1" })
       );
       await flush();
-      expect(panel().browserOpen).toBe(true);
+      expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
       expect(panel().activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
     });
   });

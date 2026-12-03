@@ -98,7 +98,8 @@ interface ChatRightPanelProps {
 /**
  * The chat's right panel, built from the output panel:
  * a tab strip with the Files list, Sources, a tab per page of the chat's
- * browser and a tab per open file, a URL bar, and the active tab's content, beside the page at a width the user can
+ * browser and a tab per open file, in the order that they opened, a URL bar,
+ * and the active tab's content, beside the page at a width the user can
  * drag, or over it at full size. On a workspace too narrow for both it covers
  * the page. A toggle at the workspace's top end, over the chat's header or
  * the open panel, opens and closes it; a chat shows it with or without files.
@@ -123,24 +124,28 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   // and the artifact's newest version
   const fileTabs = useMemo(
     () =>
-      state.fileTabs.map(({ file, pinned }) => {
+      state.tabs.flatMap((tab) => {
+        if (typeof tab === "string") return [];
+        const { file, pinned } = tab;
         const newest = newestVersion(file, files);
         const shownVersion = pinned ? file : newest;
         // A rename reaches the list, not the file that the tab opened with
         const name =
           files.find((listed) => artifactKey(listed) === artifactKey(file))
             ?.name ?? file.name;
-        return {
-          id: rightPanelFileTab(file),
-          file:
-            shownVersion.name === name
-              ? shownVersion
-              : { ...shownVersion, name },
-          newest,
-          pinned,
-        };
+        return [
+          {
+            id: rightPanelFileTab(file),
+            file:
+              shownVersion.name === name
+                ? shownVersion
+                : { ...shownVersion, name },
+            newest,
+            pinned,
+          },
+        ];
       }),
-    [state.fileTabs, files]
+    [state.tabs, files]
   );
   const fileByTab = new Map(fileTabs.map((tab) => [tab.id, tab.file]));
 
@@ -168,46 +173,11 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         : RIGHT_PANEL_FILES_TAB;
   const shownFile = fileByTab.get(shown);
   const shownPinned = fileTabs.some((tab) => tab.id === shown && tab.pinned);
-  // Files and Sources lead the strip while open, then a tab per page of the open browser, as T3 Code lists its browser
-  // tabs among its other tabs: a globe, the page's title or host, a close
-  // button
-  const fixedTabs: PanelTabItem[] = [
-    ...(state.filesOpen
-      ? [
-          {
-            id: RIGHT_PANEL_FILES_TAB,
-            label: t("filesTab.label"),
-            icon: SvgFiles,
-            movable: false,
-          },
-        ]
-      : []),
-    ...(state.sourcesOpen
-      ? [
-          {
-            id: RIGHT_PANEL_SOURCES_TAB,
-            label: t("sourcesTab.label"),
-            icon: SvgSearchMenu,
-            movable: false,
-          },
-        ]
-      : []),
-    ...browser.tabs.map(
-      (tab): PanelTabItem => ({
-        id: tab.id,
-        label: tab.title ?? t("browserTab.label"),
-        // The agent's pages show its icon; the user's pages, a globe
-        icon: tab.agent ? SvgAgent : SvgGlobe,
-        movable: false,
-      })
-    ),
-  ];
   // Tabs of one shown name show their path. A tab of an older version says
   // which version it shows.
   const sharingALabel = filesSharingALabel(fileTabs.map((tab) => tab.file));
-  const tabs: PanelTabItem[] = [
-    ...fixedTabs,
-    ...fileTabs.map(({ id, file, newest }): PanelTabItem => {
+  const fileTabItems = new Map(
+    fileTabs.map(({ id, file, newest }): [string, PanelTabItem] => {
       const name = sharingALabel.has(file.file_id)
         ? publishedFilePath(file)
         : publishedFileLabel(file);
@@ -216,28 +186,67 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         icon: getFileIcon(file.name),
         movable: true,
       };
-      if (newest.file_id === file.file_id) return { ...tab, label: name };
+      if (newest.file_id === file.file_id) return [id, { ...tab, label: name }];
       const values = {
         name,
         version: file.version ?? 1,
         latest: newest.version ?? 1,
       };
-      return {
-        ...tab,
-        label: t.markup("fileTab.olderVersion", {
-          ...values,
-          isolate: (chunks) => chunks,
-        }),
-        // The name shows in its own direction, apart from the sentence
-        content: richNodes(
-          t.rich("fileTab.olderVersion", {
+      return [
+        id,
+        {
+          ...tab,
+          label: t.markup("fileTab.olderVersion", {
             ...values,
-            isolate: (chunks) => <bdi>{chunks}</bdi>,
-          })
-        ),
-      };
-    }),
-  ];
+            isolate: (chunks) => chunks,
+          }),
+          // The name shows in its own direction, apart from the sentence
+          content: richNodes(
+            t.rich("fileTab.olderVersion", {
+              ...values,
+              isolate: (chunks) => <bdi>{chunks}</bdi>,
+            })
+          ),
+        },
+      ];
+    })
+  );
+  // The strip follows the panel's tab order. The open browser shows a tab
+  // per page in its place, as T3 Code lists its browser tabs among its other
+  // tabs: a globe, the page's title or host, a close button. Only file tabs
+  // move.
+  const tabs = state.tabs.flatMap((tab): PanelTabItem[] => {
+    if (tab === RIGHT_PANEL_FILES_TAB)
+      return [
+        {
+          id: RIGHT_PANEL_FILES_TAB,
+          label: t("filesTab.label"),
+          icon: SvgFiles,
+          movable: false,
+        },
+      ];
+    if (tab === RIGHT_PANEL_SOURCES_TAB)
+      return [
+        {
+          id: RIGHT_PANEL_SOURCES_TAB,
+          label: t("sourcesTab.label"),
+          icon: SvgSearchMenu,
+          movable: false,
+        },
+      ];
+    if (tab === RIGHT_PANEL_BROWSER_TAB)
+      return browser.tabs.map(
+        (page): PanelTabItem => ({
+          id: page.id,
+          label: page.title ?? t("browserTab.label"),
+          // The agent's pages show its icon; the user's pages, a globe
+          icon: page.agent ? SvgAgent : SvgGlobe,
+          movable: false,
+        })
+      );
+    const item = fileTabItems.get(rightPanelFileTab(tab.file));
+    return item ? [item] : [];
+  });
   const retainedTabs = new Set(
     retainedFileViewers(
       [shown, ...state.history].filter((tabId) => fileByTab.has(tabId))

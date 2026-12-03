@@ -381,7 +381,8 @@ export function useChatBrowserTabs({
   onInsideChange,
 }: UseChatBrowserTabsOptions): ChatBrowserTabs {
   const tb = useTranslations("chat.browser");
-  const browserSessionId = state.browserOpen ? sessionId : null;
+  const browserInPanel = state.tabs.includes(RIGHT_PANEL_BROWSER_TAB);
+  const browserSessionId = browserInPanel ? sessionId : null;
   const browserOpen = browserSessionId !== null;
   const onDownload = useCallback(
     ({ fileName }: BrowserDownload, downloadSessionId: string) => {
@@ -478,14 +479,14 @@ export function useChatBrowserTabs({
   const panelTabRef = useRef({
     activeId: state.activeId,
     changes: 0,
-    browserOpen: state.browserOpen,
+    browserOpen: browserInPanel,
   });
   useEffect(() => {
     const tab = panelTabRef.current;
     if (tab.activeId !== state.activeId) tab.changes += 1;
     tab.activeId = state.activeId;
-    tab.browserOpen = state.browserOpen;
-  }, [state.activeId, state.browserOpen]);
+    tab.browserOpen = browserInPanel;
+  }, [state.activeId, browserInPanel]);
   const resume = useEffectEvent((show: boolean) => {
     if (show) insideChange();
     dispatch({ type: "resumeBrowser", show });
