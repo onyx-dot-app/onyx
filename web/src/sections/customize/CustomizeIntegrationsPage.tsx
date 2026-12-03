@@ -3,15 +3,9 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@opal/components";
-import { SvgPlug } from "@opal/icons";
 import { SvgUnPlugged } from "@opal/illustrations";
 import SvgNoResult from "@opal/illustrations/no-result";
-import {
-  useNavigation,
-  useParams,
-  usePathname,
-  useSearchParams,
-} from "@opal/navigation";
+import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import { groupIntegrations } from "@/lib/customize/integrations";
 import {
   addIntegrationHref,
@@ -25,14 +19,10 @@ import { MemberIntegration } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
-import AddIntegrationForm, {
-  parseAddIntegrationStart,
-} from "@/sections/integrations/AddIntegrationForm";
+import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import { useIntegrationCatalog } from "@/sections/integrations/useIntegrationCatalog";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
-import { useListCrumb } from "@/sections/customize/useListCrumb";
-import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useIntegrationChange } from "@/sections/customize/IntegrationAccessControls";
 import {
   CustomizeCatalog,
@@ -60,7 +50,6 @@ export default function CustomizeIntegrationsPage() {
   const subtitle = useTranslations("customize.skills");
   const groupTitle = useCatalogGroupTitle();
   const kindLabel = useTranslations("customize.integrations.kind");
-  const pageCopy = useTranslations("customize.integrationPage");
   const change = useIntegrationChange();
 
   const integrations = data ?? [];
@@ -73,41 +62,13 @@ export default function CustomizeIntegrationsPage() {
     item.name.toLocaleLowerCase(locale).includes(search)
   );
 
-  // `/new` opens the add form: filled from a link, a custom API, one catalog
-  // app, or an MCP server.
-  const searchParams = useSearchParams();
-  const listCrumb = useListCrumb("integrations");
-  const addStart = openAdd
-    ? parseAddIntegrationStart(
-        searchParams,
-        (id) => presets.find((item) => item.id === id)?.preset
-      )
-    : null;
   const toList = () => navigation.go(customizeTabHref("integrations"));
 
   // An integration and the add form are subpages; the installed ones are in
   // the sidebar, so the page itself is the catalog.
   if (Number.isInteger(selected) && selected > 0)
     return <CustomizeIntegrationPage key={selected} integrationId={selected} />;
-  if (openAdd)
-    return addStart ? (
-      <AddIntegrationForm
-        key={searchParams.toString()}
-        from="customize"
-        start={addStart}
-        onClose={toList}
-        page={{ trail: [listCrumb], icon: SvgPlug }}
-      />
-    ) : (
-      // A link to a preset that is added or gone.
-      <CustomizePanel
-        trail={[listCrumb]}
-        icon={SvgPlug}
-        title={pageCopy("title")}
-        loading={catalog.loading}
-        error={pageCopy("loadFailed")}
-      />
-    );
+  if (openAdd) return <AddIntegrationPage from="customize" onClose={toList} />;
 
   const card = (integration: MemberIntegration): CatalogCard => ({
     id: String(integration.id),

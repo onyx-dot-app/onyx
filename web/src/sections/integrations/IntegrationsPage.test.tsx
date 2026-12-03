@@ -28,7 +28,8 @@ jest.mock("next/navigation", () => ({
     "@tests/setup/mocks/nextNavigation"
   ).nextNavigationMock,
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
-  usePathname: () => "/admin/integrations",
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
@@ -81,6 +82,60 @@ beforeEach(() => {
   mockScopedManager = false;
 });
 afterEach(() => jest.restoreAllMocks());
+
+const ZENDESK_PRESET = {
+  id: "ZENDESK",
+  name: "Zendesk",
+  auth_methods: ["oauth2"],
+  required_org_credential_fields: [],
+  setup_steps: [],
+  setup_url: null,
+  callback_url: null,
+  scopes: [],
+};
+
+// ── Catalog apps ─────────────────────────────────────────────────────────────
+
+test("the Add menu offers each catalog app that is not added yet", async () => {
+  mockList({
+    "/api/admin/integrations/presets": [
+      ZENDESK_PRESET,
+      { ...ZENDESK_PRESET, id: "LINEAR", name: "Linear" },
+    ],
+    "/api/admin/integrations": [{ ...linear, preset_id: "LINEAR" }, reports],
+  });
+  const user = setupUser();
+  render(<IntegrationsPage />);
+
+  await user.click(await screen.findByRole("button", { name: copy.add.label }));
+  await user.click(
+    await screen.findByRole("menuitem", { name: copy.add.menu.fromCatalog })
+  );
+  expect(
+    screen.queryByRole("menuitem", { name: "Linear" })
+  ).not.toBeInTheDocument();
+  await user.click(await screen.findByRole("menuitem", { name: "Zendesk" }));
+
+  await waitFor(() =>
+    expect(window.location.pathname + window.location.search).toBe(
+      "/admin/integrations/new?preset=ZENDESK"
+    )
+  );
+});
+
+test("a link to a catalog app opens its add form", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?preset=ZENDESK"
+  );
+  mockList({ "/api/admin/integrations/presets": [ZENDESK_PRESET] });
+  render(<IntegrationsPage />);
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Add Zendesk" })
+  ).toBeVisible();
+});
 
 // ── List ─────────────────────────────────────────────────────────────────────
 

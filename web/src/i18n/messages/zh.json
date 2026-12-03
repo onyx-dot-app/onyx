@@ -10220,7 +10220,9 @@
         },
         "menu": {
           "mcpServer": "MCP 服务器",
-          "customApi": "自定义 API"
+          "customApi": "自定义 API",
+          "fromCatalog": "从目录",
+          "searchCatalog": "搜索目录应用"
         },
         "modal": {
           "mcp_server": {

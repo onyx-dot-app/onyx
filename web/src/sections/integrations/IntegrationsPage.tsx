@@ -12,14 +12,9 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
-import { SvgPlug, SvgXCircle } from "@opal/icons";
+import { SvgXCircle } from "@opal/icons";
 import { SvgUnPlugged } from "@opal/illustrations";
-import {
-  useNavigation,
-  useParams,
-  usePathname,
-  useSearchParams,
-} from "@opal/navigation";
+import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useScreenSize } from "@opal/hooks";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -44,10 +39,7 @@ import {
   useKindBadge,
 } from "@/sections/integrations/integrationLabels";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
-import { useListCrumb } from "@/sections/customize/useListCrumb";
-import AddIntegrationForm, {
-  parseAddIntegrationStart,
-} from "@/sections/integrations/AddIntegrationForm";
+import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
 import IntegrationDetailPage from "@/sections/integrations/IntegrationDetailPage";
 import IntegrationInstallSetting from "@/sections/integrations/IntegrationInstallSetting";
 import RequestedIntegrations, {
@@ -62,15 +54,11 @@ import { useIntegrationStateReason } from "@/sections/customize/IntegrationAcces
  * subpages in its place, from the URL. */
 export default function IntegrationsPage() {
   const t = useTranslations("admin.integrations");
-  const listCrumb = useListCrumb("integrations");
   const locale = useLocale();
   const navigation = useNavigation();
   const params = useParams<{ integrationId?: string }>();
-  const searchParams = useSearchParams();
   const openId = parsePositiveId(params.integrationId);
-  const addStart = usePathname().endsWith("/new")
-    ? parseAddIntegrationStart(searchParams)
-    : null;
+  const openAdd = usePathname().endsWith("/new");
   const toList = () => navigation.go(ADMIN_ROUTES.INTEGRATIONS.path);
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
@@ -184,16 +172,7 @@ export default function IntegrationsPage() {
   // An integration and the add form are subpages in place of the list.
   if (openId !== null)
     return <IntegrationDetailPage key={openId} integrationId={openId} />;
-  if (addStart)
-    return (
-      <AddIntegrationForm
-        key={searchParams.toString()}
-        from="admin"
-        start={addStart}
-        onClose={toList}
-        page={{ trail: [listCrumb], icon: SvgPlug }}
-      />
-    );
+  if (openAdd) return <AddIntegrationPage from="admin" onClose={toList} />;
 
   return (
     <AdminListLayout

@@ -10220,7 +10220,9 @@
         },
         "menu": {
           "mcpServer": "Servidor MCP",
-          "customApi": "API personalizada"
+          "customApi": "API personalizada",
+          "fromCatalog": "Do catálogo",
+          "searchCatalog": "Pesquisar apps do catálogo"
         },
         "modal": {
           "mcp_server": {

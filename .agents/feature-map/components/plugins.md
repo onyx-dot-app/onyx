@@ -35,9 +35,9 @@ Group or user restriction needs EE.
   available and locked while `needs_setup`; `PUT .../installation-policy`
   and `PUT .../group-settings` refuse a change then, and the stored setting applies after setup); a type filter and
   search. The "Add"
-  menu (here and on the Customize Integrations tab) has MCP server and Custom
-  API. Built-in apps (presets) are added from the Customize Integrations
-  catalog: a card opens the add form at that preset's setup (`start.kind:
+  menu (here and on the Customize Integrations tab) has MCP server, Custom
+  API and From catalog. Built-in apps (presets) are added from From catalog
+  or the Customize Integrations catalog: each opens the add form at that preset's setup (`start.kind:
   "preset"`), with or without Craft. Onyx suggests no
   public MCP servers; admins add those themselves.
   The catalog (`sections/integrations/useIntegrationCatalog.ts`) leaves out a preset whose `preset_id` is in `GET /admin/integrations`,
@@ -47,9 +47,11 @@ Group or user restriction needs EE.
   `POST /admin/integrations`. On both lists the form is a subpage
   under an Integrations > Create breadcrumb, at
   `/app/customize/integrations/new` or `/admin/integrations/new` (`?kind=api`,
-  `?preset=<id>` on Customize, or the prefill of a plugin link;
-  `lib/customize/paths.ts:addIntegrationHref`, parsed by
-  `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart`). The admin integration
+  `?preset=<id>`, or the prefill of a plugin link;
+  `lib/customize/paths.ts:addIntegrationHref`). Both lists render
+  `sections/integrations/AddIntegrationPage.tsx`, which parses the URL with
+  `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart` and shows "not available"
+  for a catalog app that is already added. The admin integration
   page (`sections/integrations/IntegrationDetailPage.tsx`) is a subpage that
   `sections/integrations/IntegrationsPage.tsx` renders in place of the list;
   `web/src/app/admin/integrations/layout.tsx` keeps that page mounted. Only a

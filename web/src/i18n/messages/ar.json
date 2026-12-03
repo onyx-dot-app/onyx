@@ -10220,7 +10220,9 @@
         },
         "menu": {
           "mcpServer": "خادم MCP",
-          "customApi": "واجهة API مخصصة"
+          "customApi": "واجهة API مخصصة",
+          "fromCatalog": "من الكتالوج",
+          "searchCatalog": "ابحث في تطبيقات الكتالوج"
         },
         "modal": {
           "mcp_server": {

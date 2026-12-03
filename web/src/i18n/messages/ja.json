@@ -10220,7 +10220,9 @@
         },
         "menu": {
           "mcpServer": "MCP サーバー",
-          "customApi": "カスタム API"
+          "customApi": "カスタム API",
+          "fromCatalog": "カタログから",
+          "searchCatalog": "カタログアプリを検索"
         },
         "modal": {
           "mcp_server": {
