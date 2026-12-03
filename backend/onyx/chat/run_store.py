@@ -372,8 +372,9 @@ def agent_result_message(
 
 
 def _is_question(request: PendingToolInput) -> bool:
-    """Only the question tool requests a result in chat; the run's
-    ToolApprovals opens every request that gates execution."""
+    """The question tool, and a call that waits for the user to connect an
+    integration, request a result in chat. The run's ToolApprovals opens
+    every request that gates execution."""
     return request.mode == InputMode.RESULT and not request.approval
 
 

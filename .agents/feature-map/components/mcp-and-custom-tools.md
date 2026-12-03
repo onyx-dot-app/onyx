@@ -837,7 +837,8 @@ default agent, is Blocked.
     A run parks when it is suspended and idle and all of its waits are on
     people (`chat/run_store.py:ChatRunStore.may_park`): its approval requests
     in `Run.pending_inputs`, its questions there (a `RESULT` request that no
-    `ToolApprovals` opened; only the root question tool makes one), its
+    `ToolApprovals` opened; the root question tool makes one, and so does a
+    root call that waits for the user to connect an integration), its
     unfinished foreground children and, for a
     subagent, its unfinished delegated runs, each of them parked. A wait on a
     run that still runs keeps the waiter resident. One park pass in
