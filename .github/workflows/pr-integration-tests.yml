@@ -284,7 +284,7 @@ jobs:
           # indexing starts the mock services, cli needs the CLI binary, and
           # gateway_clients runs its own api_server.
           solo_dirs="indexing cli gateway_clients reindex_port"
-          declare -A splits=([indexing]=3 [reindex_port]=3)
+          declare -A splits=([indexing]=5 [reindex_port]=6)
           # The other suites run as one pool, and the code mode suites as a
           # second pool. pytest-split cuts each pool into jobs of equal
           # duration with backend/tests/integration/.test_durations.
@@ -897,19 +897,23 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.onyx-lite.yml -f docker-compose.dev.yml down -v
 
   multitenant-tests:
+    name: multitenant-tests (${{ matrix.group }}/3)
     needs: [changes, build-model-server-image, build-devcontainer-image]
     # The daily run covers only the reindex port suite.
     if: needs.changes.outputs.integration == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on:
       [
         runs-on,
-        runner=8cpu-linux-arm64,
-        "run-id=${{ github.run_id }}-multitenant-tests",
+        runner=4cpu-linux-arm64,
+        "run-id=${{ github.run_id }}-multitenant-tests-${{ matrix.group }}",
         "extras=ecr-cache",
         "volume=100gb",
-        spot=false,
       ]
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3]
 
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
@@ -987,7 +991,9 @@ jobs:
             -e DEV_MODE=true \
             ${DEVCONTAINER_IMAGE} \
             uv run --no-sync pytest -v --tb=short -rs \
-              tests/integration/multitenant_tests
+              tests/integration/multitenant_tests \
+              --splits 3 --group ${{ matrix.group }} \
+              --durations-path=tests/integration/.test_durations
 
       - name: Dump all-container logs (multi-tenant)
         if: always()
@@ -999,7 +1005,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: docker-all-logs-multitenant
+          name: docker-all-logs-multitenant-${{ matrix.group }}
           path: ${{ github.workspace }}/docker-compose-multitenant.log
 
       # The worker and beat logs, only when the tests fail or time out: a job
@@ -1008,7 +1014,7 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: worker-logs-multitenant
+          name: worker-logs-multitenant-${{ matrix.group }}
           path: ${{ github.workspace }}/backend/log/*.log
           retention-days: 7
           if-no-files-found: ignore
