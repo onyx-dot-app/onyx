@@ -21,12 +21,8 @@ import { downloadFile } from "@/lib/download";
 import { openExternalLink } from "@/lib/search/utils";
 import { SvgDownload, SvgExternalLink } from "@opal/icons";
 import { STEP_ICONS } from "@/lib/timeline/icons";
-import {
-  codeSpan,
-  escapeMarkdown,
-  markdown,
-  stripBidiControls,
-} from "@opal/utils";
+import { codeSpan, escapeMarkdown, markdown } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { useCodeLines } from "@/lib/timeline/components/bodies/useCodeLines";
 import {
   flatFields,
