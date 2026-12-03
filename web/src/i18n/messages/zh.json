@@ -12585,6 +12585,21 @@
         "stepsButton": {
           "label": "{count, plural, one {# 个步骤} other {# 个步骤}}"
         },
+        "runSummary": {
+          "webSearch": "搜索了网页",
+          "search": "搜索了您的文档",
+          "read": "阅读了网页",
+          "browser": "使用了浏览器",
+          "command": "{count, plural, other {运行了 # 条命令}}",
+          "edit": "编辑了文件",
+          "publish": "发布了文件",
+          "file": "{count, plural, other {读取了 # 个文件}}",
+          "agent": "运行了智能体",
+          "skill": "{count, plural, other {使用了 # 个技能}}",
+          "tool": "{count, plural, other {使用了 # 个工具}}",
+          "image": "生成了图片",
+          "memory": "更新了记忆"
+        },
         "thoughtDuration": {
           "label": "工作了 {duration}"
         },

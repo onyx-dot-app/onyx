@@ -12585,6 +12585,21 @@
         "stepsButton": {
           "label": "{count, plural, one {# Schritt} other {# Schritte}}"
         },
+        "runSummary": {
+          "webSearch": "im Web gesucht",
+          "search": "Dokumente durchsucht",
+          "read": "Webseiten gelesen",
+          "browser": "Browser verwendet",
+          "command": "{count, plural, one {einen Befehl ausgeführt} other {# Befehle ausgeführt}}",
+          "edit": "Dateien bearbeitet",
+          "publish": "Dateien veröffentlicht",
+          "file": "{count, plural, one {eine Datei gelesen} other {# Dateien gelesen}}",
+          "agent": "Agenten ausgeführt",
+          "skill": "{count, plural, one {einen Skill verwendet} other {# Skills verwendet}}",
+          "tool": "{count, plural, one {ein Tool verwendet} other {# Tools verwendet}}",
+          "image": "Bilder erstellt",
+          "memory": "Erinnerung aktualisiert"
+        },
         "thoughtDuration": {
           "label": "Hat {duration} gearbeitet"
         },

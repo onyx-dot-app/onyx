@@ -12585,6 +12585,21 @@
         "stepsButton": {
           "label": "{count, plural, one {# ステップ} other {# ステップ}}"
         },
+        "runSummary": {
+          "webSearch": "ウェブを検索",
+          "search": "ドキュメントを検索",
+          "read": "ウェブページを閲覧",
+          "browser": "ブラウザを使用",
+          "command": "{count, plural, other {コマンドを#件実行}}",
+          "edit": "ファイルを編集",
+          "publish": "ファイルを公開",
+          "file": "{count, plural, other {ファイルを#件読み取り}}",
+          "agent": "エージェントを実行",
+          "skill": "{count, plural, other {スキルを#件使用}}",
+          "tool": "{count, plural, other {ツールを#件使用}}",
+          "image": "画像を生成",
+          "memory": "メモリを更新"
+        },
         "thoughtDuration": {
           "label": "{duration} 作業しました"
         },

@@ -12585,6 +12585,21 @@
         "stepsButton": {
           "label": "{count, plural, one {#단계} other {#단계}}"
         },
+        "runSummary": {
+          "webSearch": "웹 검색",
+          "search": "문서 검색",
+          "read": "웹 페이지 읽음",
+          "browser": "브라우저 사용",
+          "command": "{count, plural, other {명령 #개 실행}}",
+          "edit": "파일 편집",
+          "publish": "파일 게시",
+          "file": "{count, plural, other {파일 #개 읽음}}",
+          "agent": "에이전트 실행",
+          "skill": "{count, plural, other {스킬 #개 사용}}",
+          "tool": "{count, plural, other {도구 #개 사용}}",
+          "image": "이미지 생성",
+          "memory": "메모리 업데이트"
+        },
         "thoughtDuration": {
           "label": "{duration} 동안 작업함"
         },

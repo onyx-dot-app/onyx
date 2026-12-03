@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Presence } from "@opal/components";
 import { SvgListTree } from "@opal/icons";
 import { Section } from "@opal/layouts";
@@ -26,6 +27,10 @@ import { useTimelineHeader } from "@/lib/timeline/chat/hooks/useTimelineHeader";
 import { useTimelineStepState } from "@/lib/timeline/chat/hooks/useTimelineStepState";
 import { useStreamingStartTime } from "@/app/app/stores/useChatSessionStore";
 import { RunCard } from "@/lib/timeline/components/RunCard";
+import {
+  type RunStepKind,
+  runStepKind,
+} from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
 import {
   findRunStepRow,
   RunStepOpenContext,
@@ -167,10 +172,32 @@ export const AgentTimeline = React.memo(function AgentTimeline({
       ),
     [turnGroups, stopPacketSeen, userStopped]
   );
-  // The run works until the stream ends or text follows it; a wait for an
+  // The run works until the stream ends or text follows it. A wait for an
   // approval or an answer keeps it working after text.
   const isActive =
     !stopPacketSeen && (!hasDisplayContent || awaitingUser !== null);
+  // A finished run says what it did by kind, in the order it first did each:
+  // "Searched the web, ran 2 commands".
+  const tSummary = useTranslations("chat.messages.timeline.runSummary");
+  const format = useFormatter();
+  const locale = useLocale();
+  const doneText = useMemo(() => {
+    if (isActive) return undefined;
+    const counts = new Map<RunStepKind, number>();
+    for (const { step, status } of steps) {
+      // A failed step did not do what its kind says.
+      if (status === "error") continue;
+      const kind = runStepKind(step.packets);
+      if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+    if (counts.size === 0) return undefined;
+    const summary = format.list(
+      Array.from(counts, ([kind, count]) => tSummary(kind, { count })),
+      { type: "unit", style: "short" }
+    );
+    const [first = "", ...rest] = summary;
+    return first.toLocaleUpperCase(locale) + rest.join("");
+  }, [isActive, steps, tSummary, format, locale]);
   // A later run starts when its first step arrives here, which can be well
   // before its run card mounts.
   const [runStartedAt, setRunStartedAt] = useState<number | undefined>(() =>
@@ -338,6 +365,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
             <RunCard
               steps={steps}
               workingText={headerText}
+              doneText={doneText}
               icon={SvgListTree}
               appear={!cardHandedOver}
               startFolded={cardHandedOver && !handedOverOpen}
