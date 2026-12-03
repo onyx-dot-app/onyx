@@ -218,7 +218,7 @@ def _github_get(
     follow_redirects: bool = True,
 ) -> requests.Response:
     """One GET. Returns any answer for the caller to map; a lost connection
-    raises a transient error."""
+    or a body cut off mid-read raises a transient error."""
     headers = (
         {
             "Accept": "application/vnd.github+json",
@@ -254,7 +254,12 @@ def _github_get(
         )
         # A TLS failure does not heal on a new attempt.
         if isinstance(
-            exc, (requests.ConnectionError, requests.Timeout)
+            exc,
+            (
+                requests.ConnectionError,
+                requests.Timeout,
+                requests.exceptions.ChunkedEncodingError,
+            ),
         ) and not isinstance(exc, requests.exceptions.SSLError):
             raise _GitHubTransientError(error) from exc
         raise error from exc

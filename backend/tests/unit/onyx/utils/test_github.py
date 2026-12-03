@@ -203,17 +203,44 @@ class TestDownloadGithubArchive:
         assert exc_info.value.error_code == OnyxErrorCode.NOT_FOUND
 
     @pytest.mark.parametrize(
-        ("status", "headers", "error_code"),
+        ("status", "headers", "error_code", "detail"),
         [
-            (401, {}, OnyxErrorCode.UNAUTHENTICATED),
-            (403, {"X-RateLimit-Remaining": "0"}, OnyxErrorCode.RATE_LIMITED),
-            (403, {}, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
-            (404, {}, OnyxErrorCode.NOT_FOUND),
-            (200, {}, OnyxErrorCode.BAD_GATEWAY),
+            (
+                401,
+                {},
+                OnyxErrorCode.UNAUTHENTICATED,
+                "Your GitHub connection has expired. Reconnect GitHub, then try again.",
+            ),
+            (
+                403,
+                {"X-RateLimit-Remaining": "0"},
+                OnyxErrorCode.RATE_LIMITED,
+                "GitHub's API rate limit has been reached. Try again in a few "
+                "minutes. Connect GitHub to raise the limit.",
+            ),
+            (
+                403,
+                {},
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                "GitHub denied access to this repository. Confirm that your "
+                "connected account has access and has authorized organization "
+                "SSO if required.",
+            ),
+            (404, {}, OnyxErrorCode.NOT_FOUND, github.GITHUB_REPOSITORY_NOT_FOUND),
+            (
+                200,
+                {},
+                OnyxErrorCode.BAD_GATEWAY,
+                "Couldn't load the repository from GitHub. Try again in a few minutes.",
+            ),
         ],
     )
     def test_logged_in_archive_failure_matches_the_repository_errors(
-        self, status: int, headers: dict[str, str], error_code: OnyxErrorCode
+        self,
+        status: int,
+        headers: dict[str, str],
+        error_code: OnyxErrorCode,
+        detail: str,
     ) -> None:
         public_response = _mock_response([], status_code=404)
         redirect_response = _mock_response(
@@ -231,14 +258,8 @@ class TestDownloadGithubArchive:
                     max_size_bytes=500 * 1024 * 1024,
                 )
 
-        failure = github._github_failure(status, redirect_response.headers, True)
-        expected = (
-            failure.error
-            if isinstance(failure, github._GitHubTransientError)
-            else failure
-        )
         assert exc_info.value.error_code == error_code
-        assert exc_info.value.detail == expected.detail
+        assert exc_info.value.detail == detail
 
 
 class TestRateLimitHeaders:
@@ -496,7 +517,15 @@ class TestRetries:
         assert get.call_count == GITHUB_MAX_RETRIES + 1
         assert len(waits) == GITHUB_MAX_RETRIES
 
-    @pytest.mark.parametrize("error", [requests.ConnectionError(), requests.Timeout()])
+    @pytest.mark.parametrize(
+        "error",
+        [
+            requests.ConnectionError(),
+            requests.Timeout(),
+            # A non-streamed answer cut off mid-body.
+            requests.exceptions.ChunkedEncodingError(),
+        ],
+    )
     def test_lost_connection_is_retried(
         self, error: requests.RequestException, waits: list[float]
     ) -> None:
