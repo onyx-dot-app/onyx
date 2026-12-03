@@ -916,6 +916,126 @@ test("a program call whose stream stopped for approval shows a waiting header an
   }
 });
 
+function approvalPackets(
+  placement: Packet["placement"],
+  approvalId: string,
+  displayName: string
+): Packet[] {
+  return [
+    {
+      placement,
+      obj: {
+        type: PacketType.TOOL_APPROVAL_REQUEST,
+        approval_id: approvalId,
+        tool_call_id: approvalId,
+        tool_name: "mcp__3__github__close_issue",
+        display_name: displayName,
+        arguments: { issue: 12 },
+        agent_name: null,
+      },
+    },
+    {
+      placement,
+      obj: {
+        type: PacketType.TOOL_APPROVAL_RESOLVED,
+        approval_id: approvalId,
+        outcome: "approved",
+      },
+    },
+  ];
+}
+
+function follows(earlier: Element, later: Element): boolean {
+  return Boolean(
+    earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING
+  );
+}
+
+test("an approval record follows the step of its call, before a parallel call's step", async () => {
+  seedSessionAwaitingAnswer();
+  const first = { turn_index: 0, tab_index: 0 };
+  const second = { turn_index: 0, tab_index: 1 };
+  const packets: Packet[] = [
+    {
+      placement: first,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "mcp__3__github__close_issue",
+        display_name: "Close issue",
+      },
+    },
+    {
+      placement: second,
+      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
+    },
+    ...approvalPackets(first, "approval", "Close issue"),
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    const records = await screen.findAllByText("Approved: Close issue");
+    const firstStep = screen.getAllByText(/Close issue/)[0]!;
+    const secondStep = screen.getAllByText("Searching the web...")[0]!;
+    expect(records).not.toContain(firstStep);
+    expect(follows(firstStep, records[0]!)).toBe(true);
+    expect(follows(records.at(-1)!, secondStep)).toBe(true);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("an approval record whose call has no step of its own follows the turn's steps", async () => {
+  seedSessionAwaitingAnswer();
+  const cell = { turn_index: 0, tab_index: 0 };
+  const packets: Packet[] = [
+    {
+      placement: cell,
+      obj: { type: PacketType.CODE_MODE_START, code: "await close_issue()" },
+    },
+    {
+      placement: { ...cell, sub_turn_index: 0 },
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "mcp__3__github__close_issue",
+        display_name: "Close issue",
+      },
+    },
+    {
+      placement: { ...cell, sub_turn_index: 1 },
+      obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
+    },
+    // A program's request arrives at the cell's placement, which has no step.
+    ...approvalPackets(cell, "approval", "Close issue"),
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    const records = await screen.findAllByText("Approved: Close issue");
+    const lastStep = screen.getAllByText("Searching the web...").at(-1)!;
+    expect(follows(lastStep, records[0]!)).toBe(true);
+  } finally {
+    view.unmount();
+  }
+});
+
 test("a question waits with a header, then a typed answer shows as the user's message", async () => {
   seedSessionAwaitingAnswer();
   useToolRequestUi.setState({
