@@ -111,12 +111,26 @@
   response shows its model label but cannot be regenerated.
 - **A tool call needs approval.** An approval card shows the payload that
   the tool gives for the call (`ToolApprovalRequest.arguments`), or the call's arguments
-  when the tool gives none. Every card that waits for a decision shows in one region after
+  when the tool gives none. A payload of `kind: "scheduled_task_create"` (a task
+  that the agent wants to create) or `"scheduled_task_resume"` (a paused task
+  that it wants to turn on again; the approval completes a task whose rule
+  has ended) gets its own card
+  (`sections/scheduledTasks/ScheduledTaskApprovalCard.tsx`, chosen by
+  `lib/scheduledTasks/approval.ts:isScheduledTaskApproval` from the built-in
+  tool name and the payload): the headline "Create scheduled task" or "Resume
+  scheduled task", the schedule and time zone under it (a resume names the
+  task first), and a two-line prompt preview. The footer counts the
+  integrations and skills, which open popovers with the items, across from
+  "Create" or "Resume" and "Reject"; a resume card also links to the task
+  page. An empty list has no count, and a list that the server could not
+  read (`null`) shows a load error. A decided card keeps this row under the
+  prompt. The card does not fold and offers no approval for the chat. Any other request shows as the generic payload. Every card that waits for a decision shows in one region after
   the last message (`sections/chat/ToolApprovalsRegion.tsx`, rendered by
   `ChatUI`), oldest response first and in packet order, from the replies and
   from their background subagents alike. A multi-model card names its model;
   a subagent's card (`agent_name` set) names the subagent. The request has no
-  deadline. The user approves once, approves for the chat, or rejects. A card
+  deadline. The user approves once, approves for the chat (except on a
+  scheduled-task card), or rejects. A card
   with `can_approve_for_command` (an app request of a VM command,
   [[craft-external-apps#chat-command-approvals]]) offers "Approve for this
   command" (`ApprovalCard` `sessionScope="command"`, which sends

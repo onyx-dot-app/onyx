@@ -17244,6 +17244,34 @@
         "cronRequired": "Enter a cron expression.",
         "cronFieldCount": "Cron must have exactly 5 fields (minute hour day month weekday)."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "Create scheduled task",
+        "resume": "Resume scheduled task"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "resumeLine": "{name} · {schedule} · {timeZone}",
+      "integrations": {
+        "count": "{count, plural, one {# integration} other {# integrations}}",
+        "countNeedsSignIn": "{count, plural, one {# integration, needs sign-in} other {# integrations, some need sign-in}}",
+        "loadFailed": "Could not load the integrations"
+      },
+      "skills": {
+        "count": "{count, plural, one {# skill} other {# skills}}",
+        "loadFailed": "Could not load the skills"
+      },
+      "approve": {
+        "create": {
+          "button": "Create",
+          "ariaLabel": "Create this scheduled task"
+        },
+        "resume": {
+          "button": "Resume",
+          "ariaLabel": "Resume this scheduled task"
+        }
+      },
+      "openTask": "Open task"
     }
   },
   "profile": {

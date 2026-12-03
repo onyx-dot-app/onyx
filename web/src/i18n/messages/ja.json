@@ -17244,6 +17244,34 @@
         "cronRequired": "cron 式を入力してください。",
         "cronFieldCount": "cron はちょうど 5 つのフィールド（分 時 日 月 曜日）が必要です。"
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "スケジュールタスクを作成",
+        "resume": "スケジュールタスクを再開"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "resumeLine": "{name} · {schedule} · {timeZone}",
+      "integrations": {
+        "count": "{count, plural, one {# 件の連携} other {# 件の連携}}",
+        "countNeedsSignIn": "{count, plural, =1 {# 件の連携（サインインが必要）} other {# 件の連携（一部サインインが必要）}}",
+        "loadFailed": "連携を読み込めませんでした"
+      },
+      "skills": {
+        "count": "{count, plural, one {# 件のスキル} other {# 件のスキル}}",
+        "loadFailed": "スキルを読み込めませんでした"
+      },
+      "approve": {
+        "create": {
+          "button": "作成",
+          "ariaLabel": "このスケジュールタスクを作成"
+        },
+        "resume": {
+          "button": "再開",
+          "ariaLabel": "このスケジュールタスクを再開"
+        }
+      },
+      "openTask": "タスクを開く"
     }
   },
   "profile": {

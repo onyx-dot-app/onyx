@@ -63,7 +63,7 @@ The chat agent can also manage the user's tasks with tools, when the user asks
 in a chat; the operations depend on the model's tool family (Claude models
 create, list and delete; other models create, find, change and run). Creating a task and turning a
 paused task back on each wait for the user's approval in the chat; the card
-shows the task as it will run, its schedule and next runs, and the
+shows the task as it will run: its prompt, its schedule and time zone, and the
 integrations and skills that its runs get. The user approves each one: the
 card offers no approval for the whole chat. A new task gets each available
 integration and the time zone of its tool call (`default_timezone` or a

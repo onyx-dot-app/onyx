@@ -17244,6 +17244,34 @@
         "cronRequired": "请输入 cron 表达式。",
         "cronFieldCount": "Cron 必须正好有 5 个字段（分钟 小时 日 月 星期）。"
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "创建计划任务",
+        "resume": "恢复计划任务"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "resumeLine": "{name} · {schedule} · {timeZone}",
+      "integrations": {
+        "count": "{count, plural, one {# 个集成} other {# 个集成}}",
+        "countNeedsSignIn": "{count, plural, =1 {# 个集成，需要登录} other {# 个集成，部分需要登录}}",
+        "loadFailed": "无法加载集成"
+      },
+      "skills": {
+        "count": "{count, plural, one {# 个技能} other {# 个技能}}",
+        "loadFailed": "无法加载技能"
+      },
+      "approve": {
+        "create": {
+          "button": "创建",
+          "ariaLabel": "创建此计划任务"
+        },
+        "resume": {
+          "button": "恢复",
+          "ariaLabel": "恢复此计划任务"
+        }
+      },
+      "openTask": "打开任务"
     }
   },
   "profile": {

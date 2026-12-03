@@ -17244,6 +17244,34 @@
         "cronRequired": "Insira uma expressão cron.",
         "cronFieldCount": "O cron deve ter exatamente 5 campos (minuto hora dia mês dia da semana)."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "Criar tarefa agendada",
+        "resume": "Retomar tarefa agendada"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "resumeLine": "{name} · {schedule} · {timeZone}",
+      "integrations": {
+        "count": "{count, plural, one {# integração} other {# integrações}}",
+        "countNeedsSignIn": "{count, plural, one {# integração, requer login} other {# integrações, algumas requerem login}}",
+        "loadFailed": "Não foi possível carregar as integrações"
+      },
+      "skills": {
+        "count": "{count, plural, one {# habilidade} other {# habilidades}}",
+        "loadFailed": "Não foi possível carregar as habilidades"
+      },
+      "approve": {
+        "create": {
+          "button": "Criar",
+          "ariaLabel": "Criar esta tarefa agendada"
+        },
+        "resume": {
+          "button": "Retomar",
+          "ariaLabel": "Retomar esta tarefa agendada"
+        }
+      },
+      "openTask": "Abrir tarefa"
     }
   },
   "profile": {

@@ -135,6 +135,38 @@ function canonicalShape(elements: MessageFormatElement[]): string {
 
 const flatEnglish = flatten(en as MessageTree);
 
+// Plural branches that the locale never selects (its CLDR rules have no such
+// category) but whose text differs from `other`, so the reader never sees it.
+function unusedPluralBranches(
+  elements: MessageFormatElement[],
+  categories: ReadonlySet<string>
+): string[] {
+  const unused: string[] = [];
+  for (const element of elements) {
+    if (element.type === TYPE.plural) {
+      const other = JSON.stringify(element.options.other?.value);
+      for (const [key, option] of Object.entries(element.options)) {
+        if (
+          !key.startsWith("=") &&
+          !categories.has(key) &&
+          JSON.stringify(option.value) !== other
+        ) {
+          unused.push(key);
+        }
+      }
+    }
+    if (element.type === TYPE.plural || element.type === TYPE.select) {
+      for (const option of Object.values(element.options)) {
+        unused.push(...unusedPluralBranches(option.value, categories));
+      }
+    }
+    if (element.type === TYPE.tag) {
+      unused.push(...unusedPluralBranches(element.children, categories));
+    }
+  }
+  return unused;
+}
+
 describe("i18n message catalogs", () => {
   test("every English message is valid ICU", () => {
     for (const [key, message] of Object.entries(flatEnglish)) {
@@ -159,6 +191,20 @@ describe("i18n message catalogs", () => {
           key,
           shape: canonicalShape(parse(englishMessage)),
         });
+      }
+    });
+
+    test(`${locale}: each plural branch of the scheduled task approval with its own text is one that the locale selects`, () => {
+      const categories = new Set<string>(
+        new Intl.PluralRules(locale).resolvedOptions().pluralCategories
+      );
+      const approval = (catalog.scheduledTasks as MessageTree)
+        .approval as MessageTree;
+      for (const [key, message] of Object.entries(flatten(approval))) {
+        expect({
+          key,
+          unused: unusedPluralBranches(parse(message), categories),
+        }).toEqual({ key, unused: [] });
       }
     });
   }

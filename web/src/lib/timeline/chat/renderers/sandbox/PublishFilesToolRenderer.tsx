@@ -4,7 +4,7 @@ import { Tag, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { LineLoader } from "@opal/loaders";
 import { SvgFiles } from "@opal/icons";
-import { stripBidiControls } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import {
   PacketType,
   PublishFilesEnd,

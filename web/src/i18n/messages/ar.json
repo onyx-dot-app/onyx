@@ -17244,6 +17244,34 @@
         "cronRequired": "أدخل تعبير cron.",
         "cronFieldCount": "يجب أن يحتوي cron على 5 حقول بالضبط (الدقيقة الساعة اليوم الشهر يوم الأسبوع)."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "إنشاء مهمة مجدولة",
+        "resume": "استئناف مهمة مجدولة"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "resumeLine": "{name} · {schedule} · {timeZone}",
+      "integrations": {
+        "count": "{count, plural, zero {لا توجد تكاملات} one {تكامل واحد} two {تكاملان} few {# تكاملات} many {# تكاملًا} other {# تكامل}}",
+        "countNeedsSignIn": "{count, plural, zero {لا توجد تكاملات} one {تكامل واحد، يتطلب تسجيل الدخول} two {تكاملان، بعضها يتطلب تسجيل الدخول} few {# تكاملات، بعضها يتطلب تسجيل الدخول} many {# تكاملًا، بعضها يتطلب تسجيل الدخول} other {# تكامل، بعضها يتطلب تسجيل الدخول}}",
+        "loadFailed": "تعذّر تحميل التكاملات"
+      },
+      "skills": {
+        "count": "{count, plural, zero {لا توجد مهارات} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}",
+        "loadFailed": "تعذّر تحميل المهارات"
+      },
+      "approve": {
+        "create": {
+          "button": "إنشاء",
+          "ariaLabel": "إنشاء هذه المهمة المجدولة"
+        },
+        "resume": {
+          "button": "استئناف",
+          "ariaLabel": "استئناف هذه المهمة المجدولة"
+        }
+      },
+      "openTask": "فتح المهمة"
     }
   },
   "profile": {

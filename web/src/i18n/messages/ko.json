@@ -17244,6 +17244,34 @@
         "cronRequired": "Cron 표현식을 입력하세요.",
         "cronFieldCount": "Cron에는 정확히 5개의 필드(분 시 일 월 요일)가 있어야 합니다."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "예약 작업 만들기",
+        "resume": "예약 작업 다시 시작"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "resumeLine": "{name} · {schedule} · {timeZone}",
+      "integrations": {
+        "count": "{count, plural, one {통합 #개} other {통합 #개}}",
+        "countNeedsSignIn": "{count, plural, =1 {통합 #개, 로그인 필요} other {통합 #개, 일부 로그인 필요}}",
+        "loadFailed": "통합을 불러올 수 없습니다"
+      },
+      "skills": {
+        "count": "{count, plural, one {스킬 #개} other {스킬 #개}}",
+        "loadFailed": "스킬을 불러올 수 없습니다"
+      },
+      "approve": {
+        "create": {
+          "button": "만들기",
+          "ariaLabel": "이 예약 작업 만들기"
+        },
+        "resume": {
+          "button": "다시 시작",
+          "ariaLabel": "이 예약 작업 다시 시작"
+        }
+      },
+      "openTask": "작업 열기"
     }
   },
   "profile": {

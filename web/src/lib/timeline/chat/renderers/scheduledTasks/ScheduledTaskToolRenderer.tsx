@@ -25,20 +25,7 @@ import {
 } from "@/lib/scheduledTasks/hooks";
 import { scheduledTaskHref } from "@/lib/scheduledTasks/paths";
 import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
-
-type ScheduleToolKind = "create" | "update" | "delete" | "list" | "runNow";
-
-/** The scheduled task tools of both tool families, by the name the model
- *  calls (backend `scheduled_tasks/shapes.py:SCHEDULE_TOOL_NAMES`). */
-const SCHEDULE_TOOLS: ReadonlyMap<string, ScheduleToolKind> = new Map([
-  ["CronCreate", "create"],
-  ["CronList", "list"],
-  ["CronDelete", "delete"],
-  ["automations_create", "create"],
-  ["automations_update", "update"],
-  ["automations_peek", "list"],
-  ["automations_run_now", "runNow"],
-]);
+import { SCHEDULE_TOOLS, type ScheduleToolKind } from "@onyx-ai/shared/utils";
 
 /** The built-in tools have no tool row, so their start packet has no
  *  `tool_id`. Integration tools use qualified names. */

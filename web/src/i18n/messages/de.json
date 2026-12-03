@@ -17244,6 +17244,34 @@
         "cronRequired": "Geben Sie einen Cron-Ausdruck ein.",
         "cronFieldCount": "Cron muss genau 5 Felder haben (Minute Stunde Tag Monat Wochentag)."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "Geplante Aufgabe erstellen",
+        "resume": "Geplante Aufgabe fortsetzen"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "resumeLine": "{name} · {schedule} · {timeZone}",
+      "integrations": {
+        "count": "{count, plural, one {# Integration} other {# Integrationen}}",
+        "countNeedsSignIn": "{count, plural, one {# Integration, Anmeldung nötig} other {# Integrationen, teils Anmeldung nötig}}",
+        "loadFailed": "Die Integrationen konnten nicht geladen werden"
+      },
+      "skills": {
+        "count": "{count, plural, one {# Skill} other {# Skills}}",
+        "loadFailed": "Die Skills konnten nicht geladen werden"
+      },
+      "approve": {
+        "create": {
+          "button": "Erstellen",
+          "ariaLabel": "Diese geplante Aufgabe erstellen"
+        },
+        "resume": {
+          "button": "Fortsetzen",
+          "ariaLabel": "Diese geplante Aufgabe fortsetzen"
+        }
+      },
+      "openTask": "Aufgabe öffnen"
     }
   },
   "profile": {
