@@ -1,4 +1,10 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 import { requestBody } from "@tests/setup/integrationTestUtils";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
@@ -26,8 +32,16 @@ jest.mock("@/lib/chat/sessionReadiness", () => ({
 }));
 
 const mockIntegrations: { current: MemberIntegration[] } = { current: [] };
+const mockReread: { current: () => void } = { current: () => {} };
 jest.mock("@/lib/integrations/hooks", () => ({
-  useMemberIntegrations: () => ({ data: mockIntegrations.current }),
+  // The card reads the list again when `mockReread` runs, as after a sign-in.
+  useMemberIntegrations: () => {
+    const [, reread] = jest
+      .requireActual("react")
+      .useReducer((count: number) => count + 1, 0);
+    mockReread.current = reread;
+    return { data: mockIntegrations.current };
+  },
 }));
 jest.mock("@/sections/plugins/IntegrationConnectButton", () => ({
   __esModule: true,
@@ -131,12 +145,34 @@ test("Not now answers the request and follows the response", async () => {
   expect(screen.queryByTestId("tool-connect-card")).not.toBeInTheDocument();
 });
 
-test("the response continues once the integration shows as connected", async () => {
+test("the response continues once the integration becomes connected", async () => {
+  const fetchSpy = answered();
+  render(<Harness />);
+  await screen.findByRole("button", { name: "Connect Linear" });
+  // The status read after the card showed must land before the sign-in.
+  await act(async () => {});
+  mockIntegrations.current = [
+    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+  ];
+  act(() => mockReread.current());
+  await waitFor(() => expect(followChatStream).toHaveBeenCalledTimes(1));
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      { question_id: "connect", option_labels: ["Connect"], user_note: null },
+    ],
+  });
+});
+
+test("a sign-in that already works waits for the user's Continue", async () => {
   const fetchSpy = answered();
   mockIntegrations.current = [
     makeMemberIntegration({ status: { state: "connected", reason: null } }),
   ];
+  const user = setupUser();
   render(<Harness />);
+  const proceed = await screen.findByRole("button", { name: "Continue" });
+  expect(fetchSpy).not.toHaveBeenCalled();
+  await user.click(proceed);
   await waitFor(() => expect(followChatStream).toHaveBeenCalledTimes(1));
   expect(posted(fetchSpy)).toEqual({
     answers: [

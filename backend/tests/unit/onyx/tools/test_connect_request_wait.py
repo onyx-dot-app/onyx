@@ -2,8 +2,10 @@
 can answer, and fails as before where none can."""
 
 from datetime import datetime, timezone
+from unittest.mock import patch
 from uuid import uuid4
 
+import httpx
 import pytest
 
 from onyx.agents.events import InputEndedEvent, InputRequiredEvent
@@ -22,7 +24,8 @@ from onyx.chat.tool_questions import (
     connected,
     question_answer,
 )
-from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
+from onyx.db.enums import IntegrationAuthMethod, QuestionAnsweredVia, QuestionOutcome
+from onyx.integrations.call_credentials import CallCredentials
 from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import ConnectionProblem
 from onyx.llm.cancellation import CancellationSignal
@@ -37,12 +40,14 @@ from onyx.tools.tool_implementations.api_app.connect_tool import (
     AppConnectTool,
     ask_to_connect_or,
 )
+from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import (
     ConnectTarget,
     ToolQuestion,
     ToolQuestionAnswer,
     ToolQuestionOption,
 )
+from onyx.tools.tool_name import can_ask_to_connect
 
 FAILURE = ToolResult(content="Not connected", is_error=True)
 QUESTION = ToolQuestion(
@@ -241,3 +246,94 @@ def test_a_tools_other_result_request_has_no_card() -> None:
         )
         == []
     )
+
+
+MCP_MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
+
+
+def _mcp_tool(own_sign_in: bool) -> MCPTool:
+    return MCPTool(
+        integration_id=9,
+        integration_name="GitHub",
+        integration_description=None,
+        server_url="https://mcp.example/mcp",
+        transport=None,
+        tool_name="get_me",
+        tool_description="Get the user",
+        tool_definition={},
+        acting_user_id=uuid4(),
+        credentials=CallCredentials(
+            integration_id=9,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            connection_id=7,
+            connection_user_id=uuid4() if own_sign_in else None,
+            headers={"Authorization": "Bearer stored"},
+            secret_fingerprint="stored",
+            expires_at=None,
+        ),
+    )
+
+
+def _rejected(status: int) -> httpx.HTTPStatusError:
+    return httpx.HTTPStatusError(
+        "upstream rejected the request",
+        request=httpx.Request("POST", "https://mcp.example/mcp"),
+        response=httpx.Response(status),
+    )
+
+
+@pytest.mark.parametrize(
+    "status, own_sign_in, waits",
+    [(401, True, True), (403, True, False), (401, False, False)],
+    ids=["a rejected own sign-in", "a refused call", "an organization sign-in"],
+)
+def test_an_mcp_call_waits_only_for_a_sign_in_the_user_can_renew(
+    status: int, own_sign_in: bool, waits: bool
+) -> None:
+    asked: list[tuple[str, int, str]] = []
+    with (
+        patch(f"{MCP_MODULE}.call_mcp_tool", side_effect=_rejected(status)),
+        patch(f"{MCP_MODULE}.mark_credential_rejected"),
+        patch(f"{MCP_MODULE}.record_mcp_client_tool_outcome"),
+    ):
+        outcome = _mcp_tool(own_sign_in).run(_invocation(), _asks(asked))
+    assert (outcome is REQUEST) is waits
+    assert asked == ([("call", 9, "GitHub")] if waits else [])
+
+
+def test_an_mcp_call_after_a_wait_reads_the_new_sign_in() -> None:
+    tool = _mcp_tool(own_sign_in=True)
+    renewed = tool._credentials.model_copy(
+        update={"headers": {"Authorization": "Bearer renewed"}}
+    )
+    with (
+        patch(f"{MCP_MODULE}.call_mcp_tool", side_effect=_rejected(401)),
+        patch(f"{MCP_MODULE}.mark_credential_rejected"),
+        patch(f"{MCP_MODULE}.record_mcp_client_tool_outcome"),
+    ):
+        assert tool.run(_invocation(), _asks([])) is REQUEST
+    with (
+        patch(f"{MCP_MODULE}.resolve_fresh_call_credentials", return_value=renewed),
+        patch(f"{MCP_MODULE}.call_mcp_tool", side_effect=_rejected(500)) as call,
+        patch(f"{MCP_MODULE}.record_mcp_client_tool_outcome"),
+    ):
+        tool.run(_invocation(), _asks([]))
+    assert call.call_args.kwargs["connection_headers"]["Authorization"] == (
+        "Bearer renewed"
+    )
+
+
+@pytest.mark.parametrize(
+    "name, can_ask",
+    [
+        ("mcp__9__GitHub__get_me", True),
+        ("app__9__connect", True),
+        ("app__9__github_user_read", False),
+        ("custom__4__list_reports", False),
+        ("search", False),
+    ],
+)
+def test_only_an_mcp_tool_or_a_connect_tool_can_ask_to_connect(
+    name: str, can_ask: bool
+) -> None:
+    assert can_ask_to_connect(name) is can_ask

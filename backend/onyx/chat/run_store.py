@@ -152,6 +152,7 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
 from onyx.tools.tool_implementations.subagents.shapes import (
     SPAWN_TOOL_NAMES,
 )
+from onyx.tools.tool_name import can_ask_to_connect
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -1425,13 +1426,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             owned.stream.close()
         with owned.lease.lock:
             owned.lease.released = True
-        # Only the root asks, and only a run that called the question tool
-        # can leave a question open.
+        # Only the root asks, and only a run that called the question tool,
+        # or a tool that can ask the user to connect, can leave a question open.
         asked = (
             owned.run.status.is_terminal
             and not is_child
             and any(
-                call.name in QUESTION_TOOL_NAMES
+                call.name in QUESTION_TOOL_NAMES or can_ask_to_connect(call.name)
                 for step in owned.run.snapshot(include_children=False).steps
                 for call in step.message.tool_calls
             )

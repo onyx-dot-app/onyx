@@ -93,6 +93,7 @@ def _integration_tools(
         if (
             acting_user is None
             or not offered
+            or config is None
             or (isinstance(config, ApiConfig) and not config.shape.has_chat_tools)
         ):
             return []

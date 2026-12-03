@@ -47,9 +47,8 @@ export default function ToolConnectCard({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The cached status can be older than the failed sign-in that opened this
-  // request, so only a status read after the card showed can continue it.
+  // request, so only a status read after the card showed counts.
   const [fresh, setFresh] = useState(false);
-  const continued = useRef(false);
   const pending = status.kind === "pending";
 
   useEffect(() => {
@@ -79,13 +78,22 @@ export default function ToolConnectCard({
     }
   }
 
-  const connected = fresh && integration?.status.state === "connected";
+  // The response continues by itself only after this card saw the integration
+  // not connected and then connected. A sign-in that already works when the
+  // card shows gets a Continue button, so a call that keeps failing cannot loop.
+  const state = fresh ? (integration?.status.state ?? null) : null;
+  const connected = state === "connected";
+  const [sawNotConnected, setSawNotConnected] = useState(false);
+  const continued = useRef(false);
   useEffect(() => {
-    if (!pending || !connected || continued.current) return;
+    if (state !== null && state !== "connected") setSawNotConnected(true);
+  }, [state]);
+  useEffect(() => {
+    if (!pending || !connected || !sawNotConnected || continued.current) return;
     continued.current = true;
     void answer(CONNECTED_LABEL);
     // `answer` changes each render, and the flag sends one answer.
-  }, [pending, connected]);
+  }, [pending, connected, sawNotConnected]);
 
   if (!pending) return null;
   const name = integration?.name ?? target.name;
@@ -110,11 +118,21 @@ export default function ToolConnectCard({
             >
               {t("notNow.label")}
             </Button>
-            {integration && (
-              <IntegrationConnectButton
-                integration={integration}
-                returnPath={locationKey(pathname, searchParams.toString())}
-              />
+            {connected ? (
+              <Button
+                prominence="primary"
+                disabled={submitting}
+                onClick={() => void answer(CONNECTED_LABEL)}
+              >
+                {t("continue.label")}
+              </Button>
+            ) : (
+              integration && (
+                <IntegrationConnectButton
+                  integration={integration}
+                  returnPath={locationKey(pathname, searchParams.toString())}
+                />
+              )
             )}
           </Section>
         }

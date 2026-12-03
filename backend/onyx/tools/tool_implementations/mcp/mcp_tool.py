@@ -141,6 +141,7 @@ class MCPTool(Tool):
         self._credentials = credentials
         self._oauth_server = oauth_server
         self._additional_headers = additional_headers or {}
+        self._awaits_reconnect = False
 
         self._mcp_tool_name = tool_name
         self._name = normalize_external_tool_name(
@@ -217,7 +218,7 @@ class MCPTool(Tool):
     ) -> ToolResult | PendingToolInput:
         """A call that could not sign in waits for the user to connect again,
         when the sign-in is the user's own."""
-        return ask_to_connect_or(
+        outcome = ask_to_connect_or(
             failure,
             context=context,
             call_id=invocation.call_id,
@@ -225,6 +226,10 @@ class MCPTool(Tool):
             integration_name=self._integration_name,
             user_can_connect=self._credentials.connection_user_id is not None,
         )
+        # A run that takes the answer without a park keeps this tool, so its
+        # next call reads the user's new sign-in.
+        self._awaits_reconnect = outcome is not failure
+        return outcome
 
     def _run(
         self, invocation: ToolInvocation, context: ToolContext
@@ -250,8 +255,10 @@ class MCPTool(Tool):
                 )
             # The OAuth provider sends the stored token, which can be newer
             # than the construction credential.
-            if self._oauth_server is not None or credentials_near_expiry(
-                self._credentials
+            if (
+                self._oauth_server is not None
+                or self._awaits_reconnect
+                or credentials_near_expiry(self._credentials)
             ):
                 resolved = resolve_fresh_call_credentials(
                     self._credentials, self._acting_user_id
@@ -275,6 +282,7 @@ class MCPTool(Tool):
                         context,
                     )
                 self._credentials = resolved
+                self._awaits_reconnect = False
             credentials = self._credentials
             headers = merge_mcp_headers(request_headers, credentials.headers)
             auth = (
@@ -327,6 +335,9 @@ class MCPTool(Tool):
                 if isinstance(e, MCPReauthenticationRequired)
                 else None
             )
+            # Only a sign-in that is now marked rejected can be fixed by the
+            # user's reconnect, so only that failure waits for one.
+            rejected = False
             if credentials is not None and (
                 has_unauthorized_response(e) or rejected_token_fingerprint is not None
             ):
@@ -335,6 +346,7 @@ class MCPTool(Tool):
                         credentials,
                         rejected_token_fingerprint=rejected_token_fingerprint,
                     )
+                    rejected = True
                 except Exception:
                     logger.exception("Could not record rejected MCP credentials")
             error_str = str(e).lower()
@@ -356,20 +368,19 @@ class MCPTool(Tool):
 
             if is_auth_error:
                 outcome = MCPToolCallStatus.AUTH_ERROR
-                return self._sign_in_failed(
-                    failed_tool_result(
-                        tool_name=self._name,
-                        integration_id=self._integration_id,
-                        message=f"Authentication failed for the {self._name} tool "
-                        f"from {self._integration_name}. Reconnect "
-                        f"{self._integration_name} in Customize > Integrations. "
-                        f"Original error: {e}",
-                        status_code=status_code,
-                        is_auth_error=True,
-                    ),
-                    invocation,
-                    context,
+                failure = failed_tool_result(
+                    tool_name=self._name,
+                    integration_id=self._integration_id,
+                    message=f"Authentication failed for the {self._name} tool "
+                    f"from {self._integration_name}. Reconnect "
+                    f"{self._integration_name} in Customize > Integrations. "
+                    f"Original error: {e}",
+                    status_code=status_code,
+                    is_auth_error=True,
                 )
+                if not rejected:
+                    return failure
+                return self._sign_in_failed(failure, invocation, context)
             if is_unreachable_error(e):
                 return failed_tool_result(
                     tool_name=self._name,

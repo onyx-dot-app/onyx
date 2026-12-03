@@ -12863,6 +12863,9 @@
         "agentRequest": "{agent} möchte {tool} ausführen"
       },
       "toolConnect": {
+        "continue": {
+          "label": "Weiter"
+        },
         "card": {
           "title": "Verbinden Sie {name}, um fortzufahren",
           "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind."

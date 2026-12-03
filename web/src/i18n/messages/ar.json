@@ -12863,6 +12863,9 @@
         "agentRequest": "يريد {agent} تشغيل {tool}"
       },
       "toolConnect": {
+        "continue": {
+          "label": "متابعة"
+        },
         "card": {
           "title": "اربط {name} للمتابعة",
           "description": "تستمر الإجابة عند الربط."

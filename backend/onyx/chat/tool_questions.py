@@ -95,7 +95,7 @@ def open_connect_request(
     chat_session_id: UUID,
     response_id: int,
 ) -> PendingToolInput:
-    """Ask the user to connect the integration that the call needs; the call
+    """Ask the user to connect the integration that the call needs. The call
     waits for the answer."""
     return open_tool_question(
         tenant_id=tenant_id,
@@ -128,7 +128,7 @@ def open_connect_request(
 
 
 def connect_target(questions: list[ToolQuestion]) -> ConnectTarget | None:
-    """The integration of a connect request; None for the model's questions."""
+    """The integration of a connect request, or None for the model's questions."""
     return questions[0].connect if len(questions) == 1 else None
 
 

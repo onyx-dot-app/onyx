@@ -2469,7 +2469,7 @@ def answer_questions(
             for answer in card_answers(saved.questions, body.answers or [])
         ]
         target = connect_target(saved.questions)
-        if target is not None and connected(answers):
+        if target is not None and saved.outcome is None and connected(answers):
             # The card says that the user connected. The run continues with
             # the integration's tools only if its sign-in now resolves.
             integration = get_integration_by_id(target.integration_id, db_session)

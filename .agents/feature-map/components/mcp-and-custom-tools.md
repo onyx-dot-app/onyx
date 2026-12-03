@@ -352,8 +352,10 @@ root agent of a turn that can ask questions gives its tools the wait
 (`ToolContext.ask_to_connect`); a subagent, a program's call, a run with no
 person and a shared sign-in get the auth error and the sign-in card as before.
 The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`)
-connects in place and answers "Connect" once the integration shows as
-connected, or "Not now". The answers route accepts "Connect" only when the
+connects in place and answers "Connect" once the integration, seen not
+connected first, shows as connected, or "Not now". A sign-in that already
+works when the card shows gets a Continue button. An `MCPTool` call waits only
+when its 401 marked the stored sign-in rejected. The answers route accepts "Connect" only when the
 sign-in resolves, and the resumed run builds the integration's tools. The
 mobile app shows the request as a plain question. Tool names use the integration id
 (`mcp__<id>__<name>__<tool>`, `custom__<id>__<operationId>` (or `custom__<id>__<query|mutation>.<field>`, sanitized),

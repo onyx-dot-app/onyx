@@ -12863,6 +12863,9 @@
         "agentRequest": "{agent} quiere ejecutar {tool}"
       },
       "toolConnect": {
+        "continue": {
+          "label": "Continuar"
+        },
         "card": {
           "title": "Conecta {name} para continuar",
           "description": "La respuesta continúa cuando te conectas."
