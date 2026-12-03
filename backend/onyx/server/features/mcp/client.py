@@ -21,9 +21,10 @@ from mcp.types import (
     CallToolResult,
     ImageContent,
     InitializeResult,
-    ListResourcesResult,
+    PaginatedRequestParams,
     TextResourceContents,
 )
+from mcp.types import Tool as MCPLibTool
 from pydantic import BaseModel
 
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
@@ -354,21 +355,44 @@ async def initialize_mcp_client(
 MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
 
 
-async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
-    # 1) initialize
-    import time
+# A server that pages its tool list longer than this is broken or hostile.
+MAX_TOOL_LIST_PAGES = 100
 
-    t1 = time.time()
-    init_result = await session.initialize()  # sends JSON-RPC "initialize"
-    logger.info("Initialized with server: %s", init_result.serverInfo)
-    logger.info("Initialized with server time: %s", time.time() - t1)
-    # 2) tools/list
-    t2 = time.time()
-    tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
-    logger.info("Listed tools with server time: %s", time.time() - t2)
+
+class MCPToolListIncomplete(Exception):
+    """The server's tool list could not be read to its end."""
+
+
+async def _list_all_tools(session: ClientSession) -> list[MCPLibTool]:
+    """Every page of ``tools/list``. Raises instead of returning a partial
+    list, because a sync deletes the saved tools that the list leaves out."""
+    tools: list[MCPLibTool] = []
+    cursor: str | None = None
+    seen_cursors: set[str] = set()
+    for _ in range(MAX_TOOL_LIST_PAGES):
+        page = await session.list_tools(
+            params=PaginatedRequestParams(cursor=cursor) if cursor else None
+        )
+        tools.extend(page.tools)
+        cursor = page.nextCursor
+        if not cursor:
+            return tools
+        if cursor in seen_cursors:
+            raise MCPToolListIncomplete(
+                f"The server repeated the tool list cursor {cursor!r}."
+            )
+        seen_cursors.add(cursor)
+    raise MCPToolListIncomplete(
+        f"The server's tool list has more than {MAX_TOOL_LIST_PAGES} pages."
+    )
+
+
+async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
+    init_result = await session.initialize()
+    tools = await _list_all_tools(session)
     instructions = (init_result.instructions or "").strip()
     return MCPToolListing(
-        tools=tools_response.tools,
+        tools=tools,
         instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS] or None,
     )
 
@@ -406,26 +430,3 @@ def discover_mcp_tools(
                 "MCP authentication failed (401 Unauthorized). Check your authentication settings and try again.",
             ) from error
         raise
-
-
-async def _discover_mcp_resources(session: ClientSession) -> ListResourcesResult:
-    return await session.list_resources()
-
-
-def discover_mcp_resources_sync(
-    server_url: str,
-    connection_headers: dict[str, str] | None = None,
-    transport: str = "streamable-http",
-    auth: OAuthClientProvider | None = None,
-) -> ListResourcesResult:
-    """
-    Synchronous wrapper for discovering MCP resources.
-    This is for compatibility with the existing codebase.
-    """
-    return _call_mcp_client_function_sync(
-        _discover_mcp_resources,
-        server_url,
-        connection_headers,
-        MCPTransport(transport),
-        auth,
-    )

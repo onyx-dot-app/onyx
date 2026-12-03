@@ -1999,15 +1999,23 @@ def refresh_actions__no_commit(
         _discover_and_sync(integration, user, db_session)
 
 
-def refresh_mcp_actions_in_background(integration_id: int, user_id: UUID) -> None:
+def refresh_mcp_actions_in_background(
+    integration_id: int, user_id: UUID, *, per_user: bool
+) -> None:
     """Load the server's tools again in a thread, at most once each
     MCP_ACTIONS_REFRESH_INTERVAL_S, so a tool change on the server reaches
-    chat without an admin refresh. The refresh adds and updates actions but
-    removes none: the user's credential can show fewer tools than the server
-    has, and a removal deletes the action's policies."""
+    chat without an admin refresh. Onyx opens a session for each request, so
+    a server cannot send ``list_changed``; this timer is the bound instead.
+    With ``per_user`` (a connection for each user), the timer runs for each
+    user, because each user's credential can show other tools. The saved
+    actions are the union of the listings. The refresh adds and updates
+    actions but removes none: one credential does not show the tools of the
+    others, and a removal deletes the action's policies. Only an admin
+    refresh removes actions."""
+    scope = f"{integration_id}:{user_id}" if per_user else str(integration_id)
     try:
         if not get_cache_backend().set_if_absent(
-            f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration_id}",
+            f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{scope}",
             1,
             ex=MCP_ACTIONS_REFRESH_INTERVAL_S,
         ):

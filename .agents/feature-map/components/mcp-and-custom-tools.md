@@ -712,7 +712,14 @@ default agent, is Blocked.
    MCP integration that gave the turn tools, or that has no actions yet. A cache key
    (`mcp_actions_refresh:<id>`, `MCP_ACTIONS_REFRESH_INTERVAL_S`, one hour)
    allows one refresh for each integration in that time, in a thread, with
-   the chatting user's credential. That refresh passes `keep_missing=True` to
+   the chatting user's credential. An individual-auth integration keys it
+   `mcp_actions_refresh:<id>:<user id>`, so each user's credential adds the
+   tools it sees: the saved actions are the union of the listings, and the
+   server rejects a call of a tool that the caller's credential does not
+   list. Discovery (`server/features/mcp/client.py:_list_all_tools`) reads
+   every page of the tool list, at most `MAX_TOOL_LIST_PAGES`; a failed page, a
+   repeated cursor or too many pages raises, so no sync runs on a partial
+   list. That refresh passes `keep_missing=True` to
    `replace_integration_actions__no_commit`: it adds actions and updates the
    descriptions and schemas of existing ones. It removes no action and no
    policy, also not a policy that a failed sync kept without its action, and
