@@ -413,7 +413,7 @@ def on_secondary_worker_init(sender: Any, **kwargs: Any) -> None:  # noqa: ARG00
     logger.info("Running as a secondary celery worker: pid=%s", os.getpid())
 
     # Set up variables for waiting on primary worker
-    WAIT_INTERVAL = 5
+    WAIT_INTERVAL = 1
     WAIT_LIMIT = 60
     r = get_redis_client(tenant_id=POSTGRES_DEFAULT_SCHEMA)
     time_start = time.monotonic()

@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import psycopg2
@@ -30,6 +31,15 @@ from tests.integration.common_utils.timeout import run_with_timeout_multiproc
 
 logger = setup_logger()
 
+_BACKEND_DIR = Path(__file__).resolve().parents[3]
+
+
+def alembic_config(config_name: str = "alembic") -> Config:
+    cfg = Config(str(_BACKEND_DIR / "alembic.ini"), ini_section=config_name)
+    script_location = cfg.get_main_option("script_location") or "alembic"
+    cfg.set_main_option("script_location", str(_BACKEND_DIR / script_location))
+    return cfg
+
 
 def _run_migrations(
     database_url: str,
@@ -41,11 +51,9 @@ def _run_migrations(
     # hide info logs emitted during migration
     logging.getLogger("alembic").setLevel(logging.CRITICAL)
 
-    # Create an Alembic configuration object
-    alembic_cfg = Config("alembic.ini")
+    alembic_cfg = alembic_config(config_name)
     alembic_cfg.set_section_option("logger_alembic", "level", "WARN")
     alembic_cfg.attributes["configure_logger"] = False
-    alembic_cfg.config_ini_section = config_name
 
     alembic_cfg.cmd_opts = SimpleNamespace()  # ty: ignore[invalid-assignment]
     alembic_cfg.cmd_opts.x = [f"schema={schema}"]  # ty: ignore[invalid-assignment]
@@ -267,7 +275,7 @@ def _admin_connection() -> psycopg2.extensions.connection:
 
 
 def _ensure_reset_template(database: str) -> str:
-    head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+    head = ScriptDirectory.from_config(alembic_config()).get_current_head()
     # Postgres caps names at 63 bytes. Databases that share this prefix can
     # share a template: every template holds the same migrated schema.
     short_name = database.encode()[:30].decode(errors="ignore")
@@ -304,7 +312,8 @@ def _ensure_reset_template(database: str) -> str:
         conn.close()
 
 
-def reset_postgres() -> None:
+def restore_postgres_from_template() -> None:
+    """Replace POSTGRES_DB with a copy of a database migrated to head."""
     # FORCE kills open app connections; the engines reconnect through pre-ping.
     database = _target_database()
     template = _ensure_reset_template(database)
@@ -325,6 +334,9 @@ def reset_postgres() -> None:
     finally:
         conn.close()
 
+
+def reset_postgres() -> None:
+    restore_postgres_from_template()
     logger.info("Setting up Postgres...")
     with get_session_with_current_tenant() as db_session:
         setup_postgres(db_session)
