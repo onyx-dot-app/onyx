@@ -88,6 +88,7 @@ import { ConfirmationModalLayout } from "@opal/layouts";
 import { ShareAgentModal, type ShareDraftState } from "@/lib/agents/components";
 import AgentKnowledgePane from "@/sections/knowledge/AgentKnowledgePane";
 import { Permission } from "@/lib/types";
+import { MinimalOnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
@@ -496,10 +497,8 @@ export default function AgentEditorPage({
   const { allRecentFiles, beginUpload } = useProjectsContext();
   const { data: documentSets } = useDocumentSets();
   const userFilesModal = useCreateModal();
-  const [presentingDocument, setPresentingDocument] = useState<{
-    document_id: string;
-    semantic_identifier: string;
-  } | null>(null);
+  const [presentingDocument, setPresentingDocument] =
+    useState<MinimalOnyxDocument | null>(null);
 
   // Check if the *BUILT-IN* tools are available.
   // The built-in tools are:
@@ -847,6 +846,7 @@ export default function AgentEditorPage({
     setPresentingDocument({
       document_id: `project_file__${file.file_id}`,
       semantic_identifier: file.name,
+      file_id: file.file_id,
     });
   }
 
@@ -1034,6 +1034,7 @@ export default function AgentEditorPage({
                       setPresentingDocument({
                         document_id: `project_file__${file.file_id}`,
                         semantic_identifier: file.name,
+                        file_id: file.file_id,
                       });
                     }}
                   />

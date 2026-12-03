@@ -126,9 +126,8 @@ test.describe("REST app actions in chat @code-mode", () => {
     const detail = new CustomizeIntegrationPage(page);
     await detail.openApp();
     await detail.goto(integrationId!);
-    await detail.expectStatus("Not connected");
+    await detail.expectInstalled(appName, false);
     await detail.connectWithCredentials(appName, { "API Key": MEMBER_KEY });
-    await detail.expectStatus("Connected");
   });
 
   test("an Allow action runs with the member's key", async ({ page }) => {

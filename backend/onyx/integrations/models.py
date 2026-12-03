@@ -255,7 +255,6 @@ class PluginNeedState(str, Enum):
     NO_ACCESS = "no_access"
     TURNED_OFF = "turned_off"
     NOT_ADDED = "not_added"
-    MORE_THAN_ONE = "more_than_one"
     NOT_SUPPORTED = "not_supported"
 
 
@@ -266,8 +265,21 @@ class PluginNeedView(PluginNeed):
     integration_id: int | None
 
 
+class RequestedPlugin(BaseModel):
+    id: UUID
+    name: str
+
+
+class RequestedServer(BaseModel):
+    name: str
+    url: str
+    transport: str | None
+    plugins: list[RequestedPlugin]
+
+
 class NeedCounts(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     available_count: int
     needed_count: int
+    integration_ids: list[int] = []

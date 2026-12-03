@@ -87,7 +87,7 @@ def _spec(title: str) -> dict[str, Any]:
 # The tables an upgrade must leave as they were, with the columns that later
 # revisions add left out.
 SNAPSHOT_TABLES: dict[str, tuple[str, list[str]]] = {
-    "integration": ("id", ["api_app_id"]),
+    "integration": ("id", ["api_app_id", "extra_server_urls"]),
     "integration_connection": ("id", []),
     "integration_oauth_client": ("integration_id", []),
     "integration_action": ("id", []),

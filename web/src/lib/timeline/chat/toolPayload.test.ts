@@ -2,6 +2,7 @@ import {
   flatFields,
   isEcho,
   isEmptyPayload,
+  toolOutput,
 } from "@/lib/timeline/chat/toolPayload";
 import type { JsonValue } from "@/lib/json";
 
@@ -66,5 +67,29 @@ describe("isEcho", () => {
 
   test("a payload that is not flat fields is never an echo", () => {
     expect(isEcho(null, [["name", "pptx"]])).toBe(false);
+  });
+});
+
+describe("toolOutput", () => {
+  test("takes the output out of its one-key envelope", () => {
+    expect(toolOutput({ tool_result: [1, 2] }, false)).toEqual([1, 2]);
+    expect(toolOutput({ error: "locked" }, true)).toBe("locked");
+    expect(toolOutput({ structured_content: { open: 2 } }, false)).toEqual({
+      open: 2,
+    });
+  });
+
+  test("keeps any other payload", () => {
+    expect(toolOutput({ tool_result: 1, count: 2 }, false)).toEqual({
+      tool_result: 1,
+      count: 2,
+    });
+    expect(toolOutput({ error: "x" }, false)).toEqual({ error: "x" });
+    expect(toolOutput({ tool_result: 1 }, true)).toEqual({ tool_result: 1 });
+    expect(
+      toolOutput({ structured_content: { open: 2 }, text: "2 open" }, false)
+    ).toEqual({ structured_content: { open: 2 }, text: "2 open" });
+    expect(toolOutput("text", false)).toBe("text");
+    expect(toolOutput(undefined, false)).toBeUndefined();
   });
 });

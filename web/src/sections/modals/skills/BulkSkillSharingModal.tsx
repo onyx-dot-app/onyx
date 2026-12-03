@@ -14,10 +14,7 @@ import { SvgBlocks, SvgOrganization, SvgUsers } from "@opal/icons";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import useShareableUsers from "@/hooks/useShareableUsers";
-import useShareableGroups, {
-  type MinimalUserGroupSnapshot,
-} from "@/hooks/useShareableGroups";
-import type { MinimalUserSnapshot } from "@/lib/types";
+import useShareableGroups from "@/hooks/useShareableGroups";
 import type {
   CustomSkill,
   SkillInstallationPolicy,
@@ -31,7 +28,10 @@ import {
 } from "@/lib/skills/installationPolicy";
 import { usePolicyOptions, useSharingAllowed } from "@/lib/skills/hooks";
 import SharingOffNotice from "@/sections/modals/skills/SharingOffNotice";
-import { AddPeoplePicker } from "@/sections/modals/AddPeoplePicker";
+import {
+  AddPeoplePicker,
+  useStagedPeople,
+} from "@/sections/modals/AddPeoplePicker";
 import { SharePermissionMenu } from "@/lib/permissions/components";
 import { canChangeOrganizationAccess } from "@/lib/skills/sharing";
 
@@ -87,10 +87,13 @@ export default function BulkSkillSharingModal({
   const scope = canChangeOrgAccess ? stagedScope : "KEEP";
   const [policy, setPolicy] = useState<typeof KEEP | PolicyChoice>(KEEP);
   const [permission, setPermission] = useState<SkillSharePermission>("VIEWER");
-  const [stagedUsers, setStagedUsers] = useState<MinimalUserSnapshot[]>([]);
-  const [stagedGroups, setStagedGroups] = useState<MinimalUserGroupSnapshot[]>(
-    []
-  );
+  const {
+    stagedUsers,
+    stagedGroups,
+    setStagedUsers,
+    setStagedGroups,
+    pickerProps,
+  } = useStagedPeople();
   const changed =
     scope !== "KEEP" ||
     policy !== KEEP ||
@@ -209,26 +212,9 @@ export default function BulkSkillSharingModal({
                 existingGroupIds={new Set()}
                 users={users ?? []}
                 groups={groups ?? []}
-                stagedUsers={stagedUsers}
-                stagedGroups={stagedGroups}
                 stagedPermission={permission}
                 onStagedPermissionChange={setPermission}
-                onAddUser={(user) =>
-                  setStagedUsers((current) => [...current, user])
-                }
-                onAddGroup={(group) =>
-                  setStagedGroups((current) => [...current, group])
-                }
-                onRemoveUser={(id) =>
-                  setStagedUsers((current) =>
-                    current.filter((user) => user.id !== id)
-                  )
-                }
-                onRemoveGroup={(id) =>
-                  setStagedGroups((current) =>
-                    current.filter((group) => group.id !== id)
-                  )
-                }
+                {...pickerProps}
               />
             </Section>
           </Section>

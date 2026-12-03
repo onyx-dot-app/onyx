@@ -1,3 +1,4 @@
+import type { OnyxDocument } from "@/lib/search/types";
 import {
   expandCodeModeSteps,
   groupStepsByTurn,
@@ -397,5 +398,43 @@ describe("toChatTimelineEntry status", () => {
     expect(
       toChatTimelineEntry({ ...step, packets, streamPackets: packets }).status
     ).toBe("error");
+  });
+  function fetchStep(opened: boolean, ended: boolean): TransformedStep {
+    const packets: Packet[] = [
+      { placement: at(0), obj: { type: PacketType.FETCH_TOOL_START } },
+      {
+        placement: at(0),
+        obj: { type: PacketType.FETCH_TOOL_URLS, urls: ["https://a.test"] },
+      },
+    ];
+    if (opened)
+      packets.push({
+        placement: at(0),
+        obj: {
+          type: PacketType.FETCH_TOOL_DOCUMENTS,
+          documents: [{ document_id: "a" } as OnyxDocument],
+          urls: ["https://a.test"],
+        },
+      });
+    if (ended)
+      packets.push({ placement: at(0), obj: { type: PacketType.SECTION_END } });
+    return { ...execStep({}), packets, streamPackets: packets };
+  }
+
+  it("a page fetch that a stop cut off is not a failure", () => {
+    const state = processPackets(createInitialState(1), [
+      ...fetchStep(false, false).packets,
+      { placement: at(1), obj: { type: PacketType.STOP } },
+    ]);
+    const [step] = transformPacketGroups(state.toolGroups);
+    expect(step && toChatTimelineEntry(step).status).toBe("done");
+  });
+
+  it.each<[string, boolean, boolean, "streaming" | "done" | "error"]>([
+    ["opened its page", true, true, "done"],
+    ["opened no page", false, true, "error"],
+    ["still runs", false, false, "streaming"],
+  ])("a page fetch that %s is %s", (_, opened, ended, status) => {
+    expect(toChatTimelineEntry(fetchStep(opened, ended)).status).toBe(status);
   });
 });

@@ -342,10 +342,22 @@ preset's URL scope and the request matches only its own action. The
 setting, chat grant or run mode makes it Allow, it is Blocked with no person to
 answer, and its card offers no approval for the whole chat. `ApiTool` (REST and GraphQL) and
 `PresetActionTool` send through `tools/tool_implementations/http_request.py:send_tool_request`,
-which refuses redirects and caps the response. A preset, REST or GraphQL app whose
-credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `app__<id>__connect`):
-a call tells the model to ask the user to connect, and its auth error opens the
-connect card for the integration. Tool names use the integration id
+which refuses redirects and caps the response. An MCP server or a preset, REST or GraphQL app whose
+credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `app__<id>__connect`).
+Its call waits for the user to connect (`ask_to_connect_or`), and so does an
+`MCPTool` call whose sign-in the server rejects: the wait is a connect request, a
+question row that the server writes (`chat/tool_questions.py:open_connect_request`,
+`ToolQuestion.connect`), so the run parks and resumes as for a question. The
+root agent of a turn that can ask questions gives its tools the wait
+(`ToolContext.ask_to_connect`); a subagent, a program's call, a run with no
+person and a shared sign-in get the auth error and the sign-in card as before.
+The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`)
+connects in place and answers "Connect" once the integration, seen not
+connected first, shows as connected, or "Not now". A sign-in that already
+works when the card shows gets a Continue button. An `MCPTool` call waits only
+when its 401 marked the stored sign-in rejected. The answers route accepts "Connect" only when the
+sign-in resolves, and the resumed run builds the integration's tools. The
+mobile app shows the request as a plain question. Tool names use the integration id
 (`mcp__<id>__<name>__<tool>`, `custom__<id>__<operationId>` (or `custom__<id>__<query|mutation>.<field>`, sanitized),
 `app__<id>__<action>`), and each tool has `id = None`.
 A failed `MCPTool` call returns `failed_tool_result` like the API tools, so
@@ -358,12 +370,16 @@ with its status. Only an error without a status is checked for auth words.
 presets, create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
 `organization-connection` PUT/DELETE) and `server/features/integrations/api.py`
 (`/integrations`: list, detail, `connection` PUT/DELETE, `agent-catalog`; and
-`/action-policies/integration/{id}` GET/PUT for the user's Always allow). The
+`/action-policies/integration/{id}` GET/PUT for the user's own Allow, Ask or
+Blocked). The
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
 `db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A user
-cannot save Always allow on an action whose admin value is not Ask.
+can make an action stricter (Ask, Blocked) but not open an admin Blocked, and
+can save Allow only over an admin Ask. A value equal to the admin value is saved
+as no row, so it follows the admin, except Ask: a saved Ask is kept, because it
+is the user's only way to make an agent's Allow ask again.
 - The access routes take the integration id (logic in
   `integrations/access.py`):
   `PUT /integrations/{id}/enabled` writes the user's on/off choice (Required
@@ -406,7 +422,7 @@ cannot save Always allow on an action whose admin value is not Ask.
   and a save decodes it. Then it runs the create checks except the server URL ones, so a
   spec that imports also creates. A document that is not a spec is
   `INVALID_INPUT`; a spec that fails is `VALIDATION_ERROR`, which stops the
-  add modal at step 1. `backend/onyx/tools/tool_implementations/api_app/openapi_parsing.py:openapi_to_method_specs` merges
+  add form at step 1. `backend/onyx/tools/tool_implementations/api_app/openapi_parsing.py:openapi_to_method_specs` merges
   path-level `parameters` into each operation and resolves local parameter
   `$ref`s. Users cannot create a URL-pattern app
   (a CUSTOM `external_app`). Only legacy ones exist: migration `933a21d46472`
@@ -867,7 +883,8 @@ default agent, is Blocked.
     A run parks when it is suspended and idle and all of its waits are on
     people (`chat/run_store.py:ChatRunStore.may_park`): its approval requests
     in `Run.pending_inputs`, its questions there (a `RESULT` request that no
-    `ToolApprovals` opened; only the root question tool makes one), its
+    `ToolApprovals` opened; the root question tool makes one, and so does a
+    root call that waits for the user to connect an integration), its
     unfinished foreground children and, for a
     subagent, its unfinished delegated runs, each of them parked. A wait on a
     run that still runs keeps the waiter resident. One park pass in

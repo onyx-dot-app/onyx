@@ -1,9 +1,11 @@
 import { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
 import { isSpawnPacket } from "@/lib/timeline/chat/renderers/agent/agentTools";
+import { constructCurrentFetchState } from "@/lib/timeline/chat/renderers/fetch/fetchStateUtils";
 import {
   CodeModeProgram,
   NestedCall,
   isGroupEndPacket,
+  packetsByCall,
 } from "@/lib/timeline/chat/packetHelpers";
 import {
   type ExecEnd,
@@ -85,8 +87,8 @@ export function groupStepsByTurn(steps: TransformedStep[]): TurnGroup[] {
 }
 
 /**
- * A packet that shows its step failed. A failed step is red (`RunStep`), so a
- * new error packet only needs a case here.
+ * A packet that shows its step failed. A failed step says so in its row
+ * (`RunStep`), so a new error packet only needs a case here.
  */
 function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
   const obj = packet.obj;
@@ -146,13 +148,24 @@ function sendsInterrupt(step: TransformedStep): boolean {
   );
 }
 
+/** A page fetch that ended without opening any of its URLs. */
+function openedNoPage(step: TransformedStep): boolean {
+  return constructCurrentFetchState(step.packets).failed;
+}
+
 function chatStepStatus(step: TransformedStep): TimelineEntryStatus {
   const interrupted = sendsInterrupt(step);
-  const failed = step.packets.some((packet) =>
-    isFailurePacket(packet, interrupted)
+  // A step that groups calls fails when every call failed, and ends when
+  // every call ended.
+  const calls = packetsByCall(step.packets);
+  if (calls.length === 0) return "streaming";
+  const failed = calls.every((call) =>
+    call.some((packet) => isFailurePacket(packet, interrupted))
   );
-  if (failed) return "error";
-  return step.packets.some(isGroupEndPacket) ? "done" : "streaming";
+  if (failed || openedNoPage(step)) return "error";
+  return calls.every((call) => call.some(isGroupEndPacket))
+    ? "done"
+    : "streaming";
 }
 
 /** A chat step as a timeline entry. */

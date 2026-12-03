@@ -120,6 +120,8 @@ export interface AdminIntegration {
   setup_reason: string | null;
   organization_status: IntegrationStatus | null;
   can_manage: boolean;
+  /** False when the user cannot manage it, or when Onyx provides the app. */
+  can_delete: boolean;
 }
 
 export interface OAuthClientInput {
@@ -192,12 +194,11 @@ export interface AdminIntegrationDetail extends AdminIntegration {
   header_template: Record<string, string> | null;
   users_can_save_always_allow: boolean;
   oauth_client: OAuthClientView | null;
-  /** False when the user cannot manage it, or when Onyx provides the app. */
-  can_delete: boolean;
   /** The groups with their own install setting. */
   group_settings: IntegrationGroupSetting[];
   /** The groups with a share. A shared group cannot be Not available. */
   group_shares: { group_id: number; group_name: string }[];
+  extra_server_urls: string[];
 }
 
 export interface IntegrationGroupSetting {
@@ -227,6 +228,7 @@ export interface IntegrationPreset {
 
 export interface IntegrationCreate {
   for_organization: boolean;
+  installation_policy?: InstallationPolicy;
   name: string;
   description: string | null;
   auth_mode: AuthMode;
@@ -282,9 +284,16 @@ export interface MemberIntegration {
   server_url: string | null;
 }
 
+export interface RequestedServer {
+  name: string;
+  url: string;
+  transport: string | null;
+  plugins: { id: string; name: string }[];
+}
+
 export interface MemberAction extends IntegrationAction {
-  /** The user's saved "Don't ask me". */
-  user_policy: "allow" | null;
+  /** The user's own setting. `null` follows the admin. */
+  user_policy: PolicyValue | null;
 }
 
 export interface MemberActionPolicies {

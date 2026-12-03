@@ -307,6 +307,13 @@ export {
 /* Table */
 export { Table } from "@opal/components/table/components";
 export type { DataTableProps } from "@opal/components/table/components";
+
+/* SearchableTable */
+export {
+  SearchableTable,
+  type SearchableTableProps,
+  type SearchableTableSearch,
+} from "@opal/components/searchable-table/components";
 export type {
   TableColumn,
   TableQualifierColumn,

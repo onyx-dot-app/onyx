@@ -10,12 +10,14 @@ The order, for each action:
    Always allow on the integration.
 3. The setting of the agent or the task: Blocked blocks; Ask asks unless the
    admin blocks; Allow allows unless locked; Inherit keeps the admin value.
-4. The user's saved Always allow turns Ask into Allow, unless locked.
+4. The user's own setting: Blocked blocks, and Ask turns Allow into Ask.
+   Allow turns Ask into Allow, unless locked.
 5. "Approve for this chat" turns Ask into Allow. It never changes Blocked.
 6. With no approver, Ask is Blocked. In a run without questions, Ask runs.
 
-An action that always asks (``always_asks``) skips steps 4 to 6: it asks
-when a person can answer, and it is Blocked in each other run.
+An action that always asks (``always_asks``) skips the user's Allow and steps
+5 and 6: it asks when a person can answer, and it is Blocked in each other
+run. The user's Blocked still blocks it.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -186,6 +188,14 @@ def decide_action_policy(
     admin = admin_policy(rows.admin, key, action)
     locked = admin is EffectivePolicy.BLOCKED or not users_can_save_always_allow
     policy = _with_link(admin, locked, link.value_for(key))
+    user_value = rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
+    if user_value is IntegrationActionPolicyValue.BLOCKED:
+        return EffectivePolicy.BLOCKED
+    if (
+        user_value is IntegrationActionPolicyValue.ASK
+        and policy is EffectivePolicy.ALLOW
+    ):
+        policy = EffectivePolicy.ASK
     if always_asks(kind, key) and policy is not EffectivePolicy.BLOCKED:
         return (
             EffectivePolicy.ASK
@@ -193,10 +203,12 @@ def decide_action_policy(
             else EffectivePolicy.BLOCKED
         )
 
-    if policy is EffectivePolicy.ASK and not locked:
-        user_value = rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
-        if user_value is IntegrationActionPolicyValue.ALLOW:
-            policy = EffectivePolicy.ALLOW
+    if (
+        policy is EffectivePolicy.ASK
+        and not locked
+        and user_value is IntegrationActionPolicyValue.ALLOW
+    ):
+        policy = EffectivePolicy.ALLOW
     if policy is EffectivePolicy.ASK and granted:
         policy = EffectivePolicy.ALLOW
 

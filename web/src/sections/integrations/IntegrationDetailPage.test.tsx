@@ -110,28 +110,102 @@ test("says when the integration does not exist", async () => {
 
 // ── Overview ─────────────────────────────────────────────────────────────────
 
-test("shows the overview and turns the integration off", async () => {
-  const fetchMock = mockFetch({
-    [URL_DETAIL]: makeDetail(),
-    [`PATCH ${URL_DETAIL}`]: makeDetail({ enabled: false }),
-    "/api/admin/integrations": [],
-  });
-  const u = user();
+test("shows the overview with no on/off switch", async () => {
+  mockFetch({ [URL_DETAIL]: makeDetail() });
   open();
   const view = await inPanel();
   expect(await view.findByText("Manage issues")).toBeInTheDocument();
   expect(view.getByText("Each user (OAuth)")).toBeInTheDocument();
   expect(view.getByText("admin@example.com")).toBeInTheDocument();
+  // The install setting is a fact; Share changes it.
+  expect(view.getByText(copy.installation.title)).toBeInTheDocument();
   expect(
-    view.getByRole("combobox", { name: "Install setting of Linear" })
-  ).toHaveValue(messages.skills.installationPolicy.AVAILABLE.label);
+    view.getByText(messages.skills.installationPolicy.AVAILABLE.label)
+  ).toBeInTheDocument();
+  expect(
+    view.queryByRole("combobox", { name: "Install setting of Linear" })
+  ).toBeNull();
+  expect(screen.queryByRole("switch", { name: "Enabled" })).toBeNull();
+});
+
+test("Share holds the install setting and the group settings, and Save stores both", async () => {
+  mockGlobalHolder = true;
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      group_settings: [
+        { group_id: 3, group_name: "Sales", installation_policy: "REQUIRED" },
+      ],
+    }),
+    [`PUT ${URL_DETAIL}/installation-policy`]: {},
+    [`PUT ${URL_DETAIL}/group-settings`]: makeDetail(),
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+    "/api/manage/user-groups/minimal": [],
+  });
+  const u = user();
+  open();
 
   await u.click(
-    screen.getByRole("switch", { name: detailCopy.overview.enabled.title })
+    await screen.findByRole("button", {
+      name: messages.integrations.menu.share,
+    })
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  // An organization integration has no people shares to load.
+  expect(
+    fetchMock.mock.calls.some(([input]) =>
+      String(input).endsWith("/api/integrations/1/access")
+    )
+  ).toBe(false);
+  await u.click(
+    dialog.getByRole("combobox", { name: "Install setting of Linear" })
+  );
+  await u.click(
+    await screen.findByRole("option", {
+      name: new RegExp(`^${messages.skills.installationPolicy.REQUIRED.label}`),
+    })
+  );
+  await u.click(dialog.getByRole("button", { name: /Remove Sales/ }));
+  // Nothing saves before Save.
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
+    false
+  );
+  await u.click(
+    dialog.getByRole("button", {
+      name: messages.integrations.share.submit.label,
+    })
+  );
+
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PUT", `${URL_DETAIL}/group-settings`)
+    ).toEqual({ group_settings: [{ group_id: 3, installation_policy: null }] })
+  );
+  expect(
+    requestBody(fetchMock, "PUT", `${URL_DETAIL}/installation-policy`)
+  ).toEqual({ installation_policy: "REQUIRED" });
+});
+
+test("an integration that is off shows Off and Turn on", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({ enabled: false }),
+    [`PATCH ${URL_DETAIL}`]: makeDetail(),
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open();
+  expect(
+    await screen.findByText(copy.status.off, {
+      selector: "[data-opal-content-title]",
+    })
+  ).toBeInTheDocument();
+  // The header shows the actions as buttons, as plugin and skill pages do.
+  await u.click(
+    screen.getByRole("button", { name: detailCopy.overview.turnOn })
   );
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
-      enabled: false,
+      enabled: true,
     })
   );
 });
@@ -157,10 +231,8 @@ test("lists the URL patterns of a URL-pattern app", async () => {
 test("shows the status badge only when the integration needs work", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail() });
   open();
-  await inPanel();
-  await screen.findByRole("switch", {
-    name: detailCopy.overview.enabled.title,
-  });
+  const view = await inPanel();
+  await view.findByText("Manage issues");
   expect(screen.queryByText(copy.status.ready)).not.toBeInTheDocument();
 });
 
@@ -184,11 +256,8 @@ test("deletes the integration after a confirmation", async () => {
   open();
   const view = await inPanel();
   await view.findByText("Manage issues");
-  await u.click(screen.getByRole("button", { name: detailCopy.overview.menu }));
   await u.click(
-    await screen.findByRole("menuitem", {
-      name: detailCopy.overview.delete.label,
-    })
+    screen.getByRole("button", { name: detailCopy.overview.delete.label })
   );
   const dialog = await screen.findByRole("dialog");
   await u.click(
@@ -217,27 +286,17 @@ test("disables the controls when the admin cannot manage it", async () => {
     await view.findByText(detailCopy.overview.readOnly)
   ).toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: detailCopy.overview.menu })
+    screen.queryByRole("button", { name: /^More actions for / })
   ).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("switch", { name: detailCopy.overview.enabled.title })
-  ).toHaveAttribute("aria-disabled", "true");
 });
 
-test("hides Delete for an app that Onyx provides", async () => {
+test("hides Uninstall for an app that Onyx provides", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail({ can_delete: false }) });
-  const u = user();
   open();
   const view = await inPanel();
   await view.findByText("Manage issues");
-  await u.click(screen.getByRole("button", { name: detailCopy.overview.menu }));
   expect(
-    await screen.findByRole("menuitem", {
-      name: detailCopy.overview.details.edit,
-    })
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("menuitem", { name: detailCopy.overview.delete.label })
+    screen.queryByRole("button", { name: detailCopy.overview.delete.label })
   ).not.toBeInTheDocument();
 });
 
@@ -1935,48 +1994,4 @@ test("keeps a configuration draft across a tab switch", async () => {
       name: copy.signIn.oauth.scopes.title,
     })
   ).toHaveValue("read write");
-});
-
-test("renames the integration and changes its description", async () => {
-  const fetchMock = mockFetch({
-    [URL_DETAIL]: makeDetail(),
-    [`PATCH ${URL_DETAIL}`]: makeDetail({
-      name: "Linear EU",
-      description: "EU issues",
-    }),
-    [URL_ACTIONS]: NO_ACTIONS,
-    "/api/admin/integrations": [],
-  });
-  const u = user();
-  open();
-  const view = await inPanel();
-  await view.findByText("Manage issues");
-  await u.click(screen.getByRole("button", { name: detailCopy.overview.menu }));
-  await u.click(
-    await screen.findByRole("menuitem", {
-      name: detailCopy.overview.details.edit,
-    })
-  );
-  const dialog = await screen.findByRole("dialog");
-  const name = within(dialog).getByRole("textbox", {
-    name: detailCopy.overview.details.name,
-  });
-  await u.clear(name);
-  await u.type(name, "Linear EU");
-  const description = within(dialog).getByRole("textbox", {
-    name: detailCopy.overview.details.description,
-  });
-  await u.clear(description);
-  await u.type(description, "EU issues");
-  await u.click(
-    within(dialog).getByRole("button", {
-      name: detailCopy.overview.details.save,
-    })
-  );
-  await waitFor(() =>
-    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
-      name: "Linear EU",
-      description: "EU issues",
-    })
-  );
 });

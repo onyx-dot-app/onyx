@@ -84,8 +84,8 @@ class IntegrationActionView(BaseModel):
 
 
 class MemberAction(IntegrationActionView):
-    # The user's saved Always allow.
-    user_policy: Literal["allow"] | None
+    # The user's own setting; None follows the admin.
+    user_policy: EffectivePolicy | None
 
 
 class MemberIntegration(BaseModel):
@@ -106,6 +106,8 @@ class MemberIntegration(BaseModel):
     service_urls: list[str]
     mcp_server_id: int | None
     server_url: str | None
+    # For matching plugin servers on the server only; members never see it.
+    extra_server_urls: list[str] = Field(default=[], exclude=True)
 
 
 class MemberIntegrationDetail(MemberIntegration):
@@ -250,6 +252,8 @@ class AdminIntegration(BaseModel):
     setup_reason: str | None
     organization_status: IntegrationStatus | None
     can_manage: bool
+    # False when the user cannot manage it, or when Onyx provides the app.
+    can_delete: bool
 
 
 class IntegrationGroupShare(BaseModel):
@@ -291,11 +295,11 @@ class AdminIntegrationDetail(AdminIntegration):
     header_template: dict[str, str] | None
     users_can_save_always_allow: bool
     oauth_client: OAuthClientView | None
-    # False when the user cannot manage it, or when Onyx provides the app.
-    can_delete: bool
     group_settings: list[IntegrationGroupSettingView]
     # The groups with a share. A shared group cannot be Not available.
     group_shares: list[IntegrationGroupShare]
+    # Plugin MCP server URLs linked to this integration.
+    extra_server_urls: list[str]
 
 
 class PresetView(BaseModel):
@@ -314,6 +318,8 @@ class PresetView(BaseModel):
 
 class IntegrationCreate(BaseModel):
     for_organization: bool = False
+    # None means Available.
+    installation_policy: PluginInstallationPolicy | None = None
     name: str
     description: str | None = None
     auth_mode: IntegrationAuthMode
@@ -351,6 +357,14 @@ class IntegrationActionsUpdate(BaseModel):
     actions: dict[str, EffectivePolicy | None] = {}
 
 
+# A linked server URL is a plain URL; this caps what one row stores.
+MAX_SERVER_URL_LENGTH = 2048
+
+
+class ServerUrlRequest(BaseModel):
+    url: str = Field(max_length=MAX_SERVER_URL_LENGTH)
+
+
 class ConnectionFieldsRequest(BaseModel):
     fields: dict[str, str]
 
@@ -361,7 +375,7 @@ class ActionGrantsResponse(BaseModel):
 
 
 class ActionGrantsUpdate(BaseModel):
-    actions: dict[str, Literal["allow"] | None]
+    actions: dict[str, EffectivePolicy | None]
 
 
 class AgentIntegrationOption(BaseModel):

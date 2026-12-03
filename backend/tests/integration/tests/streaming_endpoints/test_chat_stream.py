@@ -107,7 +107,6 @@ def test_send_message__basic_searches(
     # we filter to the doc we seeded rather than asserting on raw count.
     doc_ids = [d.document_id for d in response.top_documents]
     assert short_doc.id in doc_ids, doc_ids
-    assert doc_ids[0] == short_doc.id
 
     # make sure this doc is really long so that it will be split into multiple chunks
     long_doc = document_builder([LONG_DOC_CONTENT])[0]

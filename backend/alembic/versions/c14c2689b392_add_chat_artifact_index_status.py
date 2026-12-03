@@ -9,10 +9,24 @@ index_status (PENDING, INDEXED, FAILED or REMOVED) and index_attempts, and a
 partial index of the PENDING rows, which the indexing beat reads. The files of
 live chats start PENDING, so the beat also indexes the files published before
 this revision; the files of deleted chats start REMOVED.
+
+The whole upgrade runs in the schema's migration transaction. chat_artifact
+holds one row per published chat file, so it is small. Chat file publishes,
+renames and deletes, chat deletes and background artifact indexing write it. The
+index is built plainly, with no concurrent build, in milliseconds. Readers and
+writers of chat_artifact wait until the schema's migration transaction
+commits.
+
+The upgrade and the downgrade run in with_bounded_lock_wait. It keeps each
+lock wait short and retries after a lock timeout, so a transaction that holds
+the table for a few seconds delays the schema and does not fail it. Each attempt
+runs in a savepoint, so a retry starts from the state before the revision.
 """
 
 from alembic import op
 import sqlalchemy as sa
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
@@ -22,19 +36,10 @@ branch_labels = None
 depends_on = None
 
 INDEX_NAME = "ix_chat_artifact_index_pending"
-# Match the existing concurrent-index migrations; a retry repairs an invalid
-# index.
-LOCK_TIMEOUT = "60s"
 
 
 def upgrade() -> None:
-    bind = op.get_bind()
-    schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
-    # The column marks a retry after the first phase committed.
-    if "index_status" not in {
-        column["name"]
-        for column in sa.inspect(bind).get_columns("chat_artifact", schema=schema)
-    }:
+    def add_index_status() -> None:
         # Constant defaults: both additions change only the catalog.
         op.add_column(
             "chat_artifact",
@@ -61,47 +66,31 @@ def upgrade() -> None:
                 server_default=sa.text("0"),
             ),
         )
-    # Release the ADD COLUMN lock before the update reads and writes rows.
-    bind.commit()
-    # The files of deleted chats have no document to write. A retry gives the
-    # same result.
-    op.execute(
-        "UPDATE chat_artifact SET index_status = 'REMOVED' "
-        "FROM chat_session "
-        "WHERE chat_session.id = chat_artifact.chat_session_id "
-        "AND chat_session.deleted AND chat_artifact.index_status = 'PENDING'"
+        # The files of deleted chats have no document to write.
+        op.execute(
+            "UPDATE chat_artifact SET index_status = 'REMOVED' "
+            "FROM chat_session "
+            "WHERE chat_session.id = chat_artifact.chat_session_id "
+            "AND chat_session.deleted"
+        )
+        op.create_index(  # migration-design: allow blocking-index - chat_artifact is small per schema and written by chat file publishes, renames and deletes, chat deletes and background artifact indexing; the lock lasts until this schema's migration commits
+            INDEX_NAME,
+            "chat_artifact",
+            ["id"],
+            postgresql_where=sa.text("index_status = 'PENDING'"),
+        )
+
+    with_bounded_lock_wait(
+        op.get_bind(), add_index_status, "Adding chat_artifact.index_status"
     )
-    # Release the DDL locks before the concurrent index build. env.py owns the
-    # transaction, so Alembic's autocommit_block cannot be used.
-    bind.commit()
-    with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.exec_driver_sql(f"SET lock_timeout = '{LOCK_TIMEOUT}'")
-        # A plain SET outlives the transaction on this connection; reset it so
-        # a pooled connection does not keep it.
-        try:
-            quoted_schema = conn.dialect.identifier_preparer.quote_identifier(schema)
-            qualified_name = f'{quoted_schema}."{INDEX_NAME}"'
-            # An interrupted concurrent build can leave an invalid index.
-            valid = conn.execute(
-                sa.text(
-                    "SELECT i.indisvalid FROM pg_index i "
-                    "WHERE i.indexrelid = to_regclass(:qualified_name)"
-                ),
-                {"qualified_name": qualified_name},
-            ).scalar_one_or_none()
-            if valid is False:
-                conn.exec_driver_sql(f"DROP INDEX CONCURRENTLY {qualified_name}")
-            if valid is not True:
-                conn.exec_driver_sql(
-                    f'CREATE INDEX CONCURRENTLY "{INDEX_NAME}" '
-                    f"ON {quoted_schema}.chat_artifact (id) "
-                    "WHERE index_status = 'PENDING'"
-                )
-        finally:
-            conn.exec_driver_sql("RESET lock_timeout")
 
 
 def downgrade() -> None:
-    op.drop_index(INDEX_NAME, table_name="chat_artifact")
-    op.drop_column("chat_artifact", "index_attempts")
-    op.drop_column("chat_artifact", "index_status")
+    def drop_index_status() -> None:
+        op.drop_index(INDEX_NAME, table_name="chat_artifact")
+        op.drop_column("chat_artifact", "index_attempts")
+        op.drop_column("chat_artifact", "index_status")
+
+    with_bounded_lock_wait(
+        op.get_bind(), drop_index_status, "Dropping chat_artifact.index_status"
+    )

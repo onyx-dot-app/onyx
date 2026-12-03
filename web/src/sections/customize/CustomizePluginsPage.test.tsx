@@ -1,6 +1,5 @@
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import {
-  fireEvent,
   render,
   screen,
   setupUser,
@@ -46,8 +45,8 @@ function plugin(id: string, name: string, over = {}) {
   });
 }
 
-test("an admin's list leaves out the private plugins of other members", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
+test("an admin's installed list leaves out the private plugins of other members", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins/installed");
   mockFetch({
     "/api/plugins": {
       builtins: [],
@@ -67,7 +66,7 @@ test("an admin's list leaves out the private plugins of other members", async ()
 });
 
 test("a plugin that is only a root SKILL.md is left out", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
+  window.history.replaceState(null, "", "/app/customize/plugins/installed");
   mockFetch({
     "/api/plugins": {
       builtins: [],
@@ -84,7 +83,7 @@ test("a plugin that is only a root SKILL.md is left out", async () => {
 });
 
 test("a plugin with a skill that does not load says which plugin keeps the name", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
+  window.history.replaceState(null, "", "/app/customize/plugins/installed");
   mockFetch({
     "/api/plugins": {
       builtins: [],
@@ -108,33 +107,21 @@ test("a plugin with a skill that does not load says which plugin keeps the name"
   ).toBeInTheDocument();
 });
 
-test("the second click of a double-click on Turn on does not open the plugin", async () => {
+test("a plugin that is not installed is a tile under Available that opens it", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
-  const off = plugin("kit", "my-kit", { enabled: false });
-  let enabled = false;
   mockFetch({
-    "/api/plugins": () => ({ builtins: [], customs: [{ ...off, enabled }] }),
-    "PUT /api/plugins/kit/enabled": () => {
-      enabled = true;
-      return { ...off, enabled };
+    "/api/plugins": {
+      builtins: [],
+      customs: [plugin("kit", "my-kit", { enabled: false })],
     },
   });
   render(<CustomizePluginsPage />);
 
   await setupUser().click(
-    await screen.findByRole("button", { name: "Turn on" })
-  );
-  await waitFor(() =>
-    expect(
-      screen.queryByRole("button", { name: "Turn on" })
-    ).not.toBeInTheDocument()
+    await screen.findByRole("button", { name: "Open my-kit" })
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Open my-kit" }), {
-    detail: 2,
-  });
-
-  expect(window.location.pathname).toBe("/app/customize/plugins");
+  expect(window.location.pathname).toBe("/app/customize/plugins/kit");
 });
 
 test("with no plugins and no marketplaces, one empty state offers upload and add marketplace", async () => {
@@ -159,7 +146,7 @@ test("with no plugins and no marketplaces, one empty state offers upload and add
 });
 
 test("with no plugins, a marketplace in its first sync shows in the table as Syncing", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
+  window.history.replaceState(null, "", "/app/customize/plugins?marketplaces=");
   mockFetch({
     "/api/plugins": { builtins: [], customs: [] },
     "/api/marketplaces": {
@@ -195,20 +182,7 @@ test("the empty state offers add marketplace only once the marketplaces load", a
   ).not.toBeInTheDocument();
 });
 
-test("the Marketplaces section shows a loader while the marketplaces load", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
-  mockFetch({
-    "/api/plugins": { builtins: [], customs: [] },
-    "/api/marketplaces": () => new Promise<never>(() => undefined),
-  });
-  render(<CustomizePluginsPage />);
-
-  await waitFor(() =>
-    expect(document.getElementById("marketplaces")).not.toBeNull()
-  );
-});
-
-test("the Marketplaces section lists marketplaces and the Add menu opens the add dialog", async () => {
+test("Manage marketplaces opens the marketplaces page under a Plugins breadcrumb", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
     "/api/plugins": { builtins: [], customs: [] },
@@ -218,31 +192,76 @@ test("the Marketplaces section lists marketplaces and the Add menu opens the add
   });
   render(<CustomizePluginsPage />);
 
-  const table = await screen.findByRole("table", { name: "Marketplaces" });
-  expect(within(table).getAllByText("acme/plugins").length).toBeGreaterThan(0);
-  expect(table.closest("#marketplaces")).not.toBeNull();
+  // The page lists no marketplaces itself.
   expect(
-    screen.queryByRole("link", { name: "Marketplaces" })
-  ).not.toBeInTheDocument();
-
-  // The Add menu holds Add marketplace; a plugin has no Create a skill.
-  expect(
-    screen.queryByRole("button", { name: "Add marketplace" })
+    screen.queryByRole("table", { name: "Marketplaces" })
   ).not.toBeInTheDocument();
   const user = setupUser();
-  await user.click(screen.getByRole("button", { name: "Add" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Manage marketplaces" })
+  );
+  expect(window.location.search).toBe("?marketplaces=");
+  expect(
+    await screen.findByRole("link", { name: "Back to Plugins" })
+  ).toBeInTheDocument();
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+  expect(within(table).getAllByText("acme/plugins").length).toBeGreaterThan(0);
+
+  await user.click(screen.getByRole("button", { name: "Add marketplace" }));
+  expect(window.location.search).toBe("?marketplaces=new");
+  expect(
+    await screen.findByRole("textbox", { name: "Repository" })
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("the Add menu opens the add marketplace page and has no Create a skill", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": {
+      marketplaces: [summaryFixture({ scope: "company" })],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  const user = setupUser();
+  await user.click(await screen.findByRole("button", { name: "Add" }));
   expect(
     screen.queryByRole("menuitem", { name: /Create a skill/ })
   ).not.toBeInTheDocument();
   await user.click(
     await screen.findByRole("menuitem", { name: /Add marketplace/ })
   );
+  expect(window.location.search).toBe("?marketplaces=new");
   expect(
-    await screen.findByRole("dialog", { name: /^Add Marketplace\b/ })
+    await screen.findByRole("textbox", { name: "Repository" })
   ).toBeInTheDocument();
 });
 
-test("the marketplaces stay usable when the plugins fail to load", async () => {
+test("a marketplace opens on its own page under a Marketplaces breadcrumb", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    `/app/customize/plugins?marketplaces=${MARKETPLACE_ID}`
+  );
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": { marketplaces: [summaryFixture()] },
+    [`/api/marketplaces/${MARKETPLACE_ID}`]: detailFixture(),
+  });
+  render(<CustomizePluginsPage />);
+
+  expect(
+    await screen.findByRole("heading", { name: detailFixture().name })
+  ).toBeInTheDocument();
+  await setupUser().click(
+    screen.getByRole("button", { name: "Back to Marketplaces" })
+  );
+  expect(window.location.search).toBe("?marketplaces=");
+});
+
+test("the marketplaces stay reachable when the plugins fail to load", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
     "/api/plugins": () => new Response(null, { status: 500 }),
@@ -254,42 +273,12 @@ test("the marketplaces stay usable when the plugins fail to load", async () => {
     await screen.findByText("Could not load your plugins.")
   ).toBeInTheDocument();
   expect(
-    await screen.findByRole("table", { name: "Marketplaces" })
+    await screen.findByRole("button", { name: "Manage marketplaces" })
   ).toBeInTheDocument();
-});
-
-test("the marketplaces show while the plugins still load", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
-  mockFetch({
-    "/api/plugins": () => new Promise<never>(() => undefined),
-    "/api/marketplaces": { marketplaces: [summaryFixture()] },
-  });
-  render(<CustomizePluginsPage />);
-
-  expect(
-    await screen.findByRole("table", { name: "Marketplaces" })
-  ).toBeInTheDocument();
-});
-
-test("a link to #marketplaces scrolls to the section once it loads", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins#marketplaces");
-  const scrollIntoView = jest.fn();
-  Element.prototype.scrollIntoView = scrollIntoView;
-  mockFetch({
-    "/api/plugins": { builtins: [], customs: [] },
-    "/api/marketplaces": { marketplaces: [summaryFixture()] },
-  });
-  render(<CustomizePluginsPage />);
-
-  await screen.findByRole("table", { name: "Marketplaces" });
-  expect(scrollIntoView).toHaveBeenCalledTimes(1);
-  expect(scrollIntoView.mock.contexts[0]).toBe(
-    document.getElementById("marketplaces")
-  );
 });
 
 test("a sync that changes a marketplace refreshes the plugins once", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
+  window.history.replaceState(null, "", "/app/customize/plugins?marketplaces=");
   let synced = false;
   const fetchMock = mockFetch({
     "/api/plugins": { builtins: [], customs: [] },
@@ -312,7 +301,7 @@ test("a sync that changes a marketplace refreshes the plugins once", async () =>
     screen.getByRole("button", { name: "Actions for acme/plugins" })
   );
   await user.click(await screen.findByRole("menuitem", { name: /Sync now/ }));
-  await screen.findByText("3 plugins");
+  await screen.findByText(/3 plugins/);
   // Every subscriber refreshes in the same effect pass, so the first refetch
   // means all of them ran.
   await waitFor(() => expect(skillFetches()).toBeGreaterThan(before));
@@ -320,7 +309,7 @@ test("a sync that changes a marketplace refreshes the plugins once", async () =>
 });
 
 test("two copies of a plugin say which marketplace each comes from", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
+  window.history.replaceState(null, "", "/app/customize/plugins/installed");
   const marketplace = {
     name: "anthropic-agent-skills",
     kind: "github" as const,
@@ -351,7 +340,7 @@ test("two copies of a plugin say which marketplace each comes from", async () =>
 });
 
 describe("admin page", () => {
-  test("lists every plugin, leaves skills out and opens plugins in the admin panel", async () => {
+  test("lists every plugin, leaves skills out and opens plugins in the admin drawer", async () => {
     window.history.replaceState(null, "", "/admin/plugins");
     mockFetch({
       "/api/plugins": {
@@ -372,8 +361,9 @@ describe("admin page", () => {
     expect(await screen.findByText("my-kit")).toBeInTheDocument();
     expect(screen.getByText("their-kit")).toBeInTheDocument();
     expect(screen.queryByText("lone-skill")).not.toBeInTheDocument();
+    // The marketplaces open in the drawer, as on the Customize tab.
     expect(
-      await screen.findByRole("table", { name: "Marketplaces" })
+      await screen.findByRole("button", { name: "Manage marketplaces" })
     ).toBeInTheDocument();
 
     await setupUser().click(screen.getByRole("row", { name: "Open my-kit" }));
@@ -384,7 +374,45 @@ describe("admin page", () => {
     );
   });
 
-  test("an unpublished upload with no owner says so, not by you", async () => {
+  test("filters the plugins by group, as the skills table does", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    const summary = (group_id: number, group_name: string) => ({
+      group_id,
+      group_name,
+      permission: null,
+      installation_policy: "AVAILABLE",
+    });
+    mockFetch({
+      "/api/plugins": {
+        builtins: [],
+        customs: [
+          plugin("design", "design-kit", {
+            group_summaries: [summary(3, "Design")],
+          }),
+          plugin("ops", "ops-kit", { group_summaries: [summary(4, "Ops")] }),
+        ],
+      },
+      "/api/marketplaces": { marketplaces: [] },
+    });
+    render(<CustomizePluginsPage />);
+    const user = setupUser();
+
+    const filter = await screen.findByRole("combobox", {
+      name: "Filter by group",
+    });
+    expect(filter).toHaveValue("All groups");
+    await user.click(filter);
+    await user.click(screen.getByRole("option", { name: "Ops" }));
+
+    expect(
+      screen.getByRole("row", { name: "Open ops-kit" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("row", { name: "Open design-kit" })
+    ).not.toBeInTheDocument();
+  });
+
+  test("every plugin outside a marketplace is under one Organization library pill", async () => {
     window.history.replaceState(null, "", "/admin/plugins");
     mockFetch({
       "/api/plugins": {
@@ -392,49 +420,56 @@ describe("admin page", () => {
         customs: [
           plugin("mine", "my-kit"),
           plugin("orphan", "orphan-kit", { owner: null }),
-        ],
-      },
-      "/api/marketplaces": { marketplaces: [] },
-    });
-    render(<CustomizePluginsPage />);
-
-    const orphan = await screen.findByRole("row", { name: "Open orphan-kit" });
-    expect(within(orphan).getByText("No owner")).toBeInTheDocument();
-    expect(within(orphan).queryByText("by you")).not.toBeInTheDocument();
-    expect(
-      within(screen.getByRole("row", { name: "Open my-kit" })).getByText(
-        "by you"
-      )
-    ).toBeInTheDocument();
-  });
-
-  test("an admin's own published plugin is from the organization", async () => {
-    window.history.replaceState(null, "", "/admin/plugins");
-    mockFetch({
-      "/api/plugins": {
-        builtins: [],
-        customs: [
           plugin("pub", "pub-kit", { published_version_number: 1 }),
-          plugin("mine", "my-kit"),
+          plugin("synced", "synced-kit", {
+            owner: null,
+            marketplace: {
+              id: "m-company",
+              name: "acme/plugins",
+              kind: "github",
+              repository: "acme/plugins",
+              personal: false,
+            },
+          }),
         ],
       },
       "/api/marketplaces": { marketplaces: [] },
     });
     render(<CustomizePluginsPage />);
+    const user = setupUser();
 
-    const published = await screen.findByRole("row", { name: "Open pub-kit" });
+    await screen.findByRole("row", { name: "Open orphan-kit" });
+    // The source shows only in the pills: All, the organization, then each
+    // marketplace. No row repeats it.
     expect(
-      within(published).getByText("from your organization")
-    ).toBeInTheDocument();
-    expect(within(published).queryByText("by you")).not.toBeInTheDocument();
+      screen.queryByRole("button", { name: "Created by you" })
+    ).not.toBeInTheDocument();
+    for (const text of ["No owner", "by you", "from your organization"]) {
+      expect(screen.queryByText(text)).not.toBeInTheDocument();
+    }
+
+    await user.click(
+      screen.getByRole("button", { name: "Organization library" })
+    );
+    for (const name of ["my-kit", "orphan-kit", "pub-kit"]) {
+      expect(
+        screen.getByRole("row", { name: `Open ${name}` })
+      ).toBeInTheDocument();
+    }
     expect(
-      within(screen.getByRole("row", { name: "Open my-kit" })).getByText(
-        "by you"
-      )
+      screen.queryByRole("row", { name: "Open synced-kit" })
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "acme/plugins" }));
+    expect(
+      screen.getByRole("row", { name: "Open synced-kit" })
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("row", { name: "Open my-kit" })
+    ).not.toBeInTheDocument();
   });
 
-  test("deletes the selected plugins in one bulk request after the confirm", async () => {
+  test("uninstalls the selected plugins in one bulk request after the confirm", async () => {
     window.history.replaceState(null, "", "/admin/plugins");
     const fetchMock = mockFetch({
       "/api/plugins": {
@@ -459,13 +494,15 @@ describe("admin page", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select beta-kit" }));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: /Delete/ }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Uninstall" })
+    );
 
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Delete 2 plugins?")).toBeVisible();
+    expect(within(dialog).getByText("Uninstall 2 plugins?")).toBeVisible();
     const list = within(dialog).getByRole("list");
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await user.click(within(dialog).getByRole("button", { name: "Uninstall" }));
 
     await waitFor(() =>
       expect(requestBody(fetchMock, "POST", "/api/plugins/bulk")).toEqual({
@@ -504,10 +541,12 @@ describe("admin page", () => {
       await screen.findByRole("checkbox", { name: "Select alpha-kit" })
     );
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: /Delete/ }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Uninstall" })
+    );
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "Delete",
+        name: "Uninstall",
       })
     );
 
@@ -516,7 +555,7 @@ describe("admin page", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Share" })
+      screen.queryByRole("button", { name: "More actions" })
     ).not.toBeInTheDocument();
   });
 
@@ -582,7 +621,11 @@ describe("admin page", () => {
     await user.click(
       await screen.findByRole("checkbox", { name: "Select personal-kit" })
     );
-    expect(screen.getByRole("button", { name: "Share" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    expect(
+      screen.getByRole("menuitem", { name: "Edit sharing" })
+    ).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Escape}");
 
     await user.click(
       screen.getByRole("checkbox", { name: "Select personal-kit" })
@@ -590,7 +633,8 @@ describe("admin page", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Select company-kit" })
     );
-    await user.click(screen.getByRole("button", { name: "Share" }));
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit sharing" }));
     expect(
       await screen.findByRole("button", { name: "Who can access" })
     ).toBeDisabled();
