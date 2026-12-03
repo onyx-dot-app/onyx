@@ -4,13 +4,19 @@ provider) names exactly one configuration, and the user and system dedup
 indexes key on the id. The downgrade folds rows that differ only by id back
 into one."""
 
-from collections.abc import Generator
+import importlib.util
+from collections.abc import Callable, Generator
 from datetime import datetime, timedelta, timezone
+from functools import partial
+from pathlib import Path
+from types import ModuleType
 from uuid import UUID, uuid4
 
 import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from onyx.configs.app_configs import (
     POSTGRES_HOST,
@@ -22,7 +28,21 @@ from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
 PREVIOUS_REVISION = "b7d2e4f1a9c3"
+COLUMN_REVISION = "0437efc9ed01"
 INDEX_REVISION = "1a72785a4e97"
+
+MIGRATION_PATH = (
+    Path(__file__).resolve().parents[4]
+    / "alembic"
+    / "versions"
+    / f"{INDEX_REVISION}_key_usage_dedup_indexes_by_model_configuration.py"
+)
+_USER_OLD = "user_id, window_start, model, flow, provider, incognito"
+_USER_NEW = f"{_USER_OLD}, COALESCE(model_configuration_id, 0)"
+_SYSTEM_NEW = (
+    "system_attribution, window_start, model, flow, provider, "
+    "COALESCE(model_configuration_id, 0)"
+)
 
 
 def _engine() -> Engine:
@@ -269,3 +289,206 @@ def test_backfill_index_swap_and_downgrade(engine: Engine) -> None:
 
     upgrade_postgres(database="postgres", config_name="alembic", revision="head")
     assert all("COALESCE(model_configuration_id, 0)" in d for d in _index_defs(engine))
+
+
+def _load_migration() -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        "usage_index_migration", MIGRATION_PATH
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _at_column_revision() -> None:
+    """Old indexes only: the state the index revision upgrades from."""
+    downgrade_postgres(
+        database="postgres", config_name="alembic", revision=PREVIOUS_REVISION
+    )
+    upgrade_postgres(
+        database="postgres", config_name="alembic", revision=COLUMN_REVISION
+    )
+
+
+def _dedup_indexes(engine: Engine) -> list[tuple[str, bool, str]]:
+    with engine.connect() as conn:
+        return [
+            (name, valid, definition)
+            for name, valid, definition in conn.execute(
+                text(
+                    "SELECT c.relname, i.indisvalid, pg_get_indexdef(i.indexrelid) "
+                    "FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
+                    "WHERE i.indrelid = 'user_usage'::regclass "
+                    "AND c.relname LIKE 'uq_%usage_dims%' ORDER BY c.relname"
+                )
+            )
+        ]
+
+
+def _create_user_index(engine: Engine, name: str, columns: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                f"CREATE UNIQUE INDEX {name} ON user_usage ({columns}) "
+                "WHERE actor_kind = 'USER'"
+            )
+        )
+
+
+def _drop_user_index(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.execute(text("DROP INDEX uq_user_usage_dims"))
+
+
+def _leave_invalid_user_index(engine: Engine, name: str) -> None:
+    """A CREATE INDEX CONCURRENTLY that times out while a writer holds the table
+    leaves an INVALID index."""
+    with (
+        engine.connect() as writer,
+        engine.connect().execution_options(isolation_level="AUTOCOMMIT") as builder,
+    ):
+        writer.execute(text("LOCK TABLE user_usage IN ROW EXCLUSIVE MODE"))
+        builder.execute(text("SET lock_timeout = '100ms'"))
+        with pytest.raises(OperationalError):
+            builder.execute(
+                text(
+                    f"CREATE UNIQUE INDEX CONCURRENTLY {name} ON user_usage "
+                    f"({_USER_NEW}) WHERE actor_kind = 'USER'"
+                )
+            )
+        builder.execute(text("RESET lock_timeout"))
+        writer.rollback()
+
+
+def _upgrade(engine: Engine, migration: ModuleType, commit: bool) -> None:
+    with engine.connect() as conn:
+        lock_timeout = conn.execute(text("SHOW lock_timeout")).scalar_one()
+        with Operations.context(MigrationContext.configure(conn)):
+            migration.upgrade()
+        assert conn.execute(text("SHOW lock_timeout")).scalar_one() == lock_timeout
+        if not commit:
+            conn.rollback()
+            return
+        conn.execute(
+            text("UPDATE alembic_version SET version_num = :revision"),
+            {"revision": INDEX_REVISION},
+        )
+        conn.commit()
+
+
+def _assert_new_indexes_only(engine: Engine) -> None:
+    indexes = _dedup_indexes(engine)
+    assert [(name, valid) for name, valid, _ in indexes] == [
+        ("uq_system_usage_dims", True),
+        ("uq_user_usage_dims", True),
+    ]
+    assert f"({_SYSTEM_NEW})" in indexes[0][2]
+    assert f"({_USER_NEW})" in indexes[1][2]
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        pytest.param([], id="old-indexes"),
+        pytest.param(
+            [partial(_leave_invalid_user_index, name="uq_user_usage_dims_swap")],
+            id="invalid-leftover",
+        ),
+        pytest.param(
+            [
+                partial(
+                    _create_user_index,
+                    name="uq_user_usage_dims_swap",
+                    columns=_USER_NEW,
+                )
+            ],
+            id="valid-leftover",
+        ),
+        pytest.param(
+            [
+                partial(
+                    _create_user_index,
+                    name="uq_user_usage_dims_swap",
+                    columns=_USER_OLD,
+                )
+            ],
+            id="leftover-with-old-key",
+        ),
+        pytest.param(
+            [
+                _drop_user_index,
+                partial(
+                    _create_user_index,
+                    name="uq_user_usage_dims_swap",
+                    columns=_USER_NEW,
+                ),
+            ],
+            id="partially-swapped",
+        ),
+        pytest.param(
+            [
+                _drop_user_index,
+                partial(_leave_invalid_user_index, name="uq_user_usage_dims"),
+                partial(
+                    _create_user_index,
+                    name="uq_user_usage_dims_swap",
+                    columns=_USER_NEW,
+                ),
+            ],
+            id="invalid-index-under-final-name",
+        ),
+        pytest.param(
+            [
+                _drop_user_index,
+                partial(
+                    _create_user_index, name="uq_user_usage_dims", columns=_USER_NEW
+                ),
+                partial(
+                    _create_user_index,
+                    name="uq_user_usage_dims_swap",
+                    columns=_USER_NEW,
+                ),
+            ],
+            id="new-index-and-leftover",
+        ),
+    ],
+)
+def test_upgrade_converges_in_the_migration_transaction(
+    engine: Engine, steps: list[Callable[[Engine], None]]
+) -> None:
+    """From each state a deploy or an earlier version of the revision can leave,
+    the upgrade changes nothing until its transaction commits, and then leaves
+    exactly the two valid new indexes."""
+    _at_column_revision()
+    for step in steps:
+        step(engine)
+    start = _dedup_indexes(engine)
+    migration = _load_migration()
+
+    _upgrade(engine, migration, commit=False)
+    assert _dedup_indexes(engine) == start
+
+    _upgrade(engine, migration, commit=True)
+    _assert_new_indexes_only(engine)
+
+
+def test_upgrade_fails_cleanly_while_a_writer_holds_user_usage(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A writer outlasts lock_timeout: the upgrade fails, its rollback leaves the
+    indexes as they were, and a rerun after the writer ends completes."""
+    _at_column_revision()
+    start = _dedup_indexes(engine)
+    migration = _load_migration()
+    monkeypatch.setattr(migration, "LOCK_TIMEOUT", "100ms")
+
+    with engine.connect() as writer:
+        writer.execute(text("LOCK TABLE user_usage IN ROW EXCLUSIVE MODE"))
+        with pytest.raises(OperationalError):
+            _upgrade(engine, migration, commit=True)
+        writer.rollback()
+    assert _dedup_indexes(engine) == start
+
+    _upgrade(engine, migration, commit=True)
+    _assert_new_indexes_only(engine)
