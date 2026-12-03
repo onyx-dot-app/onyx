@@ -1425,6 +1425,75 @@ test.each([
   }
 );
 
+test("the cursor hides while a step runs and returns between steps", () => {
+  seedSessionAwaitingAnswer();
+  const start: Packet = {
+    placement: { turn_index: 0, tab_index: 0 },
+    obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
+  };
+  const end: Packet = {
+    placement: { turn_index: 0, tab_index: 0 },
+    obj: { type: PacketType.SECTION_END },
+  };
+  const renderMessage = (packets: Packet[]) => (
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  const view = render(renderMessage([start]));
+  const hidden = () =>
+    view.container.querySelector("[data-cursor-hidden]") !== null;
+  expect(hidden()).toBe(true);
+
+  // The step ended and the next one has not come: the turn works on.
+  view.rerender(renderMessage([start, end]));
+  expect(hidden()).toBe(false);
+
+  // Answer text takes the cursor back from a step that never got its end
+  // packet.
+  const laterText: Packet = {
+    placement: { turn_index: 1, tab_index: 0 },
+    obj: {
+      type: PacketType.MESSAGE_START,
+      id: "later",
+      content: "",
+      final_documents: null,
+    },
+  };
+  view.rerender(renderMessage([start, laterText]));
+  expect(hidden()).toBe(false);
+
+  // A citation of that text does not hide the cursor again.
+  const citation: Packet = {
+    placement: { turn_index: 1, tab_index: 0 },
+    obj: {
+      type: PacketType.CITATION_INFO,
+      citation_number: 1,
+      document_id: "doc",
+    },
+  };
+  view.rerender(renderMessage([start, laterText, citation]));
+  expect(hidden()).toBe(false);
+
+  view.rerender(
+    renderMessage([
+      start,
+      end,
+      ...answerPackets.map((packet) => ({
+        ...packet,
+        placement: { turn_index: 1 },
+      })),
+    ])
+  );
+  expect(hidden()).toBe(false);
+});
+
 test("generated images remain visible when another tool follows answer text", async () => {
   seedSessionAwaitingAnswer();
   const initialPackets = generatedImageStep(0, "retained-image");
