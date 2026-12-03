@@ -4,6 +4,7 @@ check (RFC 9207), the registration metadata, and authorization server changes.
 The server runs two issuers on one port (``/as-a`` and ``/as-b``). Its
 protected resource metadata names the active one."""
 
+import asyncio
 import socket
 import threading
 from collections.abc import Generator
@@ -16,7 +17,8 @@ import pytest
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from pydantic import BaseModel, Field
+from mcp.shared.auth import OAuthClientInformationFull
+from pydantic import AnyUrl, BaseModel, Field
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
@@ -41,6 +43,10 @@ from onyx.server.features.integrations.models import IntegrationOAuthCallbackReq
 from onyx.server.features.mcp.client_metadata import (
     mcp_oauth_application_type,
     mcp_oauth_redirect_uri,
+)
+from onyx.server.features.mcp.oauth import (
+    IntegrationTokenStorage,
+    MCPClientRegistrationConflict,
 )
 from onyx.server.security.models import SSRFProtectionLevel, outbound_ssrf_params
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -379,6 +385,60 @@ def test_shared_registration_moves_to_a_new_authorization_server(
     assert second_connection.status is IntegrationConnectionStatus.CONNECTED
 
 
+def test_metadata_stored_by_one_sign_in_does_not_break_a_pending_one(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    auth_server: FakeAuthorizationServer,
+) -> None:
+    """The first completed sign-in stores the metadata, which binds an
+    unstamped client to its issuer. A sign-in that started before must
+    still complete."""
+    integration = _integration(
+        db_session, auth_server, client_id="entered-client", client_secret="s"
+    )
+    first = make_test_user("mcp_iss_pending_first")
+    second = make_test_user("mcp_iss_pending_second")
+    first_params = _authorize(start_integration_oauth(integration, first, db_session))
+    second_params = _authorize(start_integration_oauth(integration, second, db_session))
+
+    _callback(first, db_session, first_params)
+    _callback(second, db_session, second_params)
+
+    assert get_connection(db_session, integration.id, second.id) is not None
+
+
+def test_a_tool_call_does_not_replace_the_client_of_an_old_server(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    auth_server: FakeAuthorizationServer,
+) -> None:
+    """Only a sign-in start replaces the shared client. A tool call that sees
+    another server leaves the client and the connections as they are."""
+    integration = _integration(db_session, auth_server)
+    user = make_test_user("mcp_iss_tool_call")
+    _sign_in(integration, user, db_session)
+    storage = IntegrationTokenStorage(integration.id, user.id)
+
+    with pytest.raises(MCPClientRegistrationConflict):
+        asyncio.run(
+            storage.set_client_info(
+                OAuthClientInformationFull(
+                    client_id="as-b-client",
+                    redirect_uris=[AnyUrl(mcp_oauth_redirect_uri())],
+                    issuer=auth_server.issuer("as-b"),
+                )
+            )
+        )
+
+    db_session.expire_all()
+    oauth_client = get_oauth_client(db_session, integration.id)
+    assert oauth_client is not None
+    assert read_oauth_client(oauth_client).client_id == "as-a-client-1"
+    connection = get_connection(db_session, integration.id, user.id)
+    assert connection is not None
+    assert connection.status is IntegrationConnectionStatus.CONNECTED
+
+
 def _registration_from_as_a(
     server: FakeAuthorizationServer, client_info: dict[str, Any]
 ) -> dict[str, Any]:
@@ -449,12 +509,10 @@ def test_entered_client_is_not_sent_to_a_new_server(
         start_integration_oauth(integration, user, db_session)
 
     assert error.value.extra == {"oauth_error": "issuer_changed"}
+    # Onyx stops before it registers a client that nobody would use.
+    assert "as-b" not in auth_server.registrations
     assert "as-b" not in auth_server.authorize_queries
     assert "as-b" not in auth_server.token_forms
-    assert all(
-        "entered-secret" not in str(body)
-        for body in auth_server.registrations.get("as-b", [])
-    )
     db_session.expire_all()
     oauth_client = get_oauth_client(db_session, integration.id)
     assert oauth_client is not None

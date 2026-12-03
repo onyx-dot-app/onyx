@@ -476,8 +476,8 @@ class OAuthProviderError(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    error: str = Field(min_length=1, max_length=256)
-    error_description: str | None = Field(default=None, max_length=1024)
+    error: str
+    error_description: str | None = None
 
 
 class IntegrationOAuthCallbackResult(BaseModel):

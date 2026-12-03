@@ -91,6 +91,8 @@ logger = setup_logger()
 _MANUAL_REDIRECT_URI = f"{WEB_DOMAIN}/oauth-config/callback"
 
 
+_MAX_PROVIDER_ERROR_LENGTH = 1024
+
 INTEGRATION_OAUTH_ATTEMPTS = AuthorizationAttemptStore(
     cache_backend_provider=get_cache_backend,
     namespace="integration",
@@ -347,6 +349,7 @@ def _start_mcp(
             check_settings_unchanged=lambda session: _lock_and_check_settings_unchanged(
                 integration.id, attempt, session
             ),
+            replace_client_on_issuer_change=True,
         )
 
     if oauth_client.provider_mode is not IntegrationOAuthProviderMode.DISCOVERY:
@@ -488,10 +491,10 @@ def complete_integration_oauth(
     if provider_error is not None:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            provider_error.error_description
+            (provider_error.error_description or "")[:_MAX_PROVIDER_ERROR_LENGTH]
             or f"{integration.name} did not complete the sign-in "
-            f"({provider_error.error}).",
-            extra={"oauth_error": provider_error.error},
+            f"({provider_error.error[:_MAX_PROVIDER_ERROR_LENGTH]}).",
+            extra={"oauth_error": provider_error.error[:_MAX_PROVIDER_ERROR_LENGTH]},
         )
     if not code:
         raise OnyxError(
@@ -537,7 +540,7 @@ def _check_response_issuer(
                 extra={"oauth_error": "issuer_missing"},
             )
         return
-    if not secrets.compare_digest(iss.encode(), recorded.issuer.encode()):
+    if iss != recorded.issuer:
         logger.warning(
             "OAuth callback for integration %s has a different iss", integration.id
         )

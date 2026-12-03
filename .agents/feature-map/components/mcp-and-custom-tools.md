@@ -162,10 +162,16 @@ client (an old DCR registration, or a client the admin entered, in
 (`server/features/mcp/oauth.py:IntegrationTokenStorage._client_information_of`).
 CIMD clients are portable and get no stamp. `IntegrationTokenStorage.set_client_info`
 then tells the cases apart: a new client with the same issuer is a concurrent
-registration (`MCPClientRegistrationConflict`, the start retries once); a new
-issuer replaces the registration, drops the stored metadata and sets every
-connection to Needs reconnect; an entered client is never replaced
-(`MCPEnteredClientIssuerChanged`, `oauth_error: issuer_changed`).
+registration (`MCPClientRegistrationConflict`, the start retries once). A new
+issuer, or an unstamped new client after a stamped one, replaces the
+registration, drops the stored metadata and sets every connection to Needs
+reconnect. Only a sign-in start does this (`replace_client_on_issuer_change`);
+a tool call gets the conflict and changes nothing. An entered client is never
+replaced: the provider stops when the SDK drops it, before any registration
+(`OnyxOAuthClientProvider._check_entered_client_kept`,
+`MCPEnteredClientIssuerChanged`, `oauth_error: issuer_changed`). The client
+fingerprint leaves out `issuer`, so a stamp added during a pending sign-in
+does not fail its callback.
 
 **Callback issuer check (RFC 9207).** `OnyxOAuthClientProvider` reads the
 issuer string and `authorization_response_iss_parameter_supported` from the
