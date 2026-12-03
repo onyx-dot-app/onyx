@@ -767,6 +767,43 @@ test("a patch whose call fails after its progress shows only the error", async (
   }
 });
 
+test.each([
+  [
+    "names the file of a patch with one target",
+    "*** Begin Patch\n*** Add File: a.txt\n+one\n*** End Patch\n",
+    "Could not edit a.txt",
+  ],
+  [
+    "names no file when an indented header adds a second target",
+    "*** Begin Patch\n*** Add File: a.txt\n+one\n  *** Add File: b.txt\n+two\n*** End Patch\n",
+    "Could not edit files",
+  ],
+])("a failed patch %s", async (_, patch, title) => {
+  const call = at({ turn_index: 0, tab_index: 0 });
+  const view = render(
+    renderMessage([
+      call({
+        type: PacketType.APPLY_PATCH_START,
+        patch,
+        tool_name: "apply_patch",
+      }),
+      call({
+        type: PacketType.APPLY_PATCH_END,
+        files: [],
+        error: "Permission denied",
+      }),
+      call(sectionEnd),
+      ...answer(1),
+    ])
+  );
+  try {
+    await expandTimeline();
+    expect(screen.getByText(wholeText(title))).toBeInTheDocument();
+  } finally {
+    view.unmount();
+  }
+});
+
 // Renderer contract: the backend renderer starts an edit whose arguments are
 // wrong-typed with an empty patch, and ends it with the validation error.
 test("an edit with wrong-typed arguments shows only that it failed and why", async () => {

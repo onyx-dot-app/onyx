@@ -16,7 +16,10 @@ import { SandboxCallContent } from "@/lib/timeline/chat/renderers/sandbox/sandbo
 import { CommandBody } from "@/lib/timeline/components/bodies/CommandBody";
 import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
 import { DiffStat } from "@/lib/timeline/components/bodies/DiffStat";
-import { parseApplyPatch } from "@/lib/timeline/components/bodies/diffLines";
+import {
+  parseApplyPatch,
+  patchTargetCount,
+} from "@/lib/timeline/components/bodies/diffLines";
 import { useSandboxCallStatus } from "@/lib/sandbox/hooks";
 
 // git-style status letters for the changed files
@@ -81,9 +84,12 @@ export function ApplyPatchToolRenderer({
       : codeSpan(stripBidiControls(progressPath));
 
   // A call on one file names it: the file its patch reads, then the file
-  // its end reports.
+  // its end reports. The preview can miss a target the backend accepts.
+  const targets = useMemo(() => patchTargetCount(patch), [patch]);
   const [patchFile] =
-    parsed?.files.length === 1 && parsed.omittedFiles === 0 ? parsed.files : [];
+    parsed?.files.length === 1 && parsed.omittedFiles === 0 && targets <= 1
+      ? parsed.files
+      : [];
   const failedPath = patchFile?.movedFrom ?? patchFile?.path;
   const [changedFile] = end?.files.length === 1 ? end.files : [];
 
