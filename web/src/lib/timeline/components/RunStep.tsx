@@ -84,7 +84,7 @@ function statusIcon(
 /**
  * One step of a run, the same everywhere: on its own as a hoisted run card,
  * or inside a collapsed run card. It is an Opal `Line` card whose title is
- * the step's (a spinner and a shimmer while it runs, its done title once it
+ * the step's (the Onyx mark and a shimmer while it runs, its done title once it
  * finishes), with a chevron that opens its body.
  */
 export function RunStep({
