@@ -95,6 +95,7 @@ def test_blocking_index_offers_both_build_methods(tmp_path: Path) -> None:
     assert "CONCURRENTLY on an AUTOCOMMIT connection" in message
     assert "9d8f310ac672" in message
     assert "lock_timeout" in message
+    assert "reset it after the build" in message
     assert (
         "# migration-design: allow blocking-index - "
         "<expected table size and its writers>" in message

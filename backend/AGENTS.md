@@ -248,9 +248,10 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
   - A concurrent build lets writes continue. Commit first and use a separate
     AUTOCOMMIT connection, as in `9d8f310ac672`. `postgresql_concurrently=True`
     alone leaves the build inside the migration transaction. Each build waits for
-    every transaction that started before it, in all tenant schemas. Cloud runs
-    each revision once in each of about 15,000 schemas in one database, so these
-    waits can add up to hours. A failed build leaves an INVALID index that the
+    the writers of that table, then for every transaction in the database whose
+    snapshot is older than the build's second scan, in all schemas. Cloud runs
+    each revision once per tenant schema, and about 15,000 schemas share one
+    database, so these waits can add up to hours. A failed build leaves an INVALID index that the
     next attempt must drop.
 - `single-head` requires one head in each revision directory.
 

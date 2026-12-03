@@ -33,8 +33,8 @@ _FIXES = {
         "Decide whether to build this index concurrently, and answer the questions in "
         "backend/AGENTS.md in the migration docstring. Only for a large table whose "
         "blocked writes users notice, commit and build the index CONCURRENTLY on an "
-        "AUTOCOMMIT connection, as in 9d8f310ac672. Otherwise keep the plain build "
-        "after SET LOCAL lock_timeout and add "
+        "AUTOCOMMIT connection, as in 9d8f310ac672. Otherwise keep the plain build, "
+        "run SET LOCAL lock_timeout before it, reset it after the build, and add "
         "'# migration-design: allow blocking-index - <expected table size and its writers>'."
     ),
 }
