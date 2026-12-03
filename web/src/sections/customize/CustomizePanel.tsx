@@ -1,6 +1,8 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type MouseEvent, type ReactNode } from "react";
+import type { Route } from "next";
+import { useNavigation } from "@opal/navigation";
 import { useTranslations } from "next-intl";
 import { Badge, Button, Text, type BadgeProps } from "@opal/components";
 import { SvgChevronRight } from "@opal/icons";
@@ -12,6 +14,9 @@ export interface Crumb {
   label: string;
   icon?: IconFunctionComponent;
   onClick: () => void;
+  /** With a URL the crumb is a link, so the unsaved-changes guard, which
+   * watches links, can ask before it leaves. */
+  href?: Route;
 }
 
 interface CustomizePanelProps {
@@ -141,6 +146,7 @@ interface BreadcrumbProps {
 /** Plugins > GitHub: each page above is a link back to it. */
 function Breadcrumb({ trail, current, canLeave }: BreadcrumbProps) {
   const t = useTranslations("customize.drawer");
+  const navigation = useNavigation();
   return (
     <Section
       flexDirection="row"
@@ -157,9 +163,22 @@ function Breadcrumb({ trail, current, canLeave }: BreadcrumbProps) {
             prominence="tertiary"
             icon={crumb.icon}
             aria-label={t("backTo", { name: crumb.label })}
-            onClick={() => {
-              if (canLeave?.() !== false) crumb.onClick();
-            }}
+            {...(crumb.href
+              ? (() => {
+                  const link = navigation.linkTo(crumb.href, { scroll: false });
+                  return {
+                    href: link.href,
+                    onClick: (event: MouseEvent<HTMLElement>) => {
+                      if (canLeave?.() === false) event.preventDefault();
+                      else link.onClick(event);
+                    },
+                  };
+                })()
+              : {
+                  onClick: () => {
+                    if (canLeave?.() !== false) crumb.onClick();
+                  },
+                })}
           >
             {crumb.label}
           </Button>

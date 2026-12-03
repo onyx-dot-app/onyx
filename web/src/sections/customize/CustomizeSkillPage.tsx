@@ -12,7 +12,7 @@ import {
 } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgEdit, SvgMoreHorizontal, SvgShare } from "@opal/icons";
+import { SvgEdit, SvgMoreHorizontal, SvgShare, SvgXCircle } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import {
@@ -24,7 +24,11 @@ import {
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { refreshSkillLists } from "@/lib/skills/cache";
-import { usePluginDelete, usePluginEnablement } from "@/lib/skills/hooks";
+import {
+  useNameInUseCopy,
+  usePluginDelete,
+  usePluginEnablement,
+} from "@/lib/skills/hooks";
 import { canChangeOrganizationAccess } from "@/lib/skills/sharing";
 import type { SkillEditableDetail, SkillPreview } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -67,6 +71,8 @@ export default function CustomizeSkillPage({
   from = "customize",
 }: CustomizeSkillPageProps) {
   const t = useTranslations("customize.skillPage");
+  const menuCopy = useTranslations("customize.skills.menu");
+  const nameInUseCopy = useNameInUseCopy();
   const skillsCrumb = useListCrumb("skills");
   const skillCopy = useTranslations("skills");
   const format = useFormatter();
@@ -166,43 +172,74 @@ export default function CustomizeSkillPage({
       })
     : undefined;
 
-  const menu: DropdownMenuItem[] =
-    skill && canChangeContent
+  // The header's Uninstall shows only for an installed skill the user can
+  // turn off; the menu offers it for every other skill the user can delete.
+  const shown = listed ?? skill;
+  const headerUninstalls =
+    shown !== undefined && shown.can_toggle && enablement.enabledOf(shown);
+  const menu: DropdownMenuItem[] = [
+    ...(skill && canChangeContent
       ? [
           {
-            kind: "action",
+            kind: "action" as const,
             id: "edit",
             icon: SvgEdit,
             title: t("edit"),
             onSelect: () => setEditing(true),
           },
         ]
-      : [];
+      : []),
+    ...(skill?.can_delete && !headerUninstalls
+      ? [
+          {
+            kind: "action" as const,
+            id: "uninstall",
+            icon: SvgXCircle,
+            title: menuCopy("uninstall"),
+            danger: true,
+            onSelect: () => removeModal.toggle(true),
+          },
+        ]
+      : []),
+  ];
   const tabs: DetailTab<SkillPageTab>[] | null = skill
     ? [
         {
           value: "overview",
           label: t("tabs.overview"),
-          // Overview shows the SKILL.md, as a plugin's skill does.
-          content:
-            instructions === undefined ? (
-              preview.error ? (
-                <MessageCard variant="error" title={t("contents.loadFailed")} />
+          // Overview shows the SKILL.md, as a plugin's skill does, after a
+          // warning when another skill keeps its name.
+          content: (
+            <Section gap={2} alignItems="stretch" height="auto">
+              {skill.name_in_use && (
+                <MessageCard
+                  variant="warning"
+                  title={nameInUseCopy(skill.name_in_use)}
+                />
+              )}
+              {instructions === undefined ? (
+                preview.error ? (
+                  <MessageCard
+                    variant="error"
+                    title={t("contents.loadFailed")}
+                  />
+                ) : (
+                  <IconLoader />
+                )
               ) : (
-                <IconLoader />
-              )
-            ) : (
-              <SkillInstructionsPanel
-                instructionsMarkdown={
-                  instructions || t("overview.noDescription")
-                }
-                frontmatter={{
-                  name: skill.name,
-                  description: skill.description,
-                }}
-                onEdit={canChangeContent ? () => setEditing(true) : undefined}
-              />
-            ),
+                <SkillInstructionsPanel
+                  instructionsMarkdown={
+                    instructions || t("overview.noDescription")
+                  }
+                  frontmatter={{
+                    name: skill.name,
+                    description: skill.description,
+                  }}
+                  onEdit={canChangeContent ? () => setEditing(true) : undefined}
+                />
+              )}
+            </Section>
+          ),
         },
         {
           value: "contents",

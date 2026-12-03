@@ -94,9 +94,14 @@ export default function IntegrationsPage() {
 
   const search = query.trim().toLocaleLowerCase();
   // One search bar for the integrations and the Requested servers.
+  // A search clears the selection, as on the Skills and Plugins pages, so
+  // the count never includes rows the search hides.
   const searchBar = {
     value: query,
-    onChange: setQuery,
+    onChange: (next: string) => {
+      setQuery(next);
+      setSelectedIds(new Set());
+    },
     placeholder: t("search"),
   };
   const requested = useRequestedServers(search);
@@ -198,11 +203,15 @@ export default function IntegrationsPage() {
         { value: "mcp", title: filterCopy("mcp") },
         { value: "api", title: filterCopy("api") },
         // The MCP servers that plugins need, in the same table.
-        ...(requested.length > 0 || kind === "requested"
+        ...(requested.servers.length > 0 ||
+        requested.failed ||
+        kind === "requested"
           ? [
               {
                 value: "requested",
-                title: `${requestedCopy("title")} (${requested.length})`,
+                title: requested.failed
+                  ? requestedCopy("title")
+                  : `${requestedCopy("title")} (${requested.servers.length})`,
               },
             ]
           : []),
@@ -217,7 +226,7 @@ export default function IntegrationsPage() {
       error={error ? t("loadFailed") : false}
     >
       {kind === "requested" ? (
-        <RequestedIntegrations servers={requested} search={searchBar} />
+        <RequestedIntegrations requested={requested} search={searchBar} />
       ) : (
         <AdminTable
           label={t("title")}

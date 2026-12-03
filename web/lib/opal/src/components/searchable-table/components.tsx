@@ -17,7 +17,7 @@ export interface SearchableTableSearch {
   readOnly?: boolean;
 }
 
-export interface SearchableTableProps<TData> extends DataTableProps<TData> {
+export type SearchableTableProps<TData> = DataTableProps<TData> & {
   search: SearchableTableSearch;
   /** At the top left of the bar, such as the count of the selected rows. */
   summary?: ReactNode;
@@ -26,7 +26,7 @@ export interface SearchableTableProps<TData> extends DataTableProps<TData> {
   /** At the right end of the bar, after the search, such as the actions of
    * a selection. */
   actions?: ReactNode;
-}
+};
 
 /**
  * A `Table` with its own header bar, set off by a divider: a summary at the

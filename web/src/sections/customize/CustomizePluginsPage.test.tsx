@@ -202,7 +202,7 @@ test("Manage marketplaces opens the marketplaces page under a Plugins breadcrumb
   );
   expect(window.location.search).toBe("?marketplaces=");
   expect(
-    await screen.findByRole("button", { name: "Back to Plugins" })
+    await screen.findByRole("link", { name: "Back to Plugins" })
   ).toBeInTheDocument();
   const table = await screen.findByRole("table", { name: "Marketplaces" });
   expect(within(table).getAllByText("acme/plugins").length).toBeGreaterThan(0);

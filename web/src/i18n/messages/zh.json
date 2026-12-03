@@ -10498,7 +10498,9 @@
         "title": "已请求",
         "description": "组织插件需要的 MCP 服务器。添加一个，或使用已有的集成。",
         "usedBy": "使用方",
-        "plugins": "{name}{others, plural, =0 {} other { 等 # 个}}"
+        "plugins": "{name}{others, plural, =0 {} other { 等 # 个}}",
+        "loadFailed": "无法加载插件所需的服务器。",
+        "retry": "重试"
       },
       "bulk": {
         "deleteTitle": "{count, plural, other {卸载 # 个集成？}}",

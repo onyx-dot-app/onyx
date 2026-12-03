@@ -10498,7 +10498,9 @@
         "title": "요청됨",
         "description": "조직의 플러그인에 필요한 MCP 서버입니다. 추가하거나 기존 통합을 사용하세요.",
         "usedBy": "사용 위치",
-        "plugins": "{name}{others, plural, =0 {} other { 외 #개}}"
+        "plugins": "{name}{others, plural, =0 {} other { 외 #개}}",
+        "loadFailed": "플러그인에 필요한 서버를 불러올 수 없습니다.",
+        "retry": "다시 시도"
       },
       "bulk": {
         "deleteTitle": "{count, plural, other {통합 #개를 제거할까요?}}",

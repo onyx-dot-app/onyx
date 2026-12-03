@@ -73,25 +73,30 @@ export default function IntegrationConnectButton({
   }
 
   async function connect() {
-    if (onBeforeConnect) {
-      setBusy(true);
-      try {
-        await onBeforeConnect();
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : t("failed"));
-        setBusy(false);
-        return;
-      }
-      setBusy(false);
-    }
     if (integration.auth_method === "api_key") {
+      if (onBeforeConnect) {
+        setBusy(true);
+        try {
+          await onBeforeConnect();
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : t("failed"));
+          return;
+        } finally {
+          setBusy(false);
+        }
+      }
       setCredentialsOpen(true);
       return;
     }
     setBusy(true);
     try {
+      // The sign-in tab opens inside the click; the work before sign-in runs
+      // after it, so a popup blocker does not stop the tab.
       const result = await connectWithOAuth(
-        (path) => startUserOAuth(integration.id, path),
+        async (path) => {
+          await onBeforeConnect?.();
+          return startUserOAuth(integration.id, path);
+        },
         returnPath,
         onRedirect
       );

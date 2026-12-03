@@ -10498,7 +10498,9 @@
         "title": "Solicitadas",
         "description": "Servidores MCP de que os plugins da sua organização precisam. Adicione um ou use uma integração que você já tem.",
         "usedBy": "Usado por",
-        "plugins": "{name}{others, plural, =0 {} one { e mais #} other { e mais #}}"
+        "plugins": "{name}{others, plural, =0 {} one { e mais #} other { e mais #}}",
+        "loadFailed": "Não foi possível carregar os servidores de que os plugins precisam.",
+        "retry": "Tentar novamente"
       },
       "bulk": {
         "deleteTitle": "{count, plural, one {Desinstalar # integração?} other {Desinstalar # integrações?}}",

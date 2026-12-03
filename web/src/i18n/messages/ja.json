@@ -10498,7 +10498,9 @@
         "title": "リクエスト済み",
         "description": "組織のプラグインが必要とする MCP サーバーです。追加するか、既存の連携を使用してください。",
         "usedBy": "使用元",
-        "plugins": "{name}{others, plural, =0 {} other { ほか # 件}}"
+        "plugins": "{name}{others, plural, =0 {} other { ほか # 件}}",
+        "loadFailed": "プラグインが必要とするサーバーを読み込めませんでした。",
+        "retry": "再試行"
       },
       "bulk": {
         "deleteTitle": "{count, plural, other {# 件の連携をアンインストールしますか？}}",

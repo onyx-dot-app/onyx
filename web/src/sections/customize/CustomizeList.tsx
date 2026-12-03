@@ -422,10 +422,18 @@ export function CustomizeCatalog({
 }: CustomizeCatalogProps) {
   const t = useTranslations("customize");
   const showInstalled = usePathname().endsWith("/installed");
-  const [source, setSource] = useState<string | null>(null);
-  const [filter, setFilter] = useState("all");
+  const [chosenSource, setSource] = useState<string | null>(null);
+  const [chosenFilter, setFilter] = useState("all");
   const sources = available.filter((group) => group.items.length > 0);
   const groups = installed.filter((group) => group.items.length > 0);
+  // A source or group that a search or an install empties shows All, not a
+  // blank page.
+  const source = sources.some((group) => group.title === chosenSource)
+    ? chosenSource
+    : null;
+  const filter = groups.some((group) => group.title === chosenFilter)
+    ? chosenFilter
+    : "all";
   const card = (item: CatalogCard) => <CatalogItem key={item.id} {...item} />;
   return (
     <CustomizeLayout

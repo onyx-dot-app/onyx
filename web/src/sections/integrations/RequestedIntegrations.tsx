@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Dropdown,
+  MessageCard,
   Text,
   type SearchableTableSearch,
   type TableColumn,
@@ -21,18 +22,29 @@ import { Permission } from "@/lib/types";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
 
+interface RequestedServers {
+  servers: RequestedServer[];
+  /** The list failed to load, so an empty list says nothing. */
+  failed: boolean;
+  retry: () => void;
+}
+
 /** The MCP servers the organization's plugins need and no integration
  * serves, matching the page search. */
-export function useRequestedServers(search: string): RequestedServer[] {
+export function useRequestedServers(search: string): RequestedServers {
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  const { data } = useRequestedIntegrations(isGlobalHolder);
-  return (data ?? []).filter((server) =>
-    `${server.name} ${server.url}`.toLocaleLowerCase().includes(search)
-  );
+  const { data, error, mutate } = useRequestedIntegrations(isGlobalHolder);
+  return {
+    servers: (data ?? []).filter((server) =>
+      `${server.name} ${server.url}`.toLocaleLowerCase().includes(search)
+    ),
+    failed: error !== undefined,
+    retry: () => void mutate(),
+  };
 }
 
 interface RequestedIntegrationsProps {
-  servers: RequestedServer[];
+  requested: RequestedServers;
   /** The page's search bar, shared with the integrations table. */
   search: SearchableTableSearch;
 }
@@ -41,7 +53,7 @@ interface RequestedIntegrationsProps {
  * the same table as the integrations. A row, or its menu, opens the add form
  * filled in for the server. */
 export default function RequestedIntegrations({
-  servers,
+  requested,
   search,
 }: RequestedIntegrationsProps) {
   const t = useTranslations("admin.integrations.requested");
@@ -139,18 +151,27 @@ export default function RequestedIntegrations({
   return (
     <AdminTable
       label={t("title")}
-      items={servers}
+      items={requested.servers}
       columns={columns}
       getRowId={(server) => server.url}
       onRowClick={add}
       getRowLabel={(server) => needCopy("add.ariaLabel", { name: server.name })}
       search={search}
       emptyState={
-        <IllustrationContent
-          illustration={SvgUnPlugged}
-          title={t("title")}
-          description={t("description")}
-        />
+        requested.failed ? (
+          <Section gap={2} height="auto">
+            <MessageCard variant="error" title={t("loadFailed")} />
+            <Button prominence="secondary" onClick={requested.retry}>
+              {t("retry")}
+            </Button>
+          </Section>
+        ) : (
+          <IllustrationContent
+            illustration={SvgUnPlugged}
+            title={t("title")}
+            description={t("description")}
+          />
+        )
       }
     />
   );

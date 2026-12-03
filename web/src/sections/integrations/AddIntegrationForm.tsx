@@ -185,7 +185,9 @@ export default function AddIntegrationForm({
   const navigation = useNavigation();
   const { mutate } = useSWRConfig();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  const canChooseOrganization = from === "admin" && isGlobalHolder;
+  // Built-in Apps are added from the Customize catalog too, so a global
+  // action manager can choose the organization from either panel.
+  const canChooseOrganization = isGlobalHolder;
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
 
@@ -822,6 +824,7 @@ export default function AddIntegrationForm({
         <UseExistingSuggestion
           serverName={prefill.name}
           serverUrl={prefill.serverUrl}
+          forOrganization={forOrganization}
           onLinked={() =>
             prefill.returnTo ? navigation.go(prefill.returnTo) : onClose()
           }

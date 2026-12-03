@@ -480,6 +480,21 @@ test("leaving edits by a tab asks first", async () => {
   expect(window.location.search).toBe("?edit=1");
 });
 
+test("leaving edits by the breadcrumb asks first", async () => {
+  ownerRoutes({});
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills/custom-1?edit=1"
+  );
+  render(<CustomizeSkillPage skillId="custom-1" />);
+  const user = await editDescription("Changed.");
+  await user.click(screen.getByRole("link", { name: /^Back to Skills/ }));
+
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  expect(window.location.pathname).toBe("/app/customize/skills/custom-1");
+});
+
 test("a renamed skill in SKILL.md is refused before any save", async () => {
   const fetchMock = mockFetch({
     "/api/plugins/custom-1/edit": detail({ user_permission: "OWNER" }),
@@ -696,6 +711,55 @@ test("a failed delete from Uninstall with an empty error message shows the fallb
     )
   );
   expect(window.location.pathname).toBe("/app/customize/skills/custom-1");
+});
+
+test("a skill that does not load says which skill keeps its name", async () => {
+  open(
+    detail({
+      user_permission: "VIEWER",
+      owner: { id: "other", email: "other@example.com" },
+      name_in_use: {
+        name: "report-writer",
+        used_by_plugin: "report-writer",
+        used_by_source: "alice@acme.com",
+      },
+    })
+  );
+
+  expect(
+    await screen.findByText(
+      "Not loaded: report-writer is already used by report-writer (alice@acme.com)"
+    )
+  ).toBeVisible();
+});
+
+test("an owner can uninstall a skill that is not installed from the menu", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+      can_delete: true,
+      enabled: false,
+    })
+  );
+  const user = setupUser();
+
+  // The header offers Install, so Uninstall is in the menu.
+  await screen.findByRole("button", {
+    name: messages.customize.skills.menu.install,
+  });
+  await user.click(screen.getByRole("button", { name: copy.menu }));
+  await user.click(
+    await screen.findByRole("menuitem", {
+      name: messages.customize.skills.menu.uninstall,
+    })
+  );
+
+  expect(
+    await screen.findByRole("button", {
+      name: messages.skills.editor.deleteModal.label,
+    })
+  ).toBeVisible();
 });
 
 // ---------------------------------------------------------------------------

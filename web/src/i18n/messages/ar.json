@@ -10498,7 +10498,9 @@
         "title": "المطلوبة",
         "description": "خوادم MCP التي تحتاجها إضافات مؤسستك. أضف واحدًا، أو استخدم تكاملًا لديك بالفعل.",
         "usedBy": "تستخدمه",
-        "plugins": "{name}{others, plural, =0 {} zero {} one { و# أخرى} two { و# أخريان} few { و# أخرى} many { و# أخرى} other { و# أخرى}}"
+        "plugins": "{name}{others, plural, =0 {} zero {} one { و# أخرى} two { و# أخريان} few { و# أخرى} many { و# أخرى} other { و# أخرى}}",
+        "loadFailed": "تعذّر تحميل الخوادم التي تحتاجها الإضافات.",
+        "retry": "إعادة المحاولة"
       },
       "bulk": {
         "deleteTitle": "{count, plural, one {إلغاء تثبيت تكامل واحد؟} other {إلغاء تثبيت # تكاملات؟}}",

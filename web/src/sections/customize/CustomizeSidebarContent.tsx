@@ -52,15 +52,23 @@ interface InstalledListProps {
   tab: CustomizeTab;
   loading: boolean;
   items: InstalledItem[];
+  /** All the installed view holds, when it has more than `items`, such as
+   * built-in skills. @default items.length */
+  total?: number;
 }
 
 /** The first installed items of the open tab, then View all when there are
  * more. */
-function InstalledList({ tab, loading, items }: InstalledListProps) {
+function InstalledList({
+  tab,
+  loading,
+  items,
+  total = items.length,
+}: InstalledListProps) {
   const t = useTranslations("customize.installed");
   const navigation = useNavigation();
   const pathname = usePathname();
-  if (!loading && items.length === 0) return null;
+  if (!loading && total === 0) return null;
   return (
     <SidebarLayouts.Section title={t("title")}>
       {loading ? (
@@ -77,13 +85,13 @@ function InstalledList({ tab, loading, items }: InstalledListProps) {
               {item.name}
             </SidebarTab>
           ))}
-          {items.length > SIDEBAR_LIMIT && (
+          {total > Math.min(items.length, SIDEBAR_LIMIT) && (
             <SidebarTab
               icon={SvgMoreHorizontal}
               {...navigation.linkTo(installedHref(tab))}
               selected={pathname === installedHref(tab)}
             >
-              {t("viewAll", { count: items.length })}
+              {t("viewAll", { count: total })}
             </SidebarTab>
           )}
         </>
@@ -112,6 +120,12 @@ function InstalledSkills() {
     <InstalledList
       tab="skills"
       loading={isLoading}
+      // Built-in skills are only in the installed view, where they open
+      // their preview.
+      total={SKILL_GROUPS.reduce(
+        (count, group) => count + (groups?.[group].length ?? 0),
+        0
+      )}
       items={SKILL_GROUPS.filter((group) => group !== "builtin").flatMap(
         (group) =>
           (groups?.[group] ?? []).map(

@@ -380,3 +380,36 @@ test("Select all and Uninstall removes every selected integration", async () => 
     ).toEqual(["/api/admin/integrations/1", "/api/admin/integrations/2"])
   );
 });
+
+test("a failed list of requested servers says so", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockList({
+    "/api/admin/integrations/requested": () =>
+      new Response(JSON.stringify({ detail: "boom" }), { status: 500 }),
+  });
+  render(<IntegrationsPage />);
+
+  // The pill stays, so the failure is not mistaken for no requests.
+  await user.click(
+    await screen.findByRole("button", { name: copy.requested.title })
+  );
+  expect(
+    await screen.findByText(copy.requested.loadFailed)
+  ).toBeInTheDocument();
+});
+
+test("a search clears the selection", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockList();
+  render(<IntegrationsPage />);
+
+  await screen.findByText("Linear");
+  await user.click(screen.getAllByRole("checkbox")[0]!);
+  expect(screen.getByText("2 selected")).toBeInTheDocument();
+  await user.type(
+    screen.getByRole("searchbox", { name: copy.search }),
+    "Linear"
+  );
+
+  expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
+});

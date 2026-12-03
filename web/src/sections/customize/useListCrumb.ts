@@ -12,13 +12,12 @@ export function useListCrumb(tab: CustomizeTab): Crumb {
   const t = useTranslations("customize.tabs");
   const navigation = useNavigation();
   const panel = usePanel();
+  const href =
+    panel === "admin" ? (`/admin/${tab}` as const) : customizeTabHref(tab);
   return {
     label: t(tab),
     icon: CUSTOMIZE_TAB_ICONS[tab],
-    onClick: () =>
-      navigation.go(
-        panel === "admin" ? `/admin/${tab}` : customizeTabHref(tab),
-        { scroll: false }
-      ),
+    href,
+    onClick: () => navigation.go(href, { scroll: false }),
   };
 }

@@ -166,3 +166,36 @@ test("a synced skill names its marketplace and whether it is personal", async ()
     await screen.findByText(/^from anthropic-agent-skills \(personal\)/)
   ).toBeInTheDocument();
 });
+
+test("a source that a search empties shows the other sources again", async () => {
+  window.history.replaceState(null, "", "/app/customize/skills");
+  mockFetch({
+    "/api/plugins/chat-skills": [],
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        off,
+        customFixture({
+          id: "org-off",
+          name: "weekly-report",
+          enabled: false,
+          owner: { id: "other", email: "other@example.com" },
+          published_version_number: 1,
+        }),
+      ],
+    },
+  });
+  render(<CustomizeSkillsPage />);
+  const user = setupUser();
+
+  // The pill comes before the section title of the same name.
+  const [pill] = await screen.findAllByRole("button", {
+    name: copy.groups.shared,
+  });
+  await user.click(pill!);
+  expect(screen.queryByText("standup")).not.toBeInTheDocument();
+  // The search leaves Shared with you empty, so All shows the match.
+  await user.type(screen.getByRole("searchbox"), "standup");
+
+  expect(await screen.findByText("standup")).toBeVisible();
+});

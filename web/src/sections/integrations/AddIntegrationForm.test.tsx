@@ -73,13 +73,16 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-function open(start: AddIntegrationStart) {
+function open(
+  start: AddIntegrationStart,
+  from: "admin" | "customize" = "admin"
+) {
   // Selects animate in with pointer-events off.
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const onClose = jest.fn();
   render(
     <AddIntegrationForm
-      from="admin"
+      from={from}
       start={start}
       onClose={onClose}
       page={{ trail: [], icon: SvgPlug }}
@@ -106,6 +109,26 @@ async function submit(user: ReturnType<typeof setupUser>): Promise<void> {
 // ── MCP server ───────────────────────────────────────────────────────────────
 
 describe("MCP server", () => {
+  test("a global action manager can add for the organization from Customize", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    mockFetch({ "/api/admin/integrations": [], "/api/integrations": [] });
+    const { user } = open({ kind: "mcp_server" }, "customize");
+    await fillConnect(
+      user,
+      "Docs",
+      add.mcp.url.title,
+      "https://mcp.example.com/mcp"
+    );
+    await screen.findByText(add.mcp.probe.oauth);
+    await user.click(
+      screen.getByRole("button", { name: `Expand ${add.advanced}` })
+    );
+    await user.click(screen.getByRole("combobox", { name: add.owner.title }));
+    expect(
+      await screen.findByRole("option", { name: add.owner.organization })
+    ).toBeInTheDocument();
+  });
+
   test("an organization integration starts installed for everyone", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     const fetchMock = mockFetch({
@@ -1611,6 +1634,41 @@ describe("Use existing", () => {
     expect(
       requestBody(fetchMock, "PUT", "/api/admin/integrations/16/server-urls")
     ).toEqual({ url: "https://api.githubcopilot.com/mcp" });
+  });
+
+  test("an organization request does not offer a private integration", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    mockFetch({
+      "/api/admin/integrations": [],
+      "/api/integrations": [
+        makeMemberIntegration({
+          id: 16,
+          name: "GitHub",
+          shape: "preset",
+          preset_id: "GITHUB",
+          server_url: null,
+          access: makeAccess({
+            can_manage: true,
+            installation_policy: "NOT_AVAILABLE",
+            shared_with_everyone: false,
+          }),
+        }),
+      ],
+    });
+    open({
+      kind: "prefill",
+      prefill: {
+        name: "github",
+        serverUrl: "https://api.githubcopilot.com/mcp",
+        transport: "STREAMABLE_HTTP",
+        forOrganization: true,
+      },
+    });
+
+    await screen.findByRole("heading", { level: 1, name: /github/i });
+    expect(
+      screen.queryByRole("button", { name: "Use GitHub" })
+    ).not.toBeInTheDocument();
   });
 
   test("a server of an unknown brand offers nothing", async () => {

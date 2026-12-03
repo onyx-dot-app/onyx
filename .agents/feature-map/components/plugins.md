@@ -445,8 +445,9 @@ only the configuration of a chat that does not exist yet.
    admin default row and the agent's `default` setting.
 7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
    Only `PATCH /admin/integrations/{id}` with `enabled` changes it. The admin
-   page has no switch to turn one off (delete it instead); an integration
-   that is off shows Off and a "Turn on" item in the detail page menu. A query flag alone must
+   page has no control to turn one off (uninstall it instead); an integration
+   that is off shows Off, a "Turn on" button in the detail page header and a
+   "Turn on" item in its table row menu. A query flag alone must
    never enable tools for the whole workspace.
 8. `connection-status-is-credential-state` **`connection_status` is credential
    state, not a UI decision.** It is `not_connected`, `connected` or
