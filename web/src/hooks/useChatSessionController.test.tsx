@@ -444,7 +444,11 @@ test("a reload keeps the Sources on the answer they showed", async () => {
   const store = useChatSessionStore.getState();
   store.createSession("session", { incognito: false });
   store.setCurrentSession("session");
-  store.updateCurrentSelectedNodeForDocDisplay(1);
+  // An answer from this tab keeps its temporary node ID
+  store.updateSessionData("session", {
+    messageTree: new Map([[-5, { ...answer(-5, null), messageId: 1 }]]),
+  });
+  store.updateCurrentSelectedNodeForDocDisplay(-5);
   store.updateCurrentRightPanel({
     type: "showTab",
     tabId: RIGHT_PANEL_SOURCES_TAB,

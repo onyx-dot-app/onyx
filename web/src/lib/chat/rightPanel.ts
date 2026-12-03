@@ -370,9 +370,9 @@ const storedDocumentTabSchema = yup.object({
     .defined(),
 });
 
-// The answer whose sources the Sources tab shows, in session storage
-export const storedSourcesNodeSchema = yup.object({
-  sourcesNodeId: yup.number().integer().defined(),
+// The saved message ID of the answer whose sources the Sources tab shows
+export const storedSourcesMessageSchema = yup.object({
+  sourcesMessageId: yup.number().integer().defined(),
 });
 
 /**

@@ -27,7 +27,7 @@ import {
   RIGHT_PANEL_BROWSER_TAB,
   rightPanelReducer,
   showsSources,
-  storedSourcesNodeSchema,
+  storedSourcesMessageSchema,
   type ChatRightPanelAction,
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
@@ -229,7 +229,7 @@ interface ChatSessionStore {
 // The browser's pages come from its stream, so the browser is not stored
 function saveRightPanel(
   sessionId: string,
-  { rightPanel, selectedNodeIdForDocDisplay }: ChatSessionData
+  { rightPanel, selectedNodeIdForDocDisplay, messageTree }: ChatSessionData
 ): void {
   savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`, {
     proportion: rightPanel.proportion,
@@ -237,7 +237,12 @@ function saveRightPanel(
     tabs: rightPanel.tabs.filter((tab) => tab !== RIGHT_PANEL_BROWSER_TAB),
     activeId: rightPanel.activeId,
     history: rightPanel.history,
-    sourcesNodeId: selectedNodeIdForDocDisplay,
+    // An answer from this tab keeps a temporary node ID, so store its
+    // saved message ID
+    sourcesMessageId:
+      selectedNodeIdForDocDisplay === null
+        ? null
+        : (messageTree.get(selectedNodeIdForDocDisplay)?.messageId ?? null),
   });
 }
 
@@ -253,13 +258,14 @@ const createInitialSessionData = (
   submittedMessage: "",
   maxTokens: 128_000,
   chatSessionSharedStatus: ChatSessionSharedStatus.Private,
-  // The chat's load keeps it when the loaded chat holds it
+  // A loaded chat keys its saved messages by message ID, and its load keeps
+  // this answer when the chat holds it
   selectedNodeIdForDocDisplay:
     readPanelPreferences(
       `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
       (stored) =>
-        storedSourcesNodeSchema.isValidSync(stored, { strict: true })
-          ? stored.sourcesNodeId
+        storedSourcesMessageSchema.isValidSync(stored, { strict: true })
+          ? stored.sourcesMessageId
           : undefined
     ) ?? null,
   abortController: new AbortController(),

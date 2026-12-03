@@ -786,16 +786,16 @@ counts as seen
 the panel marks the listed files seen once (`initializeSeen`). The store keeps one state per
 session and applies the reducer (`updateCurrentRightPanel`); the shared view
 applies it with `useReducer`. The store keeps each chat's width, mode, tabs
-without the browser, active tab, history and Sources answer
-(`selectedNodeIdForDocDisplay`) in session storage
+without the browser, active tab, history and the Sources answer's message ID
+(from `selectedNodeIdForDocDisplay`) in session storage
 (`lib/outputPanel/preferences.ts`) on each change to them, except for an
 incognito chat, which ends once left; a chat that is still loading stores
 them once its load says it is not incognito (`initializeSession`). A new
 session reads them back (`lib/chat/rightPanel.ts:parseStoredRightPanel`),
 dropping malformed values; a stored active tab
 that is not restored gives way to the last shown Files tab, else the first
-tab, else a closed panel. A chat's load keeps the selected answer when the
-loaded tree holds it, else selects the last message
+tab, else a closed panel. A chat's load keeps the selected answer, matched by
+message ID, when the loaded tree holds it, else selects the last message
 (`hooks/useChatSessionController.ts`). Every load of a chat applies its approvals version and published
 files in one place (`app/app/stores/useChatSessionStore.ts:applyLoadedSession`). The panel shows one tab at a time. A move
 (`reorderTab`) names the tab that it drops on. The automatic close
