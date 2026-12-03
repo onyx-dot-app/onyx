@@ -1,22 +1,39 @@
-"""Celery tasks for chat sandbox session saves."""
+"""Celery tasks for chat sandbox session saves and Firecracker node demand."""
 
 import time
 from uuid import UUID
 
 from celery import Task, shared_task
+from kubernetes import client
 
 from onyx.background.celery.apps.app_base import task_logger
+from onyx.cache.factory import get_shared_cache_backend
 from onyx.configs.constants import OnyxCeleryPriority, OnyxCeleryQueues, OnyxCeleryTask
 from onyx.configs.sandbox_configs import CONTAINER_HARNESS_ENABLED
 from onyx.configs.sandbox_configs import (
     SANDBOX_CLEANUP_DEADLINE_SECONDS as TIMEOUT_SECONDS,
 )
+from onyx.microvm.configs import (
+    SANDBOX_FC_NODE_DEMAND_DEPLOYMENT,
+    SANDBOX_FC_NODE_DEMAND_ENABLED,
+    SANDBOX_FC_NODE_DEMAND_HEADROOM_VMS,
+    SANDBOX_FC_NODE_DEMAND_MAX_NODES,
+    SANDBOX_FC_NODE_DEMAND_MIN_NODES,
+    SANDBOX_FC_NODE_DEMAND_NAMESPACE,
+    SANDBOX_FC_NODE_DEMAND_VMS_PER_NODE,
+)
+from onyx.microvm.node_demand import scale_node_demand
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_expired_harness_sessions,
 )
 from onyx.server.features.sandbox.harness_factory import (
     get_container_harness_sandbox,
 )
+from onyx.server.features.sandbox.kubernetes.k8s_client import (
+    build_runtime_api_client,
+    load_kube_config,
+)
+from onyx.server.metrics.sandbox_node_demand_metrics import observe_node_demand
 from onyx.server.settings.store import load_settings
 
 # Saves purged per retention run; the hourly chain end takes the rest.
@@ -92,3 +109,44 @@ def stop_idle_harness_container_task(
         return
     outcome = get_container_harness_sandbox().stop_if_idle(tenant_id, UUID(sandbox_id))
     task_logger.info("Harness sandbox %s idle stop: %s", sandbox_id, outcome.value)
+
+
+@shared_task(  # ty: ignore[invalid-argument-type]
+    name=OnyxCeleryTask.SCALE_SANDBOX_FC_NODE_DEMAND,
+    bind=True,
+    ignore_result=True,
+)
+def scale_sandbox_fc_node_demand_task(
+    self: Task,  # noqa: ARG001
+    *,
+    tenant_id: str | None = None,  # noqa: ARG001
+) -> None:
+    """Set the KVM node demand Deployment replicas from the node reports.
+    Cluster-wide. A cache or Kubernetes API error skips this pass; the next
+    beat tries again."""
+    if not SANDBOX_FC_NODE_DEMAND_ENABLED:
+        return
+    if not SANDBOX_FC_NODE_DEMAND_DEPLOYMENT:
+        task_logger.error(
+            "SANDBOX_FC_NODE_DEMAND_ENABLED is set without "
+            "SANDBOX_FC_NODE_DEMAND_DEPLOYMENT; node demand does nothing"
+        )
+        return
+    try:
+        load_kube_config()
+        demand = scale_node_demand(
+            get_shared_cache_backend(),
+            client.AppsV1Api(api_client=build_runtime_api_client()),
+            namespace=SANDBOX_FC_NODE_DEMAND_NAMESPACE,
+            deployment=SANDBOX_FC_NODE_DEMAND_DEPLOYMENT,
+            headroom_vms=SANDBOX_FC_NODE_DEMAND_HEADROOM_VMS,
+            min_nodes=SANDBOX_FC_NODE_DEMAND_MIN_NODES,
+            max_nodes=SANDBOX_FC_NODE_DEMAND_MAX_NODES,
+            fallback_vms_per_node=SANDBOX_FC_NODE_DEMAND_VMS_PER_NODE,
+            now=int(time.time()),
+        )
+    except Exception:
+        task_logger.exception("sandbox_fc_node_demand_failed")
+        return
+    if demand is not None:
+        observe_node_demand(demand)

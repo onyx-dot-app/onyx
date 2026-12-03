@@ -187,6 +187,7 @@ covers new files that match it.
 | `backend/onyx/configs/sandbox_configs.py` | craft-sandboxes |
 | `backend/onyx/tracing/`, `backend/ee/onyx/tracing/`, `backend/onyx/server/manage/tracing/`, `backend/onyx/db/tracing.py`, `backend/onyx/server/metrics/` | observability |
 | `backend/onyx/server/metrics/mcp_server.py` | mcp-server, observability |
+| `backend/onyx/server/metrics/sandbox_node_demand_metrics.py` | craft-sandboxes, observability |
 | `backend/onyx/server/metrics/mcp_client.py` | mcp-and-custom-tools, observability |
 | `backend/onyx/db/llm_usage.py`, `backend/onyx/db/usage.py`, `backend/onyx/db/user_usage.py`, `backend/onyx/db/system_usage.py`, `backend/onyx/server/features/usage/` | observability |
 | `backend/ee/onyx/server/analytics/`, `backend/ee/onyx/db/analytics.py`, `backend/ee/onyx/db/usage_export.py` | observability |
@@ -253,7 +254,7 @@ covers new files that match it.
 | `backend/onyx/server/features/microvm/api.py`, `backend/onyx/microvm/registry.py` | craft-external-apps |
 | `backend/onyx/microvm/`, `backend/onyx/server/features/microvm/admin_api.py` | craft-sandboxes |
 | `backend/onyx/external_apps/`, `backend/onyx/db/external_app.py` | craft-external-apps |
-| `deployment/helm/charts/onyx/templates/sandbox-rbac.yaml`, `deployment/helm/charts/onyx/templates/network-policy-sandbox-egress.yaml`, `deployment/helm/charts/onyx/templates/craft-fc-preflight.yaml`, `deployment/helm/charts/onyx/scripts/craft-fc-preflight.sh` | craft-sandboxes |
+| `deployment/helm/charts/onyx/templates/sandbox-rbac.yaml`, `deployment/helm/charts/onyx/templates/network-policy-sandbox-egress.yaml`, `deployment/helm/charts/onyx/templates/craft-fc-preflight.yaml`, `deployment/helm/charts/onyx/templates/craft-fc-node-demand.yaml`, `deployment/helm/charts/onyx/scripts/craft-fc-preflight.sh` | craft-sandboxes |
 | `deployment/helm/dev/`, `.zed/run-all-k8s.sh`, `.zed/process-compose.k8s.yaml` | craft-sandboxes |
 | `microvm/` | craft-sandboxes |
 

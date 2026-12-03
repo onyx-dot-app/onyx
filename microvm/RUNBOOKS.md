@@ -224,7 +224,9 @@ The refusal message and `ErrorInfo.metadata` give the numbers (`mem_available_mi
 
 **Fix.**
 
-- Capacity on all nodes: add sandbox nodes (node group size).
+- Capacity on all nodes: add sandbox nodes (node group size), or turn on
+  `craft.hostAgent.nodeDemand` so VM demand adds them (see README.md, "Cluster autoscaler"). With it
+  on, check the node group maximum and the heavy worker log for `sandbox_fc_node_demand_failed`.
 - Capacity on one node: look for VMs that should have stopped (`agent List`). Stop the ones the
   api_server does not know (see "Purge data").
 - `CAPACITY_DISK`: look for large spools in `<data-dir>/captures` and old templates in
