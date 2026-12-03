@@ -85,8 +85,8 @@ export const MemoizedAnchor = memo(
     children: React.ReactNode;
   }): JSX.Element => {
     const value = children?.toString();
-    if (value?.startsWith("[") && value?.endsWith("]")) {
-      const match = value.match(/\[(D|Q)?(\d+)\]/);
+    if (value) {
+      const match = value.match(/^\[(D|Q)?(\d+)\]$/);
 
       if (match) {
         const match_item = match[2];
