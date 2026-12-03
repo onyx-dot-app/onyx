@@ -5,6 +5,7 @@ indexes key on the id. The downgrade folds rows that differ only by id back
 into one."""
 
 import importlib.util
+import logging
 from collections.abc import Callable, Generator
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -15,7 +16,7 @@ from uuid import UUID, uuid4
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.pool import NullPool
 
@@ -25,6 +26,7 @@ from onyx.configs.app_configs import (
     POSTGRES_PORT,
     POSTGRES_USER,
 )
+from onyx.db.engine import migration_lock_wait
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
@@ -304,14 +306,11 @@ def _load_migration() -> ModuleType:
     return module
 
 
-def _at_column_revision() -> None:
-    """Old indexes only: the state the index revision upgrades from."""
+def _at_revision(revision: str) -> None:
     downgrade_postgres(
         database="postgres", config_name="alembic", revision=PREVIOUS_REVISION
     )
-    upgrade_postgres(
-        database="postgres", config_name="alembic", revision=COLUMN_REVISION
-    )
+    upgrade_postgres(database="postgres", config_name="alembic", revision=revision)
 
 
 def _dedup_indexes(engine: Engine) -> list[tuple[str, bool, str]]:
@@ -463,7 +462,7 @@ def test_upgrade_converges_in_the_migration_transaction(
     """From each state that a deploy or a failed concurrent build can leave, the
     upgrade changes nothing until its transaction commits, and then leaves
     exactly the two valid new indexes."""
-    _at_column_revision()
+    _at_revision(COLUMN_REVISION)
     for step in steps:
         step(engine)
     start = _dedup_indexes(engine)
@@ -476,41 +475,109 @@ def test_upgrade_converges_in_the_migration_transaction(
     _assert_new_indexes_only(engine)
 
 
-@pytest.mark.parametrize(
-    ("start", "target"),
-    [
-        pytest.param(COLUMN_REVISION, INDEX_REVISION, id="upgrade"),
-        pytest.param(INDEX_REVISION, COLUMN_REVISION, id="downgrade"),
-    ],
-)
-def test_migration_fails_cleanly_while_a_writer_holds_user_usage(
-    engine: Engine, start: str, target: str
+@pytest.fixture
+def lock_wait_retries(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> Generator[list[logging.LogRecord], None, None]:
+    """Shortens the lock waits to 3 attempts of 100 ms, and returns the retry
+    warnings as they are logged."""
+    monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
+    monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", 3)
+    monkeypatch.setattr(migration_lock_wait, "RETRY_DELAY_SECONDS", 0.1)
+    # The test runner raises the alembic loggers to CRITICAL during a migration.
+    caplog.set_level(logging.WARNING, logger=migration_lock_wait.logger.name)
+    retries: list[logging.LogRecord] = []
+
+    def record_retry(record: logging.LogRecord) -> bool:
+        retries.append(record)
+        return True
+
+    migration_lock_wait.logger.addFilter(record_retry)
+    yield retries
+    migration_lock_wait.logger.removeFilter(record_retry)
+
+
+_LOCK_WAIT_CASES = [
+    pytest.param(PREVIOUS_REVISION, COLUMN_REVISION, id="upgrade-column"),
+    pytest.param(COLUMN_REVISION, INDEX_REVISION, id="upgrade-indexes"),
+    pytest.param(INDEX_REVISION, COLUMN_REVISION, id="downgrade-indexes"),
+    pytest.param(COLUMN_REVISION, PREVIOUS_REVISION, id="downgrade-column"),
+]
+_REVISION_ORDER = [PREVIOUS_REVISION, COLUMN_REVISION, INDEX_REVISION]
+
+
+def _usage_schema(engine: Engine) -> tuple[list[tuple[str, bool, str]], bool]:
+    with engine.connect() as conn:
+        has_column = conn.execute(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM information_schema.columns "
+                "WHERE table_name = 'user_usage' "
+                "AND column_name = 'model_configuration_id')"
+            )
+        ).scalar_one()
+    return _dedup_indexes(engine), has_column
+
+
+def _hold_user_usage(writer: Connection) -> None:
+    # The server ends the idle writer after 30 s, so a migration that waits
+    # without a lock_timeout cannot hang the test.
+    writer.execute(text("SET idle_in_transaction_session_timeout = '30s'"))
+    writer.execute(text("LOCK TABLE user_usage IN ROW EXCLUSIVE MODE"))
+
+
+@pytest.mark.parametrize(("start", "target"), _LOCK_WAIT_CASES)
+def test_migration_waits_for_a_writer_that_releases_user_usage(
+    engine: Engine, lock_wait_retries: list[logging.LogRecord], start: str, target: str
 ) -> None:
-    """A writer outlasts lock_timeout: the upgrade or downgrade fails, its
-    rollback leaves the indexes as they were, and a rerun after the writer ends
-    completes."""
-    _at_column_revision()
-    column_indexes = _dedup_indexes(engine)
-    if start == INDEX_REVISION:
-        upgrade_postgres(database="postgres", config_name="alembic", revision=start)
-    before = _dedup_indexes(engine)
-    migrate = upgrade_postgres if target == INDEX_REVISION else downgrade_postgres
+    """A writer holds user_usage past the first lock timeout and ends before
+    the retry: the migration waits for it and completes."""
+    _at_revision(target)
+    expected = _usage_schema(engine)
+    _at_revision(start)
+    upgrade = _REVISION_ORDER.index(target) > _REVISION_ORDER.index(start)
+    migrate = upgrade_postgres if upgrade else downgrade_postgres
 
     with engine.connect() as writer:
-        # Without a lock_timeout the migration waits for the writer; the server
-        # then ends the writer, the migration completes, and the test fails.
-        writer.execute(text("SET idle_in_transaction_session_timeout = '30s'"))
-        writer.execute(text("LOCK TABLE user_usage IN ROW EXCLUSIVE MODE"))
+        _hold_user_usage(writer)
+
+        def release(_record: logging.LogRecord) -> bool:
+            writer.rollback()
+            return True
+
+        migration_lock_wait.logger.addFilter(release)
+        try:
+            migrate(database="postgres", config_name="alembic", revision=target)
+        finally:
+            migration_lock_wait.logger.removeFilter(release)
+
+    assert len(lock_wait_retries) == 1
+    assert _usage_schema(engine) == expected
+
+
+@pytest.mark.parametrize(("start", "target"), _LOCK_WAIT_CASES)
+def test_migration_fails_cleanly_while_a_writer_holds_user_usage(
+    engine: Engine, lock_wait_retries: list[logging.LogRecord], start: str, target: str
+) -> None:
+    """A writer outlasts every lock wait: the migration fails after the last
+    attempt, its rollback leaves user_usage as it was, and a rerun after the
+    writer ends completes."""
+    _at_revision(target)
+    expected = _usage_schema(engine)
+    _at_revision(start)
+    before = _usage_schema(engine)
+    upgrade = _REVISION_ORDER.index(target) > _REVISION_ORDER.index(start)
+    migrate = upgrade_postgres if upgrade else downgrade_postgres
+
+    with engine.connect() as writer:
+        _hold_user_usage(writer)
         with pytest.raises(DBAPIError, match="lock timeout"):
             migrate(database="postgres", config_name="alembic", revision=target)
         writer.rollback()
-    assert _dedup_indexes(engine) == before
+    assert len(lock_wait_retries) == migration_lock_wait.LOCK_ATTEMPTS - 1
+    assert _usage_schema(engine) == before
 
     migrate(database="postgres", config_name="alembic", revision=target)
-    if target == INDEX_REVISION:
-        _assert_new_indexes_only(engine)
-    else:
-        assert _dedup_indexes(engine) == column_indexes
+    assert _usage_schema(engine) == expected
 
 
 def test_upgrade_reruns_after_a_failure_left_the_column_committed(

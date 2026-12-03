@@ -20,10 +20,19 @@ the next revision.
 The upgrade commits after it adds the column, but Alembic records this revision
 later in the run. A failure later in the run leaves the column without the
 version row, so the rerun adds the column only if it is missing.
+
+Adding and dropping the column take an ACCESS EXCLUSIVE lock on user_usage.
+They run through with_bounded_lock_wait. Each attempt waits a short time for
+the lock and then tries again, so other queries do not queue long behind a
+waiting lock request. A transaction that holds the table for a few seconds
+delays the migration. A transaction that holds it past the last attempt makes
+the migration fail.
 """
 
 from alembic import op
 import sqlalchemy as sa
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
@@ -34,10 +43,14 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "user_usage",
-        sa.Column("model_configuration_id", sa.Integer(), nullable=True),
-        if_not_exists=True,
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: op.add_column(
+            "user_usage",
+            sa.Column("model_configuration_id", sa.Integer(), nullable=True),
+            if_not_exists=True,
+        ),
+        "Adding user_usage.model_configuration_id",
     )
     # Release the ACCESS EXCLUSIVE lock from add_column before the backfill
     # scans the table. env.py commits the next autobegun transaction.
@@ -67,4 +80,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_column("user_usage", "model_configuration_id")
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: op.drop_column("user_usage", "model_configuration_id"),
+        "Dropping user_usage.model_configuration_id",
+    )

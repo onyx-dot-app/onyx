@@ -38,11 +38,18 @@ commit. When a spending limit exists, the checks in
 onyx/server/query_and_chat/token_limit.py read the table before each LLM
 request: chat, search, Slack bot answers, scheduled tasks and gateway calls.
 The admin usage views, exports and limit resets also read it. These requests
-wait for the index builds and the later revisions of the run. A short
-lock_timeout makes a schema with a long transaction on user_usage fail quickly
-instead of queueing the recorder's writes and these reads behind the rebuild.
-The transaction then rolls back every change of the attempt, so a rerun starts
-from the same state.
+wait for the index builds and the later revisions of the run.
+
+All pending revisions of a schema share one transaction, so the locks of
+earlier revisions stay held while the rebuild waits for its lock. Other queries
+on user_usage also queue behind a waiting lock request. The rebuild therefore
+runs through with_bounded_lock_wait. Each attempt waits at most 5 seconds for a
+lock. After a lock timeout, the attempt's savepoint rolls back and the rebuild
+tries again, up to 6 attempts in about 40 seconds. This rides out a transaction
+that holds user_usage for a few seconds, such as a worker that the deploy has
+not stopped yet. When the last attempt times out, the migration fails and the
+schema's migration transaction rolls back, so a rerun starts from the same
+indexes.
 
 A schema can hold a uq_*_swap index, valid or INVALID, from a CONCURRENTLY build
 of this revision that did not finish. The upgrade and downgrade drop it.
@@ -51,6 +58,8 @@ of this revision that did not finish. The upgrade and downgrade drop it.
 import sqlalchemy as sa
 from alembic import op
 from pydantic import BaseModel
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
@@ -61,7 +70,6 @@ depends_on = None
 
 MODEL_KEY = "COALESCE(model_configuration_id, 0)"
 LEFTOVER_SUFFIX = "_swap"
-LOCK_TIMEOUT = "5s"
 
 
 class _DedupIndex(BaseModel):
@@ -159,16 +167,20 @@ def _rebuild(indexes: list[_DedupIndex], want_model_key: bool) -> None:
 
 
 def upgrade() -> None:
-    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
-    _rebuild(NEW_INDEXES, want_model_key=True)
-    # SET LOCAL lasts until commit, and later revisions share this transaction.
-    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: _rebuild(NEW_INDEXES, want_model_key=True),
+        "Rebuilding the user_usage dedup indexes",
+    )
 
 
 def downgrade() -> None:
-    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
-    # Locked before the merge, so no writer adds a split row before the rebuild.
-    op.execute(sa.text("LOCK TABLE user_usage IN ACCESS EXCLUSIVE MODE"))
-    op.execute(sa.text(_MERGE_SPLIT_ROWS))
-    _rebuild(OLD_INDEXES, want_model_key=False)
-    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
+    def merge_and_rebuild() -> None:
+        # Locked before the merge, so no writer adds a split row before the rebuild.
+        op.execute(sa.text("LOCK TABLE user_usage IN ACCESS EXCLUSIVE MODE"))
+        op.execute(sa.text(_MERGE_SPLIT_ROWS))
+        _rebuild(OLD_INDEXES, want_model_key=False)
+
+    with_bounded_lock_wait(
+        op.get_bind(), merge_and_rebuild, "Rebuilding the user_usage dedup indexes"
+    )
