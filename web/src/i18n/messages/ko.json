@@ -12817,6 +12817,11 @@
             "runningUnnamed": "하위 에이전트 중단 중",
             "doneUnnamed": "하위 에이전트 중단함",
             "failedUnnamed": "하위 에이전트를 중단할 수 없음"
+          },
+          "wait": {
+            "running": "하위 에이전트 대기 중",
+            "done": "하위 에이전트를 기다림",
+            "failed": "하위 에이전트를 기다릴 수 없음"
           }
         },
         "agentGroup": {

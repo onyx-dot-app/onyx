@@ -12817,6 +12817,11 @@
             "runningUnnamed": "Interruption du sous-agent",
             "doneUnnamed": "Sous-agent interrompu",
             "failedUnnamed": "Impossible d'interrompre le sous-agent"
+          },
+          "wait": {
+            "running": "En attente des sous-agents",
+            "done": "Attente des sous-agents terminée",
+            "failed": "Impossible d'attendre les sous-agents"
           }
         },
         "agentGroup": {

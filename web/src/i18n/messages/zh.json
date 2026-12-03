@@ -12817,6 +12817,11 @@
             "runningUnnamed": "正在中断子代理",
             "doneUnnamed": "已中断子代理",
             "failedUnnamed": "无法中断子代理"
+          },
+          "wait": {
+            "running": "正在等待子代理",
+            "done": "已等待子代理",
+            "failed": "无法等待子代理"
           }
         },
         "agentGroup": {

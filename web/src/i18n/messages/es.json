@@ -12817,6 +12817,11 @@
             "runningUnnamed": "Interrumpiendo el subagente",
             "doneUnnamed": "Subagente interrumpido",
             "failedUnnamed": "No se pudo interrumpir el subagente"
+          },
+          "wait": {
+            "running": "Esperando a los subagentes",
+            "done": "Se esperó a los subagentes",
+            "failed": "No se pudo esperar a los subagentes"
           }
         },
         "agentGroup": {
