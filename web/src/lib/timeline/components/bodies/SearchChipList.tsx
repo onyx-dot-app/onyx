@@ -1,4 +1,4 @@
-import React, { JSX, useState, useEffect, useRef, useMemo } from "react";
+import React, { JSX, useState } from "react";
 import { useTranslations } from "next-intl";
 import { SourceTag, SourceInfo } from "@/refresh-components/buttons/source-tag";
 import { cn } from "@opal/utils";
@@ -38,7 +38,6 @@ export function SearchChipList<T>({
 }: SearchChipListProps<T>): JSX.Element {
   const t = useTranslations("chat.messages.timeline");
   const [visibleCount, setVisibleCount] = useState(initialCount);
-  const animatedKeysRef = useRef<Set<string>>(new Set());
 
   const getEntryKey = (entry: DisplayEntry<T>): string => {
     if (entry.type === "more") return `more-button`;
@@ -47,16 +46,12 @@ export function SearchChipList<T>({
 
   const effectiveCount = Math.min(visibleCount, items.length);
 
-  const displayList: DisplayEntry<T>[] = useMemo(() => {
-    const chips: DisplayEntry<T>[] = items
-      .slice(0, effectiveCount)
-      .map((item, i) => ({ type: "chip" as const, item, index: i }));
-
-    if (effectiveCount < items.length) {
-      chips.push({ type: "more", batchId: 0 });
-    }
-    return chips;
-  }, [items, effectiveCount]);
+  const displayList: DisplayEntry<T>[] = items
+    .slice(0, effectiveCount)
+    .map((item, i) => ({ type: "chip" as const, item, index: i }));
+  if (effectiveCount < items.length) {
+    displayList.push({ type: "more", batchId: 0 });
+  }
 
   const chipCount = effectiveCount;
   const remainingCount = items.length - chipCount;
@@ -66,24 +61,40 @@ export function SearchChipList<T>({
     setVisibleCount((prev) => prev + expansionCount);
   };
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      displayList.forEach((entry) =>
-        animatedKeysRef.current.add(getEntryKey(entry))
-      );
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [displayList]);
+  // Keys from earlier lists do not animate again. Only a key that the list
+  // gains animates, and it keeps its class until the list changes.
+  const keys = displayList.map(getEntryKey);
+  const [shownKeys, setShownKeys] = useState<{
+    keys: string[];
+    earlier: Set<string>;
+  }>(() => ({ keys, earlier: new Set() }));
+  if (
+    shownKeys.keys.length !== keys.length ||
+    shownKeys.keys.some((key, i) => key !== keys[i])
+  ) {
+    setShownKeys({
+      keys,
+      earlier: new Set([...shownKeys.earlier, ...shownKeys.keys]),
+    });
+  }
 
+  const entries: {
+    entry: DisplayEntry<T>;
+    key: string;
+    isNew: boolean;
+    delay: number;
+  }[] = [];
   let newItemCounter = 0;
+  for (const entry of displayList) {
+    const key = getEntryKey(entry);
+    const isNew = !shownKeys.earlier.has(key);
+    const delay = isNew ? newItemCounter++ * ANIMATION_DELAY_MS : 0;
+    entries.push({ entry, key, isNew, delay });
+  }
 
   return (
     <div className={cn("flex flex-wrap gap-x-2 gap-y-2", className)}>
-      {displayList.map((entry) => {
-        const key = getEntryKey(entry);
-        const isNew = !animatedKeysRef.current.has(key);
-        const delay = isNew ? newItemCounter++ * ANIMATION_DELAY_MS : 0;
-
+      {entries.map(({ entry, key, isNew, delay }) => {
         return (
           <div
             key={key}
