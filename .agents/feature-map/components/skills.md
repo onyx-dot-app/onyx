@@ -995,7 +995,7 @@ the app from the same rule
     (`needs_version`) costs its unpacked bytes plus a ZIP file record
     (`ZIP_FILE_RECORD_BYTES` and the path) for each file; one that the caller holds
     comes back as a `ReadyEntry` without bytes. The read stops at the first
-    bundle that would pass `max_bytes`, or `seconds` after the `started`
+    bundle that would exceed `max_bytes`, or `seconds` after the `started`
     time that the caller gives: no later entry is built and no new fetch
     batch starts (a batch that started in time is built until
     `build_seconds`, if set), and every later local or remote entry is
@@ -1065,7 +1065,7 @@ the app from the same rule
     current plugins. Its local entries get the statuses that a sync stores.
     Remote entries, and local ones past the budget, come back
     `CHECKED_DURING_SYNC` with what the marketplace file says about them. The web counts them with the ready
-    entries in one "plugins in this marketplace" line, without a badge.
+    entries in one "{name}: N plugins to add" line, without a badge.
     `utils/github.py:_with_github_retries`
     runs each whole GitHub operation (a lookup, or an archive download with
     its login fallback and body read) again after a transient failure: 429,

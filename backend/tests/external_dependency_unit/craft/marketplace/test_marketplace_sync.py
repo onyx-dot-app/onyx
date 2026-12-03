@@ -1,12 +1,12 @@
 import gc
 import json
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from time import monotonic
 from typing import Any
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import JsonValue
@@ -14,7 +14,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
-from onyx.db.marketplace import MARKETPLACE_CHANGED_DURING_SYNC
+from onyx.db.marketplace import MARKETPLACE_CHANGED_DURING_SYNC, CurrentSyncedPlugin
 from onyx.db.models import PluginSkill, PluginVersion, User, UserIntegrationPreference
 from onyx.db.plugin import lock_plugin
 from onyx.db.skill import delete_skill, list_chat_skills, skill_user_states
@@ -1049,7 +1049,23 @@ def _slow_marketplace_download(
     monkeypatch.setattr(GitHubMarketplaceAdapter, "fetch", fetch)
 
 
-def test_the_read_time_counts_the_marketplace_download(
+def _slow_catalog_load(
+    monkeypatch: pytest.MonkeyPatch, clock: list[float], seconds: float
+) -> None:
+    real_list = sync.list_synced_plugins
+
+    def list_synced_plugins(
+        marketplace_id: UUID, db_session: Session
+    ) -> list[CurrentSyncedPlugin]:
+        plugins = real_list(marketplace_id, db_session)
+        clock[0] += seconds
+        return plugins
+
+    monkeypatch.setattr(sync, "list_synced_plugins", list_synced_plugins)
+
+
+@pytest.mark.parametrize("slow_step", [_slow_catalog_load, _slow_marketplace_download])
+def test_the_read_time_counts_the_catalog_load_and_marketplace_download(
     db_session: Session,
     users: tuple[User, User, User],
     fake_github: FakeGitHub,
@@ -1057,13 +1073,14 @@ def test_the_read_time_counts_the_marketplace_download(
     marketplace_ids: list[Any],
     monkeypatch: pytest.MonkeyPatch,
     clock: list[float],
+    slow_step: Callable[[pytest.MonkeyPatch, list[float], float], None],
 ) -> None:
     owner = users[0]
     fake_github.push(OWNER, REPO, plugin_files("alpha"))
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    _slow_marketplace_download(monkeypatch, clock, sync.SYNC_BUDGET.seconds + 1)
+    slow_step(monkeypatch, clock, sync.SYNC_BUDGET.seconds + 1)
 
     result = sync.sync_marketplace(marketplace.id, full=True)
 

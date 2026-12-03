@@ -112,6 +112,7 @@ def sync_marketplace(
     plugin keeps it unread; a remote entry that tracks a branch keeps it too,
     so a chain of runs moves on. A user's sync is ``full`` and reads every
     entry."""
+    started = monotonic()
     with get_session_with_current_tenant() as db_session:
         marketplace = get_github_marketplace(marketplace_id, db_session)
         if marketplace is None:
@@ -139,7 +140,6 @@ def sync_marketplace(
         login_email = login_user.email
         db_session.expunge(login_user)
 
-    started = monotonic()
     heartbeat = _lock_heartbeat(marketplace_id, lock, started)
     staged: dict[str, PluginVersionContent] = {}
     applied = False
