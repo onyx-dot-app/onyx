@@ -56,10 +56,20 @@ jobs:
         with:
           bun-version: "1.3.13"
 
+      # An install sometimes hangs until the job timeout cancels it. Stop each
+      # attempt after 2 minutes and retry, so a hang does not use up the job.
       - name: Install node dependencies
         if: steps.filter.outputs.code != 'false'
         working-directory: ./web
-        run: bun install --frozen-lockfile
+        run: |
+          for attempt in 1 2 3; do
+            if timeout --kill-after=10s 120s bun install --frozen-lockfile; then
+              exit 0
+            fi
+            echo "::warning::bun install attempt ${attempt} failed or timed out"
+          done
+          echo "::error::bun install failed after 3 attempts"
+          exit 1
 
       - name: Run Jest tests
         if: steps.filter.outputs.code != 'false'
