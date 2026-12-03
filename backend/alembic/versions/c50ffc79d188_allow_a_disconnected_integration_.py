@@ -3,44 +3,43 @@
 A user who disconnects from a custom app whose old organization values would
 connect them again keeps a row with the status `disconnected`.
 
+The constraint is replaced valid in the migration transaction, through
+with_bounded_lock_wait. integration_connection is small: one row for each user
+who connects to an integration, plus one organization row for each
+integration. Sign-in, disconnect and token refresh write to it, and they wait
+only for the short scan.
+
 Revision ID: c50ffc79d188
-Revises: 7a3c9e5b1d08
+Revises: 6fb778103ec0
 Create Date: 2026-11-20 00:26:10.230427
 
 """
 
 from alembic import op
-import sqlalchemy as sa
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
 revision = "c50ffc79d188"
-down_revision = "7a3c9e5b1d08"
+down_revision = "6fb778103ec0"
 branch_labels = None
 depends_on = None
 
 _TABLE = "integration_connection"
 _CONSTRAINT = "ck_integration_connection_status"
-LOCK_TIMEOUT = "60s"
 
 
 def _replace_status_check(statuses: tuple[str, ...]) -> None:
-    bind = op.get_bind()
-    schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
-    op.drop_constraint(_CONSTRAINT, _TABLE, type_="check")
     values = ", ".join(f"'{status}'" for status in statuses)
-    op.create_check_constraint(
-        _CONSTRAINT, _TABLE, f"status IN ({values})", postgresql_not_valid=True
-    )
-    bind.commit()
-    # One transaction, so a transaction-mode pooler keeps the timeout and the
-    # validation on one server connection.
-    with bind.engine.connect() as conn, conn.begin():
-        quoted_schema = conn.dialect.identifier_preparer.quote_identifier(schema)
-        conn.exec_driver_sql(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
-        conn.exec_driver_sql(
-            f"ALTER TABLE {quoted_schema}.{_TABLE} VALIDATE CONSTRAINT {_CONSTRAINT}"
+
+    def change() -> None:
+        op.drop_constraint(_CONSTRAINT, _TABLE, type_="check")
+        op.create_check_constraint(  # migration-design: allow not-valid - integration_connection has one row per connected user and integration, written by sign-in, disconnect and token refresh
+            _CONSTRAINT, _TABLE, f"status IN ({values})"
         )
+
+    with_bounded_lock_wait(op.get_bind(), change, f"Replacing {_TABLE}.{_CONSTRAINT}")
 
 
 def upgrade() -> None:
