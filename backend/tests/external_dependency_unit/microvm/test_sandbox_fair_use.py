@@ -7,6 +7,7 @@ from collections.abc import Callable, Generator
 from uuid import UUID, uuid4
 
 import pytest
+from redis.exceptions import RedisError
 
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
@@ -64,6 +65,12 @@ def plans(monkeypatch: pytest.MonkeyPatch) -> Generator[SetPlan, None, None]:
     monkeypatch.setattr(fair_use, "SANDBOX_FAIR_USE_LIMITS_ENABLED", True)
     monkeypatch.setattr(fair_use, "HARNESS_SANDBOX_ENABLED", True)
     monkeypatch.setattr(fair_use, "CONTAINER_HARNESS_ENABLED", False)
+    # The defaults, pinned so the environment cannot change them.
+    monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_MAX_PER_TENANT", 2)
+    monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT", 30.0)
+    monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS", 600)
+    monkeypatch.setattr(fair_use, "SANDBOX_PAID_MAX_PER_SEAT", 1.0)
+    monkeypatch.setattr(fair_use, "SANDBOX_PAID_MAX_PER_TENANT", 50)
     monkeypatch.setattr(
         fair_use,
         "tenant_sandbox_plan",
@@ -266,6 +273,23 @@ def test_non_paying_cluster_share(
     _start(new_tenant())
     _stop(trials[0], first)
     _start(trials[3])
+
+
+def test_cache_error_in_the_running_check_lets_the_start_run(
+    plans: SetPlan, new_tenant: NewTenant
+) -> None:
+    tenant = new_tenant()
+    plans(tenant, NON_PAYING)
+    _start(tenant)
+    _start(tenant)
+
+    def broken() -> bool:
+        raise RedisError("cache down")
+
+    started = False
+    with sandbox_start_admission(tenant, uuid4(), running=broken):
+        started = True
+    assert started
 
 
 def test_limits_off_admit_everything(

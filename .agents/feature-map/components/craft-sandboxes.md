@@ -6,7 +6,8 @@
 > the egress proxy.
 
 **Verified against:** `eed744e142` (2026-11-30)
-**Edition:** CE
+**Edition:** CE. EE adds the billing tier of the sandbox fair-use limits
+(`backend/ee/onyx/server/features/sandbox/fair_use.py`).
 
 ---
 
@@ -371,26 +372,34 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `backend/onyx/microvm/models.py:NodeInfo.template` takes an exact version or that node's newest
   compatible template of the tag.
 - Fair-use limits (`.../sandbox/fair_use.py`, on by default only with
-  `MULTI_TENANT`, `SANDBOX_FAIR_USE_LIMITS_ENABLED`): each backend checks a
-  new start (Firecracker `_place` without a placement on a live node,
-  container `_start` before `_create`) with `sandbox_start_admission`. A
-  non-paying tenant (trial or no subscription, from the cached control-plane
-  billing; EE `get_tenant_sandbox_plan`) gets 2 running sandboxes and all
-  non-paying tenants together 30% of the capacity (`max_vms` of live nodes
-  that are not draining, plus `SANDBOX_FAIR_USE_CONTAINER_CAPACITY`; the
-  share is not enforced when the capacity is 0). A paying tenant gets 1 per seat, at most 50. A refused
-  start raises `SandboxBusyError`, a `HarnessSandboxError`, so the tool call
-  gets "Sandboxes are busy"; nothing running is stopped. The admitted sets
-  (per tenant in the tenant cache, non-paying in the shared cache) drop a
-  member at the next check when it has no start mark (a failed start whose
-  VM or container may still run keeps it until its TTL), no container record
-  that the container sweep saw lately or that has recent activity (a record
-  outlives a deleted pod), and no placement on a live node, so stop paths
-  need no hook. A cache error
-  or a lock wait that runs out lets the start run unchecked. Non-paying
-  sandboxes stop after `SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS` (600) idle
-  (`is_idle_for_tenant`, in the Firecracker evictor and the container idle
-  stop). Metrics: `onyx_sandbox_fair_use_*`.
+  `MULTI_TENANT`, `SANDBOX_FAIR_USE_LIMITS_ENABLED`; settings in
+  `backend/onyx/configs/sandbox_configs.py`): each backend checks a new
+  start (Firecracker `_place` without a placement on a live node, container
+  `_start` before it discards or creates) with `sandbox_start_admission`.
+  The tier comes from EE `get_tenant_sandbox_plan` (cached control-plane
+  billing; a trial or no subscription is non-paying; a failed read is
+  non-paying, like the usage-limit trial check). CE has no billing: every
+  tenant is paying with no seat count, so it gets `SANDBOX_PAID_MAX_PER_TENANT`.
+  Defaults: a non-paying tenant gets 2 running sandboxes
+  (`SANDBOX_NON_PAYING_MAX_PER_TENANT`) and all non-paying tenants together
+  30% of the capacity (`SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT`; capacity is
+  `max_vms` of live nodes that are not draining plus
+  `SANDBOX_FAIR_USE_CONTAINER_CAPACITY`; the share is not enforced when the
+  capacity is 0). A paying tenant gets 1 per seat
+  (`SANDBOX_PAID_MAX_PER_SEAT`), at most 50 (`SANDBOX_PAID_MAX_PER_TENANT`).
+  A refused start raises `SandboxBusyError`, a `HarnessSandboxError`, so the
+  tool call gets "Sandboxes are busy"; nothing running is stopped. The
+  admitted sets (per tenant in the tenant cache, non-paying in the shared
+  cache) drop a member at the next check when it has no start mark (a failed
+  start whose VM or container may still run keeps it until its TTL), no
+  container record that the container sweep saw lately or that has recent
+  activity (a record outlives a deleted pod), and no placement on a live
+  node, so stop paths need no hook. A cache error, a lost lock or a lock wait
+  that runs out lets the start run unchecked. For a non-paying tenant the idle
+  stop threshold is the shorter of `SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS`
+  (default 600) and the backend timeout (`is_idle_for_tenant`, in the
+  Firecracker evictor and the container idle stop); the usual busy and save
+  rules still keep a sandbox. Metrics: `onyx_sandbox_fair_use_*`.
 - Session saves (`.../firecracker/session_saves.py`): the idle evictor
   (node reports, `get_eviction_policy`, 15 min) saves each session on the
   VM first, in the background, through `AgentSessionTransfer` (the

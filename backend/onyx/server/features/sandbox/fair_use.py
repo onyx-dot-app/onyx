@@ -33,7 +33,12 @@ from contextlib import ExitStack, contextmanager
 from uuid import UUID
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
-from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend, CacheLock
+from onyx.cache.interface import (
+    CACHE_TRANSIENT_ERRORS,
+    CacheBackend,
+    CacheLock,
+    CacheLockLostError,
+)
 from onyx.configs.sandbox_configs import (
     CONTAINER_HARNESS_ENABLED,
     SANDBOX_FAIR_USE_CONTAINER_CAPACITY,
@@ -77,6 +82,7 @@ START_MARK_SECONDS = 600
 _LOCK_LEASE_SECONDS = 60
 _LOCK_WAIT_SECONDS = 15.0
 _MAX_MEMBERS = 100_000
+_RENEW_EVERY_CHECKS = 50
 _CONTAINER_SEEN_PREFIX = "sandbox_fair_use:container_seen:"
 # Three container sweeps (every 10 min): one missed sweep keeps the mark.
 _CONTAINER_SEEN_SECONDS = 1800
@@ -160,6 +166,19 @@ class _Liveness:
         self._shared_cache = shared_cache
         self._now = now
         self._nodes: dict[str, bool] = {}
+        self._checks = 0
+        # The admission locks, renewed during long scans.
+        self.locks: list[CacheLock] = []
+
+    def _renew_locks(self) -> None:
+        """Raises CacheLockLostError when a lock lease ran out."""
+        self._checks += 1
+        if self._checks % _RENEW_EVERY_CHECKS:
+            return
+        for lock in self.locks:
+            if not lock.owned():
+                raise CacheLockLostError("sandbox fair-use lock lost")
+            lock.extend(_LOCK_LEASE_SECONDS)
 
     def _node_up(self, node_id: str) -> bool:
         up = self._nodes.get(node_id)
@@ -172,6 +191,7 @@ class _Liveness:
         """A start in progress or just ended without a known outcome (start
         mark), a container that the sweep saw or that has recent activity,
         or a placement on a live node."""
+        self._renew_locks()
         tenant_cache = get_cache_backend(tenant_id=tenant_id)
         if tenant_cache.exists(_STARTING_PREFIX + str(sandbox_id)):
             return True
@@ -277,6 +297,7 @@ def _admit(
                 )
                 return "unchecked"
             stack.callback(_release, lock)
+            liveness.locks.append(lock)
 
         limit = tenant_sandbox_limit(plan)
         running = _running_tenant_sandboxes(
@@ -319,12 +340,13 @@ def _admit(
                 )
             record_non_paying_usage(share_running + 1, share_limit, capacity)
 
-        tenant_cache.set(
-            _STARTING_PREFIX + str(sandbox_id), b"1", ex=START_MARK_SECONDS
-        )
         tenant_cache.set_add(_TENANT_SET_KEY, str(sandbox_id))
         if non_paying:
             shared_cache.set_add(_NON_PAYING_SET_KEY, member)
+        # Last: a write that fails before it leaves no mark to clean up.
+        tenant_cache.set(
+            _STARTING_PREFIX + str(sandbox_id), b"1", ex=START_MARK_SECONDS
+        )
     return "admitted"
 
 
@@ -345,17 +367,18 @@ def sandbox_start_admission(
     `start_may_run()` is False; else the mark expires after
     `START_MARK_SECONDS`, by which time a VM with an unknown Create outcome
     is adopted into a placement or stopped as an orphan."""
-    if not SANDBOX_FAIR_USE_LIMITS_ENABLED or running():
+    if not SANDBOX_FAIR_USE_LIMITS_ENABLED or _runs(tenant_id, sandbox_id, running):
         yield
         return
     plan = tenant_sandbox_plan(tenant_id)
     tenant_cache = get_cache_backend(tenant_id=tenant_id)
+    outcome: SandboxStartOutcome
     try:
         outcome = _admit(tenant_id, sandbox_id, plan, tenant_cache)
     except SandboxBusyError as e:
         record_sandbox_start(plan.tier.value, e.outcome)
         raise
-    except CACHE_TRANSIENT_ERRORS:
+    except (*CACHE_TRANSIENT_ERRORS, CacheLockLostError):
         logger.warning(
             "sandbox_fair_use_check_failed tenant=%s sandbox=%s",
             tenant_id,
@@ -372,6 +395,20 @@ def sandbox_start_admission(
         raise
     if outcome == "admitted":
         _end_start_mark(tenant_cache, sandbox_id, keep=lambda: False)
+
+
+def _runs(tenant_id: str, sandbox_id: UUID, running: Callable[[], bool]) -> bool:
+    """`running()`; a cache error lets the start run unchecked."""
+    try:
+        return running()
+    except CACHE_TRANSIENT_ERRORS:
+        logger.warning(
+            "sandbox_fair_use_check_failed tenant=%s sandbox=%s",
+            tenant_id,
+            sandbox_id,
+            exc_info=True,
+        )
+        return True
 
 
 def _end_start_mark(
