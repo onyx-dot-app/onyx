@@ -90,6 +90,8 @@ def test_blocking_index_offers_both_build_methods(tmp_path: Path) -> None:
     failures = list(check_migration_design.check_chain(tmp_path, "marker"))
     assert len(failures) == 1
     message = failures[0]
+    assert "Decide whether to build this index concurrently" in message
+    assert "docstring" in message
     assert "CONCURRENTLY on an AUTOCOMMIT connection" in message
     assert "9d8f310ac672" in message
     assert "lock_timeout" in message

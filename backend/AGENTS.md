@@ -224,14 +224,26 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
 - `not-null` requires a server default for a direct NOT NULL column addition
   on an existing table. You can add a nullable column, backfill it, then set NOT NULL.
 - `blocking-index` flags direct `op.create_index` calls on existing tables.
-  Choose the build method for each index:
+  For each index on an existing table, decide whether to build it concurrently.
+  Answer these questions in the migration's docstring:
+  1. How many rows can the table hold on the largest deployment, a Cloud tenant
+     or a self-hosted one?
+  2. Who writes to the table, and does a user notice when those writes stop
+     for the build?
+  3. Does the migration run once per tenant schema on Cloud? There, a concurrent
+     build waits for the transactions of every schema.
+
+  Build concurrently only when the table is large and users notice the blocked
+  writes, as for `chat_message` and `document`. Otherwise use a plain build in
+  the migration transaction with a `lock_timeout`. Each method has these costs:
   - A plain build runs in the migration transaction. It blocks writes to that table
     until the schema's migration transaction commits. Reads continue, unless an
     earlier step in the transaction altered the table. It waits only for
     transactions that use that table. A failed build leaves nothing behind.
     Set a short `SET LOCAL lock_timeout` before the build, so a long writer fails
     the schema instead of queueing writers behind the build. The setting lasts
-    until commit, so reset it after the build, as `ff11c4042c42` does. Add
+    until commit, so reset it after the build, as `ff11c4042c42` does. Record the
+    answers to 1 and 2 in the allow marker:
     `# migration-design: allow blocking-index - <expected table size and its writers>`.
   - A concurrent build lets writes continue. Commit first and use a separate
     AUTOCOMMIT connection, as in `9d8f310ac672`. `postgresql_concurrently=True`
@@ -240,9 +252,6 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
     each revision once in each of about 15,000 schemas in one database, so these
     waits can add up to hours. A failed build leaves an INVALID index that the
     next attempt must drop.
-  - Build concurrently only on a large table whose blocked writes users notice,
-    such as `chat_message` or `document`. Use a plain build for small tables and
-    for tables that only background jobs write.
 - `single-head` requires one head in each revision directory.
 
 For the table exemptions, create the literal table in the same function before
