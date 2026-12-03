@@ -1,5 +1,6 @@
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import {
+  act,
   render,
   screen,
   setupUser,
@@ -13,6 +14,7 @@ import {
   makeMemberAction,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
+import { useSWRConfig } from "swr";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
 import type {
   IntegrationSharesView,
@@ -232,6 +234,60 @@ test("Uninstall shows after the API key form connects", async () => {
   expect(
     await screen.findByRole("button", { name: "Uninstall Reports API" })
   ).toBeVisible();
+});
+
+test("a cancel after a list refresh still rolls back the install", async () => {
+  let refresh: () => Promise<unknown> = async () => undefined;
+  function Refresher() {
+    const { mutate } = useSWRConfig();
+    refresh = () => mutate("/api/integrations");
+    return null;
+  }
+  const integration = makeMemberIntegration({
+    id: 2,
+    name: "Reports API",
+    auth_method: "api_key",
+    credential_fields: [{ key: "token", label: "API Token", secret: true }],
+    status: { state: "not_connected", reason: null },
+    access: makeAccess({ state: "turn_on", user_enabled: false }),
+  });
+  let enabled = false;
+  window.history.replaceState(null, "", "/app/customize/integrations/2");
+  const fetchMock = mockFetch({
+    // The server reports sign_in once the attempt turned the integration on.
+    "/api/integrations": () => [
+      enabled
+        ? {
+            ...integration,
+            access: makeAccess({ state: "sign_in", user_enabled: true }),
+          }
+        : integration,
+    ],
+    "PUT /api/integrations/2/enabled": (init?: RequestInit) => {
+      enabled = JSON.parse(String(init?.body)).enabled;
+      return integration;
+    },
+  });
+  render(
+    <>
+      <CustomizeIntegrationPage integrationId={2} />
+      <Refresher />
+    </>
+  );
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: "Install Reports API" })
+  );
+  await screen.findByRole("dialog");
+  await act(async () => {
+    await refresh();
+  });
+  await u.keyboard("{Escape}");
+
+  await waitFor(() => expect(enabled).toBe(false));
+  expect(
+    fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/enabled"))
+  ).toHaveLength(2);
 });
 
 test("a member who never signed in sees only Install", async () => {
