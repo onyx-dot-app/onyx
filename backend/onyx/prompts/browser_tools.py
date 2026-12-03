@@ -59,3 +59,7 @@ BROWSER_DIALOG_DESCRIPTION = (
 TAB_ARGUMENT = "Tab ID from browser_status or browser_open. Default: your current tab."
 URL_ARGUMENT = "Absolute http(s) URL, or a bare host (https)."
 TIMEOUT_ARGUMENT = "Milliseconds, 1 to 60000. Default 15000."
+SCRIPT_DESCRIPTION_ARGUMENT = (
+    "What the script does, in a few plain words for the user to read as the "
+    "step's title. Example: Read the search results."
+)

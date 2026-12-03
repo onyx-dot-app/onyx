@@ -45,7 +45,7 @@ function packets(
     : start;
 }
 
-function renderStatus(toolPackets: CustomToolPacket[]) {
+function renderStatus(toolPackets: CustomToolPacket[], stopPacketSeen = false) {
   render(
     <BrowserToolRenderer
       packets={toolPackets}
@@ -54,7 +54,7 @@ function renderStatus(toolPackets: CustomToolPacket[]) {
       onComplete={jest.fn()}
       renderType={RenderType.FULL}
       animate={false}
-      stopPacketSeen={false}
+      stopPacketSeen={stopPacketSeen}
     >
       {(results) => (
         <div>
@@ -136,11 +136,11 @@ test("a page script shows what it returned as plain lines", () => {
   renderStatus(
     withResult(
       "browser_evaluate",
-      { expression: "links()" },
+      { description: "Read the links", expression: "links()" },
       `{${TAB},"value":{"count":2,"links":["Website","Discord"]}}`
     )
   );
-  expect(screen.getByText("Ran a page script")).toBeInTheDocument();
+  expect(screen.getByText("Read the links")).toBeInTheDocument();
   expect(screen.getByText(/count: 2/)).toBeInTheDocument();
   expect(screen.getByText(/Website/)).toBeInTheDocument();
   expect(screen.queryByText(/[{}[\]"]/)).not.toBeInTheDocument();
@@ -214,6 +214,49 @@ test("a script call with no value has no body", () => {
     withResult("browser_evaluate", { expression: "run()" }, `{${TAB}}`)
   );
   expect(screen.queryByText("Empty result")).not.toBeInTheDocument();
+});
+
+const described = { description: "Read the links", expression: "links()" };
+
+test("a running page script already shows its description", () => {
+  renderStatus(packets("browser_evaluate", described, false));
+  expect(screen.getByText("Read the links")).toBeInTheDocument();
+});
+
+test("a failed or canceled page script says so, not its description", () => {
+  renderStatus([
+    ...packets("browser_evaluate", described, false),
+    {
+      placement,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "browser_evaluate",
+        response_type: "error",
+        error: {
+          is_auth_error: false,
+          is_unreachable: false,
+          status_code: null,
+          message: "links is not defined",
+        },
+      },
+    },
+    { placement, obj: { type: PacketType.SECTION_END } },
+  ]);
+  expect(screen.getByText("The page script failed")).toBeInTheDocument();
+  expect(screen.getByText("links is not defined")).toBeInTheDocument();
+
+  renderStatus(packets("browser_evaluate", described, false), true);
+  expect(screen.getByText("Canceled")).toBeInTheDocument();
+  expect(screen.queryByText("Read the links")).not.toBeInTheDocument();
+});
+
+test("a page script from before descriptions keeps the generic title", () => {
+  renderStatus(packets("browser_evaluate", { expression: "links()" }, true));
+  expect(screen.getByText("Ran a page script")).toBeInTheDocument();
+  renderStatus(
+    packets("browser_evaluate", { description: "  ", expression: "x" }, false)
+  );
+  expect(screen.getByText("Running a page script")).toBeInTheDocument();
 });
 
 test("typing and key presses name their text and key", () => {
