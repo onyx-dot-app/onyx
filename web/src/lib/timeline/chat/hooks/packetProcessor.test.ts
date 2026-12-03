@@ -11,7 +11,6 @@ import {
   StopReason,
 } from "@/app/app/services/streamingModels";
 import { createInitialState, processPackets } from "./packetProcessor";
-import { citationsToSourceInfoArray } from "@/refresh-components/buttons/source-tag/sourceTagUtils";
 import {
   createPacket,
   createStopPacket,
@@ -491,8 +490,9 @@ describe("packetProcessor", () => {
         "From agent"
       );
       expect(
-        citationsToSourceInfoArray(result.citations, result.documentMap).map(
-          (source) => source.id
+        result.citations.map(
+          (citation) =>
+            result.documentMap.get(citation.document_id)?.document_id
         )
       ).toEqual(["doc-agent"]);
     });
