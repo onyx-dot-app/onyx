@@ -16,10 +16,15 @@ import {
   splitAtCommasBeforeUrls,
 } from "@/lib/connectors/commaSeparatedEntries";
 import { isPermSynced } from "@/lib/connectors/accessType";
+import type { AccessType } from "@/lib/types";
 import { googleCredentialKind } from "@/lib/credentials/utils";
 import type { CredentialValues } from "@/lib/credentials/types";
 import { usePlaygroundRestrictions } from "@/lib/playground/hooks";
 import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
+
+function formIsPermSynced(values: { access_type: AccessType }): boolean {
+  return isPermSynced(values.access_type);
+}
 
 const DEFAULT_MICROSOFT_AUTHORITY_HOST = "https://login.microsoftonline.com";
 const DEFAULT_MICROSOFT_GRAPH_API_HOST = "https://graph.microsoft.com";
@@ -2032,7 +2037,7 @@ export const connectorConfigs: Record<
           "connectors.smb.fields.share_permissions_confirmed.description",
         default: false,
         asCheckbox: true,
-        visibleCondition: (values) => isPermSynced(values.access_type),
+        visibleCondition: formIsPermSynced,
       },
     ],
     advanced_values: [
@@ -2053,7 +2058,7 @@ export const connectorConfigs: Record<
             value: "userPrincipalName",
           },
         ],
-        visibleCondition: (values) => isPermSynced(values.access_type),
+        visibleCondition: formIsPermSynced,
       },
       {
         type: "list",
