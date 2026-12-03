@@ -208,6 +208,8 @@ A deploy runs every pending revision in one transaction (`alembic/env.py`).
 - A new CHECK or FK on an existing table scans every row under a lock that blocks the table. Add it
   with `postgresql_not_valid=True`. Commit, then validate it, as `9d8f310ac672` does. A later
   revision is not enough, because it runs in the same transaction and keeps the lock.
+  On a small table, you can add it valid in the migration transaction. Make the same decision as
+  for an index build (`blocking-index` below), and use the same `lock_timeout` and reset.
 - Test a backfill with seeded rows and a single upgrade to `head`, as
   `tests/integration/tests/migrations/test_plugin_backfill_single_run_upgrade.py` does.
 
@@ -218,20 +220,25 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
 
 - `not-valid` requires `postgresql_not_valid=True` on direct CHECK and FK
   operations on existing tables. Add the column first, then add its foreign key
-  in a separate operation. Review the commit and validation sequence.
+  in a separate operation. Review the commit and validation sequence. For a
+  valid constraint on a small table, record the table size and its writers in
+  `# migration-design: allow not-valid - <expected table size and its writers>`.
 - `deferrable` prohibits literal `deferrable=True` and `initially="DEFERRED"`
   on constraint declarations in upgrades and their helpers.
 - `not-null` requires a server default for a direct NOT NULL column addition
   on an existing table. You can add a nullable column, backfill it, then set NOT NULL.
-- `blocking-index` flags direct `op.create_index` calls on existing tables.
+- `blocking-index` flags direct `op.create_index` and
+  `op.create_unique_constraint` calls on existing tables. A unique constraint
+  builds a unique index.
   For each index on an existing table, decide whether to build it concurrently.
   Answer these questions in the migration's docstring:
-  1. How many rows can the table hold on the largest deployment, a Cloud tenant
-     or a self-hosted one?
+  1. How many rows can the table hold on the largest deployment, multi-tenant
+     or self-hosted?
   2. Who writes to the table, and does a user notice when those writes stop
      for the build?
-  3. Does the migration run once per tenant schema on Cloud? There, a concurrent
-     build waits for the transactions of every schema.
+  3. Does the migration run once per tenant schema in a multi-tenant
+     deployment? There, a concurrent build waits for the transactions of every
+     schema.
 
   Build concurrently only when the table is large and users notice the blocked
   writes, as for `chat_message` and `document`. Otherwise use a plain build in
@@ -248,12 +255,19 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
     `# migration-design: allow blocking-index - <expected table size and its writers>`.
   - A concurrent build lets writes continue. Commit first and use a separate
     AUTOCOMMIT connection, as in `9d8f310ac672`. `postgresql_concurrently=True`
-    alone leaves the build inside the migration transaction. Each build waits for
-    the writers of that table, then for every transaction in the database whose
-    snapshot is older than the build's second scan, in all schemas. Cloud runs
-    each revision once per tenant schema, and about 15,000 schemas share one
-    database, so these waits can add up to hours. A failed build leaves an INVALID index that the
-    next attempt must drop.
+    alone leaves the build inside the migration transaction. For a unique
+    constraint, build the unique index concurrently, then add the constraint
+    with `ADD CONSTRAINT ... UNIQUE USING INDEX`. Each build waits for the
+    writers of that table, then for every transaction in the database whose
+    snapshot is older than the build's second scan, in all schemas. A
+    multi-tenant deployment runs each revision once per tenant schema, and
+    thousands of schemas can share one database, so these waits can add up to
+    hours. A failed build leaves an INVALID index that the next attempt must
+    drop.
+
+  The downgrade drops indexes and columns under an ACCESS EXCLUSIVE lock, which
+  also blocks reads. Give it the same short `SET LOCAL lock_timeout` before the
+  drops and the same reset after them.
 - `single-head` requires one head in each revision directory.
 
 For the table exemptions, create the literal table in the same function before

@@ -25,7 +25,10 @@ _FIXES = {
         "Use postgresql_not_valid=True. For a foreign key in add_column, add the "
         "column without the foreign key, then use "
         "op.create_foreign_key(..., postgresql_not_valid=True). "
-        "Commit, then validate. See 9d8f310ac672."
+        "Commit, then validate. See 9d8f310ac672. Only on a small table, add it "
+        "valid in the migration transaction, with SET LOCAL lock_timeout before it "
+        "and a reset after it, and add "
+        "'# migration-design: allow not-valid - <expected table size and its writers>'."
     ),
     "deferrable": "Remove deferrable=True and initially=DEFERRED. Check the constraint immediately.",
     "not-null": "Set a server_default or add a nullable column, backfill it, then set NOT NULL.",
@@ -33,7 +36,8 @@ _FIXES = {
         "Decide whether to build this index concurrently, and answer the questions in "
         "backend/AGENTS.md in the migration docstring. Only for a large table whose "
         "blocked writes users notice, commit and build the index CONCURRENTLY on an "
-        "AUTOCOMMIT connection, as in 9d8f310ac672. Otherwise keep the plain build, "
+        "AUTOCOMMIT connection, as in 9d8f310ac672. For a unique constraint, then add "
+        "it with ADD CONSTRAINT ... UNIQUE USING INDEX. Otherwise keep the plain build, "
         "run SET LOCAL lock_timeout before it, reset it after the build, and add "
         "'# migration-design: allow blocking-index - <expected table size and its writers>'."
     ),
@@ -141,7 +145,10 @@ def _operation_rules(
                 or (isinstance(default, ast.Constant) and default.value is None)
             ):
                 yield "not-null"
-    if name == "create_index" and _table(call, "table_name", 1) not in created:
+    if (
+        name in ("create_index", "create_unique_constraint")
+        and _table(call, "table_name", 1) not in created
+    ):
         yield "blocking-index"
 
 
