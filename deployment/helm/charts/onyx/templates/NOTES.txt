@@ -31,7 +31,7 @@ https://github.com/onyx-dot-app/onyx/blob/main/deployment/helm/MIGRATION.md
 
 Firecracker sandboxes are off. craft.sandboxRuntime=auto needs:
   - a pinned image tag: global.version or the chart appVersion as a
-    stable, beta or nightly-latest Onyx release tag (for example v6.0.0,
+    stable, beta, cloud or nightly-latest Onyx release tag (for example v6.0.0,
     not latest, edge, beta or a dev build), or craft.hostAgent.image.tag
     and craft.hostAgent.rootfs.version;
   - auth.sandboxNodeRegistration with a value, or with existingSecret plus
