@@ -15,6 +15,25 @@ inputs:
 runs:
   using: "composite"
   steps:
+    # Image pulls take longer than the uv cache restore, so they start first
+    # and run in the background across both.
+    - name: Start image pulls and Docker services
+      shell: bash
+      env:
+        DEVCONTAINER_IMAGE: ${{ inputs.devcontainer-image }}
+        COMPOSE_SERVICES: ${{ inputs.compose-services }}
+        WORKSPACE: ${{ github.workspace }}
+        STATE_DIR: ${{ runner.temp }}/service-start
+      run: |
+        mkdir -p "$STATE_DIR"
+        nohup docker pull --quiet "$DEVCONTAINER_IMAGE" > "$STATE_DIR/pull.log" 2>&1 &
+        if [[ -n "$COMPOSE_SERVICES" ]]; then
+          read -ra services <<< "$COMPOSE_SERVICES"
+          cd "$WORKSPACE/deployment/docker_compose"
+          nohup bash -c 'docker compose up -d --quiet-pull --wait --wait-timeout 300 "$@"; echo $? > "$STATE_DIR/compose.status"' \
+            _ "${services[@]}" > "$STATE_DIR/compose.log" 2>&1 &
+        fi
+
     # The RunsOn S3 cache has no size cap. On GitHub-hosted runners runs-on/cache
     # falls back to the 10 GB GitHub cache, so skip it there.
     - name: Restore uv cache
@@ -29,6 +48,7 @@ runs:
 
     # The cache is a separate bind mount from /workspace, so uv cannot hardlink
     # across them. UV_LINK_MODE=copy skips the failed hardlink attempt.
+    # `docker run` waits for the image pull above, which holds the same layers.
     - name: Sync deps in devcontainer
       shell: bash
       env:
@@ -36,6 +56,7 @@ runs:
         COMPOSE_SERVICES: ${{ inputs.compose-services }}
         WORKSPACE: ${{ github.workspace }}
         UV_CACHE_HOST_DIR: ${{ runner.temp }}/uv-cache
+        STATE_DIR: ${{ runner.temp }}/service-start
       run: |
         set -e
         mkdir -p "${UV_CACHE_HOST_DIR}"
@@ -46,17 +67,13 @@ runs:
           -e UV_LINK_MODE=copy \
           -w /workspace \
           "${DEVCONTAINER_IMAGE}" \
-          uv sync --frozen --no-group model_server &
-        sync_pid=$!
+          uv sync --frozen --no-group model_server
 
-        compose_status=0
         if [[ -n "$COMPOSE_SERVICES" ]]; then
-          read -ra services <<< "$COMPOSE_SERVICES"
-          cd "$WORKSPACE/deployment/docker_compose"
-          docker compose up -d --wait --wait-timeout 300 "${services[@]}" || compose_status=$?
+          until [[ -s "$STATE_DIR/compose.status" ]]; do sleep 1; done
+          cat "$STATE_DIR/compose.log"
+          exit "$(cat "$STATE_DIR/compose.status")"
         fi
-        wait "$sync_pid"
-        exit "$compose_status"
 
     - name: Save uv cache
       if: >-
