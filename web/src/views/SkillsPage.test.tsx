@@ -207,6 +207,20 @@ describe("admin SkillsPage", () => {
     expect(
       screen.getByRole("row", { name: "Open second-skill" })
     ).toBeInTheDocument();
+
+    // A skill published later does not bring the old filter back.
+    skillsData = {
+      ...skillsData,
+      customs: skillsData.customs.map((skill, index) => ({
+        ...skill,
+        published_version_number: index === 0 ? 2 : null,
+      })),
+    };
+    rerender(<SkillsPage />);
+
+    expect(
+      screen.getByRole("row", { name: "Open second-skill" })
+    ).toBeInTheDocument();
   });
 
   it("leaves plugins out: they have their own admin page", () => {

@@ -105,13 +105,13 @@ export default function AdminSkillsPage() {
   const hasLibrary = items.some(
     (item) => item.published_version_number !== null
   );
-  // With no published skill the pill is gone, so the filter falls back to All.
-  const libraryActive = libraryOnly && hasLibrary;
+  // With no published skill the pill is gone, so the filter resets to All.
+  if (libraryOnly && !hasLibrary) setLibraryOnly(false);
   const visibleItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return items.filter(
       (item) =>
-        (!libraryActive || item.published_version_number !== null) &&
+        (!libraryOnly || item.published_version_number !== null) &&
         (activeGroupId === null ||
           item.group_summaries.some(
             (summary) => summary.group_id === activeGroupId
@@ -125,7 +125,7 @@ export default function AdminSkillsPage() {
             ...item.group_summaries.map((summary) => summary.group_name),
           ].some((field) => field.toLowerCase().includes(q)))
     );
-  }, [activeGroupId, libraryActive, items, searchQuery, organizationLibrary]);
+  }, [activeGroupId, libraryOnly, items, searchQuery, organizationLibrary]);
 
   const bulk = usePluginBulkActions({
     items: visibleItems,
@@ -148,7 +148,7 @@ export default function AdminSkillsPage() {
       sources={
         hasLibrary ? [{ value: "library", title: organizationLibrary }] : []
       }
-      source={libraryActive ? "library" : null}
+      source={libraryOnly ? "library" : null}
       onSource={(next) => {
         if (bulk.busy) return;
         setLibraryOnly(next !== null);

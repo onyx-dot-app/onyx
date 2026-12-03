@@ -299,8 +299,8 @@ manages has the same brand logo as the server
 (`sections/integrations/integrationLogo.ts:serverBrandLogo`, host then name); "Use <name>" links the
 need's URL to it (`PUT /admin/integrations/{id}/server-urls`, stored in
 `integration.extra_server_urls`). `plugin_needs.need_views` matches on
-`utils/url.py:mcp_server_match_key` (the normalized URL without query or
-fragment) against each MCP integration's `server_url` and every integration's
+`utils/url.py:mcp_server_match_key` (the normalized URL without the fragment
+or the `client` parameter; other query parameters stay, sorted) against each MCP integration's `server_url` and every integration's
 linked URLs. Each `GET /plugins` row carries `integration_ids` (the matched
 integrations), which the integration page reads for "Used by N plugins";
 the admin Overview tab lists the linked URLs

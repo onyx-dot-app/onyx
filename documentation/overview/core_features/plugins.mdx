@@ -155,7 +155,8 @@ A new version does not change whether the plugin is on.
 
 A plugin never gives access to an integration. Each integration owns its access.
 Onyx matches each MCP server of the plugin to an integration by its URL. The scheme and the host are not case sensitive,
-and a trailing slash, a default port, or a query (the part after `?`) does not change the match. For example,
+and a trailing slash, a default port, or a `client` parameter in the query does not change the match.
+Other query parameters must be the same. For example,
 `https://mcp.context7.com/mcp?client=claude-code-plugin` matches an integration with `https://mcp.context7.com/mcp`.
 The plugin works without the integrations that you cannot use.
 
@@ -368,7 +369,8 @@ and **Blocked** (a circle with a line). The selected button shows how the action
 - Select **Blocked** to stop the action for you, or **Ask** to approve each use in chat.
 - If your admin lets users save it, select **Allow** on an action set to **Ask** and it runs with no prompt.
   Some actions always ask, and you cannot allow them.
-- Select the admin's setting again to follow your admin.
+- Select the admin's setting again to follow your admin. If your admin's setting is **Ask**, selecting **Ask**
+  keeps your own approval step, even if your admin later changes the action to **Allow**.
 
 The buttons next to the **Actions** title change each action at one time.
 The actions that your admin blocks are not in the list. A line under the list shows how many there are.

@@ -60,7 +60,12 @@ export default function LinkedServerUrls({
               height="auto"
               gap={2}
             >
-              <Text font="secondary-mono" color="text-04" maxLines={1}>
+              <Text
+                font="secondary-mono"
+                color="text-04"
+                maxLines={1}
+                overflowTooltip
+              >
                 {url}
               </Text>
               {integration.can_manage && (

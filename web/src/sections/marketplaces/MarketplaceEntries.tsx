@@ -41,7 +41,7 @@ export default function MarketplaceEntries({
   const locale = useLocale();
   const copy = useMarketplaceCopy();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<SyncedEntryStatus | null>(null);
+  const [chosenStatus, setStatus] = useState<SyncedEntryStatus | null>(null);
   const entries = marketplace.entries;
   if (entries.length === 0)
     return (
@@ -56,6 +56,10 @@ export default function MarketplaceEntries({
     value,
     count: entries.filter((entry) => entry.status === value).length,
   })).filter(({ count }) => count > 0);
+  // A sync can clear the chosen status; the table then shows All.
+  const status = counts.some(({ value }) => value === chosenStatus)
+    ? chosenStatus
+    : null;
   const rows = sortMarketplaceEntries(entries, locale).filter(
     (entry) => status === null || entry.status === status
   );

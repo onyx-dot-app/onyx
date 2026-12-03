@@ -59,6 +59,19 @@ test("lets a user clear a saved grant after the admin stops new grants", async (
   );
 });
 
+test("clicking the selected Allow of a saved grant saves nothing", async () => {
+  const fetchMock = mockFetch({ [URL_POLICIES]: policies(false, "allow") });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const choice = await screen.findByRole("group", { name: choiceName });
+  await u.click(within(choice).getByRole("button", { name: "Allow" }));
+
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
+    false
+  );
+});
+
 test("offers no new grant when the admin stops new grants", async () => {
   mockFetch({ [URL_POLICIES]: policies(false, null) });
   render(<AlwaysAllowList integrationId={1} />);

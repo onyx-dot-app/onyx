@@ -100,6 +100,34 @@ describe("CreateSkillForm", () => {
 
   afterEach(() => jest.restoreAllMocks());
 
+  it("an upload that ends after the user left does not continue", async () => {
+    const user = setupUser();
+    const onContinue = jest.fn();
+    let finish: (value: typeof inspectedContents) => void = () => {};
+    mockInspectSkillBundle.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    const { unmount } = render(
+      <CreateSkillForm
+        page={page}
+        onRequestClose={jest.fn()}
+        onImported={jest.fn()}
+        onContinue={onContinue}
+      />
+    );
+    await user.click(screen.getByRole("button", { name: "Select bundle" }));
+    await user.click(screen.getByRole("button", { name: "Review skill" }));
+    await waitFor(() => expect(mockInspectSkillBundle).toHaveBeenCalled());
+
+    unmount();
+    finish(inspectedContents);
+    await mockInspectSkillBundle.mock.results[0]!.value;
+
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+
   it("inspects the upload and passes an unsaved editor draft onward", async () => {
     const user = setupUser();
     const onContinue = jest.fn();

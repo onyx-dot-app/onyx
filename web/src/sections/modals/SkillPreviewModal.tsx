@@ -45,9 +45,13 @@ interface SkillInstructionsPanelProps {
   editDisabledReason?: string;
 }
 
-/** A plain YAML scalar when safe, else a JSON string, which YAML also reads. */
+/** A plain YAML scalar when YAML reads it back as the same string, else a
+ * JSON string, which YAML also reads. Numbers, dates, booleans and null are
+ * quoted so they stay strings. */
 function yamlScalar(value: string): string {
-  return value === "" || /[:#\n"'\\]|^[\s\-?{}[\],&*!|>%@`]|\s$/.test(value)
+  return value === "" ||
+    /[:#\n"'\\]|^[\s\-?{}[\],&*!|>%@`.+\d]|\s$/.test(value) ||
+    /^(true|false|yes|no|on|off|y|n|null|~)$/i.test(value)
     ? JSON.stringify(value)
     : value;
 }

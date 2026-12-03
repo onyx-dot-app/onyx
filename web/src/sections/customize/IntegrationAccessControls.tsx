@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import InstallToggleButton from "@/sections/customize/InstallToggleButton";
 import { useSWRConfig } from "swr";
@@ -197,8 +197,10 @@ export function InstallButton({ integration, returnPath }: InstallButtonProps) {
     ariaLabel: t("toggle.onLabel", { name: integration.name }),
   };
 
-  // In sign_in the integration is already installed and only reconnects.
-  const installs = integration.access.state === "turn_on";
+  // In sign_in the integration is already installed and only reconnects. The
+  // attempt records whether it installed, since a refresh can change the
+  // state before a cancel.
+  const installedByAttempt = useRef(false);
   if (connectAction(integration) !== null)
     return (
       <IntegrationConnectButton
@@ -206,10 +208,12 @@ export function InstallButton({ integration, returnPath }: InstallButtonProps) {
         returnPath={returnPath}
         label={label}
         onBeforeConnect={async () => {
-          if (installs) await setIntegrationEnabled(integration.id, true);
+          installedByAttempt.current = integration.access.state === "turn_on";
+          if (installedByAttempt.current)
+            await setIntegrationEnabled(integration.id, true);
         }}
         onConnectFailed={() => {
-          if (installs)
+          if (installedByAttempt.current)
             void change.run(async () => {
               await setIntegrationEnabled(integration.id, false);
             });

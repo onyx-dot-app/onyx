@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, MessageCard, Text, useCreateModal } from "@opal/components";
 import { SvgUploadCloud } from "@opal/icons";
@@ -52,6 +52,14 @@ export function CreateSkillForm({
   const [inspecting, setInspecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const busy = preparing || inspecting;
+  // An upload that ends after the user left must not bring them back.
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
   const { user } = useUser();
   const { isGlobalHolder: isOrganizationManager } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
@@ -108,6 +116,7 @@ export function CreateSkillForm({
     setErrorMessage(null);
     try {
       const contents = await inspectSkillBundle(bundle.file);
+      if (left.current) return;
       const draft = bundleCreationDraft(bundle, contents);
       reset();
       onContinue(draft);

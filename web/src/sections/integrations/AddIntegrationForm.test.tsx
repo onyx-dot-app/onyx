@@ -1731,6 +1731,36 @@ describe("Use existing", () => {
     ).not.toBeInTheDocument();
   });
 
+  test("an integration that an admin turned off is not offered", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    mockFetch({
+      "/api/admin/integrations": [],
+      "/api/integrations": [
+        makeMemberIntegration({
+          id: 16,
+          name: "GitHub",
+          shape: "preset",
+          preset_id: "GITHUB",
+          server_url: null,
+          access: makeAccess({ can_manage: true, state: "turned_off" }),
+        }),
+      ],
+    });
+    open({
+      kind: "prefill",
+      prefill: {
+        name: "github",
+        serverUrl: "https://api.githubcopilot.com/mcp",
+        transport: "STREAMABLE_HTTP",
+      },
+    });
+
+    await screen.findByRole("heading", { level: 1, name: /github/i });
+    expect(
+      screen.queryByRole("button", { name: "Use GitHub" })
+    ).not.toBeInTheDocument();
+  });
+
   test("a server of an unknown brand offers nothing", async () => {
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     mockFetch({

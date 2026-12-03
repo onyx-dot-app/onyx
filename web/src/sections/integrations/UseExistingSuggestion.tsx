@@ -38,6 +38,7 @@ export default function UseExistingSuggestion({
     ? (data ?? []).find(
         (integration) =>
           integration.access.can_manage &&
+          integration.access.state !== "turned_off" &&
           integrationLogo(integration) === logo &&
           (!forOrganization ||
             integration.access.shared_with_everyone ||

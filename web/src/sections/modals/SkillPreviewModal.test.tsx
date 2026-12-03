@@ -68,17 +68,30 @@ describe("SkillPreviewModal", () => {
   });
 });
 
-test("the SKILL.md source quotes a value that YAML would misread", async () => {
-  render(
-    <SkillInstructionsPanel
-      instructionsMarkdown="Deploy it."
-      frontmatter={{ name: "deploy", description: "Use: staging" }}
-    />
-  );
+test.each([
+  ["Use: staging", '"Use: staging"'],
+  ["true", '"true"'],
+  ["2024", '"2024"'],
+  ["null", '"null"'],
+])(
+  "the SKILL.md source keeps the description %s a string",
+  async (description, written) => {
+    render(
+      <SkillInstructionsPanel
+        instructionsMarkdown="Deploy it."
+        frontmatter={{ name: "deploy", description }}
+      />
+    );
 
-  await setupUser().click(screen.getByRole("button", { name: "Show source" }));
+    await setupUser().click(
+      screen.getByRole("button", { name: "Show source" })
+    );
 
-  expect(
-    screen.getByText(/name: deploy\sdescription: "Use: staging"/)
-  ).toBeInTheDocument();
-});
+    expect(
+      screen.getByText(`name: deploy\ndescription: ${written}`, {
+        exact: false,
+        normalizer: (text) => text,
+      })
+    ).toBeInTheDocument();
+  }
+);

@@ -32,3 +32,25 @@ test("an entry with a reason is found by its path", async () => {
   expect(screen.getByText("lint")).toBeInTheDocument();
   expect(screen.queryByText("docs")).not.toBeInTheDocument();
 });
+
+test("a status that a sync clears shows every entry again", async () => {
+  const user = setupUser();
+  const before = {
+    entries: [entry("lint", "Needs hooks"), entry("docs", null)],
+    plugins: [],
+  } as unknown as MarketplaceDetail;
+  const { rerender } = render(<MarketplaceEntries marketplace={before} />);
+  await user.click(screen.getByRole("button", { name: "Filter by status" }));
+  await user.click(
+    await screen.findByRole("option", { name: /Cannot install/ })
+  );
+  expect(screen.queryByText("docs")).not.toBeInTheDocument();
+
+  const after = {
+    entries: [entry("lint", null), entry("docs", null)],
+    plugins: [],
+  } as unknown as MarketplaceDetail;
+  rerender(<MarketplaceEntries marketplace={after} />);
+
+  expect(screen.getByText("docs")).toBeInTheDocument();
+});
