@@ -225,7 +225,8 @@ class MarketplaceSyncResult(BaseModel):
 
 class ReadBudget(BaseModel):
     """What one read of a marketplace may spend. A ready bundle that Onyx does
-    not hold yet costs its unpacked bytes."""
+    not hold yet costs its unpacked bytes plus a ZIP file record for each
+    file, so many empty files also use up the budget."""
 
     model_config = ConfigDict(frozen=True)
 

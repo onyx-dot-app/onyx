@@ -1,8 +1,10 @@
 import json
+from time import monotonic
 
 import pytest
 
 from onyx.skills.bundle import DEFAULT_PER_FILE_MAX_BYTES, open_bundle_zip
+from onyx.skills.ingest_from_github import RepositoryArchive
 from onyx.skills.marketplace.models import (
     BlockedPlugin,
     CompleteMarketplace,
@@ -10,11 +12,16 @@ from onyx.skills.marketplace.models import (
     GitHubRepoSource,
     LocalPlugin,
     MarketplaceReasonCode,
+    ReadBudget,
     ReadyPlugin,
     RemotePlugin,
     UnsupportedPlugin,
 )
-from onyx.skills.marketplace.reader import build_entry_bundle, read_marketplace
+from onyx.skills.marketplace.reader import (
+    build_entries,
+    build_entry_bundle,
+    read_marketplace,
+)
 from onyx.skills.models import PluginUnusedPart
 from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER
 from tests.unit.onyx.skills.marketplace_fixtures import (
@@ -490,6 +497,38 @@ def test_size_limit_blocks_the_entry_not_the_read() -> None:
     entries = {entry.entry_key: entry for entry in _complete(files)}
     assert isinstance(entries["big"], BlockedPlugin)
     assert isinstance(entries["small"], ReadyPlugin)
+
+
+def test_empty_files_use_up_the_read_budget() -> None:
+    names = ["p0", "p1", "p2"]
+    files = {
+        CLAUDE: catalog(
+            {"name": "p0", "source": "./p0"},
+            {"name": "p1", "source": "./p1"},
+            {"name": "p2", "source": "./p2"},
+        )
+    }
+    for name in names:
+        files[f"{name}/skills/{name}/SKILL.md"] = skill_md(name)
+        files |= {
+            f"{name}/skills/{name}/empty-{index:03}.txt": b"" for index in range(200)
+        }
+    read = read_marketplace(files, None)
+    assert isinstance(read, CompleteMarketplace), read
+
+    # The file records of one entry fit, the records of two do not.
+    built = list(
+        build_entries(
+            read.entries,
+            RepositoryArchive(files=files),
+            None,
+            ReadBudget(max_bytes=20_000, seconds=60),
+            {},
+            started=monotonic(),
+        )
+    )
+
+    assert [type(entry) for entry in built] == [ReadyPlugin, LocalPlugin, LocalPlugin]
 
 
 def test_plugin_root_folder() -> None:

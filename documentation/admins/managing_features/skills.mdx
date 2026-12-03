@@ -121,8 +121,8 @@ Each plugin of a marketplace sync must also pass these limits. A marketplace ent
 The `SKILL.md` limit also applies to each edit of a saved Skill.
 Single-bundle uploads over a limit return HTTP 413 with `limit` and `limit_value`.
 Batch uploads can return HTTP 200 with rejected Skills in `not_imported`, with a `reason` for each refusal.
-The ZIP file list (the names and metadata of all entries) must fit in 1 MiB.
-This limit sets how many files a ZIP can hold.
+The ZIP file list (the names and metadata of all entries) must fit in 1 MiB. The limit is on the size of the list,
+so the number of files that fit depends on the length of their paths.
 Skills saved before the ZIP-size limit keep working if their file list fits in 4 MiB.
 You can edit their description and instructions and remove their files.
 Adding files or replacing the bundle applies the limits.

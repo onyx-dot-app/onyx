@@ -51,6 +51,9 @@ STORED_ZIP_MAX_BYTES: Final[int] = DEFAULT_TOTAL_MAX_BYTES
 # bundles can predate the upload limit, so they get a larger one.
 ZIP_DIRECTORY_MAX_BYTES: Final[int] = 1 * _MIB
 STORED_ZIP_DIRECTORY_MAX_BYTES: Final[int] = 4 * _MIB
+# The fixed part of each entry's record in a ZIP file list (the central
+# directory header), besides its path.
+ZIP_FILE_RECORD_BYTES: Final[int] = 46
 
 SkillBundleLimit = Literal[
     "zip_bytes",

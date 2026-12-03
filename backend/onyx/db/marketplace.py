@@ -276,6 +276,11 @@ def apply_marketplace_sync__no_commit(
     needed = set(plan.create) | set(plan.add_version)
     if not needed <= staged.keys():
         # A plugin changed after the read compared it, so its bundle is missing.
+        logger.warning(
+            "Marketplace %s has no staged bundle for %s",
+            marketplace_id,
+            sorted(needed - staged.keys()),
+        )
         raise OnyxError(OnyxErrorCode.CONFLICT, MARKETPLACE_CHANGED_DURING_SYNC)
 
     cleanup = [item.bundle_file_id for key, item in staged.items() if key not in needed]

@@ -518,48 +518,50 @@ def test_a_slow_batch_renews_the_sync_lock(
     _push_remote_marketplace(fake_github, ["one"], pinned={"one"})
     monkeypatch.setattr(reader, "HEARTBEAT_SECONDS", 0.01)
     lease_seconds = 1
-    lock = get_cache_backend().lock(
-        f"test-marketplace-lock-{uuid4()}", timeout=lease_seconds
-    )
+    cache = get_cache_backend()
+    lock = cache.lock(f"test-marketplace-lock-{uuid4()}", timeout=lease_seconds)
+    marketplace_id = uuid4()
     assert lock.acquire(blocking=False)
-    renew = sync._lock_heartbeat(uuid4(), lock, monotonic())
-    # The download outlasts the lock's first lease, so only the renewals keep
-    # the lock.
-    downloaded = threading.Event()
-    fake_github.gates = {f"{ARCHIVE}/{_UPSTREAM}/": downloaded}
-    calls: list[str] = []
-    started = monotonic()
-
-    def heartbeat() -> None:
-        renew()
-        # Only the calling thread may renew the lock.
-        calls.append(threading.current_thread().name)
-        if monotonic() - started > lease_seconds * 2:
-            downloaded.set()
-
-    adapter = GitHubMarketplaceAdapter(
-        GitHubMarketplaceConfig(owner=OWNER, repo=REPO), None
-    )
-    _, repository, read = reader.read_marketplace_archive(adapter, None, heartbeat)
-    assert isinstance(read, CompleteMarketplace)
-    built = list(
-        reader.build_entries(
-            read.entries,
-            repository,
-            adapter,
-            sync.SYNC_BUDGET,
-            {},
-            heartbeat,
-            started=monotonic(),
-        )
-    )
-
     try:
+        renew = sync._lock_heartbeat(marketplace_id, lock, monotonic())
+        # The download outlasts the lock's first lease, so only the renewals
+        # keep the lock.
+        downloaded = threading.Event()
+        fake_github.gates = {f"{ARCHIVE}/{_UPSTREAM}/": downloaded}
+        calls: list[str] = []
+        started = monotonic()
+
+        def heartbeat() -> None:
+            renew()
+            # Only the calling thread may renew the lock.
+            calls.append(threading.current_thread().name)
+            if monotonic() - started > lease_seconds * 2:
+                downloaded.set()
+
+        adapter = GitHubMarketplaceAdapter(
+            GitHubMarketplaceConfig(owner=OWNER, repo=REPO), None
+        )
+        _, repository, read = reader.read_marketplace_archive(adapter, None, heartbeat)
+        assert isinstance(read, CompleteMarketplace)
+        built = list(
+            reader.build_entries(
+                read.entries,
+                repository,
+                adapter,
+                sync.SYNC_BUDGET,
+                {},
+                heartbeat,
+                started=monotonic(),
+            )
+        )
+
         assert [type(entry) for entry in built] == [ReadyPlugin]
         assert lock.owned()
         assert set(calls) == {threading.current_thread().name}
     finally:
-        lock.release()
+        cache.delete(sync._running_key(marketplace_id))
+        if lock.owned():
+            lock.release()
 
 
 def test_the_marketplace_download_and_each_build_renew_the_sync_lock(

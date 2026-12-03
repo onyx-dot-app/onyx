@@ -716,8 +716,10 @@ def test_the_next_sync_is_queued_before_the_lock_is_released(
     )
 
     sync.run_marketplace_sync(marketplace.id, full=True)
-    while send_task.call_count > len(synced_plugins(db_session, marketplace.id)) - 1:
-        sync_marketplace_task.run(**send_task.call_args.kwargs["kwargs"])
+    # Each of the two continuations reads the next plugin.
+    for queued in range(2):
+        assert send_task.call_count == queued + 1
+        sync_marketplace_task.run(**send_task.call_args_list[queued].kwargs["kwargs"])
 
     assert send_task.call_count == 2
     assert [call.kwargs["kwargs"]["full"] for call in send_task.call_args_list] == [

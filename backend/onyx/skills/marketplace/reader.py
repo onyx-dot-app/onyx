@@ -14,6 +14,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.bundle import (
     PLUGIN_MANIFEST_PATHS,
     TEMPLATE_SUFFIX,
+    ZIP_FILE_RECORD_BYTES,
     compute_bundle_manifest,
 )
 from onyx.skills.ingest_from_github import RepositoryArchive, read_repository_archive
@@ -522,7 +523,10 @@ def build_entries(
                 file_manifest=built.file_manifest,
                 skill_paths=built.skill_paths,
             )
-        cost = sum(item.size for item in built.file_manifest)
+        cost = sum(
+            item.size + ZIP_FILE_RECORD_BYTES + len(item.path.encode())
+            for item in built.file_manifest
+        )
         if spent + cost > budget.max_bytes:
             stopped = True
             return None

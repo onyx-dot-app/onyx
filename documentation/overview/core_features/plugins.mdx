@@ -223,10 +223,10 @@ An entry can point to a folder of the same repository, or to another repository 
 Onyx reads the same plugin parts as for an [upload](#upload-a-plugin).
 One sync adds new or changed plugins up to the skill size limit of one user, and stops reading after a time limit.
 When a limit stops a sync after it read at least one plugin, Onyx starts the next sync on its own.
-The next sync reads only the plugins that the earlier syncs did not read.
-The marketplace shows **Syncing** while these syncs run. A plugin that is still not added shows the reason.
-**Sync now** reads every plugin of the marketplace again. If a sync fails, the marketplace shows the error,
-and the next sync starts when you click **Sync now**.
+If the marketplace has no new commit, the next sync reads only the plugins that the earlier syncs did not read.
+A new commit starts the next sync again from the first plugin. The marketplace shows **Syncing** while these syncs run.
+A plugin that is still not added shows the reason. **Sync now** reads every plugin of the marketplace again.
+If a sync fails, the marketplace shows the error, and the next sync starts when you click **Sync now**.
 
 Without a GitHub connection, GitHub also limits how often Onyx can read it. When GitHub refuses a read,
 Onyx shows when the limit resets. Connect GitHub to raise the limit.

@@ -992,7 +992,8 @@ the app from the same rule
     it deferred it. It reads local entries, then remote ones by repository,
     each in catalog order, within one `ReadBudget` (`max_bytes`, `seconds`).
     A ready bundle that is new to the caller's current plugins
-    (`needs_version`) costs its unpacked bytes; one that the caller holds
+    (`needs_version`) costs its unpacked bytes plus a ZIP file record
+    (`ZIP_FILE_RECORD_BYTES` and the path) for each file; one that the caller holds
     comes back as a `ReadyEntry` without bytes. The read stops at the first
     bundle that would pass `max_bytes`, or `seconds` after the `started`
     time that the caller gives: no later entry is built and no new fetch
