@@ -378,8 +378,9 @@ jobs:
           git config user.email "${bot_user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
 
       # The patch comes from a job that ran package-manager code or the agent,
-      # so it may only add, change, or delete regular files in the lockfiles,
-      # the exports, and the paths the agent job approved before it ran.
+      # so it may only add, change, or delete regular files in the generated
+      # files (bun.lock, go.mod, go.sum, uv.lock, the exports) and the paths
+      # the agent job approved before it ran.
       - name: Apply the patch
         id: apply
         run: |
@@ -396,7 +397,7 @@ jobs:
             ok=false
             if [[ "${f}" == .github/* ]]; then
               :
-            elif [[ "${f}" =~ (^|/)bun\.lock$|^uv\.lock$|^backend/requirements/[^/]+\.txt$ ]]; then
+            elif [[ "${f}" =~ (^|/)(bun\.lock|go\.mod|go\.sum)$|^uv\.lock$|^backend/requirements/[^/]+\.txt$ ]]; then
               ok=true
             fi
             for p in "${approved[@]}"; do
