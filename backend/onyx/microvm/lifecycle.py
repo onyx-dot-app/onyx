@@ -314,14 +314,6 @@ def stop_sandbox_vm(
         return VmStopOutcome.STOPPED
 
 
-def is_vm_idle(tenant_id: str, last_active: int, now: int) -> bool:
-    """P4: no activity in the record for the idle timeout (shorter for a
-    non-paying tenant under the fair-use limits)."""
-    return is_idle_for_tenant(
-        tenant_id, now - last_active, SANDBOX_FC_IDLE_TIMEOUT_SECONDS
-    )
-
-
 def evict_idle_sandbox_vm(
     shared_cache: CacheBackend,
     tenant_cache: CacheBackend,
@@ -339,7 +331,11 @@ def evict_idle_sandbox_vm(
     runs in it (P7). Without checkpoint support it decides and keeps the VM.
     On a draining node every VM counts as idle, so each is saved and stopped
     once nothing runs in it; the next wake places it on another node."""
-    if not draining and not is_vm_idle(tenant_id, last_active, now):
+    # P4: no activity in the record for the idle timeout (shorter for a
+    # non-paying sandbox under the fair-use limits).
+    if not draining and not is_idle_for_tenant(
+        tenant_id, sandbox_id, now - last_active, SANDBOX_FC_IDLE_TIMEOUT_SECONDS
+    ):
         return VmStopOutcome.NOT_IDLE
     if not checkpointer.supported:
         return VmStopOutcome.KEPT_NO_CHECKPOINT

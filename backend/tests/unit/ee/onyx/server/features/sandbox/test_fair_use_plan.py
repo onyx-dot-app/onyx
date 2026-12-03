@@ -1,13 +1,17 @@
-"""The sandbox fair-use tier of a cloud tenant, from its cached billing."""
+"""The sandbox fair-use tier of a cloud tenant, from the billing plan that the
+usage limits also read."""
 
+from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
 
-from ee.onyx.server.features.sandbox import fair_use
+from ee.onyx.server import usage_limits
 from ee.onyx.server.tenants.models import BillingInformation, SubscriptionStatusResponse
+from onyx.server.features.sandbox import fair_use
 from onyx.server.features.sandbox.models import SandboxTier, TenantSandboxPlan
+from onyx.utils.variable_functionality import global_version
 
 
 def _billing(status: str, seats: int = 7) -> BillingInformation:
@@ -27,6 +31,18 @@ def _billing(status: str, seats: int = 7) -> BillingInformation:
     )
 
 
+@pytest.fixture
+def cloud_ee() -> Generator[None, None, None]:
+    """Run as EE on multi-tenant cloud, so `tenant_sandbox_plan` goes through
+    the real `fetch_versioned_implementation` lookup."""
+    was_ee = global_version.is_ee_version()
+    global_version.set_ee()
+    with patch.object(usage_limits, "MULTI_TENANT", True):
+        yield
+    if not was_ee:
+        global_version.unset_ee()
+
+
 @pytest.mark.parametrize(
     ("info", "expected"),
     [
@@ -38,31 +54,33 @@ def _billing(status: str, seats: int = 7) -> BillingInformation:
         ),
     ],
 )
-def test_plan_from_billing(
+def test_plan_from_billing_through_the_versioned_lookup(
+    cloud_ee: None,  # noqa: ARG001
     info: BillingInformation | SubscriptionStatusResponse,
     expected: TenantSandboxPlan,
 ) -> None:
-    with (
-        patch.object(fair_use, "MULTI_TENANT", True),
-        patch.object(fair_use, "cached_fetch_billing_information", return_value=info),
+    with patch.object(
+        usage_limits, "cached_fetch_billing_information", return_value=info
     ):
-        assert fair_use.get_tenant_sandbox_plan("t1") == expected
+        assert fair_use.tenant_sandbox_plan("t1") == expected
+        # The usage limits read the same plan.
+        assert usage_limits.is_tenant_on_trial("t1") is (
+            expected.tier is SandboxTier.NON_PAYING
+        )
 
 
-def test_failed_billing_read_is_non_paying() -> None:
-    with (
-        patch.object(fair_use, "MULTI_TENANT", True),
-        patch.object(
-            fair_use,
-            "cached_fetch_billing_information",
-            side_effect=RuntimeError("control plane down"),
-        ),
+def test_failed_billing_read_is_non_paying_and_trial(cloud_ee: None) -> None:  # noqa: ARG001
+    with patch.object(
+        usage_limits,
+        "cached_fetch_billing_information",
+        side_effect=RuntimeError("control plane down"),
     ):
-        assert fair_use.get_tenant_sandbox_plan("t1").tier is SandboxTier.NON_PAYING
+        assert fair_use.tenant_sandbox_plan("t1").tier is SandboxTier.NON_PAYING
+        assert usage_limits.is_tenant_on_trial("t1") is True
 
 
-def test_single_tenant_is_paying() -> None:
-    with patch.object(fair_use, "MULTI_TENANT", False):
-        assert fair_use.get_tenant_sandbox_plan("t1") == TenantSandboxPlan(
+def test_single_tenant_is_paying(cloud_ee: None) -> None:  # noqa: ARG001
+    with patch.object(usage_limits, "MULTI_TENANT", False):
+        assert fair_use.tenant_sandbox_plan("t1") == TenantSandboxPlan(
             tier=SandboxTier.PAYING
         )

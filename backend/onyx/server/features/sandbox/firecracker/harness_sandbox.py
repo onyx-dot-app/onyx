@@ -17,7 +17,7 @@ import asyncio
 import random
 import time
 from collections import deque
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from uuid import UUID
 
 import grpc
@@ -74,11 +74,11 @@ from onyx.microvm.registry import (
     is_node_draining,
     touch_sandbox_placement,
 )
+from onyx.server.features.sandbox import fair_use
 from onyx.server.features.sandbox.daemon_harness import (
     DaemonHarnessSandbox,
     RunningInstance,
 )
-from onyx.server.features.sandbox.fair_use import sandbox_start_admission
 from onyx.server.features.sandbox.firecracker.harness_state import (
     last_attempt,
     mark_session_on_instance,
@@ -227,27 +227,34 @@ class FirecrackerHarnessSandbox(
             template=self._template,
         )
 
-        def placed_on_live_node() -> bool:
-            placement = get_sandbox_placement(tenant_cache, sandbox.sandbox_id)
-            return (
-                placement is not None
-                and get_live_node(shared_cache, placement.node_id, int(time.time()))
-                is not None
-            )
-
         # A placement on a live node runs (or restarts) the counted VM;
-        # anything else starts a new one.
-        admission = sandbox_start_admission(
-            sandbox.tenant_id,
-            sandbox.sandbox_id,
-            running=placed_on_live_node,
-            # A kept reservation: a Create whose outcome is unknown.
-            start_may_run=lambda: (
-                get_sandbox_reservation(tenant_cache, sandbox.sandbox_id) is not None
-            ),
-        )
+        # anything else starts a new one, which the fair-use limits check.
+        admission: AbstractContextManager[None] = nullcontext()
+        if fair_use.SANDBOX_FAIR_USE_LIMITS_ENABLED and not self._placed_on_live_node(
+            shared_cache, tenant_cache, sandbox.sandbox_id
+        ):
+            admission = fair_use.sandbox_start_admission(
+                sandbox.tenant_id,
+                sandbox.sandbox_id,
+                # A kept reservation: a Create whose outcome is unknown.
+                start_may_run=lambda: (
+                    get_sandbox_reservation(tenant_cache, sandbox.sandbox_id)
+                    is not None
+                ),
+            )
         with admission:
             return self._wake(shared_cache, tenant_cache, sandbox, request)
+
+    @staticmethod
+    def _placed_on_live_node(
+        shared_cache: CacheBackend, tenant_cache: CacheBackend, sandbox_id: UUID
+    ) -> bool:
+        placement = get_sandbox_placement(tenant_cache, sandbox_id)
+        return (
+            placement is not None
+            and get_live_node(shared_cache, placement.node_id, int(time.time()))
+            is not None
+        )
 
     def _wake(
         self,
