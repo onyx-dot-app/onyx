@@ -16591,7 +16591,7 @@
       "status": {
         "ok": "جاهز",
         "blocked": "لا يمكن التثبيت",
-        "not_supported": "غير مدعوم"
+        "not_supported": "غير مدعوم بعد"
       },
       "scope": {
         "personal": "شخصي",
@@ -16606,15 +16606,15 @@
         "commit": "الإيداع"
       },
       "preview": {
-        "title": "{name}: {count, plural, one {# إضافة ستتم إضافتها} other {# إضافات ستتم إضافتها}}",
+        "title": "{name}: {count, plural, zero {لا توجد إضافات لإضافتها} one {إضافة واحدة ستتم إضافتها} two {إضافتان ستتم إضافتهما} few {# إضافات ستتم إضافتها} many {# إضافة ستتم إضافتها} other {# إضافة ستتم إضافتها}}",
         "empty": "لا توجد إدخالات في هذا السوق.",
         "failedTitle": "لا يستطيع Onyx قراءة هذا السوق",
         "version": "v{version}",
         "willInstall": "سيتم تثبيتها",
         "skills": "{count, plural, one {المهارة} other {المهارات}}: {names}",
+        "remoteSource": "من {repository}",
         "showUnusable": "{count, plural, one {إظهار # إدخال لا يمكن لـ Onyx استخدامه} other {إظهار # إدخالات لا يمكن لـ Onyx استخدامها}}",
-        "hideUnusable": "إخفاء الإدخالات التي لا يمكن لـ Onyx استخدامها",
-        "summary": "{ready} جاهز · {blocked} لا يمكن تثبيته · {unsupported} غير مدعوم"
+        "hideUnusable": "إخفاء الإدخالات التي لا يمكن لـ Onyx استخدامها"
       },
       "add": {
         "menuItem": "إضافة سوق",
@@ -16735,10 +16735,8 @@
       "readOnly": "يدير المسؤول هذا السوق.",
       "reason": {
         "skills_and_mcp_only": "يشغّل Onyx المهارات وخوادم MCP فقط.",
-        "pastLimit": "لم يقرأ Onyx هذا المستودع.",
-        "external_repository_limit": "يزامن Onyx ما لا يزيد عن {limit} مستودعًا خارجيًا لكل سوق.",
-        "external_repository_limit_without_login": "اربط GitHub لمزامنة أكثر من {limit} مستودعًا خارجيًا.",
-        "limitTitle": "بعض المكونات الإضافية تأتي من مستودعات لم يقرأها Onyx"
+        "sync_limit": "بلغت هذه المزامنة حد الحجم أو الوقت قبل هذه الإضافة. زامن مرة أخرى لإضافتها أو تحديثها.",
+        "unusedParts": "يحتوي على {parts}، ولا يشغّلها Onyx بعد."
       },
       "errors": {
         "rateLimited": "تم بلوغ حد واجهة GitHub البرمجية. حاول مرة أخرى بعد بضع دقائق. اربط GitHub لرفع الحد.",

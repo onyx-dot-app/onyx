@@ -16591,7 +16591,7 @@
       "status": {
         "ok": "Ready",
         "blocked": "Cannot install",
-        "not_supported": "Not supported"
+        "not_supported": "Not yet supported"
       },
       "scope": {
         "personal": "Personal",
@@ -16612,9 +16612,9 @@
         "version": "v{version}",
         "willInstall": "Will install",
         "skills": "{count, plural, one {Skill} other {Skills}}: {names}",
+        "remoteSource": "From {repository}",
         "showUnusable": "{count, plural, one {Show # entry that Onyx cannot use} other {Show # entries that Onyx cannot use}}",
-        "hideUnusable": "Hide the entries that Onyx cannot use",
-        "summary": "{ready} Ready · {blocked} Cannot install · {unsupported} Not supported"
+        "hideUnusable": "Hide the entries that Onyx cannot use"
       },
       "add": {
         "menuItem": "Add marketplace",
@@ -16735,10 +16735,8 @@
       "readOnly": "Your admin manages this marketplace.",
       "reason": {
         "skills_and_mcp_only": "Onyx runs only skills and MCP servers.",
-        "pastLimit": "Onyx did not read this repository.",
-        "external_repository_limit": "Onyx syncs at most {limit} external repositories for one marketplace.",
-        "external_repository_limit_without_login": "Connect GitHub to sync more than {limit} external repositories.",
-        "limitTitle": "Some plugins come from repositories that Onyx did not read"
+        "sync_limit": "This sync reached its size or time limit before this plugin. Sync again to add or update it.",
+        "unusedParts": "Contains {parts}, which Onyx doesn't run yet."
       },
       "errors": {
         "rateLimited": "GitHub's API rate limit has been reached. Try again in a few minutes. Connect GitHub to raise the limit.",

@@ -16591,7 +16591,7 @@
       "status": {
         "ok": "준비됨",
         "blocked": "설치할 수 없음",
-        "not_supported": "지원되지 않음"
+        "not_supported": "아직 지원되지 않음"
       },
       "scope": {
         "personal": "개인",
@@ -16612,9 +16612,9 @@
         "version": "v{version}",
         "willInstall": "설치될 항목",
         "skills": "{count, plural, one {스킬} other {스킬}}: {names}",
+        "remoteSource": "{repository}에서 가져옴",
         "showUnusable": "{count, plural, one {Onyx가 사용할 수 없는 항목 #개 표시} other {Onyx가 사용할 수 없는 항목 #개 표시}}",
-        "hideUnusable": "Onyx가 사용할 수 없는 항목 숨기기",
-        "summary": "준비됨 {ready} · 설치할 수 없음 {blocked} · 지원되지 않음 {unsupported}"
+        "hideUnusable": "Onyx가 사용할 수 없는 항목 숨기기"
       },
       "add": {
         "menuItem": "마켓플레이스 추가",
@@ -16735,10 +16735,8 @@
       "readOnly": "관리자가 이 마켓플레이스를 관리합니다.",
       "reason": {
         "skills_and_mcp_only": "Onyx는 스킬과 MCP 서버만 실행합니다.",
-        "pastLimit": "Onyx가 이 저장소를 읽지 않았습니다.",
-        "external_repository_limit": "Onyx는 마켓플레이스 하나당 외부 저장소를 최대 {limit}개까지 동기화합니다.",
-        "external_repository_limit_without_login": "외부 저장소를 {limit}개보다 많이 동기화하려면 GitHub를 연결하세요.",
-        "limitTitle": "일부 플러그인은 Onyx가 읽지 않은 저장소에서 제공됩니다"
+        "sync_limit": "이번 동기화는 이 플러그인에 도달하기 전에 크기 또는 시간 제한에 도달했습니다. 이 플러그인을 추가하거나 업데이트하려면 다시 동기화하세요.",
+        "unusedParts": "{parts}이(가) 포함되어 있으며, Onyx는 아직 이를 실행하지 않습니다."
       },
       "errors": {
         "rateLimited": "GitHub API 사용 한도에 도달했습니다. 몇 분 후에 다시 시도하세요. 한도를 늘리려면 GitHub를 연결하세요.",

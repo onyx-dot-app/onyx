@@ -16591,7 +16591,7 @@
       "status": {
         "ok": "準備完了",
         "blocked": "インストール不可",
-        "not_supported": "未対応"
+        "not_supported": "まだサポートされていません"
       },
       "scope": {
         "personal": "個人",
@@ -16612,9 +16612,9 @@
         "version": "v{version}",
         "willInstall": "インストールされるもの",
         "skills": "{count, plural, one {スキル} other {スキル}}: {names}",
+        "remoteSource": "{repository} から",
         "showUnusable": "{count, plural, one {Onyx が使えない # 件のエントリを表示} other {Onyx が使えない # 件のエントリを表示}}",
-        "hideUnusable": "Onyx が使えないエントリを非表示",
-        "summary": "準備完了 {ready} · インストール不可 {blocked} · 非対応 {unsupported}"
+        "hideUnusable": "Onyx が使えないエントリを非表示"
       },
       "add": {
         "menuItem": "マーケットプレイスを追加",
@@ -16735,10 +16735,8 @@
       "readOnly": "このマーケットプレイスは管理者が管理しています。",
       "reason": {
         "skills_and_mcp_only": "Onyx はスキルと MCP サーバーのみを実行します。",
-        "pastLimit": "Onyx はこのリポジトリを読み込みませんでした。",
-        "external_repository_limit": "Onyx が 1 つのマーケットプレイスで同期する外部リポジトリは最大 {limit} 件です。",
-        "external_repository_limit_without_login": "{limit} 件を超える外部リポジトリを同期するには GitHub を接続してください。",
-        "limitTitle": "一部のプラグインは Onyx が読み込まなかったリポジトリから提供されています"
+        "sync_limit": "この同期は、このプラグインの前にサイズまたは時間の上限に達しました。もう一度同期すると、このプラグインを追加または更新します。",
+        "unusedParts": "{parts} が含まれていますが、Onyx はまだ実行できません。"
       },
       "errors": {
         "rateLimited": "GitHub の API レート制限に達しました。数分後にもう一度お試しください。制限を引き上げるには GitHub を接続してください。",

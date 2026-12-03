@@ -65,12 +65,18 @@ _UNUSED_PART_KEYS: Final[Mapping[PluginUnusedPart, str]] = {
 }
 
 
-def has_unused_part(file_paths: Iterable[str]) -> bool:
-    """The plugin has commands, agents, hooks or another part Onyx does not run."""
-    prefixes = tuple(
-        prefix for paths in _UNUSED_PART_PATHS.values() for prefix in paths
-    )
-    return any(path.startswith(prefixes) for path in file_paths)
+def unused_parts(
+    file_paths: Iterable[str], manifest: Mapping[str, JsonValue]
+) -> list[PluginUnusedPart]:
+    """The commands, agents, hooks and other parts Onyx does not run that the
+    plugin has, as files or as manifest keys."""
+    paths = list(file_paths)
+    return [
+        part
+        for part, prefixes in _UNUSED_PART_PATHS.items()
+        if any(path.startswith(prefixes) for path in paths)
+        or _UNUSED_PART_KEYS.get(part) in manifest
+    ]
 
 
 def _invalid(detail: str) -> OnyxError:
@@ -207,12 +213,6 @@ def _manifest(
             f"{SKILL_NAME_MAX_LENGTH} characters."
         )
     keywords = raw.get("keywords")
-    unused = [
-        part
-        for part, prefixes in _UNUSED_PART_PATHS.items()
-        if any(path.startswith(prefixes) for path in file_paths)
-        or _UNUSED_PART_KEYS.get(part) in raw
-    ]
     return PluginManifest(
         name=name,
         version=_optional_string(raw, "version"),
@@ -226,7 +226,7 @@ def _manifest(
             if isinstance(keywords, list)
             else []
         ),
-        unused_parts=unused,
+        unused_parts=unused_parts(file_paths, raw),
     )
 
 

@@ -16591,7 +16591,7 @@
       "status": {
         "ok": "Prêt",
         "blocked": "Impossible d'installer",
-        "not_supported": "Non pris en charge"
+        "not_supported": "Pas encore pris en charge"
       },
       "scope": {
         "personal": "Personnel",
@@ -16612,9 +16612,9 @@
         "version": "v{version}",
         "willInstall": "Sera installé",
         "skills": "{count, plural, one {Compétence} other {Compétences}} : {names}",
+        "remoteSource": "Depuis {repository}",
         "showUnusable": "{count, plural, one {Afficher # entrée qu'Onyx ne peut pas utiliser} other {Afficher # entrées qu'Onyx ne peut pas utiliser}}",
-        "hideUnusable": "Masquer les entrées qu'Onyx ne peut pas utiliser",
-        "summary": "{ready} Prêts · {blocked} Impossible à installer · {unsupported} Non pris en charge"
+        "hideUnusable": "Masquer les entrées qu'Onyx ne peut pas utiliser"
       },
       "add": {
         "menuItem": "Ajouter un marketplace",
@@ -16735,10 +16735,8 @@
       "readOnly": "Votre administrateur gère cette marketplace.",
       "reason": {
         "skills_and_mcp_only": "Onyx n'exécute que des skills et des serveurs MCP.",
-        "pastLimit": "Onyx n'a pas lu ce dépôt.",
-        "external_repository_limit": "Onyx synchronise au plus {limit} dépôts externes par marketplace.",
-        "external_repository_limit_without_login": "Connectez GitHub pour synchroniser plus de {limit} dépôts externes.",
-        "limitTitle": "Certains plugins viennent de dépôts qu'Onyx n'a pas lus"
+        "sync_limit": "Cette synchronisation a atteint sa limite de taille ou de durée avant ce plugin. Synchronisez à nouveau pour l'ajouter ou le mettre à jour.",
+        "unusedParts": "Contient {parts}, qu'Onyx n'exécute pas encore."
       },
       "errors": {
         "rateLimited": "La limite de l'API GitHub est atteinte. Réessayez dans quelques minutes. Connectez GitHub pour augmenter la limite.",

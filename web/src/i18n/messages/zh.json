@@ -16591,7 +16591,7 @@
       "status": {
         "ok": "就绪",
         "blocked": "无法安装",
-        "not_supported": "不支持"
+        "not_supported": "尚不支持"
       },
       "scope": {
         "personal": "个人",
@@ -16612,9 +16612,9 @@
         "version": "v{version}",
         "willInstall": "将安装",
         "skills": "{count, plural, one {技能} other {技能}}：{names}",
+        "remoteSource": "来自 {repository}",
         "showUnusable": "{count, plural, one {显示 # 个 Onyx 无法使用的条目} other {显示 # 个 Onyx 无法使用的条目}}",
-        "hideUnusable": "隐藏 Onyx 无法使用的条目",
-        "summary": "就绪 {ready} · 无法安装 {blocked} · 不支持 {unsupported}"
+        "hideUnusable": "隐藏 Onyx 无法使用的条目"
       },
       "add": {
         "menuItem": "添加市场",
@@ -16735,10 +16735,8 @@
       "readOnly": "您的管理员管理此市场。",
       "reason": {
         "skills_and_mcp_only": "Onyx 只运行技能和 MCP 服务器。",
-        "pastLimit": "Onyx 没有读取此仓库。",
-        "external_repository_limit": "Onyx 每个市场最多同步 {limit} 个外部仓库。",
-        "external_repository_limit_without_login": "连接 GitHub 以同步超过 {limit} 个外部仓库。",
-        "limitTitle": "部分插件来自 Onyx 未读取的仓库"
+        "sync_limit": "本次同步在处理此插件之前已达到大小或时间限制。请再次同步以添加或更新此插件。",
+        "unusedParts": "包含 {parts}，Onyx 暂不运行这些内容。"
       },
       "errors": {
         "rateLimited": "已达到 GitHub API 速率限制。请几分钟后重试。连接 GitHub 可提高限制。",

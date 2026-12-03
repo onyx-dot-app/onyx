@@ -153,6 +153,27 @@ test("with no plugins and no marketplaces, one empty state offers upload and add
   expect(document.getElementById("marketplaces")).toBeNull();
 });
 
+test("with no plugins, a marketplace in its first sync shows in the table as Syncing", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": {
+      marketplaces: [
+        summaryFixture({
+          syncing: true,
+          plugin_count: 0,
+          last_synced_at: null,
+          last_synced_revision: null,
+        }),
+      ],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+  expect(within(table).getByText("Syncing")).toBeInTheDocument();
+});
+
 test("the empty state offers add marketplace only once the marketplaces load", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({

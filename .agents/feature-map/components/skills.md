@@ -49,7 +49,9 @@
   and install settings change in Onyx; a personal one has neither. On the web, the Plugins tab Add menu
   (`sections/customize/AddSkillMenu.tsx`) has Add marketplace
   (`sections/marketplaces/AddMarketplaceModal.tsx`: source, then a confirm
-  step with the resolved source and each entry's Will install list). A Marketplaces
+  step with the resolved source, a Will install list for each ready entry, and
+  each `CHECKED_DURING_SYNC` entry with what the marketplace file says about
+  it). A Marketplaces
   section below the plugin list (`CustomizePluginsPage`, `id="marketplaces"`, in
   both panels; `/app/customize/plugins/marketplaces` redirects to the tab) has
   the table (`sections/marketplaces/MarketplacesTable.tsx`); Add marketplace is
@@ -247,8 +249,9 @@
 
 When it fails:
 - A bundle with bad frontmatter, an unsafe path, a reserved name, or a
-  `.template` file is rejected with a message. A direct upload over a size or
-  file count limit is rejected with a 413 that names the limit. Batch uploads
+  `.template` file is rejected with a message. A direct upload over a size
+  limit, or one that takes the user past 5,000 files, is rejected with a 413
+  that names the limit. Batch uploads
   list the Skill in `not_imported`.
   A frontmatter field that Onyx does not read (`license`, `compatibility`,
   `metadata`, `allowed-tools`) with a value it cannot read is kept as written
@@ -538,8 +541,9 @@ the app from the same rule
    unclassified version (it checks the skill's name and the SKILL.md).
    `db/skill.py:persist_skill_validity` writes the result to the plugin
    versions that hold that bundle and are still unclassified.
-   Writes check four limits in `skills/bundle.py:normalize_custom_bundle`.
-   Count all non-directory archive entries, including ignored files. Check
+   Writes check four limits in `skills/bundle.py:normalize_custom_bundle`:
+   the ZIP size, the ZIP file-list size ([[#bundle-file-list-memory]]), the
+   size of each file and the expanded total. No limit counts files. Check
    both the incoming and normalized ZIP sizes. Raw uploads use the per-file
    read cap; ZIP uploads use the ZIP cap.
    Stored-bundle reads follow `bundle-size-limits`.
@@ -666,18 +670,17 @@ the app from the same rule
     delivery behavior.
 12. `bundle-size-limits` **Upload limits do not apply to saved bundles.**
     `skills/bundle.py` limits are constants, not env vars: 25 MiB per file and
-    100 MiB expanded for every bundle, plus a 25 MiB ZIP and 500 files for new
+    100 MiB expanded for every bundle, plus a 25 MiB ZIP for new
     uploads. Stored reads
     (`skills/validation.py:read_stored_bundle_bytes`) stop at
     `STORED_ZIP_MAX_BYTES` (the expanded-total limit), and an edit that would
     save a larger ZIP is refused, so every saved bundle loads again. They skip
-    the ZIP-size
-    and file-count limits. `skills/validation.py:validate_stored_custom_skill`
+    the ZIP-size limit. `skills/validation.py:validate_stored_custom_skill`
     returns `is_valid=None` for `PAYLOAD_TOO_LARGE`, so a chat load skips the Skill
     without saving it invalid. Edits that cannot add files (a SKILL.md rewrite, a
     file removal) and the editor's re-ingest use
     `skills/bundle.py:normalize_stored_bundle`, so a saved bundle over the ZIP-size
-    or file-count limit stays editable. Merges that add files keep the upload
+    limit stays editable. Merges that add files keep the upload
     limits, so repeated merges cannot pass them. A full-replacement upload in the
     editor does not read the current bundle. One limit applies to every new
     version, edits included: `skills/bundle.py:check_skill_md_size` refuses a
@@ -957,7 +960,8 @@ the app from the same rule
     `GitHubMarketplaceConfig`. Skill responses add `marketplace` (id, name, kind,
     repository and `personal`) and `content_locked`. `skills/marketplace/reader.py:read_marketplace` reads
     `.claude-plugin/marketplace.json` (then `.agents/plugins/marketplace.json`)
-    and builds one bundle per entry through
+    into entries; `skills/marketplace/reader.py:build_entries` builds them,
+    one at a time, with `build_entry_bundle` through
     `skills/plugin_bundle.py:read_plugin_bundle`: the folder's plugin.json
     over the entry fields, or the entry fields alone; an entry `skills` list
     adds to plugin.json's `skills` folders, and the built plugin.json names
@@ -965,47 +969,119 @@ the app from the same rule
     keeps only those folders and the MCP files that the entry names. A
     `skills` folder that is missing or has no SKILL.md is a warning. A bad entry is blocked and the rest go on;
     `github`, `url` and `git-subdir` sources on github.com are fetched from
-    their repository (20 per sync, one repository in memory at a time); other
+    their repository (`REMOTE_REPOSITORY_FETCH_WORKERS` at a time; a worker
+    downloads and extracts one archive, and the calling thread builds and
+    frees it). Besides the per-entry records below, a sync holds one batch:
+    each fetch worker holds one compressed archive (up to
+    `skills/ingest_from_github.py:GITHUB_ARCHIVE_MAX_BYTES`) and its extracted
+    files (up to `_ARCHIVE_UNPACKED_MAX_BYTES`); other
     sources and hosts are not supported, with a reason that names the source
     kind or the host. `skills/ingest_from_github.py:read_repository_archive`
     records symbolic links, and only an entry whose folder holds one is
-    blocked. `skills/marketplace/reader.py:BundleBudget` holds the
-    skill and size limits for local and remote plugins together.
-    `skills/marketplace/compare.py:plan_marketplace_sync` decides the writes.
+    blocked. `skills/marketplace/compare.py:needs_version` decides whether an
+    entry needs a stored bundle, and `plan_marketplace_sync` decides the writes.
     A synced plugin has the name of its entry, and the plan matches plugins
     to entries by that name (unique per marketplace); the plugin.json name
     does not name it. An entry gets a version only when its file list or
     its skill folders changed (equal files can hold other skills when Onyx
     reads plugin.json differently); every gone entry deletes its plugin; a blocked entry keeps its
     plugin. "Is synced" is the marketplace kind (`db/plugin.py:is_synced`).
-    `skills/marketplace/sync.py:sync_marketplace` stores only the bundles to
-    write, then `db/marketplace.py:apply_marketplace_sync__no_commit` compares
-    again under the marketplace row lock and writes all in one transaction. A
-    failed read or a GitHub error only sets `last_error`. A failure before the
-    commit deletes the stored bundles. One sync runs at a time per
+    `skills/marketplace/reader.py:build_entries` is the one entry generator
+    of the sync and the preview. It yields each entry as it is built, so the
+    caller holds one bundle, and yields a local or remote entry unbuilt when
+    it deferred it. It reads local entries, then remote ones by repository,
+    each in catalog order, within one `ReadBudget` (`max_bytes`, `seconds`).
+    The caller gives a loader of its stored plugins with their file lists;
+    the read loads them for each fetch batch, or for up to
+    `LOCAL_COMPARE_BATCH` local entries, and drops them after the batch.
+    A ready bundle that is new to its stored plugin
+    (`needs_version`) costs its unpacked bytes plus a ZIP file record
+    (`ZIP_FILE_RECORD_BYTES` and the path) for each file; one that the
+    stored plugin holds comes back as a `ReadyEntry` without bytes. The read stops at the first
+    bundle that would exceed `max_bytes`, or `seconds` after the `started`
+    time that the caller gives: no later entry is built and no new fetch
+    batch starts (a batch that started in time is built until
+    `build_seconds`, if set), and every later local or remote entry is
+    deferred.
+    `skills/marketplace/sync.py:sync_marketplace` reads with `SYNC_BUDGET`
+    (`skills/limits.py:SKILL_WRITE_MAX_BYTES`, `SYNC_MAX_SECONDS` less
+    10 minutes, and a batch build that stops
+    `SYNC_APPLY_RESERVE_SECONDS` before `SYNC_MAX_SECONDS` to leave time
+    for the apply), all from the start of the run, so the
+    marketplace download counts, and stores each new or changed bundle as it
+    comes. For the whole catalog, the run holds the parsed entries, the
+    results of the last run, the name and id of each plugin
+    (`db/marketplace.py:synced_plugin_ids`), and one result per entry; these
+    grow with the marketplace. It holds stored file lists
+    (`get_synced_plugins`) for one batch at a time, and keeps only the
+    result of an unchanged ready entry. Each stored bundle keeps a
+    `ReadyEntry` with its file list and a `PluginVersionContent` with its
+    skill text; `SKILL_WRITE_MAX_BYTES` bounds them per run, because the
+    budget charges each file. A deferred entry, changed or not, is
+    blocked with `SYNC_LIMIT` and keeps its plugin. The database is the only
+    record of progress: every run writes its commit and one result per
+    entry. A run that is not `full` keeps, unread, each entry whose stored
+    result is from the same marketplace commit (`last_synced_revision`) and
+    is not `SYNC_LIMIT` (a ready one also needs its plugin; one deleted
+    between runs is read again); a remote entry that tracks a branch keeps it too, so
+    a chain moves on. `plan_marketplace_sync` takes that
+    `MarketplaceEntryResult` as it is and keeps its plugin; a kept ready entry
+    whose plugin is gone needs a bundle that the run did not store.
+    `request_marketplace_sync` (add, Sync now, login replacement) queues a
+    `full` run, which makes every entry eligible for the read within
+    `SYNC_BUDGET`, because a remote that tracks a branch can change at the
+    same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then
+    compares again under the marketplace row lock and writes all in one
+    transaction. It loads the file lists only of the plugins with a stored
+    bundle, and uses plugin names and ids for the other entries and for
+    deletions. A change that the read did not store (a plugin deleted
+    meanwhile) fails the sync with `MARKETPLACE_CHANGED_DURING_SYNC`. After
+    the commit, a run queues the next run when it deferred at least one, but
+    not all, of the local and remote entries it had to read
+    (`0 < deferred < to_read`, `MarketplaceSyncResult.more_to_store`; entries
+    that the manifest settled count in neither). A run that read none of
+    them ends the chain, and its entries show `SYNC_LIMIT`. This includes a
+    run whose only entries to read were in a fetch batch that finished past
+    `build_seconds`, because that batch defers its entries. The next run, with `full=False`, is queued before the run
+    releases the lock, so the marketplace reads as syncing between runs;
+    `run_marketplace_sync` then sends it to a worker, or in Onyx Lite runs it
+    in the same background task. Only the lock owner queues the next run. A
+    failed send records `SYNC_CONTINUE_FAILED_ERROR` as `last_error`. A failed read of the marketplace
+    repository only sets `last_error`; a remote repository that GitHub
+    refuses blocks only its entries. Any failure before the commit deletes the stored
+    bundles. One sync runs at a time per
     marketplace (cache lock `marketplace_sync:{id}`); a sync that finds the
     lock held does nothing. `skills/marketplace/sync.py:marketplace_syncing`
     is true while `marketplace_sync_queued:{id}` (task expiry TTL; a failed
     send deletes it) or `marketplace_syncing:{id}` (lock TTL, 5 minutes) is
     set. The run deletes the running key only while it still holds the lock.
     A running sync extends the lock and the key between steps (read, each
-    other repository, each staged bundle, apply) and stops after 30 minutes,
-    so a killed worker frees the marketplace within 5 minutes.
+    batch of other repositories, each entry, apply) and every
+    `skills/marketplace/reader.py:HEARTBEAT_SECONDS` while a download runs on a worker. The first
+    heartbeat past 30 minutes stops the sync with `SYNC_TIMEOUT_ERROR` as
+    `last_error` (downloads in flight finish first, and the heartbeat goes
+    on while they do, also after a failed download), and a killed worker frees the
+    marketplace within 5 minutes. A run checks the lock again after the
+    apply and before the commit; a run that lost it records nothing.
     `request_marketplace_sync` does nothing while `marketplace_syncing` is
     true, and the web turns Sync now off then. A sync whose lock expired writes nothing. A folder URL
     (`.../tree/<ref>/<folder>`) and `github.com/owner/repo` fill the ref and
     the folder. A personal add of a source that a company marketplace has is
     refused with CONFLICT. A missing branch and a missing repository give
-    their own `last_error`. Remote entries read at most `REMOTE_REPOSITORY_MAX_COUNT` (20) other
-    repositories without a GitHub login and
-    `REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN` (200) with one
-    (`skills/marketplace/provider.py`); entries past it are blocked with a
-    `MarketplaceReasonCode`, and the web shows one note for them. A remote
-    repository downloads from codeload by its `sha`, its `ref` or `HEAD`,
-    which does not count against GitHub's API limit; when a login exists, any
-    repository that codeload refuses uses the logged-in `/tarball` API.
-    `utils/github.py:_with_github_retries` runs each whole GitHub operation
-    (a lookup, or an archive download with its login fallback and body read) again after a transient failure: 429,
+    their own `last_error`. A remote repository downloads from codeload by
+    its `sha`, its `ref` or `HEAD`, which does not count against GitHub's API
+    limit; when a login exists, any repository that codeload refuses uses the
+    logged-in `/tarball` API. The preview
+    (`server/features/skill/marketplace_api.py:preview_marketplace`) reads only
+    the marketplace repository: it calls `build_entries` with no adapter, so
+    every remote entry is deferred unfetched, with `PREVIEW_BUDGET` and no
+    current plugins. Its local entries get the statuses that a sync stores.
+    Remote entries, and local ones past the budget, come back
+    `CHECKED_DURING_SYNC` with what the marketplace file says about them. The web counts them with the ready
+    entries in one "{name}: N plugins to add" line, without a badge.
+    `utils/github.py:_with_github_retries`
+    runs each whole GitHub operation (a lookup, or an archive download with
+    its login fallback and body read) again after a transient failure: 429,
     500, 502, 503, 504, a rate-limited 403, a lost connection or an
     interrupted read. It runs an operation at most `GITHUB_MAX_RETRIES` + 1
     times and waits from Retry-After, the rate limit reset when no quota
@@ -1014,8 +1090,10 @@ the app from the same rule
     gives the rate-limit error at once; TLS failures and other 4xx answers
     are not retried. A failed anonymous request goes to the logged-in request
     at once when a login exists. A plugin
-    with only commands, agents or hooks is not supported with
-    `SKILLS_AND_MCP_ONLY`. The web translates `reason_code` and keeps
+    with only commands, agents, hooks or other parts Onyx does not run, as
+    files or as plugin.json or entry keys (`skills/plugin_bundle.py:unused_parts`),
+    is not supported with `SKILLS_AND_MCP_ONLY` and its `unused_parts`, which
+    the preview and the stored sync results carry and the web names. The web translates `reason_code` and keeps
     `reason` as the fallback (`lib/marketplaces/hooks.ts:useMarketplaceCopy`).
     `utils/github.py:github_rate_limited` puts GitHub's reset time in the
     error (`reset_at`), and a 422 for a ref that names no commit counts as

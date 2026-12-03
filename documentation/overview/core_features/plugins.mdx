@@ -192,7 +192,8 @@ Each entry of the file becomes one plugin. A sync gets the changes from GitHub.
 
   <Step title="Confirm the source and the plugins">
     Onyx shows the source that it read: the repository, the folder, the branch, tag or commit, and the commit. Below it,
-    Onyx shows each entry with its name, description, version and state. For each entry that Onyx can add,
+    Onyx shows each entry with its name, and with its description and version when Onyx has them.
+    An entry that Onyx cannot add also shows a state. For each entry that Onyx can add,
     **Will install** lists its skills and the integrations that it needs. If Onyx cannot read the marketplace,
     the dialog shows the reason. Click **Back** to change the source.
   </Step>
@@ -203,23 +204,29 @@ Each entry of the file becomes one plugin. A sync gets the changes from GitHub.
   </Step>
 </Steps>
 
-Each entry has one state:
+An entry that Onyx can add shows no state. An entry that Onyx cannot add has one of these states:
 
 | State | What it means |
 | --- | --- |
-| **Ready** | Onyx adds the entry as a plugin. |
 | **Cannot install** | Onyx cannot add the entry, for example because its folder is missing or its plugin is not valid. The entry shows the reason. |
-| **Not supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only commands, agents or hooks. The entry says why. |
+| **Not yet supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only parts that Onyx does not run yet, such as commands, agents, hooks or LSP servers. The entry says why. |
 
-The confirm step counts the entries in each state and shows the ready entries first.
+The confirm step also lists entries that it did not build, without a state: entries from another GitHub repository, and,
+in a very large marketplace, the entries past what the confirm step builds.
+It shows what `marketplace.json` says about them. The sync reads them.
+
+The confirm step counts the plugins in the marketplace and shows them first.
 Click **Show N entries that Onyx cannot use** to see the others. If you already added the marketplace,
 or your organization already gets it, the confirm step says so and you cannot add it again.
 
 An entry can point to a folder of the same repository, or to another repository on github.com.
 Onyx reads the same plugin parts as for an [upload](#upload-a-plugin).
-A marketplace that syncs without a GitHub connection reads at most 20 other repositories. With a GitHub connection,
-it reads at most 200. Entries past the limit show **Cannot install**,
-and one note above the entries says how to raise the limit.
+One sync adds new or changed plugins up to the skill size limit of one user, and stops reading after a time limit.
+When a limit stops a sync after it read at least one plugin, Onyx starts the next sync on its own.
+If the marketplace has no new commit, the next sync reads only the plugins that the earlier syncs did not read.
+A new commit starts the next sync again from the first plugin. The marketplace shows **Syncing** while these syncs run.
+A plugin that is still not added shows the reason. **Sync now** reads every plugin of the marketplace again.
+If a sync fails, the marketplace shows the error, and the next sync starts when you click **Sync now**.
 
 Without a GitHub connection, GitHub also limits how often Onyx can read it. When GitHub refuses a read,
 Onyx shows when the limit resets. Connect GitHub to raise the limit.

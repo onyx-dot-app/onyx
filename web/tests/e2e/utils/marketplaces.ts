@@ -35,9 +35,11 @@ export class FakeMarketplacesApi {
         {
           key: "review-kit",
           path: "plugins/review-kit",
+          source: null,
           status: "ok",
           reason: null,
           reason_code: null,
+          unused_parts: [],
           description: "Review pull requests.",
           version: "1.2.0",
           skills: [{ name: "review", description: "Review a change." }],
@@ -45,11 +47,27 @@ export class FakeMarketplacesApi {
           warnings: [],
         },
         {
+          key: "remote-kit",
+          path: null,
+          source: "acme/remote-kit",
+          status: "checked_during_sync",
+          reason: null,
+          reason_code: null,
+          unused_parts: [],
+          description: "Plan a change.",
+          version: null,
+          skills: [],
+          needs: [],
+          warnings: [],
+        },
+        {
           key: "npm-kit",
           path: null,
+          source: null,
           status: "not_supported",
           reason: "Onyx cannot install a plugin from a 'npm' source.",
           reason_code: null,
+          unused_parts: [],
           description: null,
           version: null,
           skills: [],
@@ -67,6 +85,8 @@ export class FakeMarketplacesApi {
   private created(request: MarketplaceCreateRequest): MarketplaceDetail {
     const now = new Date().toISOString();
     const plugin_id = crypto.randomUUID();
+    const remote_plugin_id = crypto.randomUUID();
+    // The sync that the add starts reads the local and the remote plugin.
     return {
       id: crypto.randomUUID(),
       name: request.repository,
@@ -81,7 +101,7 @@ export class FakeMarketplacesApi {
       can_manage: true,
       login_has_github: true,
       login_user: { id: crypto.randomUUID(), email: "admin_user@example.com" },
-      plugin_count: 1,
+      plugin_count: 2,
       last_synced_at: now,
       last_synced_revision: this.sha(),
       last_error: null,
@@ -94,10 +114,23 @@ export class FakeMarketplacesApi {
           status: "ok",
           reason: null,
           reason_code: null,
+          unused_parts: [],
           plugin_id,
         },
+        {
+          key: "remote-kit",
+          path: null,
+          status: "ok",
+          reason: null,
+          reason_code: null,
+          unused_parts: [],
+          plugin_id: remote_plugin_id,
+        },
       ],
-      plugins: [{ id: plugin_id, name: "review-kit" }],
+      plugins: [
+        { id: plugin_id, name: "review-kit" },
+        { id: remote_plugin_id, name: "remote-kit" },
+      ],
     };
   }
 
@@ -133,7 +166,6 @@ export class FakeMarketplacesApi {
         ...detail,
         last_synced_at: new Date().toISOString(),
         last_synced_revision: this.sha(),
-        plugin_count: detail.plugin_count + 1,
       };
       this.marketplaces.set(detail.id, synced);
       return route.fulfill({ json: { ...synced, syncing: true } });

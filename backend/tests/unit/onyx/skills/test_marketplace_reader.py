@@ -1,20 +1,36 @@
+import gc
 import json
+import weakref
+from collections.abc import Sequence
+from time import monotonic
+from uuid import uuid4
 
 import pytest
+from pydantic import JsonValue
 
 from onyx.skills.bundle import DEFAULT_PER_FILE_MAX_BYTES, open_bundle_zip
-from onyx.skills.marketplace import reader
+from onyx.skills.ingest_from_github import RepositoryArchive
 from onyx.skills.marketplace.models import (
     BlockedPlugin,
     CompleteMarketplace,
+    CurrentSyncedPlugin,
     FailedMarketplace,
     GitHubRepoSource,
+    LocalPlugin,
     MarketplaceReasonCode,
+    ReadBudget,
+    ReadyEntry,
     ReadyPlugin,
     RemotePlugin,
     UnsupportedPlugin,
 )
-from onyx.skills.marketplace.reader import read_marketplace
+from onyx.skills.marketplace.reader import (
+    LOCAL_COMPARE_BATCH,
+    build_entries,
+    build_entry_bundle,
+    read_marketplace,
+)
+from onyx.skills.models import PluginUnusedPart
 from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER
 from tests.unit.onyx.skills.marketplace_fixtures import (
     CLAUDE,
@@ -24,17 +40,35 @@ from tests.unit.onyx.skills.marketplace_fixtures import (
     skill_md,
 )
 
+Built = ReadyPlugin | BlockedPlugin | UnsupportedPlugin | RemotePlugin
+
 
 def _complete(
-    files: dict[str, bytes], folder: str | None = None
-) -> CompleteMarketplace:
+    files: dict[str, bytes],
+    folder: str | None = None,
+    links: frozenset[str] = frozenset(),
+) -> list[Built]:
+    """The entries with each local one built, as ``build_entries`` builds
+    them."""
     result = read_marketplace(files, folder)
     assert isinstance(result, CompleteMarketplace), result
-    return result
+    return [
+        build_entry_bundle(
+            files,
+            entry.root,
+            entry.entry,
+            entry.entry_key,
+            links,
+            listed_skills_only=entry.listed_skills_only,
+        )
+        if isinstance(entry, LocalPlugin)
+        else entry
+        for entry in result.entries
+    ]
 
 
-def _ready(result: CompleteMarketplace, key: str) -> ReadyPlugin:
-    entry = next(entry for entry in result.entries if entry.entry_key == key)
+def _ready(entries: list[Built], key: str) -> ReadyPlugin:
+    entry = next(entry for entry in entries if entry.entry_key == key)
     assert isinstance(entry, ReadyPlugin), entry
     return entry
 
@@ -64,9 +98,10 @@ def test_local_entry_merges_plugin_json_over_entry_fields() -> None:
         ),
         "plugins/formatter/skills/format/SKILL.md": skill_md("format"),
     }
-    result = _complete(files)
-    assert result.name == "test"
-    entry = _ready(result, "formatter")
+    read = read_marketplace(files, None)
+    assert isinstance(read, CompleteMarketplace)
+    assert read.name == "test"
+    entry = _ready(_complete(files), "formatter")
     assert entry.path == "plugins/formatter"
     assert entry.bundle.manifest.description == "From plugin.json"
     assert entry.bundle.manifest.version == "1.0.0"
@@ -207,7 +242,7 @@ def test_skills_list_entry_with_no_folder_found_is_blocked_with_the_reason() -> 
         CLAUDE: catalog({"name": "kit", "source": "./kit", "skills": ["./typo"]}),
         "kit/commands/go.md": b"Go.",
     }
-    entry = next(entry for entry in _complete(files).entries)
+    entry = next(entry for entry in _complete(files))
     assert entry == BlockedPlugin(
         entry_key="kit",
         path="kit",
@@ -221,7 +256,7 @@ def test_root_entry_with_null_skills_loads_no_skill_folder() -> None:
         CLAUDE: catalog({"name": "kit", "source": "./", "skills": None}),
         "skills/xlsx/SKILL.md": skill_md("xlsx"),
     }
-    (entry,) = _complete(files).entries
+    (entry,) = _complete(files)
     assert entry == BlockedPlugin(
         entry_key="kit",
         path="",
@@ -304,7 +339,7 @@ def test_remote_sources() -> None:
             },
         )
     }
-    entries = {entry.entry_key: entry for entry in _complete(files).entries}
+    entries = {entry.entry_key: entry for entry in _complete(files)}
     remote = entries["remote"]
     assert isinstance(remote, RemotePlugin)
     assert remote.source == GitHubRepoSource(owner="acme", repo="remote")
@@ -341,9 +376,7 @@ def test_symbolic_link_blocks_only_the_plugin_that_holds_it() -> None:
         "plugins/beta/skills/beta/SKILL.md": skill_md("beta"),
     }
     links = frozenset({"docs/CLAUDE.md", "plugins/beta/README.md"})
-    result = read_marketplace(files, None, links)
-    assert isinstance(result, CompleteMarketplace), result
-    entries = {entry.entry_key: entry for entry in result.entries}
+    entries = {entry.entry_key: entry for entry in _complete(files, links=links)}
     assert isinstance(entries["alpha"], ReadyPlugin)
     beta = entries["beta"]
     assert isinstance(beta, BlockedPlugin)
@@ -365,7 +398,7 @@ def test_bad_entries_block_only_themselves() -> None:
         "broken/skills/broken/SKILL.md": b"no frontmatter",
         "empty/README.md": b"nothing to use\n",
     }
-    entries = {entry.entry_key: entry for entry in _complete(files).entries}
+    entries = {entry.entry_key: entry for entry in _complete(files)}
     assert isinstance(entries["good"], ReadyPlugin)
     for key in ("Bad_Name", "missing", "broken", "escape", "empty"):
         assert isinstance(entries[key], BlockedPlugin), key
@@ -376,7 +409,7 @@ def test_bad_entries_block_only_themselves() -> None:
 
 def test_source_kind_that_is_not_text_is_not_supported() -> None:
     files = {CLAUDE: catalog({"name": "odd", "source": {"source": []}})}
-    (entry,) = _complete(files).entries
+    (entry,) = _complete(files)
     assert isinstance(entry, UnsupportedPlugin)
 
 
@@ -387,11 +420,61 @@ def test_plugin_with_only_commands_is_not_supported() -> None:
         "commands-only/hooks/hooks.json": b"{}",
         "commands-only/docs/SKILL.md": skill_md("misplaced"),
     }
-    (entry,) = _complete(files).entries
+    (entry,) = _complete(files)
     assert entry == UnsupportedPlugin(
         entry_key="commands-only",
         reason="Onyx runs only skills and MCP servers.",
         reason_code=MarketplaceReasonCode.SKILLS_AND_MCP_ONLY,
+        unused_parts=[PluginUnusedPart.COMMANDS, PluginUnusedPart.HOOKS],
+    )
+
+
+def test_plugin_with_commands_and_agents_names_both() -> None:
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./kit"}),
+        "kit/.claude-plugin/plugin.json": plugin_json("kit", agents=["./team.md"]),
+        "kit/commands/review.md": b"Review the diff.\n",
+    }
+    (entry,) = _complete(files)
+    assert isinstance(entry, UnsupportedPlugin)
+    assert entry.unused_parts == [PluginUnusedPart.COMMANDS, PluginUnusedPart.AGENTS]
+
+
+_LSP_SERVERS = {"ruby": {"command": "ruby-lsp", "extensionToLanguage": {".rb": "ruby"}}}
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {
+            CLAUDE: catalog({"name": "ruby-lsp", "source": "./ruby-lsp"}),
+            "ruby-lsp/.claude-plugin/plugin.json": plugin_json(
+                "ruby-lsp", lspServers=_LSP_SERVERS
+            ),
+        },
+        {
+            CLAUDE: catalog(
+                {
+                    "name": "ruby-lsp",
+                    "source": "./ruby-lsp",
+                    "strict": False,
+                    "lspServers": _LSP_SERVERS,
+                }
+            ),
+            "ruby-lsp/README.md": b"Ruby language server.\n",
+        },
+    ],
+    ids=["plugin-json", "marketplace-entry"],
+)
+def test_plugin_with_only_declared_unused_parts_is_not_supported(
+    files: dict[str, bytes],
+) -> None:
+    (entry,) = _complete(files)
+    assert entry == UnsupportedPlugin(
+        entry_key="ruby-lsp",
+        reason="Onyx runs only skills and MCP servers.",
+        reason_code=MarketplaceReasonCode.SKILLS_AND_MCP_ONLY,
+        unused_parts=[PluginUnusedPart.LSP_SERVERS],
     )
 
 
@@ -401,7 +484,7 @@ def test_plugin_that_names_missing_skill_folders_is_blocked_with_the_reason() ->
         "kit/.claude-plugin/plugin.json": plugin_json("kit", skills=["./typo"]),
         "kit/commands/review.md": b"Review the diff.\n",
     }
-    (entry,) = _complete(files).entries
+    (entry,) = _complete(files)
     assert entry == BlockedPlugin(
         entry_key="kit",
         path="kit",
@@ -419,9 +502,93 @@ def test_size_limit_blocks_the_entry_not_the_read() -> None:
         "big/skills/big/data.bin": b"x" * (DEFAULT_PER_FILE_MAX_BYTES + 1),
         "small/skills/small/SKILL.md": skill_md("small"),
     }
-    entries = {entry.entry_key: entry for entry in _complete(files).entries}
+    entries = {entry.entry_key: entry for entry in _complete(files)}
     assert isinstance(entries["big"], BlockedPlugin)
     assert isinstance(entries["small"], ReadyPlugin)
+
+
+def test_empty_files_use_up_the_read_budget() -> None:
+    names = ["p0", "p1", "p2"]
+    files = {
+        CLAUDE: catalog(
+            {"name": "p0", "source": "./p0"},
+            {"name": "p1", "source": "./p1"},
+            {"name": "p2", "source": "./p2"},
+        )
+    }
+    for name in names:
+        files[f"{name}/skills/{name}/SKILL.md"] = skill_md(name)
+        files |= {
+            f"{name}/skills/{name}/empty-{index:03}.txt": b"" for index in range(200)
+        }
+    read = read_marketplace(files, None)
+    assert isinstance(read, CompleteMarketplace), read
+
+    # The file records of one entry fit, the records of two do not.
+    built = list(
+        build_entries(
+            read.entries,
+            RepositoryArchive(files=files),
+            None,
+            ReadBudget(max_bytes=20_000, seconds=60),
+            lambda _names: {},
+            started=monotonic(),
+        )
+    )
+
+    assert [type(entry) for entry in built] == [ReadyPlugin, LocalPlugin, LocalPlugin]
+
+
+def test_the_read_holds_the_stored_plugins_of_one_batch_at_a_time() -> None:
+    names = [f"p{index}" for index in range(2 * LOCAL_COMPARE_BATCH + 5)]
+    entries: list[dict[str, JsonValue]] = [
+        {"name": name, "source": f"./{name}"} for name in names
+    ]
+    files = {CLAUDE: catalog(*entries)}
+    for name in names:
+        files[f"{name}/skills/{name}/SKILL.md"] = skill_md(name)
+    stored = {
+        entry.entry_key: CurrentSyncedPlugin(
+            plugin_id=uuid4(),
+            name=entry.entry_key,
+            file_manifest=entry.file_manifest,
+            skill_paths=entry.skill_paths,
+        )
+        for entry in _complete(files)
+        if isinstance(entry, ReadyPlugin)
+    }
+    files["p1/skills/p1/SKILL.md"] += b"changed"
+    read = read_marketplace(files, None)
+    assert isinstance(read, CompleteMarketplace), read
+    loaded: list[weakref.ref[CurrentSyncedPlugin]] = []
+    peak = 0
+
+    def load_current(keys: Sequence[str]) -> dict[str, CurrentSyncedPlugin]:
+        nonlocal peak
+        gc.collect()
+        batch = {key: stored[key].model_copy() for key in keys}
+        loaded.extend(weakref.ref(plugin) for plugin in batch.values())
+        peak = max(peak, sum(ref() is not None for ref in loaded))
+        return batch
+
+    built = list(
+        build_entries(
+            read.entries,
+            RepositoryArchive(files=files),
+            None,
+            ReadBudget(max_bytes=10**9, seconds=60),
+            load_current,
+            started=monotonic(),
+        )
+    )
+
+    assert len(loaded) == len(names)
+    assert peak == LOCAL_COMPARE_BATCH
+    assert [entry.entry_key for entry in built] == names
+    assert [entry.entry_key for entry in built if isinstance(entry, ReadyPlugin)] == [
+        "p1"
+    ]
+    assert all(isinstance(entry, ReadyEntry | ReadyPlugin) for entry in built)
 
 
 def test_plugin_root_folder() -> None:
@@ -432,9 +599,7 @@ def test_plugin_root_folder() -> None:
         ),
         "market/plugins/tool/skills/tool/SKILL.md": skill_md("tool"),
     }
-    result = read_marketplace(files, "market")
-    assert isinstance(result, CompleteMarketplace)
-    entry = _ready(result, "tool")
+    entry = _ready(_complete(files, "market"), "tool")
     assert entry.path == "market/plugins/tool"
     assert isinstance(read_marketplace(files, None), FailedMarketplace)
 
@@ -445,9 +610,9 @@ def test_claude_manifest_comes_before_codex() -> None:
         CODEX: catalog({"name": "codex", "source": "./a"}),
         "a/skills/a/SKILL.md": skill_md("a"),
     }
-    assert [entry.entry_key for entry in _complete(files).entries] == ["claude"]
+    assert [entry.entry_key for entry in _complete(files)] == ["claude"]
     del files[CLAUDE]
-    assert [entry.entry_key for entry in _complete(files).entries] == ["codex"]
+    assert [entry.entry_key for entry in _complete(files)] == ["codex"]
 
 
 def test_same_files_give_the_same_bundle() -> None:
@@ -482,21 +647,6 @@ def test_missing_manifest_fails() -> None:
     assert CLAUDE in result.reason
 
 
-def test_limits_fail_the_whole_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    files = {
-        CLAUDE: catalog(
-            {"name": "one", "source": "./one"}, {"name": "two", "source": "./two"}
-        ),
-        "one/skills/one/SKILL.md": skill_md("one"),
-        "two/skills/two/SKILL.md": skill_md("two"),
-    }
-    monkeypatch.setattr(reader, "GITHUB_SKILL_MAX_COUNT", 1)
-    assert isinstance(read_marketplace(files, None), FailedMarketplace)
-    monkeypatch.setattr(reader, "GITHUB_SKILL_MAX_COUNT", 2)
-    monkeypatch.setattr(reader, "PLUGIN_ENTRY_MAX_COUNT", 1)
-    assert isinstance(read_marketplace(files, None), FailedMarketplace)
-
-
 _DEEP = b'{"a": ' * 100_000 + b"1" + b"}" * 100_000
 
 
@@ -510,7 +660,7 @@ def test_deeply_nested_plugin_json_blocks_only_its_entry() -> None:
         "deep/.claude-plugin/plugin.json": _DEEP,
         "deep/skills/deep/SKILL.md": skill_md("deep"),
     }
-    entries = {entry.entry_key: entry for entry in _complete(files).entries}
+    entries = {entry.entry_key: entry for entry in _complete(files)}
     assert isinstance(entries["good"], ReadyPlugin)
     deep = entries["deep"]
     assert isinstance(deep, BlockedPlugin)
