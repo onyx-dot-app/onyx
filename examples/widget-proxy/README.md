@@ -49,10 +49,19 @@ To add per-user values to each chat, implement `getChatContext(user)`:
   `The user's ID in our analytics tool is 123.` Onyx does not save it.
 - `mcpHeaders`: headers that Onyx sends to the agent's MCP servers for this request, for example a
   short-lived token. Onyx does not save them.
+- `requestHeaders`: headers that the proxy adds to the chat request to Onyx. An agent's
+  [tool argument override](https://docs.onyx.app/overview/core_features/agents#tool-argument-overrides)
+  reads one with `{{header.Name}}`. The model does not see that argument, so it cannot change the
+  value. Use this, not `additionalContext`, for a value that limits what a tool can read, such as the
+  user's ID.
 
 `examples/pendo-hooks.ts` shows `getChatContext` for an agent with Pendo's Agent Toolkit MCP server. It
-gives the agent the user's Pendo visitor ID. Add the Pendo MCP server in Onyx with the **Client
-credentials** sign-in method, so Onyx gets the Pendo token itself and the proxy sends no `mcpHeaders`.
+sends the user's Pendo visitor ID in the `X-Visitor-Id` header. In Onyx:
+
+1. Add the Pendo MCP server with the **Client credentials** sign-in method, so Onyx gets the Pendo
+   token itself and the proxy sends no `mcpHeaders`.
+2. In the agent editor, open **Advanced Options > Tool Argument Overrides**. For each Pendo tool that
+   takes a visitor ID, set that argument to `{{header.X-Visitor-Id}}`.
 
 ## 2. Set up Onyx
 
