@@ -12478,7 +12478,7 @@
           },
           "timeWindow": {
             "since": "自 {date} 起",
-            "until": "截至 {date}",
+            "before": "截至 {date}",
             "between": "从 {start} 到 {end}",
             "on": "{date}"
           }

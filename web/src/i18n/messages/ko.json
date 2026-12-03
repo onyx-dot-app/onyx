@@ -12478,7 +12478,7 @@
           },
           "timeWindow": {
             "since": "{date} 이후",
-            "until": "{date}까지",
+            "before": "{date}까지",
             "between": "{start}부터 {end}까지",
             "on": "{date}"
           }

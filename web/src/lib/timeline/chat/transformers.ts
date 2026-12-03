@@ -183,7 +183,16 @@ export function runStatus(
   userStopped: boolean
 ): TimelineEntryStatus {
   const status = chatStepStatus(packets);
-  if (status !== "streaming" || !stopPacketSeen) return status;
+  if (!stopPacketSeen) return status;
+  // The end of the stream closes each open step with a synthetic end, which
+  // is not the step finishing.
+  const closedByStop =
+    status === "done" &&
+    packets.some(
+      (packet) =>
+        packet.obj.type === PacketType.SECTION_END && packet.obj.synthetic
+    );
+  if (status !== "streaming" && !closedByStop) return status;
   return userStopped ? "stopped" : "done";
 }
 

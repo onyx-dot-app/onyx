@@ -569,4 +569,28 @@ describe("research agent step status", () => {
       status
     );
   });
+
+  it.each<[string, boolean, "done" | "stopped"]>([
+    ["is done when the stream ended on its own", false, "done"],
+    ["is stopped when the user stopped it", true, "stopped"],
+  ])(
+    "a step that only the end of the stream closed %s",
+    (_, userStopped, status) => {
+      const closedByStop: Packet = {
+        placement: at(0),
+        obj: { type: PacketType.SECTION_END, synthetic: true },
+      };
+      const [step] = stepsOf([start, ...search(0, 0, false), closedByStop]);
+      expect(step && runStatus(step.packets, true, userStopped)).toBe(status);
+    }
+  );
+
+  it("a step that finished before the stop stays done", () => {
+    const [step] = stepsOf([
+      start,
+      ...search(0, 0, true),
+      { placement: at(0), obj: { type: PacketType.SECTION_END } },
+    ]);
+    expect(step && runStatus(step.packets, true, true)).toBe("done");
+  });
 });

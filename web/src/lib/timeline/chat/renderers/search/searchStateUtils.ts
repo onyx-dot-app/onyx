@@ -84,7 +84,7 @@ export const formatTimeWindow = (
       : t("internalSearch.timeWindow.between", { start, end });
   }
   if (start) return t("internalSearch.timeWindow.since", { date: start });
-  if (end) return t("internalSearch.timeWindow.until", { date: end });
+  if (end) return t("internalSearch.timeWindow.before", { date: end });
   return null;
 };
 

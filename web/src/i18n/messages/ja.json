@@ -12478,7 +12478,7 @@
           },
           "timeWindow": {
             "since": "{date}以降",
-            "until": "{date}まで",
+            "before": "{date}まで",
             "between": "{start}から{end}まで",
             "on": "{date}"
           }

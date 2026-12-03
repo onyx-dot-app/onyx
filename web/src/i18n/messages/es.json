@@ -12478,7 +12478,7 @@
           },
           "timeWindow": {
             "since": "desde {date}",
-            "until": "hasta el {date}",
+            "before": "hasta el {date}",
             "between": "del {start} al {end}",
             "on": "el {date}"
           }
