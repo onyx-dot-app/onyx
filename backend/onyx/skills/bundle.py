@@ -474,6 +474,16 @@ def _is_ignored_bundle_path(path: str) -> bool:
     )
 
 
+def is_dropped_bundle_path(path: str) -> bool:
+    """Whether a bundle built from a repository leaves out ``path``: an
+    ignored file, a template, or a file in a Python cache."""
+    return (
+        _is_ignored_bundle_path(path)
+        or path.endswith(TEMPLATE_SUFFIX)
+        or "__pycache__" in path.split("/")
+    )
+
+
 def _bundle_wrapper_prefix(file_paths: list[str], layout: BundleLayout) -> str | None:
     meaningful_paths = [
         path for path in file_paths if not _is_ignored_bundle_path(path)

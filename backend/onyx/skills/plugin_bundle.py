@@ -101,6 +101,30 @@ def relative_bundle_path(value: str) -> str:
     return "/".join(parts)
 
 
+def skills_field_folders(declared: JsonValue) -> list[tuple[str, str] | str]:
+    """For each entry of a 'skills' field in order, the entry and the folder
+    path it names, or a warning when Onyx skips the entry because it is not a
+    folder path in the plugin. A repeated folder is left out."""
+    entries = [declared] if isinstance(declared, str) else declared
+    if not isinstance(entries, list):
+        return [_SKILLS_FIELD_SHAPE]
+    results: list[tuple[str, str] | str] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, str) or not entry.strip():
+            results.append(_SKILLS_FIELD_SHAPE)
+            continue
+        try:
+            folder = relative_bundle_path(entry)
+        except ValueError as exc:
+            results.append(f"Onyx skips the skill folder '{entry}'. {exc}")
+            continue
+        if folder not in seen:
+            seen.add(folder)
+            results.append((entry, folder))
+    return results
+
+
 def declared_skill_folders(
     paths: Set[str], declared: JsonValue
 ) -> tuple[list[str], list[str]]:
@@ -109,9 +133,6 @@ def declared_skill_folders(
     folder of <name>/SKILL.md folders; "." is the plugin root. A bad entry
     skips only itself. A SKILL.md at the plugin root is skipped, because each
     skill of a plugin needs a folder of its own."""
-    entries = [declared] if isinstance(declared, str) else declared
-    if not isinstance(entries, list):
-        return [], [_SKILLS_FIELD_SHAPE]
     # One pass over the paths, so each entry costs a lookup, not a scan.
     skill_folders = {
         path.removesuffix(f"/{SKILL_MD_NAME}")
@@ -124,19 +145,11 @@ def declared_skill_folders(
         children.setdefault(parent, []).append(skill_folder)
     folders: list[str] = []
     warnings: list[str] = []
-    seen: set[str] = set()
-    for entry in entries:
-        if not isinstance(entry, str) or not entry.strip():
-            warnings.append(_SKILLS_FIELD_SHAPE)
+    for result in skills_field_folders(declared):
+        if isinstance(result, str):
+            warnings.append(result)
             continue
-        try:
-            folder = relative_bundle_path(entry)
-        except ValueError as exc:
-            warnings.append(f"Onyx skips the skill folder '{entry}'. {exc}")
-            continue
-        if folder in seen:
-            continue
-        seen.add(folder)
+        entry, folder = result
         if folder in skill_folders:
             folders.append(folder)
             continue

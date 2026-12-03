@@ -978,18 +978,25 @@ the app from the same rule
     sources and hosts are not supported, with a reason that names the source
     kind or the host. `skills/ingest_from_github.py:read_repository_archive`
     keeps files, symbolic links (path to target) and, by escaped path with a
-    reason, names or link targets that are not UTF-8; names and link targets
-    count toward `_ARCHIVE_UNPACKED_MAX_BYTES`. The repository-wide data has
-    no verdicts: `copy_repository_paths` follows links (`cp -RL`) only from
-    the paths one entry's bundle keeps (its whole folder; for a root entry of
-    listed skills, the listed paths, the MCP files and plugin.json), so a
-    link elsewhere never blocks an entry. A link that is absolute, leaves the
-    repository (lexical `..`), points to nothing or to a folder that holds
-    it, is part of a cycle, or comes after `_LINK_MAX_HOPS` others blocks the
-    entry with a reason that names it. The copy stops at the bundle limits
-    (`DEFAULT_TOTAL_MAX_BYTES` for contents, `ZIP_DIRECTORY_MAX_BYTES` for
-    the file list, `_PATH_MAX_BYTES` per path), so link fan-out cannot grow
-    the work. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a
+    reason, names or link targets that are not UTF-8 (`\xNN` per byte, a
+    literal backslash doubled); names and link targets count toward
+    `_ARCHIVE_UNPACKED_MAX_BYTES`. The repository-wide data has no verdicts:
+    `copy_repository_paths` follows links (`cp -RL`) only from the paths one
+    entry's bundle keeps (its whole folder; for a root entry of listed
+    skills, the listed paths, the MCP files and plugin.json), so a link
+    elsewhere never blocks an entry. It resolves each path one name at a
+    time as a checkout does, so `..` after a link goes to the parent of the
+    link's target, and it skips each file and link at a path that
+    `skills/bundle.py:is_dropped_bundle_path` drops (ignored files, templates,
+    `__pycache__`). A link that is absolute, leaves the repository, points to
+    nothing, points back to a folder that the copy is in (the folder stack
+    of `cp -RL`), is part of a cycle, or comes after `_LINK_MAX_HOPS` others
+    blocks the entry with a reason that names it. The copy stops at the
+    bundle limits (`DEFAULT_TOTAL_MAX_BYTES` for contents,
+    `ZIP_DIRECTORY_MAX_BYTES` for the file list, where each copied file and
+    each followed folder link is a `ZIP_FILE_RECORD_BYTES` record plus its
+    path, and `_PATH_MAX_BYTES` per path), so link fan-out and long link
+    chains cannot grow the work. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a
     bundle with no skill and no MCP server, which `build_entry_bundle` reports
     as blocked or not supported. `skills/marketplace/compare.py:needs_version` decides whether an
     entry needs a stored bundle, and `plan_marketplace_sync` decides the writes.

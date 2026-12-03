@@ -2,8 +2,7 @@ import io
 import json
 import math
 import zipfile
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import suppress
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import partial
 from time import monotonic
 from typing import Final
@@ -14,7 +13,6 @@ from pydantic import JsonValue
 from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.bundle import (
     PLUGIN_MANIFEST_PATHS,
-    TEMPLATE_SUFFIX,
     ZIP_FILE_RECORD_BYTES,
     compute_bundle_manifest,
 )
@@ -51,6 +49,7 @@ from onyx.skills.plugin_bundle import (
     join_bundle_path,
     read_plugin_bundle,
     relative_bundle_path,
+    skills_field_folders,
     unused_parts,
 )
 from onyx.utils.github import GITHUB_REPOSITORY_COMPONENT_PATTERN
@@ -149,17 +148,10 @@ def _plugin_files(
     and ``listed_skills_only`` is set, for an entry whose source is the
     marketplace root, the bundle keeps only those folders, the MCP files and
     plugin.json. Otherwise it keeps the whole folder, so skills/ loads too."""
-
-    def kept(paths: Iterable[str]) -> dict[str, bytes]:
-        return {
-            path: content
-            for path, content in copy_repository_paths(repository, root, paths).items()
-            if not path.endswith(TEMPLATE_SUFFIX)
-            and "__pycache__" not in path.split("/")
-        }
-
     listed_only = listed_skills_only and "skills" in entry
-    folder_files = kept(PLUGIN_MANIFEST_PATHS if listed_only else [""])
+    folder_files = copy_repository_paths(
+        repository, root, PLUGIN_MANIFEST_PATHS if listed_only else [""]
+    )
     if not folder_files and not listed_only:
         raise ValueError(f"The plugin folder '{root or '.'}' is missing.")
     manifest_path = next(
@@ -175,6 +167,7 @@ def _plugin_files(
     } | folder_manifest
     warnings: list[str] = []
     folders: list[str] = []
+    server_paths: set[str] = set()
     if "skills" in entry:
         skill_lists = (
             [manifest["skills"], entry["skills"]]
@@ -182,21 +175,27 @@ def _plugin_files(
             else [entry["skills"]]
         )
         if listed_only:
-            listed: list[str] = []
-            for skills in skill_lists:
-                items = (
-                    [skills]
-                    if isinstance(skills, str)
-                    else skills
-                    if isinstance(skills, list)
-                    else []
-                )
-                for item in items:
-                    # declared_skill_folders warns about the ones skipped here.
-                    if isinstance(item, str) and item.strip():
-                        with suppress(ValueError):
-                            listed.append(relative_bundle_path(item))
-            folder_files = kept(listed)
+            declared_servers = manifest.get("mcpServers")
+            server_files = (
+                declared_servers
+                if isinstance(declared_servers, list)
+                else [declared_servers]
+            )
+            server_paths = {
+                server_file.removeprefix("./")
+                for server_file in [MCP_JSON_PATH, *server_files]
+                if isinstance(server_file, str) and server_file.removeprefix("./")
+            }
+            # declared_skill_folders warns about the entries skipped here.
+            listed = [
+                result[1]
+                for skills in skill_lists
+                for result in skills_field_folders(skills)
+                if isinstance(result, tuple)
+            ]
+            folder_files = copy_repository_paths(
+                repository, root, dict.fromkeys([*listed, *sorted(server_paths)])
+            )
         for skills in skill_lists:
             skill_folders, skills_warnings = declared_skill_folders(
                 folder_files.keys(), skills
@@ -216,23 +215,7 @@ def _plugin_files(
         bundle_files = {
             path: content
             for path, content in folder_files.items()
-            if path.startswith(prefixes)
-        }
-        declared_servers = manifest.get("mcpServers")
-        server_files = (
-            declared_servers
-            if isinstance(declared_servers, list)
-            else [declared_servers]
-        )
-        server_paths = {
-            server_file.removeprefix("./")
-            for server_file in [MCP_JSON_PATH, *server_files]
-            if isinstance(server_file, str) and server_file.removeprefix("./")
-        }
-        bundle_files |= {
-            path: content
-            for path, content in kept(server_paths).items()
-            if path in server_paths
+            if path.startswith(prefixes) or path in server_paths
         }
     bundle_files[_BUILT_PLUGIN_JSON] = json.dumps(
         manifest, indent=2, sort_keys=True

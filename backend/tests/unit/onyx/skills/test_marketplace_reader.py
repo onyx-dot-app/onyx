@@ -419,7 +419,7 @@ def test_a_root_entry_of_listed_skills_follows_only_the_links_it_keeps() -> None
     assert entries["other"] == BlockedPlugin(
         entry_key="other",
         path="",
-        reason="The symbolic link at 'skills/broken' points to 'skills/missing', "
+        reason="The symbolic link at 'skills/broken' points to 'missing', "
         "which is not in the repository.",
     )
 

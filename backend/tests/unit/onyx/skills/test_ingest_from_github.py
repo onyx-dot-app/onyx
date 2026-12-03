@@ -89,6 +89,28 @@ def test_names_and_link_targets_that_are_not_utf8_are_unreadable_as_valid_text()
         copy_repository_paths(read, "plugin", [""])
 
 
+def test_escaped_names_and_link_targets_never_collide() -> None:
+    # A literal backslash is doubled, so the text "\xff" and the byte 0xff
+    # escape apart.
+    read = read_repository_archive(
+        tar_archive(
+            {"plugin/ok.md": b"ok"},
+            links={
+                "plugin/literal": "\\xff\udcff",
+                "plugin/bytes": "\udcff\udcff",
+                "plugin/text": "\\xff.md",
+            },
+        )
+    )
+    assert read.links == {"plugin/text": "\\xff.md"}
+    assert read.unreadable == {
+        "plugin/literal": "The symbolic link at 'plugin/literal' points to "
+        "'\\\\xff\\xff', which is not UTF-8 text. Replace it with a regular file.",
+        "plugin/bytes": "The symbolic link at 'plugin/bytes' points to "
+        "'\\xff\\xff', which is not UTF-8 text. Replace it with a regular file.",
+    }
+
+
 def test_repository_archive_counts_the_full_size_of_a_cut_file(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
