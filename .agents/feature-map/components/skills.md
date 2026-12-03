@@ -498,7 +498,8 @@ version id, path, content and the token count taken at acceptance). Two
 picks from one plugin version are two records and two messages, keyed by
 version id and path (`chat/models.py:picked_skill_messages`).
 `prepare_chat_turn` accepts a question's picks against the turn's list,
-after the checks that can reject the question, and stores the records in `chat_message.mentions` and the
+after the checks that can reject the question (the `deep_research` option's
+incognito and project checks), and stores the records in `chat_message.mentions` and the
 messages in the deferred column `chat_message.skill_messages`;
 regeneration reuses them. A regeneration whose request holds the deep
 research pick, for a question without it, accepts that one pick for its

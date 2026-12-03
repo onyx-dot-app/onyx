@@ -61,7 +61,9 @@
   ([[#persist-once-per-model]]).
 - **Deep research** is a chat turn with the deep research skill. The request
   option `deep_research` picks the skill, as the mention `onyx:deep-research`
-  does, and a request whose pick cannot run is refused ([[skills]]).
+  does, and a request whose pick cannot run is refused. The backend also
+  refuses the option in an incognito chat, in a project chat and in a
+  multi-model send ([[skills]]).
 - **When the turn fails** in setup (no access to a document set, a bad model
   setting, a Query Processing hook that rejects the message), the user sees one
   error, and no response row is reserved. A saved question always has its
