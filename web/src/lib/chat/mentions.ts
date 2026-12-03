@@ -74,14 +74,24 @@ export function placeMentions(
   return placed.sort((a, b) => a.index - b.index);
 }
 
+/** The pick-only built-in skill that the input bar's Deep Research button
+ * sends. The server refuses a question whose pick of it cannot run. */
+export const DEEP_RESEARCH_SKILL_NAME = "onyx:deep-research";
+
 /** The mentions a request sends: each one once, in order, without its
  * place in the text, and only the first `MAX_MENTIONS_PER_MESSAGE`. The send
- * and pending-message requests call it, so every entry path is bounded. */
+ * and pending-message requests call it, so every entry path is bounded.
+ * `deepResearch` puts the deep research skill first, so the limit never cuts
+ * it. That pick has no tile in the text. */
 export function requestMentions(
-  mentions: readonly ComposedMention[]
+  mentions: readonly ComposedMention[],
+  deepResearch = false
 ): Mention[] {
   const unique = new Map<string, Mention>();
-  for (const { type, name } of mentions) {
+  const picked: readonly Pick<ComposedMention, "type" | "name">[] = deepResearch
+    ? [{ type: "skill", name: DEEP_RESEARCH_SKILL_NAME }, ...mentions]
+    : mentions;
+  for (const { type, name } of picked) {
     if (unique.size === MAX_MENTIONS_PER_MESSAGE) break;
     if (!unique.has(`${type}:${name}`))
       unique.set(`${type}:${name}`, { type, name });

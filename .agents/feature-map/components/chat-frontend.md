@@ -1234,8 +1234,9 @@ so another browser starts again. The input lock is a comparison against
 `web/src/lib/tools/chat.ts:effectiveChatPreference`, which keeps a built-in
 tool of the agent, else a saved integration action whose integration is on. Sending a message
 preserves the selected preference for later messages in that chat. Each request
-sends the current eligible selection, except Deep Research requests send no
-preference. A preference does not restrict which available tools may run.
+sends the current eligible selection, except that a request with the Deep
+Research button on sends no preference. That request carries the deep
+research skill pick in `mentions`, not `deep_research` ([[skills]]). A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
 **The development `/api` proxy.**

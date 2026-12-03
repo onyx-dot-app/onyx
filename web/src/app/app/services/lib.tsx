@@ -230,9 +230,8 @@ export async function* sendMessage({
     chat_session_id: chatSessionId,
     parent_message_id: parentMessageId,
     file_descriptors: fileDescriptors,
-    mentions: requestMentions(mentions ?? []),
+    mentions: requestMentions(mentions ?? [], deepResearch),
     tool_options: toolOptions,
-    deep_research: deepResearch ?? false,
     llm_override:
       temperature || modelVersion || modelConfigurationId != null
         ? {

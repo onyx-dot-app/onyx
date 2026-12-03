@@ -1297,9 +1297,31 @@ test.each([
     await user.click(screen.getByRole("textbox", { name: "Message input" }));
     await user.keyboard("{Control>}{Enter}{/Control}");
     await waitFor(() => expect(pending).toHaveLength(2));
-    expect(pending.at(-1)?.deep_research).toBe(expected);
+    expect(pending.at(-1)?.mentions).toEqual(
+      expected ? [{ type: "skill", name: "onyx:deep-research" }] : []
+    );
+    expect(pending.at(-1)).not.toHaveProperty("deep_research");
   }
 );
+
+test("a send into a running response carries no Deep Research pick", async () => {
+  const user = setupUser();
+  const activeAgent = {
+    id: 0,
+    tools: [{ id: 1, in_code_tool_id: "SearchTool" }],
+  } as AppInputBarProps["activeAgent"];
+  render(
+    <ChatInput
+      {...props("streaming")}
+      deepResearchEnabled
+      activeAgent={activeAgent}
+    />
+  );
+  await user.click(screen.getByRole("textbox", { name: "Message input" }));
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(pending).toHaveLength(2));
+  expect(pending.at(-1)).toMatchObject({ delivery: "send", mentions: [] });
+});
 
 test("a queued message runs with the model the picker shows", async () => {
   const user = setupUser();

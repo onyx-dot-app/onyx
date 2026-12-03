@@ -71,6 +71,7 @@ jest.mock("@/lib/hooks", () => ({
 }));
 let mockUser: {
   id: string;
+  is_anonymous_user?: boolean;
   preferences: { shortcut_enabled: boolean };
 } | null = null;
 jest.mock("@/providers/UserProvider", () => ({
@@ -284,6 +285,22 @@ test("incognito greys out Deep Research and explains why", async () => {
   expect(await screen.findByRole("tooltip")).toHaveTextContent(
     "Deep Research isn't available in incognito mode"
   );
+});
+
+test("an anonymous user gets no Deep Research button", () => {
+  mockUser = {
+    id: "anonymous",
+    is_anonymous_user: true,
+    preferences: { shortcut_enabled: false },
+  };
+  render(
+    <Composer
+      tools={[memberTool({ id: 1, in_code_tool_id: SEARCH_TOOL_ID })]}
+    />
+  );
+  expect(
+    screen.queryByRole("button", { name: "Deep Research" })
+  ).not.toBeInTheDocument();
 });
 
 test("a large paste becomes a tile when the preference is not set", async () => {

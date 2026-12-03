@@ -325,8 +325,7 @@ const AppInputBar = React.memo(
     // These turns get no sandbox tools, which most built-ins need. The menu
     // also leaves out deep research there, though the server still lists it.
     const chatSkills = useChatSkills({
-      builtIns:
-        !deepResearchEnabled && !isMultiModelActive && !incognitoEnabled,
+      builtIns: !isMultiModelActive && !incognitoEnabled,
     });
     // At the limit of distinct mentions, the `@` menu offers only the skills
     // already picked; a menu with no match stays closed.
@@ -1066,9 +1065,12 @@ const AppInputBar = React.memo(
       return (
         !isProjectWorkflow &&
         deepResearchGloballyEnabled &&
+        // The server gives an anonymous user no pick-only skill.
+        !user?.is_anonymous_user &&
         hasSearchToolsAvailable(activeAgent?.tools || [])
       );
     }, [
+      user?.is_anonymous_user,
       activeAgent?.tools,
       combinedSettingsData?.deep_research_enabled,
       activeProject,
