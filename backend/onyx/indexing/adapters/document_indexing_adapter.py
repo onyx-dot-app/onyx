@@ -1,20 +1,23 @@
 import contextlib
 import time
 from collections.abc import Generator
+from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
 from onyx.access.access import get_access_for_documents
 from onyx.access.models import DocumentAccess
+from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheLockLostError
 from onyx.configs.constants import DEFAULT_BOOST, DocumentSource
 from onyx.connectors.models import Document, IndexAttemptMetadata
 from onyx.db.chunk import update_chunk_boost_components__no_commit
 from onyx.db.document import (
     fetch_chunk_counts_for_documents,
+    filter_existing_document_ids,
     get_cc_pair_ids_for_documents,
     get_document_source_types,
     mark_document_as_indexed_for_cc_pair__no_commit,
-    prepare_to_modify_documents,
     update_docs_chunk_count__no_commit,
     update_docs_created_at__no_commit,
     update_docs_last_modified__no_commit,
@@ -29,6 +32,7 @@ from onyx.indexing.indexing_pipeline import (
     index_doc_batch_prepare,
 )
 from onyx.indexing.models import (
+    BatchTransactionOpener,
     ChunkEnrichmentContext,
     DocAwareChunk,
     DocMetadataAwareIndexChunk,
@@ -43,9 +47,16 @@ from onyx.redis.redis_hierarchy import (
 
 # no-direct-redis: allow hierarchy cache of the Celery indexing pipeline
 from onyx.redis.redis_pool import get_redis_client
+from onyx.utils.lease_heartbeat import LeaseHeartbeat
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+_WRITE_LOCK_PREFIX = "document_index_write_lock"
+_WRITE_LOCK_LEASE_S = 60
+_WRITE_LOCK_RENEW_INTERVAL_S = 15
+_WRITE_LOCK_WAIT_S = 90
+_WRITE_LOCK_POLL_S = 0.2
 
 
 class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
@@ -111,21 +122,74 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         return context
 
     @contextlib.contextmanager
-    def lock_context(self, documents: list[Document]) -> Generator[Session, None, None]:
-        """Acquire transaction/row locks on docs and yield the session.
+    def lock_context(
+        self, documents: list[Document]
+    ) -> Generator[BatchTransactionOpener, None, None]:
+        """Hold a cache lease on each document while the batch writes it, so
+        two batches that share a document write it one after the other.
 
-        Commits once after the caller's body returns (still inside the
-        prepare_to_modify_documents begin() block), then closes the session.
-        The single commit both flushes post_index's writes and releases the lock.
+        Leases are taken in document id order, so batches cannot deadlock, and
+        a background thread renews them. Each step opens its own short
+        transaction, which commits only while the leases are still held.
         """
-        with get_session_with_current_tenant() as db_session:
-            with prepare_to_modify_documents(
-                db_session=db_session,
-                document_ids=[doc.id for doc in documents],
-                index_attempt_id=self.index_attempt_metadata.attempt_id,
-            ):
-                yield db_session
-                db_session.commit()
+        cache = get_cache_backend(tenant_id=self.tenant_id)
+        token = uuid4().hex.encode()
+        keys = [
+            f"{_WRITE_LOCK_PREFIX}:{document_id}"
+            for document_id in sorted({document.id for document in documents})
+        ]
+        held: list[str] = []
+        acquire_start = time.monotonic()
+        try:
+            for key in keys:
+                while not cache.set_if_absent(key, token, ex=_WRITE_LOCK_LEASE_S):
+                    if time.monotonic() - acquire_start >= _WRITE_LOCK_WAIT_S:
+                        raise RuntimeError(
+                            f"Timed out waiting for the write locks of documents: {keys}"
+                        )
+                    time.sleep(_WRITE_LOCK_POLL_S)
+                held.append(key)
+            acquire_ms = max(0, int((time.monotonic() - acquire_start) * 1000))
+
+            heartbeat = LeaseHeartbeat(
+                name=f"document index write of {len(held)} documents",
+                renew=lambda: all(
+                    cache.renew_if_value(key, token, _WRITE_LOCK_LEASE_S)
+                    for key in held
+                ),
+                interval=_WRITE_LOCK_RENEW_INTERVAL_S,
+                max_silence=_WRITE_LOCK_LEASE_S - _WRITE_LOCK_RENEW_INTERVAL_S,
+                max_duration=None,
+            )
+
+            @contextlib.contextmanager
+            def open_transaction() -> Generator[Session, None, None]:
+                with get_session_with_current_tenant() as db_session:
+                    yield db_session
+                    if heartbeat.is_lost():
+                        raise CacheLockLostError(
+                            "The document write locks expired before the commit"
+                        )
+                    db_session.commit()
+
+            with heartbeat:
+                yield open_transaction
+        finally:
+            for key in held:
+                try:
+                    cache.delete_if_value(key, token)
+                except CACHE_TRANSIENT_ERRORS:
+                    logger.warning(
+                        "Could not release document write lock %s; it expires "
+                        "with its lease",
+                        key,
+                        exc_info=True,
+                    )
+        safe_record_single_event_if_set(
+            IndexAttemptStage.DOC_LOCK_ACQUIRE_WAIT,
+            self.index_attempt_metadata.attempt_id,
+            acquire_ms,
+        )
 
     def prepare_enrichment(
         self,
@@ -137,6 +201,14 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         """Do all DB lookups once and return a per-chunk enricher."""
         _enrich_start = time.monotonic()
         updatable_ids = [doc.id for doc in context.updatable_docs]
+        # A concurrent delete would leave the written chunks with no row.
+        missing_ids = set(updatable_ids) - filter_existing_document_ids(
+            db_session, updatable_ids
+        )
+        if missing_ids:
+            raise RuntimeError(
+                f"Documents were deleted before the write: {missing_ids}"
+            )
 
         doc_id_to_new_chunk_cnt: dict[str, int] = dict.fromkeys(updatable_ids, 0)
         for chunk in chunks:

@@ -1730,16 +1730,19 @@ def index_doc_batch(
             c for c in chunks if c.source_document.id not in embedding_failed_doc_ids
         ]
 
-        # Acquires a lock on the documents so that no other process can modify
-        # them.  Not needed until here, since this is when the actual race
-        # condition with vector db can occur.
-        with adapter.lock_context(context.updatable_docs) as db_session:
-            enricher = adapter.prepare_enrichment(
-                context=context,
-                tenant_id=tenant_id,
-                chunks=embedded_chunks,
-                db_session=db_session,
-            )
+        # Keeps other writers of these documents out until the batch is
+        # done. Not needed until here, since this is when the actual race
+        # condition with vector db can occur. The reads before the write and
+        # the updates after it each run in their own transaction, so none is
+        # open while the document index is written.
+        with adapter.lock_context(context.updatable_docs) as open_transaction:
+            with open_transaction() as db_session:
+                enricher = adapter.prepare_enrichment(
+                    context=context,
+                    tenant_id=tenant_id,
+                    chunks=embedded_chunks,
+                    db_session=db_session,
+                )
             # The write reads the chunks back from the store, one batch file
             # at a time. Free the full list before it starts.
             del chunks, embedded_chunks
@@ -1784,56 +1787,59 @@ def index_doc_batch(
                 IndexAttemptStage.VECTOR_DB_WRITE, attempt_id, vector_db_write_ms
             )
 
-            with time_stage_if_set(IndexAttemptStage.POST_INDEX_DB_UPDATE, attempt_id):
-                adapter.post_index(
-                    context=context,
-                    updatable_chunk_data=updatable_chunk_data,
-                    filtered_documents=[
-                        document
-                        for document in filtered_documents
-                        if document.id not in enrichment_failed_doc_ids
-                    ],
-                    enrichment=enricher,
-                    db_session=db_session,
-                    index_to_secondary=index_to_secondary,
-                    failed_document_ids=embedding_failed_doc_ids
-                    | _get_failed_doc_ids(write_failures),
-                )
+            with open_transaction() as db_session:
+                with time_stage_if_set(
+                    IndexAttemptStage.POST_INDEX_DB_UPDATE, attempt_id
+                ):
+                    adapter.post_index(
+                        context=context,
+                        updatable_chunk_data=updatable_chunk_data,
+                        filtered_documents=[
+                            document
+                            for document in filtered_documents
+                            if document.id not in enrichment_failed_doc_ids
+                        ],
+                        enrichment=enricher,
+                        db_session=db_session,
+                        index_to_secondary=index_to_secondary,
+                        failed_document_ids=embedding_failed_doc_ids
+                        | _get_failed_doc_ids(write_failures),
+                    )
 
-            # Persist content hash only for documents confirmed written to the
-            # vector DB. Doing this here (after the write) prevents a failed
-            # index from storing a hash that would permanently skip the document
-            # on the next sync. Hashes were pre-computed in get_docs_to_update.
-            # The hash describes what the PRESENT index holds, so it is stamped
-            # only when the settings this batch wrote into are still PRESENT at
-            # commit. The share lock makes a swap wait for this batch; a batch
-            # that lands after the swap wrote into a retired index and must not
-            # make the next poll skip the document. A FUTURE write therefore
-            # never stamps, unless the swap promoted its index meanwhile.
-            successfully_indexed_ids = {r.document_id for r in insertion_records}
-            if stamp_content_hash and _written_settings_are_present(
-                db_session, written_search_settings_id
-            ):
-                update_docs_content_hash__no_commit(
-                    ids_to_new_hash={
-                        doc_id: context.doc_id_to_content_hash[doc_id]
-                        for doc_id in successfully_indexed_ids
-                        if doc_id in context.doc_id_to_content_hash
-                    },
-                    db_session=db_session,
-                )
-            # Same two reasons as the hash: a FUTURE stamp would hide a failed
-            # PRESENT write from the next poll, and a failed write must differ
-            # from the row. A re-chunk that skips row writes fetched no type or size.
-            if not index_to_secondary and not skip_document_row_writes:
-                update_docs_source_info__no_commit(
-                    ids_to_source_info={
-                        doc.id: (doc.source_mime_type, doc.source_size_bytes)
-                        for doc in context.updatable_docs
-                        if doc.id in successfully_indexed_ids
-                    },
-                    db_session=db_session,
-                )
+                # Persist content hash only for documents confirmed written to the
+                # vector DB. Doing this here (after the write) prevents a failed
+                # index from storing a hash that would permanently skip the document
+                # on the next sync. Hashes were pre-computed in get_docs_to_update.
+                # The hash describes what the PRESENT index holds, so it is stamped
+                # only when the settings this batch wrote into are still PRESENT at
+                # commit. The share lock makes a swap wait for this batch; a batch
+                # that lands after the swap wrote into a retired index and must not
+                # make the next poll skip the document. A FUTURE write therefore
+                # never stamps, unless the swap promoted its index meanwhile.
+                successfully_indexed_ids = {r.document_id for r in insertion_records}
+                if stamp_content_hash and _written_settings_are_present(
+                    db_session, written_search_settings_id
+                ):
+                    update_docs_content_hash__no_commit(
+                        ids_to_new_hash={
+                            doc_id: context.doc_id_to_content_hash[doc_id]
+                            for doc_id in successfully_indexed_ids
+                            if doc_id in context.doc_id_to_content_hash
+                        },
+                        db_session=db_session,
+                    )
+                # Same two reasons as the hash: a FUTURE stamp would hide a failed
+                # PRESENT write from the next poll, and a failed write must differ
+                # from the row. A re-chunk that skips row writes fetched no type or size.
+                if not index_to_secondary and not skip_document_row_writes:
+                    update_docs_source_info__no_commit(
+                        ids_to_source_info={
+                            doc.id: (doc.source_mime_type, doc.source_size_bytes)
+                            for doc in context.updatable_docs
+                            if doc.id in successfully_indexed_ids
+                        },
+                        db_session=db_session,
+                    )
 
     try:
         _maybe_push_documents(

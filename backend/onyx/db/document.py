@@ -1,7 +1,7 @@
 import contextlib
 import time
 from collections import defaultdict
-from collections.abc import Collection, Generator, Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from datetime import datetime, timezone
 from typing import Any, NamedTuple, TypeVar
 from uuid import UUID
@@ -31,7 +31,6 @@ from sqlalchemy import (
     values,
 )
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine.util import TransactionalContext
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
@@ -50,8 +49,6 @@ from onyx.db.entities import (
 )
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
 from onyx.db.feedback import delete_document_feedback_for_documents__no_commit
-from onyx.db.index_attempt_metrics import safe_record_single_event_if_set
-from onyx.db.index_attempt_metrics_models import IndexAttemptStage
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
@@ -2036,99 +2033,6 @@ def delete_all_documents_for_connector_credential_pair(
 
         if time.monotonic() - start_time > timeout:
             raise RuntimeError("Timeout reached while deleting documents")
-
-
-def acquire_document_locks(db_session: Session, document_ids: list[str]) -> bool:
-    """Acquire locks for the specified documents. Ideally this shouldn't be
-    called with large list of document_ids (an exception could be made if the
-    length of holding the lock is very short).
-
-    Will simply raise an exception if any of the documents are already locked.
-    This prevents deadlocks (assuming that the caller passes in all required
-    document IDs in a single call).
-    """
-    stmt = (
-        select(DbDocument.id)
-        .where(DbDocument.id.in_(document_ids))
-        .with_for_update(nowait=True)
-    )
-    # will raise exception if any of the documents are already locked
-    documents = db_session.scalars(stmt).all()
-
-    # make sure we found every document
-    if len(documents) != len(set(document_ids)):
-        logger.warning("Didn't find row for all specified document IDs. Aborting.")
-        return False
-
-    return True
-
-
-_NUM_LOCK_ATTEMPTS = 10
-_LOCK_RETRY_DELAY = 10
-
-
-@contextlib.contextmanager
-def prepare_to_modify_documents(
-    db_session: Session,
-    document_ids: list[str],
-    retry_delay: int = _LOCK_RETRY_DELAY,
-    index_attempt_id: int | None = None,
-) -> Generator[TransactionalContext, None, None]:
-    """Try and acquire locks for the documents to prevent other jobs from
-    modifying them at the same time (e.g. avoid race conditions). This should be
-    called ahead of any modification to the document index. Locks should be released by the
-    caller as soon as updates are complete by finishing the transaction.
-
-    NOTE: only one commit is allowed within the context manager returned by this function.
-    Multiple commits will result in a sqlalchemy.exc.InvalidRequestError.
-    NOTE: this function will commit any existing transaction.
-    """
-
-    db_session.commit()  # ensure that we're not in a transaction
-
-    # Time only the lock acquisition (incl. retry sleeps), not the held body.
-    acquire_start = time.monotonic()
-    lock_acquired = False
-    for i in range(_NUM_LOCK_ATTEMPTS):
-        yielded = False
-        try:
-            with db_session.begin() as transaction:
-                lock_acquired = acquire_document_locks(
-                    db_session=db_session, document_ids=document_ids
-                )
-                if lock_acquired:
-                    # Capture now (excludes held body); record after release (below).
-                    acquire_ms = max(0, int((time.monotonic() - acquire_start) * 1000))
-                    yielded = True
-                    yield transaction
-                    safe_record_single_event_if_set(
-                        IndexAttemptStage.DOC_LOCK_ACQUIRE_WAIT,
-                        index_attempt_id,
-                        acquire_ms,
-                    )
-                    return
-        except Exception as e:
-            if yielded:
-                # Exception came from the caller's body (after yield), not from
-                # lock acquisition. Re-raise regardless of type so the generator
-                # terminates — looping would cause a second yield and
-                # "RuntimeError: generator didn't stop after throw()".
-                raise
-            if not isinstance(e, OperationalError):
-                raise
-            logger.warning(
-                "Failed to acquire locks for documents on attempt %s, retrying. Error: %s",
-                i,
-                e,
-            )
-
-        if i < _NUM_LOCK_ATTEMPTS - 1:
-            time.sleep(retry_delay)
-
-    if not lock_acquired:
-        raise RuntimeError(
-            f"Failed to acquire locks after {_NUM_LOCK_ATTEMPTS} attempts for documents: {document_ids}"
-        )
 
 
 def get_ingestion_documents(
