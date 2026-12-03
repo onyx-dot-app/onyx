@@ -1149,6 +1149,7 @@ def construct_chat_tools(
                 session_files=setup.session_files,
                 additional_headers=setup.custom_tool_additional_headers,
                 mcp_headers=setup.mcp_headers,
+                argument_headers=setup.argument_headers,
             ),
             file_reader_tool_config=FileReaderToolConfig(
                 user_file_ids=setup.available_files.user_file_ids,

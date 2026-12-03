@@ -1565,6 +1565,11 @@ def _credential_fields(integration: Integration) -> list[CredentialField]:
     return fields
 
 
+def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
+    properties = (input_schema or {}).get("properties")
+    return sorted(properties) if isinstance(properties, dict) else []
+
+
 def _action_views(
     kind: IntegrationKind,
     actions: list[IntegrationAction],
@@ -1584,6 +1589,7 @@ def _action_views(
             ),
             effective_admin_policy=admin_policy(admin_rows, action.key, action),
             always_asks=always_asks(kind, action.key),
+            argument_names=_argument_names(action.input_schema),
         )
         for action in actions
     ]
