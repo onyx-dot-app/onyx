@@ -13,7 +13,9 @@ TERMINATED_RESPONSE_MESSAGE = (
 LOADING_RESPONSE_MESSAGE = "Message is loading... Please refresh the page soon."
 
 
-def test_send_two_messages(basic_user: DATestUser) -> None:
+def test_send_two_messages(admin_user: DATestUser, basic_user: DATestUser) -> None:
+    LLMProviderManager.create(user_performing_action=admin_user)
+
     # Create a chat session
     test_chat_session = ChatSessionManager.create(
         persona_id=0,  # Use default persona
