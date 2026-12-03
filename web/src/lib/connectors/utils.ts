@@ -523,6 +523,19 @@ function fillSourceMetadata(
   };
 }
 
+/** Whether a catalog search term matches the source's name, category or aliases. */
+export function sourceMatchesSearch(
+  source: SourceMetadata,
+  searchTerm: string
+): boolean {
+  const term = searchTerm.toLowerCase();
+  return [
+    source.displayName,
+    source.category,
+    ...(source.searchAliases ?? []),
+  ].some((value) => value.toLowerCase().includes(term));
+}
+
 export function getSourceMetadata(sourceType: ValidSources): SourceMetadata {
   const partialMetadata = SOURCE_METADATA_MAP[sourceType];
 

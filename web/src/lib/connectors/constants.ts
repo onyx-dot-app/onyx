@@ -168,6 +168,8 @@ export interface PartialSourceMetadata {
   oauthSupported?: boolean;
   federated?: boolean;
   federatedTooltip?: string;
+  // Extra terms that the connector catalog search matches, such as acronyms
+  searchAliases?: string[];
   // federated connectors store the base source type if it's a source
   // that has both indexed connectors and federated connectors
   baseSourceType?: ValidSources;
@@ -328,18 +330,21 @@ export const SOURCE_METADATA_MAP: SourceMap = {
   s3: {
     icon: SvgAWS,
     displayName: "Amazon S3",
+    searchAliases: ["AWS"],
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/s3`,
   },
   azure_datalake: {
     icon: SvgAzure,
     displayName: "Azure Data Lake Storage",
+    searchAliases: ["ADLS"],
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/azure_datalake`,
   },
   google_cloud_storage: {
     icon: SvgGoogleCloud,
     displayName: "Google Cloud Storage",
+    searchAliases: ["GCS"],
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/google_storage`,
   },
