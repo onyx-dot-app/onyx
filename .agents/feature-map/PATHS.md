@@ -245,6 +245,8 @@ covers new files that match it.
 | `backend/onyx/server/features/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
 | `backend/onyx/tools/tool_implementations/scheduled_tasks/`, `backend/onyx/prompts/scheduled_task_tools.py` | craft-scheduled-tasks, tools-framework |
 | `backend/onyx/server/features/sandbox/` | craft-sandboxes |
+| `backend/onyx/server/features/sandbox/fair_use.py`, `backend/ee/onyx/server/features/sandbox/` | craft-sandboxes, rate-and-usage-limits |
+| `backend/onyx/server/metrics/sandbox_fair_use.py` | craft-sandboxes, rate-and-usage-limits, observability |
 | `deployment/craft-runtime/`, `deployment/craft-fc/rootfs/` | craft-sandboxes |
 | `backend/onyx/server/features/sandbox/file_copy_state.py` | craft-sandboxes, code-execution |
 | `backend/onyx/server/features/sandbox/image/sandbox_daemon/models.py` | craft-sandboxes |

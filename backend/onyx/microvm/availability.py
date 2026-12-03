@@ -95,6 +95,18 @@ def _accepts_new(node: SandboxNodeStatus) -> bool:
     return _serving(node) and not node.draining
 
 
+def nodes_accepting_new_sandboxes(
+    shared_cache: CacheBackend, now: int
+) -> list[SandboxNodeStatus]:
+    """The registered nodes that can take a new sandbox: live, with the
+    template, not draining."""
+    statuses = (
+        _node_status(shared_cache, node.node_id, now)
+        for node in list_registered_nodes(shared_cache)
+    )
+    return [status for status in statuses if _accepts_new(status)]
+
+
 # Why Firecracker serves no sandbox from the configuration alone; None when
 # nodes decide.
 STATIC_OFF_REASON: SandboxToolsOffReason | None = None
