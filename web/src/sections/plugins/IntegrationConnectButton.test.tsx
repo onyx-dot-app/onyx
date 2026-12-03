@@ -72,4 +72,5 @@ test("a retry waits for the rollback of a cancelled sign-in", async () => {
   expect(install).toBeDisabled();
   finish();
   await waitFor(() => expect(install).toBeEnabled());
+  await waitFor(() => expect(install).toHaveFocus());
 });

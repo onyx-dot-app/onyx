@@ -181,12 +181,13 @@ export default function IntegrationConnectButton({
           onClose={() => {
             setCredentialsOpen(false);
             setBusy(true);
-            void Promise.resolve(onConnectFailed?.()).finally(() =>
-              setBusy(false)
-            );
-            window.requestAnimationFrame(() =>
-              connectRef.current?.querySelector("button")?.focus()
-            );
+            // Focus returns once the button is enabled again.
+            void Promise.resolve(onConnectFailed?.()).finally(() => {
+              setBusy(false);
+              window.requestAnimationFrame(() =>
+                connectRef.current?.querySelector("button")?.focus()
+              );
+            });
           }}
           onConnected={() => {
             setCredentialsOpen(false);
