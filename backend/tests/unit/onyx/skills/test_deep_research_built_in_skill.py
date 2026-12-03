@@ -13,15 +13,23 @@ from onyx.chat.mention_models import AcceptedPicks, SkillMention
 from onyx.configs.constants import ANONYMOUS_USER_UUID
 from onyx.db.models import Base, Skill, User
 from onyx.db.skill import list_chat_skills
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.models import Settings
 from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.bundle import SKILL_MD_NAME
-from onyx.skills.chat import MAX_SKILL_PROMPT_BYTES, accept_picked_skills
+from onyx.skills.chat import (
+    DEEP_RESEARCH_SKILL_NAME,
+    MAX_SKILL_PROMPT_BYTES,
+    accept_picked_skills,
+    require_deep_research_pick,
+)
 from onyx.skills.content import read_builtin_skill_instructions
 from onyx.skills.metadata import parse_skill_document
 
 _SKILL_ID = "deep-research"
 _SKILL_NAME = "onyx:deep-research"
+_PICK = [SkillMention(name=_SKILL_NAME)]
 _DEFINITION = BUILT_IN_SKILLS[_SKILL_ID]
 
 
@@ -128,3 +136,42 @@ def test_no_chat_lists_it_when_deep_research_is_turned_off(
 
     assert list_chat_skills(db_session, user, with_sandbox=False) == []
     assert _accept_pick(db_session, user) == AcceptedPicks()
+
+
+@pytest.mark.usefixtures("load_settings")
+def test_a_question_keeps_its_accepted_pick(db_session: Session) -> None:
+    assert DEEP_RESEARCH_SKILL_NAME == _SKILL_NAME
+    user = User(id=uuid4())
+
+    require_deep_research_pick(_PICK, _accept_pick(db_session, user), db_session)
+
+
+@pytest.mark.parametrize(
+    ("enabled", "error_code"),
+    [
+        (False, OnyxErrorCode.FEATURE_DISABLED),
+        (None, OnyxErrorCode.BAD_REQUEST),
+    ],
+)
+def test_a_question_with_a_dropped_pick_is_refused(
+    db_session: Session,
+    load_settings: Mock,
+    enabled: bool | None,
+    error_code: OnyxErrorCode,
+) -> None:
+    load_settings.return_value = Settings(deep_research_enabled=enabled)
+
+    with pytest.raises(OnyxError) as raised:
+        require_deep_research_pick(_PICK, AcceptedPicks(), db_session)
+
+    assert raised.value.error_code == error_code
+
+
+def test_a_question_with_another_dropped_pick_is_not_refused(
+    db_session: Session, load_settings: Mock
+) -> None:
+    require_deep_research_pick(
+        [SkillMention(name="review")], AcceptedPicks(), db_session
+    )
+
+    load_settings.assert_not_called()

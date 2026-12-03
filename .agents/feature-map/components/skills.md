@@ -230,16 +230,17 @@
   enabled custom skills and, when the turn has the sandbox tools, the
   available chat built-ins (`skills/built_in.py:CHAT_BUILT_IN_SKILL_IDS`:
   pptx; chats browse with the browser tools, not the browser skill).
-  A chat built-in whose provider sets `needs_sandbox=False` is in every
-  signed-in user's chat, with or without the sandbox tools: deep-research
-  (`onyx:deep-research`), instructions alone, available while the
-  `deep_research_enabled` setting is not off. So every signed-in chat has a
-  catalog and the skill read tools, and the model can load deep-research
-  itself when its description matches. The `@` menu hides it in multi-model
-  and incognito chats (`sections/input/AppInputBar.tsx`); the server still
-  lists it there. A turn of the Deep Research agent
-  (`deep_research` on the request) gets no deep-research skill in its
-  catalog or picks (`chat/process_message.py:prepare_chat_turn`). In this catalog, a skill's
+  A built-in whose provider sets `listed_in_catalog=False` is pick-only:
+  deep-research (`onyx:deep-research`), instructions alone, available while
+  the `deep_research_enabled` setting is not off. No catalog, skill tool,
+  sandbox or Craft session lists it, and it gives a user no skill tools. The
+  `@` picker lists it and a pick applies it, with or without the sandbox
+  tools (`db/skill.py:list_pick_only_chat_skills`); a Deep Research turn
+  accepts no pick of it. A question whose deep research pick is left out is
+  refused before it is saved (`skills/chat.py:require_deep_research_pick`:
+  `FEATURE_DISABLED` when the setting is off, else `BAD_REQUEST`). Other
+  left-out picks, and all picks of a message sent into a running response,
+  are dropped with no error. In this catalog, a skill's
   `metadata.short-description` replaces its description when it has one;
   `skills_list` shows the full description. The agent reads a skill's
   SKILL.md with its skill read tool (`skills_read`, or `skill` for Claude

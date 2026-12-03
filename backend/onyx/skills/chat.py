@@ -17,6 +17,8 @@ from onyx.chat.mention_models import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.skill import find_chat_skill
 from onyx.db.users import fetch_user_by_id
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.prompts.skill_prompts import (
     MENTIONED_SKILL_PROMPT,
@@ -24,8 +26,10 @@ from onyx.prompts.skill_prompts import (
     SKILLS_CATALOG_PROMPT,
     SKILLS_OMITTED_LINE,
 )
+from onyx.skills.built_in import BUILT_IN_SKILLS, DEEP_RESEARCH_SKILL_ID
 from onyx.skills.content import read_chat_skills_md
 from onyx.skills.models import ChatSkill, ChatSkillFiles
+from onyx.skills.naming import built_in_skill_address
 from onyx.tools.constants import (
     LOAD_SKILL_TOOL_NAME,
     SKILLS_LIST_TOOL_NAME,
@@ -40,6 +44,9 @@ MAX_CATALOG_DESCRIPTION_CHARS: Final = 1024
 MAX_SKILL_PROMPT_BYTES: Final = 8000
 _BYTES_PER_TOKEN: Final = 4
 _ELLIPSIS: Final = "..."
+DEEP_RESEARCH_SKILL_NAME: Final = built_in_skill_address(
+    DEEP_RESEARCH_SKILL_ID, "", ""
+).name
 
 
 def truncate_catalog_description(description: str) -> str:
@@ -169,7 +176,8 @@ def accept_picked_skills(
     `MAX_SKILL_PROMPT_BYTES` with a note where the rest begins, and its token
     count. A skill that the user cannot use, or whose SKILL.md cannot be
     read, is left out, so the message does not apply it; a repeated pick
-    counts once."""
+    counts once. A question checks its deep research pick with
+    `require_deep_research_pick`."""
     by_name = {skill.name: skill for skill in skills}
     readable = read_chat_skills_md(
         {
@@ -221,6 +229,27 @@ def accept_picked_skills(
             )
         accepted.append(message)
     return accepted
+
+
+def require_deep_research_pick(
+    picked: Sequence[Mention], accepted: AcceptedPicks, db_session: Session
+) -> None:
+    """Refuse a question whose pick of the deep research skill was left out.
+    The user asked for research, so a plain answer is not what they sent."""
+    if all(mention.name != DEEP_RESEARCH_SKILL_NAME for mention in picked):
+        return
+    if any(mention.name == DEEP_RESEARCH_SKILL_NAME for mention in accepted.mentions):
+        return
+    if not BUILT_IN_SKILLS[DEEP_RESEARCH_SKILL_ID].is_available(db_session):
+        raise OnyxError(
+            OnyxErrorCode.FEATURE_DISABLED,
+            "Deep research is turned off. An admin can turn it on in the chat "
+            "preferences.",
+        )
+    raise OnyxError(
+        OnyxErrorCode.BAD_REQUEST,
+        "Deep research cannot run for this message.",
+    )
 
 
 class SkillLoadError(Exception):

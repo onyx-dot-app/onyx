@@ -161,6 +161,11 @@ from onyx.server.settings.store import load_browser_enabled
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.skills.built_in import DEEP_RESEARCH_SKILL_ID
 from onyx.skills.chat import accept_picked_skills, render_skills_catalog
+from onyx.skills.chat import (
+    accept_picked_skills,
+    render_skills_catalog,
+    require_deep_research_pick,
+)
 from onyx.tools.constants import (
     FILE_READER_TOOL_ID,
     SEARCH_TOOL_ID,
@@ -664,6 +669,8 @@ def prepare_chat_turn(
                 if accepts_question
                 else AcceptedPicks()
             )
+            if accepts_question:
+                require_deep_research_pick(new_msg_req.mentions, picks, db_session)
             mentions = picks.mentions if accepts_question else parent_message.mentions
             if queued_turn is not None:
                 # A queued question is saved before its checks, so that a
