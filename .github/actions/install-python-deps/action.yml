@@ -70,7 +70,7 @@ runs:
           uv sync --frozen --no-group model_server
 
         if [[ -n "$COMPOSE_SERVICES" ]]; then
-          until [[ -f "$STATE_DIR/compose.status" ]]; do sleep 1; done
+          until [[ -s "$STATE_DIR/compose.status" ]]; do sleep 1; done
           cat "$STATE_DIR/compose.log"
           exit "$(cat "$STATE_DIR/compose.status")"
         fi
