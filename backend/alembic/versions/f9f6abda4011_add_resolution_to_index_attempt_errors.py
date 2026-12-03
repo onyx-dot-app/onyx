@@ -18,8 +18,9 @@ run's errors also writes, and the admin error views read the table. The table
 is small on most deployments (at most about 80k rows in a cloud tenant
 schema). A self-hosted deployment with 3M rows blocks the table for a few
 seconds while the backfill and the index build run. The index is built without
-CONCURRENTLY: a concurrent build waits for every older transaction in the
-database, in all schemas, and cannot run in the migration transaction. A short
+CONCURRENTLY: a concurrent build waits for the table's writers and then for
+every transaction in the database, in all schemas, whose snapshot is older
+than its second scan, and it cannot run in the migration transaction. A short
 lock_timeout makes a schema with a long-running writer fail quickly instead of
 queueing the pipeline's writes behind the migration; the transaction then
 rolls back, so a rerun starts from a clean state.

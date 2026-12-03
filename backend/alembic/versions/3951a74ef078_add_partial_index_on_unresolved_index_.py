@@ -11,15 +11,15 @@ the pair's error history.
 The index is built without CONCURRENTLY, inside the schema's migration
 transaction. The build blocks writes to index_attempt_errors until that
 transaction commits, after the later revisions of the run. Reads continue,
-unless an index with this name exists and the upgrade drops it. The background
-indexing and docprocessing pipeline writes most rows; an admin who resolves a
-run's errors also writes. The table is small on most deployments (at most
-about 80k rows in a cloud tenant schema). A self-hosted deployment with 3M
-rows blocks these writes for a few seconds. The build waits only for
-transactions that lock this table, so it does not wait for transactions in
-other schemas, and a failure rolls back with nothing left behind. A short
-lock_timeout makes a schema with a long-running writer fail quickly instead of
-queueing the pipeline's writes behind the build.
+unless an index with this name exists: its DROP blocks reads until the same
+commit. The background indexing and docprocessing pipeline writes most rows;
+an admin who resolves a run's errors also writes. The table is small on most
+deployments (at most about 80k rows in a cloud tenant schema). A self-hosted
+deployment with 3M rows blocks these writes for a few seconds. The build waits
+only for transactions that lock this table, so it does not wait for
+transactions in other schemas, and a failure rolls back with nothing left
+behind. A short lock_timeout makes a schema with a long-running writer fail
+quickly instead of queueing the pipeline's writes behind the build.
 
 A concurrent build of this revision that failed can leave an INVALID index
 with the same name, so the upgrade drops any index with that name and builds
