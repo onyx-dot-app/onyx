@@ -280,29 +280,49 @@ jobs:
             code_mode_dirs=""
           fi
 
-          # These suites would outlast the slowest connector suite in one job,
-          # so pytest-split runs each one across this many jobs. It balances
-          # the jobs with backend/tests/integration/.test_durations; refresh
-          # that file with `pytest --store-durations` after a suite changes.
-          declare -A splits=([usergroup]=2 [connector]=2 [indexing]=2 [permissions_membership]=2 [reindex_port]=3 [skills]=3 [llm_provider]=2 [query_history]=2)
+          # These suites need their own job setup, so each runs alone:
+          # indexing starts the mock services, cli needs the CLI binary, and
+          # gateway_clients runs its own api_server.
+          solo_dirs="indexing cli gateway_clients reindex_port"
+          declare -A splits=([indexing]=3 [reindex_port]=3)
+          # The other suites run as one pool, and the code mode suites as a
+          # second pool. pytest-split cuts each pool into jobs of equal
+          # duration with backend/tests/integration/.test_durations.
+          pool_jobs=45
+          code_mode_pool_jobs=6
 
-          # Create JSON array with directory info
           all_dirs=""
-          for dir in $tests_dirs; do
-            count=${splits[$dir]:-1}
-            if [ "$count" -eq 1 ]; then
-              all_dirs="$all_dirs{\"path\":\"tests/$dir\",\"name\":\"tests-$dir\"},"
-              continue
+          # Args: job name, pytest paths, job count, code mode.
+          add_jobs() {
+            if [ "$3" -eq 1 ]; then
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1\",\"code_mode\":$4},"
+              return
             fi
-            for group in $(seq 1 "$count"); do
-              all_dirs="$all_dirs{\"path\":\"tests/$dir\",\"name\":\"tests-$dir-$group\",\"splits\":$count,\"group\":$group},"
+            for group in $(seq 1 "$3"); do
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1-$group\",\"splits\":$3,\"group\":$group,\"code_mode\":$4},"
             done
+          }
+
+          pool=""
+          for dir in $tests_dirs; do
+            if [[ " $solo_dirs " == *" $dir "* ]]; then
+              add_jobs "tests-$dir" "tests/integration/tests/$dir" "${splits[$dir]:-1}" false
+            else
+              pool="$pool tests/integration/tests/$dir"
+            fi
           done
+          if [ -n "$pool" ]; then
+            add_jobs "tests-pool" "${pool# }" "$pool_jobs" false
+          fi
+          code_mode_pool=""
           for dir in $code_mode_dirs; do
-            all_dirs="$all_dirs{\"path\":\"tests/$dir\",\"name\":\"tests-$dir-code-mode\",\"code_mode\":true},"
+            code_mode_pool="$code_mode_pool tests/integration/tests/$dir"
           done
+          if [ -n "$code_mode_pool" ]; then
+            add_jobs "tests-code-mode" "${code_mode_pool# }" "$code_mode_pool_jobs" true
+          fi
           for dir in $connector_dirs; do
-            all_dirs="$all_dirs{\"path\":\"connector_job_tests/$dir\",\"name\":\"connector-$dir\"},"
+            add_jobs "connector-$dir" "tests/integration/connector_job_tests/$dir" 1 false
           done
 
           # Remove trailing comma and wrap in array
@@ -444,6 +464,7 @@ jobs:
           persist-pr-digest: "true"
 
   integration-tests:
+    name: integration-tests (${{ matrix.test-dir.name }}, ${{ matrix.edition }})
     needs:
       [
         discover-test-dirs,
@@ -544,21 +565,21 @@ jobs:
           save-cache: ${{ strategy.job-index == 0 }}
 
       - name: Start Mock Services
-        if: matrix.test-dir.path == 'tests/indexing'
+        if: matrix.test-dir.path == 'tests/integration/tests/indexing'
         run: |
           cd backend/tests/integration/mock_services
           docker compose -f docker-compose.mock-it-services.yml \
             -p mock-it-services-stack up -d
 
       - name: Build CLI binary (for CLI integration tests)
-        if: contains(matrix.test-dir.path, 'tests/cli')
+        if: matrix.test-dir.path == 'tests/integration/tests/cli'
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # zizmor: ignore[cache-poisoning]
         with:
           go-version: "1.27.4"
           cache-dependency-path: "cli/go.sum"
 
       - name: Compile CLI binary
-        if: contains(matrix.test-dir.path, 'tests/cli')
+        if: matrix.test-dir.path == 'tests/integration/tests/cli'
         run: |
           cd cli
           GOARCH=arm64 GOOS=linux go build -o ${{ github.workspace }}/onyx-cli-test .
@@ -571,14 +592,22 @@ jobs:
           max_attempts: 3
           retry_wait_seconds: 10
           command: |
-            echo "Running ${{ matrix.edition }} integration tests for ${{ matrix.test-dir.path }}..."
+            echo "Running ${{ matrix.edition }} integration tests for ${{ matrix.test-dir.name }}..."
 
             # gateway_clients drives real CLI subprocesses, which need a real
             # TCP api_server; run one inside the test container and make every
             # missing prerequisite a hard failure instead of a skip.
             GATEWAY_CLIENTS_STRICT=""
-            RUN_CMD="uv run --no-sync pytest -v --durations=5 --tb=short -rs tests/integration/${{ matrix.test-dir.path }} ${{ matrix.test-dir.splits && format('--splits {0} --group {1} --durations-path tests/integration/.test_durations', matrix.test-dir.splits, matrix.test-dir.group) || '' }}"
-            if [ "${{ matrix.test-dir.path }}" = "tests/gateway_clients" ]; then
+            # pytest-split reads and writes one durations file. Jobs other than
+            # code mode write their test durations to a copy, which is uploaded
+            # for refreshing .test_durations. Code mode reruns the same test ids.
+            DURATIONS="--durations-path tests/integration/.test_durations"
+            if [ "${{ matrix.test-dir.code_mode }}" != "true" ]; then
+              cp backend/tests/integration/.test_durations test_durations.json
+              DURATIONS="--durations-path /workspace/test_durations.json --store-durations --clean-durations"
+            fi
+            RUN_CMD="uv run --no-sync pytest -v --durations=5 --tb=short -rs ${{ matrix.test-dir.path }} ${{ matrix.test-dir.splits && format('--splits {0} --group {1}', matrix.test-dir.splits, matrix.test-dir.group) || '' }} $DURATIONS"
+            if [ "${{ matrix.test-dir.path }}" = "tests/integration/tests/gateway_clients" ]; then
               GATEWAY_CLIENTS_STRICT="true"
               RUN_CMD="bash tests/integration/tests/gateway_clients/run_with_server.sh"
             fi
@@ -590,10 +619,11 @@ jobs:
               CLI_VOLUME="$CLI_VOLUME -e ONYX_CLI_BINARY=/usr/local/bin/onyx-cli-test"
             fi
 
+            STATUS=0
             docker run --rm --network onyx_default \
               --name test-runner \
               --env-file deployment/docker_compose/.env \
-              -e CELERY_BEAT_SCHEDULER="${{ startsWith(matrix.test-dir.path, 'connector_job_tests/') && 'tests.integration.common_utils.beat_scheduler:ConnectorTestScheduler' || '' }}" \
+              -e CELERY_BEAT_SCHEDULER="${{ startsWith(matrix.test-dir.path, 'tests/integration/connector_job_tests/') && 'tests.integration.common_utils.beat_scheduler:ConnectorTestScheduler' || '' }}" \
               -v ${{ github.workspace }}:/workspace \
               -w /workspace/backend \
               $CLI_VOLUME \
@@ -643,7 +673,15 @@ jobs:
               -e RUN_EE_TESTS=${{ matrix.edition == 'ee' && 'true' || 'false' }} \
               -e ONYX_DEV_LICENSE \
               ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }} \
-              $RUN_CMD
+              $RUN_CMD || STATUS=$?
+            # pytest-split can leave the last groups of a pool empty, and pytest
+            # exits 5 when it collects no tests. Group 1 always has tests unless
+            # the pool collected none, so it still fails.
+            if [ "$STATUS" -eq 5 ] && [ "${{ matrix.test-dir.group || 1 }}" != "1" ]; then
+              echo "No tests in this group."
+              STATUS=0
+            fi
+            exit "$STATUS"
 
       # ------------------------------------------------------------
       - name: Report integration retry pass
@@ -668,6 +706,14 @@ jobs:
         with:
           name: docker-all-logs-${{ matrix.edition }}-${{ matrix.test-dir.name }}
           path: ${{ github.workspace }}/docker-compose.log
+
+      - name: Upload test durations
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: test-durations-${{ matrix.edition }}-${{ matrix.test-dir.name }}
+          path: ${{ github.workspace }}/test_durations.json
+          if-no-files-found: ignore
 
       # The worker and beat logs, only when the tests fail or time out: a job
       # that hits timeout-minutes counts as cancelled, not failed.
