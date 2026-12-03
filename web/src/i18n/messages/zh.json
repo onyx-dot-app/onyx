@@ -12600,6 +12600,9 @@
           "image": "生成了图片",
           "memory": "更新了记忆"
         },
+        "stepFailed": {
+          "label": "失败"
+        },
         "thoughtDuration": {
           "label": "工作了 {duration}"
         },

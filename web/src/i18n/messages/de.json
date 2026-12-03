@@ -12600,6 +12600,9 @@
           "image": "Bilder erstellt",
           "memory": "Erinnerung aktualisiert"
         },
+        "stepFailed": {
+          "label": "Fehlgeschlagen"
+        },
         "thoughtDuration": {
           "label": "Hat {duration} gearbeitet"
         },

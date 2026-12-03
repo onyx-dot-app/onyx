@@ -1,7 +1,8 @@
 "use client";
 
 import React, { createContext, useContext, useMemo, useState } from "react";
-import { Line, Presence } from "@opal/components";
+import { useTranslations } from "next-intl";
+import { Line, Presence, Text } from "@opal/components";
 import { LineLoader } from "@opal/loaders";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { STEP_ICONS } from "@/lib/timeline/icons";
@@ -100,6 +101,7 @@ export function RunStep({
   hideHeader = false,
   loading = false,
 }: RunStepProps) {
+  const t = useTranslations("chat.messages.timeline");
   const [localOpen, setLocalOpen] = useState(defaultExpanded);
   const openState = useContext(RunStepOpenContext);
   const { rowRef, onToggle } = useRevealOnOpen();
@@ -145,9 +147,21 @@ export function RunStep({
         title={shownTitle ?? ""}
         titleKey={titleKey}
         shimmer={status === "streaming"}
-        // A failed step is tinted red, as its icon already is.
-        variant={status === "error" ? "error-heavy" : "default"}
-        rightChildren={headerAccessory}
+        // A failed step says so in one red word. The row is not tinted. Any
+        // other step passes its accessory alone, so a row without one keeps
+        // the whole width for its title.
+        rightChildren={
+          status === "error" ? (
+            <>
+              {headerAccessory}
+              <Text font="secondary-body" color="status-error-05" maxLines={1}>
+                {t("stepFailed.label")}
+              </Text>
+            </>
+          ) : (
+            headerAccessory
+          )
+        }
         // Filled while open; otherwise only on hover.
         filled={hasBody && open}
         onClick={hasBody ? toggle : undefined}

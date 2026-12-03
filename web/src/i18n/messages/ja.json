@@ -12600,6 +12600,9 @@
           "image": "画像を生成",
           "memory": "メモリを更新"
         },
+        "stepFailed": {
+          "label": "失敗"
+        },
         "thoughtDuration": {
           "label": "{duration} 作業しました"
         },

@@ -23,6 +23,17 @@ function RunningMark({ size = 16 }: IconProps) {
   return <OnyxLoader size={size} color="inherit" />;
 }
 
+// Red on its own: a failed step's row keeps the default colours. The colour
+// is inline because the row's icon box sets the glyph's colour by class.
+function FailedMark({ style, ...props }: IconProps) {
+  return (
+    <SvgAlertCircle
+      {...props}
+      style={{ ...style, color: "var(--status-error-05)" }}
+    />
+  );
+}
+
 /** The rail's step icons, one per kind of step. */
 export const STEP_ICONS = {
   thinking: SvgBrain,
@@ -43,7 +54,7 @@ export const STEP_ICONS = {
   /** Replaces the kind's icon while the step runs. */
   running: RunningMark,
   /** Replaces the kind's icon when the step failed. */
-  failed: SvgAlertCircle,
+  failed: FailedMark,
   /** Replaces the kind's icon when the user stopped the step. */
   stopped: SvgStop,
 } as const satisfies Record<string, IconFunctionComponent>;

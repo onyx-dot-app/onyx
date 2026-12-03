@@ -12600,6 +12600,9 @@
           "image": "creó imágenes",
           "memory": "actualizó la memoria"
         },
+        "stepFailed": {
+          "label": "Falló"
+        },
         "thoughtDuration": {
           "label": "Trabajó durante {duration}"
         },

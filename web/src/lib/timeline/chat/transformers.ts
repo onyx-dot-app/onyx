@@ -85,8 +85,8 @@ export function groupStepsByTurn(steps: TransformedStep[]): TurnGroup[] {
 }
 
 /**
- * A packet that shows its step failed. A failed step is red (`RunStep`), so a
- * new error packet only needs a case here.
+ * A packet that shows its step failed. A failed step says so in its row
+ * (`RunStep`), so a new error packet only needs a case here.
  */
 function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
   const obj = packet.obj;
