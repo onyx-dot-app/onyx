@@ -12669,13 +12669,13 @@
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {Ouverture de {target}} failed {Impossible d’ouvrir {target}} canceled {Annulé} other {{target} ouvert}}"
+              "status": "{phase, select, running {Ouverture de **{target}**} failed {Impossible d’ouvrir **{target}**} canceled {Annulé} other {**{target}** ouvert}}"
             },
             "openBlank": {
               "status": "{phase, select, running {Ouverture d’un nouvel onglet} failed {Impossible d’ouvrir un nouvel onglet} canceled {Annulé} other {Nouvel onglet ouvert}}"
             },
             "navigate": {
-              "status": "{phase, select, running {Accès à {target}} failed {Impossible d’accéder à {target}} canceled {Annulé} other {Accès à {target} effectué}}"
+              "status": "{phase, select, running {Accès à **{target}**} failed {Impossible d’accéder à **{target}**} canceled {Annulé} other {Accès à **{target}** effectué}}"
             },
             "snapshot": {
               "status": "{phase, select, running {Lecture de la page} failed {Impossible de lire la page} canceled {Annulé} other {Page lue}}"
@@ -12698,7 +12698,7 @@
                 "status": "{phase, select, running {Glissement d’un élément} failed {Impossible de faire glisser l’élément} canceled {Annulé} other {Élément glissé}}"
               },
               "press": {
-                "status": "{phase, select, running {Appui sur {key}} failed {Impossible d’appuyer sur {key}} canceled {Annulé} other {Appui sur {key} effectué}}"
+                "status": "{phase, select, running {Appui sur **{key}**} failed {Impossible d’appuyer sur **{key}**} canceled {Annulé} other {Appui sur **{key}** effectué}}"
               },
               "scroll": {
                 "status": "{phase, select, running {Défilement de la page} failed {Impossible de faire défiler la page} canceled {Annulé} other {Page défilée}}"

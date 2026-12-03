@@ -1,5 +1,8 @@
 import { render, screen } from "@tests/setup/test-utils";
-import { toPlainString } from "@opal/components/text/InlineMarkdown";
+import {
+  resolveStr,
+  toPlainString,
+} from "@opal/components/text/InlineMarkdown";
 import {
   SvgBrowserFile,
   SvgEarth,
@@ -79,7 +82,7 @@ test("browser tool calls get the browser renderer, not the custom tool one", () 
 
 test("opening a page names the page without its scheme or query", () => {
   renderStatus(
-    packets("browser_open", { url: "https://example.com/docs/?q=1" }, false)
+    packets("browser_open", { url: "https://www.example.com/docs/?q=1" }, false)
   );
   expect(screen.getByText("Opening example.com/docs")).toBeInTheDocument();
   expect(screen.queryByText(/https:|q=1/)).not.toBeInTheDocument();
@@ -257,6 +260,46 @@ test("a page script from before descriptions keeps the generic title", () => {
     packets("browser_evaluate", { description: "  ", expression: "x" }, false)
   );
   expect(screen.getByText("Running a page script")).toBeInTheDocument();
+});
+
+/** The text a title draws in bold, as a step row renders the title. */
+function boldText(toolPackets: CustomToolPacket[]): string[] {
+  const { container } = render(
+    <BrowserToolRenderer
+      packets={toolPackets}
+      nestedCalls={[]}
+      state={{}}
+      onComplete={jest.fn()}
+      renderType={RenderType.FULL}
+      animate={false}
+      stopPacketSeen={false}
+    >
+      {(results) => <div>{resolveStr(results[0]?.status ?? "")}</div>}
+    </BrowserToolRenderer>
+  );
+  return Array.from(
+    container.querySelectorAll("strong"),
+    (strong) => strong.textContent ?? ""
+  );
+}
+
+test("a title marks its page or key in bold, and typed text stays plain", () => {
+  const url = "https://example.com/docs";
+  expect(boldText(packets("browser_open", { url }, true))).toEqual([
+    "example.com/docs",
+  ]);
+  expect(boldText(packets("browser_navigate", { url }, false))).toEqual([
+    "example.com/docs",
+  ]);
+  expect(
+    boldText(packets("browser_act", { action: "press", key: "Enter" }, true))
+  ).toEqual(["Enter"]);
+  expect(
+    boldText(
+      packets("browser_act", { action: "type", text: "a@example.com" }, true)
+    )
+  ).toEqual([]);
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
 });
 
 test("typing and key presses name their text and key", () => {

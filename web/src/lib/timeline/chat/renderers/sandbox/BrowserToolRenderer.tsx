@@ -13,7 +13,8 @@ import {
   SvgMessageCircle,
   SvgMousePointer,
 } from "@opal/icons";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
+import { escapeMarkdown, markdown } from "@opal/utils";
 import {
   type CustomToolPacket,
   type Packet,
@@ -69,8 +70,9 @@ function pageName(url: string): string {
   const parsed = /^https?:\/\//i.test(url)
     ? parseUrl(url)
     : parseUrl(`https://${url}`);
+  // Without "www.", which a markdown title would turn into a link.
   const name = parsed?.host
-    ? parsed.host + parsed.pathname.replace(/\/$/, "")
+    ? parsed.host.replace(/^www\./, "") + parsed.pathname.replace(/\/$/, "")
     : url;
   return clip(name, MAX_PAGE_CHARS);
 }
@@ -90,13 +92,15 @@ function actStatus(
   >,
   phase: Phase,
   args: Record<string, unknown> | null
-): string {
+): string | RichStr {
   const text = argString(args, "text")?.trim();
   const key = argString(args, "key");
   switch (argString(args, "action")) {
     case "click":
       return t("act.click.status", { phase });
     case "type":
+      // Typed text stays plain: its quotes already set it apart, and as
+      // markdown an email or a URL in it would turn into a link.
       return text
         ? t("act.type.status", { phase, text: clip(text, MAX_TYPED_CHARS) })
         : t("act.status", { phase });
@@ -108,7 +112,7 @@ function actStatus(
       return t("act.drag.status", { phase });
     case "press":
       return key
-        ? t("act.press.status", { phase, key })
+        ? markdown(t("act.press.status", { phase, key: escapeMarkdown(key) }))
         : t("act.status", { phase });
     case "scroll":
       return t("act.scroll.status", { phase });
@@ -252,16 +256,23 @@ export function BrowserToolRenderer({
   const history =
     typeof call.args?.history === "string" ? call.args.history : null;
 
-  let status: string;
+  let status: string | RichStr;
   switch (toolName) {
     case "browser_open":
       status = url
-        ? t("open.status", { phase, target: pageName(url) })
+        ? markdown(
+            t("open.status", { phase, target: escapeMarkdown(pageName(url)) })
+          )
         : t("openBlank.status", { phase });
       break;
     case "browser_navigate":
       status = url
-        ? t("navigate.status", { phase, target: pageName(url) })
+        ? markdown(
+            t("navigate.status", {
+              phase,
+              target: escapeMarkdown(pageName(url)),
+            })
+          )
         : t("history.status", { phase, history: history ?? "reload" });
       break;
     case "browser_snapshot":

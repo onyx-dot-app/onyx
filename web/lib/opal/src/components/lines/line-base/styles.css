@@ -32,6 +32,20 @@
   transition: color var(--duration-interactive) ease-in-out;
 }
 
+/* Bold in a title marks what the line acts on. It is never heavier, and a
+   default line draws it brighter. Each line resets the colour, so a line
+   inside another line takes its own status. */
+.opal-line {
+  --opal-line-title-strong: initial;
+}
+.opal-line[data-opal-line-status="default"] {
+  --opal-line-title-strong: var(--text-05);
+}
+.opal-line-title strong {
+  font-weight: inherit;
+  color: var(--opal-line-title-strong, inherit);
+}
+
 /* A card's own title (`title`): the icon box and the title inline, as
    `Content` lays out an inline title, inset as a run card's title is. Its
    icon takes the title's colour. */
