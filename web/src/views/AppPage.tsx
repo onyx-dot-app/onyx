@@ -841,10 +841,20 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const noProvider =
     !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false;
   // Onboarding that showed without a provider keeps the input locked through
-  // Connect LLM, even after a provider is connected there.
-  const [onboardingNeedsProvider, setOnboardingNeedsProvider] = useState(false);
-  if (onboardingVisible && noProvider && !onboardingNeedsProvider)
-    setOnboardingNeedsProvider(true);
+  // Connect LLM, even after a provider is connected there. Held per user, so
+  // another account starts unlocked.
+  const [needsProviderUserId, setNeedsProviderUserId] = useState<string | null>(
+    null
+  );
+  if (
+    onboardingVisible &&
+    noProvider &&
+    user &&
+    needsProviderUserId !== user.id
+  )
+    setNeedsProviderUserId(user.id);
+  const onboardingNeedsProvider =
+    user !== null && needsProviderUserId === user.id;
 
   // In a chat, the messages scroll under the composer row, so the scrollbar
   // spans the page. The row's height keeps the last message clear of it.
