@@ -24,7 +24,8 @@ port outright, `mark_port_in_progress` starts only NOT_STARTED (no double writer
 `cancel_active_port_attempts` (the swap path) uses the same two-phase rule.
 """
 
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -33,7 +34,11 @@ import pytest
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import DocumentSource
+from onyx.background.celery.tasks.port import tasks as port_tasks
+from onyx.background.celery.tasks.port.tasks import warm_index_before_swap_task
+from onyx.background.celery.versioned_apps.client import app as client_app
+from onyx.cache.factory import get_cache_backend
+from onyx.configs.constants import DocumentSource, OnyxCeleryQueues, OnyxCeleryTask
 from onyx.db import swap_index
 from onyx.db.document import (
     PortedScope,
@@ -48,6 +53,7 @@ from onyx.db.enums import (
     PortAttemptStatus,
     SwitchoverType,
     UserFileStatus,
+    VectorQuantization,
 )
 from onyx.db.index_attempt import (
     create_index_attempt,
@@ -85,6 +91,11 @@ from onyx.db.swap_index import (
     check_and_perform_index_swap,
 )
 from onyx.db.user_file import PortedUserScope, sample_ported_user_file_ids
+from onyx.document_index.opensearch import pre_swap_warmup
+from onyx.document_index.opensearch.pre_swap_warmup import (
+    pre_swap_warmup_key,
+    warm_index_before_swap,
+)
 from onyx.redis.redis_pool import get_redis_client
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 from tests.external_dependency_unit.indexing_helpers import (
@@ -1172,3 +1183,147 @@ def test_port_swap_blocks_when_a_ported_user_file_is_missing(
         delete_test_user(db_session, user)
         db_session.commit()
         _clear_verification_backoff(future_id)
+
+
+@contextmanager
+def _single_tenant(max_queries: int = 500) -> Iterator[None]:
+    with (
+        patch.object(pre_swap_warmup, "MULTI_TENANT", False),
+        patch.object(pre_swap_warmup, "PRE_SWAP_WARMUP_MAX_QUERIES", max_queries),
+    ):
+        yield
+
+
+def _clear_warmup_state(future_id: int) -> None:
+    get_cache_backend().delete(pre_swap_warmup_key(future_id))
+
+
+def test_pre_swap_warmup_holds_the_swap_until_it_finishes(
+    db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
+) -> None:
+    """On a single-tenant deployment the gate sends one warm-up task and holds the
+    swap. It passes once the warm-up has finished, even a failed one."""
+    cc_pair, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    _make_success_port(db_session, cc_pair.id, future_id)
+    _clear_verification_backoff(future_id)
+    _clear_warmup_state(future_id)
+
+    try:
+        with (
+            _single_tenant(),
+            patch.object(
+                swap_index, "find_documents_missing_from_index", return_value=[]
+            ),
+            patch.object(client_app, "send_task") as send_task,
+        ):
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
+            send_task.assert_called_once()
+            assert send_task.call_args.args[0] == OnyxCeleryTask.WARM_INDEX_BEFORE_SWAP
+            assert send_task.call_args.kwargs["kwargs"] == {
+                "search_settings_id": future_id
+            }
+            assert send_task.call_args.kwargs["queue"] == OnyxCeleryQueues.PORT
+            assert send_task.call_args.kwargs["expires"] > 0
+
+            # In flight: the next tick holds without sending a second task.
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
+            send_task.assert_called_once()
+
+            # A warm-up that fails (here, on a missing index) still releases the swap.
+            warm_index_before_swap(
+                future_id,
+                f"missing_index_{uuid4().hex[:8]}",
+                8,
+                VectorQuantization.NONE,
+            )
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is True
+            send_task.assert_called_once()
+    finally:
+        _clear_warmup_state(future_id)
+
+
+def test_pre_swap_warmup_task_releases_the_swap_when_settings_fail_to_load(
+    db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
+) -> None:
+    cc_pair, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    _make_success_port(db_session, cc_pair.id, future_id)
+    _clear_verification_backoff(future_id)
+    _clear_warmup_state(future_id)
+
+    try:
+        with (
+            _single_tenant(),
+            patch.object(
+                swap_index, "find_documents_missing_from_index", return_value=[]
+            ),
+            patch.object(client_app, "send_task"),
+        ):
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
+            with patch.object(
+                port_tasks,
+                "get_search_settings_by_id",
+                side_effect=RuntimeError("database unavailable"),
+            ):
+                warm_index_before_swap_task(search_settings_id=future_id)
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is True
+    finally:
+        _clear_warmup_state(future_id)
+
+
+def test_pre_swap_warmup_send_failure_retries_next_tick(
+    db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
+) -> None:
+    cc_pair, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    _make_success_port(db_session, cc_pair.id, future_id)
+    _clear_verification_backoff(future_id)
+    _clear_warmup_state(future_id)
+
+    try:
+        with (
+            _single_tenant(),
+            patch.object(
+                swap_index, "find_documents_missing_from_index", return_value=[]
+            ),
+            patch.object(
+                client_app, "send_task", side_effect=[RuntimeError("broker down"), None]
+            ) as send_task,
+        ):
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
+            assert send_task.call_count == 2
+    finally:
+        _clear_warmup_state(future_id)
+
+
+@pytest.mark.parametrize(
+    ("multi_tenant", "max_queries"),
+    [(True, 500), (False, 0)],
+    ids=["multi_tenant", "turned_off"],
+)
+def test_pre_swap_warmup_does_not_hold_outside_its_scope(
+    db_session: Session,
+    cc_pair_and_future: tuple[ConnectorCredentialPair, int],
+    multi_tenant: bool,
+    max_queries: int,
+) -> None:
+    cc_pair, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    _make_success_port(db_session, cc_pair.id, future_id)
+    _clear_verification_backoff(future_id)
+    _clear_warmup_state(future_id)
+
+    with (
+        patch.object(pre_swap_warmup, "MULTI_TENANT", multi_tenant),
+        patch.object(pre_swap_warmup, "PRE_SWAP_WARMUP_MAX_QUERIES", max_queries),
+        patch.object(swap_index, "find_documents_missing_from_index", return_value=[]),
+        patch.object(client_app, "send_task") as send_task,
+    ):
+        assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is True
+        send_task.assert_not_called()

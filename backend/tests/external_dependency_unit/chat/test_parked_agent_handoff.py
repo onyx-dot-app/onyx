@@ -57,7 +57,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
 )
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
-from onyx.tools.models import ToolApprovalScope, ToolContext
+from onyx.tools.models import ToolApprovalScope, ToolContext, ToolOptions
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_SHAPES,
 )
@@ -319,7 +319,9 @@ def test_a_decided_agent_resumes_only_in_a_store_with_its_saved_model(
             return session.get_one(ChatMessage, agent_response_id).response_status
 
     def bound_store(
-        model_configuration_id: int | None, temperature: float | None
+        model_configuration_id: int | None,
+        temperature: float | None,
+        tool_options: ToolOptions | None = None,
     ) -> ChatRunStore:
         store = ChatRunStore(
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
@@ -332,6 +334,7 @@ def test_a_decided_agent_resumes_only_in_a_store_with_its_saved_model(
             tools=[tool],
             model_configuration_id=model_configuration_id,
             temperature=temperature,
+            tool_options=tool_options,
         )
         coordinator = AgentCoordinator()
         store.bind(coordinator, build_agent=rebuild)
@@ -340,7 +343,11 @@ def test_a_decided_agent_resumes_only_in_a_store_with_its_saved_model(
 
     coordinators: list[AgentCoordinator] = []
     try:
-        others = [bound_store(4242, None), bound_store(None, 0.9)]
+        others = [
+            bound_store(4242, None),
+            bound_store(None, 0.9),
+            bound_store(None, None, ToolOptions(allowed=[])),
+        ]
         # Polls through several dispatch scans.
         deadline = time.monotonic() + 3 * INPUT_POLL_SECONDS
 

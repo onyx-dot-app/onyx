@@ -1,5 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
+import { FilePreviewPanelPage } from "@tests/e2e/pages/FilePreviewPanelPage";
 import { CHECKERED_PNG } from "@tests/e2e/fixtures/images";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
@@ -9,7 +10,6 @@ import {
   mockChatEndpoint,
   resetTurnCounter,
 } from "@tests/e2e/utils/chatMock";
-import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
 
 const SHORT_AI_RESPONSE = "I've reviewed the file you uploaded.";
 const IMAGE_GEN_AI_MESSAGE = "Here is the image I generated for you.";
@@ -303,15 +303,15 @@ test.describe("Chat File Uploads", () => {
     });
   });
 
-  test.describe("Code Preview Modal", () => {
-    test("clicking expand on uploaded code file opens preview modal", async ({
+  test.describe("Code Preview", () => {
+    test("clicking expand on an uploaded code file opens its preview in a panel tab", async ({
       page,
     }) => {
       await chat.goto();
       await mockChatEndpoint(page, buildMockStream(SHORT_AI_RESPONSE));
 
       // Serve our controlled Python source for any chat file fetch so the
-      // modal renders deterministically regardless of the backend-assigned
+      // preview renders deterministically regardless of the backend-assigned
       // storage file_id.
       await page.route("**/api/chat/file/**", async (route) => {
         await route.fulfill({
@@ -342,21 +342,11 @@ test.describe("Chat File Uploads", () => {
       await expect(expandButton).toBeVisible();
       await expandButton.click();
 
-      const modal = page.getByRole("dialog");
-      await expect(modal).toBeVisible({ timeout: 5000 });
-      await expect(modal.getByText(fileName)).toBeVisible();
-      await expect(
-        modal
-          .locator("div")
-          .filter({ hasText: /python/i })
-          .first()
-      ).toBeVisible();
-      await expect(modal.getByText("greet", { exact: true })).toBeVisible();
-      await expect(modal.locator("a[download]")).toBeVisible();
-
-      await expectElementScreenshot(modal, {
-        name: "chat-code-preview-modal",
-      });
+      const preview = new FilePreviewPanelPage(page, fileName);
+      await preview.expectOpen();
+      await preview.expectText("def greet(name: str) -> str:");
+      await preview.expectDownloadLink();
+      await preview.screenshot("chat-code-preview-panel");
     });
   });
 });

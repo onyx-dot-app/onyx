@@ -43,7 +43,7 @@ from onyx.db.notification import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.craft import replace_task_integrations__no_commit
-from onyx.server.features.build.scheduled_tasks.schedule import (
+from onyx.server.features.scheduled_tasks.schedule import (
     EditorMode,
     compute_next_dispatch_at,
 )
@@ -756,7 +756,7 @@ def notify_run_owner__no_commit(
                     ),
                     # A run that failed before its chat opens its task.
                     "link": (
-                        f"/app?chatId={run.chat_session_id}"
+                        f"/app?chatId={run.chat_session_id}&scheduledTask={task.id}"
                         if run.chat_session_id
                         else f"/app/scheduled-tasks/{task.id}"
                     ),

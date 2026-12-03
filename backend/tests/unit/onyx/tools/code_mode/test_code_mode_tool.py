@@ -2,7 +2,6 @@ import json
 import re
 import threading
 import time
-from collections.abc import Mapping
 
 import pytest
 from pydantic import BaseModel, JsonValue
@@ -26,12 +25,10 @@ from onyx.llm.models import ToolResult
 from onyx.tools.constants import (
     DEFAULT_MAX_OUTPUT_CHARS,
     MAX_OUTPUT_CHARS,
-    PYTHON_TOOL_NAME,
 )
 from onyx.tools.interface import CITATIONS_PER_TOOL_CALL
 from onyx.tools.models import (
     CapabilityEntry,
-    ChatFile,
     CodeModeExposure,
     CustomToolCallSummary,
     ToolContext,
@@ -1063,65 +1060,6 @@ def test_the_tool_gets_whole_arguments_and_the_saved_call_a_bounded_copy() -> No
     assert details.stdout.startswith(
         "The argument dict of tools.echo() exceeds the limit of 262144 bytes as JSON"
     )
-
-
-@pytest.mark.parametrize("chat_stages_files", [True, False])
-def test_files_that_a_search_finds_reach_a_later_python_call(
-    monkeypatch: pytest.MonkeyPatch, chat_stages_files: bool
-) -> None:
-    """A program stages the files of its searches when the chat does."""
-    seen: list[list[str]] = []
-
-    def python(_invocation: ToolInvocation, context: ToolContext) -> ToolOutcome:
-        seen.append([file.filename for file in context.chat_files])
-        return ToolResult(content="{}")
-
-    def search_with_files(
-        invocation: ToolInvocation, context: ToolContext
-    ) -> ToolOutcome:
-        result = search(invocation, context)
-        assert isinstance(result, ToolResult)
-        assert isinstance(result.details, SearchDocsResponse)
-        documents = [
-            document.model_copy(update={"file_id": f"file-{document.document_id}"})
-            for document in result.details.search_docs
-        ]
-        result.details = result.details.model_copy(
-            update={
-                "search_docs": documents,
-                "openable_file_names": {
-                    f"file-{document.document_id}": f"{document.document_id}.csv"
-                    for document in documents
-                },
-            }
-        )
-        return result
-
-    def read_files(file_names: Mapping[str, str]) -> list[ChatFile]:
-        return [
-            ChatFile(filename=filename, content=b"", file_id=file_id)
-            for file_id, filename in file_names.items()
-        ]
-
-    monkeypatch.setattr(cells, "build_python_chat_files_from_search_docs", read_files)
-    tool = CodeModeTool(
-        [FakeWebSearchTool(search_with_files), FakeTool(PYTHON_TOOL_NAME, python)],
-        cells=CodeCells(OPENAI_CODE_MODE),
-        limits=LIMITS,
-    )
-    _, details, _ = _run(
-        tool,
-        "await tools.run_python(value='before')\n"
-        "await tools.web_search(queries=['q'])\n"
-        "await tools.run_python(value='after')\n",
-        ToolContext(
-            chat_files=[ChatFile(filename="upload.txt", content=b"")],
-            python_stages_search_files=chat_stages_files,
-        ),
-    )
-    assert details.status == "completed", details
-    found = ["q-0.csv", "q-1.csv"] if chat_stages_files else []
-    assert seen == [["upload.txt"], ["upload.txt", *found]]
 
 
 class _StagedSearch(SearchDocsResponse):

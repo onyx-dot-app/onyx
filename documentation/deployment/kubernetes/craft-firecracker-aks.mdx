@@ -1,12 +1,12 @@
 ---
 title: "Firecracker on Azure AKS"
-description: "Prepare AKS node pools for Craft Firecracker sandboxes"
+description: "Prepare AKS node pools for Firecracker sandboxes"
 icon: "microsoft"
 ---
 
-This guide prepares Azure Kubernetes Service (AKS) for [Craft on Firecracker](/deployment/kubernetes/craft-firecracker).
-Use the Onyx Terraform modules, or prepare the node pools of your own AKS cluster. After the nodes are ready,
-configure Helm as the overview page shows.
+This guide prepares Azure Kubernetes Service (AKS)
+for [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker). Use the Onyx Terraform modules,
+or prepare the node pools of your own AKS cluster. After the nodes are ready, configure Helm as the overview page shows.
 
 ## Node requirements on AKS
 
@@ -30,7 +30,7 @@ az vm list-usage -l <region> -o table
 ```
 
 A size with `NotAvailableForSubscription` cannot be used: select another size of the same family, for example v7.
-Also check the regional vCPU quota. Onyx with Craft on Firecracker needs about 36 vCPUs:
+Also check the regional vCPU quota. Onyx with Firecracker sandboxes needs about 36 vCPUs:
 two or three 8-vCPU system nodes, one 8-vCPU Firecracker node, and one 4-vCPU pod sandbox node.
 New subscriptions often have a limit of 10 vCPUs for each region. Request more quota before you apply.
 
@@ -54,13 +54,17 @@ README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modu
       source = "git::https://github.com/onyx-dot-app/onyx.git//deployment/terraform/modules/azure/onyx?ref=<tag>"
       # ... your existing settings
 
-      enable_sandbox_node_pool  = true
-      craft_sandbox_runtime     = "firecracker"
-      sandbox_node_vm_size      = "Standard_D8ds_v5"
-      sandbox_node_disk_size_gb = 200
-      network_policy            = "cilium" # without it, AKS enforces no NetworkPolicy
+      network_policy = "cilium" # without it, AKS enforces no NetworkPolicy
+
+      # Defaults: a Firecracker sandbox pool of Standard_D8ds_v5 with a 200 GiB OS disk.
+      # enable_sandbox_node_pool = true
+      # craft_sandbox_runtime    = "auto"
+      # sandbox_node_vm_size     = "Standard_D8ds_v5"
     }
     ```
+
+    `craft_sandbox_runtime = "auto"` picks Firecracker on an Intel D or E v5, v6, or v7 size,
+    and the pod runtime on other sizes. Set `"firecracker"` to make the plan fail on a size that cannot run it.
 
     Set `network_policy`. The module default is no enforcement, and then AKS does not enforce the chart NetworkPolicies.
     The sandbox NetworkPolicies must be enforced:
@@ -68,15 +72,17 @@ README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modu
     `cilium` needs the default overlay network mode. On an existing cluster,
     read `terraform plan` before you change `network_policy`: the change can replace the cluster.
 
-    With `craft_sandbox_runtime = "firecracker"`,
+    With the Firecracker runtime,
     the `aks` module sets the sandbox pool OS to `Ubuntu2404` and adds the label `onyx.app/kvm=true` and the taint
-    `onyx.app/kvm=true:NoSchedule`. The module refuses a blocked VM size.
+    `onyx.app/kvm=true:NoSchedule`. With `"firecracker"`, the module refuses a blocked VM size.
     `Ubuntu2404` needs the `azurerm` provider 4.67 or later.
   </Step>
 
   <Step title="Add the pod sandbox pool">
+    Do this step only if you want sandbox pods on their own nodes.
+    New sandbox pods run when no live KVM node has the sandbox template and accepts new sandboxes.
     Add the pod sandbox pool variables to the module block.
-    The pool needs `enable_sandbox_node_pool = true` and `craft_sandbox_runtime = "firecracker"`:
+    The pool needs `enable_sandbox_node_pool = true` and a runtime other than `"pod"`:
 
     ```hcl
     enable_craft_pod_sandbox_node_pool = true
@@ -87,7 +93,14 @@ README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modu
 
     The module adds the pool `sandboxpod` with the OS disk `sandbox_node_disk_size_gb`,
     the label `onyx.app/workload=sandbox`, the taint `workload=sandbox:NoSchedule`, and no KVM label or taint.
-    The chart default `sandboxPod` values select this pool, so you need no chart change for it.
+    Sandbox pods tolerate its taint, and the chart default affinity prefers the pool.
+    To keep sandbox pods only on this pool, set this in your Helm values:
+
+    ```yaml
+    harnessSandbox:
+      nodeSelector:
+        onyx.app/workload: sandbox
+    ```
   </Step>
 
   <Step title="Apply">
@@ -97,15 +110,29 @@ README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modu
     terraform apply
     ```
 
-    On an existing cluster, a change to `craft_sandbox_runtime` changes the pool OS. AKS replaces the sandbox nodes,
-    and every sandbox on them stops. On an existing cluster, deploy the chart with Firecracker before you apply,
+    On an existing cluster, a change of the runtime changes the pool OS. AKS replaces the sandbox nodes,
+    and every sandbox on them stops. An upgrade to these module defaults changes a pod sandbox pool to Firecracker.
+    To keep a pod sandbox pool, set `craft_sandbox_runtime = "pod"`. On an existing cluster,
+    deploy the chart with Firecracker before you apply,
     as [Add Firecracker to an existing
     installation](/deployment/kubernetes/craft-firecracker#add-firecracker-to-an-existing-installation) shows.
     Plan the apply for a quiet time.
   </Step>
 
   <Step title="Connect Onyx to the module outputs">
-    Make a values file for the module outputs. Use `terraform output` for the names.
+    Add the module output to your root module, apply, and save the Helm values that match the sandbox pool:
+
+    ```hcl
+    output "sandbox_helm_values" {
+      value = module.onyx.sandbox_helm_values
+    }
+    ```
+
+    ```bash
+    terraform output -raw sandbox_helm_values > sandbox-values.yaml
+    ```
+
+    Make a values file for the other module outputs. Use `terraform output` for the names.
     The [Azure module
     README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modules/azure/README.md#installing-the-onyx-helm-chart-after-terraform)
     gives the full list of components that need the pod label.

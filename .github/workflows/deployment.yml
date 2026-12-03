@@ -182,7 +182,7 @@ jobs:
             # findings at the Dockerfile the stage comes from.
             case "${component}" in
               backend) dockerfile=backend/Dockerfile ;;
-              sandbox) dockerfile=backend/onyx/server/features/build/sandbox/image/Dockerfile ;;
+              sandbox) dockerfile=backend/onyx/server/features/sandbox/image/Dockerfile ;;
               *) dockerfile="" ;;
             esac
             if [ -n "${dockerfile}" ]; then
@@ -1865,7 +1865,7 @@ jobs:
       context-exists: ${{ steps.exists.outputs.context-exists }}
     env:
       REGISTRY_IMAGE: onyxdotapp/sandbox
-      SANDBOX_CONTEXT: backend/onyx/server/features/build/sandbox/image
+      SANDBOX_CONTEXT: backend/onyx/server/features/sandbox/image
     steps:
       - name: Require a passing sandbox audit before sandbox publication
         env:
@@ -1990,8 +1990,8 @@ jobs:
         id: build
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
         with:
-          context: ./backend/onyx/server/features/build/sandbox/image
-          file: ./backend/onyx/server/features/build/sandbox/image/Dockerfile
+          context: ./backend/onyx/server/features/sandbox/image
+          file: ./backend/onyx/server/features/sandbox/image/Dockerfile
           platforms: linux/amd64
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: |
@@ -2063,8 +2063,8 @@ jobs:
         id: build
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
         with:
-          context: ./backend/onyx/server/features/build/sandbox/image
-          file: ./backend/onyx/server/features/build/sandbox/image/Dockerfile
+          context: ./backend/onyx/server/features/sandbox/image
+          file: ./backend/onyx/server/features/sandbox/image/Dockerfile
           platforms: linux/arm64
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: |

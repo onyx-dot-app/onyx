@@ -102,10 +102,6 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
   const { costOverrides } = useCostOverrides();
   const { hide_provider_grouping: hideProviderGrouping } = useSettings();
   const isEdit = existing !== undefined;
-  // The model list portals into the modal, inside its focus trap, so its
-  // search field can take focus.
-  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
-
   // A model has at most one override, so the picker offers only the models
   // without one, plus the model of the override being edited.
   const takenIds = new Set(
@@ -172,7 +168,7 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
         if (!open) onClose();
       }}
     >
-      <Modal.Content width="md" ref={setContentEl}>
+      <Modal.Content width="md">
         <Formik
           initialValues={initialValues}
           validationSchema={overrideValidationSchema}
@@ -214,7 +210,6 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
                       value={values.modelConfigId}
                       grouped={!hideProviderGrouping}
                       modelPaging={modelPaging}
-                      container={contentEl}
                       onChange={(modelConfigurationId) =>
                         void setFieldValue(
                           "modelConfigId",

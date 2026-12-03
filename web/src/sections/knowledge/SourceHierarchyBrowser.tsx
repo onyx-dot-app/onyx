@@ -995,6 +995,20 @@ export default function SourceHierarchyBrowser({
                               {subtitle}
                             </Text>
                           )}
+                          {isFolder &&
+                            (item.data as HierarchyNodeSummary)
+                              .parent_hidden && (
+                              <Text
+                                maxLines={1}
+                                overflowTooltip
+                                as="p"
+                                textPosition="text-start"
+                                font="secondary-body"
+                                color="text-03"
+                              >
+                                {t("browser.parentHidden.description")}
+                              </Text>
+                            )}
                         </Section>
                         {item.data.link && (
                           <Hoverable.Item

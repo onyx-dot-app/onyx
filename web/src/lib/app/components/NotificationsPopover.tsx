@@ -121,13 +121,11 @@ function NotificationItem({
 interface NotificationsPopoverProps {
   onClose: () => void;
   onNavigate: () => void;
-  onShowBuildIntro?: () => void;
 }
 
 export default function NotificationsPopover({
   onClose,
   onNavigate,
-  onShowBuildIntro,
 }: NotificationsPopoverProps) {
   const t = useTranslations("sidebar");
   const navigation = useNavigation();
@@ -172,16 +170,6 @@ export default function NotificationsPopover({
 
   const handleNotificationClick = useCallback(
     (notification: NotificationData) => {
-      if (
-        notification.notif_type === NotificationType.FEATURE_ANNOUNCEMENT &&
-        notification.additional_data?.feature === "build_mode" &&
-        onShowBuildIntro
-      ) {
-        onNavigate();
-        onShowBuildIntro();
-        return;
-      }
-
       const link = notification.additional_data?.link;
       if (!link) return;
 
@@ -199,7 +187,7 @@ export default function NotificationsPopover({
       }
       openNotificationLink(link, navigation);
     },
-    [handleDismiss, onNavigate, onShowBuildIntro, navigation]
+    [handleDismiss, onNavigate, navigation]
   );
 
   const getState = useCallback(

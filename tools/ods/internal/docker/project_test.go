@@ -37,12 +37,11 @@ func TestFindAvailablePorts_reusesRunningContainerPorts(t *testing.T) {
 	}
 
 	want := map[string]string{
-		"POSTGRES_HOST_PORT":         "25432",
-		"REDIS_HOST_PORT":            "26379",
-		"OPENSEARCH_HOST_PORT":       "29200",
-		"MODEL_SERVER_HOST_PORT":     "29000",
-		"OBJECT_STORE_HOST_PORT":     "28333",
-		"CODE_INTERPRETER_HOST_PORT": "28000",
+		"POSTGRES_HOST_PORT":     "25432",
+		"REDIS_HOST_PORT":        "26379",
+		"OPENSEARCH_HOST_PORT":   "29200",
+		"MODEL_SERVER_HOST_PORT": "29000",
+		"OBJECT_STORE_HOST_PORT": "28333",
 	}
 	if got := resolved.ComposeEnv(); !maps.Equal(got, want) {
 		t.Fatalf("expected %v, got %v", want, got)
@@ -53,7 +52,6 @@ func TestFindAvailablePorts_reusesRunningContainerPorts(t *testing.T) {
 		"port proj-opensearch-1 9200",
 		"port proj-inference_model_server-1 9000",
 		"port proj-object-store-1 8333",
-		"port proj-code-interpreter-1 8000",
 	}
 	if got := readCalls(t, calls); !slices.Equal(got, wantCalls) {
 		t.Fatalf("expected calls %q, got %q", wantCalls, got)
@@ -105,12 +103,11 @@ func TestResolvedPorts_AppEnv(t *testing.T) {
 	resolved.Append(9005, PortSpec{ContainerPort: 9001, DefaultHost: 9005, ComposeVar: "EXAMPLE_CONSOLE_HOST_PORT"})
 
 	want := map[string]string{
-		"POSTGRES_PORT":             "5432",
-		"REDIS_PORT":                "6379",
-		"OPENSEARCH_REST_API_PORT":  "9200",
-		"MODEL_SERVER_PORT":         "9000",
-		"S3_ENDPOINT_URL":           "http://localhost:9004",
-		"CODE_INTERPRETER_BASE_URL": "http://localhost:8000",
+		"POSTGRES_PORT":            "5432",
+		"REDIS_PORT":               "6379",
+		"OPENSEARCH_REST_API_PORT": "9200",
+		"MODEL_SERVER_PORT":        "9000",
+		"S3_ENDPOINT_URL":          "http://localhost:9004",
 	}
 	if got := resolved.AppEnv(); !maps.Equal(got, want) {
 		t.Fatalf("expected %v, got %v", want, got)

@@ -110,18 +110,18 @@ These are tagged with a version number like `v5.0.0`.
       "stable":{
         "onyx":"v5.0.0",
         "relational_db":"postgres:15.2-alpine",
-        "index":"opensearchproject/opensearch:3.6.0",
+        "index":"opensearchproject/opensearch:3.10.1",
         "nginx":"nginx:1.30.7-alpine"},
         "dev":{
           "onyx":"v5.1.0-beta.0",
           "relational_db":"postgres:15.2-alpine",
-          "index":"opensearchproject/opensearch:3.6.0",
+          "index":"opensearchproject/opensearch:3.10.1",
           "nginx":"nginx:1.30.7-alpine"
         },
         "migration":{
           "onyx":"airgapped-intfloat-nomic-migration",
           "relational_db":"postgres:15.2-alpine",
-          "index":"opensearchproject/opensearch:3.6.0",
+          "index":"opensearchproject/opensearch:3.10.1",
           "nginx":"nginx:1.30.7-alpine"
         }
       }
@@ -138,7 +138,9 @@ These are tagged with a version number like `v5.0.0`.
       <Accordion title="Docker Pull Images">
         Check out the Compose files of the same version, then specify the version tag in the environment.
         New images need the services that their own Compose files define.
-        See [Upgrading](/deployment/local/docker#upgrading) to keep local edits to the Compose files.
+        See [Upgrading](/deployment/local/docker#upgrading)
+        to keep local edits to the Compose files and to back up OpenSearch before a release that ships a newer
+        OpenSearch.
 
         ```bash
         git fetch origin tag v<MAJOR>.<MINOR>.<HOTFIX>

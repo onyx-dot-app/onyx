@@ -16,7 +16,10 @@ import { Content, Section, type SectionProps } from "@opal/layouts";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { SvgX } from "@opal/icons";
 import useContainerCenter from "@opal/hooks/useContainerCenter";
-import { useModalOwner } from "@opal/components/modal/context";
+import {
+  ModalPortalContext,
+  useModalOwner,
+} from "@opal/components/modal/context";
 import { useOpalStrings } from "@opal/strings";
 
 // ---------------------------------------------------------------------------
@@ -315,45 +318,30 @@ function ModalContent({
         setHasDescription,
       }}
     >
-      <DialogPrimitive.Portal>
-        {!skipOverlay && <ModalOverlay />}
-        {bottomSlot ? (
-          <DialogPrimitive.Content
-            asChild
-            ref={handleRef}
-            {...dialogEventHandlers}
-          >
-            <div
-              style={positionerStyle}
-              className="opal-modal-positioner opal-modal-stack"
-              {...positionerData}
-            >
-              <div
-                className="opal-modal-card"
-                data-height={height}
-                data-background={background}
-              >
-                {children}
-              </div>
-              <div className="opal-modal-bottom-slot">{bottomSlot}</div>
-              <ModalExitSignal />
-            </div>
-          </DialogPrimitive.Content>
-        ) : (
+      <ModalPortalContext.Provider value={contentNode}>
+        <DialogPrimitive.Portal>
+          {!skipOverlay && <ModalOverlay />}
           <DialogPrimitive.Content
             ref={handleRef}
             style={positionerStyle}
-            className="opal-modal-positioner opal-modal-card"
-            data-height={height}
-            data-background={background}
+            className="opal-modal-positioner opal-modal-stack"
             {...positionerData}
             {...dialogEventHandlers}
           >
-            {children}
+            <div
+              className="opal-modal-card"
+              data-height={height}
+              data-background={background}
+            >
+              {children}
+            </div>
+            {bottomSlot && (
+              <div className="opal-modal-bottom-slot">{bottomSlot}</div>
+            )}
             <ModalExitSignal />
           </DialogPrimitive.Content>
-        )}
-      </DialogPrimitive.Portal>
+        </DialogPrimitive.Portal>
+      </ModalPortalContext.Provider>
     </ModalContext.Provider>
   );
 }

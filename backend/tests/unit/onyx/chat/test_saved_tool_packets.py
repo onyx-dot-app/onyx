@@ -1,5 +1,6 @@
 """Saved SDK results render without tool definitions; legacy history keeps its reader."""
 
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -41,6 +42,8 @@ from onyx.server.query_and_chat.streaming_models import (
     PacketException,
     PublishFilesEnd,
     PublishFilesStart,
+    PythonToolDelta,
+    PythonToolStart,
     ReasoningDelta,
     SearchToolDocumentsDelta,
     SectionEnd,
@@ -522,3 +525,40 @@ def test_legacy_deleted_tool_keeps_only_the_final_answer() -> None:
         p.obj.content for p in packets if isinstance(p.obj, AgentResponseDelta)
     ] == ["Saved answer"]
     assert not any("sensitive" in p.model_dump_json() for p in packets)
+
+
+def test_legacy_python_call_of_the_retired_tool_keeps_its_code_and_output() -> None:
+    response = ChatMessage(
+        message="Saved answer",
+        message_type=MessageType.ASSISTANT,
+        tool_calls=[
+            ToolCall(
+                tool_id=1,
+                tool_call_id="call",
+                turn_number=0,
+                tab_index=0,
+                tool_call_arguments={"code": "print(1)"},
+                legacy_response=json.dumps(
+                    {
+                        "stdout": "1\n",
+                        "stderr": "",
+                        "generated_files": [
+                            {"filename": "out.csv", "file_link": "/api/chat/file/out"}
+                        ],
+                    }
+                ),
+            )
+        ],
+    )
+    with Session() as session:
+        packets = translate_assistant_message_to_packets(
+            response, {}, session, child_responses={}
+        )
+    assert [p.obj for p in packets if isinstance(p.obj, PythonToolStart)] == [
+        PythonToolStart(code="print(1)")
+    ]
+    deltas = [p.obj for p in packets if isinstance(p.obj, PythonToolDelta)]
+    assert [(d.stdout, d.file_ids) for d in deltas] == [("1\n", ["out"])]
+    assert [
+        p.obj.content for p in packets if isinstance(p.obj, AgentResponseDelta)
+    ] == ["Saved answer"]

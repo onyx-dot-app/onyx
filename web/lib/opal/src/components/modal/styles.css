@@ -11,8 +11,9 @@
      and omits [data-viewport-centered].
    - .opal-modal-card: the bordered card that carries background and height.
 
-   Without a bottom slot, one element wears positioner + card. With one, the
-   positioner wraps a .opal-modal-stack column of card + slot.
+   The positioner is the dialog element: a .opal-modal-stack column of the
+   card and the optional bottom slot. Popups inside the modal portal into it,
+   so the card's overflow does not clip them.
    --------------------------------------------------------------------------- */
 
 .opal-modal-overlay {

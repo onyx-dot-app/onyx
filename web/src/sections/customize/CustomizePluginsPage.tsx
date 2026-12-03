@@ -43,6 +43,7 @@ import {
   type MemberPluginEntry,
 } from "@/lib/plugins/directory";
 import {
+  useNameInUseCopy,
   usePluginEnablement,
   type PluginEnablement,
   useRefreshPluginLists,
@@ -65,7 +66,6 @@ import { skillIcon } from "@/sections/customize/skillIcon";
 import AddMarketplaceModal from "@/sections/marketplaces/AddMarketplaceModal";
 import MarketplacesTable from "@/sections/marketplaces/MarketplacesTable";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
-import SkillSwitchModal from "@/sections/modals/skills/SkillSwitchModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import UploadPluginFlow from "@/sections/modals/plugins/UploadPluginFlow";
 import AdminSkillsTable from "@/sections/skills/AdminSkillsTable";
@@ -116,22 +116,21 @@ function PluginRow({
   const navigation = useNavigation();
   const panel = usePanel();
   const sourceOf = usePluginSource();
-  const [skill] = entry.skills;
+  const nameInUseCopy = useNameInUseCopy();
+  const { skill } = entry;
   const { blocked } = pluginSwitch(entry);
-  const enabled = skill ? enablement.enabledOf(skill) : false;
-  const busy = skill ? enablement.isPending(skill.id) : false;
+  const enabled = enablement.enabledOf(skill);
+  const busy = enablement.isPending(skill.id);
   const canToggle = blocked === null;
   const source = sourceOf(entry, group);
-  const heldBy = skill?.name_held_by ?? [];
-  const contents =
-    !enabled && heldBy.length > 0
-      ? t("plugins.nameHeld", { names: heldBy.join(", ") })
-      : skill && skill.needed_count > 0
-        ? t("plugins.integrations", {
-            available: skill.available_count,
-            needed: skill.needed_count,
-          })
-        : (entry.description ?? "");
+  const contents = skill.name_in_use
+    ? nameInUseCopy(skill.name_in_use)
+    : skill.needed_count > 0
+      ? t("plugins.integrations", {
+          available: skill.available_count,
+          needed: skill.needed_count,
+        })
+      : (entry.description ?? "");
   const menu: DropdownMenuItem[] = [
     ...(canToggle
       ? [
@@ -145,7 +144,7 @@ function PluginRow({
           },
         ]
       : []),
-    ...(skill && canShareSkill(skill)
+    ...(canShareSkill(skill)
       ? [
           {
             kind: "action" as const,
@@ -159,7 +158,7 @@ function PluginRow({
   ];
   return (
     <LineItemButton
-      icon={skill ? skillIcon(skill) : undefined}
+      icon={skillIcon(skill)}
       title={entry.name}
       titleMaxLines={1}
       description={
@@ -238,13 +237,9 @@ export default function CustomizePluginsPage() {
     userEmail,
     locale
   );
-  const enablement = usePluginEnablement(
-    skills.data?.customs ?? [],
-    skills.refresh,
-    (skill) => {
-      if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
-    }
-  );
+  const enablement = usePluginEnablement(skills.refresh, (skill) => {
+    if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
+  });
   const groups = groupPlugins(entries, { userEmail, query, status, locale });
   const shownCount = PLUGIN_GROUPS.reduce(
     (count, group) => count + groups[group].length,
@@ -261,7 +256,7 @@ export default function CustomizePluginsPage() {
   );
   const adminRows = entries
     .filter((entry) => shownGroups.has(entry.id))
-    .flatMap((entry) => entry.skills);
+    .map((entry) => entry.skill);
   const bulk = usePluginBulkActions({
     items: adminRows,
     enablement,
@@ -424,8 +419,7 @@ export default function CustomizePluginsPage() {
                 group={group}
                 enablement={enablement}
                 onSwitch={(target, enabled) => {
-                  const [skill] = target.skills;
-                  if (skill) void enablement.setEnabled(skill, enabled);
+                  void enablement.setEnabled(target.skill, enabled);
                 }}
                 onShare={setSharing}
               />
@@ -434,7 +428,6 @@ export default function CustomizePluginsPage() {
         ))
       )}
 
-      <SkillSwitchModal enablement={enablement} />
       <UploadPluginFlow open={uploading} onClose={() => setUploading(false)} />
       {turnedOn && (
         <PluginTurnOnModal

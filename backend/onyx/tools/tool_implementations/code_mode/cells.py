@@ -32,9 +32,7 @@ from onyx.agents.tools import (
     ToolOutcome,
     ToolProgress,
 )
-from onyx.chat.files import build_python_chat_files_from_search_docs
-from onyx.chat.models import StagedChatFiles
-from onyx.chat.tool_results import merged_chat_files, staged_result_details
+from onyx.chat.tool_results import merged_chat_files
 from onyx.context.search.models import SearchDocsResponse
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.llm.models import (
@@ -52,7 +50,6 @@ from onyx.tools.models import (
     ChatFile,
     CustomToolCallSummary,
     FileReadResult,
-    LlmPythonExecutionResult,
     ToolCallException,
     ToolContext,
     ToolExecutionError,
@@ -65,6 +62,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CellClosingReason,
     CellEvent,
     CellObserver,
+    CellWindow,
     ClosedStatus,
     CodeModeCall,
     CodeModeCallDetails,
@@ -230,6 +228,23 @@ def _bounded(text: str, max_chars: int) -> str:
     return truncate_output(text, max_chars, label="code mode call", keep_tail=True)
 
 
+def _saved_window[Window: CellWindow](
+    window: Window, stdout: StdoutCollector, max_chars: int
+) -> Window:
+    """Bound each output field for history. The collector accounts for dropped stdout."""
+    return window.model_copy(
+        update={
+            "stdout": stdout.cut(max_chars),
+            "result": None
+            if window.result is None
+            else _bounded(window.result, max_chars),
+            "error": None
+            if window.error is None
+            else _bounded(window.error, max_chars),
+        }
+    )
+
+
 def _bounded_details(
     details: CodeModeCallDetails | None, max_chars: int
 ) -> CodeModeCallDetails | None:
@@ -239,13 +254,6 @@ def _bounded_details(
         if len(text) <= max_chars:
             return details
         return details.model_copy(update={"tool_result": _bounded(text, max_chars)})
-    if isinstance(details, LlmPythonExecutionResult):
-        return details.model_copy(
-            update={
-                "stdout": _bounded(details.stdout, max_chars),
-                "stderr": _bounded(details.stderr, max_chars),
-            }
-        )
     if isinstance(details, SandboxExecResult):
         output = _bounded(details.output, max_chars)
         return details.model_copy(
@@ -561,9 +569,7 @@ def _unresumed_amendment(
             # The saved results do not keep the observation's budget.
             max_chars=DEFAULT_MAX_OUTPUT_CHARS,
             wait_name=wait_name,
-            saved_closing=closing.model_copy(
-                update={"stdout": stdout.cut(DEFAULT_MAX_OUTPUT_CHARS)}
-            ),
+            saved_closing=_saved_window(closing, stdout, DEFAULT_MAX_OUTPUT_CHARS),
             cell_calls=calls,
             end=end,
             discarded=discarded,
@@ -601,9 +607,7 @@ def _unresumed_amendment(
         call_id=observer.call_id,
         result=ToolResult(
             content=content.text,
-            details=details.model_copy(
-                update={"stdout": stdout.cut(observer.max_chars)}
-            ),
+            details=_saved_window(details, stdout, observer.max_chars),
             is_error=True,
             full_value=content.full_value,
         ),
@@ -1174,17 +1178,7 @@ class CodeCell:
             closing,
             max_chars=budget,
             wait_name=self._shape.wait_name,
-            saved_closing=closing.model_copy(
-                update={
-                    "stdout": self._stdout.cut(budget),
-                    "result": None
-                    if closing.result is None
-                    else _bounded(closing.result, budget),
-                    "error": None
-                    if closing.error is None
-                    else _bounded(closing.error, budget),
-                }
-            ),
+            saved_closing=_saved_window(closing, self._stdout, budget),
             cell_calls=self._cell_calls(final=True),
             end=end,
             discarded=self._discarded,
@@ -1331,22 +1325,10 @@ class CodeCell:
             tool_call_count=len(self._calls),
             lost_store_writes=self._lost_store_writes if observer.number == 0 else None,
         )
-        # The saved observation keeps each part within about the budget.
-        saved = details.model_copy(
-            update={
-                "stdout": self._stdout.cut(budget),
-                "result": None
-                if details.result is None
-                else _bounded(details.result, budget),
-                "error": None
-                if details.error is None
-                else _bounded(details.error, budget),
-            }
-        )
         cut = ObservationCut(
             call_id=observer.invocation.call_id,
             details=details,
-            saved=saved,
+            saved=_saved_window(details, self._stdout, budget),
             max_chars=budget,
             cell_calls=self._cell_calls(final=final),
             end=end,
@@ -1813,16 +1795,6 @@ class CodeCell:
         finally:
             if cites:
                 self._citations.release(used)
-        if context.python_stages_search_files:
-            known = {file.file_id for file in context.chat_files if file.file_id}
-            staged = staged_result_details(
-                result.details, known, build_python_chat_files_from_search_docs
-            )
-            if isinstance(staged, StagedChatFiles):
-                with self._lock:
-                    self._staged_files = merged_chat_files(
-                        self._staged_files, staged.staged_files
-                    )
         # Bounded before the lock; `_record` cuts it further once the cell's
         # budget is spent.
         ended = _bounded_call(

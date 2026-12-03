@@ -188,6 +188,7 @@ class ReindexPortManager:
             print(
                 f"Waiting for the occupied index name to be reclaimed: {elapsed:.1f}s"
             )
+            # Each refused POST restarts the reclaim, so retry slowly.
             time.sleep(5)
 
     @staticmethod
@@ -260,7 +261,7 @@ class ReindexPortManager:
                     f"Reindex port did not complete within {timeout}s: {progress}"
                 )
             print(f"Waiting for reindex port: {progress} elapsed={elapsed:.1f}s")
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def wait_for_swap(
@@ -286,4 +287,4 @@ class ReindexPortManager:
                     f"Index swap did not happen within {timeout}s "
                     f"(still {original_index_name})"
                 )
-            time.sleep(5)
+            time.sleep(1)

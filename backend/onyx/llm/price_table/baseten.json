@@ -81,6 +81,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-07-31",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -140,6 +141,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-09-10",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -230,6 +232,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-09-10",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -348,6 +351,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-06-04",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -407,6 +411,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-08-05",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -496,6 +501,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-06-13",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true

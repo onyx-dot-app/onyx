@@ -82,6 +82,14 @@ GOOGLE_DRIVE_PERMISSION_GROUP_SYNC_FREQUENCY = int(
 
 
 #####
+# Gmail
+#####
+
+# In seconds. A removed reader keeps the group's mail until the next sync.
+GMAIL_PERMISSION_GROUP_SYNC_FREQUENCY = 5 * 60
+
+
+#####
 # GitHub
 #####
 # In seconds, default is 5 minutes
@@ -190,6 +198,20 @@ EGNYTE_PERMISSION_DOC_SYNC_FREQUENCY = int(
 # In seconds, default 6 hours. Each run costs one API call per custom group.
 EGNYTE_PERMISSION_GROUP_SYNC_FREQUENCY = int(
     os.environ.get("EGNYTE_PERMISSION_GROUP_SYNC_FREQUENCY") or 6 * 60 * 60
+)
+
+#####
+# Zendesk
+#####
+# In seconds, default 6 hours. A run reads the ticket export (1,000 tickets per
+# request) or every article, plus each ticket's comments with grant_end_users.
+ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY = int(
+    os.environ.get("ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY") or 6 * 60 * 60
+)
+# In seconds, default 6 hours. A run reads every user (100 per request) and
+# every group and organization membership.
+ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY = int(
+    os.environ.get("ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY") or 6 * 60 * 60
 )
 
 #####

@@ -185,7 +185,14 @@ function useModalClose(onClose?: () => void): (() => void) | undefined {
   return toggle ? close : onClose;
 }
 
+/**
+ * The open modal's dialog element, or null outside a modal. Popups inside a
+ * modal portal into it, so they stay inside the dialog's focus trap.
+ */
+const ModalPortalContext = createContext<HTMLElement | null>(null);
+
 export {
+  ModalPortalContext,
   useCreateModal,
   useModal,
   useModalClose,

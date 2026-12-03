@@ -30,12 +30,12 @@ with the model of the default agent.
 The run uses the current Onyx permissions and company knowledge access of the task owner.
 
 The run can use only the [integrations](/overview/core_features/plugins) that you turn on for the task.
-Tasks can use MCP servers, OpenAPI and GraphQL integrations,
-and built-in [Craft Apps](/overview/core_features/craft_apps).
-A custom Craft App with URL patterns has no tools in chat, and you cannot turn it on for a new task.
-If a task already has one turned on, the task form still shows it, but runs cannot use it.
-Each request to the app needs approval. A command in a run cannot stop for an approval card,
-and the app has no chat tool that could ask instead. Onyx refuses the request.
+Tasks can use MCP servers, OpenAPI and GraphQL integrations, and built-in [Apps](/admins/plugins/apps).
+A [URL-pattern App](/admins/plugins/apps#url-pattern-apps) has no tools in chat,
+and you cannot turn it on for a new task. If a task already has one turned on, the task form still shows it,
+but runs cannot use it as a tool. A command in a run can still send a request to the app's URLs.
+If the request's action is not **Blocked**, it would need approval,
+but a run has no client that shows an approval card for a command. Onyx refuses the request.
 
 Each run starts in a new chat,
 so it does **not** inherit the messages or attachments of the chat where you tested the prompt.
@@ -49,7 +49,11 @@ Put the information that the run needs in the prompt, or point the prompt to com
 
 ## Create a Scheduled Task
 
-Open **Scheduled Tasks** in the sidebar of the chat app, then select **New Task**.
+Select **Scheduled** in the rail at the left of the app, then select **New Task** in the sidebar.
+
+To start from an example, select a suggestion on the **Scheduled** page,
+such as **Industry news** or **Morning briefing**. The form opens with a name, a prompt, and a schedule filled in.
+Replace the text in square brackets, such as `[your industry]`, before you save.
 
 <Steps>
   <Step title="Name the task and write a self-contained prompt">
@@ -154,8 +158,9 @@ The next scheduled run then runs as usual.
 
 ## Review run history
 
-Open a task to see its **Runs** and its **Overview**. A blue dot on **Scheduled Tasks** in the sidebar, on a task,
-and on a run marks runs that you have not opened. **Mark all viewed** clears the dots of a task.
+Open a task from the **Scheduled** sidebar to see its **Runs** and its **Overview**.
+A blue dot on **Scheduled** in the rail, on a task in the sidebar, and on a run marks runs that you have not opened.
+**Mark all viewed** clears the dots of a task.
 
 Select a run to open its chat. A banner at the top of the chat names the task.
 A run that is still running shows its progress in the chat. Queued runs do not have a chat yet,
@@ -183,7 +188,7 @@ Stop does not cancel a run that waits for approval. Reject the action, or wait f
 
 ## Manage a task
 
-Open the actions menu of a task to use these actions:
+Open the actions menu of a task in the **Scheduled** sidebar to use these actions:
 
 | Action       | What it does                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------- |
@@ -195,10 +200,8 @@ Open the actions menu of a task to use these actions:
 
 Deleting a task does not cancel a run that is already queued or running.
 
-On the page of a task, the **Run on schedule** switch pauses and resumes the task.
-
-To find a task, search by name in the task list. Use the filter to show only active tasks, paused tasks,
-or tasks with new results.
+On the page of a task, **Run once** and **Edit** are buttons in the header.
+The **Run on schedule** switch pauses and resumes the task. **Delete** is in the actions menu of the page.
 
 ## Troubleshooting
 

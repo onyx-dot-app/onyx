@@ -1,7 +1,10 @@
 "use client";
 
 import type { Route } from "next";
-import { listSourceMetadata } from "@/lib/connectors/utils";
+import {
+  listSourceMetadata,
+  sourceMatchesSearch,
+} from "@/lib/connectors/utils";
 import {
   SourceCategory,
   SourceMetadata,
@@ -100,11 +103,8 @@ export default function ConnectorsPage() {
   const filterSources = useCallback(
     (sources: SourceMetadata[]) => {
       if (!searchTerm) return sources;
-      const lowerSearchTerm = searchTerm.toLowerCase();
-      return sources.filter(
-        (source) =>
-          source.displayName.toLowerCase().includes(lowerSearchTerm) ||
-          source.category.toLowerCase().includes(lowerSearchTerm)
+      return sources.filter((source) =>
+        sourceMatchesSearch(source, searchTerm)
       );
     },
     [searchTerm]

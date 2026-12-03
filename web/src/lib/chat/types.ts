@@ -22,6 +22,8 @@ export const MAX_MENTIONS_PER_MESSAGE = 20;
  * accepted. */
 export interface RecordedSkillMention extends SkillMention {
   version_id: string;
+  /** The skill's folder in the plugin version; "" for a standalone skill. */
+  path: string;
 }
 
 /** A mention as its question's turn resolved it. Mirrors `RecordedMention`

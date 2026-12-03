@@ -93,7 +93,7 @@ Onyx being a fully functional app, relies on some external software, specificall
 
 ### Backend: Python Requirements
 
-We use [uv](https://docs.astral.sh/uv/) and recommend creating a [virtual environment](https://docs.astral.sh/uv/pip/environments/#using-a-virtual-environment).
+Install the version of [uv](https://docs.astral.sh/uv/) specified by `tool.uv.required-version` in `pyproject.toml`. Create a [virtual environment](https://docs.astral.sh/uv/pip/environments/#using-a-virtual-environment).
 
 ```bash
 uv venv .venv --python 3.13

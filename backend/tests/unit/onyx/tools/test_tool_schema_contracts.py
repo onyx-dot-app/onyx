@@ -27,7 +27,6 @@ from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
 )
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.models import WebSearchProvider
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
@@ -75,7 +74,6 @@ def _check_closed_objects(schema: JsonValue) -> None:
                 KnowledgeGraphTool,
                 MemoryTool,
                 OpenURLTool,
-                PythonTool,
                 SearchTool,
                 WebSearchTool,
             )
@@ -198,12 +196,6 @@ _STRINGS: dict[str, JsonValue] = {"type": "array", "items": _STRING}
                     "images or from prior generate_image tool responses. Use null "
                     "for a fresh, unrelated generation.",
                 ),
-            ),
-        ),
-        (
-            PythonTool,
-            _strict_parameters(
-                code={**_STRING, "description": "Python source code to execute"}
             ),
         ),
     ],

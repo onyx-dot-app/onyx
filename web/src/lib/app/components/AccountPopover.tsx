@@ -266,28 +266,20 @@ function useAboutView(): DropdownView {
   };
 }
 
-interface NotificationsPageProps {
-  onShowBuildIntro?: () => void;
-}
-
 /** The notifications page, one row holding the panel; back pops, a pick closes. */
-function NotificationsPage({ onShowBuildIntro }: NotificationsPageProps) {
+function NotificationsPage() {
   const views = useDropdownViews();
   return (
     <NotificationsPopover
       onClose={() => views.pop()}
       onNavigate={() => views.close()}
-      onShowBuildIntro={onShowBuildIntro}
     />
   );
 }
 
-export interface SettingsProps {
-  onShowBuildIntro?: () => void;
-}
-
-export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
+export default function AccountPopover() {
   const t = useTranslations("accountPopover");
+  const tSidebar = useTranslations("sidebar");
   const folded = useSidebarFolded();
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, userResolution } = useUser();
@@ -334,7 +326,7 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
         onSecondary: focusNotificationsPage,
         render: ({ props }) => (
           <div {...props} ref={notificationsPageRef}>
-            <NotificationsPage onShowBuildIntro={onShowBuildIntro} />
+            <NotificationsPage />
           </div>
         ),
       },
@@ -359,7 +351,7 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
         <div id="onyx-user-dropdown">
           <SidebarTab
             icon={(props) => (
-              <div className="w-[16px] flex flex-col justify-center items-center">
+              <Section width={1} height="auto" className="relative">
                 <UserAvatar
                   {...props}
                   name={getUserAddressedName(user)}
@@ -367,7 +359,22 @@ export default function AccountPopover({ onShowBuildIntro }: SettingsProps) {
                   imageUrl={buildUserProfileImageUrl(user)}
                   size={props.size}
                 />
-              </div>
+                {/* Folded, the label and its count are hidden; a dot on the
+                    avatar keeps unread notifications visible. */}
+                {folded && undismissedCount > 0 && (
+                  <Section
+                    width="auto"
+                    height="auto"
+                    className="absolute -top-0.5 -end-0.5"
+                    role="img"
+                    aria-label={tSidebar("notifications.unreadCount.label", {
+                      count: undismissedCount,
+                    })}
+                  >
+                    <SvgNotificationBubble size={6} />
+                  </Section>
+                )}
+              </Section>
             )}
             rightChildren={
               undismissedCount ? (

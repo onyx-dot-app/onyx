@@ -285,6 +285,7 @@
           "text"
         ]
       },
+      "mode": "chat",
       "name": "Inkling 2 Mini",
       "open_weights": true,
       "reasoning": true,

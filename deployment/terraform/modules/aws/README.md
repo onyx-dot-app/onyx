@@ -265,9 +265,13 @@ Inputs (common):
 - Optional OpenSearch controls such as `enable_opensearch`, sizing, credentials, and log retention
 - `alarm_actions`: SNS topic ARNs for the CloudWatch alarms created by the data-plane modules. Empty (the default) leaves the alarms in place but notifying nothing
 - `manage_core_addons` (default false): set true for a new cluster. See "Core addons on new clusters" under `eks`
-- Optional extras: `enable_upload_bucket`, `enable_gpu_node`, `enable_network_policy`, `enable_craft`
-- `enable_sandbox_archive_bucket` (default false): a bucket for Craft sandbox
-  session archives. See "Sandbox archive bucket" below
+- Optional extras: `enable_upload_bucket`, `enable_gpu_node`, `enable_network_policy`
+- `enable_craft` (default true): the sandbox node group. With the default
+  `craft_sandbox_runtime = "auto"` it is a Firecracker group. See "Chat
+  sandboxes on Firecracker" below
+- `enable_sandbox_archive_bucket` (default false): a bucket reserved for chat
+  sandbox session archives. No Onyx service writes to it yet. See "Sandbox
+  archive bucket" below
 
 ### `vpc`
 - Builds a VPC sized for EKS with multiple private and public subnets
@@ -344,7 +348,9 @@ Terraform resource, and Terraform would replace the running CNI.
 #### Sandbox archive bucket
 
 `onyx` creates a second `s3` instance when `enable_sandbox_archive_bucket` is
-true. The bucket holds Craft sandbox session archives:
+true. The bucket is reserved for chat sandbox session archives. No Onyx
+service writes to it yet: session saves go to the normal Onyx file store. The
+bucket has:
 
 - Its own KMS key (`create_kms_key = true`), with rotation
 - Public access blocked, TLS required, versioning on
@@ -368,6 +374,18 @@ true. The bucket holds Craft sandbox session archives:
 
 These modules were realigned with the versions Onyx runs in production. If you
 applied an earlier revision, note the following before your next `terraform apply`.
+
+**Onyx v6: the sandbox node group is on by default.** `enable_craft` now
+defaults to true and `craft_sandbox_runtime` to `"auto"`, which picks
+Firecracker on the default `m8i.2xlarge`. The sandbox disk IOPS and throughput
+now default to 6000 and 500 with Firecracker. Before you apply:
+
+- For no sandbox nodes, set `enable_craft = false`.
+- To keep an existing pod sandbox group, set `craft_sandbox_runtime = "pod"`.
+  Otherwise the group gets the `onyx.app/kvm` taint and EKS rolls its nodes,
+  and pod sandboxes no longer schedule there.
+- To keep the old disk values, set `craft_sandbox_node_disk_iops = 3000` and
+  `craft_sandbox_node_disk_throughput = 125`.
 
 **Renamed resources are handled for you.** The modules ship `moved` blocks that
 relabel state in place, so the plan shows moves rather than destroy/create:
@@ -437,7 +455,7 @@ to the renamed upstream inputs:
 **The `eks` module keeps the v20 node group defaults.** Upstream v21 changed
 them, which would roll every node. The module pins the v20 values: IMDS hop
 limit 2, detailed monitoring on, no automatic move to the latest AMI release,
-and no EFA-only network interfaces. The Craft sandbox group keeps hop limit 1.
+and no EFA-only network interfaces. The sandbox group keeps hop limit 1.
 
 **Expected plan changes:**
 - One move: the cluster role's `AmazonEKSVPCResourceController` attachment.
@@ -475,29 +493,27 @@ Notes:
 - The EKS module can create an IRSA role plus a Kubernetes `ServiceAccount` named `onyx-s3-access` (by default in namespace `onyx`) when `s3_bucket_names` is provided. Use that service account in the Helm chart to avoid static S3 credentials.
 - If you prefer MinIO inside the cluster, leave `minio.enabled=true` (default) and skip IRSA.
 
-### Onyx Craft on EKS
+### Chat sandboxes on EKS
 
-Terraform creates the AWS resources for Craft. Helm creates the Craft Kubernetes
-objects. With `ENABLE_CRAFT=true`, the chart creates the `onyx-sandboxes` namespace, the `sandbox`
-ServiceAccount, the sandbox RBAC, the sandbox proxy, and the sandbox NetworkPolicies.
+Terraform creates the AWS resources for chat sandboxes. Helm creates the Kubernetes
+objects. With `craft.sandboxRuntime` `auto` (the default), `firecracker` or `pod`, the chart
+creates the `onyx-sandboxes` namespace, the `sandbox` ServiceAccount, the sandbox RBAC,
+the sandbox proxy, and the sandbox NetworkPolicies.
 
-- **Sandbox nodes.** `enable_craft = true` adds a node group labeled
+- **Sandbox nodes.** `enable_craft` (default true) adds a node group labeled
   `onyx.app/workload=sandbox` and tainted `workload=sandbox:NoSchedule`, with IMDSv2
   and hop limit 1. Sandbox pods select that label and tolerate that taint.
   Other nodes with the same label, taint, and IMDS settings also work.
   Do not attach the EKS primary cluster security group to these nodes. Nodes must
   have exactly one security group tagged `kubernetes.io/cluster/<name>`.
-- **Snapshots.** The API server and Celery workers store sandbox snapshots through
-  the normal Onyx file store. Craft needs no extra bucket or IAM role. The `sandbox`
+- **Session saves.** The API server and Celery workers store sandbox session saves through
+  the normal Onyx file store. Sandboxes need no extra bucket or IAM role. The `sandbox`
   ServiceAccount has no IRSA annotation and does not mount a token.
 - **Sandbox proxy.** The proxy reads Postgres and Redis on each request, so it
   needs the same endpoints and network access as the API server. With RDS IAM
   auth, add the rendered proxy ServiceAccount name (`onyx-sandbox-proxy` for
   release `onyx`) to `irsa_additional_service_account_names`, and annotate it
   through `sandboxProxy.serviceAccount.annotations` with `workload_irsa_role_arn`.
-- **Push key.** Set `auth.sandboxPushSecret.enabled=true` and give it an Ed25519
-  private key. The comment above `sandboxPushSecret` in the chart's `values.yaml`
-  shows how to generate one.
 - **Manually created objects.** Helm does not install over sandbox RBAC or
   ServiceAccounts that lack Helm ownership metadata. With no sandboxes running,
   delete those objects, then run `helm upgrade`.
@@ -515,20 +531,46 @@ To tear down a cluster, run `helm uninstall` before `terraform destroy`. If dest
 fails with `DependencyViolation`, delete orphaned `aws-K8S-*` network interfaces
 that the VPC CNI left, then run destroy again.
 
-### Craft sandboxes on Firecracker
+### Chat sandboxes on Firecracker
 
-Craft can run each sandbox as a Firecracker microVM instead of a pod. This
-needs `/dev/kvm` on the sandbox nodes. Set it on the sandbox node group:
+Chat sandbox tools run each sandbox as a Firecracker microVM. This
+needs `/dev/kvm` on the sandbox nodes. The defaults make a Firecracker group:
 
 ```hcl
-enable_craft                       = true
-craft_sandbox_runtime              = "firecracker"
-craft_sandbox_node_instance_types  = ["m8i.2xlarge"]
-craft_sandbox_node_disk_iops       = 6000
-craft_sandbox_node_disk_throughput = 500
+enable_craft                      = true           # default
+craft_sandbox_runtime             = "auto"         # default
+craft_sandbox_node_instance_types = ["m8i.2xlarge"] # default
 ```
 
-With `"firecracker"`, the `eks` module:
+`"auto"` picks `"firecracker"` when every type in
+`craft_sandbox_node_instance_types` can run it (see the table below), and
+`"pod"` when one cannot. Set `"firecracker"` to make the plan fail on a type
+that cannot run it. Set `"pod"` to keep a pod sandbox group. Set
+`enable_craft = false` for no sandbox nodes.
+
+The `craft_sandbox_runtime` output gives the runtime that the module picked.
+The `sandbox_helm_values` output gives the Onyx chart values that match it, so
+you set the runtime in Terraform only. Expose it in your root module:
+
+```hcl
+output "sandbox_helm_values" {
+  value = module.onyx.sandbox_helm_values
+}
+```
+
+Then pass it to Helm:
+
+```bash
+terraform output -raw sandbox_helm_values > sandbox-values.yaml
+helm upgrade --install onyx onyx/onyx -n onyx -f values.yaml -f sandbox-values.yaml
+```
+
+For a Firecracker group the output is `craft.sandboxRuntime: auto`, the chart
+default. The chart then runs the host agent on the `onyx.app/kvm=true` nodes.
+The chart defaults select and tolerate the labels and taints below, so you set
+no node values.
+
+With the Firecracker runtime, the `eks` module:
 
 - turns on nested virtualization in the launch template (non-metal types only);
 - adds the label `onyx.app/kvm=true` and the taint `onyx.app/kvm=true:NoSchedule`;
@@ -538,8 +580,8 @@ With `"firecracker"`, the `eks` module:
 - keeps IMDSv2 with hop limit 1.
 
 Kubelet does not count microVM memory, so only the Firecracker host agent and
-the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes and the
-sandbox image prepuller do not run on these nodes. To keep pod sandboxes, add a
+the preflight check tolerate the `onyx.app/kvm` taint. Pod sandboxes do not run
+on these nodes. To keep pod sandboxes, add a
 small pod sandbox group next to the Firecracker group:
 
 ```hcl
@@ -554,21 +596,19 @@ This group has the label `onyx.app/workload=sandbox` and the taint
 `craft_sandbox_node_disk_size_gb` with baseline gp3 (3000 IOPS, 125 MiB/s).
 EKS updates the taints of an existing node group in place; it does not replace
 the nodes. `NoSchedule` does not evict running pods, and the new pod group does
-not move them. Pod sandboxes and the prepuller pod that already run on a
-Firecracker node stay there until they stop. Let those sandboxes finish, delete
-the prepuller pod on that node, and check that no such pod is left:
+not move them. Pod sandboxes that already run on a Firecracker node stay there
+until they stop. Let those sandboxes finish, and check that no such pod is left:
 
 ```bash
 kubectl get pods -n onyx-sandboxes -o wide --field-selector spec.nodeName=<firecracker node>
 ```
 
-The default, `"pod"`, leaves the group as it is. A change to
-`craft_sandbox_runtime` makes a new launch template version (user data, and
-nested virtualization on non-metal types), so EKS rolls the sandbox nodes.
-`craft_sandbox_node_disk_iops` and `_throughput` set the gp3 root
-volume (defaults 3000 and 125). The tested values for Firecracker are 6000 and
-500 MiB/s. The AL2023 root filesystem is XFS with reflink, so no extra disk is
-needed.
+A change of the picked runtime makes a new launch template version (user data,
+and nested virtualization on non-metal types), so EKS rolls the sandbox nodes.
+`craft_sandbox_node_disk_iops` and `_throughput` set the gp3 root volume. Null
+(the default) gives the tested Firecracker values, 6000 IOPS and 500 MiB/s, and
+3000 and 125 for the pod runtime. The AL2023 root filesystem is XFS with
+reflink, so no extra disk is needed.
 
 Node requirements:
 
@@ -580,9 +620,9 @@ Node requirements:
 | Capacity | On-demand | Spot |
 | `vm.max_map_count` | `1048576` or more (set by the module) | The AL2023 default `524288` |
 
-The module refuses a blocked type, and a group that mixes `.metal` and
-nested virtualization types. Keep `craft_sandbox_runtime = "pod"` on Graviton,
-AMD, or older Intel non-metal sandbox nodes.
+With `"firecracker"`, the module refuses a blocked type, and a group that
+mixes `.metal` and nested virtualization types. With `"auto"`, these groups get
+the pod runtime.
 
 ## Workflow tips
 - First apply can be infra-only; once EKS is active, install the Helm chart.

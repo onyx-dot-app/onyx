@@ -177,18 +177,22 @@ celery_shared:
 Onyx pods use the `default` ServiceAccount of the namespace. To change this, set `serviceAccount.create` to `true`,
 or set `serviceAccount.name`.
 
-- With [Craft](/deployment/local/craft_kubernetes), the API server and the Scheduled Task worker use their
-  ServiceAccount token to manage sandbox pods. Keep `serviceAccount.automount: true`.
-- Without Craft, Onyx pods do not call the Kubernetes API. You can create a dedicated ServiceAccount without a token:
+- With [chat sandbox pods](/deployment/local/kubernetes#chat-sandboxes) (on by default in Onyx v6 and later),
+  the API server and the Celery workers use their ServiceAccount token to manage the pods.
+  Keep `serviceAccount.automount: true`.
+- Without chat sandbox pods (`harnessSandbox.enabled: false`, or `craft.sandboxRuntime: off`),
+  the API server and the Celery workers do not call the Kubernetes API, unless `logExport.kubernetes.enabled` is `true`.
+  Then the API server reads pod logs and events for the log export, and it needs its token. If both are off,
+  you can create a dedicated ServiceAccount without a token. The sandbox proxy,
+  which runs with Firecracker or with sandbox pods, uses its own ServiceAccount (`sandboxProxy.serviceAccount`),
+  so this setting does not change it:
 
 ```yaml values.yaml
-# Only when Craft is off
+# Only when chat sandbox pods and Kubernetes log export are off
 serviceAccount:
   create: true
   automount: false
 ```
-
-Code Interpreter has its own ServiceAccount. It needs its token to create executor pods.
 
 ## Other defaults to keep
 
@@ -200,8 +204,8 @@ Code Interpreter has its own ServiceAccount. It needs its token to create execut
 
 The chart does not create NetworkPolicies for Onyx pods. It creates policies only for sandboxes:
 
-- Code Interpreter executor pods get a policy that denies all egress.
-- Craft sandbox pods can reach only DNS and the sandbox proxy.
+- Chat sandbox pods can reach only DNS and the sandbox proxy.
+- Only the API server and the Celery workers that manage sandboxes can reach the daemon port of chat sandbox pods.
 
 The example below applies default deny to the Onyx namespace and then allows the traffic that Onyx needs.
 
@@ -209,13 +213,10 @@ The example below applies default deny to the Onyx namespace and then allows the
   This is an example, not a tested policy. Change it for your cluster before you apply it:
 
   - Your CNI must enforce NetworkPolicies.
-  - Change namespace names, the ingress controller namespace, and the Kubernetes API address.
+  - Change namespace names and the ingress controller namespace.
   - If you use external services, allow their ports (for example, `5432` and `6379`).
-  - The example does not cover Craft. Craft needs more rules.
+  - The example does not cover chat sandbox pods. They need more rules.
 </Warning>
-
-Each allow policy excludes Code Interpreter executor pods with the `component` selector. NetworkPolicies add together,
-so an allow rule that selects executor pods gives user code network access.
 
 ```yaml onyx-network-policies.yaml
 # 1. Deny all traffic by default.
@@ -235,11 +236,7 @@ metadata:
   name: allow-namespace-and-dns
   namespace: onyx
 spec:
-  podSelector:
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
+  podSelector: {}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
@@ -265,11 +262,7 @@ metadata:
   name: allow-ingress-controller
   namespace: onyx
 spec:
-  podSelector:
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
+  podSelector: {}
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -285,11 +278,7 @@ metadata:
   name: allow-https-egress
   namespace: onyx
 spec:
-  podSelector:
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
+  podSelector: {}
   policyTypes: [Egress]
   egress:
     - to:
@@ -298,31 +287,7 @@ spec:
             except: [169.254.169.254/32]
       ports:
         - { protocol: TCP, port: 443 }
----
-# 5. Allow Code Interpreter to reach the Kubernetes API to create executor pods.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: allow-code-interpreter-kube-api
-  namespace: onyx
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: code-interpreter
-    matchExpressions:
-      - key: component
-        operator: NotIn
-        values: [executor, session]
-  policyTypes: [Egress]
-  egress:
-    - to:
-        - ipBlock:
-            cidr: 10.0.0.1/32  # Your Kubernetes API server address
-      ports:
-        - { protocol: TCP, port: 443 }
 ```
-
-To find the Kubernetes API address, run `kubectl get endpoints kubernetes -n default`. Some clusters use port `6443`.
 
 Policy 3 assumes an ingress controller in the `ingress-nginx` namespace. The bundled NGINX (`nginx.enabled` is `true`)
 runs in the Onyx namespace and receives traffic from the load balancer. In that case,

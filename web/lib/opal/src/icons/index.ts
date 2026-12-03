@@ -17,6 +17,7 @@ export { default as SvgZipFile } from "@opal/icons/zip-file";
 export { default as SvgActivity } from "@opal/icons/activity";
 export { default as SvgActivitySmall } from "@opal/icons/activity-small";
 export { default as SvgAddLines } from "@opal/icons/add-lines";
+export { default as SvgAgent } from "@opal/icons/agent";
 export { default as SvgAlertCircle } from "@opal/icons/alert-circle";
 export { default as SvgAlertTriangle } from "@opal/icons/alert-triangle";
 export { default as SvgArrowDownCircle } from "@opal/icons/arrow-down-circle";

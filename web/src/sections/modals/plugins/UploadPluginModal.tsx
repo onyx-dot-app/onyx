@@ -28,6 +28,7 @@ import type { SkillCreationDraft } from "@/lib/skills/creationDraft";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import SkillBundlePicker from "@/sections/skills/SkillBundlePicker";
 import TakenNameField, { canUseName } from "@/sections/skills/TakenNameField";
+import { FetchError, fetchErrorDetail } from "@/lib/fetcher";
 
 type UploadStep =
   | { step: "pick"; bundle: PreparedSkillBundle | null }
@@ -44,6 +45,9 @@ type UploadStep =
 
 interface UploadPluginModalProps {
   open: boolean;
+  /** Upload a new version of this plugin instead of the plugin that the
+   * manifest name picks. */
+  pluginId?: string;
   onClose: () => void;
   onContinueSkill: (draft: SkillCreationDraft) => void;
   onSaved: (result: PluginUploadResult, needsAttention: boolean) => void;
@@ -105,12 +109,12 @@ function PluginPreview({
         outerPadding={1}
         innerPadding={1}
         title={
-          target.kind === "new_version"
-            ? t("target.newVersion", {
+          target.kind === "new_plugin"
+            ? t("target.newPlugin", { name: name || target.plugin_name })
+            : t(preview.unchanged ? "target.unchanged" : "target.newVersion", {
                 name: target.plugin_name,
                 version: target.version_number,
               })
-            : t("target.newPlugin", { name: name || target.plugin_name })
         }
         bottomChildren={
           showSaveAsNew ? (
@@ -135,17 +139,6 @@ function PluginPreview({
           takenNames={takenNames}
           disabled={busy}
           onChange={onNameChange}
-        />
-      )}
-      {preview.name_conflicts.length > 0 && (
-        <MessageCard
-          variant="warning"
-          outerPadding={1}
-          innerPadding={1}
-          title={t(
-            preview.target.kind === "new_version" ? "willClash" : "willBeOff",
-            { names: preview.name_conflicts.join(", ") }
-          )}
         />
       )}
       {preview.skills.length > 0 && (
@@ -219,6 +212,7 @@ function UploadPluginModalContent({
   onClose,
   onContinueSkill,
   onSaved,
+  pluginId,
   onBusyChange,
 }: Omit<UploadPluginModalProps, "open"> & {
   onBusyChange: (busy: boolean) => void;
@@ -246,6 +240,8 @@ function UploadPluginModalContent({
   }
 
   function failure(caught: Error | null, fallback: string): string {
+    if (caught instanceof FetchError)
+      return fetchErrorDetail(caught) ?? fallback;
     return caught?.message || fallback;
   }
 
@@ -254,10 +250,17 @@ function UploadPluginModalContent({
     setError(null);
     try {
       if ((await pluginUploadKind(bundle)) === "skill") {
+        if (pluginId) {
+          setState({ step: "pick", bundle });
+          setError(t("skillOnly.notAVersion"));
+          return;
+        }
         setState({ step: "skill", bundle });
         return;
       }
-      const preview = await inspectPluginUpload(bundle.file, saveAsNew);
+      const preview = await inspectPluginUpload(bundle.file, saveAsNew, {
+        pluginId,
+      });
       const { target } = preview;
       setState({
         step: "plugin",
@@ -309,11 +312,10 @@ function UploadPluginModalContent({
     setBusy("save");
     setError(null);
     try {
-      const result = await savePluginUpload(
-        step.bundle.file,
-        step.saveAsNew,
-        step.takenNames.length > 0 ? step.name : undefined
-      );
+      const result = await savePluginUpload(step.bundle.file, step.saveAsNew, {
+        pluginId,
+        name: step.takenNames.length > 0 ? step.name : undefined,
+      });
       onSaved(
         result,
         result.enabled && needsAttention(result.plugin.plugin?.needs ?? [])
@@ -441,6 +443,7 @@ function UploadPluginModalContent({
 
 export default function UploadPluginModal({
   open,
+  pluginId,
   onClose,
   onContinueSkill,
   onSaved,
@@ -451,6 +454,7 @@ export default function UploadPluginModal({
       <Modal.Content width="md" maxHeight="85dvh">
         {open && (
           <UploadPluginModalContent
+            pluginId={pluginId}
             onClose={onClose}
             onContinueSkill={onContinueSkill}
             onSaved={onSaved}

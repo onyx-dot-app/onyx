@@ -5,6 +5,41 @@ It is highly recommended for all engineers contributing to this flow to be famil
 
 > Note: it is assumed the reader is familiar with the Onyx product and features such as Projects, User files, Citations, etc. 
 
+## Prompt visualizer
+
+From the repository root, start the local developer tool with the backend environment:
+
+```sh
+.venv/bin/uvicorn scripts.prompt_visualizer.app:app --app-dir backend --port 8765 --reload --reload-dir backend
+```
+
+Open the [prompt visualizer](http://127.0.0.1:8765) and choose **Chat** or **Deep Research**.
+
+**Default chat** starts a new conversation for a returning user in a connected workspace. The sample includes indexed documents, a web search provider, and interactive chat with delegation. In **Fixed context**, inspect the user's profile, saved preference for short checklists, and memory about maintaining the release checklist. Select **Conversation → History → Follow-up** to include an earlier exchange.
+
+**Instructions → Firecracker VMs** starts on for Default chat. Switch it off to compare the same request without the sandbox shell, browser, file editing, and artifact tools. The preview builds tool definitions locally.
+
+Switch **Code mode** at any stage to compare the same chat with code mode on or off. The walkthrough starts with it on to match the local development stack. Select **Final model input → Offered tools** to inspect the direct schemas and any functions exposed through code mode.
+
+Open **Sample flows** to explore a chat scenario.
+
+- **Chat setup** includes the default connected workspace, an empty workspace, a workspace with all sample chat tools, a personalized project, and a compacted attachment.
+- **Web research** follows ordinary chat after a web search. Its branches show a generated image, a child result with a citation, and the last cycle.
+- **MCP release lookup** adds five Release desk tools to the full sample chat tool set. Select **Before lookup** to inspect the available tools. Select **After lookup** to see the call and its result. The sample keeps your code mode selection. This coverage sample includes both the Lite file reader and full-deployment internal search. A live deployment offers the tools available in its configuration.
+
+**Deep Research** follows the clarification, planning, delegation, worker, and final report requests. Select a phase to inspect its messages and tools. The worker sees its delegated task and search results. The parent receives the worker's findings for the final report.
+
+In **Chat**, change **Model input → Provider** to compare the OpenAI and Claude tool shapes.
+Open **Assembly source** to see which lines ran. Select **Copy path link** to share your stage and settings.
+
+The visualizer uses the current checkout's chat builders with sample users, history, skills, files and tool results.
+The Release desk example uses fixed MCP discovery schemas and a sample lookup result.
+The compaction example supplies a sample summary. The final view stops at Onyx's provider message preparation,
+before LiteLLM sends the request. Tool definitions and transport options are separate from the displayed messages.
+
+The fixtures start after tool selection. A live turn also filters tools by integration availability,
+credentials and permissions. Approval and resume, live compaction decisions, and provider retries occur outside the walkthrough.
+
 ## System Prompt
 
 The system prompt is a default prompt that comes packaged with the system. Users can edit the default prompt and it will be persisted in the database.

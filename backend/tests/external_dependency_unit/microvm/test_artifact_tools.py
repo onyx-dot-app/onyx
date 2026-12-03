@@ -81,15 +81,15 @@ from onyx.llm.models import (
 from onyx.microvm.models import FileListing
 from onyx.natural_language_processing.utils import HuggingFaceTokenizer, get_tokenizer
 from onyx.server.features.action_policies.models import ApprovalChoice
-from onyx.server.features.build.sandbox import harness_factory
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox import harness_factory
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     ARTIFACT_FILES_DIR,
     SessionFiles,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
     session_workspace,
 )
@@ -201,7 +201,8 @@ def sandbox(
     )
     monkeypatch.setattr(harness_factory, "HARNESS_SANDBOX_ENABLED", True)
     monkeypatch.setattr(harness_factory, "_instance", instance)
-    monkeypatch.setattr(process_message, "HARNESS_SANDBOX_ENABLED", True)
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: True)
+    monkeypatch.setattr(process_message, "sandbox_tools_configured", lambda: True)
     return instance
 
 

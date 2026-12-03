@@ -31,7 +31,7 @@ auditable events, AU-3 record content, AU-6 review, AU-12 generation).
   </Accordion>
 
   <Accordion title="User & access management">
-    User creation (admin invites), deletion, deactivation, reactivation, role changes, and Craft access changes.
+    User creation (admin invites), deletion, deactivation, reactivation, and role changes.
     A user approving or disconnecting an MCP client (OAuth grant create and revoke).
   </Accordion>
 
@@ -144,7 +144,7 @@ Configure your parser to accept fields it does not know.
 | `email` | string \| null | The acting user's email. |
 | `api_key_id` | string \| null | Set for SCIM token actions. |
 | `auth_type` | string \| null | How the actor signed in, when known. |
-| `credential_type` | string \| null | The credential that authenticated the request: `session`, `jwt`, `pat`, `craft_pat`, `oauth_provider`, or `api_key`. |
+| `credential_type` | string \| null | The credential that authenticated the request: `session`, `jwt`, `pat`, `oauth_provider`, or `api_key`. Older records can also have `craft_pat`. |
 | `credential_id` | string \| null | The id of that credential: the personal access token id, the API key id, or the MCP client's OAuth grant id. |
 | `oauth_client_id` | string \| null | The OAuth `client_id` of the MCP client, when the request used an MCP client token. |
 
@@ -280,7 +280,7 @@ and `outcome` are present on every event (see [Event schema](#event-schema)) and
 | `user.deactivate` | A user is deactivated | user id | `target_email` |
 | `user.reactivate` | A user is reactivated | user id | `target_email` |
 | `user.role_change` | A user's role is changed | user id | `target_email`, `old_role`, `new_role` |
-| `user.craft_access_change` | A user's Craft access is changed | user id | |
+| `user.craft_access_change` | Retired. Older records only: a user's Craft access was changed | user id | |
 | `oauth_grant.create` | An MCP client that a user approved gets its first tokens | `resource_type` is `oauth_grant`: grant id | `client_id`, `client_name`, `scopes` (the scopes the user approved) |
 | `oauth_grant.revoke` | A user disconnects an MCP client, the client revokes its token, or the user leaves the workspace | `resource_type` is `oauth_grant`: grant id | `source`: `user_disconnect` or `token_revocation` |
 
@@ -309,7 +309,7 @@ and the actor is the provisioning token (`auth_type: "scim"`). SCIM emits an eve
 | `cc_pair.create` / `.update` / `.delete` | A connector is linked to a credential, its status changes, or it is unlinked | `cc_pair` | connector-credential-pair id | `connector_id`, `credential_id`; `status` (on update) |
 | `api_key.create` / `.regenerate` / `.update` / `.delete` | An API key is created, regenerated, updated, or revoked | `api_key` | API-key id | |
 | `credential.create` / `.update` / `.delete` | A stored credential is created, updated, or deleted | `credential` | credential id | `source` (on create) |
-| `settings.craft_default_change` | The workspace default for Craft access changes | — | — | |
+| `settings.craft_default_change` | Retired. Older records only: the workspace default for Craft access changed | — | — | |
 | `search_settings.contextual_rag_model_update` | The contextual retrieval model changes | — | — | |
 | `search_settings.cc_pair_access_mode_change` | A connector's access type changes | `cc_pair` | connector-credential-pair id | |
 | `pat.create` / `pat.revoke` | A personal access token is created or revoked | `pat` | token id | `name`, `expiration_days`, `scopes` (on create) |

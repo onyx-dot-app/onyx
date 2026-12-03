@@ -12,6 +12,7 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
   type ChatRightPanelState,
   INITIAL_RIGHT_PANEL,
+  RIGHT_PANEL_BROWSER_TAB,
 } from "@/lib/chat/rightPanel";
 import {
   claimStreamReader,
@@ -1417,6 +1418,10 @@ describe("with a scripted fetch", () => {
         agent_name: null,
       },
     });
+    const unindexed: Packet = {
+      placement: { turn_index: 1 },
+      obj: { type: "message_delta", content: "First answer" },
+    };
     const stop: Packet = {
       placement: { turn_index: 2 },
       obj: { type: "stop" },
@@ -1424,9 +1429,11 @@ describe("with a scripted fetch", () => {
     jest.mocked(resumeStream).mockImplementation(async function* () {
       yield approvalRequest(1);
       yield approvalRequest(0);
-      yield { stream_id: 901, next_cursor: 2, replay_complete: true };
+      yield unindexed;
+      yield approvalRequest(2);
+      yield { stream_id: 901, next_cursor: 4, replay_complete: true };
       yield stop;
-      yield { stream_id: 901, next_cursor: 3, replay_complete: true };
+      yield { stream_id: 901, next_cursor: 5, replay_complete: true };
     });
 
     await refreshChatSession("session", errorMessage);
@@ -1434,16 +1441,20 @@ describe("with a scripted fetch", () => {
     const tree = () =>
       useChatSessionStore.getState().sessions.get("session")!.messageTree;
     await waitFor(() =>
-      expect(tree().get(3)?.replay).toEqual({ streamId: 901, cursor: 3 })
+      expect(tree().get(3)?.replay).toEqual({ streamId: 901, cursor: 5 })
     );
-    expect(tree().get(2)?.replay).toEqual({ streamId: 901, cursor: 3 });
+    expect(tree().get(2)?.replay).toEqual({ streamId: 901, cursor: 5 });
     expect(resumeStream).toHaveBeenCalledWith(
       "session",
       901,
       0,
       expect.anything()
     );
-    expect(tree().get(2)?.packets).toEqual([approvalRequest(0), stop]);
+    expect(tree().get(2)?.packets).toEqual([
+      approvalRequest(0),
+      unindexed,
+      stop,
+    ]);
     expect(tree().get(3)?.packets).toEqual([approvalRequest(1), stop]);
     expect(tree().get(3)?.restoredPacketCount).toBe(1);
   });
@@ -1848,8 +1859,10 @@ describe("with a scripted fetch", () => {
       await new Promise<never>(() => {});
     });
     const browserShown = () =>
-      useChatSessionStore.getState().sessions.get("session")!.rightPanel
-        .browserOpen;
+      useChatSessionStore
+        .getState()
+        .sessions.get("session")!
+        .rightPanel.tabs.includes(RIGHT_PANEL_BROWSER_TAB);
 
     void followChatSession({
       sessionId: "session",
@@ -2282,7 +2295,12 @@ describe("with a scripted fetch", () => {
       {
         ...savedMessage(3, "user", "@code-review the diff"),
         mentions: [
-          { type: "skill", name: "code-review", version_id: "v-code-review" },
+          {
+            type: "skill",
+            name: "code-review",
+            version_id: "v-code-review",
+            path: "",
+          },
         ],
       },
       savedMessage(4, "assistant", ""),
@@ -2302,7 +2320,12 @@ describe("with a scripted fetch", () => {
       .sessions.get("session")
       ?.messageTree.get(3);
     expect(question?.mentions).toEqual([
-      { type: "skill", name: "code-review", version_id: "v-code-review" },
+      {
+        type: "skill",
+        name: "code-review",
+        version_id: "v-code-review",
+        path: "",
+      },
     ]);
   });
 

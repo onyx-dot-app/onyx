@@ -67,10 +67,9 @@ class SkillMetadata(BaseModel):
     @classmethod
     def validate_description(cls, value: str) -> str:
         value = strip_bidi_controls(value)
+        # The chat catalog cuts a long description, so any length is allowed.
         if not value.strip():
             raise ValueError("must not be empty")
-        if len(value) > 1024:
-            raise ValueError("must be at most 1024 characters")
         if "\x00" in value:
             raise ValueError("must not contain a NUL character")
         return value
@@ -82,8 +81,6 @@ class SkillMetadata(BaseModel):
             return None
         if not value.strip():
             raise ValueError("must not be empty when provided")
-        if len(value) > 500:
-            raise ValueError("must be at most 500 characters")
         return value
 
 
@@ -263,7 +260,12 @@ class ChatSkill(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    # The skill's name and its sandbox folder (``onyx.skills.naming``).
     name: str
+    folder: str
+    # The display label of the skill's source (a marketplace name or a
+    # sharer's email) when ``name`` starts with a prefix made from it.
+    source: str | None = None
     description: str
     # `metadata.short-description` in the frontmatter, which the catalog
     # prefers. None when it is missing or blank.
@@ -283,6 +285,40 @@ class ChatSkill(BaseModel):
     @classmethod
     def normalize_short_description(cls, value: str | None) -> str | None:
         return (" ".join(value.split()) or None) if value is not None else None
+
+
+class SkillNameInUse(BaseModel):
+    """A skill of a plugin that does not load: another plugin's skill keeps
+    its name."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    # The plugin that keeps the name, and the label of its source: its
+    # marketplace, or the email of the user who shares it.
+    used_by_plugin: str
+    used_by_source: str
+
+
+class SkillAddress(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    folder: str
+    # The display label of the skill's source (a marketplace name or a
+    # sharer's email) when ``name`` starts with a prefix made from it.
+    source: str | None = None
+
+
+# (plugin id, skill path in the plugin version).
+PluginSkillKey = tuple[UUID, str]
+
+
+class CustomSkillNames(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    addresses: dict[PluginSkillKey, SkillAddress]
+    skipped: dict[PluginSkillKey, SkillNameInUse]
 
 
 class SkillUsage(BaseModel):
@@ -330,39 +366,20 @@ class SkillOmission(BaseModel):
     reason: Literal["bytes", "files"]
 
 
-class SkillLimitNotice(BaseModel):
-    """The plugins the run-time limit left out, and that limit."""
-
-    skills: list[SkillOmission]
-    max_bytes: int
-    max_files: int
-
-
-class SandboxSkillsState(BaseModel):
-    """The skill content a sandbox got: its hash and the plugins the run-time
-    skill limit left out of it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    skills_hash: str | None
-    omissions: tuple[SkillOmission, ...]
-
-
 class UserPastWriteLimit(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     user_id: UUID
     email: str
     usage: SkillUsage
-    # Plugins the last push left out of the user's sandbox.
-    skills_not_loaded: int
 
 
 class ChatSkillFiles(BaseModel):
-    """One chat skill's files, each under `<name>/`, and the key of that
+    """One chat skill's files, each under `<folder>/`, and the key of that
     version of them."""
 
     model_config = ConfigDict(frozen=True)
 
+    folder: str
     version: str
     files: dict[str, bytes]

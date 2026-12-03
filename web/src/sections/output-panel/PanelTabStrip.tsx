@@ -146,8 +146,7 @@ function SortableTab({
 }
 
 /**
- * The tab strip of an output panel: Craft's workspace panel and the chat's
- * right panel. Tabs can close and reorder, and a "+" menu can open more.
+ * The tab strip of an output panel such as the chat's right panel. Tabs can close and reorder, and a "+" menu can open more.
  */
 export function PanelTabStrip({
   tabs,
@@ -398,9 +397,12 @@ export function PanelTabStrip({
                                   : 0;
                             if (event.altKey && delta) {
                               event.preventDefault();
-                              const destination = index + delta;
-                              if (!tab.movable || !tabs[destination]?.movable)
-                                return;
+                              // A move passes fixed tabs to the next movable
+                              // tab, as a drop on it does
+                              let destination = index + delta;
+                              while (tabs[destination]?.movable === false)
+                                destination += delta;
+                              if (!tab.movable || !tabs[destination]) return;
                               onReorder(id, destination);
                               setAnnouncement(
                                 t("reordered.label", {

@@ -74,7 +74,7 @@ export enum ValidSources {
   Canvas = "canvas",
   Zoom = "zoom",
 
-  // Craft-specific sources
+  // Files of the former user library, kept for stored documents
   CraftFile = "craft_file",
 
   // Federated Connectors
@@ -110,6 +110,7 @@ export const validAutoSyncSources = [
   ValidSources.YouTrack,
   ValidSources.AzureDatalake,
   ValidSources.Egnyte,
+  ValidSources.Zendesk,
 ] as const;
 
 // Create a type from the array elements
@@ -159,6 +160,7 @@ export interface SourceMetadata {
   federated?: boolean;
   federatedTooltip?: string;
   uniqueKey?: string;
+  searchAliases?: string[];
   // For federated connectors, this stores the base source type for the icon
   baseSourceType?: ValidSources;
 }

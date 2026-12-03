@@ -1,7 +1,11 @@
 import io
 import json
+import math
 import zipfile
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import suppress
+from functools import partial
+from time import monotonic
 from typing import Final
 from urllib.parse import urlparse
 
@@ -10,42 +14,54 @@ from pydantic import JsonValue
 from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.bundle import (
     PLUGIN_MANIFEST_PATHS,
-    SKILL_MD_NAME,
-    TEMPLATE_SUFFIX,
+    ZIP_FILE_RECORD_BYTES,
     compute_bundle_manifest,
 )
+from onyx.skills.ingest_from_github import (
+    RepositoryArchive,
+    copy_repository_paths,
+    first_repository_file,
+    is_repository_folder,
+    listed_skill_paths,
+    read_repository_archive,
+    repository_file_paths,
+)
+from onyx.skills.marketplace.compare import needs_version
 from onyx.skills.marketplace.models import (
     BlockedPlugin,
     CompleteMarketplace,
+    CurrentSyncedPlugin,
     FailedMarketplace,
     GitHubRepoSource,
+    LocalPlugin,
     MarketplaceEntry,
     MarketplaceReasonCode,
+    ReadBudget,
+    ReadyEntry,
     ReadyPlugin,
     RemotePlugin,
     UnsupportedPlugin,
 )
-from onyx.skills.metadata import SKILLS_DIR
-from onyx.skills.models import (
-    GITHUB_SKILL_MAX_COUNT,
-    SKILL_NAME_MAX_LENGTH,
-    SKILL_NAME_PATTERN,
-)
+from onyx.skills.marketplace.provider import GitHubMarketplaceAdapter
+from onyx.skills.naming import name_error
 from onyx.skills.plugin_bundle import (
     MCP_JSON_PATH,
-    NO_SKILL_OR_MCP_SERVER,
-    has_unused_part,
+    NoSkillOrMcpServerError,
+    declared_skill_folders,
+    join_bundle_path,
     read_plugin_bundle,
+    relative_bundle_path,
+    skills_field_folders,
+    unused_parts,
 )
 from onyx.utils.github import GITHUB_REPOSITORY_COMPONENT_PATTERN
+from onyx.utils.threadpool_concurrency import run_calls_in_parallel
 
 MARKETPLACE_MANIFEST_PATHS: Final = (
     ".claude-plugin/marketplace.json",
     ".agents/plugins/marketplace.json",
 )
-PLUGIN_ENTRY_MAX_COUNT: Final = 500
 _MANIFEST_MAX_BYTES: Final = 1024 * 1024
-_BUNDLES_MAX_BYTES: Final = 256 * 1024 * 1024
 # A fixed time makes the same files give the same zip.
 _ZIP_DATE_TIME: Final = (1980, 1, 1, 0, 0, 0)
 _ENTRY_FIELDS: Final = (
@@ -62,38 +78,19 @@ _ENTRY_FIELDS: Final = (
 _BUILT_PLUGIN_JSON: Final = ".claude-plugin/plugin.json"
 _GITHUB_HOSTS: Final = frozenset({"github.com", "www.github.com"})
 _GIT_SOURCE_KINDS: Final = frozenset({"github", "url", "git-subdir"})
+# Remote repositories fetched at once; each worker holds one archive.
+REMOTE_REPOSITORY_FETCH_WORKERS: Final = 4
+# How often a running download renews the caller's lock.
+HEARTBEAT_SECONDS: Final = 30.0
+# Local entries whose stored plugins are loaded at once for the comparison.
+LOCAL_COMPARE_BATCH: Final = 32
+
+BuiltEntry = ReadyPlugin | BlockedPlugin | UnsupportedPlugin
+Heartbeat = Callable[[], None]
 
 
-class BundleBudget:
-    """The limits on all ready plugins of one marketplace, local and remote."""
-
-    def __init__(self) -> None:
-        self.skill_count = 0
-        self.bundle_bytes = 0
-
-    def add(self, plugin: ReadyPlugin) -> None:
-        self.skill_count += len(plugin.bundle.skills)
-        self.bundle_bytes += len(plugin.bundle.content)
-        if self.skill_count > GITHUB_SKILL_MAX_COUNT:
-            raise ValueError(
-                f"The marketplace has more than {GITHUB_SKILL_MAX_COUNT} skills."
-            )
-        if self.bundle_bytes > _BUNDLES_MAX_BYTES:
-            raise ValueError(
-                "The marketplace plugins are larger than "
-                f"{_BUNDLES_MAX_BYTES // (1024 * 1024)} MiB together."
-            )
-
-
-def _join(*parts: str) -> str:
-    return "/".join(part for part in parts if part)
-
-
-def _relative_path(value: str) -> str:
-    parts = [part for part in value.strip().split("/") if part not in {"", "."}]
-    if value.startswith("/") or "\\" in value or ".." in parts:
-        raise ValueError(f"The path '{value}' must stay in the repository.")
-    return "/".join(parts)
+def no_heartbeat() -> None:
+    return None
 
 
 def _unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
@@ -125,47 +122,6 @@ def _json_object(data: bytes, path: str) -> dict[str, JsonValue]:
     return value
 
 
-def _folder_files(files: Mapping[str, bytes], root: str) -> dict[str, bytes]:
-    prefix = f"{root}/" if root else ""
-    return {
-        path.removeprefix(prefix): content
-        for path, content in files.items()
-        if path.startswith(prefix)
-        and not path.endswith(TEMPLATE_SUFFIX)
-        and "__pycache__" not in path.split("/")
-    }
-
-
-def _declared_skill_folders(
-    folder_files: Mapping[str, bytes], declared: JsonValue
-) -> list[str]:
-    paths = [declared] if isinstance(declared, str) else declared
-    if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
-        raise ValueError("The entry field 'skills' must be a list of folders.")
-    folders: list[str] = []
-    for path in paths:
-        if not isinstance(path, str):
-            raise ValueError("The entry field 'skills' must be a list of folders.")
-        folder = _relative_path(path)
-        if _join(folder, SKILL_MD_NAME) in folder_files:
-            folders.append(folder)
-            continue
-        prefix = f"{folder}/" if folder else ""
-        children = sorted(
-            {
-                path.removeprefix(prefix).split("/", 1)[0]
-                for path in folder_files
-                if path.startswith(prefix)
-                and path.removeprefix(prefix).count("/") == 1
-                and path.endswith(f"/{SKILL_MD_NAME}")
-            }
-        )
-        if not children:
-            raise ValueError(f"The skill folder '{path}' has no {SKILL_MD_NAME}.")
-        folders.extend(_join(folder, child) for child in children)
-    return folders
-
-
 def _deterministic_zip(bundle_files: Mapping[str, bytes]) -> bytes:
     output = io.BytesIO()
     with zipfile.ZipFile(output, mode="w", compression=zipfile.ZIP_DEFLATED) as zip_:
@@ -178,104 +134,145 @@ def _deterministic_zip(bundle_files: Mapping[str, bytes]) -> bytes:
 
 
 def _plugin_files(
-    folder_files: Mapping[str, bytes], entry: Mapping[str, JsonValue]
-) -> dict[str, bytes]:
-    manifest_path = next(
-        (path for path in PLUGIN_MANIFEST_PATHS if path in folder_files), None
+    repository: RepositoryArchive,
+    root: str,
+    entry: Mapping[str, JsonValue],
+    listed_skills_only: bool,
+) -> tuple[dict[str, bytes], dict[str, JsonValue], list[str]]:
+    """The files of the entry's bundle, its built plugin.json fields, and a
+    warning for each skill folder that the entry or its plugin.json names and
+    Onyx skips. Only the paths that the bundle keeps are read, with their
+    symbolic links followed, so links elsewhere in the repository do not
+    matter.
+
+    An entry's `skills` folders add to the folders that plugin.json names, and
+    the built plugin.json names them all. When the entry has a `skills` field
+    and ``listed_skills_only`` is set, for an entry whose source is the
+    marketplace root, the bundle keeps only those folders, the MCP files and
+    plugin.json. Otherwise it keeps the whole folder, so skills/ loads too."""
+    listed_only = listed_skills_only and "skills" in entry
+    if not listed_only and not is_repository_folder(repository, root):
+        raise ValueError(f"The plugin folder '{root or '.'}' is missing.")
+    manifest_file = first_repository_file(repository, root, PLUGIN_MANIFEST_PATHS)
+    # The built plugin.json replaces every manifest candidate.
+    folder_files = (
+        {}
+        if listed_only
+        else copy_repository_paths(
+            repository, root, [""], excluded=PLUGIN_MANIFEST_PATHS
+        )
     )
     folder_manifest = (
-        _json_object(folder_files[manifest_path], manifest_path)
-        if manifest_path is not None
-        else {}
+        _json_object(manifest_file[1], manifest_file[0]) if manifest_file else {}
     )
     manifest = {
         field: entry[field] for field in _ENTRY_FIELDS if field in entry
     } | folder_manifest
-    declared = entry.get("skills")
-    if declared is None:
+    warnings: list[str] = []
+    folders: list[str] = []
+    server_paths: set[str] = set()
+    if "skills" in entry:
+        skill_lists = (
+            [manifest["skills"], entry["skills"]]
+            if "skills" in manifest
+            else [entry["skills"]]
+        )
+        if listed_only:
+            declared_servers = manifest.get("mcpServers")
+            server_files = (
+                declared_servers
+                if isinstance(declared_servers, list)
+                else [declared_servers]
+            )
+            server_paths = {MCP_JSON_PATH}
+            for server_file in server_files:
+                # read_plugin_bundle warns about a path outside the plugin.
+                if isinstance(server_file, str):
+                    with suppress(ValueError):
+                        server_paths.add(relative_bundle_path(server_file))
+            server_paths.discard("")
+            # declared_skill_folders warns about the entries skipped here.
+            kept = listed_skill_paths(
+                repository,
+                root,
+                [
+                    result[1]
+                    for skills in skill_lists
+                    for result in skills_field_folders(skills)
+                    if isinstance(result, tuple)
+                ],
+            )
+            folder_files = copy_repository_paths(
+                repository,
+                root,
+                dict.fromkeys(
+                    [
+                        *kept,
+                        *repository_file_paths(repository, root, sorted(server_paths)),
+                    ]
+                ),
+            )
+        for skills in skill_lists:
+            skill_folders, skills_warnings = declared_skill_folders(
+                folder_files.keys(), skills
+            )
+            folders.extend(skill_folders)
+            warnings.extend(skills_warnings)
+        folders = list(dict.fromkeys(folders))
+        manifest["skills"] = [f"./{folder}" for folder in folders]
+    if not listed_only:
+        bundle_files = folder_files
+    else:
+        prefixes = tuple(f"{folder}/" for folder in folders)
         bundle_files = {
             path: content
             for path, content in folder_files.items()
-            if path not in PLUGIN_MANIFEST_PATHS
+            if path.startswith(prefixes) or path in server_paths
         }
-    else:
-        manifest.pop("skills", None)
-        bundle_files = {}
-        names: dict[str, str] = {}
-        for folder in _declared_skill_folders(folder_files, declared):
-            name = folder.rsplit("/", 1)[-1]
-            other = names.setdefault(name, folder)
-            if other != folder:
-                raise ValueError(
-                    f"The skill folders {other} and {folder} share a name."
-                )
-            prefix = f"{folder}/"
-            for path, content in folder_files.items():
-                if path.startswith(prefix):
-                    relative = path.removeprefix(prefix)
-                    bundle_files[f"{SKILLS_DIR}/{name}/{relative}"] = content
-        declared_servers = manifest.get("mcpServers")
-        server_files = (
-            declared_servers
-            if isinstance(declared_servers, list)
-            else [declared_servers]
-        )
-        for server_file in [MCP_JSON_PATH, *server_files]:
-            if not isinstance(server_file, str):
-                continue
-            path = server_file.removeprefix("./")
-            if path in folder_files:
-                bundle_files[path] = folder_files[path]
     bundle_files[_BUILT_PLUGIN_JSON] = json.dumps(
         manifest, indent=2, sort_keys=True
     ).encode()
-    return bundle_files
+    return bundle_files, manifest, warnings
 
 
 def build_entry_bundle(
-    files: Mapping[str, bytes],
+    repository: RepositoryArchive,
     root: str,
     entry: Mapping[str, JsonValue],
     entry_key: str,
-    links: frozenset[str] = frozenset(),
-) -> ReadyPlugin | BlockedPlugin | UnsupportedPlugin:
-    if len(entry_key) > SKILL_NAME_MAX_LENGTH or not SKILL_NAME_PATTERN.fullmatch(
-        entry_key
-    ):
-        return BlockedPlugin(
-            entry_key=entry_key,
-            path=root,
-            reason=f"The entry name '{entry_key}' must use only lowercase letters, "
-            f"numbers and single hyphens, and at most {SKILL_NAME_MAX_LENGTH} "
-            "characters.",
-        )
-    prefix = f"{root}/" if root else ""
-    link = next((path for path in sorted(links) if path.startswith(prefix)), None)
-    if link is not None:
-        return BlockedPlugin(
-            entry_key=entry_key,
-            path=root,
-            reason=f"The plugin has a symbolic link at '{link}'. "
-            "Replace it with a regular file.",
-        )
-    folder_files = _folder_files(files, root)
-    if not folder_files:
-        return BlockedPlugin(
-            entry_key=entry_key,
-            path=root,
-            reason=f"The plugin folder '{root or '.'}' is missing.",
-        )
+    *,
+    listed_skills_only: bool,
+) -> BuiltEntry:
+    if (error := name_error(entry_key, f"entry name '{entry_key}'")) is not None:
+        return BlockedPlugin(entry_key=entry_key, path=root, reason=error)
+    bundle_files: dict[str, bytes] = {}
+    manifest: dict[str, JsonValue] = {}
+    warnings: list[str] = []
     try:
-        bundle = read_plugin_bundle(
-            _deterministic_zip(_plugin_files(folder_files, entry))
+        bundle_files, manifest, warnings = _plugin_files(
+            repository, root, entry, listed_skills_only
         )
-    except OnyxError as exc:
-        if exc.detail == NO_SKILL_OR_MCP_SERVER and has_unused_part(folder_files):
+        bundle = read_plugin_bundle(_deterministic_zip(bundle_files))
+    except NoSkillOrMcpServerError as exc:
+        # A plugin that names skill folders and loads none is blocked with the
+        # reasons; one that names none and has only other parts is not
+        # supported.
+        if warnings or "skills" in manifest:
+            return BlockedPlugin(
+                entry_key=entry_key,
+                path=root,
+                reason=" ".join([exc.detail, *warnings]),
+            )
+        parts = unused_parts(bundle_files, {**entry, **manifest})
+        if parts:
             return UnsupportedPlugin(
                 entry_key=entry_key,
                 reason=SKILLS_AND_MCP_ONLY_REASON,
                 reason_code=MarketplaceReasonCode.SKILLS_AND_MCP_ONLY,
+                unused_parts=parts,
             )
+        return BlockedPlugin(entry_key=entry_key, path=root, reason=exc.detail)
+    except OnyxError as exc:
         return BlockedPlugin(entry_key=entry_key, path=root, reason=exc.detail)
     except ValueError as exc:
         return BlockedPlugin(entry_key=entry_key, path=root, reason=str(exc))
@@ -284,8 +281,9 @@ def build_entry_bundle(
     return ReadyPlugin(
         entry_key=entry_key,
         path=root,
-        bundle=bundle,
+        bundle=bundle.model_copy(update={"warnings": warnings + bundle.warnings}),
         file_manifest=compute_bundle_manifest(bundle.content),
+        skill_paths=sorted(skill.content.path for skill in bundle.skills),
     )
 
 
@@ -334,7 +332,7 @@ def _remote_source(source: Mapping[str, JsonValue]) -> GitHubRepoSource | str:
     if repository is None:
         return _unsupported_reason(kind, location)
     raw_path = source.get("path") if kind == "git-subdir" else None
-    path = _relative_path(raw_path) if isinstance(raw_path, str) else None
+    path = relative_bundle_path(raw_path) if isinstance(raw_path, str) else None
     return GitHubRepoSource(
         owner=repository[0],
         repo=repository[1],
@@ -345,8 +343,6 @@ def _remote_source(source: Mapping[str, JsonValue]) -> GitHubRepoSource | str:
 
 
 def _read_entry(
-    files: Mapping[str, bytes],
-    links: frozenset[str],
     base: str,
     plugin_root: str,
     entry_key: str,
@@ -368,24 +364,25 @@ def _read_entry(
             reason="The entry needs a 'source' folder or repository.",
         )
     try:
-        relative = _relative_path(source)
+        relative = relative_bundle_path(source)
     except ValueError as exc:
         return BlockedPlugin(entry_key=entry_key, path=None, reason=str(exc))
     # metadata.pluginRoot applies to a bare folder name.
     if source.strip() not in {"", ".", "./"} and "/" not in source:
-        relative = _join(plugin_root, relative)
-    root = _join(base, relative)
-    return build_entry_bundle(files, root, entry, entry_key, links)
+        relative = join_bundle_path(plugin_root, relative)
+    root = join_bundle_path(base, relative)
+    # For compatibility with Claude Code plugins, an entry with a 'skills'
+    # field whose source is the marketplace root loads only the folders that
+    # it lists.
+    return LocalPlugin(
+        entry_key=entry_key, root=root, entry=entry, listed_skills_only=root == base
+    )
 
 
 def _plugin_entries(manifest: Mapping[str, JsonValue]) -> list[dict[str, JsonValue]]:
     plugins = manifest.get("plugins")
     if not isinstance(plugins, list):
         raise ValueError("The marketplace 'plugins' must be a list.")
-    if len(plugins) > PLUGIN_ENTRY_MAX_COUNT:
-        raise ValueError(
-            f"The marketplace has more than {PLUGIN_ENTRY_MAX_COUNT} plugins."
-        )
     names: set[str] = set()
     entries: list[dict[str, JsonValue]] = []
     for plugin in plugins:
@@ -402,26 +399,22 @@ def _plugin_entries(manifest: Mapping[str, JsonValue]) -> list[dict[str, JsonVal
 
 
 def read_marketplace(
-    files: Mapping[str, bytes],
-    folder: str | None,
-    links: frozenset[str] = frozenset(),
+    repository: RepositoryArchive, folder: str | None
 ) -> CompleteMarketplace | FailedMarketplace:
+    """The entries of the marketplace manifest. ``build_entries`` builds the
+    local and remote ones."""
     base = folder or ""
-    manifest_path = next(
-        (
-            _join(base, path)
-            for path in MARKETPLACE_MANIFEST_PATHS
-            if _join(base, path) in files
-        ),
-        None,
-    )
-    if manifest_path is None:
-        return FailedMarketplace(
-            reason=f"No {MARKETPLACE_MANIFEST_PATHS[0]} in "
-            f"{f'the folder {base}' if base else 'the repository root'}."
-        )
     try:
-        manifest = _json_object(files[manifest_path], manifest_path)
+        manifest_file = first_repository_file(
+            repository, base, MARKETPLACE_MANIFEST_PATHS
+        )
+        if manifest_file is None:
+            return FailedMarketplace(
+                reason=f"No {MARKETPLACE_MANIFEST_PATHS[0]} in "
+                f"{f'the folder {base}' if base else 'the repository root'}."
+            )
+        manifest_path, manifest_bytes = manifest_file
+        manifest = _json_object(manifest_bytes, join_bundle_path(base, manifest_path))
         name = manifest.get("name")
         if not isinstance(name, str) or not name.strip():
             raise ValueError("The marketplace needs a 'name'.")
@@ -431,17 +424,192 @@ def read_marketplace(
         )
         if not isinstance(plugin_root, str):
             raise ValueError("The marketplace metadata.pluginRoot must be text.")
-        plugin_root = _relative_path(plugin_root)
-        entries: list[MarketplaceEntry] = []
-        budget = BundleBudget()
-        for entry in _plugin_entries(manifest):
-            key = str(entry["name"])
-            result = _read_entry(files, links, base, plugin_root, key, entry)
-            if isinstance(result, ReadyPlugin):
-                budget.add(result)
-            entries.append(result)
+        plugin_root = relative_bundle_path(plugin_root)
+        entries = [
+            _read_entry(base, plugin_root, str(entry["name"]), entry)
+            for entry in _plugin_entries(manifest)
+        ]
     except ValueError as exc:
         return FailedMarketplace(reason=str(exc))
     except RecursionError:
         return FailedMarketplace(reason=_NESTED_TOO_DEEPLY)
     return CompleteMarketplace(name=name.strip(), entries=tuple(entries))
+
+
+def read_marketplace_archive(
+    adapter: GitHubMarketplaceAdapter,
+    folder: str | None,
+    heartbeat: Heartbeat = no_heartbeat,
+) -> tuple[str, RepositoryArchive, CompleteMarketplace | FailedMarketplace]:
+    """The commit, files and manifest entries of the marketplace repository.
+    Other repositories are not read."""
+    revision = adapter.resolve_revision()
+    heartbeat()
+    # Downloaded on a worker, so this thread renews the lock meanwhile.
+    [archive] = run_calls_in_parallel(
+        [partial(adapter.fetch, revision)],
+        poll=heartbeat,
+        poll_seconds=HEARTBEAT_SECONDS,
+    )
+    heartbeat()
+    repository = read_repository_archive(archive)
+    del archive
+    heartbeat()
+    return revision, repository, read_marketplace(repository, folder)
+
+
+def _fetch_remote(
+    adapter: GitHubMarketplaceAdapter, source: GitHubRepoSource
+) -> RepositoryArchive | str:
+    """The files of one remote repository, or why Onyx could not read them.
+    Runs on a fetch worker."""
+    try:
+        return adapter.fetch_remote(source)
+    except OnyxError as exc:
+        return f"{source.owner}/{source.repo}: {exc.detail}"
+
+
+def build_entries(
+    entries: Sequence[MarketplaceEntry],
+    repository: RepositoryArchive,
+    adapter: GitHubMarketplaceAdapter | None,
+    budget: ReadBudget,
+    load_current: Callable[[Sequence[str]], Mapping[str, CurrentSyncedPlugin]],
+    heartbeat: Heartbeat = no_heartbeat,
+    *,
+    started: float,
+) -> Iterator[BuiltEntry | ReadyEntry | LocalPlugin | RemotePlugin]:
+    """Yields each entry as it is built, so the caller holds one bundle and
+    one fetch batch at a time. ``load_current`` loads the stored plugins of
+    each fetch batch, or of up to LOCAL_COMPARE_BATCH local entries, and the
+    read drops them after the batch. A ready bundle that its stored plugin
+    already holds comes back as a ReadyEntry without bytes. A local or remote
+    entry that comes back unbuilt was deferred: the read stopped before it, at
+    the first new ready bundle that would pass ``budget.max_bytes``, or
+    ``budget.seconds`` after the ``monotonic`` time ``started``. A fetch
+    batch that started in time is built until ``budget.build_seconds`` after
+    ``started``. Every later local or remote entry is deferred too.
+    Without an ``adapter``, no other repository is fetched and every remote
+    entry is deferred.
+    Local entries and the ones the manifest settled come first, then remote
+    ones by repository, each in catalog order. Pass the only reference to
+    ``repository``, so its files are freed after the local entries."""
+    deadline = started + budget.seconds
+    build_deadline = started + (
+        budget.build_seconds if budget.build_seconds is not None else math.inf
+    )
+    spent = 0
+    stopped = False
+
+    def out_of_budget() -> bool:
+        nonlocal stopped
+        stopped = stopped or monotonic() > deadline
+        return stopped
+
+    def admit(
+        built: BuiltEntry, current: Mapping[str, CurrentSyncedPlugin]
+    ) -> BuiltEntry | ReadyEntry | None:
+        nonlocal spent, stopped
+        heartbeat()
+        if not isinstance(built, ReadyPlugin):
+            return built
+        if not needs_version(built, current.get(built.entry_key)):
+            return ReadyEntry(
+                entry_key=built.entry_key,
+                path=built.path,
+                file_manifest=built.file_manifest,
+                skill_paths=built.skill_paths,
+            )
+        cost = sum(
+            item.size + ZIP_FILE_RECORD_BYTES + len(item.path.encode())
+            for item in built.file_manifest
+        )
+        if spent + cost > budget.max_bytes:
+            stopped = True
+            return None
+        spent += cost
+        return built
+
+    by_repository: dict[GitHubRepoSource, list[RemotePlugin]] = {}
+    in_repository: list[MarketplaceEntry] = []
+    for entry in entries:
+        if isinstance(entry, RemotePlugin):
+            by_repository.setdefault(
+                entry.source.model_copy(update={"path": None}), []
+            ).append(entry)
+        else:
+            in_repository.append(entry)
+    for start in range(0, len(in_repository), LOCAL_COMPARE_BATCH):
+        chunk = in_repository[start : start + LOCAL_COMPARE_BATCH]
+        current = (
+            {}
+            if out_of_budget()
+            else load_current(
+                [entry.entry_key for entry in chunk if isinstance(entry, LocalPlugin)]
+            )
+        )
+        for entry in chunk:
+            if not isinstance(entry, LocalPlugin) or out_of_budget():
+                yield entry
+                continue
+            heartbeat()
+            yield (
+                admit(
+                    build_entry_bundle(
+                        repository,
+                        entry.root,
+                        entry.entry,
+                        entry.entry_key,
+                        listed_skills_only=entry.listed_skills_only,
+                    ),
+                    current,
+                )
+                or entry
+            )
+        del current
+    del repository
+    groups = list(by_repository.items())
+    for start in range(0, len(groups), REMOTE_REPOSITORY_FETCH_WORKERS):
+        batch = groups[start : start + REMOTE_REPOSITORY_FETCH_WORKERS]
+        if adapter is None or out_of_budget():
+            yield from (remote for _, group in batch for remote in group)
+            continue
+        heartbeat()
+        current = load_current(
+            [remote.entry_key for _, group in batch for remote in group]
+        )
+        archives = run_calls_in_parallel(
+            [partial(_fetch_remote, adapter, source) for source, _ in batch],
+            max_workers=REMOTE_REPOSITORY_FETCH_WORKERS,
+            poll=heartbeat,
+            poll_seconds=HEARTBEAT_SECONDS,
+        )
+        for _, group in batch:
+            # Each archive is freed once its entries are built, so the next
+            # batch downloads with none of these in memory.
+            files = archives.pop(0)
+            for remote in group:
+                stopped = stopped or monotonic() > build_deadline
+                if stopped:
+                    yield remote
+                    continue
+                heartbeat()
+                yield (
+                    admit(
+                        BlockedPlugin(
+                            entry_key=remote.entry_key, path=None, reason=files
+                        )
+                        if isinstance(files, str)
+                        else build_entry_bundle(
+                            files,
+                            remote.source.path or "",
+                            remote.entry,
+                            remote.entry_key,
+                            listed_skills_only=False,
+                        ),
+                        current,
+                    )
+                    or remote
+                )
+            del files
+        del current

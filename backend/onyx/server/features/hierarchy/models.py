@@ -31,6 +31,9 @@ class HierarchyNodeSummary(BaseModel):
     title: str
     link: str | None
     parent_id: int | None
+    # True when the node's parent is not in the list, so the list puts the
+    # node under the source root instead.
+    parent_hidden: bool = False
 
 
 class HierarchyNodesResponse(BaseModel):

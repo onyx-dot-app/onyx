@@ -30,7 +30,7 @@ interface DocumentToolbarProps {
 }
 
 /**
- * The toolbar over a paged preview (PDF, slides), as Craft's: the thumbnail
+ * The toolbar over a paged preview (PDF, slides): the thumbnail
  * toggle and the page arrows around a counter, then the host's controls.
  */
 export function DocumentToolbar({
@@ -108,12 +108,12 @@ interface PreviewSidebarProps {
   // The preview's width (`useThumbnailColumn`); 0 when not measured
   previewWidth: number;
   hidden: boolean;
-  // The thumbnails, at the sidebar's width
-  children: (width: number) => ReactNode;
+  // The thumbnails
+  children: ReactNode;
 }
 
 /**
- * The thumbnail column of a paged preview, as Craft's: the user drags its
+ * The thumbnail column of a paged preview: the user drags its
  * edge, or uses the arrow keys, Home and End on it, to resize it within
  * 88px and the lesser of 320px and 40% of the preview.
  */
@@ -178,7 +178,7 @@ export function PreviewSidebar({
         style={{ width }}
         className="min-h-0 shrink-0 overflow-hidden"
       >
-        {children(width)}
+        {children}
       </div>
       <div
         role="separator"

@@ -10,6 +10,8 @@ export const SEARCH_PARAM_NAMES = {
   // The subagent of the open chat that the main view shows
   SUBAGENT_ID: "subagent",
   PROJECT_ID: "projectId",
+  // The scheduled task whose run the open chat is; keeps the Scheduled window
+  SCHEDULED_TASK_ID: "scheduledTask",
   ALL_MY_DOCUMENTS: "allMyDocuments",
   // overrides
   TEMPERATURE: "temperature",
@@ -35,6 +37,16 @@ export const SEARCH_PARAM_NAMES = {
 
 export type SearchParamName =
   (typeof SEARCH_PARAM_NAMES)[keyof typeof SEARCH_PARAM_NAMES];
+
+/** Params that act once, when the page opens with them. A link back to the
+ * page drops them, so it does not prefill or send the prompt again. */
+export const ONE_SHOT_SEARCH_PARAMS: readonly string[] = [
+  SEARCH_PARAM_NAMES.SUBMIT_ON_LOAD,
+  SEARCH_PARAM_NAMES.SEND_ON_LOAD,
+  SEARCH_PARAM_NAMES.USER_PROMPT,
+  SEARCH_PARAM_NAMES.SKILLS,
+  SEARCH_PARAM_NAMES.TITLE,
+];
 
 export function shouldSubmitOnLoad(searchParams: URLSearchParams | null) {
   const rawSubmitOnLoad = searchParams?.get(SEARCH_PARAM_NAMES.SUBMIT_ON_LOAD);

@@ -26,7 +26,7 @@ interface FileBodyProps {
  * The body of a read step, as an Opal `CodePanel`: a title row with the path
  * and a copy button, then the first lines of the file with line numbers,
  * highlighted when the extension matches a known language. Expands to the
- * whole file on demand. Shared by chat and Craft.
+ * whole file on demand.
  */
 export function FileBody({
   content,

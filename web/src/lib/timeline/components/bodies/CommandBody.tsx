@@ -34,7 +34,7 @@ interface CommandBodyProps {
 /**
  * The body of an execute or search step, as an Opal `CodePanel`: a title row
  * with the language (or a title) and a copy button, the command (numbered, unless it has a shell
- * prompt), then its output and error output. Shared by chat and Craft.
+ * prompt), then its output and error output.
  */
 export function CommandBody({
   command,

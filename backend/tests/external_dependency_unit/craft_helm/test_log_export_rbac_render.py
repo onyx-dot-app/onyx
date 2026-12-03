@@ -119,7 +119,7 @@ def test_craft_bindings_follow_the_api_server_account(
     resources = _render(
         [
             "--set-string",
-            "configMap.ENABLE_CRAFT=true",
+            "configMap.ENABLE_SANDBOX=true",
             "--set",
             "serviceAccount.create=true",
             *extra_args,

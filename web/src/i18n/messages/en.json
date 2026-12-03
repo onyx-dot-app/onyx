@@ -217,9 +217,6 @@
       "openUrl": {
         "label": "Open URL"
       },
-      "codeInterpreter": {
-        "label": "Code Interpreter"
-      },
       "fileReader": {
         "label": "File Reader"
       },
@@ -229,9 +226,6 @@
     },
     "toolsPopover": {
       "configureLinks": {
-        "codeInterpreter": {
-          "tooltip": "Configure Code Interpreter"
-        },
         "imageGeneration": {
           "tooltip": "Configure Image Generation"
         },
@@ -288,9 +282,6 @@
         },
         "imageGeneration": {
           "description": "Generate images based on a prompt."
-        },
-        "python": {
-          "description": "Execute code for complex analysis."
         },
         "search": {
           "description": "Search through connected knowledge to inform the answer."
@@ -1460,10 +1451,6 @@
         "unknownError": "An unknown error occurred"
       },
       "tools": {
-        "codeInterpreter": {
-          "description": "Generate and run code.",
-          "title": "Code Interpreter"
-        },
         "description": "Tools and capabilities available for chat to use. This does not apply to agents.",
         "pluginsNote": "Manage MCP servers and OpenAPI apps in [Integrations]({url}).",
         "imageGeneration": {
@@ -1488,67 +1475,6 @@
       "browser": {
         "title": "Browser",
         "description": "Let the agent use a web browser in its sandbox. Users can watch it and take control in the chat panel."
-      }
-    },
-    "codeInterpreter": {
-      "card": {
-        "description": "Built-in Python runtime",
-        "disconnectButton": {
-          "tooltip": "Disconnect"
-        },
-        "disconnectedTitle": "Code Interpreter (Disconnected)",
-        "reconnectButton": {
-          "label": "Reconnect"
-        },
-        "refreshButton": {
-          "tooltip": "Refresh"
-        },
-        "title": "Code Interpreter"
-      },
-      "disconnectModal": {
-        "body": {
-          "description": "All running sessions connected to <emphasis>Code Interpreter</emphasis> will stop working. Note that this will not remove any data from your runtime. You can reconnect to this runtime later if needed."
-        },
-        "header": {
-          "title": "Disconnect Code Interpreter"
-        },
-        "submitButton": {
-          "label": "Disconnect"
-        }
-      },
-      "errorCard": {
-        "connectionLost": {
-          "title": "Connection Lost Error"
-        },
-        "generic": {
-          "title": "Code Interpreter Error"
-        }
-      },
-      "header": {
-        "description": "Safe and sandboxed Python runtime available to your LLM. See docs for more details.",
-        "title": "Code Interpreter"
-      },
-      "status": {
-        "checking": {
-          "label": "Checking..."
-        },
-        "connectionLost": {
-          "label": "Connection Lost"
-        },
-        "healthy": {
-          "label": "Connected"
-        },
-        "unhealthy": {
-          "label": "Unhealthy"
-        }
-      },
-      "toggleError": {
-        "disconnect": {
-          "message": "Failed to disconnect Code Interpreter"
-        },
-        "reconnect": {
-          "message": "Failed to reconnect Code Interpreter"
-        }
       }
     },
     "connector": {
@@ -3169,7 +3095,13 @@
           }
         },
         "gmail": {
-          "description": "Configure Gmail connector"
+          "description": "Configure Gmail connector",
+          "fields": {
+            "collaborative_inbox_groups": {
+              "label": "Collaborative Inbox Groups",
+              "description": "Enter the addresses of Google Groups that have Collaborative Inbox turned on. Each group's mail is indexed once. If permissions sync with Gmail, the people who can view the group's conversations can find it. Requires a service account with the Groups settings scope."
+            }
+          }
         },
         "bookstack": {
           "description": "Configure Bookstack connector",
@@ -3683,6 +3615,10 @@
             "calls_per_minute": {
               "label": "API Calls per Minute",
               "description": "Restricts how many Zendesk API calls this connector can make per minute (applies only to this connector). See defaults: https://developer.zendesk.com/api-reference/introduction/rate-limits/"
+            },
+            "grant_end_users": {
+              "label": "Grant End Users Access",
+              "description": "With permission sync, also give end users (requesters, CCs, and members of organizations that share tickets) access to their tickets that have no internal notes. This reads the comments of each of those tickets on every sync, which makes syncing much slower on large accounts. When off, only agents and admins get access to tickets."
             }
           }
         },
@@ -4082,207 +4018,6 @@
         "removeFailed": "Failed to remove override: {message}",
         "saveFailed": "Failed to save override: {message}",
         "unknownError": "Unknown error"
-      }
-    },
-    "craft": {
-      "accessCell": {
-        "error": {
-          "message": "Failed to update Craft access"
-        }
-      },
-      "accessSummary": {
-        "description": "Currently: {enabledCount} of {total} users have access"
-      },
-      "confirmModal": {
-        "disableBody": {
-          "description": "Access is removed for everyone. In-progress sessions are unaffected.",
-          "withExceptions": {
-            "description": "Access is removed for everyone except the {enabledCount} users toggled on below. In-progress sessions are unaffected."
-          }
-        },
-        "disableButton": {
-          "label": "Disable by Default"
-        },
-        "disableHeader": {
-          "title": "Disable Craft by default?"
-        },
-        "enableBody": {
-          "description": "All {total} users get access. Craft agents run in sandboxes and can act on your behalf with your authorization and approvals.",
-          "withExclusions": {
-            "description": "All {total} users get access, except the {excludedCount} toggled off below. Craft agents run in sandboxes and can act on your behalf with your authorization and approvals."
-          }
-        },
-        "enableButton": {
-          "label": "Enable for Everyone"
-        },
-        "enableHeader": {
-          "title": "Enable Craft for all users?"
-        }
-      },
-      "defaultToggle": {
-        "disabled": {
-          "description": "Craft is off for everyone. Toggle individual users below."
-        },
-        "disabledSuccess": {
-          "message": "Craft is now disabled by default"
-        },
-        "enabled": {
-          "description": "Craft is on for everyone. Toggle individual users below."
-        },
-        "enabledSuccess": {
-          "message": "Craft is now enabled by default"
-        },
-        "title": "Enable Craft by default"
-      },
-      "emptyState": {
-        "description": "No users match your search.",
-        "title": "No users found"
-      },
-      "header": {
-        "description": "Control who can use Craft, Onyx's agentic app builder.",
-        "title": "Access"
-      },
-      "perUserAccess": {
-        "description": "Users you toggle away from the workspace default keep their setting if the default changes.",
-        "title": "Per-user access"
-      },
-      "saveError": {
-        "message": "Failed to update settings"
-      },
-      "search": {
-        "placeholder": "Search users..."
-      },
-      "settingsLoadError": {
-        "description": "Failed to load settings. Please try refreshing the page."
-      },
-      "table": {
-        "accessColumn": {
-          "header": "Access"
-        },
-        "footer": {
-          "units": "users"
-        },
-        "groupsColumn": {
-          "header": "Groups"
-        },
-        "userColumn": {
-          "header": "User"
-        }
-      },
-      "unavailable": {
-        "description": "Craft is enabled per deployment by Onyx. Contact your Onyx representative to get access.",
-        "title": "Craft isn't available on this deployment"
-      },
-      "usersLoadError": {
-        "description": "Failed to load users. Please try refreshing the page."
-      }
-    },
-    "craftPreferences": {
-      "baseInstructions": {
-        "description": "The built-in prompt your instructions are appended to. Dynamic sections are filled in per session.",
-        "loadError": {
-          "description": "Failed to load the base instructions."
-        },
-        "title": "View base instructions"
-      },
-      "defaultModel": {
-        "clearButton": {
-          "label": "Clear"
-        },
-        "help": {
-          "description": "Craft uses this model for new sessions and scheduled tasks. When unset, Craft falls back to the workspace default chat model."
-        },
-        "inheritedTag": {
-          "label": "Workspace default"
-        },
-        "label": "Default model",
-        "placeholder": "Select model",
-        "resetError": {
-          "message": "Failed to clear the default model"
-        },
-        "saveError": {
-          "message": "Failed to save the default model"
-        }
-      },
-      "header": {
-        "description": "The default model and workspace-wide instructions every Craft agent follows, on top of Craft's built-in behavior.",
-        "title": "Preferences"
-      },
-      "instructions": {
-        "charCount": {
-          "label": "{count} / {max}"
-        },
-        "help": {
-          "description": "Changes apply when a session starts or is restored — they don't reach into sessions mid-run."
-        },
-        "label": "Workspace instructions",
-        "placeholder": "e.g. Always follow our brand guidelines and prefer concise, formal copy."
-      },
-      "resetButton": {
-        "label": "Reset to default"
-      },
-      "resetModal": {
-        "body": {
-          "description": "New Craft sessions will run with only the built-in instructions. This removes your workspace instructions for everyone."
-        },
-        "header": {
-          "title": "Reset Craft instructions?"
-        },
-        "resettingLabel": "Resetting…",
-        "submitButton": {
-          "label": "Reset"
-        }
-      },
-      "saveButton": {
-        "label": "Save",
-        "savingLabel": "Saving…"
-      },
-      "saveError": {
-        "message": "Failed to save instructions"
-      },
-      "saveSuccess": {
-        "message": "Craft instructions saved"
-      },
-      "settingsLoadError": {
-        "description": "Failed to load settings. Please try refreshing the page."
-      },
-      "tryInCraftButton": {
-        "label": "Try in Craft"
-      },
-      "unavailable": {
-        "description": "Craft is enabled per deployment by Onyx. Contact your Onyx representative to get access.",
-        "title": "Craft isn't available on this deployment"
-      },
-      "publishing": {
-        "title": "Skill Publishing",
-        "open": {
-          "label": "Open",
-          "description": "Skill authors publish to the organization at once."
-        },
-        "requiresReview": {
-          "label": "Requires review",
-          "description": "An admin approves each publish and each publish update."
-        },
-        "off": {
-          "label": "Off",
-          "description": "Only admins publish skills to the organization."
-        },
-        "saveSuccess": {
-          "message": "Setting saved."
-        },
-        "saveError": {
-          "message": "Couldn't save the setting."
-        },
-        "defaultAccess": {
-          "title": "Default Access",
-          "description": "Applies to every published skill that doesn't have its own setting, including skills published later.",
-          "loadFailed": "Could not load Default Access.",
-          "retry": "Try again"
-        },
-        "sharing": {
-          "title": "Sharing",
-          "description": "Members can share skills with people and groups. Skill managers can always share."
-        }
       }
     },
     "credentials": {
@@ -5040,50 +4775,6 @@
         "missedDeadline": {
           "label": "did not report before the deadline"
         }
-      }
-    },
-    "externalApps": {
-      "apps": {
-        "empty": {
-          "addButton": {
-            "label": "Add app"
-          },
-          "description": "Add an app to make it available to everyone in your organization.",
-          "title": "No apps yet"
-        },
-        "tab": {
-          "label": "Apps"
-        }
-      },
-      "card": {
-        "deleteAction": {
-          "label": "Delete"
-        },
-        "deleteModal": {
-          "description": "This deletes the app for your whole organization: its configuration, every member's connection, and any provider-managed skills.",
-          "submit": {
-            "label": "Delete app"
-          },
-          "title": "Delete “{name}”?"
-        },
-        "toasts": {
-          "deleteFailed": "Failed to delete \"{name}\""
-        }
-      },
-      "loading": {
-        "label": "Loading…"
-      },
-      "mcpServers": {
-        "empty": {
-          "description": "Connect a server in Actions, then enable it here for your organization.",
-          "title": "No MCP servers yet"
-        },
-        "tab": {
-          "label": "MCP servers"
-        }
-      },
-      "page": {
-        "description": "Set up the apps your organization's Craft agent can use. Each member connects their own account on Craft's Apps page."
       }
     },
     "federated": {
@@ -9916,7 +9607,7 @@
         "description": "Allow users to call workspace language models from external tools such as Claude Code or Cursor. Calls use scoped access tokens and are billed to your configured providers.",
         "toggle": {
           "title": "Enable LLM Gateway",
-          "description": "When off, every gateway endpoint rejects requests, existing tokens stop working, and the gateway scope is hidden from the token picker. Craft sandbox traffic is controlled separately by the Craft settings."
+          "description": "When off, every gateway endpoint rejects requests, existing tokens stop working, and the gateway scope is hidden from the token picker."
         }
       },
       "tierTooltip": "The LLM Gateway requires the Business or Enterprise plan.",
@@ -10664,7 +10355,8 @@
           "oauth2": "OAuth",
           "apiKey": "API key",
           "onyxLogin": "Onyx login",
-          "managed": "Managed by Onyx"
+          "managed": "Managed by Onyx",
+          "clientCredentials": "Client credentials (machine to machine)"
         },
         "header": {
           "name": {
@@ -10699,11 +10391,15 @@
           "clientSecret": "Client Secret",
           "clientSecretPlaceholder": "Add the client secret",
           "clientSecretSaved": "Saved. Enter a new secret to replace it.",
+          "clientSecretError": "Add the client secret.",
           "scopes": {
             "title": "Scopes",
             "description": "Separate scopes with spaces.",
             "placeholder": "For example: read write"
           }
+        },
+        "clientCredentials": {
+          "description": "Onyx gets its own access token from the token URL with the client ID and secret, and renews it before it expires. No one signs in."
         }
       },
       "detail": {
@@ -10764,7 +10460,8 @@
           },
           "signIn": {
             "title": "Sign-in",
-            "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again."
+            "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again.",
+            "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect."
           },
           "alwaysAllow": {
             "title": "Users Can Save Always Allow",
@@ -10781,7 +10478,8 @@
             "disconnect": "Disconnect",
             "connected": "Connected the organization account.",
             "disconnected": "Disconnected the organization account.",
-            "failed": "Could not change the organization connection."
+            "failed": "Could not change the organization connection.",
+            "newToken": "Get new token"
           },
           "preset": {
             "title": "Account settings",
@@ -10830,7 +10528,7 @@
         "title": "Install Setting",
         "description": "Who in the organization gets this integration.",
         "notAvailable": "Private. Only the owner and the people it is shared with use it.",
-        "required": "Members who sign in with their own account must connect it before they can use chat and Craft."
+        "required": "Members who sign in with their own account must connect it before they can use chat."
       },
       "ownedBy": "Owned by {owner}",
       "groupAccess": {
@@ -10948,13 +10646,81 @@
         },
         "dismiss": "Dismiss"
       }
+    },
+    "sandboxStatus": {
+      "page": {
+        "description": "Shows where chat sandbox tools run, and why chats do not get them.",
+        "loadFailed": "Unable to load the sandbox status.",
+        "refreshFailed": "Unable to refresh the sandbox status",
+        "refreshFailedDescription": "The page shows the last status it read. It tries again every 20 seconds."
+      },
+      "summary": {
+        "toolsOffered": "Chat Sandbox Tools Are On",
+        "toolsOff": "Chat Sandbox Tools Are Off",
+        "toolsOfferedDescription": "At least one sandbox node is live and has the sandbox template.",
+        "runtime": "Runtime: {runtime}",
+        "template": "Template: {template}",
+        "noTemplate": "Template: not set",
+        "toolsOfferedAlwaysDescription": "The runtime is firecracker, so chats always get the tools. A sandbox fails to start when no node serves it."
+      },
+      "reasons": {
+        "runtimeWithoutFirecracker": "The sandbox runtime is not Firecracker. Set the runtime to auto or firecracker on a cluster with KVM nodes.",
+        "templateNotConfigured": "No sandbox template is set (SANDBOX_FC_TEMPLATE).",
+        "noRegisteredNode": "No sandbox node is registered. Add KVM nodes with the label onyx.app/kvm=true.",
+        "noLiveNodeWithTemplate": "No live sandbox node has the sandbox template. Check the host agent pods and their reports.",
+        "nodeStateUnreadable": "Unable to read the sandbox node state."
+      },
+      "nodes": {
+        "title": "Nodes",
+        "empty": "No sandbox node is registered.",
+        "live": "Live",
+        "stale": "Not Reporting",
+        "draining": "Draining",
+        "hasTemplate": "Template Ready",
+        "noTemplate": "No Template",
+        "neverReported": "No report yet",
+        "lastReport": "Last report {seconds, plural, one {# second} other {# seconds}} ago",
+        "agentVersion": "Agent version: {version}",
+        "vms": "{count, plural, one {# VM} other {# VMs}}",
+        "vmsOfCap": "{count, plural, one {# VM} other {# VMs}} of {cap}",
+        "templates": "Templates: {templates}",
+        "noTemplates": "No templates"
+      }
+    },
+    "skillPublishing": {
+      "title": "Skill Publishing",
+      "open": {
+        "label": "Open",
+        "description": "Skill authors publish to the organization at once."
+      },
+      "requiresReview": {
+        "label": "Requires review",
+        "description": "An admin approves each publish and each publish update."
+      },
+      "off": {
+        "label": "Off",
+        "description": "Only admins publish skills to the organization."
+      },
+      "saveSuccess": {
+        "message": "Setting saved."
+      },
+      "saveError": {
+        "message": "Couldn't save the setting."
+      },
+      "defaultAccess": {
+        "title": "Default Access",
+        "description": "Applies to every published skill that doesn't have its own setting, including skills published later.",
+        "loadFailed": "Could not load Default Access.",
+        "retry": "Try again"
+      },
+      "sharing": {
+        "title": "Sharing",
+        "description": "Members can share skills with people and groups. Skill managers can always share."
+      }
     }
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {No Actions} one {# Action} other {# Actions}}"
-      },
       "edit": {
         "tooltip": "Edit Agent"
       },
@@ -10967,9 +10733,6 @@
       "share": {
         "tooltip": "Share Agent"
       },
-      "startChat": {
-        "label": "Start Chat"
-      },
       "unpin": {
         "tooltip": "Unpin from Sidebar"
       },
@@ -10979,10 +10742,6 @@
     },
     "editor": {
       "actions": {
-        "codeInterpreter": {
-          "description": "Generate and run code.",
-          "title": "Code Interpreter"
-        },
         "description": "Tools and capabilities available for this agent to use.",
         "imageGeneration": {
           "description": "Generate and manipulate images using AI-powered tools.",
@@ -11215,7 +10974,8 @@
         },
         "search": {
           "placeholder": "Filter actions..."
-        }
+        },
+        "title": "Actions"
       },
       "creator": {
         "all": {
@@ -11232,7 +10992,12 @@
         },
         "single": {
           "label": "By {email}"
-        }
+        },
+        "title": "Created by"
+      },
+      "label": "Filter",
+      "search": {
+        "placeholder": "Search people and actions"
       }
     },
     "modals": {
@@ -11385,16 +11150,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {# Agent} other {# Agents}}"
-      },
       "empty": {
         "description": "Agents you create, and agents shared with you, appear here.",
-        "filteredDescription": "No agents match the selected tab and filters.",
+        "filteredDescription": "No agents match the selected filters.",
         "item": "agents"
       },
       "header": {
-        "description": "Customize AI behavior and knowledge for you and your team's use cases.",
         "title": "Agents"
       },
       "newAgent": {
@@ -11407,27 +11168,35 @@
         "ariaLabel": "Agents Page"
       },
       "sections": {
-        "all": {
-          "title": "All Agents"
-        },
         "featured": {
-          "description": "Curated by your team",
-          "title": "Featured Agents"
+          "title": "Featured"
+        },
+        "mine": {
+          "title": "Created by you"
+        },
+        "others": {
+          "title": "Created by others"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "All Agents"
-        },
-        "your": {
-          "label": "Your Agents"
-        }
+      "search": {
+        "placeholder": "Search agents"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "Insert user variable"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "by you",
+        "owner": "by {email}",
+        "group": "by {group}",
+        "onyx": "by Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "More for {name}",
+      "viewDetails": "View details"
     }
   },
   "auth": {
@@ -12082,23 +11851,6 @@
         }
       }
     },
-    "documentSidebar": {
-      "citedSources": {
-        "title": "Cited Sources"
-      },
-      "closeButton": {
-        "tooltip": "Close Sidebar"
-      },
-      "foundSources": {
-        "title": "Found Sources"
-      },
-      "moreSources": {
-        "title": "More"
-      },
-      "userFiles": {
-        "title": "User Files"
-      }
-    },
     "federatedOAuth": {
       "connectButton": {
         "label": "Connect"
@@ -12218,16 +11970,6 @@
           "tooltip": "Stop · esc"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "Waiting for session to be ready..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "Skill: {name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "Apps"
@@ -12252,11 +11994,6 @@
         },
         "manageSkills": {
           "label": "Manage skills"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "Remove {label}"
         }
       },
       "microphoneButton": {
@@ -12296,12 +12033,6 @@
           "removeButton": {
             "ariaLabel": "Remove pasted text"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "Open add menu",
-          "tooltip": "Add"
         }
       },
       "queuedMessageBar": {
@@ -13659,14 +13390,6 @@
         },
         "title": "Create New Project"
       },
-      "foldedPopover": {
-        "empty": {
-          "title": "No projects found"
-        },
-        "search": {
-          "placeholder": "Search projects..."
-        }
-      },
       "folder": {
         "collapse": {
           "ariaLabel": "Collapse project"
@@ -13783,7 +13506,10 @@
         "olderVersion": "<isolate>{name}</isolate> (v{version} of {latest})"
       },
       "sourcesTab": {
-        "label": "Sources"
+        "label": "Sources",
+        "search": {
+          "placeholder": "Search sources"
+        }
       },
       "toggleButton": {
         "label": "Toggle panel"
@@ -13983,6 +13709,53 @@
         "error": "Could not upload the files. Try again."
       },
       "answerError": "Could not answer the page. Try again."
+    },
+    "toolCards": {
+      "read": {
+        "emptyFile": {
+          "label": "(empty file)"
+        },
+        "moreLines": {
+          "label": "{count, plural, one {# more line} other {# more lines}}"
+        },
+        "showAll": {
+          "button": "Show all"
+        }
+      },
+      "diff": {
+        "stat": {
+          "label": "{added, plural, one {# addition} other {# additions}}, {removed, plural, one {# deletion} other {# deletions}}"
+        },
+        "unchangedLines": {
+          "label": "{count, plural, one {# unchanged line} other {# unchanged lines}}"
+        },
+        "viewToggle": {
+          "sideBySideTooltip": "Switch to side-by-side",
+          "unifiedTooltip": "Switch to unified"
+        }
+      }
+    },
+    "sourcesPanel": {
+      "title": "Sources",
+      "cited": "Cited",
+      "alsoFound": "Also found",
+      "found": "Found",
+      "attachedFiles": "Attached files",
+      "closeButton": {
+        "tooltip": "Close Sidebar"
+      },
+      "sourceFilter": {
+        "all": "All sources",
+        "count": "{count, plural, one {# source} other {# sources}}"
+      },
+      "timeFilter": {
+        "all": "Any time",
+        "day": "Past 24 hours",
+        "week": "Past week",
+        "month": "Past month",
+        "year": "Past year"
+      },
+      "noMatch": "No sources match."
     }
   },
   "common": {
@@ -14386,11 +14159,6 @@
         "alt": "Logo"
       }
     },
-    "initializingLoader": {
-      "initializing": {
-        "text": "Initializing {appName}"
-      }
-    },
     "inputElement": {
       "removeButton": {
         "tooltip": "Remove"
@@ -14649,1164 +14417,6 @@
       "actionWithDescription": "{action}: {description}"
     }
   },
-  "craft": {
-    "agentSwitcher": {
-      "mainAgent": {
-        "label": "Main agent"
-      },
-      "subagentFallback": {
-        "label": "subagent"
-      },
-      "switch": {
-        "ariaLabel": "Switch agent"
-      }
-    },
-    "apps": {},
-    "artifactsTab": {
-      "download": {
-        "button": "Download"
-      },
-      "empty": {
-        "description": "Output files and web apps will appear here",
-        "title": "No artifacts yet"
-      },
-      "nextjsApp": {
-        "label": "Next.js Application"
-      },
-      "openItem": {
-        "ariaLabel": "Open {name}"
-      },
-      "toggleItem": {
-        "ariaLabel": "Toggle {name}"
-      },
-      "status": {
-        "loading": "Loading outputs…",
-        "incomplete": "Some outputs could not be listed. Open Files to browse the workspace.",
-        "error": "Could not refresh outputs. Try again."
-      }
-    },
-    "chatPanel": {
-      "input": {
-        "continuePlaceholder": "Continue the conversation...",
-        "subagentPlaceholder": "Switch to the main agent to send a message"
-      },
-      "openSidebar": {
-        "ariaLabel": "Open Sidebar"
-      },
-      "outputPanel": {
-        "closeTooltip": "Close output panel",
-        "openTooltip": "Open output panel"
-      },
-      "responseStopped": {
-        "label": "Response stopped"
-      },
-      "scrollToBottom": {
-        "label": "Scroll to bottom"
-      },
-      "toast": {
-        "operationWait": "Please wait for the current operation to complete.",
-        "sandboxWait": "Please wait for sandbox to initialize"
-      },
-      "loadError": {
-        "title": "Could not load the session",
-        "retry": "Try again"
-      },
-      "queuedSendError": {
-        "title": "Could not send the queued message"
-      },
-      "settlementError": {
-        "title": "Could not confirm task completion",
-        "description": "Try again to check the task and load its saved response."
-      }
-    },
-    "compaction": {
-      "marker": {
-        "label": "Context compacted to free up space"
-      }
-    },
-    "connectDataBanner": {
-      "cta": {
-        "label": "Connect your data"
-      }
-    },
-    "debugLogs": {
-      "clear": {
-        "tooltip": "Clear"
-      },
-      "copy": {
-        "doneTooltip": "Copied",
-        "tooltip": "Copy visible"
-      },
-      "empty": {
-        "noLines": "No lines yet.",
-        "noMatch": "No lines match \"{filter}\"",
-        "waiting": "Waiting for the first log line…"
-      },
-      "error": {
-        "endpointDisabled": "Debug endpoint disabled (ENABLE_OPENCODE_DEBUGGING=false)",
-        "http": "HTTP {status}",
-        "noSandbox": "No running sandbox to tail logs from"
-      },
-      "filter": {
-        "placeholder": "Filter…"
-      },
-      "lines": {
-        "count": "{count, plural, one {# line} other {# lines}}",
-        "filteredCount": "{visible, number} / {total, number} lines"
-      },
-      "modal": {
-        "description": "Live tail of the sandbox container — dev/debug only.",
-        "title": "Opencode pod logs"
-      },
-      "newSincePaused": {
-        "button": "+{count, number} new · jump"
-      },
-      "open": {
-        "button": "Pod logs"
-      },
-      "status": {
-        "closed": "Closed",
-        "connecting": "Connecting",
-        "error": "Error",
-        "paused": "Paused",
-        "streaming": "Streaming"
-      }
-    },
-    "entryMenu": {
-      "addFiles": {
-        "label": "Add files or photos"
-      },
-      "apps": {
-        "label": "Apps"
-      },
-      "browseSkills": {
-        "label": "Browse skills"
-      },
-      "connect": {
-        "hint": "Connect"
-      },
-      "connectApp": {
-        "label": "Connect an app"
-      },
-      "library": {
-        "label": "Library"
-      },
-      "manageLibrary": {
-        "label": "Manage library…"
-      },
-      "mcpServer": {
-        "description": "MCP server"
-      },
-      "skills": {
-        "label": "Skills"
-      }
-    },
-    "filePreview": {
-      "cannotPreview": {
-        "title": "Preview for this file type is not currently supported"
-      },
-      "error": {
-        "inline": "Error: {message}",
-        "title": "Unable to load preview",
-        "description": "The preview could not be loaded. Try again or download the file to open it."
-      },
-      "loading": {
-        "label": "Loading file..."
-      },
-      "noContent": {
-        "label": "No content"
-      },
-      "csv": {
-        "truncated": "Preview limited to {rows, number} rows, {columns, number} columns, and {cells, number} cells. Download the original for all data.",
-        "malformed": "This CSV contains an invalid quoted field. Download the original to inspect it."
-      },
-      "imageTooLarge": {
-        "description": "Images up to 10 MB can be previewed. Download the file to open it.",
-        "title": "Image too large to preview"
-      },
-      "unsupported": {
-        "description": "Download the file to view its contents."
-      },
-      "download": {
-        "label": "Download file"
-      },
-      "tooLarge": {
-        "title": "File too large to preview",
-        "description": "Files up to {size, number} MB can be previewed here. Download the file to open it."
-      },
-      "playback": {
-        "title": "Playback not supported",
-        "description": "Your browser cannot play this file. Download the file to open it."
-      }
-    },
-    "filesTab": {
-      "empty": {
-        "description": "Files created during the build will appear here",
-        "title": "No files yet"
-      },
-      "error": {
-        "title": "Error loading files"
-      },
-      "loading": {
-        "label": "Loading files..."
-      },
-      "preparing": {
-        "description": "Setting up your development environment",
-        "title": "Preparing sandbox..."
-      },
-      "download": {
-        "label": "Download"
-      },
-      "partial": {
-        "label": "Some folders could not be loaded. Refresh to try again."
-      },
-      "noMatches": {
-        "label": "No matching files"
-      },
-      "previousPage": {
-        "label": "Previous page"
-      },
-      "nextPage": {
-        "label": "Next page"
-      },
-      "page": {
-        "label": "Page {page} of {total}"
-      },
-      "upload": {
-        "label": "Upload files",
-        "error": "Could not upload files. Try again."
-      },
-      "emptyDirectory": {
-        "label": "No files in this directory"
-      }
-    },
-    "imagePreview": {
-      "background": {
-        "contrast": "Contrast background"
-      },
-      "error": {
-        "description": "The image could not be displayed",
-        "title": "Failed to load image"
-      },
-      "loading": {
-        "label": "Loading image..."
-      },
-      "preview": {
-        "ariaLabel": "Preview of {name}"
-      }
-    },
-    "inputBar": {
-      "entryInfo": {
-        "connected": "Connected",
-        "connectionRequired": "Connection required"
-      },
-      "plusMenu": {
-        "tooltip": "Add files or skills"
-      },
-      "contextRing": {
-        "label": "Context window usage",
-        "tooltip": "{percent}% of context used"
-      }
-    },
-    "interruptHint": {
-      "stopping": {
-        "label": "Stopping…"
-      },
-      "toInterrupt": {
-        "label": "to interrupt"
-      }
-    },
-    "intro": {
-      "returnHome": {
-        "button": "Return Home"
-      },
-      "startCrafting": {
-        "button": "Start Crafting"
-      },
-      "wordmark": {
-        "label": "Craft"
-      }
-    },
-    "llmPopover": {
-      "noModels": {
-        "label": "No models found"
-      },
-      "recommended": {
-        "label": "Recommended"
-      },
-      "recommendedOnly": {
-        "label": "Recommended Models Only"
-      }
-    },
-    "messageList": {
-      "turnFailed": {
-        "message": "Turn failed."
-      }
-    },
-    "onboarding": {
-      "livingMap": {
-        "examplePrompts": {
-          "flakyRetryTest": "“Fix the flaky retry test and open a PR.”",
-          "launchDeck": "“Build the spring launch deck from the brief in Drive.”",
-          "rfpSecurity": "“Fill out the RFP in my email with our security details.”",
-          "slackToLinear": "“Condense our Slack discussion into Linear tickets.”",
-          "vendorSpend": "“Summarize our Q2 vendor spend as a doc in Drive.”"
-        },
-        "modal": {
-          "backButton": "Back",
-          "ctaButton": "Put Craft to work",
-          "nextButton": "Next",
-          "title": "Meet Craft"
-        },
-        "outputs": {
-          "ariaLabel": "Output: {name}",
-          "githubPr": {
-            "caption": "Open for review",
-            "label": "GitHub PR"
-          },
-          "googleDoc": {
-            "caption": "Written to your Drive",
-            "label": "Google Doc"
-          },
-          "liveApp": {
-            "caption": "Hosted — share by link",
-            "label": "Live app"
-          }
-        },
-        "prompt": {
-          "label": "Your prompt"
-        },
-        "schedule": {
-          "ariaLabel": "Scheduled task — re-runs this prompt on a timer",
-          "caption": "Runs while you're away",
-          "label": "Every Monday, 8:00"
-        },
-        "sources": {
-          "connectedAriaLabel": "Connected source: {name}",
-          "yourFiles": {
-            "ariaLabel": "Your uploaded files",
-            "label": "Your files"
-          }
-        },
-        "stages": {
-          "constellation": {
-            "caption": "Click any part of the map to revisit it.",
-            "title": "That's Craft. Your turn."
-          },
-          "machine": {
-            "caption": "Reading what you can see. Never your secrets.",
-            "title": "It works on its own machine."
-          },
-          "output": {
-            "caption": "On demand — or on a schedule, while you're away.",
-            "title": "Finished work comes out."
-          },
-          "prompt": {
-            "caption": "Describe the outcome — Craft does the rest.",
-            "title": "Give Craft real work."
-          }
-        },
-        "team": {
-          "ariaLabel": "Your team — one link shares Craft's work",
-          "caption": "One link shares it",
-          "label": "Your team"
-        },
-        "workspace": {
-          "approvalPill": "Waiting for your approval",
-          "label": "Craft's workspace",
-          "sandboxBadge": "Isolated sandbox"
-        }
-      },
-      "llmLocked": {
-        "backToChatButton": "Back to Chat",
-        "description": "Onyx Craft needs a model provider, and only admins can set one up. Ask your admin to connect Anthropic, OpenAI, or OpenRouter.",
-        "title": "An LLM provider is required"
-      },
-      "llmSetup": {
-        "description": "Craft agents need a model provider to build.",
-        "title": "Connect a model provider"
-      },
-      "welcomeMock": {
-        "input": {
-          "placeholder": "Analyze my data and create a dashboard..."
-        },
-        "modelPill": {
-          "label": "Claude Opus 4.8"
-        },
-        "promptPills": {
-          "engineering": "Engineering",
-          "marketing": "Marketing",
-          "product": "Product",
-          "sales": "Sales"
-        }
-      }
-    },
-    "outputPanel": {
-      "closeTab": {
-        "ariaLabel": "Close {fileName}"
-      },
-      "artifactsEmpty": {
-        "tooltip": "Start building something to see artifacts!"
-      },
-      "devServerStarting": {
-        "tooltip": "Starting the dev server..."
-      },
-      "noWebapp": {
-        "label": "No web app in this session yet"
-      }
-    },
-    "pdfPreview": {
-      "controls": {
-        "label": "PDF controls"
-      },
-      "thumbnails": {
-        "toggle": "Toggle page thumbnails",
-        "resize": "Resize page thumbnails",
-        "label": "Page thumbnails"
-      },
-      "page": {
-        "previous": "Previous page",
-        "next": "Next page",
-        "counter": "{current} / {total}",
-        "preview": "Page {page} preview",
-        "select": "Go to page {page}"
-      },
-      "zoom": {
-        "out": "Zoom out",
-        "in": "Zoom in",
-        "label": "Zoom",
-        "fitWidth": "Fit width",
-        "fitPage": "Fit page"
-      },
-      "error": {
-        "description": "The PDF file could not be loaded.",
-        "title": "Cannot preview PDF"
-      },
-      "frame": {
-        "title": "PDF Preview"
-      },
-      "loading": {
-        "label": "Loading PDF..."
-      }
-    },
-    "pptxPreview": {
-      "controls": {
-        "label": "Presentation controls"
-      },
-      "thumbnails": {
-        "toggle": "Toggle slide thumbnails"
-      },
-      "resize": {
-        "ariaLabel": "Resize slide thumbnails"
-      },
-      "slides": {
-        "label": "Slides"
-      },
-      "previous": {
-        "label": "Previous slide"
-      },
-      "next": {
-        "label": "Next slide"
-      },
-      "converting": {
-        "label": "Preparing preview..."
-      },
-      "empty": {
-        "label": "No slides in this presentation"
-      },
-      "error": {
-        "title": "Cannot preview presentation"
-      },
-      "loadingSlide": {
-        "label": "Loading slide..."
-      },
-      "slide": {
-        "counter": "Slide {current} of {total}"
-      }
-    },
-    "previewTab": {
-      "empty": {
-        "description": "A live preview appears here once a web app is running."
-      },
-      "frame": {
-        "title": "Web App Preview"
-      },
-      "starting": {
-        "description": "Installing dependencies and booting.",
-        "title": "Starting the dev server..."
-      }
-    },
-    "redirect": {
-      "redirecting": {
-        "label": "Redirecting..."
-      }
-    },
-    "sandboxAsleep": {
-      "dismiss": {
-        "button": "Dismiss"
-      },
-      "modal": {
-        "description": "It went to sleep after a period of inactivity — your work is saved. Wake it to keep going.",
-        "title": "Your sandbox fell asleep"
-      },
-      "wake": {
-        "button": "Wake sandbox"
-      }
-    },
-    "setupCard": {
-      "appFallback": {
-        "label": "External app {id}"
-      },
-      "connect": {
-        "title": "Connect {app}"
-      },
-      "connected": {
-        "title": "{app} connected."
-      },
-      "error": {
-        "generic": "Something went wrong. Please try again.",
-        "notConfigurable": "This app can't be set up from here.",
-        "startFailed": "Failed to start setup"
-      },
-      "loading": {
-        "button": "Loading…"
-      },
-      "notNow": {
-        "button": "Not now"
-      },
-      "reason": {
-        "fallback": "The agent needs {app} to continue this task."
-      },
-      "skipped": {
-        "title": "Skipped connecting {app}."
-      },
-      "waiting": {
-        "button": "Waiting…"
-      }
-    },
-    "share": {
-      "copyLink": {
-        "ariaLabel": "Copy link"
-      },
-      "organization": {
-        "description": "Anyone logged into {appName} can view this app.",
-        "label": "Organization"
-      },
-      "private": {
-        "description": "Only you can view this app.",
-        "label": "Private"
-      },
-      "share": {
-        "label": "Share"
-      },
-      "shared": {
-        "label": "Shared"
-      },
-      "trigger": {
-        "ariaLabel": "Share webapp"
-      }
-    },
-    "sideBar": {
-      "apps": {
-        "label": "Apps"
-      },
-      "backToChat": {
-        "label": "Back to Chat"
-      },
-      "delete": {
-        "label": "Delete"
-      },
-      "deleteModal": {
-        "body": "This permanently removes the Craft session and all of its data. This action cannot be undone.",
-        "confirm": "Delete",
-        "deleting": "Deleting...",
-        "title": "Delete \"{title}\"?"
-      },
-      "newSession": {
-        "label": "New Session"
-      },
-      "options": {
-        "label": "Session options"
-      },
-      "rename": {
-        "label": "Rename"
-      },
-      "scheduledTasks": {
-        "label": "Scheduled Tasks"
-      },
-      "sessions": {
-        "empty": "Start building! Session history will appear here.",
-        "title": "Sessions"
-      },
-      "toast": {
-        "deleteFailed": "Failed to delete session",
-        "deleted": "Deleted \"{title}\"."
-      },
-      "customize": {
-        "label": "Customize"
-      }
-    },
-    "skillsStale": {
-      "notice": {
-        "description": "Reload this session to apply the latest skills and app access.",
-        "title": "Your agent’s capabilities have changed"
-      },
-      "reload": {
-        "button": "Reload",
-        "inProgress": "Reloading…"
-      },
-      "toast": {
-        "reloadFailed": "Failed to reload session"
-      }
-    },
-    "subagentView": {
-      "notFound": {
-        "label": "Subagent not found."
-      }
-    },
-    "suggestedPrompts": {
-      "close": {
-        "ariaLabel": "Close suggestions"
-      }
-    },
-    "tasks": {
-      "detailPage": {
-        "confirmDelete": {
-          "deleteButton": "Delete",
-          "deletingButton": "Deleting...",
-          "description": "This stops future runs and removes the task. Past run history (and the underlying sessions) will be preserved for audit.",
-          "title": "Delete \"{name}\"?"
-        },
-        "deleteButton": "Delete",
-        "editButton": "Edit",
-        "fallbackTitle": "Scheduled task",
-        "loadFailed": "Failed to load scheduled task.",
-        "missingTaskId": "Missing task id.",
-        "pauseButton": "Pause",
-        "resumeButton": "Resume",
-        "runHistoryTab": "Run history",
-        "runNowButton": "Run once",
-        "toasts": {
-          "deleteFailed": "Failed to delete task",
-          "deleted": "Deleted \"{name}\".",
-          "paused": "Task paused.",
-          "resumed": "Task resumed.",
-          "runQueued": "Queued run for \"{name}\".",
-          "runStartFailed": "Failed to start run",
-          "statusUpdateFailed": "Failed to update status"
-        }
-      },
-      "editPage": {
-        "fallbackTitle": "Edit scheduled task",
-        "loadFailed": "Failed to load scheduled task.",
-        "missingTaskId": "Missing task id.",
-        "title": "Edit \"{name}\""
-      },
-      "form": {
-        "errors": {
-          "nameRequired": "Name is required.",
-          "promptRequired": "Prompt is required."
-        },
-        "fields": {
-          "name": {
-            "label": "Name",
-            "placeholder": "e.g. Weekly customer escalations digest"
-          },
-          "prompt": {
-            "description": "This message is sent to Craft each time the task fires.",
-            "label": "Prompt",
-            "placeholder": "Describe what Craft should do on each run..."
-          },
-          "schedule": {
-            "label": "Schedule"
-          }
-        },
-        "saveAndRunNowButton": "Save and run now",
-        "saveButton": "Save",
-        "saveChangesButton": "Save changes",
-        "savingLabel": "Saving...",
-        "toasts": {
-          "created": "Scheduled task created.",
-          "createdAndQueued": "Scheduled task created and queued.",
-          "saveFailed": "Failed to save scheduled task",
-          "updated": "Scheduled task updated."
-        }
-      },
-      "listPage": {
-        "columns": {
-          "lastRun": "Last run",
-          "name": "Name",
-          "nextRun": "Next run",
-          "schedule": "Schedule",
-          "status": "Status"
-        },
-        "confirmDelete": {
-          "deleteButton": "Delete",
-          "deletingButton": "Deleting...",
-          "description": "This stops future runs and removes the task. Past run history (and the underlying sessions) will be preserved for audit.",
-          "title": "Delete \"{name}\"?"
-        },
-        "empty": {
-          "description": "No scheduled tasks have been created yet.",
-          "title": "No scheduled tasks found"
-        },
-        "errors": {
-          "loadFailed": "Failed to load scheduled tasks.",
-          "tryAgainButton": "Try again"
-        },
-        "header": {
-          "description": "Run Craft prompts on a timer. Each fire creates a fresh session that runs in the background.",
-          "title": "Scheduled Tasks"
-        },
-        "newTaskButton": "New Scheduled Task",
-        "rowActions": {
-          "deleteTooltip": "Delete"
-        },
-        "toasts": {
-          "deleteFailed": "Failed to delete task",
-          "deleted": "Deleted \"{name}\"."
-        }
-      },
-      "newPage": {
-        "description": "Save a prompt + schedule. Craft will run it on a timer.",
-        "title": "New Scheduled Task"
-      },
-      "runHistory": {
-        "columns": {
-          "duration": "Duration",
-          "started": "Started",
-          "status": "Status",
-          "summary": "Summary",
-          "trigger": "Trigger"
-        },
-        "empty": {
-          "label": "No runs yet. The task will create one each time it fires, or use Run once above."
-        },
-        "errors": {
-          "loadFailed": "Failed to load run history.",
-          "tryAgainButton": "Try again"
-        },
-        "loadMore": {
-          "button": "Load more",
-          "loadingButton": "Loading..."
-        },
-        "nonClickable": {
-          "noSession": "This run has not created a session yet.",
-          "queued": "This run hasn't started yet, so there is no session to open.",
-          "skipped": "This run was skipped because a prior run was still in flight, so no session was created."
-        },
-        "status": {
-          "notOpenableAriaLabel": "Not openable"
-        },
-        "trigger": {
-          "runNow": "Run once",
-          "schedule": "Schedule"
-        },
-        "markAllViewed": {
-          "label": "Mark all viewed",
-          "error": "Could not mark runs as viewed. Try again."
-        }
-      },
-      "scheduleEditor": {
-        "localTimeHint": "Times use your local time zone.",
-        "dailyWeekly": {
-          "atLabel": "Time",
-          "daysLabel": "Days",
-          "runsEveryDay": "Runs every day",
-          "runsOn": "Runs on {days}"
-        },
-        "interval": {
-          "everyLabel": "Repeat every"
-        },
-        "intervalUnits": {
-          "days": "days",
-          "hours": "hours",
-          "minutes": "minutes"
-        },
-        "tabs": {
-          "dailyWeekly": "Daily / Weekly",
-          "interval": "Interval",
-          "advanced": "Advanced"
-        },
-        "weekdays": {
-          "fri": "Fri",
-          "mon": "Mon",
-          "sat": "Sat",
-          "sun": "Sun",
-          "thu": "Thu",
-          "tue": "Tue",
-          "wed": "Wed"
-        },
-        "advanced": {
-          "cronLabel": "Cron Expression",
-          "hint": "Five fields: minute, hour, day, month, weekday. The expression runs in UTC.",
-          "placeholder": "For example, 0 9 * * 1-5"
-        },
-        "errors": {
-          "intervalNotPositiveInteger": "Interval must be a whole number of at least 1.",
-          "minutesIntervalTooLong": "Use hours for intervals over 59 minutes.",
-          "hoursIntervalTooLong": "Use a daily schedule for intervals over 23 hours.",
-          "dayIntervalTimeRequired": "Pick a time of day for day-cadence intervals.",
-          "timeRequired": "Pick a time of day.",
-          "weekdayOutOfRange": "Weekday values must be 0-6 (Sun..Sat).",
-          "cronRequired": "Enter a cron expression.",
-          "cronFieldCount": "Cron must have exactly 5 fields (minute hour day month weekday)."
-        }
-      },
-      "unviewedResults": "New results"
-    },
-    "todoList": {
-      "empty": {
-        "label": "No tasks"
-      },
-      "header": {
-        "title": "Tasks"
-      },
-      "progress": {
-        "label": "{completed}/{total} completed"
-      }
-    },
-    "toolCards": {
-      "bash": {
-        "noOutput": {
-          "label": "No output"
-        }
-      },
-      "diff": {
-        "stat": {
-          "label": "{added, plural, one {# addition} other {# additions}}, {removed, plural, one {# deletion} other {# deletions}}"
-        },
-        "unchangedLines": {
-          "label": "{count, plural, one {# unchanged line} other {# unchanged lines}}"
-        },
-        "viewToggle": {
-          "sideBySideTooltip": "Switch to side-by-side",
-          "unifiedTooltip": "Switch to unified"
-        }
-      },
-      "generic": {
-        "noOutput": {
-          "label": "No output yet..."
-        }
-      },
-      "group": {
-        "working": {
-          "label": "Working..."
-        }
-      },
-      "read": {
-        "emptyFile": {
-          "label": "(empty file)"
-        },
-        "moreLines": {
-          "label": "{count, plural, one {# more line} other {# more lines}}"
-        },
-        "showAll": {
-          "button": "Show all"
-        }
-      },
-      "search": {
-        "noMatches": {
-          "label": "No matches"
-        }
-      }
-    },
-    "uploadFiles": {
-      "errors": {
-        "fileTooLarge": "File too large ({size}). Maximum is {max}.",
-        "network": "Network error",
-        "notFound": "Resource not found",
-        "server": "Server error",
-        "sessionExpired": "Session expired",
-        "tooManyFiles": "Too many files. Maximum is {max} files per session.",
-        "totalSizeExceeded": "Total size exceeds limit. Maximum is {max} per session.",
-        "uploadFailed": "Upload failed"
-      }
-    },
-    "urlBar": {
-      "back": {
-        "ariaLabel": "Go back"
-      },
-      "copyUrl": {
-        "ariaLabel": "Copy URL: {url}"
-      },
-      "downloadFile": {
-        "tooltip": "Download file",
-        "label": "Download"
-      },
-      "export": {
-        "button": "Export to .docx",
-        "inProgress": "Exporting..."
-      },
-      "forward": {
-        "ariaLabel": "Go forward"
-      },
-      "openInNewTab": {
-        "tooltip": "open in a new tab"
-      },
-      "refresh": {
-        "ariaLabel": "Refresh"
-      }
-    },
-    "userLibrary": {
-      "delete": {
-        "action": "delete",
-        "button": "Delete",
-        "entityTypeFile": "file",
-        "entityTypeFolder": "folder",
-        "fileDetails": "This file will be removed from your library.",
-        "folderDetails": "This will delete the folder and all its contents."
-      },
-      "dropzone": {
-        "formats": "Excel, Word, PowerPoint, PDF, or ZIP",
-        "title": "Drag files here or click to upload"
-      },
-      "errors": {
-        "createFolderFailed": "Failed to create folder",
-        "deleteFailed": "Failed to delete",
-        "loadFailed": "Failed to load files",
-        "uploadFailed": "Upload failed"
-      },
-      "loading": {
-        "label": "Loading files…"
-      },
-      "modal": {
-        "description": "Files your agent can read in every session.",
-        "doneButton": "Done",
-        "title": "Library"
-      },
-      "newFolder": {
-        "cancelButton": "Cancel",
-        "createButton": "Create",
-        "label": "New folder",
-        "nameLabel": "Folder name",
-        "namePlaceholder": "Enter folder name"
-      },
-      "search": {
-        "noResults": "No files match your search",
-        "placeholder": "Search files..."
-      },
-      "tree": {
-        "collapseTooltip": "Collapse",
-        "deleteTooltip": "Delete",
-        "expandTooltip": "Expand",
-        "toggleAriaLabel": "Toggle {name}",
-        "uploadToFolderTooltip": "Upload to this folder"
-      },
-      "upload": {
-        "button": "Upload",
-        "dropOverlay": "Drop files to upload",
-        "uploadingButton": "Uploading…"
-      }
-    },
-    "welcome": {
-      "input": {
-        "placeholder": "Analyze my data and create a dashboard..."
-      }
-    },
-    "resourceTabs": {
-      "files": {
-        "label": "All Files"
-      },
-      "browser": {
-        "label": "Apps"
-      },
-      "outputs": {
-        "label": "Outputs"
-      }
-    },
-    "browserTab": {
-      "localApp": {
-        "label": "Preview Your App"
-      },
-      "home": {
-        "title": "Apps",
-        "action": "Apps"
-      },
-      "checking": {
-        "label": "Checking webapps"
-      },
-      "failed": {
-        "description": "Could not check local webapps. Reload to try again."
-      },
-      "unavailable": {
-        "description": "The webapp is unavailable. Restore the sandbox or reload to try again.",
-        "label": "Unavailable"
-      },
-      "empty": {
-        "title": "No webapps available",
-        "description": "Local apps appear here when they are running."
-      },
-      "starting": {
-        "label": "Starting webapp"
-      },
-      "loading": {
-        "label": "Loading webapp"
-      }
-    },
-    "outputWorkspace": {
-      "open": {
-        "ariaLabel": "Open outputs"
-      },
-      "close": {
-        "ariaLabel": "Close outputs"
-      },
-      "expand": {
-        "ariaLabel": "Expand outputs"
-      },
-      "restore": {
-        "ariaLabel": "Restore outputs"
-      },
-      "resize": {
-        "ariaLabel": "Resize outputs"
-      },
-      "files": {
-        "search": {
-          "placeholder": "Search files"
-        },
-        "location": {
-          "label": "All files on your sandbox"
-        }
-      },
-      "browser": {
-        "placeholder": "Webapps on your sandbox"
-      },
-      "reload": {
-        "file": "Reload file",
-        "files": "Refresh files",
-        "browser": "Refresh webapps",
-        "unavailable": "Restore the sandbox to refresh"
-      },
-      "export": {
-        "failed": "Could not export this file. Try again."
-      },
-      "empty": {
-        "title": "Choose a workspace view"
-      },
-      "status": {
-        "provisioning": "Initializing sandbox",
-        "running": "Sandbox running",
-        "sleeping": "Sandbox sleeping",
-        "restoring": "Restoring session",
-        "terminated": "Sandbox terminated",
-        "failed": "Sandbox failed",
-        "ready": "Sandbox ready",
-        "loading": "Finding sandbox"
-      }
-    },
-    "outputsTab": {
-      "markAllViewed": {
-        "label": "Mark all viewed",
-        "error": "Could not mark outputs as viewed. Try again."
-      },
-      "home": {
-        "description": "Files created by your agent"
-      },
-      "empty": {
-        "description": "Files your agent creates will appear here."
-      },
-      "loading": {
-        "label": "Loading outputs…"
-      },
-      "unavailable": {
-        "description": "Outputs will appear when your sandbox is ready."
-      },
-      "error": {
-        "description": "Could not refresh outputs. Try again."
-      },
-      "incomplete": {
-        "description": "Some outputs could not be loaded."
-      },
-      "filter": {
-        "label": "File type",
-        "all": "All",
-        "folders": "Folders",
-        "noExtension": "No extension"
-      },
-      "folders": {
-        "ariaLabel": "Output folders",
-        "root": "Outputs"
-      },
-      "filtered": {
-        "empty": "No matching outputs"
-      },
-      "search": {
-        "placeholder": "Search outputs"
-      },
-      "scope": {
-        "turn": "Turn {turn, number} outputs",
-        "all": "All outputs"
-      }
-    },
-    "turnOutputs": {
-      "showAll": "View all {count} outputs",
-      "app": "App",
-      "unavailable": "No longer available",
-      "appTitle": "Preview your app"
-    },
-    "upgrade": {
-      "title": "Craft requires a Business plan",
-      "adminDescription": "Craft is available on the Business and Enterprise plans. It is not supported on the Community Edition until Craft merges into the main chat.",
-      "userDescription": "Craft is available on the Business and Enterprise plans. Ask your admin to upgrade to use Craft.",
-      "backToChat": {
-        "label": "Back to chat"
-      },
-      "viewPlans": {
-        "label": "View plans"
-      }
-    },
-    "actionPolicies": {
-      "appTitle": "{name} Approval settings",
-      "title": "Approval settings",
-      "personalDescription": "These settings control whether actions run automatically or require approval in Craft conversations, new tasks, and MCP tool calls in chat; existing tasks keep their own settings.",
-      "taskDescription": "Choose the integrations this task can use, then manage which actions run automatically. Changes apply only to this task.",
-      "userManagement": "Let users manage approval settings",
-      "userManagementDescription": "Users can change approval settings for available actions.",
-      "loading": "Loading approval settings…",
-      "loadError": "Could not load approval settings.",
-      "retry": "Try again",
-      "saving": "Saving…",
-      "cancel": "Cancel",
-      "emptyActions": "No known actions. Unknown actions require approval.",
-      "agentPermissionRequired": "This run stopped because an action needed approval. Review approval settings, then run the task again.",
-      "enableForTask": "Enable for this task",
-      "enableAppForTask": "Enable {app} for this task",
-      "enabledForTask": "Enabled for this task",
-      "disabledForTask": "Disabled for this task",
-      "taskAppsTitle": "Integrations",
-      "taskAccessTitle": "Integration Access",
-      "noEnabledApps": "No integrations turned on for this task.",
-      "actionPolicies": "Approval settings",
-      "manageActions": "Manage actions",
-      "taskModalDescription": "Changes apply when you save the task. Workspace restrictions always apply.",
-      "searchActions": "Search actions",
-      "setPermissions": "Set permissions",
-      "applyMatching": "{count} matching editable actions",
-      "close": "Close",
-      "saveChanges": "Save changes",
-      "resetDefaults": "Reset all to defaults",
-      "resetAll": "Reset all to workspace defaults",
-      "needsSignIn": "{name} needs sign-in.",
-      "taskPolicyCounts": "{allow} allow · {ask} ask · {blocked} blocked",
-      "actionSetting": "Setting for {action}",
-      "lockedAllow": "Workspace settings apply to this action, so Allow has no effect.",
-      "value": {
-        "inherit": "Use integration setting ({policy})",
-        "allow": "Allow",
-        "ask": "Ask",
-        "blocked": "Blocked"
-      },
-      "newTaskIntegrationsDescription": "Turn on the integrations this task can use. Each action uses its integration setting until you change it.",
-      "emptyIntegrations": "No integrations are available.",
-      "notRunnable": "Craft cannot run {name} now, so the task skips it."
-    },
-    "skillRuntimeNotice": {
-      "title": "{count, plural, one {# skill did not load} other {# skills did not load}}",
-      "description": "This session cannot use {names}. Your skills must fit in {maxSize} and {maxFiles, number} files. Turn off skills you do not need to make room.",
-      "manage": "Manage skills",
-      "dismiss": "Dismiss"
-    }
-  },
   "outputPanel": {
     "tabStrip": {
       "list": {
@@ -15862,6 +14472,9 @@
       },
       "loadingMore": {
         "description": "Loading more..."
+      },
+      "parentHidden": {
+        "description": "Shown here because you can't open the folder that holds it."
       },
       "selectedCount": {
         "label": "{count, plural, one {# item selected} other {# items selected}}"
@@ -16575,9 +15188,6 @@
       "header": {
         "title": "Settings"
       },
-      "sectionSelect": {
-        "placeholder": "Select a section"
-      },
       "tabs": {
         "appearance": {
           "label": "Appearance"
@@ -16838,6 +15448,9 @@
     }
   },
   "sidebar": {
+    "brand": {
+      "home": "Home"
+    },
     "adminNav": {
       "hiddenRoutes": {
         "documentExplorer": {
@@ -16871,18 +15484,6 @@
         },
         "chatPreferences": {
           "label": "Chat Preferences"
-        },
-        "codeInterpreter": {
-          "label": "Code Interpreter"
-        },
-        "craftAccess": {
-          "label": "Access"
-        },
-        "craftApps": {
-          "label": "Apps"
-        },
-        "craftPreferences": {
-          "label": "Preferences"
         },
         "customAnalytics": {
           "label": "Custom Analytics"
@@ -16973,12 +15574,12 @@
         },
         "serviceStatus": {
           "label": "Service Status"
+        },
+        "sandboxStatus": {
+          "label": "Sandbox Status"
         }
       },
       "sections": {
-        "craft": {
-          "label": "Craft"
-        },
         "documentsAndKnowledge": {
           "label": "Documents & Knowledge"
         },
@@ -17000,14 +15601,19 @@
       }
     },
     "adminSidebar": {
-      "exitAdminPanel": {
-        "label": "Exit Admin Panel"
-      },
-      "search": {
-        "label": "Search"
-      },
       "searchInput": {
         "placeholder": "Search..."
+      }
+    },
+    "appRail": {
+      "agents": {
+        "label": "Agents"
+      },
+      "chat": {
+        "label": "Chats"
+      },
+      "scheduled": {
+        "label": "Scheduled"
       }
     },
     "appSidebar": {
@@ -17017,14 +15623,8 @@
       "agents": {
         "title": "Agents"
       },
-      "craft": {
-        "label": "Craft"
-      },
       "exploreAgents": {
         "label": "Explore Agents"
-      },
-      "moreAgents": {
-        "label": "More Agents"
       },
       "moveChatError": {
         "message": "Failed to move chat. Please try again."
@@ -17050,9 +15650,6 @@
       },
       "customize": {
         "label": "Customize"
-      },
-      "scheduledTasks": {
-        "label": "Scheduled Tasks"
       }
     },
     "chatButton": {
@@ -17182,6 +15779,9 @@
         "title": "Shortcuts",
         "toggleSidebar": {
           "label": "Toggle Sidebar"
+        },
+        "toggleOutputPanel": {
+          "label": "Toggle Output Panel"
         }
       }
     },
@@ -17336,15 +15936,6 @@
           "configureButton": "Configure access"
         }
       },
-      "nameConflict": {
-        "body": "The new skill will start disabled. You can switch which one is active from the Skills page.",
-        "confirmButton": {
-          "label": "Create anyway",
-          "pendingLabel": "Creating..."
-        },
-        "description": "You already have an enabled skill with this name.",
-        "title": "Create another “{name}” skill?"
-      },
       "preview": {
         "closeButton": {
           "label": "Close"
@@ -17428,7 +16019,7 @@
         },
         "publishWarning": {
           "title": "Publishing cannot be undone",
-          "description": "After you save, everyone in the organization can use this skill. You cannot make it private again. Only an admin can delete it.",
+          "description": "After you save, everyone in the organization can use this skill. You cannot make it private again. Only an organization-wide skill manager can delete it.",
           "reviewDescription": "The skill stays private until an admin approves the request. After approval, you cannot make it private again."
         },
         "reviewRequestedToast": {
@@ -17459,7 +16050,7 @@
             "description": "Published. Everyone in the organization can use this plugin."
           },
           "publishWarning": {
-            "description": "After you save, everyone in the organization can use this plugin. You cannot make it private again. Only an admin can delete it.",
+            "description": "After you save, everyone in the organization can use this plugin. You cannot make it private again. Only an organization-wide skill manager can delete it.",
             "reviewDescription": "The plugin stays private until an admin approves the request. After approval, you cannot make it private again."
           },
           "publishOff": {
@@ -17562,23 +16153,11 @@
       "search": {
         "placeholder": "Search skills..."
       },
-      "switchModal": {
-        "body": "Continuing will disable the currently enabled skill and enable this one.",
-        "description": "Only one skill named “{name}” can be enabled at a time.",
-        "submit": {
-          "label": "Switch",
-          "pendingLabel": "Switching..."
-        },
-        "title": "Turn on “{name}”?",
-        "descriptionNamed": "{names} already uses a skill name that “{name}” uses. Only one of them can be on at a time.",
-        "bodyNamed": "Turning on “{name}” turns off {names}."
-      },
       "toasts": {
         "disableFailed": "Failed to disable {name}",
         "enableFailed": "Failed to enable {name}",
         "refreshFailed": "{name} was updated, but the skill list could not be refreshed.",
-        "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change.",
-        "requiredHolder": "{name} cannot be turned on. A required skill already has this name."
+        "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change."
       }
     },
     "sections": {
@@ -17645,6 +16224,8 @@
       "deleteFailure": "{count, plural, one {# skill could not be deleted} other {# skills could not be deleted}}",
       "deleteTitle": "{count, plural, one {Delete # skill?} other {Delete # skills?}}",
       "deleteDescription": "{count, plural, one {This deletes the selected skill for everyone who has access. This cannot be undone.} other {This deletes all # selected skills for everyone who has access. This cannot be undone.}}",
+      "deleteOneTitle": "Delete {name}?",
+      "deleteOneDescription": "This deletes the skill for everyone who has access. This cannot be undone.",
       "shareTitle": "{count, plural, one {Update Access for # Skill} other {Update Access for # Skills}}",
       "shareDescription": "Apply these changes to every selected skill. Settings left unchanged keep their current values.",
       "unchanged": "Keep unchanged",
@@ -17654,7 +16235,7 @@
       "moreActions": "More actions",
       "publishWarning": {
         "title": "Publishing cannot be undone",
-        "description": "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an admin can delete them."
+        "description": "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them."
       },
       "skipped": "{count, plural, one {# skill cannot be turned on or off by you and was skipped} other {# skills cannot be turned on or off by you and were skipped}}"
     },
@@ -17726,7 +16307,7 @@
       "banner": {
         "title": "{count, plural, one {# user is past the skill limit} other {# users are past the skill limit}}",
         "description": "Group settings and shares can put a user past {maxSize} or {maxFiles, number} files of skills. Some of their skills may then not load. Change group settings, or ask users to turn off skills.",
-        "user": "{email}: {size}, {files, plural, one {# file} other {# files}}, {notLoaded, plural, one {# skill did not load} other {# skills did not load}}",
+        "user": "{email}: {size}, {files, plural, one {# file} other {# files}}",
         "more": "And {count, number} more."
       }
     },
@@ -17956,15 +16537,15 @@
       "skillOnly": {
         "title": "This upload is a skill",
         "description": "It has no plugin.json. Continue to add it as a skill.",
-        "continue": "Continue"
+        "continue": "Continue",
+        "notAVersion": "This file is a skill and has no plugin.json. Upload a plugin .zip to add a new version."
       },
       "version": "plugin.json {version}",
       "target": {
         "newVersion": "Updates {name} to Onyx version {version}",
-        "newPlugin": "New plugin: {name}"
+        "newPlugin": "New plugin: {name}",
+        "unchanged": "No changes. {name} is already at Onyx version {version}."
       },
-      "willBeOff": "The plugin is saved off. {names} already has a skill with the same name.",
-      "willClash": "{names} already has a skill with the same name. Only one of them can be on.",
       "saveAsNew": {
         "label": "Save as a New Plugin",
         "description": "Keep the plugin that has this name as it is."
@@ -17995,9 +16576,7 @@
       "saved": {
         "newPlugin": "Added {name}.",
         "newVersion": "Updated {name} to Onyx version {version}.",
-        "unchanged": "No changes. {name} is already at Onyx version {version}.",
-        "off": "Added {name}. It is off because {names} already has a skill with the same name.",
-        "clash": "Updated {name} to Onyx version {version}. {names} already has a skill with the same name, so only one of them is on."
+        "unchanged": "No changes. {name} is already at Onyx version {version}."
       }
     },
     "turnOn": {
@@ -18010,7 +16589,7 @@
       "status": {
         "ok": "Ready",
         "blocked": "Cannot install",
-        "not_supported": "Not supported"
+        "not_supported": "Not yet supported"
       },
       "scope": {
         "personal": "Personal",
@@ -18031,9 +16610,9 @@
         "version": "v{version}",
         "willInstall": "Will install",
         "skills": "{count, plural, one {Skill} other {Skills}}: {names}",
+        "remoteSource": "From {repository}",
         "showUnusable": "{count, plural, one {Show # entry that Onyx cannot use} other {Show # entries that Onyx cannot use}}",
-        "hideUnusable": "Hide the entries that Onyx cannot use",
-        "summary": "{ready} Ready · {blocked} Cannot install · {unsupported} Not supported"
+        "hideUnusable": "Hide the entries that Onyx cannot use"
       },
       "add": {
         "menuItem": "Add marketplace",
@@ -18154,10 +16733,8 @@
       "readOnly": "Your admin manages this marketplace.",
       "reason": {
         "skills_and_mcp_only": "Onyx runs only skills and MCP servers.",
-        "pastLimit": "Onyx did not read this repository.",
-        "external_repository_limit": "Onyx syncs at most {limit} external repositories for one marketplace.",
-        "external_repository_limit_without_login": "Connect GitHub to sync more than {limit} external repositories.",
-        "limitTitle": "Some plugins come from repositories that Onyx did not read"
+        "sync_limit": "This sync reached its size or time limit before this plugin. Sync again to add or update it.",
+        "unusedParts": "Contains {parts}, which Onyx doesn't run yet."
       },
       "errors": {
         "rateLimited": "GitHub's API rate limit has been reached. Try again in a few minutes. Connect GitHub to raise the limit.",
@@ -18172,12 +16749,14 @@
       "deleteFailure": "{count, plural, one {# plugin could not be deleted} other {# plugins could not be deleted}}",
       "deleteTitle": "{count, plural, one {Delete # plugin?} other {Delete # plugins?}}",
       "deleteDescription": "{count, plural, one {This deletes the selected plugin for everyone who has access. This cannot be undone.} other {This deletes all # selected plugins for everyone who has access. This cannot be undone.}}",
+      "deleteOneTitle": "Delete {name}?",
+      "deleteOneDescription": "This deletes the plugin for everyone who has access. This cannot be undone.",
       "shareTitle": "{count, plural, one {Update Access for # Plugin} other {Update Access for # Plugins}}",
       "shareDescription": "Apply these changes to every selected plugin. Settings left unchanged keep their current values.",
       "addAccessDescription": "Add these people and groups to every selected plugin. People and groups you list get the chosen permission. Everyone else keeps their current access.",
       "apply": "{count, plural, one {Apply to # plugin} other {Apply to # plugins}}",
       "publishWarning": {
-        "description": "After you apply, everyone in the organization can use the selected plugins. Published plugins cannot be made private again. Only an admin can delete them."
+        "description": "After you apply, everyone in the organization can use the selected plugins. Published plugins cannot be made private again. Only an organization-wide skill manager can delete them."
       },
       "skipped": "{count, plural, one {# plugin cannot be turned on or off by you and was skipped} other {# plugins cannot be turned on or off by you and were skipped}}"
     }
@@ -18256,7 +16835,6 @@
   "customize": {
     "title": "Customize",
     "tabs": {
-      "label": "Customize sections",
       "skills": "Skills",
       "integrations": "Integrations",
       "plugins": "Plugins"
@@ -18356,7 +16934,7 @@
         "clear": "Show all plugins"
       },
       "integrations": "{available} of {needed} integrations available",
-      "nameHeld": "Off: {names} uses the same skill name"
+      "nameInUse": "Not loaded: {name} is already used by {plugin} ({source})"
     },
     "skillPage": {
       "title": "Skill",
@@ -18432,7 +17010,7 @@
         "organization": "Organization",
         "switch": {
           "title": "Use This Integration",
-          "description": "When this is on, you can use it in chats and in Craft.",
+          "description": "When this is on, you can use it in chats.",
           "required": "Your admin made this integration required. You cannot turn it off."
         }
       }
@@ -18448,7 +17026,6 @@
   "scheduledTasks": {
     "unviewedResults": "New results",
     "runStatus": "{status, select, QUEUED {Queued} RUNNING {Running} AWAITING_APPROVAL {Awaiting approval} SUCCEEDED {Succeeded} FAILED {Failed} CANCELLED {Cancelled} SKIPPED {Skipped} other {Unknown}}",
-    "taskStatus": "{status, select, ACTIVE {Active} other {Paused}}",
     "schedule": {
       "cron": "Cron (UTC): {cron}",
       "everyMinutes": "{count, plural, one {Every minute} other {Every # minutes}}",
@@ -18458,34 +17035,7 @@
       "weekly": "{days} at {time}"
     },
     "list": {
-      "title": "Scheduled Tasks",
-      "description": "Run a prompt on a schedule. Each run opens as a chat you can read and continue.",
-      "search": "Search tasks",
-      "new": "New Task",
-      "never": "Never",
-      "notScheduled": "Not scheduled",
-      "loadFailed": "Could not load your scheduled tasks.",
-      "open": "Open {name}",
-      "columns": {
-        "name": "Name",
-        "schedule": "Schedule",
-        "lastRun": "Last Run",
-        "nextRun": "Next Run",
-        "status": "Status"
-      },
-      "empty": {
-        "title": "No scheduled tasks yet",
-        "description": "Create a task to run a prompt on a schedule."
-      },
-      "noMatches": {
-        "title": "No matching tasks",
-        "description": "Try a different search or filter."
-      },
-      "filter": {
-        "label": "Filter tasks",
-        "all": "All tasks",
-        "unviewed": "New results"
-      }
+      "new": "New Task"
     },
     "actions": {
       "runNow": "Run once",
@@ -18519,6 +17069,7 @@
       "markAllViewedFailed": "Could not mark the runs as viewed. Try again.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Run once} other {Schedule}}",
       "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelled: the next run started before anyone answered the approval.} approval_timeout {Cancelled: nobody answered the approval within 24 hours.} user_cancelled {Stopped by you.} agent_permission_required {An action needed approval.} agent_exception {Failed: the run hit an error.} stuck {Failed: the run did not start in time.} timeout {Failed: the run reached the one-hour limit.} chat_deleted {Cancelled: the chat of this run was deleted.} owner_cannot_chat {Failed: you can no longer chat, so the task is paused.} rate_limited {Failed: the usage limit was reached.} other {Failed: {errorClass}}}",
+      "retiredDetail": "No longer available",
       "errorDetail": "Failed: {detail}",
       "columns": {
         "started": "Started",
@@ -18530,7 +17081,9 @@
       "closed": {
         "queued": "This run has not started yet, so there is no chat to open.",
         "skipped": "This run was skipped, so there is no chat to open.",
-        "noChat": "This run has no chat to open."
+        "noChat": "This run has no chat to open. It ended before its chat started, or it is from before scheduled tasks moved to chat.",
+        "deleted": "This run's chat was deleted, so there is no chat to open.",
+        "retired": "This run is no longer available. Runs from before scheduled tasks moved to chat cannot be opened."
       },
       "empty": {
         "title": "No runs yet",
@@ -18599,6 +17152,92 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {This run waits for your approval below.} other {This run is in progress.}}",
       "startedAt": "Started {time}",
       "viewTask": "View task"
+    },
+    "home": {
+      "title": "Schedule a task",
+      "description": "Run a prompt on a schedule. A run that starts opens as a chat you can read and continue.",
+      "sidebarTitle": "Tasks",
+      "noTasks": "No scheduled tasks",
+      "loadFailed": "Could not load your tasks.",
+      "retry": "Try again"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "Industry news",
+        "description": "A weekly roundup of what changed in your industry.",
+        "prompt": "Search the web for the most important news in [your industry] from the past week. Summarize the top five stories in a few sentences each, explain why each one matters, and link the sources."
+      },
+      "competitorWatch": {
+        "title": "Competitor watch",
+        "description": "Track launches, pricing and news from your competitors.",
+        "prompt": "Search the web for news from the past week about [competitor names]: product launches, pricing changes, partnerships, hiring and funding. List what changed for each competitor, with links to the sources."
+      },
+      "morningBriefing": {
+        "title": "Morning briefing",
+        "description": "Start each workday with what needs your attention.",
+        "prompt": "Give me a short briefing for today. Search our company documents for updates from the last day that relate to my work, and list what needs my attention first."
+      },
+      "teamUpdate": {
+        "title": "Weekly team update",
+        "description": "Draft a summary of what your team did this week.",
+        "prompt": "Search our company documents for what [team name] worked on this week. Write a short update with sections for what shipped, what is in progress and what is blocked."
+      },
+      "researchDigest": {
+        "title": "Research digest",
+        "description": "New papers and articles on a topic you follow.",
+        "prompt": "Search the web for new research papers and articles from the past week about [topic]. Summarize the three most useful ones, explain the main finding of each, and link the sources."
+      },
+      "customerFeedback": {
+        "title": "Customer feedback",
+        "description": "Find themes in what customers said this week.",
+        "prompt": "Search our company documents for customer feedback from the past week, such as support tickets, call notes and survey answers. Group it into themes, count how often each one comes up, and quote one example for each."
+      }
+    },
+    "scheduleEditor": {
+      "localTimeHint": "Times use your local time zone.",
+      "dailyWeekly": {
+        "atLabel": "Time",
+        "daysLabel": "Days",
+        "runsEveryDay": "Runs every day",
+        "runsOn": "Runs on {days}"
+      },
+      "interval": {
+        "everyLabel": "Repeat every"
+      },
+      "intervalUnits": {
+        "days": "days",
+        "hours": "hours",
+        "minutes": "minutes"
+      },
+      "tabs": {
+        "dailyWeekly": "Daily / Weekly",
+        "interval": "Interval",
+        "advanced": "Advanced"
+      },
+      "weekdays": {
+        "fri": "Fri",
+        "mon": "Mon",
+        "sat": "Sat",
+        "sun": "Sun",
+        "thu": "Thu",
+        "tue": "Tue",
+        "wed": "Wed"
+      },
+      "advanced": {
+        "cronLabel": "Cron Expression",
+        "hint": "Five fields: minute, hour, day, month, weekday. The expression runs in UTC.",
+        "placeholder": "For example, 0 9 * * 1-5"
+      },
+      "errors": {
+        "intervalNotPositiveInteger": "Interval must be a whole number of at least 1.",
+        "minutesIntervalTooLong": "Use hours for intervals over 59 minutes.",
+        "hoursIntervalTooLong": "Use a daily schedule for intervals over 23 hours.",
+        "dayIntervalTimeRequired": "Pick a time of day for day-cadence intervals.",
+        "timeRequired": "Pick a time of day.",
+        "weekdayOutOfRange": "Weekday values must be 0-6 (Sun..Sat).",
+        "cronRequired": "Enter a cron expression.",
+        "cronFieldCount": "Cron must have exactly 5 fields (minute hour day month weekday)."
+      }
     }
   },
   "profile": {
@@ -18643,5 +17282,49 @@
         "label": "Leadership"
       }
     }
+  },
+  "actionPolicies": {
+    "appTitle": "{name} Approval settings",
+    "title": "Approval settings",
+    "taskDescription": "Choose the integrations this task can use, then manage which actions run automatically. Changes apply only to this task.",
+    "userManagement": "Let users manage approval settings",
+    "userManagementDescription": "Users can change approval settings for available actions.",
+    "loading": "Loading approval settings…",
+    "loadError": "Could not load approval settings.",
+    "retry": "Try again",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "emptyActions": "No known actions. Unknown actions require approval.",
+    "agentPermissionRequired": "This run stopped because an action needed approval. Review approval settings, then run the task again.",
+    "enableForTask": "Enable for this task",
+    "enableAppForTask": "Enable {app} for this task",
+    "enabledForTask": "Enabled for this task",
+    "disabledForTask": "Disabled for this task",
+    "taskAppsTitle": "Integrations",
+    "taskAccessTitle": "Integration Access",
+    "noEnabledApps": "No integrations turned on for this task.",
+    "actionPolicies": "Approval settings",
+    "manageActions": "Manage actions",
+    "taskModalDescription": "Changes apply when you save the task. Workspace restrictions always apply.",
+    "searchActions": "Search actions",
+    "setPermissions": "Set permissions",
+    "applyMatching": "{count} matching editable actions",
+    "close": "Close",
+    "saveChanges": "Save changes",
+    "resetDefaults": "Reset all to defaults",
+    "resetAll": "Reset all to workspace defaults",
+    "needsSignIn": "{name} needs sign-in.",
+    "taskPolicyCounts": "{allow} allow · {ask} ask · {blocked} blocked",
+    "actionSetting": "Setting for {action}",
+    "lockedAllow": "Workspace settings apply to this action, so Allow has no effect.",
+    "value": {
+      "inherit": "Use integration setting ({policy})",
+      "allow": "Allow",
+      "ask": "Ask",
+      "blocked": "Blocked"
+    },
+    "newTaskIntegrationsDescription": "Turn on the integrations this task can use. Each action uses its integration setting until you change it.",
+    "emptyIntegrations": "No integrations are available.",
+    "notRunnable": "The task skips {name} because it cannot run now."
   }
 }

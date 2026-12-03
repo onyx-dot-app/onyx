@@ -3,7 +3,7 @@ import { fireEvent, render } from "@tests/setup/test-utils";
 import { useEscapeInterrupt } from "@/hooks/useEscapeInterrupt";
 import { useOutputPanelWorkspace } from "@/sections/output-panel/PanelResize";
 
-/** Craft's workspace: Escape stops a run, and restores a full panel. */
+/** A workspace: Escape stops a run, and restores a full panel. */
 function Workspace({
   full,
   onStop,

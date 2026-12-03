@@ -1,6 +1,5 @@
 /**
- * The width rules of an output panel beside a chat, shared by Craft's
- * workspace and the chat page: the panel takes a share of the workspace, the
+ * The width rules of an output panel beside a chat: the panel takes a share of the workspace, the
  * chat keeps `MIN_CHAT_WIDTH`, and a workspace too narrow for both shows the
  * panel over the chat.
  */

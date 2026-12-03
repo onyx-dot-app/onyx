@@ -77,8 +77,6 @@ interface DropdownProps {
    * caret. Takes precedence over `Dropdown.Anchor` and the trigger.
    */
   virtualAnchor?: DropdownVirtualAnchor;
-  /** Where the list portals to, for a dropdown inside a modal. */
-  container?: HTMLElement | null;
   /**
    * A fixed width on the Tailwind scale, one of the contextual-menu steps
    * in sizes.css (60 is 15rem), punch-out included. Left out, the list
@@ -128,7 +126,6 @@ function Dropdown({
   disabled = false,
   id: idProp,
   virtualAnchor,
-  container,
   width,
   align = "start",
   side = "bottom",
@@ -202,7 +199,6 @@ function Dropdown({
     () => ({
       id,
       disabled,
-      container,
       isOpen,
       setIsOpen,
       highlightedIndex,
@@ -232,7 +228,6 @@ function Dropdown({
     [
       id,
       disabled,
-      container,
       isOpen,
       setIsOpen,
       highlightedIndex,
@@ -548,7 +543,6 @@ function DropdownData(props: DropdownDataProps) {
   const {
     id,
     disabled,
-    container,
     isOpen,
     setIsOpen,
     highlightedIndex,
@@ -937,7 +931,6 @@ function DropdownData(props: DropdownDataProps) {
         ref={floatingRef}
         listId={id}
         mode={mode}
-        container={container}
         isOpen={isOpen}
         disabled={disabled}
         label={label ?? ""}

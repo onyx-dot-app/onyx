@@ -41,6 +41,12 @@ export function countDocumentsBySource(
   return counts;
 }
 
+/** The chat file behind a document: a citation's ID carries it after its
+ * source prefix. */
+export function documentFileId(document: MinimalOnyxDocument): string {
+  return document.document_id.split("__")[1] || document.document_id;
+}
+
 // If we have a link, open it in a new tab (including if it's a file)
 // If above fails and we have a file, update the presenting document
 export const openDocument = (

@@ -24,9 +24,9 @@
   PPTX are described by a vision model at indexing time, when an admin turns
   image analysis on. No step does OCR. A PDF image extraction failure is logged;
   extracted text remains available.
-- **Generated files**, such as images from the image tool or files from the
-  Python tool, show inline and can be downloaded by users who can read the
-  chat session.
+- **Generated files**, such as images from the image tool (and the files of
+  the removed Python tool in older chats), show inline and can be downloaded
+  by users who can read the chat session.
 - **Deleting a file** that is still in a project or on an agent does not
   delete it. The response lists the projects and agents to remove it from
   first.
@@ -128,8 +128,8 @@ its `post_index` changes no status and sends no notification; the primary pass
 does them ([[indexing-pipeline]]).
 
 **Generated files.** The image tool (through
-`file_store/utils.py:save_files`) and the Python tool save blobs with
-`FileOrigin.CHAT_IMAGE_GEN` and the session stamp, through
+`file_store/utils.py:save_files`) saves blobs with
+`FileOrigin.CHAT_IMAGE_GEN` and the session stamp (as the removed Python tool did), through
 `file_store/utils.py:save_chat_output_file`. The sandbox tool
 `library_create_library_file` saves files from the user's VM with `FileOrigin.CHAT_ARTIFACT`
 (`tools/tool_implementations/sandbox/sandbox_tools.py:LibraryCreateLibraryFileTool`)
@@ -275,7 +275,7 @@ converts in the publisher's sandbox, who is the owner. It runs
 (`link_chat_file_preview`, only when the row has none, so a concurrent
 conversion returns and then deletes its own copy; a link that raises deletes
 it too). Both requests return 422 `PREVIEW_UNAVAILABLE` for another type or
-a file that no row owns (a Python tool output) or a user file that is being
+a file that no row owns (an output of the removed Python tool) or a user file that is being
 deleted. The POST also returns 422 for a larger file, a file that the
 converter rejects or does not convert within the budget, a PDF over
 `RENDER_PREVIEW_MAX_PDF_BYTES` or a deployment with no harness sandbox, and

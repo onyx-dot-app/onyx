@@ -63,7 +63,9 @@ export interface OneDriveConfig {
   ru_per_minute?: number;
 }
 
-export interface GmailConfig {}
+export interface GmailConfig {
+  collaborative_inbox_groups?: string[];
+}
 
 export interface BookstackConfig {}
 
