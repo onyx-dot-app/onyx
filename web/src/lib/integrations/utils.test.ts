@@ -1,3 +1,4 @@
+import { isMcpToolName } from "@/lib/integrations/registry";
 import { parsePositiveId } from "@/lib/integrations/utils";
 
 describe("route ID boundary", () => {
@@ -24,4 +25,9 @@ describe("route ID boundary", () => {
   ])("rejects an invalid ID %s", (value) => {
     expect(parsePositiveId(value)).toBeNull();
   });
+});
+
+test("only an MCP server's tool has an MCP tool name", () => {
+  expect(isMcpToolName("mcp__18__Acme_Tracker__get_me")).toBe(true);
+  expect(isMcpToolName("custom__4__list_reports")).toBe(false);
 });

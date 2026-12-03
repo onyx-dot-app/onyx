@@ -200,7 +200,7 @@ function MarkdownImageContent({ src, alt, title }: MarkdownImageProps) {
         aria-label={alt || tFiles("inMessageImage.viewFullImage.label")}
         {...{ [GALLERY_IMAGE_ATTR]: src, [GALLERY_ALT_ATTR]: alt ?? "" }}
         onClick={openGallery}
-        onKeyDown={clickOnKeyDown(openGallery)}
+        onKeyDown={(event) => clickOnKeyDown(openGallery)(event)}
         className="block w-fit max-w-full cursor-zoom-in"
       >
         {image}
@@ -395,12 +395,13 @@ export const useMarkdownRenderer = (
   state: FullChatState | undefined,
   textSize: string
 ) => {
-  const processedContent = useMemo(() => processContent(content), [content]);
+  const processedContent = processContent(content);
   const markdownComponents = useMarkdownComponents(state);
 
-  const renderedContent = useMemo(
-    () => renderMarkdown(processedContent, markdownComponents, textSize),
-    [processedContent, markdownComponents, textSize]
+  const renderedContent = renderMarkdown(
+    processedContent,
+    markdownComponents,
+    textSize
   );
 
   return {

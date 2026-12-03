@@ -2696,6 +2696,7 @@ def create_db_search_doc(
             else None
         ),
         is_internet=server_search_doc.is_internet,
+        file_id=server_search_doc.file_id,
     )
 
     db_session.add(db_search_doc)
@@ -2751,6 +2752,7 @@ def translate_db_search_doc_to_saved_search_doc(
             db_search_doc.secondary_owners if not remove_doc_content else []
         ),
         is_internet=db_search_doc.is_internet,
+        file_id=db_search_doc.file_id,
     )
 
 

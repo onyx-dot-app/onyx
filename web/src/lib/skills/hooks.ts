@@ -632,7 +632,7 @@ export function usePluginDelete({
   return { deleting, remove };
 }
 
-export type BulkPluginAction = "share" | "enable" | "disable" | "delete";
+export type BulkPluginAction = "share" | "delete";
 
 export interface PluginBulkFailure {
   name: string;
@@ -652,7 +652,6 @@ export interface PluginBulkSelection {
   selectedItems: CustomSkill[];
   /** The skills the delete confirm lists. */
   deleteTargets: CustomSkill[];
-  toggleableItems: CustomSkill[];
   canShareSelected: boolean;
   busy: boolean;
   /** A bulk action or a row toggle of the selection is in flight. */
@@ -674,7 +673,7 @@ export interface PluginBulkSelection {
   reset: () => void;
 }
 
-/** Selection plus bulk share, enable, disable and delete requests for an
+/** Selection plus bulk share and delete requests for an
  * admin table of skills or plugins. */
 export function usePluginBulkSelection({
   items,
@@ -712,7 +711,6 @@ export function usePluginBulkSelection({
   const [deleteTargets, setDeleteTargets] = useState<CustomSkill[]>([]);
   const canShareSelected =
     selectedItems.length > 0 && selectedItems.every(canShareSkill);
-  const toggleableItems = selectedItems.filter((item) => item.can_toggle);
   // A row toggle still in flight must settle before a bulk action may race it.
   const locked =
     busy || selectedItems.some((item) => enablement.isPending(item.id));
@@ -725,25 +723,9 @@ export function usePluginBulkSelection({
     sharing?: PluginShareUpdatePayload
   ) {
     // Delete acts on exactly the skills its confirm listed.
-    const targets =
-      action === "delete"
-        ? deleteTargets
-        : action === "share"
-          ? selectedItems
-          : action === "enable"
-            ? toggleableItems.filter((item) => !item.enabled)
-            : toggleableItems.filter((item) => item.enabled);
-    const skipped =
-      action === "enable" || action === "disable"
-        ? selectedItems.filter(
-            (item) => !item.can_toggle && item.enabled !== (action === "enable")
-          ).length
-        : 0;
+    const targets = action === "delete" ? deleteTargets : selectedItems;
     if (action === "delete" ? deleteLocked : locked) return;
-    if (targets.length === 0) {
-      if (skipped) toast.info(nounCopy("skipped", { count: skipped }));
-      return;
-    }
+    if (targets.length === 0) return;
     setBusy(true);
     setFailures([]);
     try {
@@ -793,7 +775,6 @@ export function usePluginBulkSelection({
             count: result.succeeded.length,
           })
         );
-      if (skipped) toast.info(nounCopy("skipped", { count: skipped }));
       // The report sits at the top of the list, out of view of a row menu.
       if (result.failed.length)
         toast.error(
@@ -823,7 +804,6 @@ export function usePluginBulkSelection({
     select: setSelectedIds,
     selectedItems,
     deleteTargets,
-    toggleableItems,
     canShareSelected,
     busy,
     locked,

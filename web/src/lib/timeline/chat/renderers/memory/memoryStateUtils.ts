@@ -3,6 +3,7 @@ import {
   MemoryToolPacket,
   MemoryToolDelta,
 } from "@/app/app/services/streamingModels";
+import { hasToolError } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 
 export interface MemoryState {
   hasStarted: boolean;
@@ -11,7 +12,7 @@ export interface MemoryState {
   operation: "add" | "update" | null;
   memoryId: number | null;
   index: number | null;
-  isComplete: boolean;
+  failed: boolean;
 }
 
 /** Constructs the current memory state from memory tool packets. */
@@ -27,19 +28,13 @@ export function constructCurrentMemoryState(
   const deltaPacket = packets.find(
     (packet) => packet.obj.type === PacketType.MEMORY_TOOL_DELTA
   )?.obj as MemoryToolDelta | undefined;
-  const sectionEnd = packets.find(
-    (packet) =>
-      packet.obj.type === PacketType.SECTION_END ||
-      packet.obj.type === PacketType.ERROR
-  );
-
   const hasStarted = Boolean(startPacket || noAccessPacket);
   const noAccess = Boolean(noAccessPacket);
   const memoryText = deltaPacket?.memory_text ?? null;
   const operation = deltaPacket?.operation ?? null;
   const memoryId = deltaPacket?.memory_id ?? null;
   const index = deltaPacket?.index ?? null;
-  const isComplete = Boolean(sectionEnd);
+  const failed = hasToolError(packets);
 
   return {
     hasStarted,
@@ -48,6 +43,6 @@ export function constructCurrentMemoryState(
     operation,
     memoryId,
     index,
-    isComplete,
+    failed,
   };
 }

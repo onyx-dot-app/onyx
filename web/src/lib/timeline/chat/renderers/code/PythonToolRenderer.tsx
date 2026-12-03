@@ -15,6 +15,7 @@ import {
   RenderType,
 } from "@/lib/timeline/chat/message/messageComponents/types";
 import { STEP_ICONS } from "@/lib/timeline/icons";
+import { hasToolError } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 import { ShadowDiv } from "@opal/components";
 
 // Helper function to construct current Python execution state
@@ -79,7 +80,7 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
   children,
 }) => {
   const t = useTranslations("chat.messages.timeline");
-  const { code, stdout, stderr, fileIds, isExecuting, isComplete } =
+  const { code, stdout, stderr, fileIds, isExecuting, isComplete, hasError } =
     constructCurrentPythonState(packets);
 
   useEffect(() => {
@@ -89,7 +90,12 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
   }, [isComplete, onComplete]);
 
   const status = t("python.running.status");
-  const doneStatus = t("python.ran.status");
+  // Error output or an error packet marks the step failed, so its title
+  // says so too.
+  const doneStatus =
+    hasError || hasToolError(packets)
+      ? t("python.failed.status")
+      : t("python.ran.status");
 
   // Nothing to open until the code starts streaming in.
   const hasBody = code.trim().length > 0 || !!stdout || !!stderr || isComplete;

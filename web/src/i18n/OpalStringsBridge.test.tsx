@@ -33,32 +33,22 @@ function renderFooterThroughBridge(locale: RuntimeLocale, messages: Messages) {
 }
 
 describe("OpalStringsBridge", () => {
-  it("keeps the English footer summary as four sibling spans", () => {
+  it("keeps the English footer summary as one text run", () => {
     const row = renderFooterThroughBridge("en", englishMessages);
-    expect(row.textContent).toBe("Showing 1~10 of 22 users");
-    expect([...row.children].map((child) => child.tagName)).toEqual([
-      "SPAN",
-      "SPAN",
-      "SPAN",
-      "SPAN",
-    ]);
+    expect(row.textContent).toBe("Showing 1–10 of 22 users");
+    expect([...row.children].map((child) => child.tagName)).toEqual(["SPAN"]);
   });
 
-  it("splits a translated rich message into the same span layout", () => {
+  it("renders a translated rich message as the same text run", () => {
     const row = renderFooterThroughBridge("ar", arabicMessages);
-    expect(row.textContent).toBe("عرض 1~10 من 22 users");
-    expect([...row.children].map((child) => child.tagName)).toEqual([
-      "SPAN",
-      "SPAN",
-      "SPAN",
-      "SPAN",
-    ]);
-    expect(row.querySelector('span[dir="ltr"]')).toHaveTextContent("1~10");
+    expect(row.textContent).toBe("عرض 1–10 من 22 users");
+    expect([...row.children].map((child) => child.tagName)).toEqual(["SPAN"]);
+    expect(row.querySelector('bdi[dir="ltr"]')).toHaveTextContent("1–10");
   });
 
   it("renders the footer digits in the numbering system of the runtime locale", () => {
     const row = renderFooterThroughBridge(runtimeLocale("ar"), arabicMessages);
-    expect(row.textContent).toBe("عرض ١~١٠ من ٢٢ users");
-    expect(row.querySelector('span[dir="ltr"]')).toHaveTextContent("١~١٠");
+    expect(row.textContent).toBe("عرض ١–١٠ من ٢٢ users");
+    expect(row.querySelector('bdi[dir="ltr"]')).toHaveTextContent("١–١٠");
   });
 });

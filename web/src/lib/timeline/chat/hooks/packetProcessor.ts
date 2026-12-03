@@ -169,7 +169,7 @@ function injectSectionEnd(state: ProcessorState, groupKey: string): void {
 
   const syntheticPacket: Packet = {
     placement: { turn_index, tab_index },
-    obj: { type: PacketType.SECTION_END },
+    obj: { type: PacketType.SECTION_END, synthetic: true },
   };
 
   const existingGroup = state.groupedPacketsMap.get(groupKey);
@@ -419,7 +419,7 @@ function endOpenNestedCalls(calls: Map<number, Packet[]>): void {
     if (!call.some(isGroupEndPacket)) {
       call.push({
         placement: call[0]!.placement,
-        obj: { type: PacketType.SECTION_END },
+        obj: { type: PacketType.SECTION_END, synthetic: true },
       });
     }
   });

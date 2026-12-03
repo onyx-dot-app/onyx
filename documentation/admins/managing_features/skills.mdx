@@ -6,12 +6,14 @@ icon: "wand-magic-sparkles"
 
 Skills package reusable instructions and supporting files that teach an agent how to perform a kind of work.
 Open **Admin Panel → Skills** to manage custom Skills across your organization.
-The table shows each custom Skill with its **Source** (the owner, or **Organization library** for a published Skill),
-its **Version** (the newest version and the version that the organization uses),
-its **Audience** (the install setting or who has access), and its on/off switch. Select a row to open the Skill page,
-with **Overview**, **Contents**, and **Versions**. The row menu has **Share** and **Delete**.
-Plugins are not in this table. They are on **Admin Panel → Plugins**. See [Uploaded plugins](#uploaded-plugins).
-Open **Customize → Skills** in the sidebar to manage your own skills.
+The table shows each custom Skill with its **Audience** (the install setting or who has access), ten Skills to a page.
+To see the **Version** column (the newest version and the version that the organization uses),
+turn it on with the column button. Select a row to open the Skill page, with **Overview**, **Contents**,
+and **Versions**. The row menu has **Share** and **Uninstall**. Uninstall deletes the Skill.
+The table also lists each skill of a plugin, marked with its plugin, for example **from agent-teams**.
+It has the plugin's audience. Select it to read the skill on the plugin's page.
+Plugins themselves are on **Admin Panel → Plugins**, where you share and uninstall them.
+See [Uploaded plugins](#uploaded-plugins). Open **Customize → Skills** in the sidebar to manage your own skills.
 
 <Note>
   Any user can create a Skill and manage the Skills they own or can edit.
@@ -138,9 +140,11 @@ which is reserved for the built-in Skills.
 
 Users can upload a Claude Code or Codex plugin on **Customize → Plugins** with **Add → Upload plugin**.
 Admins can also open **Admin Panel → Plugins** (`/admin/plugins`) and click **Add → Upload plugin**.
-That page lists uploaded and synced plugins, including private uploads from other members, with an on/off switch,
-**Share** in the row menu, and a status filter. Only the member who added a personal marketplace sees its plugins,
-and those plugins have no **Share** in the row menu. Select a plugin to open its page. For an uploaded plugin,
+That page lists uploaded and synced plugins, including private uploads from other members, ten to a page,
+with **Share** and **Uninstall** in the row menu, and a status filter.
+The pills under the title show the plugins of one source, such as one marketplace.
+Only the member who added a personal marketplace sees its plugins, and those plugins have no **Share** in the row menu.
+Select a plugin to open its page. For an uploaded plugin,
 the **...** menu shows **Upload New Version** if you can edit it and **Delete Plugin** if you can delete it.
 To update a synced plugin, change it in GitHub and sync its marketplace.
 The plugin ZIP uses the same limits as a Skill bundle. Onyx uses only two parts of a plugin:
@@ -158,24 +162,26 @@ Onyx asks the user for a different name. You publish,
 share and set the installation policy of an uploaded plugin as of any other Skill.
 
 A plugin never gives access to an integration. Onyx matches each MCP server of the plugin to an integration by its URL,
-and each user sees their own state of that integration. The row of the plugin shows **N of M integrations available**.
+and each user sees their own state of that integration.
+The **Integrations** line in the plugin's **Overview** shows **N of M integrations available**.
 When a user turns a plugin on, Onyx turns on each needed integration that the user can already use.
 It does not share an integration and does not sign the user in. To let users get an integration that a plugin needs,
 add an MCP integration with the same server URL and give the users access.
 A user who manages integrations can click **Add for your team** on the plugin page,
 which opens the **Add an Integration** page with the name and the URL filled in. If two integrations have the same URL,
-the plugin shows **More than one match** until only one has it.
+the plugin uses the one that is closest to ready for the user: on, then off, then not signed in.
 See [Upload a plugin](/overview/core_features/plugins#upload-a-plugin).
 
 ### Marketplaces
 
 A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` file. Each entry becomes one plugin.
-Users add one on **Customize → Plugins** with **Add → Add marketplace**.
-Admins can also open **Admin Panel → Plugins** and click **Add → Add marketplace**. After you add the first marketplace,
-a **Marketplaces** section shows below the plugins. To add another marketplace, use **Add → Add marketplace** again.
-The section shows the personal marketplaces that you added and each company marketplace, with **Sync now**,
-**Default Access**, **Replace login** and **Remove** in the row menu. Members see each company marketplace read-only,
-with no row menu.
+Users add one on **Customize → Plugins** with **Add → Add marketplace**. Admins can also use **Admin Panel → Plugins**.
+**Manage marketplaces** opens the **Marketplaces** page.
+In **Customize → Plugins** it is **Marketplaces** at the right end of the source pills.
+In **Admin Panel → Plugins** it is **Marketplaces** next to **Add**. Click a marketplace to see its source,
+its sync and its entries on its own page. Click **Marketplaces** in the path at the top to go back to the list.
+The list shows the personal marketplaces that you added and each company marketplace, with **Sync now**,
+**Default Access**, **Replace login** and **Uninstall**. Members see each company marketplace read-only.
 
 | Type | Who can add it | Who gets its plugins |
 | --- | --- | --- |
@@ -203,7 +209,7 @@ Blocked and not supported entries keep their plugins. A sync that cannot read th
 The content of a synced plugin changes only in GitHub. Onyx refuses edits, uploaded versions, restores, publishes,
 transfers and deletes of a synced plugin with **Change this plugin in GitHub**.
 The sharing and installation policy of a company plugin still change in Onyx. A personal plugin has neither.
-**Remove** deletes the marketplace and all its plugins. When you delete a user,
+**Uninstall** removes the marketplace and all its plugins. When you delete a user,
 Onyx also removes the user's personal marketplaces and their plugins.
 See [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
 
@@ -250,11 +256,10 @@ Publishing means reviewing that Skill and then sharing it with the intended audi
   </Step>
 
   <Step title="Choose who can use it">
-    Select **Edit sharing**. Under **Who can access**,
-    publish to the organization or use **Manage individual access** to grant **Can use** to specific users or groups.
-    Before you publish, the dialog tells you that you cannot undo it.
-    Grant **Can edit** only to people who maintain the Skill. Under **Installation**,
-    choose how the Skill is installed for everyone with access.
+    Select **Edit sharing**. Add specific users or groups with **Can use** in the field at the top,
+    or publish to the organization under **General access**. Before you publish,
+    the dialog tells you that you cannot undo it. Grant **Can edit** only to people who maintain the Skill.
+    Under **Installation**, choose how the Skill is installed for everyone with access.
 
     <img className="rounded-image" src="/assets/admins/skills/publish_warning.webp" alt="The sharing dialog warns that publishing a Skill to the organization cannot be undone"/>
   </Step>
@@ -381,12 +386,16 @@ A member in several groups gets the most open policy, in this order: **Required*
 **Not available**. Groups give access. They are not a security boundary:
 a person with a direct share still sees the Skill.
 
-To set a group policy, open the Skill, select **Share**, and use **Group Access**. Each row is a group and its policy.
-Choose **Organization setting** to remove the group policy.
-Select **Add a group** to add a group with a policy but no share.
+To set a group policy, open the Skill and select **Share**. Under **People with access**, each group row has two menus:
+its policy, then its access (**Can use** or **Can edit**). Add a group in the field at the top.
+Choose **Same as everyone** to remove the group policy.
+Choose **Not available** to remove the group's share and keep only the policy.
 
-On **Admin Panel → Skills**, the **Audience** column of each custom Skill lists its groups.
-Use **Filter by group** next to the search field to show only the Skills of one group.
+To see the groups of a Skill or a plugin, open it. **Overview** shows its **Audience** and its **Groups**.
+On **Admin Panel → Skills** and **Admin Panel → Plugins**,
+use **Filter by group** after the search field to show only the items of one group.
+The pills under the title show all Skills or the **Organization library** (the published Skills).
+For a Skill that only its owner can use, the **Audience** column shows the owner's email.
 
 A published Skill can have a group policy without a share. A group with a share (**Can use** or **Can edit**)
 cannot get **Not available**. Remove the share first.
@@ -484,13 +493,14 @@ Do not transfer ownership to bots, service accounts, limited accounts, or inacti
   <Step title="Select the Skills">
     Open **Admin Panel → Skills** and use the checkboxes in the table.
     Use the checkbox in the table header to select all visible custom Skills. Search first to limit the selection.
+    The count of selected Skills shows above the table.
   </Step>
 
   <Step title="Configure access and installation">
-    Select **Share**. Choose **Everyone in the organization** to publish all selected Skills to your staff.
-    Publishing cannot be undone. You can also add specific people or groups.
-    People and groups you list get the chosen permission. Other existing grants remain in place.
-    Settings left at **Keep unchanged** retain their current values.
+    Open the **…** menu next to the search and select **Edit sharing**.
+    Choose **Everyone in the organization** to publish all selected Skills to your staff. Publishing cannot be undone.
+    You can also add specific people or groups. People and groups you list get the chosen permission.
+    Other existing grants remain in place. Settings left at **Keep unchanged** retain their current values.
   </Step>
 
   <Step title="Apply the changes">
@@ -499,11 +509,10 @@ Do not transfer ownership to bots, service accounts, limited accounts, or inacti
   </Step>
 </Steps>
 
-**Enable for me** and **Disable for me** change your personal library only.
-Use **Installed** or **Required** under **Installation** to deploy Skills to people with access.
-Open **More actions** for personal enablement and deletion. **Delete** removes selected Skills for everyone with access.
-Only a user with the organization-wide `manage:plugins` permission can delete a Skill that is published to the
-organization. The confirmation lists each selected Skill before deletion.
+Use **Installed** or **Required** under **Installation** to deploy Skills to people with access. In the same **…** menu,
+**Uninstall** removes the selected Skills for everyone with access.
+Only a user with the organization-wide `manage:plugins` permission can uninstall a Skill that is published to the
+organization. The confirmation lists each selected Skill before it removes them.
 
 ### Set access during upload
 

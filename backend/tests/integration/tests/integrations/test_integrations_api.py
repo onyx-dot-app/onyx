@@ -470,7 +470,10 @@ def _enabled_for(user: DATestUser, integration_id: int) -> bool | None:
 def test_integration_switch_and_install_setting(
     admin_user: DATestUser, basic_user: DATestUser, created: list[int]
 ) -> None:
-    detail = IntegrationManager.create(_openapi_body(), admin_user)
+    # Per-user sign-in needs no organization setup before the install setting.
+    detail = IntegrationManager.create(
+        _openapi_body(auth_mode="individual"), admin_user
+    )
     created.append(detail.id)
     assert _enabled_for(basic_user, detail.id) is False
 
@@ -506,7 +509,7 @@ def test_owner_shares_and_publishes_a_private_integration(
     admin_user: DATestUser, basic_user: DATestUser, created: list[int]
 ) -> None:
     detail = IntegrationManager.create(
-        _openapi_body(for_organization=False), admin_user
+        _openapi_body(for_organization=False, auth_mode="individual"), admin_user
     )
     created.append(detail.id)
     access_url = f"{API_SERVER_URL}/integrations/{detail.id}/access"

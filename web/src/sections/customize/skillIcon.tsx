@@ -152,36 +152,54 @@ function hash(text: string): number {
   return value;
 }
 
-function matches(text: string, word: string): boolean {
-  return new RegExp(`(^|[^a-z])${word}`).test(text);
+/** A stable tint from the shared palette, so an item keeps its colour
+ * across loads. */
+export function stableTint(seed: string): IconTint {
+  return ICON_TINTS[hash(seed) % ICON_TINTS.length] ?? "blue";
 }
+
+/** Each rule's words as one pattern, compiled once. */
+const PATTERNS = RULES.map(
+  (rule) => new RegExp(`(^|[^a-z])(${rule.words.join("|")})`)
+);
 
 function glyphFor(
   skill: Pick<Skill, "id" | "name" | "description">
 ): SkillGlyph {
   const name = skill.name.replace(/[-_]/g, " ").toLowerCase();
   const description = skill.description.toLowerCase();
+  const index = PATTERNS.findIndex((pattern) => pattern.test(name));
   const rule =
-    RULES.find((candidate) =>
-      candidate.words.some((word) => matches(name, word))
-    ) ??
-    RULES.find((candidate) =>
-      candidate.words.some((word) => matches(description, word))
-    );
+    RULES[
+      index >= 0
+        ? index
+        : PATTERNS.findIndex((pattern) => pattern.test(description))
+    ];
   if (rule) return rule;
   const seed = hash(skill.id);
   return {
     icon: FALLBACK_ICONS[seed % FALLBACK_ICONS.length] ?? SvgSparkle,
-    tint: ICON_TINTS[seed % ICON_TINTS.length] ?? "blue",
+    tint: stableTint(skill.id),
   };
 }
+
+// Lists render every item's icon on each keystroke; each one is matched once.
+const ICONS = new Map<string, IconFunctionComponent>();
 
 /** The icon of a skill: a built-in keeps the plain skill icon, and a custom
  * skill gets a coloured glyph that fits its name or description. */
 export function skillIcon(
-  skill: Pick<Skill, "id" | "name" | "description" | "source">
+  skill: Pick<Skill, "id" | "name" | "description"> & {
+    source?: Skill["source"];
+  }
 ): IconFunctionComponent {
   if (skill.source === "builtin") return SvgBlocks;
-  const glyph = glyphFor(skill);
-  return tintedIcon(glyph.icon, glyph.tint);
+  const key = `${skill.id}\u0000${skill.name}\u0000${skill.description}`;
+  let icon = ICONS.get(key);
+  if (!icon) {
+    const glyph = glyphFor(skill);
+    icon = tintedIcon(glyph.icon, glyph.tint);
+    ICONS.set(key, icon);
+  }
+  return icon;
 }

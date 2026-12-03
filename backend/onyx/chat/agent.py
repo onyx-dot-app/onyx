@@ -15,6 +15,7 @@ from onyx.agents.models import (
     ToolResultContext,
 )
 from onyx.agents.runtime import Agent, AgentFeature
+from onyx.agents.tools import PendingToolInput
 from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.citation_utils import (
     build_context_file_citation_mapping,
@@ -37,6 +38,7 @@ from onyx.chat.prompt_utils import (
     callable_tools,
     prepare_prompt,
 )
+from onyx.chat.tool_questions import open_connect_request
 from onyx.chat.tool_results import (
     merged_chat_files,
     tool_result_parts,
@@ -325,11 +327,18 @@ class ChatFeature(AgentFeature):
                     ]
                 ),
             ]
+        # A call can wait for the user to connect an integration where the
+        # agent can ask the user a question (ToolContext.ask_to_connect).
+        self._ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = None
         if question_tool is not None and not is_subagent:
-            self.application_tools = [
-                *self.application_tools,
-                question_tool(QUESTION_SHAPES[tool_family]),
-            ]
+            asks = question_tool(QUESTION_SHAPES[tool_family])
+            self.application_tools = [*self.application_tools, asks]
+            self._ask_to_connect = partial(
+                open_connect_request,
+                tenant_id=asks.tenant_id,
+                chat_session_id=asks.chat_session_id,
+                response_id=asks.response_id,
+            )
         if schedule_tools is not None and not is_subagent:
             self.application_tools = [
                 *self.application_tools,
@@ -569,6 +578,7 @@ class ChatFeature(AgentFeature):
             if self._sandbox_turn is not None
             else None,
             shows_command_approvals=self.shows_command_approvals,
+            ask_to_connect=self._ask_to_connect,
         )
 
     def _prepare_step(self, state: StepInput) -> PreparedStep:

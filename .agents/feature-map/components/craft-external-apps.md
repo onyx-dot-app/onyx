@@ -422,8 +422,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
   integration row until the integration routes replace them, so the proxy does
   not match it.
 - The tech debt register holds
-  [URL-pattern apps](../TECH-DEBT.md#url-pattern-apps) and the
-  [Linear and Notion presets hidden from the catalog](../TECH-DEBT.md#linear-and-notion-presets-hidden-from-the-catalog).
+  [URL-pattern apps](../TECH-DEBT.md#url-pattern-apps).
 
 ---
 

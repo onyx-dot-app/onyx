@@ -21,6 +21,7 @@ from onyx.configs.sandbox_configs import CONTAINER_HARNESS_ENABLED
 from onyx.document_index.opensearch.constants import (
     RESOURCE_CHECK_INTERVAL_SECONDS,
 )
+from onyx.microvm.configs import SANDBOX_FC_NODE_DEMAND_ENABLED
 from onyx.utils.fleet_telemetry import COLLECTION_INTERVAL_SECONDS
 from onyx.utils.variable_functionality import is_ee_available
 from shared_configs.configs import AUTO_LLM_UPDATE_INTERVAL_SECONDS, MULTI_TENANT
@@ -589,6 +590,27 @@ if CONTAINER_HARNESS_ENABLED:
         beat_cloud_tasks.append(_harness_sweep_task)
     else:
         tasks_to_schedule.append(_harness_sweep_task)
+
+
+if SANDBOX_FC_NODE_DEMAND_ENABLED:
+    # Cluster-wide: the node reports cover every tenant's VMs.
+    _node_demand_interval = timedelta(seconds=30)
+    _node_demand_task: dict[str, Any] = {
+        "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_scale-sandbox-fc-node-demand"
+        if MULTI_TENANT
+        else "scale-sandbox-fc-node-demand",
+        "task": OnyxCeleryTask.SCALE_SANDBOX_FC_NODE_DEMAND,
+        "schedule": _node_demand_interval,
+        "options": {
+            "queue": OnyxCeleryQueues.SANDBOX,
+            "priority": OnyxCeleryPriority.MEDIUM,
+            "expires": int(_node_demand_interval.total_seconds()),
+        },
+    }
+    if MULTI_TENANT:
+        beat_cloud_tasks.append(_node_demand_task)
+    else:
+        tasks_to_schedule.append(_node_demand_task)
 
 
 if not DISABLE_VECTOR_DB:

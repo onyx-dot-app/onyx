@@ -1,8 +1,5 @@
-import { FetchError, type ErrorResponseBody } from "@/lib/fetcher";
 import {
-  act,
   fireEvent,
-  deferred,
   render,
   screen,
   setupUser,
@@ -13,9 +10,7 @@ import SkillsPage from "@/views/SkillsPage";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { CustomSkill, SkillsList } from "@/lib/skills/types";
 
-const mockSetSkillEnabled = jest.fn();
 const mockBulkUpdateSkills = jest.fn();
-const mockDeleteUserSkill = jest.fn();
 const mockRefresh = jest.fn();
 const mockMutate = jest.fn();
 const mockToastError = jest.fn();
@@ -44,9 +39,7 @@ jest.mock("@/hooks/useUserSkills", () => ({
 
 jest.mock("@/lib/skills/api", () => ({
   ...jest.requireActual("@/lib/skills/api"),
-  setSkillEnabled: (...args: unknown[]) => mockSetSkillEnabled(...args),
   bulkUpdateSkills: (...args: unknown[]) => mockBulkUpdateSkills(...args),
-  deletePlugin: (...args: unknown[]) => mockDeleteUserSkill(...args),
 }));
 
 jest.mock("@opal/layouts/toast/store", () => ({
@@ -59,22 +52,6 @@ jest.mock("@opal/layouts/toast/store", () => ({
 jest.mock("@/lib/skills/creationDraft", () => ({
   stageSkillCreationDraft: (...args: unknown[]) =>
     mockStageSkillCreationDraft(...args),
-}));
-
-jest.mock("@/sections/modals/skills/CreateSkillModal", () => ({
-  __esModule: true,
-  default: ({
-    open,
-    onContinue,
-  }: {
-    open: boolean;
-    onContinue: (draft: object) => void;
-  }) =>
-    open ? (
-      <button type="button" onClick={() => onContinue({ draft: true })}>
-        Continue upload
-      </button>
-    ) : null,
 }));
 
 let mockIsManager = false;
@@ -136,6 +113,7 @@ function customSkill(id: string, name: string): CustomSkill {
     kind: "skill",
     available_count: 0,
     needed_count: 0,
+    integration_ids: [],
     plugin: null,
     marketplace: null,
     content_locked: false,
@@ -152,16 +130,8 @@ function builtinSkill(): SkillsList["builtins"][number] {
   };
 }
 
-describe("SkillsPage preference toggles", () => {
+describe("admin SkillsPage", () => {
   let skillsData: SkillsList;
-
-  function enabledCustomAt(index: number): CustomSkill {
-    return {
-      ...skillsData.customs[index]!,
-      source: "custom",
-      enabled: true,
-    };
-  }
 
   beforeEach(() => {
     mockIsManager = false;
@@ -207,6 +177,87 @@ describe("SkillsPage preference toggles", () => {
     await waitFor(() =>
       expect(window.location.pathname).toBe("/admin/skills/shared-id")
     );
+  });
+
+  it("lists each skill of a plugin from its plugin, and opens it on the plugin's page", async () => {
+    skillsData.customs = [
+      {
+        ...customSkill("kit-id", "agent-teams"),
+        kind: "plugin",
+        plugin: {
+          manifest: null,
+          needs: [],
+          skills: [
+            {
+              path: "skills/review",
+              name: "review-patterns",
+              description: "Review code.",
+            },
+          ],
+        },
+      },
+    ];
+    render(<SkillsPage />);
+    const row = screen.getByRole("row", { name: "Open review-patterns" });
+    expect(
+      within(row).getByText("from agent-teams · Review code.")
+    ).toBeInTheDocument();
+    // Its plugin's page shares and uninstalls it, so it cannot be selected.
+    expect(within(row).getByRole("checkbox")).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+
+    await setupUser().click(row);
+    await waitFor(() =>
+      expect(window.location.pathname + window.location.search).toBe(
+        "/admin/plugins/kit-id?skill=skills%2Freview"
+      )
+    );
+  });
+
+  it("drops the library filter when no published skill is left", async () => {
+    skillsData.customs = [
+      {
+        ...customSkill("first-id", "first-skill"),
+        published_version_number: 1,
+      },
+      customSkill("second-id", "second-skill"),
+    ];
+    const { rerender } = render(<SkillsPage />);
+    await setupUser().click(
+      screen.getByRole("button", { name: "Organization library" })
+    );
+    expect(
+      screen.queryByRole("row", { name: "Open second-skill" })
+    ).not.toBeInTheDocument();
+
+    skillsData = {
+      ...skillsData,
+      customs: skillsData.customs.map((skill) => ({
+        ...skill,
+        published_version_number: null,
+      })),
+    };
+    rerender(<SkillsPage />);
+
+    expect(
+      screen.getByRole("row", { name: "Open second-skill" })
+    ).toBeInTheDocument();
+
+    // A skill published later does not bring the old filter back.
+    skillsData = {
+      ...skillsData,
+      customs: skillsData.customs.map((skill, index) => ({
+        ...skill,
+        published_version_number: index === 0 ? 2 : null,
+      })),
+    };
+    rerender(<SkillsPage />);
+
+    expect(
+      screen.getByRole("row", { name: "Open second-skill" })
+    ).toBeInTheDocument();
   });
 
   it("leaves plugins out: they have their own admin page", () => {
@@ -268,102 +319,7 @@ describe("SkillsPage preference toggles", () => {
     expect(screen.getByText("2 selected")).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Select all" }));
     expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Share" })
-    ).not.toBeInTheDocument();
-  });
-
-  it("enables all selected skills and keeps failed skills selected", async () => {
-    mockBulkUpdateSkills.mockResolvedValue({
-      succeeded: ["first-id"],
-      failed: [{ skill_id: "second-id", detail: "App connection required" }],
-    });
-    render(<SkillsPage />);
-    const user = setupUser();
-    await user.click(screen.getByRole("checkbox", { name: "Select all" }));
-    expect(screen.getByText("2 selected")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(screen.getByText("Enable for me", { exact: true }));
-    await waitFor(() =>
-      expect(mockBulkUpdateSkills).toHaveBeenCalledWith({
-        action: "enable",
-        skill_ids: ["first-id", "second-id"],
-      })
-    );
-    expect(
-      screen.getByText("1 skill could not be updated")
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("checkbox", { name: "Select second-skill" })
-    ).toBeChecked();
-    expect(
-      screen.getByRole("checkbox", { name: "Select first-skill" })
-    ).not.toBeChecked();
-  });
-
-  it.each([
-    { enabled: [true, true], enable: false, disable: true },
-    { enabled: [false, false], enable: true, disable: false },
-    { enabled: [true, false], enable: true, disable: true },
-  ])(
-    "offers only applicable bulk status actions for $enabled",
-    async ({ enabled, enable, disable }) => {
-      skillsData.customs = skillsData.customs.map((skill, index) => ({
-        ...skill,
-        enabled: enabled[index] ?? false,
-      }));
-      render(<SkillsPage />);
-      const user = setupUser();
-      await user.click(
-        screen.getByRole("checkbox", {
-          name: "Select all",
-        })
-      );
-      await user.click(screen.getByRole("button", { name: "More actions" }));
-      expect(
-        screen.queryByText("Enable for me", { exact: true }) !== null
-      ).toBe(enable);
-      expect(
-        screen.queryByText("Disable for me", { exact: true }) !== null
-      ).toBe(disable);
-      expect(screen.getByText("Delete", { exact: true })).toBeInTheDocument();
-    }
-  );
-
-  it("toggles only the selected skills the user can toggle", async () => {
-    skillsData.customs[1] = { ...skillsData.customs[1]!, can_toggle: false };
-    mockBulkUpdateSkills.mockResolvedValue({
-      succeeded: ["first-id"],
-      failed: [],
-    });
-    render(<SkillsPage />);
-    const user = setupUser();
-    await user.click(screen.getByRole("checkbox", { name: "Select all" }));
-    await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(screen.getByText("Enable for me", { exact: true }));
-    await waitFor(() =>
-      expect(mockBulkUpdateSkills).toHaveBeenCalledWith({
-        action: "enable",
-        skill_ids: ["first-id"],
-      })
-    );
-  });
-
-  it("holds bulk actions while a selected skill toggle is pending", async () => {
-    const user = setupUser();
-    const mutation = deferred<CustomSkill>();
-    mockSetSkillEnabled.mockReturnValueOnce(mutation.promise);
-    render(<SkillsPage />);
-    await user.click(screen.getByRole("switch", { name: "first-skill" }));
-    await user.click(screen.getByRole("checkbox", { name: "Select all" }));
     expect(screen.getByRole("button", { name: "More actions" })).toBeDisabled();
-    await act(async () => {
-      mutation.resolve(enabledCustomAt(0));
-      await mutation.promise;
-    });
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "More actions" })).toBeEnabled()
-    );
   });
 
   it("drops a staged bulk share when the selection changes", async () => {
@@ -377,7 +333,8 @@ describe("SkillsPage preference toggles", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Select first-skill" })
     );
-    await user.click(screen.getByRole("button", { name: "Share" }));
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit sharing" }));
     await user.click(screen.getByRole("button", { name: "Who can access" }));
     fireEvent.click(
       screen.getByRole("option", { name: "Everyone in the organization" })
@@ -386,7 +343,8 @@ describe("SkillsPage preference toggles", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Select second-skill" })
     );
-    await user.click(screen.getByRole("button", { name: "Share" }));
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit sharing" }));
     expect(
       await screen.findByRole("button", { name: "Apply to 2 skills" })
     ).toBeDisabled();
@@ -414,7 +372,7 @@ describe("SkillsPage preference toggles", () => {
       );
     }
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(screen.getByText("Delete", { exact: true }));
+    await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
     const dialog = screen.getByRole("dialog");
     const list = within(dialog).getByRole("list");
     expect(within(list).getAllByRole("listitem")).toHaveLength(3);
@@ -440,8 +398,10 @@ describe("SkillsPage preference toggles", () => {
       );
     }
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(screen.getByText("Delete", { exact: true }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Uninstall" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
   });
 
   it("clears selection when search changes so hidden skills are not changed", async () => {
@@ -450,9 +410,7 @@ describe("SkillsPage preference toggles", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select all" }));
     await user.type(screen.getByPlaceholderText("Search skills..."), "first");
     expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Enable for me" })
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More actions" })).toBeDisabled();
     expect(mockBulkUpdateSkills).not.toHaveBeenCalled();
   });
 
@@ -523,10 +481,10 @@ describe("SkillsPage preference toggles", () => {
     await user.click(screen.getByRole("option", { name: "Ops" }));
 
     expect(
-      screen.getByRole("switch", { name: "second-skill" })
+      screen.getByRole("row", { name: "Open second-skill" })
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("switch", { name: "first-skill" })
+      screen.queryByRole("row", { name: "Open first-skill" })
     ).not.toBeInTheDocument();
     // A filter change clears the selection, as a search does.
     expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument();
@@ -557,7 +515,7 @@ describe("SkillsPage preference toggles", () => {
     await user.click(screen.getByRole("combobox", { name: "Filter by group" }));
     await user.click(screen.getByRole("option", { name: "Ops" }));
     expect(
-      screen.queryByRole("switch", { name: "first-skill" })
+      screen.queryByRole("row", { name: "Open first-skill" })
     ).not.toBeInTheDocument();
 
     skillsData = {
@@ -583,8 +541,10 @@ describe("SkillsPage preference toggles", () => {
     };
     rerender(<SkillsPage />);
 
-    expect(screen.getByRole("switch", { name: "first-skill" })).toBeVisible();
-    expect(screen.getByRole("switch", { name: "second-skill" })).toBeVisible();
+    expect(screen.getByRole("row", { name: "Open first-skill" })).toBeVisible();
+    expect(
+      screen.getByRole("row", { name: "Open second-skill" })
+    ).toBeVisible();
   });
 
   it("shows no group filter when no skill has group summaries", () => {
@@ -594,7 +554,7 @@ describe("SkillsPage preference toggles", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("deletes an invalid skill only after confirmation and removes it from the list", async () => {
+  it("deletes an invalid skill only after confirmation and drops it from the list", async () => {
     skillsData.customs = [
       {
         ...customSkill("invalid-id", "invalid-skill"),
@@ -604,24 +564,35 @@ describe("SkillsPage preference toggles", () => {
         name_in_use: null,
       },
     ];
-    mockDeleteUserSkill.mockResolvedValue(undefined);
+    mockBulkUpdateSkills.mockResolvedValue({
+      succeeded: ["invalid-id"],
+      failed: [],
+    });
     render(<SkillsPage />);
     const user = setupUser();
     await user.click(
       screen.getByRole("button", { name: "More for invalid-skill" })
     );
-    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
-    expect(mockDeleteUserSkill).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog")).toHaveTextContent("invalid-skill");
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
+    expect(mockBulkUpdateSkills).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("invalid-skill");
+    await user.click(within(dialog).getByRole("button", { name: "Uninstall" }));
     await waitFor(() =>
-      expect(mockDeleteUserSkill).toHaveBeenCalledWith("invalid-id")
+      expect(mockBulkUpdateSkills).toHaveBeenCalledWith({
+        action: "delete",
+        skill_ids: ["invalid-id"],
+      })
     );
     await waitFor(() =>
-      expect(
-        screen.queryByRole("switch", { name: "invalid-skill" })
-      ).not.toBeInTheDocument()
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     );
+    // The list drops the deleted skill without waiting for a refetch.
+    const drop = mockMutate.mock.calls.find(
+      ([key, updater]) =>
+        key === SWR_KEYS.userSkills && typeof updater === "function"
+    )?.[1] as ((current: SkillsList) => SkillsList) | undefined;
+    expect(drop?.(skillsData).customs).toEqual([]);
     expect(mockMutate).toHaveBeenCalledWith(SWR_KEYS.chatSkills);
   });
 
@@ -635,198 +606,35 @@ describe("SkillsPage preference toggles", () => {
         name_in_use: null,
       },
     ];
-    mockDeleteUserSkill.mockRejectedValue(new Error("Delete failed"));
+    mockBulkUpdateSkills.mockRejectedValue(new Error("Delete failed"));
     render(<SkillsPage />);
     const user = setupUser();
     await user.click(
       screen.getByRole("button", { name: "More for invalid-skill" })
     );
-    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Uninstall",
+      })
+    );
     await waitFor(() =>
       expect(mockToastError).toHaveBeenCalledWith("Delete failed")
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(skillsData.customs).toHaveLength(1);
+    // The modal hides the rows from the accessibility tree.
+    expect(
+      screen.getByRole("row", { name: "Open invalid-skill", hidden: true })
+    ).toBeInTheDocument();
   });
 
-  it("routes an uploaded skill draft to the editor without creating it", async () => {
+  it("opens the upload form on the admin create page", async () => {
     const user = setupUser();
     render(<SkillsPage />);
 
     await user.click(screen.getByRole("button", { name: "Create a skill" }));
     await user.click(screen.getAllByText("Upload a skill")[0]!);
-    await user.click(screen.getByRole("button", { name: "Continue upload" }));
 
-    expect(mockStageSkillCreationDraft).toHaveBeenCalledWith({ draft: true });
-    expect(mockRouterReplace).toHaveBeenCalledWith(
-      "/app/customize/skills/new?draft=draft-id"
-    );
-    expect(mockRefresh).not.toHaveBeenCalled();
-  });
-
-  it("optimistically enables and disables only the pending skill switch", async () => {
-    const user = setupUser();
-    const mutation = deferred<CustomSkill>();
-    mockSetSkillEnabled.mockReturnValueOnce(mutation.promise);
-    render(<SkillsPage />);
-
-    await user.click(screen.getByRole("switch", { name: "first-skill" }));
-
-    const firstSwitch = () =>
-      screen.getByRole("switch", { name: "first-skill" });
-    const secondSwitch = () =>
-      screen.getByRole("switch", { name: "second-skill" });
-    expect(firstSwitch()).toHaveAttribute("aria-checked", "true");
-    expect(firstSwitch()).toHaveAttribute("aria-disabled", "true");
-    expect(secondSwitch()).toHaveAttribute("aria-checked", "false");
-    expect(secondSwitch()).not.toHaveAttribute("aria-disabled", "true");
-
-    await act(async () => {
-      mutation.resolve(enabledCustomAt(0));
-      await mutation.promise;
-    });
-    await waitFor(() =>
-      expect(firstSwitch()).not.toHaveAttribute("aria-disabled", "true")
-    );
-    // The `@` menu in chat offers only enabled skills.
-    expect(mockMutate).toHaveBeenCalledWith(SWR_KEYS.chatSkills);
-  });
-
-  it("does not flash an unchanged same-named skill while enabling another", async () => {
-    const user = setupUser();
-    const mutation = deferred<CustomSkill>();
-    skillsData = {
-      builtins: [],
-      customs: [
-        customSkill("first-id", "shared-name"),
-        customSkill("second-id", "shared-name"),
-      ],
-    };
-    mockSetSkillEnabled.mockReturnValueOnce(mutation.promise);
-    render(<SkillsPage />);
-
-    const firstSwitch = () =>
-      screen.getAllByRole("switch", { name: "shared-name" })[0]!;
-    const secondSwitch = () =>
-      screen.getAllByRole("switch", { name: "shared-name" })[1]!;
-    await user.click(firstSwitch());
-
-    expect(firstSwitch()).toHaveAttribute("aria-checked", "true");
-    expect(firstSwitch()).toHaveAttribute("aria-disabled", "true");
-    expect(secondSwitch()).toHaveAttribute("aria-checked", "false");
-    expect(secondSwitch()).not.toHaveAttribute("aria-disabled", "true");
-
-    await act(async () => {
-      mutation.resolve(enabledCustomAt(0));
-      await mutation.promise;
-    });
-  });
-
-  it("keeps simultaneous skill mutations independently optimistic and pending", async () => {
-    const user = setupUser();
-    const firstMutation = deferred<CustomSkill>();
-    const secondMutation = deferred<CustomSkill>();
-    mockSetSkillEnabled
-      .mockReturnValueOnce(firstMutation.promise)
-      .mockReturnValueOnce(secondMutation.promise);
-    render(<SkillsPage />);
-
-    await user.click(screen.getByRole("switch", { name: "first-skill" }));
-    await user.click(screen.getByRole("switch", { name: "second-skill" }));
-
-    const firstSwitch = () =>
-      screen.getByRole("switch", { name: "first-skill" });
-    const secondSwitch = () =>
-      screen.getByRole("switch", { name: "second-skill" });
-    expect(firstSwitch()).toHaveAttribute("aria-checked", "true");
-    expect(firstSwitch()).toHaveAttribute("aria-disabled", "true");
-    expect(secondSwitch()).toHaveAttribute("aria-checked", "true");
-    expect(secondSwitch()).toHaveAttribute("aria-disabled", "true");
-
-    await act(async () => {
-      firstMutation.resolve(enabledCustomAt(0));
-      await firstMutation.promise;
-    });
-    await waitFor(() =>
-      expect(firstSwitch()).not.toHaveAttribute("aria-disabled", "true")
-    );
-    expect(secondSwitch()).toHaveAttribute("aria-disabled", "true");
-
-    await act(async () => {
-      secondMutation.resolve(enabledCustomAt(1));
-      await secondMutation.promise;
-    });
-  });
-
-  it("rolls back optimistic state and shows the mutation error", async () => {
-    const user = setupUser();
-    const mutation = deferred<CustomSkill>();
-    mockSetSkillEnabled.mockReturnValueOnce(mutation.promise);
-    render(<SkillsPage />);
-
-    await user.click(screen.getByRole("switch", { name: "first-skill" }));
-    const firstSwitch = () =>
-      screen.getByRole("switch", { name: "first-skill" });
-    expect(firstSwitch()).toHaveAttribute("aria-checked", "true");
-
-    await act(async () => {
-      mutation.reject(new Error("Preference update failed"));
-      await mutation.promise.catch(() => undefined);
-    });
-
-    await waitFor(() => {
-      expect(firstSwitch()).toHaveAttribute("aria-checked", "false");
-      expect(firstSwitch()).not.toHaveAttribute("aria-disabled", "true");
-    });
-    expect(mockToastError).toHaveBeenCalledWith("Preference update failed");
-  });
-
-  it("shows a user the limit when the skill limit refuses a toggle", async () => {
-    const user = setupUser();
-    const refused = new FetchError("Refused", 413, {
-      error_code: "SKILL_LIMIT_EXCEEDED",
-      detail: "Refused",
-      skill_limit: {
-        usage: { bytes: 520 * 1024 * 1024, files: 140 },
-        max_bytes: 500 * 1024 * 1024,
-        max_files: 5000,
-      },
-    } as ErrorResponseBody);
-    mockSetSkillEnabled.mockRejectedValueOnce(refused);
-    render(<SkillsPage />);
-
-    await user.click(screen.getByRole("switch", { name: "first-skill" }));
-
-    await waitFor(() =>
-      expect(mockToastError).toHaveBeenCalledWith(
-        "This change puts you past the skill limit of 500 MB or 5,000 files. Turn off skills you do not use, then try again."
-      )
-    );
-  });
-
-  it("keeps a successful update when background revalidation fails", async () => {
-    const user = setupUser();
-    const updated = enabledCustomAt(0);
-    mockSetSkillEnabled.mockResolvedValueOnce(updated);
-    mockMutate.mockRejectedValue(new Error("Refresh failed"));
-    render(<SkillsPage />);
-
-    await user.click(screen.getByRole("switch", { name: "first-skill" }));
-
-    const firstSwitch = () =>
-      screen.getByRole("switch", { name: "first-skill" });
-    await waitFor(() => {
-      expect(firstSwitch()).toHaveAttribute("aria-checked", "true");
-      expect(firstSwitch()).not.toHaveAttribute("aria-disabled", "true");
-    });
-    await waitFor(() =>
-      expect(mockToastError).toHaveBeenCalledWith(
-        "first-skill was updated, but the skill list could not be refreshed."
-      )
-    );
-    expect(mockToastError).not.toHaveBeenCalledWith(
-      expect.stringContaining("Failed to enable")
-    );
+    expect(mockRouterReplace).toHaveBeenCalledWith("/admin/skills/new?upload=");
   });
 });

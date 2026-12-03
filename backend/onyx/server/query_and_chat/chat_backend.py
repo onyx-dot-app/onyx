@@ -75,7 +75,7 @@ from onyx.chat.session_naming import name_chat_session
 from onyx.chat.stop_signal_checker import request_stop
 from onyx.chat.stream_buffer import StreamChunkRead, read_stream_chunks
 from onyx.chat.tool_approvals import action_now_blocked
-from onyx.chat.tool_questions import card_answers
+from onyx.chat.tool_questions import card_answers, connect_target, connected
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.chat_configs import (
     CHAT_HEARTBEAT_INTERVAL_S,
@@ -161,6 +161,7 @@ from onyx.db.incognito import (
     is_incognito_teardown_target,
     mark_incognito_user_files_deleting,
 )
+from onyx.db.integration import get_integration_by_id
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -188,6 +189,8 @@ from onyx.file_store.serving import (
     resolve_inline_disposition,
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+from onyx.integrations.call_credentials import resolve_call_credentials
+from onyx.integrations.connection_models import ConnectionProblem
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import integration_action_always_asks
 from onyx.llm.constants import LlmProviderNames
@@ -2465,6 +2468,19 @@ def answer_questions(
             )
             for answer in card_answers(saved.questions, body.answers or [])
         ]
+        target = connect_target(saved.questions)
+        if target is not None and saved.outcome is None and connected(answers):
+            # The card says that the user connected. The run continues with
+            # the integration's tools only if its sign-in now resolves.
+            integration = get_integration_by_id(target.integration_id, db_session)
+            if integration is None or isinstance(
+                resolve_call_credentials(integration, user, db_session),
+                ConnectionProblem,
+            ):
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT,
+                    f"{target.name} is not connected",
+                )
         answered = resolve_question_requests__no_commit(
             db_session,
             QuestionOutcome.ANSWERED,

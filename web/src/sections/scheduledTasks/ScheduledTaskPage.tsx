@@ -27,11 +27,13 @@ import {
 } from "@/lib/scheduledTasks/paths";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import CustomizeDetailLayout, {
+import {
   BackLink,
   DetailOverview,
-  type DetailTab,
 } from "@/sections/customize/CustomizeDetailLayout";
+import CustomizePanel, {
+  type DetailTab,
+} from "@/sections/customize/CustomizePanel";
 import ScheduledRunHistory from "@/sections/scheduledTasks/ScheduledRunHistory";
 import { TaskStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
 import { useScheduledTaskActions } from "@/sections/scheduledTasks/ScheduledTaskMenu";
@@ -118,7 +120,7 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
     : null;
 
   return (
-    <CustomizeDetailLayout
+    <CustomizePanel
       back={<BackLink to={SCHEDULED_TASKS_PATH} label={t("back")} />}
       icon={SvgClock}
       title={task?.name ?? t("title")}
@@ -214,6 +216,6 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
       }
     >
       {actions.modal}
-    </CustomizeDetailLayout>
+    </CustomizePanel>
   );
 }

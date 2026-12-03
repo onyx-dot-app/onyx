@@ -21,6 +21,7 @@ from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BROWSER_RESULT_MAX_CHARS,
     BROWSER_TOOLS,
     BrowserActTool,
+    BrowserEvaluateTool,
     BrowserNavigateTool,
     BrowserOpenTool,
     BrowserSnapshotTool,
@@ -154,6 +155,27 @@ def test_open_and_snapshot_map_their_arguments() -> None:
     turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example\n- link"})
     result = BrowserSnapshotTool(turn)._run(_invocation({}), MagicMock())
     assert result.content == '{"tab":{"id":"t2"}}\nTitle: Example\n- link'
+
+
+def test_evaluate_keeps_its_description_from_the_service() -> None:
+    turn, sandbox = _turn({"tab": {"id": "t2"}, "value": 3})
+    result = BrowserEvaluateTool(turn)._run(
+        _invocation({"description": "Count the links", "expression": "links()"}),
+        MagicMock(),
+    )
+    assert sandbox.browser_call.call_args.args[1:] == (
+        "evaluate",
+        {"expression": "links()", "timeoutMs": 15_000},
+    )
+    assert result.content == '{"tab":{"id":"t2"},"value":3}'
+
+    turn, sandbox = _turn({})
+    with pytest.raises(ToolCallException) as refused:
+        BrowserEvaluateTool(turn)._run(
+            _invocation({"expression": "links()"}), MagicMock()
+        )
+    assert "description" in refused.value.llm_facing_message
+    sandbox.browser_call.assert_not_called()
 
 
 def test_a_cut_result_keeps_its_full_text_for_the_sandbox_spill() -> None:

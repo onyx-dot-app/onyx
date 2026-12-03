@@ -14,7 +14,7 @@ and how to format the result. You provide the goal and source material; the skil
 
 <Note>
   Skills do not connect external accounts or hold credentials. To let an agent read from or act in tools like Slack,
-  Gmail, or GitHub, connect an [integration](/overview/core_features/plugins#connect-an-integration).
+  Gmail, or GitHub, connect an [integration](/overview/core_features/plugins#install-an-integration).
 </Note>
 
 <img className="rounded-image" src="/assets/overview/core_features/skills.webp" alt="The Skills page of Customize, with skills in the Created by you and Shared with you groups"/>
@@ -27,12 +27,25 @@ Selecting a skill does not replace a clear prompt. See [Skills in chat](/overvie
 
 ## Browse and inspect skills
 
-Open **Customize** from the rail, the thin column at the far left, then select **Skills** in the sidebar.
-The page lists the skills that you can use, in groups:
+Open **Customize** from the rail at the far left, then select **Skills** in the sidebar.
+It is a catalog of the skills that you can install and did not install yet.
+The pills under the title filter the catalog by source: **All**, then **Shared with you**,
+which also holds the skills published to the organization, then the other sources. On **All**,
+each source shows up to 9 skills. Select the title of a source to see all its skills. Select a card to open the skill,
+or select **+** to install it. Search by name or description.
+The catalog also lists each skill of a plugin that you did not install, under the plugin's source,
+such as **From marketplaces**. Its card names the plugin, for example **from agent-teams**.
+Select **+** to install the whole plugin.
+
+The sidebar lists the first 10 skills that you installed. If you installed more,
+select **View all** at the end of the list. It opens the **Installed (N)** view,
+which shows all the skills that you installed as cards, in groups. Use the search box and the filter to find one:
 
 | Group                      | Skills                                                                              |
 | -------------------------- | ----------------------------------------------------------------------------------- |
 | **Created by you**         | The skills that you own, also after you publish them to the organization            |
+| **From plugins**           | The skills of the plugins that you installed                                        |
+| **From marketplaces**      | The skills that come from a GitHub marketplace                                      |
 | **From your organization** | The skills that are published to the organization                                   |
 | **Shared with you**        | The skills that other people shared with you or your group                          |
 | **Built-in**               | The skills that Onyx maintains, such as Presentations and one skill for each App that you have. Chat uses only the ones that run in the sandbox. |
@@ -40,14 +53,19 @@ The page lists the skills that you can use, in groups:
 Chat offers built-in skills only in a chat that has sandbox tools. These chats have none: a chat with several models,
 deep research, an incognito chat, a chat from Slack or Discord, and a chat of another user.
 
-Search by name or description. The filter shows the skills that are on or off.
-The most recently updated skills come first. A skill that is off shows **Off** and **Turn on**.
-The menu of a row has **Turn on** or **Turn off**, **Share**, and **Remove**.
+Each skill of an installed plugin is its own row, with a tag that names the plugin, for example **eng-onboarding**.
+Select the row to read the skill under the **Skills > eng-onboarding > skill** path. Select the tag to open the plugin.
+Plugins themselves are on the **Plugins** page.
+
+In each group, the most recently updated skills come first. The menu of a row has **Share** and **Uninstall**.
+For a skill that you own, **Uninstall** deletes it for everyone, after you confirm.
 Select a built-in skill to preview its instructions.
 
-Select a custom skill to open its page. The header shows the owner, the current version,
-the version that the organization uses, and the date of the last change. It also has **Copy link**, **Share**,
-a menu with **Edit** and **Remove**, and the on/off switch. The page has these tabs:
+Select a custom skill to open it on its own page. The path at the top, **Skills > name**, takes you back to the catalog.
+The page shows the owner, the current version, the version that the organization uses, and the date of the last change.
+It also has **Share**, a menu with **Edit**, and **Install** or **Uninstall**. For a skill that you own,
+**Uninstall** deletes it. A skill that your admin requires shows **Required** and cannot be uninstalled.
+The page has these tabs:
 
 | Tab | What it shows |
 | --- | --- |
@@ -55,8 +73,7 @@ a menu with **Edit** and **Remove**, and the on/off switch. The page has these t
 | **Contents** | `SKILL.md` and the supporting files. Owners and editors also see **Edit**. |
 | **Versions** | The version history. Only owners, editors, and admins see this tab. |
 
-A published skill that you did not turn on shows **From Organization library** and **Add**.
-Select **Add** to turn it on for you.
+A published skill that you did not install shows **Install**. Select it to install the skill for you.
 
 The built-in skill covers presentations (`pptx`). It runs in the chat sandbox.
 
@@ -72,8 +89,8 @@ Open **Customize → Skills**, select **Add**, then choose how you want to begin
 
 | Starting point | Choose | What happens |
 | --- | --- | --- |
-| You want to write the Skill in Onyx | **Create a skill** | The Skill editor opens so you can write the details and instructions, then add supporting files. |
-| You already have a Skill | **Upload skill** | Upload `SKILL.md`, a ZIP, or a Skill folder. Onyx reads the instructions and creates the Skill for you. |
+| You want to write the Skill in Onyx | **Create a skill** | The Skill editor opens on its own page so you can write the details and instructions, then add supporting files. |
+| You already have a Skill | **Upload skill** | The upload form opens on its own page. Upload `SKILL.md`, a ZIP, or a Skill folder. Onyx reads the instructions and creates the Skill for you. |
 
 Every new Skill is personal and private. After you create it, Onyx opens its page, where you can share it.
 
@@ -207,7 +224,6 @@ who made it, and when. A row can also show these badges:
 | **Published** | The version that the organization uses. |
 | **Pending review** | The author asked to publish this version, and an admin must approve it. |
 
-- Select a row to preview the description and instructions of that version.
 - Select **Restore** to copy that version into a new version. The old versions stay in the list.
   If the restored files are the same as the current files, Onyx makes no new version.
 - If another person saves the Skill while you restore a version, Onyx shows **This skill changed since you opened it**.
@@ -245,7 +261,7 @@ Under **Installation**, choose how the Skill is installed for people with access
 | **Available** | Members find it and turn it on if they want it. |
 | **Not available** | Hidden. Members cannot find it or turn it on. |
 
-Admins can also set a policy for each group under **Group Access**.
+Admins can also set a policy for each group, on the group's row under **People with access**.
 A group policy replaces the organization policy for the members of that group.
 
 ### Manage several Skills
@@ -255,7 +271,7 @@ See [Manage several Skills](/admins/managing_features/skills#manage-several-skil
 
 <Warning>
   Never put passwords, API keys, tokens, or production credentials in a skill bundle.
-  Use [integrations](/overview/core_features/plugins#connect-an-integration)
+  Use [integrations](/overview/core_features/plugins#install-an-integration)
   for authenticated access to external services.
   Review every script and file before uploading a bundle you did not create.
 </Warning>
@@ -297,7 +313,7 @@ See [Manage several Skills](/admins/managing_features/skills#manage-several-skil
     Publish organization skills, configure availability, and review custom bundles.
   </Card>
 
-  <Card title="Connect integrations" icon="plug" href="/overview/core_features/plugins#connect-an-integration">
+  <Card title="Connect integrations" icon="plug" href="/overview/core_features/plugins#install-an-integration">
     Give agents controlled access to external tools and approve actions safely.
   </Card>
 </CardGroup>
