@@ -112,7 +112,7 @@ def upgrade() -> None:
     # Before the backfill, so the strongest lock is the first one this
     # revision takes when the columns already exist.
     op.drop_index(_INDEX_NAME, table_name=_TABLE, if_exists=True)
-    op.create_index(  # migration-design: allow blocking-index - index_attempt_errors is small per schema and mostly written by background indexing; the lock lasts until this schema's migration commits
+    op.create_index(  # migration-design: allow blocking-index - index_attempt_errors is small on most deployments and takes seconds at 3M rows; mostly written by background indexing; the lock lasts until this schema's migration commits
         _INDEX_NAME,
         _TABLE,
         [_COLUMN],

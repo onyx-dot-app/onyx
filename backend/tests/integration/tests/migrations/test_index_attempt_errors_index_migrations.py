@@ -1,7 +1,9 @@
 """Migrations 3951a74ef078 and f9f6abda4011 build their index_attempt_errors
 indexes inside the schema's migration transaction. From each state that a
 failed concurrent build of these revisions can leave, the upgrade changes
-nothing until its transaction commits, and then leaves one valid index."""
+nothing until its transaction commits, and then leaves one valid index. A
+writer that holds the table past the lock timeout fails the upgrade or
+downgrade, and the rollback leaves the table as it was."""
 
 import importlib.util
 from collections.abc import Callable, Generator
@@ -77,7 +79,7 @@ def _restore_start_state(engine: Engine) -> Generator[None, None, None]:
         yield
     finally:
         _drop_resolution_columns(engine)
-        _upgrade(engine, _load_migration(UNRESOLVED_FILE), commit=True)
+        _migrate(engine, _load_migration(UNRESOLVED_FILE).upgrade, commit=True)
 
 
 def _load_migration(file_name: str) -> ModuleType:
@@ -153,11 +155,12 @@ def _leave_invalid_index(engine: Engine, name: str) -> None:
             writer.rollback()
 
 
-def _upgrade(engine: Engine, migration: ModuleType, commit: bool) -> None:
+def _migrate(engine: Engine, step: Callable[[], None], commit: bool) -> None:
+    """Runs a migration's upgrade or downgrade in one transaction."""
     with engine.connect() as conn:
         lock_timeout = conn.execute(text("SHOW lock_timeout")).scalar_one()
         with Operations.context(MigrationContext.configure(conn)):
-            migration.upgrade()
+            step()
         assert conn.execute(text("SHOW lock_timeout")).scalar_one() == lock_timeout
         if commit:
             conn.commit()
@@ -168,7 +171,7 @@ def _upgrade(engine: Engine, migration: ModuleType, commit: bool) -> None:
 def _commit_resolution_columns(engine: Engine) -> None:
     """The columns a concurrent build of f9f6abda4011 committed before its
     index build, with the revision unstamped."""
-    _upgrade(engine, _load_migration(RESOLUTION_FILE), commit=True)
+    _migrate(engine, _load_migration(RESOLUTION_FILE).upgrade, commit=True)
 
 
 # The steps that build each starting state.
@@ -223,10 +226,10 @@ def test_upgrade_converges_in_the_migration_transaction(
     start = _state(engine)
     migration = _load_migration(file_name)
 
-    _upgrade(engine, migration, commit=False)
+    _migrate(engine, migration.upgrade, commit=False)
     assert _state(engine) == start
 
-    _upgrade(engine, migration, commit=True)
+    _migrate(engine, migration.upgrade, commit=True)
     indexes, columns = _state(engine)
     index = next(i for i in indexes if i[0] == INDEX_NAMES[file_name])
     assert index[1] is True
@@ -246,27 +249,37 @@ def test_upgrade_converges_in_the_migration_transaction(
         assert foreign_keys == 1
 
 
+@pytest.mark.parametrize("direction", ["upgrade", "downgrade"])
 @pytest.mark.parametrize("file_name", [UNRESOLVED_FILE, RESOLUTION_FILE])
-def test_upgrade_fails_cleanly_while_a_writer_holds_index_attempt_errors(
-    engine: Engine, file_name: str, monkeypatch: pytest.MonkeyPatch
+def test_migration_fails_cleanly_while_a_writer_holds_index_attempt_errors(
+    engine: Engine, file_name: str, direction: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A writer outlasts lock_timeout: the upgrade fails, its rollback leaves the
-    table as it was, and a rerun after the writer ends completes."""
-    if file_name == UNRESOLVED_FILE:
+    """A writer outlasts lock_timeout: the upgrade or downgrade fails, its
+    rollback leaves the table as it was, and a rerun after the writer ends
+    completes."""
+    if direction == "upgrade" and file_name == UNRESOLVED_FILE:
         _drop_index(engine, UNRESOLVED_INDEX)
+    if direction == "downgrade" and file_name == RESOLUTION_FILE:
+        _commit_resolution_columns(engine)
     start = _state(engine)
     migration = _load_migration(file_name)
     monkeypatch.setattr(migration, "LOCK_TIMEOUT", "100ms")
+    step = migration.upgrade if direction == "upgrade" else migration.downgrade
 
-    with engine.connect() as writer:
+    with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text("LOCK TABLE index_attempt_errors IN ROW EXCLUSIVE MODE"))
-        with pytest.raises(OperationalError):
-            _upgrade(engine, migration, commit=True)
+        # Bounds the wait of a migration that has no lock timeout.
+        conn.execute(text("SET statement_timeout = '10s'"))
+        with Operations.context(MigrationContext.configure(conn)):
+            with pytest.raises(OperationalError, match="lock timeout"):
+                step()
+        conn.rollback()
         writer.rollback()
     assert _state(engine) == start
 
-    _upgrade(engine, migration, commit=True)
-    assert INDEX_NAMES[file_name] in [name for name, _, _ in _state(engine)[0]]
+    _migrate(engine, step, commit=True)
+    names = [name for name, _, _ in _state(engine)[0]]
+    assert (INDEX_NAMES[file_name] in names) == (direction == "upgrade")
 
 
 def _seed_errors_under_a_resolved_run(engine: Engine) -> tuple[int, int, datetime]:
@@ -382,7 +395,7 @@ def test_backfill_closes_errors_filed_by_their_run_resolution(engine: Engine) ->
     before_id, after_id, resolved_at = _seed_errors_under_a_resolved_run(engine)
     try:
         seeded = _seeded_errors(engine)
-        _upgrade(engine, _load_migration(RESOLUTION_FILE), commit=False)
+        _migrate(engine, _load_migration(RESOLUTION_FILE).upgrade, commit=False)
         assert _state(engine)[1] == []
         assert _seeded_errors(engine) == seeded
 

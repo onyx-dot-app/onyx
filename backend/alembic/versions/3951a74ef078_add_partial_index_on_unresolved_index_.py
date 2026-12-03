@@ -14,11 +14,12 @@ transaction commits, after the later revisions of the run. Reads continue,
 unless an index with this name exists: its DROP blocks reads until the same
 commit. The background indexing and docprocessing pipeline writes most rows;
 an admin who resolves a run's errors also writes. The table is small on most
-deployments. At 3M rows, the build blocks these writes for a few seconds. The build waits
-only for transactions that lock this table, so it does not wait for
-transactions in other schemas, and a failure rolls back every change of the
-attempt. A short lock_timeout makes a schema with a long-running writer fail
-quickly instead of queueing the pipeline's writes behind the build.
+deployments. At 3M rows, the build blocks these writes for a few seconds.
+The build waits only for transactions that lock this table, so it does not
+wait for transactions in other schemas, and a failure rolls back every
+change of the attempt. A short lock_timeout makes a schema with a
+long-running writer fail quickly instead of queueing the pipeline's writes
+behind the build.
 
 A concurrent build of this revision that failed can leave an INVALID index
 with the same name, so the upgrade drops any index with that name and builds
@@ -43,7 +44,7 @@ LOCK_TIMEOUT = "5s"
 def upgrade() -> None:
     op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
     op.drop_index(_INDEX_NAME, table_name=_TABLE, if_exists=True)
-    op.create_index(  # migration-design: allow blocking-index - index_attempt_errors is small per schema and mostly written by background indexing; the lock lasts until this schema's migration commits
+    op.create_index(  # migration-design: allow blocking-index - index_attempt_errors is small on most deployments and takes seconds at 3M rows; mostly written by background indexing; the lock lasts until this schema's migration commits
         _INDEX_NAME,
         _TABLE,
         ["connector_credential_pair_id", "document_id"],
