@@ -50,12 +50,6 @@ var (
 		DestRel:   "deployment/docker-compose.onyx-lite.yml",
 		Mode:      0644,
 	}
-	CraftOverlay = File{
-		EmbedPath: "embedded/docker_compose/docker-compose.craft.yml",
-		RepoPath:  "deployment/docker_compose/docker-compose.craft.yml",
-		DestRel:   "deployment/docker-compose.craft.yml",
-		Mode:      0644,
-	}
 	// SandboxOverlay runs chat sandboxes as Docker containers. Flag-only
 	// (--include-sandbox): it mounts the Docker socket on api_server and
 	// background.
@@ -167,7 +161,6 @@ var OverrideNames = []string{
 var All = []File{
 	Compose,
 	LiteOverlay,
-	CraftOverlay,
 	SandboxOverlay,
 	DevOverlay,
 	ProdCompose,

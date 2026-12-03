@@ -139,8 +139,11 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
 ) -> None:
     """A plugin can keep skills outside skills/<name>/ and list their folders
     in 'skills' in plugin.json. A description over 1,024 characters is kept
-    and cut only in the catalog."""
+    and cut only in the catalog. The skill's name is `plugin:skill`; its bare
+    name is not a skill."""
     name = f"nested-skill-{uuid4().hex[:8]}"
+    plugin_name = f"engineering-{uuid4().hex[:8]}"
+    full_name = f"{plugin_name}:{name}"
     description = f"Triage bugs {uuid4().hex}. " + "Read the logs first. " * 80
     skill_md = build_skill_md(
         name=name,
@@ -153,7 +156,7 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
             ".claude-plugin/plugin.json",
             json.dumps(
                 {
-                    "name": f"engineering-{uuid4().hex[:8]}",
+                    "name": plugin_name,
                     "skills": ["./skills/engineering/"],
                 }
             ),
@@ -170,15 +173,30 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
     chat_session = ChatSessionManager.create(user_performing_action=admin_user)
     try:
         assert upload.enabled
+        listed = client.get(
+            f"{API_SERVER_URL}/plugins/chat-skills", headers=admin_user.headers
+        )
+        listed.raise_for_status()
+        assert {
+            (skill["name"], skill["folder"], skill["source"])
+            for skill in listed.json()
+            if skill["plugin_id"] == str(upload.plugin.id)
+        } == {(full_name, f"{plugin_name}--{name}", None)}
         mock_llm.conversation(
             "chat",
             tool_call_reply(
-                ToolCall(id="call_read", name="skills_read", arguments={"name": name}),
+                ToolCall(id="call_bare", name="skills_read", arguments={"name": name}),
                 conditions=RequestConditions(
                     prompt_contains=[
-                        f"- {name}: {truncate_catalog_description(description)}"
+                        f"- {full_name}: {truncate_catalog_description(description)}"
                     ]
                 ),
+            ),
+            tool_call_reply(
+                ToolCall(
+                    id="call_read", name="skills_read", arguments={"name": full_name}
+                ),
+                conditions=RequestConditions(has_results_for=["call_bare"]),
             ),
             Reply(
                 text="Bugs triaged.",
@@ -192,10 +210,18 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
             user_performing_action=admin_user,
         )
 
-        assert response.error is None, f"Unexpected stream error: {response.error}"
+        unknown = f"No skill is named '{name}'"
+        # In code mode, the failed call also fails the program's cell.
+        assert response.error is None or (
+            CODE_MODE_ENABLED and unknown in response.error.error
+        ), f"Unexpected stream error: {response.error}"
         assert response.full_message == "Bugs triaged."
-        _, answer_request = mock_llm.requests_in("chat")
-        assert _as_read(skill_md) in (answer_request.tool_result("call_read") or "")
+        _, _, answer_request = mock_llm.requests_in("chat")
+        assert unknown in (answer_request.tool_result("call_bare") or "")
+        # The read gives the SKILL.md with the skill's name in its frontmatter.
+        read = answer_request.tool_result("call_read") or ""
+        assert full_name in read
+        assert skill_md.split("---", 2)[2].strip().splitlines()[-1] in read
     finally:
         ChatSessionManager.hard_delete(chat_session, admin_user)
         SkillManager.delete_custom(upload.plugin, admin_user)
@@ -342,8 +368,58 @@ def test_two_picked_skills_follow_their_question_in_picked_order(
         if message["message_type"] == MessageType.USER.value
     ]
     assert [set(mention) for mention in raw_question["mentions"]] == [
-        {"type", "name", "version_id"}
+        {"type", "name", "version_id", "path"}
     ] * 2
+
+
+def test_two_picks_from_one_plugin_give_two_skill_messages(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    plugin_name = f"kit-{uuid4().hex[:8]}"
+    markers = {skill: f"Marker {uuid4().hex}." for skill in ("review", "lint")}
+    bundle = io.BytesIO()
+    with zipfile.ZipFile(bundle, "w") as bundle_zip:
+        bundle_zip.writestr(
+            ".claude-plugin/plugin.json", json.dumps({"name": plugin_name})
+        )
+        for skill, marker in markers.items():
+            bundle_zip.writestr(
+                f"skills/{skill}/SKILL.md",
+                build_skill_md(
+                    name=skill,
+                    description=f"The {skill} step.",
+                    instructions_markdown=marker,
+                ),
+            )
+    upload = SkillManager.upload_plugin(admin_user, bundle.getvalue())
+    chat_session = ChatSessionManager.create(user_performing_action=admin_user)
+    question = f"Use @{plugin_name}:review and @{plugin_name}:lint."
+    mock_llm.conversation("chat", Reply(text="Answer."))
+    try:
+        response = ChatSessionManager.send_message(
+            chat_session_id=chat_session.id,
+            message=question,
+            user_performing_action=admin_user,
+            mentions=[
+                SkillMention(name=f"{plugin_name}:review"),
+                SkillMention(name=f"{plugin_name}:lint"),
+            ],
+        )
+
+        assert response.error is None, f"Unexpected stream error: {response.error}"
+        assert [(mention.name, mention.path) for mention in response.mentions] == [
+            (f"{plugin_name}:review", "skills/review"),
+            (f"{plugin_name}:lint", "skills/lint"),
+        ]
+        (request,) = mock_llm.requests_in("chat")
+        review, lint = _texts_after(request, question, count=2)
+        assert review.startswith(f"<skill>\n<name>{plugin_name}:review</name>\n")
+        assert markers["review"] in review and markers["lint"] not in review
+        assert lint.startswith(f"<skill>\n<name>{plugin_name}:lint</name>\n")
+        assert markers["lint"] in lint
+    finally:
+        ChatSessionManager.hard_delete(chat_session, admin_user)
+        SkillManager.delete_custom(upload.plugin, admin_user)
 
 
 def test_regenerated_answer_uses_the_version_its_question_recorded(
@@ -628,7 +704,7 @@ def test_queued_message_uses_the_skills_mentioned_in_it(
     ]
     # The ID packet carries the record of the pick, without what the message
     # stores.
-    assert set(id_info["mentions"][0]) == {"type", "name", "version_id"}
+    assert set(id_info["mentions"][0]) == {"type", "name", "version_id", "path"}
 
     deadline = time.monotonic() + 60
     while True:
@@ -738,7 +814,7 @@ def test_message_sent_into_a_running_response_gets_its_picked_skill(
         ("skill", skill.name)
     ]
     # Clients get the record of the pick.
-    assert set(accepted["mentions"][0]) == {"type", "name", "version_id"}
+    assert set(accepted["mentions"][0]) == {"type", "name", "version_id", "path"}
     _, next_step, later_request = mock_llm.requests_in("chat")
     for request in (next_step, later_request):
         assert _texts_after(request, sent) == [_injected(skill.name, skill_md)]

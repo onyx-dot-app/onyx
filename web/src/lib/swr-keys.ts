@@ -334,33 +334,6 @@ export const SWR_KEYS = {
   voiceProviders: "/api/admin/voice/providers",
   voiceStatus: "/api/voice/status",
 
-  // ── Build (Craft) ─────────────────────────────────────────────────────────
-  buildUserLibraryTree: "/api/build/user-library/tree",
-  buildSessionFiles: (sessionId: string) =>
-    `/api/build/sessions/${sessionId}/files?path=`,
-  // Recursive workspace discovery aggregates directory responses, not an endpoint.
-  buildSessionWorkspaceInventory: (sessionId: string) => [
-    "craft-workspace-inventory",
-    sessionId,
-  ],
-  buildSessionWebappInfo: (sessionId: string) =>
-    `/api/build/sessions/${sessionId}/webapp-info`,
-  buildSessionArtifacts: (sessionId: string) =>
-    `/api/build/sessions/${sessionId}/artifacts`,
-  buildSessionOutputCards: (sessionId: string) =>
-    `/api/build/sessions/${sessionId}/output-cards`,
-  buildSessionArtifactFile: (sessionId: string, filePath: string) =>
-    `/api/build/sessions/${sessionId}/artifacts/${filePath}`,
-  buildSessionOutputThumbnail: (sessionId: string, filePath: string) =>
-    `craft-output-thumbnail:${sessionId}:${filePath}`,
-  buildSessionPptxPreview: (sessionId: string, filePath: string) =>
-    `/api/build/sessions/${sessionId}/pptx-preview/${filePath}`,
-  buildBaseInstructions: "/api/build/admin/base-instructions",
-  buildSessionApprovalStatus: (sessionId: string) =>
-    `/api/build/approvals/sessions/${sessionId}/status`,
-  buildSessionApprovals: (sessionId: string) =>
-    `/api/build/approvals/sessions/${sessionId}`,
-
   // ── Spending Limits ───────────────────────────────────────────────────────
   spendingLimits: "/api/admin/spending-limits",
   groupSpendingLimits: (groupId: number) =>
@@ -564,23 +537,9 @@ export const SWR_KEYS = {
     return `/api/manage/admin/cc-pair/${ccPairId}/sync-errors?${params.toString()}`;
   },
 
-  // ── Scheduled Tasks (Craft) ───────────────────────────────────────────────
-  // `scheduledTaskRuns` is a base URL — the run-history table appends
-  // `?limit=…` / `?cursor=…` for pagination. Invalidate from elsewhere with
-  // a prefix predicate so every paginated variant gets refreshed at once.
-  personalActionPolicies: "/api/build/action-policies",
-  taskActionPolicies: (taskId: string) =>
-    `/api/build/scheduled-tasks/${taskId}/action-policies`,
-  scheduledTasks: "/api/build/scheduled-tasks",
-  scheduledTasksUnviewedCount: "/api/build/scheduled-tasks/unviewed-count",
-  scheduledTask: (taskId: string) => `/api/build/scheduled-tasks/${taskId}`,
-  scheduledTaskRuns: (taskId: string) =>
-    `/api/build/scheduled-tasks/${taskId}/runs`,
-  scheduledTaskHasUnviewedRuns: (taskId: string) =>
-    `/api/build/scheduled-tasks/${taskId}/runs?limit=1&unviewed=true`,
-
-  // ── Scheduled Tasks (chat) ────────────────────────────────────────────────
-  // `chatScheduledTaskRuns` is a base URL, as `scheduledTaskRuns` above.
+  // ── Scheduled Tasks ───────────────────────────────────────────────────────
+  // `chatScheduledTaskRuns` is a base URL: the run-history table appends
+  // `?limit=…` / `?cursor=…`. Invalidate it with a prefix predicate.
   chatScheduledTasks: "/api/scheduled-tasks",
   chatScheduledTasksUnviewedCount: "/api/scheduled-tasks/unviewed-count",
   chatScheduledTaskCatalog: "/api/scheduled-tasks/action-policies",

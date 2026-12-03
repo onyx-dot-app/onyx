@@ -1,26 +1,13 @@
-{{- $craftEnabled := eq (include "onyx.craftEnabled" .) "true" }}
-{{- $runtime := include "onyx.craftSandboxRuntime" . }}
-{{- if and $craftEnabled (eq $runtime "off") }}
-{{- fail "craft.sandboxRuntime=off renders no sandbox parts, but Craft (configMap.ENABLE_CRAFT=true) needs pod sandboxes: set craft.sandboxRuntime to auto or pod, or turn off ENABLE_CRAFT" }}
-{{- end }}
-{{- if $craftEnabled }}
-{{- /* Empty SANDBOX_BACKEND is intentional: absent/null/"" uses the backend's Kubernetes default. */}}
-{{- $sandboxBackend := lower (toString (index .Values.configMap "SANDBOX_BACKEND" | default "")) }}
-{{- if and $sandboxBackend (ne $sandboxBackend "kubernetes") }}
-{{- fail "configMap.SANDBOX_BACKEND must be \"kubernetes\" when configMap.ENABLE_CRAFT is enabled in the Helm chart" }}
-{{- end }}
-{{- $auth := .Values.auth | default dict }}
-{{- $sandboxPushSecret := (index $auth "sandboxPushSecret") | default dict }}
-{{- if ne (toString (dig "enabled" false $sandboxPushSecret)) "true" }}
-{{- fail "auth.sandboxPushSecret.enabled must be true when configMap.ENABLE_CRAFT is enabled" }}
-{{- end }}
+{{- /* Onyx Craft is removed. "false" and an empty value still render, so upgrades that kept the old default work. */}}
+{{- if eq (toString (index .Values.configMap "ENABLE_CRAFT" | default "")) "true" }}
+{{- fail "configMap.ENABLE_CRAFT is no longer supported: Onyx Craft is removed. Remove ENABLE_CRAFT from your values. craft.sandboxRuntime selects the chat sandbox runtime." }}
 {{- end }}
 {{- if include "onyx.sandboxProxyEnabled" . }}
 {{- $proxy := .Values.sandboxProxy | default dict }}
 {{- if and (or $proxy.egressAllowIPv6 $proxy.allowGlobalClients (contains ":" ($proxy.listenHost | default "0.0.0.0"))) (empty $proxy.internalCIDRs) }}
 {{- fail "sandboxProxy.internalCIDRs must include internal VPC, pod, Service, and node networks when IPv6 or global proxy clients are enabled" }}
 {{- end }}
-# Craft chart validation passed.
+# Sandbox chart validation passed.
 {{- else }}
-# Craft chart validation skipped.
+# Sandbox chart validation skipped.
 {{- end }}

@@ -54,10 +54,7 @@ from onyx.llm.models import (
 )
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.server.auth_check import check_router_auth
-from onyx.server.features.build import craft_gateway
-from onyx.server.features.build.craft_gateway import gateway_request_flow
 from onyx.server.gateway.configs import GATEWAY_PATH_PREFIX
-from onyx.server.gateway.craft_session import CRAFT_SESSION_ID_CONTEXTVAR
 from onyx.server.gateway.models import (
     AnthropicCountTokensRequest,
     AnthropicMessagesRequest,
@@ -308,7 +305,7 @@ def _gateway_stream(llm: LitellmLLM):
         gateway_api._stream_worker,
         {
             "llm": llm,
-            "flow": LLMFlow.CRAFT_LLM_GENERATION,
+            "flow": LLMFlow.LLM_GATEWAY,
             "messages": [UserMessage(content="hello")],
             "tools": None,
             "tool_choice": None,
@@ -687,24 +684,9 @@ def _assert_gateway_trace(active: Any) -> None:
     assert active is not None, "no trace was active when the generation span opened"
     assert active.name == "llm_gateway"
     assert active.metadata == {
-        "flow": LLMFlow.CRAFT_LLM_GENERATION.value,
+        "flow": LLMFlow.LLM_GATEWAY.value,
         "model": "test",
     }
-
-
-def test_stream_worker_trace_sees_bound_craft_session() -> None:
-    """The worker runs on its own thread; the bound session must follow it."""
-    traces: list[Any] = []
-    token = CRAFT_SESSION_ID_CONTEXTVAR.set("sess-1")
-    try:
-        with _capture_trace_at_generation_span(traces):
-            frames = list(_gateway_stream(_reasoning_stream_llm()))
-    finally:
-        CRAFT_SESSION_ID_CONTEXTVAR.reset(token)
-
-    assert frames[-1] == "data: [DONE]\n\n"
-    (active,) = traces
-    assert (active.export() or {})["metadata"]["craft_session_id"] == "sess-1"
 
 
 def test_stream_worker_opens_trace_before_generation_span() -> None:
@@ -767,7 +749,7 @@ def _handle_completion_call(request: ChatCompletionRequest) -> Any:
         request=request,
         provider=provider,
         model_config=provider.model_configurations[0],
-        flow=LLMFlow.CRAFT_LLM_GENERATION,
+        flow=LLMFlow.LLM_GATEWAY,
     )
 
 
@@ -1035,7 +1017,7 @@ def test_endpoint_threads_authorized_flow_to_handler() -> None:
             db_session=db_session,
         )
 
-    check_access.assert_called_once_with(http_request, user)
+    check_access.assert_called_once_with(http_request)
     resolve_model.assert_called_once_with(db_session, user, "1/test")
     handle.assert_called_once_with(
         request=request,
@@ -1082,16 +1064,14 @@ def test_endpoint_enforces_token_rate_limits_before_calling_provider() -> None:
 
 
 def test_gateway_flow_follows_credential_type() -> None:
-    user = cast(User, MagicMock(spec=User))
-    with patch.object(craft_gateway, "is_craft_enabled_for_user", return_value=True):
-        assert (
-            gateway_request_flow(_pat_request([Permission.CRAFT_SANDBOX]), user)
-            is LLMFlow.CRAFT_LLM_GENERATION
-        )
-        assert (
-            gateway_request_flow(_pat_request([Permission.USE_LLM_GATEWAY]), user)
-            is LLMFlow.LLM_GATEWAY
-        )
+    assert (
+        gateway_api.gateway_request_flow(_pat_request([Permission.CRAFT_SANDBOX]))
+        is None
+    )
+    assert (
+        gateway_api.gateway_request_flow(_pat_request([Permission.USE_LLM_GATEWAY]))
+        is LLMFlow.LLM_GATEWAY
+    )
 
 
 def test_endpoint_rejects_non_gateway_credentials() -> None:
@@ -1130,42 +1110,30 @@ class TestGatewayAuthComposition:
         base_dep = self._base_dep()
 
         assert await base_dep(request=request, user=user) is user
-        with patch.object(
-            craft_gateway, "is_craft_enabled_for_user", return_value=False
-        ):
-            assert gateway_request_flow(request, user) is LLMFlow.LLM_GATEWAY
+        assert gateway_api.gateway_request_flow(request) is LLMFlow.LLM_GATEWAY
 
     @pytest.mark.asyncio
-    async def test_craft_sandbox_pat_still_works_unchanged(self) -> None:
+    async def test_sandbox_pat_is_rejected(self) -> None:
         user = self._basic_user()
         request = _pat_request([Permission.CRAFT_SANDBOX])
         base_dep = self._base_dep()
 
         assert await base_dep(request=request, user=user) is user
-        with patch.object(
-            craft_gateway, "is_craft_enabled_for_user", return_value=True
-        ):
-            assert gateway_request_flow(request, user) is LLMFlow.CRAFT_LLM_GENERATION
-        with patch.object(
-            craft_gateway, "is_craft_enabled_for_user", return_value=False
-        ):
-            assert gateway_request_flow(request, user) is None
+        assert gateway_api.gateway_request_flow(request) is None
 
     @pytest.mark.asyncio
     async def test_unrestricted_pat_is_rejected(self) -> None:
         """scopes=None is an unrestricted PAT, not a scope-less one."""
-        user = self._basic_user()
         request = _pat_request(None)
 
-        assert gateway_request_flow(request, user) is None
+        assert gateway_api.gateway_request_flow(request) is None
 
     @pytest.mark.asyncio
     async def test_session_and_api_key_auth_are_rejected(self) -> None:
         """Session auth and plain API keys never set token_scopes."""
-        user = self._basic_user()
         request = Request({"type": "http", "headers": []})
 
-        assert gateway_request_flow(request, user) is None
+        assert gateway_api.gateway_request_flow(request) is None
 
     @pytest.mark.asyncio
     async def test_gateway_scope_alone_passes_both_gates(self) -> None:
@@ -1174,10 +1142,7 @@ class TestGatewayAuthComposition:
         base_dep = self._base_dep()
 
         assert await base_dep(request=request, user=user) is user
-        with patch.object(
-            craft_gateway, "is_craft_enabled_for_user", return_value=False
-        ):
-            assert gateway_request_flow(request, user) is LLMFlow.LLM_GATEWAY
+        assert gateway_api.gateway_request_flow(request) is LLMFlow.LLM_GATEWAY
 
     @pytest.mark.asyncio
     async def test_read_search_scope_alone_fails_base_permission_gate(self) -> None:
@@ -1188,10 +1153,7 @@ class TestGatewayAuthComposition:
         with pytest.raises(OnyxError) as exc_info:
             await base_dep(request=request, user=user)
         assert exc_info.value.error_code == OnyxErrorCode.INSUFFICIENT_PERMISSIONS
-        with patch.object(
-            craft_gateway, "is_craft_enabled_for_user", return_value=False
-        ):
-            assert gateway_request_flow(request, user) is None
+        assert gateway_api.gateway_request_flow(request) is None
 
 
 def _catalog_provider() -> LLMProviderView:
@@ -1291,33 +1253,8 @@ def test_authorize_rejects_pat_flow_when_gateway_disabled() -> None:
         ),
         pytest.raises(OnyxError) as exc_info,
     ):
-        gateway_api._authorize_gateway_request(
-            cast(Request, MagicMock(spec=Request)),
-            cast(User, MagicMock(spec=User)),
-        )
+        gateway_api._authorize_gateway_request(cast(Request, MagicMock(spec=Request)))
     assert exc_info.value.error_code == OnyxErrorCode.FEATURE_DISABLED
-
-
-def test_authorize_allows_craft_flow_when_gateway_disabled() -> None:
-    """Craft sandbox traffic is governed by the Craft setting, not the
-    gateway switch."""
-    with (
-        patch.object(
-            gateway_api,
-            "load_settings",
-            MagicMock(return_value=Settings(llm_gateway_enabled=False)),
-        ),
-        patch.object(
-            gateway_api,
-            "gateway_request_flow",
-            MagicMock(return_value=LLMFlow.CRAFT_LLM_GENERATION),
-        ),
-    ):
-        flow = gateway_api._authorize_gateway_request(
-            cast(Request, MagicMock(spec=Request)),
-            cast(User, MagicMock(spec=User)),
-        )
-    assert flow is LLMFlow.CRAFT_LLM_GENERATION
 
 
 @pytest.mark.parametrize(
@@ -1488,7 +1425,7 @@ def _handle_responses_call(request: ResponsesRequest) -> Any:
         request=request,
         provider=provider,
         model_config=provider.model_configurations[0],
-        flow=LLMFlow.CRAFT_LLM_GENERATION,
+        flow=LLMFlow.LLM_GATEWAY,
     )
 
 
@@ -1619,7 +1556,7 @@ def _responses_stream_events(
                 gateway_api._responses_stream_worker,
                 {
                     "llm": llm,
-                    "flow": LLMFlow.CRAFT_LLM_GENERATION,
+                    "flow": LLMFlow.LLM_GATEWAY,
                     "messages": [UserMessage(content="hi")],
                     "tools": tools,
                     "tool_choice": None,
@@ -1903,7 +1840,7 @@ def test_responses_stream_disconnect_closes_upstream_and_omits_completed() -> No
             gateway_api._responses_stream_worker,
             {
                 "llm": _StreamingLLM(closed),
-                "flow": LLMFlow.CRAFT_LLM_GENERATION,
+                "flow": LLMFlow.LLM_GATEWAY,
                 "messages": [UserMessage(content="hi")],
                 "tools": None,
                 "tool_choice": None,

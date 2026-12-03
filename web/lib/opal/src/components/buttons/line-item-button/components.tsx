@@ -261,6 +261,8 @@ function LineItemButton({
             suffix={suffix}
             badge={badge}
             rightChildren={rightChildren}
+            // Without a description, the right side centers on the title
+            center={!description}
             font={font}
             strikethrough={strikethrough}
             color={color}

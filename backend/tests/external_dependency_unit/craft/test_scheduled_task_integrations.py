@@ -14,7 +14,7 @@ from onyx.db.scheduled_task import create_scheduled_task, update_scheduled_task
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.craft import list_task_integration_views
 from onyx.integrations.models import ActionSettings, LinkValue
-from onyx.server.features.build.models import TaskIntegrationView
+from onyx.server.features.scheduled_tasks.models import TaskIntegrationView
 from onyx.tools.models import IntegrationLinkConfiguration
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (

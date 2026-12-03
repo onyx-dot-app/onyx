@@ -88,7 +88,6 @@ function mountController(wrapper?: typeof StrictMode) {
       useChatSessionController({
         existingChatSessionId: sessionId,
         searchParams: new ReadonlyURLSearchParams(),
-        setSelectedDocuments: jest.fn(),
         setCurrentMessageFiles: jest.fn(),
         chatSessionIdRef: { current: null },
         loadedIdSessionRef: { current: null },

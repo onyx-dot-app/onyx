@@ -411,7 +411,9 @@ work over the limit becomes a failed run that its sender sees.
 `POST /chat/chat-session/{session_id}/stop-subagents` takes the chat lock, drops pending work for agents below the root,
 and stops every active background agent on the selected branch. The root turn and its foreground workers keep running.
 A body `{"agent_id": ...}` limits the drop and the stop to that agent and the agents below it.
-A parent's Stop blocks its later spawns. A stopped run records `RunFailureKind.STOPPED_BY_USER`:
+A parent's Stop blocks its later spawns. A stopped run records `RunFailureKind.STOPPED_BY_USER`,
+also when it finishes or reaches its deadline after Stop returns and before its owner's control poll reads the Stop,
+because its terminal save reads the Stop too:
 `list_agents` shows "stopped by the user", and its result wakes no agent; the root reads it as a notice at its next step.
 Return `ChildRunWait` to wait for results without holding a tool thread.
 An agent's path is its parent's path plus its name, and it names one agent on the branch:
@@ -724,11 +726,15 @@ The runtime summarizes the history in transcript batches instead when one of the
 - The step request cannot hold the instruction and the summary output within the input limit.
 - The step has a required or named tool choice, or a response format.
 - The runtime retries after the provider rejected the request for size.
-- The model uses Anthropic budget thinking, such as Claude Haiku 4.5, and the step request has an assistant message with thinking blocks after its last user message.
+- The model uses Anthropic budget thinking, such as Claude Haiku 4.5, and the step request has an assistant message with thinking blocks between its last user message and its last message.
   The appended instruction makes the provider drop that thinking, so the cache misses from there.
   A step request that ends with a user message, such as a chat reminder, already drops it, so its cache still applies.
+  A final answer that ends the request was never sent, so dropping its thinking changes no cached bytes.
 - The request raises an error, or the reply has tool calls, no text, or an error, aborted or length stop reason.
 - The reply is longer than 1.5 times the summary target, or the summary does not make the context smaller.
+
+A caller that compacts only to save cache writes passes `batch_fallback=False`; it then gets `ContextLimitError` instead of transcript batches.
+Chat compaction before the prompt cache expires does this (`onyx/chat/COMPRESSION.md`).
 
 All summary requests of one compaction share a time budget: the smaller of the caller's total timeout and 180 seconds.
 If this budget expires, context fitting sends the request unchanged when it still fits the input limit.

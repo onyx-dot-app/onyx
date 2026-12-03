@@ -19,6 +19,9 @@ interface FileContainerProps {
 
 interface FileDisplayProps {
   files: FileDescriptor[];
+  // Opens a text file's preview, such as in the chat's right panel; without
+  // it, a modal shows the preview
+  setPresentingDocument?: (document: MinimalOnyxDocument) => void;
 }
 
 function FileContainer({ children, className, id }: FileContainerProps) {
@@ -32,7 +35,10 @@ function FileContainer({ children, className, id }: FileContainerProps) {
   );
 }
 
-export default function FileDisplay({ files }: FileDisplayProps) {
+export default function FileDisplay({
+  files,
+  setPresentingDocument,
+}: FileDisplayProps) {
   const [close, setClose] = useState(true);
   const [previewingFile, setPreviewingFile] = useState<FileDescriptor | null>(
     null
@@ -76,6 +82,13 @@ export default function FileDisplay({ files }: FileDisplayProps) {
               key={file.id}
               fileName={file.name || file.id}
               open={() => {
+                if (setPresentingDocument) {
+                  setPresentingDocument({
+                    document_id: file.id,
+                    semantic_identifier: file.name ?? null,
+                  });
+                  return;
+                }
                 setPreviewingFile(file);
                 previewModal.toggle(true);
               }}

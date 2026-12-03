@@ -42,6 +42,7 @@ export function detailFixture(
         status: "ok",
         reason: null,
         reason_code: null,
+        unused_parts: [],
         plugin_id: "33333333-3333-4333-8333-333333333333",
       },
       {
@@ -50,6 +51,7 @@ export function detailFixture(
         status: "ok",
         reason: null,
         reason_code: null,
+        unused_parts: [],
         plugin_id: "44444444-4444-4444-8444-444444444444",
       },
       {
@@ -58,6 +60,7 @@ export function detailFixture(
         status: "not_supported",
         reason: "Not supported in Onyx",
         reason_code: null,
+        unused_parts: [],
         plugin_id: null,
       },
     ],
@@ -86,9 +89,11 @@ export function previewFixture(
       {
         key: "review-kit",
         path: "plugins/review-kit",
+        source: null,
         status: "ok",
         reason: null,
         reason_code: null,
+        unused_parts: [],
         description: "Review pull requests.",
         version: "1.2.0",
         skills: [
@@ -112,9 +117,11 @@ export function previewFixture(
       {
         key: "broken-kit",
         path: "plugins/broken-kit",
+        source: null,
         status: "blocked",
         reason: "The plugin has no skills.",
         reason_code: null,
+        unused_parts: [],
         description: null,
         version: null,
         skills: [],

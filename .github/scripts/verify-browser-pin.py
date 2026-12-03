@@ -4,7 +4,11 @@ import re
 import subprocess
 import sys
 
-INSTALLER = "backend/onyx/server/features/build/sandbox/image/install-browser.sh"
+# Release branches cut before the sandbox rename keep the old path.
+INSTALLERS = (
+    "backend/onyx/server/features/sandbox/image/install-browser.sh",
+    "backend/onyx/server/features/build/sandbox/image/install-browser.sh",
+)
 PIN = re.compile(
     r"^(version=[0-9]+(?:\.[0-9]+){3}|    checksum=[0-9a-f]{64})$", re.MULTILINE
 )
@@ -16,10 +20,11 @@ def git(*args: str) -> str:
 
 def verify(base: str, head: str) -> None:
     ancestor = git("merge-base", base, head)
-    if git("diff", "--name-only", ancestor, head) != INSTALLER:
+    installer = git("diff", "--name-only", ancestor, head)
+    if installer not in INSTALLERS:
         raise ValueError("A browser update must change only install-browser.sh")
-    before = git("show", f"{ancestor}:{INSTALLER}")
-    after = git("show", f"{head}:{INSTALLER}")
+    before = git("show", f"{ancestor}:{installer}")
+    after = git("show", f"{head}:{installer}")
     old_pins, new_pins = PIN.findall(before), PIN.findall(after)
     if (
         len(old_pins) != 3

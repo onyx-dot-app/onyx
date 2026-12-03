@@ -95,6 +95,12 @@ from onyx.connectors.youtrack.models import (
     YouTrackRole,
     YouTrackUser,
 )
+from onyx.connectors.zendesk.models import (
+    ZendeskOrganization,
+    ZendeskPageResponse,
+    ZendeskTicketPage,
+    ZendeskUser,
+)
 from tests.unit.onyx.connectors.source_operation_harnesses import (
     compute_uncovered_units,
     import_all_source_operation_gateways,
@@ -357,6 +363,35 @@ def _configure_youtrack_spy(spy: MagicMock) -> None:
     )
 
 
+def _configure_zendesk_spy(spy: MagicMock) -> None:
+    """One article with an author and one ticket, so the checks reach the
+    author read and the comment read."""
+    spy.get_me.return_value = ZendeskUser(id=1, role="admin")
+    spy.list_content_tags.return_value = {}
+    spy.get_article_page.return_value = ZendeskPageResponse(
+        data=[{"id": 1, "author_id": 1}], meta={}, has_more=False
+    )
+    spy.get_user.return_value = ZendeskUser(id=1)
+    spy.get_ticket_page.return_value = ZendeskTicketPage(
+        data=[{"id": 1, "requester_id": 1}],
+        meta={"end_time": 1},
+        has_more=False,
+        users=[ZendeskUser(id=1, email="a@example.com")],
+    )
+    spy.list_ticket_comments.return_value = []
+    spy.is_article_public.return_value = False
+    spy.iterate_users.side_effect = lambda **_kwargs: iter(
+        [[ZendeskUser(id=1, email="a@example.com", role="admin")]]
+    )
+    spy.list_custom_roles.return_value = []
+    spy.iterate_group_memberships.side_effect = lambda: iter([[]])
+    spy.iterate_organization_memberships.side_effect = lambda **_kwargs: iter([[]])
+    spy.iterate_organizations.side_effect = lambda: iter([[ZendeskOrganization(id=1)]])
+    spy.iterate_organization_users.side_effect = lambda **_kwargs: iter([[]])
+    spy.list_user_segments.return_value = []
+    spy.count_brands.return_value = 1
+
+
 def _configure_azure_datalake_spy(spy: MagicMock) -> None:
     """A container holding one file, so the read check reaches the download,
     in an account that Azure Resource Manager lists with one role assignment,
@@ -457,6 +492,7 @@ _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     DocumentSource.GITHUB: [_configure_github_spy, _configure_github_user_owner_spy],
     DocumentSource.SLACK: [_configure_slack_spy],
     DocumentSource.YOUTRACK: [_configure_youtrack_spy],
+    DocumentSource.ZENDESK: [_configure_zendesk_spy],
     DocumentSource.AZURE_DATALAKE: [_configure_azure_datalake_spy],
     DocumentSource.EGNYTE: [_configure_egnyte_spy],
 }
@@ -490,6 +526,8 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
         {"account_name": "onyxtest", "container_name": "docs", "path_prefix": "docs"}
     ],
     DocumentSource.EGNYTE: [{"folder_path": "/Shared/Docs"}],
+    # Each content type has its own check.
+    DocumentSource.ZENDESK: [{"content_type": "articles"}, {"content_type": "tickets"}],
 }
 
 

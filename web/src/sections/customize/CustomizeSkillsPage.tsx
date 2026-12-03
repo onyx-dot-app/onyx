@@ -31,6 +31,7 @@ import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { hasUnpublishedChanges } from "@/lib/skills/sharing";
 import {
   useChatBuiltInSkillIds,
+  useNameInUseCopy,
   usePluginDelete,
   usePluginEnablement,
   type PluginEnablement,
@@ -53,7 +54,6 @@ import { skillIcon } from "@/sections/customize/skillIcon";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import SkillPreviewModal from "@/sections/modals/SkillPreviewModal";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
-import SkillSwitchModal from "@/sections/modals/skills/SkillSwitchModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 
@@ -85,6 +85,7 @@ function SkillRow({
 }: SkillRowProps) {
   const t = useTranslations("customize.skills");
   const cardCopy = useTranslations("cards");
+  const nameInUseCopy = useNameInUseCopy();
   const format = useFormatter();
   const enabled = enablement.enabledOf(skill);
   const busy = enablement.isPending(skill.id);
@@ -117,6 +118,9 @@ function SkillRow({
             : skill.owner
               ? t("source.sharedBy", { email: skill.owner.email })
               : t("source.shared");
+  const contents = skill.name_in_use
+    ? nameInUseCopy(skill.name_in_use)
+    : skill.description;
   const menu: DropdownMenuItem[] = [
     ...(skill.can_toggle
       ? [
@@ -165,9 +169,7 @@ function SkillRow({
       title={skill.name}
       titleMaxLines={1}
       description={
-        skill.description
-          ? t("subtitle", { source, description: skill.description })
-          : source
+        contents ? t("subtitle", { source, description: contents }) : source
       }
       descriptionMaxLines={1}
       badge={
@@ -233,7 +235,7 @@ export default function CustomizeSkillsPage() {
   const chatBuiltInIds = useChatBuiltInSkillIds();
   const all = data ? visibleSkills(data, chatBuiltInIds) : [];
   const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
-  const enablement = usePluginEnablement(all, refresh, (skill) => {
+  const enablement = usePluginEnablement(refresh, (skill) => {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
   });
   const groups = data
@@ -333,7 +335,6 @@ export default function CustomizeSkillsPage() {
         ))
       )}
 
-      <SkillSwitchModal enablement={enablement} />
       {turnedOn && (
         <PluginTurnOnModal
           plugin={turnedOn}

@@ -38,7 +38,6 @@ from onyx.db.llm import (
     update_default_pointer_model,
     update_default_vision_provider,
     update_no_default_chat_naming_provider,
-    update_no_default_craft_provider,
     update_no_default_search_selection_provider,
     upsert_decision_provider,
     upsert_llm_provider,
@@ -746,7 +745,6 @@ def list_llm_providers(
     default_search_selection_model = fetch_default_model(
         db_session, LLMModelFlowType.SEARCH_SELECTION
     )
-    default_craft_model = fetch_default_model(db_session, LLMModelFlowType.CRAFT)
     # page_models is opt-in: the admin UI takes one page per provider plus the
     # defaults, callers that omit it still get every model.
     windows = (
@@ -758,7 +756,6 @@ def list_llm_providers(
                 default_vision_model,
                 default_chat_naming_model,
                 default_search_selection_model,
-                default_craft_model,
                 fetch_default_model(db_session, LLMModelFlowType.DECISION),
             ],
         )
@@ -802,7 +799,6 @@ def list_llm_providers(
         default_search_selection=DefaultModel.from_model_config(
             default_search_selection_model
         ),
-        default_craft=DefaultModel.from_model_config(default_craft_model),
     )
 
 
@@ -1342,31 +1338,6 @@ def clear_default_chat_naming(
     invalidate_provider_listing_cache()
 
 
-@admin_router.post("/default-craft")
-def set_provider_as_default_craft(
-    default_model: DefaultModel,
-    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
-    db_session: Session = Depends(get_session),
-) -> None:
-    update_default_pointer_model(
-        provider_id=default_model.provider_id,
-        model_name=default_model.model_name,
-        db_session=db_session,
-        flow_type=LLMModelFlowType.CRAFT,
-    )
-    invalidate_provider_listing_cache()
-
-
-@admin_router.delete("/default-craft")
-def clear_default_craft(
-    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
-    db_session: Session = Depends(get_session),
-) -> None:
-    """Clear the Craft default; Craft sessions fall back to the chat default."""
-    update_no_default_craft_provider(db_session=db_session)
-    invalidate_provider_listing_cache()
-
-
 @admin_router.post("/default-search-selection")
 def set_provider_as_default_search_selection(
     default_model: DefaultModel,
@@ -1669,7 +1640,6 @@ def list_llm_provider_basics(
     )
     default_text_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
     default_vision_model = fetch_default_model(db_session, LLMModelFlowType.VISION)
-    default_craft_model = fetch_default_model(db_session, LLMModelFlowType.CRAFT)
 
     # Use centralized access control logic with persona=None since we're
     # listing providers without a specific persona context. This correctly:
@@ -1689,7 +1659,6 @@ def list_llm_provider_basics(
         [
             default_text_model,
             default_vision_model,
-            default_craft_model,
         ],
     )
 
@@ -1705,7 +1674,6 @@ def list_llm_provider_basics(
         providers=accessible_providers,
         default_text=DefaultModel.from_model_config(default_text_model),
         default_vision=DefaultModel.from_model_config(default_vision_model),
-        default_craft=DefaultModel.from_model_config(default_craft_model),
     )
     cache_provider_listing(
         persona_id=None,

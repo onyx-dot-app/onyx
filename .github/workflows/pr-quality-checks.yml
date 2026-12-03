@@ -57,6 +57,10 @@ jobs:
             && ! grep -qviE "$docs_file" <<<"$files"; then
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Set up uv for local hooks
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
+        with:
+          enable-cache: false
       - name: Setup Terraform
         if: steps.changes.outputs.docs_only != 'true'
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # ratchet:hashicorp/setup-terraform@v4.0.1

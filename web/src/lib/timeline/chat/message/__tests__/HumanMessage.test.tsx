@@ -29,3 +29,27 @@ test("edit hands the message, its mentions and its files to the composer", async
   });
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 });
+
+test("an attached text file opens its preview through the chat's opener, not a dialog", async () => {
+  const present = jest.fn();
+  render(
+    <HumanMessage
+      content="Summarize this"
+      files={[
+        { id: "store-1", type: ChatFileType.PLAIN_TEXT, name: "notes.txt" },
+      ]}
+      nodeId={1}
+      setPresentingDocument={present}
+    />
+  );
+
+  await setupUser().click(
+    screen.getByRole("button", { name: "Expand document" })
+  );
+
+  expect(present).toHaveBeenCalledWith({
+    document_id: "store-1",
+    semantic_identifier: "notes.txt",
+  });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});

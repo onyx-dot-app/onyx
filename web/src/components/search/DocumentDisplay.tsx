@@ -4,7 +4,7 @@ import { JSX } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { MinimalOnyxDocument, OnyxDocument } from "@/lib/search/types";
 import { SourceIcon } from "../SourceIcon";
-import { WebResultIcon } from "../WebResultIcon";
+import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { Text } from "@opal/components";
 import { openDocument } from "@/lib/search/utils";
 import { SubQuestionDetail } from "@/app/app/types";

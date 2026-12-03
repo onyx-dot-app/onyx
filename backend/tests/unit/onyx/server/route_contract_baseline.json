@@ -25,7 +25,6 @@
   },
   "get_handler_writes": {
     "GET /admin/chat-session-history/{chat_session_id}": "Existing. Writes on a GET. Review.",
-    "GET /build/sessions/{session_id}/turns/{turn_id}/events": "Existing. Craft route, outside this change.",
     "GET /chat/get-chat-session/{session_id}": "Existing. Writes on a GET. Review.",
     "GET /connector/oauth/callback/{source}": "OAuth redirect flow: the provider calls back with GET.",
     "GET /manage/admin/connector/{connector_id}/files": "Existing. Writes on a GET. Review.",

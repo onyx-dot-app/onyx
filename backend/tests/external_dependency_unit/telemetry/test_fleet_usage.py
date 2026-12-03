@@ -33,7 +33,6 @@ _TABLES: tuple[str, ...] = (
     "chat_session",
     "chat_message",
     "user_file",
-    "build_session",
     "llm_provider",
     "mcp_server",
     "tool",
@@ -115,10 +114,6 @@ VALUES
   ('{uuid.uuid4()}', '{_U1}', 'f1', 'PRIVATE.pdf', 'pdf', 'FAILED', now() - interval '1 day'),
   ('{uuid.uuid4()}', '{_U1}', 'f2', 'PRIVATE.pdf', 'pdf', 'COMPLETED', now() - interval '1 day'),
   ('{uuid.uuid4()}', '{_U2}', 'f3', 'PRIVATE.pdf', 'pdf', 'FAILED', now() - interval '10 days');
-INSERT INTO build_session (id, user_id, created_at)
-VALUES
-  ('{uuid.uuid4()}', '{_U1}', now() - interval '1 day'),
-  ('{uuid.uuid4()}', '{_U2}', now() - interval '20 days');
 INSERT INTO llm_provider (name, provider)
 VALUES ('PRIVATE a', 'openai'), ('PRIVATE b', 'openai'), ('PRIVATE gateway', 'PRIVATE-gw');
 INSERT INTO mcp_server (owner, name, server_url)
@@ -204,8 +199,6 @@ def test_usage_and_setup_are_counts_only(schema: str) -> None:
         "agents_used_7d": 2,
         "uploads_7d": 2,
         "failed_uploads_7d": 1,
-        "craft_sessions_7d": 1,
-        "craft_sessions_total": 2,
     }
     assert collector.setup_data(*setup) == {
         "agents": 1,

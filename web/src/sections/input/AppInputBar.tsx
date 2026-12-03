@@ -344,7 +344,7 @@ const AppInputBar = React.memo(
       (entry: PickerEntry, token: CaretText) => {
         // Each mention kind maps its picker entry kind; chat mentions skills.
         if (entry.kind === "skill")
-          insertMentionTile({ type: "skill", name: entry.slug }, token);
+          insertMentionTile({ type: "skill", name: entry.name }, token);
       },
       [insertMentionTile]
     );

@@ -168,7 +168,11 @@ reserved tokens, the tool configuration and the branch summary, and copies the
 history out of the ORM rows. It closes the DB session before slow file loading,
 renews the admission between stages, and reserves one assistant row per model.
 The stream ID is the reserved assistant message ID, or the user message ID for a
-multi-model turn.
+multi-model turn. A request rebuild (`request_rebuild`, which
+`background/celery/tasks/chat_compaction/tasks.py` passes to compact a chat
+before its prompt cache expires) prepares the root turn that would
+follow the parent without running it: it claims no admission, saves no message,
+reserves no row, and its tools take no sandbox copy generation.
 
 **Launch.** `chat/execution.py:start_chat_turn` clears any stop key for this
 stream ID, then publishes the stream ID to the processing fence before the

@@ -31,7 +31,6 @@ function DetailBody({ marketplace }: DetailBodyProps) {
   const copy = useMarketplaceCopy();
   const lastSync = useLastSyncCopy(false);
   const policyCopy = useInstallationPolicyCopy();
-  const limitNote = copy.limitNote(marketplace.entries);
   return (
     <Section gap={4} alignItems="stretch" height="auto">
       <MarketplaceSyncStatus marketplace={marketplace} />
@@ -97,34 +96,19 @@ function DetailBody({ marketplace }: DetailBodyProps) {
             {t("detail.noEntries")}
           </Text>
         ) : (
-          <>
-            {limitNote && (
-              <MessageCard
-                variant="warning"
-                outerPadding={1}
-                innerPadding={1}
-                title={t("reason.limitTitle")}
-                description={limitNote}
+          sortMarketplaceEntries(marketplace.entries, locale).map((entry) => (
+            <Card key={entry.key} padding={2} border="solid">
+              <Content
+                icon={SvgBlocks}
+                title={entry.key}
+                description={copy.entryReason(entry) ?? entry.path ?? undefined}
+                badge={{
+                  title: t(`status.${entry.status}`),
+                  color: ENTRY_STATUS_COLOR[entry.status],
+                }}
               />
-            )}
-            {sortMarketplaceEntries(marketplace.entries, locale).map(
-              (entry) => (
-                <Card key={entry.key} padding={2} border="solid">
-                  <Content
-                    icon={SvgBlocks}
-                    title={entry.key}
-                    description={
-                      copy.entryReason(entry) ?? entry.path ?? undefined
-                    }
-                    badge={{
-                      title: t(`status.${entry.status}`),
-                      color: ENTRY_STATUS_COLOR[entry.status],
-                    }}
-                  />
-                </Card>
-              )
-            )}
-          </>
+            </Card>
+          ))
         )}
       </Section>
     </Section>

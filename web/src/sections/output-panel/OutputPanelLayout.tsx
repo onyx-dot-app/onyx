@@ -15,8 +15,7 @@ interface OutputPanelLayoutProps {
 }
 
 /**
- * The frame of an output panel: Craft's workspace panel and the chat's right
- * panel. A tab strip header, a toolbar, then the active tab's content.
+ * The frame of an output panel such as the chat's right panel. A tab strip header, a toolbar, then the active tab's content.
  */
 export function OutputPanelLayout({
   tabStrip,

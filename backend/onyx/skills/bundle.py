@@ -22,7 +22,6 @@ from onyx.file_processing.zip_limits import (
     ZipDirectoryLimitError,
     open_zip_within_directory_limit,
 )
-from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.metadata import (
     parse_skill_document,
     parse_skill_md_frontmatter,
@@ -42,20 +41,22 @@ _MIB: Final[int] = 1024 * 1024
 DEFAULT_PER_FILE_MAX_BYTES: Final[int] = 25 * _MIB
 DEFAULT_TOTAL_MAX_BYTES: Final[int] = 100 * _MIB
 DEFAULT_ZIP_MAX_BYTES: Final[int] = 25 * _MIB
-DEFAULT_MAX_FILE_COUNT: Final[int] = 500
 # Each new version stores its SKILL.md text in the database.
 SKILL_MD_MAX_BYTES: Final[int] = 256 * 1024
 # Saved bundles are read up to this many ZIP bytes; before the ZIP limit, uploads
 # were capped at the expanded total.
 STORED_ZIP_MAX_BYTES: Final[int] = DEFAULT_TOTAL_MAX_BYTES
-# A ZIP file list for 500 files fits 1 MiB. Saved bundles had no file limit.
+# The ZIP file list limits also bound how many entries a bundle holds. Saved
+# bundles can predate the upload limit, so they get a larger one.
 ZIP_DIRECTORY_MAX_BYTES: Final[int] = 1 * _MIB
 STORED_ZIP_DIRECTORY_MAX_BYTES: Final[int] = 4 * _MIB
+# The fixed part of each entry's record in a ZIP file list (the central
+# directory header), besides its path.
+ZIP_FILE_RECORD_BYTES: Final[int] = 46
 
 SkillBundleLimit = Literal[
     "zip_bytes",
     "zip_metadata_bytes",
-    "file_count",
     "file_bytes",
     "total_bytes",
     "skill_md_bytes",
@@ -116,6 +117,22 @@ def _zip_too_large_error(max_bytes: int) -> OnyxError:
     )
 
 
+def bundle_total_too_large_error(max_bytes: int) -> OnyxError:
+    return _bundle_limit_error(
+        "total_bytes",
+        max_bytes,
+        f"bundle exceeds {max_bytes // _MIB} MiB uncompressed",
+    )
+
+
+def bundle_file_list_too_large_error(max_bytes: int) -> OnyxError:
+    return _bundle_limit_error(
+        "zip_metadata_bytes",
+        max_bytes,
+        f"Skill bundle file list exceeds the {max_bytes // _MIB} MiB limit.",
+    )
+
+
 def check_skill_md_size(raw_skill_md: bytes) -> None:
     """Refuse a SKILL.md that a new version cannot store."""
     if len(raw_skill_md) > SKILL_MD_MAX_BYTES:
@@ -159,20 +176,7 @@ def open_bundle_zip(
     try:
         return open_zip_within_directory_limit(zip_bytes, max_directory_bytes)
     except ZipDirectoryLimitError as exc:
-        raise _bundle_limit_error(
-            "zip_metadata_bytes",
-            max_directory_bytes,
-            f"Skill bundle file list exceeds the {max_directory_bytes // _MIB} MiB limit.",
-        ) from exc
-
-
-def _check_bundle_file_count(count: int, max_file_count: int | None) -> None:
-    if max_file_count is not None and count > max_file_count:
-        raise _bundle_limit_error(
-            "file_count",
-            max_file_count,
-            f"bundle contains more than {max_file_count} files",
-        )
+        raise bundle_file_list_too_large_error(max_directory_bytes) from exc
 
 
 def strip_skill_md_frontmatter(content: str) -> str:
@@ -316,11 +320,6 @@ def rewrite_custom_bundle_skill_md(
     through unchanged. The resulting archive is structurally normalized before
     it is returned to callers for storage.
     """
-    if canonical_name in BUILT_IN_SKILLS:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            f"skill name '{canonical_name}' is reserved",
-        )
     base_skill_md = build_skill_md(
         name=canonical_name,
         description=description,
@@ -469,6 +468,16 @@ def _is_ignored_bundle_path(path: str) -> bool:
     )
 
 
+def is_dropped_bundle_path(path: str) -> bool:
+    """Whether a bundle built from a repository leaves out ``path``: an
+    ignored file, a template, or a file in a Python cache."""
+    return (
+        _is_ignored_bundle_path(path)
+        or path.endswith(TEMPLATE_SUFFIX)
+        or "__pycache__" in path.split("/")
+    )
+
+
 def _bundle_wrapper_prefix(file_paths: list[str], layout: BundleLayout) -> str | None:
     meaningful_paths = [
         path for path in file_paths if not _is_ignored_bundle_path(path)
@@ -528,12 +537,7 @@ def _copy_validated_bundle_file(
                         f"{per_file_max_bytes // (1024 * 1024)} MiB",
                     )
                 if total_bytes_before_file + size > total_max_bytes:
-                    raise _bundle_limit_error(
-                        "total_bytes",
-                        total_max_bytes,
-                        f"bundle exceeds "
-                        f"{total_max_bytes // (1024 * 1024)} MiB uncompressed",
-                    )
+                    raise bundle_total_too_large_error(total_max_bytes)
                 if target is not None:
                     target.write(chunk)
     except OnyxError:
@@ -560,8 +564,7 @@ def _copy_validated_bundle_file(
 def normalize_custom_bundle(
     zip_bytes: bytes,
     *,
-    zip_max_bytes: int | None = DEFAULT_ZIP_MAX_BYTES,
-    max_file_count: int | None = DEFAULT_MAX_FILE_COUNT,
+    zip_max_bytes: int = DEFAULT_ZIP_MAX_BYTES,
     max_directory_bytes: int = ZIP_DIRECTORY_MAX_BYTES,
     per_file_max_bytes: int = DEFAULT_PER_FILE_MAX_BYTES,
     total_max_bytes: int = DEFAULT_TOTAL_MAX_BYTES,
@@ -574,10 +577,9 @@ def normalize_custom_bundle(
     flattened here before metadata parsing, hashing, and storage.
 
     Each limit is checked on its own and the first one that fails raises a
-    413. ``None`` skips the zip size or file count check; reads of bundles
-    stored before those limits existed use it.
+    413.
     """
-    if zip_max_bytes is not None and len(zip_bytes) > zip_max_bytes:
+    if len(zip_bytes) > zip_max_bytes:
         raise _zip_too_large_error(zip_max_bytes)
     try:
         source_zip = open_bundle_zip(zip_bytes, max_directory_bytes)
@@ -591,7 +593,6 @@ def normalize_custom_bundle(
         file_paths = [
             normalized for info, normalized in normalized_infos if not info.is_dir()
         ]
-        _check_bundle_file_count(len(file_paths), max_file_count)
         wrapper_prefix = _bundle_wrapper_prefix(file_paths, layout)
         needs_rewrite = wrapper_prefix is not None or any(
             _is_ignored_bundle_path(path) for path in file_paths
@@ -674,7 +675,7 @@ def normalize_custom_bundle(
     if not saw_marker:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, layout.missing_detail)
     content = output.getvalue() if needs_rewrite else zip_bytes
-    if zip_max_bytes is not None and len(content) > zip_max_bytes:
+    if len(content) > zip_max_bytes:
         raise _zip_too_large_error(zip_max_bytes)
     return NormalizedSkillBundle(content=content, source_directory=wrapper_prefix)
 
@@ -684,14 +685,13 @@ def normalize_stored_bundle(
 ) -> NormalizedSkillBundle:
     """Normalize a saved bundle, or an edit that cannot add files to one.
 
-    Saved bundles can predate the ZIP-size and file-count limits, so these
-    limits do not apply. The per-file and expanded-total limits still do, and
-    the ZIP must fit the stored-read limit so it can be loaded again.
+    Saved bundles can predate the ZIP-size limit, so it does not apply. The
+    per-file and expanded-total limits still do, and the ZIP must fit the
+    stored-read limit so it can be loaded again.
     """
     return normalize_custom_bundle(
         zip_bytes,
         zip_max_bytes=STORED_ZIP_MAX_BYTES,
-        max_file_count=None,
         max_directory_bytes=STORED_ZIP_DIRECTORY_MAX_BYTES,
         layout=layout,
     )
@@ -758,10 +758,6 @@ def update_custom_bundle_files(
             upload_infos = [
                 (info, _validated_bundle_path(info)) for info in upload_zip.infolist()
             ]
-            _check_bundle_file_count(
-                sum(not info.is_dir() for info, _ in upload_infos),
-                DEFAULT_MAX_FILE_COUNT,
-            )
             upload_file_paths = [
                 path
                 for info, path in upload_infos

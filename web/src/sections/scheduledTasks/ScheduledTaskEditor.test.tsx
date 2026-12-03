@@ -23,7 +23,7 @@ jest.mock("swr", () => ({
 }));
 // Switches modes as the real editor does: the mode first, then a default
 // payload for the new mode.
-jest.mock("@/app/craft/v1/tasks/components/ScheduleEditor", () => ({
+jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
   __esModule: true,
   default: function MockScheduleEditor({
     payload,
@@ -63,7 +63,7 @@ jest.mock("@/app/craft/v1/tasks/components/ScheduleEditor", () => ({
   },
 }));
 const mockPolicyUrls: string[] = [];
-jest.mock("@/app/craft/v1/tasks/components/TaskActionPolicies", () => ({
+jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
   __esModule: true,
   default: function MockPolicies({
     onChange,

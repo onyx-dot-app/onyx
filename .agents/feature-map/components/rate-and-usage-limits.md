@@ -19,7 +19,6 @@ limits are CE.
   your group allowance, your user group or your organization) and when the
   budget resets. A limit on one model also says other models are still
   available. It has no retry button, because a retry trips the same budget.
-  Craft shows the same banner.
 - **An Enterprise admin** sets budgets at Admin > Spending Limits: cost or
   thousands of tokens per day, week or month, on all models or one model, for
   the workspace pool, each user, a group's pool or each member of a group. A
@@ -44,8 +43,8 @@ which one you are touching before you change it.
 | Mechanism | Limits | Scope | Storage | Entry point |
 |---|---|---|---|---|
 | Token and cost budgets | LLM tokens or cents in a period, on all models or one, set by an admin | GLOBAL, USER, USER_GROUP, USER_GROUP_MEMBER | `user_usage` daily rollup | `check_token_rate_limits`, `check_model_spend_limits` |
-| Tenant usage limits | Weekly LLM cost, indexed chunks, API calls, non-streaming calls, set by the Onyx control plane | Tenant, trial or paid | `tenant_usage` fixed window | `check_usage_and_raise`, `check_llm_cost_limit_for_provider` |
-| API key and PAT call cap | One tenant usage limit, counted per request | Tenant | `tenant_usage.api_calls` | `check_api_key_usage` |
+| Tenant usage limits | Weekly LLM cost, indexed chunks, API calls, non-streaming calls, set by the Onyx control plane | Tenant, trial or paid | `tenant_usage_counter`, one row per usage type per period | `check_usage_and_raise`, `check_llm_cost_limit_for_provider` |
+| API key and PAT call cap | One tenant usage limit, counted per request | Tenant | `tenant_usage_counter` row for `api_calls` | `check_api_key_usage` |
 | HTTP rate limits | Requests to the auth and OAuth provider routers, and to chat feedback | IP and User-Agent, or user | Redis (`fastapi_limiter`) | `get_auth_rate_limiters`, `get_feedback_rate_limiters` |
 | Signup and invite limits | Scripted abuse on cloud | IP, admin, tenant | Cache backend, plus `tenant_invite_counter` | `enforce_signup_rate_limit`, `enforce_invite_rate_limit` |
 
@@ -138,19 +137,66 @@ other limit resets through the admin-only
 card replace keeps a current reset and its baselines on the new row for the
 same bucket (`backend/ee/onyx/db/token_limit.py:replace_card_token_rate_limits`).
 
-**Tenant usage limits.** These are synchronous counters on `tenant_usage`.
-`backend/onyx/server/usage_limits.py` holds one `LimitPolicy` per plan
-(`CLOUD_TRIAL`, `CLOUD_PAID`). A policy lists an `Allowance` per usage type: the
-amount, its window, whose usage counts, where the usage is read from, and the
-override-record field that replaces the amount for one tenant. Each of these can
-differ between policies, and a usage type a policy does not list is unlimited
-under it. The types are in `backend/onyx/server/models.py`. A counter allowance
-must use `CALENDAR_WEEK`, the only window `tenant_usage` reads and writes for now
-([TECH-DEBT](../TECH-DEBT.md)); another window fails at import. Each check picks the plan from the trial status, reads a per-tenant
-override from the control plane
-(`backend/ee/onyx/server/tenant_usage_limits.py`, refreshed every 24 h), then
-falls back to the policy's amount. An override is an absolute value, not an
-amount added to the policy. Checks run before the increment, so the
+**Tenant usage limits.** These are synchronous counters on `tenant_usage_counter`,
+one row per usage type per period (`backend/onyx/db/usage.py`). An add is one
+upsert statement, so concurrent adds are not lost. The old `tenant_usage` table
+is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
+
+- **Policies.** Each plan has one `LimitPolicy` in
+  `backend/onyx/server/usage_limits.py`: `CLOUD_TRIAL` and `CLOUD_PAID` on cloud,
+  and `PLAYGROUND` when `IS_PLAYGROUND` is set. The playground skips the billing
+  lookup. The types are in `backend/onyx/server/models.py`.
+- **Allowances.** A policy has one `Allowance` per limit: the amount, the window,
+  whose usage counts, where the usage is read from, and the override field that
+  can replace the amount. If a policy has no allowance for a usage type, that
+  usage type is not limited on that plan.
+- **Periods (windows).** Each `tenant_usage_counter` row holds a tenant's usage
+  of one usage type for one period: a start, an end (none for a period that
+  never ends) and what it follows (`WindowAnchor`). A new period gets a new row
+  that starts at zero; that is how a limit resets. Changing an allowance's
+  window therefore starts its count again. Each allowance's window says which period it uses:
+  - `CALENDAR`: the calendar week, Monday 00:00 UTC to the next Monday, the same
+    for every tenant. Used by cloud. A tenant that signs up on Wednesday is in the
+    week that started on Monday.
+  - `TENANT_START` with a length: periods start at this tenant's trial start. With
+    7 days and a trial that started Wednesday 14:07, the periods run Wednesday
+    14:07 to the next Wednesday 14:07, and so on. Used by the playground for LLM
+    cost.
+  - `TENANT_START` with no length: one period for the whole trial. Used by the
+    playground for chunks.
+
+  `TENANT_START` periods need the tenant's trial start. On the playground it
+  comes from the control plane through the per-tenant cache below. When it is
+  missing, a limit with a length uses calendar periods of that length (the
+  calendar week for 7 days), and a whole-trial limit counts in one period that
+  never ends, so it cannot reset weekly. A warning is
+  logged at most once an hour per tenant in each process. Until the control plane serves the
+  trial start, that is every tenant ([TECH-DEBT](../TECH-DEBT.md)).
+
+  The check (before an action) and `record_usage` (after it) both call
+  `period_for` to find the current period, so they always read and write the
+  same row.
+- **Adding usage.** Every place that adds usage calls `record_usage`. It uses the
+  cloud trial policy's windows and does no billing lookup, so both cloud plans
+  must use the same windows. This is checked when the module loads.
+- **Playground cache.** `backend/ee/onyx/server/tenants/usage_limit_cache.py`
+  keeps each playground tenant's trial start and overrides. The control plane
+  owns them; the data plane only caches them, like the billing cache: a miss
+  reads one tenant from the control plane, and a failed read caches an empty
+  value for 60 seconds so the control plane is not asked on every request. The
+  trial start never changes, so each process also keeps it in memory. A sales
+  raise is pushed to `POST /tenants/usage-limit-overrides` and applies at once.
+  A playground override replaces the plan's amount.
+- **Ingestion API.** On the playground, documents pushed to the ingestion API
+  are checked against and counted toward the chunk limit, like connector
+  indexing. On cloud they are not counted.
+- **Overrides.** On cloud, each check finds the plan from the trial status and
+  reads the tenant's override from the control plane
+  (`backend/ee/onyx/server/tenant_usage_limits.py`, refreshed every 24 h). If
+  there is no override, the policy's amount applies. An override replaces the
+  amount. It is not added to it.
+
+Checks run before the increment, so the
 rejected request is not counted. Docprocessing increments
 `UsageType.CHUNKS_INDEXED` after each batch, and a failed increment does not fail
 indexing. LLM enrichment at indexing (contextual RAG and image summarization)
@@ -158,15 +204,10 @@ checks the global budget per batch
 (`backend/onyx/indexing/indexing_pipeline.py:_partition_documents_blocked_by_llm_spend_limit`).
 A document that needs a blocked enrichment becomes a per-document failure.
 
-**Craft.** Both Craft send-message routes call `check_token_rate_limits`
-(`backend/onyx/server/features/build/session/messages.py`). On a 429 the Craft
-frontend shows the chat usage banner and keeps the session error set, so queued
-prompts do not send into the limit.
-
 **Credential attribution.**
 `backend/onyx/auth/users.py:_resolve_optional_user` records which credential
-authenticated the request (session, PAT, Craft PAT, API key or the OAuth
-provider) in `request.state.usage_credential`. `optional_user` copies it into
+authenticated the request (session, JWT, PAT, API key or the OAuth
+provider; stored usage rows of retired Craft PATs keep `CRAFT_PAT`) in `request.state.usage_credential`. `optional_user` copies it into
 `CURRENT_USAGE_CREDENTIAL_CONTEXTVAR` for the usage recorder.
 
 **Signup and invite limits.** These run only on cloud, and invite limits only for
@@ -206,10 +247,9 @@ rejected signup attempt still counts.
    `reset_at` and `retry_after_seconds` in the body (passed as `OnyxError`
    `extra`) and a `Retry-After` header. A limit on one model adds `model`, the
    model's display name. The chat client
-   (`web/src/app/app/services/lib.tsx`) and Craft
-   (`web/src/app/craft/services/apiServices.ts`) match `error_code` and turn it
+   (`web/src/app/app/services/lib.tsx`) matches `error_code` and turns it
    into a usage banner with no retry. If you change the code or drop `reset_at`,
-   both show an opaque error. The HTTP limiters do not use this shape:
+   it shows an opaque error. The HTTP limiters do not use this shape:
    `fastapi_limiter` sends a plain 429 with no `error_code`.
 4. `any-rate-limit-exists-fast-path` **Keep the `any_rate_limit_exists` and
    `any_model_spend_limit_exists` fast paths, and keep them keyed by tenant.**
@@ -267,9 +307,9 @@ rejected signup attempt still counts.
 
 ## Decisions
 
-- **The AI Gateway and Craft do not count toward the API-call cap.** A coding
+- **The AI Gateway does not count toward the API-call cap.** A coding
   agent makes hundreds of gateway calls in one session. Whether those count
-  toward the cloud cap is an open product decision. Both surfaces still check
+  toward the cloud cap is an open product decision. The gateway still checks
   token budgets, and the gateway also checks the managed-key cost cap.
 - **Only EE can create a budget.** The admin router lives in the EE server code
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE
@@ -330,7 +370,7 @@ rejected signup attempt still counts.
   admin page (`web/src/views/admin/SpendingLimitsPage/`). A scope that names a group
   also goes in the `ck_token_rate_limit_group` check on `token_rate_limit`.
 - `add-tenant-usage-type` **Add a tenant usage type.** Copy `UsageType.NON_STREAMING_API_CALLS`: add it to
-  `backend/onyx/db/usage.py:UsageType`, the `tenant_usage` columns, the env
+  `backend/onyx/db/enums.py:UsageType` (the counter table needs no new column), the env
   defaults in `shared_configs/configs.py`, the override model
   `TenantUsageLimitOverrides`, and one `Allowance` line on each policy in
   `backend/onyx/server/usage_limits.py` that limits it. The policy test fails

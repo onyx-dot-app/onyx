@@ -407,7 +407,7 @@ test("tells the admin to connect an own account for an individual MCP server", a
   ).toBeInTheDocument();
 });
 
-test("locks Allow for an action that Craft always asks for, with the reason", async () => {
+test("locks Allow for an action that always asks, with the reason", async () => {
   const fetchMock = mockFetch({
     [URL_ACTIONS]: {
       default_policy: "allow",
@@ -447,7 +447,7 @@ test("locks Allow for an action that Craft always asks for, with the reason", as
   // Allow for the whole group skips the locked action.
   await u.click(
     screen.getByRole("combobox", {
-      name: messages.craft.actionPolicies.setPermissions,
+      name: messages.actionPolicies.setPermissions,
     })
   );
   await u.click(

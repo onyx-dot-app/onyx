@@ -43,11 +43,6 @@ def tenant_id() -> Iterator[str]:
         client.delete(key)
 
 
-@pytest.fixture(autouse=True)
-def limiter_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(source_api_limiter, "ENABLE_SOURCE_API_LIMITER", True)
-
-
 def _credential(prefix: str, client_id: str = _CLIENT) -> dict[str, str]:
     return {
         f"{prefix}_client_id": client_id,
@@ -86,12 +81,12 @@ def test_the_key_is_the_directory_and_the_client_and_holds_no_secret() -> None:
     assert microsoft_app_key(DocumentSource.SHAREPOINT, {}) is None
 
 
-def test_the_limiter_is_off_by_default_and_needs_the_credential(
+def test_the_limiter_needs_the_credential_and_valid_budgets(
     tenant_id: str,  # noqa: ARG001
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert build_source_api_limiter(DocumentSource.SHAREPOINT, 1) is None
-    monkeypatch.setattr(source_api_limiter, "ENABLE_SOURCE_API_LIMITER", False)
+    monkeypatch.setattr(source_api_limiter, "SOURCE_API_LIMITER_ENABLED", False)
     assert (
         build_source_api_limiter(
             DocumentSource.SHAREPOINT, 1, load_credential_json=lambda: _credential("sp")

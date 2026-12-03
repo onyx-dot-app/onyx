@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button, Card, MessageCard, Text } from "@opal/components";
-import { Content, KeyValue, Section } from "@opal/layouts";
+import { Content, ContentIndent, KeyValue, Section } from "@opal/layouts";
 import { SvgBlocks } from "@opal/icons";
 import type { StatusColor } from "@opal/types";
 import type {
-  MarketplaceEntryStatus,
+  SyncedEntryStatus,
   MarketplacePreview as Preview,
   MarketplacePreviewEntry,
 } from "@/lib/marketplaces/types";
@@ -19,7 +19,7 @@ export const ENTRY_STATUS_COLOR = {
   ok: "success",
   blocked: "warning",
   not_supported: "default",
-} as const satisfies Record<MarketplaceEntryStatus, StatusColor>;
+} as const satisfies Record<SyncedEntryStatus, StatusColor>;
 
 interface PreviewEntryProps {
   entry: MarketplacePreviewEntry;
@@ -28,7 +28,9 @@ interface PreviewEntryProps {
 function PreviewEntry({ entry }: PreviewEntryProps) {
   const t = useTranslations("plugins.marketplaces");
   const copy = useMarketplaceCopy();
-  const installs = entry.skills.length > 0 || entry.needs.length > 0;
+  const installs =
+    entry.status === "ok" &&
+    (entry.skills.length > 0 || entry.needs.length > 0);
   return (
     <Card padding={2} border="solid">
       <Section gap={2} alignItems="stretch" height="auto">
@@ -39,43 +41,61 @@ function PreviewEntry({ entry }: PreviewEntryProps) {
             entry.description ?? copy.entryReason(entry) ?? undefined
           }
           badge={[
-            {
-              title: t(`status.${entry.status}`),
-              color: ENTRY_STATUS_COLOR[entry.status],
-            },
+            // Ready entries and entries the sync checks need no status badge.
+            ...(entry.status === "ok" || entry.status === "checked_during_sync"
+              ? []
+              : [
+                  {
+                    title: t(`status.${entry.status}`),
+                    color: ENTRY_STATUS_COLOR[entry.status],
+                  },
+                ]),
             ...(entry.version
               ? [{ title: t("preview.version", { version: entry.version }) }]
               : []),
           ]}
         />
-        {entry.status === "ok" && installs && (
-          <Section gap={1} alignItems="stretch" height="auto">
-            <Text as="p" font="secondary-action" color="text-03">
-              {t("preview.willInstall")}
-            </Text>
-            {entry.skills.length > 0 && (
-              <Text as="p" font="secondary-body" color="text-03">
-                {t("preview.skills", {
-                  count: entry.skills.length,
-                  names: entry.skills.map((skill) => skill.name).join(", "),
-                })}
-              </Text>
-            )}
-            {entry.needs.length > 0 && (
-              <PluginNeedList needs={entry.needs} interactive={false} />
-            )}
-          </Section>
+        {(installs || entry.source || entry.warnings.length > 0) && (
+          <ContentIndent font="main-ui-action">
+            <Section gap={2} alignItems="stretch" height="auto">
+              {installs && (
+                <Section gap={1} alignItems="stretch" height="auto">
+                  <Text as="p" font="secondary-action" color="text-03">
+                    {t("preview.willInstall")}
+                  </Text>
+                  {entry.skills.length > 0 && (
+                    <Text as="p" font="secondary-body" color="text-03">
+                      {t("preview.skills", {
+                        count: entry.skills.length,
+                        names: entry.skills
+                          .map((skill) => skill.name)
+                          .join(", "),
+                      })}
+                    </Text>
+                  )}
+                  {entry.needs.length > 0 && (
+                    <PluginNeedList needs={entry.needs} interactive={false} />
+                  )}
+                </Section>
+              )}
+              {entry.source && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {t("preview.remoteSource", { repository: entry.source })}
+                </Text>
+              )}
+              {entry.warnings.map((warning) => (
+                <Text
+                  key={warning}
+                  as="p"
+                  font="secondary-body"
+                  color="status-warning-05"
+                >
+                  {warning}
+                </Text>
+              ))}
+            </Section>
+          </ContentIndent>
         )}
-        {entry.warnings.map((warning) => (
-          <Text
-            key={warning}
-            as="p"
-            font="secondary-body"
-            color="status-warning-05"
-          >
-            {warning}
-          </Text>
-        ))}
       </Section>
     </Card>
   );
@@ -90,12 +110,15 @@ export default function MarketplacePreview({
 }: MarketplacePreviewProps) {
   const t = useTranslations("plugins.marketplaces");
   const locale = useLocale();
-  const copy = useMarketplaceCopy();
   const [showUnusable, setShowUnusable] = useState(false);
   const entries = sortMarketplaceEntries(preview.entries, locale);
   const ready = entries.filter((entry) => entry.status === "ok");
-  const unusable = entries.filter((entry) => entry.status !== "ok");
-  const limitNote = copy.limitNote(preview.entries);
+  const deferred = entries.filter(
+    (entry) => entry.status === "checked_during_sync"
+  );
+  const unusable = entries.filter(
+    (entry) => entry.status === "blocked" || entry.status === "not_supported"
+  );
   return (
     <Section gap={3} alignItems="stretch" height="auto">
       <Card padding={4} border="solid">
@@ -137,37 +160,16 @@ export default function MarketplacePreview({
           <Text as="p" font="main-ui-action" color="text-04">
             {t("preview.title", {
               name: preview.name ?? preview.repository,
-              count: ready.length,
+              count: ready.length + deferred.length,
             })}
           </Text>
-          {preview.entries.length > 0 && (
-            <Text as="p" font="secondary-body" color="text-03">
-              {t("preview.summary", {
-                ready: ready.length,
-                blocked: unusable.filter((entry) => entry.status === "blocked")
-                  .length,
-                unsupported: unusable.filter(
-                  (entry) => entry.status === "not_supported"
-                ).length,
-              })}
-            </Text>
-          )}
-          {limitNote && (
-            <MessageCard
-              variant="warning"
-              outerPadding={1}
-              innerPadding={1}
-              title={t("reason.limitTitle")}
-              description={limitNote}
-            />
-          )}
           {preview.entries.length === 0 ? (
             <Text as="p" font="secondary-body" color="text-03">
               {t("preview.empty")}
             </Text>
           ) : (
             <>
-              {ready.map((entry) => (
+              {[...ready, ...deferred].map((entry) => (
                 <PreviewEntry key={entry.key} entry={entry} />
               ))}
               {unusable.length > 0 && (

@@ -34,13 +34,11 @@ type Settings struct {
 	FileTokenCountThresholdK          *int64   `json:"file_token_count_threshold_k"`
 	ShowExtraConnectors               *bool    `json:"show_extra_connectors"`
 	DisableDefaultAssistant           *bool    `json:"disable_default_assistant"`
-	CraftInstructions                 *string  `json:"craft_instructions"`
 	SeatCount                         *int64   `json:"seat_count"`
 	UsedSeats                         *int64   `json:"used_seats"`
 	InviteOnlyEnabled                 bool     `json:"invite_only_enabled"`
 	EEFeaturesEnabled                 bool     `json:"ee_features_enabled"`
 	HideQueryHistoryFromAdminPanel    bool     `json:"hide_query_history_from_admin_panel"`
-	CraftDefaultEnabled               bool     `json:"craft_default_enabled"`
 	OpenSearchIndexingEnabled         bool     `json:"opensearch_indexing_enabled"`
 }
 

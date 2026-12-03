@@ -49,7 +49,6 @@ from onyx.db.models import (
     UserPluginPreference,
 )
 from onyx.db.plugin_access import (
-    affected_user_ids_for_plugins,
     holds_one_root_skill,
     seen_by_organization,
     visible_plugin_ids,
@@ -170,11 +169,10 @@ def get_organization_library_default(db_session: Session) -> PluginInstallationP
 
 def set_marketplace_default__no_commit(
     marketplace_id: UUID, policy: PluginInstallationPolicy, db_session: Session
-) -> set[UUID]:
-    """Set a marketplace default and return the users with a running sandbox
-    who could see a plugin that follows it, before or after. A company GitHub
-    marketplace can be REQUIRED, as in Claude; the Organization library
-    cannot, because one switch would force every published plugin on."""
+) -> None:
+    """Set a marketplace default. A company GitHub marketplace can be
+    REQUIRED, as in Claude; the Organization library cannot, because one
+    switch would force every published plugin on."""
     if marketplace_id == ORGANIZATION_LIBRARY_ID:
         if policy == PluginInstallationPolicy.REQUIRED:
             raise OnyxError(
@@ -187,18 +185,8 @@ def set_marketplace_default__no_commit(
     ).one_or_none()
     if marketplace is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
-    affected_ids = list(
-        db_session.scalars(
-            select(Plugin.id).where(
-                Plugin.marketplace_id == marketplace_id,
-                Plugin.installation_policy.is_(None),
-            )
-        )
-    )
-    before = affected_user_ids_for_plugins(affected_ids, db_session)
     marketplace.default_installation_policy = policy
     db_session.flush()
-    return before | affected_user_ids_for_plugins(affected_ids, db_session)
 
 
 SYNCED_PLUGIN_LOCKED = "Change this plugin in GitHub."
@@ -874,7 +862,6 @@ def publish_or_request_review__no_commit(
     plugin: Plugin,
     version_id: UUID,
     actor: User | None,
-    on_name_clash: NameClashAction,
     db_session: Session,
 ) -> None:
     """Publish a version of a locked plugin, or make it the pending request
@@ -898,7 +885,7 @@ def publish_or_request_review__no_commit(
             plugin.pending_version_id = version_id
             db_session.flush()
             return
-    publish_plugin__no_commit(plugin.id, on_name_clash, db_session)
+    publish_plugin__no_commit(plugin.id, "raise", db_session)
     plugin.published_version_id = version_id
     plugin.pending_version_id = None
     db_session.flush()
@@ -1033,8 +1020,7 @@ class PluginAccessChange(BaseModel):
 
     ``company_installation_policy``: UNSET keeps it, None means "use the
     marketplace default", and a value sets that value. ``group_settings`` apply
-    after ``group_grants``. ``on_name_clash`` applies when ``publish`` moves a
-    plugin to the Organization library."""
+    after ``group_grants``."""
 
     model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
 
@@ -1042,19 +1028,16 @@ class PluginAccessChange(BaseModel):
     group_grants: tuple[PluginGroupGrant, ...] | None = None
     group_settings: tuple[PluginGroupSetting, ...] | None = None
     publish: bool = False
-    on_name_clash: NameClashAction = "raise"
     company_installation_policy: PluginInstallationPolicy | None | UnsetType = UNSET
     mode: PluginAccessMode = PluginAccessMode.REPLACE
 
 
 class PluginAccessResult(BaseModel):
-    """``affected_user_ids``: users with a running sandbox who could see one
-    of the plugins before or after the change. ``failures``: plugins whose
-    change was refused or failed and rolled back."""
+    """``failures``: plugins whose change was refused or failed and rolled
+    back."""
 
     model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
 
-    affected_user_ids: set[UUID]
     failures: dict[UUID, OnyxError]
 
     def raise_first_failure(self) -> None:
@@ -1500,7 +1483,6 @@ def _apply_to_plugin__no_commit(
                 plugin,
                 plugin.current_version_id,
                 actor,
-                change.on_name_clash,
                 db_session,
             )
 
@@ -1524,8 +1506,7 @@ def apply_plugin_access_change__no_commit(
     Locks the plugins in id order. Checks the rules once for the set and
     raises before any write when one fails. Then writes each plugin in its own
     savepoint: a refusal or failure on one plugin rolls back that plugin only and lands in
-    ``failures``. The affected users are read for the whole set before and
-    after the writes. The caller commits, then pushes once.
+    ``failures``. The caller commits.
 
     Rules: a company install setting needs organization-wide MANAGE_PLUGINS. A
     group install setting (``group_settings``) needs organization-wide
@@ -1540,16 +1521,14 @@ def apply_plugin_access_change__no_commit(
     still apply."""
     ids = sorted(set(plugin_ids))
     if not ids:
-        return PluginAccessResult(affected_user_ids=set(), failures={})
+        return PluginAccessResult(failures={})
     plugins, failures = _lock_for_access_change(ids, change, db_session)
     check_access_change(plugins.values(), change, actor, db_session)
 
-    before = affected_user_ids_for_plugins(plugins, db_session)
     for plugin_id, locked in plugins.items():
         try:
             with db_session.begin_nested():
                 _apply_to_plugin__no_commit(locked, change, actor, db_session)
         except OnyxError as exc:
             failures[plugin_id] = exc
-    after = affected_user_ids_for_plugins(plugins, db_session)
-    return PluginAccessResult(affected_user_ids=before | after, failures=failures)
+    return PluginAccessResult(failures=failures)

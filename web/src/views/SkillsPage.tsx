@@ -46,7 +46,6 @@ import { refreshSkillListsChecked } from "@/lib/skills/cache";
 import { canManageSkill } from "@/lib/skills/sharing";
 import { useSettings } from "@/lib/settings/hooks";
 import { usePluginDelete, usePluginEnablement } from "@/lib/skills/hooks";
-import SkillSwitchModal from "@/sections/modals/skills/SkillSwitchModal";
 import { adminSkillHref, newSkillHref } from "@/lib/customize/paths";
 
 export default function AdminSkillsPage() {
@@ -109,7 +108,7 @@ export default function AdminSkillsPage() {
         ),
     [data]
   );
-  const enablement = usePluginEnablement(items, refresh);
+  const enablement = usePluginEnablement(refresh);
 
   // The groups of the summaries the caller may see.
   const groupOptions = useMemo(() => {
@@ -349,8 +348,6 @@ export default function AdminSkillsPage() {
           />
         )}
       </deleteModal.Provider>
-
-      <SkillSwitchModal enablement={enablement} />
     </SettingsLayouts.Root>
   );
 }

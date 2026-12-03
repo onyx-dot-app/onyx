@@ -20,9 +20,15 @@ from tests.external_dependency_unit.craft_helm.rendering import (
 _TEMPLATE = "templates/craft-fc-host-agent.yaml"
 _CONFIGMAP_TEMPLATE = "templates/configmap.yaml"
 _PROXY_POLICY_TEMPLATE = "templates/sandbox-proxy/networkpolicy.yaml"
-_PODTEMPLATE_TEMPLATE = "templates/sandbox-podtemplate.yaml"
-_PREPULLER_TEMPLATE = "templates/sandbox-image-prepuller.yaml"
 _PREFLIGHT_TEMPLATE = "templates/craft-fc-preflight.yaml"
+# The default sandbox node selector and toleration (values.yaml sandboxPod).
+_SANDBOX_NODE_SELECTOR = {"onyx.app/workload": "sandbox"}
+_SANDBOX_TOLERATION = {
+    "key": "workload",
+    "operator": "Equal",
+    "value": "sandbox",
+    "effect": "NoSchedule",
+}
 # Terraform puts this taint on Firecracker nodes; kubelet does not count VM memory.
 _KVM_TOLERATION = {
     "key": "onyx.app/kvm",
@@ -117,7 +123,6 @@ def test_agent_pod_spec() -> None:
     docs = _render(_FIRECRACKER)
     daemonset = _by_kind(docs, "DaemonSet")
     spec = daemonset["spec"]["template"]["spec"]
-    sandbox = _render(_FIRECRACKER, _PODTEMPLATE_TEMPLATE)[0]["template"]["spec"]
     container = spec["containers"][0]
     mounts = {m["name"]: m for m in container["volumeMounts"]}
     volumes = {v["name"]: v for v in spec["volumes"]}
@@ -126,8 +131,8 @@ def test_agent_pod_spec() -> None:
     assert daemonset["metadata"]["namespace"] == _AGENT_NS
     # The sandbox nodes that Terraform marked for Firecracker, never the
     # sandbox RuntimeClass.
-    assert spec["nodeSelector"] == {**sandbox["nodeSelector"], "onyx.app/kvm": "true"}
-    assert spec["tolerations"] == [*sandbox["tolerations"], _KVM_TOLERATION]
+    assert spec["nodeSelector"] == {**_SANDBOX_NODE_SELECTOR, "onyx.app/kvm": "true"}
+    assert spec["tolerations"] == [_SANDBOX_TOLERATION, _KVM_TOLERATION]
     assert "runtimeClassName" not in spec
     assert spec["hostPID"] is True
     # The drain watch reads the Node: the token of the agent's own account.
@@ -822,12 +827,10 @@ def _daemonset_spec(extra_args: list[str], template: str) -> dict[str, Any]:
     ]
 
 
-def test_only_agent_and_preflight_tolerate_the_kvm_taint() -> None:
+def test_agent_and_preflight_tolerate_the_kvm_taint() -> None:
     args = [*_FIRECRACKER, "--set", "craft.firecrackerPreflight.enabled=true"]
     agent = _daemonset_spec(args, _TEMPLATE)
     preflight = _daemonset_spec(args, _PREFLIGHT_TEMPLATE)
-    prepuller = _daemonset_spec(args, _PREPULLER_TEMPLATE)
-    sandbox = _render(args, _PODTEMPLATE_TEMPLATE)[0]["template"]["spec"]
 
     assert _KVM_TOLERATION in agent["tolerations"]
     assert _KVM_TOLERATION in preflight["tolerations"]
@@ -836,16 +839,6 @@ def test_only_agent_and_preflight_tolerate_the_kvm_taint() -> None:
         "onyx.app/workload": "sandbox",
         "onyx.app/kvm": "true",
     }
-    for spec in (sandbox, prepuller):
-        assert spec["tolerations"] == [
-            {
-                "key": "workload",
-                "operator": "Equal",
-                "value": "sandbox",
-                "effect": "NoSchedule",
-            }
-        ]
-        assert "onyx.app/kvm" not in spec["nodeSelector"]
 
 
 def test_agent_kvm_toleration_is_not_doubled() -> None:
@@ -888,36 +881,3 @@ def test_agent_kvm_toleration_is_not_doubled() -> None:
         {"key": "workload", "operator": "Exists"},
         _KVM_TOLERATION,
     ]
-
-
-@pytest.mark.parametrize(
-    "toleration",
-    [
-        {"operator": "Exists"},
-        {"operator": "Exists", "effect": "NoSchedule"},
-        {"key": "onyx.app/kvm", "operator": "Exists"},
-    ],
-)
-def test_sandbox_pods_may_not_tolerate_the_kvm_taint(
-    toleration: dict[str, str],
-) -> None:
-    tolerations = json.dumps([toleration])
-    result = render_chart(
-        [
-            *_FIRECRACKER,
-            "--set-json",
-            f"sandboxPod.tolerations={tolerations}",
-            "--show-only",
-            _PODTEMPLATE_TEMPLATE,
-        ]
-    )
-    assert result.returncode != 0
-    assert "must not tolerate the onyx.app/kvm taint" in result.stderr
-
-
-def test_pod_runtime_keeps_sandbox_tolerations_as_set() -> None:
-    sandbox = _render(
-        ["--set-json", 'sandboxPod.tolerations=[{"operator":"Exists"}]'],
-        _PODTEMPLATE_TEMPLATE,
-    )[0]["template"]["spec"]
-    assert sandbox["tolerations"] == [{"operator": "Exists"}]

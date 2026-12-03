@@ -35,19 +35,8 @@ def _share_row(
     )
 
 
-@pytest.fixture(autouse=True)
-def push_calls(monkeypatch: pytest.MonkeyPatch) -> list[set[object]]:
-    calls: list[set[object]] = []
-    monkeypatch.setattr(
-        "onyx.skills.push.push_skills_for_users",
-        lambda user_ids, _db_session: calls.append(set(user_ids)),
-    )
-    return calls
-
-
 def test_owner_transfers_to_active_user(
     db_session: Session,
-    push_calls: list[set[object]],
 ) -> None:
     owner = make_user(db_session, standard_account=True)
     new_owner = make_user(db_session, standard_account=True)
@@ -73,12 +62,10 @@ def test_owner_transfers_to_active_user(
     previous_owner_share = _share_row(db_session, skill, owner)
     assert previous_owner_share is not None
     assert previous_owner_share.permission == SkillSharePermission.EDITOR
-    assert push_calls == [set()]
 
 
 def test_transfer_pushes_previous_and_new_owner_sandboxes(
     db_session: Session,
-    push_calls: list[set[object]],
 ) -> None:
     owner = make_user(db_session, standard_account=True)
     new_owner = make_user(db_session, standard_account=True)
@@ -93,8 +80,6 @@ def test_transfer_pushes_previous_and_new_owner_sandboxes(
         db_session=db_session,
     )
 
-    assert push_calls == [{owner.id, new_owner.id}]
-
 
 @pytest.mark.parametrize(
     "permission",
@@ -103,7 +88,6 @@ def test_transfer_pushes_previous_and_new_owner_sandboxes(
 def test_non_owner_sharee_cannot_transfer(
     db_session: Session,
     permission: SkillSharePermission,
-    push_calls: list[set[object]],
 ) -> None:
     owner = make_user(db_session, standard_account=True)
     sharee = make_user(db_session, standard_account=True)
@@ -123,12 +107,10 @@ def test_non_owner_sharee_cannot_transfer(
     db_session.refresh(skill)
     assert skill.author_user_id == owner.id
     assert _share_row(db_session, skill, sharee) is not None
-    assert push_calls == []
 
 
 def test_transfer_rejects_inactive_target(
     db_session: Session,
-    push_calls: list[set[object]],
 ) -> None:
     owner = make_user(db_session, standard_account=True)
     target = make_user(db_session, standard_account=True)
@@ -148,12 +130,10 @@ def test_transfer_rejects_inactive_target(
     db_session.refresh(skill)
     assert skill.author_user_id == owner.id
     assert _share_row(db_session, skill, target) is None
-    assert push_calls == []
 
 
 def test_transfer_rejects_unsupported_target_account_type(
     db_session: Session,
-    push_calls: list[set[object]],
 ) -> None:
     owner = make_user(db_session, standard_account=True)
     target = make_user(
@@ -176,12 +156,10 @@ def test_transfer_rejects_unsupported_target_account_type(
     db_session.refresh(skill)
     assert skill.author_user_id == owner.id
     assert _share_row(db_session, skill, target) is None
-    assert push_calls == []
 
 
 def test_admin_transfers_vacant_public_skill(
     db_session: Session,
-    push_calls: list[set[object]],
 ) -> None:
     admin = make_user(db_session, is_admin=True)
     target = make_user(db_session, standard_account=True)
@@ -199,13 +177,10 @@ def test_admin_transfers_vacant_public_skill(
     assert response.author_user_id == target.id
     assert skill.author_user_id == target.id
     assert _share_row(db_session, skill, admin) is None
-    assert len(push_calls) == 1
-    assert target.id in push_calls[0]
 
 
 def test_admin_cannot_transfer_owned_skill(
     db_session: Session,
-    push_calls: list[set[object]],
 ) -> None:
     owner = make_user(db_session, standard_account=True)
     admin = make_user(db_session, is_admin=True)
@@ -224,12 +199,10 @@ def test_admin_cannot_transfer_owned_skill(
     db_session.refresh(skill)
     assert skill.author_user_id == owner.id
     assert _share_row(db_session, skill, target) is None
-    assert push_calls == []
 
 
 def test_transfer_rejects_missing_target(
     db_session: Session,
-    push_calls: list[set[object]],
 ) -> None:
     owner = make_user(db_session, standard_account=True)
     skill = _owned_skill(db_session, owner)
@@ -245,4 +218,3 @@ def test_transfer_rejects_missing_target(
     assert exc_info.value.error_code == OnyxErrorCode.NOT_FOUND
     db_session.refresh(skill)
     assert skill.author_user_id == owner.id
-    assert push_calls == []

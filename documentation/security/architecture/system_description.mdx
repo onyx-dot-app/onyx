@@ -19,7 +19,7 @@ Onyx is a set of containers that you can deploy on any infrastructure and at any
 - **Web server**: Next.js web application that provides the Onyx user interface
 - **API Server**: Python FastAPI server that handles business logic and requests
 - **Background Workers**: Python workers that handle asynchronous jobs such as fetching and indexing
-  documents, syncing permissions, and running scheduled Craft tasks
+  documents, syncing permissions, and running scheduled tasks
 - **MCP Server**: exposes Onyx search to external LLM clients that authenticate with OAuth, a personal
   access token, or an API key
 
@@ -47,8 +47,10 @@ Both servers run a local, open-source embedding model. Admins can instead select
 
 ### Optional Components
 
-- **Sandboxes and sandbox proxy**: per-user sandboxes for Craft and the chat sandbox tools,
-  plus a proxy that controls their network egress. See [Craft Architecture](/security/architecture/craft)
+- **Sandboxes and sandbox proxy**: per-user sandboxes for chat, plus a proxy that controls their
+  network egress. On Kubernetes, sandboxes run as pods ([chat sandboxes](/deployment/local/kubernetes#chat-sandboxes))
+  or as [Firecracker microVMs](/deployment/kubernetes/craft-firecracker). With Docker Compose,
+  they run as Docker containers on the host ([chat sandboxes](/deployment/local/docker#chat-sandboxes)).
 
 ### Onyx Lite
 

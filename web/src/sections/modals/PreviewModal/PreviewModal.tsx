@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { MinimalOnyxDocument } from "@/lib/search/types";
+import { documentFileId } from "@/lib/search/utils";
 import { Modal, type ModalContentProps } from "@opal/components";
 import { stripBidiControls } from "@opal/utils";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
@@ -95,10 +96,7 @@ function PreviewModalContent({
  * Another file gets its own preview scope, so the last file's bytes go.
  */
 export default function PreviewModal(props: PreviewModalProps) {
-  // A citation's document ID carries the file ID after its source prefix
-  const fileId =
-    props.presentingDocument.document_id.split("__")[1] ||
-    props.presentingDocument.document_id;
+  const fileId = documentFileId(props.presentingDocument);
   return (
     <FilePreviewScope key={fileId}>
       <PreviewModalContent {...props} fileId={fileId} />
