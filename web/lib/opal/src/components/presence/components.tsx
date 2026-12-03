@@ -186,7 +186,7 @@ function PresenceRoot({
     return () => window.clearTimeout(fallback);
   }, [phase]);
 
-  function advance(event: Pick<Event, "target" | "currentTarget">) {
+  function advance(event: React.AnimationEvent<HTMLDivElement>) {
     // Only this layer's own animation, not one inside the content.
     if (event.target !== event.currentTarget) return;
     if (phase === "entering") setPhase("shown");
@@ -196,11 +196,17 @@ function PresenceRoot({
     }
   }
 
-  // Reduced motion turned on mid-animation removes it without an end event.
+  // Reduced motion turned on mid-animation removes it without an end event,
+  // so the phase ends at once, with no collapse.
+  function skipAnimation() {
+    if (phase === "entering") setPhase("shown");
+    else if (phase === "leaving") finishExit();
+  }
+
   // React has no prop for `animationcancel`, so it is a native listener.
-  const advanceRef = useRef(advance);
+  const skipAnimationRef = useRef(skipAnimation);
   useLayoutEffect(() => {
-    advanceRef.current = advance;
+    skipAnimationRef.current = skipAnimation;
   });
   const [motionElement, setMotionElement] = useState<HTMLDivElement | null>(
     null
@@ -210,7 +216,9 @@ function PresenceRoot({
     // A phase change also cancels the running animation; that cancel is not
     // the end of the new phase's animation.
     const onCancel = (event: AnimationEvent) => {
-      if (prefersReducedMotion()) advanceRef.current(event);
+      if (event.target === event.currentTarget && prefersReducedMotion()) {
+        skipAnimationRef.current();
+      }
     };
     motionElement.addEventListener("animationcancel", onCancel);
     return () => motionElement.removeEventListener("animationcancel", onCancel);

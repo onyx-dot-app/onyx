@@ -52,7 +52,8 @@ timers. To disable a test, put `// Skip: <reason> <issue URL>` directly above it
 A test fails when it makes a request that it does not mock, or when it writes to
 `console.error` or `console.warn`. `tests/setup/jest.setup.ts` enforces both rules.
 
-- **Requests:** The default `fetch` rejects, and the test fails with the method and URL.
+- **Requests:** The default `fetch` rejects and `XMLHttpRequest.send` throws. The test
+  fails with the method and URL.
   Mock each request that the component makes. See [Mocking fetch API](#mocking-fetch-api).
 - **Expected console output:** When a test exercises an error path that logs, spy on the
   console and assert the call:
@@ -66,8 +67,10 @@ A test fails when it makes a request that it does not mock, or when it writes to
     "Failed to load settings:",
     expect.any(Error)
   );
-  consoleError.mockRestore();
   ```
+
+  The setup removes console spies after each test, so a spy never hides output in a
+  later test.
 
 - **`not wrapped in act(...)`:** A state update happened after the test's last `act`.
   Use `setupUser()` for interactions, and wait for the final UI state with `findBy*`

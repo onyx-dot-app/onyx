@@ -121,10 +121,15 @@ const MUTED_CONSOLE_MESSAGES = [
 // A test fails when it writes to console.error or console.warn. Expected
 // output belongs in the test: spy on the console and assert the call.
 const unexpectedConsoleCalls: string[] = [];
+const consoleMethods = ["log", "info", "warn", "error"] as const;
+const consoleWrappers = new Map<
+  (typeof consoleMethods)[number],
+  (...args: unknown[]) => void
+>();
 
-for (const method of ["log", "info", "warn", "error"] as const) {
+for (const method of consoleMethods) {
   const original = console[method];
-  console[method] = (...args: unknown[]) => {
+  const wrapper = (...args: unknown[]) => {
     const first = typeof args[0] === "string" ? args[0] : "";
     if (MUTED_CONSOLE_MESSAGES.some((message) => first.startsWith(message))) {
       return;
@@ -136,6 +141,8 @@ for (const method of ["log", "info", "warn", "error"] as const) {
     }
     original.apply(console, args);
   };
+  consoleWrappers.set(method, wrapper);
+  console[method] = wrapper;
 }
 
 // Network access in a test is a missing mock. Each test mocks the requests
@@ -147,13 +154,13 @@ function rejectUnmockedFetch(
   input: RequestInfo | URL,
   init?: RequestInit
 ): Promise<Response> {
-  const url =
+  const [inputMethod, url] =
     typeof input === "string"
-      ? input
+      ? ["GET", input]
       : input instanceof URL
-        ? input.href
-        : input.url;
-  const request = `${init?.method ?? "GET"} ${url}`;
+        ? ["GET", input.href]
+        : [input.method, input.url];
+  const request = `${init?.method ?? inputMethod} ${url}`;
   unmockedRequests.push(request);
   return Promise.reject(new TypeError(`Unmocked fetch in test: ${request}`));
 }
@@ -172,7 +179,9 @@ if (typeof window !== "undefined") {
     Reflect.apply(open, this, args);
   };
   XMLHttpRequest.prototype.send = function (this: XMLHttpRequest) {
-    unmockedRequests.push(xhrRequests.get(this) ?? "XMLHttpRequest");
+    const request = xhrRequests.get(this) ?? "XMLHttpRequest";
+    unmockedRequests.push(request);
+    throw new TypeError(`Unmocked XMLHttpRequest in test: ${request}`);
   };
 
   // RTL registers its cleanup afterEach on import. Importing it here puts
@@ -194,5 +203,11 @@ function failOnLeaks(): void {
   }
 }
 
+// A console spy ends with its test, even when the test fails before it
+// restores the spy. This runs after RTL's cleanup, so output during unmount
+// still goes to the test's spy.
+afterEach(() => {
+  for (const [method, wrapper] of consoleWrappers) console[method] = wrapper;
+});
 afterEach(failOnLeaks);
 afterAll(failOnLeaks);
