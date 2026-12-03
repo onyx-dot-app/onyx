@@ -12345,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "タイムラインを折りたたむ"
         },
+        "codeMode": {
+          "failed": {
+            "status": "プログラムが失敗しました"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "リサーチプラン"

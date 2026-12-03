@@ -951,7 +951,10 @@ states, so the latest report replaces the earlier ones in place. Pacing
 compares the last packet of each step, because a new report can have as many
 packets as the old one. The program, its output, wait tool (`wait` or `poll`)
 calls, yields and closing records have no step. A program without tool calls
-shows no step. `expandCodeModeSteps` returns the steps and `codeModeWorking`
+shows no step, with one exception: a program that ended as `failed` or
+`timed_out` before its cell made a call shows one failed step, "The program
+failed", with its error as the body (`CodeModeProgram.failed`,
+`web/src/lib/timeline/chat/renderers/code/CodeModeRenderer.tsx`). Mobile does not show this step. `expandCodeModeSteps` returns the steps and `codeModeWorking`
 in one pass: a program runs from `code_mode_start` until a `code_mode_delta`
 reports a status, and a running program whose cell has no running call sets
 it. A yield (status `running`) ends the program's turn: the model acts next.

@@ -12345,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "타임라인 접기"
         },
+        "codeMode": {
+          "failed": {
+            "status": "프로그램이 실패했습니다"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "리서치 계획"

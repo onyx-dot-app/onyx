@@ -12345,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "Contraer la línea de tiempo"
         },
+        "codeMode": {
+          "failed": {
+            "status": "El programa falló"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "Plan de investigación"

@@ -1117,6 +1117,35 @@ test("a code mode call that its cell's end cut off shows as stopped", async () =
   }
 });
 
+test("a code mode program that failed without a call shows as a failed step", async () => {
+  const program = at({ turn_index: 0, tab_index: 0 });
+  const view = render(
+    renderMessage([
+      program({ type: PacketType.CODE_MODE_START, code: "print(total)" }),
+      program({
+        type: PacketType.CODE_MODE_DELTA,
+        stdout: "",
+        status: "failed",
+        error: "NameError: name 'total' is not defined",
+        cell_id: 1,
+        observation: 0,
+      }),
+      program(sectionEnd),
+      ...answer(1),
+    ])
+  );
+  try {
+    await expandTimeline();
+    expectFailedWord(await screen.findByText("The program failed"));
+    expect(
+      screen.getByText("NameError: name 'total' is not defined")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Thought")).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+  }
+});
+
 test("published files show in the timeline and as download cards after the answer", async () => {
   const first = at({ turn_index: 0, tab_index: 0 });
   const again = at({ turn_index: 1, tab_index: 0 });
