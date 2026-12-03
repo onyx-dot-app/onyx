@@ -3,7 +3,6 @@ from collections.abc import Callable
 from typing import Any, Optional, TypeVar
 
 from slack_sdk import WebClient
-from sqlalchemy.orm import Session
 
 from onyx.auth.users import get_anonymous_user
 from onyx.chat.models import ChatFullResponse
@@ -16,7 +15,8 @@ from onyx.configs.onyxbot_configs import (
     ONYX_BOT_REACT_EMOJI,
 )
 from onyx.context.search.models import BaseFilters, Tag
-from onyx.db.models import SlackChannelConfig, User
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.models import Persona, SlackChannelConfig, User
 from onyx.db.persona import get_persona_by_id
 from onyx.db.users import get_or_create_slack_service_account, get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -149,7 +149,6 @@ def handle_regular_answer(
     client: WebClient,
     channel: str,
     logger: OnyxLoggingAdapter,
-    db_session: Session,
     feedback_reminder_id: str | None,
     num_retries: int = ONYX_BOT_NUM_RETRIES,
     should_respond_with_error_msgs: bool = ONYX_BOT_DISPLAY_ERROR_MSGS,
@@ -176,13 +175,6 @@ def handle_regular_answer(
     # Otherwise - if not ephemeral or DM to Onyx Bot - we use anonymous user to restrict
     # to public docs.
 
-    resolved_user = (
-        get_user_by_email(message_info.email, db_session)
-        if message_info.email
-        else None
-    )
-    user = resolved_user or get_anonymous_user()
-
     target_thread_ts = (
         None
         if send_as_ephemeral and len(message_info.thread_messages) < 2
@@ -200,24 +192,52 @@ def handle_regular_answer(
     if persona_id is None:
         logger.warning("No persona found for channel config, using default persona")
         persona_id = DEFAULT_PERSONA_ID
-    else:
-        persona_name = (
-            slack_channel_config.persona.name
-            if slack_channel_config.persona
-            else persona_id
-        )
-        logger.info("Using persona %s for channel config", persona_name)
 
-    # Load the persona through the user's read-access filter.
-    # ValueError means the user does not have access to this persona
-    try:
-        persona = get_persona_by_id(
-            persona_id=persona_id,
-            user=user,
-            db_session=db_session,
-            is_for_edit=False,
+    # Read everything the answer needs in one short session. The answer opens
+    # its own sessions, so no connection stays checked out across the LLM,
+    # search, rate-limit waits and Slack calls.
+    persona: Persona | None = None
+    usage_user: User | None = None
+    document_set_names: list[str] = []
+    preferred_search_tool_id: int | None = None
+    with get_session_with_current_tenant() as db_session:
+        resolved_user = (
+            get_user_by_email(message_info.email, db_session)
+            if message_info.email
+            else None
         )
-    except ValueError:
+        user = resolved_user or get_anonymous_user()
+
+        # Load the persona through the user's read-access filter.
+        # ValueError means the user does not have access to this persona
+        try:
+            persona = get_persona_by_id(
+                persona_id=persona_id,
+                user=user,
+                db_session=db_session,
+                is_for_edit=False,
+            )
+        except ValueError:
+            pass
+
+        if persona is not None:
+            usage_user = resolved_user or get_or_create_slack_service_account(
+                db_session
+            )
+            document_set_names = [
+                document_set.name for document_set in persona.document_sets
+            ]
+            preferred_search_tool_id = next(
+                (
+                    tool.id
+                    for tool in persona.tools
+                    if tool.in_code_tool_id == SEARCH_TOOL_ID and tool.enabled
+                ),
+                None,
+            )
+
+    # usage_user is set whenever persona is; the check narrows its type.
+    if persona is None or usage_user is None:
         logger.info(
             "Skipping Slack answer: user cannot access persona %s",
             persona_id,
@@ -265,9 +285,11 @@ def handle_regular_answer(
             )
         return False
 
-    usage_user = resolved_user or get_or_create_slack_service_account(db_session)
-
-    document_set_names = [document_set.name for document_set in persona.document_sets]
+    logger.info(
+        "Using persona %s for channel config. Restricting bot to use document sets: %s",
+        persona.name,
+        document_set_names,
+    )
 
     user_message = messages[-1]
     history_messages = messages[:-1]
@@ -379,18 +401,11 @@ def handle_regular_answer(
 
         # Prefer retrieval when this persona has usable search. Evidence and
         # citation safeguards still apply when the model chooses to search.
-        preferred_search_tool_id = next(
-            (
-                tool.id
-                for tool in persona.tools
-                if tool.in_code_tool_id == SEARCH_TOOL_ID and tool.enabled
-            ),
-            None,
-        )
-        if preferred_search_tool_id is not None and not SearchTool.is_available(
-            db_session
-        ):
-            preferred_search_tool_id = None
+        if preferred_search_tool_id is not None:
+            with get_session_with_current_tenant() as db_session:
+                search_available = SearchTool.is_available(db_session)
+            if not search_available:
+                preferred_search_tool_id = None
 
         new_message_request = SendMessageRequest(
             message=user_message.message,

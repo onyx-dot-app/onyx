@@ -150,9 +150,7 @@ def test_bot_without_tokens_is_dropped() -> None:
     bot.id = 4
     bot.bot_token = None
 
-    handler._manage_clients_per_tenant(
-        db_session=MagicMock(), tenant_id=_TENANT, bot=bot
-    )
+    handler._manage_clients_per_tenant(tenant_id=_TENANT, bot=bot)
 
     clients[(_TENANT, 4)].close.assert_called_once()
     assert handler.socket_clients == {}
@@ -168,7 +166,6 @@ def test_failed_start_waits_for_a_token_change() -> None:
 
     with patch.object(SlackbotHandler, "start_socket_client") as start:
         handler._manage_clients_per_tenant(
-            db_session=MagicMock(),
             tenant_id=_TENANT,
             bot=_bot_with_tokens("xoxb-t", "xapp-t"),
         )
@@ -176,7 +173,6 @@ def test_failed_start_waits_for_a_token_change() -> None:
 
         start.return_value = MagicMock()
         handler._manage_clients_per_tenant(
-            db_session=MagicMock(),
             tenant_id=_TENANT,
             bot=_bot_with_tokens("xoxb-new", "xapp-new"),
         )
@@ -191,7 +187,6 @@ def test_failed_reconnect_does_not_leave_the_closed_client_mapped() -> None:
 
     with patch.object(SlackbotHandler, "start_socket_client", return_value=None):
         handler._manage_clients_per_tenant(
-            db_session=MagicMock(),
             tenant_id=_TENANT,
             bot=_bot_with_tokens("xoxb-new", "xapp-new"),
         )
