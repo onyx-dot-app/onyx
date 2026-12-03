@@ -293,7 +293,7 @@ SANDBOX_FAIR_USE_LIMITS_ENABLED = (
 SANDBOX_NON_PAYING_MAX_PER_TENANT = _env_number(
     "SANDBOX_NON_PAYING_MAX_PER_TENANT",
     os.environ.get("SANDBOX_NON_PAYING_MAX_PER_TENANT"),
-    2,
+    5,
     int,
 )
 # The share of the cluster's sandbox capacity that all non-paying tenants

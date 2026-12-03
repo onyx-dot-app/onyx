@@ -380,7 +380,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   which derives it from `ee/onyx/server/usage_limits.py:get_tenant_billing_plan`,
   the same plan as the usage limits (a trial, no subscription or a failed
   read is non-paying). CE has no billing: every tenant is paying with no
-  seat count. Defaults: a non-paying tenant gets 2 running sandboxes
+  seat count. Defaults: a non-paying tenant gets 5 running sandboxes
   (`SANDBOX_NON_PAYING_MAX_PER_TENANT`); a paying tenant 1 per seat
   (`SANDBOX_PAID_MAX_PER_SEAT`), at most 50 (`SANDBOX_PAID_MAX_PER_TENANT`).
   The cluster share of all non-paying tenants
