@@ -166,7 +166,8 @@ them (`_interleave_by_user`), so conversions spread over per-user quotas. A
 file does not wait for its folder: docfetching gives a document a STUB parent
 until the folder's node arrives.
 
-**Shared API budget.** With `ENABLE_SOURCE_API_LIMITER` (off by default),
+**Shared API budget.** When the quota settings are valid integers
+(`SOURCE_API_LIMITER_ENABLED`),
 `connectors/factory.py:instantiate_connector` passes the connector a
 `SourceApiLimiter` (`connectors/source_api_limiter.py`). The gateway
 spends from it before each Drive and Docs request

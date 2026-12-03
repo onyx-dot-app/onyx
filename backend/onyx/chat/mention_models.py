@@ -14,19 +14,20 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from onyx.skills.models import SkillName
+from onyx.skills.naming import SkillAddressName
 
 MAX_MENTIONS_PER_MESSAGE: Final = 20
 
 
 class SkillMention(BaseModel):
-    """A custom skill the user picked for a message, by name. Extra fields are
-    ignored, so a resend can pass back a recorded mention."""
+    """A skill the user picked for a message, by its name
+    (``onyx.skills.naming``). Extra fields are ignored, so a resend can pass
+    back a recorded mention."""
 
     model_config = ConfigDict(frozen=True)
 
     type: Literal["skill"] = "skill"
-    name: SkillName
+    name: SkillAddressName
 
 
 class RecordedSkillMention(BaseModel):
@@ -38,17 +39,20 @@ class RecordedSkillMention(BaseModel):
     type: Literal["skill"] = "skill"
     name: str
     version_id: UUID
+    # The skill's folder in the plugin version; "" for a standalone skill.
+    path: str = ""
 
 
 class PickedSkillMessage(BaseModel):
-    """The `<skill>` message that a pick of a skill version gave the model:
-    the version's SKILL.md, cut to the prompt limit. A message keeps these
-    apart from its records, so that only the history the model gets loads
-    them."""
+    """The `<skill>` message that a pick of a skill gave the model: the
+    SKILL.md at the skill's version and path, cut to the prompt limit. A
+    message keeps these apart from its records, so that only the history the
+    model gets loads them."""
 
     model_config = ConfigDict(frozen=True)
 
     version_id: UUID
+    path: str = ""
     content: str
     # Counted once, when the pick is accepted.
     token_count: int

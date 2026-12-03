@@ -42,7 +42,7 @@ export interface PublishedFilesPanel {
 export const PublishedFilesPanelContext =
   createContext<PublishedFilesPanel | null>(null);
 
-// As Craft's turn outputs: the panel's Files list shows the rest
+// The panel's Files list shows the rest
 const MAX_CARDS = 5;
 
 interface PublishedFileCardsProps {

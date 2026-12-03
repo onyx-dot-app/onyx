@@ -1,7 +1,7 @@
 {{- if eq (include "onyx.sandboxPodsEnabled" .) "true" }}
 {{- $sandboxNs := (index (.Values.configMap | default (dict)) "SANDBOX_NAMESPACE") | default "onyx-sandboxes" }}
 {{- $proxyNs := (index (.Values.configMap | default (dict)) "SANDBOX_PROXY_NAMESPACE") | default $.Release.Namespace }}
-# CNI-layer proxy allow-list for all Craft sandbox pods. Declarative
+# CNI-layer proxy allow-list for all sandbox pods. Declarative
 # backstop to the default in-pod iptables, or primary control when netAdminLockdown=false.
 # Only enforced where the CNI honors NetworkPolicy, inert otherwise. DNS is allowed only
 # for firewall bootstrap; without iptables, hostAliases supply proxy resolution instead.

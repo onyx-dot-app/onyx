@@ -40,7 +40,7 @@ from onyx.file_store.utils import (
 from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.models import UserMessage
 from onyx.prompts.chat_prompts import CONTENT_PENDING_NOTICE, CONTENT_UNAVAILABLE_NOTICE
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     AGENT_FILES_DIR,
     CHAT_FILES_DIR,
     PROJECT_FILES_DIR,

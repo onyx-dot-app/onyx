@@ -64,8 +64,9 @@ log export, query history and the EE workspace analytics.
 
 Neighbours own:
 - [[rate-and-usage-limits]]: budgets that read the `user_usage` ledger, and
-  the cloud `tenant_usage` counters. Both tables say "usage". They are
-  unrelated: this component writes `user_usage`, and limits own `tenant_usage`.
+  the cloud `tenant_usage_counter` counters. Both tables say "usage". They are
+  unrelated: this component writes `user_usage`, and limits own
+  `tenant_usage_counter`.
 - [[fleet-telemetry]]: events sent to the Onyx fleet service. Cloud PostHog
   product analytics (`mt_cloud_telemetry`) stay with this component. They
   run only under `MULTI_TENANT`.
@@ -236,6 +237,11 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
    metric needs a `tenant_id` label or a single-tenant guard
    (`server/metrics/per_tenant.py`, `server/metrics/connector_state_metrics.py`).
    Never label a per-task series with a user string such as a connector name.
+   Tenant-keyed series must stay bounded as tenants churn:
+   `server/metrics/postgres_connection_pool.py:HeldConnectionsCollector`
+   exports only connections held now, and `server/metrics/per_tenant.py`
+   counts new requests of gated tenants under `tenant_id="gated"` (series
+   that a tenant made before it was gated stay until the process ends).
    A scrape-time collector must bound its read
    (`server/metrics/indexing_pipeline.py:_CachedCollector`). The metrics README
    gives the detail.

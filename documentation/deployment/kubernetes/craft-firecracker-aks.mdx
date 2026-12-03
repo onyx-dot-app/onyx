@@ -1,12 +1,12 @@
 ---
 title: "Firecracker on Azure AKS"
-description: "Prepare AKS node pools for Craft Firecracker sandboxes"
+description: "Prepare AKS node pools for Firecracker sandboxes"
 icon: "microsoft"
 ---
 
-This guide prepares Azure Kubernetes Service (AKS) for [Craft on Firecracker](/deployment/kubernetes/craft-firecracker).
-Use the Onyx Terraform modules, or prepare the node pools of your own AKS cluster. After the nodes are ready,
-configure Helm as the overview page shows.
+This guide prepares Azure Kubernetes Service (AKS)
+for [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker). Use the Onyx Terraform modules,
+or prepare the node pools of your own AKS cluster. After the nodes are ready, configure Helm as the overview page shows.
 
 ## Node requirements on AKS
 
@@ -30,7 +30,7 @@ az vm list-usage -l <region> -o table
 ```
 
 A size with `NotAvailableForSubscription` cannot be used: select another size of the same family, for example v7.
-Also check the regional vCPU quota. Onyx with Craft on Firecracker needs about 36 vCPUs:
+Also check the regional vCPU quota. Onyx with Firecracker sandboxes needs about 36 vCPUs:
 two or three 8-vCPU system nodes, one 8-vCPU Firecracker node, and one 4-vCPU pod sandbox node.
 New subscriptions often have a limit of 10 vCPUs for each region. Request more quota before you apply.
 
@@ -79,7 +79,9 @@ README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modu
   </Step>
 
   <Step title="Add the pod sandbox pool">
-    Do this step only if you use Craft pod sandboxes. Add the pod sandbox pool variables to the module block.
+    Do this step only if you want sandbox pods on their own nodes.
+    New sandbox pods run when no live KVM node has the sandbox template and accepts new sandboxes.
+    Add the pod sandbox pool variables to the module block.
     The pool needs `enable_sandbox_node_pool = true` and a runtime other than `"pod"`:
 
     ```hcl
@@ -91,7 +93,14 @@ README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modu
 
     The module adds the pool `sandboxpod` with the OS disk `sandbox_node_disk_size_gb`,
     the label `onyx.app/workload=sandbox`, the taint `workload=sandbox:NoSchedule`, and no KVM label or taint.
-    The chart default `sandboxPod` values select this pool, so you need no chart change for it.
+    Sandbox pods tolerate its taint, and the chart default affinity prefers the pool.
+    To keep sandbox pods only on this pool, set this in your Helm values:
+
+    ```yaml
+    harnessSandbox:
+      nodeSelector:
+        onyx.app/workload: sandbox
+    ```
   </Step>
 
   <Step title="Apply">

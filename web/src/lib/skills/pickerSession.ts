@@ -1,8 +1,8 @@
 /**
  * Pure state machine for the skill-picker session in an input bar.
  *
- * The picker is a typing session keyed on the active trigger character ("/"
- * in Craft, "@" in chat; see `detectPickerTrigger`), not a reflection of the caret.
+ * The picker is a typing session keyed on the active trigger character ("@"
+ * in chat; see `detectPickerTrigger`), not a reflection of the caret.
  * `triggerIndex` tracks that character; `suppressed` hides the picker within the
  * token after Esc; both reset once the trigger is gone. Only typing or deleting
  * opens the picker or changes its query; the host ends the session on a paste,

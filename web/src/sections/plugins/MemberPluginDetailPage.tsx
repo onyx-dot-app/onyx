@@ -50,6 +50,7 @@ import { needsAttention } from "@/lib/plugins/needs";
 import type { PluginDetail, PluginSkillSummary } from "@/lib/plugins/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
+  useNameInUseCopy,
   useRefreshPluginLists,
   usePluginDelete,
   usePluginEnablement,
@@ -68,7 +69,6 @@ import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
 import UploadPluginFlow from "@/sections/modals/plugins/UploadPluginFlow";
-import SkillSwitchModal from "@/sections/modals/skills/SkillSwitchModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import CustomizeDetailLayout, {
@@ -144,13 +144,13 @@ function ManagedNote({ marketplace }: ManagedNoteProps) {
 
 /** The header shows the description and the switch, and the tabs count the
  * skills, so the overview lists only the other facts, and why the switch is
- * disabled or the plugin is off. */
+ * disabled or a skill does not load. */
 function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const t = useTranslations("plugins.member.detail.overview");
   const switchCopy = useTranslations("plugins.member.detail.switch");
-  const customizeCopy = useTranslations("customize");
+  const nameInUseCopy = useNameInUseCopy();
   const { blocked } = pluginSwitch(entry);
-  const heldBy = entry.skill.name_held_by;
+  const nameInUse = entry.skill.name_in_use;
   const sections = useTranslations("plugins.member.sections");
   const unusedCopy = useTranslations("plugins.upload.unusedParts");
   const manifest = plugin?.manifest ?? null;
@@ -163,13 +163,11 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
         facts={[
           ...(blocked
             ? [{ label: switchCopy("title"), value: switchCopy(blocked) }]
-            : heldBy.length > 0
+            : nameInUse
               ? [
                   {
                     label: switchCopy("title"),
-                    value: customizeCopy("plugins.nameHeld", {
-                      names: heldBy.join(", "),
-                    }),
+                    value: nameInUseCopy(nameInUse),
                   },
                 ]
               : []),
@@ -354,17 +352,13 @@ export default function MemberPluginDetailPage({
   const deletion = usePluginDelete({ noun: "plugin" });
   const removeModal = useCreateModal();
   const removeCopy = useTranslations("plugins.member.detail.remove");
-  const enablement = usePluginEnablement(
-    skills.data?.customs ?? [],
-    skills.refresh,
-    (updated) => {
-      if (isPlugin) {
-        void detail.refresh();
-        void mutate(SWR_KEYS.integrations);
-      }
-      if (needsAttention(updated.plugin?.needs ?? [])) setTurnedOn(updated);
+  const enablement = usePluginEnablement(skills.refresh, (updated) => {
+    if (isPlugin) {
+      void detail.refresh();
+      void mutate(SWR_KEYS.integrations);
     }
-  );
+    if (needsAttention(updated.plugin?.needs ?? [])) setTurnedOn(updated);
+  });
   const loading =
     skills.isLoading || (isPlugin && plugin === null && !detail.error);
   const skillOnlyId =
@@ -547,7 +541,6 @@ export default function MemberPluginDetailPage({
           : undefined
       }
     >
-      <SkillSwitchModal enablement={enablement} />
       {skill && (
         <ShareSkillModal
           mode="edit"

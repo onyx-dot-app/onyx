@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Callable, Generator, Sequence
+from functools import partial
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -15,11 +16,13 @@ from onyx.agents.compaction import (
     SUMMARY_TIMEOUT_SECONDS,
     CheckpointMismatchError,
     ContextLimitError,
+    cached_summary_source_tokens,
     checkpoint_covers_any,
     compact_history,
     context_budget,
     count_tokens,
     history_boundaries,
+    message_tokens,
     request_tokens,
     working_messages,
 )
@@ -254,7 +257,9 @@ def test_rebuilt_prompts_reuse_counts_and_recount_changed_content() -> None:
             assert run.wait_for_idle(timeout=5)
             assert len(model.generations) == 3
             assert not model.summaries
-            assert not run._token_counts
+            # The run keeps the counts of its last request's texts only.
+            assert revised_evidence in run.token_counts
+            assert evidence not in run.token_counts
             assert [
                 message.content
                 for message in model.generations[-1].messages
@@ -1359,6 +1364,217 @@ def test_summary_uses_batches_when_an_uncached_message_ends_the_summarized_range
     checkpoint = run.snapshot().checkpoint
     assert checkpoint is not None
     assert checkpoint.covered_through_message_id == "pasted"
+
+
+def test_final_answer_thinking_keeps_the_cache_reading_summary() -> None:
+    model = ContextModel(
+        max_input_tokens=64000,
+        model_provider="anthropic",
+        model_name="claude-haiku-4-5",
+    )
+    # A completed turn: its signed final answer follows the last question.
+    history = [
+        *_cached_history(),
+        AssistantMessage(
+            id="final",
+            content=[SIGNED_THINKING, TextContent(text="Final answer")],
+            cacheable=True,
+        ),
+    ]
+    source = _fill(model, history, 0.9)
+
+    checkpoint = compact_history(
+        model,
+        source,
+        None,
+        GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        step_request=CACHED_PREFIX_STEP.generation_request(
+            source, tools=CACHED_PREFIX_TOOLS
+        ),
+    )
+
+    assert len(model.summaries) == 1
+    assert model.summaries[0].tools == list(CACHED_PREFIX_TOOLS)
+    assert checkpoint.summary.startswith("Summary revision 1")
+
+
+def test_summary_without_batch_fallback_fails_when_the_cache_cannot_be_read() -> None:
+    model = ContextModel(
+        max_input_tokens=64000,
+        model_provider="anthropic",
+        model_name="claude-haiku-4-5",
+    )
+    # A user message after this tool loop's thinking would change cached bytes.
+    source = _fill(model, _cached_history(mid_run=True), 0.9)
+
+    with pytest.raises(ContextLimitError):
+        compact_history(
+            model,
+            source,
+            None,
+            GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            step_request=CACHED_PREFIX_STEP.generation_request(
+                source, tools=CACHED_PREFIX_TOOLS
+            ),
+            batch_fallback=False,
+        )
+    assert not model.summaries
+
+
+# A checkpoint whose cutoff is not in the history is ignored by both.
+@pytest.mark.parametrize("cutoff", ["answer", "missing"])
+def test_step_request_is_the_first_request_of_a_run_without_input(
+    cutoff: str,
+) -> None:
+    requests: list[GenerationRequest] = []
+
+    def reply(request: GenerationRequest, _: CancellationSignal) -> AssistantMessage:
+        requests.append(request)
+        return AssistantMessage(content=[TextContent(text="Done")])
+
+    agent = Agent(
+        FakeModelClient(reply),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[
+            AgentTool(definition=definition, execute=lambda _: ToolResult(content=""))
+            for definition in CACHED_PREFIX_TOOLS
+        ],
+        feature=RunHooks(prepare_step=lambda _: CACHED_PREFIX_STEP),
+        state=AgentState(
+            messages=_cached_history()[:4],
+            checkpoint=CompactionCheckpoint(
+                summary="The old question was answered.",
+                covered_through_message_id=cutoff,
+            ),
+        ),
+    )
+
+    rebuilt = agent.step_request(max_steps=2)
+    agent.start(background=False, max_steps=2).result()
+
+    assert requests[0] == rebuilt.model_copy(
+        update={"reserved_tool_call_ids": requests[0].reserved_tool_call_ids}
+    )
+
+
+def test_cache_reading_source_is_the_range_that_compaction_summarizes() -> None:
+    model = ContextModel(
+        max_input_tokens=64000,
+        model_provider="anthropic",
+        model_name="claude-haiku-4-5",
+    )
+    history = [
+        *_cached_history(),
+        AssistantMessage(
+            id="final", content=[TextContent(text="Final answer")], cacheable=True
+        ),
+    ]
+    source = _fill(model, history, 0.9)
+
+    tokens = cached_summary_source_tokens(
+        source, None, context_budget(model), count_tokens
+    )
+    checkpoint = compact_history(
+        model,
+        source,
+        None,
+        GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        step_request=CACHED_PREFIX_STEP.generation_request(
+            source, tools=CACHED_PREFIX_TOOLS
+        ),
+    )
+
+    cutoff = 1 + next(
+        index
+        for index, message in enumerate(source)
+        if message.id == checkpoint.covered_through_message_id
+    )
+    assert tokens == sum(message_tokens(message) for message in source[:cutoff])
+
+
+def test_no_cache_reading_source_without_a_model_output_to_anchor() -> None:
+    # A long first question and a short exchange after it: the cutoff falls
+    # right after the question, so no model output anchors the cached prefix.
+    history: list[Message] = [
+        UserMessage(id="question", content="Ledger entry. " * 20000),
+        AssistantMessage(id="answer", content=[TextContent(text="Noted.")]),
+        UserMessage(id="follow-up", content="Which entry is first?"),
+        AssistantMessage(id="final", content=[TextContent(text="Entry 0.")]),
+    ]
+    model = ContextModel(max_input_tokens=200_000)
+
+    assert (
+        cached_summary_source_tokens(history, None, context_budget(model), count_tokens)
+        is None
+    )
+
+
+def test_cache_reading_source_counts_the_previous_summary_it_replaces() -> None:
+    model = ContextModel(max_input_tokens=64000)
+    history = [
+        *_cached_history(),
+        AssistantMessage(
+            id="final", content=[TextContent(text="Final answer")], cacheable=True
+        ),
+    ]
+    source = _fill(model, history, 0.9)
+    budget = context_budget(model)
+    previous = CompactionCheckpoint(
+        summary="The old question asked for evidence. " * 20,
+        covered_through_message_id="question",
+    )
+
+    without = cached_summary_source_tokens(source, None, budget, count_tokens)
+    with_previous = cached_summary_source_tokens(source, previous, budget, count_tokens)
+
+    assert without is not None and with_previous is not None
+    # The new summary replaces the old one, and its range starts after it.
+    assert with_previous == (
+        without - message_tokens(source[0]) + count_tokens(previous.summary)
+    )
+
+
+def test_cache_reading_source_reuses_the_counts_of_the_run_that_ended() -> None:
+    answer = "The ledger holds twenty entries."
+
+    def reply(_: GenerationRequest, __: CancellationSignal) -> AssistantMessage:
+        return AssistantMessage(content=[TextContent(text=answer)])
+
+    model = FakeModelClient(reply)
+    # Longer than the trigger by its byte bound, so the run counts its texts.
+    history: list[Message] = [
+        UserMessage(id="question", content="ledger entry " * 1500),
+        AssistantMessage(id="answer", content=[TextContent(text="Noted.")]),
+        UserMessage(id="follow-up", content="How many entries are there?"),
+    ]
+    agent = Agent(
+        model,
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        state=AgentState(messages=history),
+    )
+    run = agent.start(background=False, max_steps=1)
+    run.result()
+    assert run.wait_for_idle(timeout=5)
+    assert run.token_counts
+
+    encoded: list[str] = []
+    encoder = tiktoken.get_encoding("cl100k_base")
+
+    class CountingEncoder:
+        def encode(self, text: str, **_: object) -> list[int]:
+            encoded.append(text)
+            return encoder.encode(text, disallowed_special=())
+
+    with patch("onyx.agents.compaction._encoder", return_value=CountingEncoder()):
+        cached_summary_source_tokens(
+            agent.state.messages,
+            None,
+            context_budget(model),
+            partial(count_tokens, cached_counts=run.token_counts),
+        )
+
+    # Only the run's answer, which no request held, is encoded again.
+    assert set(encoded) == {answer}
 
 
 def test_summary_timeout_leaves_no_time_for_batches(

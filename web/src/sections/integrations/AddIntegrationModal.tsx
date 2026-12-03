@@ -28,13 +28,12 @@ import { IconLoader } from "@opal/loaders";
 import { SvgPlug, SvgUploadCloud, SvgX } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { useNavigation } from "@opal/navigation";
-import { getAppTypeLogo } from "@/app/craft/v1/apps/registry";
+import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
 import {
   integrationHref,
   type NewIntegrationPrefill,
 } from "@/lib/customize/paths";
 import { FetchError } from "@/lib/fetcher";
-import { appType } from "@/lib/integrations/craft";
 import {
   useAdminIntegrations,
   useIntegrationPresets,

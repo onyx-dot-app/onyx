@@ -77,8 +77,8 @@ those modules in the SharePoint connector and its EE permission code. It keeps
 one office365 REST context per thread.
 
 **Rate limiting.** Microsoft limits the resource units (RU) of each app
-registration in a tenant: 1,250 to 6,250 RU per minute by license tier. With
-`ENABLE_SOURCE_API_LIMITER` on, `connectors/source_api_limiter.py:build_source_api_limiter`
+registration in a tenant: 1,250 to 6,250 RU per minute by license tier.
+`connectors/source_api_limiter.py:build_source_api_limiter`
 gives SharePoint, OneDrive, Outlook and Teams a `RedisSourceApiLimiter` keyed
 `microsoft:<directory id>:<client id>` (`microsoft_app_key`), so every
 connector on one app shares one budget and one pause, whatever credential row
@@ -136,7 +136,7 @@ under the field
 
 **SharePoint stub listing.** `SharepointConnector` is a
 `CheckpointedSlimConnector` with `listing_payload_type =
-SharepointListingPayload`, so with `ENABLE_CONVERSION_STAGE` on, docfetching
+SharepointListingPayload`, so docfetching
 lists it as stubs and the conversion stage fetches the documents
 ([[indexing-pipeline]]). `retrieve_slim_docs_from_checkpoint` and
 `load_from_checkpoint` run one walk (`_walk_from_checkpoint`) over sites,

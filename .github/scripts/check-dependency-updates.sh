@@ -6,7 +6,8 @@ set -euo pipefail
 ods_audit="$1"
 policy="$2"
 alert="$3"
-installer=backend/onyx/server/features/build/sandbox/image/install-browser.sh
+# Release branches cut before the sandbox rename keep the old path.
+installers=(backend/onyx/server/features/sandbox/image/install-browser.sh backend/onyx/server/features/build/sandbox/image/install-browser.sh)
 repo_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
 notify=.github/actions/slack-notify
 
@@ -37,7 +38,14 @@ fi
 while IFS= read -r base; do
   [ -n "$base" ] || continue
   echo "Checking ${base}"
-  if ! installed="$(gh api "repos/${GITHUB_REPOSITORY}/contents/${installer}?ref=${base}" --jq .content | base64 --decode | sed -n 's/^version=//p')" || [ -z "$installed" ]; then
+  installed=""
+  for installer in "${installers[@]}"; do
+    if installed="$(gh api "repos/${GITHUB_REPOSITORY}/contents/${installer}?ref=${base}" --jq .content 2> /dev/null | base64 --decode | sed -n 's/^version=//p')" && [ -n "$installed" ]; then
+      break
+    fi
+    installed=""
+  done
+  if [ -z "$installed" ]; then
     lines+=("• *${base}*: could not read the installed Chrome version.")
     failed=1
     urgent=true

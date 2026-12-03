@@ -9,7 +9,8 @@ import io
 import threading
 import time
 import zipfile
-from uuid import UUID
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select, text, update
@@ -19,12 +20,12 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import SkillSharePermission
 from onyx.db.models import Plugin, PluginVersion, User
 from onyx.db.plugin import set_plugin_preferences__no_commit
-from onyx.db.plugin_access import load_user_plugin_states, skill_usage_by_user
+from onyx.db.plugin_access import load_user_plugin_states
 from onyx.db.skill import (
     replace_skill_bundle,
     set_skill_enabled_for_user,
 )
-from onyx.db.skill_limit import check_skill_limit
+from onyx.db.skill_limit import check_skill_limit, skill_usage_by_user
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -35,6 +36,7 @@ from onyx.skills.models import SkillUsage
 from tests.external_dependency_unit.craft.db_helpers import (
     make_skill,
     make_user,
+    set_plugin_created_at,
     share_plugin_with_user,
 )
 
@@ -78,13 +80,25 @@ def test_backfilled_version_counts_as_zero(db_session: Session) -> None:
 
 
 def _same_name_pair(db_session: Session, user: User) -> tuple[Plugin, Plugin]:
-    """Two plugins with one skill name. The user's own one wins the name over
-    one that another user shares."""
-    winner = make_skill(db_session, name="same-name", author_user_id=user.id)
-    sharer = make_user(db_session, standard_account=True)
-    loser = make_skill(db_session, name="same-name", author_user_id=sharer.id)
-    share_plugin_with_user(db_session, loser.id, user.id, SkillSharePermission.VIEWER)
+    """Two skills with one name that two other users share with the user.
+    The sharers' emails have one local part, so both skills get one source
+    prefix: the older one keeps the name and the other does not load."""
+    plugins: list[Plugin] = []
+    handle = f"sharer-{uuid4().hex[:8]}"
+    for created_at in (
+        datetime(2025, 1, 1, tzinfo=UTC),
+        datetime(2025, 2, 1, tzinfo=UTC),
+    ):
+        sharer = make_user(db_session, standard_account=True)
+        sharer.email = f"{handle}@{created_at.month}.example.com"
+        plugin = make_skill(db_session, name="same-name", author_user_id=sharer.id)
+        share_plugin_with_user(
+            db_session, plugin.id, user.id, SkillSharePermission.VIEWER
+        )
+        set_plugin_created_at(db_session, plugin.id, created_at)
+        plugins.append(plugin)
     db_session.flush()
+    winner, loser = plugins
     return winner, loser
 
 

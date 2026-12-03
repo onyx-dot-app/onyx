@@ -108,7 +108,6 @@ describe("DeleteUserModal", () => {
       last_active: null,
       groups: [],
       is_scim_synced: false,
-      craft_enabled: null,
       ...overrides,
     };
   }

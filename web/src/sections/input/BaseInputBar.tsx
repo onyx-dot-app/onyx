@@ -33,7 +33,7 @@ import {
   type QueuedMessage,
 } from "@/app/app/types";
 
-export interface BaseInputBarHandle {
+interface BaseInputBarHandle {
   reset: () => void;
   focus: () => void;
   setMessage: (message: string) => void;

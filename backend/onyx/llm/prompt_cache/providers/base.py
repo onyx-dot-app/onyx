@@ -2,6 +2,7 @@
 
 from abc import ABC, abstractmethod
 
+from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_request import ChatCompletionMessage
 
 
@@ -15,6 +16,13 @@ class PromptCacheProvider(ABC):
         templates (such as Qwen's) reject a second system message.
         """
         return False
+
+    @abstractmethod
+    def cache_lifetime_seconds(self, llm_config: LLMConfig) -> int | None:
+        """Seconds that a cached prompt prefix lives after the request that
+        last read or wrote it; None when the provider sets no lifetime that
+        Onyx can rely on."""
+        raise NotImplementedError
 
     @abstractmethod
     def prepare_messages_for_caching(

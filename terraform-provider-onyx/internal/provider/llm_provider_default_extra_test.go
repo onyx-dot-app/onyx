@@ -63,7 +63,9 @@ func equalCalls(got, want []string) bool {
 	return true
 }
 
-func TestLLMProviderDefaultSetsCraftAndSearchSelection(t *testing.T) {
+// The Craft pair is deprecated: apply sends nothing for it, and state keeps
+// the configured value so the next plan shows no change.
+func TestLLMProviderDefaultSetsSearchSelectionAndIgnoresCraft(t *testing.T) {
 	c, calls := defaultsServer(t)
 	r := &llmProviderDefaultResource{client: c}
 	plan := textDefaultOnly()
@@ -77,24 +79,27 @@ func TestLLMProviderDefaultSetsCraftAndSearchSelection(t *testing.T) {
 	}
 	want := []string{
 		"POST /admin/llm/default",
-		"POST /admin/llm/default-craft",
 		"POST /admin/llm/default-search-selection",
 	}
 	if !equalCalls(calls(), want) {
 		t.Errorf("calls = %v, want %v", calls(), want)
 	}
-	if !got.CraftModelName.Equal(types.StringValue("gpt-6-sol")) ||
-		!got.SearchSelectionModelName.Equal(types.StringValue("gpt-6-sol")) {
-		t.Errorf("state must hold the written pairs: %+v", got)
+	if !got.SearchSelectionModelName.Equal(types.StringValue("gpt-6-sol")) {
+		t.Errorf("state must hold the written pair: %+v", got)
+	}
+	if !got.CraftProviderID.Equal(types.StringValue("2")) || !got.CraftModelName.Equal(types.StringValue("gpt-6-sol")) {
+		t.Errorf("state must keep the configured Craft pair: %+v", got)
 	}
 }
 
 // A pair that was never configured is not managed, so apply makes no call
-// for it. A managed pair that leaves configuration is cleared.
+// for it. A managed pair that leaves configuration is cleared. A Craft pair
+// that leaves configuration is dropped from state without a call.
 func TestLLMProviderDefaultClearsOnlyRemovedManagedPairs(t *testing.T) {
 	c, calls := defaultsServer(t)
 	r := &llmProviderDefaultResource{client: c}
 	state := textDefaultOnly()
+	state.SearchSelectionProviderID, state.SearchSelectionModelName = types.StringValue("2"), types.StringValue("gpt-6-sol")
 	state.CraftProviderID, state.CraftModelName = types.StringValue("2"), types.StringValue("gpt-6-sol")
 
 	var diags diag.Diagnostics
@@ -102,11 +107,14 @@ func TestLLMProviderDefaultClearsOnlyRemovedManagedPairs(t *testing.T) {
 	if diags.HasError() {
 		t.Fatal(diags)
 	}
-	want := []string{"POST /admin/llm/default", "DELETE /admin/llm/default-craft"}
+	want := []string{"POST /admin/llm/default", "DELETE /admin/llm/default-search-selection"}
 	if !equalCalls(calls(), want) {
 		t.Errorf("calls = %v, want %v", calls(), want)
 	}
-	if !got.CraftProviderID.IsNull() || !got.CraftModelName.IsNull() {
+	if !got.SearchSelectionProviderID.IsNull() || !got.SearchSelectionModelName.IsNull() {
 		t.Errorf("the cleared pair must be null in state: %+v", got)
+	}
+	if !got.CraftProviderID.IsNull() || !got.CraftModelName.IsNull() {
+		t.Errorf("the removed Craft pair must be null in state: %+v", got)
 	}
 }

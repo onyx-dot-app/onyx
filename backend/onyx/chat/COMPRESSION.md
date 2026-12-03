@@ -37,3 +37,23 @@ Later turns reuse that cutoff instead of restoring discarded history.
 Content-free temporary chats keep the root checkpoint with conversation content in the temporary store,
 including empty-summary cutoffs. They never write summary content to PostgreSQL.
 Regeneration validates the cutoff against the selected history before using it.
+
+## Compaction before the prompt cache expires
+
+A user who returns after the provider's cache entry expires makes the next turn write the whole history to the cache again.
+`chat/cache_expiry.py` compacts an idle chat shortly before that happens, when compaction costs at most half of the write it saves:
+
+- Only models whose prompt cache adapter gives a lifetime qualify (`cache_lifetime_seconds`), and only a turn that the server starts with the question tool: one model, no deep research, no bot or incognito chat, and a deployment with Celery workers.
+  The light worker consumes the `chat_compaction` queue (`CELERY_WORKER_QUEUES`); a deployment that starts it with its own `-Q` list must include that queue, or the tasks expire unused.
+- When such a turn completes and saves, `schedule_compaction_before_expiry` applies the cost rule to the last request's usage with the model's prices (`llm/cost.py`).
+  When it holds, the turn sends a delayed task on the `chat_compaction` queue. It runs 60 seconds before the entry expires and expires itself at the deadline.
+  The task carries the cache digest of the last request (`llm/model_request.py:prompt_cache_digest`): the model configuration without credentials, the system prompt, tools, cache-keyed options, and the cacheable messages before the first model output, such as project and agent instructions and files.
+- The task (`background/celery/tasks/chat_compaction`) skips a chat whose selected branch no longer ends with the response, or that has a newer message.
+  It prepares the next turn without a new message (`prepare_chat_turn` with `request_rebuild`), builds its first request (`Agent.step_request`), and checks the chat again.
+  The rebuild takes no sandbox copy generation, so the chat's file copies stay as they are.
+  It skips a request whose digest differs and an entry that expires within 10 seconds, then summarizes with the cache-reading request only and saves a SUMMARY row on the response.
+  Usage records charge the summary to the chat's user.
+- Failures are logged. Nothing retries, and the user sees no change except the summary that the next turn loads.
+
+A user who returns during compaction gets no saving on that turn, which starts without the summary.
+A later turn on the branch loads the summary of its nearest ancestor, so a newer summary wins and a branch that forks before the response, such as a regenerated answer, never sees this one.

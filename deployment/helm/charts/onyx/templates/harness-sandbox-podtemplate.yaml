@@ -65,7 +65,7 @@ template:
       seccompProfile:
         type: RuntimeDefault
     initContainers:
-      # Proxy CA bundle and iptables lockdown (proxy only), as for Craft pods.
+      # Proxy CA bundle and iptables lockdown (proxy only).
       - name: sandbox-init
         image: {{ $image }}
         imagePullPolicy: {{ $pullPolicy }}

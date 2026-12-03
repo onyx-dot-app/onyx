@@ -41,23 +41,23 @@ from onyx.microvm.models import (
 from onyx.microvm.models import ExecEvent as DaemonExecEvent
 from onyx.microvm.registry import get_sandbox_placement
 from onyx.sandbox_proxy import approval_cache
-from onyx.server.features.build.sandbox import (
+from onyx.server.features.sandbox import (
     daemon_harness,
     harness_base,
     harness_factory,
 )
-from onyx.server.features.build.sandbox.exec_output import (
+from onyx.server.features.sandbox.exec_output import (
     ExecOutputBuffer,
 )
-from onyx.server.features.build.sandbox.firecracker import (
+from onyx.server.features.sandbox.firecracker import (
     harness_sandbox,
     harness_state,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.firecracker.models import ExecSessionTable
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.firecracker.models import ExecSessionTable
+from onyx.server.features.sandbox.harness_base import (
     EXEC_DEFAULT_ENV,
     ONYX_VM_FILES_ROOT,
     TOOL_RESULTS_ROOT,
@@ -72,7 +72,7 @@ from onyx.server.features.build.sandbox.harness_base import (
     session_relative_path,
     session_tool_results,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     CHAT_SKILLS_PATH,
     ExecCommandResult,
     ExecEvent,

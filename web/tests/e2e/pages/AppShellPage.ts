@@ -59,6 +59,15 @@ export class AppShellPage {
     ).toBeVisible();
   }
 
+  /** Clicks the logo in the sidebar header. It goes to the shown window's
+   * home, named "Home"; in the admin panel it goes to Chats. */
+  async clickLogo(name: "Home" | "Chats" = "Home"): Promise<void> {
+    await this.page
+      .locator(".opal-sidebar-header")
+      .getByRole("link", { name, exact: true })
+      .click();
+  }
+
   async hoverRailTab(window: RailWindow): Promise<void> {
     await this.railTab(window).hover();
   }

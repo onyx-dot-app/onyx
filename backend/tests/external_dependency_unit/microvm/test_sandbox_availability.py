@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from onyx.auth.users import current_user
 from onyx.cache.interface import CacheBackend
+from onyx.configs.sandbox_configs import SandboxRuntime
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
@@ -22,7 +23,6 @@ from onyx.microvm.generated.hostagent.v1 import hostagent_pb2
 from onyx.microvm.models import NodeStateReport, SandboxToolsOffReason
 from onyx.microvm.node_report import reconcile_node_report
 from onyx.microvm.registry import get_node_info, set_node_agent_address
-from onyx.server.features.build.configs import SandboxRuntime
 from onyx.server.features.microvm import admin_api
 from tests.external_dependency_unit.microvm.conftest import AddNode
 from tests.external_dependency_unit.microvm.fake_agent import (

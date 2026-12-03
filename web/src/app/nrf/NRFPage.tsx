@@ -54,7 +54,9 @@ import { SvgUser, SvgMenu, SvgAlertTriangle } from "@opal/icons";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import { ChatSidePanel } from "@/sections/chat/ChatSidePanel";
-import DocumentsSidebar from "@/sections/document-sidebar/DocumentsSidebar";
+import { SourcesPanel } from "@/sections/chat/SourcesPanel";
+import { panelContentDomId } from "@/sections/output-panel/PanelTabStrip";
+import { RIGHT_PANEL_SOURCES_TAB } from "@/lib/chat/rightPanel";
 import PreviewModal from "@/sections/modals/PreviewModal";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { paidTierGated } from "@/ce";
@@ -352,7 +354,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       availableAgents: availableAgents || [],
       activeAgent,
       existingChatSessionId,
-      selectedDocuments: [],
       searchParams: searchParams!,
       resetInputBar,
       restoreInputBar,
@@ -363,7 +364,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     existingChatSessionId,
     searchParams: searchParams!,
     firstMessage: undefined,
-    setSelectedDocuments: () => {}, // No-op: NRF doesn't support document selection
     setCurrentMessageFiles,
     chatSessionIdRef: { current: null },
     loadedIdSessionRef: { current: null },
@@ -687,10 +687,10 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
             shows={sourcesNodeId === null ? undefined : String(sourcesNodeId)}
             className="absolute end-0 top-0 z-20"
           >
-            <DocumentsSidebar
+            <SourcesPanel
               setPresentingDocument={setPresentingDocument}
-              closeSidebar={handleDocumentSidebarClose}
-              selectedDocuments={[]}
+              id={panelContentDomId(RIGHT_PANEL_SOURCES_TAB)}
+              onClose={handleDocumentSidebarClose}
             />
           </ChatSidePanel>
 

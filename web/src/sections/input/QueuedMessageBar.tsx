@@ -9,7 +9,7 @@ import { QueuedMessage } from "@/app/app/types";
 import type { PendingChatMessage } from "@/lib/chat/types";
 
 interface QueuedMessageBarProps {
-  /** Craft's local queue or the chat's server-owned pending messages. */
+  /** A local queue or the chat's server-owned pending messages. */
   messages: readonly (QueuedMessage | PendingChatMessage)[];
   highlightedId: (QueuedMessage | PendingChatMessage)["id"] | null;
   onDiscard: (index: number) => void;

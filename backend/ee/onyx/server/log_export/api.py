@@ -31,12 +31,14 @@ from ee.onyx.server.log_export.storage import (
 from onyx import __version__
 from onyx.auth.permissions import require_permission
 from onyx.background.celery.versioned_apps.client import app as client_app
-from onyx.configs.app_configs import CACHE_BACKEND, ENABLE_CONVERSION_STAGE
+from onyx.configs.app_configs import CACHE_BACKEND
 from onyx.configs.constants import (
+    CELERY_WORKER_QUEUES,
     CacheBackendType,
     OnyxCeleryPriority,
     OnyxCeleryQueues,
     OnyxCeleryTask,
+    OnyxCeleryWorker,
 )
 from onyx.db.enums import Permission
 from onyx.db.models import User
@@ -110,26 +112,14 @@ class _ExpiringLock:
 
 API_SERVER_WORKER_NAME = "api_server"
 
-# One collector task per worker type, each routed to a queue that worker
-# consumes (queue assignments in ``backend/supervisord.conf``).
-WORKER_COLLECT_QUEUES: dict[str, str] = {
-    "primary": OnyxCeleryQueues.PRIMARY,
-    "light": OnyxCeleryQueues.VESPA_METADATA_SYNC,
-    "heavy": OnyxCeleryQueues.CSV_GENERATION,
-    "docprocessing": OnyxCeleryQueues.DOCPROCESSING,
-    "docfetching": OnyxCeleryQueues.CONNECTOR_DOC_FETCHING,
-    "user_file_processing": OnyxCeleryQueues.USER_FILE_PROCESSING,
-    "scheduled_tasks": OnyxCeleryQueues.SCHEDULED_TASKS,
-    "monitoring": OnyxCeleryQueues.MONITORING,
-    # The docconversion worker runs only with the conversion stage. An export
-    # waits for each worker that it asks, so it asks this one only then. On
-    # Kubernetes, the API server does not get the setting; the Kubernetes
-    # collection reads that worker's logs.
-    **(
-        {"docconversion": OnyxCeleryQueues.DOCCONVERSION}
-        if ENABLE_CONVERSION_STAGE
-        else {}
-    ),
+# One collector task per worker type, routed to the first queue that worker
+# consumes, except heavy below.
+WORKER_COLLECT_QUEUES: dict[OnyxCeleryWorker, str] = {
+    worker: queues[0] for worker, queues in CELERY_WORKER_QUEUES.items()
+} | {
+    # The heavy worker's first queue, connector_pruning, can hold a long
+    # backlog. csv_generation usually holds less.
+    OnyxCeleryWorker.HEAVY: OnyxCeleryQueues.CSV_GENERATION,
 }
 
 # Covers every replica, stdout, and crashed containers, which file collection

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import threading
 import time
-from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -12,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from onyx.db.enums import PluginInstallationPolicy, SkillSharePermission
 from onyx.db.models import (
+    Marketplace,
     Plugin,
     Plugin__User,
     Plugin__UserGroup,
@@ -22,7 +22,7 @@ from onyx.db.plugin import (
     publish_plugin__no_commit,
 )
 from onyx.db.skill import (
-    enable_new_skill_if_name_available__no_commit,
+    enable_new_skill__no_commit,
     is_published,
     list_runtime_skills_for_user,
     replace_skill_bundle,
@@ -47,7 +47,6 @@ from tests.external_dependency_unit.craft.db_helpers import (
     make_skill,
     make_user,
     set_current_version_validity,
-    set_plugin_created_at,
     share_skill_with_group,
     share_skill_with_user,
 )
@@ -107,7 +106,7 @@ def test_skill_user_states_resolve_defaults_and_visibility(
     assert states[built_in.id].can_toggle is False
 
 
-def test_new_skill_is_enabled_only_when_name_is_available(
+def test_a_new_skill_turns_on_when_another_skill_has_its_name(
     db_session: Session,
 ) -> None:
     user = make_user(db_session)
@@ -120,12 +119,9 @@ def test_new_skill_is_enabled_only_when_name_is_available(
         marketplace_id=make_org_marketplace(db_session),
     )
 
-    assert enable_new_skill_if_name_available__no_commit(
-        first_skill, user.id, db_session
-    )
-    assert not enable_new_skill_if_name_available__no_commit(
-        second_skill, user.id, db_session
-    )
+    enable_new_skill__no_commit(first_skill.id, user.id, db_session)
+    enable_new_skill__no_commit(second_skill.id, user.id, db_session)
+
     assert set(
         db_session.scalars(
             select(UserPluginPreference.plugin_id).where(
@@ -134,7 +130,7 @@ def test_new_skill_is_enabled_only_when_name_is_available(
                 UserPluginPreference.enabled.is_(True),
             )
         )
-    ) == {first_skill.id}
+    ) == {first_skill.id, second_skill.id}
 
 
 def test_private_skill_requires_an_owner(db_session: Session) -> None:
@@ -328,92 +324,36 @@ def test_transfer_skill_ownership_preserves_new_owner_selection(
     )
 
 
-def test_same_name_skills_switch_atomically_per_user(db_session: Session) -> None:
-    first_user = make_user(db_session)
-    second_user = make_user(db_session)
+def test_same_name_skills_both_turn_on_and_load_under_their_sources(
+    db_session: Session,
+) -> None:
+    user = make_user(db_session)
     name = f"shared-name-{uuid4().hex[:8]}"
-    first_skill = make_skill(db_session, name=name, is_public=True)
-    second_skill = make_skill(
-        db_session,
-        name=name,
-        is_public=True,
-        marketplace_id=make_org_marketplace(db_session),
+    library_skill = make_skill(db_session, name=name, is_public=True)
+    marketplace_id = make_org_marketplace(db_session)
+    marketplace_skill = make_skill(
+        db_session, name=name, is_public=True, marketplace_id=marketplace_id
     )
+    marketplace = db_session.get(Marketplace, marketplace_id)
+    assert marketplace is not None
 
-    set_skill_enabled_for_user(
-        skill_id=first_skill.id,
-        enabled=True,
-        user=first_user,
-        db_session=db_session,
-    )
-    set_skill_enabled_for_user(
-        skill_id=first_skill.id,
-        enabled=True,
-        user=first_user,
-        db_session=db_session,
-    )
-    set_skill_enabled_for_user(
-        skill_id=second_skill.id,
-        enabled=True,
-        user=second_user,
-        db_session=db_session,
-    )
-
-    assert {
-        skill.id
-        for skill in list_runtime_skills_for_user(
-            user=first_user,
-            db_session=db_session,
-        )
-        if skill.name == name
-    } == {first_skill.id}
-    assert {
-        skill.id
-        for skill in list_runtime_skills_for_user(
-            user=second_user,
-            db_session=db_session,
-        )
-        if skill.name == name
-    } == {second_skill.id}
-
-    with pytest.raises(OnyxError) as exc_info:
+    for skill in (library_skill, marketplace_skill):
         set_skill_enabled_for_user(
-            skill_id=second_skill.id,
-            enabled=True,
-            user=first_user,
-            db_session=db_session,
+            skill_id=skill.id, enabled=True, user=user, db_session=db_session
         )
-    assert exc_info.value.error_code == OnyxErrorCode.SKILL_NAME_CONFLICT
-    assert set(
-        db_session.scalars(
-            select(UserPluginPreference.plugin_id).where(
-                UserPluginPreference.user_id == first_user.id,
-                UserPluginPreference.plugin_id.in_([first_skill.id, second_skill.id]),
-                UserPluginPreference.enabled.is_(True),
-            )
-        )
-    ) == {first_skill.id}
 
-    set_skill_enabled_for_user(
-        skill_id=second_skill.id,
-        enabled=True,
-        replace_conflict=True,
-        user=first_user,
-        db_session=db_session,
-    )
-
-    preferences = list(
-        db_session.scalars(
-            select(UserPluginPreference)
-            .where(UserPluginPreference.user_id == first_user.id)
-            .where(
-                UserPluginPreference.plugin_id.in_([first_skill.id, second_skill.id])
-            )
-        )
-    )
     assert {
-        preference.plugin_id for preference in preferences if preference.enabled
-    } == {second_skill.id}
+        runtime.id: [folder.name for folder in runtime.folders]
+        for runtime in list_runtime_skills_for_user(user=user, db_session=db_session)
+        if runtime.name == name
+    } == {
+        library_skill.id: [f"organization-library:{name}"],
+        marketplace_skill.id: [f"{marketplace.name}:{name}"],
+    }
+    states = skill_user_states(
+        user, [library_skill.id, marketplace_skill.id], db_session
+    )
+    assert all(state.enabled and state.name_in_use is None for state in states.values())
 
 
 def test_disabling_skill_records_opt_out(db_session: Session) -> None:
@@ -565,50 +505,6 @@ def test_installation_policies_preserve_choices_through_updates(
     assert skill_user_states(user, [skill.id], db_session)[skill.id].enabled
 
 
-def test_automatic_skill_name_conflicts(db_session: Session) -> None:
-    user = make_user(db_session)
-    name = f"policy-conflict-{uuid4().hex[:8]}"
-    optional = make_skill(db_session, name=name, is_public=True)
-    automatic = make_skill(
-        db_session,
-        name=name,
-        is_public=True,
-        marketplace_id=make_org_marketplace(db_session),
-    )
-    # Of two published skills with one name, the older one runs.
-    set_plugin_created_at(db_session, optional.id, datetime(2025, 1, 1, tzinfo=UTC))
-    set_skill_enabled_for_user(
-        skill_id=optional.id, enabled=True, user=user, db_session=db_session
-    )
-    set_skill_installation_policy(
-        automatic, PluginInstallationPolicy.DEFAULT, db_session
-    )
-    states = skill_user_states(user, [optional.id, automatic.id], db_session)
-    assert states[optional.id].enabled and not states[automatic.id].enabled
-    set_skill_installation_policy(
-        automatic, PluginInstallationPolicy.REQUIRED, db_session
-    )
-    states = skill_user_states(user, [optional.id, automatic.id], db_session)
-    assert not states[optional.id].enabled and states[automatic.id].enabled
-    with pytest.raises(OnyxError) as error:
-        set_skill_enabled_for_user(
-            skill_id=optional.id,
-            enabled=True,
-            replace_conflict=True,
-            user=user,
-            db_session=db_session,
-        )
-    assert error.value.error_code == OnyxErrorCode.SKILL_NAME_CONFLICT
-    set_skill_installation_policy(
-        optional, PluginInstallationPolicy.DEFAULT, db_session
-    )
-    states = skill_user_states(user, [optional.id, automatic.id], db_session)
-    assert not states[optional.id].enabled and states[automatic.id].enabled
-    set_skill_installation_policy(optional, None, db_session)
-    set_skill_installation_policy(automatic, None, db_session)
-    assert skill_user_states(user, [optional.id], db_session)[optional.id].enabled
-
-
 @pytest.mark.parametrize(
     "policy", [PluginInstallationPolicy.DEFAULT, PluginInstallationPolicy.REQUIRED]
 )
@@ -649,203 +545,6 @@ def test_installation_policy_follows_invited_users_and_groups(
             row.id
             for row in list_runtime_skills_for_user(user=user, db_session=db_session)
         }
-
-
-def test_replacing_default_skill_remembers_opt_out(db_session: Session) -> None:
-    user = make_user(db_session)
-    name = f"default-replace-{uuid4().hex[:8]}"
-    default = make_skill(db_session, name=name, is_public=True)
-    other = make_skill(
-        db_session,
-        name=name,
-        is_public=True,
-        marketplace_id=make_org_marketplace(db_session),
-    )
-    set_skill_installation_policy(default, PluginInstallationPolicy.DEFAULT, db_session)
-    with pytest.raises(OnyxError):
-        set_skill_enabled_for_user(
-            skill_id=other.id, enabled=True, user=user, db_session=db_session
-        )
-    set_skill_enabled_for_user(
-        skill_id=other.id,
-        enabled=True,
-        replace_conflict=True,
-        user=user,
-        db_session=db_session,
-    )
-    set_skill_enabled_for_user(
-        skill_id=other.id, enabled=False, user=user, db_session=db_session
-    )
-    states = skill_user_states(user, [default.id, other.id], db_session)
-    assert not states[default.id].enabled
-    assert not states[other.id].enabled
-
-
-@pytest.mark.parametrize("share_via_group", [False, True])
-def test_published_default_keeps_its_name_over_a_shared_selection(
-    db_session: Session, share_via_group: bool
-) -> None:
-    """Name order: a published skill wins over a shared one, also when the
-    user turned the shared one on. The hidden choice stays saved."""
-    owner = make_user(db_session)
-    user = make_user(db_session)
-    selected = make_skill(db_session, is_public=False, author_user_id=owner.id)
-    group = make_group(db_session)
-    if share_via_group:
-        add_user_to_group(db_session, user, group)
-        share_skill_with_group(db_session, selected, group)
-    else:
-        share_skill_with_user(db_session, selected, user)
-    set_skill_enabled_for_user(
-        skill_id=selected.id, enabled=True, user=user, db_session=db_session
-    )
-    default = make_skill(db_session, name=selected.name, is_public=True)
-    set_skill_installation_policy(default, PluginInstallationPolicy.DEFAULT, db_session)
-
-    def runtime_ids() -> set[UUID]:
-        return {
-            skill.id
-            for skill in list_runtime_skills_for_user(user=user, db_session=db_session)
-        }
-
-    states = skill_user_states(user, [default.id, selected.id], db_session)
-    assert states[default.id].enabled
-    assert not states[selected.id].enabled
-    assert default.id in runtime_ids() and selected.id not in runtime_ids()
-
-    replace_skill_shares(
-        skill=selected, user_shares={}, group_shares={}, db_session=db_session
-    )
-    assert skill_user_states(user, [default.id], db_session)[default.id].enabled
-    assert default.id in runtime_ids() and selected.id not in runtime_ids()
-    preference = db_session.get(UserPluginPreference, (user.id, selected.id))
-    assert preference is not None and preference.enabled
-
-
-def test_replacement_clears_effective_default_and_keeps_hidden_choice(
-    db_session: Session,
-) -> None:
-    """A switch turns off the visible same-name skill only. The kept choice of
-    a skill the user can no longer see neither blocks it nor changes."""
-    user = make_user(db_session)
-    owner = make_user(db_session)
-    previous = make_skill(db_session, is_public=False, author_user_id=owner.id)
-    share_skill_with_user(db_session, previous, user)
-    set_skill_enabled_for_user(
-        skill_id=previous.id, enabled=True, user=user, db_session=db_session
-    )
-    default = make_skill(db_session, name=previous.name, is_public=True)
-    replacement = make_skill(
-        db_session,
-        name=previous.name,
-        is_public=True,
-        marketplace_id=make_org_marketplace(db_session),
-    )
-    set_skill_installation_policy(default, PluginInstallationPolicy.DEFAULT, db_session)
-    replace_skill_shares(
-        skill=previous, user_shares={}, group_shares={}, db_session=db_session
-    )
-    assert skill_user_states(user, [default.id], db_session)[default.id].enabled
-    set_skill_enabled_for_user(
-        skill_id=replacement.id,
-        enabled=True,
-        replace_conflict=True,
-        user=user,
-        db_session=db_session,
-    )
-    default_choice = db_session.get(UserPluginPreference, (user.id, default.id))
-    assert default_choice is not None and not default_choice.enabled
-    hidden_choice = db_session.get(UserPluginPreference, (user.id, previous.id))
-    assert hidden_choice is not None and hidden_choice.enabled
-    set_skill_enabled_for_user(
-        skill_id=replacement.id, enabled=False, user=user, db_session=db_session
-    )
-    set_skill_enabled_for_user(
-        skill_id=default.id, enabled=False, user=user, db_session=db_session
-    )
-    share_skill_with_user(db_session, previous, user)
-    assert skill_user_states(user, [previous.id], db_session)[previous.id].enabled
-    set_skill_enabled_for_user(
-        skill_id=previous.id, enabled=False, user=user, db_session=db_session
-    )
-    assert not any(
-        state.enabled
-        for state in skill_user_states(
-            user, [previous.id, default.id, replacement.id], db_session
-        ).values()
-    )
-
-
-def test_creation_does_not_displace_default_skill(db_session: Session) -> None:
-    user = make_user(db_session)
-    default = make_skill(db_session, is_public=True)
-    set_skill_installation_policy(default, PluginInstallationPolicy.DEFAULT, db_session)
-    new = make_skill(db_session, name=default.name, author_user_id=user.id)
-    assert not enable_new_skill_if_name_available__no_commit(new, user.id, db_session)
-    assert db_session.get(UserPluginPreference, (user.id, new.id)) is None
-    assert skill_user_states(user, [default.id], db_session)[default.id].enabled
-
-
-def test_same_name_switch_locks_plugins_in_id_order(db_session: Session) -> None:
-    user = make_user(db_session)
-    name = f"lock-order-{uuid4().hex[:8]}"
-    lower, higher = sorted(
-        (
-            make_skill(
-                db_session, name=name, is_public=True, marketplace_id=marketplace_id
-            )
-            for marketplace_id in (None, make_org_marketplace(db_session))
-        ),
-        key=lambda skill: skill.id,
-    )
-    set_skill_enabled_for_user(
-        skill_id=lower.id, enabled=True, user=user, db_session=db_session
-    )
-    db_session.commit()
-
-    # Hold the lower plugin, then switch to the higher skill.
-    lock_plugin(lower.id, db_session)
-    holder_pid = db_session.scalar(text("SELECT pg_backend_pid()"))
-    errors: list[Exception] = []
-
-    def switch() -> None:
-        with Session(bind=db_session.get_bind()) as switch_session:
-            try:
-                switch_session.execute(text("SET LOCAL lock_timeout = '10s'"))
-                set_skill_enabled_for_user(
-                    skill_id=higher.id,
-                    enabled=True,
-                    replace_conflict=True,
-                    user=user,
-                    db_session=switch_session,
-                )
-                switch_session.commit()
-            except Exception as error:
-                errors.append(error)
-
-    switcher = threading.Thread(target=switch)
-    switcher.start()
-    try:
-        with Session(bind=db_session.get_bind()) as probe:
-            deadline = time.monotonic() + 10
-            while not probe.scalar(
-                text(
-                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
-                    "WHERE :pid = ANY(pg_blocking_pids(pid)))"
-                ),
-                {"pid": holder_pid},
-            ):
-                assert time.monotonic() < deadline, "The switch did not wait."
-                time.sleep(0.05)
-            # The waiting switch holds no plugin with a higher id.
-            probe.execute(text("SET LOCAL lock_timeout = '200ms'"))
-            assert lock_plugin(higher.id, probe) is not None
-            probe.rollback()
-    finally:
-        db_session.rollback()
-        switcher.join(timeout=15)
-    assert not switcher.is_alive(), "The switch did not finish."
-    assert not errors
 
 
 def test_toggle_rechecks_a_setting_committed_while_it_waited(
@@ -904,63 +603,6 @@ def _wait_until_blocked_by(holder: Session, pid: int, message: str) -> None:
         ):
             assert time.monotonic() < deadline, message
             time.sleep(0.05)
-
-
-def test_opposite_same_name_switches_do_not_deadlock(db_session: Session) -> None:
-    switching_user = make_user(db_session)
-    other_user = make_user(db_session)
-    name = f"opposite-{uuid4().hex[:8]}"
-    lower, higher = sorted(
-        (
-            make_skill(
-                db_session, name=name, is_public=True, marketplace_id=marketplace_id
-            )
-            for marketplace_id in (None, make_org_marketplace(db_session))
-        ),
-        key=lambda skill: skill.id,
-    )
-    set_skill_enabled_for_user(
-        skill_id=lower.id, enabled=True, user=switching_user, db_session=db_session
-    )
-    db_session.commit()
-
-    # The other user's switch to the lower skill holds the lower plugin and
-    # next inserts its first preference for the higher skill.
-    lock_plugin(lower.id, db_session)
-    holder_pid = db_session.scalar(text("SELECT pg_backend_pid()"))
-    errors: list[Exception] = []
-
-    def switch() -> None:
-        with Session(bind=db_session.get_bind()) as switch_session:
-            try:
-                switch_session.execute(text("SET LOCAL lock_timeout = '10s'"))
-                set_skill_enabled_for_user(
-                    skill_id=higher.id,
-                    enabled=True,
-                    replace_conflict=True,
-                    user=switching_user,
-                    db_session=switch_session,
-                )
-                switch_session.commit()
-            except Exception as error:
-                errors.append(error)
-
-    switcher = threading.Thread(target=switch)
-    switcher.start()
-    try:
-        _wait_until_blocked_by(db_session, holder_pid, "The switch did not wait.")
-        db_session.execute(text("SET LOCAL lock_timeout = '5s'"))
-        db_session.add(
-            UserPluginPreference(
-                user_id=other_user.id, plugin_id=higher.id, enabled=False
-            )
-        )
-        db_session.flush()
-    finally:
-        db_session.rollback()
-        switcher.join(timeout=15)
-    assert not switcher.is_alive(), "The switch did not finish."
-    assert not errors
 
 
 def test_publish_rename_retries_when_a_concurrent_write_takes_the_name(
@@ -1032,7 +674,7 @@ def test_creation_serializes_with_toggle_preference_writes(db_session: Session) 
     existing = make_skill(db_session, is_public=True)
     db_session.commit()
     new = make_skill(db_session, name=existing.name, author_user_id=user.id)
-    assert enable_new_skill_if_name_available__no_commit(new, user.id, db_session)
+    enable_new_skill__no_commit(new.id, user.id, db_session)
     # A toggle cannot pass its user lock while creation's preference is uncommitted.
     with Session(bind=db_session.get_bind()) as toggle_session:
         toggle_session.execute(text("SET LOCAL lock_timeout = '100ms'"))
@@ -1044,11 +686,12 @@ def test_creation_serializes_with_toggle_preference_writes(db_session: Session) 
         assert "FOR NO KEY UPDATE" in locked.value.statement
     db_session.commit()
     with Session(bind=db_session.get_bind()) as toggle_session:
-        with pytest.raises(OnyxError) as error:
-            set_skill_enabled_for_user(
-                skill_id=existing.id, enabled=True, user=user, db_session=toggle_session
-            )
-        assert error.value.error_code == OnyxErrorCode.SKILL_NAME_CONFLICT
+        set_skill_enabled_for_user(
+            skill_id=existing.id, enabled=True, user=user, db_session=toggle_session
+        )
+        toggle_session.commit()
+    states = skill_user_states(user, [existing.id, new.id], db_session)
+    assert states[existing.id].enabled and states[new.id].enabled
 
 
 def test_ownerless_public_skill_stays_published(
@@ -1062,11 +705,11 @@ def test_ownerless_public_skill_stays_published(
     assert is_published(skill, db_session)
 
 
-def test_required_skill_that_cannot_run_does_not_hold_its_name(
+def test_required_skill_that_cannot_run_does_not_load(
     db_session: Session,
 ) -> None:
-    """A Required skill whose version is not valid does not load, so the
-    user's own skill with that name can be turned off and on again."""
+    """A Required skill whose version is not valid does not load. The user's
+    own skill with the same name toggles and loads alone."""
     user = make_user(db_session, standard_account=True)
     name = f"app-name-{uuid4().hex[:8]}"
     required = make_skill(db_session, name=name, is_public=True)
@@ -1086,23 +729,3 @@ def test_required_skill_that_cannot_run_does_not_hold_its_name(
         for runtime in list_runtime_skills_for_user(user=user, db_session=db_session)
         if runtime.name == name
     ] == [own.id]
-
-
-def test_hidden_enabled_choice_does_not_block_a_toggle(db_session: Session) -> None:
-    """A user who turned on a shared skill and lost the share can turn on
-    their own skill with the same name."""
-    user = make_user(db_session, standard_account=True)
-    owner = make_user(db_session, standard_account=True)
-    name = f"hidden-{uuid4().hex[:8]}"
-    shared = make_skill(db_session, name=name, author_user_id=owner.id)
-    share_skill_with_user(db_session, shared, user, SkillSharePermission.VIEWER)
-    set_skill_enabled_for_user(
-        skill_id=shared.id, enabled=True, user=user, db_session=db_session
-    )
-    replace_skill_shares(skill=shared, user_shares={}, db_session=db_session)
-
-    own = make_skill(db_session, name=name, author_user_id=user.id)
-    set_skill_enabled_for_user(
-        skill_id=own.id, enabled=True, user=user, db_session=db_session
-    )
-    assert skill_user_states(user, [own.id], db_session)[own.id].enabled

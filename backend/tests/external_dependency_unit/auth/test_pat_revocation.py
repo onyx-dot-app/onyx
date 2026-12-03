@@ -73,7 +73,6 @@ async def test_admin_reset_revokes_all_user_pats(
 ) -> None:
     user, bystander = users
     user_token = _mint_pat(db_session, user, PatType.USER)
-    craft_token = _mint_pat(db_session, user, PatType.CRAFT)
     bystander_token = _mint_pat(db_session, bystander, PatType.USER)
     assert await _pat_is_valid(user_token)
 
@@ -82,9 +81,8 @@ async def test_admin_reset_revokes_all_user_pats(
         await UserManager(user_db).reset_password_as_admin(user.id)
 
     assert not await _pat_is_valid(user_token)
-    assert not await _pat_is_valid(craft_token)
     assert await _pat_is_valid(bystander_token)
-    assert _revoked_flags(db_session, user) == [True, True]
+    assert _revoked_flags(db_session, user) == [True]
 
 
 @pytest.mark.asyncio

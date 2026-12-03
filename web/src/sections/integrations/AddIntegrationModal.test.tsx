@@ -186,6 +186,95 @@ describe("MCP server", () => {
     ).not.toBeInTheDocument();
   });
 
+  test("client credentials send the client for one organization sign-in", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations": makeDetail({ id: 13 }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "mcp_server" });
+    await fillConnect(
+      user,
+      "Pendo",
+      add.mcp.url.title,
+      "https://mcp.example.com/mcp"
+    );
+    await screen.findByText(add.mcp.probe.oauth);
+    await user.click(
+      screen.getByRole("button", { name: `Expand ${add.advanced}` })
+    );
+
+    // Each user signs in on their own, so client credentials do not fit.
+    await user.click(
+      screen.getByRole("combobox", { name: copy.signIn.method.title })
+    );
+    await screen.findByRole("option", { name: copy.signIn.method.oauth2 });
+    expect(
+      screen.queryByRole("option", {
+        name: copy.signIn.method.clientCredentials,
+      })
+    ).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(
+      screen.getByRole("combobox", { name: copy.signIn.mode.title })
+    );
+    await user.click(
+      await screen.findByRole("option", { name: copy.signIn.mode.shared })
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: copy.signIn.method.title })
+    );
+    await user.click(
+      await screen.findByRole("option", {
+        name: copy.signIn.method.clientCredentials,
+      })
+    );
+
+    expect(
+      screen.queryByRole("textbox", {
+        name: copy.signIn.oauth.authorizationUrl,
+      })
+    ).not.toBeInTheDocument();
+    // The token URL starts as the one the server check discovered.
+    const tokenUrl = screen.getByRole("textbox", {
+      name: copy.signIn.oauth.tokenUrl,
+    });
+    expect(tokenUrl).toHaveValue("https://mcp.example.com/token");
+    await user.clear(tokenUrl);
+    await user.type(tokenUrl, "https://auth.example.com/oauth/v1/token");
+    await user.type(
+      screen.getByRole("textbox", { name: copy.signIn.oauth.clientId }),
+      "client-1"
+    );
+    await user.type(
+      screen.getByLabelText(copy.signIn.oauth.clientSecret),
+      "secret-1"
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: copy.signIn.oauth.scopes.title }),
+      "mcp:tools mcp:resources"
+    );
+    await submit(user);
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        auth_mode: "shared",
+        auth_method: "client_credentials",
+        header_template: null,
+        oauth_client: {
+          provider_mode: "manual",
+          token_url: "https://auth.example.com/oauth/v1/token",
+          client_id: "client-1",
+          client_secret: "secret-1",
+          scopes: ["mcp:tools", "mcp:resources"],
+        },
+      })
+    );
+  });
+
   test("Continue checks an unreachable server again after Back", async () => {
     mockProbe
       .mockResolvedValueOnce({

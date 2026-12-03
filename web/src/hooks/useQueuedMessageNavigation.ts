@@ -35,7 +35,7 @@ export interface QueuedMessageNavigation {
   handleKeyDown: (event: KeyboardEvent<HTMLDivElement>) => boolean;
 }
 
-/** Queue navigation shared with Craft; Enter sends immediately when supported, otherwise edits. */
+/** Queue navigation; Enter sends immediately when supported, otherwise edits. */
 export function useQueuedMessageNavigation({
   messages,
   inputIsEmpty,

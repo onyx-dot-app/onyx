@@ -187,6 +187,8 @@ Each provider has its own adapter in `providers/`:
 | `noop.py` | `NoOpPromptCacheProvider` | Adds no cache markers, for implicit caching (Gemini) and unsupported providers |
 
 Each adapter implements `prepare_messages_for_caching()`, which combines the prefix and suffix and adds cache markers where the provider supports them.
+Each adapter also gives `cache_lifetime_seconds()`: 300 for the Anthropic adapter, 1800 for OpenAI models on endpoints with explicit breakpoints, and none for implicit caching.
+Chat compacts an idle chat shortly before that lifetime ends when the compaction costs at most half of the cache write it saves the next turn (`onyx/chat/COMPRESSION.md`).
 
 ## Best Practices
 

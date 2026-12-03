@@ -164,7 +164,7 @@ function useStepListScroll(isRunning: boolean) {
 }
 
 /**
- * One run of steps as a card, the same in chat and Craft: the run header
+ * One run of steps as a card: the run header
  * across the top (working or finished), and the steps below it on the rail.
  * A stopped run reads as finished: the answer already says it stopped. Every run folds; it is open while it works and folds once text
  * follows it.

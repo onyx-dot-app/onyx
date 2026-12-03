@@ -1,7 +1,7 @@
 import type {
   ScheduledTaskCreateBody,
   ScheduledTaskPatchBody,
-} from "@/app/craft/v1/tasks/types";
+} from "@/lib/scheduledTasks/taskTypes";
 import { errorHandlingFetcher, parseErrorDetail } from "@/lib/fetcher";
 import type {
   ScheduledRunListResponse,

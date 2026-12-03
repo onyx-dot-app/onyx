@@ -1,7 +1,6 @@
 import { OnyxDocument } from "@/lib/search/types";
 import { getSourceDisplayName } from "@/lib/connectors/utils";
 import { SubQuestionDetail } from "@/app/app/types";
-import { StreamingCitation } from "@/app/app/services/streamingModels";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { SourceInfo } from "./SourceTagDetailsCard";
 
@@ -16,7 +15,7 @@ function truncateText(str: string, maxLength: number): string {
  * Convert an OnyxDocument to a SourceInfo object for use with SourceTag
  */
 export function documentToSourceInfo(doc: OnyxDocument): SourceInfo {
-  const sourceType = doc.source_type as ValidSources;
+  const sourceType = doc.source_type;
 
   return {
     id: doc.document_id,
@@ -50,43 +49,10 @@ export function questionToSourceInfo(
 }
 
 /**
- * Convert an array of citations and document map to SourceInfo array
- * Used for end-of-message Sources tag
- */
-export function citationsToSourceInfoArray(
-  citations: StreamingCitation[],
-  documentMap: Map<string, OnyxDocument>
-): SourceInfo[] {
-  const sources: SourceInfo[] = [];
-  const seenDocIds = new Set<string>();
-
-  for (const citation of citations) {
-    if (seenDocIds.has(citation.document_id)) continue;
-
-    const doc = documentMap.get(citation.document_id);
-    if (doc) {
-      seenDocIds.add(citation.document_id);
-      sources.push(documentToSourceInfo(doc));
-    }
-  }
-
-  // Fallback: if no citations but we have documents, use first few documents
-  if (sources.length === 0 && documentMap.size > 0) {
-    const entries = Array.from(documentMap.entries());
-    for (const [, doc] of entries) {
-      sources.push(documentToSourceInfo(doc));
-      if (sources.length >= 3) break;
-    }
-  }
-
-  return sources;
-}
-
-/**
  * Get a display name for a source, used for inline citations
  */
 export function getDisplayNameForSource(doc: OnyxDocument): string {
-  const sourceType = doc.source_type as ValidSources;
+  const sourceType = doc.source_type;
 
   if (sourceType === ValidSources.Web || doc.is_internet) {
     return truncateText(doc.semantic_identifier || "", MAX_TITLE_LENGTH);

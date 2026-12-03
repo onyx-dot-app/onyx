@@ -1,15 +1,25 @@
-import type { PluginNeed } from "@/lib/plugins/types";
+import type { PluginNeed, PluginUnusedPart } from "@/lib/plugins/types";
 import type { SkillInstallationPolicy } from "@/lib/skills/types";
 
 export type MarketplaceScope = "personal" | "company";
 
-export type MarketplaceEntryStatus = "ok" | "blocked" | "not_supported";
+/** `checked_during_sync` marks a preview entry that the preview did not build
+ * and the sync reads: an entry from another repository, or a local entry past
+ * the preview's read budget. */
+export type MarketplaceEntryStatus =
+  | "ok"
+  | "blocked"
+  | "not_supported"
+  | "checked_during_sync";
+
+/** The status of an entry that a sync read. */
+export type SyncedEntryStatus = Exclude<
+  MarketplaceEntryStatus,
+  "checked_during_sync"
+>;
 
 /** A reason the web translates; `reason` keeps the English text. */
-export type MarketplaceReasonCode =
-  | "skills_and_mcp_only"
-  | "external_repository_limit"
-  | "external_repository_limit_without_login";
+export type MarketplaceReasonCode = "skills_and_mcp_only" | "sync_limit";
 
 /** A company marketplace default can be REQUIRED, as in Claude. */
 export type MarketplaceDefaultPolicy = SkillInstallationPolicy;
@@ -35,9 +45,14 @@ export interface MarketplacePreviewSkill {
 export interface MarketplacePreviewEntry {
   key: string;
   path: string | null;
+  /** The other repository ("owner/repo") of an entry from another
+   * repository; null for every other entry. */
+  source: string | null;
   status: MarketplaceEntryStatus;
   reason: string | null;
   reason_code: MarketplaceReasonCode | null;
+  /** The parts Onyx does not run yet, for `skills_and_mcp_only`. */
+  unused_parts: PluginUnusedPart[];
   description: string | null;
   version: string | null;
   skills: MarketplacePreviewSkill[];
@@ -88,9 +103,11 @@ export interface MarketplaceSummary {
 export interface MarketplaceEntry {
   key: string;
   path: string | null;
-  status: MarketplaceEntryStatus;
+  status: SyncedEntryStatus;
   reason: string | null;
   reason_code: MarketplaceReasonCode | null;
+  /** The parts Onyx does not run yet, for `skills_and_mcp_only`. */
+  unused_parts: PluginUnusedPart[];
   plugin_id: string | null;
 }
 

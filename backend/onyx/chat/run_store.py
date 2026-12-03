@@ -1056,6 +1056,20 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         response_id = int(owned.run.id)
         display = None
         if snapshot.parent_run_id is not None and snapshot.status.is_terminal:
+            requested = self.cache.get(_stop_key(response_id))
+            reason: CancelReason = "user" if requested == b"user" else "requested"
+            if requested is not None and (
+                reason == "user" or snapshot.status != RunStatus.CANCELLED
+            ):
+                # The control poll reads Stop late, so a run can finish, or
+                # cancel for another reason, after Stop returned. A user Stop
+                # still wins: its result wakes no agent.
+                snapshot = snapshot.model_copy(
+                    update={
+                        "status": RunStatus.CANCELLED,
+                        "failure": cancellation_failure(reason),
+                    }
+                )
             display = project_response(
                 snapshot,
                 tool_ids={

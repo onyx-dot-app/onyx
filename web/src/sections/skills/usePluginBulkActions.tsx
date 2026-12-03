@@ -19,7 +19,6 @@ import {
   SvgXCircle,
 } from "@opal/icons";
 import {
-  isDisableTarget,
   usePluginBulkSelection,
   type PluginNoun,
   type PluginEnablement,
@@ -97,7 +96,7 @@ export function usePluginBulkActions({
       onSelect: () => void run("enable"),
     });
   }
-  if (toggleableItems.some(isDisableTarget)) {
+  if (toggleableItems.some((item) => item.enabled)) {
     toggleActions.push({
       kind: "action",
       id: "disable",

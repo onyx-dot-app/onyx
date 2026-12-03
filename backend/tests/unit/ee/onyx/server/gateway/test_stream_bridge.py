@@ -74,7 +74,7 @@ def test_disconnect_records_trailing_usage(
     ):
         worker(
             llm=llm,
-            flow=LLMFlow.CRAFT_LLM_GENERATION,
+            flow=LLMFlow.LLM_GATEWAY,
             messages=[],
             tools=None,
             tool_choice=None,

@@ -29,6 +29,7 @@ from onyx.chat.run_store import (
     interrupt_ownerless_responses,
 )
 from onyx.configs.constants import NotificationType, OnyxCeleryTask
+from onyx.configs.sandbox_configs import SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ScheduledTaskErrorClass,
@@ -53,7 +54,6 @@ from onyx.db.scheduled_task import (
     sync_chat_run__no_commit,
 )
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
-from onyx.server.features.build.timeouts import SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS
 
 # --- Tunables -----------------------------------------------------------------
 

@@ -35,12 +35,12 @@
 }
 
 /* The inner padding sits inside the ShadowDiv, so its scroll gradients span
-   the bordered box edge to edge instead of stopping at the padding. The
-   list scrolls without a visible scrollbar: the mask fade at each edge
-   already says there is more. */
+   the bordered box edge to edge instead of stopping at the padding. A list
+   that scrolls shows the app's thin scrollbar. */
 .opal-dropdown-scroll {
   @apply flex flex-col gap-1 overflow-x-hidden p-1;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-02) transparent;
 }
 
 /* Under a search field the rows take no top inset: the field's own 4px
@@ -57,9 +57,6 @@
 
 .opal-dropdown-scroll[data-under-search] {
   @apply pt-0;
-}
-.opal-dropdown-scroll::-webkit-scrollbar {
-  display: none;
 }
 
 /* Open and close animations. floating-ui positions the root with a

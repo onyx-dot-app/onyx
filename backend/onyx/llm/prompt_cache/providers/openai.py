@@ -13,18 +13,24 @@ from urllib.parse import urlparse
 
 from pydantic import JsonValue
 
+from onyx.llm.constants import LlmProviderNames
+from onyx.llm.interfaces import LLMConfig
+from onyx.llm.model_capabilities import model_identity_names
 from onyx.llm.model_request import ChatCompletionMessage, UserMessage
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transform
 
 # Both the breakpoint on a tool result and the request's prompt_cache_options.
 EXPLICIT_CACHE_MODE: dict[str, JsonValue] = {"mode": "explicit"}
+# The lifetime of an entry at an explicit breakpoint, which each read renews.
+EXPLICIT_CACHE_LIFETIME_SECONDS = 1800
 
 
 def uses_explicit_cache_breakpoints(
     model_names: Iterable[str], api_base: str | None, *, azure: bool = False
 ) -> bool:
-    """Check model and endpoint support while holding the environment lock."""
+    """Check model and endpoint support. Dispatch calls it under the
+    environment lock; other callers read the process environment as it is."""
     if not _supports_breakpoint(tuple(model_names)):
         return False
     import litellm
@@ -147,6 +153,18 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
     `explicit_cache_breakpoints` turns the flags into breakpoints where the
     endpoint accepts them.
     """
+
+    def cache_lifetime_seconds(self, llm_config: LLMConfig) -> int | None:
+        """Requests with explicit breakpoints keep entries for a known time;
+        implicit caching gives no lifetime. The model and the endpoint decide,
+        as they do when a request is sent (`multi_llm.py`)."""
+        if uses_explicit_cache_breakpoints(
+            model_identity_names(llm_config.model_name, llm_config.deployment_name),
+            llm_config.endpoint,
+            azure=llm_config.model_provider == LlmProviderNames.AZURE,
+        ):
+            return EXPLICIT_CACHE_LIFETIME_SECONDS
+        return None
 
     def prepare_messages_for_caching(
         self,

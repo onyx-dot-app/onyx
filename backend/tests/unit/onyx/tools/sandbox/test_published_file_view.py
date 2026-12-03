@@ -1,7 +1,7 @@
 from uuid import uuid4
 
-from onyx.server.features.build.sandbox.harness_base import ONYX_VM_FILES_ROOT
-from onyx.server.features.build.sandbox.models import SESSION_WORKSPACE_ROOT
+from onyx.server.features.sandbox.harness_base import ONYX_VM_FILES_ROOT
+from onyx.server.features.sandbox.models import SESSION_WORKSPACE_ROOT
 from onyx.tools.tool_implementations.sandbox.models import PublishedFileView
 
 
