@@ -99,8 +99,10 @@ from tests.integration.common_utils.managers.user_group import (  # noqa: E402
 )
 from tests.integration.common_utils.reset import (  # noqa: E402
     _seed_dev_license_if_set,
+    alembic_config,
     reset_all,
     reset_all_multitenant,
+    restore_postgres_from_template,
 )
 from tests.integration.common_utils.test_models import (  # noqa: E402
     DATestAPIKey,
@@ -120,25 +122,23 @@ DocumentBuilderType = Callable[[list[str]], list[SimpleTestDocument]]
 
 @pytest.fixture(scope="session", autouse=True)
 def _run_migrations() -> None:
-    # Alembic must run before SqlEngine.init_engine / app lifespan so the
-    # schema exists when setup_onyx() queries it. Mirrors the script's
-    # `alembic upgrade head` / `alembic -n schema_private upgrade head`
-    # branch on MULTI_TENANT.
-    from alembic import command
-    from alembic.config import Config
+    # The schema must exist before SqlEngine.init_engine / app lifespan so
+    # setup_onyx() can query it. Copying the template that resets use replaces
+    # the database, so it needs an explicit POSTGRES_DB. Otherwise, and with
+    # SKIP_RESET, the existing database is migrated in place.
+    if (
+        not MULTI_TENANT
+        and os.environ.get("POSTGRES_DB")
+        and os.environ.get("SKIP_RESET", "").lower() != "true"
+    ):
+        restore_postgres_from_template()
+        return
 
-    ini_path = os.path.join(BACKEND_DIR, "alembic.ini")
-    if MULTI_TENANT:
-        cfg = Config(ini_path, ini_section="schema_private")
-    else:
-        cfg = Config(ini_path)
-    # Alembic resolves `script_location = alembic` relative to CWD; pin it
-    # to BACKEND_DIR so tests work regardless of where pytest was invoked.
-    cfg.set_main_option(
-        "script_location",
-        os.path.join(BACKEND_DIR, cfg.get_main_option("script_location") or "alembic"),
+    from alembic import command
+
+    command.upgrade(
+        alembic_config("schema_private" if MULTI_TENANT else "alembic"), "head"
     )
-    command.upgrade(cfg, "head")
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -173,7 +173,9 @@ def _wait_for_celery_workers(expected: int, timeout: float = 90.0) -> None:
 def _start_celery_workers(
     _run_migrations: None,  # noqa: ARG001
     initialize_db: None,  # noqa: ARG001
-) -> Generator[None, None, None]:
+) -> Generator[int, None, None]:
+    """Spawn the workers and yield how many must answer a ping. _test_client
+    waits for them after the API starts, so both boot at the same time."""
     # Spawn the same celery worker fleet supervisord used to run. We need
     # real workers (not eager mode) because the indexing pipeline uses
     # `SimpleJobClient`, which spawns docfetching in a fresh `spawn`-context
@@ -184,7 +186,7 @@ def _start_celery_workers(
     # Onyx-lite has no vector DB / indexing pipeline, so spawning the fleet
     # there is pure overhead.
     if os.getenv("DISABLE_VECTOR_DB", "false").lower() == "true":
-        yield None
+        yield 0
         return
 
     log_dir = os.path.join(BACKEND_DIR, "log")
@@ -219,6 +221,10 @@ def _start_celery_workers(
             "worker",
             f"--hostname={app_name}@%n",
             "--pool=threads",
+            # Startup sync and event broadcasts between workers add seconds
+            # to boot and nothing in the tests uses them.
+            "--without-mingle",
+            "--without-gossip",
         ]
         # start_new_session=True puts the worker in its own process group so
         # we can kill the whole tree on teardown (celery spawns helper procs).
@@ -257,8 +263,7 @@ def _start_celery_workers(
 
     try:
         # Beat doesn't respond to inspect().ping(); only count workers.
-        _wait_for_celery_workers(expected=len(CELERY_WORKER_QUEUES))
-        yield None
+        yield len(CELERY_WORKER_QUEUES)
     finally:
         import signal
 
@@ -283,7 +288,7 @@ def _start_celery_workers(
 @pytest.fixture(scope="session", autouse=True)
 def _test_client(
     initialize_db: None,  # noqa: ARG001
-    _start_celery_workers: None,  # noqa: ARG001
+    _start_celery_workers: int,
 ) -> Generator[TestClient, None, None]:
     # In-process api_server. Use the versioned dispatcher so MT / EE
     # builds get ee.onyx.main.get_application — that's the one that
@@ -302,6 +307,8 @@ def _test_client(
     with patch("onyx.main.setup_prometheus_metrics"):
         app = get_application()
     with TestClient(app) as test_client:
+        if _start_celery_workers:
+            _wait_for_celery_workers(expected=_start_celery_workers)
         http_client.set_test_client(test_client)
         try:
             yield test_client
