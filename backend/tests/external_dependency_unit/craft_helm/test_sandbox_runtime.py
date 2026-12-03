@@ -426,7 +426,10 @@ def test_beta_cloud_and_nightly_tags_render_the_agent_in_auto(version: str) -> N
     docs = _render(["--set-string", f"global.version={version}", *_REGISTRATION])
     agent = _agent(docs)
     assert agent is not None
-    assert _pod_spec(agent)["containers"][0]["image"].endswith(f":{version}")
+    spec = _pod_spec(agent)
+    assert spec["containers"][0]["image"].endswith(f":{version}")
+    assert spec["initContainers"][0]["image"].endswith(f":rootfs-{version}")
+    assert _configmap(docs)["SANDBOX_FC_TEMPLATE"] == version
 
 
 @pytest.mark.parametrize("component", ["api", "celery_shared"])
