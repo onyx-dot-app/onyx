@@ -1236,7 +1236,13 @@ tool of the agent, else a saved integration action whose integration is on. Send
 preserves the selected preference for later messages in that chat. Each request
 sends the current eligible selection, except that a request with the Deep
 Research button on sends no preference. That request carries the deep
-research skill pick in `mentions`, not `deep_research` ([[skills]]). A preference does not restrict which available tools may run.
+research skill pick in `mentions`, not `deep_research` ([[skills]]). The pick
+has no tile in the composer: the button holds it. It counts toward the mention
+limit, and `sections/input/AppInputBar.tsx:restoreDeepResearch` turns the
+button on from the recorded mention when a question sent with it is edited,
+when a queued message returns to the composer, and when an edit comes back
+from its saved draft, which records the pick while the edit is open. Ending
+the edit turns the button off again if the edit turned it on. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
 **The development `/api` proxy.**
