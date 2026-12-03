@@ -102,6 +102,8 @@ beforeEach(() => {
     localAnswers: new Map(),
     nudge: null,
   });
+  // The store reads each chat's panel from session storage
+  window.sessionStorage.clear();
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: "s" });
   useChatSessionStore.getState().createSession("s");
 });

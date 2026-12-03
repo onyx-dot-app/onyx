@@ -2,7 +2,14 @@
  * @jest-environment jsdom
  */
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { rightPanelFileTab } from "@/lib/chat/rightPanel";
+import {
+  CHAT_PANEL_STORAGE_PREFIX,
+  INITIAL_RIGHT_PANEL,
+  RIGHT_PANEL_BROWSER_TAB,
+  RIGHT_PANEL_FILES_TAB,
+  RIGHT_PANEL_SOURCES_TAB,
+  rightPanelFileTab,
+} from "@/lib/chat/rightPanel";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 
 const FILE_A: PublishedFile = {
@@ -27,6 +34,11 @@ function openChat(sessionId: string) {
   if (!useChatSessionStore.getState().sessions.has(sessionId))
     useChatSessionStore.getState().createSession(sessionId);
   useChatSessionStore.setState({ currentSessionId: sessionId });
+}
+
+// A reload starts with an empty store
+function reload() {
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
 }
 
 beforeEach(() => {
@@ -88,12 +100,137 @@ describe("the right panel, per chat", () => {
     openChat("second");
     expect(panel("second")?.proportion).toBe(0.5);
 
-    // A reload starts with an empty store
-    useChatSessionStore.setState({
-      sessions: new Map(),
-      currentSessionId: null,
-    });
+    reload();
     openChat("first");
     expect(panel("first")?.proportion).toBe(0.7);
+  });
+
+  test("each chat keeps its open panel, tabs, active tab and history through a reload", () => {
+    const store = useChatSessionStore.getState();
+    const FILE_B: PublishedFile = {
+      ...FILE_A,
+      file_id: "b",
+      name: "b.md",
+      artifact_id: "artifact-b",
+    };
+    openChat("first");
+    store.updateCurrentRightPanel({
+      type: "openFile",
+      file: FILE_A,
+      pinned: true,
+    });
+    store.updateCurrentRightPanel({ type: "openBrowser" });
+    store.updateCurrentRightPanel({
+      type: "openFile",
+      file: FILE_B,
+      pinned: false,
+    });
+    store.updateCurrentRightPanel({
+      type: "showTab",
+      tabId: RIGHT_PANEL_SOURCES_TAB,
+    });
+    store.updateCurrentRightPanel({ type: "setMode", mode: "full" });
+    const before = panel("first");
+
+    reload();
+    openChat("first");
+    // The browser's pages come back from its stream, not from storage
+    expect(panel("first")).toMatchObject({
+      mode: "full",
+      tabs: [
+        RIGHT_PANEL_FILES_TAB,
+        { file: FILE_A, pinned: true },
+        { file: FILE_B, pinned: false },
+        RIGHT_PANEL_SOURCES_TAB,
+      ],
+      activeId: RIGHT_PANEL_SOURCES_TAB,
+      history: before?.history,
+    });
+    expect(before?.history).toEqual([
+      rightPanelFileTab(FILE_B),
+      rightPanelFileTab(FILE_A),
+    ]);
+
+    // A closed panel stays closed
+    useChatSessionStore.getState().updateCurrentRightPanel({
+      type: "closePanel",
+    });
+    reload();
+    openChat("first");
+    expect(panel("first")?.mode).toBe("closed");
+    expect(panel("first")?.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
+  });
+
+  test("a panel stored on the browser opens on the last shown Files tab, else closes", () => {
+    const store = useChatSessionStore.getState();
+    openChat("first");
+    store.updateCurrentRightPanel({
+      type: "openFile",
+      file: FILE_A,
+      pinned: false,
+    });
+    store.updateCurrentRightPanel({ type: "openBrowser" });
+    reload();
+    openChat("first");
+    expect(panel("first")).toMatchObject({
+      mode: "medium",
+      activeId: rightPanelFileTab(FILE_A),
+    });
+
+    openChat("second");
+    useChatSessionStore.getState().updateCurrentRightPanel({
+      type: "openBrowser",
+    });
+    reload();
+    openChat("second");
+    expect(panel("second")?.mode).toBe("closed");
+    expect(panel("second")?.tabs).toEqual([]);
+  });
+
+  test("malformed storage falls back to the initial panel, keeping what is valid", () => {
+    const key = `${CHAT_PANEL_STORAGE_PREFIX}first`;
+    for (const raw of [
+      "{",
+      "null",
+      '"medium"',
+      JSON.stringify({ mode: "huge", tabs: "files", activeId: 3 }),
+      JSON.stringify({
+        mode: "medium",
+        tabs: [RIGHT_PANEL_BROWSER_TAB, { file: { file_id: 1 }, pinned: true }],
+        activeId: RIGHT_PANEL_BROWSER_TAB,
+        history: [RIGHT_PANEL_BROWSER_TAB],
+      }),
+    ]) {
+      window.sessionStorage.setItem(key, raw);
+      reload();
+      openChat("first");
+      expect(panel("first")).toEqual(INITIAL_RIGHT_PANEL);
+    }
+
+    // Valid tabs stay; a malformed tab, a closed tab in the history and a
+    // bad width are dropped
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        proportion: 4,
+        mode: "medium",
+        tabs: [
+          RIGHT_PANEL_SOURCES_TAB,
+          { file: { ...FILE_A, size: "1" }, pinned: false },
+          { file: FILE_A, pinned: false },
+        ],
+        activeId: "file:gone",
+        history: [rightPanelFileTab(FILE_A), "file:gone", 7],
+      })
+    );
+    reload();
+    openChat("first");
+    expect(panel("first")).toEqual({
+      ...INITIAL_RIGHT_PANEL,
+      mode: "medium",
+      tabs: [RIGHT_PANEL_SOURCES_TAB, { file: FILE_A, pinned: false }],
+      activeId: rightPanelFileTab(FILE_A),
+      history: [rightPanelFileTab(FILE_A)],
+    });
   });
 });
