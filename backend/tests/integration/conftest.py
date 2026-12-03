@@ -251,6 +251,7 @@ def _start_celery_workers(
             "-A",
             "onyx.background.celery.versioned_apps.beat",
             "beat",
+            "--scheduler=tests.integration.common_utils.beat_scheduler:IntegrationTestScheduler",
             "--loglevel=info",
         ],
         cwd=BACKEND_DIR,
