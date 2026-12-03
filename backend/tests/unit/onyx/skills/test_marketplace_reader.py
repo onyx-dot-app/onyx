@@ -451,6 +451,103 @@ def test_a_broken_link_at_an_unused_manifest_does_not_matter() -> None:
     assert _bundle_manifest(_ready(entries, "kit"))["description"] == "Root"
 
 
+def test_a_whole_folder_plugin_skips_links_at_unused_manifests() -> None:
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./plugins/kit"}),
+        "plugins/kit/.claude-plugin/plugin.json": plugin_json("kit", description="Kit"),
+        "plugins/kit/skills/kit/SKILL.md": skill_md("kit"),
+    }
+    links = {
+        "plugins/kit/plugin.json": "missing",
+        "plugins/kit/.codex-plugin/plugin.json": "/etc/passwd",
+    }
+    entry = _ready(_complete(files, links=links), "kit")
+    assert _bundle_manifest(entry)["description"] == "Kit"
+    assert _bundle_paths(entry) == [".claude-plugin/plugin.json", "skills/kit/SKILL.md"]
+
+
+_PLUGIN_JSON = ".claude-plugin/plugin.json"
+
+
+@pytest.mark.parametrize(
+    ("primary_links", "primary_files"),
+    [
+        ({_PLUGIN_JSON: "missing"}, {}),
+        ({_PLUGIN_JSON: "/etc/passwd"}, {}),
+        ({_PLUGIN_JSON: "../../../outside.json"}, {}),
+        ({}, {f"{_PLUGIN_JSON}/notes.md": b"A folder."}),
+    ],
+    ids=["dangling", "absolute", "outside", "folder"],
+)
+def test_a_plugin_manifest_that_is_not_a_file_falls_back_to_the_next(
+    primary_links: dict[str, str], primary_files: dict[str, bytes]
+) -> None:
+    files = {
+        CLAUDE: catalog(
+            {"name": "kit", "source": "./plugins/kit"},
+            {"name": "root", "source": "./", "skills": ["./skills/root"]},
+        ),
+        "plugins/kit/plugin.json": plugin_json("kit", description="Fallback"),
+        "plugins/kit/skills/kit/SKILL.md": skill_md("kit"),
+        "plugin.json": plugin_json("root", description="Root fallback"),
+        "skills/root/SKILL.md": skill_md("root"),
+    }
+    links: dict[str, str] = {}
+    for path, content in primary_files.items():
+        files[f"plugins/kit/{path}"] = files[path] = content
+    for path, target in primary_links.items():
+        links[f"plugins/kit/{path}"] = links[path] = target
+    entries = _complete(files, links=links)
+    assert _bundle_manifest(_ready(entries, "kit"))["description"] == "Fallback"
+    assert _bundle_manifest(_ready(entries, "root"))["description"] == "Root fallback"
+
+
+@pytest.mark.parametrize(
+    ("primary_links", "primary_files"),
+    [
+        ({CLAUDE: "missing"}, {}),
+        ({CLAUDE: "/etc/passwd"}, {}),
+        # A folder over the bundle limit is skipped, not copied.
+        (
+            {},
+            {f"{CLAUDE}/{index}.bin": b"x" * (20 * 1024 * 1024) for index in range(6)},
+        ),
+    ],
+    ids=["dangling", "absolute", "large-folder"],
+)
+def test_a_marketplace_manifest_that_is_not_a_file_falls_back_to_the_next(
+    primary_links: dict[str, str], primary_files: dict[str, bytes]
+) -> None:
+    files = {
+        CODEX: catalog({"name": "alpha", "source": "./plugins/alpha"}),
+        "plugins/alpha/skills/alpha/SKILL.md": skill_md("alpha"),
+        **primary_files,
+    }
+    repository = RepositoryArchive(files=files, links=primary_links)
+    result = read_marketplace(repository, None)
+    assert isinstance(result, CompleteMarketplace), result
+    assert [entry.entry_key for entry in result.entries] == ["alpha"]
+
+
+def test_a_listed_root_folder_reads_only_its_skill_folders() -> None:
+    # Six 20 MiB files are 120 MiB, over the 100 MiB bundle limit.
+    content = b"x" * (20 * 1024 * 1024)
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./", "skills": ["."]}),
+        "picked/SKILL.md": skill_md("picked"),
+        "shared/linked/SKILL.md": skill_md("linked"),
+        **{f"docs/{index}.bin": content for index in range(6)},
+    }
+    links = {"linked": "shared/linked", "notes.md": "missing", "escape": "../out"}
+    entry = _ready(_complete(files, links=links), "kit")
+    assert entry.skill_paths == ["linked", "picked"]
+    assert _bundle_paths(entry) == [
+        ".claude-plugin/plugin.json",
+        "linked/SKILL.md",
+        "picked/SKILL.md",
+    ]
+
+
 def test_a_skill_folder_inside_another_listed_folder_counts_once() -> None:
     # Three 20 MiB files are 60 MiB, under the 100 MiB bundle limit.
     content = b"x" * (20 * 1024 * 1024)

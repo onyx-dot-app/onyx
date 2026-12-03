@@ -5,7 +5,7 @@ import io
 import posixpath
 import tarfile
 from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from functools import cached_property
 from typing import Final
 
@@ -171,26 +171,15 @@ def read_repository_archive(archive_bytes: bytes) -> RepositoryArchive:
     )
 
 
-def copy_repository_paths(
-    repository: RepositoryArchive, root: str, paths: Iterable[str]
-) -> dict[str, bytes]:
-    """The files at ``paths`` in the folder ``root``, by path in ``root``,
-    with each symbolic link on the way followed as ``cp -RL`` does: a link to
-    a file is a copy of the file, and a link to a folder a copy of the folder.
-    A link resolves as in a checkout, so ".." after a link goes to the parent
-    of its target. A path that is not in the repository has no files. A path
-    inside another of ``paths`` adds nothing, so each file counts once. Each
-    file and link at a path that a bundle drops is skipped.
-
-    Raises ValueError with the reason of the first link that cannot be
-    followed: one that points to an absolute path, outside the repository,
-    to nothing, to a path longer than ``_PATH_MAX_BYTES``, back to a folder
-    that the copy is in, or that is part of a cycle or comes after
-    ``_LINK_MAX_HOPS`` other links. Also raises it when links make the copy
-    skip more dropped entries than the repository has. Raises OnyxError when
-    the copies pass the bundle limits. Each followed folder link counts
-    toward the file list limit like a folder record, so the limits bound the
-    work."""
+def _path_resolver(
+    repository: RepositoryArchive,
+) -> tuple[Callable[[str], tuple[str, int] | None], Callable[[str], tuple[str, int]]]:
+    """``real_path``, which resolves a repository path, and ``follow``,
+    which resolves the target of one link. Both raise
+    ValueError with the reason of the first link that cannot be followed:
+    one that points to an absolute path, outside the repository, to nothing,
+    to a path longer than ``_PATH_MAX_BYTES``, or that is part of a cycle or
+    comes after ``_LINK_MAX_HOPS`` other links. Resolved links are cached."""
     files, links, unreadable = (
         repository.files,
         repository.links,
@@ -202,16 +191,6 @@ def copy_repository_paths(
     followed: dict[str, tuple[str, int]] = {}
     # The links being followed, outermost first.
     chain: list[str] = []
-
-    def descendants(folder: str) -> list[str]:
-        if not folder:
-            return sorted_paths
-        # "0" follows "/", so these are the paths under the folder.
-        return sorted_paths[
-            bisect.bisect_left(sorted_paths, f"{folder}/") : bisect.bisect_left(
-                sorted_paths, f"{folder}0"
-            )
-        ]
 
     def real_path(path: str, base: str = "", link: str = "") -> tuple[str, int] | None:
         """The real path of ``path`` in the real folder ``base``, resolved
@@ -285,6 +264,50 @@ def copy_repository_paths(
         followed[link] = (resolved[0], resolved[1] + 1)
         return followed[link]
 
+    return real_path, follow
+
+
+def _descendants(repository: RepositoryArchive, folder: str) -> list[str]:
+    sorted_paths = repository.sorted_paths
+    if not folder:
+        return sorted_paths
+    # "0" follows "/", so these are the paths under the folder.
+    return sorted_paths[
+        bisect.bisect_left(sorted_paths, f"{folder}/") : bisect.bisect_left(
+            sorted_paths, f"{folder}0"
+        )
+    ]
+
+
+def copy_repository_paths(
+    repository: RepositoryArchive,
+    root: str,
+    paths: Iterable[str],
+    excluded: Collection[str] = (),
+) -> dict[str, bytes]:
+    """The files at ``paths`` in the folder ``root``, by path in ``root``,
+    with each symbolic link on the way followed as ``cp -RL`` does: a link to
+    a file is a copy of the file, and a link to a folder a copy of the folder.
+    A link resolves as in a checkout, so ".." after a link goes to the parent
+    of its target. A path that is not in the repository has no files. A path
+    inside another of ``paths`` adds nothing; two links to one file are two
+    copies. Each file and link at a path that a bundle drops, or at or under
+    a path in ``excluded``, is skipped.
+
+    Raises ValueError with the reason of the first link that cannot be
+    followed, as ``_path_resolver`` names it, or that points back to a folder
+    that the copy is in. Also raises it when links make the copy skip more
+    dropped entries than the repository has. Raises OnyxError when the copies
+    pass the bundle limits. Each followed folder link counts toward the file
+    list limit like a folder record, so the limits bound the work."""
+    files, links, unreadable = (
+        repository.files,
+        repository.links,
+        repository.unreadable,
+    )
+    real_path, follow = _path_resolver(repository)
+    excluded_folders = tuple(f"{path}/" for path in excluded)
+
     copies: dict[str, bytes] = {}
     content_bytes = 0
     file_list_bytes = 0
@@ -327,9 +350,13 @@ def copy_repository_paths(
                         part for part in (copy_path, path.removeprefix(prefix)) if part
                     ),
                 )
-                for path in descendants(real)
+                for path in _descendants(repository, real)
             )
         for path, entry_copy_path in entries:
+            if entry_copy_path in excluded or entry_copy_path.startswith(
+                excluded_folders
+            ):
+                continue
             if is_dropped_bundle_path(entry_copy_path):
                 dropped_entries += 1
                 if dropped_entries > _ARCHIVE_MAX_MEMBERS:
@@ -383,11 +410,56 @@ def copy_repository_paths(
 def first_repository_file(
     repository: RepositoryArchive, root: str, candidates: Sequence[str]
 ) -> tuple[str, bytes] | None:
-    """The first of ``candidates`` that is a file in the folder ``root``, with
-    its content, copied as ``copy_repository_paths`` copies it. The candidates
-    after it are not read, so a link there does not matter."""
+    """The first of ``candidates`` in the folder ``root`` that resolves to a
+    regular file, with its content. A candidate that does not, such as one
+    that is missing, a folder, or a link that cannot be followed, is
+    skipped."""
+    real_path, _ = _path_resolver(repository)
     for candidate in candidates:
-        copied = copy_repository_paths(repository, root, [candidate])
-        if candidate in copied:
-            return candidate, copied[candidate]
+        try:
+            resolved = real_path("/".join(part for part in (root, candidate) if part))
+        except ValueError:
+            continue
+        if resolved is not None and resolved[0] in repository.files:
+            return candidate, repository.files[resolved[0]]
     return None
+
+
+def repository_folder_names(
+    repository: RepositoryArchive, path: str
+) -> list[str] | None:
+    """The sorted names directly in the folder that ``path`` resolves to,
+    following symbolic links; or None when the path is missing or is a file.
+    Raises ValueError for a link on ``path`` that cannot be followed."""
+    real_path, _ = _path_resolver(repository)
+    resolved = real_path(path)
+    if resolved is None or resolved[0] in repository.files:
+        return None
+    prefix = f"{resolved[0]}/" if resolved[0] else ""
+    return sorted(
+        {
+            descendant.removeprefix(prefix).split("/", maxsplit=1)[0]
+            for descendant in _descendants(repository, resolved[0])
+        }
+    )
+
+
+def repository_entry_exists(repository: RepositoryArchive, path: str) -> bool:
+    """Whether the last name of ``path`` is a file, symbolic link or
+    unreadable entry in the folder that the rest of ``path`` resolves to,
+    following symbolic links. False when a link before the last name cannot
+    be followed."""
+    parent, _, name = path.rpartition("/")
+    real_path, _ = _path_resolver(repository)
+    try:
+        resolved = real_path(parent)
+    except ValueError:
+        return False
+    if resolved is None or resolved[0] in repository.files:
+        return False
+    entry = f"{resolved[0]}/{name}" if resolved[0] else name
+    return (
+        entry in repository.files
+        or entry in repository.links
+        or entry in repository.unreadable
+    )

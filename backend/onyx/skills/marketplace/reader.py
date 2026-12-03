@@ -14,6 +14,7 @@ from pydantic import JsonValue
 from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.bundle import (
     PLUGIN_MANIFEST_PATHS,
+    SKILL_MD_NAME,
     ZIP_FILE_RECORD_BYTES,
     compute_bundle_manifest,
 )
@@ -22,6 +23,8 @@ from onyx.skills.ingest_from_github import (
     copy_repository_paths,
     first_repository_file,
     read_repository_archive,
+    repository_entry_exists,
+    repository_folder_names,
 )
 from onyx.skills.marketplace.compare import needs_version
 from onyx.skills.marketplace.models import (
@@ -151,19 +154,15 @@ def _plugin_files(
     marketplace root, the bundle keeps only those folders, the MCP files and
     plugin.json. Otherwise it keeps the whole folder, so skills/ loads too."""
     listed_only = listed_skills_only and "skills" in entry
-    folder_files = {} if listed_only else copy_repository_paths(repository, root, [""])
-    if not folder_files and not listed_only:
+    if not listed_only and repository_folder_names(repository, root) is None:
         raise ValueError(f"The plugin folder '{root or '.'}' is missing.")
-    manifest_file = (
-        first_repository_file(repository, root, PLUGIN_MANIFEST_PATHS)
+    manifest_file = first_repository_file(repository, root, PLUGIN_MANIFEST_PATHS)
+    # The built plugin.json replaces every manifest candidate.
+    folder_files = (
+        {}
         if listed_only
-        else next(
-            (
-                (path, folder_files[path])
-                for path in PLUGIN_MANIFEST_PATHS
-                if path in folder_files
-            ),
-            None,
+        else copy_repository_paths(
+            repository, root, [""], excluded=PLUGIN_MANIFEST_PATHS
         )
     )
     folder_manifest = (
@@ -195,15 +194,34 @@ def _plugin_files(
                     with suppress(ValueError):
                         server_paths.add(relative_bundle_path(server_file))
             server_paths.discard("")
+            # A listed folder keeps only the skill folders that
+            # declared_skill_folders finds in it, so its other files are not
+            # read. A link there that cannot be followed holds no skill.
             # declared_skill_folders warns about the entries skipped here.
-            listed = [
-                result[1]
-                for skills in skill_lists
-                for result in skills_field_folders(skills)
-                if isinstance(result, tuple)
-            ]
+            kept: list[str] = []
+            for skills in skill_lists:
+                for result in skills_field_folders(skills):
+                    if isinstance(result, str):
+                        continue
+                    folder = result[1]
+                    folder_path = join_bundle_path(root, folder)
+                    names = repository_folder_names(repository, folder_path) or []
+                    if folder and SKILL_MD_NAME in names:
+                        kept.append(folder)
+                        continue
+                    if SKILL_MD_NAME in names:
+                        # A SKILL.md at the root is kept for its warning.
+                        kept.append(SKILL_MD_NAME)
+                    kept.extend(
+                        join_bundle_path(folder, name)
+                        for name in names
+                        if repository_entry_exists(
+                            repository,
+                            join_bundle_path(folder_path, name, SKILL_MD_NAME),
+                        )
+                    )
             folder_files = copy_repository_paths(
-                repository, root, dict.fromkeys([*listed, *sorted(server_paths)])
+                repository, root, dict.fromkeys([*kept, *sorted(server_paths)])
             )
         for skills in skill_lists:
             skill_folders, skills_warnings = declared_skill_folders(
@@ -214,11 +232,7 @@ def _plugin_files(
         folders = list(dict.fromkeys(folders))
         manifest["skills"] = [f"./{folder}" for folder in folders]
     if not listed_only:
-        bundle_files = {
-            path: content
-            for path, content in folder_files.items()
-            if path not in PLUGIN_MANIFEST_PATHS
-        }
+        bundle_files = folder_files
     else:
         prefixes = tuple(f"{folder}/" for folder in folders)
         bundle_files = {

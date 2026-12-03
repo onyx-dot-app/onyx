@@ -983,12 +983,17 @@ the app from the same rule
     `_ARCHIVE_UNPACKED_MAX_BYTES`. The repository-wide data has no verdicts:
     `copy_repository_paths` follows links (`cp -RL`) only from the paths one
     entry's bundle keeps (its whole folder; for a root entry of listed
-    skills, the listed paths, the MCP files and the first plugin.json of
-    `PLUGIN_MANIFEST_PATHS`), so a link elsewhere in the repository never
-    blocks an entry, but a link on the way to a kept path does.
-    `first_repository_file` reads the first manifest candidate that exists
-    and not the ones after it. A kept path inside another adds nothing, so
-    each file counts once. The copy resolves each path one name at a
+    skills, the MCP files and the skill folders in each listed folder, which
+    `repository_folder_names` finds without reading other files), so a link
+    elsewhere in the repository never blocks an entry, but a link on the way
+    to a kept path does. `first_repository_file` reads the first manifest
+    candidate (`MARKETPLACE_MANIFEST_PATHS`, `PLUGIN_MANIFEST_PATHS`) that
+    resolves to a regular file; a candidate that is missing, a folder, or a
+    link that cannot be followed is skipped. The whole-folder copy leaves
+    out every plugin.json candidate (the built plugin.json replaces them), so
+    a link there never blocks. A kept path inside another adds nothing, but
+    two links to one file are two copies, and each counts toward the bundle
+    limits. The copy resolves each path one name at a
     time as a checkout does, so `..` after a link goes to the parent of the
     link's target, and it skips each file and link at a path that
     `skills/bundle.py:is_dropped_bundle_path` drops (ignored files, templates,
