@@ -12711,7 +12711,8 @@
               "status": "{phase, select, running {Attente de la page} failed {La page n’a pas été prête} canceled {Annulé} other {Page attendue}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {Exécution d’un script de page} failed {Le script de page a échoué} canceled {Annulé} other {Script de page exécuté}}"
+              "status": "{phase, select, running {Exécution d’un script de page} failed {Le script de page a échoué} canceled {Annulé} other {Script de page exécuté}}",
+              "emptyResult": "Résultat vide"
             },
             "dialog": {
               "status": "{phase, select, running {Réponse à une boîte de dialogue} failed {Impossible de répondre à la boîte de dialogue} canceled {Annulé} other {Boîte de dialogue répondue}}"

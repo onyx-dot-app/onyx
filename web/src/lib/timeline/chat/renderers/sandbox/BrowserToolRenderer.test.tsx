@@ -77,12 +77,12 @@ test("browser tool calls get the browser renderer, not the custom tool one", () 
   expect(findRenderer(custom as never)).toBe(CustomToolRenderer);
 });
 
-test("opening a page names its host while running and when done", () => {
+test("opening a page names the page without its scheme or query", () => {
   renderStatus(
-    packets("browser_open", { url: "https://example.com/docs" }, false)
+    packets("browser_open", { url: "https://example.com/docs/?q=1" }, false)
   );
-  expect(screen.getByText("Opening example.com")).toBeInTheDocument();
-  expect(screen.getByText("https://example.com/docs")).toBeInTheDocument();
+  expect(screen.getByText("Opening example.com/docs")).toBeInTheDocument();
+  expect(screen.queryByText(/https:|q=1/)).not.toBeInTheDocument();
 });
 
 test("a done navigation and a page read say what they did", () => {
@@ -92,24 +92,128 @@ test("a done navigation and a page read say what they did", () => {
   expect(screen.getByText("Read the page")).toBeInTheDocument();
 });
 
-test("a done call keeps its request and the page's response", () => {
-  const toolPackets: CustomToolPacket[] = [
-    ...packets("browser_act", { action: "click", ref: "e12" }, false),
+function withResult(
+  toolName: string,
+  toolArgs: Record<string, unknown>,
+  data: string
+): CustomToolPacket[] {
+  return [
+    ...packets(toolName, toolArgs, false),
     {
       placement,
       obj: {
         type: PacketType.CUSTOM_TOOL_DELTA,
-        tool_name: "browser_act",
+        tool_name: toolName,
         response_type: "text",
-        data: "Clicked the Sign in button",
+        data,
       },
     },
     { placement, obj: { type: PacketType.SECTION_END } },
   ];
-  renderStatus(toolPackets);
+}
+
+const TAB =
+  '"tab":{"id":"t1","url":"https://example.com/","title":"Example Domain"}';
+
+test("a page action shows its title alone, not its arguments or the tab", () => {
+  renderStatus(
+    withResult("browser_act", { action: "click", ref: "e12" }, `{${TAB}}`)
+  );
   expect(screen.getByText("Clicked an element")).toBeInTheDocument();
-  expect(screen.getByText("click")).toBeInTheDocument();
-  expect(screen.getByText("Clicked the Sign in button")).toBeInTheDocument();
+  expect(screen.queryByText("click")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Example Domain/)).not.toBeInTheDocument();
+});
+
+test("a page read hides the element tree", () => {
+  renderStatus(
+    withResult("browser_snapshot", {}, `{${TAB}}\n- link "More" [ref=e13]`)
+  );
+  expect(screen.getByText("Read the page")).toBeInTheDocument();
+  expect(screen.queryByText(/ref=e13/)).not.toBeInTheDocument();
+});
+
+test("a page script shows what it returned as plain lines", () => {
+  renderStatus(
+    withResult(
+      "browser_evaluate",
+      { expression: "links()" },
+      `{${TAB},"value":{"count":2,"links":["Website","Discord"]}}`
+    )
+  );
+  expect(screen.getByText("Ran a page script")).toBeInTheDocument();
+  expect(screen.getByText(/count: 2/)).toBeInTheDocument();
+  expect(screen.getByText(/Website/)).toBeInTheDocument();
+  expect(screen.queryByText(/[{}[\]"]/)).not.toBeInTheDocument();
+  expect(screen.queryByText("links()")).not.toBeInTheDocument();
+});
+
+test("a script result that is already an object hides the tab", () => {
+  const result: CustomToolPacket[] = [
+    ...packets("browser_evaluate", { expression: "count()" }, false),
+    {
+      placement,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "browser_evaluate",
+        response_type: "json",
+        data: { tab: { id: "t1", title: "Example Domain" }, value: 3 },
+      },
+    },
+    { placement, obj: { type: PacketType.SECTION_END } },
+  ];
+  renderStatus(result);
+  expect(screen.getByText("3")).toBeInTheDocument();
+  expect(screen.queryByText(/Example Domain/)).not.toBeInTheDocument();
+});
+
+test("a bare host is named the same way, for open and for navigate", () => {
+  renderStatus(packets("browser_open", { url: "example.com/docs/?q=1" }, true));
+  expect(screen.getByText("Opened example.com/docs")).toBeInTheDocument();
+  renderStatus(
+    packets("browser_navigate", { url: "example.com/pricing/?q=1" }, true)
+  );
+  expect(screen.getByText("Went to example.com/pricing")).toBeInTheDocument();
+  expect(screen.queryByText(/q=1/)).not.toBeInTheDocument();
+});
+
+test("a script that returned null says so", () => {
+  renderStatus(
+    withResult(
+      "browser_evaluate",
+      { expression: "find()" },
+      `{${TAB},"value":null}`
+    )
+  );
+  expect(screen.getByText("null")).toBeInTheDocument();
+  renderStatus(
+    withResult(
+      "browser_evaluate",
+      { expression: "all()" },
+      `{${TAB},"value":[null,"found"]}`
+    )
+  );
+  expect(screen.getByText(/null\s+found/)).toBeInTheDocument();
+});
+
+test.each(["[]", "{}", '""'])(
+  "a script that returned the empty value %s says so",
+  (value) => {
+    renderStatus(
+      withResult(
+        "browser_evaluate",
+        { expression: "find()" },
+        `{${TAB},"value":${value}}`
+      )
+    );
+    expect(screen.getByText("Empty result")).toBeInTheDocument();
+  }
+);
+
+test("a script call with no value has no body", () => {
+  renderStatus(
+    withResult("browser_evaluate", { expression: "run()" }, `{${TAB}}`)
+  );
+  expect(screen.queryByText("Empty result")).not.toBeInTheDocument();
 });
 
 test("typing and key presses name their text and key", () => {

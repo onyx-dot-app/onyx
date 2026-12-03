@@ -12711,7 +12711,8 @@
               "status": "{phase, select, running {Warten auf die Seite} failed {Die Seite wurde nicht bereit} canceled {Abgebrochen} other {Auf die Seite gewartet}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {Seitenskript wird ausgeführt} failed {Das Seitenskript ist fehlgeschlagen} canceled {Abgebrochen} other {Seitenskript ausgeführt}}"
+              "status": "{phase, select, running {Seitenskript wird ausgeführt} failed {Das Seitenskript ist fehlgeschlagen} canceled {Abgebrochen} other {Seitenskript ausgeführt}}",
+              "emptyResult": "Leeres Ergebnis"
             },
             "dialog": {
               "status": "{phase, select, running {Seitendialog wird beantwortet} failed {Seitendialog konnte nicht beantwortet werden} canceled {Abgebrochen} other {Seitendialog beantwortet}}"

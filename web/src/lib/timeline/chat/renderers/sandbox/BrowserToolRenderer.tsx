@@ -1,11 +1,16 @@
 import { type ComponentProps, useEffect, useMemo } from "react";
-import { useTranslations } from "next-intl";
 import { CodePanel } from "@opal/components";
-import type { JsonValue } from "@/lib/json";
+import { useTranslations } from "next-intl";
+import { isJsonObject, type JsonValue } from "@/lib/json";
 import {
   SvgBrowserFile,
+  SvgCode,
   SvgEarth,
+  SvgEye,
+  SvgHourglass,
+  SvgImage,
   SvgKeyboard,
+  SvgMessageCircle,
   SvgMousePointer,
 } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
@@ -16,9 +21,10 @@ import {
   readCustomToolCall,
 } from "@/app/app/services/streamingModels";
 import { MessageRenderer } from "@/lib/timeline/chat/message/messageComponents/types";
-import { SandboxCallContent } from "@/lib/timeline/chat/renderers/sandbox/sandboxCall";
-import { ToolFields } from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
-import { flatFields, isEmptyPayload } from "@/lib/timeline/chat/toolPayload";
+import {
+  SandboxCallContent,
+  SandboxCallError,
+} from "@/lib/timeline/chat/renderers/sandbox/sandboxCall";
 
 /** The sandbox's browser tools (backend `browser_tools.py:BROWSER_TOOLS`). */
 const BROWSER_TOOL_NAMES: ReadonlySet<string> = new Set([
@@ -41,15 +47,33 @@ export function isBrowserToolPacket(packet: Packet): boolean {
 
 type Phase = "running" | "failed" | "canceled" | "done";
 
-function host(url: string): string {
+const MAX_PAGE_CHARS = 48;
+const MAX_TYPED_CHARS = 40;
+
+function clip(text: string, maxChars: number): string {
+  return text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
+}
+
+function parseUrl(url: string): URL | null {
   try {
-    return new URL(url).host || url;
+    return new URL(url);
   } catch {
-    return url;
+    return null;
   }
 }
 
-const MAX_TYPED_CHARS = 40;
+/** A page as a title names it: the host and the path, without the scheme,
+ *  the query or a closing slash. Anything else shows as the model gave it. */
+function pageName(url: string): string {
+  // The tools also take a bare host, which they open over https.
+  const parsed = /^https?:\/\//i.test(url)
+    ? parseUrl(url)
+    : parseUrl(`https://${url}`);
+  const name = parsed?.host
+    ? parsed.host + parsed.pathname.replace(/\/$/, "")
+    : url;
+  return clip(name, MAX_PAGE_CHARS);
+}
 
 function argString(
   args: Record<string, unknown> | null,
@@ -67,20 +91,14 @@ function actStatus(
   phase: Phase,
   args: Record<string, unknown> | null
 ): string {
-  const text = argString(args, "text");
+  const text = argString(args, "text")?.trim();
   const key = argString(args, "key");
   switch (argString(args, "action")) {
     case "click":
       return t("act.click.status", { phase });
     case "type":
       return text
-        ? t("act.type.status", {
-            phase,
-            text:
-              text.length > MAX_TYPED_CHARS
-                ? `${text.slice(0, MAX_TYPED_CHARS)}…`
-                : text,
-          })
+        ? t("act.type.status", { phase, text: clip(text, MAX_TYPED_CHARS) })
         : t("act.status", { phase });
     case "hover":
       return t("act.hover.status", { phase });
@@ -120,11 +138,77 @@ function actIcon(args: Record<string, unknown> | null): IconFunctionComponent {
   }
 }
 
+/** A value as plain lines: no quotes, braces or brackets. A list is one item
+ *  per line, and an object one `name: value` per line, nested by indent. */
+function plainLines(value: JsonValue, indent = ""): string[] {
+  if (value === null || typeof value !== "object") {
+    return String(value)
+      .split("\n")
+      .map((line) => indent + line);
+  }
+  if (Array.isArray(value)) {
+    // A blank line parts items that are objects or lists.
+    return value.flatMap((item, index) => {
+      const lines = plainLines(item, indent);
+      const parted = index > 0 && item !== null && typeof item === "object";
+      return parted ? ["", ...lines] : lines;
+    });
+  }
+  return Object.entries(value).flatMap(([key, item]) =>
+    item !== null && typeof item === "object"
+      ? [`${indent}${key}:`, ...plainLines(item, `${indent}  `)]
+      : [`${indent}${key}: ${String(item)}`]
+  );
+}
+
+/** What a page script returned, as plain text, or null for no result. The
+ *  result is one line of JSON with the value beside the tab, which the
+ *  Browser panel shows. Empty text is a result with nothing in it. */
+function scriptOutput(data: JsonValue | undefined): string | null {
+  if (data === undefined || data === null) return null;
+  let parsed: JsonValue = data;
+  if (typeof data === "string") {
+    try {
+      parsed = JSON.parse(data);
+    } catch {
+      return data;
+    }
+  }
+  if (!isJsonObject(parsed)) return plainLines(parsed).join("\n");
+  const { tab: _tab, ...result } = parsed;
+  const keys = Object.keys(result);
+  if (keys.length === 0) return null;
+  const returned =
+    keys.length === 1 && result.value !== undefined ? result.value : result;
+  return plainLines(returned).join("\n");
+}
+
+/** The earth stands for the browser itself: its tabs and where they go. */
+function stepIcon(
+  toolName: string,
+  args: Record<string, unknown> | null
+): IconFunctionComponent {
+  switch (toolName) {
+    case "browser_act":
+      return actIcon(args);
+    case "browser_snapshot":
+      return argString(args, "screenshot_path") ? SvgImage : SvgEye;
+    case "browser_evaluate":
+      return SvgCode;
+    case "browser_wait_for":
+      return SvgHourglass;
+    case "browser_dialog":
+      return SvgMessageCircle;
+    default:
+      return SvgEarth;
+  }
+}
+
 type BrowserToolRendererProps = ComponentProps<
   MessageRenderer<CustomToolPacket, {}>
 >;
 
-/** One browser tool call: what it did to the page, by the earth. */
+/** One browser tool call: a title that says what it did to the page. */
 export function BrowserToolRenderer({
   packets,
   onComplete,
@@ -133,17 +217,13 @@ export function BrowserToolRenderer({
   children,
 }: BrowserToolRendererProps) {
   const t = useTranslations("chat.messages.timeline.sandbox.browser");
-  const tCustom = useTranslations("chat.messages.customTool");
-  const { toolName, call, error, data, toolArgs } = useMemo(() => {
+  const { toolName, call, error, data } = useMemo(() => {
     let toolName = "";
-    let toolArgs: JsonValue | undefined = undefined;
     let error: string | null = null;
     let data: JsonValue | undefined = undefined;
     for (const { obj } of packets) {
       if (obj.type === PacketType.CUSTOM_TOOL_START) {
         toolName = obj.tool_name;
-      } else if (obj.type === PacketType.CUSTOM_TOOL_ARGS) {
-        toolArgs = obj.tool_args;
       } else if (obj.type === PacketType.CUSTOM_TOOL_DELTA) {
         data = obj.data;
         if (obj.error) error = obj.error.message;
@@ -154,11 +234,8 @@ export function BrowserToolRenderer({
       call: readCustomToolCall(packets),
       error,
       data,
-      toolArgs,
     };
   }, [packets]);
-  const argFields = useMemo(() => flatFields(toolArgs), [toolArgs]);
-  const dataFields = useMemo(() => flatFields(data), [data]);
 
   useEffect(() => {
     if (call.isComplete) onComplete();
@@ -179,12 +256,12 @@ export function BrowserToolRenderer({
   switch (toolName) {
     case "browser_open":
       status = url
-        ? t("open.status", { phase, target: host(url) })
+        ? t("open.status", { phase, target: pageName(url) })
         : t("openBlank.status", { phase });
       break;
     case "browser_navigate":
       status = url
-        ? t("navigate.status", { phase, target: host(url) })
+        ? t("navigate.status", { phase, target: pageName(url) })
         : t("history.status", { phase, history: history ?? "reload" });
       break;
     case "browser_snapshot":
@@ -206,55 +283,29 @@ export function BrowserToolRenderer({
       status = t("check.status", { phase });
   }
 
-  const showArgs = !isEmptyPayload(toolArgs);
-  const showData = !isEmptyPayload(data);
-  // The request, then the page's response or the call's error.
+  // The title says what a call did, and the Browser panel shows the page.
+  // Beyond an error, only a script has more to show: what it returned.
+  const output =
+    toolName === "browser_evaluate" && !error ? scriptOutput(data) : null;
   const content =
-    showArgs || showData || error ? (
+    output !== null || error ? (
       <SandboxCallContent renderType={renderType}>
-        <CodePanel>
-          {showArgs && (
-            <>
-              <CodePanel.Header
-                title={tCustom("requestBlock.label")}
-                copyText={JSON.stringify(toolArgs, null, 2)}
-              />
-              {argFields ? (
-                <CodePanel.Content>
-                  <ToolFields fields={argFields} />
-                </CodePanel.Content>
-              ) : (
-                <CodePanel.Output>
-                  {JSON.stringify(toolArgs, null, 2)}
-                </CodePanel.Output>
-              )}
-            </>
-          )}
-          {(showData || error) && (
-            <>
-              <CodePanel.Header title={tCustom("responseBlock.label")} />
-              {error ? (
-                <CodePanel.Output error>{error}</CodePanel.Output>
-              ) : dataFields ? (
-                <CodePanel.Content>
-                  <ToolFields fields={dataFields} />
-                </CodePanel.Content>
-              ) : (
-                <CodePanel.Output>
-                  {typeof data === "string" ? data : JSON.stringify(data)}
-                </CodePanel.Output>
-              )}
-            </>
-          )}
-        </CodePanel>
+        {output !== null && (
+          <CodePanel>
+            <CodePanel.Output>
+              {output || t("evaluate.emptyResult")}
+            </CodePanel.Output>
+          </CodePanel>
+        )}
+        {error && <SandboxCallError error={error} />}
       </SandboxCallContent>
     ) : null;
 
   return children([
     {
-      icon: toolName === "browser_act" ? actIcon(call.args) : SvgEarth,
+      icon: stepIcon(toolName, call.args),
       status,
-      supportsCollapsible: true,
+      supportsCollapsible: content !== null,
       content,
     },
   ]);

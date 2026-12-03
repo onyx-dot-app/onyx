@@ -12711,7 +12711,8 @@
               "status": "{phase, select, running {페이지 기다리는 중} failed {페이지가 준비되지 않음} canceled {취소됨} other {페이지를 기다림}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {페이지 스크립트 실행 중} failed {페이지 스크립트 실패} canceled {취소됨} other {페이지 스크립트를 실행함}}"
+              "status": "{phase, select, running {페이지 스크립트 실행 중} failed {페이지 스크립트 실패} canceled {취소됨} other {페이지 스크립트를 실행함}}",
+              "emptyResult": "빈 결과"
             },
             "dialog": {
               "status": "{phase, select, running {페이지 대화 상자에 응답 중} failed {페이지 대화 상자에 응답할 수 없음} canceled {취소됨} other {페이지 대화 상자에 응답함}}"
