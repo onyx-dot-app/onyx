@@ -224,27 +224,44 @@ export default function SkillVersionsTab({
           )}
         </Section>
       )}
-      <Section gap={0.25} alignItems="stretch" height="auto">
+      <Section gap={0.25} alignItems="stretch" height="auto" role="list">
         {versions.map((version) => (
-          <ContentAction
+          <Section
             key={version.id}
-            title={t("versionLabel", { number: version.version_number })}
-            titleMaxLines={1}
-            badge={[
-              ...(version.is_current
-                ? [{ title: t("currentBadge"), color: "info" as const }]
-                : []),
-              ...(version.review_status === "published"
-                ? [{ title: t("status.published"), color: "success" as const }]
-                : version.review_status === "pending"
-                  ? [{ title: t("status.pending"), color: "pending" as const }]
+            alignItems="stretch"
+            height="auto"
+            role="listitem"
+            aria-label={t("versionLabel", { number: version.version_number })}
+          >
+            <ContentAction
+              title={t("versionLabel", { number: version.version_number })}
+              titleMaxLines={1}
+              badge={[
+                ...(version.is_current
+                  ? [{ title: t("currentBadge"), color: "info" as const }]
                   : []),
-            ]}
-            description={versionDetails(version)}
-            descriptionMaxLines={1}
-            padding={2}
-            rightChildren={restoreButton(version)}
-          />
+                ...(version.review_status === "published"
+                  ? [
+                      {
+                        title: t("status.published"),
+                        color: "success" as const,
+                      },
+                    ]
+                  : version.review_status === "pending"
+                    ? [
+                        {
+                          title: t("status.pending"),
+                          color: "pending" as const,
+                        },
+                      ]
+                    : []),
+              ]}
+              description={versionDetails(version)}
+              descriptionMaxLines={1}
+              padding={2}
+              rightChildren={restoreButton(version)}
+            />
+          </Section>
         ))}
       </Section>
     </Section>
