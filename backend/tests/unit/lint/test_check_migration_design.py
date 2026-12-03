@@ -77,7 +77,13 @@ _CASES = [
             f'op.add_column("index_attempt", sa.Column("key", sa.String(), {option}=True))',
             'op.add_column("index_attempt", sa.Column("key", sa.String()))',
         )
-        for option in ("index", "unique", "primary_key")
+        for option in ("index", "unique")
+    ),
+    (
+        "blocking-index",
+        'op.add_column("index_attempt", sa.Column("key", sa.Integer(), primary_key=True), '
+        "inline_primary_key=True)",
+        'op.add_column("index_attempt", sa.Column("key", sa.Integer(), primary_key=True))',
     ),
 ]
 

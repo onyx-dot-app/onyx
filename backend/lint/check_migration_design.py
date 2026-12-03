@@ -149,9 +149,13 @@ def _operation_rules(
                 or (isinstance(default, ast.Constant) and default.value is None)
             ):
                 yield "not-null"
+            # Alembic adds a primary key column's constraint only inline.
             if any(
                 _literal(_argument(column, option)) is True
-                for option in ("index", "unique", "primary_key")
+                for option in ("index", "unique")
+            ) or (
+                _literal(_argument(column, "primary_key")) is True
+                and _literal(_argument(call, "inline_primary_key")) is True
             ):
                 yield "blocking-index"
     if (

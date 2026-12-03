@@ -233,8 +233,8 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
 - `blocking-index` flags direct operations that build an index on an existing
   table: `op.create_index`, `op.create_unique_constraint`,
   `op.create_primary_key`, `op.create_exclude_constraint`, and `op.add_column`
-  with `index=True`,
-  `unique=True` or `primary_key=True`.
+  with `index=True`, `unique=True`, or `primary_key=True` and
+  `inline_primary_key=True`.
   For each index on an existing table, decide whether to build it concurrently.
   Answer these questions in the migration's docstring:
   1. How many rows can the table hold on the largest deployment, multi-tenant
