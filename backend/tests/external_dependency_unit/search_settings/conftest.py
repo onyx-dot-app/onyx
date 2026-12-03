@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from onyx.db.models import SearchSettings
+from onyx.db.models import IndexModelStatus, SearchSettings
 
 
 @pytest.fixture(autouse=True)
@@ -15,9 +15,17 @@ def restore_search_settings(db_session: Session) -> Generator[None, None, None]:
     before = {row.id: row.status for row in db_session.scalars(select(SearchSettings))}
     yield
     db_session.rollback()
-    for row in db_session.scalars(select(SearchSettings)):
-        if row.id in before:
-            row.status = before[row.id]
-        else:
+    rows = list(db_session.scalars(select(SearchSettings)))
+    # Unique indexes allow one FUTURE row, so free each status before a row
+    # takes it back: delete the new rows, then demote, then promote.
+    for row in rows:
+        if row.id not in before:
             db_session.delete(row)
+    db_session.flush()
+    kept = [row for row in rows if row.id in before]
+    for wants_past in (True, False):
+        for row in kept:
+            if (before[row.id] == IndexModelStatus.PAST) == wants_past:
+                row.status = before[row.id]
+        db_session.flush()
     db_session.commit()
