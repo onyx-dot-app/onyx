@@ -188,7 +188,9 @@ LLM cost of every multi-search chat turn.
 
 **Other entry points.** `server/features/search/api.py` builds a `SearchTool`
 for `/search` and `/search/raw` and calls `SearchTool.search` outside the chat
-runtime, with its own trace and tool span. `ee/onyx/search/process_search_query.py`
+runtime, with its own trace and tool span. It builds the tool in a short session
+and closes it before the search starts, so no request transaction stays open
+during the LLM, embedding and index calls. `ee/onyx/search/process_search_query.py`
 calls `search_pipeline` directly, with its own expansion and section target,
 and is the only caller of `FORCED_DOCUMENT_SET_NAMES` scope
 (`context/search/forced_document_set.py`). `backend/onyx/server/query_and_chat/query_backend.py:admin_search`

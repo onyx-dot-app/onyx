@@ -29,6 +29,7 @@ def public_search_dependencies(primary: MagicMock) -> Iterator[MagicMock]:
     with (
         patch.multiple(
             api,
+            get_session_with_current_tenant=MagicMock(),
             get_default_llm=MagicMock(return_value=primary),
             check_model_spend_limits=MagicMock(),
             llm_from_provider=MagicMock(return_value=primary),
@@ -67,7 +68,7 @@ def test_public_search_keeps_rewrites_primary_and_resolves_selection_lazily(
         ) as resolver,
         patch.object(api, "check_llm_cost_limit_for_provider") as cost,
     ):
-        result = api.search(SearchRequest(query="runbook"), MagicMock(), MagicMock())
+        result = api.search(SearchRequest(query="runbook"), MagicMock())
         assert result.results == []
         assert constructor.call_args.kwargs["llm"] is primary
         resolver.assert_not_called()
@@ -93,7 +94,6 @@ def test_public_search_explicit_model_bypasses_selection_default() -> None:
         api.search(
             SearchRequest(query="runbook", provider="custom", model="chosen"),
             MagicMock(),
-            MagicMock(),
         )
         assert constructor.call_args.kwargs["llm"] is primary
         assert constructor.call_args.kwargs.get("selection_llm_factory") is None
@@ -113,7 +113,6 @@ def test_public_search_defers_unused_primary_provider_check_to_tool() -> None:
         api.search(
             SearchRequest(query="runbook", skip_query_expansion=True),
             MagicMock(),
-            MagicMock(),
         )
         assert constructor.call_args.kwargs["primary_llm_cost_checked"] is False
         assert constructor.call_args.kwargs["selection_llm_factory"]() is selection
@@ -127,7 +126,6 @@ def test_raw_search_runs_retrieval_only_with_the_callers_window() -> None:
     ):
         api.raw_search(
             RawSearchRequest(query="runbook", context_chunks=2),
-            MagicMock(),
             MagicMock(),
         )
         kwargs = constructor.call_args.kwargs
