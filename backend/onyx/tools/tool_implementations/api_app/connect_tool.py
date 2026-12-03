@@ -58,11 +58,8 @@ class AppConnectTool(Tool):
         self._integration_id = integration_id
         self._integration_name = integration_name
         # Only an admin can fix a shared sign-in.
-        self._user_can_connect = (
-            not shared
-            and problem.code is not ConnectionState.NOT_SET_UP
-            and card_can_connect(auth_method)
-        )
+        self._needs_admin = shared or problem.code is ConnectionState.NOT_SET_UP
+        self._user_can_connect = not self._needs_admin and card_can_connect(auth_method)
         self._reason = problem.reason
         self._name = connect_tool_name(integration_id)
 
@@ -107,7 +104,11 @@ class AppConnectTool(Tool):
             "request again. Do not call this tool again in this response."
             if self._user_can_connect
             else f"{self._integration_name} cannot sign in: {self._reason} "
-            "Tell the user that an admin must fix its sign-in."
+            + (
+                "Tell the user that an admin must fix its sign-in."
+                if self._needs_admin
+                else "Tell the user what to do, then to send the request again."
+            )
         )
         return ask_to_connect_or(
             failed_tool_result(
