@@ -274,6 +274,12 @@ jobs:
 
       - name: Run migrations
         working-directory: backend
+        env:
+          # With no AUTH_TYPE, a migration installs a trigger that fires on
+          # the first user insert and then drops itself. An insert of two
+          # users fails on it, so a job passed only when a test with a
+          # one-user insert ran first.
+          AUTH_TYPE: basic
         run: |
           alembic upgrade head
 
