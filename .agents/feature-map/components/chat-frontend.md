@@ -357,7 +357,8 @@
   button. A panel over the page covers only the page column,
   not the sidebar, and the page under it cannot be focused. Every tab, Files,
   Sources and the browser too, opens at the end of the strip, in the order
-  that it opened. Files and Sources each have at most one tab, which
+  that it opened. The browser's page tabs stay together in the browser's
+  place, so a later page does not open at the end. Files and Sources each have at most one tab, which
   stays while other tabs show; opening it again shows that tab in place. A citation's Sources control opens the panel on Sources. The
   Files tab shows output tiles for the files published in the chat,
   on every branch, also by answers that are not loaded and by subagents: one
