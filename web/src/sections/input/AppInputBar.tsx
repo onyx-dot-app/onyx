@@ -489,6 +489,7 @@ const AppInputBar = React.memo(
       setHeldSendKey(null);
       dropHeldUploads(editingRef.current?.stash.files ?? []);
       setEditing(null);
+      editTurnedResearchOn.current = false;
       clearMessage();
       setCurrentMessageFiles([]);
     }, [editorScope, clearMessage, setCurrentMessageFiles]);
@@ -684,6 +685,7 @@ const AppInputBar = React.memo(
       reset: () => {
         dropHeldUploads(editing?.stash.files ?? []);
         setEditing(null);
+        editTurnedResearchOn.current = false;
         clearMessage();
         clearChatDraft();
       },
