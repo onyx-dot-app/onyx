@@ -215,6 +215,7 @@ function Composer({
   disabled = false,
   onSubmit = jest.fn(),
   queueOverride,
+  toggleDeepResearch = jest.fn(),
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -223,6 +224,7 @@ function Composer({
   disabled?: boolean;
   onSubmit?: AppInputBarProps["onSubmit"];
   queueOverride?: ChatSessionQueue;
+  toggleDeepResearch?: () => void;
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -249,7 +251,7 @@ function Composer({
         onSubmit={onSubmit}
         handleFileUpload={jest.fn()}
         deepResearchEnabled={false}
-        toggleDeepResearch={jest.fn()}
+        toggleDeepResearch={toggleDeepResearch}
         chatState={chatState}
         disabled={disabled}
         queue={queue}
@@ -525,6 +527,28 @@ describe("edit a sent message in the composer", () => {
     expect(
       screen.queryByText("Editing in the composer")
     ).not.toBeInTheDocument();
+  });
+
+  test("turns Deep Research on for a question that was sent with it", () => {
+    const inputBarRef = createRef<AppInputBarHandle>();
+    const toggleDeepResearch = jest.fn();
+    mockProjectsContext.currentMessageFiles = [];
+    render(
+      <Composer
+        inputBarRef={inputBarRef}
+        toggleDeepResearch={toggleDeepResearch}
+      />
+    );
+    act(() => inputBarRef.current?.editMessage({ ...edit, files: [] }));
+    expect(toggleDeepResearch).not.toHaveBeenCalled();
+    act(() =>
+      inputBarRef.current?.editMessage({
+        ...edit,
+        files: [],
+        mentions: [{ type: "skill", name: "onyx:deep-research" }],
+      })
+    );
+    expect(toggleDeepResearch).toHaveBeenCalledTimes(1);
   });
 
   test("does not start while a response streams", () => {

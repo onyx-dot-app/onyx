@@ -577,6 +577,11 @@ const AppInputBar = React.memo(
         },
       });
       setMessage(edited.message, edited.mentions);
+      // The Deep Research pick has no tile, so the button restores it.
+      const researched = edited.mentions.some(
+        (mention) => mention.name === DEEP_RESEARCH_SKILL_NAME
+      );
+      if (researched && !deepResearchEnabled) toggleDeepResearch();
       setCurrentMessageFiles(files);
       setCursorToEnd();
     }
