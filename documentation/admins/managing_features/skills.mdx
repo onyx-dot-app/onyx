@@ -410,7 +410,8 @@ or the user name of the person who shared the plugin from their uploads,
 for example `alice:review-kit` from `alice@acme.com`.
 Two root Skills with the same name get their source in the same way, for example `uploads:review-kit`.
 
-Only the name `onyx` is reserved. No plugin or Skill can have it.
+Only the name `onyx` is reserved. No plugin or root Skill can have it. A skill inside a plugin can,
+for example `review-kit:onyx`.
 
 If two skills still have the same name, Onyx uses only one of them. This happens, for example,
 when a user adds the same repository as a personal marketplace and the organization adds it as a company marketplace.

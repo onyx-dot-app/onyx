@@ -365,7 +365,7 @@ marketplace entries. The chat VM folder is the name with `:` replaced by
 `--` (`skills/naming.py:skill_folder`); a name segment never holds `--`, so
 each name has its own folder. Built-in Markdown files name their folder as
 `${CLAUDE_SKILL_DIR}`, never a fixed path, which the chat VM copy and the
-chat catalog resolve. Chat finds a skill by
+skill read path (`skills/content.py:read_chat_skills_md`) resolve. Chat finds a skill by
 name with `db/skill.py:find_chat_skill`. No runtime address is stored: names can change
 when the user's plugins change, and a re-sent pick under an old name drops.
 
@@ -687,9 +687,11 @@ the app from the same rule
     so a bad bundle or a taken plugin name lands in `not_imported` and the
     other skills still import.
 10. `built-in-removal-needs-migration` **Removing a built-in needs a
-    migration that deletes its rows.** `_assemble_skills` skips, with a
-    warning, a `skill` row whose `built_in_skill_id` is not in
-    `skills/built_in.py:_REGISTRY`, so the rows otherwise stay.
+    migration that deletes its rows.** `_assemble_skills` skips every
+    built-in row without a `skills/built_in.py:_REGISTRY` check. The skill
+    listing (`server/features/skill/response_helpers.py`) hides, with a
+    warning, a `skill` row whose `built_in_skill_id` is not in `_REGISTRY`,
+    so the rows otherwise stay.
 11. `skill-dir-placeholder` **Skill paths resolve to the sandbox folder.**
     `skills/skill_files.py:_prepare_skill_files` sets the frontmatter `name`
     of a skill's root SKILL.md to its name and replaces each
