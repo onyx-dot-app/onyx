@@ -17,7 +17,8 @@ added valid, because its check reads only these rows, and the index is built
 plainly, with no concurrent build, in milliseconds. Readers and writers of
 chat_artifact, and writers of "user", wait until the schema's migration
 transaction commits. A short lock timeout bounds the wait for each lock and
-fails the schema instead of making other queries queue behind it.
+fails the schema instead of making other queries queue behind it. The
+downgrade sets the same lock timeout.
 """
 
 from alembic import op
@@ -39,7 +40,7 @@ LOCK_TIMEOUT = "5s"
 
 
 def upgrade() -> None:
-    op.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
+    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
     op.add_column(
         "chat_artifact",
         sa.Column("user_id", postgresql.UUID(as_uuid=True), nullable=True),
@@ -70,15 +71,17 @@ def upgrade() -> None:
         ["id"],
         ondelete="CASCADE",
     )
-    op.create_index(  # migration-design: allow blocking-index - chat_artifact is small and the ADD COLUMN above already locks it
+    op.create_index(  # migration-design: allow blocking-index - chat_artifact is small per schema and written by chat file publishes and background artifact indexing; the lock lasts until this schema's migration commits
         INDEX_NAME,
         "chat_artifact",
         ["user_id", sa.text("updated_at DESC")],
     )
-    op.execute("SET LOCAL lock_timeout = DEFAULT")
+    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
 
 
 def downgrade() -> None:
+    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
     op.drop_index(INDEX_NAME, table_name="chat_artifact")
     op.drop_constraint(FK_NAME, "chat_artifact", type_="foreignkey")
     op.drop_column("chat_artifact", "user_id")
+    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))

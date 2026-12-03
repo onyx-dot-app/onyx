@@ -1,7 +1,7 @@
 """Migrations 4d900adc4242, c14c2689b392 and a4253e609025 build their indexes
 plainly in the schema's migration transaction. A failure later in that
-transaction leaves no part of them, and a writer that holds a table past the
-lock timeout fails the upgrade."""
+transaction undoes each step of the upgrade or downgrade, and a writer that
+holds a table past the lock timeout fails the upgrade or downgrade."""
 
 from collections.abc import Generator
 from pathlib import Path
@@ -59,6 +59,7 @@ CASES = [
     ),
 ]
 PARAMS = ("previous", "revision", "columns", "indexes")
+DIRECTIONS = ["upgrade", "downgrade"]
 
 
 @pytest.fixture
@@ -82,10 +83,10 @@ def engine() -> Generator[Engine, None, None]:
         engine.dispose()
 
 
-def _module_at_previous_revision(previous: str, revision: str) -> ModuleType:
-    """Moves the database to `previous` and returns the module of `revision`."""
+def _module_at(start: str, revision: str) -> ModuleType:
+    """Moves the database to `start` and returns the module of `revision`."""
     upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
-    downgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision=previous)
+    downgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision=start)
     scripts = ScriptDirectory(str(Path(__file__).resolve().parents[4] / "alembic"))
     script = scripts.get_revision(revision)
     assert script is not None
@@ -116,51 +117,56 @@ def _existing(
     ]
 
 
+@pytest.mark.parametrize("direction", DIRECTIONS)
 @pytest.mark.parametrize(PARAMS, CASES)
-def test_a_rollback_of_the_migration_transaction_leaves_no_part(
+def test_a_rollback_of_the_migration_transaction_undoes_each_step(
     engine: Engine,
+    direction: str,
     previous: str,
     revision: str,
     columns: list[tuple[str, str]],
     indexes: list[str],
 ) -> None:
-    module = _module_at_previous_revision(previous, revision)
+    added = [f"{table}.{column}" for table, column in columns] + indexes
+    before, after = ([], added) if direction == "upgrade" else (added, [])
+    module = _module_at(previous if direction == "upgrade" else revision, revision)
     with engine.connect() as conn:
         lock_timeout = conn.execute(text("SHOW lock_timeout")).scalar_one()
         with Operations.context(MigrationContext.configure(conn)):
-            module.upgrade()
-        assert (
-            _existing(conn, columns, indexes)
-            == [f"{table}.{column}" for table, column in columns] + indexes
-        )
+            (module.upgrade if direction == "upgrade" else module.downgrade)()
+        assert _existing(conn, columns, indexes) == after
         # Later revisions in the transaction keep the default lock timeout.
         assert conn.execute(text("SHOW lock_timeout")).scalar_one() == lock_timeout
         # A later revision of the same deploy fails.
         conn.rollback()
-        assert _existing(conn, columns, indexes) == []
+        assert _existing(conn, columns, indexes) == before
 
 
+@pytest.mark.parametrize("direction", DIRECTIONS)
 @pytest.mark.parametrize(PARAMS, CASES)
-def test_a_writer_that_holds_the_table_past_the_lock_timeout_fails_the_upgrade(
+def test_a_writer_that_holds_the_table_past_the_lock_timeout_fails_the_migration(
     monkeypatch: pytest.MonkeyPatch,
     engine: Engine,
+    direction: str,
     previous: str,
     revision: str,
     columns: list[tuple[str, str]],
     indexes: list[str],
 ) -> None:
-    module = _module_at_previous_revision(previous, revision)
+    added = [f"{table}.{column}" for table, column in columns] + indexes
+    before = [] if direction == "upgrade" else added
+    module = _module_at(previous if direction == "upgrade" else revision, revision)
     monkeypatch.setattr(module, "LOCK_TIMEOUT", "100ms")
     # The table of the last new column: the upgrade reaches its lock after it
     # changed the other tables.
     table = columns[-1][0]
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text(f"LOCK TABLE {table} IN ROW EXCLUSIVE MODE"))
-        # Bounds the wait of an upgrade that has no lock timeout.
+        # Bounds the wait of a migration that has no lock timeout.
         conn.execute(text("SET statement_timeout = '10s'"))
         with Operations.context(MigrationContext.configure(conn)):
             with pytest.raises(OperationalError, match="lock timeout"):
-                module.upgrade()
+                (module.upgrade if direction == "upgrade" else module.downgrade)()
         conn.rollback()
         writer.rollback()
-        assert _existing(conn, columns, indexes) == []
+        assert _existing(conn, columns, indexes) == before

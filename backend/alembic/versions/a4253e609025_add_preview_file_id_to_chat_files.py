@@ -13,18 +13,22 @@ Also indexes user_file.file_id, not unique: several user files can share one
 file, and the preview finds the file's user file by it.
 
 The whole upgrade runs in the schema's migration transaction. Both tables are
-small: chat_artifact_version holds one row per published chat file, and
-user_file holds the files that the users of one tenant upload (at most about
-a thousand rows on Onyx Cloud). So the foreign keys are added valid, because
-their checks read only these rows, and the unique constraints and the
-file_id index are built plainly, with no concurrent build, in milliseconds.
+small on the largest deployment, self-hosted or multi-tenant.
+chat_artifact_version holds one row per published chat file. user_file holds
+one row per file that a user uploads to a chat or project, so its size grows
+with uploads in one schema, not with connector documents. Chat file
+publishes, user uploads and background user file processing write them. So
+the foreign keys are added valid, because their checks read only these rows,
+and the unique constraints and the file_id index are built plainly, with no
+concurrent build, in milliseconds.
 Readers and writers of both tables, and writers of file_record, wait until
 the schema's migration transaction commits. A short lock timeout bounds the
 wait for each lock and fails the schema instead of making other queries
 queue behind it.
 
-A downgrade drops the columns and the file_id index. The preview PDFs stay in the file store with
-no link, and no delete removes them.
+A downgrade drops the columns and the file_id index, with the same lock
+timeout. The preview PDFs stay in the file store with no link, and no delete
+removes them.
 """
 
 import sqlalchemy as sa
@@ -44,7 +48,7 @@ FILE_ID_INDEX = "ix_user_file_file_id"
 
 
 def upgrade() -> None:
-    op.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
+    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
     for table in TABLES:
         op.add_column(table, sa.Column("preview_file_id", sa.String(), nullable=True))
         op.create_foreign_key(  # migration-design: allow not-valid - the table is small; the check reads its few rows in this transaction
@@ -55,16 +59,18 @@ def upgrade() -> None:
             ["file_id"],
             ondelete="SET NULL",
         )
-        op.create_unique_constraint(
+        op.create_unique_constraint(  # migration-design: allow blocking-index - chat_artifact_version and user_file are small per schema and written by chat file publishes, user uploads and background user file processing; the lock lasts until this schema's migration commits
             f"{table}_preview_file_id_key", table, ["preview_file_id"]
         )
-    op.create_index(  # migration-design: allow blocking-index - user_file is small and the ADD COLUMN above already locks it
+    op.create_index(  # migration-design: allow blocking-index - user_file is small per schema and written by user uploads and background user file processing; the lock lasts until this schema's migration commits
         FILE_ID_INDEX, "user_file", ["file_id"]
     )
-    op.execute("SET LOCAL lock_timeout = DEFAULT")
+    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
 
 
 def downgrade() -> None:
+    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
     op.drop_index(FILE_ID_INDEX, table_name="user_file")
     for table in TABLES:
         op.drop_column(table, "preview_file_id")
+    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
