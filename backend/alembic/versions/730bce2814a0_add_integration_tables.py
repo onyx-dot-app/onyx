@@ -1543,6 +1543,9 @@ def upgrade() -> None:
             bind.exec_driver_sql(_FILL_TOOL_OPTIONS)
 
         def drop_tool_selection() -> None:
+            # Fills the chats added after the first commit. A change that old
+            # app code makes to tool_selection of a filled chat in that window
+            # is lost.
             fill_tool_options()
             # A parked run saved before tool options continues with the tools
             # of its agent.
