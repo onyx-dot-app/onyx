@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from onyx.access.access import censor_chunks_for_user
 from onyx.auth.permissions import require_permission
+from onyx.configs.constants import PUBLIC_API_TAGS
 from onyx.context.search.models import IndexFilters
 from onyx.context.search.preprocessing.access_filters import (
     build_access_filters_for_user,
@@ -17,8 +18,21 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.prompts.prompt_utils import build_doc_context_str
-from onyx.server.documents.models import ChunkInfo, DocumentInfo
+from onyx.server.api_key_usage import check_api_key_usage
+from onyx.server.documents.models import (
+    DOCUMENT_CONTENT_DEFAULT_MAX_CHARS,
+    ChunkInfo,
+    DocumentContent,
+    DocumentInfo,
+)
 from onyx.server.utils_vector_db import require_vector_db
+from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_MAX_CHARS
+from onyx.utils.audit import (
+    AuditAction,
+    AuditOutcome,
+    actor_from_user,
+    emit_audit_event,
+)
 
 router = APIRouter(prefix="/document")
 
@@ -71,6 +85,64 @@ def get_document_info(
     return DocumentInfo(
         num_chunks=len(inference_chunks),
         num_tokens=len(tokenizer_encode(full_context_str)),
+    )
+
+
+@router.get(
+    "/content",
+    dependencies=[Depends(require_vector_db), Depends(check_api_key_usage)],
+    tags=PUBLIC_API_TAGS,
+)
+def get_document_content(
+    document_id: str = Query(...),
+    max_chars: int = Query(
+        DOCUMENT_CONTENT_DEFAULT_MAX_CHARS, ge=1, le=OPEN_URL_MAX_CHARS
+    ),
+    user: User = Depends(require_permission(Permission.READ_SEARCH)),
+    db_session: Session = Depends(get_session),
+) -> DocumentContent:
+    """
+    Get the indexed text of one document, cut to `max_chars` characters.
+
+    Applies the same document permissions as search: a document the caller
+    cannot search, or one an admin hid, returns 404.
+    """
+    user_access_filters = build_access_filters_for_user(user, db_session)
+    document_index = get_default_document_index(
+        get_current_search_settings(db_session), None
+    )
+    chunks = censor_chunks_for_user(
+        document_index.id_based_retrieval(
+            chunk_requests=[DocumentSectionRequest(document_id=document_id)],
+            filters=IndexFilters(
+                access_control_list=user_access_filters.access_control_list,
+                cc_pair_access=user_access_filters.cc_pair_access,
+            ),
+        ),
+        user,
+    )
+    if not chunks:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Document not found")
+
+    chunks.sort(key=lambda chunk: chunk.chunk_id)
+    first = chunks[0]
+    content = "\n".join(chunk.content for chunk in chunks)
+    emit_audit_event(
+        AuditAction.FILE_DOWNLOAD,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="document",
+        resource_id=document_id,
+    )
+    return DocumentContent(
+        document_id=document_id,
+        title=first.semantic_identifier,
+        link=first.source_links[0] if first.source_links else None,
+        source_type=first.source_type.value,
+        updated_at=first.updated_at,
+        metadata=first.metadata,
+        content=content[:max_chars],
+        truncated=len(content) > max_chars,
     )
 
 

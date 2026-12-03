@@ -49,6 +49,8 @@ class RawSearchRequest(BaseSearchRequest):
 
 class SearchResult(BaseModel):
     citation_id: int | None
+    # Null only when the search returned no id for the citation.
+    document_id: str | None = None
     title: str
     # Section text, with any surrounding chunks the search added. Results from
     # one document share a citation_id.

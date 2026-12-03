@@ -22,7 +22,11 @@
   results from the knowledge base, and `search_web` and `open_urls` for the
   web. It can read resources that list the indexed sources, the document sets
   and the agents that the user can use, so it can narrow a search before it
-  runs one. Results contain only documents the user can see in Onyx. The
+  runs one. Each search result has a `uri` for the `onyx://documents/{document_id}`
+  resource template (`mcp_server/resources/documents.py`), which reads the
+  whole document through `GET /document/content`
+  (`server/documents/document.py:get_document_content`), with the same ACL
+  filters as search. Results contain only documents the user can see in Onyx. The
   server's connect-time instructions tell the model to call
   `search_indexed_documents` before any other retrieval tool for questions
   about the user's organization.
