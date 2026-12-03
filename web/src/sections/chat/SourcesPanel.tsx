@@ -14,7 +14,6 @@ import { SvgClock, SvgFileText, SvgFilter, SvgX } from "@opal/icons";
 import { getTimeFilterDate, timeAgo, type TimeFilter } from "@opal/time";
 import { cn } from "@opal/utils";
 import { getCitations } from "@/app/app/services/packetUtils";
-import { answerPlainText } from "@/lib/chatFind/match";
 import {
   useChatSessionStore,
   useCurrentMessageTree,
@@ -49,29 +48,14 @@ function documentOrigin(document: OnyxDocument): string {
   return getSourceMetadata(documentSource(document)).displayName;
 }
 
-// The search's matched passages, else the blurb, as plain text: indexed text
-// is often markdown, so its syntax goes
-function documentExcerpt(document: OnyxDocument): string {
-  const passages = document.match_highlights.filter((passage) =>
-    passage.trim()
-  );
-  return answerPlainText(
-    passages.length > 0
-      ? passages.map((passage) => passage.replace(/<\/?hi>/g, "")).join(" … ")
-      : document.blurb
-  );
-}
-
 interface SourceRowProps {
   document: OnyxDocument;
-  excerpt: string;
   onPresent: (document: MinimalOnyxDocument) => void;
 }
 
 // Memoized: the panel renders again as answers stream
 const SourceRow = memo(function SourceRow({
   document,
-  excerpt,
   onPresent,
 }: SourceRowProps) {
   const locale = useLocale();
@@ -88,8 +72,7 @@ const SourceRow = memo(function SourceRow({
       title={document.semantic_identifier || document.document_id}
       titleMaxLines={2}
       // Plain text, so an address or URL in it is no link inside the button
-      description={excerpt ? `${details}\n${excerpt}` : details}
-      descriptionMaxLines={3}
+      description={details}
       onClick={() => openDocument(document, onPresent)}
     />
   );
@@ -138,7 +121,7 @@ export const SourcesPanel = memo(function SourcesPanel({
   const answer = nodeId === null ? undefined : tree?.get(nodeId);
   const packetCount = answer?.packets.length;
 
-  const { cited, others, excerpts } = useMemo(() => {
+  const { cited, others } = useMemo(() => {
     const byId = new Map(
       (answer?.documents ?? []).map((d) => [d.document_id, d])
     );
@@ -151,10 +134,6 @@ export const SourcesPanel = memo(function SourcesPanel({
         return document ? [document] : [];
       }),
       others: [...byId.values()].filter((d) => !citedIds.has(d.document_id)),
-      // Shown in each row and searched: one markdown parse per document
-      excerpts: new Map(
-        [...byId.values()].map((d) => [d.document_id, documentExcerpt(d)])
-      ),
     };
     // Packets stream into the same array, so their count marks a change
   }, [answer?.documents, answer?.packets, packetCount]);
@@ -187,7 +166,6 @@ export const SourcesPanel = memo(function SourcesPanel({
       [
         document.semantic_identifier ?? "",
         documentOrigin(document),
-        excerpts.get(document.document_id) ?? "",
         ...documentMetadata(document),
       ].some((text) => text.toLocaleLowerCase().includes(search)));
   const shownCited = cited.filter(shows);
@@ -209,7 +187,6 @@ export const SourcesPanel = memo(function SourcesPanel({
     <SourceRow
       key={document.document_id}
       document={document}
-      excerpt={excerpts.get(document.document_id) ?? ""}
       onPresent={setPresentingDocument}
     />
   );

@@ -820,14 +820,11 @@ Opal `LineItemButton` rows. A row shows the source icon (a web result's site
 favicon, `refresh-components/WebResultIcon.tsx:documentIcon`, one component
 per host), the title, a details line (the connector's name or
 the site's host, the age of `updated_at`, and the first three `metadata`
-entries) and a plain-text excerpt: the `match_highlights` passages without
-their `<hi>` tags, else the blurb (OpenSearch returns highlights only when
-`OPENSEARCH_MATCH_HIGHLIGHTS_DISABLED` is off), parsed once per document.
-The description is a plain string, not markdown, so an address or URL in it
-is no link inside the row's button; Opal keeps a plain description's line
-breaks (`whitespace-pre-line`). On the Sources tab the panel's URL bar is
-the search; it matches the title, origin, shown excerpt and metadata, and an
-attached file's name. Two filter tiles under it filter by connector (a
+entries), with none of the document's text. The details are a plain string,
+not markdown, so an address or URL in them is no link inside the row's
+button. On the Sources tab the panel's URL bar is the search; it matches
+what a row shows (the title, origin and metadata) and an attached file's
+name. Two filter tiles under it filter by connector (a
 multi-select; web results count as one, and only the shown answer's
 connectors apply) and by a time range on `updated_at`. The search and
 filters live in the panel state (`sourcesSearch`, `sourcesConnectors`,

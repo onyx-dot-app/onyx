@@ -49,9 +49,7 @@ interface TextBaseProps extends WithoutStyles<
     | "wrap-break-word"
     | "wrap-anywhere"
     | "break-all"
-    | "break-keep"
-    // Wraps, and keeps the text's line breaks, as markdown's do
-    | "whitespace-pre-line";
+    | "break-keep";
 
   /**
    * Truncate text to N lines with ellipsis. `1` uses simple truncation; `2+`

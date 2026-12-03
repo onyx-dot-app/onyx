@@ -121,32 +121,33 @@ test("lists the cited documents in citation order, then the others, then the att
   });
 });
 
-test("each document shows an excerpt as plain text: its matched passages, else its blurb", () => {
+test("a row shows the title and details, not the document's text, and the search matches only what shows", () => {
   seed();
   const store = useChatSessionStore.getState();
   const tree = store.sessions.get(SESSION_ID)!.messageTree;
-  const answer = tree.get(2)!;
   store.updateSessionData(SESSION_ID, {
     messageTree: new Map(tree).set(2, {
-      ...answer,
+      ...tree.get(2)!,
       documents: [
         {
           ...sourceDocument("first", "Pricing decision"),
+          blurb: "Get your laptop first.",
           match_highlights: ["The Team <hi>price</hi> rose."],
-        },
-        {
-          ...sourceDocument("found", "Onboarding guide"),
-          blurb: "# Onboarding\n\nGet your **laptop** first.",
         },
       ],
     }),
   });
   render(<SourcesPanel setPresentingDocument={jest.fn()} />);
 
-  expect(screen.getByText(/The Team price rose\./)).toBeVisible();
-  expect(screen.getByText(/Onboarding Get your laptop first\./)).toBeVisible();
-  expect(screen.queryByText(/#|<hi>|\*\*/)).toBeNull();
-  expect(document.querySelector("strong")).toBeNull();
+  expect(screen.getByText("Pricing decision")).toBeVisible();
+  expect(screen.queryByText(/laptop|price rose/)).toBeNull();
+
+  act(() =>
+    useChatSessionStore
+      .getState()
+      .updateCurrentRightPanel({ type: "setSourcesSearch", search: "laptop" })
+  );
+  expect(screen.queryByText("Pricing decision")).toBeNull();
 });
 
 test("the Sources search and the source filter narrow the list", async () => {
