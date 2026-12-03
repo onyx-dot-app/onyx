@@ -2,14 +2,10 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Dropdown, MessageCard } from "@opal/components";
+import { Button, MessageCard } from "@opal/components";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import { Section } from "@opal/layouts";
-import {
-  SvgMoreHorizontal,
-  SvgPlus,
-  SvgRefreshCw,
-  SvgPackage,
-} from "@opal/icons";
+import { SvgPlus, SvgRefreshCw, SvgPackage } from "@opal/icons";
 import { SvgGitHub } from "@opal/logos";
 import {
   useMarketplace,
@@ -260,20 +256,12 @@ function MarketplaceDetailView({
               {t("sync.now")}
             </Button>
             {/* Wider than other menus: an item has a description. */}
-            <Dropdown align="end" width={60}>
-              <Dropdown.Trigger asChild>
-                <Button
-                  prominence="tertiary"
-                  icon={SvgMoreHorizontal}
-                  aria-label={menuLabel}
-                  tooltip={menuLabel}
-                />
-              </Dropdown.Trigger>
-              <Dropdown.Data
-                label={menuLabel}
-                items={menu(marketplace, true)}
-              />
-            </Dropdown>
+            <MoreMenu
+              header
+              width={60}
+              label={menuLabel}
+              items={menu(marketplace, true)}
+            />
           </>
         )
       }

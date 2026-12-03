@@ -1,6 +1,11 @@
 "use client";
 
-import { Button, Dropdown, type DropdownMenuItem } from "@opal/components";
+import {
+  Button,
+  Dropdown,
+  type DropdownMenuItem,
+  type DropdownWidth,
+} from "@opal/components";
 import { SvgMoreHorizontal } from "@opal/icons";
 
 interface MoreMenuProps {
@@ -10,6 +15,8 @@ interface MoreMenuProps {
   /** In a page header the button has the header's default size. */
   header?: boolean;
   disabled?: boolean;
+  /** The open list's width. @default 40 */
+  width?: DropdownWidth;
 }
 
 /** The "…" menu of a row, a card or a page header. */
@@ -18,9 +25,10 @@ export default function MoreMenu({
   items,
   header = false,
   disabled,
+  width = 40,
 }: MoreMenuProps) {
   return (
-    <Dropdown align="end" width={40} disabled={disabled}>
+    <Dropdown align="end" width={width} disabled={disabled}>
       <Dropdown.Trigger asChild>
         <Button
           size={header ? undefined : "sm"}
