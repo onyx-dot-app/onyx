@@ -366,7 +366,8 @@ OAuth start and callback stay in
 `db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A user
 can make an action stricter (Ask, Blocked) but not open an admin Blocked, and
 can save Allow only over an admin Ask. A value equal to the admin value is saved
-as no row, so it follows the admin.
+as no row, so it follows the admin, except Ask: a saved Ask is kept, because it
+is the user's only way to make an agent's Allow ask again.
 - The access routes take the integration id (logic in
   `integrations/access.py`):
   `PUT /integrations/{id}/enabled` writes the user's on/off choice (Required
