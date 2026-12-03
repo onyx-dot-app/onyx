@@ -4676,7 +4676,7 @@ dev = [
     { name = "ipykernel", specifier = "==6.29.5" },
     { name = "manygo", specifier = "==0.2.0" },
     { name = "matplotlib", specifier = "==3.10.8" },
-    { name = "onyx-devtools", extras = ["audit"], specifier = "==0.13.20" },
+    { name = "onyx-devtools", extras = ["audit"], specifier = "==0.13.21" },
     { name = "openapi-generator-cli", specifier = "==7.17.0" },
     { name = "power-pptx", specifier = "==2.15.0" },
     { name = "prek", specifier = "==0.5.10" },
@@ -4727,26 +4727,26 @@ model-server = [
     { name = "torch", specifier = "==2.9.1" },
     { name = "transformers", specifier = "==5.14.1" },
 ]
-ods = [{ name = "onyx-devtools", extras = ["audit"], specifier = "==0.13.20" }]
+ods = [{ name = "onyx-devtools", extras = ["audit"], specifier = "==0.13.21" }]
 prek = [{ name = "prek", specifier = "==0.5.10" }]
 ruff = [{ name = "ruff", specifier = "==0.16.1" }]
 zizmor = [{ name = "zizmor", specifier = "==1.25.2" }]
 
 [[package]]
 name = "onyx-devtools"
-version = "0.13.20"
+version = "0.13.21"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastapi" },
     { name = "openapi-generator-cli" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f0/09/94f49ee2056ad6aa7b9abaa587cb5b9b1383825d6722ec7f21657412dbed/onyx_devtools-0.13.20-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:81f171bb8ca9e251620f01b4344257d867467ec9a09d81d6bc23566e31b9c6a6", size = 6946865, upload-time = "2026-12-02T21:41:06.77Z" },
-    { url = "https://files.pythonhosted.org/packages/0b/a3/9424946e14174e2c9ad74a10e8f27cd90cbab83ee43c41ac8d436fc77718/onyx_devtools-0.13.20-py3-none-macosx_11_0_arm64.whl", hash = "sha256:af90ad990b2e700d17df140237dcded263d81619468b7b716f0895837d7e6fd4", size = 6423549, upload-time = "2026-12-02T21:41:08.478Z" },
-    { url = "https://files.pythonhosted.org/packages/7b/35/82572ae4c2e8ca19bb3e47b94bb4092d32f66e650f666d56ea37be490a6c/onyx_devtools-0.13.20-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:6a2ca577970d562284e65504f5f920a4500c4fbbdf65ca805f044aed65066e0a", size = 6235186, upload-time = "2026-12-02T21:41:10.003Z" },
-    { url = "https://files.pythonhosted.org/packages/2a/6f/e97c5b953a62de0c63f11937dd5e4f204da8725fdccb518641e547a79d39/onyx_devtools-0.13.20-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:502898b395c51a37814451fdca41657e1acffe1bd0fbaae7545bad6d81942b09", size = 6885808, upload-time = "2026-12-02T21:41:11.493Z" },
-    { url = "https://files.pythonhosted.org/packages/c5/e7/3d74e8821d48f7b8d3cec3bd9973c2c2b5c2f50dd44f1a20250bb016373a/onyx_devtools-0.13.20-py3-none-win_amd64.whl", hash = "sha256:7b335d10d3d46e52b986458ef41fc7830b475b0660f92614a101e3d3637ab6a9", size = 7001231, upload-time = "2026-12-02T21:41:13.192Z" },
-    { url = "https://files.pythonhosted.org/packages/7b/db/22abd11d2ce65f4b0889dbba34547529a01f53b694e2e338d40f9a0f4bb4/onyx_devtools-0.13.20-py3-none-win_arm64.whl", hash = "sha256:7f2c8f1888cff9f6dac02fb83d94785f53f8f062b2bb965243435c8674b8b47a", size = 6300600, upload-time = "2026-12-02T21:41:15.332Z" },
+    { url = "https://files.pythonhosted.org/packages/48/13/2800374dfc18e620c09277396f1bbc4945b1dd64c6e671f895350f124c39/onyx_devtools-0.13.21-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:e8cf36964d4a21ad3e8b452590a2a647eb321e287034f0b52f46f93cded5da0c", size = 6961675, upload-time = "2026-12-03T04:02:30.68Z" },
+    { url = "https://files.pythonhosted.org/packages/96/71/cc008989ec129fefa0d14df6f97f98b7b9effd539d73a2edb72f56224729/onyx_devtools-0.13.21-py3-none-macosx_11_0_arm64.whl", hash = "sha256:219226da387d80a4a7d536aeca345f72ad73e1a5340f81ddd20245626b5f92c8", size = 6439084, upload-time = "2026-12-03T04:02:32.627Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/10/d065a19ff1159251794096b8ee604a8825fbbc5b22bedd7567a07031caa5/onyx_devtools-0.13.21-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:4e30e23b3e93cd03b1225e57b9877c731cdc031e813fdeccca328811fa73cb15", size = 6248411, upload-time = "2026-12-03T04:02:33.944Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/17/edf327a0f70fa5123f8bcf5c0129d33f23a45a6dd3cb4a508f3c65eb6ee4/onyx_devtools-0.13.21-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:b2c1ab5051cc62a8c6d5260ce8276d6331b64f188f33ba043b2fdad1fe43de83", size = 6901070, upload-time = "2026-12-03T04:02:35.238Z" },
+    { url = "https://files.pythonhosted.org/packages/17/64/5254365127025fea95c68aed6cfdeed33cc16836e67b429d46b996a7bb1e/onyx_devtools-0.13.21-py3-none-win_amd64.whl", hash = "sha256:f6ecc3a04735b19db110d610af0893662c131f47137c9a9ad2027eba15b3e685", size = 7017046, upload-time = "2026-12-03T04:02:37.184Z" },
+    { url = "https://files.pythonhosted.org/packages/a3/6f/a85c697f29f651e52b3ca92f065f78d533c835b300ddb2f208fe48d39a6f/onyx_devtools-0.13.21-py3-none-win_arm64.whl", hash = "sha256:637addc4e2f23d807e5b06c2bc3cfc20d0d4bd1ed83d8e0711f41a3d9f52c3a3", size = 6311930, upload-time = "2026-12-03T04:02:39.272Z" },
 ]
 
 [package.optional-dependencies]
@@ -4756,15 +4756,15 @@ audit = [
 
 [[package]]
 name = "onyx-devtools-audit"
-version = "0.13.20"
+version = "0.13.21"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/64/e9/55fabf41c2cfab94ef86ba33b131259bf0283a246e650b89f4166e29cbe1/onyx_devtools_audit-0.13.20-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:7f14e886166be6eb1b25bf8e237b92c981d79e64172f808e531987b42500f40a", size = 17473552, upload-time = "2026-12-02T21:40:48.614Z" },
-    { url = "https://files.pythonhosted.org/packages/4a/f8/1ed6c821698b388c8b77bed7665cd310c040e55b53e670a74821f4a31295/onyx_devtools_audit-0.13.20-py3-none-macosx_11_0_arm64.whl", hash = "sha256:871ce4a5c896c298f089c49fb52d24770581683ff7e8846e643ee5cd62029cc6", size = 16105616, upload-time = "2026-12-02T21:40:51.252Z" },
-    { url = "https://files.pythonhosted.org/packages/bd/58/92fa11aa27f86165444168595273d53ff55b9d8cfc414a27ff0dcc4b92c9/onyx_devtools_audit-0.13.20-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:e73e5a098d3102309b2704cf63a1de65dc734b34b6d027607680b43d80711f67", size = 15554560, upload-time = "2026-12-02T21:40:54.01Z" },
-    { url = "https://files.pythonhosted.org/packages/fb/07/fc4ed0469d45e10c6b2ea011b9a7a5f8f2eabe773af139ea00327045e7e1/onyx_devtools_audit-0.13.20-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:206b01f00a11a3cc3d4694b14cfc40ec2a332b1d16cdb7dc51559dbb4b7312d7", size = 17310831, upload-time = "2026-12-02T21:40:56.469Z" },
-    { url = "https://files.pythonhosted.org/packages/82/c7/68a01b64a64bdd96990f1a049b4141e13b27120e05745eb2ac2ce5ab0234/onyx_devtools_audit-0.13.20-py3-none-win_amd64.whl", hash = "sha256:08595498782824b12b9b6f0165b9a1720460a9b701392f0ca5f76e7d86a07859", size = 17534845, upload-time = "2026-12-02T21:40:59.552Z" },
-    { url = "https://files.pythonhosted.org/packages/45/28/eaff600429a7e2191d936b376394e1a15e91bd61240b4a480bed583a38e4/onyx_devtools_audit-0.13.20-py3-none-win_arm64.whl", hash = "sha256:9b66be2a0a2ff67dd81506db95f43b899c45acbf73f5d949c807682a78d7246c", size = 15612741, upload-time = "2026-12-02T21:41:03.533Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/76/efa2164a679fbcaa19d6fc932db67ed32faf2573a25250892a660393ce75/onyx_devtools_audit-0.13.21-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:3394cc6531abf5bc896afd988477ee36bda06d939419b5842cbd98b51ee237cb", size = 17473540, upload-time = "2026-12-03T04:02:16.687Z" },
+    { url = "https://files.pythonhosted.org/packages/d1/37/b773171638fac236e70fb723cf97cd7ce3f905a8b3d2ed52f758f91260af/onyx_devtools_audit-0.13.21-py3-none-macosx_11_0_arm64.whl", hash = "sha256:ac7bd2eb111f78bd27fb74df578b1aa8dd4637ba7d94b7e1525d27b7e9a9fb61", size = 16105632, upload-time = "2026-12-03T04:02:19.271Z" },
+    { url = "https://files.pythonhosted.org/packages/28/bc/7c605cdb1e19b80ed5234883f8cea2e3f0a8ff308baeac9e53be8b4487ab/onyx_devtools_audit-0.13.21-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:0dbf9ee2c4fa086f9fe1b398dbed4f725bca8e6ad33502a7f834229448979ba9", size = 15554561, upload-time = "2026-12-03T04:02:21.646Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/bd/5de3887b3108872efea6627e13968bfbc2b98fe0c1367f02e682dd91464a/onyx_devtools_audit-0.13.21-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:e12d763107bdfab6099951b4cdd2bbc5cb77718f7578edb876959e1ff6d616f7", size = 17310839, upload-time = "2026-12-03T04:02:23.728Z" },
+    { url = "https://files.pythonhosted.org/packages/13/54/0e8b409b1b1bd4193d035e9208390ed34e77bdb42fc66f098fd6c8f3026a/onyx_devtools_audit-0.13.21-py3-none-win_amd64.whl", hash = "sha256:a1c330399d5d4c4fd09f14160d15a167badfae870f144f6d7f8d3fd3a214e954", size = 17534797, upload-time = "2026-12-03T04:02:26.023Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/55/611aa4197346670616cf8b1b7393b0cf35d4583be133a7dec97693b85d27/onyx_devtools_audit-0.13.21-py3-none-win_arm64.whl", hash = "sha256:9e0050b3d19b89468ed5d5ae29528a86fe1fed1bbb8c858066b2e36741499508", size = 15612738, upload-time = "2026-12-03T04:02:28.246Z" },
 ]
 
 [[package]]
