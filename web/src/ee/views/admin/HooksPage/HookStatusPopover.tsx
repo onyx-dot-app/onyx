@@ -1,7 +1,8 @@
 "use client";
 
 import { IconLoader } from "@opal/loaders";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { useTimeout } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -90,7 +91,8 @@ export default function HookStatusPopover({
   const [open, setOpen] = useState(false);
   // true = opened by click (stays until dismissed); false = opened by hover (closes after 1s)
   const [clickOpened, setClickOpened] = useState(false);
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Each scheduled close gets a new id, which restarts the timer; null cancels it.
+  const [closeTimerId, setCloseTimerId] = useState<number | null>(null);
 
   const { hasRecentErrors, recentErrors, olderErrors, isLoading, error } =
     useHookExecutionLogs(hook.id);
@@ -102,12 +104,7 @@ export default function HookStatusPopover({
     )
     .slice(0, 3);
 
-  useEffect(() => {
-    return () => {
-      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-    };
-  }, []);
-
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes each execution log fetch error from SWR to the browser console
   useEffect(() => {
     if (error) {
       console.error(
@@ -117,19 +114,22 @@ export default function HookStatusPopover({
     }
   }, [error]);
 
+  useTimeout(
+    () => {
+      setCloseTimerId(null);
+      setOpen(false);
+      setClickOpened(false);
+    },
+    closeTimerId === null ? null : 1000,
+    closeTimerId
+  );
+
   function clearCloseTimer() {
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
+    setCloseTimerId(null);
   }
 
   function scheduleClose() {
-    clearCloseTimer();
-    closeTimerRef.current = setTimeout(() => {
-      setOpen(false);
-      setClickOpened(false);
-    }, 1000);
+    setCloseTimerId((id) => (id ?? 0) + 1);
   }
 
   function handleTriggerMouseEnter() {

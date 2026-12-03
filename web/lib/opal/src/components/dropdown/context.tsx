@@ -23,7 +23,7 @@ export interface DropdownContextValue {
   disabled: boolean;
   isOpen: boolean;
   setIsOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
-  highlightedIndex: number;
+  /** Moves the highlight `Dropdown.Data` owns; read it from `listRef`. */
   setHighlightedIndex: (index: number | ((prev: number) => number)) => void;
   isKeyboardNav: boolean;
   setIsKeyboardNav: (isKeyboard: boolean) => void;

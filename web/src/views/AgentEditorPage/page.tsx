@@ -17,7 +17,7 @@ import {
 import { Hoverable } from "@opal/core";
 import { FullAgent, PersonaSharingStatus } from "@/lib/agents/types";
 import { buildAgentAvatarUrl } from "@/lib/agents/utils";
-import { Formik, Form, FieldArray } from "formik";
+import { Formik, Form, FieldArray, FormikProvider } from "formik";
 import * as Yup from "yup";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
@@ -94,7 +94,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { hasPermission } from "@/lib/permissions/utils";
 import { can } from "@/lib/permissions/resource-actions";
-import { useDraft, draftKey } from "@/hooks/useDraft";
+import { useDraft, draftKey, type UseDraftReturn } from "@/hooks/useDraft";
 import type { Agent } from "@/lib/agents/types";
 
 // Length of the translated starterExamples array, which is local to
@@ -105,22 +105,27 @@ interface AgentIconEditorProps {
   existingAgent?: FullAgent | null;
 }
 
-function FormWarningsEffect() {
+interface FormWarningsProps {
+  children: React.ReactNode;
+}
+
+// Derives the field warnings from the values and serves them to the fields as
+// the Formik status, which the field error slots read.
+function FormWarnings({ children }: FormWarningsProps) {
   const t = useTranslations("agents");
-  const { values, setStatus } = useFormikContext<{
+  const formik = useFormikContext<{
     web_search: boolean;
     open_url: boolean;
   }>();
-
-  useEffect(() => {
-    const warnings: Record<string, string> = {};
-    if (values.web_search && !values.open_url) {
-      warnings.open_url = t("editor.warnings.openUrl");
-    }
-    setStatus({ warnings });
-  }, [values.web_search, values.open_url, setStatus, t]);
-
-  return null;
+  const warnings: Record<string, string> = {};
+  if (formik.values.web_search && !formik.values.open_url) {
+    warnings.open_url = t("editor.warnings.openUrl");
+  }
+  return (
+    <FormikProvider value={{ ...formik, status: { warnings } }}>
+      {children}
+    </FormikProvider>
+  );
 }
 
 function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
@@ -352,37 +357,26 @@ function AgentStarterMessages() {
 }
 
 interface AgentDraftManagerProps {
-  storageKey: string;
-  // Lets the parent's save-success path cancel a pending write before clearing.
-  clearRef: React.RefObject<(() => void) | null>;
+  // Owned by the parent so its save-success path can cancel a pending write.
+  draftStore: UseDraftReturn<Record<string, unknown>>;
 }
 
 // Headless: auto-saves the form while dirty and auto-restores the draft on
 // mount. Only mounted for agent creation.
-export function AgentDraftManager({
-  storageKey,
-  clearRef,
-}: AgentDraftManagerProps) {
+export function AgentDraftManager({ draftStore }: AgentDraftManagerProps) {
   const { values, dirty, setValues } =
     useFormikContext<Record<string, unknown>>();
-  const { draft, loaded, hasDraft, save, clear } = useDraft<
-    Record<string, unknown>
-  >({ key: storageKey });
+  const { draft, loaded, hasDraft, save } = draftStore;
   const restoredRef = useRef(false);
 
-  useEffect(() => {
-    clearRef.current = clear;
-    return () => {
-      clearRef.current = null;
-    };
-  }, [clear, clearRef]);
-
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- saves the form values to the browser draft store as they change
   useEffect(() => {
     if (loaded && dirty) save(values);
   }, [values, dirty, loaded, save]);
 
   // Restore once read. The !dirty guard avoids clobbering if the user typed
   // before the read landed.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- restores the draft from browser storage into the form once it is read
   useEffect(() => {
     if (!loaded || restoredRef.current) return;
     restoredRef.current = true;
@@ -439,8 +433,10 @@ export default function AgentEditorPage({
   // unscoped list is sure to carry.
   const { llmProviders: globalLlmProviders, defaultText } = useLanguageModels();
 
-  const agentDraftStorageKey = draftKey("agent-editor", "new");
-  const clearAgentDraftRef = useRef<(() => void) | null>(null);
+  // Drafts only for new agents; edits are assumed minor.
+  const agentDraft = useDraft<Record<string, unknown>>({
+    key: existingAgent ? null : draftKey("agent-editor", "new"),
+  });
   // Tracks the latest user_file_ids so async upload callbacks reconcile against
   // current form state rather than a stale snapshot from when the upload began.
   const userFileIdsRef = useRef<string[]>([]);
@@ -753,7 +749,7 @@ export default function AgentEditorPage({
         await personaResponse.json();
 
       // clear() (not clearDraft) so an in-flight debounced write is cancelled too.
-      clearAgentDraftRef.current?.();
+      agentDraft.clear();
 
       // Apply the leveled share draft captured in the dialog before the
       // agent existed (the create payload only carries viewer-level ids)
@@ -933,7 +929,6 @@ export default function AgentEditorPage({
               (msg) => msg.length > MAX_CHARACTERS_STARTER_MESSAGE
             ) as unknown as boolean,
           }}
-          initialStatus={{ warnings: {} }}
         >
           {({ isSubmitting, isValid, dirty, values, setFieldValue }) => {
             // Keep the ref in sync so async upload callbacks read current ids.
@@ -980,9 +975,7 @@ export default function AgentEditorPage({
                   : SvgOrganization;
 
             return (
-              <>
-                <FormWarningsEffect />
-
+              <FormWarnings>
                 <userFilesModal.Provider>
                   <UserFilesModal
                     title={t("editor.filesModal.title")}
@@ -1130,12 +1123,8 @@ export default function AgentEditorPage({
 
                     {/* Agent Form Content */}
                     <SettingsLayouts.Body>
-                      {/* Drafts only for new agents; edits are assumed minor. */}
                       {!existingAgent && (
-                        <AgentDraftManager
-                          storageKey={agentDraftStorageKey}
-                          clearRef={clearAgentDraftRef}
-                        />
+                        <AgentDraftManager draftStore={agentDraft} />
                       )}
 
                       <Section flexDirection="row" gap={10} alignItems="start">
@@ -1577,7 +1566,7 @@ export default function AgentEditorPage({
                     </SettingsLayouts.Body>
                   </SettingsLayouts.Root>
                 </Form>
-              </>
+              </FormWarnings>
             );
           }}
         </Formik>

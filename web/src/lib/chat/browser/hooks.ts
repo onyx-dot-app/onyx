@@ -235,6 +235,7 @@ export function useBrowserStream({
   const download = useEffectEvent(onDownload);
   const error = useEffectEvent(onError);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- the browser stream WebSocket client that paints frames on the canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!active || sessionId === null || !canvas) return;
@@ -453,6 +454,7 @@ export function useChatBrowserTabs({
   const hadPagesRef = useRef(false);
   const pageCount = pages.length;
   const insideChange = useEffectEvent(onInsideChange);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the queued new-tab requests over the live browser socket, and closes the panel tab when the last page closes
   useEffect(() => {
     if (!browserLive) {
       hadPagesRef.current = false;
@@ -481,6 +483,7 @@ export function useChatBrowserTabs({
     changes: 0,
     browserOpen: browserInPanel,
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- counts committed panel tab changes in a ref that the async browser probe below reads when it resolves
   useEffect(() => {
     const tab = panelTabRef.current;
     if (tab.activeId !== state.activeId) tab.changes += 1;
@@ -498,6 +501,7 @@ export function useChatBrowserTabs({
   // Once per opening of the panel on a chat whose browser is closed in the
   // panel. The browser shows when the user opened the panel and did not
   // change the tab meanwhile; else it joins in the background.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- probes the browser socket for running pages each time the panel opens
   useEffect(() => {
     const last = lastOpenRef.current;
     lastOpenRef.current = { open, sessionId };

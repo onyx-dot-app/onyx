@@ -12,11 +12,11 @@ function Probe({ hidden }: { hidden: boolean }) {
 }
 
 const realResizeObserver = global.ResizeObserver;
-let resized: (() => void) | null = null;
+let resized: ((entries: ResizeObserverEntry[]) => void) | null = null;
 beforeEach(() => {
   resized = null;
   global.ResizeObserver = class {
-    constructor(callback: () => void) {
+    constructor(callback: (entries: ResizeObserverEntry[]) => void) {
       resized = callback;
     }
     observe() {}
@@ -38,7 +38,7 @@ describe("useIsDisplayed", () => {
     const { rerender } = render(<Probe hidden={false} />);
     expect(screen.getByTestId("state")).toHaveTextContent("shown");
     rerender(<Probe hidden />);
-    act(() => resized?.());
+    act(() => resized?.([{} as ResizeObserverEntry]));
     expect(screen.getByTestId("state")).toHaveTextContent("hidden");
   });
 });

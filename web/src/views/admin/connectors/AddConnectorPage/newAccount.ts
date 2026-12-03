@@ -31,6 +31,22 @@ export const NEW_ACCOUNT_FIELD = "new_account";
  */
 export const SAVED_ACCOUNT_FIELD = "saved_account";
 
+/**
+ * The add-connector form's key for the new-account values the saved pick was
+ * made with (`newAccountKeyOf`). A form control, never connector config.
+ */
+export const SAVED_ACCOUNT_KEY_FIELD = "saved_account_key";
+
+/**
+ * Names the new account's current values. A saved pick holds while they stay
+ * as they were when it was made: typing into the new account chooses it.
+ */
+export function newAccountKeyOf(
+  values: Readonly<Record<string, unknown>>
+): string {
+  return JSON.stringify(values[NEW_ACCOUNT_FIELD] ?? null);
+}
+
 /** The new account's display name, kept apart from its credential values. */
 export const NEW_ACCOUNT_NAME_FIELD = "name";
 

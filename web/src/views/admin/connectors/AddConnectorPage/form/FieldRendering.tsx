@@ -1,4 +1,4 @@
-import React, { FC, useEffect, useMemo } from "react";
+import React, { FC, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { getSourceDisplayName } from "@/lib/connectors/utils";
 import type {
@@ -41,12 +41,16 @@ import TextListField from "@/refresh-components/form/TextListField";
 import { FormikField } from "@/refresh-components/form/FormikField";
 import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
-import FindingListField from "@/views/admin/connectors/AddConnectorPage/form/FindingListField";
+import FindingListField, {
+  plainListEntries,
+} from "@/views/admin/connectors/AddConnectorPage/form/FindingListField";
 import type { StoredReportScope } from "@/lib/connectors/checks/findings";
 import {
   useFieldCheckError,
+  useFindingOptions,
   useOptionsFinding,
 } from "@/lib/connectors/checks/hooks";
+import type { CheckFindingKey } from "@/lib/connectors/checks/types";
 import type { ListOption } from "@/lib/connectors/types/form";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import { MICROSOFT_RU_PER_MINUTE_FIELD_NAME } from "@/lib/connectors/connectors";
@@ -314,10 +318,17 @@ interface ToggleFieldProps {
   label: string | RichStr;
   description: string | RichStr | undefined;
   disabled: boolean;
+  onCheckedChange?: (checked: boolean) => void;
 }
 
 /** A boolean option as a switch, with its title and description on the left. */
-function ToggleField({ name, label, description, disabled }: ToggleFieldProps) {
+function ToggleField({
+  name,
+  label,
+  description,
+  disabled,
+  onCheckedChange,
+}: ToggleFieldProps) {
   return (
     <InputHorizontal
       withLabel
@@ -325,8 +336,50 @@ function ToggleField({ name, label, description, disabled }: ToggleFieldProps) {
       title={label}
       description={description}
     >
-      <InputSwitchField name={name} disabled={disabled} />
+      <InputSwitchField
+        name={name}
+        disabled={disabled}
+        onCheckedChange={onCheckedChange}
+      />
     </InputHorizontal>
+  );
+}
+
+interface PlainListToggleFieldProps extends Omit<
+  ToggleFieldProps,
+  "onCheckedChange"
+> {
+  plainListFor: { field: string; finding: CheckFindingKey };
+  connector: ConfigurableSources;
+  reportScope: StoredReportScope | null;
+}
+
+/** The switch that turns a list field to typed entries, such as regex patterns. */
+function PlainListToggleField({
+  plainListFor,
+  connector,
+  reportScope,
+  ...toggle
+}: PlainListToggleFieldProps) {
+  const findingOptions = useFindingOptions(
+    connector,
+    plainListFor.finding,
+    reportScope
+  );
+  const [list, , listHelpers] = useField<string[] | undefined>(
+    plainListFor.field
+  );
+  return (
+    <ToggleField
+      {...toggle}
+      onCheckedChange={(checked) => {
+        if (!checked || list.value === undefined) return;
+        const entries = plainListEntries(list.value, findingOptions);
+        if (entries.some((entry, index) => entry !== list.value?.[index])) {
+          void listHelpers.setValue(entries);
+        }
+      }}
+    />
   );
 }
 
@@ -380,10 +433,6 @@ export const RenderField: FC<RenderFieldProps> = ({
     typeof field.disabled === "function"
       ? field.disabled(currentCredential)
       : (field.disabled ?? false);
-  const initialValue =
-    typeof field.initial === "function"
-      ? field.initial(currentCredential)
-      : (field.initial ?? "");
   const subDescriptionKey: TextSubDescriptionKey | undefined =
     field.type === "text" ? field.subDescription : undefined;
   // Config descriptions carry inline markdown, such as links and `code`.
@@ -427,19 +476,6 @@ export const RenderField: FC<RenderFieldProps> = ({
   const optionalSuffix: string | undefined = field.optional
     ? t("field.optionalSuffix.label")
     : undefined;
-
-  // Prepopulate the field with initialValue. A field that the credential
-  // disables takes the credential's value, also over a value entered before
-  // the credential was selected.
-  useEffect(() => {
-    const field_value = values[field.name];
-    if (
-      initialValue &&
-      (field_value === undefined || (disabled && field_value !== initialValue))
-    ) {
-      setFieldValue(field.name, initialValue);
-    }
-  }, [field.name, initialValue, disabled, setFieldValue, values]);
 
   if (field.type === "tab") {
     return (
@@ -638,6 +674,16 @@ export const RenderField: FC<RenderFieldProps> = ({
           label={label}
           description={richDescription}
           disabled={disabled}
+        />
+      ) : field.type === "checkbox" && field.plainListFor ? (
+        <PlainListToggleField
+          name={field.name}
+          label={label}
+          description={richDescription}
+          disabled={disabled}
+          plainListFor={field.plainListFor}
+          connector={connector}
+          reportScope={reportScope}
         />
       ) : field.type === "checkbox" ? (
         <ToggleField

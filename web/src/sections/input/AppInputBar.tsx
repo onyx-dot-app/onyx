@@ -279,6 +279,7 @@ const AppInputBar = React.memo(
     // A sent question edited in the composer. It is part of the chat's draft.
     const [editing, setEditing] = useState<DraftEdit | null>(null);
     const editingRef = useRef(editing);
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest edit in a ref for the scope-change effect (useEffectEvent goes stale in memo components under npm react-dom 19.2)
     useEffect(() => {
       editingRef.current = editing;
     }, [editing]);
@@ -357,6 +358,7 @@ const AppInputBar = React.memo(
     });
 
     // Clearing or replacing the input in code fires no input event.
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resets the mention picker when code empties the contentEditable editor, which fires no input event
     useEffect(() => {
       if (!message) mentionPicker.reset();
     }, [message, mentionPicker.reset]);
@@ -456,6 +458,7 @@ const AppInputBar = React.memo(
     const isRecordingRef = useRef(isRecording);
     // Text returned after an unmount goes to the chat's draft instead.
     const mountedRef = useRef(true);
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tracks mount so dictation text that returns after unmount goes to the chat draft
     useEffect(() => {
       mountedRef.current = true;
       return () => {
@@ -463,15 +466,18 @@ const AppInputBar = React.memo(
       };
     }, []);
 
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest composed message in a ref that handlers read after awaits and the draft effects read without re-running
     useEffect(() => {
       composedRef.current = composed;
     }, [composed]);
 
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- re-arms the seed and save guards of the chat draft storage sync when its storage key changes
     useEffect(() => {
       draftSeededRef.current = false;
       skipNextDraftSaveRef.current = false;
     }, [composerScope]);
 
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the contentEditable editor, held uploads and the shared attachment list when the composer moves to another chat
     useEffect(() => {
       if (previousScopeRef.current === editorScope) return;
       previousScopeRef.current = editorScope;
@@ -485,6 +491,7 @@ const AppInputBar = React.memo(
 
     // Restore once read: a URL prompt wins and a non-empty input is never
     // clobbered.
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- seeds the contentEditable editor from the stored chat draft once storage loads
     useEffect(() => {
       if (!chatDraftLoaded || draftSeededRef.current) return;
       draftSeededRef.current = true;
@@ -513,6 +520,7 @@ const AppInputBar = React.memo(
       setCurrentMessageFiles,
     ]);
 
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- persists the composed message to chat draft storage
     useEffect(() => {
       if (
         !chatDraftLoaded ||
@@ -575,6 +583,7 @@ const AppInputBar = React.memo(
     // An upload of the set-aside draft that settles updates the draft, so the
     // saved draft keeps the uploaded file.
     const heldUploadsSettled = useHeldUploadsSettled();
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- folds uploads that settled in the held-upload store into the edit's stashed files
     useEffect(() => {
       if (
         !editing?.stash.files?.some(
@@ -610,6 +619,7 @@ const AppInputBar = React.memo(
         messageHistory.some((message) => message.messageId === editedMessageId)
       );
     }, [editedMessageId, messageTree, messageHistory]);
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ends the edit and writes the stashed draft into the contentEditable editor when the chat's message tree hides the edited message
     useEffect(() => {
       if (editing && !editedMessageShown) endEdit(editing.stash);
     }, [editedMessageShown]);
@@ -696,6 +706,7 @@ const AppInputBar = React.memo(
     // Sync non-empty prop changes to internal state (e.g. NRFPage reads URL params
     // after mount). Intentionally skips empty strings — clearing is handled via the
     // imperative ref.reset() method, not by passing initialMessage="".
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes a non-empty initialMessage prop into the contentEditable editor
     useEffect(() => {
       if (initialMessage) {
         setMessage(initialMessage);
@@ -706,6 +717,7 @@ const AppInputBar = React.memo(
       !isVoicePlaybackActive &&
       (isNewSession || recordingCycleCount === 1);
 
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the contentEditable editor when a new session starts without an initial message
     useEffect(() => {
       if (isNewSession && !initialMessage) {
         clearMessage();
@@ -734,6 +746,7 @@ const AppInputBar = React.memo(
     const acceptsSend =
       chatState === "input" && !disabled && !isClassifying && !hasPendingFiles;
 
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the held message once the server's tool options and file processing finish loading
     useEffect(() => {
       if (
         heldSendKey !== submitScope ||
@@ -947,6 +960,7 @@ const AppInputBar = React.memo(
     // Animate attached files wrapper to its content height so CSS transitions
     // can interpolate between concrete pixel values (0px ↔ Npx).
     const showFiles = !isSearchMode && currentMessageFiles.length > 0;
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sets the files wrapper DOM height from its measured content so the height transition runs
     useEffect(() => {
       const wrapper = filesWrapperRef.current;
       const content = filesContentRef.current;
@@ -1021,10 +1035,11 @@ const AppInputBar = React.memo(
       [filteredPrompts]
     );
 
-    // Reset tabbingIconIndex when filtered prompts change to avoid out-of-bounds
-    useEffect(() => {
-      setTabbingIconIndex(0);
-    }, [filteredPrompts]);
+    // Clamp so a shorter prompt list never selects past its end.
+    const promptIndex = Math.min(
+      tabbingIconIndex,
+      sortedFilteredPrompts.length
+    );
 
     const handleContentEditableInput = useCallback(
       (event: React.SyntheticEvent<HTMLDivElement>) => {
@@ -1033,6 +1048,7 @@ const AppInputBar = React.memo(
         if (text.startsWith("/")) {
           setShowPrompts(true);
           setPromptFilterQuery(text.slice(1));
+          setTabbingIconIndex(0);
         } else {
           hidePrompts();
           setPromptFilterQuery("");
@@ -1086,11 +1102,11 @@ const AppInputBar = React.memo(
 
       if (e.key === "Enter") {
         e.preventDefault();
-        if (tabbingIconIndex === sortedFilteredPrompts.length) {
+        if (promptIndex === sortedFilteredPrompts.length) {
           // "Create a new prompt" is selected
           window.open("/app/settings/chat-preferences", "_self");
         } else {
-          const selectedPrompt = sortedFilteredPrompts[tabbingIconIndex];
+          const selectedPrompt = sortedFilteredPrompts[promptIndex];
           if (selectedPrompt) {
             updateInputPrompt(selectedPrompt);
           }
@@ -1677,11 +1693,9 @@ const AppInputBar = React.memo(
                           font="main-ui-action"
                           rounding={2}
                           key={prompt.id}
-                          state={
-                            tabbingIconIndex === index ? "selected" : "empty"
-                          }
+                          state={promptIndex === index ? "selected" : "empty"}
                           selectVariant={
-                            tabbingIconIndex === index
+                            promptIndex === index
                               ? "select-heavy"
                               : "select-light"
                           }
@@ -1698,12 +1712,12 @@ const AppInputBar = React.memo(
                         {...navigation.linkTo("/app/settings/chat-preferences")}
                         icon={SvgPlus}
                         state={
-                          tabbingIconIndex === sortedFilteredPrompts.length
+                          promptIndex === sortedFilteredPrompts.length
                             ? "selected"
                             : "empty"
                         }
                         selectVariant={
-                          tabbingIconIndex === sortedFilteredPrompts.length
+                          promptIndex === sortedFilteredPrompts.length
                             ? "select-heavy"
                             : "select-light"
                         }

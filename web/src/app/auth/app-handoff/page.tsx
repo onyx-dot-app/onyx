@@ -11,6 +11,7 @@ export default function AppSignInHandoffPage() {
   const navigation = useNavigation();
   const [deepLink, setDeepLink] = useState<string | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the deep link from the URL fragment once, strips it from browser history and opens the app
   useEffect(() => {
     let link: string | null = null;
     try {

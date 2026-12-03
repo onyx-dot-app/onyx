@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@opal/utils";
 
 /** Fades content back while a row's stage or check details are open. */
@@ -11,20 +11,35 @@ export function useFocusedRow<K extends string | number>(
   onFocusChange?: (focused: boolean) => void
 ) {
   const [openKey, setOpenKey] = useState<K | null>(null);
-  useEffect(() => {
-    onFocusChange?.(openKey !== null);
-  }, [openKey, onFocusChange]);
+  // Two rows can open and close in one batch, so each change reads the latest key, not the render's.
+  const openKeyRef = useRef<K | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tells the parent the list lost focus when this list unmounts
   useEffect(() => () => onFocusChange?.(false), [onFocusChange]);
 
-  const setOpen = useCallback((key: K, open: boolean) => {
-    setOpenKey((current) => (open ? key : current === key ? null : current));
-  }, []);
+  const update = useCallback(
+    (next: K | null) => {
+      const wasFocused = openKeyRef.current !== null;
+      openKeyRef.current = next;
+      setOpenKey(next);
+      if (wasFocused !== (next !== null)) onFocusChange?.(next !== null);
+    },
+    [onFocusChange]
+  );
+  const setOpen = useCallback(
+    (key: K, open: boolean) => {
+      const current = openKeyRef.current;
+      update(open ? key : current === key ? null : current);
+    },
+    [update]
+  );
   // A list that loses its open row, to polling or paging, drops the focus with it.
-  const retain = useCallback((keys: readonly K[]) => {
-    setOpenKey((current) =>
-      current !== null && !keys.includes(current) ? null : current
-    );
-  }, []);
+  const retain = useCallback(
+    (keys: readonly K[]) => {
+      const current = openKeyRef.current;
+      if (current !== null && !keys.includes(current)) update(null);
+    },
+    [update]
+  );
 
   return {
     focused: openKey !== null,

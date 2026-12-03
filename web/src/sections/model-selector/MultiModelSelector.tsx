@@ -1,7 +1,8 @@
 "use client";
 
 import { useIsPresent } from "motion/react";
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef } from "react";
+import { useEventListener } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import {
@@ -81,16 +82,11 @@ export default function MultiModelSelector({
     getBoundingClientRect: () => openerRectRef.current,
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const remeasure = () => {
-      const opener = openerRef.current;
-      if (opener?.isConnected)
-        openerRectRef.current = opener.getBoundingClientRect();
-    };
-    window.addEventListener("resize", remeasure);
-    return () => window.removeEventListener("resize", remeasure);
-  }, [open]);
+  useEventListener(open && window, "resize", () => {
+    const opener = openerRef.current;
+    if (opener?.isConnected)
+      openerRectRef.current = opener.getBoundingClientRect();
+  });
 
   const settings = useSettings();
   const multiModelAllowed = settings.multi_model_chat_enabled ?? true;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import useSWR, { mutate } from "swr";
 import useSWRInfinite from "swr/infinite";
 import { useTranslations } from "next-intl";
@@ -13,7 +13,7 @@ import {
 } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import { SvgLongWait } from "@opal/illustrations";
-import { useScreenSize } from "@opal/hooks";
+import { useEventListener, useScreenSize } from "@opal/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 import { formatRunDuration, isRunUnviewed } from "@/lib/scheduledTasks/utils";
 import { errorHandlingFetcher } from "@/lib/fetcher";
@@ -66,15 +66,11 @@ function ClosedCell({ run, children }: ClosedCellProps) {
 
   // A touch screen has no hover: a tap opens the reason and a tap anywhere
   // else closes it.
-  useEffect(() => {
-    if (!tapped) return;
-    function closeOnOutsidePress(event: PointerEvent) {
-      if (!cellRef.current?.contains(event.target as Node)) setTapped(false);
-    }
-    document.addEventListener("pointerdown", closeOnOutsidePress);
-    return () =>
-      document.removeEventListener("pointerdown", closeOnOutsidePress);
-  }, [tapped]);
+  useEventListener(tapped && document, "pointerdown", (event) => {
+    const target = event.target;
+    if (target instanceof Node && cellRef.current?.contains(target)) return;
+    setTapped(false);
+  });
 
   if (!reason) return <>{children}</>;
   return (

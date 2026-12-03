@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef } from "react";
 import { markdown } from "@opal/utils";
 import { useSWRConfig } from "swr";
 import { useFormikContext } from "formik";
@@ -20,6 +19,7 @@ import {
   buildValidationSchema,
   BaseLLMFormValues,
   withFetchedModels,
+  useRefetchSavedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -120,24 +120,11 @@ function PortkeyModalInternals({
     setValues(withFetchedModels(models));
   };
 
-  // Refetch once on open so an edit's picker matches the "add" view.
-  const autoRefetched = useRef(false);
-  useEffect(() => {
-    if (autoRefetched.current || !existingLlmProvider?.id) return;
-    if (!values.api_base) return;
-    autoRefetched.current = true;
-    fetchPortkeyModels({
-      api_base: values.api_base,
-      api_key: values.api_key || undefined,
-      provider_id: existingLlmProvider.id,
-    })
-      .then(({ models }) => {
-        if (models.length > 0) {
-          setValues(withFetchedModels(models));
-        }
-      })
-      .catch(() => undefined);
-  }, []);
+  useRefetchSavedModels(
+    "portkey-saved-models",
+    existingLlmProvider?.id,
+    fetchPortkeyModels
+  );
 
   return (
     <>

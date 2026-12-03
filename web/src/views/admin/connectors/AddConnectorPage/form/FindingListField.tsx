@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
-import { useField } from "formik";
+import { useMemo } from "react";
 import { InputMultiComboBoxField } from "@opal/form";
 import type { SelectOption } from "@opal/components/inputs/dropdowns/types";
 import TextListField from "@/refresh-components/form/TextListField";
 import { useFindingOptions } from "@/lib/connectors/checks/hooks";
 import type { StoredReportScope } from "@/lib/connectors/checks/findings";
-import type { CheckFindingKey } from "@/lib/connectors/checks/types";
+import type {
+  CheckFindingKey,
+  FindingOption,
+} from "@/lib/connectors/checks/types";
 import type { ConfigurableSources } from "@/lib/connectors/types/source";
 
 interface FindingListFieldProps {
@@ -24,6 +26,17 @@ interface FindingListFieldProps {
   disabled: boolean;
 }
 
+/** A plain list takes names, so each picked value becomes its label. */
+export function plainListEntries(
+  entries: string[],
+  findingOptions: FindingOption[]
+): string[] {
+  const labels = new Map(
+    findingOptions.map((option) => [option.value, option.label])
+  );
+  return entries.map((entry) => labels.get(entry) ?? entry);
+}
+
 /** List field fed by a discovery listing: a pick stores the value and shows the label. Free text still commits. */
 export default function FindingListField({
   name,
@@ -36,7 +49,6 @@ export default function FindingListField({
   disabled,
 }: FindingListFieldProps) {
   const findingOptions = useFindingOptions(connector, findingKey, reportScope);
-  const [field, , helpers] = useField<string[]>(name);
   const options = useMemo<SelectOption[]>(
     () =>
       findingOptions.map((option) => ({
@@ -48,17 +60,6 @@ export default function FindingListField({
       })),
     [findingOptions]
   );
-
-  // A plain list takes names, so a picked id becomes its label.
-  useEffect(() => {
-    if (!plain) return;
-    const labels = new Map(
-      findingOptions.map((option) => [option.value, option.label])
-    );
-    const entries: string[] = field.value ?? [];
-    if (!entries.some((entry) => labels.has(entry))) return;
-    void helpers.setValue(entries.map((entry) => labels.get(entry) ?? entry));
-  }, [plain, findingOptions, field.value, helpers]);
 
   if (plain) {
     return (

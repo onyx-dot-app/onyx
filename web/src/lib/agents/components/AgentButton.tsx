@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { MinimalAgent } from "@/lib/agents/types";
 import { usePinnedAgents, useActiveAgent } from "@/lib/agents/hooks";
 import { noProp } from "@/lib/utils";
 import { SidebarTab, Button } from "@opal/components";
+import { useDndMonitor } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import useOnMount from "@/hooks/useOnMount";
@@ -27,9 +28,11 @@ function SortableItem({ id, children }: SortableItemProps) {
   // the drop navigated. Remember that a drag happened and swallow that one
   // click; the flag clears on the next press, which leaves plain clicks alone.
   const dragged = useRef(false);
-  useEffect(() => {
-    if (isDragging) dragged.current = true;
-  }, [isDragging]);
+  useDndMonitor({
+    onDragStart({ active }) {
+      if (active.id === id) dragged.current = true;
+    },
+  });
 
   if (!isMounted) {
     return <div className="flex items-center group">{children}</div>;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import useEventListener from "@opal/hooks/useEventListener";
 
 export interface UseHotkeyOptions {
   /** Whether the hotkey is bound. @default true */
@@ -109,25 +109,16 @@ export default function useHotkey(
   handler: (event: KeyboardEvent) => void,
   { enabled = true, whileTyping = false, shouldHandle }: UseHotkeyOptions = {}
 ): void {
-  // The latest handler, so an inline callback does not rebind the listener.
-  const handlerRef = useRef(handler);
-  useEffect(() => {
-    handlerRef.current = handler;
-  });
-
-  useEffect(() => {
-    if (!enabled) return;
-    const parsed = parseHotkey(hotkey);
-
-    function handleKeyDown(event: KeyboardEvent) {
+  useEventListener(
+    enabled && typeof document !== "undefined" && document,
+    "keydown",
+    (event) => {
       if (event.defaultPrevented || event.isComposing) return;
       if (!whileTyping && isTypingTarget(event.target)) return;
-      if (!matches(event, parsed) || shouldHandle?.(event) === false) return;
+      if (!matches(event, parseHotkey(hotkey))) return;
+      if (shouldHandle?.(event) === false) return;
       event.preventDefault();
-      handlerRef.current(event);
+      handler(event);
     }
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [hotkey, enabled, whileTyping, shouldHandle]);
+  );
 }

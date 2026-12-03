@@ -117,6 +117,7 @@ function CatalogPills({
   // Pills cut off at the right edge fade out, so the row reads as one that
   // scrolls.
   const [moreRight, setMoreRight] = useState(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- Track scroll and resize events to show the fade while more tabs are offscreen.
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;

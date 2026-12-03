@@ -33,6 +33,7 @@ import { useInResponse } from "@/lib/timeline/components/Response";
 import { ResponseCursorAnchor } from "@/lib/timeline/components/ResponseCursor";
 import { AnswerMarkdown } from "@/lib/answerText/components";
 import { prefersReducedMotion } from "@opal/utils";
+import { useTimeout } from "@opal/hooks";
 import { useSmoothStreaming } from "@/hooks/useSmoothStreaming";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { chatFindTextKey } from "@/lib/chatFind/match";
@@ -108,9 +109,6 @@ export const MessageTextRenderer: MessageRenderer<
   // activating, fall back to normal streaming. Prevents permanent
   // content suppression when the voice WebSocket fails to connect.
   const [voiceSyncTimedOut, setVoiceSyncTimedOut] = useState(false);
-  const voiceSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
 
   const {
     revealedCharCount,
@@ -138,34 +136,14 @@ export const MessageTextRenderer: MessageRenderer<
     typeof messageNodeId === "number" &&
     activeMessageNodeId === messageNodeId;
 
-  // Start/clear the timeout when voice sync activates/deactivates.
-  useEffect(() => {
-    if (shouldUseAutoPlaybackSync && isAwaitingAutoPlaybackStart) {
-      if (!voiceSyncTimeoutRef.current) {
-        voiceSyncTimeoutRef.current = setTimeout(() => {
-          setVoiceSyncTimedOut(true);
-        }, 5000);
-      }
-    } else {
-      // TTS started or sync deactivated — clear timeout
-      if (voiceSyncTimeoutRef.current) {
-        clearTimeout(voiceSyncTimeoutRef.current);
-        voiceSyncTimeoutRef.current = null;
-      }
-      if (voiceSyncTimedOut && !autoPlayback) setVoiceSyncTimedOut(false);
-    }
-    return () => {
-      if (voiceSyncTimeoutRef.current) {
-        clearTimeout(voiceSyncTimeoutRef.current);
-        voiceSyncTimeoutRef.current = null;
-      }
-    };
-  }, [
-    shouldUseAutoPlaybackSync,
-    isAwaitingAutoPlaybackStart,
-    isAudioSyncActive,
-    voiceSyncTimedOut,
-  ]);
+  // The timer restarts when audio sync starts or stops.
+  useTimeout(
+    () => setVoiceSyncTimedOut(true),
+    shouldUseAutoPlaybackSync && isAwaitingAutoPlaybackStart ? 5000 : null,
+    String(isAudioSyncActive)
+  );
+  // Turning auto playback off clears an earlier timeout.
+  if (voiceSyncTimedOut && !autoPlayback) setVoiceSyncTimedOut(false);
 
   // Normal streaming hands full text to the typewriter. Voice-sync
   // paths pre-slice and bypass. If shouldUseAutoPlaybackSync is false
@@ -232,6 +210,7 @@ export const MessageTextRenderer: MessageRenderer<
     animate,
   ]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the last synced content in a ref, so render can show it while voice sync waits without a re-render per streamed packet
   useEffect(() => {
     if (stopReason === StopReason.USER_CANCELLED) {
       return;
@@ -243,6 +222,7 @@ export const MessageTextRenderer: MessageRenderer<
     }
   }, [content, shouldUseAutoPlaybackSync, stopReason]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the last non-empty content in a ref, so a user cancel can freeze it without a re-render per streamed packet
   useEffect(() => {
     if (content.length > 0) {
       lastVisibleContentRef.current = content;
@@ -282,6 +262,7 @@ export const MessageTextRenderer: MessageRenderer<
   const sessionIdAtMountRef = useRef(
     useChatSessionStore.getState().currentSessionId
   );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports to the timeline once the typewriter's animation frame loop has revealed the finished stream
   useEffect(() => {
     if (streamFullyDisplayed) onComplete();
   }, [streamFullyDisplayed, onComplete]);
@@ -290,6 +271,7 @@ export const MessageTextRenderer: MessageRenderer<
   // ChatScrollContainer can pause auto-scroll while the drain runs. Only
   // the actively-animating renderer writes — historical mounts never
   // enter the drain branch in useTypewriter.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the typewriter drain state to the chat session store for the scroll container
   useEffect(() => {
     if (!wasEverAnimatingRef.current || !sessionIdAtMountRef.current) return;
     setIsStreamDraining(sessionIdAtMountRef.current, isDraining);

@@ -1,4 +1,4 @@
-import { type ComponentProps, useEffect } from "react";
+import { type ComponentProps } from "react";
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { codeSpan, markdown } from "@opal/utils";
@@ -19,7 +19,6 @@ import {
  */
 export function AgentToolRenderer({
   packets,
-  onComplete,
   children,
 }: ComponentProps<MessageRenderer<CustomToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline.agentTool");
@@ -34,10 +33,6 @@ export function AgentToolRenderer({
   } = useSpawnedSubagents(
     call?.action === "spawn" && !call.failed ? [call.agentName] : []
   );
-
-  useEffect(() => {
-    if (isComplete) onComplete();
-  }, [isComplete, onComplete]);
 
   const action = call?.action ?? "spawn";
   if (action === "spawn")

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Text, type TextFont } from "@opal/components/text/components";
+import { useTimeout } from "@opal/hooks/useTimer";
 import type { RichStr } from "@opal/types";
 import { cn, prefersReducedMotion } from "@opal/utils";
 
@@ -43,11 +44,6 @@ function ButtonLabel({
   const [phase, setPhase] = useState<LabelPhase>("idle");
   // The old text's width, where the resize starts.
   const [fromWidth, setFromWidth] = useState(0);
-  // The newest label, for steps that finish after a later render.
-  const latestRef = useRef(children);
-  useLayoutEffect(() => {
-    latestRef.current = children;
-  });
 
   const changed = textOf(children) !== textOf(shown);
   // The same text switching between plain and markdown changes at once.
@@ -74,6 +70,7 @@ function ButtonLabel({
   // button must not run an action its label does not show yet. A capture
   // listener on the button stops the click before React's handler sees it,
   // and `aria-disabled` marks the button as unavailable.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- blocks clicks on the parent button through a capture listener while the label is stale
   useLayoutEffect(() => {
     if (phase !== "out" && phase !== "resize") return;
     const control = ref.current?.closest("button, a");
@@ -93,6 +90,7 @@ function ButtonLabel({
   }, [phase, disabled]);
 
   // Resize: hold the old width, then transition to the new text's width.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs the DOM width transition from the old label width to the new one
   useLayoutEffect(() => {
     const label = ref.current;
     if (phase !== "resize" || !label) return;
@@ -115,7 +113,7 @@ function ButtonLabel({
 
   function advance(from: LabelPhase) {
     if (from === "out") {
-      setShown(latestRef.current);
+      setShown(children);
       setPhase("resize");
     } else if (from === "resize") {
       setPhase("in");
@@ -124,20 +122,13 @@ function ButtonLabel({
     }
   }
 
-  // No step stalls when `transitionend` does not arrive.
-  const advanceRef = useRef(advance);
-  useLayoutEffect(() => {
-    advanceRef.current = advance;
-  });
-  // A new target mid-resize restarts the timer.
-  useEffect(() => {
-    if (phase === "idle") return;
-    const fallback = window.setTimeout(
-      () => advanceRef.current(phase),
-      FALLBACK_MS
-    );
-    return () => window.clearTimeout(fallback);
-  }, [phase, shown]);
+  // No step stalls when `transitionend` does not arrive. Each step, and a
+  // new target mid-resize, restarts the timer.
+  useTimeout(
+    () => advance(phase),
+    phase === "idle" ? null : FALLBACK_MS,
+    `${phase}:${textOf(shown)}`
+  );
 
   return (
     <span

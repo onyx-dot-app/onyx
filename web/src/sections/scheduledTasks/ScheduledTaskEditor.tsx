@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
 import { useFormatter, useTranslations } from "next-intl";
 import {
@@ -192,17 +192,17 @@ function TaskForm({ task, draft }: TaskFormProps) {
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
   const unsaved = useUnsavedChangesGuard({ isDirty: dirty && !saving });
 
-  useEffect(() => {
-    restoredPayload.current = false;
-  }, [mode]);
-
   function changeMode(next: EditorMode) {
     payloadByMode.current[mode] = payload;
     setMode(next);
     const remembered = payloadByMode.current[next];
     if (remembered) {
       setPayload(remembered);
+      // Drops the default payload that the same mode switch sends next
       restoredPayload.current = true;
+      queueMicrotask(() => {
+        restoredPayload.current = false;
+      });
     }
   }
 

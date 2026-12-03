@@ -12,6 +12,7 @@ import {
   BaseLLMFormValues,
   LlmModalsTranslator,
   TestApiKeyResult,
+  testModelNameOf,
 } from "@/sections/modals/languageModels/utils";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 
@@ -133,11 +134,8 @@ export async function submitProvider<T extends BaseLLMFormValues>({
 }: SubmitProviderParams<T>): Promise<void> {
   setSubmitting(true);
 
-  const { test_model_name, api_key, name: rawName, ...rest } = values;
-  const testModelName =
-    test_model_name ||
-    values.model_configurations.find((m) => m.is_visible)?.name ||
-    "";
+  const { api_key, name: rawName, ...rest } = values;
+  const testModelName = testModelNameOf(values.model_configurations) ?? "";
 
   // ── Test credentials ────────────────────────────────────────────────
   const customConfigChanged = !isEqual(

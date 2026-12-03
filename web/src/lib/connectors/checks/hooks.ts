@@ -23,7 +23,10 @@ import {
   startPairEditCheckRun,
 } from "@/lib/connectors/checks/svc";
 import { INDETERMINATE_CHECKS_BLOCK } from "@/lib/connectors/checks/constants";
-import { connectorFormState } from "@/lib/connectors/checks/formState";
+import {
+  connectorFormState,
+  withCredentialConfig,
+} from "@/lib/connectors/checks/formState";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useConnectorConfiguration } from "@/lib/connectors/connectors";
 import { splitCredentialBoundFields } from "@/lib/connectors/utils";
@@ -37,7 +40,7 @@ import {
   storedCheckResults,
   type StoredReportScope,
 } from "@/lib/connectors/checks/findings";
-import type { CredentialRef } from "@/lib/credentials/types";
+import type { CredentialRef, CredentialValues } from "@/lib/credentials/types";
 import {
   useCredentialCheckReports,
   useSavedDraftCredential,
@@ -211,6 +214,8 @@ export interface UseConnectorChecksInput {
   source: ConfigurableSources;
   /** The saved credential or draft the checks run with; `null` until one is usable. */
   credential: CredentialRef | null;
+  /** The chosen account's values, for the config that follows from it. */
+  credentialValues?: CredentialValues | null;
   /**
    * Set when the form edits this pair: a saved credential's runs are dry
    * runs of the proposed edit. The edit endpoint takes no typed account, so
@@ -300,6 +305,7 @@ export type ChecksFailure =
 export function useConnectorChecks({
   source,
   credential,
+  credentialValues = null,
   ccPairId = null,
 }: UseConnectorChecksInput): UseConnectorChecksResult {
   // Names the credential; effects follow it rather than the object.
@@ -312,8 +318,13 @@ export function useConnectorChecks({
   const { savedDraft, rememberDraft } = useSavedDraftCredential(source);
 
   const formState: Record<string, unknown> = useMemo(
-    () => connectorFormState(source, configuration, values),
-    [source, configuration, values]
+    () =>
+      connectorFormState(
+        source,
+        configuration,
+        withCredentialConfig(configuration, values, credentialValues)
+      ),
+    [source, configuration, values, credentialValues]
   );
   // The credential and its bound fields: what a result is valid for.
   const bindingKey: string = useMemo(() => {
@@ -673,6 +684,7 @@ export function useResetChecksOnCredentialChange({
   const stale: boolean = !!session && session.credentialKey !== credentialKey;
   const staleRunId: string | null = stale ? (session?.runId ?? null) : null;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the stale server check run and replaces the SWR check session when the credential changes
   useEffect(() => {
     if (!stale) return;
     if (staleRunId !== null) {
@@ -803,6 +815,7 @@ export function useConnectorCheckPlan(
  */
 export function useResetConnectorChecks(source: ConfigurableSources): void {
   const { mutate } = useSWRConfig();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the SWR check session cache entry for the source on mount
   useEffect(() => {
     void mutate(SWR_KEYS.connectorCheckSession(source), undefined, {
       revalidate: false,
@@ -912,6 +925,7 @@ export function useConnectorChecksAutoRun({
   refresh,
 }: Pick<UseConnectorChecksResult, "needsRun" | "formKey" | "refresh">): void {
   const startedFor = useRef<string | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- document focusout listener that starts the checks once typing stops
   useEffect(() => {
     if (!needsRun) return;
     const run = () => {

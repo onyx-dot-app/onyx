@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 /**
  * setInterval that goes quiet while the tab is hidden: ticks are skipped when
@@ -12,19 +12,16 @@ export function useVisibilityGatedInterval(
   callback: () => void,
   intervalMs: number | null
 ) {
-  const callbackRef = useRef(callback);
+  const onTick = useEffectEvent(callback);
 
-  useEffect(() => {
-    callbackRef.current = callback;
-  }, [callback]);
-
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- setInterval and document visibilitychange listener that share the last-run time: ticks while the tab is visible, and once on return
   useEffect(() => {
     if (!intervalMs) return;
 
     let lastRun = Date.now();
     const run = () => {
       lastRun = Date.now();
-      callbackRef.current();
+      onTick();
     };
 
     const intervalId = setInterval(() => {

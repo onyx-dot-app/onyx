@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import { useInterval } from "@opal/hooks";
 import "./loading.css";
 import { cn } from "@opal/utils";
 
@@ -15,24 +16,20 @@ export const LoadingAnimation: React.FC<LoadingAnimationProps> = ({
 }) => {
   const [dots, setDots] = useState("...");
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setDots((prevDots) => {
-        switch (prevDots) {
-          case ".":
-            return "..";
-          case "..":
-            return "...";
-          case "...":
-            return ".";
-          default:
-            return "...";
-        }
-      });
-    }, 500);
-
-    return () => clearInterval(interval);
-  }, []);
+  useInterval(() => {
+    setDots((prevDots) => {
+      switch (prevDots) {
+        case ".":
+          return "..";
+        case "..":
+          return "...";
+        case "...":
+          return ".";
+        default:
+          return "...";
+      }
+    });
+  }, 500);
 
   return (
     <span className="loading-animation inline-flex">

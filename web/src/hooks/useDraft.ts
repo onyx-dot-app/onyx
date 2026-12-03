@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useEventListener, useIsClient } from "@opal/hooks";
 
 const STORAGE_PREFIX = "onyx:draft";
 let chatDraftGeneration = 0;
@@ -115,18 +116,23 @@ export function useDraft<T>({
   const writeRef = useRef<(() => void) | null>(null);
   const isEmptyRef = useRef(isEmpty);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest isEmpty in a ref for the debounced write timer that save starts; save keeps a stable identity
   useEffect(() => {
     isEmptyRef.current = isEmpty;
   }, [isEmpty]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the stored draft from sessionStorage or localStorage after commit; callers gate saves on the committed loaded false-to-true edge per key
   useEffect(() => {
     setEntry(
       key === null ? null : { key, storage, draft: readDraft<T>(key, storage) }
     );
   }, [key, storage]);
 
+  const isClient = useIsClient();
+
   // Cancel a pending write on key change/unmount so it can't land under the old
   // key.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the pending draft write timer on key change or unmount
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) {
@@ -138,15 +144,11 @@ export function useDraft<T>({
 
   // A page unload skips React cleanup, so write the pending value before the
   // timer is lost.
-  useEffect(() => {
-    const flush = () => {
-      if (timerRef.current === null) return;
-      clearTimeout(timerRef.current);
-      writeRef.current?.();
-    };
-    window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
-  }, []);
+  useEventListener(isClient ? window : null, "pagehide", () => {
+    if (timerRef.current === null) return;
+    clearTimeout(timerRef.current);
+    writeRef.current?.();
+  });
 
   const save = useCallback(
     (value: T) => {

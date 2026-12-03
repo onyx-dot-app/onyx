@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useIsClient } from "@opal/hooks";
 
 /**
  * Hook that tracks whether the component has mounted on the client.
@@ -14,8 +15,8 @@ import { useEffect, useState } from "react";
  *            run initialization logic (e.g., setting up event listeners,
  *            fetching initial data) without needing a separate `useEffect`
  *            in the consuming component.
- * @returns `true` after the component has mounted, `false` during SSR and
- *          initial render.
+ * @returns `false` during SSR and hydration, `true` after (and on the first
+ *          render of a client-side mount).
  *
  * @example
  * ```tsx
@@ -31,12 +32,10 @@ import { useEffect, useState } from "react";
  * ```
  */
 export default function useOnMount(f?: React.EffectCallback): boolean {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsClient();
 
-  useEffect(() => {
-    setMounted(true);
-    return f?.();
-  }, []);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs the caller's mount callback (browser listeners, focus) and its cleanup
+  useEffect(() => f?.(), []);
 
   return mounted;
 }

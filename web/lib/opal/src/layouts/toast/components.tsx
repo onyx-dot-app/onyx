@@ -1,7 +1,7 @@
 "use client";
 
 import "@opal/layouts/toast/styles.css";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { cn } from "@opal/utils";
 import { Button, MessageCard, Badge, Text } from "@opal/components";
 import { SvgX } from "@opal/icons";
@@ -207,13 +207,13 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
   const DEEP = MAX_PILE_DEPTH_SHOWN + 1;
 
   // A gone toast leaves no expanded state behind for a later one with its id.
-  useEffect(() => {
-    setExpandedIds((prev) => {
-      const live = new Set(allToasts.map((t) => t.id));
-      const next = new Set([...prev].filter((id) => live.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [allToasts]);
+  const [prevToasts, setPrevToasts] = useState(allToasts);
+  if (prevToasts !== allToasts) {
+    setPrevToasts(allToasts);
+    const live = new Set(allToasts.map((t) => t.id));
+    const next = new Set([...expandedIds].filter((id) => live.has(id)));
+    if (next.size !== expandedIds.size) setExpandedIds(next);
+  }
 
   const handleClose = useCallback((id: string) => {
     toast.dismiss(id);

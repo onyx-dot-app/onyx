@@ -108,16 +108,19 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
   // Track previous itemsRevision to detect when items actually change
   const prevItemsRevisionRef = useRef(itemsRevision);
 
-  // Reset state when menu closes
-  useEffect(() => {
+  // Reset the highlight when the menu closes. Items leave the callback
+  // registry as they unmount.
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (!open) {
       setHighlightedValue(null);
       setIsKeyboardNav(false);
-      itemCallbacks.current.clear();
     }
-  }, [open]);
+  }
 
   // Ensure valid highlight when menu is open and items change
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the rendered item order from the DOM a frame after open or item changes
   useEffect(() => {
     if (open) {
       const frame = requestAnimationFrame(() => {
@@ -230,6 +233,30 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
     return itemCallbacks.current.get(highlightedValue)?.type ?? null;
   }, [highlightedValue]);
 
+  // Scroll a keyboard-highlighted item into view. Uses manual scroll
+  // calculation instead of scrollIntoView to only scroll the list container,
+  // not the modal or other ancestors.
+  function scrollItemIntoView(value: string) {
+    const container = document.querySelector("[data-command-menu-list]");
+    // Use safe attribute matching instead of direct selector interpolation
+    // to prevent CSS selector injection
+    const el = Array.from(
+      container?.querySelectorAll("[data-command-item]") ?? []
+    ).find((e) => e.getAttribute("data-command-item") === value);
+
+    if (container && el instanceof HTMLElement) {
+      const containerRect = container.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+
+      const scrollMargin = 60;
+      if (elRect.top < containerRect.top + scrollMargin) {
+        container.scrollTop -= containerRect.top + scrollMargin - elRect.top;
+      } else if (elRect.bottom > containerRect.bottom) {
+        container.scrollTop += elRect.bottom - containerRect.bottom;
+      }
+    }
+  }
+
   // Keyboard handler - centralized for all keys including Enter
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -248,6 +275,7 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
           const nextItem = items[nextIndex];
           if (nextItem !== undefined) {
             setHighlightedValue(nextItem);
+            scrollItemIntoView(nextItem);
           }
           break;
         }
@@ -265,6 +293,7 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
           const prevItem = items[prevIndex];
           if (prevItem !== undefined) {
             setHighlightedValue(prevItem);
+            scrollItemIntoView(prevItem);
           }
           break;
         }
@@ -298,32 +327,6 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
     },
     [highlightedValue, onOpenChange]
   );
-
-  // Scroll highlighted item into view on keyboard nav
-  // Uses manual scroll calculation instead of scrollIntoView to only scroll
-  // the list container, not the modal or other ancestors
-  useEffect(() => {
-    if (isKeyboardNav && highlightedValue) {
-      const container = document.querySelector("[data-command-menu-list]");
-      // Use safe attribute matching instead of direct selector interpolation
-      // to prevent CSS selector injection
-      const el = Array.from(
-        container?.querySelectorAll("[data-command-item]") ?? []
-      ).find((e) => e.getAttribute("data-command-item") === highlightedValue);
-
-      if (container && el instanceof HTMLElement) {
-        const containerRect = container.getBoundingClientRect();
-        const elRect = el.getBoundingClientRect();
-
-        const scrollMargin = 60;
-        if (elRect.top < containerRect.top + scrollMargin) {
-          container.scrollTop -= containerRect.top + scrollMargin - elRect.top;
-        } else if (elRect.bottom > containerRect.bottom) {
-          container.scrollTop += elRect.bottom - containerRect.bottom;
-        }
-      }
-    }
-  }, [highlightedValue, isKeyboardNav]);
 
   const contextValue = useMemo<CommandMenuContextValue>(
     () => ({
@@ -574,6 +577,7 @@ function CommandMenuFilter({
   } = useCommandMenuContext();
 
   // Register callback on mount - NO keyboard listener needed
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers this item's callback in the menu registry until unmount
   useEffect(() => {
     if (!isApplied && onSelect) {
       registerItem(value, () => onSelect(), "filter");
@@ -636,6 +640,7 @@ function CommandMenuItem({
   } = useCommandMenuContext();
 
   // Register callback on mount - NO keyboard listener needed
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers this item's callback in the menu registry until unmount
   useEffect(() => {
     registerItem(value, () => onSelect?.(value));
     return () => unregisterItem(value);
@@ -695,6 +700,7 @@ function CommandMenuAction({
   } = useCommandMenuContext();
 
   // Register callback on mount - NO keyboard listener needed
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers this item's callback in the menu registry until unmount
   useEffect(() => {
     registerItem(value, () => onSelect?.(value), "action", defaultHighlight);
     return () => unregisterItem(value);

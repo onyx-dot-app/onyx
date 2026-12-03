@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import type { Route } from "next";
 import { SvgRefreshCw } from "@opal/icons";
 import { useNavigation } from "@opal/navigation/hooks";
@@ -351,14 +351,12 @@ export function useErrorToast(
   { id, message, retry }: UseErrorToastOptions
 ) {
   // Read at click time, so an unstable callback does not re-raise the toast.
-  const onRetryRef = useRef(retry?.onRetry);
-  useEffect(() => {
-    onRetryRef.current = retry?.onRetry;
-  });
+  const onRetry = useEffectEvent(() => retry?.onRetry());
   const retryLabel = retry?.label;
   const hasError = error != null && error !== false;
   // Each error raises the toast. One already shown is replaced in place, so
   // a retry that fails again leaves it standing rather than replaying it.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- raises the error toast in the module toast store for each new error
   useEffect(() => {
     if (!hasError) return;
     addToast({
@@ -372,12 +370,13 @@ export function useErrorToast(
           : {
               icon: SvgRefreshCw,
               label: retryLabel,
-              onClick: () => onRetryRef.current?.(),
+              onClick: () => onRetry(),
             },
     });
   }, [error, hasError, id, message, retryLabel]);
   // Removed only when the error clears or the caller unmounts, never
   // between two errors.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- removes the error toast from the toast store when the error clears or the caller unmounts
   useEffect(() => {
     if (!hasError) return;
     return () => closeToast(id);
@@ -402,6 +401,7 @@ interface ToastFromQueryMessages {
  */
 export function useToastFromQuery(messages: ToastFromQueryMessages) {
   const navigation = useNavigation();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the message query param on mount, raises its toast, and strips the param from the URL
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
     const messageValue = searchParams.get("message");

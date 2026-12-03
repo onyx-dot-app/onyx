@@ -2,7 +2,6 @@ import React, {
   createContext,
   useContext,
   useCallback,
-  useEffect,
   useRef,
   useMemo,
   useState,
@@ -44,6 +43,7 @@ import {
 import { extractChatImageFileId } from "@/app/app/components/files/images/utils";
 import { CopyButton } from "@opal/components";
 import { Hoverable } from "@opal/core";
+import { useEventListener, useResizeObserver } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import {
   TableCopyContent,
@@ -70,38 +70,24 @@ export function ScrollableTable({
   const wrapRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
-  useEffect(() => {
+  const check = () => {
     const el = scrollRef.current;
     const wrap = wrapRef.current;
-    const table = tableRef.current;
     if (!el || !wrap) return;
-
-    const check = () => {
-      const overflows = el.scrollWidth > el.clientWidth;
-      // Logical distance from the scroll start. RTL scrollLeft runs from
-      // 0 down to negative, and the CSS paints on inline edges to match.
-      const maxScroll = el.scrollWidth - el.clientWidth;
-      const fromStart =
-        getComputedStyle(el).direction === "rtl"
-          ? -el.scrollLeft
-          : el.scrollLeft;
-      const atEnd = fromStart >= maxScroll - 2;
-      wrap.dataset.overflows = overflows && !atEnd ? "true" : "false";
-    };
-
-    check();
-    el.addEventListener("scroll", check, { passive: true });
-    // Observe both the scroll container (parent resize) and the table
-    // itself (content growth during streaming).
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    if (table) ro.observe(table);
-
-    return () => {
-      el.removeEventListener("scroll", check);
-      ro.disconnect();
-    };
-  }, []);
+    const overflows = el.scrollWidth > el.clientWidth;
+    // Logical distance from the scroll start. RTL scrollLeft runs from
+    // 0 down to negative, and the CSS paints on inline edges to match.
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    const fromStart =
+      getComputedStyle(el).direction === "rtl" ? -el.scrollLeft : el.scrollLeft;
+    const atEnd = fromStart >= maxScroll - 2;
+    wrap.dataset.overflows = overflows && !atEnd ? "true" : "false";
+  };
+  useEventListener(scrollRef, "scroll", check, { passive: true });
+  // The scroll container (parent resize) and the table itself (content
+  // growth during streaming).
+  useResizeObserver(scrollRef, check);
+  useResizeObserver(tableRef, check);
 
   return (
     // The stamped table dir lifts onto the scroller so scrollLeft semantics

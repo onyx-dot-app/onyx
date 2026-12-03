@@ -75,7 +75,6 @@ export function useSessionWatcher(): SessionWatcherResult {
   const inAuthFlow = isAuthPath(pathname);
 
   const { user, mutateUser, userError } = useCurrentUser();
-  const expiryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hasSeenAuthenticatedUserState, setHasSeenAuthenticatedUserState] =
     useState(false);
   const [sessionEndReasonState, setSessionEndReasonState] =
@@ -107,27 +106,20 @@ export function useSessionWatcher(): SessionWatcherResult {
     setSessionEndReasonState(sessionEndReason);
   }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- timer that refetches the user just after the session expires
   useEffect(() => {
     if (inAuthFlow || !user) return;
     const seconds = computeSecondsUntilExpiration(user);
     if (seconds === null) return;
-    if (expiryTimeoutRef.current) clearTimeout(expiryTimeoutRef.current);
     // Fire 2s past the wall: firing at (or, via flooring, just before) it gets
     // a 200 with deep-equal data, which never re-runs this effect — the
     // one-shot timer disarms and the session dies unwatched. A 200 after the
     // wall means the session moved, and its new expiry re-arms us.
-    expiryTimeoutRef.current = setTimeout(
-      () => mutateUser(),
-      (seconds + 2) * 1000
-    );
+    const timeout = setTimeout(() => mutateUser(), (seconds + 2) * 1000);
+    return () => clearTimeout(timeout);
   }, [inAuthFlow, user, mutateUser]);
 
-  useEffect(() => {
-    return () => {
-      if (expiryTimeoutRef.current) clearTimeout(expiryTimeoutRef.current);
-    };
-  }, []);
-
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- logs out through the server when /me returns 403 after a signed-in session
   useEffect(() => {
     if (inAuthFlow) return;
     if (userError?.status === 403 && hasSeenAuthenticatedUser) {
@@ -159,6 +151,7 @@ export function useTokenRefresh(
   const lastAttemptRef = useRef<number>(Date.now());
   const isFirstLoadRef = useRef(true);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- interval and visibilitychange listener that refresh the auth token
   useEffect(() => {
     // Wait only for the initial metadata load. On persistent error we still
     // refresh so a transient /auth/type failure cannot silently kill sessions.

@@ -77,11 +77,13 @@ const PdfThumbnail = memo(function PdfThumbnail({
   if (near && !drawn) setDrawn(true);
   const [aspectRatio, setAspectRatio] = useState<number | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- drops the drawing when the thumbnail leaves view, read against the DOM column's visibility
   useEffect(() => {
     // A hidden column reports every thumbnail out of view
     if (!near && column.current?.checkVisibility()) setDrawn(false);
   }, [near, column]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the active thumbnail DOM node into view and moves DOM focus to it from within the column
   useEffect(() => {
     if (!active) return;
     ref.current?.scrollIntoView({ block: "nearest" });
@@ -192,6 +194,7 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
     };
   }, []);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the page viewport DOM node to the top when the shown page changes
   useEffect(() => {
     viewportRef.current?.scrollTo({ top: 0, left: 0 });
   }, [pageNumber]);

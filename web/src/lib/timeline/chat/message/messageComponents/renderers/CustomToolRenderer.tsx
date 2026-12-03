@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
   PacketType,
@@ -109,7 +109,6 @@ export function ToolFields({ fields }: ToolFieldsProps) {
 
 export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   packets,
-  onComplete,
   renderType,
   children,
 }) => {
@@ -125,12 +124,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     isComplete,
     notRun,
   } = constructCustomToolState(packets, t("customTool.fallbackName.label"));
-
-  useEffect(() => {
-    if (isComplete) {
-      onComplete();
-    }
-  }, [isComplete, onComplete]);
 
   // A stopped step keeps the running title; a done or failed one says how it
   // ended, the tool's own errors included. The tool's name is a code span.

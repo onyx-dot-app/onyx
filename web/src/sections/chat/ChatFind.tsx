@@ -52,8 +52,10 @@ export default function ChatFind() {
     whileTyping: true,
     shouldHandle: () => !isModalOpen(),
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- counts this mount in the module find store, so the hotkey opens find only where a bar can show
   useEffect(() => mountChatFind(), []);
   // Find belongs to the chat it was opened in.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- closes the module find store when the chat session changes or the chat unmounts
   useEffect(() => () => closeChatFind(), [sessionId]);
 
   return open ? <ChatFindBar /> : null;
@@ -103,15 +105,15 @@ function ChatFindBar() {
   const olderLoadStartedRef = useRef(false);
   const unmountedRef = useRef(false);
   // Set in setup too: Strict Mode runs setup again after a cleanup.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- marks unmount so the async older-pages load stops and drops its result
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
     };
   }, []);
-  useEffect(() => {
-    if (!searchedQuery || !olderMissing || !sessionId) return;
-    if (olderLoadStartedRef.current) return;
+  function loadOlderPagesOnce() {
+    if (!olderMissing || !sessionId || olderLoadStartedRef.current) return;
     olderLoadStartedRef.current = true;
     setOlderPages("loading");
     void loadOlderPagesForFind(sessionId, () => unmountedRef.current).then(
@@ -119,7 +121,7 @@ function ChatFindBar() {
         if (!unmountedRef.current) setOlderPages(capped ? "capped" : "done");
       }
     );
-  }, [searchedQuery, olderMissing, sessionId]);
+  }
 
   // A new search starts at the view; a step picks a match. Each one gets a
   // new id, so its match is brought into view even when it is the same one.
@@ -172,6 +174,7 @@ function ChatFindBar() {
     matchKey,
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus to the find input on each focus request from the find store
   useEffect(() => {
     const focused = document.activeElement;
     if (
@@ -187,6 +190,7 @@ function ChatFindBar() {
 
   function handleQueryChange(value: string) {
     setChatFindQuery(value);
+    if (value.trim()) loadOlderPagesOnce();
     setSelection((previous) => ({
       fromRowId: topRowId(scrollContainerRef.current),
       picked: null,

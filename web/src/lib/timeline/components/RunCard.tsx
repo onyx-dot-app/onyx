@@ -1,14 +1,9 @@
 "use client";
 
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import type { IconFunctionComponent } from "@opal/types";
 import { Line, Presence, Text } from "@opal/components";
+import { useResizeObserver } from "@opal/hooks";
 import { SvgSparkle } from "@opal/icons";
 import { formatDurationSeconds } from "@opal/time";
 import { cn } from "@opal/utils";
@@ -91,48 +86,46 @@ function distanceFromEnd(element: HTMLElement): number {
  * user is at the end, the list stays at the end. Otherwise it keeps the step
  * the user last opened in view. A scroll up stops both.
  */
-function useStepListScroll(isRunning: boolean) {
+function useStepListScroll(
+  isRunning: boolean,
+  initialRevealId: string | undefined
+) {
   const [list, setList] = useState<HTMLDivElement | null>(null);
-  const runningRef = useRef(isRunning);
-  useEffect(() => {
-    runningRef.current = isRunning;
-  }, [isRunning]);
-  const atEndRef = useRef(true);
+  // A card that mounts with an open step keeps that step in view.
+  const atEndRef = useRef(initialRevealId === undefined);
   const lastTopRef = useRef(0);
-  const revealIdRef = useRef<string | null>(null);
+  const revealIdRef = useRef<string | null>(initialRevealId ?? null);
 
-  useEffect(() => {
+  const listRef = useCallback((element: HTMLDivElement | null) => {
+    if (element) lastTopRef.current = element.scrollTop;
+    setList(element);
+  }, []);
+
+  useResizeObserver(list?.firstElementChild ?? null, () => {
     if (!list) return;
-    lastTopRef.current = list.scrollTop;
-    const content = list.firstElementChild;
-    if (!content) return;
-    const observer = new ResizeObserver(() => {
-      if (runningRef.current && atEndRef.current) {
-        list.scrollTop = list.scrollHeight;
-        // Recorded now, so a user scroll before the scroll event still reads
-        // as a scroll up.
-        lastTopRef.current = list.scrollTop;
-        return;
-      }
-      const row =
-        revealIdRef.current === null
-          ? null
-          : findRunStepRow(list, revealIdRef.current);
-      if (!row) return;
-      const rowBox = row.getBoundingClientRect();
-      const listBox = list.getBoundingClientRect();
-      const delta = Math.min(
-        rowBox.bottom - listBox.bottom,
-        rowBox.top - listBox.top
-      );
-      if (delta > 0) {
-        list.scrollTop += delta;
-        lastTopRef.current = list.scrollTop;
-      }
-    });
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, [list]);
+    if (isRunning && atEndRef.current) {
+      list.scrollTop = list.scrollHeight;
+      // Recorded now, so a user scroll before the scroll event still reads
+      // as a scroll up.
+      lastTopRef.current = list.scrollTop;
+      return;
+    }
+    const row =
+      revealIdRef.current === null
+        ? null
+        : findRunStepRow(list, revealIdRef.current);
+    if (!row) return;
+    const rowBox = row.getBoundingClientRect();
+    const listBox = list.getBoundingClientRect();
+    const delta = Math.min(
+      rowBox.bottom - listBox.bottom,
+      rowBox.top - listBox.top
+    );
+    if (delta > 0) {
+      list.scrollTop += delta;
+      lastTopRef.current = list.scrollTop;
+    }
+  });
 
   const onScroll = useCallback(() => {
     if (!list) return;
@@ -160,7 +153,7 @@ function useStepListScroll(isRunning: boolean) {
     [list]
   );
 
-  return { listRef: setList, onScroll, reveal };
+  return { listRef, onScroll, reveal };
 }
 
 /**
@@ -198,11 +191,17 @@ export function RunCard<S extends RunCardStep>({
   const [initialStepIds] = useState(
     () => new Set(steps.map((step) => step.id))
   );
-  const { listRef, onScroll, reveal } = useStepListScroll(isRunning);
-  const { rowRef, onToggle } = useRevealOnOpen();
   // Kept here, so each step's open state survives a fold of the card.
   const ownOpenState = useRunStepOpenState();
   const { openIds, setOpen } = sharedOpenState ?? ownOpenState;
+  // A card that mounts with an open step (a handover) keeps the latest one
+  // in view.
+  const [initialOpenId] = useState(() => Array.from(openIds).at(-1));
+  const { listRef, onScroll, reveal } = useStepListScroll(
+    isRunning,
+    initialOpenId
+  );
+  const { rowRef, onToggle } = useRevealOnOpen();
   const stepOpenState = useMemo<RunStepOpenState>(
     () => ({
       openIds,
@@ -216,51 +215,39 @@ export function RunCard<S extends RunCardStep>({
     }),
     [openIds, setOpen, reveal, onToggle]
   );
-  // A card that mounts with an open step (a handover) keeps the latest one
-  // in view.
-  const [initialOpenId] = useState(() => Array.from(openIds).at(-1));
-  useEffect(() => {
-    if (initialOpenId !== undefined) reveal(initialOpenId);
-  }, [initialOpenId, reveal]);
   // A card the user folded or opened keeps their choice.
-  const userToggled = useRef(startOpen);
+  const [userToggled, setUserToggled] = useState(startOpen);
   const toggle = () => {
-    userToggled.current = true;
+    setUserToggled(true);
     onToggle(!isOpen);
     setIsOpen(!isOpen);
   };
 
   // Fold closed once text follows; fire once so a manual re-open sticks.
-  const didAutoCollapse = useRef(false);
-  useEffect(() => {
-    if (autoCollapse && !didAutoCollapse.current) {
-      didAutoCollapse.current = true;
-      if (!userToggled.current) setIsOpen(false);
-    }
-  }, [autoCollapse]);
+  const [didAutoCollapse, setDidAutoCollapse] = useState(false);
+  if (autoCollapse && !didAutoCollapse) {
+    setDidAutoCollapse(true);
+    if (!userToggled) setIsOpen(false);
+  }
 
   // Open when the run becomes active again: a run that mounted settled, or a
   // waiting card that folded under text and is reused by the first call.
   // Only on that change, so a later fold sticks.
-  const wasRunning = useRef(isRunning);
-  useEffect(() => {
-    if (isRunning && !wasRunning.current && !userToggled.current) {
-      setIsOpen(true);
-    }
-    wasRunning.current = isRunning;
-  }, [isRunning]);
+  const [wasRunning, setWasRunning] = useState(isRunning);
+  if (wasRunning !== isRunning) {
+    setWasRunning(isRunning);
+    if (isRunning && !userToggled) setIsOpen(true);
+  }
 
   // A run that works here is timed in the browser; a saved run shows the
-  // server's duration.
+  // server's duration. A card that mounted settled starts its timer when its
+  // run starts here.
   const [startedAt, setStartedAt] = useState<number | undefined>(() =>
     isRunning ? (streamingStartTime ?? Date.now()) : undefined
   );
-  // A card that mounted settled starts its timer when its run starts here.
-  useEffect(() => {
-    if (isRunning && startedAt === undefined) {
-      setStartedAt(streamingStartTime ?? Date.now());
-    }
-  }, [isRunning, startedAt, streamingStartTime]);
+  if (isRunning && startedAt === undefined) {
+    setStartedAt(streamingStartTime ?? Date.now());
+  }
   const elapsedSeconds = useStreamingDuration(isRunning, startedAt);
   const finishedSeconds =
     startedAt !== undefined ? Math.max(1, elapsedSeconds) : durationSeconds;

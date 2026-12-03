@@ -525,6 +525,7 @@ function FileChooserPrompt({
   const cardRef = usePromptFocus(true, onClosed);
   // The chooser closes, or the user loses control, while the upload runs
   const shownRef = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- marks mount so the async upload drops its result after the chooser goes
   useEffect(() => {
     shownRef.current = true;
     return () => {
@@ -606,11 +607,13 @@ function FileChooserPrompt({
  */
 function usePromptFocus(controlling: boolean, onClosed: () => void) {
   const cardRef = useRef<HTMLDivElement | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus into the prompt when this user gains control of the browser
   useEffect(() => {
     if (!controlling) return;
     cardRef.current?.querySelector<HTMLElement>("[data-prompt-focus]")?.focus();
   }, [controlling]);
   const closed = useEffectEvent(onClosed);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- gives DOM focus back to the page when the prompt unmounts while it holds focus
   useEffect(() => {
     const card = cardRef.current;
     return () => {

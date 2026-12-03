@@ -1,5 +1,4 @@
 import { FileBody } from "@/lib/timeline/components/bodies/FileBody";
-import { useEffect } from "react";
 import { codeSpan, markdown } from "@opal/utils";
 import { useTranslations } from "next-intl";
 import { STEP_ICONS } from "@/lib/timeline/icons";
@@ -56,16 +55,10 @@ function constructFileReaderState(
 export const FileReaderToolRenderer: MessageRenderer<
   FileReaderToolPacket,
   {}
-> = ({ packets, onComplete, stopPacketSeen, renderType, children }) => {
+> = ({ packets, stopPacketSeen, renderType, children }) => {
   const t = useTranslations("chat.messages.timeline");
   const tRead = useTranslations("chat.toolCards.read");
   const state = constructFileReaderState(packets);
-
-  useEffect(() => {
-    if (state.isComplete) {
-      onComplete();
-    }
-  }, [state.isComplete, onComplete]);
 
   const charRange = {
     start: state.startChar,

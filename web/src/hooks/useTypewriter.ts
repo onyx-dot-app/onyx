@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEventListener, useIsClient } from "@opal/hooks";
 
 // Keep a short text buffer so packet bursts do not become visible pauses.
 const SMOOTHING_WINDOW_MS = 200;
@@ -32,23 +33,13 @@ export function useTypewriter(
   visiblePrefixLength: number = 0,
   skipAnimation?: () => boolean
 ): UseTypewriterResult {
-  // Ref so the rAF loop reads latest length without restarting.
-  const targetRef = useRef(target);
-
-  // Mirror `enabled` so the restart effect can short-circuit when the
-  // caller has turned animation off (e.g. voice-mode, where display is
-  // driven by audio position — the typewriter must stay idle and not
-  // animate a jump after audio ends).
-  const enabledRef = useRef(enabled);
-
-  // Read inside the rAF loop without restarting it.
-  const streamFinishedRef = useRef(streamFinished);
-
-  useEffect(() => {
-    targetRef.current = target;
-    enabledRef.current = enabled;
-    streamFinishedRef.current = streamFinished;
-  }, [target, enabled, streamFinished]);
+  // Read inside the rAF loop without restarting it. `enabled` lets the
+  // restart effect short-circuit when the caller has turned animation off
+  // (e.g. voice-mode, where display is driven by audio position — the
+  // typewriter must stay idle and not animate a jump after audio ends).
+  const readTargetLength = useEffectEvent(() => target.length);
+  const readEnabled = useEffectEvent(() => enabled);
+  const readStreamFinished = useEffectEvent(() => streamFinished);
 
   // Fix the finishing rate once so the remaining tail drains in bounded time.
   const drainRateRef = useRef<number | null>(null);
@@ -58,7 +49,7 @@ export function useTypewriter(
   const isDrainingRef = useRef(false);
 
   // Start after the restored prefix, or show all content for
-  // history/voice. Transitions mid-stream are handled via enabledRef in
+  // history/voice. Transitions mid-stream are handled via readEnabled in
   // the restart effect so a flip to false doesn't dump the buffered tail
   // *and* doesn't spin up the rAF loop on later growth.
   const [displayedLength, setDisplayedLength] = useState<number>(
@@ -68,6 +59,7 @@ export function useTypewriter(
   // Retain fractional progress between frames, including high-refresh displays.
   const displayedLengthRef = useRef(displayedLength);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- advances the animation frame loop's displayed length when the visible prefix grows
   useEffect(() => {
     const visible = Math.min(visiblePrefixLength, target.length);
     if (displayedLengthRef.current < visible) {
@@ -79,6 +71,7 @@ export function useTypewriter(
   // Clamp (not reset) on target shrink — preserves already-revealed chars
   // across user-cancel freeze and regeneration.
   const prevTargetLengthRef = useRef(target.length);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clamps the animation frame loop's displayed length when the target shrinks
   useEffect(() => {
     if (target.length < prevTargetLengthRef.current) {
       const clamped = Math.min(displayedLengthRef.current, target.length);
@@ -94,12 +87,13 @@ export function useTypewriter(
   const runningRef = useRef(false);
   const startLoopRef = useRef<(() => void) | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- animation frame loop that reveals the target text
   useEffect(() => {
     let lastFrameTime = performance.now();
     const tick = (now: number) => {
       const elapsed = Math.max(0, Math.min(now - lastFrameTime, MAX_FRAME_MS));
       lastFrameTime = now;
-      const targetLen = targetRef.current.length;
+      const targetLen = readTargetLength();
       if (skipAnimation?.()) {
         displayedLengthRef.current = targetLen;
         setDisplayedLength(targetLen);
@@ -118,7 +112,7 @@ export function useTypewriter(
       }
       const remaining = targetLen - prev;
       let charsPerSecond: number;
-      if (streamFinishedRef.current) {
+      if (readStreamFinished()) {
         if (drainRateRef.current === null) {
           drainRateRef.current = Math.max(
             MIN_CHARS_PER_SECOND,
@@ -151,8 +145,8 @@ export function useTypewriter(
       // voice-mode path where content is driven by audio position, and
       // any "gap" (e.g. user stops audio early) must jump instantly
       // instead of animating a 1500-char typewriter burst.
-      if (!enabledRef.current || skipAnimation?.()) {
-        const targetLen = targetRef.current.length;
+      if (!readEnabled() || skipAnimation?.()) {
+        const targetLen = readTargetLength();
         if (displayedLengthRef.current !== targetLen) {
           displayedLengthRef.current = targetLen;
           setDisplayedLength(targetLen);
@@ -166,7 +160,7 @@ export function useTypewriter(
 
     startLoopRef.current = start;
 
-    if (targetRef.current.length > displayedLengthRef.current) {
+    if (readTargetLength() > displayedLengthRef.current) {
       start();
     }
 
@@ -181,6 +175,7 @@ export function useTypewriter(
   }, [skipAnimation]);
 
   // Restart the loop when target grows past what's currently displayed.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- restarts the animation frame loop when the target grows
   useEffect(() => {
     if (target.length > displayedLength && startLoopRef.current) {
       startLoopRef.current();
@@ -189,20 +184,16 @@ export function useTypewriter(
 
   // When the user navigates away and back (tab switch, window focus),
   // snap to all collected content so they see the full response immediately.
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        const targetLen = targetRef.current.length;
-        if (displayedLengthRef.current < targetLen) {
-          displayedLengthRef.current = targetLen;
-          setDisplayedLength(targetLen);
-        }
+  const isClient = useIsClient();
+  useEventListener(isClient ? document : null, "visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      const targetLen = target.length;
+      if (displayedLengthRef.current < targetLen) {
+        displayedLengthRef.current = targetLen;
+        setDisplayedLength(targetLen);
       }
-    };
-    document.addEventListener("visibilitychange", handleVisibility);
-    return () =>
-      document.removeEventListener("visibilitychange", handleVisibility);
-  }, []);
+    }
+  });
 
   const displayed = useMemo(
     () => target.slice(0, Math.max(displayedLength, visiblePrefixLength)),

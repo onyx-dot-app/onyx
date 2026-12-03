@@ -235,11 +235,13 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     )?.focus();
   }, []);
   // A handover with an open step skips the animation; move focus here.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus into the run card once it replaces the step cards, before paint
   useLayoutEffect(() => {
     if (layout === "collapsed" && cardRef.current) {
       moveFocusToCard(cardRef.current);
     }
   }, [layout, moveFocusToCard]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs the handover DOM animation from the step cards' height to the run card's, before paint
   useLayoutEffect(() => {
     if (layout !== "handover") return;
     const box = boxRef.current;

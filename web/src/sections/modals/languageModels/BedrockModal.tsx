@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
-import { useEffect } from "react";
 import { useSWRConfig } from "swr";
 import { useFormikContext } from "formik";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
@@ -77,6 +76,34 @@ interface BedrockModalValues extends BaseLLMFormValues {
   };
 }
 
+/** Blanks the credential fields the auth method does not use. */
+function withAuthMethodFields(
+  config: BedrockModalValues["custom_config"]
+): BedrockModalValues["custom_config"] {
+  switch (config.BEDROCK_AUTH_METHOD) {
+    case AUTH_METHOD_IAM:
+      return {
+        ...config,
+        AWS_ACCESS_KEY_ID: "",
+        AWS_SECRET_ACCESS_KEY: "",
+        AWS_BEARER_TOKEN_BEDROCK: "",
+      };
+    case AUTH_METHOD_ACCESS_KEY:
+      return { ...config, AWS_BEARER_TOKEN_BEDROCK: "" };
+    case AUTH_METHOD_LONG_TERM_API_KEY:
+      // A bearer token is bound to one account, so it cannot assume a role.
+      return {
+        ...config,
+        AWS_ACCESS_KEY_ID: "",
+        AWS_SECRET_ACCESS_KEY: "",
+        AWS_ROLE_NAME: "",
+        AWS_EXTERNAL_ID: "",
+      };
+    default:
+      return config;
+  }
+}
+
 interface BedrockModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
   isOnboarding: boolean;
@@ -103,22 +130,6 @@ function BedrockModalInternals({
   if (savedRegion && !AWS_REGION_OPTIONS.some((o) => o.value === savedRegion)) {
     regionOptions.push({ value: savedRegion, title: savedRegion });
   }
-
-  useEffect(() => {
-    if (authMethod === AUTH_METHOD_IAM) {
-      formikProps.setFieldValue(FIELD_AWS_ACCESS_KEY_ID, "");
-      formikProps.setFieldValue(FIELD_AWS_SECRET_ACCESS_KEY, "");
-      formikProps.setFieldValue(FIELD_AWS_BEARER_TOKEN_BEDROCK, "");
-    } else if (authMethod === AUTH_METHOD_ACCESS_KEY) {
-      formikProps.setFieldValue(FIELD_AWS_BEARER_TOKEN_BEDROCK, "");
-    } else if (authMethod === AUTH_METHOD_LONG_TERM_API_KEY) {
-      formikProps.setFieldValue(FIELD_AWS_ACCESS_KEY_ID, "");
-      formikProps.setFieldValue(FIELD_AWS_SECRET_ACCESS_KEY, "");
-      // A bearer token is bound to one account, so it cannot assume a role.
-      formikProps.setFieldValue(FIELD_AWS_ROLE_NAME, "");
-      formikProps.setFieldValue(FIELD_AWS_EXTERNAL_ID, "");
-    }
-  }, [authMethod]);
 
   const isAuthComplete =
     authMethod === AUTH_METHOD_IAM ||
@@ -175,6 +186,15 @@ function BedrockModalInternals({
             <InputSingleSelectField
               name={FIELD_BEDROCK_AUTH_METHOD}
               defaultOption={AUTH_METHOD_IAM}
+              onValueChange={(value) =>
+                void formikProps.setFieldValue(
+                  "custom_config",
+                  withAuthMethodFields({
+                    ...formikProps.values.custom_config,
+                    BEDROCK_AUTH_METHOD: value,
+                  })
+                )
+              }
               placeholder={tInputSelect("placeholder.fallback")}
               options={[
                 {
@@ -370,7 +390,9 @@ export default function BedrockModal({
       validationSchema={validationSchema}
       onSubmit={async (values, { setSubmitting, setStatus }) => {
         const filteredCustomConfig = Object.fromEntries(
-          Object.entries(values.custom_config || {}).filter(([, v]) => v !== "")
+          Object.entries(withAuthMethodFields(values.custom_config)).filter(
+            ([, v]) => v !== ""
+          )
         );
 
         const submitValues = {

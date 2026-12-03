@@ -1,7 +1,6 @@
 import React, {
   ReactNode,
   useState,
-  useEffect,
   useRef,
   createContext,
   useContext,
@@ -9,6 +8,7 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@opal/utils";
+import { useTimeout } from "@opal/hooks";
 
 // Create a context for the tooltip group
 const TooltipGroupContext = createContext<{
@@ -68,7 +68,11 @@ export const CustomTooltip = ({
 }) => {
   const [isVisible, setIsVisible] = useState(false);
   const [tooltipPosition, setTooltipPosition] = useState({ top: 0, left: 0 });
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // Each hover gets a new id, which restarts the show timer; null cancels it.
+  const [showTimer, setShowTimer] = useState<{
+    id: number;
+    delayMs: number;
+  } | null>(null);
   const triggerRef = useRef<HTMLSpanElement>(null);
 
   const { groupHovered, setGroupHovered, hoverCountRef } =
@@ -78,17 +82,22 @@ export const CustomTooltip = ({
     hoverCountRef.current = true;
 
     const showDelay = groupHovered ? 0 : delay;
-    timeoutRef.current = setTimeout(() => {
+    setShowTimer((prev) => ({ id: (prev?.id ?? 0) + 1, delayMs: showDelay }));
+  };
+
+  useTimeout(
+    () => {
+      setShowTimer(null);
       setIsVisible(true);
       setGroupHovered(true);
       updateTooltipPosition();
-    }, showDelay);
-  };
+    },
+    showTimer?.delayMs ?? null,
+    showTimer?.id
+  );
 
   const hideTooltip = () => {
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-    }
+    setShowTimer(null);
     hoverCountRef.current = false;
     setIsVisible(false);
     setTimeout(() => {
@@ -110,14 +119,6 @@ export const CustomTooltip = ({
       });
     }
   };
-
-  useEffect(() => {
-    return () => {
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-      }
-    };
-  }, []);
 
   return (
     <>

@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import CredentialSubText from "@/lib/credentials/components/CredentialFields";
 import type { ConnectionConfiguration } from "@/lib/connectors/types";
 import type { ConfigurableSources } from "@/lib/connectors/types/source";
 import type { CredentialValues } from "@/lib/credentials/types";
 import type { StoredReportScope } from "@/lib/connectors/checks/findings";
 import { RenderField } from "./FieldRendering";
-import { useFormikContext } from "formik";
 
 type ConnectorField = ConnectionConfiguration["values"][number];
 
@@ -49,25 +48,6 @@ export default function ConnectorConfigFields({
   currentCredential,
   reportScope,
 }: ConnectorConfigFieldsProps) {
-  const { setFieldValue } = useFormikContext<any>(); // Get Formik's context functions
-
-  const [connectorNameInitialized, setConnectorNameInitialized] =
-    useState(false);
-
-  let initialConnectorName = "";
-  if (config.initialConnectorName) {
-    initialConnectorName =
-      currentCredential?.credential_json?.[config.initialConnectorName] ?? "";
-  }
-
-  useEffect(() => {
-    const field_value = values["name"];
-    if (initialConnectorName && !connectorNameInitialized && !field_value) {
-      setFieldValue("name", initialConnectorName);
-      setConnectorNameInitialized(true);
-    }
-  }, [initialConnectorName, setFieldValue, values]);
-
   const visibleFields: ConnectorField[] = visibleConnectorFields(
     config,
     values,

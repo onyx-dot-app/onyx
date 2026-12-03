@@ -3,6 +3,7 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 import { DynamicConversationsContext } from "@/providers/AppearancePreferencesProvider";
+import { useResizeObserver } from "@opal/hooks";
 
 /** Placeholder height of a row that has never been measured. */
 export const ESTIMATED_ROW_HEIGHT_PX = 320;
@@ -72,11 +73,13 @@ export default function WindowedRow({
     !scrollContainer || !dynamicConversations || pinned || nearViewport;
 
   // An unmount keeps the record, so the row's next mount starts mounted.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records the row's mount state in the module-level mounted rows store
   useEffect(() => {
     if (mounted) mountedRows(heightCache).add(id);
     else mountedRows(heightCache).delete(id);
   }, [mounted, heightCache, id]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- IntersectionObserver subscription that mounts the row near the viewport
   useEffect(() => {
     const row = rowRef.current;
     if (!observeNearViewport || !dynamicConversations || !row) return;
@@ -88,35 +91,29 @@ export default function WindowedRow({
     });
   }, [observeNearViewport, dynamicConversations]);
 
-  useEffect(() => {
+  // Caches the row height and corrects the scroll position. Resize callbacks
+  // run after layout and before paint, so the correction is never painted.
+  const previousHeightRef = useRef<number | null>(null);
+  useResizeObserver(rowRef, () => {
     const root = scrollContainerRef?.current;
     const row = rowRef.current;
     if (!root || !row) return;
+    const height = row.offsetHeight;
+    const delta = height - (previousHeightRef.current ?? height);
+    previousHeightRef.current = height;
+    heightCache.set(id, height);
+    if (delta === 0 || CSS.supports("overflow-anchor", "auto")) return;
 
-    const nativeAnchoring = CSS.supports("overflow-anchor", "auto");
-    let previousHeight = row.offsetHeight;
-    // Resize callbacks run after layout and before paint, so the correction
-    // is never painted.
-    const observer = new ResizeObserver(() => {
-      const height = row.offsetHeight;
-      const delta = height - previousHeight;
-      previousHeight = height;
-      heightCache.set(id, height);
-      if (delta === 0 || nativeAnchoring) return;
+    // At the end of the scroll range, the browser has already clamped the
+    // position by the amount the content shrank.
+    const atEnd = root.scrollTop >= root.scrollHeight - root.clientHeight - 1;
+    if (delta < 0 && atEnd) return;
 
-      // At the end of the scroll range, the browser has already clamped the
-      // position by the amount the content shrank.
-      const atEnd = root.scrollTop >= root.scrollHeight - root.clientHeight - 1;
-      if (delta < 0 && atEnd) return;
-
-      const previousBottom = row.getBoundingClientRect().bottom - delta;
-      if (previousBottom <= root.getBoundingClientRect().top) {
-        root.scrollTop += delta;
-      }
-    });
-    observer.observe(row);
-    return () => observer.disconnect();
-  }, [scrollContainerRef, heightCache, id]);
+    const previousBottom = row.getBoundingClientRect().bottom - delta;
+    if (previousBottom <= root.getBoundingClientRect().top) {
+      root.scrollTop += delta;
+    }
+  });
 
   return (
     <div

@@ -647,8 +647,15 @@ describe("AC-9: default visibility", () => {
     restoreFetch();
     const feed = installActivityFeed([F1]);
     render(<OpenProbe scope={PAIR} />);
-    await settled(feed);
     expect(screen.getByTestId("open")).toHaveTextContent("false");
+    // The saved choice is read at the first render, so no default count runs.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByTestId("open")).toHaveTextContent("false");
+    expect(
+      feed.requests.some((request) => request.url.pathname.endsWith("/runs"))
+    ).toBe(false);
   });
 });
 

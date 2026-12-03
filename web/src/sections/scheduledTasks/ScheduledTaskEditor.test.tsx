@@ -117,6 +117,7 @@ jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
   }) {
     const { useEffect } = jest.requireActual("react");
     mockPolicyUrls.push(url);
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports an empty policy list after mount, like the real policy field
     useEffect(() => onChange([]), [onChange]);
     return null;
   },

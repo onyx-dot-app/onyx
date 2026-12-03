@@ -1537,6 +1537,7 @@ export const connectorConfigs: Record<
         description:
           "connectors.slack.fields.channel_regex_enabled.description",
         optional: true,
+        plainListFor: { field: "channels", finding: "readable_channels" },
       },
       {
         type: "list",
@@ -1555,6 +1556,10 @@ export const connectorConfigs: Record<
         description:
           "connectors.slack.fields.exclude_channel_regex_enabled.description",
         optional: true,
+        plainListFor: {
+          field: "exclude_channels",
+          finding: "readable_channels",
+        },
       },
       {
         type: "checkbox",

@@ -160,20 +160,7 @@ export function usePacedTurnGroups(
     setRevealTrigger((t) => t + 1);
   }, []);
 
-  useEffect(() => {
-    if (!hasNodeChanged) {
-      return;
-    }
-
-    if (stateRef.current.pacingTimer) {
-      clearTimeout(stateRef.current.pacingTimer);
-    }
-
-    stateRef.current = resetState;
-    prevPacedRef.current = [];
-    prevFinalAnswerComingRef.current = finalAnswerComing;
-  }, [finalAnswerComing, hasNodeChanged, resetState]);
-
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- pacing timer that reveals the next pending step
   useEffect(() => {
     const state = stateRef.current;
 
@@ -203,7 +190,18 @@ export function usePacedTurnGroups(
   }, [revealNextPendingStep, shouldBypassPacing, timerTrigger]);
 
   // Process incoming turn groups
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- feeds new steps into the ref-held pacing queue and its timer, and resets both for a new message node
   useEffect(() => {
+    // A new message node clears the pacing timer and starts over.
+    if (stateRef.current.nodeId !== nodeIdStr) {
+      if (stateRef.current.pacingTimer) {
+        clearTimeout(stateRef.current.pacingTimer);
+      }
+      stateRef.current = resetState;
+      prevPacedRef.current = [];
+      prevFinalAnswerComingRef.current = finalAnswerComing;
+    }
+
     // Skip processing when bypassing pacing
     if (shouldBypassPacing) return;
 
@@ -328,9 +326,8 @@ export function usePacedTurnGroups(
     finalAnswerComing,
     revealNextPendingStep,
     shouldBypassPacing,
-    // Re-process after the node-change reset so the fresh state's first step
-    // reveals immediately even when the group identities are unchanged.
     nodeIdStr,
+    resetState,
   ]);
 
   // Build paced turn groups from revealed step keys
@@ -401,6 +398,7 @@ export function usePacedTurnGroups(
     hasNodeChanged,
   ]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- remembers the last committed paced groups, so the next render reuses unchanged group objects without an extra render
   useEffect(() => {
     prevPacedRef.current = pacedTurnGroups;
   }, [pacedTurnGroups]);

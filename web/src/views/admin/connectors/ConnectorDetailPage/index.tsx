@@ -148,6 +148,7 @@ function Main({ ccPairId }: { ccPairId: number }) {
   // Counts View Errors clicks with no index run to focus, each of which resets the panel's filters and scrolls it into view.
   const [errorsRequest, setErrorsRequest] = useState(0);
   // Stacked under the column, the panel is out of view, so it scrolls there.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the stacked activity panel into view on each View Errors click
   useEffect(() => {
     if (errorsRequest > 0) {
       panelRef.current?.scrollIntoView({
@@ -202,19 +203,20 @@ function Main({ ccPairId }: { ccPairId: number }) {
   const linkedRun = parseRunParams(searchParams);
   const linkedRunId = linkedRun?.id ?? null;
   const linkedRunKind = linkedRun?.kind ?? null;
-  useEffect(() => {
+  const linkedKey = `${linkedTab}|${linkedRunKind}|${linkedRunId}`;
+  const [followedKey, setFollowedKey] = useState(linkedKey);
+  if (followedKey !== linkedKey) {
+    setFollowedKey(linkedKey);
     showTab(parseTab(linkedTab));
-    if (linkedRunId === null || linkedRunKind === null) {
-      setOpenRun(null);
-      return;
-    }
     // The address also echoes the page's own picks, which already hold this run.
     setOpenRun((current) =>
-      current?.id === linkedRunId && current.kind === linkedRunKind
-        ? current
-        : { id: linkedRunId, kind: linkedRunKind }
+      linkedRunId === null || linkedRunKind === null
+        ? null
+        : current?.id === linkedRunId && current.kind === linkedRunKind
+          ? current
+          : { id: linkedRunId, kind: linkedRunKind }
     );
-  }, [linkedTab, linkedRunId, linkedRunKind]);
+  }
   // A failure line or the Indexing card's View Errors focuses a card in the panel, so the panel shows.
   const activityLinks = useActivityChartLinks({
     onFocusAttempt: () => activityPanel.setOpen(true),
@@ -332,9 +334,13 @@ function Main({ ccPairId }: { ccPairId: number }) {
     refresh();
   };
 
+  if (!hasLoadedOnce && !isLoadingCCPair && ccPair && !ccPairError) {
+    setHasLoadedOnce(true);
+  }
+
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- leaves the page through the router once polling shows the connector is deleted
   useEffect(() => {
     if (isLoadingCCPair) return;
-    if (ccPair && !ccPairError) setHasLoadedOnce(true);
 
     // Redirect only when the cc-pair is genuinely gone, a real 404 (deleted)
     // or DELETING state, never on a transient poll error.

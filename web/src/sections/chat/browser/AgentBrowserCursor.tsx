@@ -6,7 +6,8 @@
  */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useTimeout } from "@opal/hooks";
 import { SvgMousePointer } from "@opal/icons";
 import type { BrowserPointer } from "@/lib/chat/browser/types";
 
@@ -31,13 +32,7 @@ export function AgentBrowserCursor({
   const [inactiveSequence, setInactiveSequence] = useState<number | null>(null);
   const active = inactiveSequence !== sequence;
 
-  useEffect(() => {
-    const timeout = window.setTimeout(
-      () => setInactiveSequence(sequence),
-      CURSOR_ACTIVE_MS
-    );
-    return () => window.clearTimeout(timeout);
-  }, [sequence]);
+  useTimeout(() => setInactiveSequence(sequence), CURSOR_ACTIVE_MS, sequence);
 
   return (
     <div

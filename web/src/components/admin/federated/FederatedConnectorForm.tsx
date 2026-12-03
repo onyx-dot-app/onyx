@@ -3,7 +3,8 @@
 import { useNavigation } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
 import { getSourceMetadata } from "@/lib/connectors/utils";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import useSWR from "swr";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -54,11 +55,33 @@ interface ConfigForm {
 interface FormState {
   credentials: CredentialForm;
   config: ConfigForm;
-  schema: Record<string, CredentialFieldSpec> | null;
-  configurationSchema: Record<string, ConfigurationFieldSpec> | null;
-  schemaError: string | null;
-  configurationSchemaError: string | null;
   connectorError: string | null;
+}
+
+async function fetchCredentialSchema(
+  url: string
+): Promise<Record<string, CredentialFieldSpec>> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch credential schema: ${response.statusText}`
+    );
+  }
+  const responseData = await response.json();
+  return responseData.credentials;
+}
+
+async function fetchConfigurationSchema(
+  url: string
+): Promise<Record<string, ConfigurationFieldSpec> | null> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch configuration schema: ${response.statusText}`
+    );
+  }
+  const responseData = await response.json();
+  return responseData.configuration ?? null;
 }
 
 type FederatedFormTranslate = ReturnType<
@@ -227,10 +250,6 @@ export function FederatedConnectorForm({
     // Masked values (e.g. "••••••••••••") would be saved back and corrupt the real credentials.
     credentials: isEditMode ? {} : preloadedConnectorData?.credentials || {},
     config: preloadedConnectorData?.config || {},
-    schema: preloadedCredentialSchema?.credentials || null,
-    configurationSchema: null,
-    schemaError: null,
-    configurationSchemaError: null,
     connectorError: null,
   });
   const [credentialsModified, setCredentialsModified] = useState(false);
@@ -239,106 +258,48 @@ export function FederatedConnectorForm({
   const [submitSuccess, setSubmitSuccess] = useState<boolean | null>(null);
   const [isValidating, setIsValidating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [isLoadingSchema, setIsLoadingSchema] = useState(
-    !preloadedCredentialSchema
-  );
   const [configValidationErrors, setConfigValidationErrors] = useState<
     Record<string, string>
   >({});
 
-  // Fetch credential schema if not preloaded
-  useEffect(() => {
-    const fetchCredentialSchema = async () => {
-      if (!preloadedCredentialSchema) {
-        setIsLoadingSchema(true);
-        try {
-          const response = await fetch(
-            `/api/federated/sources/federated_${connector}/credentials/schema`
-          );
+  const {
+    data: fetchedSchema,
+    error: schemaFetchError,
+    isLoading: isLoadingSchema,
+  } = useSWR(
+    preloadedCredentialSchema
+      ? null
+      : `/api/federated/sources/federated_${connector}/credentials/schema`,
+    fetchCredentialSchema
+  );
+  const schema =
+    preloadedCredentialSchema?.credentials ?? fetchedSchema ?? null;
+  const schemaError = schemaFetchError
+    ? t("schemaLoadError.message", { error: String(schemaFetchError) })
+    : null;
 
-          if (!response.ok) {
-            throw new Error(
-              `Failed to fetch credential schema: ${response.statusText}`
-            );
-          }
+  const { data: configurationSchema = null, error: configurationFetchError } =
+    useSWR(
+      `/api/federated/sources/federated_${connector}/configuration/schema`,
+      fetchConfigurationSchema
+    );
+  const configurationSchemaError = configurationFetchError
+    ? t("configSchemaLoadError.message", {
+        error: String(configurationFetchError),
+      })
+    : null;
 
-          const responseData = await response.json();
-          setFormState((prev) => ({
-            ...prev,
-            schema: responseData.credentials,
-            schemaError: null,
-          }));
-        } catch (error) {
-          console.error("Error fetching credential schema:", error);
-          setFormState((prev) => ({
-            ...prev,
-            schemaError: t("schemaLoadError.message", { error: String(error) }),
-          }));
-        } finally {
-          setIsLoadingSchema(false);
-        }
+  // Schema defaults first, then the saved config and the edits over them.
+  // Boolean fields like search_all_channels need an explicit value for UI state.
+  const configDefaults: ConfigForm = {};
+  if (configurationSchema) {
+    for (const [key, field] of Object.entries(configurationSchema)) {
+      if (field.default !== undefined) {
+        configDefaults[key] = field.default;
       }
-    };
-
-    fetchCredentialSchema();
-  }, [connector, preloadedCredentialSchema]);
-
-  // Fetch configuration schema for connector configuration
-  useEffect(() => {
-    const fetchConfigurationSchema = async () => {
-      try {
-        const response = await fetch(
-          `/api/federated/sources/federated_${connector}/configuration/schema`
-        );
-
-        if (!response.ok) {
-          throw new Error(
-            `Failed to fetch configuration schema: ${response.statusText}`
-          );
-        }
-
-        const responseData = await response.json();
-        const configurationSchema = responseData.configuration;
-
-        // Initialize config with defaults - merge with existing config
-        // This ensures boolean fields like search_all_channels have explicit values for UI state
-        if (configurationSchema) {
-          const configWithDefaults: Record<string, any> = {};
-          (Object.entries(configurationSchema) as [string, any][]).forEach(
-            ([key, field]) => {
-              if (field.default !== undefined) {
-                configWithDefaults[key] = field.default;
-              }
-            }
-          );
-
-          setFormState((prev) => ({
-            ...prev,
-            // Merge defaults first, then overlay saved config values
-            config: { ...configWithDefaults, ...prev.config },
-            configurationSchema,
-            configurationSchemaError: null,
-          }));
-        } else {
-          setFormState((prev) => ({
-            ...prev,
-            configurationSchema,
-            configurationSchemaError: null,
-          }));
-        }
-      } catch (error) {
-        console.error("Error fetching configuration schema:", error);
-        setFormState((prev) => ({
-          ...prev,
-          configurationSchemaError: t("configSchemaLoadError.message", {
-            error: String(error),
-          }),
-        }));
-      }
-    };
-
-    fetchConfigurationSchema();
-  }, [connector, isEditMode]);
+    }
+  }
+  const config: ConfigForm = { ...configDefaults, ...formState.config };
 
   // Show loading state at the top level if schema is loading
   if (isLoadingSchema) {
@@ -381,7 +342,7 @@ export function FederatedConnectorForm({
   };
 
   const handleValidateCredentials = async () => {
-    if (!formState.schema) return;
+    if (!schema) return;
     if (isEditMode && !credentialsModified) {
       setSubmitMessage(t("validateBeforeEdit.message"));
       setSubmitSuccess(false);
@@ -446,8 +407,8 @@ export function FederatedConnectorForm({
       const shouldValidateCredentials = !isEditMode || credentialsModified;
 
       // Validate required fields (skip for credentials in edit mode when unchanged)
-      if (formState.schema && shouldValidateCredentials) {
-        const missingRequired = Object.entries(formState.schema)
+      if (schema && shouldValidateCredentials) {
+        const missingRequired = Object.entries(schema)
           .filter(
             ([key, field]) => field.required && !formState.credentials[key]
           )
@@ -502,13 +463,13 @@ export function FederatedConnectorForm({
               connectorId,
               credentialsModified ? formState.credentials : null,
               t,
-              formState.config
+              config
             )
           : await createFederatedConnector(
               connector,
               formState.credentials,
               t,
-              formState.config
+              config
             );
 
       setSubmitMessage(result.message);
@@ -529,11 +490,11 @@ export function FederatedConnectorForm({
   };
 
   const renderCredentialFields = () => {
-    if (formState.schemaError) {
+    if (schemaError) {
       return (
         <div className="flex items-center gap-2 p-3 rounded-md bg-red-50 text-red-700 border border-red-200">
           <AlertTriangle size={16} />
-          <span className="text-sm">{formState.schemaError}</span>
+          <span className="text-sm">{schemaError}</span>
         </div>
       );
     }
@@ -547,7 +508,7 @@ export function FederatedConnectorForm({
       );
     }
 
-    if (!formState.schema) {
+    if (!schema) {
       return (
         <div className="text-sm text-gray-500">
           {t("noCredentialSchema.message")}
@@ -557,7 +518,7 @@ export function FederatedConnectorForm({
 
     return (
       <>
-        {Object.entries(formState.schema).map(([fieldKey, fieldSpec]) => (
+        {Object.entries(schema).map(([fieldKey, fieldSpec]) => (
           <div
             key={fieldKey}
             className="flex items-center justify-between gap-4 py-2"
@@ -610,7 +571,7 @@ export function FederatedConnectorForm({
       return false;
     }
     // Disable channels field when search_all_channels is true
-    return formState.config.search_all_channels === true;
+    return config.search_all_channels === true;
   };
 
   // Helper to determine if channels field is required for Slack
@@ -619,7 +580,7 @@ export function FederatedConnectorForm({
       return false;
     }
     // Channels are required when search_all_channels is false
-    return formState.config.search_all_channels === false;
+    return config.search_all_channels === false;
   };
 
   // Get validation errors for configuration fields (Slack-specific)
@@ -629,10 +590,10 @@ export function FederatedConnectorForm({
     if (connector === "slack") {
       // Check if channels are required but not provided
       if (
-        formState.config.search_all_channels === false &&
-        (!formState.config.channels ||
-          !Array.isArray(formState.config.channels) ||
-          formState.config.channels.length === 0)
+        config.search_all_channels === false &&
+        (!config.channels ||
+          !Array.isArray(config.channels) ||
+          config.channels.length === 0)
       ) {
         errors.channels = t("channelsRequired.error");
       }
@@ -642,16 +603,16 @@ export function FederatedConnectorForm({
   };
 
   const renderConfigFields = () => {
-    if (formState.configurationSchemaError) {
+    if (configurationSchemaError) {
       return (
         <div className="flex items-center gap-2 p-3 rounded-md bg-red-50 text-red-700 border border-red-200">
           <AlertTriangle size={16} />
-          <span className="text-sm">{formState.configurationSchemaError}</span>
+          <span className="text-sm">{configurationSchemaError}</span>
         </div>
       );
     }
 
-    if (!formState.configurationSchema) {
+    if (!configurationSchema) {
       return (
         <div className="text-sm text-gray-500">
           {t("noConfigSchema.message")}
@@ -663,147 +624,145 @@ export function FederatedConnectorForm({
 
     return (
       <>
-        {Object.entries(formState.configurationSchema).map(
-          ([fieldKey, fieldSpec]) => {
-            const isBoolType = fieldSpec.type === "bool";
-            const isListType = fieldSpec.type.startsWith("list[");
+        {Object.entries(configurationSchema).map(([fieldKey, fieldSpec]) => {
+          const isBoolType = fieldSpec.type === "bool";
+          const isListType = fieldSpec.type.startsWith("list[");
 
-            return (
-              <div key={fieldKey} className="space-y-2 w-full">
-                {isBoolType ? (
-                  <div className="flex items-center gap-3 py-2">
-                    <InputCheckbox
-                      checked={
-                        formState.config[fieldKey] !== undefined
-                          ? Boolean(formState.config[fieldKey])
-                          : Boolean(fieldSpec.default)
-                      }
-                      onCheckedChange={(checked) =>
-                        handleConfigChange(fieldKey, checked)
-                      }
-                    />
-                    <div className="flex-1">
-                      <Text as="p" font="main-ui-action" color="text-04">
-                        {fieldKey
-                          .replace(/_/g, " ")
-                          .replace(/\b\w/g, (l) => l.toUpperCase())}
+          return (
+            <div key={fieldKey} className="space-y-2 w-full">
+              {isBoolType ? (
+                <div className="flex items-center gap-3 py-2">
+                  <InputCheckbox
+                    checked={
+                      config[fieldKey] !== undefined
+                        ? Boolean(config[fieldKey])
+                        : Boolean(fieldSpec.default)
+                    }
+                    onCheckedChange={(checked) =>
+                      handleConfigChange(fieldKey, checked)
+                    }
+                  />
+                  <div className="flex-1">
+                    <Text as="p" font="main-ui-action" color="text-04">
+                      {fieldKey
+                        .replace(/_/g, " ")
+                        .replace(/\b\w/g, (l) => l.toUpperCase())}
+                    </Text>
+                    {fieldSpec.description && (
+                      <Text as="p" font="main-ui-muted" color="text-03">
+                        {fieldSpec.description}
                       </Text>
-                      {fieldSpec.description && (
-                        <Text as="p" font="main-ui-muted" color="text-03">
-                          {fieldSpec.description}
-                        </Text>
-                      )}
-                    </div>
+                    )}
                   </div>
-                ) : (
-                  <>
-                    {isListType ? (
-                      <>
-                        <Text as="p" font="main-ui-action" color="text-04">
-                          {richNodes(
-                            <>
-                              {fieldSpec.description ||
-                                fieldKey
+                </div>
+              ) : (
+                <>
+                  {isListType ? (
+                    <>
+                      <Text as="p" font="main-ui-action" color="text-04">
+                        {richNodes(
+                          <>
+                            {fieldSpec.description ||
+                              fieldKey
+                                .replace(/_/g, " ")
+                                .replace(/\b\w/g, (l) => l.toUpperCase())}
+                            {(fieldSpec.required ||
+                              (fieldKey === "channels" &&
+                                isSlackChannelsRequired())) && (
+                              <span className="text-red-500 ms-1">*</span>
+                            )}
+                          </>
+                        )}
+                      </Text>
+                      <InputList
+                        values={
+                          Array.isArray(config[fieldKey])
+                            ? (config[fieldKey] as string[])
+                            : []
+                        }
+                        onChange={(values) => {
+                          handleConfigChange(fieldKey, values);
+                          // Clear validation error when user adds channels
+                          if (
+                            fieldKey === "channels" &&
+                            configValidationErrors.channels
+                          ) {
+                            setConfigValidationErrors((prev) => {
+                              const { channels, ...rest } = prev;
+                              return rest;
+                            });
+                          }
+                        }}
+                        placeholder={
+                          fieldKey === "channels" ||
+                          fieldKey === "exclude_channels"
+                            ? channelInputPlaceholder
+                            : t("listInput.placeholder")
+                        }
+                        disabled={disableSlackChannelInput(fieldKey)}
+                        error={!!configValidationErrors[fieldKey]}
+                      />
+                      {configValidationErrors[fieldKey] && (
+                        <div className="mt-1">
+                          <Text as="p" color="status-error-05">
+                            {configValidationErrors[fieldKey]}
+                          </Text>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="flex items-center justify-between gap-4 py-2">
+                      <div className="flex-1">
+                        <div className="mb-1">
+                          <Text as="p" font="main-ui-action" color="text-04">
+                            {richNodes(
+                              <>
+                                {fieldKey
                                   .replace(/_/g, " ")
                                   .replace(/\b\w/g, (l) => l.toUpperCase())}
-                              {(fieldSpec.required ||
-                                (fieldKey === "channels" &&
-                                  isSlackChannelsRequired())) && (
-                                <span className="text-red-500 ms-1">*</span>
-                              )}
-                            </>
-                          )}
-                        </Text>
-                        <InputList
-                          values={
-                            Array.isArray(formState.config[fieldKey])
-                              ? (formState.config[fieldKey] as string[])
-                              : []
-                          }
-                          onChange={(values) => {
-                            handleConfigChange(fieldKey, values);
-                            // Clear validation error when user adds channels
-                            if (
-                              fieldKey === "channels" &&
-                              configValidationErrors.channels
-                            ) {
-                              setConfigValidationErrors((prev) => {
-                                const { channels, ...rest } = prev;
-                                return rest;
-                              });
-                            }
-                          }}
-                          placeholder={
-                            fieldKey === "channels" ||
-                            fieldKey === "exclude_channels"
-                              ? channelInputPlaceholder
-                              : t("listInput.placeholder")
-                          }
-                          disabled={disableSlackChannelInput(fieldKey)}
-                          error={!!configValidationErrors[fieldKey]}
-                        />
-                        {configValidationErrors[fieldKey] && (
-                          <div className="mt-1">
-                            <Text as="p" color="status-error-05">
-                              {configValidationErrors[fieldKey]}
-                            </Text>
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <div className="flex items-center justify-between gap-4 py-2">
-                        <div className="flex-1">
-                          <div className="mb-1">
-                            <Text as="p" font="main-ui-action" color="text-04">
-                              {richNodes(
-                                <>
-                                  {fieldKey
-                                    .replace(/_/g, " ")
-                                    .replace(/\b\w/g, (l) => l.toUpperCase())}
-                                  {fieldSpec.required && (
-                                    <span className="text-red-500 ms-1">*</span>
-                                  )}
-                                </>
-                              )}
-                            </Text>
-                          </div>
-                          {fieldSpec.description && (
-                            <Text as="p" font="main-ui-muted" color="text-03">
-                              {fieldSpec.description}
-                            </Text>
-                          )}
+                                {fieldSpec.required && (
+                                  <span className="text-red-500 ms-1">*</span>
+                                )}
+                              </>
+                            )}
+                          </Text>
                         </div>
-                        <Input
-                          id={fieldKey}
-                          type={fieldSpec.type === "int" ? "number" : "text"}
-                          placeholder={
-                            fieldSpec.example
-                              ? String(fieldSpec.example)
-                              : fieldSpec.description
-                          }
-                          value={
-                            formState.config[fieldKey] !== undefined
-                              ? String(formState.config[fieldKey])
-                              : ""
-                          }
-                          onChange={(e) => {
-                            const value =
-                              fieldSpec.type === "int"
-                                ? parseInt(e.target.value, 10)
-                                : e.target.value;
-                            handleConfigChange(fieldKey, value);
-                          }}
-                          className="w-96"
-                          required={fieldSpec.required}
-                        />
+                        {fieldSpec.description && (
+                          <Text as="p" font="main-ui-muted" color="text-03">
+                            {fieldSpec.description}
+                          </Text>
+                        )}
                       </div>
-                    )}
-                  </>
-                )}
-              </div>
-            );
-          }
-        )}
+                      <Input
+                        id={fieldKey}
+                        type={fieldSpec.type === "int" ? "number" : "text"}
+                        placeholder={
+                          fieldSpec.example
+                            ? String(fieldSpec.example)
+                            : fieldSpec.description
+                        }
+                        value={
+                          config[fieldKey] !== undefined
+                            ? String(config[fieldKey])
+                            : ""
+                        }
+                        onChange={(e) => {
+                          const value =
+                            fieldSpec.type === "int"
+                              ? parseInt(e.target.value, 10)
+                              : e.target.value;
+                          handleConfigChange(fieldKey, value);
+                        }}
+                        className="w-96"
+                        required={fieldSpec.required}
+                      />
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
       </>
     );
   };
@@ -914,7 +873,7 @@ export function FederatedConnectorForm({
                   type="button"
                   prominence="secondary"
                   onClick={handleValidateCredentials}
-                  disabled={isValidating || !formState.schema}
+                  disabled={isValidating || !schema}
                 >
                   {isValidating
                     ? t("validateButton.validating")
@@ -923,7 +882,7 @@ export function FederatedConnectorForm({
               </div>
               <Button
                 type="submit"
-                disabled={isSubmitting || !formState.schema}
+                disabled={isSubmitting || !schema}
                 icon={isSubmitting ? IconLoader : undefined}
               >
                 {isSubmitting

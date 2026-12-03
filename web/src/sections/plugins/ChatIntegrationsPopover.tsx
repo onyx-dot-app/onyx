@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -13,7 +13,7 @@ import {
 import { SvgChevronRight, SvgPlug } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { useFocusOnMount } from "@opal/hooks";
+import { useFocusOnMount, useTimeout } from "@opal/hooks";
 import { useNavigation } from "@opal/navigation";
 import useScreenSize from "@/hooks/useScreenSize";
 import { connectAction, needsAdmin } from "@/lib/integrations/connect";
@@ -63,7 +63,11 @@ export default function ChatIntegrationsPopover({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const trigger = useRef<HTMLElement | null>(null);
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A pending open or close from the pointer; each new one restarts the delay
+  const [pendingHover, setPendingHover] = useState<{
+    open: boolean;
+    id: number;
+  } | null>(null);
   const focusOnMount = useFocusOnMount<HTMLInputElement>();
   const matching = integrations.filter((integration) =>
     integration.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
@@ -80,8 +84,7 @@ export default function ChatIntegrationsPopover({
   }
 
   function cancelHover() {
-    if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
-    hoverTimer.current = null;
+    setPendingHover(null);
   }
 
   function changeOpen(next: boolean) {
@@ -94,14 +97,18 @@ export default function ChatIntegrationsPopover({
   function hover(next: boolean) {
     cancelHover();
     if (disabled && next) return;
-    hoverTimer.current = setTimeout(() => changeOpen(next), next ? 100 : 250);
+    setPendingHover((previous) => ({
+      open: next,
+      id: (previous?.id ?? 0) + 1,
+    }));
   }
 
-  useEffect(
-    () => () => {
-      if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
+  useTimeout(
+    () => {
+      if (pendingHover) changeOpen(pendingHover.open);
     },
-    []
+    pendingHover ? (pendingHover.open ? 100 : 250) : null,
+    pendingHover?.id
   );
 
   function row(integration: MemberIntegration) {

@@ -5,7 +5,7 @@ import {
   useCallback,
   useState,
   useEffect,
-  useLayoutEffect,
+  useEffectEvent,
   useRef,
 } from "react";
 import type { Route } from "next";
@@ -98,14 +98,11 @@ function RecentsSection({
 
   // Sentinel ref for IntersectionObserver-based infinite scroll
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const onLoadMoreRef = useRef(onLoadMore);
+  // Updated at commit, so a scheduled observer callback sees this page's
+  // loadMore.
+  const loadMore = useEffectEvent(onLoadMore);
 
-  // Layout effect: an already-scheduled observer callback must not see the
-  // previous page's loadMore after commit.
-  useLayoutEffect(() => {
-    onLoadMoreRef.current = onLoadMore;
-  }, [onLoadMore]);
-
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- IntersectionObserver that loads more chats when the sentinel scrolls into view
   useEffect(() => {
     if (!hasMore || isLoadingMore) return;
 
@@ -115,7 +112,7 @@ function RecentsSection({
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          onLoadMoreRef.current();
+          loadMore();
         }
       },
       { threshold: 0 }

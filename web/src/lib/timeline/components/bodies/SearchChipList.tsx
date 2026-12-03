@@ -1,4 +1,4 @@
-import React, { JSX, useState, useEffect, useRef, useMemo } from "react";
+import React, { JSX, useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { SourceTag, SourceInfo } from "@/refresh-components/buttons/source-tag";
 import { cn } from "@opal/utils";
@@ -38,7 +38,6 @@ export function SearchChipList<T>({
 }: SearchChipListProps<T>): JSX.Element {
   const t = useTranslations("chat.messages.timeline");
   const [visibleCount, setVisibleCount] = useState(initialCount);
-  const animatedKeysRef = useRef<Set<string>>(new Set());
 
   const getEntryKey = (entry: DisplayEntry<T>): string => {
     if (entry.type === "more") return `more-button`;
@@ -66,14 +65,16 @@ export function SearchChipList<T>({
     setVisibleCount((prev) => prev + expansionCount);
   };
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      displayList.forEach((entry) =>
-        animatedKeysRef.current.add(getEntryKey(entry))
-      );
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [displayList]);
+  // Chips of an earlier list already played their entry; only new ones do.
+  const [shown, setShown] = useState<{
+    list: DisplayEntry<T>[];
+    animatedKeys: Set<string>;
+  }>(() => ({ list: displayList, animatedKeys: new Set() }));
+  if (shown.list !== displayList) {
+    const animatedKeys = new Set(shown.animatedKeys);
+    shown.list.forEach((entry) => animatedKeys.add(getEntryKey(entry)));
+    setShown({ list: displayList, animatedKeys });
+  }
 
   let newItemCounter = 0;
 
@@ -81,7 +82,7 @@ export function SearchChipList<T>({
     <div className={cn("flex flex-wrap gap-x-2 gap-y-2", className)}>
       {displayList.map((entry) => {
         const key = getEntryKey(entry);
-        const isNew = !animatedKeysRef.current.has(key);
+        const isNew = !shown.animatedKeys.has(key);
         const delay = isNew ? newItemCounter++ * ANIMATION_DELAY_MS : 0;
 
         return (

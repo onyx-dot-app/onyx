@@ -1,7 +1,8 @@
 import { SvgEdit } from "@opal/icons";
 import { Button } from "@opal/components";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useClickOutside, useFocusOnMount } from "@opal/hooks";
 import { Input } from "@/components/ui/input";
 import { cn } from "@opal/utils";
 import { SvgCheck, SvgX } from "@opal/icons";
@@ -23,31 +24,8 @@ export function EditableStringFieldDisplay({
   const t = useTranslations("common.editable");
   const [isEditing, setIsEditing] = useState(false);
   const [editableValue, setEditableValue] = useState(value);
-  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const focusInputRef = useFocusOnMount<HTMLInputElement>();
   const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (isEditing && inputRef.current) {
-      inputRef.current.focus();
-    }
-  }, [isEditing]);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node) &&
-        isEditing
-      ) {
-        resetEditing();
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [isEditing]);
 
   const handleValueChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setEditableValue(e.target.value);
@@ -62,6 +40,8 @@ export function EditableStringFieldDisplay({
     setIsEditing(false);
     setEditableValue(value);
   };
+
+  useClickOutside(containerRef, resetEditing, isEditing);
 
   const handleKeyDown = (
     e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -80,20 +60,22 @@ export function EditableStringFieldDisplay({
 
   return (
     <div ref={containerRef} className={"flex items-center"}>
-      <Input
-        ref={inputRef as React.RefObject<HTMLInputElement>}
-        type="text"
-        value={editableValue}
-        onChange={handleValueChange}
-        onKeyDown={handleKeyDown}
-        className={cn(
-          textClassName,
-          "text-3xl font-bold text-text-800",
-          "user-text",
-          isEditing ? "block" : "hidden"
-        )}
-        style={{ fontSize: `${scale}rem` }}
-      />
+      {isEditing && (
+        <Input
+          ref={focusInputRef}
+          type="text"
+          value={editableValue}
+          onChange={handleValueChange}
+          onKeyDown={handleKeyDown}
+          className={cn(
+            textClassName,
+            "text-3xl font-bold text-text-800",
+            "user-text",
+            "block"
+          )}
+          style={{ fontSize: `${scale}rem` }}
+        />
+      )}
       {!isEditing &&
         (isEditable ? (
           <button

@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -29,6 +30,7 @@ import { useTranslations } from "next-intl";
 import { useShallow } from "zustand/react/shallow";
 import { toast } from "@opal/layouts";
 import { prefersReducedMotion } from "@opal/utils";
+import { useEventListener, useIsClient } from "@opal/hooks";
 import {
   errorHandlingFetcher,
   errorHandlingFetchWith,
@@ -195,6 +197,7 @@ export function useToolRequests(rawPackets: Packet[]): ResponseToolRequests {
       .filter((entry) => entry.resolution !== null)
       .map((entry) => entry.request.question_request_id),
   ].join(" ");
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- drops resolved question statuses from the tool request UI store
   useEffect(() => {
     if (resolvedIds)
       useToolRequestUi.getState().forgetStatuses(resolvedIds.split(" "));
@@ -250,6 +253,7 @@ export function useNudgedCard(requestId: string) {
   );
   const ref = useRef<HTMLDivElement>(null);
   const [shaking, setShaking] = useState(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the nudged request into view and restarts its shake on the next animation frame
   useEffect(() => {
     if (nudge === null) return;
     useToolRequestUi.getState().clearNudge(nudge);
@@ -640,6 +644,7 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
   // A reader owns a busy session; an idle one attaches to turns the server
   // started, whichever status read found them.
   const checkFailed = tReadiness("checkFailed");
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refreshes the chat session from the server when its status shows a turn the client lacks
   useEffect(() => {
     if (!sessionId || !status || !idle) return;
     const session = useChatSessionStore.getState().sessions.get(sessionId);
@@ -657,6 +662,7 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
   // empty version of a chat with no request: a clean send keeps its streamed
   // messages, and any request refreshes.
   const approvalsVersion = status?.approvals_version;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refreshes the chat session from the server when the approvals version changes
   useEffect(() => {
     if (!sessionId || approvalsVersion === undefined || !idle) return;
     if (approvalsVersion !== (loadedApprovalsVersion ?? ""))
@@ -671,6 +677,7 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
     sessionId: string | null;
     responseId: number | null | undefined;
   }>({ sessionId, responseId: latestResponseId });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- revalidates the SWR pending requests when a new response arrives in the same session
   useEffect(() => {
     const previous = seenResponse.current;
     seenResponse.current = { sessionId, responseId: latestResponseId };
@@ -927,6 +934,7 @@ export function useSendChatMessageFromURL({
   // the query is processed — without this the effect re-runs inside that
   // window and queues the same prompt twice.
   const sentForRef = useRef<string | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- queues the send-on-load query from the URL once per query
   useEffect(() => {
     if (!searchParams?.get(SEARCH_PARAM_NAMES.SEND_ON_LOAD)) return;
     const query = searchParams.toString();
@@ -936,27 +944,24 @@ export function useSendChatMessageFromURL({
   }, [searchParams, setQueuedQuery]);
 
   // The extension navigating the embedded page without a reload.
-  useEffect(() => {
-    function onPageChange(event: MessageEvent) {
-      // Only the extension that embeds the page may send prompts: a frame
-      // inside it, such as an HTML file preview, must not
-      if (window.parent === window || event.source !== window.parent) return;
-      if (!/^(chrome|moz)-extension:\/\//.test(event.origin)) return;
-      if (event.data?.type !== SUBMIT_MESSAGE_TYPES.PAGE_CHANGE) return;
-      try {
-        setQueuedQuery(new URL(event.data.href).searchParams.toString());
-      } catch (error) {
-        console.error("Error parsing URL:", error);
-      }
+  const isClient = useIsClient();
+  useEventListener(isClient && window, "message", (event) => {
+    // Only the extension that embeds the page may send prompts: a frame
+    // inside it, such as an HTML file preview, must not
+    if (window.parent === window || event.source !== window.parent) return;
+    if (!/^(chrome|moz)-extension:\/\//.test(event.origin)) return;
+    if (event.data?.type !== SUBMIT_MESSAGE_TYPES.PAGE_CHANGE) return;
+    try {
+      setQueuedQuery(new URL(event.data.href).searchParams.toString());
+    } catch (error) {
+      console.error("Error parsing URL:", error);
     }
-
-    window.addEventListener("message", onPageChange);
-    return () => window.removeEventListener("message", onPageChange);
-  }, [setQueuedQuery]);
+  });
 
   // Processes the queued query once every dimension it names has settled.
   // Re-runs as the loading flags flip, so a query that arrived early waits
   // here instead of resolving names against half-fetched lists.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- applies the queued URL query to the tool configuration and strips it from the URL once its lists load
   useEffect(() => {
     if (queuedQuery === null) return;
     if (window.location.pathname !== queuedPathnameRef.current) {
@@ -1020,7 +1025,10 @@ export function useSendChatMessageFromURL({
       setPendingMessage({
         message: queuedRequest.message,
         mentions: queuedRequest.skills.map(
-          (name): Mention => ({ type: "skill", name })
+          (name): Mention => ({
+            type: "skill",
+            name,
+          })
         ),
       });
   }, [
@@ -1040,6 +1048,7 @@ export function useSendChatMessageFromURL({
 
   // Submits one render after the filter write above landed, so `onSubmit`'s
   // closure reads the configuration the query scoped, not the previous one.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the queued URL prompt one commit after its filters land, so onSubmit reads them
   useEffect(() => {
     if (pendingMessage === null) return;
     setPendingMessage(null);
@@ -1182,6 +1191,7 @@ export function useOpenArtifactFromUrl(
     errorHandlingFetcher
   );
   const pinVersion = link?.version != null;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- opens the artifact the URL names once SWR loads it, then strips it from the router URL
   useEffect(() => {
     if (!artifactId || isValidating || !searchParams) return;
     // A cached response of an earlier visit can name an older version, or a
@@ -1346,13 +1356,16 @@ export function useChatRunStatus(sessionId: string): ChatRunStatus | null {
  */
 export function useTrackChatRuns(): void {
   const visibleChatId = useAppPosition().chat();
-  const visibleChatIdRef = useRef(visibleChatId);
+  const isVisibleChat = useEffectEvent(
+    (sessionId: string) => sessionId === visibleChatId
+  );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the unseen-runs store record of the chat the user opens
   useEffect(() => {
-    visibleChatIdRef.current = visibleChatId;
     if (visibleChatId) useUnseenRuns.getState().markSeen(visibleChatId);
   }, [visibleChatId]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- chat session store subscription that records runs ending off screen
   useEffect(
     () =>
       useChatSessionStore.subscribe((state, prev) => {
@@ -1366,7 +1379,7 @@ export function useTrackChatRuns(): void {
             session.runMarkerSuppressed ||
             !isWorking(before) ||
             isWorking(session) ||
-            sessionId === visibleChatIdRef.current
+            isVisibleChat(sessionId)
           )
             continue;
           const ended = endedRunStatus(session);
@@ -1481,6 +1494,7 @@ export function useSubagentTranscript(
   const liveResponseId = stream?.response_ids[0] ?? null;
 
   // The agents list names another stream, or none once the agent ended
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- revalidates the SWR history when the agents list names another stream
   useEffect(() => {
     if (streamId !== followed) void mutate();
   }, [streamId, followed, mutate]);
@@ -1489,6 +1503,7 @@ export function useSubagentTranscript(
     streamId: 0,
     packets: [],
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the agent's live packet stream over fetch, batched per animation frame
   useEffect(() => {
     if (followed === null) return;
     const controller = new AbortController();

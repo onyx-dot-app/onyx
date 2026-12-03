@@ -3,7 +3,6 @@
 import "@opal/components/dropdown/styles.css";
 import React, {
   useCallback,
-  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -111,6 +110,9 @@ const EMPTY_LIST: ListModel = {
   activate: () => {},
   secondary: () => false,
   back: () => false,
+  highlightedIndex: -1,
+  setHighlightedIndex: () => {},
+  onClose: () => {},
 };
 
 /**
@@ -135,35 +137,31 @@ function Dropdown({
   const autoId = useId();
   const id = idProp ?? `dropdown-${autoId}`;
   const [mode, setMode] = useState<DropdownMode>("picker");
-  // A view on top may ask for a width of its own.
-  const [viewWidth, setViewWidth] = useState<DropdownWidth | undefined>(
-    undefined
-  );
+  const listRef = useRef<ListModel>(EMPTY_LIST);
+  const handleClose = useCallback(() => listRef.current.onClose(), []);
   const overlay = useDropdownOverlay({
     open,
     onOpenChange,
+    onClose: handleClose,
     disabled,
     virtualAnchor,
-    width: viewWidth ?? width,
+    width,
     align,
     side,
   });
-  const {
-    isOpen,
-    setIsOpen,
-    highlightedIndex,
-    setHighlightedIndex,
-    setIsKeyboardNav,
-  } = overlay;
+  const { isOpen, setIsOpen, setIsKeyboardNav } = overlay;
+  // `Dropdown.Data` owns the highlight, as it owns the stops it indexes.
+  const setHighlightedIndex = useCallback(
+    (index: number | ((prev: number) => number)) =>
+      listRef.current.setHighlightedIndex(index),
+    []
+  );
 
-  const listRef = useRef<ListModel>(EMPTY_LIST);
   const [activeId, setActiveId] = useState<string | undefined>(undefined);
 
   const { handleKeyDown } = useDropdownKeyboard({
     isOpen,
     setIsOpen,
-    highlightedIndex,
-    setHighlightedIndex,
     setIsKeyboardNav,
     listRef,
     floatingRef: overlay.floatingRef,
@@ -201,7 +199,6 @@ function Dropdown({
       disabled,
       isOpen,
       setIsOpen,
-      highlightedIndex,
       setHighlightedIndex,
       isKeyboardNav: overlay.isKeyboardNav,
       setIsKeyboardNav,
@@ -219,7 +216,7 @@ function Dropdown({
       listRef,
       mode,
       setMode,
-      setViewWidth,
+      setViewWidth: overlay.setViewWidth,
       activeId,
       setActiveId,
       handleKeyDown,
@@ -230,7 +227,6 @@ function Dropdown({
       disabled,
       isOpen,
       setIsOpen,
-      highlightedIndex,
       setHighlightedIndex,
       overlay.isKeyboardNav,
       setIsKeyboardNav,
@@ -246,6 +242,7 @@ function Dropdown({
       overlay.isPositioned,
       overlay.anchoredEdge,
       mode,
+      overlay.setViewWidth,
       activeId,
       handleKeyDown,
       getTriggerProps,
@@ -545,8 +542,6 @@ function DropdownData(props: DropdownDataProps) {
     disabled,
     isOpen,
     setIsOpen,
-    highlightedIndex,
-    setHighlightedIndex,
     isKeyboardNav,
     setIsKeyboardNav,
     focusTrigger,
@@ -565,6 +560,7 @@ function DropdownData(props: DropdownDataProps) {
   const strings = useOpalStrings();
 
   // The trigger reads the mode for its role, before the first paint.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes Data's picker or menu mode to the Dropdown root, whose triggers render before Data
   useLayoutEffect(() => {
     setMode(isPicker ? "picker" : "menu");
   }, [isPicker, setMode]);
@@ -576,12 +572,6 @@ function DropdownData(props: DropdownDataProps) {
   const [viewDirection, setViewDirection] = useState<"forward" | "back">(
     "forward"
   );
-  const stackRef = useRef(stack);
-  const registryRef = useRef(viewRegistry);
-  useLayoutEffect(() => {
-    stackRef.current = stack;
-    registryRef.current = viewRegistry;
-  });
   const top = stack[stack.length - 1];
   const topView = top ? resolveView(top, viewRegistry) : undefined;
   const currentViewKey =
@@ -593,6 +583,7 @@ function DropdownData(props: DropdownDataProps) {
   // closing: the stack resets under the exit fade, and the width must not
   // snap with it. The next open starts at the root and sets it then.
   const topWidth = topView?.width;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- feeds the view's width to floating-ui's size middleware, which measures the list
   useLayoutEffect(() => {
     if (isOpen) setViewWidth(topWidth);
   }, [isOpen, topWidth, setViewWidth]);
@@ -606,27 +597,61 @@ function DropdownData(props: DropdownDataProps) {
   // a view's leaves with the view. Each reports `""` as it goes.
   const [rootSearchText, setRootSearchText] = useState("");
   const rootSearchOnChange = rootSearch?.onChange;
-  useEffect(() => {
-    if (isOpen) return;
-    setRootSearchText("");
+  const rootHasSearch = rootSearch !== undefined;
+  const onClose = () => {
     rootSearchOnChange?.("");
-    for (const entry of stackRef.current) {
-      resolveView(entry, registryRef.current).search?.onChange?.("");
+    for (const entry of stack) {
+      resolveView(entry, viewRegistry).search?.onChange?.("");
     }
-    setStack((prev) => (prev.length === 0 ? prev : []));
-  }, [isOpen, rootSearchOnChange]);
+    // Closing from a view lands on the root: without a search field there,
+    // focus goes back to the trigger.
+    if (stack.length > 0 && !rootHasSearch) focusTrigger();
+  };
+
+  // The highlighted stop. After a view change it waits for the new view's
+  // stops: `pending` says where it lands, until the highlight moves.
+  const [highlight, setHighlight] = useState<{
+    index: number;
+    pending: PendingHighlight | null;
+  }>({ index: -1, pending: null });
+  const setHighlightedIndex = useCallback(
+    (next: number | ((prev: number) => number)) =>
+      setHighlight({
+        index:
+          typeof next === "function"
+            ? next(listRef.current.highlightedIndex)
+            : next,
+        pending: null,
+      }),
+    [listRef]
+  );
+
+  // Closing ends the session: the search text, the views and the highlight.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (!isOpen) {
+      setRootSearchText("");
+      if (stack.length > 0) setStack([]);
+      setHighlight({ index: -1, pending: null });
+    }
+  }
   const searchText = top ? top.searchText : rootSearchText;
-  const setSearchText = useCallback((next: string) => {
-    if (stackRef.current.length === 0) {
-      setRootSearchText(next);
-      return;
-    }
-    setStack((prev) =>
-      prev.map((entry, index) =>
-        index === prev.length - 1 ? { ...entry, searchText: next } : entry
-      )
-    );
-  }, []);
+  const atRoot = stack.length === 0;
+  const setSearchText = useCallback(
+    (next: string) => {
+      if (atRoot) {
+        setRootSearchText(next);
+        return;
+      }
+      setStack((prev) =>
+        prev.map((entry, index) =>
+          index === prev.length - 1 ? { ...entry, searchText: next } : entry
+        )
+      );
+    },
+    [atRoot]
+  );
   const filterText = top
     ? top.searchText
     : (query ?? (rootSearch ? rootSearchText : ""));
@@ -637,19 +662,46 @@ function DropdownData(props: DropdownDataProps) {
   // or back to the row that pushed it.
   const activatingRef = useRef<string | undefined>(undefined);
   const movedRef = useRef(false);
-  const pendingHighlightRef = useRef<PendingHighlight | null>(null);
-  // Read at event time, so Escape can count as the keyboard before a pop.
-  const isKeyboardNavRef = useRef(isKeyboardNav);
-  useLayoutEffect(() => {
-    isKeyboardNavRef.current = isKeyboardNav;
-  });
+  // A view without a search field hands focus back to the trigger, so the
+  // field that just left does not drop focus on the body.
+  const enterView = useCallback(
+    (nextKey: string, nextHasSearch: boolean) => {
+      if (nextKey !== currentViewKey && !nextHasSearch) focusTrigger();
+    },
+    [currentViewKey, focusTrigger]
+  );
+  // `keyboard`: Escape counts as the keyboard, whatever typing in the
+  // search field left the flag at.
+  const popView = useCallback(
+    (keyboard: boolean) => {
+      const leaving = stack[stack.length - 1];
+      if (!leaving) return;
+      movedRef.current = true;
+      resolveView(leaving, viewRegistry).search?.onChange?.("");
+      setStack((prev) => prev.slice(0, -1));
+      setViewDirection("back");
+      const pending: PendingHighlight = keyboard
+        ? { kind: "id", id: leaving.returnTo }
+        : { kind: "none" };
+      setHighlight((prev) => ({ ...prev, pending }));
+      const below = stack.length > 1 ? stack[stack.length - 2] : undefined;
+      if (below) {
+        const belowView = resolveView(below, viewRegistry);
+        enterView(
+          viewKey({ ...belowView, key: below.key }, stack.length - 1),
+          belowView.search !== undefined
+        );
+      } else {
+        enterView("root", rootHasSearch);
+      }
+    },
+    [stack, viewRegistry, rootHasSearch, enterView]
+  );
   const views = useMemo<DropdownViews>(
     () => ({
       push: (viewOrKey) => {
         const view =
-          typeof viewOrKey === "string"
-            ? registryRef.current?.[viewOrKey]
-            : viewOrKey;
+          typeof viewOrKey === "string" ? viewRegistry?.[viewOrKey] : viewOrKey;
         if (!view) {
           throw new Error(
             `Dropdown.Data has no view "${String(viewOrKey)}" in \`views\`.`
@@ -657,29 +709,28 @@ function DropdownData(props: DropdownDataProps) {
         }
         movedRef.current = true;
         const key = typeof viewOrKey === "string" ? viewOrKey : view.key;
-        setStack((prev) => [
-          ...prev,
-          { view, key, returnTo: activatingRef.current, searchText: "" },
-        ]);
+        const entry: ViewEntry = {
+          view,
+          key,
+          returnTo: activatingRef.current,
+          searchText: "",
+        };
+        setStack((prev) => [...prev, entry]);
         setViewDirection("forward");
-        pendingHighlightRef.current = isKeyboardNavRef.current
+        const pending: PendingHighlight = isKeyboardNav
           ? { kind: "first" }
           : { kind: "none" };
+        setHighlight((prev) => ({ ...prev, pending }));
+        const entered = resolveView(entry, viewRegistry);
+        enterView(
+          viewKey({ ...entered, key }, stack.length + 1),
+          entered.search !== undefined
+        );
       },
-      pop: () => {
-        const leaving = stackRef.current[stackRef.current.length - 1];
-        if (!leaving) return;
-        movedRef.current = true;
-        resolveView(leaving, registryRef.current).search?.onChange?.("");
-        setStack((prev) => prev.slice(0, -1));
-        setViewDirection("back");
-        pendingHighlightRef.current = isKeyboardNavRef.current
-          ? { kind: "id", id: leaving.returnTo }
-          : { kind: "none" };
-      },
+      pop: () => popView(isKeyboardNav),
       close: () => setIsOpen(false),
     }),
-    [setIsOpen]
+    [viewRegistry, isKeyboardNav, stack.length, enterView, popView, setIsOpen]
   );
   // Runs a row's handler and reports whether it moved the stack.
   const runHandler = useCallback((handler: () => void) => {
@@ -689,16 +740,6 @@ function DropdownData(props: DropdownDataProps) {
     movedRef.current = false;
     return moved;
   }, []);
-
-  // A view without a search field hands focus back to the trigger, so the
-  // field that just left does not drop focus on the body.
-  const hasSearch = search !== undefined;
-  const lastViewKeyRef = useRef(currentViewKey);
-  useEffect(() => {
-    if (lastViewKeyRef.current === currentViewKey) return;
-    lastViewKeyRef.current = currentViewKey;
-    if (!hasSearch) focusTrigger();
-  }, [currentViewKey, hasSearch, focusTrigger]);
 
   const groups = useMemo(() => normalizeItems(items), [items]);
   const allRows = useMemo(() => flattenGroups(groups), [groups]);
@@ -750,6 +791,63 @@ function DropdownData(props: DropdownDataProps) {
     () => buildNavItems(foldedGroups, create?.text),
     [foldedGroups, create?.text]
   );
+  const navIds = useMemo(
+    () => navItems.map((item) => navItemElementId(id, item)),
+    [id, navItems]
+  );
+  const navSignature = navIds.join("\n");
+
+  // A view change lands the keyboard on the view's first row, or back on
+  // the row that pushed it; the pointer on nothing.
+  const { pending } = highlight;
+  const highlightedIndex =
+    pending === null
+      ? highlight.index
+      : pending.kind === "none"
+        ? -1
+        : pending.kind === "first"
+          ? navItems.findIndex(
+              (item) => item.kind !== "row" || !item.row.disabled
+            )
+          : navIds.indexOf(pending.id);
+
+  // The stops changed under a highlight the caller did not move (a type-in
+  // filtered the rows): follow the highlighted stop to its new index, or
+  // clear the highlight when it filtered out. A highlight the caller moved
+  // in the same render (typing resets it to the first row) is theirs.
+  const [lastNav, setLastNav] = useState({
+    ids: navIds,
+    signature: navSignature,
+    index: highlightedIndex,
+  });
+  if (
+    lastNav.signature !== navSignature ||
+    lastNav.index !== highlightedIndex
+  ) {
+    let index = highlightedIndex;
+    if (
+      pending === null &&
+      lastNav.signature !== navSignature &&
+      lastNav.index === highlightedIndex &&
+      highlightedIndex >= 0
+    ) {
+      index = navIds.indexOf(lastNav.ids[highlightedIndex]);
+    }
+    setLastNav({ ids: navIds, signature: navSignature, index });
+    if (index !== highlightedIndex) setHighlightedIndex(index);
+  }
+
+  // A type-in combobox highlights the option its text matches exactly; the
+  // keyboard, once it drives, keeps its own stop.
+  if (highlightExactQuery && !isKeyboardNav && isOpen && searching) {
+    const index = navItems.findIndex(
+      (item) =>
+        item.kind === "row" &&
+        item.row.kind === "option" &&
+        optionMatchesExactly(item.row, filterText)
+    );
+    if (index >= 0 && index !== highlightedIndex) setHighlightedIndex(index);
+  }
 
   // What Enter, or a click, does to a stop. An action or a custom row
   // closes the list unless it asked to stay, leads to a view or moved the
@@ -822,18 +920,27 @@ function DropdownData(props: DropdownDataProps) {
   // Escape is the keyboard, whatever typing in the search field left the
   // flag at: the highlight returns to the row that led in.
   const back = useCallback(() => {
-    if (stackRef.current.length === 0) return false;
-    isKeyboardNavRef.current = true;
+    if (atRoot) return false;
     setIsKeyboardNav(true);
-    views.pop();
+    popView(true);
     return true;
-  }, [views, setIsKeyboardNav]);
+  }, [atRoot, popView, setIsKeyboardNav]);
 
   // The keyboard reads the stops through the ref at event time; the
   // trigger reads the highlighted stop's id for aria-activedescendant.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the nav stops and handlers to the ref the keyboard reads at event time
   useLayoutEffect(() => {
-    listRef.current = { items: navItems, activate, secondary, back };
+    listRef.current = {
+      items: navItems,
+      activate,
+      secondary,
+      back,
+      highlightedIndex,
+      setHighlightedIndex,
+      onClose,
+    };
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the highlighted row's id to the Dropdown root, whose triggers render aria-activedescendant
   useLayoutEffect(() => {
     setActiveId(
       highlightedIndex >= 0
@@ -841,67 +948,6 @@ function DropdownData(props: DropdownDataProps) {
         : undefined
     );
   }, [id, navItems, highlightedIndex, setActiveId]);
-
-  // The stops changed under a highlight the caller did not move (a type-in
-  // filtered the rows): follow the highlighted stop to its new index, or
-  // clear the highlight when it filtered out. A highlight the caller moved
-  // in the same render (typing resets it to the first row) is theirs.
-  const lastNavRef = useRef<{ items: NavItem[]; index: number } | null>(null);
-  useLayoutEffect(() => {
-    const last = lastNavRef.current;
-    lastNavRef.current = { items: navItems, index: highlightedIndex };
-    if (!last || last.items === navItems) return;
-    // A view change places the highlight itself, below.
-    if (pendingHighlightRef.current) return;
-    if (last.index !== highlightedIndex || highlightedIndex < 0) return;
-    const wanted = navItemElementId(id, last.items[last.index]);
-    const index = navItems.findIndex(
-      (item) => navItemElementId(id, item) === wanted
-    );
-    if (index !== highlightedIndex) setHighlightedIndex(index);
-  }, [id, navItems, highlightedIndex, setHighlightedIndex]);
-
-  // The stops now reflect a view change: the keyboard lands on the view's
-  // first row, or back on the row that pushed it; the pointer on nothing.
-  useLayoutEffect(() => {
-    const pending = pendingHighlightRef.current;
-    if (!pending) return;
-    pendingHighlightRef.current = null;
-    if (pending.kind === "none") {
-      setHighlightedIndex(-1);
-    } else if (pending.kind === "first") {
-      setHighlightedIndex(
-        navItems.findIndex((item) => item.kind !== "row" || !item.row.disabled)
-      );
-    } else {
-      setHighlightedIndex(
-        navItems.findIndex((item) => navItemElementId(id, item) === pending.id)
-      );
-    }
-  }, [id, navItems, currentViewKey, setHighlightedIndex]);
-
-  // A type-in combobox highlights the option its text matches exactly; the
-  // keyboard, once it drives, keeps its own stop.
-  useEffect(() => {
-    if (!highlightExactQuery || isKeyboardNav || !isOpen || !searching) {
-      return;
-    }
-    const index = navItems.findIndex(
-      (item) =>
-        item.kind === "row" &&
-        item.row.kind === "option" &&
-        optionMatchesExactly(item.row, filterText)
-    );
-    if (index >= 0) setHighlightedIndex(index);
-  }, [
-    highlightExactQuery,
-    isKeyboardNav,
-    isOpen,
-    searching,
-    navItems,
-    filterText,
-    setHighlightedIndex,
-  ]);
 
   // The first exact match reads as selected, like the selection itself.
   const exactValue = useMemo(() => {

@@ -58,8 +58,18 @@ interface AuthenticationAccountSectionProps {
   accessType: AccessType;
   /** The saved account the page pairs once the connector is created. */
   currentCredential: Credential<any> | null;
-  /** Called when the user picks a saved account, or drops it. */
-  onCredentialChange: (credential: Credential<any> | null) => void;
+  /**
+   * Called when the user picks a saved account, or drops it. A pick can
+   * start the new account over with `resetNewAccount`.
+   */
+  onCredentialChange: (
+    credential: Credential<any> | null,
+    resetNewAccount?: NewAccountValues
+  ) => void;
+  /** Called when the user picks the new account's auth method. */
+  onNewAccountMethodChange: (method: string) => void;
+  /** Called when focus leaves one of the new account's fields. */
+  onNewAccountBlur: () => void;
   /**
    * Whether the account typed into the new-account form has valid values.
    * Without a saved pick it is then the chosen account; Create saves it.
@@ -86,6 +96,8 @@ export default function AuthenticationAccountSection({
   accessType,
   currentCredential,
   onCredentialChange,
+  onNewAccountMethodChange,
+  onNewAccountBlur,
   newAccountReady,
   checkedCredential,
   checksLocked,
@@ -140,7 +152,7 @@ export default function AuthenticationAccountSection({
     source: displayName,
   });
   const selectedSavedId: number | null = currentCredential?.id ?? null;
-  const { values, setFieldError, setFieldTouched, setFieldValue } =
+  const { values, setFieldError, setFieldTouched } =
     useFormikContext<Record<string, unknown>>();
   // The source's fields when a new account is typed into this form, as the
   // connector form's values pick them; `null` when it saves through its own
@@ -172,26 +184,15 @@ export default function AuthenticationAccountSection({
       credential.credential_json ?? {},
       values
     );
-  const pickOutsideRealm: boolean =
-    currentCredential !== null && !isSelectable(currentCredential);
-  useEffect(() => {
-    if (pickOutsideRealm) onCredentialChange(null);
-  }, [pickOutsideRealm, onCredentialChange]);
-
-  // Typing into the new account chooses it: the saved pick is dropped.
-  const newAccountKey: string = JSON.stringify(newAccountValues ?? null);
-  const lastNewAccountKey = useRef<string>(newAccountKey);
-  useEffect(() => {
-    if (newAccountKey === lastNewAccountKey.current) return;
-    lastNewAccountKey.current = newAccountKey;
-    if (currentCredential !== null) onCredentialChange(null);
-  }, [newAccountKey, currentCredential, onCredentialChange]);
+  // The page ignores a pick outside the bound fields, or one made before the
+  // new account was typed into.
 
   // A picked account that drops out of the list was un-shared or deleted by
   // someone else: say so and drop the pick. Only an account the list has
   // shown counts, so a just-created pick waits for the list to catch up.
   const pickSeenRef = useRef<number | null>(null);
   const deletingIdRef = useRef<number | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- drops the pick and raises a toast when the polled account list loses the picked account
   useEffect(() => {
     if (credentials === undefined || selectedSavedId === null) return;
     if (credentials.some((credential) => credential.id === selectedSavedId)) {
@@ -225,11 +226,10 @@ export default function AuthenticationAccountSection({
   async function onSwap(selectedCredential: Credential<any>) {
     // Picking a saved account starts the new account over: its values and
     // errors clear, and its card closes.
-    if (typedSpec) {
-      const cleared: NewAccountValues = initialNewAccountValues(typedSpec);
-      // A reset, not typing: the pick below must stay.
-      lastNewAccountKey.current = JSON.stringify(cleared);
-      void setFieldValue(NEW_ACCOUNT_FIELD, cleared, false);
+    const cleared: NewAccountValues | undefined = typedSpec
+      ? initialNewAccountValues(typedSpec)
+      : undefined;
+    if (cleared !== undefined) {
       for (const key of Object.keys(cleared)) {
         const path = `${NEW_ACCOUNT_FIELD}.${key}`;
         void setFieldTouched(path, false, false);
@@ -237,7 +237,8 @@ export default function AuthenticationAccountSection({
       }
     }
     close();
-    onCredentialChange(selectedCredential);
+    // A reset, not typing: the pick holds for the cleared values.
+    onCredentialChange(selectedCredential, cleared);
     refresh();
   }
 
@@ -261,7 +262,8 @@ export default function AuthenticationAccountSection({
       // Part of the connector form, and saved only by Create. Once its
       // values are valid it is the chosen account.
       return (
-        <Section alignItems="stretch" gap={4}>
+        // Blur bubbles up from the fields.
+        <Section alignItems="stretch" gap={4} onBlur={onNewAccountBlur}>
           <CredentialFieldsRenderer
             source={connector}
             spec={typedSpec}
@@ -271,6 +273,7 @@ export default function AuthenticationAccountSection({
             // Asked for above this section, first.
             exclude={realmKeys}
             authMethod={newAccountMethod}
+            setAuthMethod={onNewAccountMethodChange}
             renderOwnSetup={() => <OwnAccountSetup source={connector} />}
           />
           {/* A method that saves the account itself names and shares
@@ -324,12 +327,11 @@ export default function AuthenticationAccountSection({
 
   // With no saved account to pick, the new-account card starts open. With
   // saved accounts, it starts closed, so the user picks one first.
-  const startedRef = useRef<boolean>(false);
-  useEffect(() => {
-    if (startedRef.current || credentials === undefined) return;
-    startedRef.current = true;
+  const [started, setStarted] = useState<boolean>(false);
+  if (!started && credentials !== undefined) {
+    setStarted(true);
     if (credentials.length === 0) selectMethod(defaultMethod);
-  }, [credentials, defaultMethod, selectMethod]);
+  }
 
   /**
    * The routes in tab order. Typing a token in leads, because it is the
@@ -593,6 +595,7 @@ export default function AuthenticationAccountSection({
         <CredentialChecksCard
           source={connector}
           credential={toCredentialRef(checkedCredential)}
+          credentialValues={checkedCredential}
           locked={checksLocked || !checkedCredential}
           // Starting the checks completes the account step, so it folds.
           onStart={foldAccounts}

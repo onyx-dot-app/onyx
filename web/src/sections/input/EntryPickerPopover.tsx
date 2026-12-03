@@ -58,9 +58,12 @@ function EntryPickerPopover({
 
   const flatEntries = useMemo(() => flattenSections(sections), [sections]);
 
-  useEffect(() => {
+  // Opening or a new query highlights the first row again.
+  const [selectionFor, setSelectionFor] = useState({ open, query });
+  if (selectionFor.open !== open || selectionFor.query !== query) {
+    setSelectionFor({ open, query });
     setSelectedIndex(0);
-  }, [open, query]);
+  }
 
   // SWR may revalidate while open and shrink the row count; clamp so Enter
   // doesn't silently fall back to a different row than the one highlighted.
@@ -68,10 +71,13 @@ function EntryPickerPopover({
   const rowCount = flatEntries.length + (onManageSkills ? 1 : 0);
   const footerIndex = onManageSkills ? flatEntries.length : null;
 
-  useEffect(() => {
+  const [clampedFor, setClampedFor] = useState(rowCount);
+  if (clampedFor !== rowCount) {
+    setClampedFor(rowCount);
     setSelectedIndex((i) => (rowCount === 0 ? 0 : Math.min(i, rowCount - 1)));
-  }, [rowCount]);
+  }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the highlighted row DOM node into view
   useEffect(() => {
     if (!open) return;
     const container = scrollContainerRef.current;
@@ -82,6 +88,7 @@ function EntryPickerPopover({
     row?.scrollIntoView({ block: "nearest" });
   }, [open, selectedIndex]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- document keydown listener that moves and picks the highlighted row
   useEffect(() => {
     if (!open) return;
 

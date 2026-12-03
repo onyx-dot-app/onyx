@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { mutate } from "swr";
+import useSWR, { mutate } from "swr";
+import { errorHandlingFetcher } from "@/lib/fetcher";
 import useShareableGroups, {
   type MinimalUserGroupSnapshot,
 } from "@/hooks/useShareableGroups";
@@ -187,7 +188,29 @@ export function ShareAgentModal({
   const shareAgentModal = useModal();
   const permissionOptions = useSharePermissionOptions();
   const scopeOptions = useShareScopeOptions();
-  const { agent, refresh: refreshAgent } = useAgent(agentId ?? null);
+  const { agent: cachedAgent, refresh: refreshAgent } = useAgent(
+    agentId ?? null
+  );
+  // useAgent turns off SWR revalidation, so owner and share state changed
+  // elsewhere would be stale here. The modal mounts on each open, so this
+  // refetches on open, under its own key so useAgent's dedupe cannot skip it.
+  // A failed refetch falls back to the cached snapshot.
+  const [agentRefreshSettled, setAgentRefreshSettled] = useState(!agentId);
+  const { data: refreshedAgent } = useSWR<FullAgent>(
+    agentId ? [SWR_KEYS.agent(agentId), "share-modal"] : null,
+    ([url]: [string, string]) => errorHandlingFetcher<FullAgent>(url),
+    {
+      revalidateOnMount: true,
+      revalidateOnFocus: false,
+      dedupingInterval: 0,
+      onSuccess: (fresh) => {
+        void refreshAgent(fresh, { revalidate: false });
+        setAgentRefreshSettled(true);
+      },
+      onError: () => setAgentRefreshSettled(true),
+    }
+  );
+  const agent = refreshedAgent ?? cachedAgent;
   const { data: shareableUsersData } = useShareableUsers({
     includeApiKeys: true,
   });
@@ -252,60 +275,13 @@ export function ShareAgentModal({
   const [view, setView] = useState<ShareModalView>("share");
   const [isSaving, setIsSaving] = useState(false);
   const [isRemovingSelf, setIsRemovingSelf] = useState(false);
-  const wasOpenRef = useRef(false);
-  const hydratedFromAgentRef = useRef(false);
-  const [isRefreshingAgent, setIsRefreshingAgent] = useState(false);
-
-  useEffect(() => {
-    if (shareAgentModal.isOpen && !wasOpenRef.current) {
-      setView("share");
-      setTransferTarget(null);
-      setStagedUsers([]);
-      setStagedGroups([]);
-      setQuery("");
-      hydratedFromAgentRef.current = false;
-
-      if (!agentId) {
-        setDraftState(initialValues);
-        setModalInitialState(initialValues);
-        hydratedFromAgentRef.current = true;
-      } else {
-        // useAgent turns off SWR revalidation, so owner and share state changed
-        // elsewhere would be stale here. Refetch on open before hydrating. The
-        // rows stay behind the loading state until then, and a failed refetch
-        // falls back to the cached snapshot.
-        setIsRefreshingAgent(true);
-        void refreshAgent().finally(() => setIsRefreshingAgent(false));
-        wasOpenRef.current = true;
-        return;
-      }
-    }
-
-    if (
-      shareAgentModal.isOpen &&
-      agentId &&
-      agent &&
-      !isRefreshingAgent &&
-      !hydratedFromAgentRef.current
-    ) {
-      setDraftState(initialValues);
-      setModalInitialState(initialValues);
-      hydratedFromAgentRef.current = true;
-    }
-
-    if (!shareAgentModal.isOpen) {
-      hydratedFromAgentRef.current = false;
-    }
-
-    wasOpenRef.current = shareAgentModal.isOpen;
-  }, [
-    agent,
-    agentId,
-    initialValues,
-    isRefreshingAgent,
-    refreshAgent,
-    shareAgentModal.isOpen,
-  ]);
+  // Rows stay behind the loading state until the refetch settles.
+  const [hydrated, setHydrated] = useState(!agentId);
+  if (!hydrated && agentRefreshSettled && agent) {
+    setHydrated(true);
+    setDraftState(initialValues);
+    setModalInitialState(initialValues);
+  }
 
   const effectiveState = useMemo(
     () =>
@@ -929,7 +905,7 @@ export function ShareAgentModal({
                 users={transferableUsers}
               />
             </InputPadder>
-          ) : agentId && !hydratedFromAgentRef.current ? (
+          ) : agentId && !hydrated ? (
             <InputPadder>
               <Section height="auto" padding={6}>
                 <Text color="text-03" font="secondary-body">

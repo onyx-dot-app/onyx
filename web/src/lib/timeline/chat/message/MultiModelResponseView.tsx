@@ -115,13 +115,27 @@ export default function MultiModelResponseView({
     preferredIndexFromTree
   );
   // Re-sync when the preference lands after mount (session hydration, or the
-  // implicit pick made at send time), scrolling an off-screen pick into view.
-  // Deselect's animation owns clearing, so only non-null values sync in.
+  // implicit pick made at send time). Deselect's animation owns clearing, so
+  // only non-null values sync in.
+  const [syncedIndexFromTree, setSyncedIndexFromTree] = useState(
+    preferredIndexFromTree
+  );
+  // A preference that lands after mount scrolls into view; one set at mount
+  // does not.
+  const [lateIndexFromTree, setLateIndexFromTree] = useState<number | null>(
+    null
+  );
+  if (syncedIndexFromTree !== preferredIndexFromTree) {
+    setSyncedIndexFromTree(preferredIndexFromTree);
+    setLateIndexFromTree(preferredIndexFromTree);
+    if (preferredIndexFromTree != null) {
+      setPreferredIndex(preferredIndexFromTree);
+    }
+  }
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the chat scroller DOM node to a preference that lands off-screen after mount
   useEffect(() => {
-    if (preferredIndexFromTree == null) return;
-    setPreferredIndex(preferredIndexFromTree);
-    if (!mountedRef.current) return;
-    const el = panelElsRef.current.get(preferredIndexFromTree);
+    if (lateIndexFromTree == null) return;
+    const el = panelElsRef.current.get(lateIndexFromTree);
     // Scroll only the chat container. scrollIntoView would also scroll the
     // carousel's overflow-hidden track, permanently offsetting its transform
     // centering (see BuildMessageList and CommandMenu for the same choice).
@@ -135,13 +149,7 @@ export default function MultiModelResponseView({
         behavior: prefersReducedMotion() ? "auto" : "smooth",
       });
     }
-  }, [preferredIndexFromTree]);
-  // Declared after the sync effect so its mount run still sees false and
-  // skips the scroll for a preference that was already set at mount.
-  const mountedRef = useRef(false);
-  useEffect(() => {
-    mountedRef.current = true;
-  }, []);
+  }, [lateIndexFromTree]);
   const parentNodeId = parentMessage?.nodeId;
   const [hiddenPanels, setHiddenPanels] = useState<Set<number>>(new Set());
   // Controls animation: false = panels at start position, true = panels at peek position
@@ -191,6 +199,7 @@ export default function MultiModelResponseView({
     []
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver that tracks the root width, measured before paint so the layout choice never flashes
   useLayoutEffect(() => {
     if (!rootEl) return;
     const ro = new ResizeObserver(([entry]) => {
@@ -208,6 +217,7 @@ export default function MultiModelResponseView({
     new Set()
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures which panel DOM nodes overflow the preferred panel height
   useLayoutEffect(() => {
     if (preferredPanelHeight == null || preferredIndex === null) return;
     const next = new Set<number>();
@@ -222,6 +232,7 @@ export default function MultiModelResponseView({
     });
   }, [preferredPanelHeight, preferredIndex, hiddenPanels, responses]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver that tracks the carousel track width, measured before paint
   useLayoutEffect(() => {
     if (!trackContainerEl) return;
     const ro = new ResizeObserver(([entry]) => {
@@ -232,6 +243,7 @@ export default function MultiModelResponseView({
     return () => ro.disconnect();
   }, [trackContainerEl]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver that tracks the preferred panel height, measured before paint
   useLayoutEffect(() => {
     if (!preferredPanelEl) {
       setPreferredPanelHeight(null);
@@ -245,6 +257,7 @@ export default function MultiModelResponseView({
     return () => ro.disconnect();
   }, [preferredPanelEl]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the deselect timer on unmount
   useEffect(() => {
     return () => {
       if (deselectTimeoutRef.current !== null) {
@@ -473,16 +486,6 @@ export default function MultiModelResponseView({
     }, 450);
   }, [showNarrowCarousel, clearPreferredInTree, preferredIndex, hiddenPanels]);
 
-  // Clear preferred selection when generation starts
-  // Reset selection state when generation restarts
-  useEffect(() => {
-    if (isGenerating) {
-      setPreferredIndex(null);
-      setHasEnteredSelection(false);
-      setSelectionExiting(false);
-    }
-  }, [isGenerating]);
-
   // Find preferred panel position — used for both the selection guard and carousel layout
   const preferredIdx = responses.findIndex(
     (r) => r.modelIndex === preferredIndex
@@ -495,6 +498,17 @@ export default function MultiModelResponseView({
     () => preferredIndex !== null
   );
 
+  // Reset selection state when generation starts
+  const [generationSeen, setGenerationSeen] = useState(false);
+  if (generationSeen !== isGenerating) {
+    setGenerationSeen(isGenerating);
+    if (isGenerating) {
+      setPreferredIndex(null);
+      setHasEnteredSelection(false);
+      setSelectionExiting(false);
+    }
+  }
+
   const isActivelySelected =
     !readOnly &&
     preferredIndex !== null &&
@@ -502,9 +516,9 @@ export default function MultiModelResponseView({
     !isGenerating &&
     visibleResponses.length > 1;
 
-  useEffect(() => {
-    if (isActivelySelected) setHasEnteredSelection(true);
-  }, [isActivelySelected]);
+  if (isActivelySelected && !hasEnteredSelection) {
+    setHasEnteredSelection(true);
+  }
 
   // Use the selection layout once a preferred response has been chosen, even
   // after deselect. Only fall through to generation layout before the first
@@ -524,6 +538,7 @@ export default function MultiModelResponseView({
       ? "carousel"
       : "row";
   const layoutKindRef = useRef(layoutKind);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs a Web Animations fade on the root DOM node when the layout kind changes
   useEffect(() => {
     if (layoutKindRef.current === layoutKind) return;
     layoutKindRef.current = layoutKind;
@@ -538,6 +553,7 @@ export default function MultiModelResponseView({
   // Trigger the slide-out animation one frame after a preferred panel is selected.
   // Uses isActivelySelected (not showSelectionMode) so re-selecting after a
   // deselect still triggers the animation.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- waits one animation frame so the slide-out transition starts from the mounted layout
   useEffect(() => {
     if (!isActivelySelected) {
       // Don't reset selectionEntered here — handleDeselectPreferred manages it
@@ -565,14 +581,13 @@ export default function MultiModelResponseView({
   }, []);
   // Breaking into the carousel keeps continuity with the wide layout: land on
   // the preferred card when one exists, else keep the last carousel position.
-  const wasNarrowRef = useRef(showNarrowCarousel);
-  useEffect(() => {
-    const entered = showNarrowCarousel && !wasNarrowRef.current;
-    wasNarrowRef.current = showNarrowCarousel;
-    if (entered && preferredCarouselPos !== -1) {
+  const [wasNarrow, setWasNarrow] = useState(showNarrowCarousel);
+  if (wasNarrow !== showNarrowCarousel) {
+    setWasNarrow(showNarrowCarousel);
+    if (showNarrowCarousel && preferredCarouselPos !== -1) {
       setCarouselPos(preferredCarouselPos);
     }
-  }, [showNarrowCarousel, preferredCarouselPos]);
+  }
   const clampedCarouselPos = Math.min(carouselPos, lastCarouselPos);
   const currentCarouselResponse = responses[clampedCarouselPos];
 
@@ -583,6 +598,7 @@ export default function MultiModelResponseView({
     !hiddenPanels.has(currentCarouselResponse.modelIndex)
       ? (currentCarouselResponse.messageId ?? null)
       : null;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the visible carousel response to the chat session store until unmount
   useEffect(() => {
     if (readOnly || parentNodeId == null || !showNarrowCarousel) return;
     if (currentCarouselMessageId != null) {

@@ -4,11 +4,13 @@ import "@opal/components/inputs/shared.css";
 // The inner field reuses InputTypeIn's .opal-input-field styling.
 import "@opal/components/inputs/texts/input-type-in/styles.css";
 import "@opal/components/inputs/texts/input-type-in-tag/styles.css";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { Button, Tag, TAG_REMOVE_ATTR, Text } from "@opal/components";
 import { SvgX } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
+import { mergeRefs } from "@opal/utils";
+import useFocusOnMount from "@opal/hooks/useFocusOnMount";
 import {
   InputContainer,
   InputTitleLine,
@@ -94,7 +96,7 @@ interface TagFieldProps extends TagFieldBaseProps {
   open?: boolean;
 
   /** The text input, when the caller must focus or read it. */
-  inputRef?: React.RefObject<HTMLInputElement | null>;
+  inputRef?: React.Ref<HTMLInputElement>;
 
   /**
    * Runs before the field's own Enter and Backspace handling. Calling
@@ -132,7 +134,7 @@ interface TagFieldProps extends TagFieldBaseProps {
   readOnly?: boolean;
 
   /** The read-only trigger element, when the caller must focus it. */
-  triggerRef?: React.RefObject<HTMLDivElement | null>;
+  triggerRef?: React.Ref<HTMLDivElement>;
 }
 
 // ---------------------------------------------------------------------------
@@ -179,18 +181,27 @@ function TagField({
   const disabled = useInputDisabled(disabledProp);
   const strings = useOpalStrings();
   const ownRootRef = useRef<HTMLDivElement>(null);
-  const ownInputRef = useRef<HTMLInputElement>(null);
-  const ownTriggerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
   const tagsRef = useRef<HTMLDivElement>(null);
-  const inputRef = inputRefProp ?? ownInputRef;
-  const triggerRef = triggerRefProp ?? ownTriggerRef;
+  // Mount only: later prop changes must not steal focus back.
+  const [focusInitially] = useState(focusOnMount && !disabled);
+  const focusOnMountRef = useFocusOnMount<HTMLElement>(focusInitially);
+  const setInputRef = useMemo(
+    () => mergeRefs(inputRef, inputRefProp, focusOnMountRef),
+    [inputRefProp, focusOnMountRef]
+  );
+  const setTriggerRef = useMemo(
+    () => mergeRefs(triggerRef, triggerRefProp, focusOnMountRef),
+    [triggerRefProp, focusOnMountRef]
+  );
 
   // Read-only, the combobox element is the focusable field. Disabled, a
   // click must not move focus into the field.
   const focusField = useCallback(() => {
     if (disabled) return;
     (readOnly ? triggerRef.current : inputRef.current)?.focus();
-  }, [disabled, readOnly, triggerRef, inputRef]);
+  }, [disabled, readOnly]);
 
   const setRootRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -200,15 +211,11 @@ function TagField({
     [rootRef]
   );
 
-  useEffect(() => {
-    if (focusOnMount) focusField();
-    // Mount only: later prop changes must not steal focus back.
-  }, []);
-
   // A new chip lands on the last row, next to the input or the trigger.
   // Past `maxRows` that row is below the fold, so follow it. Removals keep
   // the scroll position: the chip the user is looking at must not move.
   const prevTagCount = useRef(tags.length);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the chip list to the newest chip after the DOM grows
   useEffect(() => {
     const grew = tags.length > prevTagCount.current;
     prevTagCount.current = tags.length;
@@ -370,7 +377,7 @@ function TagField({
             ))}
             {readOnly ? (
               <div
-                ref={triggerRef}
+                ref={setTriggerRef}
                 role="combobox"
                 tabIndex={disabled ? -1 : 0}
                 className="opal-input-type-in-tag-trigger"
@@ -394,7 +401,7 @@ function TagField({
             ) : (
               /* raw-ok: nesting InputTypeIn double-pads the composite chrome, so the inner field reuses InputTypeIn's .opal-input-field styling directly */
               <input
-                ref={inputRef}
+                ref={setInputRef}
                 type="text"
                 // dir="auto": typed text decides the direction, as in InputTypeIn.
                 dir="auto"

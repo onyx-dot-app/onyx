@@ -58,6 +58,7 @@ jest.mock("react-pdf", () => ({
     }) => void;
     onLoadError: () => void;
   }) => {
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- fires the document load callbacks after mount, like react-pdf's Document
     useEffect(() => {
       if (mockPdfLoad.fail) onLoadError();
       else
@@ -86,6 +87,7 @@ jest.mock("react-pdf", () => ({
     onLoadError?: (error: Error) => void;
     onRenderError?: (error: Error) => void;
   }) => {
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- fires the page load callbacks after mount, like react-pdf's Page
     useEffect(() => {
       if (mockPdfLoad.pageFail === null)
         onLoadSuccess?.(mockPdfPage(pageNumber));

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useIsClient } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
 import {
@@ -71,7 +72,9 @@ function LLMGatewayDetails() {
   const { appName, tier: currentTier } = useSettings();
   const { permissions } = useUser();
   const { llmProviders } = useLanguageModels();
-  const [gatewayUrl, setGatewayUrl] = useState("");
+  // Empty on the server and during hydration, as the origin is browser-only.
+  const isClient = useIsClient();
+  const gatewayUrl = isClient ? `${window.location.origin}/api/gateway/v1` : "";
   // Same gate as the Access Tokens section: this is a second PAT-minting path.
   const canCreatePAT = hasPermission(
     permissions,
@@ -99,10 +102,6 @@ function LLMGatewayDetails() {
     canCreateTokens &&
     canCreatePAT &&
     scopeOptions.some((option) => option.scope === "use:llm_gateway");
-
-  useEffect(() => {
-    setGatewayUrl(`${window.location.origin}/api/gateway/v1`);
-  }, []);
 
   const providerGroups = useMemo(
     () =>
@@ -258,6 +257,7 @@ export default function LLMGatewaySection() {
   );
   const { llmProviders, isLoading, error } = useLanguageModels();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- logs the SWR language model fetch failure to the console
   useEffect(() => {
     if (error) {
       console.error("Failed to load LLM Gateway models", error);

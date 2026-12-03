@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
+import useSWR from "swr";
+import {
+  errorHandlingFetcher,
+  FetchError,
+  skipRetryOnAuthError,
+} from "@/lib/fetcher";
 import { useLocale, useTranslations } from "next-intl";
 import { Card, DateRange, InputDateRangePicker, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -55,10 +61,7 @@ interface AgentStatsProps {
 
 export function AgentStats({ agentId }: AgentStatsProps) {
   const t = useTranslations("admin");
-  const [agentStats, setAgentStats] = useState<AgentStatsResponse | null>(null);
   const { agents } = useAgents();
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [dateRange, setDateRange] = useState<DateRange>({
     from: new Date(new Date().setDate(new Date().getDate() - 30)),
     to: new Date(),
@@ -68,40 +71,22 @@ export function AgentStats({ agentId }: AgentStatsProps) {
     return agents.find((a) => a.id === agentId);
   }, [agents, agentId]);
 
-  useEffect(() => {
-    async function fetchStats() {
-      try {
-        setIsLoading(true);
-        setError(null);
-
-        const res = await fetch(
-          `/api/analytics/assistant/${agentId}/stats?start=${
-            dateRange?.from?.toISOString() || ""
-          }&end=${dateRange?.to?.toISOString() || ""}`
-        );
-
-        if (!res.ok) {
-          if (res.status === 403) {
-            throw new Error(t("agentStats.permissionDenied.message"));
-          }
-          throw new Error(t("agentStats.fetchFailed.message"));
-        }
-
-        const data: AgentStatsResponse = await res.json();
-        setAgentStats(data);
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : t("agentStats.unknownError.message")
-        );
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    fetchStats();
-  }, [agentId, dateRange, t]);
+  const statsUrl = `/api/analytics/assistant/${agentId}/stats?start=${
+    dateRange?.from?.toISOString() || ""
+  }&end=${dateRange?.to?.toISOString() || ""}`;
+  const {
+    data: agentStats,
+    error: statsError,
+    isLoading,
+  } = useSWR<AgentStatsResponse>(statsUrl, errorHandlingFetcher, {
+    keepPreviousData: true,
+    onErrorRetry: skipRetryOnAuthError,
+  });
+  const error = statsError
+    ? statsError instanceof FetchError && statsError.status === 403
+      ? t("agentStats.permissionDenied.message")
+      : t("agentStats.fetchFailed.message")
+    : null;
 
   const state: ChartState = error
     ? { status: "error", message: error }

@@ -1,4 +1,4 @@
-import { type ComponentProps, useEffect, useMemo } from "react";
+import { type ComponentProps, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { CodePanel } from "@opal/components";
 import type { JsonValue } from "@/lib/json";
@@ -127,7 +127,6 @@ type BrowserToolRendererProps = ComponentProps<
 /** One browser tool call: what it did to the page, by the earth. */
 export function BrowserToolRenderer({
   packets,
-  onComplete,
   renderType,
   stopPacketSeen,
   children,
@@ -159,10 +158,6 @@ export function BrowserToolRenderer({
   }, [packets]);
   const argFields = useMemo(() => flatFields(toolArgs), [toolArgs]);
   const dataFields = useMemo(() => flatFields(data), [data]);
-
-  useEffect(() => {
-    if (call.isComplete) onComplete();
-  }, [call.isComplete, onComplete]);
 
   const phase: Phase = call.isComplete
     ? call.failed

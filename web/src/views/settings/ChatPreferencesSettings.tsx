@@ -50,13 +50,11 @@ function PromptShortcuts() {
   const t = useTranslations("settings");
   const { promptShortcuts, isLoading, error, refresh } = usePromptShortcuts();
   const [shortcuts, setShortcuts] = useState<LocalShortcut[]>([]);
-  const [isInitialLoad, setIsInitialLoad] = useState(true);
 
-  // Initialize shortcuts when input prompts are loaded
-  useEffect(() => {
-    if (isLoading || error) return;
-
-    // Convert InputPrompt[] to LocalShortcut[] with isNew: false for existing items
+  // Seed the local rows each time the loaded shortcuts change.
+  const [seededFrom, setSeededFrom] = useState<InputPrompt[] | null>(null);
+  if (!isLoading && !error && seededFrom !== promptShortcuts) {
+    setSeededFrom(promptShortcuts);
     // Sort by id to maintain stable ordering when editing
     const existingShortcuts: LocalShortcut[] = promptShortcuts
       .map((shortcut) => ({
@@ -77,10 +75,10 @@ function PromptShortcuts() {
         isNew: true,
       },
     ]);
-    setIsInitialLoad(false);
-  }, [promptShortcuts, isLoading, error]);
+  }
 
   // Show error popup if fetch fails
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- raises a toast when the SWR prompt shortcuts fetch fails
   useEffect(() => {
     if (!error) return;
     toast.error(t("promptShortcuts.toasts.loadFailed"));
@@ -360,9 +358,15 @@ export default function ChatPreferencesSettings() {
     user?.preferences.voice_playback_speed ?? 1
   );
 
-  useEffect(() => {
-    setDraftVoicePlaybackSpeed(user?.preferences.voice_playback_speed ?? 1);
-  }, [user?.preferences.voice_playback_speed]);
+  // A saved speed from elsewhere replaces the draft.
+  const savedVoicePlaybackSpeed = user?.preferences.voice_playback_speed ?? 1;
+  const [seenVoicePlaybackSpeed, setSeenVoicePlaybackSpeed] = useState(
+    savedVoicePlaybackSpeed
+  );
+  if (seenVoicePlaybackSpeed !== savedVoicePlaybackSpeed) {
+    setSeenVoicePlaybackSpeed(savedVoicePlaybackSpeed);
+    setDraftVoicePlaybackSpeed(savedVoicePlaybackSpeed);
+  }
 
   const settings = useSettings();
   const { defaultText } = useLanguageModels();
@@ -386,15 +390,22 @@ export default function ChatPreferencesSettings() {
     return stop >= 0 ? stop : UNSET_REASONING_STOP;
   });
 
-  useEffect(() => {
+  // Saved defaults from elsewhere replace the drafts.
+  const [seenTemperatureDefault, setSeenTemperatureDefault] = useState(
+    userTemperatureDefault
+  );
+  if (seenTemperatureDefault !== userTemperatureDefault) {
+    setSeenTemperatureDefault(userTemperatureDefault);
     if (userTemperatureDefault != null) {
       setDraftTemperature(userTemperatureDefault);
     }
-  }, [userTemperatureDefault]);
-  useEffect(() => {
+  }
+  const [seenEffortDefault, setSeenEffortDefault] = useState(userEffortDefault);
+  if (seenEffortDefault !== userEffortDefault) {
+    setSeenEffortDefault(userEffortDefault);
     const stop = reasoningStopIndex(userEffortDefault);
     if (stop >= 0) setDraftEffortStop(stop);
-  }, [userEffortDefault]);
+  }
 
   return (
     <Section gap={8}>

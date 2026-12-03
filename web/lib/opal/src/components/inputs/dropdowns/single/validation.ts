@@ -1,4 +1,4 @@
-import { useMemo, useEffect } from "react";
+import { useMemo } from "react";
 import { useOpalStrings } from "@opal/strings";
 import { SelectOption } from "../types";
 
@@ -7,7 +7,6 @@ interface UseValidationProps {
   options: SelectOption[];
   strict: boolean;
   externalIsError?: boolean;
-  onValidationError?: (errorMessage: string | null) => void;
 }
 
 interface ValidationResult {
@@ -26,7 +25,6 @@ export function useValidation({
   options,
   strict,
   externalIsError,
-  onValidationError,
 }: UseValidationProps): ValidationResult {
   const strings = useOpalStrings();
 
@@ -54,11 +52,6 @@ export function useValidation({
 
     return { isValid: true, errorMessage: null };
   }, [externalIsError, strict, value, options, strings]);
-
-  // Notify parent of error state
-  useEffect(() => {
-    onValidationError?.(errorMessage);
-  }, [errorMessage, onValidationError]);
 
   return { isValid, errorMessage };
 }

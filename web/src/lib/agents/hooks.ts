@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "@opal/navigation";
 import useSWR, { useSWRConfig } from "swr";
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useMemo, useCallback, useRef } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   DefaultAssistantConfiguration,
@@ -122,6 +122,8 @@ export function useAdminAgents(
 
 // ── Pinned agents ─────────────────────────────────────────────────────────────
 
+const NO_PINNED_AGENTS: MinimalAgent[] = [];
+
 /**
  * The agents pinned to the sidebar, and the writes that reorder or toggle them.
  *
@@ -138,45 +140,58 @@ export function usePinnedAgents() {
   const { user, userResolution, refreshUser } = useUser();
   const { agents, isLoading: isLoadingAgents } = useAgents();
 
-  const [localPinnedAgents, setLocalPinnedAgents] = useState<MinimalAgent[]>(
-    []
-  );
-
   const serverPinnedAgents = useMemo(() => {
-    if (agents.length === 0) return [];
+    if (agents.length === 0) return NO_PINNED_AGENTS;
     const pinnedIds = user?.preferences.pinned_assistants ?? [];
     return pinnedIds
       .map((id) => agents.find((agent) => agent.id === id))
       .filter((agent): agent is MinimalAgent => !!agent);
   }, [agents, user?.preferences.pinned_assistants]);
 
-  // The user state the local list was last copied under, set with the list
-  // itself so the two never disagree. Until a copy, the list can be empty
-  // although the user has pins.
-  const [pinsCopiedFrom, setPinsCopiedFrom] = useState<UserResolution | null>(
-    null
-  );
+  // `local` is the shown list. `saved` is the pins the server holds, as last
+  // copied or written, and `savedFor` is whose they are, so a write that
+  // settles after an account switch never becomes the new account's baseline.
+  const [pins, setPins] = useState<{
+    local: MinimalAgent[];
+    saved: MinimalAgent[];
+    savedFor: string | null;
+  }>({ local: NO_PINNED_AGENTS, saved: NO_PINNED_AGENTS, savedFor: null });
+  const localPinnedAgents = pins.local;
+  // The server pins and user state the list was last copied from. Until a
+  // copy, the list can be empty although the user has pins.
+  const [copiedFrom, setCopiedFrom] = useState<{
+    server: MinimalAgent[];
+    resolution: UserResolution;
+    userId: string | null;
+  } | null>(null);
+  const userId = user?.id ?? null;
+  if (
+    agents.length > 0 &&
+    (copiedFrom === null ||
+      copiedFrom.server !== serverPinnedAgents ||
+      copiedFrom.resolution !== userResolution ||
+      copiedFrom.userId !== userId)
+  ) {
+    setCopiedFrom({
+      server: serverPinnedAgents,
+      resolution: userResolution,
+      userId,
+    });
+    setPins({
+      local: serverPinnedAgents,
+      saved: serverPinnedAgents,
+      savedFor: userId,
+    });
+  }
+  const pinsCopiedFrom = copiedFrom?.resolution ?? null;
   // Whose pins the list holds, so a user switch never writes another's list.
-  const [pinsCopiedFor, setPinsCopiedFor] = useState<string | null>(null);
+  const pinsCopiedFor = copiedFrom?.userId ?? null;
   // Writes still in flight. The shown list falls back to the saved pins only
   // once the last one settles, so a failure never hides a write that later
   // succeeds, and an earlier write's unsaved change never sticks.
   const pendingWritesRef = useRef(0);
-  // The pins the server holds, as last copied or written.
-  const savedPinsRef = useRef<MinimalAgent[]>([]);
-  // Whose pins those are, so a write that settles after an account switch
-  // never becomes the new account's baseline.
-  const savedPinsForRef = useRef<string | null>(null);
+  const savedFor = pins.savedFor;
 
-  useEffect(() => {
-    if (agents.length > 0) {
-      setLocalPinnedAgents(serverPinnedAgents);
-      setPinsCopiedFrom(userResolution);
-      setPinsCopiedFor(user?.id ?? null);
-      savedPinsRef.current = serverPinnedAgents;
-      savedPinsForRef.current = user?.id ?? null;
-    }
-  }, [serverPinnedAgents, agents.length, userResolution, user?.id]);
   const hasSyncedPins = pinsCopiedFrom !== null && pinsCopiedFrom !== "loading";
 
   // Loading until the agents and the user's pins are both in the list.
@@ -199,20 +214,22 @@ export function usePinnedAgents() {
   // is the saved pins.
   const writePins = useCallback(
     async (list: MinimalAgent[]) => {
-      setLocalPinnedAgents(list);
+      setPins((current) => ({ ...current, local: list }));
       pendingWritesRef.current += 1;
-      const writer = savedPinsForRef.current;
+      const writer = savedFor;
       try {
         await pinAgents(list.map((a) => a.id));
-        if (savedPinsForRef.current === writer) savedPinsRef.current = list;
+        setPins((current) =>
+          current.savedFor === writer ? { ...current, saved: list } : current
+        );
         refreshUser();
       } finally {
         pendingWritesRef.current -= 1;
         if (pendingWritesRef.current === 0)
-          setLocalPinnedAgents(savedPinsRef.current);
+          setPins((current) => ({ ...current, local: current.saved }));
       }
     },
-    [refreshUser]
+    [refreshUser, savedFor]
   );
 
   const togglePinnedAgent = useCallback(
@@ -474,13 +491,6 @@ export function useDefaultAssistantConfiguration() {
   );
   const [isSaving, setIsSaving] = useState(false);
   const pendingSaves = useRef(0);
-  const isMounted = useRef(false);
-  useEffect(() => {
-    isMounted.current = true;
-    return () => {
-      isMounted.current = false;
-    };
-  }, []);
   const updateTools = async (toolIds: number[], enabled: boolean) => {
     const loaded = result.data;
     if (!isGlobalHolder || !loaded) return;
@@ -523,7 +533,7 @@ export function useDefaultAssistantConfiguration() {
       await save;
     } finally {
       pendingSaves.current -= 1;
-      if (isMounted.current) setIsSaving(pendingSaves.current > 0);
+      setIsSaving(pendingSaves.current > 0);
     }
   };
   return { ...result, isSaving, canEdit: isGlobalHolder, updateTools };

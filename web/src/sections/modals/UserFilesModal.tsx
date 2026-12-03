@@ -2,7 +2,7 @@
 
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import React, { useRef, useState, useEffect, useMemo } from "react";
+import React, { useRef, useState, useMemo } from "react";
 import { InputTypeIn } from "@opal/components";
 import { ProjectFile } from "@/lib/projects/providers";
 import type { IconProps } from "@opal/types";
@@ -175,10 +175,12 @@ export default function UserFilesModal({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const triggerUploadPicker = () => fileInputRef.current?.click();
 
-  useEffect(() => {
-    if (selectedFileIds) setSelectedIds(new Set(selectedFileIds));
-    else setSelectedIds(new Set());
-  }, [selectedFileIds]);
+  const [syncedSelectedFileIds, setSyncedSelectedFileIds] =
+    useState(selectedFileIds);
+  if (syncedSelectedFileIds !== selectedFileIds) {
+    setSyncedSelectedFileIds(selectedFileIds);
+    setSelectedIds(new Set(selectedFileIds ?? []));
+  }
 
   const selectedCount = selectedIds.size;
 

@@ -142,6 +142,7 @@ const ChatButton = memo(
 
     // The menu's keys are handled on its trigger, so a menu opened from the
     // row needs focus there.
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus to the options trigger after a context-menu open, after the menu's own open focus runs
     useEffect(() => {
       if (!menuOpen) {
         focusOptionsOnOpen.current = false;
@@ -175,6 +176,7 @@ const ChatButton = memo(
     });
 
     // Sync local name state when chatSession.name changes (e.g., after auto-naming)
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- interval that types out the auto-generated chat name
     useEffect(() => {
       const newName = chatSession.name || UNNAMED_CHAT;
       const oldName = displayName;

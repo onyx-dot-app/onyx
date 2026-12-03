@@ -1,6 +1,6 @@
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
-import React, { useEffect } from "react";
+import React from "react";
 import { useTranslations } from "next-intl";
 import { FormikProps } from "formik";
 import { useUserGroups } from "@/lib/hooks";
@@ -37,22 +37,14 @@ export const IsPublicGroupSelector = <T extends IsPublicGroupSelectorFormType>({
 }) => {
   const t = useTranslations("common.isPublicSelector");
   const effectivePublicToWhom = publicToWhom ?? t("usersFallback.text");
-  const { data: userGroups, isLoading: userGroupsIsLoading } = useUserGroups();
-  const { isAdmin, user } = useUser();
+  const { isLoading: userGroupsIsLoading } = useUserGroups();
+  const { isAdmin } = useUser();
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const canActGlobally = isGlobalHolder ?? isAdmin;
 
-  // A scoped manager can only create non-public objects. Group selection stays
-  // theirs to make — auto-assigning the org's only group and hiding the picker
-  // was curator-era behaviour that silently scoped objects without consent.
-  useEffect(() => {
-    if (!user || !businessTier) return;
-    if (!canActGlobally) {
-      formikProps.setFieldValue("is_public", false);
-    } else if (formikProps.values.is_public) {
-      formikProps.setFieldValue("groups", []);
-    }
-  }, [user, userGroups, businessTier, canActGlobally]);
+  // A scoped manager can only create non-public objects, so the caller must
+  // submit is_public as false for them. Group selection stays theirs to make.
+  const isPublic = canActGlobally && formikProps.values.is_public;
 
   if (userGroupsIsLoading) {
     return <div>{t("loading.text")}</div>;
@@ -91,7 +83,7 @@ export const IsPublicGroupSelector = <T extends IsPublicGroupSelectorFormType>({
             ? t("assignGroups.visibleSubtext", { objectName })
             : t("assignGroups.scopedSubtext", { objectName })
         }
-        disabled={formikProps.values.is_public}
+        disabled={isPublic}
         disabledMessage={t("publicDisabled.message", { objectName })}
       />
     </div>

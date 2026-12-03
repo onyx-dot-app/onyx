@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import useSWR from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import type { GrammarState } from "shiki/core";
 import type { CodeHighlighter } from "@/lib/codeHighlight/highlighter";
 
@@ -10,9 +12,12 @@ export const MAX_HIGHLIGHTED_CHARACTERS = 100_000;
 /** Lines highlighted per task, so a long file never blocks input for long. */
 const LINES_PER_TASK = 400;
 
-interface Loaded {
-  language: string;
-  highlighter: CodeHighlighter;
+async function fetchCodeHighlighter(
+  language: string
+): Promise<CodeHighlighter | null> {
+  const { loadCodeHighlighter } =
+    await import("@/lib/codeHighlight/highlighter");
+  return loadCodeHighlighter(language);
 }
 
 /**
@@ -23,25 +28,20 @@ interface Loaded {
 export function useCodeHighlighter(
   language: string | undefined
 ): CodeHighlighter | null {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-
-  useEffect(() => {
-    if (!language || loaded?.language === language) return;
-    let cancelled = false;
-    import("@/lib/codeHighlight/highlighter")
-      .then(({ loadCodeHighlighter }) => loadCodeHighlighter(language))
-      .then((highlighter) => {
-        if (!cancelled && highlighter) setLoaded({ language, highlighter });
-      })
-      .catch((error: unknown) => {
+  const { data } = useSWR(
+    language ? SWR_KEYS.codeHighlighter(language) : null,
+    () => (language ? fetchCodeHighlighter(language) : null),
+    {
+      revalidateIfStale: false,
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      shouldRetryOnError: false,
+      onError: (error: unknown) => {
         console.error("Failed to load the code highlighter", error);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [language, loaded]);
-
-  return loaded && loaded.language === language ? loaded.highlighter : null;
+      },
+    }
+  );
+  return data ?? null;
 }
 
 interface Highlighted {
@@ -62,6 +62,7 @@ export function useHighlightedLines(
   const highlighter = useCodeHighlighter(code ? language : undefined);
   const [highlighted, setHighlighted] = useState<Highlighted | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- timer tasks that highlight a slice of lines each, after paint
   useEffect(() => {
     if (!highlighter) return;
     const source = code.split(/\r?\n/);

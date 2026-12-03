@@ -16,7 +16,6 @@ import { Content, SettingsLayouts, Section } from "@opal/layouts";
 import {
   useCallback,
   useDeferredValue,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -92,12 +91,11 @@ export default function ConnectorsPage() {
   const settings = useSettings();
   const { appName } = settings;
 
-  const searchInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (searchInputRef.current) {
-      searchInputRef.current.focus();
-    }
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  // Focuses the search input when it mounts.
+  const attachSearchInput = useCallback((input: HTMLInputElement | null) => {
+    searchInputRef.current = input;
+    input?.focus();
   }, []);
 
   const filterSources = useCallback(
@@ -216,7 +214,7 @@ export default function ConnectorsPage() {
         <InputTypeIn
           icon="search"
           placeholder={t("search.placeholder")}
-          ref={searchInputRef}
+          ref={attachSearchInput}
           value={rawSearchTerm} // keep the input bound to immediate state
           onChange={(event) => setSearchTerm(event.target.value)}
           onKeyDown={handleSearchKeyDown}

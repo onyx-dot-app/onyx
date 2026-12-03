@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useTransition } from "react";
 import type { Route } from "next";
+import useEventListener from "@opal/hooks/useEventListener";
 import {
   usePathname,
   useRouter,
@@ -329,12 +330,14 @@ export function useNavigation(): Navigation {
       }),
     [router]
   );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- releases this hook's requests from the module-wide queryRequestsInFlight count when the transition ends
   useEffect(() => {
     if (isPending) return;
     queryRequestsInFlight -= pendingQueryRequests.current;
     pendingQueryRequests.current = 0;
   }, [isPending]);
   // Unmounting mid-request stops counting it.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- releases this hook's requests from the module-wide queryRequestsInFlight count on unmount
   useEffect(
     () => () => {
       queryRequestsInFlight -= pendingQueryRequests.current;
@@ -389,19 +392,18 @@ export function useRouteRendering(base: string): boolean {
   // Segments may come decoded while the URL keeps `%31`, so compare both
   // decoded, segment by segment.
   const rendering = pathSegments(renderedPathname) !== pathSegments(pathname);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the module-wide routeNavigationInFlight flag once Next renders the URL's route
   useEffect(() => {
     if (!rendering) routeNavigationInFlight = false;
   }, [rendering]);
   // After each commit, since Next's own history write drops the depth.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the history depth stamp back after Next's own history write drops it
   useEffect(() => {
     if (!rendering) restoreDepth();
   });
-  useEffect(() => {
-    const forget = () => {
-      depthStamp = null;
-    };
-    window.addEventListener("popstate", forget);
-    return () => window.removeEventListener("popstate", forget);
-  }, []);
+  // A history move forgets the depth stamp.
+  useEventListener(typeof window !== "undefined" && window, "popstate", () => {
+    depthStamp = null;
+  });
   return rendering;
 }

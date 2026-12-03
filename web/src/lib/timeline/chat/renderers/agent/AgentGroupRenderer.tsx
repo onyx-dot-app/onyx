@@ -1,6 +1,6 @@
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 
-import { type ComponentProps, useEffect } from "react";
+import { type ComponentProps } from "react";
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -43,7 +43,6 @@ const BUCKETS: SubagentBucket[] = ["working", "done", "failed", "stopped"];
  */
 export function AgentGroupRenderer({
   packets,
-  onComplete,
   children,
 }: ComponentProps<MessageRenderer<CustomToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline.agentGroup");
@@ -53,10 +52,6 @@ export function AgentGroupRenderer({
     calls.map((call) => (call.failed ? "" : call.agentName))
   );
   const isComplete = calls.every((call) => call.isComplete);
-  useEffect(() => {
-    if (isComplete) onComplete();
-  }, [isComplete, onComplete]);
-
   const states = calls.map((call, index) =>
     spawnedSubagentState(
       call.failed,
