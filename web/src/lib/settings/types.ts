@@ -87,6 +87,8 @@ export interface Settings {
   llm_gateway_enabled?: boolean;
 
   oauth_provider_enabled?: boolean;
+  onyx_plugin_export_enabled?: boolean;
+  onyx_mcp_url?: string | null;
 
   plugin_publishing?: PluginPublishingPolicy;
   // Whether members can share skills with people and groups. Admins always can.

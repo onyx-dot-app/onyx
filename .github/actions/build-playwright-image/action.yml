@@ -10,6 +10,14 @@ inputs:
   build-args:
     description: Resolved Docker build arguments.
     required: true
+  build-contexts:
+    description: Named build contexts, one name=path per line.
+    required: false
+    default: ""
+  extra-paths:
+    description: Space-separated paths outside the build context that the image copies. They are part of the prebuilt image key.
+    required: false
+    default: ""
   published-image:
     description: Published image to use as a fallback layer cache.
     required: true
@@ -35,10 +43,11 @@ runs:
         context: ./${{ inputs.image }}
         dockerfile: ./${{ inputs.image }}/Dockerfile
         # Hash this build definition and the resolved values supplied by the caller.
-        extra-paths: .github/actions/build-playwright-image/action.yml
+        extra-paths: .github/actions/build-playwright-image/action.yml ${{ inputs.extra-paths }}
         build-config: |
           target=${{ inputs.target }}
           ${{ inputs.build-args }}
+          ${{ inputs.build-contexts }}
         image-repo: ${{ inputs.repository }}
         persist-pr-digest: "true"
 
@@ -60,6 +69,7 @@ runs:
         target: ${{ inputs.target }}
         platforms: linux/arm64
         build-args: ${{ inputs.build-args }}
+        build-contexts: ${{ inputs.build-contexts }}
         tags: ${{ inputs.repository }}:playwright-test-${{ inputs.image }}-${{ github.run_id }}
         # A per-run label avoids ECR's limit of 1000 tags per digest.
         labels: ci.run-id=${{ github.run_id }}

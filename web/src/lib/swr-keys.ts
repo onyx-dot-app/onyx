@@ -297,6 +297,7 @@ export const SWR_KEYS = {
     `/api/admin/integrations/${integrationId}/installation-policy`,
   adminIntegrationGroupSettings: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/group-settings`,
+  onyxPluginExport: "/api/plugins/onyx-plugin/export",
   integrations: "/api/integrations",
   integration: (integrationId: number) => `/api/integrations/${integrationId}`,
   agentIntegrationIds: (agentId: number) =>

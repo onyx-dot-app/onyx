@@ -35,6 +35,7 @@ from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
 from onyx.oauth_provider.config import OAUTH_PROVIDER_SETTINGS
 from onyx.server.features.notifications.models import NotificationResponse
+from onyx.server.features.onyx_plugin.export import PLUGIN_DIR
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
 from onyx.server.playground import (
     PLAYGROUND_RESTRICTED_MESSAGE,
@@ -234,9 +235,16 @@ def fetch_settings(
     )
 
     build_info = get_build_info()
+    onyx_mcp_url = (
+        OAUTH_PROVIDER_SETTINGS.mcp_resource_url
+        if OAUTH_PROVIDER_SETTINGS is not None
+        else None
+    )
     return UserSettings(
         **general_settings.model_dump(),
         oauth_provider_enabled=OAUTH_PROVIDER_SETTINGS is not None,
+        onyx_plugin_export_enabled=onyx_mcp_url is not None and PLUGIN_DIR is not None,
+        onyx_mcp_url=onyx_mcp_url,
         notifications=settings_notifications,
         needs_reindexing=needs_reindexing,
         vector_db_enabled=not DISABLE_VECTOR_DB,

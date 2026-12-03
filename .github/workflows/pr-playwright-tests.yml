@@ -303,6 +303,8 @@ jobs:
         uses: ./.github/actions/build-playwright-image
         with:
           image: backend
+          build-contexts: agent-plugin=./extensions/agent-plugin
+          extra-paths: extensions/agent-plugin
           target: runtime
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}

@@ -36,6 +36,7 @@ variable "BASE_IMAGE_REGISTRY" {
 target "backend" {
   context    = "backend"
   dockerfile = "Dockerfile"
+  contexts   = { agent-plugin = "extensions/agent-plugin" }
 
   cache-from = [
     "type=registry,ref=${BACKEND_REPOSITORY}:latest",

@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterable
 from typing import Annotated, NamedTuple
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from pydantic import Field, ValidationError
 from sqlalchemy.orm import Session
 
@@ -71,6 +71,7 @@ from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore, get_default_file_store
+from onyx.file_store.serving import build_content_disposition
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.plugin_needs import (
     integrations_for_needs,
@@ -79,6 +80,8 @@ from onyx.integrations.plugin_needs import (
     turn_on_needed_integrations__no_commit,
 )
 from onyx.microvm.availability import sandbox_tools_available
+from onyx.oauth_provider.config import require_oauth_provider_settings
+from onyx.server.features.onyx_plugin.export import PLUGIN_DIR, build_plugin_bundle
 from onyx.server.features.skill.models import (
     GitHubImportedSkill,
     GitHubSkillNotImported,
@@ -160,6 +163,7 @@ from onyx.skills.plugin_bundle import read_plugin_bundle
 plugin_router = APIRouter(prefix="/plugins")
 
 _BUNDLE_CLEANUP = "skill bundle cleanup"
+ONYX_PLUGIN_FILENAME = "onyx-plugin.zip"
 
 
 def _parse_skill_sharing(sharing: str | None) -> SkillShareRequest | None:
@@ -480,6 +484,26 @@ def list_users_over_skill_limit(
         max_bytes=SKILL_WRITE_MAX_BYTES,
         max_files=SKILL_WRITE_MAX_FILES,
         users=users_past_write_limit(db_session),
+    )
+
+
+@plugin_router.get("/onyx-plugin/export")
+def export_onyx_plugin(
+    _: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> Response:
+    settings = require_oauth_provider_settings()
+    if PLUGIN_DIR is None:
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND, "This image holds no Onyx plugin files."
+        )
+    return Response(
+        content=build_plugin_bundle(PLUGIN_DIR, settings),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": build_content_disposition(
+                "attachment", ONYX_PLUGIN_FILENAME
+            )
+        },
     )
 
 
