@@ -31,8 +31,12 @@ from onyx.configs.app_configs import (
     OPENROUTER_DEFAULT_API_KEY,
     VERTEXAI_DEFAULT_CREDENTIALS,
 )
-from onyx.configs.constants import MilestoneRecordType
+from onyx.configs.constants import (
+    DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN,
+    MilestoneRecordType,
+)
 from onyx.db import usage as tenant_usage_db
+from onyx.db.models import User
 from onyx.db.usage import (
     UsageLimitExceededError,
     UsagePeriod,
@@ -73,6 +77,7 @@ from shared_configs.configs import (
     USAGE_LIMIT_LLM_COST_CENTS_PAID,
     USAGE_LIMIT_LLM_COST_CENTS_PLAYGROUND,
     USAGE_LIMIT_LLM_COST_CENTS_TRIAL,
+    USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND,
     USAGE_LIMIT_NON_STREAMING_CALLS_PAID,
     USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL,
     USAGE_LIMIT_WINDOW_SECONDS,
@@ -183,6 +188,12 @@ PLAYGROUND = LimitPolicy(
         # playground tenant exists only for its trial.
         UsageType.IMAGE_GENERATIONS: Allowance(
             limit=USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND,
+            scope=LimitScope.USER,
+            measure=LimitMeasure.DERIVED,
+        ),
+        # Every chat message a user sends, for the whole trial (plan, L10).
+        UsageType.MESSAGES: Allowance(
+            limit=USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND,
             scope=LimitScope.USER,
             measure=LimitMeasure.DERIVED,
         ),
@@ -357,6 +368,16 @@ def record_usage(
 """
 Enforcement
 """
+
+
+def limited_user_id(user: User) -> UUID | None:
+    """The user a per-user limit counts for, or None when nobody should be:
+    a service account (an API key, the Discord bot) and the anonymous user,
+    the one row the Slack bot uses for a Slack user with no Onyx account.
+    Their usage falls under the tenant's limits only."""
+    if user.is_anonymous or user.email.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN):
+        return None
+    return user.id
 
 
 def is_onyx_managed_api_key(api_key: str | None) -> bool:
@@ -565,6 +586,10 @@ def _derived_usage(
         if user_id is None:
             raise RuntimeError("A per-user image count needs the user")
         return tenant_usage_db.count_generated_images(db_session, user_id)
+    if usage_type == UsageType.MESSAGES:
+        if user_id is None:
+            raise RuntimeError("A per-user message count needs the user")
+        return tenant_usage_db.count_user_messages(db_session, user_id)
     raise NotImplementedError(f"No derived count for {usage_type.value}")
 
 
@@ -627,6 +652,11 @@ def _playground_refusal_detail(usage_type: UsageType) -> str:
         return (
             "You have used your image allowance for this trial. "
             "Talk to sales to raise the limit."
+        )
+    if usage_type == UsageType.MESSAGES:
+        return (
+            "You've reached the playground's message limit for this trial. "
+            "Talk to sales to raise it."
         )
     return (
         f"You have reached the playground's {usage_type.value.replace('_', ' ')} "
