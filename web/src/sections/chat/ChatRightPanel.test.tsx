@@ -565,8 +565,8 @@ test("several files open, switch and close as tabs", async () => {
 test("only file tabs move, and the strip announces only real moves", async () => {
   renderChat([[REPORT, CHART]]);
   update({ type: "showFiles" });
-  update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
   act(() => openPublishedFileInChat(REPORT));
+  update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
   act(() => openPublishedFileInChat(CHART));
   const fileTabs = () => panel().tabs.filter((tab) => typeof tab === "object");
   const order = fileTabs();
@@ -611,7 +611,14 @@ test("only file tabs move, and the strip announces only real moves", async () =>
     key: "ArrowRight",
     altKey: true,
   });
+  // Alt+arrow passes a fixed tab to the next file tab, as a drop on it does
   expect(fileTabs()).toEqual([...order].reverse());
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    "Files",
+    "Sources",
+    "Chart",
+    "Q3 report",
+  ]);
   expect(moved()).toHaveTextContent("Tab moved to position 4 of 4");
 });
 
