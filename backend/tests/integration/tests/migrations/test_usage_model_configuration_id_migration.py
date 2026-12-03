@@ -16,7 +16,7 @@ import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 
 from onyx.configs.app_configs import (
     POSTGRES_HOST,
@@ -474,21 +474,23 @@ def test_upgrade_converges_in_the_migration_transaction(
 
 
 def test_upgrade_fails_cleanly_while_a_writer_holds_user_usage(
-    engine: Engine, monkeypatch: pytest.MonkeyPatch
+    engine: Engine,
 ) -> None:
     """A writer outlasts lock_timeout: the upgrade fails, its rollback leaves the
     indexes as they were, and a rerun after the writer ends completes."""
     _at_column_revision()
     start = _dedup_indexes(engine)
-    migration = _load_migration()
-    monkeypatch.setattr(migration, "LOCK_TIMEOUT", "100ms")
 
     with engine.connect() as writer:
         writer.execute(text("LOCK TABLE user_usage IN ROW EXCLUSIVE MODE"))
-        with pytest.raises(OperationalError):
-            _upgrade(engine, migration, commit=True)
+        with pytest.raises(DBAPIError, match="lock timeout"):
+            upgrade_postgres(
+                database="postgres", config_name="alembic", revision=INDEX_REVISION
+            )
         writer.rollback()
     assert _dedup_indexes(engine) == start
 
-    _upgrade(engine, migration, commit=True)
+    upgrade_postgres(
+        database="postgres", config_name="alembic", revision=INDEX_REVISION
+    )
     _assert_new_indexes_only(engine)
