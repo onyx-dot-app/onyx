@@ -5,7 +5,13 @@ import {
   parseToolKey,
 } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 
-import React, { useRef, useMemo, useEffect, useLayoutEffect } from "react";
+import React, {
+  useRef,
+  useMemo,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { cn } from "@opal/utils";
 import {
   Packet,
@@ -168,14 +174,15 @@ const AgentMessage = React.memo(function AgentMessage({
   disableTTS,
 }: AgentMessageProps) {
   // Returning to a mounted session restores its retained output immediately.
-  const mountedPrefix = useRef({ nodeId, count: rawPackets.length });
+  const [mountedPrefix, setMountedPrefix] = useState(() => ({
+    nodeId,
+    count: rawPackets.length,
+  }));
   const mounted =
-    mountedPrefix.current.nodeId === nodeId
-      ? mountedPrefix.current
+    mountedPrefix.nodeId === nodeId
+      ? mountedPrefix
       : { nodeId, count: rawPackets.length };
-  useEffect(() => {
-    mountedPrefix.current = mounted;
-  }, [mounted]);
+  if (mounted !== mountedPrefix) setMountedPrefix(mounted);
   const restoredPacketCount = Math.max(replayPacketCount, mounted.count);
   const t = useTranslations("chat.messages");
   const answerRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -204,42 +211,30 @@ const AgentMessage = React.memo(function AgentMessage({
 
   // Show preceding output in full before revealing an accepted user message.
   const visiblePacketCount = Math.max(restoredPacketCount, acceptedPacketCount);
-  const visiblePrefix = useRef<{
+  const lastVisiblePacket =
+    rawPackets[Math.min(visiblePacketCount, rawPackets.length) - 1];
+  // Kept until the last visible packet changes, so its identity is stable.
+  const [visiblePrefix, setVisiblePrefix] = useState<{
     nodeId: number;
     lastPacket: Packet | undefined;
     groups: Map<string, number>;
-  }>({ nodeId, lastPacket: undefined, groups: new Map() });
-  const lastVisiblePacket =
-    rawPackets[Math.min(visiblePacketCount, rawPackets.length) - 1];
-  const visibleGroups = useMemo(() => {
-    if (
-      visiblePrefix.current.nodeId === nodeId &&
-      visiblePrefix.current.lastPacket === lastVisiblePacket
-    ) {
-      return visiblePrefix.current.groups;
-    }
-    const groups = new Map<string, number>();
-    for (const packet of rawPackets.slice(0, visiblePacketCount)) {
-      const key = getToolKey(
-        packet.placement.turn_index,
-        packet.placement.tab_index
-      );
-      const textLength =
-        packet.obj.type === PacketType.MESSAGE_DELTA ||
-        packet.obj.type === PacketType.MESSAGE_START
-          ? (packet.obj.content?.length ?? 0)
-          : 0;
-      groups.set(key, (groups.get(key) ?? 0) + textLength);
-    }
-    return groups;
-  }, [nodeId, lastVisiblePacket, rawPackets, visiblePacketCount]);
-  useEffect(() => {
-    visiblePrefix.current = {
+  }>(() => ({
+    nodeId,
+    lastPacket: lastVisiblePacket,
+    groups: countVisibleText(rawPackets, visiblePacketCount),
+  }));
+  let visibleGroups = visiblePrefix.groups;
+  if (
+    visiblePrefix.nodeId !== nodeId ||
+    visiblePrefix.lastPacket !== lastVisiblePacket
+  ) {
+    visibleGroups = countVisibleText(rawPackets, visiblePacketCount);
+    setVisiblePrefix({
       nodeId,
       lastPacket: lastVisiblePacket,
       groups: visibleGroups,
-    };
-  }, [nodeId, lastVisiblePacket, visibleGroups]);
+    });
+  }
 
   // Apply pacing delays between different tool types for smoother visual transitions
   const { pacedTurnGroups, pacedDisplayGroups, pacedFinalAnswerComing } =
@@ -887,6 +882,27 @@ const AgentMessage = React.memo(function AgentMessage({
 }, arePropsEqual);
 
 export default AgentMessage;
+
+/** The text length of each group within the first `count` packets. */
+function countVisibleText(
+  rawPackets: Packet[],
+  count: number
+): Map<string, number> {
+  const groups = new Map<string, number>();
+  for (const packet of rawPackets.slice(0, count)) {
+    const key = getToolKey(
+      packet.placement.turn_index,
+      packet.placement.tab_index
+    );
+    const textLength =
+      packet.obj.type === PacketType.MESSAGE_DELTA ||
+      packet.obj.type === PacketType.MESSAGE_START
+        ? (packet.obj.content?.length ?? 0)
+        : 0;
+    groups.set(key, (groups.get(key) ?? 0) + textLength);
+  }
+  return groups;
+}
 
 /**
  * The section ends with a run, or with the images a run's last step made:

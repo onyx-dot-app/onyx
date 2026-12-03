@@ -2,15 +2,8 @@ import { type Locator, type Page, expect } from "@playwright/test";
 import { ensureOnboardingComplete } from "@tests/e2e/utils/chatActions";
 import { IntegrationCredentialsDialog } from "@tests/e2e/pages/IntegrationCredentialsDialog";
 
-export type IntegrationPageTab = "Overview" | "Actions";
-// The header shows the connection state; an expired connection also shows its
-// reason on Overview: pass the reason text to expectStatus.
-export type IntegrationStatusLabel =
-  | "Connected"
-  | "Not connected"
-  | "Not set up";
-
-/** One integration of a member at /app/customize/integrations/[id]. */
+/** One integration of a member at /app/customize/integrations/[id]: the
+ * header's Install or Uninstall, the "..." menu, then the actions. */
 export class CustomizeIntegrationPage {
   readonly page: Page;
   readonly credentials: IntegrationCredentialsDialog;
@@ -26,70 +19,42 @@ export class CustomizeIntegrationPage {
     await ensureOnboardingComplete(this.page);
   }
 
-  async goto(integrationId: number, tab?: IntegrationPageTab): Promise<void> {
-    const query = tab && tab !== "Overview" ? `?tab=${tab.toLowerCase()}` : "";
-    await this.page.goto(
-      `/app/customize/integrations/${integrationId}${query}`
-    );
-    await this.expectLoaded(tab);
+  async goto(integrationId: number): Promise<void> {
+    await this.page.goto(`/app/customize/integrations/${integrationId}`);
+    await this.expectLoaded();
   }
 
-  /** Waits for the integration to load: the header and tabs render together. */
-  async expectLoaded(tab: IntegrationPageTab = "Overview"): Promise<void> {
+  /** Waits for the integration: Advanced shows only once it loaded, not
+   * beside the fallback heading of the loading page. */
+  async expectLoaded(): Promise<void> {
     await expect(
-      this.page.getByRole("tab", { name: tab, exact: true })
-    ).toHaveAttribute("aria-selected", "true");
+      this.page
+        .locator("[data-main-container]")
+        .getByRole("button", { name: "Advanced", exact: true })
+    ).toBeVisible();
   }
 
-  async openTab(tab: IntegrationPageTab): Promise<void> {
-    const trigger = this.page.getByRole("tab", { name: tab, exact: true });
-    await trigger.click();
-    await expect(trigger).toHaveAttribute("aria-selected", "true");
-  }
-
-  integrationSwitch(integration: string): Locator {
-    return this.page.getByRole("switch", {
-      name: `Use ${integration}`,
-      exact: true,
-    });
-  }
-
-  /** The user's on/off switch on the Overview tab. On means on everywhere. */
-  async setEnabled(integration: string, enabled: boolean): Promise<void> {
-    const toggle = this.integrationSwitch(integration);
-    await expect(toggle).toBeEnabled();
-    if ((await toggle.getAttribute("aria-checked")) !== String(enabled))
-      await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-checked", String(enabled));
-  }
-
-  connectButton(integration: string): Locator {
+  /** Install also signs in: it opens the sign-in when one is needed. */
+  installButton(integration: string): Locator {
     return this.page.getByRole("button", {
-      name: `Connect ${integration}`,
+      name: `Install ${integration}`,
       exact: true,
     });
   }
 
-  reconnectButton(integration: string): Locator {
+  uninstallButton(integration: string): Locator {
     return this.page.getByRole("button", {
-      name: `Reconnect ${integration}`,
+      name: `Uninstall ${integration}`,
       exact: true,
     });
   }
 
-  disconnectButton(integration: string): Locator {
-    return this.page.getByRole("button", {
-      name: `Disconnect ${integration}`,
-      exact: true,
-    });
-  }
-
-  /** Clicks Connect in the page header. */
+  /** Clicks Install in the page header. */
   async startConnect(integration: string): Promise<void> {
-    await this.connectButton(integration).click();
+    await this.installButton(integration).click();
   }
 
-  /** Clicks Connect on an OAuth integration and returns the provider's
+  /** Clicks Install on an OAuth integration and returns the provider's
    * sign-in tab that Onyx opens. */
   async startOAuthConnect(integration: string): Promise<Page> {
     const tab = this.page.context().waitForEvent("page");
@@ -97,54 +62,87 @@ export class CustomizeIntegrationPage {
     return tab;
   }
 
-  /** Waits for the connection state in the header, or a reason on Overview. */
-  async expectStatus(status: IntegrationStatusLabel | string): Promise<void> {
-    await expect(this.page.getByText(status, { exact: true })).toBeVisible();
+  /** An installed integration that the user can use has Uninstall; one to
+   * install or sign in to has Install. */
+  async expectInstalled(
+    integration: string,
+    installed: boolean
+  ): Promise<void> {
+    await expect(
+      installed
+        ? this.uninstallButton(integration)
+        : this.installButton(integration)
+    ).toBeVisible();
+    await expect(
+      installed
+        ? this.installButton(integration)
+        : this.uninstallButton(integration)
+    ).toHaveCount(0);
   }
 
-  /** Opens the API key form, fills each field by label and connects. */
+  /** Text on the page, such as a status or the reason the user cannot use
+   * the integration. */
+  async expectText(text: string): Promise<void> {
+    await expect(this.page.getByText(text, { exact: true })).toBeVisible();
+  }
+
+  /** Installs with the API key form: fills each field by label and saves. */
   async connectWithCredentials(
     integration: string,
     fields: Record<string, string>
   ): Promise<void> {
     await this.startConnect(integration);
     await this.credentials.submit(fields);
-    await expect(this.disconnectButton(integration)).toBeVisible();
+    await this.expectInstalled(integration, true);
   }
 
-  async disconnect(integration: string): Promise<void> {
+  /** Installs an integration that needs no sign-in, or uninstalls one. */
+  async setEnabled(integration: string, enabled: boolean): Promise<void> {
     const response = this.page.waitForResponse(
       (candidate) =>
-        /\/api\/integrations\/\d+\/connection$/.test(
+        /\/api\/integrations\/\d+\/enabled$/.test(
           new URL(candidate.url()).pathname
-        ) && candidate.request().method() === "DELETE"
+        ) && candidate.request().method() === "PUT"
     );
-    await this.disconnectButton(integration).click();
+    await (
+      enabled
+        ? this.installButton(integration)
+        : this.uninstallButton(integration)
+    ).click();
     expect((await response).ok()).toBeTruthy();
-    await expect(this.connectButton(integration)).toBeVisible();
+    await this.expectInstalled(integration, enabled);
   }
 
-  alwaysAllowSwitch(action: string): Locator {
-    return this.page.getByRole("switch", {
-      name: `Don't ask me for ${action}`,
+  /** Uninstalls; it also removes the user's own sign-in. */
+  async uninstall(integration: string): Promise<void> {
+    await this.setEnabled(integration, false);
+  }
+
+  /** The Allow, Ask and Blocked choice of one action. */
+  actionChoice(action: string): Locator {
+    return this.page.getByRole("group", {
+      name: `How ${action} runs`,
       exact: true,
     });
   }
 
-  /** Saves the user's "Don't ask me" choice of one action on the Actions tab. */
+  /** Saves Allow, or back to Ask, as the user's choice of one action. */
   async setAlwaysAllow(action: string, allow: boolean): Promise<void> {
-    const toggle = this.alwaysAllowSwitch(action);
-    await expect(toggle).toBeEnabled();
-    if ((await toggle.getAttribute("aria-checked")) === String(allow)) return;
+    const button = this.actionChoice(action).getByRole("button", {
+      name: allow ? "Allow" : "Ask",
+      exact: true,
+    });
+    await expect(button).toBeEnabled();
+    if ((await button.getAttribute("aria-pressed")) === "true") return;
     const response = this.page.waitForResponse(
       (candidate) =>
         /\/api\/action-policies\/integration\/\d+$/.test(
           new URL(candidate.url()).pathname
         ) && candidate.request().method() === "PUT"
     );
-    await toggle.click();
+    await button.click();
     expect((await response).ok()).toBeTruthy();
-    await expect(toggle).toHaveAttribute("aria-checked", String(allow));
+    await expect(button).toHaveAttribute("aria-pressed", "true");
   }
 
   /** Opens "Share" from the "..." menu and adds one person by email. */

@@ -1,4 +1,10 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
 import AlwaysAllowList from "@/sections/plugins/AlwaysAllowList";
 import messages from "@/i18n/messages/en.json";
 import {
@@ -6,17 +12,18 @@ import {
   mockFetch,
   requestBody,
 } from "@tests/setup/integrationTestUtils";
-import type { MemberActionPolicies } from "@/lib/integrations/types";
+import type {
+  MemberActionPolicies,
+  PolicyValue,
+} from "@/lib/integrations/types";
 
 const URL_POLICIES = "/api/action-policies/integration/1";
-const switchName = messages.plugins.member.alwaysAllow.switch.label.replace(
-  "{name}",
-  "List issues"
-);
+const copy = messages.plugins.member.alwaysAllow;
+const choiceName = copy.choice.replace("{name}", "List issues");
 
 function policies(
   usersCanSave: boolean,
-  userPolicy: "allow" | null
+  userPolicy: PolicyValue | null
 ): MemberActionPolicies {
   return {
     users_can_save_always_allow: usersCanSave,
@@ -39,13 +46,46 @@ test("lets a user clear a saved grant after the admin stops new grants", async (
   const u = setupUser();
   render(<AlwaysAllowList integrationId={1} />);
 
-  const toggle = await screen.findByRole("switch", { name: switchName });
-  expect(toggle).toBeChecked();
-  expect(toggle).toBeEnabled();
-  await u.click(toggle);
+  const choice = await screen.findByRole("group", { name: choiceName });
+  expect(within(choice).getByRole("button", { name: "Allow" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await u.click(within(choice).getByRole("button", { name: "Ask" }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
-      actions: { list_issues: null },
+      actions: { list_issues: "ask" },
+    })
+  );
+});
+
+test("clicking the selected Allow of a saved grant saves nothing", async () => {
+  const fetchMock = mockFetch({ [URL_POLICIES]: policies(false, "allow") });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const choice = await screen.findByRole("group", { name: choiceName });
+  await u.click(within(choice).getByRole("button", { name: "Allow" }));
+
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
+    false
+  );
+});
+
+test("Ask on an action the admin asks for is saved as the user's own", async () => {
+  const fetchMock = mockFetch({
+    [URL_POLICIES]: policies(true, null),
+    [`PUT ${URL_POLICIES}`]: policies(true, "ask"),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const choice = await screen.findByRole("group", { name: choiceName });
+  await u.click(within(choice).getByRole("button", { name: "Ask" }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
+      actions: { list_issues: "ask" },
     })
   );
 });
@@ -54,8 +94,137 @@ test("offers no new grant when the admin stops new grants", async () => {
   mockFetch({ [URL_POLICIES]: policies(false, null) });
   render(<AlwaysAllowList integrationId={1} />);
 
-  await screen.findByText("List issues");
+  const choice = await screen.findByRole("group", { name: choiceName });
+  expect(within(choice).getByRole("button", { name: "Allow" })).toBeDisabled();
+  expect(within(choice).getByRole("button", { name: "Ask" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+});
+
+test("Set all allows every action the user can change in one save", async () => {
+  const fetchMock = mockFetch({
+    [URL_POLICIES]: {
+      users_can_save_always_allow: true,
+      actions: [
+        { ...makeAction({ effective_admin_policy: "ask" }), user_policy: null },
+        {
+          ...makeAction({
+            key: "create_issue",
+            display_name: "Create issue",
+            effective_admin_policy: "ask",
+          }),
+          user_policy: null,
+        },
+        {
+          ...makeAction({
+            key: "delete_issue",
+            display_name: "Delete issue",
+            effective_admin_policy: "blocked",
+          }),
+          user_policy: null,
+        },
+      ],
+    },
+    [`PUT ${URL_POLICIES}`]: policies(true, "allow"),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const setAll = await screen.findByRole("group", { name: copy.setAll.label });
+  await u.click(within(setAll).getByRole("button", { name: "Allow" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
+      actions: { list_issues: "allow", create_issue: "allow" },
+    })
+  );
+});
+
+test("Set all leaves out a saved grant that the server would reject", async () => {
+  const fetchMock = mockFetch({
+    [URL_POLICIES]: {
+      users_can_save_always_allow: false,
+      actions: [
+        {
+          ...makeAction({ effective_admin_policy: "ask" }),
+          user_policy: "allow",
+        },
+        {
+          ...makeAction({
+            key: "create_issue",
+            display_name: "Create issue",
+            effective_admin_policy: "allow",
+          }),
+          user_policy: "ask",
+        },
+      ],
+    },
+    [`PUT ${URL_POLICIES}`]: policies(false, "allow"),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const setAll = await screen.findByRole("group", { name: copy.setAll.label });
+  await u.click(within(setAll).getByRole("button", { name: "Allow" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
+      actions: { create_issue: "allow" },
+    })
+  );
+});
+
+test("a user can block an action the admin allows", async () => {
+  const fetchMock = mockFetch({
+    [URL_POLICIES]: {
+      users_can_save_always_allow: false,
+      actions: [
+        {
+          ...makeAction({ effective_admin_policy: "allow" }),
+          user_policy: null,
+        },
+      ],
+    },
+    [`PUT ${URL_POLICIES}`]: policies(false, "blocked"),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const choice = await screen.findByRole("group", { name: choiceName });
+  expect(within(choice).getByRole("button", { name: "Allow" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await u.click(within(choice).getByRole("button", { name: "Blocked" }));
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PUT", URL_POLICIES)).toEqual({
+      actions: { list_issues: "blocked" },
+    })
+  );
   expect(
-    screen.queryByRole("switch", { name: switchName })
-  ).not.toBeInTheDocument();
+    await within(choice).findByRole("button", { name: "Blocked" })
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("blocked actions are a count, not rows", async () => {
+  mockFetch({
+    [URL_POLICIES]: {
+      users_can_save_always_allow: true,
+      actions: [
+        { ...makeAction({ effective_admin_policy: "ask" }), user_policy: null },
+        {
+          ...makeAction({
+            key: "delete_issue",
+            display_name: "Delete issue",
+            effective_admin_policy: "blocked",
+          }),
+          user_policy: null,
+        },
+      ],
+    },
+  });
+  render(<AlwaysAllowList integrationId={1} />);
+
+  expect(await screen.findByText("List issues")).toBeVisible();
+  expect(screen.queryByText("Delete issue")).not.toBeInTheDocument();
+  expect(screen.getByText("1 action is blocked by your admin.")).toBeVisible();
 });

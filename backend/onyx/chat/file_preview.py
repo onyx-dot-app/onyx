@@ -27,6 +27,7 @@ from onyx.file_store.staging import delete_files_best_effort
 from onyx.microvm.agent_client import HostAgentError
 from onyx.microvm.daemon_client import SandboxDaemonError
 from onyx.microvm.lifecycle import SandboxVmUnusableError
+from onyx.server.features.sandbox.fair_use import SandboxBusyError
 from onyx.server.features.sandbox.harness_base import (
     RENDER_PREVIEW_BUDGET_SECONDS,
     RENDER_PREVIEW_MAX_INPUT_BYTES,
@@ -163,6 +164,7 @@ def convert_chat_file_preview_pdf(file_record: FileRecord) -> IO[bytes]:
         ) from e
     except (
         HostAgentError,
+        SandboxBusyError,
         SandboxDaemonError,
         SandboxProvisionContentionError,
         SandboxVmUnusableError,

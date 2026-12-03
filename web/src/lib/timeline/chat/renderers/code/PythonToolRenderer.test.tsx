@@ -1,4 +1,4 @@
-import { render, waitFor } from "@tests/setup/test-utils";
+import { render, screen, waitFor } from "@tests/setup/test-utils";
 import { PythonToolRenderer } from "@/lib/timeline/chat/renderers/code/PythonToolRenderer";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import {
@@ -36,3 +36,51 @@ test("escapes the code in highlighted lines", async () => {
   expect(container.querySelector("img")).toBeNull();
   expect(container.textContent).toContain(MALICIOUS_CODE);
 });
+
+test.each([
+  { stderr: "", error: false, title: "Ran Python" },
+  {
+    stderr: "ZeroDivisionError: division by zero",
+    error: false,
+    title: "Python code failed",
+  },
+  { stderr: "", error: true, title: "Python code failed" },
+])(
+  "a run with error output '$stderr' and error packet $error is titled $title",
+  ({ stderr, error, title }) => {
+    const placement = { turn_index: 0 };
+    const packets: PythonToolPacket[] = [
+      {
+        placement,
+        obj: { type: PacketType.PYTHON_TOOL_START, code: "print(1 / 0)" },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.PYTHON_TOOL_DELTA,
+          stdout: "",
+          stderr,
+          file_ids: [],
+        },
+      },
+    ];
+    if (error) packets.push({ placement, obj: { type: PacketType.ERROR } });
+    packets.push({ placement, obj: { type: PacketType.SECTION_END } });
+
+    render(
+      <PythonToolRenderer
+        packets={packets}
+        nestedCalls={[]}
+        state={{}}
+        onComplete={() => {}}
+        renderType={RenderType.COMPACT}
+        animate={false}
+        stopPacketSeen={false}
+      >
+        {(results) => <>{results[0]?.doneStatus}</>}
+      </PythonToolRenderer>
+    );
+
+    expect(screen.getByText(title)).toBeInTheDocument();
+  }
+);

@@ -14,7 +14,7 @@ from onyx.agents.events import (
     ToolStartEvent,
     ToolUpdateEvent,
 )
-from onyx.agents.tools import HumanToolAnswer, InputDecision
+from onyx.agents.tools import HumanToolAnswer, InputDecision, InputMode
 from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.models import (
     CitationMode,
@@ -86,7 +86,10 @@ from onyx.tools.tool_implementations.images.models import FinalImageGenerationRe
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
-from onyx.tools.tool_implementations.question.models import QuestionToolDetails
+from onyx.tools.tool_implementations.question.models import (
+    QuestionToolDetails,
+    ToolQuestion,
+)
 from onyx.tools.tool_implementations.question.shapes import (
     QUESTION_SHAPES_BY_NAME,
     QUESTION_TOOL_NAMES,
@@ -772,10 +775,8 @@ class ToolRenderer:
             return self.update(event.progress.details, event.progress.content)
         if isinstance(event, ToolEndEvent):
             return self.complete(event.result)
-        # Only the requests of the chat's tool approvals have cards
-        # (onyx/chat/tool_approvals.py).
         if not event.request.approval:
-            return []
+            return self._connect_request(event)
         obj: packets.ToolApprovalRequest | packets.ToolApprovalResolved
         if isinstance(event, InputRequiredEvent):
             # A program's call waits inside this call's card.
@@ -795,6 +796,28 @@ class ToolRenderer:
             obj = self.approval_resolved(
                 event.request.request_id, approval_outcome(event.answer)
             )
+        return [packets.Packet(placement=self.placement, obj=obj)]
+
+    def _connect_request(
+        self, event: InputRequiredEvent | InputEndedEvent
+    ) -> list[packets.Packet]:
+        """The card of a call that waits for the user to connect its
+        integration (tool_questions.py:open_connect_request), which carries
+        its question. No other request of a tool's own has a card."""
+        shown = event.request.display_arguments
+        if event.request.mode != InputMode.RESULT or shown is None:
+            return []
+        obj: packets.ToolQuestionRequest | packets.ToolQuestionResolved
+        if isinstance(event, InputRequiredEvent):
+            obj = packets.ToolQuestionRequest(
+                question_request_id=event.request.request_id,
+                tool_call_id=self.call.id,
+                questions=TypeAdapter(list[ToolQuestion]).validate_python(
+                    shown["questions"]
+                ),
+            )
+        else:
+            obj = question_resolved(event.request.request_id, event.answer)
         return [packets.Packet(placement=self.placement, obj=obj)]
 
     def approval_resolved(

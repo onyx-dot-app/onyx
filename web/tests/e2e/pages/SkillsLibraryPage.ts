@@ -14,8 +14,9 @@ export class SkillsLibraryPage {
     this.page = page;
   }
 
+  /** The installed skills, where the user's own skills are. */
   async goto(): Promise<void> {
-    await this.page.goto(SKILLS_PATH);
+    await this.page.goto(`${SKILLS_PATH}/installed`);
     await expect(this.page.getByLabel("admin-page-title")).toHaveText("Skills");
   }
 
@@ -76,25 +77,27 @@ export class SkillsLibraryPage {
   async openVersionsTab(): Promise<void> {
     await this.page.getByRole("tab", { name: "Versions" }).click();
     await expect(
-      this.page.getByRole("table", { name: "Skill versions" })
+      this.page.getByRole("listitem", { name: /^Version \d+$/ }).first()
     ).toBeVisible();
   }
 
   versionRow(versionNumber: number): Locator {
-    return this.page.getByRole("row", {
-      name: `Preview version ${versionNumber}`,
+    return this.page.getByRole("listitem", {
+      name: `Version ${versionNumber}`,
+      exact: true,
     });
   }
 
-  async expectCardUnpublishedChanges(
-    name: string,
-    shown: boolean
-  ): Promise<void> {
-    const badge = this.card(name).getByText("Unpublished changes", {
-      exact: true,
-    });
-    if (shown) await expect(badge).toBeVisible();
-    else await expect(badge).toHaveCount(0);
+  /** The skill page names the live version when it is not the current one. */
+  async expectLiveVersion(version: number | null): Promise<void> {
+    const live = this.page.getByText(/is live for your organization/);
+    if (version === null) await expect(live).toHaveCount(0);
+    else
+      await expect(
+        this.page.getByText(`v${version} is live for your organization`, {
+          exact: false,
+        })
+      ).toBeVisible();
   }
 
   get publishUpdateButton(): Locator {
@@ -116,14 +119,5 @@ export class SkillsLibraryPage {
 
   async expectToast(text: string): Promise<void> {
     await expect(this.page.getByText(text, { exact: true })).toBeVisible();
-  }
-
-  async backToList(): Promise<void> {
-    // The Customize sidebar has a "Skills" link too; use the page's own.
-    await this.page
-      .locator("[data-main-container]")
-      .getByRole("link", { name: "Skills", exact: true })
-      .click();
-    await expect(this.page).toHaveURL(/\/app\/customize\/skills$/);
   }
 }

@@ -9,7 +9,7 @@ test.describe("GitHub marketplaces", () => {
     const api = await FakeMarketplacesApi.install(page);
     const marketplaces = new MarketplacesPage(page);
 
-    await marketplaces.openAddDialog();
+    await marketplaces.openAddForm();
     await marketplaces.enterSource({
       repository: "acme/plugins",
       folder: "catalog",
@@ -33,16 +33,16 @@ test.describe("GitHub marketplaces", () => {
     ]);
     await marketplaces.add();
 
-    await expect(page).toHaveURL(/\/app\/customize\/plugins#marketplaces$/);
-    await marketplaces.expectRow("acme/plugins", [
-      "acme/plugins/catalog@main",
+    await marketplaces.expectDetail([
+      "acme/plugins",
+      "catalog",
+      "main",
       "Personal",
-      "2 plugins",
       "Synced",
     ]);
 
-    await marketplaces.syncNow("acme/plugins");
-    await marketplaces.expectRow("acme/plugins", ["2 plugins", "Synced"]);
-    expect(api.syncRequests).toHaveLength(1);
+    await marketplaces.syncNow();
+    await expect.poll(() => api.syncRequests.length).toBe(1);
+    await marketplaces.expectDetail(["Synced"]);
   });
 });

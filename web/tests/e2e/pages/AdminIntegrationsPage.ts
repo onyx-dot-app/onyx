@@ -4,7 +4,8 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 /** The rows of the Add menu on an integrations list. */
 export type AddIntegrationKind = "MCP server" | "Custom API";
 
-/** The integration catalog at /admin/integrations and its add modal. */
+/** The integrations at /admin/integrations and the add form, a page of its
+ * own. */
 export class AdminIntegrationsPage {
   readonly page: Page;
   readonly addButton: Locator;
@@ -18,7 +19,7 @@ export class AdminIntegrationsPage {
   constructor(page: Page) {
     this.page = page;
     this.addButton = page.getByRole("button", { name: "Add", exact: true });
-    this.addForm = page.getByRole("dialog");
+    this.addForm = page.locator("[data-main-container]");
     this.nameInput = this.addForm.getByRole("textbox", {
       name: "Name",
       exact: true,
@@ -51,18 +52,18 @@ export class AdminIntegrationsPage {
     await expect(this.page.getByRole("table")).toBeVisible();
   }
 
-  /** Opens the add modal from a row of the Add menu. */
+  /** Opens the add form from a row of the Add menu. */
   async openAdd(kind: AddIntegrationKind): Promise<void> {
     await this.addButton.click();
     await this.page.getByRole("menuitem", { name: kind, exact: true }).click();
-    await expect(this.addForm).toBeVisible();
+    await expect(this.page).toHaveURL(/\/integrations\/new(?:\?.*)?$/);
   }
 
   async cancelAdd(): Promise<void> {
     await this.addForm
       .getByRole("button", { name: "Cancel", exact: true })
       .click();
-    await expect(this.addForm).toBeHidden();
+    await expect(this.page).not.toHaveURL(/\/integrations\/new/);
   }
 
   /** Step 1 to step 2: Onyx checks the URL, then shows the sign-in. */
@@ -132,14 +133,18 @@ export class AdminIntegrationsPage {
     ).toBeVisible();
   }
 
-  /** Opens the catalog from the Add menu and picks one app. */
-  async pickFromCatalog(app: string): Promise<void> {
-    await this.addButton.click();
+  /** Opens the add form of a catalog app from its card in the Customize
+   * catalog, where a manager adds one. */
+  async openPreset(app: string): Promise<void> {
+    await this.page.goto("/app/customize/integrations");
+    await this.page.getByRole("searchbox", { name: "Search" }).fill(app);
+    // An added integration of the same name can also be a card.
     await this.page
-      .getByRole("menuitem", { name: "From catalog", exact: true })
+      .getByRole("region", { name: "Onyx", exact: true })
+      .getByRole("button", { name: `Add ${app}`, exact: true })
+      .first()
       .click();
-    await expect(this.addForm).toBeVisible();
-    await this.addForm.getByRole("button", { name: app, exact: true }).click();
+    await expect(this.page).toHaveURL(/\/integrations\/new\?preset=/);
     await expect(
       this.addForm.getByRole("button", { name: "Add", exact: true })
     ).toBeVisible();
@@ -243,7 +248,8 @@ export class AdminIntegrationsPage {
       .click();
     const created = await response;
     expect(created.ok(), await created.text()).toBeTruthy();
-    await expect(this.page).toHaveURL(/\/admin\/integrations\/\d+(?:\?.*)?$/);
+    // The admin panel and Customize each open their own detail page.
+    await expect(this.page).toHaveURL(/\/integrations\/\d+(?:\?.*)?$/);
     const match = new URL(this.page.url()).pathname.match(/\/(\d+)$/);
     if (!match?.[1]) throw new Error("Integration detail URL has no id");
     return Number(match[1]);
@@ -255,8 +261,14 @@ export class AdminIntegrationsPage {
       .filter({ has: this.page.getByText(name, { exact: true }) });
   }
 
+  /** The list shows ten rows a page, so a row is found by search. */
+  private async find(name: string): Promise<Locator> {
+    await this.searchInput.fill(name);
+    return this.row(name);
+  }
+
   async expectIntegrationVisible(name: string): Promise<void> {
-    await expect(this.row(name)).toBeVisible();
+    await expect(await this.find(name)).toBeVisible();
   }
 
   async expectIntegrationAbsent(name: string | RegExp): Promise<void> {
@@ -266,17 +278,20 @@ export class AdminIntegrationsPage {
   }
 
   async openIntegration(name: string): Promise<void> {
-    await this.row(name).click();
+    await (await this.find(name)).click();
     await expect(this.page).toHaveURL(/\/admin\/integrations\/\d+(?:\?.*)?$/);
   }
 
   /** A manager with no access of their own sees the reason on the row. */
   async expectNoAccess(name: string): Promise<void> {
-    await expect(this.row(name).getByText(/^No access:/)).toBeVisible();
+    await expect(
+      (await this.find(name)).getByText(/^No access:/)
+    ).toBeVisible();
   }
 
+  /** The row's install setting: a button that opens the choices. */
   installSetting(name: string): Locator {
-    return this.page.getByRole("combobox", {
+    return this.page.getByRole("button", {
       name: `Install setting of ${name}`,
       exact: true,
     });
@@ -285,6 +300,7 @@ export class AdminIntegrationsPage {
   /** Sets the company install setting from the list, for example
    * "Required" or "Available to install". */
   async setInstallSetting(name: string, label: string): Promise<void> {
+    await this.find(name);
     const select = this.installSetting(name);
     await expect(select).toBeEnabled();
     const response = this.page.waitForResponse(
@@ -298,6 +314,6 @@ export class AdminIntegrationsPage {
       .getByRole("option", { name: new RegExp(`^${label}`) })
       .click();
     expect((await response).ok()).toBeTruthy();
-    await expect(select).toHaveValue(label);
+    await expect(select).toHaveText(new RegExp(`^${label}`));
   }
 }

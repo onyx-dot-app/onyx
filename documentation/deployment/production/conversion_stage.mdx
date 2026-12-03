@@ -28,6 +28,10 @@ To convert more files at the same time, add `docconversion` replicas.
 The chart deploys the `celery-worker-docconversion` Deployment with one replica. To set the number of replicas,
 set `celery_worker_docconversion.replicaCount`.
 
+The worker is in Onyx v6.0.0 and later. The chart reads `celery_shared.image.tag`,
+or `global.version` when that tag is not set. If the tag is an earlier release, the chart does not deploy the worker,
+and the `replicaCount` and `autoscaling` values have no effect.
+
 ```yaml values.yaml
 celery_worker_docconversion:
   replicaCount: 3

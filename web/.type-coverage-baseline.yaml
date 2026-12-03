@@ -51,7 +51,7 @@ packages:
   src/ee/providers: 99.3
   src/ee/sections: 100
   src/ee/views: 99.7
-  src/hooks: 98.6
+  src/hooks: 98.7
   src/i18n: 99.2
   src/i18n/messages: 100
   src/layouts: 100
@@ -97,6 +97,7 @@ packages:
   src/lib/plugins: 100
   src/lib/projects: 99.7
   src/lib/sandbox: 100
+  src/lib/sandbox-status: 100
   src/lib/scheduledTasks: 100
   src/lib/search: 99.2
   src/lib/searchFilters: 98.4
@@ -145,12 +146,12 @@ packages:
   src/sections/integrations: 100
   src/sections/knowledge: 99.6
   src/sections/marketplaces: 100
-  src/sections/modals: 99.5
+  src/sections/modals: 99.4
   src/sections/model-selector: 99.9
   src/sections/oauth: 100
   src/sections/oauth-provider: 100
   src/sections/output-panel: 100
-  src/sections/plugins: 99.9
+  src/sections/plugins: 100
   src/sections/scheduledTasks: 99.6
   src/sections/settings: 100
   src/sections/sidebar: 99.3

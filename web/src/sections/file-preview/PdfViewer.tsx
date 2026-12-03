@@ -156,7 +156,13 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState({ width: 612, height: 792 });
   const [zoom, setZoom] = useState<Zoom>("width");
-  const thumbnails = useThumbnailColumn();
+  // Destructured: the compiler reads an object holding a ref callback as a ref
+  const {
+    observePreview,
+    previewWidth,
+    show: showThumbnails,
+    toggle: toggleThumbnails,
+  } = useThumbnailColumn();
   const thumbnailWidth = useThumbnailWidth();
   const viewportRef = useRef<HTMLDivElement>(null);
   const thumbnailColumn = useRef<HTMLDivElement>(null);
@@ -268,8 +274,8 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
             })}
             page={pageNumber}
             pageCount={pageCount}
-            showThumbnails={thumbnails.show}
-            onToggleThumbnails={thumbnails.toggle}
+            showThumbnails={showThumbnails}
+            onToggleThumbnails={toggleThumbnails}
             onPageChange={selectPage}
           >
             <Section flexDirection="row" width="fit" gap={0.5}>
@@ -322,7 +328,7 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
             </Section>
           </DocumentToolbar>
           <Section
-            ref={thumbnails.observePreview}
+            ref={observePreview}
             flexDirection="row"
             alignItems="stretch"
             gap={0}
@@ -331,8 +337,8 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
             <PreviewSidebar
               label={t("pdf.thumbnails.resize")}
               initialWidth={THUMBNAIL_COLUMN_WIDTH}
-              previewWidth={thumbnails.previewWidth}
-              hidden={!thumbnails.show}
+              previewWidth={previewWidth}
+              hidden={!showThumbnails}
             >
               <div
                 ref={thumbnailColumn}

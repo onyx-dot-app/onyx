@@ -1,0 +1,250 @@
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
+import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import { requestBody } from "@tests/setup/integrationTestUtils";
+import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
+import {
+  PENDING_QUESTION,
+  type ToolQuestionStatus,
+} from "@/lib/chat/toolQuestions";
+import {
+  PacketType,
+  type ToolQuestionRequest,
+} from "@/app/app/services/streamingModels";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { followChatStream } from "@/lib/chat/settleChatSession";
+import type { MemberIntegration } from "@/lib/integrations/types";
+
+jest.mock("@/lib/chat/settleChatSession", () => ({
+  ...jest.requireActual("@/lib/chat/settleChatSession"),
+  followChatStream: jest.fn(),
+}));
+jest.mock("@/lib/chat/sessionReadiness", () => ({
+  fetchSettledChatSession: jest.fn(),
+  readChatSessionStatus: jest.fn(),
+  waitForChatResponseEnd: jest.fn(),
+}));
+
+const mockIntegrations: { current: MemberIntegration[] } = { current: [] };
+const mockReread: { current: () => void } = { current: () => {} };
+jest.mock("@/lib/integrations/hooks", () => ({
+  // The card reads the list again when `mockReread` runs, as after a sign-in.
+  useMemberIntegrations: () => {
+    const [, reread] = jest
+      .requireActual("react")
+      .useReducer((count: number) => count + 1, 0);
+    mockReread.current = reread;
+    return { data: mockIntegrations.current };
+  },
+}));
+// The card's status read: the list as it is now, or a failure.
+const mockRead: { current: () => Promise<unknown> } = {
+  current: async () => mockIntegrations.current,
+};
+// One function, as SWR gives: a new one each render would rerun the read.
+const mockMutate = () => mockRead.current();
+jest.mock("swr", () => ({
+  ...jest.requireActual("swr"),
+  useSWRConfig: () => ({ mutate: mockMutate }),
+}));
+jest.mock("@/sections/plugins/IntegrationConnectButton", () => ({
+  __esModule: true,
+  default: ({ integration }: { integration: MemberIntegration }) => (
+    <button type="button">Connect {integration.name}</button>
+  ),
+}));
+
+const request: ToolQuestionRequest = {
+  type: PacketType.TOOL_QUESTION_REQUEST,
+  question_request_id: "connect-1",
+  tool_call_id: "call-1",
+  questions: [
+    {
+      id: "connect",
+      header: "Connect",
+      question: "Connect Linear to continue.",
+      options: [
+        { label: "Connect", description: "Sign in to Linear." },
+        { label: "Not now", description: "Continue without Linear." },
+      ],
+      multi_select: false,
+      connect: { integration_id: 1, name: "Linear" },
+    },
+  ],
+};
+
+function Harness({ ended }: { ended?: ToolQuestionStatus }) {
+  const status = useToolRequestUi((state) =>
+    state.localAnswers.get(request.question_request_id)
+  );
+  return (
+    <ToolQuestionCard
+      question={{
+        turnIndex: 1,
+        request,
+        status: ended ?? status ?? PENDING_QUESTION,
+      }}
+    />
+  );
+}
+
+/** The answers that the card posted for the request. */
+function posted(fetchSpy: jest.SpyInstance): unknown {
+  return requestBody(
+    fetchSpy,
+    "POST",
+    "/api/chat/question-requests/connect-1/answers"
+  );
+}
+
+function answered() {
+  return jest.spyOn(global, "fetch").mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({
+          question_request_id: "connect-1",
+          continuation: { stream_id: 900, response_ids: [82] },
+        }),
+        { status: 200 }
+      )
+  );
+}
+
+beforeEach(() => {
+  mockIntegrations.current = [makeMemberIntegration()];
+  mockRead.current = async () => mockIntegrations.current;
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  jest.mocked(followChatStream).mockReset();
+});
+afterEach(() => jest.restoreAllMocks());
+
+test("a connect request shows the connect card, not the agent's options", async () => {
+  render(<Harness />);
+  expect(screen.getByText("Connect Linear to continue")).toBeInTheDocument();
+  // The connect button shows once the card has read the status again.
+  expect(
+    await screen.findByRole("button", { name: "Connect Linear" })
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+});
+
+test("Not now answers the request and follows the response", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  render(<Harness />);
+  await user.click(screen.getByRole("button", { name: "Not now" }));
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      { question_id: "connect", option_labels: ["Not now"], user_note: null },
+    ],
+  });
+  // The step says how the request ended, so the card shows nothing.
+  expect(screen.queryByTestId("tool-connect-card")).not.toBeInTheDocument();
+});
+
+test("the response continues once the integration becomes connected", async () => {
+  const fetchSpy = answered();
+  render(<Harness />);
+  await screen.findByRole("button", { name: "Connect Linear" });
+  // The status read after the card showed must land before the sign-in.
+  await act(async () => {});
+  mockIntegrations.current = [
+    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+  ];
+  act(() => mockReread.current());
+  await waitFor(() => expect(followChatStream).toHaveBeenCalledTimes(1));
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      { question_id: "connect", option_labels: ["Connect"], user_note: null },
+    ],
+  });
+});
+
+test("a sign-in that already works waits for the user's Continue", async () => {
+  const fetchSpy = answered();
+  mockIntegrations.current = [
+    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+  ];
+  const user = setupUser();
+  render(<Harness />);
+  const proceed = await screen.findByRole("button", { name: "Continue" });
+  expect(fetchSpy).not.toHaveBeenCalled();
+  await user.click(proceed);
+  await waitFor(() => expect(followChatStream).toHaveBeenCalledTimes(1));
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      { question_id: "connect", option_labels: ["Connect"], user_note: null },
+    ],
+  });
+});
+
+test("a failed status read offers a retry, not a stale Continue", async () => {
+  mockIntegrations.current = [
+    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+  ];
+  mockRead.current = async () => {
+    throw new Error("offline");
+  };
+  const user = setupUser();
+  render(<Harness />);
+  expect(
+    await screen.findByText("Could not check the connection.")
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  mockRead.current = async () => mockIntegrations.current;
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  expect(
+    await screen.findByRole("button", { name: "Continue" })
+  ).toBeInTheDocument();
+});
+
+test("a sign-in that lands while Not now is sent does not send Connect", async () => {
+  let finish: (response: Response) => void = () => {};
+  const fetchSpy = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      () => new Promise<Response>((resolve) => (finish = resolve))
+    );
+  const user = setupUser();
+  render(<Harness />);
+  await screen.findByRole("button", { name: "Connect Linear" });
+  await act(async () => {});
+  await user.click(screen.getByRole("button", { name: "Not now" }));
+  mockIntegrations.current = [
+    makeMemberIntegration({ status: { state: "connected", reason: null } }),
+  ];
+  act(() => mockReread.current());
+  await act(async () => {});
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  await act(async () =>
+    finish(
+      new Response(
+        JSON.stringify({
+          question_request_id: "connect-1",
+          continuation: null,
+        }),
+        { status: 200 }
+      )
+    )
+  );
+});
+
+test("a request that ended shows no card", () => {
+  const { container } = render(<Harness ended={{ kind: "cancelled" }} />);
+  expect(container).toBeEmptyDOMElement();
+});

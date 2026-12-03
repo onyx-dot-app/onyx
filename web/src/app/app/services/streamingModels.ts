@@ -157,6 +157,9 @@ export interface Stop extends BaseObj {
 
 export interface SectionEnd extends BaseObj {
   type: "section_end";
+  /** Set by the client on an end that it adds itself, for a call that a stop
+   * or a later step cut off. The server never sends it. */
+  synthetic?: boolean;
 }
 
 export interface PacketError extends BaseObj {
@@ -809,6 +812,12 @@ export interface ToolQuestionOption {
   description: string;
 }
 
+/** The integration that a connect request asks the user to connect. */
+export interface ConnectTarget {
+  integration_id: number;
+  name: string;
+}
+
 export interface ToolQuestion {
   id: string;
   /** A short label, at most 12 characters. */
@@ -818,6 +827,9 @@ export interface ToolQuestion {
   options: ToolQuestionOption[];
   /** The user can choose several options; otherwise at most one. */
   multi_select: boolean;
+  /** Set on the one question of a connect request: its card connects this
+   * integration, and its two options are the outcomes. */
+  connect?: ConnectTarget | null;
 }
 
 /**
