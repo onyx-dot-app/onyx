@@ -6,14 +6,14 @@ import requests
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.security.models import configured_server_ssrf_params
 from onyx.tools.tool_implementations.web_search.models import (
     WebSearchProvider,
     WebSearchResult,
 )
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
-from onyx.utils.url import SSRFException, validate_outbound_http_url
-from shared_configs.configs import MULTI_TENANT
+from onyx.utils.url import SSRFException, mount_ssrf_guard
 
 logger = setup_logger()
 
@@ -56,6 +56,9 @@ class FirecrawlSearchClient(WebSearchProvider):
         self._tbs = _normalize_tbs(tbs)
         self._location = _normalize_location(location)
         self._country = _normalize_country(country)
+        self._session = mount_ssrf_guard(
+            requests.Session(), configured_server_ssrf_params(allow_loopback=True)
+        )
 
     def _build_request_body(self, query: str) -> dict[str, Any]:
         body: dict[str, Any] = {
@@ -85,12 +88,12 @@ class FirecrawlSearchClient(WebSearchProvider):
         }
 
         try:
-            response = requests.post(
+            response = self._session.post(
                 self._base_url,
                 headers=headers,
                 json=body,
                 timeout=self._timeout_seconds,
-                # A redirect would skip the base_url check and resend the key.
+                # A redirect would resend the key to another host.
                 allow_redirects=False,
             )
         except requests.RequestException as exc:
@@ -129,13 +132,10 @@ class FirecrawlSearchClient(WebSearchProvider):
         return _parse_results(data)
 
     def search(self, query: str) -> list[WebSearchResult]:
-        if MULTI_TENANT:
-            try:
-                validate_outbound_http_url(self._base_url)
-            except SSRFException as exc:
-                raise ValueError(f"Firecrawl base_url is not allowed: {exc}") from exc
         try:
             return self._search_with_retries(query)
+        except SSRFException as exc:
+            raise ValueError(f"Firecrawl base_url is not allowed: {exc}") from exc
         except RetryableFirecrawlSearchError as exc:
             raise ValueError(str(exc)) from exc
 

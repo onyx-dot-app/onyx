@@ -216,9 +216,7 @@ def users(
 
 def _save_images(file_ids: list[str], session: ChatSession, count: int) -> None:
     """Save images the way the image tool does after generating them."""
-    file_ids.extend(
-        save_files(urls=[], base64_files=[_PNG] * count, chat_session_id=session.id)
-    )
+    file_ids.extend(save_files(base64_files=[_PNG] * count, chat_session_id=session.id))
 
 
 def test_counts_the_images_saved_in_the_users_own_sessions(

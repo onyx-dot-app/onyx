@@ -1,10 +1,11 @@
 import functools
 import ipaddress
 import socket
+import ssl
 import sys
 import threading
 import unicodedata
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
 from urllib.parse import (
@@ -17,8 +18,15 @@ from urllib.parse import (
     urlunsplit,
 )
 
+import anyio
+import httpcore
+import httpx
 import requests
 import urllib3
+from anyio import to_thread
+from httpcore._backends.anyio import AnyIOBackend
+from httpx._config import DEFAULT_LIMITS
+from httpx._types import CertTypes
 from requests.adapters import HTTPAdapter
 from requests.utils import select_proxy
 from urllib3.connection import HTTPConnection, HTTPSConnection
@@ -885,6 +893,301 @@ def mount_ssrf_guard(
             ),
         )
     return session
+
+
+def _httpx_allowed_addresses(
+    host: str, port: int, policy: OutboundSSRFParams
+) -> list[str]:
+    """``_resolve_allowed`` for httpx: a failed lookup raises httpcore's
+    ``ConnectError``, which httpx reports as ``httpx.ConnectError`` like any
+    unknown host."""
+    try:
+        return _resolve_allowed(host, port, policy)
+    except socket.gaierror as e:
+        raise httpcore.ConnectError(f"Failed to resolve '{host}' ({e})") from e
+
+
+class _SSRFGuardBackend(httpcore.NetworkBackend):
+    """Connects only to addresses ``policy`` allows, from the one resolution
+    it checked. httpcore runs TLS against the request hostname separately, so
+    SNI and certificate checks are unchanged."""
+
+    def __init__(self, policy: OutboundSSRFParams) -> None:
+        self._policy = policy
+        self._backend = httpcore.SyncBackend()
+
+    def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
+    ) -> httpcore.NetworkStream:
+        addresses = _httpx_allowed_addresses(host, port, self._policy)
+        for address in addresses[:-1]:
+            try:
+                return self._backend.connect_tcp(
+                    address, port, timeout, local_address, socket_options
+                )
+            except (httpcore.ConnectError, httpcore.ConnectTimeout):
+                continue
+        return self._backend.connect_tcp(
+            addresses[-1], port, timeout, local_address, socket_options
+        )
+
+    def sleep(self, seconds: float) -> None:
+        self._backend.sleep(seconds)
+
+
+class _SSRFGuardAsyncBackend(httpcore.AsyncNetworkBackend):
+    """The async ``_SSRFGuardBackend``; DNS runs in a worker thread."""
+
+    def __init__(self, policy: OutboundSSRFParams) -> None:
+        self._policy = policy
+        self._backend = AnyIOBackend()
+
+    async def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
+    ) -> httpcore.AsyncNetworkStream:
+        # The lookup and every address share the connect timeout, as in
+        # AnyIO's own connect_tcp. Each address gets an equal share of what
+        # is left, so one that drops packets cannot spend the whole budget.
+        deadline = None if timeout is None else anyio.current_time() + timeout
+        try:
+            with anyio.fail_after(timeout):
+                addresses = await to_thread.run_sync(
+                    _httpx_allowed_addresses,
+                    host,
+                    port,
+                    self._policy,
+                    abandon_on_cancel=True,
+                )
+                for index, address in enumerate(addresses):
+                    share = (
+                        None
+                        if deadline is None
+                        else (deadline - anyio.current_time())
+                        / (len(addresses) - index)
+                    )
+                    try:
+                        return await self._backend.connect_tcp(
+                            address, port, share, local_address, socket_options
+                        )
+                    except (httpcore.ConnectError, httpcore.ConnectTimeout):
+                        if index == len(addresses) - 1:
+                            raise
+                raise AssertionError("_httpx_allowed_addresses returns an address")
+        except TimeoutError as e:
+            raise httpcore.ConnectTimeout(f"Connecting to '{host}' timed out") from e
+
+    async def sleep(self, seconds: float) -> None:
+        await self._backend.sleep(seconds)
+
+
+def _proxied_request(
+    request: httpx.Request, policy: OutboundSSRFParams
+) -> httpx.Request:
+    """The request to send through a proxy. An http request goes to a checked
+    IPv4 address in place of its host, with the original Host header, so the
+    proxy cannot resolve the host to another address. httpcore writes an IPv6
+    proxy target without brackets, so a host with only IPv6 addresses keeps
+    its name, as does an https tunnel, whose host TLS verifies. Either way the
+    host's addresses are checked first."""
+    host = request.url.host
+    port = request.url.port or (443 if request.url.scheme == "https" else 80)
+    try:
+        addresses = _httpx_allowed_addresses(host, port, policy)
+    except httpcore.ConnectError as e:
+        raise httpx.ConnectError(str(e), request=request) from e
+    ipv4 = [address for address in addresses if ":" not in address]
+    if request.url.scheme == "https" or not ipv4:
+        return request
+    return httpx.Request(
+        request.method,
+        request.url.copy_with(host=ipv4[0]),
+        headers=request.headers,
+        stream=request.stream,
+        extensions=request.extensions,
+    )
+
+
+class SSRFGuardTransport(httpx.HTTPTransport):
+    """An httpx transport that reaches only the destinations ``policy`` allows.
+    A direct connection goes to an address checked at connect time. Through a
+    proxy it resolves the host once; see ``_proxied_request``. httpx sends
+    each redirect hop through the transport, so hops are checked."""
+
+    def __init__(
+        self,
+        policy: OutboundSSRFParams,
+        *,
+        proxy: httpx.Proxy | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(proxy=proxy, **kwargs)
+        self._policy = policy
+        self._proxied = proxy is not None
+        if proxy is None:
+            if not isinstance(self._pool, httpcore.ConnectionPool):
+                raise TypeError("Expected a direct connection pool")
+            self._pool._network_backend = _SSRFGuardBackend(policy)
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        validate_outbound_http_url(
+            str(request.url), **self._policy._asdict(), resolve_dns=False
+        )
+        if self._proxied:
+            request = _proxied_request(request, self._policy)
+        return super().handle_request(request)
+
+
+class SSRFGuardAsyncTransport(httpx.AsyncHTTPTransport):
+    """The async ``SSRFGuardTransport``."""
+
+    def __init__(
+        self,
+        policy: OutboundSSRFParams,
+        *,
+        proxy: httpx.Proxy | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(proxy=proxy, **kwargs)
+        self._policy = policy
+        self._proxied = proxy is not None
+        if proxy is None:
+            if not isinstance(self._pool, httpcore.AsyncConnectionPool):
+                raise TypeError("Expected a direct connection pool")
+            self._pool._network_backend = _SSRFGuardAsyncBackend(policy)
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        validate_outbound_http_url(
+            str(request.url), **self._policy._asdict(), resolve_dns=False
+        )
+        if self._proxied:
+            # The lookup blocks, and counts against the connect timeout.
+            connect_timeout = request.extensions.get("timeout", {}).get("connect")
+            try:
+                with anyio.fail_after(connect_timeout):
+                    request = await to_thread.run_sync(
+                        _proxied_request,
+                        request,
+                        self._policy,
+                        abandon_on_cancel=True,
+                    )
+            except TimeoutError as e:
+                raise httpx.ConnectTimeout(
+                    f"Resolving '{request.url.host}' timed out", request=request
+                ) from e
+        return await super().handle_async_request(request)
+
+
+class SSRFGuardClient(httpx.Client):
+    """An httpx client whose requests, redirects and environment proxies
+    included, reach only the destinations ``policy`` allows."""
+
+    def __init__(self, policy: OutboundSSRFParams, **kwargs: Any) -> None:
+        if "transport" in kwargs or "mounts" in kwargs:
+            raise TypeError("An SSRF-guarded client builds its own transports")
+        self._ssrf_policy = policy
+        super().__init__(**kwargs)
+
+    def _init_transport(
+        self,
+        verify: ssl.SSLContext | str | bool = True,
+        cert: CertTypes | None = None,
+        trust_env: bool = True,
+        http1: bool = True,
+        http2: bool = False,
+        limits: httpx.Limits = DEFAULT_LIMITS,
+        transport: httpx.BaseTransport | None = None,  # noqa: ARG002
+    ) -> httpx.BaseTransport:
+        return SSRFGuardTransport(
+            self._ssrf_policy,
+            verify=verify,
+            cert=cert,
+            trust_env=trust_env,
+            http1=http1,
+            http2=http2,
+            limits=limits,
+        )
+
+    def _init_proxy_transport(
+        self,
+        proxy: httpx.Proxy,
+        verify: ssl.SSLContext | str | bool = True,
+        cert: CertTypes | None = None,
+        trust_env: bool = True,
+        http1: bool = True,
+        http2: bool = False,
+        limits: httpx.Limits = DEFAULT_LIMITS,
+    ) -> httpx.BaseTransport:
+        return SSRFGuardTransport(
+            self._ssrf_policy,
+            proxy=proxy,
+            verify=verify,
+            cert=cert,
+            trust_env=trust_env,
+            http1=http1,
+            http2=http2,
+            limits=limits,
+        )
+
+
+class SSRFGuardAsyncClient(httpx.AsyncClient):
+    """The async ``SSRFGuardClient``."""
+
+    def __init__(self, policy: OutboundSSRFParams, **kwargs: Any) -> None:
+        if "transport" in kwargs or "mounts" in kwargs:
+            raise TypeError("An SSRF-guarded client builds its own transports")
+        self._ssrf_policy = policy
+        super().__init__(**kwargs)
+
+    def _init_transport(
+        self,
+        verify: ssl.SSLContext | str | bool = True,
+        cert: CertTypes | None = None,
+        trust_env: bool = True,
+        http1: bool = True,
+        http2: bool = False,
+        limits: httpx.Limits = DEFAULT_LIMITS,
+        transport: httpx.AsyncBaseTransport | None = None,  # noqa: ARG002
+    ) -> httpx.AsyncBaseTransport:
+        return SSRFGuardAsyncTransport(
+            self._ssrf_policy,
+            verify=verify,
+            cert=cert,
+            trust_env=trust_env,
+            http1=http1,
+            http2=http2,
+            limits=limits,
+        )
+
+    def _init_proxy_transport(
+        self,
+        proxy: httpx.Proxy,
+        verify: ssl.SSLContext | str | bool = True,
+        cert: CertTypes | None = None,
+        trust_env: bool = True,
+        http1: bool = True,
+        http2: bool = False,
+        limits: httpx.Limits = DEFAULT_LIMITS,
+    ) -> httpx.AsyncBaseTransport:
+        return SSRFGuardAsyncTransport(
+            self._ssrf_policy,
+            proxy=proxy,
+            verify=verify,
+            cert=cert,
+            trust_env=trust_env,
+            http1=http1,
+            http2=http2,
+            limits=limits,
+        )
 
 
 _BODY_CHUNK_BYTES = 64 * 1024

@@ -16,6 +16,7 @@ from onyx.integrations.service import validate_openapi_definition
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.server.features.tool.api import ValidateToolRequest, validate_tool
+from onyx.server.security import models as security_models
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.tools.models import CustomToolCallSummary, DynamicSchemaInfo, ToolContext
 from onyx.tools.tool_implementations import http_request
@@ -66,6 +67,7 @@ def _set_ssrf_level(
     settings.ssrf_protection_level = level
     monkeypatch.setattr(http_request, "get_security_settings", lambda: settings)
     monkeypatch.setattr(http_request, "MULTI_TENANT", multi_tenant)
+    monkeypatch.setattr(security_models, "MULTI_TENANT", multi_tenant)
 
 
 @pytest.fixture(autouse=True)

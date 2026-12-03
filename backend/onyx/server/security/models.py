@@ -6,8 +6,16 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from typing_extensions import Self
 
 from onyx.db.enums import IncognitoRecordMode
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.audit import AuditEventCategory
-from onyx.utils.url import BLOCKED_HOSTNAMES, OutboundSSRFParams
+from onyx.utils.url import (
+    BLOCKED_HOSTNAMES,
+    OutboundSSRFParams,
+    SSRFException,
+    validate_outbound_http_url,
+)
+from shared_configs.configs import MULTI_TENANT
 
 
 class SSRFProtectionLevel(str, Enum):
@@ -103,6 +111,40 @@ def ssrf_error_hint(url: str, error: Exception) -> str:
     if not ip.is_global:
         return _SSRF_HINT_SET_ALLOW_PRIVATE
     return ""
+
+
+def configured_server_ssrf_params(*, allow_loopback: bool) -> OutboundSSRFParams:
+    """Policy for servers an admin configures by URL: custom tools and the base
+    URLs of LLM, embedding, rerank, decision, image generation, voice, tracing
+    and web search providers. Multi-tenant blocks every internal target.
+    Self-hosted allows private hosts, allows loopback when ``allow_loopback``,
+    and always blocks link-local and cloud metadata."""
+    if MULTI_TENANT:
+        return OutboundSSRFParams(
+            allow_private_network=False,
+            block_loopback_and_link_local=True,
+            block_link_local_only=False,
+        )
+    return OutboundSSRFParams(
+        allow_private_network=True,
+        block_loopback_and_link_local=not allow_loopback,
+        block_link_local_only=allow_loopback,
+    )
+
+
+def validate_provider_base_url(url: str | None, *, field: str) -> str | None:
+    """Return the stripped provider base URL, or refuse one that
+    ``configured_server_ssrf_params`` does not allow as a field error. For
+    providers whose SDK cannot take an SSRF-guarded client, so the URL is
+    checked when it is saved and tested."""
+    if not url:
+        return url
+    try:
+        return validate_outbound_http_url(
+            url, **configured_server_ssrf_params(allow_loopback=True)._asdict()
+        )
+    except (SSRFException, ValueError) as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, f"Invalid {field}: {e}")
 
 
 def outbound_allow_private_network(level: SSRFProtectionLevel) -> bool:

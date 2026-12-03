@@ -18,7 +18,10 @@ from onyx.integrations.call_credentials import (
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.models import CallCredentials
 from onyx.llm.models import ToolResult
-from onyx.server.security.models import SSRFProtectionLevel
+from onyx.server.security.models import (
+    SSRFProtectionLevel,
+    configured_server_ssrf_params,
+)
 from onyx.server.security.store import get_security_settings
 from onyx.tools.models import CustomToolCallSummary, CustomToolErrorInfo
 from onyx.utils.logger import setup_logger
@@ -43,19 +46,10 @@ def tool_request_ssrf_params() -> OutboundSSRFParams:
 
     Self-hosted allows private ranges at every level, VALIDATE_ALL included, so
     admins can call internal APIs. This is an accepted risk (ENG-4421)."""
-    if MULTI_TENANT:
-        return OutboundSSRFParams(
-            allow_private_network=False,
-            block_loopback_and_link_local=True,
-            block_link_local_only=False,
-        )
-    ssrf_disabled = (
-        get_security_settings().ssrf_protection_level == SSRFProtectionLevel.DISABLED
-    )
-    return OutboundSSRFParams(
-        allow_private_network=True,
-        block_loopback_and_link_local=not ssrf_disabled,
-        block_link_local_only=ssrf_disabled,
+    return configured_server_ssrf_params(
+        allow_loopback=not MULTI_TENANT
+        and get_security_settings().ssrf_protection_level
+        == SSRFProtectionLevel.DISABLED
     )
 
 

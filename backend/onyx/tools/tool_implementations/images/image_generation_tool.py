@@ -339,7 +339,6 @@ class ImageGenerationTool(Tool):
         invocation.cancellation.check()
         # Save files and create GeneratedImage objects
         file_ids = save_files(
-            urls=[],
             base64_files=[img.image_data for img in image_generation_responses],
             chat_session_id=self._chat_session_id,
         )
