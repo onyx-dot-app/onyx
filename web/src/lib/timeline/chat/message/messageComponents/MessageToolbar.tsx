@@ -371,9 +371,8 @@ export default function MessageToolbar({
             />
           )}
 
-          {/* The model control comes last, so its unfolding moves no other button */}
-          {/* Read-only model label where the regenerate selector is not
-                available, so the answer still shows which model answered. */}
+          {/* The model control comes last, so its unfolding moves no other
+                button. It is a read-only label where regenerate is unavailable. */}
           {readOnlyModelName && (
             <SelectButton
               chevron
