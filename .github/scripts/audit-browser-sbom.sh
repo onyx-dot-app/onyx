@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
-# Scan the browser shipped in the image, independently of Debian's inventory.
+# Scan a browser shipped in an image through its CycloneDX inventory,
+# independently of Debian's inventory.
+#
+# usage: audit-browser-sbom.sh <image> <inventory path in the image> [--require-stable]
+# --require-stable also fails when the browser is not the current stable Chrome.
 set -euo pipefail
 
 image="$1"
+sbom="$2"
+require_stable="${3:-}"
 inventory="$(mktemp -d)"
 container=""
 cleanup() {
@@ -11,18 +17,20 @@ cleanup() {
 }
 trap cleanup EXIT
 container="$(docker create "$image")"
-docker cp "$container:/opt/chrome/browser.cdx.json" "$inventory/browser.cdx.json"
-# New Chrome advisories can precede the vulnerability database's CPE ranges.
-# Require the current stable release as well as a clean vulnerability scan.
+docker cp "$container:$sbom" "$inventory/browser.cdx.json"
 installed="$(jq -er '
   .components | select(length == 1) | .[0]
   | select(.name == "chrome" and .cpe == ("cpe:2.3:a:google:chrome:" + .version + ":*:*:*:*:*:*:*"))
   | .version
 ' "$inventory/browser.cdx.json")"
-latest="$("$(dirname "$0")/chrome-stable-version.sh")"
-if [ "$installed" != "$latest" ]; then
-  echo "Sandbox Chrome ${installed} is not current stable ${latest}; run .github/scripts/update-sandbox-browser.sh on install-browser.sh." >&2
-  exit 1
+if [ "$require_stable" = --require-stable ]; then
+  # New Chrome advisories can precede the vulnerability database's CPE ranges.
+  # Require the current stable release as well as a clean vulnerability scan.
+  latest="$("$(dirname "$0")/chrome-stable-version.sh")"
+  if [ "$installed" != "$latest" ]; then
+    echo "Sandbox Chrome ${installed} is not current stable ${latest}; run .github/scripts/update-sandbox-browser.sh on install-browser.sh." >&2
+    exit 1
+  fi
 fi
 docker_args=(--rm --env GRYPE_CHECK_FOR_APP_UPDATE=false)
 if [ -n "${SSL_CERT_FILE:-}" ]; then
