@@ -8,6 +8,8 @@ from fastapi import UploadFile
 from starlette.datastructures import Headers
 
 from onyx.configs.constants import FileOrigin
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.server.documents.connector import upload_files
 
 
@@ -106,3 +108,104 @@ def test_upload_multiple_zips_rejected_when_unzip_false(
 
     with pytest.raises(Exception, match="Only one zip file"):
         upload_files([zip1, zip2], FileOrigin.CONNECTOR, unzip=False)
+
+
+# ---------------------------------------------------------------------------
+# The playground's limit on one connector file
+# ---------------------------------------------------------------------------
+
+
+def _zip_of(members: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, content in members.items():
+            zf.writestr(name, content)
+    return buf.getvalue()
+
+
+@patch("onyx.server.documents.connector.CONNECTOR_FILE_MAX_BYTES", 10)
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_a_connector_file_over_the_limit_is_refused_before_anything_is_saved(
+    mock_get_store: MagicMock,
+) -> None:
+    small = _make_upload_file(b"ok", "small.txt", "text/plain")
+    large = _make_upload_file(b"x" * 11, "large.txt", "text/plain")
+
+    with pytest.raises(OnyxError) as raised:
+        upload_files([small, large], FileOrigin.CONNECTOR_FILE_UPLOAD)
+
+    assert raised.value.error_code == OnyxErrorCode.PAYLOAD_TOO_LARGE
+    assert "large.txt" in raised.value.detail
+    mock_get_store.return_value.save_file.assert_not_called()
+
+
+@patch("onyx.server.documents.connector.CONNECTOR_FILE_MAX_BYTES", 10)
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_each_file_in_a_zip_counts_on_its_own(mock_get_store: MagicMock) -> None:
+    upload = _make_upload_file(
+        _zip_of({"a.txt": b"x" * 10, "big.txt": b"x" * 11}),
+        "bundle.zip",
+        "application/zip",
+    )
+
+    with pytest.raises(OnyxError) as raised:
+        upload_files([upload], FileOrigin.CONNECTOR)
+
+    assert "big.txt" in raised.value.detail
+    mock_get_store.return_value.save_file.assert_not_called()
+
+
+@patch("onyx.server.documents.connector.CONNECTOR_FILE_MAX_BYTES", 10)
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_files_at_the_limit_are_saved(mock_get_store: MagicMock) -> None:
+    mock_get_store.return_value.save_file.side_effect = lambda **kwargs: (
+        f"id-{kwargs['display_name']}"
+    )
+    upload = _make_upload_file(
+        _zip_of({"a.txt": b"x" * 10, "b.txt": b"y" * 10}),
+        "bundle.zip",
+        "application/zip",
+    )
+
+    result = upload_files([upload], FileOrigin.CONNECTOR)
+
+    assert sorted(result.file_names) == ["a.txt", "b.txt"]
+
+
+@patch("onyx.server.documents.connector.CONNECTOR_FILE_MAX_BYTES", 10)
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_chat_files_are_not_held_to_the_connector_limit(
+    mock_get_store: MagicMock,
+) -> None:
+    mock_get_store.return_value.save_file.return_value = "id"
+    upload = _make_upload_file(b"x" * 11, "notes.txt", "text/plain")
+
+    result = upload_files([upload], FileOrigin.USER_FILE)
+
+    assert result.file_paths == ["id"]
+
+
+@patch("onyx.server.documents.connector.CONNECTOR_FILE_MAX_BYTES", None)
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_no_limit_off_the_playground(mock_get_store: MagicMock) -> None:
+    mock_get_store.return_value.save_file.return_value = "id"
+    upload = _make_upload_file(b"x" * 11, "large.txt", "text/plain")
+
+    assert upload_files([upload], FileOrigin.CONNECTOR).file_paths == ["id"]
+
+
+@patch("onyx.server.documents.connector.CONNECTOR_FILE_MAX_BYTES", 10)
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_the_zip_metadata_file_counts_too(mock_get_store: MagicMock) -> None:
+    """Its name starts with a dot, but it is saved, so it is held to the limit."""
+    upload = _make_upload_file(
+        _zip_of({".onyx_metadata.json": b"[" + b" " * 10 + b"]", "a.txt": b"x"}),
+        "bundle.zip",
+        "application/zip",
+    )
+
+    with pytest.raises(OnyxError) as raised:
+        upload_files([upload], FileOrigin.CONNECTOR)
+
+    assert ".onyx_metadata.json" in raised.value.detail
+    mock_get_store.return_value.save_file.assert_not_called()

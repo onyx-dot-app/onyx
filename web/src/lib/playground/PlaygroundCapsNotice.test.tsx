@@ -67,6 +67,32 @@ describe("playground caps notice", () => {
     ).toBeInTheDocument();
   });
 
+  test("adds the file size limit on the File connector form", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ connectors: { used: 2, limit: 5 }, connector_file_mb: 100 }}
+        source={ValidSources.File}
+      />
+    );
+    expect(screen.getByText(/2 of 5 connectors/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/each uploaded file may be up to 100 MB/)
+    ).toBeInTheDocument();
+  });
+
+  test("shows the file size limit alone while a File connector is edited", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ connector_file_mb: 100 }}
+        source={ValidSources.File}
+      />
+    );
+    expect(
+      screen.getByText(/each uploaded file may be up to 100 MB/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/connectors/)).not.toBeInTheDocument();
+  });
+
   test("renders nothing off the playground", () => {
     const { container } = render(<PlaygroundCapsNotice caps={{}} />);
     expect(container).toBeEmptyDOMElement();
