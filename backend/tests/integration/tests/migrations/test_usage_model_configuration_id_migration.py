@@ -624,21 +624,26 @@ def test_upgrade_rebuilds_while_a_writer_updates_a_backfilled_row(
     writer_pid: list[int] = []
     updated = threading.Event()
     release = threading.Event()
+    writer_errors: list[BaseException] = []
 
     def write() -> None:
-        with engine.connect() as writer:
-            writer_pid.append(
-                writer.execute(text("SELECT pg_backend_pid()")).scalar_one()
-            )
-            writer.execute(
-                text("UPDATE user_usage SET output_tokens = 1 WHERE id = :id"),
-                {"id": backfilled},
-            )
-            updated.set()
-            release.wait(timeout=30)
-            writer.rollback()
+        try:
+            with engine.connect() as writer:
+                writer_pid.append(
+                    writer.execute(text("SELECT pg_backend_pid()")).scalar_one()
+                )
+                writer.execute(text("SET lock_timeout = '30s'"))
+                writer.execute(
+                    text("UPDATE user_usage SET output_tokens = 1 WHERE id = :id"),
+                    {"id": backfilled},
+                )
+                updated.set()
+                release.wait(timeout=30)
+                writer.rollback()
+        except BaseException as e:
+            writer_errors.append(e)
 
-    writer_thread = threading.Thread(target=write)
+    writer_thread = threading.Thread(target=write, daemon=True)
     real_lock_wait = migration_lock_wait.with_bounded_lock_wait
 
     def write_before_the_rebuild(
@@ -679,8 +684,10 @@ def test_upgrade_rebuilds_while_a_writer_updates_a_backfilled_row(
         )
     finally:
         release.set()
-        writer_thread.join(timeout=30)
+        if writer_thread.is_alive():
+            writer_thread.join(timeout=30)
 
+    assert writer_errors == []
     assert len(sleeps) == 1
     _assert_new_indexes_only(engine)
     assert _usage_model_id(engine, backfilled) is not None

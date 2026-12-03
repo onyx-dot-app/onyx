@@ -79,8 +79,8 @@ def upgrade() -> None:
         )
     )
     # Release the backfill's row locks before the next revision rebuilds the
-    # indexes. A writer that holds user_usage and waits on a backfilled row
-    # would otherwise block every attempt of the rebuild.
+    # indexes. A writer that holds a lock on user_usage and waits on a
+    # backfilled row would otherwise block every attempt of the rebuild.
     op.get_bind().commit()
 
 
