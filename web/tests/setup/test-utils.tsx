@@ -5,6 +5,8 @@ import { SWRConfig } from "swr";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { NextIntlClientProvider } from "next-intl";
 import englishMessages from "@/i18n/messages/en.json";
+import { DEFAULT_SETTINGS } from "@/lib/settings/hooks";
+import { SWR_KEYS } from "@/lib/swr-keys";
 export { makeProvider } from "./llmProviderTestUtils";
 export {
   makeConnectorRow,
@@ -35,12 +37,24 @@ function AllTheProviders({ children, swrConfig = {} }: AllProvidersProps) {
         provider: () => new Map(),
         // Disable error retries in tests for faster failures
         shouldRetryOnError: false,
+        // Serve app settings without a request. `useSettings` does not
+        // revalidate cached data, so it never fetches them.
+        fallback: {
+          [SWR_KEYS.settings]: {
+            ...DEFAULT_SETTINGS,
+            ee_features_enabled: false,
+          },
+        },
         // Merge any custom SWR config passed from tests
         ...swrConfig,
       }}
     >
       {/* Tests always render the English catalog, matching the app default. */}
-      <NextIntlClientProvider locale="en" messages={englishMessages}>
+      <NextIntlClientProvider
+        timeZone="UTC"
+        locale="en"
+        messages={englishMessages}
+      >
         <TooltipPrimitive.Provider>{children}</TooltipPrimitive.Provider>
       </NextIntlClientProvider>
     </SWRConfig>

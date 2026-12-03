@@ -18,7 +18,7 @@ import { DEFAULT_LOCALE } from "@/i18n/config";
 
 const SETTINGS_ERROR_RETRY_INTERVAL = 5_000;
 
-const DEFAULT_SETTINGS: Settings = {
+export const DEFAULT_SETTINGS: Settings = {
   auto_scroll: true,
   application_status: ApplicationStatus.ACTIVE,
   gpu_enabled: false,
