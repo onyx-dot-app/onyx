@@ -18,6 +18,12 @@ export interface ChatContext {
    * as a per-user or short-lived token. Onyx does not save them.
    */
   mcpHeaders?: Record<string, string>;
+  /**
+   * Headers that the proxy adds to this user's chat requests to Onyx. An
+   * agent's tool argument override reads one with `{{header.Name}}`, so the
+   * model cannot change the value, for example the user's Pendo visitor ID.
+   */
+  requestHeaders?: Record<string, string>;
 }
 
 export interface ProxyHooks {

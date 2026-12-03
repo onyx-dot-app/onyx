@@ -48,6 +48,11 @@ export function verifyHs256Jwt(
     if (header.alg !== "HS256") return null;
     if (typeof claims.sub !== "string" || !claims.sub) return null;
     if (typeof claims.exp !== "number" || claims.exp <= nowSeconds) return null;
+    // A token is not valid before its `nbf` time (RFC 7519).
+    const { nbf } = claims as { nbf?: unknown };
+    if (nbf !== undefined && (typeof nbf !== "number" || nbf > nowSeconds)) {
+      return null;
+    }
     return { sub: claims.sub, exp: claims.exp };
   } catch {
     return null;

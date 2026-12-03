@@ -87,16 +87,11 @@ async function readJsonBody(request: IncomingMessage): Promise<JsonObject> {
 async function buildUpstreamBody(
   request: IncomingMessage,
   route: Route,
-  user: EndUser,
   config: ProxyConfig,
-  hooks: ProxyHooks
+  chatContext: ChatContext
 ): Promise<string | undefined> {
   if (!route.rewriteBody) return undefined;
   const body = await readJsonBody(request);
-  const chatContext: ChatContext =
-    route.usesChatContext && hooks.getChatContext
-      ? await hooks.getChatContext(user)
-      : {};
   try {
     return JSON.stringify(route.rewriteBody({ body, config, chatContext }));
   } catch (error) {
@@ -113,7 +108,8 @@ async function forward(
   url: URL,
   route: Route,
   body: string | undefined,
-  config: ProxyConfig
+  config: ProxyConfig,
+  extraHeaders: Record<string, string>
 ): Promise<void> {
   // Stop the Onyx request when the widget goes away mid-stream.
   const upstreamAbort = new AbortController();
@@ -121,7 +117,14 @@ async function forward(
     if (!response.writableFinished) upstreamAbort.abort();
   });
 
+  // The proxy's own headers win over the hook's.
   const headers: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(extraHeaders).map(([name, value]) => [
+        name.toLowerCase(),
+        value,
+      ])
+    ),
     authorization: `Bearer ${config.onyxApiKey}`,
   };
   if (body !== undefined) headers["content-type"] = "application/json";
@@ -197,9 +200,21 @@ async function handle(
   }
   if (!user) throw new HttpError(401, "Not authenticated");
 
-  const body = await buildUpstreamBody(request, route, user, config, hooks);
+  const chatContext: ChatContext =
+    route.usesChatContext && hooks.getChatContext
+      ? await hooks.getChatContext(user)
+      : {};
+  const body = await buildUpstreamBody(request, route, config, chatContext);
   console.log(`widget-proxy: ${request.method} ${url.pathname} user=${user.id}`);
-  await forward(request, response, url, route, body, config);
+  await forward(
+    request,
+    response,
+    url,
+    route,
+    body,
+    config,
+    chatContext.requestHeaders ?? {}
+  );
 }
 
 export function createProxyServer(

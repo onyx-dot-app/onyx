@@ -26,6 +26,11 @@ describe("verifyHs256Jwt", () => {
     assert.equal(verifyHs256Jwt(token({ exp: NOW - 1 }), SECRET, NOW), null);
   });
 
+  it("rejects a token before its nbf time", () => {
+    assert.equal(verifyHs256Jwt(token({ nbf: NOW + 1 }), SECRET, NOW), null);
+    assert.notEqual(verifyHs256Jwt(token({ nbf: NOW }), SECRET, NOW), null);
+  });
+
   it("rejects a token whose payload was changed", () => {
     const [header, , signature] = token({}).split(".");
     const forgedPayload = Buffer.from(
