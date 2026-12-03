@@ -112,9 +112,15 @@ export class CustomizePage {
       return;
     }
     if (state === "no_access") {
-      // The catalog loads after the search field shows.
+      // The catalog loads after the search field shows; a failed load shows
+      // no cards either, so it must not count as absent.
       await expect(
         this.page.getByText("Loading …", { exact: true })
+      ).toHaveCount(0);
+      await expect(
+        this.page.getByText("Could not load your integrations.", {
+          exact: true,
+        })
       ).toHaveCount(0);
       await expect(this.integrationRow(name)).toHaveCount(0);
       return;
