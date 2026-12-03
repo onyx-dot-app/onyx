@@ -33,13 +33,13 @@
     // Opt in to compiler rules individually after auditing their diagnostics.
     "react/error-boundaries": "off",
     "react/globals": "off",
-    "react/immutability": "off",
+    "react/immutability": "error",
     "react/incompatible-library": "off",
-    "react/preserve-manual-memoization": "off",
-    "react/purity": "off",
-    "react/refs": "off",
+    "react/preserve-manual-memoization": "error",
+    "react/purity": "error",
+    "react/refs": "error",
     "react/set-state-in-effect": "off",
-    "react/set-state-in-render": "off",
+    "react/set-state-in-render": "error",
     "react/static-components": "off",
     "react/use-memo": "off",
     "react/void-use-memo": "off",
@@ -55,7 +55,6 @@
     "react-doctor/effect-needs-cleanup": "error",
     "react-doctor/no-effect-with-fresh-deps": "error",
     "react-doctor/aria-role": "error",
-    "react-doctor/no-ref-current-in-render": "error",
     "react-doctor/no-impure-state-updater": "error",
     "react-doctor/no-layout-property-animation": "error",
     "anti-slop/no-chained-type-assertions": "error",
@@ -667,6 +666,94 @@
       ],
       "rules": {
         "anti-slop/require-test-skip-reason": "warn"
+      }
+    },
+    // React Compiler baseline. Remove a file once it is clean for that rule. Never add one.
+    {
+      "files": [
+        "lib/opal/src/components/inputs/dropdowns/single/components.tsx",
+        "lib/opal/src/icons/progress-ring.tsx",
+        "src/app/admin/billing/page.tsx",
+        "src/components/EditableStringFieldDisplay.tsx",
+        "src/components/tools/CSVContent.tsx",
+        "src/hooks/useChatSessionController.ts",
+        "src/lib/chatScroll/components/ScrollContainerContext.tsx",
+        "src/lib/timeline/chat/message/MultiModelResponseView.tsx",
+        "src/providers/VoiceModeProvider.tsx",
+        "src/sections/chat/ChatUI.tsx",
+        "src/sections/modals/NewTeamModal.tsx",
+        "src/sections/modals/languageModels/BifrostModal.tsx",
+        "src/sections/modals/languageModels/NebiusTokenfactoryModal.tsx",
+        "src/sections/modals/languageModels/PortkeyModal.tsx"
+      ],
+      "rules": {
+        "react/immutability": "warn"
+      }
+    },
+    {
+      "files": [
+        "lib/opal/src/components/shadow-div/components.tsx",
+        "src/lib/connectors/checks/hooks.ts",
+        "src/lib/timeline/chat/message/MultiModelResponseView.tsx",
+        "src/lib/timeline/chat/renderers/postgres/PostgresToolRenderer.tsx",
+        "src/sections/modals/skills/ShareSkillModal.tsx",
+        "src/sections/model-selector/ModelSelector.tsx",
+        "src/views/admin/WebSearchPage/index.tsx",
+        "src/views/admin/connectors/CatalogPage.tsx"
+      ],
+      "rules": {
+        "react/preserve-manual-memoization": "warn"
+      }
+    },
+    {
+      "files": [
+        "src/app/admin/billing/BillingDetailsView.tsx",
+        "src/ee/hooks/useHookExecutionLogs.ts",
+        "src/lib/auth/hooks.ts",
+        "src/lib/timeline/chat/AgentTimeline.tsx",
+        "src/lib/timeline/chat/message/Resubmit.tsx",
+        "src/sections/usage/AnalyticsChart.tsx",
+        "src/views/admin/ServiceStatusPage/SearchActivityCard.tsx"
+      ],
+      "rules": {
+        "react/purity": "warn"
+      }
+    },
+    {
+      "files": [
+        "lib/opal/src/components/buttons/button/label.tsx",
+        "lib/opal/src/components/dropdown/hooks.ts",
+        "lib/opal/src/components/inputs/chrono/input-date-picker/components.tsx",
+        "lib/opal/src/components/inputs/chrono/input-time/components.tsx",
+        "lib/opal/src/components/inputs/numbers/input-currency/components.tsx",
+        "lib/opal/src/components/inputs/uploads/UploadControl.tsx",
+        "lib/opal/src/components/presence/components.tsx",
+        "lib/opal/src/components/searchable-table/components.tsx",
+        "lib/opal/src/components/tag/components.tsx",
+        "lib/opal/src/navigation/hooks.ts",
+        "src/app/app/components/files/images/InMessageImage.tsx",
+        "src/ee/views/admin/HooksPage/HookStatusPopover.tsx",
+        "src/hooks/__tests__/useContentEditable.undo.test.tsx",
+        "src/lib/agents/components/ShareAgentModal.tsx",
+        "src/lib/common/components.tsx",
+        "src/lib/timeline/chat/hooks/usePacedTurnGroups.ts",
+        "src/lib/timeline/chat/hooks/usePacketProcessor.ts",
+        "src/lib/timeline/chat/message/messageComponents/AgentMessage.tsx",
+        "src/lib/timeline/chat/message/messageComponents/ToolApprovalCard.tsx",
+        "src/lib/timeline/chat/message/messageComponents/ToolQuestionCard.tsx",
+        "src/lib/timeline/chat/message/messageComponents/markdownUtils.tsx",
+        "src/lib/timeline/chat/message/messageComponents/renderers/MessageTextRenderer.tsx",
+        "src/lib/timeline/components/bodies/SearchChipList.tsx",
+        "src/refresh-components/commandmenu/CommandMenu.tsx",
+        "src/sections/chat/ChatUI.tsx",
+        "src/sections/chat/browser/BrowserSurface.tsx",
+        "src/sections/file-preview/PdfViewer.tsx",
+        "src/sections/scheduledTasks/TaskActionPolicies.tsx",
+        "src/views/AppPage.tsx",
+        "src/views/admin/connectors/ConnectorDetailPage/StatusCard.tsx"
+      ],
+      "rules": {
+        "react/refs": "warn"
       }
     }
   ],

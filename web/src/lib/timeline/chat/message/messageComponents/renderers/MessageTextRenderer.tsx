@@ -305,7 +305,6 @@ export const MessageTextRenderer: MessageRenderer<
   // other `state` fields flow through a ref, so a typewriter tick does not
   // invalidate reconciliation of the markdown subtree.
   const stateRef = useRef(state);
-  // oxlint-disable-next-line react-doctor/no-ref-current-in-render -- render-phase mirror keeps markdownComponents identities stable (see block comment above)
   stateRef.current = state;
   // Finished answer blocks are memoized and re-render only when these
   // components change, so new citation data must change their identity.
