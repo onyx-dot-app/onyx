@@ -3655,6 +3655,11 @@ class ChatSession(Base):
     tool_options: Mapped[ToolOptions | None] = mapped_column(
         PydanticType(ToolOptions), nullable=True
     )
+    # The last request header values that the agent's tool argument
+    # overrides read, by lowercase name. Turns the server starts use them.
+    tool_argument_headers: Mapped[dict[str, str] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
+    )
     # When the user stopped the chat; queued turns wait until the next turn starts.
     queue_paused_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

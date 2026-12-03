@@ -4,7 +4,7 @@ An overview can be found in the README.md file in this directory.
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 from functools import partial
 from uuid import UUID
@@ -16,6 +16,7 @@ from onyx.agents.models import RunStatus
 from onyx.auth.permissions import has_global_permission
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.chat.argument_headers import turn_argument_headers__no_commit
 from onyx.chat.chat_processing_checker import (
     ADMISSION_CACHE_TIMEOUT_S,
     ChatTurnAdmission,
@@ -301,6 +302,7 @@ def prepare_chat_turn(
     litellm_additional_headers: dict[str, str] | None = None,
     custom_tool_additional_headers: dict[str, str] | None = None,
     mcp_headers: dict[str, str] | None = None,
+    request_headers: Mapping[str, str] | None = None,
     slack_context: SlackContext | None = None,
     additional_context: str | None = None,
     queued_turn: QueuedChatTurn | None = None,
@@ -384,6 +386,12 @@ def prepare_chat_turn(
                 or not record_mode_persists_content(chat_session.incognito_record_mode)
             ):
                 approval_mode = ApprovalMode.NO_APPROVER
+            argument_headers = turn_argument_headers__no_commit(
+                db_session,
+                chat_session,
+                request_headers,
+                save=record_mode_persists_content(chat_session.incognito_record_mode),
+            )
             # Reserve the session before model setup or changes to its message tree.
             if handed_admission is not None:
                 admission.check_owner(chat_session.id)
@@ -1061,6 +1069,7 @@ def prepare_chat_turn(
             litellm_additional_headers=litellm_additional_headers,
             custom_tool_additional_headers=custom_tool_additional_headers,
             mcp_headers=mcp_headers,
+            argument_headers=argument_headers,
             approval_mode=approval_mode,
             resumed_response_id=resumed_response_id,
             request_rebuild=request_rebuild,
@@ -1438,6 +1447,7 @@ def _stream_chat_turn(
     litellm_additional_headers: dict[str, str] | None = None,
     custom_tool_additional_headers: dict[str, str] | None = None,
     mcp_headers: dict[str, str] | None = None,
+    request_headers: Mapping[str, str] | None = None,
     additional_context: str | None = None,
     slack_context: SlackContext | None = None,
     response_future: Future[ChatResponseOutcome] | None = None,
@@ -1462,6 +1472,7 @@ def _stream_chat_turn(
             litellm_additional_headers=litellm_additional_headers,
             custom_tool_additional_headers=custom_tool_additional_headers,
             mcp_headers=mcp_headers,
+            request_headers=request_headers,
             slack_context=slack_context,
             additional_context=additional_context,
             approval_mode=approval_mode,
@@ -1516,6 +1527,7 @@ def handle_stream_message_objects(
     litellm_additional_headers: dict[str, str] | None = None,
     custom_tool_additional_headers: dict[str, str] | None = None,
     mcp_headers: dict[str, str] | None = None,
+    request_headers: Mapping[str, str] | None = None,
     additional_context: str | None = None,
     slack_context: SlackContext | None = None,
     response_future: Future[ChatResponseOutcome] | None = None,
@@ -1535,6 +1547,7 @@ def handle_stream_message_objects(
         litellm_additional_headers=litellm_additional_headers,
         custom_tool_additional_headers=custom_tool_additional_headers,
         mcp_headers=mcp_headers,
+        request_headers=request_headers,
         additional_context=additional_context,
         slack_context=slack_context,
         response_future=response_future,
@@ -1552,6 +1565,7 @@ def handle_multi_model_stream(
     litellm_additional_headers: dict[str, str] | None = None,
     custom_tool_additional_headers: dict[str, str] | None = None,
     mcp_headers: dict[str, str] | None = None,
+    request_headers: Mapping[str, str] | None = None,
     query_observation: QueryObservation | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
 ) -> AnswerStream:
@@ -1579,6 +1593,7 @@ def handle_multi_model_stream(
         litellm_additional_headers=litellm_additional_headers,
         custom_tool_additional_headers=custom_tool_additional_headers,
         mcp_headers=mcp_headers,
+        request_headers=request_headers,
         approval_mode=approval_mode,
     )
 
@@ -1713,6 +1728,7 @@ def run_chat_turn(
     litellm_additional_headers: dict[str, str] | None = None,
     custom_tool_additional_headers: dict[str, str] | None = None,
     mcp_headers: dict[str, str] | None = None,
+    request_headers: Mapping[str, str] | None = None,
     additional_context: str | None = None,
     slack_context: SlackContext | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
@@ -1732,6 +1748,7 @@ def run_chat_turn(
         litellm_additional_headers=litellm_additional_headers,
         custom_tool_additional_headers=custom_tool_additional_headers,
         mcp_headers=mcp_headers,
+        request_headers=request_headers,
         additional_context=additional_context,
         slack_context=slack_context,
         response_future=response_future,

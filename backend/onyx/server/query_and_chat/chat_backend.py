@@ -29,6 +29,7 @@ from onyx.background.task_utils import enqueue_user_file_deletes
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_stream import read_agent_stream_pointer
+from onyx.chat.argument_headers import turn_argument_headers__no_commit
 from onyx.chat.chat_processing_checker import (
     ADMISSION_CACHE_TIMEOUT_S,
     current_turn_owner,
@@ -1096,6 +1097,7 @@ def handle_send_chat_message(
                         request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
                     ),
                     mcp_headers=chat_message_req.mcp_headers,
+                    request_headers=dict(request.headers),
                     approval_mode=approval_mode,
                 ):
                     yield get_json_line(obj.model_dump())
@@ -1141,6 +1143,7 @@ def handle_send_chat_message(
                 request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
             ),
             mcp_headers=chat_message_req.mcp_headers,
+            request_headers=dict(request.headers),
             additional_context=chat_message_req.additional_context,
             approval_mode=approval_mode,
         )
@@ -1171,6 +1174,7 @@ def handle_send_chat_message(
                     request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
                 ),
                 mcp_headers=chat_message_req.mcp_headers,
+                request_headers=dict(request.headers),
                 additional_context=chat_message_req.additional_context,
                 response_future=response_future,
                 approval_mode=approval_mode,
@@ -2106,6 +2110,13 @@ def submit_pending_chat_message(
         deep_research=body.deep_research,
         llm_override=body.llm_override,
         mentions=body.mentions,
+    )
+    # The turn that takes the message reads the header values from the chat.
+    turn_argument_headers__no_commit(
+        db_session,
+        chat_session,
+        dict(request.headers),
+        save=record_mode_persists_content(chat_session.incognito_record_mode),
     )
     # The interrupt stops the turn running at commit, never the turn it starts.
     interrupted = current_turn_owner(session_id, cache)

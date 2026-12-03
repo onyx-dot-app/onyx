@@ -148,6 +148,8 @@ class IntegrationChatRequest(BaseModel):
     message_id: int | None = None
     additional_headers: dict[str, str] = {}
     mcp_headers: dict[str, str] | None = None
+    # Request header values for argument overrides, by lowercase name.
+    argument_headers: dict[str, str] = {}
     # From the tool options: the integrations to use, each with the action
     # keys to keep (None keeps each). None uses each integration.
     allowed_integrations: dict[int, frozenset[str] | None] | None = None
