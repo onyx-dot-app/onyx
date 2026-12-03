@@ -474,7 +474,7 @@ test("accepting an instruction reveals preceding text before its user bubble", (
   }
 });
 
-test("an automatic follow-up continues the turn: no user bubble, and one row of actions", () => {
+test("an automatic follow-up continues the turn: no user bubble, and one row of actions", async () => {
   const answer = (id: string, content: string): Packet[] => [
     {
       placement: { turn_index: 0 },
@@ -521,6 +521,7 @@ test("an automatic follow-up continues the turn: no user bubble, and one row of 
   );
   useChatSessionStore.getState().updateSessionMessageTree("session", tree);
   render(<ChatUI {...props} />);
+  await act(async () => {});
 
   expect(screen.getAllByTestId("human-message-bubble")).toHaveLength(1);
   expect(screen.queryByText("Subagent results received")).toBeNull();
@@ -542,7 +543,7 @@ test("an automatic follow-up continues the turn: no user bubble, and one row of 
   expect(within(followUp).getByText("test")).toBeVisible();
 });
 
-test("only the latest answer shows its actions without hover", () => {
+test("only the latest answer shows its actions without hover", async () => {
   const answer = (id: string, content: string): Packet[] => [
     {
       placement: { turn_index: 0 },
@@ -576,6 +577,7 @@ test("only the latest answer shows its actions without hover", () => {
   );
   useChatSessionStore.getState().updateSessionMessageTree("session", tree);
   render(<ChatUI {...props} />);
+  await act(async () => {});
 
   const toolbarOf = (text: string) =>
     within(
@@ -592,7 +594,7 @@ test.each([
   { turn: "earlier", followed: true, shown: false },
 ])(
   "the $turn multi-model turn shows its actions without hover: $shown",
-  ({ followed, shown }) => {
+  async ({ followed, shown }) => {
     const answer = (
       nodeId: number,
       parentNodeId: number,
@@ -647,6 +649,7 @@ test.each([
       .getState()
       .updateSessionData("session", { messageTree: tree });
     render(<ChatUI {...props} />);
+    await act(async () => {});
 
     for (const text of ["Answer A", "Answer B"]) {
       const time = within(

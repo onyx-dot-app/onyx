@@ -1261,7 +1261,7 @@ test("Stop stays while another model of the turn still runs", async () => {
     ],
   });
   tree.set(3, { ...answer, nodeId: 3, messageId: 3, packets: [] });
-  act(() => store.updateSessionMessageTree("session", tree));
+  await act(async () => store.updateSessionMessageTree("session", tree));
   expect(send).toBeEnabled();
 
   tree.set(3, {
@@ -1272,7 +1272,9 @@ test("Stop stays while another model of the turn still runs", async () => {
       { placement: { turn_index: 0, model_index: 1 }, obj: { type: "stop" } },
     ],
   });
-  act(() => store.updateSessionMessageTree("session", new Map(tree)));
+  await act(async () =>
+    store.updateSessionMessageTree("session", new Map(tree))
+  );
   expect(send).toBeDisabled();
 });
 

@@ -110,9 +110,11 @@ test("a failed preferences read is not loaded and a switch fails", async () => {
   await waitFor(() => expect(result.current.error).toBeDefined());
   expect(result.current.loaded).toBe(false);
   expect(result.current.disabledIntegrationIds(8)).toBeNull();
-  await expect(
-    result.current.setIntegrationsDisabled(8, [1], true)
-  ).rejects.toThrow();
+  await act(async () => {
+    await expect(
+      result.current.setIntegrationsDisabled(8, [1], true)
+    ).rejects.toThrow();
+  });
   expect(
     fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
   ).toBe(false);

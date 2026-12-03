@@ -113,7 +113,9 @@ describe("AgentTimeline's handover to the run card", () => {
     await user.click(screen.getByRole("button", { name: /Running command/ }));
     expect(await screen.findByText("all tests passed")).toBeVisible();
 
-    view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
+    await act(async () =>
+      view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />)
+    );
 
     expect(
       screen.getByRole("button", { name: /Running npm/, expanded: true })
@@ -137,7 +139,9 @@ describe("AgentTimeline's handover to the run card", () => {
       screen.getByRole("button", { name: /Running command/ })
     ).toHaveFocus();
 
-    view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
+    await act(async () =>
+      view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />)
+    );
 
     expect(
       screen.getByRole("button", { name: /Fold Running command/ })
