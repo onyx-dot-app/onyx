@@ -12740,6 +12740,11 @@
             "runningUnnamed": "Loading skill",
             "doneUnnamed": "Loaded skill",
             "failedUnnamed": "Could not load skill"
+          },
+          "list": {
+            "running": "Listing skills",
+            "done": "Listed skills",
+            "failed": "Could not list skills"
           }
         },
         "agentTool": {

@@ -12740,6 +12740,11 @@
             "runningUnnamed": "正在加载技能",
             "doneUnnamed": "已加载技能",
             "failedUnnamed": "无法加载技能"
+          },
+          "list": {
+            "running": "正在列出技能",
+            "done": "已列出技能",
+            "failed": "无法列出技能"
           }
         },
         "agentTool": {

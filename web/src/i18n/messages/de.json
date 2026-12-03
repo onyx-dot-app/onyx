@@ -12740,6 +12740,11 @@
             "runningUnnamed": "Skill wird geladen",
             "doneUnnamed": "Skill geladen",
             "failedUnnamed": "Skill konnte nicht geladen werden"
+          },
+          "list": {
+            "running": "Skills werden aufgelistet",
+            "done": "Skills aufgelistet",
+            "failed": "Skills konnten nicht aufgelistet werden"
           }
         },
         "agentTool": {

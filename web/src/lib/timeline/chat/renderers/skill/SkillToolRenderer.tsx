@@ -12,9 +12,9 @@ import type { MessageRenderer } from "@/lib/timeline/chat/message/messageCompone
 import { STEP_ICONS } from "@/lib/timeline/icons";
 
 interface SkillTool {
-  kind: "read" | "load";
-  /** The argument that names the skill. */
-  nameArg: string;
+  kind: "read" | "load" | "list";
+  /** The argument that names the skill. A list call names none. */
+  nameArg: string | null;
 }
 
 /** The skill tools by the name the model calls them. Each tool family reads
@@ -23,6 +23,7 @@ const SKILL_TOOLS: ReadonlyMap<string, SkillTool> = new Map([
   ["skills_read", { kind: "read", nameArg: "name" }],
   ["skill", { kind: "read", nameArg: "skill" }],
   ["load_skill", { kind: "load", nameArg: "name" }],
+  ["skills_list", { kind: "list", nameArg: null }],
 ]);
 
 function skillTool(packets: readonly Packet[]): SkillTool | undefined {
@@ -37,10 +38,8 @@ export function isSkillToolPacket(packet: Packet): boolean {
   return skillTool([packet]) !== undefined;
 }
 
-/**
- * A skill read or load as its own step: the skill icon and a title that
- * names the skill, as T3 Code titles a Claude skill call.
- */
+/** A skill read, load or list as its own step. A read or load title names
+ *  the skill, as T3 Code titles a Claude skill call. */
 export function SkillToolRenderer({
   packets,
   onComplete,
@@ -49,7 +48,8 @@ export function SkillToolRenderer({
   const t = useTranslations("chat.messages.timeline.skill");
   const tool = skillTool(packets);
   const { args, failed, isComplete } = readCustomToolCall(packets);
-  const nameValue: unknown = tool && args ? args[tool.nameArg] : undefined;
+  const nameValue: unknown =
+    tool?.nameArg && args ? args[tool.nameArg] : undefined;
   const name = typeof nameValue === "string" ? nameValue.trim() : "";
 
   useEffect(() => {
@@ -57,12 +57,16 @@ export function SkillToolRenderer({
   }, [isComplete, onComplete]);
 
   const kind = tool?.kind ?? "read";
-  const title = (state: "running" | "done" | "failed") =>
-    name ? t(`${kind}.${state}`, { name }) : t(`${kind}.${state}Unnamed`);
+  const title = (state: "running" | "done" | "failed") => {
+    if (kind === "list") return t(`list.${state}`);
+    return name
+      ? t(`${kind}.${state}`, { name })
+      : t(`${kind}.${state}Unnamed`);
+  };
 
   return children([
     {
-      icon: STEP_ICONS.skill,
+      icon: kind === "list" ? STEP_ICONS.skillList : STEP_ICONS.skill,
       status: title("running"),
       // A call that never ended keeps its running title.
       doneStatus: isComplete ? title(failed ? "failed" : "done") : null,
