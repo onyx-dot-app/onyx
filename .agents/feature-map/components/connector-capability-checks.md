@@ -120,9 +120,12 @@ A background run finishes the rest. Index attempts keep the settings probe, and
 `connectors/capability_checks/recorder.py:record_blocking_validation_outcome` stores its outcome as a coarse
 report that never replaces a richer one. Pairing validation
 (`connectors/factory.py:_build_and_validate_connector`) commits the caller's
-session first, then builds the connector and runs the settings probe on its own
-thread for at most `REQUEST_TIMEOUT_SECONDS` (a perm-sync attempt:
+session first. Then it builds the connector, and unless it runs the named checks
+also the settings probe, on its own thread and session for at most
+`REQUEST_TIMEOUT_SECONDS` (a perm-sync attempt:
 `CAPABILITY_CHECK_TIMEOUT_SECONDS`). A timeout raises `TimedOutValidationError`.
+It then reloads the caller's credential, which construction can refresh. The
+named checks run after that, within their own budget.
 
 **Stored runs.** `start_capability_check_run` marks the scope RUNNING with a
 lease, commits, then enqueues. The task renews the lease after every result. A

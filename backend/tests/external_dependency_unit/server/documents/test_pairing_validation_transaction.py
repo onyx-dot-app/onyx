@@ -24,6 +24,7 @@ from onyx.connectors import factory
 from onyx.connectors.capability_checks import registry, runner
 from onyx.connectors.interfaces import BaseConnector
 from onyx.connectors.models import InputType
+from onyx.db.credentials import backend_update_credential_json
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType, CapabilityCheckTrigger
 from onyx.db.models import Connector, ConnectorCredentialPair, Credential, User
@@ -204,7 +205,13 @@ def test_a_source_that_does_not_answer_fails_the_pairing_at_the_time_limit(
 ) -> None:
     monkeypatch.setattr(factory, "REQUEST_TIMEOUT_SECONDS", 0.5)
     release = threading.Event()
-    source_probe.side_effect = lambda: release.wait(30)
+    probe_threads: list[threading.Thread] = []
+
+    def wait_for_release() -> None:
+        probe_threads.append(threading.current_thread())
+        release.wait(30)
+
+    source_probe.side_effect = wait_for_release
     name = f"{_NAME_PREFIX}{uuid4().hex[:8]}"
 
     started = time.monotonic()
@@ -213,6 +220,9 @@ def test_a_source_that_does_not_answer_fails_the_pairing_at_the_time_limit(
             _associate(db_session, owner, credential, name)
     finally:
         release.set()
+        for thread in probe_threads:
+            thread.join(10)
+    assert not any(thread.is_alive() for thread in probe_threads)
 
     assert time.monotonic() - started < 10
     assert error.value.error_code == OnyxErrorCode.INVALID_INPUT
@@ -278,3 +288,57 @@ def test_the_time_limit_follows_who_waits(
     )
 
     assert limits == [time_limit_seconds]
+
+
+@pytest.mark.usefixtures("tenant_context")
+@pytest.mark.parametrize(
+    "probe_error", [None, RuntimeError("source error")], ids=["passed", "failed"]
+)
+def test_the_caller_sees_a_credential_that_construction_refreshed(
+    db_session: Session,
+    credential: Credential,
+    monkeypatch: pytest.MonkeyPatch,
+    probe_error: Exception | None,
+) -> None:
+    """Callers keep using their credential after validation, also a failed
+    one (the perm-sync crawl runs on), so a token refreshed on the
+    validation's own session must reach it."""
+    monkeypatch.setattr(factory, "INTEGRATION_TESTS_MODE", False)
+    monkeypatch.setattr(registry, "has_named_capability_checks", lambda _: False)
+    connector = MagicMock(spec=BaseConnector)
+    connector.validate_connector_settings.side_effect = probe_error
+
+    def refresh_on_construction(
+        *, db_session: Session, credential: Credential, **_kwargs: object
+    ) -> BaseConnector:
+        backend_update_credential_json(
+            credential, _SOURCE, {"token": "refreshed"}, db_session
+        )
+        return connector
+
+    monkeypatch.setattr(factory, "instantiate_connector", refresh_on_construction)
+    paired = Connector(
+        name=f"{_NAME_PREFIX}{uuid4().hex[:8]}",
+        source=_SOURCE,
+        input_type=InputType.LOAD_STATE,
+        connector_specific_config=_CONFIG,
+        refresh_freq=None,
+        prune_freq=None,
+        indexing_start=None,
+    )
+    db_session.add(paired)
+    db_session.commit()
+
+    factory.validate_ccpair_for_user(
+        paired.id,
+        credential.id,
+        AccessType.PUBLIC,
+        db_session,
+        enforce_creation=False,
+        user=None,
+    )
+
+    assert credential.credential_json is not None
+    assert credential.credential_json.get_value(apply_mask=False) == {
+        "token": "refreshed"
+    }

@@ -653,8 +653,8 @@ def _build_and_validate_connector(
 
     Commits ``db_session`` first: construction and validation call the
     source, and an open transaction would hold its connection and snapshot for
-    as long as the source takes. They run on their own thread for at most
-    ``time_limit_seconds``.
+    as long as the source takes. They run on their own thread and session for
+    at most ``time_limit_seconds``. Then reloads ``credential`` and commits.
 
     Raises:
         TimedOutValidationError: The time limit passed. The thread is
@@ -682,6 +682,12 @@ def _build_and_validate_connector(
         raise TimedOutValidationError(
             f"The source did not finish validation within {time_limit_seconds} seconds."
         ) from e
+    finally:
+        # Construction can store a refreshed token, also when validation then
+        # fails, and callers keep using this credential (for example the
+        # perm-sync crawl).
+        db_session.refresh(credential)
+        db_session.commit()
 
 
 def validate_proposed_pairing(
