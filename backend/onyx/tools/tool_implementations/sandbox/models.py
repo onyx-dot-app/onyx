@@ -27,11 +27,11 @@ from pydantic.alias_generators import to_camel
 
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.prompts.browser_tools import TAB_ARGUMENT, TIMEOUT_ARGUMENT, URL_ARGUMENT
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     ARTIFACT_FILES_DIR,
     CHAT_FILES_DIR,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     SESSION_WORKSPACE_ROOT,
     ExecCompletionName,
 )

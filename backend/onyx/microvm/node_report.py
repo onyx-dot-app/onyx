@@ -212,7 +212,7 @@ def reconcile_node_report(
     record_node_report(shared_cache, node.node_id, now)
     # Deferred: the harness sandbox imports this package. Built before the
     # lease, so a failure here never holds it.
-    from onyx.server.features.build.sandbox.harness_factory import (
+    from onyx.server.features.sandbox.harness_factory import (
         get_eviction_policy,
     )
 

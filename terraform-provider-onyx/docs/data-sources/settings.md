@@ -31,8 +31,8 @@ output "license_tier" {
 - `auto_scroll` (Boolean)
 - `company_description` (String)
 - `company_name` (String)
-- `craft_default_enabled` (Boolean)
-- `craft_instructions` (String)
+- `craft_default_enabled` (Boolean, Deprecated) Deprecated: Onyx Craft was removed; this attribute has no effect and will be removed in a future release. Always null.
+- `craft_instructions` (String, Deprecated) Deprecated: Onyx Craft was removed; this attribute has no effect and will be removed in a future release. Always null.
 - `deep_research_enabled` (Boolean)
 - `default_language` (String) Workspace UI language. Null before Onyx v5.0.0.
 - `disable_default_assistant` (Boolean)

@@ -141,6 +141,10 @@ from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.question.shapes import QUESTION_SHAPES
+from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import (
+    SCHEDULED_TASK_CREATE_APPROVAL,
+    SCHEDULED_TASK_RESUME_APPROVAL,
+)
 from onyx.tracing.flows import LLMFlow
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.chat.test_run_store import (
@@ -1670,9 +1674,7 @@ def test_a_response_that_parks_after_its_chat_was_deleted_ends(
     assert owned.run.wait_until_settled(10).status == RunStatus.SUSPENDED
     assert owned.run.wait_for_idle(10)
 
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=False, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=False, user=chat.user)
     owned.owner.poll_control()
 
     assert owned.run.wait_until_settled(10).status == RunStatus.CANCELLED
@@ -1718,9 +1720,7 @@ def test_soft_deleting_a_chat_ends_its_parked_response_and_its_dump(
     _hand_off(_program(chat, owned_runs, _gated_function(chat, [])))
     assert len(dumps()) == 1
 
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=False, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=False, user=chat.user)
 
     db_session.expire_all()
     response = db_session.get(ChatMessage, chat.response_id)
@@ -2148,8 +2148,9 @@ def test_an_action_with_no_integration_needs_a_builtin_key() -> None:
 
 
 def _ask_for_request_tool(
-    chat: ApprovalChat, action_id: str
+    chat: ApprovalChat, action_id: str, *, builtin: bool = False
 ) -> PendingToolInput | ToolResult | None:
+    """A call of the chat integration's action, or of the built-in action."""
     return open_tool_approval(
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
         chat_session_id=chat.chat_session_id,
@@ -2160,7 +2161,8 @@ def _ask_for_request_tool(
         details=ToolApprovalDetails(display_name="Any other request"),
         arguments={},
         scope=ToolApprovalScope(
-            integration_id=chat.integration_id, action_id=action_id
+            integration_id=None if builtin else chat.integration_id,
+            action_id=action_id,
         ),
     )
 
@@ -2245,3 +2247,34 @@ def test_an_mcp_tool_named_like_the_request_tool_can_be_approved_for_the_chat(
     assert isinstance(pending, PendingToolInput)
     assert pending.can_approve_for_chat
     assert _replayed_request(db_session, chat, pending).can_approve_for_chat
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        SCHEDULED_TASK_CREATE_APPROVAL.action_id,
+        SCHEDULED_TASK_RESUME_APPROVAL.action_id,
+    ],
+)
+def test_each_new_or_resumed_scheduled_task_asks(
+    db_session: Session, chat: ApprovalChat, action: str
+) -> None:
+    """A new scheduled task of an agent, and a paused task that an agent
+    turns on, ask each time: the card and its reload offer no approval for
+    the chat, an approval for the chat is saved as a single approval, and the
+    next call asks again."""
+    first = _ask_for_request_tool(chat, action, builtin=True)
+    assert isinstance(first, PendingToolInput)
+    assert not first.can_approve_for_chat
+    assert not _replayed_request(db_session, chat, first).can_approve_for_chat
+
+    chat.decide(db_session, first.request_id, ApprovalChoice.APPROVE_SESSION)
+
+    [row] = [row for row in chat.rows(db_session) if str(row.id) == first.request_id]
+    assert (row.decision, row.decided_via) == (
+        ApprovalDecision.APPROVED,
+        ApprovalDecidedVia.USER,
+    )
+    assert isinstance(
+        _ask_for_request_tool(chat, action, builtin=True), PendingToolInput
+    )

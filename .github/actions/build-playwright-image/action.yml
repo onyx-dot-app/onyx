@@ -1,0 +1,93 @@
+name: Build Playwright image
+description: Reuse or build the web or backend image used by browser tests.
+inputs:
+  image:
+    description: Directory that contains the Dockerfile and build context.
+    required: true
+  target:
+    description: Dockerfile stage to build.
+    required: true
+  build-args:
+    description: Resolved Docker build arguments.
+    required: true
+  published-image:
+    description: Published image to use as a fallback layer cache.
+    required: true
+  repository:
+    description: RunsOn ECR repository for the test image.
+    required: true
+  no-cache:
+    description: Set to true to bypass the prebuilt image and layer caches.
+    required: true
+outputs:
+  digest:
+    description: Digest of the reusable or newly built image.
+    value: ${{ steps.prebuilt.outputs.digest || steps.build.outputs.digest }}
+runs:
+  using: composite
+  steps:
+    - name: Find a prebuilt image
+      id: prebuilt
+      if: inputs.no-cache != 'true'
+      uses: ./.github/actions/prebuilt-image
+      with:
+        name: playwright-${{ inputs.image }}
+        context: ./${{ inputs.image }}
+        dockerfile: ./${{ inputs.image }}/Dockerfile
+        # Hash this build definition and the resolved values supplied by the caller.
+        extra-paths: .github/actions/build-playwright-image/action.yml
+        build-config: |
+          target=${{ inputs.target }}
+          ${{ inputs.build-args }}
+        image-repo: ${{ inputs.repository }}
+        persist-pr-digest: "true"
+
+    - name: Find cached build layers
+      id: layers
+      if: steps.prebuilt.outputs.digest == '' && inputs.no-cache != 'true'
+      uses: ./.github/actions/playwright-layer-cache
+      with:
+        image: ${{ inputs.image }}
+        repository: ${{ inputs.repository }}
+
+    - name: Build and push the image
+      id: build
+      if: steps.prebuilt.outputs.digest == ''
+      uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
+      with:
+        context: ./${{ inputs.image }}
+        file: ./${{ inputs.image }}/Dockerfile
+        target: ${{ inputs.target }}
+        platforms: linux/arm64
+        build-args: ${{ inputs.build-args }}
+        tags: ${{ inputs.repository }}:playwright-test-${{ inputs.image }}-${{ github.run_id }}
+        # A per-run label avoids ECR's limit of 1000 tags per digest.
+        labels: ci.run-id=${{ github.run_id }}
+        push: true
+        # ECR limits the number of attestations attached to one digest.
+        provenance: false
+        sbom: false
+        cache-from: |
+          ${{ steps.layers.outputs.cache-from }}
+          type=registry,ref=${{ inputs.published-image }}
+        cache-to: ${{ steps.layers.outputs.cache-to }}
+        no-cache: ${{ inputs.no-cache == 'true' }}
+
+    - name: Save the layer cache digest
+      if: steps.layers.outputs.cache-to != '' && steps.build.outcome == 'success' && fromJSON(steps.build.outputs.metadata)['cache.manifest'] != ''
+      continue-on-error: true
+      uses: ./.github/actions/playwright-layer-cache
+      with:
+        image: ${{ inputs.image }}
+        repository: ${{ inputs.repository }}
+        # BuildKit encodes cache.manifest as a JSON string inside its metadata.
+        digest: ${{ fromJSON(fromJSON(steps.build.outputs.metadata)['cache.manifest']).digest }}
+
+    - name: Save the image digest
+      if: steps.build.outcome == 'success' && steps.prebuilt.outputs.save-key != ''
+      uses: ./.github/actions/prebuilt-image
+      with:
+        name: playwright-${{ inputs.image }}
+        save-key: ${{ steps.prebuilt.outputs.save-key }}
+        save-digest: ${{ steps.build.outputs.digest }}
+        persist-pr-digest: "true"

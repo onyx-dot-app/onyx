@@ -1,9 +1,10 @@
 """Render tests for craft.sandboxRuntime (auto, firecracker, pod, off).
 
 "auto" is the default. It must never fail an install or put pods on a
-cluster without KVM nodes, and it must render the whole Firecracker stack,
-with or without ENABLE_CRAFT, once the chart has a pinned release tag and a
-node registration secret."""
+cluster without KVM nodes, and it must render the whole Firecracker stack
+once the chart has a pinned release tag and a node registration secret.
+configMap.ENABLE_CRAFT (Onyx Craft is removed) fails the render only when it
+is "true"."""
 
 import base64
 import shutil
@@ -22,7 +23,6 @@ from tests.external_dependency_unit.craft_helm.rendering import (
 )
 
 _REG_VALUE = "reg-test-0123456789abcdef0123456789"
-_NO_CRAFT = ["--set-string", "configMap.ENABLE_CRAFT="]
 _REGISTRATION = [
     "--set",
     "auth.sandboxNodeRegistration.enabled=true",
@@ -85,7 +85,7 @@ _NO_HARNESS = ["--set", "harnessSandbox.enabled=false"]
 
 
 def test_default_install_without_craft_renders_no_firecracker() -> None:
-    docs = _render(_NO_CRAFT + _NO_HARNESS)
+    docs = _render(_NO_HARNESS)
     data = _configmap(docs)
 
     assert data["SANDBOX_RUNTIME"] == "auto"
@@ -115,7 +115,7 @@ def _registration_values(docs: list[dict[str, Any]]) -> dict[str, str]:
 def test_auto_generates_the_registration_value() -> None:
     """With no registration input, the chart makes one value and gives the
     same value to the api_server Secret and the agent copy."""
-    docs = _render([*_NO_CRAFT, *_PINNED])
+    docs = _render([*_PINNED])
     assert all(_firecracker_parts(docs).values())
     values = _registration_values(docs)
     assert set(values) == {
@@ -127,12 +127,15 @@ def test_auto_generates_the_registration_value() -> None:
 
 
 def test_an_inline_registration_value_wins() -> None:
-    values = _registration_values(_render([*_NO_CRAFT, *_PINNED, *_REGISTRATION]))
+    values = _registration_values(_render([*_PINNED, *_REGISTRATION]))
     assert set(values.values()) == {_REG_VALUE}
 
 
-@pytest.mark.parametrize("craft", [[], _NO_CRAFT])
-def test_auto_with_inputs_renders_firecracker_without_enable_craft(
+_OLD_CRAFT_OFF = ["--set-string", "configMap.ENABLE_CRAFT=false"]
+
+
+@pytest.mark.parametrize("craft", [[], _OLD_CRAFT_OFF])
+def test_auto_with_inputs_renders_firecracker(
     craft: list[str],
 ) -> None:
     docs = _render([*craft, *_PINNED, *_REGISTRATION])
@@ -171,9 +174,7 @@ def test_no_kvm_nodes_means_no_pods_and_no_wait() -> None:
     assert _pod_spec(preflight)["nodeSelector"] == _KVM_SELECTOR
     assert "readinessProbe" not in _pod_spec(preflight)["containers"][0]
 
-    default_preflight = _find(
-        _render(_NO_CRAFT), "DaemonSet", "onyx-craft-fc-preflight"
-    )
+    default_preflight = _find(_render([]), "DaemonSet", "onyx-craft-fc-preflight")
     assert default_preflight is not None
     assert _pod_spec(default_preflight)["nodeSelector"] == _KVM_SELECTOR
 
@@ -249,7 +250,6 @@ def test_firecracker_fails_on_a_floating_version() -> None:
 def test_firecracker_needs_no_enable_craft() -> None:
     docs = _render(
         [
-            *_NO_CRAFT,
             *_PINNED,
             *_REGISTRATION,
             "--set",
@@ -271,18 +271,29 @@ def test_pod_renders_no_firecracker() -> None:
 
 
 def test_off_renders_no_sandbox_parts() -> None:
-    docs = _render(
-        [*_NO_CRAFT, *_PINNED, *_REGISTRATION, "--set", "craft.sandboxRuntime=off"]
-    )
+    docs = _render([*_PINNED, *_REGISTRATION, "--set", "craft.sandboxRuntime=off"])
     assert not any(_firecracker_parts(docs).values())
     assert _find(docs, "DaemonSet", "onyx-craft-fc-preflight") is None
     assert _configmap(docs)["SANDBOX_RUNTIME"] == "off"
 
 
-def test_off_fails_with_enable_craft() -> None:
-    result = render_chart(["--set", "craft.sandboxRuntime=off"])
+@pytest.mark.parametrize("runtime", ["auto", "off"])
+def test_enable_craft_true_fails(runtime: str) -> None:
+    result = render_chart(
+        [
+            "--set-string",
+            "configMap.ENABLE_CRAFT=true",
+            "--set",
+            f"craft.sandboxRuntime={runtime}",
+        ]
+    )
     assert result.returncode != 0
-    assert "craft.sandboxRuntime=off" in result.stderr
+    assert "configMap.ENABLE_CRAFT is no longer supported" in result.stderr
+
+
+def test_scheduled_tasks_worker_renders_without_enable_craft() -> None:
+    docs = _render([])
+    assert _find(docs, "Deployment", "onyx-celery-worker-scheduled-tasks")
 
 
 def test_auto_acts_as_pod_before_v6() -> None:
@@ -294,7 +305,6 @@ def test_auto_acts_as_pod_before_v6() -> None:
 
     off = _render(
         [
-            *_NO_CRAFT,
             "--set-string",
             "global.version=v5.1.3",
             "--set",

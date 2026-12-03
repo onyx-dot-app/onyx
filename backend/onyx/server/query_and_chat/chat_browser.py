@@ -60,7 +60,7 @@ from onyx.microvm.browser_protocol import (
 )
 from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
 from onyx.microvm.daemon_client import SandboxDaemonError
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     BROWSER_UPLOADS_DIR,
     BROWSER_VIEW_LEASE_SECONDS,
     BrowserStream,
@@ -70,8 +70,8 @@ from onyx.server.features.build.sandbox.harness_base import (
     SandboxFileTooLargeError,
     safe_file_name,
 )
-from onyx.server.features.build.sandbox.harness_factory import get_harness_sandbox
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.harness_factory import get_harness_sandbox
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.server.query_and_chat.models import BrowserUploadResponse
 from onyx.server.settings.store import load_browser_enabled
 from onyx.utils.audit import (

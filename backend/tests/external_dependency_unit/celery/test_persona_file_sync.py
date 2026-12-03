@@ -937,8 +937,7 @@ class TestSecondaryPassSkipsTerminalSideEffects:
                 tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
             )
             adapter = UserFileIndexingAdapter(
-                tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
-                db_session=db_session,
+                tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
             )
             adapter.post_index(
                 context=MagicMock(),
@@ -995,8 +994,7 @@ class TestSecondaryPassSkipsTerminalSideEffects:
                 tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
             )
             adapter = UserFileIndexingAdapter(
-                tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
-                db_session=db_session,
+                tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
             )
             adapter.post_index(
                 context=MagicMock(updatable_docs=[MagicMock(id=str(uf.id))]),

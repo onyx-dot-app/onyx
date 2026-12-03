@@ -1,10 +1,10 @@
 ---
-title: "Craft on Firecracker"
-description: "Run Craft sandboxes as Firecracker microVMs on Kubernetes nodes with KVM"
+title: "Firecracker sandboxes"
+description: "Run chat sandboxes as Firecracker microVMs on Kubernetes nodes with KVM"
 icon: "microchip"
 ---
 
-With the Firecracker runtime, Onyx runs chat sandbox tools and Craft sandboxes as Firecracker microVMs.
+With the Firecracker runtime, Onyx runs the sandboxes of chat sandbox tools as Firecracker microVMs.
 Each microVM has its own guest kernel and no network card.
 A host agent DaemonSet on nodes with KVM starts and stops the microVMs. The Onyx Helm chart deploys the host agent,
 its Secrets, and its network rules.
@@ -54,24 +54,23 @@ The platform guides add the steps for each cloud and for your own hardware.
 | **Host agent** | A privileged DaemonSet in its own namespace (default `onyx-sandbox-runtime`), one pod on each KVM node. It starts each microVM from a node template, relays microVM egress, and moves session files. |
 | **Root drive** | The microVM file system. An init container copies it to the node, and the host agent builds the node template from it at start. |
 | **API server and workers** | Place each sandbox on a KVM node and call the host agent over mutual TLS on port 7443. |
-| **Sandbox proxy** | Receives all microVM egress from the host agent over mutual TLS on port 8443. It applies the same policies and credential injection as for pod sandboxes. |
+| **Sandbox proxy** | Receives all microVM egress from the host agent over mutual TLS on port 8443. It applies the same policies and credential injection as for sandbox pods. |
 | **File store** | Keeps session files while a microVM is stopped. The host agent uploads and downloads them with presigned URLs. It has no storage credentials. |
 
-Chat sandbox tools run only on microVMs. Craft sessions that use pod sandboxes keep running as pods. If you use Craft,
-a deployment with Firecracker needs two sandbox node pools.
-
-For the isolation design, see [Firecracker isolation](/security/architecture/craft#firecracker-isolation).
+With the default `auto` runtime,
+a new sandbox runs as a sandbox pod when no live KVM node has the sandbox template and accepts new sandboxes.
+When every such node is full, the new sandbox fails with a capacity error. It does not run as a pod.
+See [Chat sandboxes](/deployment/local/kubernetes#chat-sandboxes).
 
 ## Requirements
 
 <Note>
   Firecracker sandboxes need Intel x86_64 nodes with KVM. AMD and Arm nodes are not supported.
-  Craft requires a Business or Enterprise license.
 </Note>
 
 | Item | Requirement |
 | --- | --- |
-| Onyx | A full Onyx Helm deployment, Onyx v6 or later. Chat sandbox tools do not need Craft. To also use Craft, see [Craft on Kubernetes](/deployment/local/craft_kubernetes). |
+| Onyx | A full Onyx Helm deployment, Onyx v6 or later. |
 | Kubernetes | 1.33 or later. Privileged pods with `hostPID` must be allowed in the host agent namespace. |
 | CPU | Intel x86_64 with VT-x. `/dev/kvm` must exist on the node: bare metal, or a VM size with nested virtualization. |
 | Node OS | Linux with cgroup v2 and systemd. Onyx tests host kernel 6.18. The preflight check also accepts 5.10 and 6.1. |
@@ -79,7 +78,7 @@ For the isolation design, see [Firecracker isolation](/security/architecture/cra
 | Data directory | `craft.hostAgent.dataDir` (default `/var/lib/craft-fc`) on the node. See [Data directory](#data-directory). |
 | Disk | At least 50 GiB free in the data directory. The host agent refuses new microVMs below 10 GiB free. |
 | Capacity | On-demand nodes. A spot reclaim stops every microVM on the node. |
-| File store | The object store that the chart bundles, S3, an S3-compatible store, Google Cloud Storage, or Azure Blob Storage. KVM nodes must reach it. An external store must use HTTPS. With `FILE_STORE_BACKEND=postgres`, Craft cannot save sessions. |
+| File store | The object store that the chart bundles, S3, an S3-compatible store, Google Cloud Storage, or Azure Blob Storage. KVM nodes must reach it. An external store must use HTTPS. With `FILE_STORE_BACKEND=postgres`, Onyx cannot save sandbox sessions. |
 | Network | A CNI that enforces Kubernetes NetworkPolicy. |
 
 On Azure Blob Storage, the API server signs URLs with its workload identity.
@@ -87,13 +86,14 @@ See the [AKS guide](/deployment/kubernetes/craft-firecracker-aks).
 
 ### Node pools
 
-Create a Firecracker node pool. If you use Craft, also create a pod sandbox node pool.
-Kubelet does not count microVM memory, so the scheduler must keep other pods off the KVM nodes.
+Create a Firecracker node pool. To keep sandbox pods off your other nodes, also create a pod sandbox node pool.
+Sandbox pods only prefer that pool. To keep them on it, set `harnessSandbox.nodeSelector` to `{onyx.app/workload:
+sandbox}`. Kubelet does not count microVM memory, so the scheduler must keep other pods off the KVM nodes.
 
 | Pool | Labels | Taints | Runs |
 | --- | --- | --- | --- |
 | **Firecracker** | `onyx.app/workload=sandbox`, `onyx.app/kvm=true` | `workload=sandbox:NoSchedule`, `onyx.app/kvm=true:NoSchedule` | The host agent and the preflight check |
-| **Pod sandbox** | `onyx.app/workload=sandbox` | `workload=sandbox:NoSchedule` | Pod sandboxes and the sandbox image prepuller |
+| **Pod sandbox** | `onyx.app/workload=sandbox` | `workload=sandbox:NoSchedule` | Sandbox pods |
 
 <Note>
   {/* depends: #17840 (scale-down guard, chart 0.9.48) */} The cluster autoscaler does not see microVMs:
@@ -116,7 +116,7 @@ The Onyx Terraform modules make the Firecracker pool by default, and the pod san
 To prepare nodes yourself, use these commands:
 
 ```bash
-# Firecracker nodes: taint first, so that no pod sandbox lands on the node
+# Firecracker nodes: taint first, so that no sandbox pod lands on the node
 kubectl taint node <kvm-node> workload=sandbox:NoSchedule onyx.app/kvm=true:NoSchedule
 kubectl label node <kvm-node> onyx.app/workload=sandbox onyx.app/kvm=true
 
@@ -186,8 +186,7 @@ In Onyx v6 and later, the default chart values turn on Firecracker. Most install
 
 <Steps>
   <Step title="Set the base chart values">
-    For a new install, set the [base chart values](#base-chart-values). To also use Craft,
-    follow [Craft on Kubernetes](/deployment/local/craft_kubernetes). Craft uses the same sandbox proxy.
+    For a new install, set the [base chart values](#base-chart-values).
   </Step>
 
   <Step title="Get the Terraform values">
@@ -232,19 +231,21 @@ The chart sets `SANDBOX_RUNTIME` on the backend and the sandbox proxy to the sam
 
 | Value | Firecracker parts | Chat sandbox tools |
 | --- | --- | --- |
-| `auto` (default) | Rendered. The host agent runs only on `onyx.app/kvm=true` nodes. | Shown while at least one registered node reports a ready template. Hidden at other times. |
+| `auto` (default) | Rendered. The host agent runs only on `onyx.app/kvm=true` nodes. | Shown. A new sandbox uses Firecracker while a live node reports a ready template and accepts new sandboxes, and a sandbox pod at other times. A full node gives a capacity error, not a pod. Without sandbox pods, shown only while a node reports a ready template. |
 | `firecracker` | Rendered. Helm refuses to render the chart when an input is missing. | Always shown. A session fails when no KVM node has capacity. |
-| `pod` | Not rendered. Craft pod sandboxes only. | Hidden. |
-| `off` | No sandbox parts. Helm refuses `off` together with `configMap.ENABLE_CRAFT: "true"`. | Hidden. |
+| `pod` | Not rendered. Sandbox pods only. | Shown, unless sandbox pods are off (`harnessSandbox.enabled: false`). |
+| `off` | No sandbox parts. | Hidden. |
 
-The Firecracker parts do not need `configMap.ENABLE_CRAFT`. With `auto` or `firecracker`, the chart:
+Remove `configMap.ENABLE_CRAFT` from your values. Helm refuses to render while it is `"true"`. Nothing replaces it.
+
+With `auto` or `firecracker`, the chart:
 
 - deploys the host agent DaemonSet in `craft.hostAgent.namespace` with Pod Security `privileged`;
 - deploys the sandbox proxy;
 - lets only the API server, the heavy worker, and the Scheduled Task worker reach the agent port (7443);
-- lets the host agent pods reach the mutual TLS relay port of the sandbox proxy (8443). Pod sandboxes keep port
-  8080. Port 8080 stays open to the host agent pods, so that host agents that have not restarted keep egress during
-  an upgrade;
+- lets the host agent pods reach the mutual TLS relay port of the sandbox proxy (8443).
+  Sandbox pods keep port 8080. Port 8080 stays open to the host agent pods,
+  so that host agents that have not restarted keep egress during an upgrade;
 - makes the node registration value. See [Registration value](#registration-value);
 - makes the mutual TLS certificates for the host agent, its clients, and the relay to the sandbox proxy.
   See [Certificates](#certificates);
@@ -450,7 +451,7 @@ When it is empty with `existingSecret`, the sandbox proxy accepts every certific
     kubectl -n onyx exec deploy/onyx-api-server -c api-server -- python -m scripts.craft_fc_smoke
     ```
 
-    The smoke test starts a microVM for a test user and checks each step of a Craft session on Firecracker:
+    The smoke test starts a microVM for a test user and checks each step of a sandbox session on Firecracker:
     a command runs as uid 1000, a file reads back with the same SHA-256, egress goes through the sandbox proxy,
     the session saves to the file store and the microVM stops, a new microVM restores the files,
     and a session delete removes the saved archive. The test takes about 70 seconds. Each step prints `PASS`, `FAIL`,
@@ -481,46 +482,64 @@ When it is empty with `existingSecret`, the sandbox proxy accepts every certific
 
 ## Add Firecracker to an existing installation
 
-Onyx needs no data migration for Firecracker. Pod sandboxes, their snapshots, and their idle timeout do not change.
-An upgrade to Onyx v6 turns on Firecracker with the default `craft.sandboxRuntime: auto`. If you use Craft,
-do the steps in this order, so that no pod sandbox lands on a KVM node:
+Onyx needs no data migration for Firecracker.
+An upgrade to Onyx v6 turns on Firecracker with the default `craft.sandboxRuntime: auto`.
+If your cluster already has a sandbox node pool, do the steps in this order, so that no sandbox pod lands on a KVM node:
 
 <Steps>
   <Step title="Deploy the chart with Firecracker">
     Upgrade to Onyx v6 or later with the values in [Configure Helm](#configure-helm).
-    If your values set `craft.sandboxRuntime: pod`, remove it.
+    If your values set `craft.sandboxRuntime: pod`, remove it. Remove `configMap.ENABLE_CRAFT` from your values:
+    Helm refuses to render while it is `"true"`.
     The host agent and the preflight check then tolerate the `onyx.app/kvm` taint before it exists.
     Until a node has the `onyx.app/kvm=true` label, the host agent DaemonSet has no pods.
   </Step>
 
+  <Step title="Remove the old Craft sandbox pods">
+    Onyx no longer runs Craft, and no Onyx service removes its old sandbox pods.
+    Chat sandbox pods carry the label `onyx.app/sandbox-kind=harness`. This selector skips them.
+    List the old Craft sandbox pods in the sandbox namespace (default `onyx-sandboxes`):
+
+    ```bash
+    kubectl -n onyx-sandboxes get pods \
+      -l 'app.kubernetes.io/component=sandbox,app.kubernetes.io/managed-by=onyx,onyx.app/sandbox-kind!=harness'
+    ```
+
+    Check the list. Then delete the pods:
+
+    ```bash
+    kubectl -n onyx-sandboxes delete pods \
+      -l 'app.kubernetes.io/component=sandbox,app.kubernetes.io/managed-by=onyx,onyx.app/sandbox-kind!=harness'
+    ```
+  </Step>
+
   <Step title="Add the pod sandbox pool">
-    If your current sandbox pool becomes the Firecracker pool, add a pod sandbox pool.
-    Wait until the sandbox image prepuller runs on the new nodes.
+    If your current sandbox pool becomes the Firecracker pool and you want sandbox pods on their own nodes,
+    add a pod sandbox pool.
     The Onyx Terraform modules accept the pod sandbox pool only together with the Firecracker runtime.
     Your platform guide gives the order for them.
   </Step>
 
   <Step title="Make the KVM nodes">
     Turn on KVM for the Firecracker pool and add the `onyx.app/kvm` label and taint.
-    Some platforms replace the nodes for this change. The running pod sandboxes on those nodes stop.
+    Some platforms replace the nodes for this change. The running sandbox pods on those nodes stop.
     See your platform guide.
   </Step>
 
   <Step title="Remove pod workloads from the KVM nodes">
-    `NoSchedule` does not evict running pods. Let the pod sandboxes on KVM nodes finish,
-    then delete the prepuller pod on each KVM node. This command must show no sandbox or prepuller pod:
+    `NoSchedule` does not evict running pods. Let the sandbox pods on KVM nodes finish.
+    This command must show no sandbox pod:
 
     ```bash
     kubectl -n onyx-sandboxes get pods -o wide --field-selector spec.nodeName=<kvm-node>
     ```
   </Step>
 
-  <Step title="Check pod sessions">
-    Users reopen their Craft sessions.
-    A session whose pod stopped during the node change starts a new pod on the pod sandbox pool and restores the last
-    snapshot of the session. Changes after that snapshot are lost,
-    and a session without a snapshot starts with a new workspace.
-    Plan the node change for a time when few sessions are active, and tell users to stop their work before it.
+  <Step title="Check the chat sandboxes">
+    A sandbox pod that stopped during the node change does not come back on the same node.
+    The next sandbox of the user starts on Firecracker when a KVM node serves the template,
+    and its sessions come back from their saves. Plan the node change for a time when few users are active,
+    and tell users to stop their work before it.
   </Step>
 </Steps>
 
@@ -537,9 +556,10 @@ do the steps in this order, so that no pod sandbox lands on a KVM node:
   </Step>
 
   <Step title="Change the runtime">
-    Set `craft.sandboxRuntime: pod` if you use Craft pod sandboxes, or `off` for no sandboxes, and upgrade.
-    The chart removes the host agent, its network rules, and the preflight check. Chat sandbox tools are hidden.
-    With `pod`, Craft pod sandboxes continue to work. If the Onyx Terraform modules made the sandbox nodes,
+    Set `craft.sandboxRuntime: pod` to use only sandbox pods, or `off` for no sandboxes, and upgrade.
+    The chart removes the host agent, its network rules, and the preflight check. With `pod`,
+    chat sandbox tools run in sandbox pods. With `off`, chat sandbox tools are hidden.
+    If the Onyx Terraform modules made the sandbox nodes,
     also set `craft_sandbox_runtime = "pod"` or turn off the sandbox pool.
   </Step>
 </Steps>
@@ -554,7 +574,7 @@ Sessions that need a microVM cannot start until you turn Firecracker on again.
 
 <AccordionGroup>
   <Accordion title="Chat has no sandbox tools">
-    With `craft.sandboxRuntime: auto`,
+    With `craft.sandboxRuntime: auto` and no sandbox pods (`harnessSandbox.enabled: false`, or Onyx Lite),
     chat shows sandbox tools only while a registered KVM node reports a ready template. Check these items in order:
 
     - The Helm notes after `helm upgrade` say that Firecracker is off. Read the cause in the notes.
@@ -571,7 +591,7 @@ Sessions that need a microVM cannot start until you turn Firecracker on again.
 
     - `sandboxPod.tolerations` tolerates the `onyx.app/kvm` taint.
     - `craft.hostAgent.namespace` is the release namespace or the sandbox namespace.
-    - `craft.sandboxRuntime: off` is set together with `configMap.ENABLE_CRAFT: "true"`.
+    - `configMap.ENABLE_CRAFT` is `"true"`. Remove it from your values.
     - With `craft.sandboxRuntime: firecracker`, the chart finds no pinned release tag for the images.
     Set `global.version` to an Onyx release tag.
     - `craft.hostAgent.rootfs.image.tag` is set without `configMap.SANDBOX_FC_TEMPLATE`.

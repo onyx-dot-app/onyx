@@ -17,6 +17,10 @@ from ee.onyx.external_permissions.youtrack.capability_checks import (
     build_youtrack_doc_permission_sync_checks,
     build_youtrack_group_sync_checks,
 )
+from ee.onyx.external_permissions.zendesk.capability_checks import (
+    build_zendesk_doc_permission_sync_checks,
+    build_zendesk_group_sync_checks,
+)
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.azure_datalake.config import AzureDataLakeConnectorConfig
 from onyx.connectors.azure_datalake.connector import AzureDataLakeConnector
@@ -53,6 +57,7 @@ from onyx.connectors.onedrive.capability_checks import (
     build_onedrive_group_sync_checks,
 )
 from onyx.connectors.onedrive.connector import OneDriveConnector
+from onyx.connectors.registry import CONNECTOR_CLASS_MAP
 from onyx.connectors.sharepoint.capability_checks import (
     build_sharepoint_doc_permission_sync_checks,
     build_sharepoint_group_sync_checks,
@@ -60,6 +65,8 @@ from onyx.connectors.sharepoint.capability_checks import (
 from onyx.connectors.sharepoint.connector import SharepointConnector
 from onyx.connectors.youtrack.config import YouTrackConnectorConfig
 from onyx.connectors.youtrack.connector import YouTrackConnector
+from onyx.connectors.zendesk.config import ZendeskConnectorConfig
+from onyx.connectors.zendesk.connector import ZendeskConnector
 from onyx.connectors.zoom.connector import ZoomConnector
 from onyx.utils.logger import setup_logger
 
@@ -122,7 +129,6 @@ def validate_sharepoint_perm_sync(connector: SharepointConnector) -> None:
             "include_site_pages": connector.include_site_pages,
             "include_site_documents": connector.include_site_documents,
             "treat_sharing_link_as_public": connector.treat_sharing_link_as_public,
-            "exhaustive_ad_enumeration": connector.exhaustive_ad_enumeration,
             "authority_host": connector.authority_host,
             "graph_api_host": connector.graph_api_host,
         },
@@ -203,6 +209,34 @@ def validate_youtrack_perm_sync(connector: YouTrackConnector) -> None:
         check.check_id: check
         for check in build_youtrack_doc_permission_sync_checks()
         + build_youtrack_group_sync_checks()
+    }
+    for check in checks.values():
+        check.run(context)
+
+
+def validate_zendesk_perm_sync(connector: ZendeskConnector) -> None:
+    """Scheduled syncs validate through here, so a token that lost admin
+    access fails the sync instead of shrinking every group and ACL."""
+    context: CapabilityCheckContext = CapabilityCheckContext(
+        source=DocumentSource.ZENDESK,
+        credential_json={},
+        connector=connector,
+        connector_specific_config=ZendeskConnectorConfig(
+            content_type=connector.content_type,
+            calls_per_minute=connector.calls_per_minute,
+            grant_end_users=connector.grant_end_users,
+        ).model_dump(mode="json"),
+        source_operations=connector.ops,
+    )
+    form_state = context.form_state
+    if form_state is None:
+        raise RuntimeError("Bug: the Zendesk config did not validate.")
+    # Checks mirrored across both capabilities share an id and run once.
+    checks: dict[str, CapabilityCheck] = {
+        check.check_id: check
+        for check in build_zendesk_doc_permission_sync_checks()
+        + build_zendesk_group_sync_checks()
+        if check.applies(form_state)
     }
     for check in checks.values():
         check.run(context)
@@ -316,6 +350,7 @@ _VALIDATOR_BY_CONNECTOR_CLASS: dict[type[BaseConnector], Callable[[Any], None]] 
     OneDriveConnector: validate_onedrive_perm_sync,
     SharepointConnector: validate_sharepoint_perm_sync,
     YouTrackConnector: validate_youtrack_perm_sync,
+    ZendeskConnector: validate_zendesk_perm_sync,
     ZoomConnector: validate_zoom_perm_sync,
 }
 
@@ -338,9 +373,11 @@ def source_has_perm_sync_probe(source: DocumentSource) -> bool:
     Returns whether ``validate_perm_sync`` reaches a real probe for a source.
 
     Mirrors the isinstance dispatch above (``issubclass``, so a connector class
-    deriving from a probe-bearing one counts the same way). Only meaningful for
-    sources with a connector class; callers gate on sync-capability first.
+    deriving from a probe-bearing one counts the same way). A source without a
+    connector class reaches no probe.
     """
+    if source not in CONNECTOR_CLASS_MAP:
+        return False
     connector_class = identify_connector_class(source)
     return any(
         issubclass(connector_class, probe_class)

@@ -75,7 +75,7 @@ adds an import across one of these boundaries. The contracts are in `lint/import
 | `model_server` | `ee`, `scripts`, `lint`, `tests`, and `onyx` except the modules that `Dockerfile.model_server` copies |
 | `onyx`, `ee` | `model_server`, `scripts`, `lint` |
 | `ee`, `model_server`, `shared_configs`, `scripts`, `lint`, `alembic` | `tests` |
-| `onyx/server/features/build/sandbox/image` (sandbox daemon) | Any backend package |
+| `onyx/server/features/sandbox/image` (sandbox daemon) | Any backend package |
 | `onyx/skills/builtin` | Any backend package. `onyx` and `ee` must not import it |
 | `onyx`, `ee` | The entry points `onyx.main`, `ee.onyx.main`, `onyx.mcp_server_main`, `onyx.webhook_server_main` |
 | `onyx`, `ee` | `onyx.mcp_server` and `onyx.webhook_server`, except from their entry points |
@@ -113,7 +113,7 @@ Onyx uses Celery for asynchronous task processing. Worker apps live in
 | `heavy` | Resource-intensive ops: pruning, document permissions sync, external group sync, CSV generation |
 | `monitoring` | System health monitoring & metrics collection |
 | `user_file_processing` | User-uploaded file indexing & project synchronization |
-| `scheduled_tasks` | Executes user-scheduled (Craft) task runs |
+| `scheduled_tasks` | Executes user-scheduled task runs |
 | `beat` | Scheduler for periodic tasks; uses `DynamicTenantScheduler` for multi-tenant support |
 
 Key facts:
@@ -125,6 +125,10 @@ Key facts:
 - Tasks route to named queues and carry a separate High/Medium/Low priority (`OnyxCeleryQueues` /
   `OnyxCeleryPriority` in `backend/onyx/configs/constants.py`); Redis coordinates inter-process
   communication; task state and metadata live in PostgreSQL.
+- `CELERY_WORKER_QUEUES` in `backend/onyx/configs/constants.py` gives each worker its queues, and
+  each worker config reads it, so launchers pass no `-Q`. Put each queue in exactly one
+  worker. `lint/check_celery_queue_consumers.py` enforces this on commit and keeps the Helm `-Q`
+  lists equal to the map; `--fix` rewrites them.
 
 ### Defining Tasks
 
@@ -141,6 +145,10 @@ Key facts:
   `lint/check_celery_task_expires.py` enforces this on commit for `send_task`, `apply_async`,
   `delay` and beat schedule entries. `# celery-expires: allow (<reason>)` on the line that opens
   the call marks a deliberate exception.
+- Work that must happen eventually keeps durable state (a DB row or a `CacheBackend` set) and a
+  periodic check that retries it until it is done. Best-effort work bound to a deadline uses
+  `send_task(countdown=..., expires=<deadline>)` and rechecks its preconditions when it runs.
+  Keep each countdown well under the broker `visibility_timeout`.
 
 ### Task Time Limits
 
@@ -182,9 +190,11 @@ uv run alembic -n schema_private revision -m "description"
 Write the migration manually and place it in the file that alembic creates when running the above command.
 
 Rows a revision in `alembic/versions` inserts must be identical on every schema: fixed ids and
-literal values, no `uuid4()`, `now()`, randomness or env reads. The template snapshot is cloned
-into new tenants and compared with a fresh build on deploy, so a run-dependent value breaks the
-comparison. Schema defaults and updates to existing rows are fine.
+literal values, no `uuid4()`, `now()`, randomness or env reads. List the enum or registry
+members that a revision seeds in the revision. A loop over an app enum gets the members of the
+code that runs the revision. The template snapshot is cloned into new tenants and
+compared with a fresh build on deploy, so a run-dependent value breaks the comparison. Schema
+defaults and updates to existing rows are fine.
 `scripts/check_migration_determinism.py` enforces this on commit for revisions newer than the
 rule, and `# migration-determinism: allow` marks a deliberate exception.
 
@@ -276,7 +286,9 @@ Standard integration tests. Every test in `backend/tests/integration` runs again
 mock anything in these tests. Prefer writing integration tests (or External Dependency Unit Tests if mocking/internal
 verification is necessary) over any other type of test.
 
-Tests are parallelized at a directory level.
+CI runs most suites as one pool and splits it into jobs of equal duration, so tests from
+different directories share a job. The durations come from the last main run. The committed
+`backend/tests/integration/.test_durations` covers tests that run did not.
 
 When writing integration tests, make sure to check the root `conftest.py` for useful fixtures + the `backend/tests/integration/common_utils` directory for utilities. Prefer (if one exists), calling the appropriate Manager
 class in the utils over directly calling the APIs with a library like `requests`. Prefer using fixtures rather than

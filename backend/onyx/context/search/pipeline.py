@@ -4,7 +4,6 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from onyx.access.access import censor_chunks_for_user
-from onyx.context.search.forced_document_set import get_forced_document_set_names
 from onyx.context.search.models import (
     BaseFilters,
     ChunkIndexRequest,
@@ -70,10 +69,10 @@ def _build_index_filters(
     hierarchy_node_ids: list[int] | None = None,
     # Pre-fetched ACL filters (skips DB query when provided)
     acl_filters: UserAccessFilters | None = None,
-    # Search UI only: apply the operator-forced document-set scope
-    # (FORCED_DOCUMENT_SET_NAMES) as a hard AND restriction. Left False for chat and
-    # every other caller, so they are unaffected.
-    force_configured_document_set_scope: bool = False,
+    # Search UI only: the operator-forced document-set scope
+    # (get_forced_document_set_names), applied as a hard AND restriction. None for
+    # chat and every other caller, so they are unaffected.
+    forced_document_set: list[str] | None = None,
 ) -> IndexFilters:
     base_filters = user_provided_filters or BaseFilters()
 
@@ -103,13 +102,6 @@ def _build_index_filters(
             raise ValueError("Either db_session or acl_filters must be provided")
         user_access_filters = build_access_filters_for_user(user, db_session)
 
-    # Enforced downstream as an AND clause in _get_search_filters (Search UI only).
-    forced_document_set = (
-        get_forced_document_set_names(db_session)
-        if force_configured_document_set_scope
-        else None
-    )
-
     final_filters = IndexFilters(
         project_id_filter=project_id_filter,
         persona_id_filter=persona_id_filter,
@@ -124,6 +116,7 @@ def _build_index_filters(
         # Assistant knowledge filters
         attached_document_ids=attached_document_ids,
         hierarchy_node_ids=hierarchy_node_ids,
+        # Enforced downstream as an AND clause in _get_search_filters.
         forced_document_set=forced_document_set,
     )
 
@@ -268,9 +261,9 @@ def search_pipeline(
     acl_filters: UserAccessFilters | None = None,
     embedding_model: EmbeddingModel | None = None,
     prefetched_federated_retrieval_infos: list[FederatedRetrievalInfo] | None = None,
-    # Search UI only: apply the operator-forced document-set scope
-    # (FORCED_DOCUMENT_SET_NAMES). Chat and other callers leave this False.
-    force_configured_document_set_scope: bool = False,
+    # Search UI only: the operator-forced document-set scope
+    # (get_forced_document_set_names). Chat and other callers leave this None.
+    forced_document_set: list[str] | None = None,
 ) -> list[InferenceChunk]:
     persona_document_sets: list[str] | None = (
         persona_search_info.document_set_names if persona_search_info else None
@@ -298,7 +291,7 @@ def search_pipeline(
         attached_document_ids=attached_document_ids,
         hierarchy_node_ids=hierarchy_node_ids,
         acl_filters=acl_filters,
-        force_configured_document_set_scope=force_configured_document_set_scope,
+        forced_document_set=forced_document_set,
     )
 
     query_keywords = strip_stopwords(chunk_search_request.query)

@@ -335,7 +335,7 @@ func TestHostServiceEnvDoesNotDiscoverPortsAndLocalModelWins(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("MODEL_SERVER_HOST", "stale-host")
 	t.Setenv("INDEXING_MODEL_SERVER_HOST", "stale-index-host")
-	env := HostServiceEnv(map[string]int{"MODEL_SERVER_HOST_PORT": 9009, "model": 9019})
+	env := HostServiceEnv("", map[string]int{"MODEL_SERVER_HOST_PORT": 9009, "model": 9019})
 	for _, key := range []string{"MODEL_SERVER_PORT", "INDEXING_MODEL_SERVER_PORT"} {
 		if got := EnvValue(env.With([]string{key + "=9999"}), key); got != "9019" {
 			t.Errorf("%s: got %q, want local model port", key, got)
@@ -361,7 +361,7 @@ func TestHostServiceEnvDoesNotLoadBackendSecretsIntoWeb(t *testing.T) {
 	}
 	launch := &Launch{Configurations: []LaunchConfig{{Name: "Web Server", Type: "node", Request: "launch", RuntimeExecutable: "bun", EnvFile: "${workspaceFolder}/.vscode/.env.web"}}}
 	ports := map[string]int{"web": 3111, "api": 8181}
-	spec, err := Translate(root, launch.Configurations[0], ports, HostServiceEnv(ports))
+	spec, err := Translate(root, launch.Configurations[0], ports, HostServiceEnv("", ports))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,5 +370,53 @@ func TestHostServiceEnvDoesNotLoadBackendSecretsIntoWeb(t *testing.T) {
 	}
 	if EnvValue(spec.Env, "ODS_WEB_SETTING") != "web-value" {
 		t.Fatal("web service did not load its own configuration")
+	}
+}
+
+func TestHostServiceEnvNamesTheAuthCookieAfterTheProject(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".vscode"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".vscode", ".env"), []byte("AUTH_COOKIE_NAME=from-api-file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	launch := &Launch{Configurations: []LaunchConfig{
+		{Name: "Web Server", Type: "node", Request: "launch", RuntimeExecutable: "bun", EnvFile: "${workspaceFolder}/.vscode/.env.web"},
+		{Name: "API Server", Type: "debugpy", Request: "launch", Module: "uvicorn", EnvFile: "${workspaceFolder}/.vscode/.env", Env: map[string]string{"AUTH_COOKIE_NAME": "from-launch"}},
+	}}
+	ports := map[string]int{"web": 3111, "api": 8181}
+	cookies := func() []string {
+		var names []string
+		for _, c := range launch.Configurations {
+			spec, err := Translate(root, c, ports, HostServiceEnv("feature-x", ports))
+			if err != nil {
+				t.Fatal(err)
+			}
+			names = append(names, EnvValue(spec.Env, "AUTH_COOKIE_NAME"))
+		}
+		return names
+	}
+	for _, shell := range []string{"unset", ""} {
+		if shell == "unset" {
+			t.Setenv("AUTH_COOKIE_NAME", "")
+			if err := os.Unsetenv("AUTH_COOKIE_NAME"); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			t.Setenv("AUTH_COOKIE_NAME", shell)
+		}
+		for _, got := range cookies() {
+			if got != "fastapiusersauth_feature-x" {
+				t.Errorf("shell %q: got cookie %q, want the project cookie in every service", shell, got)
+			}
+		}
+	}
+	t.Setenv("AUTH_COOKIE_NAME", "from-shell")
+	for _, got := range cookies() {
+		if got != "from-shell" {
+			t.Errorf("got cookie %q, want the shell cookie in every service", got)
+		}
 	}
 }

@@ -1,6 +1,6 @@
 import type { IconFunctionComponent } from "@opal/types";
 import { SvgSparkle } from "@opal/icons";
-import { getAppTypeLogo } from "@/app/craft/v1/apps/registry";
+import { getAppTypeLogo } from "@/lib/integrations/registry";
 import { getActionIcon } from "@/lib/tools/utils";
 import type { PickerEntry } from "@/lib/skills/picker";
 

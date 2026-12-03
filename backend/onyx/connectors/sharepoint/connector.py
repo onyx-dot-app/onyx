@@ -20,7 +20,6 @@ from onyx.configs.app_configs import (
     INDEX_BATCH_SIZE,
     SHAREPOINT_CONNECTOR_SIZE_THRESHOLD,
     SHAREPOINT_CONVERSION_WORKERS,
-    SHAREPOINT_EXHAUSTIVE_AD_ENUMERATION,
     SHAREPOINT_LISTING_WORKERS,
 )
 from onyx.configs.constants import DocumentSource
@@ -864,7 +863,6 @@ class SharepointConnector(
         authority_host: str = DEFAULT_AUTHORITY_HOST,
         graph_api_host: str = DEFAULT_GRAPH_API_HOST,
         sharepoint_domain_suffix: str = DEFAULT_SHAREPOINT_DOMAIN_SUFFIX,
-        exhaustive_ad_enumeration: bool = SHAREPOINT_EXHAUSTIVE_AD_ENUMERATION,
         # Read by the limiter factory from the stored config, not here.
         ru_per_minute: int | None = None,  # noqa: ARG002
     ) -> None:
@@ -880,7 +878,6 @@ class SharepointConnector(
         self.excluded_paths = [s for p in excluded_paths if (s := p.strip())]
         self.treat_sharing_link_as_public = treat_sharing_link_as_public
         # Read by EE group sync: also enumerate every Entra group in the tenant.
-        self.exhaustive_ad_enumeration = exhaustive_ad_enumeration
         self.site_descriptors: list[SiteDescriptor] = extract_site_descriptors(sites)
         self._ops: SharepointSourceOperations | None = None
         self.include_site_pages = include_site_pages

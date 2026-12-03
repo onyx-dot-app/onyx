@@ -27,7 +27,11 @@ import {
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { refreshSkillLists } from "@/lib/skills/cache";
-import { usePluginDelete, usePluginEnablement } from "@/lib/skills/hooks";
+import {
+  useNameInUseCopy,
+  usePluginDelete,
+  usePluginEnablement,
+} from "@/lib/skills/hooks";
 import { canChangeOrganizationAccess } from "@/lib/skills/sharing";
 import type { SkillEditableDetail, SkillPreview } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -41,7 +45,6 @@ import CustomizeDetailLayout, {
 import { skillIcon } from "@/sections/customize/skillIcon";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
-import SkillSwitchModal from "@/sections/modals/skills/SkillSwitchModal";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
@@ -76,11 +79,9 @@ export default function CustomizeSkillPage({
   const { mutate } = useSWRConfig();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
   const list = useUserSkills();
-  const enablement = usePluginEnablement(
-    list.data?.customs ?? [],
-    list.refresh
-  );
+  const enablement = usePluginEnablement(list.refresh);
   const deletion = usePluginDelete({ noun: "skill" });
+  const nameInUseCopy = useNameInUseCopy();
   const listed = list.data?.customs.find((item) => item.id === skillId);
   const isPlugin = listed?.kind === "plugin";
   const canEdit =
@@ -220,35 +221,45 @@ export default function CustomizeSkillPage({
           value: "overview",
           label: t("tabs.overview"),
           content: (
-            <DetailOverview
-              description={{
-                label: t("overview.description"),
-                text: skill.description || t("overview.noDescription"),
-              }}
-              facts={[
-                {
-                  label: t("overview.createdBy"),
-                  value: mine ? t("ownerYouTitle") : (skill.owner?.email ?? ""),
-                },
-                {
-                  label: t("overview.access"),
-                  value: t("overview.accessValue", {
-                    access:
-                      skill.public_permission !== null
-                        ? "organization"
-                        : !skill.is_personal
-                          ? "shared"
-                          : mine
-                            ? "personal"
-                            : "private",
-                  }),
-                },
-                {
-                  label: t("overview.tools"),
-                  value: t("overview.instructionsOnly"),
-                },
-              ]}
-            />
+            <Section gap={2} alignItems="stretch" height="auto">
+              {skill.name_in_use && (
+                <MessageCard
+                  variant="warning"
+                  title={nameInUseCopy(skill.name_in_use)}
+                />
+              )}
+              <DetailOverview
+                description={{
+                  label: t("overview.description"),
+                  text: skill.description || t("overview.noDescription"),
+                }}
+                facts={[
+                  {
+                    label: t("overview.createdBy"),
+                    value: mine
+                      ? t("ownerYouTitle")
+                      : (skill.owner?.email ?? ""),
+                  },
+                  {
+                    label: t("overview.access"),
+                    value: t("overview.accessValue", {
+                      access:
+                        skill.public_permission !== null
+                          ? "organization"
+                          : !skill.is_personal
+                            ? "shared"
+                            : mine
+                              ? "personal"
+                              : "private",
+                    }),
+                  },
+                  {
+                    label: t("overview.tools"),
+                    value: t("overview.instructionsOnly"),
+                  },
+                ]}
+              />
+            </Section>
           ),
         },
         {
@@ -414,7 +425,6 @@ export default function CustomizeSkillPage({
           : undefined
       }
     >
-      <SkillSwitchModal enablement={enablement} />
       <UnsavedChangesModal
         open={unsaved.confirmationOpen}
         onCancel={unsaved.cancelLeave}

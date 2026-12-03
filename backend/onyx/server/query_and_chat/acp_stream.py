@@ -1,8 +1,7 @@
 """Chat's v2 wire: the v1 packet stream as ACP updates.
 
 A client that sends ``protocol_version=2`` gets each streamed object as an
-ACP-shaped update instead of a v1 packet, the shape Craft already sends (see
-``server/features/build/sandbox/opencode/serve_client.py``):
+ACP-shaped update instead of a v1 packet:
 
 - Answer text is an ``agent_message_chunk``; reasoning is an
   ``agent_thought_chunk``.

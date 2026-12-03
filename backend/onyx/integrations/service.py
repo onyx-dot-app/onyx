@@ -58,7 +58,6 @@ from onyx.db.integration import (
 )
 from onyx.db.integration_access import (
     UserIntegrationState,
-    affected_user_ids_for_integrations,
     group_limited_integration_ids,
     load_integration_group_settings,
     load_integration_shares,
@@ -93,6 +92,7 @@ from onyx.integrations.actions import (
 from onyx.integrations.connection_models import (
     SIGN_IN_SETTINGS_CHANGED_REASON,
     ConnectionState,
+    SignInSettings,
     read_connection_secret,
     read_oauth_client,
 )
@@ -100,6 +100,7 @@ from onyx.integrations.connections import (
     IntegrationStatus,
     MissingHeaderValueError,
     checked_credential_fields,
+    connect_client_credentials__no_commit,
     connect_with_fields__no_commit,
     credential_field_keys,
     credential_fields_json,
@@ -237,7 +238,12 @@ _TOKEN_METHODS = frozenset(
         IntegrationAuthMethod.OAUTH2,
         IntegrationAuthMethod.API_KEY,
         IntegrationAuthMethod.ONYX_LOGIN,
+        IntegrationAuthMethod.CLIENT_CREDENTIALS,
     }
+)
+# Sign-in methods that keep their settings in an OAuth client row.
+_OAUTH_CLIENT_METHODS = frozenset(
+    {IntegrationAuthMethod.OAUTH2, IntegrationAuthMethod.CLIENT_CREDENTIALS}
 )
 
 
@@ -792,6 +798,14 @@ def _validate_sign_in(
             OnyxErrorCode.INVALID_INPUT,
             "An API key sign-in needs a header with a {placeholder}.",
         )
+    if auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
+        _validate_client_credentials(
+            shape=shape,
+            auth_mode=auth_mode,
+            oauth_client=oauth_client,
+            has_stored_client=has_stored_client,
+        )
+        return
     if auth_method is not IntegrationAuthMethod.OAUTH2:
         return
     if oauth_client is None:
@@ -824,6 +838,47 @@ def _validate_sign_in(
             oauth_client.authorization_url, "authorization_url", require_https=True
         )
         validate_mcp_url(oauth_client.token_url, "token_url", require_https=True)
+
+
+def _validate_client_credentials(
+    *,
+    shape: IntegrationShape,
+    auth_mode: IntegrationAuthMode,
+    oauth_client: OAuthClientInput | None,
+    has_stored_client: bool,
+) -> None:
+    if shape is not IntegrationShape.MCP_SERVER:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Only an MCP server can sign in with client credentials.",
+        )
+    if auth_mode is not IntegrationAuthMode.SHARED:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "A client credentials sign-in is one connection for the organization.",
+        )
+    if oauth_client is None:
+        if has_stored_client:
+            return
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Add the token URL, the client ID and the client secret.",
+        )
+    if oauth_client.provider_mode is not IntegrationOAuthProviderMode.MANUAL:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "A client credentials sign-in uses the manual OAuth settings.",
+        )
+    if (
+        not oauth_client.token_url
+        or not oauth_client.client_id
+        or not (oauth_client.client_secret or has_stored_client)
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Add the token URL, the client ID and the client secret.",
+        )
+    validate_mcp_url(oauth_client.token_url, "token_url", require_https=True)
 
 
 def _write_oauth_client(
@@ -1150,7 +1205,7 @@ def create_integration__no_commit(
     if openapi is not None:
         write_openapi_document__no_commit(integration, *openapi, db_session)
 
-    if auth_method is IntegrationAuthMethod.OAUTH2 and request.oauth_client:
+    if auth_method in _OAUTH_CLIENT_METHODS and request.oauth_client:
         _write_oauth_client(
             integration,
             request.oauth_client,
@@ -1159,6 +1214,12 @@ def create_integration__no_commit(
             keep_secret=False,
             db_session=db_session,
         )
+    if auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
+        # Onyx can sign in by itself, so the actions load right away.
+        db_session.flush()
+        connect_client_credentials__no_commit(integration, db_session)
+        with _reaching(name):
+            mcp_actions = fetch_mcp_actions(integration, user, db_session)
 
     if not request.for_organization:
         set_integration_preferences__no_commit(
@@ -1359,7 +1420,7 @@ def update_integration__no_commit(
             None if "credential_fields" in fields else integration.credential_fields,
         )
 
-    if auth_method is not IntegrationAuthMethod.OAUTH2:
+    if auth_method not in _OAUTH_CLIENT_METHODS:
         if stored_client is not None:
             delete_oauth_client__no_commit(integration.id, db_session)
     elif "oauth_client" in fields and request.oauth_client is not None:
@@ -1379,6 +1440,33 @@ def update_integration__no_commit(
         )
     db_session.flush()
 
+    new_token = _apply_sign_in_change(
+        integration,
+        before,
+        fields_before,
+        new_client="oauth_client" in fields,
+        reload_actions=needs_sync,
+        db_session=db_session,
+    )
+    # New client settings can reach other tools.
+    if needs_sync or new_token:
+        if integration.kind is IntegrationKind.MCP:
+            _reload_mcp_actions(integration, user, db_session)
+        else:
+            sync_integration_actions__no_commit(integration, db_session)
+    return integration
+
+
+def _apply_sign_in_change(
+    integration: Integration,
+    before: SignInSettings,
+    fields_before: set[str],
+    *,
+    new_client: bool,
+    reload_actions: bool,
+    db_session: Session,
+) -> bool:
+    """Returns whether a client credentials sign-in got a new token."""
     after = sign_in_settings_for(
         integration,
         get_oauth_client(db_session, integration.id),
@@ -1387,12 +1475,16 @@ def update_integration__no_commit(
     # A new field leaves each saved connection without a value for it.
     if before != after or not set(credential_field_keys(integration)) <= fields_before:
         mark_sign_in_settings_changed(integration.id, db_session)
-    if needs_sync:
-        if integration.kind is IntegrationKind.MCP:
-            _reload_mcp_actions(integration, user, db_session)
-        else:
-            sync_integration_actions__no_commit(integration, db_session)
-    return integration
+    if integration.auth_method is not IntegrationAuthMethod.CLIENT_CREDENTIALS or not (
+        before != after or new_client or reload_actions
+    ):
+        return False
+    # A new token from the new settings, and a refused client fails the save.
+    # A new secret alone also gets a new token. The token is written in this
+    # transaction before the tools load, so loading them never waits on a
+    # token request in another session that this transaction blocks.
+    connect_client_credentials__no_commit(integration, db_session)
+    return True
 
 
 def _reload_mcp_actions(
@@ -1857,7 +1949,17 @@ def save_connection_fields__no_commit(
 ) -> None:
     """Check the key with the server of an MCP integration, then save the
     connection of ``user``, or of the organization when ``user`` is None.
-    The check runs before the save locks the integration row."""
+    The check runs before the save locks the integration row. A client
+    credentials sign-in takes no fields: Onyx gets a new token."""
+    if integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
+        if user is not None or fields:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "A client credentials sign-in has only the organization "
+                "connection, and it takes no fields.",
+            )
+        connect_client_credentials__no_commit(integration, db_session)
+        return
     fields = checked_credential_fields(integration, fields)
     check_mcp_credential_fields(
         integration, fields, user.email if user is not None else None, db_session
@@ -2225,23 +2327,3 @@ def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOptio
             key=lambda integration: (integration.name.lower(), integration.id),
         )
     ]
-
-
-def craft_users_of_integration(integration_id: int, db_session: Session) -> set[UUID]:
-    """The users with a running sandbox who have access to the integration.
-    Read it before a delete."""
-    return affected_user_ids_for_integrations([integration_id], db_session)
-
-
-def reload_craft_sessions(user_ids: set[UUID], db_session: Session) -> None:
-    """Call after the commit; best-effort."""
-    if not user_ids:
-        return
-    # Imported here: the build layer and the skill push import this package.
-    from onyx.server.features.build.session.sandbox_lifecycle import (
-        refresh_mcp_config_hashes_for_users,
-    )
-    from onyx.skills.push import push_skills_and_commit
-
-    refresh_mcp_config_hashes_for_users(user_ids, db_session)
-    push_skills_and_commit(user_ids, db_session)

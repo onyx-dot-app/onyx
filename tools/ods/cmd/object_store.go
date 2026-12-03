@@ -114,7 +114,7 @@ func runObjectStoreMigrate(keepMinio bool) error {
 		fmt.Sprintf("%s=http://localhost:%d", legacyEndpointVar, minioPort),
 		"LEGACY_COPY_ALL_OBJECTS=true",
 	}
-	env := devstack.MergeEnv(devstack.HostServiceEnv(map[string]int{
+	env := devstack.MergeEnv(devstack.HostServiceEnv("", map[string]int{
 		"POSTGRES_HOST_PORT":   databasePort,
 		objectStore.ComposeVar: objectStorePort,
 	}).With(fileVars), overrides)

@@ -37,3 +37,55 @@ You authenticate the connector in one of two ways:
   so one account can back both connectors.
   See [Using one account for Gmail and Google Drive](./oauth#using-one-account-for-gmail-and-google-drive).
 </Note>
+
+## Collaborative Inbox groups
+
+A Google Group with [Collaborative Inbox](https://support.google.com/a/users/answer/167430) turned on has no mailbox.
+Each member receives a copy of the group's mail. By default, Onyx indexes each copy with that member's mailbox,
+and only that member can find it.
+
+To index a group's mail one time for the whole group,
+enter the group's address under **Collaborative Inbox Groups** on the Gmail connector.
+The setting needs a service account, the Groups Settings API, and one more scope.
+Follow the [Service Account guide](./service_account#collaborative-inbox-groups-optional).
+An account that signs in with OAuth cannot use this setting. With such an account, leave the list empty.
+
+For each group in the list:
+
+- Each message that the group delivers becomes one document, for all the members that hold a copy.
+- The document links to a Gmail search that opens the reader's own copy of the message.
+  A reader who holds no copy gets an empty search. That reader can open the conversation in Google Groups.
+- Onyx uses a copy only when its mailbox belongs to the group.
+- Other mail in the same thread, such as a reply to one person, stays in the thread document of the member's mailbox.
+
+### Who can find group mail
+
+With **Sync with Gmail**, the people who can view the group's conversations in Google Groups can find its mail in Onyx.
+Onyx reads the group's **Who can view conversations** setting and updates the readers every 5 minutes.
+
+- If all group members can view conversations, the members of nested groups count too.
+  A nested member from outside your Google Workspace does not count.
+- If anyone on the web can view conversations, only the users of your Google Workspace can find the mail in Onyx.
+- If you turn off Collaborative Inbox for a group in the list, nobody can find its mail in Onyx.
+
+### Add or remove a group
+
+- When you add a group, Onyx proposes no re-index.
+  The setting applies to the threads that Onyx indexes after the change.
+- To apply the setting to mail that is already indexed, run a full re-index of the connector.
+  A thread that held only group mail also keeps its earlier document, which only the mailbox owner can find.
+- When you remove a group, Onyx proposes a full re-index. Keep that step.
+  The re-index puts the group's mail back into the thread documents of each member's mailbox.
+
+### Limits
+
+- Onyx indexes only the mail that a member received by email.
+  Mail from before the current members joined the group is not indexed as group mail.
+  Mail to a group whose members all turned off email delivery is not indexed.
+- Onyx does not index the assignee, the resolved status, or the labels that Google Groups shows.
+- Onyx checks the list when you create or edit the connector.
+  Onyx also checks the list before each indexing, pruning, and permission sync run.
+  The check fails if an address is not a group with Collaborative Inbox turned on.
+  The check also fails if the scope is missing or the Groups Settings API is off.
+  The runs fail until you correct the cause. To correct an address,
+  remove it from the list or turn on Collaborative Inbox for the group.

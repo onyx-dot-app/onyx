@@ -175,7 +175,7 @@ from onyx.db.question_request import (
     get_response_question_requests,
     resolve_question_requests__no_commit,
 )
-from onyx.db.usage import UsageType, increment_usage
+from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -205,7 +205,7 @@ from onyx.secondary_llm_flows.chat_session_naming import (
 )
 from onyx.server.api_key_usage import check_api_key_usage
 from onyx.server.features.action_policies.models import ApprovalChoice
-from onyx.server.features.build.sandbox.firecracker.purge import (
+from onyx.server.features.sandbox.firecracker.purge import (
     purge_deleted_chat_sessions,
 )
 from onyx.server.middleware.rate_limiting import get_feedback_rate_limiters
@@ -272,6 +272,7 @@ from onyx.server.query_and_chat.token_limit import (
 from onyx.server.usage_limits import (
     check_usage_and_raise,
     is_usage_limits_enabled,
+    record_usage,
 )
 from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
@@ -286,6 +287,7 @@ from onyx.utils.headers import get_relevant_headers
 from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_string
 from onyx.utils.telemetry import mt_cloud_telemetry
+from shared_configs.configs import IS_PLAYGROUND
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -774,17 +776,16 @@ def patch_chat_session(
     return None
 
 
-def _teardown_incognito_after_delete(
-    chat_session_id: UUID, user_id: UUID, db_session: Session
-) -> None:
+def _teardown_incognito_after_delete(chat_session_id: UUID, user_id: UUID) -> None:
     """The rows are already gone, so a failed teardown is logged rather than
     failing a delete the caller cannot retry. The context TTL is the backstop.
 
     Uploads are queued here too, so deleting a chat cleans up the same things
     the dedicated teardown endpoint does."""
     try:
-        mark_incognito_user_files_deleting(db_session, chat_session_id, user_id)
-        db_session.commit()
+        with get_session_with_current_tenant() as db_session:
+            mark_incognito_user_files_deleting(db_session, chat_session_id, user_id)
+            db_session.commit()
     except Exception:
         logger.exception("Incognito file cleanup failed for %s", chat_session_id)
     try:
@@ -796,13 +797,15 @@ def _teardown_incognito_after_delete(
 @router.delete("/delete-all-chat-sessions", tags=PUBLIC_API_TAGS)
 def delete_all_chat_sessions(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> None:
-    incognito_session_ids = get_incognito_session_ids_for_user(user.id, db_session)
+    # Short sessions: the file store and index deletes hold no database
+    # connection.
+    with get_session_with_current_tenant() as db_session:
+        incognito_session_ids = get_incognito_session_ids_for_user(user.id, db_session)
     # Blobs first, and nothing is deleted while any remain: their ids live on
     # the rows this is about to drop, so the other order strands them.
     if not all(
-        delete_incognito_generated_files(incognito_id, db_session)
+        delete_incognito_generated_files(incognito_id)
         for incognito_id in incognito_session_ids
     ):
         raise OnyxError(
@@ -810,18 +813,21 @@ def delete_all_chat_sessions(
             "Some generated files could not be deleted yet. Try again shortly.",
         )
     try:
-        deleted_ids, artifact_ids = delete_all_chat_sessions_for_user(
-            user=user, db_session=db_session
-        )
+        with get_session_with_current_tenant() as db_session:
+            deleted_ids, artifact_ids = delete_all_chat_sessions_for_user(
+                user=user, db_session=db_session
+            )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
     delete_chat_artifacts_from_index(artifact_ids)
     purge_deleted_chat_sessions(user.id, deleted_ids)
     # Read after the delete commits: a park either commits first or refuses.
     if not HARD_DELETE_CHATS:
-        _end_parked_responses(parked_response_ids(db_session, user.id))
+        with get_session_with_current_tenant() as db_session:
+            parked_ids = parked_response_ids(db_session, user.id)
+        _end_parked_responses(parked_ids)
     for incognito_id in incognito_session_ids:
-        _teardown_incognito_after_delete(incognito_id, user.id, db_session)
+        _teardown_incognito_after_delete(incognito_id, user.id)
 
 
 def _end_parked_responses(response_ids: list[int]) -> None:
@@ -839,42 +845,53 @@ def _end_parked_responses(response_ids: list[int]) -> None:
             logger.exception("Could not end parked response %s", response_id)
 
 
+def _hard_delete_for_request(hard_delete: bool | None) -> bool:
+    """Whether a delete removes the chat's rows or only marks the chat deleted.
+    The request may choose, except on the playground, where the server
+    setting decides: the per-user image limit counts the images of the user's
+    chats (`onyx/db/usage.py:count_generated_images`), and a hard delete
+    would give those images back."""
+    if hard_delete is None or IS_PLAYGROUND:
+        return HARD_DELETE_CHATS
+    return hard_delete
+
+
 @router.delete("/delete-chat-session/{session_id}", tags=PUBLIC_API_TAGS)
 def delete_chat_session_by_id(
     session_id: UUID,
     hard_delete: bool | None = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> None:
     user_id = user.id
+    actual_hard_delete = _hard_delete_for_request(hard_delete)
+    # Short sessions: the file store and index deletes hold no database
+    # connection.
     try:
-        session = get_chat_session_by_id(
-            chat_session_id=session_id, user_id=user_id, db_session=db_session
-        )
+        with get_session_with_current_tenant() as db_session:
+            session = get_chat_session_by_id(
+                chat_session_id=session_id, user_id=user_id, db_session=db_session
+            )
         is_incognito = session.incognito_record_mode is not None
-        if is_incognito and not delete_incognito_generated_files(
-            session_id, db_session
-        ):
+        if is_incognito and not delete_incognito_generated_files(session_id):
             raise OnyxError(
                 OnyxErrorCode.SERVICE_UNAVAILABLE,
                 "Some generated files could not be deleted yet. Try again shortly.",
             )
-        # Use the provided hard_delete parameter if specified, otherwise use the default config
-        actual_hard_delete = (
-            hard_delete if hard_delete is not None else HARD_DELETE_CHATS
-        )
-        artifact_ids = delete_chat_session(
-            user_id, session_id, db_session, hard_delete=actual_hard_delete
-        )
+        with get_session_with_current_tenant() as db_session:
+            artifact_ids = delete_chat_session(
+                user_id, session_id, db_session, hard_delete=actual_hard_delete
+            )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
     delete_chat_artifacts_from_index(artifact_ids)
     purge_deleted_chat_sessions(user_id, [session_id])
     # Read after the delete commits: a park either commits first or refuses.
     if not actual_hard_delete:
-        _end_parked_responses(parked_response_ids(db_session, user.id, session_id))
+        with get_session_with_current_tenant() as db_session:
+            parked_ids = parked_response_ids(db_session, user.id, session_id)
+        _end_parked_responses(parked_ids)
     if is_incognito:
-        _teardown_incognito_after_delete(session_id, user.id, db_session)
+        _teardown_incognito_after_delete(session_id, user.id)
 
 
 class IncognitoAvailabilityResponse(BaseModel):
@@ -898,7 +915,6 @@ def end_incognito_session(
     session_id: UUID,
     bg_tasks: BackgroundTasks,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> None:
     """Drop an incognito session's live context the moment the chat closes.
 
@@ -907,13 +923,18 @@ def end_incognito_session(
     when the user leaves, or one attached before any message created the
     session, is queued for deletion just the same.
     """
-    if not is_incognito_teardown_target(db_session, session_id, user.id):
-        return
-    # Durable file marking runs before the Redis teardown: the beacon is
-    # one-shot, so a failure after this point still leaves the files queued
-    # for deletion rather than stored but hidden.
-    deletable_ids = mark_incognito_user_files_deleting(db_session, session_id, user.id)
-    db_session.commit()
+    # A short session: the file store deletes and the teardown hold no
+    # database connection.
+    with get_session_with_current_tenant() as db_session:
+        if not is_incognito_teardown_target(db_session, session_id, user.id):
+            return
+        # Durable file marking runs before the Redis teardown: the beacon is
+        # one-shot, so a failure after this point still leaves the files queued
+        # for deletion rather than stored but hidden.
+        deletable_ids = mark_incognito_user_files_deleting(
+            db_session, session_id, user.id
+        )
+        db_session.commit()
 
     # Nothing past the commit may raise. This is a one-shot beacon, so an error
     # reaches nobody who can act on it, and raising would discard the response
@@ -924,7 +945,7 @@ def end_incognito_session(
     for what, step in (
         (
             "delete generated files",
-            lambda: delete_incognito_generated_files(session_id, db_session),
+            lambda: delete_incognito_generated_files(session_id),
         ),
         ("end the context", lambda: teardown_incognito_session(session_id)),
     ):
@@ -1102,10 +1123,11 @@ def handle_send_chat_message(
                     tenant_id=tenant_id,
                     pending_amount=1,
                 )
-                increment_usage(
+                record_usage(
                     db_session=usage_db_session,
                     usage_type=UsageType.NON_STREAMING_API_CALLS,
                     amount=1,
+                    tenant_id=tenant_id,
                 )
                 usage_db_session.commit()
 
@@ -1368,7 +1390,7 @@ def _readable_chat_file_record(
     if not user_can_access_chat_file(file_id, user, db_session):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
     try:
-        file_record = get_default_file_store().read_file_record(file_id)
+        file_record = get_default_file_store().read_file_record(file_id, db_session)
     except FileRecordNotFoundError:
         file_record = None
     if not file_record:
@@ -1392,7 +1414,6 @@ def fetch_chat_file(
     parsed: bool = Query(False),
     preview: Annotated[Literal["pdf"] | None, Query()] = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> Response:
     """Download a chat file that you can read. `parsed=true` returns a
     spreadsheet as JSON sheets. `preview=pdf` returns the stored PDF preview
@@ -1402,7 +1423,10 @@ def fetch_chat_file(
     upload is being deleted), and 409 `PREVIEW_NOT_READY` when
     no PDF is stored yet: ask for it with `POST /chat/file/{file_id}/preview`.
     A file that you cannot read is 404."""
-    file_record = _readable_chat_file_record(file_id, user, db_session)
+    # A short session: the file store read and the response stream hold no
+    # database connection.
+    with get_session_with_current_tenant() as db_session:
+        file_record = _readable_chat_file_record(file_id, user, db_session)
     file_id = file_record.file_id
     file_store = get_default_file_store()
     file_name = file_record.display_name or file_id
@@ -1456,7 +1480,7 @@ def fetch_chat_file(
         )
 
     if preview is not None:
-        stored = read_stored_chat_file_preview(db_session, file_record)
+        stored = read_stored_chat_file_preview(file_record)
         if stored is None:
             raise OnyxError(
                 OnyxErrorCode.PREVIEW_NOT_READY, "The PDF preview is not made yet"
@@ -1488,7 +1512,6 @@ def fetch_chat_file(
 def make_chat_file_preview(
     file_id: str,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> StreamingResponse:
     """The PDF preview of a PowerPoint or Word file of a chat upload or a
     published file that you can read: the stored PDF, else the PDF that the
@@ -1501,12 +1524,14 @@ def make_chat_file_preview(
     convert within its time limit, or no sandbox in the deployment):
     download the file instead. 503 when the sandbox cannot start or be
     reached now: try again."""
-    file_record = _readable_chat_file_record(file_id, user, db_session)
+    # A short session: the conversion holds no database connection.
+    with get_session_with_current_tenant() as db_session:
+        file_record = _readable_chat_file_record(file_id, user, db_session)
     media_type, security_headers = _chat_file_preview_disposition(
         file_record.display_name or file_record.file_id
     )
     return StreamingResponse(
-        convert_chat_file_preview_pdf(db_session, file_record),
+        convert_chat_file_preview_pdf(file_record),
         media_type=media_type,
         headers={
             "Cache-Control": "private, no-store",
@@ -1599,6 +1624,9 @@ def search_chats(
 # ~32 KiB decompressed per chunk → ~1 MiB peak per read; a full-buffer replay
 # would otherwise materialize up to the whole decompressed buffer at once.
 _RESUME_MAX_CHUNKS_PER_READ = 32
+# How long a reader waits for the final flush of a writer that released its
+# chat; past it, the writer counts as dead.
+_WRITER_FINAL_FLUSH_GRACE_S = 10.0
 
 
 @router.get("/chat-session/{session_id}/status", tags=PUBLIC_API_TAGS)
@@ -1920,8 +1948,8 @@ def resume_chat_stream(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),
 ) -> StreamingResponse:
-    """Replay buffered output from ``cursor`` and tail it while its worker is live.
-    Serves any pod: the buffer lives in the shared cache. 404 when nothing can
+    """Replay buffered output from ``cursor`` and tail it until the buffer is
+    done (``_tail_stream_buffer``). Serves any pod: the buffer lives in the shared cache. 404 when nothing can
     be served at ``cursor``: no running stream, a different ``stream_id``, or
     a buffer that is missing or has a gap there. The client then refetches
     the session. A 200 stream starts with a cursor packet; a stream that ends
@@ -1963,8 +1991,12 @@ def _tail_stream_buffer(
     cursor: int,
     writer_live: Callable[[], bool],
 ) -> StreamingResponse:
-    """Replay a stream buffer from ``cursor`` and tail it while ``writer_live``.
-    404 when the buffer is missing or has a gap at ``cursor``."""
+    """Replay a stream buffer from ``cursor`` and tail it until the buffer is
+    done, which the writer's final flush marks. A writer releases its chat
+    before that flush, so the stream ends only
+    ``_WRITER_FINAL_FLUSH_GRACE_S`` after ``writer_live`` turns False with no
+    done mark (a dead writer). 404 when the buffer is missing or has a gap at
+    ``cursor``."""
     first_read = read_stream_chunks(
         cache,
         buffer_session_id,
@@ -1981,7 +2013,9 @@ def _tail_stream_buffer(
 
     def stream_buffered_run(read: StreamChunkRead) -> Generator[str, None, None]:
         chunk_cursor = cursor
-        writer_stopped = False
+        # When the writer stopped being live: it releases the chat before its
+        # final flush, which marks the buffer done.
+        writer_stopped_at: float | None = None
         last_emit = time.monotonic()
         yield get_json_line(
             StreamCursor(
@@ -2004,17 +2038,21 @@ def _tail_stream_buffer(
                 # Drain the backlog before sleeping; done is only trusted once
                 # a read comes back empty (a capped read can precede the tail).
                 last_emit = time.monotonic()
-            elif read.done or writer_stopped:
+            elif read.done:
                 return
-            elif not writer_live():
-                # Drain once more after ownership ends to catch the writer's
-                # last flush.
-                writer_stopped = True
+            elif writer_stopped_at is None and not writer_live():
+                writer_stopped_at = time.monotonic()
             else:
                 now = time.monotonic()
                 if now - last_emit >= CHAT_HEARTBEAT_INTERVAL_S:
                     yield get_json_line(heartbeat_packet().model_dump())
                     last_emit = now
+                # A writer that never marks the buffer done died; end its stream.
+                if (
+                    writer_stopped_at is not None
+                    and now - writer_stopped_at >= _WRITER_FINAL_FLUSH_GRACE_S
+                ):
+                    return
                 time.sleep(CHAT_RESUME_POLL_INTERVAL_S)
             next_read = read_stream_chunks(
                 cache,

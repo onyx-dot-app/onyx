@@ -52,7 +52,7 @@ jobs:
         env:
           PYTHONPATH: ./backend
         run: |
-          uv run pytest -m nightly \
+          pytest -m nightly \
             backend/tests/external_dependency_unit
 
   notify-slack-on-failure:

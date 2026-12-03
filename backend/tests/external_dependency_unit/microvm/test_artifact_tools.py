@@ -81,15 +81,15 @@ from onyx.llm.models import (
 from onyx.microvm.models import FileListing
 from onyx.natural_language_processing.utils import HuggingFaceTokenizer, get_tokenizer
 from onyx.server.features.action_policies.models import ApprovalChoice
-from onyx.server.features.build.sandbox import harness_factory
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox import harness_factory
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     ARTIFACT_FILES_DIR,
     SessionFiles,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
     session_workspace,
 )
@@ -2424,16 +2424,12 @@ def test_a_replace_from_another_chat_versions_its_artifact_in_both_families(
     assert [descriptor["id"] for descriptor in answer.files or []] == [second.file_id]
 
     store = get_default_file_store()
-    delete_chat_session_by_id(
-        chat_b.chat_session_id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat_b.chat_session_id, hard_delete=True, user=user)
     assert store.read_file(second.file_id).read() == b"v2"
     db_session.expire_all()
     [listed] = get_chat_published_files(chat_a, db_session)
     assert listed.file_id == second.file_id
-    delete_chat_session_by_id(
-        chat_a, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat_a, hard_delete=True, user=user)
     db_session.expire_all()
     assert db_session.get(FileRecord, second.file_id) is None
 
@@ -2697,7 +2693,6 @@ def test_a_delete_from_another_chat_asks_then_removes_every_version(
             Request({"type": "http", "headers": []}),
             parsed=False,
             user=user,
-            db_session=db_session,
         )
 
 

@@ -1,30 +1,47 @@
 import logging
 import os
+import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import psycopg2
+import psycopg2.extensions
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
+from psycopg2 import sql
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import (
+    CACHE_BACKEND,
     POSTGRES_HOST,
     POSTGRES_PASSWORD,
     POSTGRES_PORT,
     POSTGRES_USER,
 )
+from onyx.configs.constants import CacheBackendType
+from onyx.db.engine.shard_registry import ALEMBIC_TARGET_URL_ATTRIBUTE
 from onyx.db.engine.sql_engine import (
-    SYNC_DB_API,
     build_connection_string,
     get_session_with_current_tenant,
 )
 from onyx.db.swap_index import check_and_perform_index_swap
 from onyx.file_store.file_store import get_default_file_store
+from onyx.redis.redis_pool import get_raw_redis_client
 from onyx.setup import setup_postgres
 from onyx.utils.logger import setup_logger
 from tests.integration.common_utils.timeout import run_with_timeout_multiproc
 
 logger = setup_logger()
+
+_BACKEND_DIR = Path(__file__).resolve().parents[3]
+
+
+def alembic_config(config_name: str = "alembic") -> Config:
+    cfg = Config(str(_BACKEND_DIR / "alembic.ini"), ini_section=config_name)
+    script_location = cfg.get_main_option("script_location") or "alembic"
+    cfg.set_main_option("script_location", str(_BACKEND_DIR / script_location))
+    return cfg
 
 
 def _run_migrations(
@@ -35,31 +52,31 @@ def _run_migrations(
     schema: str = "public",
 ) -> None:
     # hide info logs emitted during migration
-    logging.getLogger("alembic").setLevel(logging.CRITICAL)
+    alembic_logger = logging.getLogger("alembic")
+    level = alembic_logger.level
+    alembic_logger.setLevel(logging.CRITICAL)
+    try:
+        alembic_cfg = alembic_config(config_name)
+        alembic_cfg.set_section_option("logger_alembic", "level", "WARN")
+        alembic_cfg.attributes["configure_logger"] = False
 
-    # Create an Alembic configuration object
-    alembic_cfg = Config("alembic.ini")
-    alembic_cfg.set_section_option("logger_alembic", "level", "WARN")
-    alembic_cfg.attributes["configure_logger"] = False
-    alembic_cfg.config_ini_section = config_name
+        alembic_cfg.cmd_opts = SimpleNamespace()  # ty: ignore[invalid-assignment]
+        alembic_cfg.cmd_opts.x = [f"schema={schema}"]  # ty: ignore[invalid-assignment]
 
-    alembic_cfg.cmd_opts = SimpleNamespace()  # ty: ignore[invalid-assignment]
-    alembic_cfg.cmd_opts.x = [f"schema={schema}"]  # ty: ignore[invalid-assignment]
+        # env.py ignores sqlalchemy.url and reads this attribute instead.
+        alembic_cfg.attributes[ALEMBIC_TARGET_URL_ATTRIBUTE] = database_url
 
-    # Set the SQLAlchemy URL in the Alembic configuration
-    alembic_cfg.set_main_option("sqlalchemy.url", database_url)
-
-    # Run the migration
-    if direction == "upgrade":
-        command.upgrade(alembic_cfg, revision)
-    elif direction == "downgrade":
-        command.downgrade(alembic_cfg, revision)
-    else:
-        raise ValueError(
-            f"Invalid direction: {direction}. Must be 'upgrade' or 'downgrade'."
-        )
-
-    logging.getLogger("alembic").setLevel(logging.INFO)
+        # Run the migration
+        if direction == "upgrade":
+            command.upgrade(alembic_cfg, revision)
+        elif direction == "downgrade":
+            command.downgrade(alembic_cfg, revision)
+        else:
+            raise ValueError(
+                f"Invalid direction: {direction}. Must be 'upgrade' or 'downgrade'."
+            )
+    finally:
+        alembic_logger.setLevel(level)
 
 
 def downgrade_postgres(
@@ -114,7 +131,6 @@ def downgrade_postgres(
         password=POSTGRES_PASSWORD,
         host=POSTGRES_HOST,
         port=POSTGRES_PORT,
-        db_api=SYNC_DB_API,
     )
     _run_migrations(
         conn_str,
@@ -134,7 +150,6 @@ def upgrade_postgres(
         password=POSTGRES_PASSWORD,
         host=POSTGRES_HOST,
         port=POSTGRES_PORT,
-        db_api=SYNC_DB_API,
         app_name="upgrade_postgres",
     )
     _run_migrations(
@@ -239,23 +254,107 @@ def drop_multitenant_postgres_task(dbname: str) -> None:
     conn.close()
 
 
-def reset_postgres(
-    config_name: str = "alembic",
-    setup_onyx: bool = True,
-) -> None:
-    """Reset the Postgres database.
-
-    The target database name is read from the POSTGRES_DB env var. If
-    POSTGRES_DB is unset or empty this function raises rather than silently
-    falling back to a default.
-    """
+def _target_database() -> str:
     database = os.environ.get("POSTGRES_DB", "").strip()
     if not database:
         raise RuntimeError(
-            "reset_postgres requires POSTGRES_DB to be set. Refusing to "
+            "Postgres reset requires POSTGRES_DB to be set. Refusing to "
             "operate without an explicit target database to avoid wiping "
             "shared infrastructure."
         )
+    return database
+
+
+def _admin_connection() -> psycopg2.extensions.connection:
+    # Postgres cannot drop the database a session is connected to.
+    conn = psycopg2.connect(
+        dbname="template1",
+        user=POSTGRES_USER,
+        password=POSTGRES_PASSWORD,
+        host=POSTGRES_HOST,
+        port=POSTGRES_PORT,
+        application_name="reset_postgres",
+    )
+    conn.autocommit = True
+    return conn
+
+
+def _ensure_reset_template(database: str) -> str:
+    head = ScriptDirectory.from_config(alembic_config()).get_current_head()
+    # Postgres caps names at 63 bytes. Databases that share this prefix can
+    # share a template: every template holds the same migrated schema.
+    short_name = database.encode()[:30].decode(errors="ignore")
+    prefix = f"{short_name}_reset_"
+    template = f"{prefix}{head}"
+    own_names = re.compile(re.escape(prefix) + r"[0-9a-f]{12}(_building)?")
+
+    conn = _admin_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT datname FROM pg_database")
+        existing = [row[0] for row in cur.fetchall()]
+        if template in existing:
+            return template
+
+        for name in existing:
+            if own_names.fullmatch(name):
+                cur.execute(
+                    sql.SQL("DROP DATABASE {} WITH (FORCE)").format(
+                        sql.Identifier(name)
+                    )
+                )
+
+        building = f"{template}_building"
+        cur.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(building)))
+        upgrade_postgres(database=building)
+        cur.execute(
+            sql.SQL("ALTER DATABASE {} RENAME TO {}").format(
+                sql.Identifier(building), sql.Identifier(template)
+            )
+        )
+        return template
+    finally:
+        conn.close()
+
+
+def restore_postgres_from_template() -> None:
+    """Replace POSTGRES_DB with a copy of a database migrated to head."""
+    # FORCE kills open app connections; the engines reconnect through pre-ping.
+    database = _target_database()
+    template = _ensure_reset_template(database)
+
+    conn = _admin_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(
+                sql.Identifier(database)
+            )
+        )
+        cur.execute(
+            sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+                sql.Identifier(database), sql.Identifier(template)
+            )
+        )
+    finally:
+        conn.close()
+
+
+def reset_postgres() -> None:
+    restore_postgres_from_template()
+    logger.info("Setting up Postgres...")
+    with get_session_with_current_tenant() as db_session:
+        setup_postgres(db_session)
+        _seed_dev_license_if_set(db_session)
+        # Promote the FUTURE search-settings row (danswer_chunk_<model>) to
+        # PRESENT so secondary_search_settings is None and the api_server
+        # doesn't have to perform the swap mid-request.
+        check_and_perform_index_swap(db_session)
+
+
+def _reset_postgres_schema_private() -> None:
+    database = _target_database()
+    config_name = "schema_private"
     # this seems to hang due to locking issues, so run with a timeout with a few retries
     NUM_TRIES = 10
     TIMEOUT = 40
@@ -289,15 +388,6 @@ def reset_postgres(
 
     logger.info("Upgrading Postgres...")
     upgrade_postgres(database=database, config_name=config_name, revision="head")
-    if setup_onyx:
-        logger.info("Setting up Postgres...")
-        with get_session_with_current_tenant() as db_session:
-            setup_postgres(db_session)
-            _seed_dev_license_if_set(db_session)
-            # Promote the FUTURE search-settings row (danswer_chunk_<model>) to
-            # PRESENT so secondary_search_settings is None and the api_server
-            # doesn't have to perform the swap mid-request.
-            check_and_perform_index_swap(db_session)
 
 
 _PEM_BEGIN = "-----BEGIN ONYX LICENSE-----"
@@ -330,7 +420,17 @@ def reset_postgres_multitenant() -> None:
     """Reset the Postgres database for all tenants in a multitenant setup."""
 
     drop_multitenant_postgres()
-    reset_postgres(config_name="schema_private", setup_onyx=False)
+    _reset_postgres_schema_private()
+
+
+def reset_cache() -> None:
+    """Empty the cache of the test stack after its database reset. Cache keys
+    hold database IDs, such as a response's Stop request, and database IDs
+    start again after the reset, so an old key would apply to a new row. The
+    database is the source of each cached value, so nothing in the cache must
+    stay. A PostgreSQL cache is in the database and resets with it."""
+    if CACHE_BACKEND == CacheBackendType.REDIS:
+        get_raw_redis_client().flushdb()
 
 
 def reset_file_store() -> None:
@@ -354,6 +454,8 @@ def reset_all() -> None:
 
     logger.info("Resetting Postgres...")
     reset_postgres()
+    logger.info("Resetting the cache...")
+    reset_cache()
     logger.info("Resetting FileStore...")
     reset_file_store()
 
@@ -371,4 +473,6 @@ def reset_all_multitenant() -> None:
 
     logger.info("Resetting Postgres for all tenants...")
     reset_postgres_multitenant()
+    logger.info("Resetting the cache...")
+    reset_cache()
     logger.info("Finished resetting all.")

@@ -2,7 +2,7 @@
 
 > Turns a prompt, and optional reference images, into an image through one
 > admin-chosen provider. It serves the `generate_image` chat tool and a
-> standalone endpoint that the CLI and Craft use.
+> standalone endpoint that the CLI uses.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
 **Edition:** CE. EE tenant provisioning creates a default config from the
@@ -34,7 +34,7 @@ is on (`ee/onyx/server/tenants/provisioning.py`).
 - **With no default config**, the model is not offered the tool. The user sees
   no error. A complete config with a rejected key passes this check and fails
   when the tool runs, with an error that the user can see.
-- **An API caller**, such as `onyx-cli image` inside a Craft sandbox, calls
+- **An API caller**, such as `onyx-cli image` inside a chat sandbox, calls
   `POST /image-generation/generate`. It gets a 404 when no provider is set up,
   and a 429 when too many generations wait.
 
@@ -53,7 +53,7 @@ It does not own:
   ([[file-store-and-user-files]]).
 - How the timeline and the answer show the images ([[chat-frontend]]).
 - The chat cycle and its tool-call limit ([[core-chat-loop]]).
-- The Craft `image-generation` skill, which calls the CLI ([[skills]]). The
+- The built-in `image-generation` skill, which calls the CLI ([[skills]]). The
   skill is offered only when `is_image_generation_configured` is true.
 
 ---
@@ -120,6 +120,18 @@ checks the config before it starts the stream. It then sends whitespace every
 15 s, so that load balancers do not close an idle connection, and ends with one
 JSON body: the images or an `{error_code, detail}` envelope. It returns base64
 and saves no files. The caller needs `Permission.GENERATE_IMAGE`.
+
+**Playground image limit.** On the playground, the chat image tool checks the
+user's images for the whole trial before it generates
+(`tools/tool_implementations/images/image_generation_tool.py:ImageGenerationTool._check_image_limit`).
+It counts the image files the tool saved in the user's chat sessions. The
+limit is soft on purpose: calls in one model step still run in parallel and
+reserve nothing, so calls that start together all pass and a user can end a
+few images over the limit. That is accepted so trial users see the tool make
+several images at once. Deleting a chat does not give its images back: the
+playground ignores the delete route's `hard_delete` parameter. A refusal becomes the tool's answer, so the model tells the
+user. The standalone endpoint, which Craft uses through `onyx-cli image`, is
+not limited: Craft has its own limits.
 
 ---
 

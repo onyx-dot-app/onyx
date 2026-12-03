@@ -9,13 +9,13 @@ import requests
 from pydantic import BaseModel, ConfigDict, SkipValidation
 
 from onyx.connectors.cross_connector_utils.miscellaneous_utils import time_str_to_utc
+from onyx.server.security.models import configured_server_ssrf_params
 from onyx.tools.tool_implementations.open_url.models import (
     WebContent,
     WebContentProvider,
 )
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import validate_outbound_http_url
-from shared_configs.configs import MULTI_TENANT
+from onyx.utils.url import mount_ssrf_guard
 
 logger = setup_logger()
 
@@ -48,6 +48,9 @@ class FirecrawlClient(WebContentProvider):
         }
         self._base_url = base_url
         self._timeout_seconds = timeout_seconds
+        self._session = mount_ssrf_guard(
+            requests.Session(), configured_server_ssrf_params(allow_loopback=True)
+        )
         self._last_error: str | None = None
 
     @property
@@ -91,20 +94,17 @@ class FirecrawlClient(WebContentProvider):
     # Note: explicitly deciding not to retry here, Firecrawl does not seem to ever recover on failed site crawls
     # Retrying causes other issues like timing out and dropping the entire batch when it's not needed.
     def _get_webpage_content(self, url: str) -> WebContent:
-        if MULTI_TENANT:
-            validate_outbound_http_url(self._base_url)
-
         payload = {
             "url": url,
             "formats": ["markdown"],
         }
 
-        response = requests.post(
+        response = self._session.post(
             self._base_url,
             headers=self._headers,
             json=payload,
             timeout=self._timeout_seconds,
-            # A redirect would skip the base_url check and resend the key.
+            # A redirect would resend the key to another host.
             allow_redirects=False,
         )
 

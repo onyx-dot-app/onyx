@@ -301,8 +301,7 @@ interface UseOutputPanelWorkspaceOptions {
 }
 
 /**
- * The workspace of an output panel beside a page, shared by Craft's workspace
- * and the chat page. It measures the workspace for the panel's width, lets
+ * The workspace of an output panel beside a page. It measures the workspace for the panel's width, lets
  * the user resize the panel, makes the covered page inert and Escape restore
  * a full panel. A narrow workspace has no size button, so Escape does not
  * restore there.

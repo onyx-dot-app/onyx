@@ -192,14 +192,28 @@ Firecracker microVMs give the strongest isolation, but only on Kubernetes nodes 
 gVisor on Docker Compose is not supported yet. The sandbox firewall cannot install its rules on gVisor,
 so the sandbox does not start. Keep `SANDBOX_DOCKER_RUNTIME` empty.
 
-## Enabling Onyx Craft
+### Remove old Craft sandbox containers
 
-Craft adds isolated sandbox containers and an egress proxy to the Docker Compose deployment.
-Craft requires a Business or Enterprise license and does not run on Onyx Lite.
-Use the [Craft Docker Compose guide](/deployment/local/craft_docker_compose) for both new and existing installations.
+Onyx no longer ships the Craft overlay (`docker-compose.craft.yml`). If your deployment used it,
+remove the overlay from your `docker compose` command. To keep chat sandboxes, use the sandbox overlay instead.
+Without the sandbox overlay, also remove the leftover `sandbox-proxy` container.
+The [Onyx CLI](/deployment/local/onyx_cli#upgrade) does these steps for you.
 
-<Card title="Deploy Craft on Docker Compose" icon="docker" href="/deployment/local/craft_docker_compose">
-  Install the Craft overlay, set the Onyx URL, plan host capacity, and verify the runtime.
-</Card>
+The old Craft sandbox containers stay after the upgrade, and no Onyx service removes them. List them with this command.
+Replace `onyx` with your Compose project name if it is different:
+
+```bash
+docker ps -a --filter label=onyx.app/component=craft-sandbox \
+  --filter label=onyx.app/user-id \
+  --filter label=com.docker.compose.project=onyx
+```
+
+The `onyx.app/user-id` filter skips chat sandbox containers: only Craft containers have this label.
+Make sure that the list shows only containers of this deployment. Then remove them with `docker rm -f`.
+
+Onyx added the Compose project label only when it found the project of the API server.
+To find Craft containers without that label, run the command again without the `com.docker.compose.project` filter.
+That list can include containers of other Onyx deployments on the same host.
+Check the `onyx.app/sandbox-network` label and the name of each container before you remove it.
 
 <DeploymentNextSteps />

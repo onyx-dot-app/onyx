@@ -37,6 +37,7 @@ covers new files that match it.
 | `backend/onyx/chat/mention_models.py` | skills, streaming-protocol, chat-persistence |
 | `backend/onyx/chat/COMPRESSION.md`, `backend/onyx/chat/prompt_utils.py`, `backend/onyx/chat/prompt_formatting.py`, `backend/onyx/llm/token_budget.py` | context-assembly |
 | `backend/onyx/chat/chat_utils.py` | context-assembly, chat-persistence |
+| `backend/onyx/chat/cache_expiry.py`, `backend/onyx/background/celery/tasks/chat_compaction/` | context-assembly, background-jobs |
 | `backend/onyx/chat/process_message.py`, `backend/onyx/chat/chat_processing_checker.py`, `backend/onyx/chat/stop_signal_checker.py` | core-chat-loop |
 | `backend/onyx/deep_research/` | core-chat-loop, tools-framework |
 | `backend/onyx/chat/emitter.py`, `backend/onyx/chat/stream_buffer.py`, `backend/onyx/chat/agent_stream.py` | core-chat-loop, streaming-protocol |
@@ -98,7 +99,7 @@ covers new files that match it.
 | `backend/ee/onyx/external_permissions/`, `backend/onyx/db/permission_sync_attempt.py` | permission-sync |
 | `backend/ee/onyx/external_permissions/post_query_censoring.py` | access-control |
 | `backend/ee/onyx/background/celery/tasks/doc_permission_syncing/`, `backend/ee/onyx/background/celery/tasks/external_group_syncing/`, `backend/ee/onyx/db/external_perm.py`, `backend/ee/onyx/db/document.py` | permission-sync |
-| `backend/onyx/background/celery/tasks/shared/lease_heartbeat.py` | permission-sync |
+| `backend/onyx/utils/lease_heartbeat.py` | permission-sync, indexing-pipeline |
 | `backend/onyx/federated_connectors/`, `backend/onyx/db/federated.py`, `backend/onyx/server/federated/` | federated-search |
 | `backend/onyx/server/features/web_search/`, `backend/onyx/server/manage/web_search/`, `backend/onyx/db/web_search.py` | web-search |
 
@@ -143,7 +144,7 @@ covers new files that match it.
 |---|---|
 | `backend/onyx/db/persona.py`, `backend/onyx/db/persona_sharing.py`, `backend/onyx/db/pinned_personas.py`, `backend/onyx/server/features/persona/`, `backend/onyx/server/features/default_assistant/`, `backend/ee/onyx/db/persona.py` | agents-personas |
 | `backend/onyx/db/projects.py`, `backend/onyx/server/features/projects/` | projects |
-| `backend/onyx/skills/`, `backend/onyx/db/skill.py`, `backend/onyx/db/plugin.py`, `backend/onyx/db/plugin_access.py`, `backend/onyx/db/skill_limit.py`, `backend/onyx/db/app_skill.py`, `backend/onyx/db/marketplace.py`, `backend/onyx/integrations/github_auth.py`, `backend/onyx/background/celery/tasks/marketplace_sync/`, `backend/onyx/server/features/skill/` | skills |
+| `backend/onyx/skills/`, `backend/onyx/db/skill.py`, `backend/onyx/db/skill_models.py`, `backend/onyx/db/plugin.py`, `backend/onyx/db/plugin_access.py`, `backend/onyx/db/skill_limit.py`, `backend/onyx/db/app_skill.py`, `backend/onyx/db/marketplace.py`, `backend/onyx/integrations/github_auth.py`, `backend/onyx/background/celery/tasks/marketplace_sync/`, `backend/onyx/server/features/skill/` | skills |
 | `backend/onyx/server/features/action_policies/` | craft-external-apps, plugins |
 | `backend/onyx/db/mcp.py`, `backend/onyx/server/features/mcp/`, `backend/onyx/server/features/tool/`, `backend/onyx/db/tools.py` | mcp-and-custom-tools |
 | `backend/onyx/server/features/tool/tool_visibility.py` | mcp-and-custom-tools, plugins |
@@ -183,6 +184,7 @@ covers new files that match it.
 | `web/src/lib/badges/` | editions-and-gating |
 | `backend/onyx/configs/llm_configs.py`, `backend/onyx/configs/model_configs.py` | llm-providers |
 | `backend/onyx/configs/onyxbot_configs.py` | slack-bot |
+| `backend/onyx/configs/sandbox_configs.py` | craft-sandboxes |
 | `backend/onyx/tracing/`, `backend/ee/onyx/tracing/`, `backend/onyx/server/manage/tracing/`, `backend/onyx/db/tracing.py`, `backend/onyx/server/metrics/` | observability |
 | `backend/onyx/server/metrics/mcp_server.py` | mcp-server, observability |
 | `backend/onyx/server/metrics/mcp_client.py` | mcp-and-custom-tools, observability |
@@ -223,7 +225,7 @@ covers new files that match it.
 | `deployment/docker_compose/docker-compose.mcp-ci.yml`, `deployment/docker_compose/mcp-ci-web.conf`, `deployment/tests/test_mcp_compose.py`, `deployment/tests/test_mcp_canary_workflow.py` | mcp-server |
 | `deployment/data/nginx/mcp.conf.inc.template`, `deployment/data/nginx/mcp_upstream.conf.inc.template` | mcp-server |
 | `deployment/helm/charts/onyx/templates/mcp-server-deployment.yaml`, `deployment/helm/charts/onyx/templates/mcp-server-service.yaml`, `deployment/helm/charts/onyx/templates/mcp-server-servicemonitor.yaml`, `deployment/helm/charts/onyx/templates/ingress-mcp.yaml`, `deployment/helm/charts/onyx/templates/ingress-mcp-oauth-callback.yaml` | mcp-server |
-| `backend/onyx/server/gateway/`, `backend/ee/onyx/server/gateway/`, `backend/onyx/server/features/build/craft_gateway.py` | llm-gateway |
+| `backend/onyx/server/gateway/`, `backend/ee/onyx/server/gateway/` | llm-gateway |
 | `backend/onyx/voice/`, `backend/onyx/server/manage/voice/`, `backend/onyx/db/voice.py` | voice |
 | `backend/onyx/image_gen/`, `backend/onyx/server/features/image_generation/`, `backend/onyx/server/manage/image_generation/`, `backend/onyx/db/image_generation.py` | image-generation |
 | `backend/onyx/agents/` | agent-runtime |
@@ -236,32 +238,22 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `backend/onyx/server/features/build/` | craft-sessions |
-| `backend/onyx/server/features/build/api.py`, `backend/onyx/server/features/build/utils.py` | craft-admin, craft-sessions |
-| `backend/onyx/server/features/build/packets.py`, `backend/onyx/server/features/build/session/streaming.py`, `backend/onyx/server/features/build/interactive_turns/api.py` | craft-streaming, craft-sessions |
-| `backend/onyx/server/features/build/approvals/` | craft-external-apps |
-| `backend/onyx/server/features/build/external_apps/` | craft-external-apps, craft-admin |
-| `backend/onyx/server/features/build/connect_app.py`, `backend/onyx/server/features/build/sandbox/image/opencode-plugins/connect-app.ts` | craft-external-apps |
 | `backend/onyx/db/action_approval.py` | craft-external-apps |
 | `web/src/sections/actions/PolicyEditor.tsx` | craft-external-apps |
-| `web/src/sections/approvals/`, `web/src/lib/approvals/` | chat-frontend, craft-frontend |
-| `backend/onyx/server/features/build/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
-| `backend/onyx/server/features/build/sandbox/` | craft-sandboxes |
+| `web/src/sections/approvals/`, `web/src/lib/approvals/` | chat-frontend |
+| `backend/onyx/server/features/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
+| `backend/onyx/tools/tool_implementations/scheduled_tasks/`, `backend/onyx/prompts/scheduled_task_tools.py` | craft-scheduled-tasks, tools-framework |
+| `backend/onyx/server/features/sandbox/` | craft-sandboxes |
 | `deployment/craft-runtime/`, `deployment/craft-fc/rootfs/` | craft-sandboxes |
-| `backend/onyx/server/features/build/sandbox/opencode/`, `backend/onyx/server/features/build/sandbox/event_schema.py`, `backend/onyx/server/features/build/sandbox/sse.py` | craft-streaming |
-| `backend/onyx/server/features/build/sandbox/serve_transport.py` | craft-streaming, craft-sandboxes |
-| `backend/onyx/server/features/build/sandbox/file_copy_state.py` | craft-sandboxes, code-execution |
-| `backend/onyx/server/features/build/sandbox/image/sandbox_daemon/models.py` | craft-sandboxes, craft-sessions |
-| `backend/onyx/server/features/build/session/sandbox_lifecycle.py`, `backend/onyx/db/sandbox.py`, `backend/onyx/server/features/build/session/resource_cleanup.py`, `backend/onyx/background/celery/tasks/build/tasks.py` | craft-sandboxes |
-| `backend/onyx/server/features/build/static_preview.py`, `backend/onyx/server/features/build/webapp_proxy.py`, `backend/onyx/server/features/build/sandbox/nextjs_dev.py`, `backend/onyx/server/features/build/templates/` | craft-webapp-proxy |
-| `backend/onyx/server/features/build/sandbox/image/opencode-plugins/webapp.ts`, `backend/onyx/server/features/build/sandbox/image/templates/outputs/web/` | craft-webapp-proxy |
-| `backend/onyx/db/build_session.py`, `backend/onyx/db/artifact.py`, `backend/onyx/db/receipt.py`, `backend/onyx/db/user_library.py` | craft-sessions |
-| `backend/onyx/server/features/build/session/output_cards.py` | craft-sessions, craft-scheduled-tasks |
+| `backend/onyx/server/features/sandbox/file_copy_state.py` | craft-sandboxes, code-execution |
+| `backend/onyx/server/features/sandbox/image/sandbox_daemon/models.py` | craft-sandboxes |
+| `backend/onyx/db/sandbox.py`, `backend/onyx/background/celery/tasks/sandbox/tasks.py` | craft-sandboxes |
+| `backend/onyx/server/features/sandbox/image/opencode-plugins/webapp.ts`, `backend/onyx/server/features/sandbox/image/templates/outputs/web/` | craft-sandboxes |
 | `backend/onyx/sandbox_proxy/`, `deployment/helm/charts/onyx/templates/sandbox-proxy/` | craft-external-apps |
 | `backend/onyx/server/features/microvm/api.py`, `backend/onyx/microvm/registry.py` | craft-external-apps |
 | `backend/onyx/microvm/`, `backend/onyx/server/features/microvm/admin_api.py` | craft-sandboxes |
-| `backend/onyx/external_apps/`, `backend/onyx/db/external_app.py` | craft-external-apps, craft-admin |
-| `deployment/helm/charts/onyx/templates/sandbox-podtemplate.yaml`, `deployment/helm/charts/onyx/templates/sandbox-rbac.yaml`, `deployment/helm/charts/onyx/templates/network-policy-sandbox-egress.yaml`, `deployment/helm/charts/onyx/templates/network-policy-sandbox-push.yaml`, `deployment/helm/charts/onyx/templates/sandbox-image-prepuller.yaml`, `deployment/helm/charts/onyx/templates/craft-fc-preflight.yaml`, `deployment/helm/charts/onyx/scripts/craft-fc-preflight.sh` | craft-sandboxes |
+| `backend/onyx/external_apps/`, `backend/onyx/db/external_app.py` | craft-external-apps |
+| `deployment/helm/charts/onyx/templates/sandbox-rbac.yaml`, `deployment/helm/charts/onyx/templates/network-policy-sandbox-egress.yaml`, `deployment/helm/charts/onyx/templates/craft-fc-preflight.yaml`, `deployment/helm/charts/onyx/scripts/craft-fc-preflight.sh` | craft-sandboxes |
 | `deployment/helm/dev/`, `.zed/run-all-k8s.sh`, `.zed/process-compose.k8s.yaml` | craft-sandboxes |
 | `microvm/` | craft-sandboxes |
 
@@ -273,12 +265,12 @@ covers new files that match it.
 | `web/src/app/api/[...path]/route.ts` | chat-frontend |
 | `web/next.config.js` | chat-frontend, plugins |
 | `web/src/hooks/useChatController.ts`, `web/src/hooks/useChatSessionController.ts`, `web/src/hooks/useFeedbackController.ts`, `web/src/hooks/useMultiModelChat.ts`, `web/src/hooks/useChatSessions.ts`, `web/src/hooks/useQueuedMessageNavigation.ts`, `web/src/hooks/useDeepResearchToggle.ts`, `web/src/hooks/useContentEditable.ts` | chat-frontend |
-| `web/src/sections/chat/`, `web/src/sections/sidebar/`, `web/src/lib/app/components/AccountPopover.tsx`, `web/src/lib/app/components/AboutDetails.tsx`, `web/src/sections/document-sidebar/`, `web/src/sections/input/`, `web/src/lib/chat/`, `web/src/lib/chatScroll/`, `web/src/lib/chatFind/`, `web/src/lib/multiModel/`, `web/src/lib/sandbox/`, `web/src/lib/sidebar/`, `web/src/lib/shortcuts/`, `web/src/lib/searchFilters/`, `web/src/sections/modals/ShareChatSessionModal.tsx` | chat-frontend |
+| `web/src/sections/chat/`, `web/src/sections/sidebar/`, `web/src/lib/app/components/AccountPopover.tsx`, `web/src/lib/app/components/AboutDetails.tsx`, `web/src/sections/input/`, `web/src/lib/chat/`, `web/src/lib/chatScroll/`, `web/src/lib/chatFind/`, `web/src/lib/multiModel/`, `web/src/lib/sandbox/`, `web/src/lib/sidebar/`, `web/src/lib/shortcuts/`, `web/src/lib/searchFilters/`, `web/src/sections/modals/ShareChatSessionModal.tsx` | chat-frontend |
 | `web/src/lib/navigation/`, `web/lib/opal/src/navigation/`, `web/tools/oxlint/navigation/` | chat-frontend |
-| `web/src/lib/timeline/` | chat-frontend, craft-frontend |
-| `web/src/lib/outputPanel/`, `web/src/sections/output-panel/` | chat-frontend, craft-frontend |
-| `web/src/lib/rehypeStreamingCursor.ts` | chat-frontend, craft-frontend |
-| `web/src/lib/answerText/`, `web/src/lib/codeHighlight/` | chat-frontend, craft-frontend |
+| `web/src/lib/timeline/` | chat-frontend |
+| `web/src/lib/outputPanel/`, `web/src/sections/output-panel/` | chat-frontend |
+| `web/src/lib/rehypeStreamingCursor.ts` | chat-frontend |
+| `web/src/lib/answerText/`, `web/src/lib/codeHighlight/` | chat-frontend |
 | `web/src/lib/app/hooks.ts` | chat-frontend, whitelabelling-and-theme |
 | `web/src/providers/IncognitoProvider.tsx` | chat-frontend, chat-persistence |
 | `web/src/sections/model-selector/` | chat-frontend, llm-providers |
@@ -311,17 +303,10 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `web/src/app/craft/`, `web/src/providers/CraftStreamingProvider.tsx` | craft-frontend |
-| `web/src/app/craft/utils/parsePacket.ts`, `web/src/app/craft/utils/subagentRouting.ts`, `web/src/app/craft/utils/packetTypes.ts`, `web/src/app/craft/types/streamingTypes.ts` | craft-streaming |
-| `web/src/app/craft/components/output-panel/`, `web/src/app/craft/components/OutputPanel.tsx`, `web/src/lib/build/hooks.ts`, `web/src/lib/build/types.ts` | craft-frontend |
-| `web/src/app/craft/services/workspaceDirectorySnapshots.ts`, `web/src/app/craft/services/outputInventorySnapshots.ts`, `web/src/app/craft/services/outputThumbnailCache.ts`, `web/src/app/craft/services/workspaceFiles.ts`, `web/src/app/craft/services/outputPanelPreferences.ts`, `web/src/app/craft/services/filePreview.ts` | craft-frontend |
-| `web/tools/prepare-pdf-assets.cjs`, `web/src/lib/readSpreadsheetPreview.ts`, `web/src/lib/spreadsheetPreview.worker.ts`, `web/src/lib/spreadsheetPreview.ts` | craft-frontend |
-| `web/src/lib/docx/` | craft-frontend |
-| `web/src/lib/csv.ts` | chat-frontend, craft-frontend |
-| `web/src/app/craft/v1/tasks/` | craft-scheduled-tasks |
-| `web/src/app/app/scheduled-tasks/`, `web/src/sections/scheduledTasks/`, `web/src/lib/scheduledTasks/` | craft-scheduled-tasks |
-| `web/src/app/craft/v1/apps/`, `web/src/hooks/useUserExternalApps.ts` | craft-external-apps |
-| `web/src/app/craft/components/SkillsStaleNotice.tsx`, `web/src/app/craft/components/SkillRuntimeNotice.tsx` | skills |
+| `web/tools/prepare-pdf-assets.cjs` | chat-frontend |
+| `web/src/lib/docx/` | chat-frontend |
+| `web/src/lib/csv.ts` | chat-frontend |
+| `web/src/app/app/scheduled-tasks/`, `web/src/sections/scheduledTasks/`, `web/src/lib/scheduledTasks/`, `web/src/lib/timeline/chat/renderers/scheduledTasks/` | craft-scheduled-tasks |
 | `web/src/app/admin/skills/` | skills |
 | `web/src/views/SkillsPage.tsx`, `web/src/views/SkillEditorPage.tsx`, `web/src/sections/skills/`, `web/src/sections/modals/skills/`, `web/src/hooks/useUserSkills.ts`, `web/src/lib/skills/`, `web/src/sections/modals/SkillPreviewModal.tsx` | skills |
 
@@ -330,7 +315,6 @@ covers new files that match it.
 | Path | Component(s) |
 |---|---|
 | `web/src/sections/modals/NewTeamModal.tsx`, `web/src/sections/modals/NewTenantModal.tsx` | multi-tenancy |
-| `web/src/app/admin/craft/`, `web/src/views/admin/CraftPage/`, `web/src/views/admin/CraftPreferencesPage/` | craft-admin |
 | `web/src/app/admin/connector/`, `web/src/app/admin/connectors/`, `web/src/app/admin/indexing-status/` | cc-pairs-and-creds |
 | `web/src/app/admin/document-processing/` | file-store-and-user-files |
 | `web/src/lib/connectors/`, `web/src/views/admin/connectors/`, `web/src/lib/connector.ts`, `web/src/lib/fileConnector.ts`, `web/src/lib/googleDrive.ts`, `web/src/lib/gmail.ts` | connectors, cc-pairs-and-creds |
@@ -408,11 +392,12 @@ the admin routes and check that each has a row above, run
 | `backend/onyx/server/runtime/` | `OnyxRuntime` resolves a setting from the database, the cache, env vars and defaults. |
 | `backend/onyx/server/middleware/api_prefix.py` | Removes the API prefix from a request path for the middlewares that match on routes. |
 | `backend/onyx/server/manage/get_state.py`, `backend/onyx/server/manage/models.py`, `backend/onyx/server/models.py`, `backend/onyx/server/playground.py`, `backend/onyx/server/utils.py`, `backend/onyx/server/utils_vector_db.py` | Health, version and auth-type probes, the playground restrictions, and models and helpers that many routes share. |
-| `deployment/` | Deployment files. Read the component of the service you deploy. |
+| `deployment/`, `docker-bake.hcl` | Deployment files. Read the component of the service you deploy. |
 | `backend/Dockerfile`, `backend/Dockerfile.model_server`, `web/Dockerfile` | Image builds. `.github/workflows/deployment.yml` sets their build args, such as the version and the git details on the About page. |
 | `deployment/data/nginx/`, `cli/internal/deploy/deployfiles/embedded/data/nginx/` | Reverse-proxy templates. The `cli/` copies are generated: run `ods generate-compose --write` after you change `deployment/data/nginx/`. |
 | `cli/` | The Onyx CLI client. Only its packet parser has an owner (streaming-protocol). |
-| `tools/`, `backend/scripts/`, `backend/lint/`, `backend/requirements/` | Developer tooling and dependency files. |
+| `tools/`, `backend/scripts/`, `backend/lint/`, `backend/requirements/`, `backend/pytest.ini`, `.vscode/env.web_template.txt` | Developer tooling and dependency files. |
+| `.vscode/launch.json`, `.vscode/tasks.json`, `.zed/debug.json`, `.zed/tasks.json` | Editor run and debug configurations for local development. |
 | `web/src/lib/common/` | App components meant for any feature: the list states `NoResults` and `NoItems`, and `GridSearchInput`. The agents catalog is their only caller so far. Check the callers. |
 | `web/.oxlintrc.json` | Lint config for `web/`, with the design-system, layout and navigation baselines. A file in a baseline only warns. When you move a baselined file, change its path; never add a new file (`web/AGENTS.md`). |
 | `AGENTS.md` | Repository-wide standards for agents. Read it before changing the repository. |

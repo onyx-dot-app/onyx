@@ -78,7 +78,6 @@ class OnyxErrorCode(Enum):
     # --------------------------------------------------------------------------
     CONFLICT = ("CONFLICT", 409)
     DUPLICATE_RESOURCE = ("DUPLICATE_RESOURCE", 409)
-    SKILL_NAME_CONFLICT = ("SKILL_NAME_CONFLICT", 409)
     # A delete refused because something still points at the resource. Distinct
     # from a plain 400 so a client can tell "repoint it first" from "bad input".
     RESOURCE_IN_USE = ("RESOURCE_IN_USE", 409)

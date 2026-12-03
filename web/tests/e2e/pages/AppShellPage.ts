@@ -50,8 +50,22 @@ export class AppShellPage {
     return this.page.getByTestId(`AppRail/${window}`);
   }
 
+  /** Clicks the tab and waits until its window is the one shown, so the
+   * next click sees the rail of that window. */
   async clickRailTab(window: RailWindow | "admin"): Promise<void> {
     await this.railTab(window).click();
+    await expect(
+      this.railTab(window).locator('[aria-current="true"]')
+    ).toBeVisible();
+  }
+
+  /** Clicks the logo in the sidebar header. It goes to the shown window's
+   * home, named "Home"; in the admin panel it goes to Chats. */
+  async clickLogo(name: "Home" | "Chats" = "Home"): Promise<void> {
+    await this.page
+      .locator(".opal-sidebar-header")
+      .getByRole("link", { name, exact: true })
+      .click();
   }
 
   async hoverRailTab(window: RailWindow): Promise<void> {
@@ -77,6 +91,22 @@ export class AppShellPage {
 
   async expectUrl(pattern: RegExp): Promise<void> {
     await expect(this.page).toHaveURL(pattern);
+  }
+
+  /** Waits until the window's tab returns to a page that matches `pattern`.
+   * A chat becomes a place once it loads. */
+  async expectWindowPlace(
+    windowName: RailWindow,
+    pattern: RegExp
+  ): Promise<void> {
+    await expect
+      .poll(() =>
+        this.page.evaluate(
+          (key) => window.sessionStorage.getItem(key),
+          `onyx:sidebarWindowPlace:${windowName}`
+        )
+      )
+      .toMatch(pattern);
   }
 
   async expectRailTabVisible(window: RailWindow): Promise<void> {

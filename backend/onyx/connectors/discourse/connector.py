@@ -24,6 +24,7 @@ from onyx.connectors.models import (
     ImageSection,
     TextSection,
 )
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.file_processing.html_utils import parse_html_page_basic
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
@@ -38,11 +39,14 @@ class DiscoursePerms(BaseModel):
 
 @retry_builder()
 def discourse_request(
-    endpoint: str, perms: DiscoursePerms, params: dict | None = None
+    session: requests.Session,
+    endpoint: str,
+    perms: DiscoursePerms,
+    params: dict | None = None,
 ) -> Response:
     headers = {"Api-Key": perms.api_key, "Api-Username": perms.api_username}
 
-    response = requests.get(
+    response = session.get(
         endpoint, headers=headers, params=params, timeout=REQUEST_TIMEOUT_SECONDS
     )
     response.raise_for_status()
@@ -67,13 +71,14 @@ class DiscourseConnector(PollConnector):
 
         self.batch_size = batch_size
         self.permissions: DiscoursePerms | None = None
+        self.session: requests.Session | None = None
         self.active_categories: set | None = None
 
     @rate_limit_builder(max_calls=50, period=60)
     def _make_request(self, endpoint: str, params: dict | None = None) -> Response:
-        if not self.permissions:
+        if not self.permissions or self.session is None:
             raise ConnectorMissingCredentialError("Discourse")
-        return discourse_request(endpoint, self.permissions, params)
+        return discourse_request(self.session, endpoint, self.permissions, params)
 
     def _get_categories_map(
         self,
@@ -220,6 +225,7 @@ class DiscourseConnector(PollConnector):
             api_key=credentials["discourse_api_key"],
             api_username=credentials["discourse_api_username"],
         )
+        self.session = connector_http_session()
         return None
 
     def poll_source(

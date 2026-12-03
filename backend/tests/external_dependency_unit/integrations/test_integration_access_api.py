@@ -93,15 +93,6 @@ def created(
         delete_integrations(db_session, ids)
 
 
-@pytest.fixture(autouse=True)
-def no_craft_reload() -> Generator[None, None, None]:
-    with (
-        patch("onyx.server.features.integrations.api.reload_craft_sessions"),
-        patch("onyx.server.features.integrations.admin_api.reload_craft_sessions"),
-    ):
-        yield
-
-
 def _create(
     user: User,
     db_session: Session,

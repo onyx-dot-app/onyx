@@ -16,8 +16,6 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from onyx.db import user_library
-from onyx.db.connector_credential_pair import update_connector_credential_pair
 from onyx.db.document import (
     mark_document_as_indexed_for_cc_pair__no_commit,
     upsert_document_by_connector_credential_pair,
@@ -424,35 +422,6 @@ def test_connector_counts_are_scoped_to_each_credential_pair(schema: str) -> Non
             3: 2,
         }
         assert all("credential_id" not in row for row in rows)
-
-
-def test_raw_library_upload_does_not_count_as_indexed(
-    schema: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    file_store = Mock()
-    file_store.save_file.return_value = "test-raw-upload"
-    monkeypatch.setattr(user_library, "get_default_file_store", lambda: file_store)
-    with get_session_with_tenant(tenant_id=schema) as db_session:
-        # Use the upload path's actual writes, with only blob storage replaced.
-        user_library.store_user_file(
-            db_session=db_session,
-            user_id=uuid.uuid4(),
-            connector_id=2,
-            credential_id=1,
-            file_path="/test.txt",
-            content=b"test raw upload",
-            mime_type="text/plain",
-        )
-        update_connector_credential_pair(db_session, 2, 1, net_docs=1)
-        assert (
-            db_session.scalar(
-                select(ConnectorCredentialPair.total_docs_indexed).where(
-                    ConnectorCredentialPair.id == 2
-                )
-            )
-            == 1
-        )
-        assert not has_indexed_connectors__no_commit(db_session)
 
 
 def test_indexed_presence_excludes_seeded_uploads_and_unconfigured_pairs(

@@ -20,9 +20,10 @@ import (
 )
 
 // RunUpgrade implements `deploy upgrade`: install.sh's "type 'update'"
-// sub-flow promoted to a scriptable verb. Only the IMAGE_TAG line (plus
-// SANDBOX_BACKEND when Craft is enabled) is rewritten in .env; managed files
-// are refreshed to the target tag with user edits preserved via the manifest.
+// sub-flow promoted to a scriptable verb. In .env it sets IMAGE_TAG, rewrites
+// the object-store endpoint keys, adds HOST_PORT when it is missing and
+// deletes a leftover ENABLE_CRAFT line; managed files are refreshed to the
+// target tag with user edits preserved via the manifest.
 func RunUpgrade(ctx context.Context, deps Deps, opts Options) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -108,8 +109,6 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 		in.overlayOnDisk(filepath.Base(deployfiles.ProdCompose.DestRel))
 	in.lite = !in.prod && (manifest.Mode == state.ModeLite ||
 		in.overlayOnDisk(filepath.Base(deployfiles.LiteOverlay.DestRel)))
-	in.craft = in.opts.IncludeCraft || manifest.IncludeCraft ||
-		in.overlayOnDisk(filepath.Base(deployfiles.CraftOverlay.DestRel))
 	in.sandbox = !in.lite && (manifest.IncludeSandbox ||
 		in.overlayOnDisk(filepath.Base(deployfiles.SandboxOverlay.DestRel)))
 	in.dev = !in.prod && (in.opts.Dev || manifest.Dev ||
@@ -120,12 +119,8 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 		switch {
 		case in.lite:
 			mode = "Lite"
-		case in.prod && in.craft:
-			mode = "Prod+Craft"
 		case in.prod:
 			mode = "Prod"
-		case in.craft:
-			mode = "Std+Craft"
 		}
 		if in.dev {
 			mode += "+Dev"
@@ -158,17 +153,14 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 		} else {
 			in.plainf("  • Upgrade: %s → %s (config ref: %s)", installedTag, targetTag, release.ConfigRef(targetTag))
 		}
-		craftNote := ""
-		if in.craft {
-			craftNote = ", Craft: true"
-		}
+		note := ""
 		if in.sandbox {
-			craftNote += ", Sandbox containers: true"
+			note += ", Sandbox containers: true"
 		}
 		if in.dev {
-			craftNote += ", Dev overlay: true"
+			note += ", Dev overlay: true"
 		}
-		in.plainf("  • Mode: %s%s", in.modeName(), craftNote)
+		in.plainf("  • Mode: %s%s", in.modeName(), note)
 		if name := in.composeOverrideName(); name != "" {
 			in.plainf("  • Compose override: %s (yours, applied last)", name)
 		}
@@ -211,9 +203,12 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 		return err
 	}
 	in.noteComposeOverride()
+	if err := in.retireCraftOverlay(manifest); err != nil {
+		return err
+	}
 
-	if in.craft || in.sandbox {
-		in.ensureCraftResources(ctx)
+	if in.sandbox {
+		in.ensureSandboxResources(ctx)
 	}
 
 	// Persist the manifest's file records now: if the pull fails, the next
@@ -225,14 +220,7 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 
 	in.infof("Updating configuration for version %s...", targetTag)
 	env = SetVar(env, "IMAGE_TAG", targetTag)
-	if in.craft {
-		if in.opts.IncludeCraft {
-			env = SetVarUncomment(env, "ENABLE_CRAFT", "true")
-		}
-		backend := sandboxBackendForTag(targetTag)
-		env = SetVarUncomment(env, "SANDBOX_BACKEND", backend)
-		in.successf("Aligned SANDBOX_BACKEND=%s with image tag %s", backend, targetTag)
-	}
+	env = in.dropCraftEnv(env)
 	// Reuse the port the deployment already runs on — scanning for a free one
 	// here would collide with our own still-running nginx and silently move
 	// Onyx to another port. Installs created by install.sh never recorded
@@ -279,7 +267,6 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 		}
 	}
 	in.recordProject(manifest)
-	manifest.IncludeCraft = in.craft
 	manifest.IncludeSandbox = in.sandbox
 	manifest.Dev = in.dev
 	if !hadManifest || manifest.InstalledAt.IsZero() {

@@ -1,12 +1,12 @@
 ---
 title: "Firecracker on Google GKE"
-description: "Prepare GKE Standard node pools for Craft Firecracker sandboxes"
+description: "Prepare GKE Standard node pools for Firecracker sandboxes"
 icon: "google"
 ---
 
-This guide prepares Google Kubernetes Engine (GKE) for [Craft on Firecracker](/deployment/kubernetes/craft-firecracker).
-Use the Onyx Terraform modules, or prepare the node pools of your own GKE cluster. After the nodes are ready,
-configure Helm as the overview page shows.
+This guide prepares Google Kubernetes Engine (GKE)
+for [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker). Use the Onyx Terraform modules,
+or prepare the node pools of your own GKE cluster. After the nodes are ready, configure Helm as the overview page shows.
 
 ## Node requirements on GKE
 
@@ -116,16 +116,23 @@ for the full module.
   </Step>
 
   <Step title="Add the pod sandbox pool">
-    Do this step only if you use Craft pod sandboxes.
+    Do this step only if you want sandbox pods on their own nodes.
+    New sandbox pods run when no live KVM node has the sandbox template and accepts new sandboxes.
     Add `enable_craft_pod_sandbox_node_pool = true` to the module block.
     It needs `enable_sandbox_node_pool = true` and a runtime other than `"pod"`.
     The module then adds the pool `sandboxpod` (`n2-standard-4`, 1 to 2 nodes, boot disk `sandbox_node_disk_size_gb`).
     The pool has the label `onyx.app/workload=sandbox`, the taint `workload=sandbox:NoSchedule`,
-    and no KVM label or taint. The chart default `sandboxPod` values select this pool,
-    so you need no chart change for it.
+    and no KVM label or taint. Sandbox pods tolerate its taint, and the chart default affinity prefers the pool.
+    To keep sandbox pods only on this pool, set this in your Helm values:
 
-    A tainted pool starts with 0 nodes. The cluster autoscaler adds a node when the first pod sandbox needs one.
-    The image prepuller is a DaemonSet, and DaemonSet pods do not make the autoscaler add a node.
+    ```yaml
+    harnessSandbox:
+      nodeSelector:
+        onyx.app/workload: sandbox
+    ```
+
+    The pool starts with one node in each zone, so the first sandbox pod does not wait for a new node.
+    The cluster autoscaler adds nodes when more sandbox pods need them.
     The `gcp/onyx` module uses the default size for this pool.
   </Step>
 
@@ -146,10 +153,9 @@ for the full module.
   </Step>
 
   <Step title="Add the first Firecracker node">
-    {/* depends: GKE pool PR #17823 (Firecracker and pod sandbox pools start with one node) */} The host agent,
-    the preflight check, and the image prepuller are DaemonSets.
-    DaemonSet pods never make the cluster autoscaler add a node, so an empty tainted pool stays empty.
-    Do this step only for a pool that has no nodes:
+    {/* depends: GKE pool PR #17823 (Firecracker and pod sandbox pools start with one node) */}
+    The host agent and the preflight check are DaemonSets. DaemonSet pods never make the cluster autoscaler add a node,
+    so an empty tainted pool stays empty. Do this step only for a pool that has no nodes:
 
     ```bash
     kubectl get nodes -l onyx.app/kvm=true          # Firecracker pool

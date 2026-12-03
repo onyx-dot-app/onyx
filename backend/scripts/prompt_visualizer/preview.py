@@ -65,13 +65,14 @@ from onyx.prompts.chat_prompts import (
     DEFAULT_SYSTEM_PROMPT,
 )
 from onyx.prompts.skill_prompts import MENTIONED_SKILL_PROMPT
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     CHAT_FILES_DIR,
     chat_file_name,
     session_workspace,
 )
 from onyx.server.settings.models import Settings
 from onyx.skills.models import ChatSkill
+from onyx.skills.naming import skill_folder
 from onyx.tools.constants import DEFAULT_MAX_OUTPUT_CHARS
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -645,6 +646,7 @@ def sample_history(choices: Mapping[str, str]) -> tuple[list[Message], list[Chat
     )
     skill = ChatSkill(
         name="release-review",
+        folder=skill_folder("release-review"),
         description="Review rollout readiness.",
         version_id=UUID(FILE_ID),
     )

@@ -102,6 +102,19 @@ export function asksUser(packets: Packet[]): boolean {
   );
 }
 
+/** Whether the call never ran because its approval did not pass. A
+ *  background agent's request shows in the card of the call that started
+ *  it, which ran. */
+export function approvalStoppedCall(packets: Packet[]): boolean {
+  return readToolApprovals(packets).entries.some(
+    (entry) =>
+      entry.request.agent_name === null &&
+      (entry.outcome === "rejected" ||
+        entry.outcome === "disabled" ||
+        entry.outcome === "cancelled")
+  );
+}
+
 /** Whether the server still waits for a decision on the request. */
 export function awaitsDecision(entry: ToolApprovalEntry): boolean {
   return entry.outcome === null;

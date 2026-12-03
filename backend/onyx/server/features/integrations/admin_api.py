@@ -19,7 +19,6 @@ from onyx.integrations.connections import (
 from onyx.integrations.service import (
     admin_actions,
     admin_detail,
-    craft_users_of_integration,
     create_integration__no_commit,
     delete_integration_for_user__no_commit,
     get_manageable_integration,
@@ -30,7 +29,6 @@ from onyx.integrations.service import (
     organization_status,
     preset_views,
     refresh_actions__no_commit,
-    reload_craft_sessions,
     save_connection_fields__no_commit,
     set_admin_actions__no_commit,
     update_integration__no_commit,
@@ -96,9 +94,6 @@ def create_integration(
 ) -> AdminIntegrationDetail:
     integration = create_integration__no_commit(user, request, db_session)
     db_session.commit()
-    reload_craft_sessions(
-        craft_users_of_integration(integration.id, db_session), db_session
-    )
     return admin_detail(user, integration, db_session)
 
 
@@ -123,9 +118,6 @@ def update_integration(
         user, integration_id, request, db_session
     )
     db_session.commit()
-    reload_craft_sessions(
-        craft_users_of_integration(integration.id, db_session), db_session
-    )
     return admin_detail(user, integration, db_session)
 
 
@@ -135,10 +127,8 @@ def delete_integration(
     user: User = Depends(_manager),
     db_session: Session = Depends(get_session),
 ) -> Response:
-    affected = craft_users_of_integration(integration_id, db_session)
     delete_integration_for_user__no_commit(user, integration_id, db_session)
     db_session.commit()
-    reload_craft_sessions(affected, db_session)
     return Response(status_code=204)
 
 
@@ -152,11 +142,8 @@ def set_integration_installation_policy(
     integration = get_manageable_integration(
         user, integration_id, db_session, lock=True
     )
-    affected = set_company_policy__no_commit(
-        integration, request.installation_policy, db_session
-    )
+    set_company_policy__no_commit(integration, request.installation_policy, db_session)
     db_session.commit()
-    reload_craft_sessions(affected, db_session)
     return request
 
 
@@ -170,7 +157,7 @@ def set_integration_group_settings(
     integration = get_manageable_integration(
         user, integration_id, db_session, lock=True
     )
-    affected = set_group_settings__no_commit(
+    set_group_settings__no_commit(
         user,
         integration,
         {
@@ -180,7 +167,6 @@ def set_integration_group_settings(
         db_session,
     )
     db_session.commit()
-    reload_craft_sessions(affected, db_session)
     return admin_detail(user, integration, db_session)
 
 
@@ -206,9 +192,6 @@ def set_integration_actions(
     )
     set_admin_actions__no_commit(integration, request, db_session)
     db_session.commit()
-    reload_craft_sessions(
-        craft_users_of_integration(integration.id, db_session), db_session
-    )
     return admin_actions(integration, db_session)
 
 
@@ -221,9 +204,6 @@ def refresh_integration_actions(
     integration = get_manageable_integration(user, integration_id, db_session)
     refresh_actions__no_commit(user, integration, db_session)
     db_session.commit()
-    reload_craft_sessions(
-        craft_users_of_integration(integration.id, db_session), db_session
-    )
     return admin_actions(integration, db_session)
 
 
@@ -237,9 +217,6 @@ def save_organization_connection(
     integration = get_manageable_integration(user, integration_id, db_session)
     save_connection_fields__no_commit(integration, None, request.fields, db_session)
     db_session.commit()
-    reload_craft_sessions(
-        craft_users_of_integration(integration.id, db_session), db_session
-    )
     return organization_status(integration, db_session)
 
 
@@ -252,7 +229,4 @@ def delete_organization_connection(
     integration = get_manageable_integration(user, integration_id, db_session)
     delete_connection__no_commit(db_session, integration.id, None)
     db_session.commit()
-    reload_craft_sessions(
-        craft_users_of_integration(integration.id, db_session), db_session
-    )
     return organization_status(integration, db_session)

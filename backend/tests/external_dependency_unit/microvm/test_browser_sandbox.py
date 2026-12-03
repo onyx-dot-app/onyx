@@ -44,17 +44,17 @@ from onyx.microvm.lifecycle import (
     evict_idle_sandbox_vm,
 )
 from onyx.microvm.registry import get_sandbox_placement
-from onyx.server.features.build.sandbox import daemon_harness
-from onyx.server.features.build.sandbox.firecracker import harness_state
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox import daemon_harness
+from onyx.server.features.sandbox.firecracker import harness_state
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
     PlacedInstance,
 )
-from onyx.server.features.build.sandbox.firecracker.session_saves import (
+from onyx.server.features.sandbox.firecracker.session_saves import (
     session_save_lock,
 )
-from onyx.server.features.build.sandbox.harness_base import HarnessSandboxError
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.harness_base import HarnessSandboxError
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
     AddNode,

@@ -59,7 +59,7 @@ def test_user_delete_after_publish_keeps_the_published_skill(
         _bundle(name), f"{name}.zip", get_default_file_store(), expected_name=name
     )
     bundle_ids.append(ingested.bundle_file_id)
-    skill, _ = create_custom_skill__no_commit(ingested, author, db_session)
+    skill = create_custom_skill__no_commit(ingested, author, db_session)
     db_session.execute(
         sa.insert(_old_skill_table).values(
             id=skill.id,

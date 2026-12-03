@@ -524,11 +524,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._has_running_children = True
         self._next_input_poll = 0.0
         # The tools whose calls can wait for approval, with their gated actions.
-        self._gated_tools: dict[str, tuple[Tool, ToolApprovalScope]] = {
-            tool.name: (tool, scope)
-            for tool in tools
-            if (scope := tool.approval) is not None
-        }
+        self._gated_tools: dict[str, tuple[Tool, ToolApprovalScope]] = {}
+        self.add_gated_tools(tools)
         # Whether a run of this store can have open approval requests: one
         # opened here, or a resumed run's from an earlier process. Without
         # one, releasing a run closes none.
@@ -1056,6 +1053,20 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         response_id = int(owned.run.id)
         display = None
         if snapshot.parent_run_id is not None and snapshot.status.is_terminal:
+            requested = self.cache.get(_stop_key(response_id))
+            reason: CancelReason = "user" if requested == b"user" else "requested"
+            if requested is not None and (
+                reason == "user" or snapshot.status != RunStatus.CANCELLED
+            ):
+                # The control poll reads Stop late, so a run can finish, or
+                # cancel for another reason, after Stop returned. A user Stop
+                # still wins: its result wakes no agent.
+                snapshot = snapshot.model_copy(
+                    update={
+                        "status": RunStatus.CANCELLED,
+                        "failure": cancellation_failure(reason),
+                    }
+                )
             display = project_response(
                 snapshot,
                 tool_ids={
@@ -1617,6 +1628,15 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         return bool(requests or waited) and all(
             status == RunStatus.SUSPENDED or status.is_terminal for status in waited
         )
+
+    def add_gated_tools(self, tools: Sequence[Tool]) -> None:
+        """Gate the calls of `tools` that wait for approval: the configured
+        tools, and the tools that only a root agent offers."""
+        self._gated_tools |= {
+            tool.name: (tool, scope)
+            for tool in tools
+            if (scope := tool.approval) is not None
+        }
 
     def request_approval(
         self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None

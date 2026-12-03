@@ -101,6 +101,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import HookPoint, Permission, record_mode_persists_content
 from onyx.db.memory import get_memories
 from onyx.db.models import ChatSession, User
+from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
 from onyx.db.tools import capture_persona_tool_configuration, get_tools
 from onyx.db.user_file import capture_user_file_metadata, prepare_chat_file_inputs
@@ -304,6 +305,7 @@ def prepare_chat_turn(
     additional_context: str | None = None,
     queued_turn: QueuedChatTurn | None = None,
     agent_host: bool = False,
+    request_rebuild: bool = False,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
     resumed_response_id: int | None = None,
     parked_agent_response_id: int | None = None,
@@ -324,6 +326,11 @@ def prepare_chat_turn(
     An agent host adds no messages. Its setup belongs to the selected response,
     the request's parent, and its agents run with that configuration.
 
+    A `request_rebuild` prepares the root turn that would follow the
+    request's parent, without running it: like an agent host, it adds no
+    messages, and the parent's conversation is all history. It claims no
+    admission, so the chat stays free to send.
+
     A turn that continues the suspended `resumed_response_id`, the request's
     parent, adds no messages either. It prepares that response's question
     again, and streams under a new stream ID.
@@ -339,15 +346,33 @@ def prepare_chat_turn(
     its question and responses are saved with their content, so a later
     preparation failure can still name the saved turn.
     """
+    if request_rebuild and (
+        agent_host
+        or queued_turn is not None
+        or resumed_response_id is not None
+        or handed_admission is not None
+    ):
+        raise ValueError(
+            "A request rebuild starts nothing, so it takes no queued turn, "
+            "agent host, resume or admission"
+        )
+    # An agent host and a request rebuild accept no question: the parent's
+    # conversation is all history.
+    parent_is_history = agent_host or request_rebuild
     results_turn = queued_turn is not None and queued_turn.message is None
     # Turns that the server starts use the chat's current tools and model.
     server_started = (
-        queued_turn is not None or agent_host or resumed_response_id is not None
+        queued_turn is not None or parent_is_history or resumed_response_id is not None
     )
     admission = handed_admission or ChatTurnAdmission(
         get_cache_backend(operation_timeout_s=ADMISSION_CACHE_TIMEOUT_S)
     )
     response_ids: list[int] = []
+
+    def refresh_admission() -> None:
+        if not request_rebuild:
+            admission.refresh()
+
     try:
         with get_session_with_current_tenant() as db_session:
             chat_session = _load_session(new_msg_req, user, db_session)
@@ -360,10 +385,10 @@ def prepare_chat_turn(
             ):
                 approval_mode = ApprovalMode.NO_APPROVER
             # Reserve the session before model setup or changes to its message tree.
-            if handed_admission is None:
-                admission.claim(chat_session.id)
-            else:
+            if handed_admission is not None:
                 admission.check_owner(chat_session.id)
+            elif not request_rebuild:
+                admission.claim(chat_session.id)
             parked_response_id = (
                 resumed_response_id
                 if resumed_response_id is not None
@@ -481,11 +506,15 @@ def prepare_chat_turn(
                     db_session, filters.document_set if filters else None, user
                 )
                 check_token_rate_limits(user)
-            elif agent_host:
+            elif parent_is_history:
                 # Hosted agents spend the owner's budget for every model.
                 check_token_rate_limits(user)
                 response_ids = [parent_message.id]
-            if not results_turn and not agent_host and resumed_response_id is None:
+            if (
+                not results_turn
+                and not parent_is_history
+                and resumed_response_id is None
+            ):
                 persona = chat_session.persona
                 tenant_id = get_current_tenant_id()
                 # Record the user's first chat for milestone tracking.
@@ -595,13 +624,26 @@ def prepare_chat_turn(
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research
             )
+            # The scheduled task tools; only a turn with a person to ask gets
+            # the create and update tools, whose calls can ask
+            # (chat/execution.py). The chat of a scheduled run gets none, so a
+            # run makes no tasks.
+            schedule_tools = (
+                not user.is_anonymous
+                and not agent_host
+                and len(selected_models) == 1
+                and not new_msg_req.deep_research
+                and get_run_of_chat_session(db_session, chat_session.id, user.id)
+                is None
+            )
             # One read serves the catalog's context reservation and the skills
             # that an accepted question picked.
             chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
             # A question records its picks when it is accepted, after the
             # checks that can reject it; regeneration reuses the record.
             accepts_question = queued_turn is not None or (
-                not agent_host and parent_message.message_type != MessageType.USER
+                not parent_is_history
+                and parent_message.message_type != MessageType.USER
             )
             picks = (
                 accept_picked_skills(
@@ -635,7 +677,7 @@ def prepare_chat_turn(
             # Regeneration reuses the user message and its accepted query.
             if (
                 queued_turn is None
-                and not agent_host
+                and not parent_is_history
                 and resumed_response_id is None
                 and parent_message.message_type != MessageType.USER
             ):
@@ -647,7 +689,7 @@ def prepare_chat_turn(
                 keeps_content = record_mode_persists_content(
                     chat_session.incognito_record_mode
                 )
-                admission.refresh()
+                refresh_admission()
                 user_message = create_new_chat_message(
                     chat_session_id=chat_session.id,
                     parent_message=parent_message,
@@ -715,7 +757,7 @@ def prepare_chat_turn(
             # Clients render no question for a follow-up response.
             user_message_id = (
                 None
-                if results_turn or agent_host or resumed_response_id is not None
+                if results_turn or parent_is_history or resumed_response_id is not None
                 else response_parent_id
             )
             context_files = resolve_context_user_files(
@@ -867,7 +909,7 @@ def prepare_chat_turn(
             )
             skip_clarification = is_last_assistant_message_clarification(chat_history)
         # File loading can be slow; release the preparation DB session first.
-        admission.refresh()
+        refresh_admission()
         # Temporary history already owns earlier attachment text. Only new inputs need extraction.
         if not record_mode_persists_content(incognito_record_mode):
             text_file_ids = (
@@ -892,7 +934,7 @@ def prepare_chat_turn(
         # Persistent history and the accepted user row are already loaded and saved.
         history_store: RedisChatHistoryStore | None = None
         if not record_mode_persists_content(incognito_record_mode):
-            admission.refresh()
+            refresh_admission()
             history_store = RedisChatHistoryStore(
                 message_id=response_parent_id,
                 chat_session_id=chat_session_id,
@@ -901,7 +943,9 @@ def prepare_chat_turn(
             history, previous_run_id, checkpoint = history_store.prepare_messages(
                 history, accepted_text
             )
-        admission.refresh()
+        # A rebuild's whole conversation is history, as the next turn reads it.
+        input_start = len(history.messages) if request_rebuild else history.input_start
+        refresh_admission()
         extracted_files = extract_context_files(
             user_files=context_user_files,
             llm_max_context_window=min(
@@ -913,11 +957,11 @@ def prepare_chat_turn(
             reserved_token_count=reserved_tokens
             + sum(
                 prompt_metadata(message).token_count or 0
-                for message in history.messages[history.input_start :]
+                for message in history.messages[input_start:]
                 if is_input_context(message)
             ),
         )
-        admission.refresh()
+        refresh_admission()
         search_params = determine_search_params(persona_id, project_id, extracted_files)
         # Inline project context replaces retrieval for this request.
         preferred_tool = (
@@ -940,11 +984,11 @@ def prepare_chat_turn(
             preferred_tool = None
         # Temporary history is saved after the work that can reject the turn.
         if history_store is not None:
-            admission.refresh()
+            refresh_admission()
             history_store.save_user_messages(history)
             if incognito_session_ended(chat_session_id):
                 raise RuntimeError("Incognito session ended")
-        admission.refresh()
+        refresh_admission()
         # Reserve assistant message IDs so each model response has a saved identity.
         with get_session_with_current_tenant() as db_session:
             if not response_ids:
@@ -975,6 +1019,7 @@ def prepare_chat_turn(
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,
+            schedule_tools=schedule_tools,
             research_tool_id=research_tool_id,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
@@ -987,8 +1032,8 @@ def prepare_chat_turn(
                 session_id=str(chat_session_id),
             ),
             responses=models,
-            messages=history.messages[: history.input_start],
-            input_messages=history.messages[history.input_start :],
+            messages=history.messages[:input_start],
+            input_messages=history.messages[input_start:],
             previous_run_id=previous_run_id,
             additional_context=additional_context or new_msg_req.additional_context,
             extracted_context_files=extracted_files,
@@ -1018,6 +1063,7 @@ def prepare_chat_turn(
             mcp_headers=mcp_headers,
             approval_mode=approval_mode,
             resumed_response_id=resumed_response_id,
+            request_rebuild=request_rebuild,
         )
     except BaseException:
         try:
@@ -1061,6 +1107,7 @@ def dispatch_pending_chat_messages(
     admission: ChatTurnAdmission | None = None,
     retry_resume: bool = False,
     resume_retries: int = 0,
+    timezone: str = "UTC",
 ) -> None:
     """Start the chat's next queued work through chat admission.
 
@@ -1088,6 +1135,11 @@ def dispatch_pending_chat_messages(
     branch, or the branch of a parked run. Started work, and the work that it dispatches when it ends, uses the
     pass-through headers of the request that led to it, such as a decision's
     `mcp_headers`. Work that a status read starts has none.
+
+    A queued turn uses `timezone`, the time zone of the turn that ends and
+    dispatches it. A resumed response uses the zone saved with it. Work that
+    another caller starts, such as a status read or a message submitted to
+    an idle chat, uses UTC: the server keeps no zone after a response ends.
     """
     # Released here unless a thread that starts the work takes it over.
     handed = admission
@@ -1312,6 +1364,7 @@ def dispatch_pending_chat_messages(
                         mentions=queued_turn.message.mentions
                         if queued_turn.message is not None
                         else [],
+                        timezone=timezone,
                         # Turns the server starts deliver their follow-ups through
                         # the chat, so they offer agent tools. The pending route
                         # does not check the client's `accepts_follow_ups`.

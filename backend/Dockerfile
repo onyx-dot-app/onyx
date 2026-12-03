@@ -65,6 +65,7 @@ FROM ${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d
 # builds and scans it on its own before the full build.
 # ca-certificates for HTTPS
 # libxmlsec1-openssl is the runtime counterpart to the build-time libxmlsec1-dev
+# libatomic1 is needed by the Node.js binary that the playwright driver runs
 # Interactive debugging tools (curl, vim, nano, psql, ps) are deliberately absent to keep the
 # shipped image minimal; they live in the dev stage below, published with a -dev tag suffix.
 RUN apt-get update && \
@@ -77,6 +78,7 @@ RUN apt-get update && \
         libuuid1 \
         libjemalloc2 \
         libxmlsec1-openssl \
+        libatomic1 \
         && \
     rm -rf /var/lib/apt/lists/* && \
     apt-get clean

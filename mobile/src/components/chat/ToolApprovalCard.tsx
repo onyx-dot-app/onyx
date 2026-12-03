@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 
 import { postApprovalDecision } from "@/api/chat/approvals";
 import { isApiError } from "@/api/errors";
@@ -15,6 +16,13 @@ import {
   useToolApprovalUi,
 } from "@/chat/toolApprovals";
 import { ApprovalPayload } from "@/components/chat/ApprovalPayload";
+import { openUrl } from "@/chat/openSource";
+import {
+  SCHEDULED_TASK_WORDING,
+  ScheduledTaskMeta,
+  ScheduledTaskPrompt,
+  scheduledTaskApproval,
+} from "@/components/chat/ScheduledTaskApproval";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Spinner } from "@/components/ui/spinner";
@@ -22,6 +30,7 @@ import { Text } from "@/components/ui/text";
 import { followUserAnswer } from "@/hooks/followUserAnswer";
 import { watchBackgroundAgents } from "@/hooks/useChatSessionController";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import SvgArrowRight from "@/icons/arrow-right";
 import SvgCheckSquare from "@/icons/check-square";
 import SvgChevronDown from "@/icons/chevron-down";
 import SvgClock from "@/icons/clock";
@@ -50,14 +59,29 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
   const serverUrl = useSession((state) => state.serverUrl);
   const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(true);
+  // A decided scheduled task's record opens its summary.
+  const [recordOpen, setRecordOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(false);
 
-  const headline = request.display_name || request.tool_name;
-  const header = `Approval requested: ${headline}`;
+  // The model, an MCP server or the user can write these strings, so they show without bidi controls.
+  const headline = stripBidiControls(request.display_name || request.tool_name);
+  const task = scheduledTaskApproval(request.tool_name, request.arguments);
+  const wording = task ? SCHEDULED_TASK_WORDING[task.kind] : null;
+  const header = task
+    ? SCHEDULED_TASK_WORDING[task.kind].header
+    : `Approval requested: ${headline}`;
+  // The create card's prompt names the task; a resume names it here.
+  const scheduleLine = task
+    ? [
+        ...(task.kind === "scheduled_task_resume" ? [task.name] : []),
+        task.schedule,
+        task.timezone,
+      ].join(" · ")
+    : null;
   // A subagent's request names its agent, since the response shows it among the root's cards.
   const agentLabel = request.agent_name
-    ? `${request.agent_name} wants to run ${headline}`
+    ? `${stripBidiControls(request.agent_name)} wants to run ${headline}`
     : null;
   const commandScope = request.can_approve_for_command === true;
   const prefix =
@@ -66,7 +90,25 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
       : status === "pending"
         ? null
         : RECORD_PREFIX[status];
-  const record = prefix === null ? null : `${prefix}: ${headline}`;
+  const record =
+    prefix === null ? null : `${prefix}: ${task ? header : headline}`;
+  // A paused task already has a page to open, from the request and from its record.
+  const openTask =
+    task?.kind === "scheduled_task_resume" && serverUrl ? (
+      <Button
+        prominence="tertiary"
+        size="sm"
+        onPress={() =>
+          openUrl(`${serverUrl}/app/scheduled-tasks/${task.task_id}`)
+        }
+        rightIcon={SvgArrowRight}
+        accessibilityHint="Opens the task page in the browser"
+        // A 44pt touch target, as tall as the meta parts, so the link lines up with them.
+        className="min-h-44 justify-center"
+      >
+        Open task
+      </Button>
+    ) : null;
 
   const message = record ?? header;
   const announced = useRef<string | null>(null);
@@ -124,14 +166,8 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
   }
 
   if (record !== null) {
-    return (
-      <View
-        testID="tool-approval-record"
-        accessible
-        accessibilityLiveRegion="polite"
-        accessibilityLabel={record}
-        className="flex-row items-center gap-6"
-      >
+    const recordLine = (
+      <>
         <Icon
           as={
             status === "approved" || status === "approvedForSession"
@@ -146,44 +182,117 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
         <Text font="main-ui-muted" color="text-04" className="flex-1">
           {record}
         </Text>
+      </>
+    );
+    if (task === null) {
+      return (
+        <View
+          testID="tool-approval-record"
+          accessible
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={record}
+          className="flex-row items-center gap-6"
+        >
+          {recordLine}
+        </View>
+      );
+    }
+    return (
+      <View testID="tool-approval-record" className="gap-6">
+        <Pressable
+          onPress={() => setRecordOpen((open) => !open)}
+          accessibilityRole="button"
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={record}
+          accessibilityState={{ expanded: recordOpen }}
+          className="flex-row items-center gap-6 active:opacity-70"
+        >
+          {recordLine}
+          <View
+            style={{ transform: [{ rotate: recordOpen ? "0deg" : "-90deg" }] }}
+          >
+            <Icon as={SvgChevronDown} size={16} className="text-text-03" />
+          </View>
+        </Pressable>
+        {recordOpen ? (
+          <View className="gap-12 pl-[22px]">
+            <Text font="main-ui-muted" color="text-03">
+              {scheduleLine}
+            </Text>
+            <ScheduledTaskPrompt prompt={task.prompt} />
+            <ScheduledTaskMeta task={task}>{openTask}</ScheduledTaskMeta>
+          </View>
+        ) : null}
       </View>
     );
   }
+
+  const spinner = reduceMotion ? (
+    <Icon as={SvgLoader} size={16} className="text-status-info-05" />
+  ) : (
+    <Spinner size={16} className="text-status-info-05" />
+  );
 
   const card = (
     <View
       testID="tool-approval-card"
       className="overflow-hidden rounded-08 border border-status-info-02 bg-background-neutral-00"
     >
-      <Pressable
-        onPress={() => setIsOpen((open) => !open)}
-        accessibilityRole="button"
-        accessibilityLiveRegion="polite"
-        accessibilityLabel={header}
-        accessibilityState={{ expanded: isOpen }}
-        className="flex-row items-center gap-8 px-12 py-8 active:bg-background-tint-02"
-      >
-        {reduceMotion ? (
-          <Icon as={SvgLoader} size={16} className="text-status-info-05" />
-        ) : (
-          <Spinner size={16} className="text-status-info-05" />
-        )}
-        <Text
-          font="main-ui-muted"
-          color="text-04"
-          maxLines={2}
-          className="flex-1"
+      {task ? (
+        // A scheduled task's card stays open; only its prompt expands.
+        <View
+          accessible
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={`${header}. ${scheduleLine}`}
+          className="flex-row items-center gap-8 px-12 pt-8"
         >
-          {header}
-        </Text>
-        <View style={{ transform: [{ rotate: isOpen ? "0deg" : "-90deg" }] }}>
-          <Icon as={SvgChevronDown} size={16} className="text-text-03" />
+          {spinner}
+          {/* One header block: the same type style, with a quieter subtitle. */}
+          <View className="flex-1">
+            <Text font="main-ui-muted" color="text-04" maxLines={2}>
+              {header}
+            </Text>
+            {/* The schedule wraps, so its time zone always shows. */}
+            <Text font="main-ui-muted" color="text-03">
+              {scheduleLine}
+            </Text>
+          </View>
         </View>
-      </Pressable>
-      {isOpen ? (
+      ) : (
+        <Pressable
+          onPress={() => setIsOpen((open) => !open)}
+          accessibilityRole="button"
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={header}
+          accessibilityState={{ expanded: isOpen }}
+          className="flex-row items-center gap-8 px-12 py-8 active:bg-background-tint-02"
+        >
+          {spinner}
+          <Text
+            font="main-ui-muted"
+            color="text-04"
+            maxLines={2}
+            className="flex-1"
+          >
+            {header}
+          </Text>
+          <View style={{ transform: [{ rotate: isOpen ? "0deg" : "-90deg" }] }}>
+            <Icon as={SvgChevronDown} size={16} className="text-text-03" />
+          </View>
+        </Pressable>
+      )}
+      {task || isOpen ? (
         // Indented under the header text, past the spinner.
-        <View className="gap-6 pb-8 pl-36 pr-12">
-          <ApprovalPayload payload={request.arguments} />
+        <View
+          className={
+            task ? "gap-6 pb-8 pl-36 pr-12 pt-12" : "gap-6 pb-8 pl-36 pr-12"
+          }
+        >
+          {task ? (
+            <ScheduledTaskPrompt prompt={task.prompt} />
+          ) : (
+            <ApprovalPayload payload={request.arguments} />
+          )}
           {error ? (
             <Text
               font="secondary-body"
@@ -195,46 +304,60 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
           ) : null}
         </View>
       ) : null}
-      <View className="flex-row flex-wrap justify-end gap-4 px-12 pb-12 pt-4">
-        <Button
-          prominence="primary"
-          size="md"
-          disabled={submitting}
-          onPress={() => void decide("approve_once")}
-          accessibilityLabel="Approve this action once"
-        >
-          Approve once
-        </Button>
-        {commandScope ? (
-          <Button
-            prominence="secondary"
-            size="md"
-            disabled={submitting}
-            onPress={() => void decide("approve_command")}
-            accessibilityLabel="Approve now and run this action without asking again until the command exits"
-          >
-            Approve for this command
-          </Button>
-        ) : request.can_approve_for_chat !== false ? (
-          <Button
-            prominence="secondary"
-            size="md"
-            disabled={submitting}
-            onPress={() => void decide("approve_session")}
-            accessibilityLabel="Approve now and run this tool without asking again for the rest of this chat"
-          >
-            Approve for this chat
-          </Button>
+      <View
+        testID="tool-approval-footer"
+        className="flex-row flex-wrap items-center justify-end gap-x-8 gap-y-4 px-12 pb-12 pt-4"
+      >
+        {task ? (
+          // The task's integrations and skills sit left of the buttons; on a narrow card they wrap
+          // above them.
+          <View className="grow pl-24">
+            <ScheduledTaskMeta task={task}>{openTask}</ScheduledTaskMeta>
+          </View>
         ) : null}
-        <Button
-          prominence="secondary"
-          size="md"
-          disabled={submitting}
-          onPress={() => void decide("reject")}
-          accessibilityLabel="Reject this action"
-        >
-          Reject
-        </Button>
+        <View className="flex-row flex-wrap justify-end gap-4">
+          <Button
+            prominence="primary"
+            size="md"
+            disabled={submitting}
+            onPress={() => void decide("approve_once")}
+            accessibilityLabel={
+              wording?.approveLabel ?? "Approve this action once"
+            }
+          >
+            {wording?.approve ?? "Approve once"}
+          </Button>
+          {commandScope ? (
+            <Button
+              prominence="secondary"
+              size="md"
+              disabled={submitting}
+              onPress={() => void decide("approve_command")}
+              accessibilityLabel="Approve now and run this action without asking again until the command exits"
+            >
+              Approve for this command
+            </Button>
+          ) : request.can_approve_for_chat !== false ? (
+            <Button
+              prominence="secondary"
+              size="md"
+              disabled={submitting}
+              onPress={() => void decide("approve_session")}
+              accessibilityLabel="Approve now and run this tool without asking again for the rest of this chat"
+            >
+              Approve for this chat
+            </Button>
+          ) : null}
+          <Button
+            prominence="secondary"
+            size="md"
+            disabled={submitting}
+            onPress={() => void decide("reject")}
+            accessibilityLabel="Reject this action"
+          >
+            Reject
+          </Button>
+        </View>
       </View>
     </View>
   );

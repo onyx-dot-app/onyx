@@ -124,7 +124,7 @@ def test_the_certificate_app_passes(
 
     results, verdicts = _run(
         _certificate_credentials(test_secrets),
-        _config(sites, exhaustive_ad_enumeration=True),
+        _config(sites),
     )
 
     assert _not_passed(results) == {}

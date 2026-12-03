@@ -38,7 +38,7 @@ export default function PolicyEditor({
   policies,
   onChange,
 }: PolicyEditorProps) {
-  const copy = useTranslations("craft.actionPolicies");
+  const copy = useTranslations("actionPolicies");
   const editorCopy = useTranslations("actions.policyEditor");
   const options = usePolicyOptions();
   function accepts(item: PolicyEditorItem, value: PolicyValue): boolean {

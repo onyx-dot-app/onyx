@@ -1437,6 +1437,66 @@ test("connects the organization account with an API key", async () => {
   );
 });
 
+test("client credentials get a new organization token and cannot disconnect", async () => {
+  const shared = makeDetail({
+    auth_mode: "shared",
+    auth_method: "client_credentials",
+    oauth_client: {
+      provider_mode: "manual",
+      authorization_url: "",
+      token_url: "https://auth.example.com/oauth/v1/token",
+      scopes: ["mcp:tools"],
+      additional_params: null,
+      pkce: null,
+      client_id: "client-1",
+      has_client_secret: true,
+    },
+    header_template: null,
+    credential_fields: [],
+    organization_status: { state: "connected", reason: null },
+  });
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: shared,
+    [`PUT ${URL_DETAIL}/organization-connection`]: {
+      state: "connected",
+      reason: null,
+    },
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  expect(
+    await view.findByText(
+      detailCopy.configuration.signIn.clientCredentialsDescription
+    )
+  ).toBeInTheDocument();
+  expect(
+    view.queryByText(detailCopy.configuration.signIn.description)
+  ).not.toBeInTheDocument();
+  await u.click(
+    await view.findByRole("button", {
+      name: detailCopy.configuration.organization.newToken,
+    })
+  );
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PUT", `${URL_DETAIL}/organization-connection`)
+    ).toEqual({ fields: {} })
+  );
+  expect(
+    view.queryByRole("button", {
+      name: detailCopy.configuration.organization.disconnect,
+    })
+  ).not.toBeInTheDocument();
+  expect(
+    view.queryByRole("textbox", { name: copy.signIn.oauth.authorizationUrl })
+  ).not.toBeInTheDocument();
+  expect(
+    view.getByRole("textbox", { name: copy.signIn.oauth.tokenUrl })
+  ).toHaveValue("https://auth.example.com/oauth/v1/token");
+});
+
 test("shows each header of the template and saves the headers shown", async () => {
   const detail = makeDetail({
     auth_mode: "individual",

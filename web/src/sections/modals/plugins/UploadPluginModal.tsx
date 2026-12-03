@@ -141,17 +141,6 @@ function PluginPreview({
           onChange={onNameChange}
         />
       )}
-      {preview.name_conflicts.length > 0 && (
-        <MessageCard
-          variant="warning"
-          outerPadding={1}
-          innerPadding={1}
-          title={t(
-            preview.target.kind === "new_version" ? "willClash" : "willBeOff",
-            { names: preview.name_conflicts.join(", ") }
-          )}
-        />
-      )}
       {preview.skills.length > 0 && (
         <PreviewSection
           title={t("sections.skills", { count: preview.skills.length })}

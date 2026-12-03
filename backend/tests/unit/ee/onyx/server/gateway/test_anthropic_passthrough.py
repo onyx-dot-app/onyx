@@ -69,19 +69,6 @@ def test_passthrough_urls_append_paths_before_query_credentials() -> None:
     )
 
 
-def _fake_httpx_module(client_factory: Any) -> MagicMock:
-    """A stand-in for the ``httpx`` module reference held by
-    anthropic_passthrough, preserving the real exception/Timeout classes so
-    the module's own exception handling still works."""
-    return MagicMock(
-        Client=client_factory,
-        Timeout=httpx.Timeout,
-        HTTPError=httpx.HTTPError,
-        TimeoutException=httpx.TimeoutException,
-        ConnectError=httpx.ConnectError,
-    )
-
-
 def test_is_anthropic_passthrough_eligible_true_for_anthropic_provider() -> None:
     provider = _provider(1, "anthropic", [_model("test")])
     with patch.object(
@@ -568,7 +555,7 @@ _STREAM_WORKER_KWARGS = {
     "url": "https://api.anthropic.com/v1/messages",
     "headers": {"x-api-key": "k"},
     "body": {"model": "claude-sonnet-4-6"},
-    "flow": LLMFlow.CRAFT_LLM_GENERATION,
+    "flow": LLMFlow.LLM_GATEWAY,
     "input_messages": [{"role": "user", "content": "hi"}],
     "tools": None,
     "model": "claude-sonnet-4-6",
@@ -585,8 +572,8 @@ def _run_passthrough_stream(
     with (
         patch.object(
             anthropic_passthrough,
-            "httpx",
-            _fake_httpx_module(MagicMock(return_value=fake_client)),
+            "SSRFGuardClient",
+            MagicMock(return_value=fake_client),
         ),
         patch.object(anthropic_passthrough, "llm_generation_span", span_patch),
     ):
@@ -727,10 +714,8 @@ def _run_non_streaming_passthrough(
     with (
         patch.object(
             anthropic_passthrough,
-            "httpx",
-            _fake_httpx_module(
-                MagicMock(return_value=_FakePostClient(upstream_response))
-            ),
+            "SSRFGuardClient",
+            MagicMock(return_value=_FakePostClient(upstream_response)),
         ),
         patch.object(
             anthropic_passthrough, "llm_from_provider", return_value=_anthropic_llm()
@@ -741,7 +726,7 @@ def _run_non_streaming_passthrough(
             request=_non_streaming_request(),
             provider=provider,
             model_config=model_config,
-            flow=LLMFlow.CRAFT_LLM_GENERATION,
+            flow=LLMFlow.LLM_GATEWAY,
             http_request=_http_request({}),
             user=MagicMock(id="user-1"),
         )
@@ -834,8 +819,8 @@ def test_count_tokens_passthrough_forwards_200_verbatim() -> None:
 
     with patch.object(
         anthropic_passthrough,
-        "httpx",
-        _fake_httpx_module(MagicMock(return_value=_FakePostClient(fake_response))),
+        "SSRFGuardClient",
+        MagicMock(return_value=_FakePostClient(fake_response)),
     ):
         result = handle_anthropic_count_tokens_passthrough(
             request=_count_tokens_request(),
@@ -865,8 +850,8 @@ def test_count_tokens_passthrough_transport_error_raises_unavailable() -> None:
     with (
         patch.object(
             anthropic_passthrough,
-            "httpx",
-            _fake_httpx_module(MagicMock(return_value=_FailingClient())),
+            "SSRFGuardClient",
+            MagicMock(return_value=_FailingClient()),
         ),
         pytest.raises(AnthropicPassthroughUnavailable),
     ):
@@ -886,8 +871,8 @@ def test_count_tokens_passthrough_forwards_error_status_and_body() -> None:
 
     with patch.object(
         anthropic_passthrough,
-        "httpx",
-        _fake_httpx_module(MagicMock(return_value=_FakePostClient(fake_response))),
+        "SSRFGuardClient",
+        MagicMock(return_value=_FakePostClient(fake_response)),
     ):
         result = handle_anthropic_count_tokens_passthrough(
             request=_count_tokens_request(),
@@ -922,7 +907,7 @@ def test_gateway_anthropic_messages_routes_to_passthrough_for_anthropic_provider
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(gateway_api, "check_token_rate_limits"),
         patch.object(
@@ -960,7 +945,7 @@ def test_gateway_anthropic_messages_uses_translation_path_for_openai_provider() 
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(gateway_api, "check_token_rate_limits"),
         patch.object(
@@ -999,7 +984,7 @@ def test_gateway_anthropic_count_tokens_routes_to_passthrough_for_anthropic_prov
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(
             gateway_api,
@@ -1038,7 +1023,7 @@ def test_gateway_anthropic_count_tokens_falls_back_to_local_estimate_on_unavaila
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(
             gateway_api,

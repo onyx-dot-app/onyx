@@ -61,7 +61,7 @@ const SAVED_ROW_NEIGHBORS = 4;
 export interface ChatUIProps {
   activeAgent: MinimalAgent;
   llmManager: LlmManager;
-  setPresentingDocument: (doc: MinimalOnyxDocument | null) => void;
+  setPresentingDocument: (doc: MinimalOnyxDocument) => void;
   onMessageSelection: (nodeId: number) => void;
   stopGenerating: () => void;
 
@@ -267,6 +267,10 @@ const ChatUI = React.memo(
       }
     }
 
+    // The latest answer shows its actions without hover: the last row, or
+    // every response of a multi-model turn after the last question.
+    const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
+
     const renderRow = (message: Message, i: number) => {
       const messageReactComponentKey = messageRowId(message);
       const rowsFromEnd = messages.length - i;
@@ -303,6 +307,7 @@ const ChatUI = React.memo(
                 stopGenerating={stopGenerating}
                 content={message.message}
                 files={message.files}
+                setPresentingDocument={setPresentingDocument}
                 mentions={message.mentions}
                 timeSent={message.timeSent}
                 messageId={message.messageId}
@@ -334,6 +339,7 @@ const ChatUI = React.memo(
                 }
                 onMessageSelection={onMessageSelection}
                 selectionDisabled={chatState !== "input"}
+                alwaysShowFooter={i === latestUserIndex}
               />
             )}
           </WindowedRow>
@@ -408,6 +414,7 @@ const ChatUI = React.memo(
                 processingDurationSeconds={message.processingDurationSeconds}
                 timeSent={message.timeSent}
                 hideFooter={message.type === "error" || continued}
+                alwaysShowFooter={i === messages.length - 1}
                 disableTTS={message.type === "error"}
               />
             )}

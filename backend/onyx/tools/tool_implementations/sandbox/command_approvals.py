@@ -37,7 +37,7 @@ from onyx.external_apps.matching.engine import (
 )
 from onyx.llm.cancellation import AgentCancelled
 from onyx.sandbox_proxy import approval_cache
-from onyx.server.features.build.sandbox.harness_base import CommandHold
+from onyx.server.features.sandbox.harness_base import CommandHold
 from onyx.tools.tool_implementations.sandbox.models import (
     CommandApprovalOutcome,
     CommandApprovalRequest,

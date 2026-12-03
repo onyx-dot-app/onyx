@@ -44,7 +44,6 @@ export default function SkillLimitUsersBanner() {
                 email: user.email,
                 size: formatBytes(user.usage.bytes),
                 files: user.usage.files,
-                notLoaded: user.skills_not_loaded,
               })}
             </Text>
           ))}

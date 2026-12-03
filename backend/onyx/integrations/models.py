@@ -17,6 +17,14 @@ from onyx.skills.models import PluginNeed
 
 # The action key prefix of built-in Onyx actions, such as `onyx:artifacts.delete`.
 BUILTIN_ACTION_PREFIX = "onyx:"
+# A new scheduled task of an agent, and an agent's update that turns a paused
+# task on (scheduled_task_tools.py).
+SCHEDULED_TASK_CREATE_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.create"
+SCHEDULED_TASK_RESUME_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.resume"
+# The built-in actions that ask each time (policy.always_asks).
+ALWAYS_ASK_BUILTIN_ACTIONS = frozenset(
+    {SCHEDULED_TASK_CREATE_ACTION, SCHEDULED_TASK_RESUME_ACTION}
+)
 
 
 class IntegrationActionSpec(BaseModel):

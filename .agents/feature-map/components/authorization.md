@@ -260,8 +260,7 @@ the guards decide.
 - `new-pat-scope` **Add a PAT scope for a route.** Copy `READ_SEARCH` or `USE_LLM_GATEWAY`,
   not `MANAGE_ACTIONS`. Put the new value in `Permission.IMPLIED`
   (`db/enums.py`), because no grant stores it. Add it to the `BASIC_ACCESS`
-  entry of `IMPLIED_PERMISSIONS`, and to `CRAFT_SANDBOX` if Craft sandboxes
-  must reach the route, so users hold it. Add a `PatScopeOption` to
+  entry of `IMPLIED_PERMISSIONS`, so users hold it. Add a `PatScopeOption` to
   `server/pat/models.py:_ASSIGNABLE_SCOPES`, with `min_tier` if it is paid;
   `server/pat/api.py` rejects scopes outside `SELECTABLE_PAT_SCOPES`, and the
   token form reads the list from `list_selectable_scopes`. Put

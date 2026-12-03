@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import {
   ChatState,
   RegenerationState,
@@ -22,8 +23,11 @@ import {
 import {
   CHAT_PANEL_STORAGE_PREFIX,
   INITIAL_RIGHT_PANEL,
+  parseStoredRightPanel,
+  RIGHT_PANEL_BROWSER_TAB,
   rightPanelReducer,
   showsSources,
+  storedSourcesMessageSchema,
   type ChatRightPanelAction,
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
@@ -222,6 +226,28 @@ interface ChatSessionStore {
   cleanupOldSessions: (maxSessions?: number) => void;
 }
 
+// The browser's pages come from its stream, so the browser is not stored
+function saveRightPanel(
+  sessionId: string,
+  { rightPanel, selectedNodeIdForDocDisplay, messageTree }: ChatSessionData
+): void {
+  savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`, {
+    proportion: rightPanel.proportion,
+    mode: rightPanel.mode,
+    tabs: rightPanel.tabs.filter((tab) => tab !== RIGHT_PANEL_BROWSER_TAB),
+    activeId: rightPanel.activeId,
+    history: rightPanel.history,
+    // An answer from this tab keeps a temporary node ID, so store its
+    // saved message ID. Before the chat loads, the selection is the restored
+    // message ID.
+    sourcesMessageId:
+      selectedNodeIdForDocDisplay === null ||
+      !messageTree.has(selectedNodeIdForDocDisplay)
+        ? selectedNodeIdForDocDisplay
+        : (messageTree.get(selectedNodeIdForDocDisplay)?.messageId ?? null),
+  });
+}
+
 const createInitialSessionData = (
   sessionId: string,
   initialData?: Partial<ChatSessionData>
@@ -234,26 +260,25 @@ const createInitialSessionData = (
   submittedMessage: "",
   maxTokens: 128_000,
   chatSessionSharedStatus: ChatSessionSharedStatus.Private,
-  selectedNodeIdForDocDisplay: null,
+  // A loaded chat keys its saved messages by message ID, and its load keeps
+  // this answer when the chat holds it
+  selectedNodeIdForDocDisplay:
+    readPanelPreferences(
+      `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
+      (stored) =>
+        storedSourcesMessageSchema.isValidSync(stored, { strict: true })
+          ? stored.sourcesMessageId
+          : undefined
+    ) ?? null,
   abortController: new AbortController(),
   hasPerformedInitialScroll: true,
   rightPanel: {
     ...INITIAL_RIGHT_PANEL,
-    // The chat's panel width from session storage, as Craft keeps its panel's
-    proportion:
-      readPanelPreferences(
-        `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
-        // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Parses untrusted browser storage at the I/O boundary.
-        (stored: unknown) =>
-          typeof stored === "object" &&
-          stored !== null &&
-          "proportion" in stored &&
-          typeof stored.proportion === "number" &&
-          stored.proportion > 0 &&
-          stored.proportion < 1
-            ? stored.proportion
-            : undefined
-      ) ?? INITIAL_RIGHT_PANEL.proportion,
+    // The browser's pages come from its stream, so the browser is not stored
+    ...readPanelPreferences(
+      `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
+      parseStoredRightPanel
+    ),
   },
   hasSentLocalUserMessage: false,
 
@@ -484,9 +509,27 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     sessionId: string,
     selectedMessageForDocDisplay: number | null
   ) => {
+    const session = get().sessions.get(sessionId);
+    // Another answer's sources start without the last answer's search and
+    // filters
+    const otherAnswer =
+      session !== undefined &&
+      selectedMessageForDocDisplay !== null &&
+      selectedMessageForDocDisplay !== session.selectedNodeIdForDocDisplay;
     get().updateSessionData(sessionId, {
       selectedNodeIdForDocDisplay: selectedMessageForDocDisplay,
+      ...(otherAnswer && {
+        rightPanel: rightPanelReducer(session.rightPanel, {
+          type: "resetSourcesFilters",
+        }),
+      }),
     });
+    const updated = get().sessions.get(sessionId);
+    if (
+      updated?.incognito === false &&
+      selectedMessageForDocDisplay !== session?.selectedNodeIdForDocDisplay
+    )
+      saveRightPanel(sessionId, updated);
   },
 
   updateHasPerformedInitialScroll: (
@@ -503,10 +546,17 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     const rightPanel = rightPanelReducer(session.rightPanel, action);
     if (rightPanel === session.rightPanel) return;
     get().updateSessionData(currentSessionId, { rightPanel });
-    if (rightPanel.proportion !== session.rightPanel.proportion)
-      savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${currentSessionId}`, {
-        proportion: rightPanel.proportion,
-      });
+    // An incognito chat ends once left, so nothing of it is stored. A chat
+    // still loading stores its panel once its load says it is not incognito.
+    if (
+      session.incognito === false &&
+      (rightPanel.proportion !== session.rightPanel.proportion ||
+        rightPanel.mode !== session.rightPanel.mode ||
+        rightPanel.tabs !== session.rightPanel.tabs ||
+        rightPanel.activeId !== session.rightPanel.activeId ||
+        rightPanel.history !== session.rightPanel.history)
+    )
+      saveRightPanel(currentSessionId, { ...session, rightPanel });
   },
 
   updateHasSentLocalUserMessage: (
@@ -673,6 +723,12 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
 
     if (existingSession) {
       get().updateSessionData(sessionId, initialData);
+      // Panel changes made while the chat loaded
+      if (
+        existingSession.incognito === undefined &&
+        initialData.incognito === false
+      )
+        saveRightPanel(sessionId, existingSession);
     } else {
       get().createSession(sessionId, initialData);
     }
@@ -841,6 +897,21 @@ export const useCurrentRightPanelState = () =>
       : null;
     return currentSession?.rightPanel ?? INITIAL_RIGHT_PANEL;
   });
+
+/** The open chat's Sources search and filters, and nothing else of its panel. */
+export const useCurrentSourcesFilters = () =>
+  useChatSessionStore(
+    useShallow((state) => {
+      const panel =
+        state.sessions.get(state.currentSessionId ?? "")?.rightPanel ??
+        INITIAL_RIGHT_PANEL;
+      return {
+        search: panel.sourcesSearch,
+        connectors: panel.sourcesConnectors,
+        updated: panel.sourcesUpdated,
+      };
+    })
+  );
 
 /** Whether the open chat's right panel shows Sources. */
 export const useSourcesShown = () =>

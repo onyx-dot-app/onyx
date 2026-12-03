@@ -25,7 +25,8 @@ import {
   ToolCallMetadata,
   UserKnowledgeFilePacket,
 } from "@/app/app/types";
-import { SEARCH_PARAM_NAMES } from "./searchParams";
+import { ONE_SHOT_SEARCH_PARAMS, SEARCH_PARAM_NAMES } from "./searchParams";
+import { forgetChatPlaces } from "@/lib/sidebar/windowPlaces";
 import { Packet, StreamCursor } from "@/app/app/services/streamingModels";
 import { FetchError, type ErrorResponseBody } from "@/lib/fetcher";
 import { isSessionEndedResponse } from "@/lib/auth/utils";
@@ -246,6 +247,8 @@ export async function* sendMessage({
     // Default to "unknown" for consistency with backend; callers should set explicitly
     origin: origin ?? "unknown",
     additional_context: additionalContext ?? null,
+    // The user's IANA time zone, for times the agent reads or schedules.
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     // The web chat shows responses that background agents start later.
     accepts_follow_ups: true,
     // The web chat updates the sidebar when the server names a new chat.
@@ -479,6 +482,7 @@ export async function deleteChatSession(chatSessionId: string): Promise<void> {
   if (!response.ok) {
     throw new Error(`Failed to delete chat session: ${response.status}`);
   }
+  forgetChatPlaces(chatSessionId);
 }
 
 export async function deleteAllChatSessions() {
@@ -488,6 +492,7 @@ export async function deleteAllChatSessions() {
       "Content-Type": "application/json",
     },
   });
+  if (response.ok) forgetChatPlaces();
   return response;
 }
 
@@ -591,10 +596,7 @@ export function processRawChatHistory(
 }
 
 const PARAMS_TO_SKIP = [
-  SEARCH_PARAM_NAMES.SUBMIT_ON_LOAD,
-  SEARCH_PARAM_NAMES.USER_PROMPT,
-  SEARCH_PARAM_NAMES.SKILLS,
-  SEARCH_PARAM_NAMES.TITLE,
+  ...ONE_SHOT_SEARCH_PARAMS,
   // only use these if explicitly passed in
   SEARCH_PARAM_NAMES.CHAT_ID,
   SEARCH_PARAM_NAMES.AGENT_ID,

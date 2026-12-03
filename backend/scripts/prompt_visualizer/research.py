@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from scripts.prompt_visualizer.preview import sample_exchange, sample_tools
 
 from onyx.agents.models import AgentState, AgentStep, StepInput, StepResult
-from onyx.agents.runtime import Run, _resolve_step_tools
+from onyx.agents.runtime import _prepare_step
 from onyx.agents.tools import AgentTool
 from onyx.chat.prompt_utils import build_language_section
 from onyx.db.enums import SupportedLanguage
@@ -222,22 +222,22 @@ def research_preview(
             else:
                 agent.started -= DEEP_RESEARCH_FORCE_REPORT_SECONDS + 1
 
-    prepared = agent._prepare_step(
+    # Bind the same phase table and tool order that Agent.start gives an executing run.
+    runtime = agent.agent(AgentState(messages=prior))
+    hooks = agent.bind()
+    offered, prepared = _prepare_step(
+        runtime._step_defaults(),
+        hooks,
+        hooks.tools,
+        runtime._tool_phases,
         StepInput(
             history=prior,
             input_messages=inputs,
             messages=outputs,
             previous=previous,
             step=AgentStep(index=index, limit=limit),
-        )
+        ),
     )
-    # Bind the same phase table and tool order that Agent.start gives an executing run.
-    runtime = agent.agent(AgentState(messages=prior))
-    run = Mock(
-        spec=Run,
-        config=Mock(tools=agent.bind().tools, tool_phases=runtime._tool_phases),
-    )
-    offered, prepared = _resolve_step_tools(run, prepared)
     request = prepared.generation_request(
         [*prior, *inputs, *outputs], tools=[tool.definition for tool in offered]
     )

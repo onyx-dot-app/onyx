@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
+import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal
 
@@ -93,6 +95,68 @@ class ToolMessage(CacheableMessage):
 ChatCompletionMessage = SystemMessage | UserMessage | AssistantMessage | ToolMessage
 
 
+def cacheable_message_count(messages: Sequence[app.Message]) -> int:
+    """Count the leading cacheable messages, which end the cacheable prefix
+    that provider prompt caching marks."""
+    return next(
+        (index for index, message in enumerate(messages) if not message.cacheable),
+        len(messages),
+    )
+
+
+# custom_config keys that hold credentials: a name segment such as key, token
+# or credentials (api_key, AWS_SECRET_ACCESS_KEY, vertex_credentials), not a
+# routing key that only contains one (portkey_api_mode).
+_CREDENTIAL_CONFIG_KEY = re.compile(
+    r"(^|_)(key|secret|token|credentials?|password)(_|$)", re.IGNORECASE
+)
+
+
+def prompt_cache_digest(request: app.GenerationRequest, config: LLMConfig) -> str:
+    """A short digest of what decides whether `request` can read the prompt
+    cache entry of an earlier request: the model configuration, including its
+    reasoning settings, endpoint and the routing in `custom_config` (region,
+    project, API surface), without credentials; the system prompt, the tools
+    and the options that key the cache (all but the output limit); and the
+    cacheable messages before the first model output. Those messages hold the instructions and files that assembly
+    places before the conversation, which can change while the chat is idle.
+    A change in any of them makes the cache miss."""
+    cacheable = request.messages[: cacheable_message_count(request.messages)]
+    head = next(
+        (
+            cacheable[:index]
+            for index, message in enumerate(cacheable)
+            if isinstance(message, app.AssistantMessage)
+        ),
+        cacheable,
+    )
+    payload = json.dumps(
+        [
+            # Every setting that shapes the provider request, without
+            # credentials and the settings that do not key the cache.
+            config.model_dump(
+                mode="json",
+                exclude={"api_key", "custom_config", "temperature", "max_input_tokens"},
+            ),
+            {
+                key: value
+                for key, value in (config.custom_config or {}).items()
+                if not _CREDENTIAL_CONFIG_KEY.search(key)
+            },
+            request.system_prompt,
+            # Identities are not sent to the provider.
+            [message.model_dump(mode="json", exclude={"id"}) for message in head],
+            [tool.model_dump(mode="json") for tool in request.tools],
+            sorted(request.allowed_tool_names)
+            if request.allowed_tool_names is not None
+            else None,
+            request.options.model_dump(mode="json", exclude={"max_tokens"}),
+        ],
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
+
+
 def serialize_request(
     request: app.GenerationRequest, config: LLMConfig
 ) -> tuple[list[ChatCompletionMessage], int]:
@@ -103,16 +167,9 @@ def serialize_request(
         else []
     ) + request.messages
     messages: list[ChatCompletionMessage] = []
-    # The last message for which cacheable is true
-    # AND is true for all previous messages
-    # (counting from the start of the history)
-    # represents the end of the cacheable prefix
-    # used for prompt caching
-    cacheable_prefix = 0
+    cacheable_prefix = cacheable_message_count(history)
     ollama = config.model_provider == LlmProviderNames.OLLAMA_CHAT
-    for index, message in enumerate(history):
-        if message.cacheable and cacheable_prefix == index:
-            cacheable_prefix += 1
+    for message in history:
         if isinstance(message, app.AssistantMessage):
             content = [
                 block.model_copy(update={"name": sanitize_tool_name(block.name)})

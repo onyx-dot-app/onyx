@@ -101,3 +101,25 @@ export function useThumbnailColumn() {
     toggle: () => setChoice(!show),
   };
 }
+
+/**
+ * The width to draw a PDF thumbnail's page at: its box's content width, in
+ * whole pixels, which leaves out the column's scrollbar and the card's border
+ * and padding. Every box in a column has the same width, so put `observeBox`
+ * on one box only. A width of 0 means not measured; a hidden column keeps its
+ * last width.
+ */
+export function useThumbnailWidth() {
+  const [width, setWidth] = useState(0);
+  const observeBox = useCallback((box: HTMLDivElement | null) => {
+    if (!box) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const measured = Math.floor(entry?.contentRect.width ?? 0);
+      if (measured > 0) setWidth(measured);
+    });
+    // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- React calls this ref's returned disposer on detachment.
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+  return { width, observeBox };
+}

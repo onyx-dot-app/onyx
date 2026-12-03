@@ -1,9 +1,6 @@
-# Values overlay for the Craft K8s CI lane (pr-craft-k8s-tests.yml).
-#
-# The workflow installs the chart into a kind cluster so the Craft tests run
-# against a real deployed API, Celery workers, sandbox proxy, and sandbox pods.
-# Keep this overlay representative while sizing nonessential components down for
-# the CI runner.
+# Values overlay for the chart render tests
+# (backend/tests/external_dependency_unit/craft_helm). Keep it representative of
+# a deployment with sandboxes while sizing nonessential components down.
 
 vectorDB:
   enabled: true
@@ -32,7 +29,6 @@ letsencrypt:
   enabled: false
 
 configMap:
-  ENABLE_CRAFT: "true"
   INTEGRATION_TESTS_MODE: "true"
   DISABLE_TELEMETRY: "true"
   # No model server in this lane; skips the GPU-status probe that would hang API startup.
@@ -98,10 +94,6 @@ auth:
     values:
       opensearch_admin_username: "admin"
       opensearch_admin_password: "OpenSearch1!"
-  sandboxPushSecret:
-    enabled: true
-    values:
-      private_key: ""
 
 # Keep MinIO chart-backed in CI so the workflow exercises chart object-storage
 # wiring, but size it down for the CI runner.
@@ -112,7 +104,7 @@ minio:
     requests:
       memory: 256Mi
 
-# Web image isn't built for this lane; the Craft tests drive the API directly.
+# The render tests do not need the web server.
 webserver:
   replicaCount: 0
 

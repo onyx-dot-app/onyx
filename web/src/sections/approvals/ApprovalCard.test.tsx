@@ -3,6 +3,7 @@ import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import ApprovalCard, {
   type ApprovalCardProps,
 } from "@/sections/approvals/ApprovalCard";
+import PayloadView from "@/sections/approvals/PayloadView";
 import messages from "@/i18n/messages/en.json";
 
 const copy = messages.common.approvalCard;
@@ -15,7 +16,7 @@ function renderCard(props: Partial<ApprovalCardProps> = {}) {
         { id: "send", name: "Send message", description: "Posts a message" },
       ]}
       appName="Slack"
-      payload={{ channel: "#general" }}
+      body={<PayloadView payload={{ channel: "#general" }} />}
       expiresAt="2099-01-01T00:00:00Z"
       status="pending"
       onDecide={onDecide}
@@ -75,7 +76,7 @@ describe("pending", () => {
       <NextIntlClientProvider locale="en" messages={reordered}>
         <ApprovalCard
           actions={[{ id: "send", name: "Send message" }]}
-          payload={{}}
+          body={null}
           expiresAt="2099-01-01T00:00:00Z"
           status="pending"
           onDecide={async () => {}}
@@ -140,7 +141,7 @@ describe("pending", () => {
     rerender(
       <ApprovalCard
         actions={[{ id: "send", name: "Send message" }]}
-        payload={{}}
+        body={null}
         status="pending"
         canApproveForSession={false}
         onDecide={onDecide}
@@ -181,10 +182,14 @@ describe("pending", () => {
     const { container } = renderCard({
       actions: [{ id: "delete", name: "Delete \u202Efdp.sbeR" }],
       appName: undefined,
-      payload: {
-        "Delete\u202E": ["\u202Efdp.sbeR (1 version)"],
-        nested: { name: "\u202Ex" },
-      },
+      body: (
+        <PayloadView
+          payload={{
+            "Delete\u202E": ["\u202Efdp.sbeR (1 version)"],
+            nested: { name: "\u202Ex" },
+          }}
+        />
+      ),
     });
 
     expect(
@@ -257,7 +262,7 @@ describe("pending", () => {
       <ApprovalCard
         actions={[{ id: "send", name: "Send message" }]}
         appName="Slack"
-        payload={{}}
+        body={null}
         status="approved"
         onDecide={onDecide}
       />

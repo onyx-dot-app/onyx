@@ -58,7 +58,7 @@ def _patch_runner_environment(
 ) -> MagicMock:
     """Stubs registry lookup and connector construction around the orchestrator.
 
-    Returns the ``_instantiate_connector_isolated`` mock for call-shape
+    Returns the ``instantiate_connector_isolated`` mock for call-shape
     assertions.
     """
     monkeypatch.setattr(
@@ -72,7 +72,7 @@ def _patch_runner_environment(
     instantiate = MagicMock(return_value=(MagicMock(spec=BaseConnector), {}))
     if instantiate_error is not None:
         instantiate.side_effect = instantiate_error
-    monkeypatch.setattr(runner_module, "_instantiate_connector_isolated", instantiate)
+    monkeypatch.setattr(runner_module, "instantiate_connector_isolated", instantiate)
     monkeypatch.setattr(
         runner_module, "get_capability_checks", MagicMock(return_value=checks)
     )

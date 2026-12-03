@@ -25,8 +25,10 @@ type Options struct {
 	// recorded in the manifest, else "onyx").
 	Project string
 
-	Lite         bool
-	IncludeCraft bool
+	Lite bool
+	// Standard selects standard mode. On a lite deployment it switches to
+	// standard.
+	Standard bool
 	// IncludeSandbox stacks docker-compose.sandbox.yml: chat sandboxes run
 	// as Docker containers.
 	IncludeSandbox bool
@@ -92,7 +94,6 @@ type installer struct {
 
 	paint    ui.Painter
 	lite     bool
-	craft    bool
 	sandbox  bool
 	prod     bool
 	dev      bool
@@ -104,6 +105,10 @@ type installer struct {
 	// started, and that this run may replace them; `up` gets --force-recreate
 	// so every service ends up on the new configuration.
 	forceRecreate bool
+	// removeOrphans records that this run removed the Craft overlay; `up`
+	// gets --remove-orphans so the sandbox-proxy only that overlay defined
+	// stops too.
+	removeOrphans bool
 }
 
 func newInstaller(deps Deps, opts Options) *installer {

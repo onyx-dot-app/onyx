@@ -21,12 +21,14 @@ test.describe("GitHub marketplaces", () => {
       "main",
       "review-kit",
       "Will install",
-      "1 Ready · 0 Cannot install · 1 Not supported",
+      "remote-kit",
+      "From acme/remote-kit",
+      "acme-plugins: 2 plugins to add",
     ]);
     await marketplaces.showUnusable(1);
     await marketplaces.expectResolved([
       "npm-kit",
-      "Not supported",
+      "Not yet supported",
       "Onyx cannot install a plugin from a 'npm' source.",
     ]);
     await marketplaces.add();
@@ -35,7 +37,7 @@ test.describe("GitHub marketplaces", () => {
     await marketplaces.expectRow("acme/plugins", [
       "acme/plugins/catalog@main",
       "Personal",
-      "1 plugin",
+      "2 plugins",
       "Synced",
     ]);
 

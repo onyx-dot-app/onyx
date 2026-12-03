@@ -391,10 +391,13 @@ export const MessageTextRenderer: MessageRenderer<
     !hasTimelineThinking &&
     !stopPacketSeen;
 
+  // A stop turns the animation off, but the typewriter still reveals the
+  // text it holds; the cursor stays at its end until the text is all shown.
   const shouldShowCursor =
     displayedContent.length > 0 &&
     ((isStreamingAnimationEnabled && !streamFullyDisplayed) ||
-      (!isStreamingAnimationEnabled && !stopPacketSeen) ||
+      (!isStreamingAnimationEnabled &&
+        (!stopPacketSeen || displayedContent.length < content.length)) ||
       (shouldUseAutoPlaybackSync && content.length < fullContent.length));
 
   // In a response, an empty answer marks the response's one cursor.
