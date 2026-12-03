@@ -117,10 +117,73 @@ test("shows the overview with no on/off switch", async () => {
   expect(await view.findByText("Manage issues")).toBeInTheDocument();
   expect(view.getByText("Each user (OAuth)")).toBeInTheDocument();
   expect(view.getByText("admin@example.com")).toBeInTheDocument();
+  // The install setting is a fact; Share changes it.
+  expect(view.getByText(copy.installation.title)).toBeInTheDocument();
   expect(
-    view.getByRole("combobox", { name: "Install setting of Linear" })
-  ).toHaveValue(messages.skills.installationPolicy.AVAILABLE.label);
+    view.getByText(messages.skills.installationPolicy.AVAILABLE.label)
+  ).toBeInTheDocument();
+  expect(
+    view.queryByRole("combobox", { name: "Install setting of Linear" })
+  ).toBeNull();
   expect(screen.queryByRole("switch", { name: "Enabled" })).toBeNull();
+});
+
+test("Share holds the install setting and the group settings, and Save stores both", async () => {
+  mockGlobalHolder = true;
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      group_settings: [
+        { group_id: 3, group_name: "Sales", installation_policy: "REQUIRED" },
+      ],
+    }),
+    [`PUT ${URL_DETAIL}/installation-policy`]: {},
+    [`PUT ${URL_DETAIL}/group-settings`]: makeDetail(),
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+    "/api/manage/user-groups/minimal": [],
+  });
+  const u = user();
+  open();
+
+  await u.click(
+    await screen.findByRole("button", {
+      name: messages.integrations.menu.share,
+    })
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  // An organization integration has no people shares to load.
+  expect(
+    fetchMock.mock.calls.some(([input]) =>
+      String(input).endsWith("/api/integrations/1/access")
+    )
+  ).toBe(false);
+  await u.click(
+    dialog.getByRole("combobox", { name: "Install setting of Linear" })
+  );
+  await u.click(
+    await screen.findByRole("option", {
+      name: new RegExp(`^${messages.skills.installationPolicy.REQUIRED.label}`),
+    })
+  );
+  await u.click(dialog.getByRole("button", { name: /Remove Sales/ }));
+  // Nothing saves before Save.
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
+    false
+  );
+  await u.click(
+    dialog.getByRole("button", {
+      name: messages.integrations.share.submit.label,
+    })
+  );
+
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PUT", `${URL_DETAIL}/group-settings`)
+    ).toEqual({ group_settings: [{ group_id: 3, installation_policy: null }] })
+  );
+  expect(
+    requestBody(fetchMock, "PUT", `${URL_DETAIL}/installation-policy`)
+  ).toEqual({ installation_policy: "REQUIRED" });
 });
 
 test("an integration that is off shows Off and Turn on", async () => {

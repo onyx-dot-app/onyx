@@ -1,8 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Badge } from "@opal/components";
-import { SvgPlug } from "@opal/icons";
+import { Badge, Button } from "@opal/components";
+import { SvgPlug, SvgShare } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { isNotFoundError } from "@/lib/fetcher";
@@ -22,6 +23,9 @@ import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
+import ShareIntegrationModal from "@/sections/plugins/ShareIntegrationModal";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 
 interface IntegrationDetailPageProps {
   integrationId: number;
@@ -36,6 +40,9 @@ export default function IntegrationDetailPage({
   const searchParams = useSearchParams();
   const labels = useIntegrationLabels();
   const { data, error, isLoading, mutate } = useAdminIntegration(integrationId);
+  const menuCopy = useTranslations("integrations.menu");
+  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const [sharing, setSharing] = useState(false);
 
   function selectTab(next: IntegrationDetailTab) {
     navigation.go(integrationDetailHref(integrationId, next), {
@@ -108,7 +115,16 @@ export default function IntegrationDetailPage({
       tab={parseIntegrationTab(searchParams.get("tab"))}
       onTabChange={selectTab}
       actions={data && status ? actions(data, status) : undefined}
-    />
+    >
+      {sharing && data && (
+        <ShareIntegrationModal
+          integration={data}
+          organization={data}
+          onClose={() => setSharing(false)}
+          onSaved={() => setSharing(false)}
+        />
+      )}
+    </CustomizePanel>
   );
 
   function actions(
@@ -118,6 +134,21 @@ export default function IntegrationDetailPage({
     return [
       ...(badge.color !== "success"
         ? [<Badge key="status" size={6} {...badge} />]
+        : []),
+      // Shares need a private integration; the settings need an
+      // organization-wide manager.
+      ...(integration.can_manage &&
+      (integration.installation_policy === "NOT_AVAILABLE" || isGlobalHolder)
+        ? [
+            <Button
+              key="share"
+              prominence="secondary"
+              icon={SvgShare}
+              onClick={() => setSharing(true)}
+            >
+              {menuCopy("share")}
+            </Button>,
+          ]
         : []),
       <IntegrationAdminMenu
         placement="header"

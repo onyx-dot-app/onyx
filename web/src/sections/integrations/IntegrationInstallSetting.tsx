@@ -27,6 +27,20 @@ interface IntegrationInstallSettingProps {
   quiet?: boolean;
 }
 
+/** The install setting choices of an integration. One that is Not
+ * available stays in use by its owner, its shares and the groups with their
+ * own setting. */
+export function useIntegrationPolicyOptions() {
+  const t = useTranslations("admin.integrations.installation");
+  return usePolicyOptions().map((option) =>
+    option.value === "NOT_AVAILABLE"
+      ? { ...option, description: t("notAvailable") }
+      : option.value === "REQUIRED"
+        ? { ...option, description: t("required") }
+        : option
+  );
+}
+
 /** The company install setting of an integration. Only an organization-wide
  * action manager changes it. Not available keeps the integration private:
  * only its owner and its shares use it. */
@@ -38,15 +52,7 @@ export default function IntegrationInstallSetting({
   const { mutate } = useSWRConfig();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const policyCopy = useInstallationPolicyCopy();
-  // An integration that is Not available stays in use by its owner, its
-  // shares and the groups with their own setting.
-  const policyOptions = usePolicyOptions().map((option) =>
-    option.value === "NOT_AVAILABLE"
-      ? { ...option, description: t("notAvailable") }
-      : option.value === "REQUIRED"
-        ? { ...option, description: t("required") }
-        : option
-  );
+  const policyOptions = useIntegrationPolicyOptions();
   const [saving, setSaving] = useState(false);
   const policy = integration.installation_policy;
 

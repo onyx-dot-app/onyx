@@ -58,14 +58,15 @@ Group or user restriction needs EE.
   global action manager sees "For the organization" (under Advanced); everyone
   else adds "For me".
   The install setting select (`sections/integrations/IntegrationInstallSetting.tsx`,
-  in the list and on the Overview tab) is the company setting; a global action
+  in the list) is the company setting; a global action
   manager changes it through `PUT /admin/integrations/{id}/installation-policy`.
   Not available keeps the integration private: its owner and its shares use it.
-  A plugin holds skills only. Group Access on
-  the Overview tab (`sections/integrations/IntegrationGroupAccess.tsx`, reusing
-  `SkillGroupAccess`) sets a group install setting through
-  `PUT /admin/integrations/{id}/group-settings`; only a global action manager
-  sees it. The member list shows an integration with a group setting as No
+  A plugin holds skills only. The detail page header's Share opens
+  `sections/plugins/ShareIntegrationModal.tsx` with `organization`: the people
+  shares of a private integration, and for a global action manager the
+  install setting and Group Access (`SkillGroupAccess`, through
+  `PUT /admin/integrations/{id}/group-settings`). Save stores them in that
+  order; Overview shows them as facts. The member list shows an integration with a group setting as No
   access to a user outside those groups, below the usable ones; a private
   integration stays hidden. The detail page
   `/admin/integrations/[id]` has Overview (name, description, owner, install

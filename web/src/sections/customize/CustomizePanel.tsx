@@ -37,7 +37,7 @@ interface CustomizePanelProps<T extends string> {
   icon?: IconFunctionComponent;
   title: string | RichStr;
   description?: string | RichStr;
-  /** A badge at the start of the description line, such as Required. */
+  /** A badge before the actions, such as Required. */
   badge?: BadgeProps;
   /** A mono line under the title, such as a source. */
   url?: string;
@@ -86,8 +86,7 @@ export default function CustomizePanel<T extends string = string>({
       <SettingsLayouts.Header
         icon={Icon}
         title={title}
-        // With a badge, the description line is drawn below: the badge leads it.
-        description={badge ? undefined : description}
+        description={description}
         back={
           trail ? (
             <Breadcrumb
@@ -100,7 +99,7 @@ export default function CustomizePanel<T extends string = string>({
           )
         }
         actions={
-          actions
+          actions || badge
             ? [
                 <Section
                   key="actions"
@@ -110,6 +109,7 @@ export default function CustomizePanel<T extends string = string>({
                   height="auto"
                   gap={1}
                 >
+                  {badge && <Badge {...badge} />}
                   {actions}
                 </Section>,
               ]
@@ -119,25 +119,8 @@ export default function CustomizePanel<T extends string = string>({
       >
         {/* The source and status read as part of the title block, so they
             sit closer than the header's gap. */}
-        {(badge || url || status) && (
+        {(url || status) && (
           <Section gap={2} alignItems="start" height="auto" className="-mt-4">
-            {badge && (
-              <Section
-                flexDirection="row"
-                justifyContent="start"
-                alignItems="center"
-                height="auto"
-                gap={1}
-                wrap
-              >
-                <Badge {...badge} />
-                {description && (
-                  <Text as="p" font="secondary-body" color="text-03">
-                    {description}
-                  </Text>
-                )}
-              </Section>
-            )}
             {url && (
               <Text
                 as="p"
