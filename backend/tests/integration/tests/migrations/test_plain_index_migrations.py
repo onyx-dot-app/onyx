@@ -4,11 +4,9 @@ transaction undoes each step of the upgrade or downgrade. The upgrade and
 downgrade wait out a writer that holds a table for a short time, and fail when
 the writer holds it past the bounded lock wait."""
 
-import logging
-import threading
 from collections.abc import Generator
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pytest
 from alembic.migration import MigrationContext
@@ -156,7 +154,6 @@ def _locked_table(direction: str, columns: list[tuple[str, str]]) -> str:
 @pytest.mark.parametrize(PARAMS, CASES)
 def test_the_migration_waits_out_a_writer_that_holds_the_table_briefly(
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
     engine: Engine,
     direction: str,
     previous: str,
@@ -167,32 +164,27 @@ def test_the_migration_waits_out_a_writer_that_holds_the_table_briefly(
     added = [f"{table}.{column}" for table, column in columns] + indexes
     after = added if direction == "upgrade" else []
     module = _module_at(previous if direction == "upgrade" else revision, revision)
-    # A budget of about 4 s, in attempts of 100 ms.
     monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
-    monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", 20)
-    monkeypatch.setattr(migration_lock_wait, "RETRY_DELAY_SECONDS", 0.1)
+    monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", 3)
     table = _locked_table(direction, columns)
+    retries: list[float] = []
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text(f"LOCK TABLE {table} IN ROW EXCLUSIVE MODE"))
-        # Holds the table past the first attempt, and ends well in the budget.
-        release = threading.Timer(0.5, writer.rollback)
-        release.start()
-        try:
-            # Bounds the wait of a migration that has no lock timeout.
-            conn.execute(text("SET statement_timeout = '10s'"))
-            with caplog.at_level(
-                logging.WARNING, logger=migration_lock_wait.logger.name
-            ):
-                with Operations.context(MigrationContext.configure(conn)):
-                    (module.upgrade if direction == "upgrade" else module.downgrade)()
-        finally:
-            release.join()
+
+        def end_the_writer(delay: float) -> None:
+            retries.append(delay)
+            writer.rollback()
+
+        # The writer holds the table until the first retry delay.
+        monkeypatch.setattr(
+            migration_lock_wait, "time", SimpleNamespace(sleep=end_the_writer)
+        )
+        # Bounds the wait of a migration that has no lock timeout.
+        conn.execute(text("SET statement_timeout = '10s'"))
+        with Operations.context(MigrationContext.configure(conn)):
+            (module.upgrade if direction == "upgrade" else module.downgrade)()
         assert _existing(conn, columns, indexes) == after
-    # The first attempt timed out behind the writer, so the change ran again.
-    assert any(
-        "timed out waiting for a lock" in record.getMessage()
-        for record in caplog.records
-    )
+    assert retries == [migration_lock_wait.RETRY_DELAY_SECONDS]
 
 
 @pytest.mark.parametrize("direction", DIRECTIONS)
@@ -211,7 +203,10 @@ def test_a_writer_that_holds_the_table_past_the_lock_wait_fails_the_migration(
     module = _module_at(previous if direction == "upgrade" else revision, revision)
     monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
     monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", 3)
-    monkeypatch.setattr(migration_lock_wait, "RETRY_DELAY_SECONDS", 0.1)
+    retries: list[float] = []
+    monkeypatch.setattr(
+        migration_lock_wait, "time", SimpleNamespace(sleep=retries.append)
+    )
     table = _locked_table(direction, columns)
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text(f"LOCK TABLE {table} IN ROW EXCLUSIVE MODE"))
@@ -223,3 +218,4 @@ def test_a_writer_that_holds_the_table_past_the_lock_wait_fails_the_migration(
         conn.rollback()
         writer.rollback()
         assert _existing(conn, columns, indexes) == before
+    assert len(retries) == migration_lock_wait.LOCK_ATTEMPTS - 1
