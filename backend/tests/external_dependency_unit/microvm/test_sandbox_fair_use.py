@@ -184,8 +184,8 @@ def test_stale_container_record_frees_its_slot(
 def test_failed_start_whose_vm_may_run_keeps_its_slot(
     plans: SetPlan, new_tenant: NewTenant
 ) -> None:
-    """A Create with an unknown outcome (a kept reservation) may leave a
-    running VM: its start mark stays until adoption or the TTL."""
+    """A Create with an unknown outcome (placement keeps its reservation) may
+    leave a running VM: the start mark stays until its TTL."""
     tenant = new_tenant()
     plans(tenant, NON_PAYING)
     with pytest.raises(RuntimeError):

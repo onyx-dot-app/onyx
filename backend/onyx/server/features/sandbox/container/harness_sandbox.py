@@ -634,6 +634,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             if (
                 record is not None
                 and record.name == found.name
+                and found.state is ContainerState.RUNNING
                 and found.tenant_id is not None
                 and found.sandbox_id is not None
             ):
