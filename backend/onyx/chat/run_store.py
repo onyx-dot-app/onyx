@@ -138,7 +138,7 @@ from onyx.db.question_request import (
     get_question_requests,
     resolve_question_requests__no_commit,
 )
-from onyx.db.skill import list_chat_skills
+from onyx.db.skill import list_chat_skills, list_pick_only_chat_skills
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.llm.cancellation import CancelReason
@@ -487,8 +487,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         model_configuration_id: int | None = None,
         temperature: float | None = None,
         tool_options: ToolOptions | None = None,
+        accepts_pick_only_skills: bool = False,
     ) -> None:
         self.tenant_id = tenant_id
+        # False for a Deep Research response, as for the question of its turn.
+        self._accepts_pick_only_skills = accepts_pick_only_skills
         # The model, temperature, tools and search filters of the branch's
         # runs, which parked runs continue with.
         self._model_configuration_id = model_configuration_id
@@ -745,9 +748,16 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             accepted = (
                 accept_picked_skills(
                     picks,
-                    list_chat_skills(
-                        session, self._user, with_sandbox=self._sandbox_tools
-                    ),
+                    [
+                        *list_chat_skills(
+                            session, self._user, with_sandbox=self._sandbox_tools
+                        ),
+                        *(
+                            list_pick_only_chat_skills(session, self._user)
+                            if self._accepts_pick_only_skills
+                            else []
+                        ),
+                    ],
                     self._user.id,
                     session,
                     with_sandbox=self._sandbox_tools,

@@ -55,6 +55,7 @@ from onyx.db.skill import (
     fetch_new_skill_owner,
     fetch_skill,
     list_chat_skills,
+    list_pick_only_chat_skills,
     list_review_requests,
     list_skills,
     lock_skill_for_save,
@@ -350,9 +351,16 @@ def list_chat_skills_for_current_user(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[ChatSkill]:
-    """The skills that the user's chat agents get, for the `@` picker. Built-ins
-    are in it when the deployment has chat VMs."""
-    return list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available())
+    """The skills that the user's chat agents get and the pick-only skills,
+    for the `@` picker. The other built-ins are in it when the deployment has
+    chat VMs."""
+    return sorted(
+        [
+            *list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available()),
+            *list_pick_only_chat_skills(db_session, user),
+        ],
+        key=lambda skill: skill.name,
+    )
 
 
 @plugin_router.post("/bulk")

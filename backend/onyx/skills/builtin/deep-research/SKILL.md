@@ -19,8 +19,8 @@ Decide whether the request is clear enough to research.
 - Otherwise ask with the tool that asks the user a question. Ask at most 5 questions, in one round.
 - Ask only about what changes the research: ambiguous terms, scope, time period, what the report is for, and whether to prefer the organization's internal documents, the web, or both when that is unclear.
 - Be brief and friendly. Prefer "could you" over "I need".
-- If you have no tool that asks the user a question, make the questions a numbered list, send them as your whole reply, and continue when the user answers.
-- Never ask a second round. Go on with what you have and state your assumptions in the report.
+- If you have no tool that asks the user a question, do not ask. Do not end your reply with questions: the research would not resume. Choose reasonable assumptions and state them at the top of the report.
+- Never ask a second round. Go on with what you have and state your assumptions at the top of the report.
 
 ## 2. Plan
 
@@ -45,7 +45,8 @@ Write each task so that it stands alone:
 - Tell the agent to search both the organization's internal documents and the web, with whichever of those tools it has, unless the user limited the sources. When the task has a clear priority between the two, say so.
 - Tell it to open and read the most promising documents and pages, not to rely on search snippets.
 - Tell it to prefer thorough research over a quick answer, to stay strictly on topic, and to carry out the task directly without the deep research skill.
-- Tell it what to return: every relevant fact with its context (dates, numbers, who said it), the source of each fact as a title and a link, statements that conflict or look untrustworthy, and what it looked for and did not find. Facts only, as long as needed, with no formatting and no conclusions of its own.
+- Tell it what to return: every relevant fact with its context (dates, numbers, who said it), statements that conflict or look untrustworthy, and what it looked for and did not find. Facts only, as long as needed, with no conclusions of its own.
+- Tell it to cite every fact inline, right after the statement, in the numbered form `[1]`, `[2]` that its search results give each document. The numbers in the result you receive are valid citations for you to use.
 - Write the task in the language of the plan.
 
 Run the research in rounds:
@@ -62,13 +63,13 @@ If you have no tool that starts an agent, do the research yourself with your sea
 
 Write the final answer yourself from the findings.
 
-- Start with the substance. No title, no long introduction, and no account of your process.
+- Start with the substance. No title, no long introduction, and no account of your process. If you made assumptions instead of asking, state them first in one short paragraph.
 - The user chose deep research and expects a long, detailed answer. Several pages is fine. Be thorough and balanced, and address every relevant aspect of the request.
 - Structure the answer into logical sections. The plan can guide the structure, but do not limit the answer to what the plan holds.
 - Use text styles and formatting where they make the answer easier to read, and use them sparingly.
 - Do not copy the format of the agents' results. Those are working notes. Compare the sources, explain, and draw the conclusions the evidence supports.
-- Cite every fact that comes from the research inline, right after the statement, never only in a list at the end. Follow the citation rules of this conversation: use the numbered form `[1]`, `[2]` for a document that your own tool results list with that number, with nothing else in the bracket. Cite a source that an agent reported, and that has no number in your own results, with a link to it. Never invent a citation number or a link.
+- Cite every fact that comes from the research inline, right after the statement, in the form `[1]`, `[2]`, with only the number in the bracket. Never leave citations for a list at the end. Keep the citation numbers exactly as the agents' results and your own tool results give them: each number names one document. Do not renumber them, and never invent a citation number.
 - Where sources disagree, say so, and say which you trust more and why.
 - State nothing as a researched fact that no source supports. Mark general knowledge as such.
-- End with a short section on what could not be established: questions that no source answered, claims that rest on one source or a weak one, and assumptions you made instead of asking.
+- End with a short section on what could not be established: questions that no source answered, and claims that rest on one source or a weak one.
 - Write in the language of the user's request.

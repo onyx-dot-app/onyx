@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from threading import Event
 from typing import Any, cast
-from unittest.mock import ANY, MagicMock, patch
+from unittest.mock import ANY, MagicMock, Mock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -47,10 +47,12 @@ from onyx.db.models import (
     ChatMessage,
     ChatSession,
     Persona,
+    Tool,
     User,
     UserPreferences,
     UserProject,
 )
+from onyx.deep_research.tool_definitions import RESEARCH_AGENT_IN_CODE_ID
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import (
@@ -69,6 +71,7 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.server.query_and_chat.models import SendMessageRequest
+from onyx.skills.models import ChatSkill
 from onyx.tools.models import (
     CapabilityEntry,
     PersonaToolConfiguration,
@@ -295,6 +298,9 @@ def _mock_chat_preparation(
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.list_chat_skills", lambda *_args, **_kwargs: []
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.list_pick_only_chat_skills", lambda *_args: []
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.calculate_reserved_tokens", lambda **_kwargs: 100
@@ -781,6 +787,50 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
         )
     ]
     assert reserved == [140]
+
+
+@pytest.mark.parametrize("deep_research", [False, True])
+def test_a_pick_only_skill_is_accepted_and_gives_the_turn_no_skill_tools(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    deep_research: bool,
+) -> None:
+    pick_only = ChatSkill(
+        name="onyx:deep-research",
+        folder="onyx--deep-research",
+        description="Research.",
+        version_id=uuid4(),
+        built_in_skill_id="deep-research",
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.list_pick_only_chat_skills",
+        lambda *_args: [pick_only],
+    )
+    accept = Mock(return_value=[AcceptedPicks()])
+    monkeypatch.setattr("onyx.chat.process_message.accept_picked_skills", accept)
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_tools",
+        lambda *_args: [
+            Tool(id=9, name="research", in_code_tool_id=RESEARCH_AGENT_IN_CODE_ID)
+        ],
+    )
+
+    setup = prepare_chat_turn(
+        SendMessageRequest(
+            message="Research it.",
+            chat_session_id=chat_session.id,
+            deep_research=deep_research,
+            mentions=[SkillMention(name=pick_only.name)],
+        ),
+        User(id=uuid4(), email="reader@example.com"),
+        llm_overrides=None,
+    )
+    setup.admission.release()
+
+    # A Deep Research turn accepts no pick of the skill.
+    assert accept.call_args.args[1] == ([] if deep_research else [pick_only])
+    assert not setup.has_chat_skills
 
 
 def test_incognito_regeneration_reserves_room_for_the_questions_skills(

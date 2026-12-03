@@ -121,9 +121,10 @@ class BuiltInSkillDefinition(BaseModel):
     built_in_skill_id: SkillName
     is_available: Callable[[Session], bool] = _always_available
     unavailable_reason: str | None = None
-    # False for a skill of instructions alone, which a chat with no sandbox
-    # tools can follow.
-    needs_sandbox: bool = True
+    # False for a pick-only skill of instructions alone: only a chat message
+    # that picks it applies it, with or without a sandbox. No catalog, skill
+    # tool or sandbox lists it, so the model cannot start it on its own.
+    listed_in_catalog: bool = True
 
     @computed_field
     @property
@@ -150,7 +151,7 @@ class BuiltInProvider(BaseModel):
     skill_id: SkillName
     is_available: Callable[[Session], bool] = _always_available
     unavailable_reason: str | None = None
-    needs_sandbox: bool = True
+    listed_in_catalog: bool = True
 
     def to_definition(self) -> BuiltInSkillDefinition:
         # source_dir is derived by the definition from built_in_skill_id; the
@@ -159,7 +160,7 @@ class BuiltInProvider(BaseModel):
             built_in_skill_id=self.skill_id,
             is_available=self.is_available,
             unavailable_reason=self.unavailable_reason,
-            needs_sandbox=self.needs_sandbox,
+            listed_in_catalog=self.listed_in_catalog,
         )
 
 
@@ -258,7 +259,7 @@ _REGISTRY: Final = BuiltInSkillRegistry(
                 "Deep Research is turned off — an admin can turn it on at "
                 "/admin/chat-preferences."
             ),
-            needs_sandbox=False,
+            listed_in_catalog=False,
         ),
         ExternalAppBuiltInProvider(skill_id="slack", app_type=ExternalAppType.SLACK),
         ExternalAppBuiltInProvider(skill_id="linear", app_type=ExternalAppType.LINEAR),
@@ -318,7 +319,7 @@ RETIRED_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"craft-documentat
 # Each must run in the chat VM without Onyx API access and have no template:
 # every chat VM gets the same files. Chats browse with the browser tools
 # (browser_tools.py), not the browser skill.
-CHAT_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"pptx", "deep-research"})
+CHAT_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"pptx"})
 
 
 # Named handles so callers avoid bare identity literals.

@@ -315,11 +315,10 @@ def test_chat_built_ins_need_the_sandbox_and_name_their_vm_folder(
     custom_pptx = make_skill(db_session, name="pptx", author_user_id=user.id)
     set_current_version_validity(db_session, custom_pptx.id, True)
     set_plugin_preferences__no_commit(user.id, [custom_pptx.id], True, db_session)
-    assert {
+    assert not any(
         skill.built_in_skill_id
         for skill in list_chat_skills(db_session, user, with_sandbox=False)
-        if skill.built_in_skill_id is not None
-    } <= {"deep-research"}
+    )
 
     skills = {
         skill.name: skill

@@ -260,10 +260,12 @@ def _built_in_skill_select(
     )
     if include_unavailable:
         return stmt
+    # A pick-only built-in is in no list but list_pick_only_chat_skills, so
+    # its availability is not read here.
     unavailable = [
         d.built_in_skill_id
         for d in BUILT_IN_SKILLS.values()
-        if not d.is_available(db_session)
+        if not d.listed_in_catalog or not d.is_available(db_session)
     ]
     if not unavailable:
         return stmt
@@ -424,19 +426,9 @@ def list_runtime_skills_for_user(
     ]
 
 
-def list_chat_built_in_skills(
-    db_session: Session, *, with_sandbox: bool
-) -> list[RuntimeSkill]:
+def list_chat_built_in_skills(db_session: Session) -> list[RuntimeSkill]:
     """The available built-ins that chat shows and that load_skill copies
-    into the VM. They do not depend on the user. Without the sandbox tools,
-    only those that need no sandbox."""
-    built_in_skill_ids = [
-        built_in_skill_id
-        for built_in_skill_id in CHAT_BUILT_IN_SKILL_IDS
-        if with_sandbox or not BUILT_IN_SKILLS[built_in_skill_id].needs_sandbox
-    ]
-    if not built_in_skill_ids:
-        return []
+    into the VM. They do not depend on the user."""
     return [
         RuntimeSkill(
             id=row.id,
@@ -448,42 +440,66 @@ def list_chat_built_in_skills(
         )
         for row in db_session.scalars(
             _built_in_skill_select(db_session, include_unavailable=False).where(
-                Skill.built_in_skill_id.in_(built_in_skill_ids)
+                Skill.built_in_skill_id.in_(CHAT_BUILT_IN_SKILL_IDS)
             )
         )
     ]
 
 
+def _built_in_chat_skills(skill_id: UUID, built_in_skill_id: str) -> list[ChatSkill]:
+    """The chat skills of one built-in, whose ``skill`` row is ``skill_id``."""
+    chat_skills: list[ChatSkill] = []
+    for plugin_skill in BUILT_IN_SKILLS[built_in_skill_id].skills:
+        address = built_in_skill_address(
+            built_in_skill_id, plugin_skill.path, plugin_skill.name
+        )
+        chat_skills.append(
+            ChatSkill(
+                name=address.name,
+                folder=address.folder,
+                description=plugin_skill.description,
+                version_id=skill_id,
+                path=plugin_skill.path,
+                built_in_skill_id=built_in_skill_id,
+            )
+        )
+    return chat_skills
+
+
+def list_pick_only_chat_skills(db_session: Session, user: User) -> list[ChatSkill]:
+    """The available built-ins that only a pick applies. The `@` picker lists
+    them and a pick is accepted against them; ``list_chat_skills`` leaves
+    them out, so no catalog or skill tool shows them."""
+    if user.is_anonymous:
+        return []
+    built_in_skill_ids = [
+        definition.built_in_skill_id
+        for definition in BUILT_IN_SKILLS.values()
+        if not definition.listed_in_catalog and definition.is_available(db_session)
+    ]
+    if not built_in_skill_ids:
+        return []
+    return [
+        chat_skill
+        for skill_id, built_in_skill_id in db_session.execute(
+            select(Skill.id, Skill.built_in_skill_id)
+            .where(Skill.built_in_skill_id.in_(built_in_skill_ids))
+            .order_by(Skill.name, Skill.id)
+        )
+        for chat_skill in _built_in_chat_skills(skill_id, built_in_skill_id)
+    ]
+
+
 def list_chat_skills(
-    db_session: Session, user: User, *, with_sandbox: bool, built_ins: bool = True
+    db_session: Session, user: User, *, with_sandbox: bool
 ) -> list[ChatSkill]:
-    """``with_sandbox``: the turn has the sandbox tools, which most built-ins
-    need. ``built_ins`` is False for the Deep Research agent, which the deep
-    research skill would send into itself."""
+    """Built-ins only ``with_sandbox``: when the turn has the sandbox tools."""
     if user.is_anonymous:
         return []
     selection = _user_skill_selection(user, db_session)
     skills: list[ChatSkill] = []
-    for built_in in (
-        list_chat_built_in_skills(db_session, with_sandbox=with_sandbox)
-        if built_ins
-        else ()
-    ):
-        built_in_skill_id = built_in.built_in_skill_id or ""
-        for plugin_skill in BUILT_IN_SKILLS[built_in_skill_id].skills:
-            address = built_in_skill_address(
-                built_in_skill_id, plugin_skill.path, plugin_skill.name
-            )
-            skills.append(
-                ChatSkill(
-                    name=address.name,
-                    folder=address.folder,
-                    description=plugin_skill.description,
-                    version_id=built_in.id,
-                    path=plugin_skill.path,
-                    built_in_skill_id=built_in_skill_id,
-                )
-            )
+    for built_in in list_chat_built_in_skills(db_session) if with_sandbox else ():
+        skills += _built_in_chat_skills(built_in.id, built_in.built_in_skill_id or "")
     plugin_by_version = {
         state.version_id: state.plugin_id for state in selection.loaded()
     }
@@ -516,21 +532,14 @@ def list_chat_skills(
 
 
 def find_chat_skill(
-    name: str,
-    db_session: Session,
-    user: User,
-    *,
-    with_sandbox: bool,
-    built_ins: bool = True,
+    name: str, db_session: Session, user: User, *, with_sandbox: bool
 ) -> ChatSkill | None:
     """The user's chat skill with this name (``onyx.skills.naming``), as
     ``list_chat_skills`` lists it."""
     return next(
         (
             skill
-            for skill in list_chat_skills(
-                db_session, user, with_sandbox=with_sandbox, built_ins=built_ins
-            )
+            for skill in list_chat_skills(db_session, user, with_sandbox=with_sandbox)
             if skill.name == name
         ),
         None,

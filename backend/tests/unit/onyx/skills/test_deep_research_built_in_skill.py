@@ -1,4 +1,5 @@
-"""The deep research built-in skill: its SKILL.md, and which chats list it."""
+"""The deep research built-in skill is pick-only: the picker lists it and a
+pick applies it, and no catalog or skill tool shows it."""
 
 from collections.abc import Iterator
 from unittest.mock import Mock
@@ -8,115 +9,110 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from onyx.chat.mention_models import AcceptedPicks, SkillMention
 from onyx.db.models import Base, Skill, User
-from onyx.db.skill import list_chat_skills
+from onyx.db.skill import list_chat_skills, list_pick_only_chat_skills
 from onyx.server.settings.models import Settings
-from onyx.skills.built_in import BUILT_IN_SKILLS, CHAT_BUILT_IN_SKILL_IDS
+from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.bundle import SKILL_MD_NAME
-from onyx.skills.chat import MAX_SKILL_PROMPT_BYTES
+from onyx.skills.chat import MAX_SKILL_PROMPT_BYTES, accept_picked_skills
+from onyx.skills.content import read_builtin_skill_instructions
 from onyx.skills.metadata import parse_skill_document
 
 _SKILL_ID = "deep-research"
-_SKILL_MD = BUILT_IN_SKILLS[_SKILL_ID].source_dir / SKILL_MD_NAME
+_SKILL_NAME = "onyx:deep-research"
+_DEFINITION = BUILT_IN_SKILLS[_SKILL_ID]
 
 
 @pytest.fixture
 def db_session(monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
-    """A database with a row for each chat built-in, for a user with no
+    """A database with the pptx and deep research rows, for a user with no
     custom skills."""
     engine = create_engine("sqlite://")
     Base.metadata.tables[Skill.__tablename__].create(engine)
     # The other built-ins check their availability in tables this database
     # does not have.
-    monkeypatch.setattr(
-        "onyx.db.skill.BUILT_IN_SKILLS",
-        {
-            built_in_skill_id: BUILT_IN_SKILLS[built_in_skill_id]
-            for built_in_skill_id in CHAT_BUILT_IN_SKILL_IDS
-        },
-    )
+    built_ins = {name: BUILT_IN_SKILLS[name] for name in ("pptx", _SKILL_ID)}
+    monkeypatch.setattr("onyx.db.skill.BUILT_IN_SKILLS", built_ins)
     selection = Mock()
     selection.loaded.return_value = []
     monkeypatch.setattr("onyx.db.skill._user_skill_selection", lambda *_args: selection)
     with Session(engine) as session:
         session.add_all(
-            Skill(
-                name=built_in_skill_id,
-                description="",
-                built_in_skill_id=built_in_skill_id,
-            )
-            for built_in_skill_id in CHAT_BUILT_IN_SKILL_IDS
+            Skill(name=name, description="", built_in_skill_id=name)
+            for name in built_ins
         )
         session.commit()
         yield session
 
 
-def _set_deep_research_enabled(
-    monkeypatch: pytest.MonkeyPatch, enabled: bool | None
-) -> None:
-    monkeypatch.setattr(
-        "onyx.skills.built_in.load_settings",
-        lambda: Settings(deep_research_enabled=enabled),
-    )
+@pytest.fixture
+def load_settings(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    settings = Mock(return_value=Settings())
+    monkeypatch.setattr("onyx.skills.built_in.load_settings", settings)
+    return settings
 
 
-def _listed(
-    db_session: Session, *, with_sandbox: bool, built_ins: bool = True
-) -> set[str]:
-    return {
-        skill.name
-        for skill in list_chat_skills(
+def _accept_pick(db_session: Session, user: User) -> AcceptedPicks:
+    # One token per character keeps the test off the real tokenizer download.
+    tokenizer = Mock()
+    tokenizer.encode.side_effect = list
+    with pytest.MonkeyPatch.context() as patches:
+        patches.setattr("onyx.skills.chat.get_tokenizer", lambda *_args: tokenizer)
+        return accept_picked_skills(
+            [[SkillMention(name=_SKILL_NAME)]],
+            list_pick_only_chat_skills(db_session, user),
+            user.id,
             db_session,
-            User(id=uuid4()),
-            with_sandbox=with_sandbox,
-            built_ins=built_ins,
-        )
-    }
+            with_sandbox=False,
+        )[0]
 
 
-def test_skill_md_parses_and_is_injected_whole() -> None:
-    assert _SKILL_ID in CHAT_BUILT_IN_SKILL_IDS
-    content = _SKILL_MD.read_bytes()
+def test_skill_md_parses_and_fits_a_pick() -> None:
+    content = (_DEFINITION.source_dir / SKILL_MD_NAME).read_bytes()
     document = parse_skill_document(content, directory_name=_SKILL_ID)
 
     assert document.metadata.name == _SKILL_ID
     assert document.metadata.description
     assert len(content) < MAX_SKILL_PROMPT_BYTES
+    assert not _DEFINITION.listed_in_catalog
+    assert [path.name for path in _DEFINITION.source_dir.iterdir()] == [SKILL_MD_NAME]
 
 
-def test_skill_is_only_instructions() -> None:
-    """It declares that it needs no sandbox, so it has no file to load."""
-    definition = BUILT_IN_SKILLS[_SKILL_ID]
+@pytest.mark.parametrize("with_sandbox", [False, True])
+def test_no_chat_lists_it_or_reads_its_setting(
+    db_session: Session, load_settings: Mock, with_sandbox: bool
+) -> None:
+    """A user with no custom skill and no sandbox has no chat skill, so the
+    turn gets no catalog and no skill tools."""
+    listed = list_chat_skills(db_session, User(id=uuid4()), with_sandbox=with_sandbox)
 
-    assert not definition.needs_sandbox
-    assert [path.name for path in definition.source_dir.iterdir()] == [SKILL_MD_NAME]
+    assert [skill.name for skill in listed] == (["onyx:pptx"] if with_sandbox else [])
+    load_settings.assert_not_called()
 
 
 @pytest.mark.parametrize("enabled", [True, None])
-def test_chat_without_a_sandbox_lists_it_and_not_pptx(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch, enabled: bool | None
+def test_the_picker_lists_it_and_a_pick_injects_it_whole(
+    db_session: Session, load_settings: Mock, enabled: bool | None
 ) -> None:
-    _set_deep_research_enabled(monkeypatch, enabled)
+    load_settings.return_value = Settings(deep_research_enabled=enabled)
+    user = User(id=uuid4())
 
-    assert _listed(db_session, with_sandbox=False) == {"onyx:deep-research"}
-    assert _listed(db_session, with_sandbox=True) == {
-        "onyx:deep-research",
-        "onyx:pptx",
-    }
+    (skill,) = list_pick_only_chat_skills(db_session, user)
+    assert (skill.name, skill.built_in_skill_id) == (_SKILL_NAME, _SKILL_ID)
+
+    picks = _accept_pick(db_session, user)
+    assert [mention.name for mention in picks.mentions] == [_SKILL_NAME]
+    (message,) = picks.skill_messages
+    assert read_builtin_skill_instructions(_DEFINITION) in message.content
+    assert "SKILL.md continues" not in message.content
 
 
-def test_it_is_hidden_when_deep_research_is_turned_off(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
+def test_a_pick_is_refused_when_deep_research_is_turned_off(
+    db_session: Session, load_settings: Mock
 ) -> None:
-    _set_deep_research_enabled(monkeypatch, False)
+    load_settings.return_value = Settings(deep_research_enabled=False)
+    user = User(id=uuid4())
 
-    assert _listed(db_session, with_sandbox=False) == set()
-    assert _listed(db_session, with_sandbox=True) == {"onyx:pptx"}
-
-
-def test_the_deep_research_agent_lists_no_built_in(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _set_deep_research_enabled(monkeypatch, True)
-
-    assert _listed(db_session, with_sandbox=False, built_ins=False) == set()
+    assert list_pick_only_chat_skills(db_session, user) == []
+    assert _accept_pick(db_session, user) == AcceptedPicks()
