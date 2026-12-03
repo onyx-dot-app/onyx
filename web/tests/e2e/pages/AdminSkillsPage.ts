@@ -61,7 +61,13 @@ export class AdminSkillsPage {
     return this.page.getByRole("row", { name: `Open ${name}`, exact: true });
   }
 
+  /** The table's search; plugin skills can push a skill past page 1. */
+  get search(): Locator {
+    return this.page.getByRole("searchbox", { name: "Search skills..." });
+  }
+
   async openSharing(name: string): Promise<void> {
+    await this.search.fill(name);
     await this.page
       .getByRole("button", { name: `More for ${name}`, exact: true })
       .click();
@@ -71,7 +77,7 @@ export class AdminSkillsPage {
     await expect(this.page.getByRole("dialog")).toBeVisible();
   }
 
-  /** Adds a group from the add field, gives it a policy on its row, then
+  /** Adds a group from the add field, gives it a policy in its menu, then
    * saves. */
   async setGroupPolicy(group: string, policy: RegExp): Promise<void> {
     await this.page
@@ -81,7 +87,7 @@ export class AdminSkillsPage {
     await this.page.getByRole("option", { name: group }).click();
     await this.page
       .getByRole("dialog")
-      .getByRole("combobox", { name: `Setting for ${group}` })
+      .getByRole("button", { name: `Setting for ${group}` })
       .click();
     await this.page.getByRole("option", { name: policy }).click();
     await this.page
@@ -92,6 +98,7 @@ export class AdminSkillsPage {
   }
 
   async filterByGroup(group: string): Promise<void> {
+    await this.search.fill("");
     await this.page.getByRole("combobox", { name: "Filter by group" }).click();
     await this.page.getByRole("option", { name: group }).click();
   }

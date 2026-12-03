@@ -16038,7 +16038,9 @@
           "select": "{name} の設定",
           "remove": "{name} を削除",
           "shared": "このグループと共有済み",
-          "settingOnly": "グループ設定のみ"
+          "settingOnly": "グループ設定のみ",
+          "section": "{name} のインストール",
+          "sameAsEveryone": "全員と同じ"
         },
         "plugin": {
           "installation": {
@@ -16276,9 +16278,9 @@
         "description": "非表示です。メンバーは見つけることもオンにすることもできません。"
       },
       "inherit": {
-        "label": "{scope, select, group {組織の設定} other {デフォルトのアクセス}}",
-        "labelWithPolicy": "{scope, select, group {組織の設定（{policy}）} other {デフォルトのアクセス（{policy}）}}",
-        "description": "{scope, select, group {グループ設定はありません。グループは組織の設定を使用します。} other {独自の設定はありません。管理者が変更した後も、スキルはデフォルトアクセスを使用します。}}"
+        "label": "{scope, select, group {全員と同じ} other {デフォルトのアクセス}}",
+        "labelWithPolicy": "{scope, select, group {全員と同じ（{policy}）} other {デフォルトのアクセス（{policy}）}}",
+        "description": "{scope, select, group {グループ設定はありません。グループには全員と同じ設定が適用されます。} other {独自の設定はありません。管理者が変更した後も、スキルはデフォルトアクセスを使用します。}}"
       }
     },
     "groups": {

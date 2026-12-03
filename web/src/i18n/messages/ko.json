@@ -16038,7 +16038,9 @@
           "select": "{name} 설정",
           "remove": "{name} 제거",
           "shared": "이 그룹과 공유됨",
-          "settingOnly": "그룹 설정만"
+          "settingOnly": "그룹 설정만",
+          "section": "{name} 설치",
+          "sameAsEveryone": "모두와 동일"
         },
         "plugin": {
           "installation": {
@@ -16276,9 +16278,9 @@
         "description": "숨겨집니다. 구성원이 찾거나 켤 수 없습니다."
       },
       "inherit": {
-        "label": "{scope, select, group {조직 설정} other {기본 액세스}}",
-        "labelWithPolicy": "{scope, select, group {조직 설정({policy})} other {기본 액세스({policy})}}",
-        "description": "{scope, select, group {그룹 설정이 없습니다. 그룹은 조직 설정을 사용합니다.} other {자체 설정이 없습니다. 관리자가 변경한 후에도 스킬은 기본 액세스를 사용합니다.}}"
+        "label": "{scope, select, group {모두와 동일} other {기본 액세스}}",
+        "labelWithPolicy": "{scope, select, group {모두와 동일 ({policy})} other {기본 액세스({policy})}}",
+        "description": "{scope, select, group {그룹 설정이 없습니다. 그룹은 모두와 같은 설정을 받습니다.} other {자체 설정이 없습니다. 관리자가 변경한 후에도 스킬은 기본 액세스를 사용합니다.}}"
       }
     },
     "groups": {

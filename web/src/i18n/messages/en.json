@@ -16038,7 +16038,9 @@
           "select": "Setting for {name}",
           "remove": "Remove {name}",
           "shared": "Shared with this group",
-          "settingOnly": "Group setting only"
+          "settingOnly": "Group setting only",
+          "section": "Install for {name}",
+          "sameAsEveryone": "Same as everyone"
         },
         "plugin": {
           "installation": {
@@ -16276,9 +16278,9 @@
         "description": "Hidden. Members can't find or turn it on."
       },
       "inherit": {
-        "label": "{scope, select, group {Organization setting} other {Default access}}",
-        "labelWithPolicy": "{scope, select, group {Organization setting ({policy})} other {Default access ({policy})}}",
-        "description": "{scope, select, group {No group setting. The group uses the organization setting.} other {No own setting. The skill uses Default access, also after an admin changes it.}}"
+        "label": "{scope, select, group {Same as everyone} other {Default access}}",
+        "labelWithPolicy": "{scope, select, group {Same as everyone ({policy})} other {Default access ({policy})}}",
+        "description": "{scope, select, group {No group setting. The group gets the same setting as everyone.} other {No own setting. The skill uses Default access, also after an admin changes it.}}"
       }
     },
     "groups": {

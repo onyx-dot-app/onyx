@@ -16038,7 +16038,9 @@
           "select": "Paramètre pour {name}",
           "remove": "Retirer {name}",
           "shared": "Partagé avec ce groupe",
-          "settingOnly": "Paramètre de groupe uniquement"
+          "settingOnly": "Paramètre de groupe uniquement",
+          "section": "Installation pour {name}",
+          "sameAsEveryone": "Comme pour tout le monde"
         },
         "plugin": {
           "installation": {
@@ -16276,9 +16278,9 @@
         "description": "Masqué. Les membres ne peuvent ni le trouver ni l'activer."
       },
       "inherit": {
-        "label": "{scope, select, group {Paramètre de l'organisation} other {Accès par défaut}}",
-        "labelWithPolicy": "{scope, select, group {Paramètre de l'organisation ({policy})} other {Accès par défaut ({policy})}}",
-        "description": "{scope, select, group {Aucun paramètre de groupe. Le groupe utilise le paramètre de l'organisation.} other {Aucun paramètre propre. La compétence utilise l'accès par défaut, même après une modification par un administrateur.}}"
+        "label": "{scope, select, group {Comme pour tout le monde} other {Accès par défaut}}",
+        "labelWithPolicy": "{scope, select, group {Comme pour tout le monde ({policy})} other {Accès par défaut ({policy})}}",
+        "description": "{scope, select, group {Aucun paramètre de groupe. Le groupe reçoit le même paramètre que tout le monde.} other {Aucun paramètre propre. La compétence utilise l'accès par défaut, même après une modification par un administrateur.}}"
       }
     },
     "groups": {

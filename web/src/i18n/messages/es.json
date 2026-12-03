@@ -16038,7 +16038,9 @@
           "select": "Configuración para {name}",
           "remove": "Quitar {name}",
           "shared": "Compartido con este grupo",
-          "settingOnly": "Solo configuración del grupo"
+          "settingOnly": "Solo configuración del grupo",
+          "section": "Instalación para {name}",
+          "sameAsEveryone": "Igual que para todos"
         },
         "plugin": {
           "installation": {
@@ -16276,9 +16278,9 @@
         "description": "Oculto. Los miembros no pueden encontrarlo ni activarlo."
       },
       "inherit": {
-        "label": "{scope, select, group {Configuración de la organización} other {Acceso predeterminado}}",
-        "labelWithPolicy": "{scope, select, group {Configuración de la organización ({policy})} other {Acceso predeterminado ({policy})}}",
-        "description": "{scope, select, group {Sin configuración de grupo. El grupo usa la configuración de la organización.} other {Sin configuración propia. El skill usa el acceso predeterminado, también después de que un administrador lo cambie.}}"
+        "label": "{scope, select, group {Igual que para todos} other {Acceso predeterminado}}",
+        "labelWithPolicy": "{scope, select, group {Igual que para todos ({policy})} other {Acceso predeterminado ({policy})}}",
+        "description": "{scope, select, group {Sin ajuste de grupo. El grupo recibe el mismo ajuste que todos.} other {Sin configuración propia. El skill usa el acceso predeterminado, también después de que un administrador lo cambie.}}"
       }
     },
     "groups": {

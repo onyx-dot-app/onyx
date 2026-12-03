@@ -442,9 +442,16 @@ describe("ShareSkillModal", () => {
     );
     // People and groups show at once, also for a published skill.
     await screen.findByText("People with access");
+    // An admin still sets the group's install setting, but not its share.
     expect(
       screen.getByRole("button", { name: "Update access for Editors" })
     ).toBeDisabled();
+    await user.click(
+      screen.getByRole("button", { name: "Setting for Editors" })
+    );
+    expect(
+      await screen.findByRole("option", { name: /^Required/ })
+    ).toBeInTheDocument();
   });
 
   it("locks every group share while one is outside the user's scope", async () => {
@@ -857,21 +864,21 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    const design = await screen.findByRole("combobox", {
-      name: "Setting for Design",
-    });
-    expect(design).toHaveValue("Organization setting (Available)");
+    // Each group's install menu shows its setting.
     expect(
-      screen.getByRole("combobox", { name: "Setting for Ops" })
-    ).toHaveValue("Required");
-    // A group share has no remove button; choose the organization setting.
-    expect(
-      screen.queryByRole("button", { name: "Remove Design" })
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(design);
+      await screen.findByRole("button", { name: "Setting for Ops" })
+    ).toHaveTextContent("Required");
+    const design = screen.getByRole("button", { name: "Setting for Design" });
+    expect(design).toHaveTextContent("Same as everyone");
+    await user.click(design);
+    // A group share is removed with Remove Access, not Remove Design.
+    expect(screen.queryByRole("option", { name: "Remove Design" })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: /^Available/ }));
-    await user.click(screen.getByRole("button", { name: "Remove Ops" }));
+    expect(
+      screen.getByRole("button", { name: "Setting for Design" })
+    ).toHaveTextContent("Available");
+    await user.click(screen.getByRole("button", { name: "Setting for Ops" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Remove Ops" }));
 
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(mockUpdateSkillShares).toHaveBeenCalled());
@@ -914,10 +921,12 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    fireEvent.click(
-      await screen.findByRole("combobox", { name: "Setting for Design" })
+    await user.click(
+      await screen.findByRole("button", { name: "Setting for Design" })
     );
-    fireEvent.click(screen.getByRole("option", { name: /^Not available/ }));
+    fireEvent.click(
+      await screen.findByRole("option", { name: /^Not available/ })
+    );
     // The row stays, as a group setting only.
     expect(screen.getByText("Group setting only")).toBeInTheDocument();
 
@@ -961,18 +970,19 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await screen.findByRole("combobox", { name: "Setting for Design" });
-
     await user.click(
-      screen.getByRole("button", { name: "Update access for Design" })
+      await screen.findByRole("button", { name: "Update access for Design" })
     );
     fireEvent.click(
       await screen.findByRole("option", { name: "Remove Access" })
     );
 
     expect(screen.getByText("Group setting only")).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Setting for Design" })
+    );
     expect(
-      screen.getByRole("button", { name: "Remove Design" })
+      await screen.findByRole("option", { name: "Remove Design" })
     ).toBeInTheDocument();
   });
 
@@ -1005,17 +1015,15 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await screen.findByRole("combobox", { name: "Setting for Design" });
-
     await user.click(
-      screen.getByRole("button", { name: "Update access for Design" })
+      await screen.findByRole("button", { name: "Update access for Design" })
     );
     fireEvent.click(
       await screen.findByRole("option", { name: "Remove Access" })
     );
 
     expect(
-      screen.queryByRole("combobox", { name: "Setting for Design" })
+      screen.queryByRole("button", { name: "Setting for Design" })
     ).not.toBeInTheDocument();
   });
 

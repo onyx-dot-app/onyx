@@ -16038,7 +16038,9 @@
           "select": "إعداد {name}",
           "remove": "إزالة {name}",
           "shared": "تمت المشاركة مع هذه المجموعة",
-          "settingOnly": "إعداد المجموعة فقط"
+          "settingOnly": "إعداد المجموعة فقط",
+          "section": "التثبيت لـ {name}",
+          "sameAsEveryone": "مثل الجميع"
         },
         "plugin": {
           "installation": {
@@ -16276,9 +16278,9 @@
         "description": "مخفية. لا يمكن للأعضاء العثور عليها أو تفعيلها."
       },
       "inherit": {
-        "label": "{scope, select, group {إعداد المؤسسة} other {الوصول الافتراضي}}",
-        "labelWithPolicy": "{scope, select, group {إعداد المؤسسة ({policy})} other {الوصول الافتراضي ({policy})}}",
-        "description": "{scope, select, group {لا يوجد إعداد للمجموعة. تستخدم المجموعة إعداد المؤسسة.} other {لا يوجد إعداد خاص. تستخدم المهارة الوصول الافتراضي، حتى بعد أن يغيره المسؤول.}}"
+        "label": "{scope, select, group {مثل الجميع} other {الوصول الافتراضي}}",
+        "labelWithPolicy": "{scope, select, group {مثل الجميع ({policy})} other {الوصول الافتراضي ({policy})}}",
+        "description": "{scope, select, group {لا يوجد إعداد للمجموعة. تحصل المجموعة على نفس إعداد الجميع.} other {لا يوجد إعداد خاص. تستخدم المهارة الوصول الافتراضي، حتى بعد أن يغيره المسؤول.}}"
       }
     },
     "groups": {

@@ -47,6 +47,9 @@ export interface AddPeoplePickerProps {
   stagedPermission?: ShareAccessPermission;
   stagedUsers: MinimalUserSnapshot[];
   users: MinimalUserSnapshot[];
+  /** False when the dialog lists the picked people itself, so they do not
+   * show twice. @default true */
+  showStaged?: boolean;
 }
 
 /** The people staged in the add field, and the picker props that edit them. */
@@ -92,6 +95,7 @@ export function AddPeoplePicker({
   stagedPermission,
   stagedUsers,
   users,
+  showStaged = true,
 }: AddPeoplePickerProps) {
   const t = useTranslations("chat.modals.share");
   const [query, setQuery] = useState("");
@@ -162,7 +166,8 @@ export function AddPeoplePicker({
     })
   );
 
-  const hasStagedItems = stagedUsers.length > 0 || stagedGroups.length > 0;
+  const hasStagedItems =
+    showStaged && (stagedUsers.length > 0 || stagedGroups.length > 0);
   const permissionOptions = useSharePermissionOptions();
 
   function handleSelectSuggestion(suggestion: Suggestion) {

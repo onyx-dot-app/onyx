@@ -16038,7 +16038,9 @@
           "select": "{name} 的设置",
           "remove": "移除 {name}",
           "shared": "已与此群组共享",
-          "settingOnly": "仅群组设置"
+          "settingOnly": "仅群组设置",
+          "section": "{name} 的安装",
+          "sameAsEveryone": "与所有人相同"
         },
         "plugin": {
           "installation": {
@@ -16276,9 +16278,9 @@
         "description": "已隐藏。成员无法找到或开启。"
       },
       "inherit": {
-        "label": "{scope, select, group {组织设置} other {默认访问权限}}",
-        "labelWithPolicy": "{scope, select, group {组织设置（{policy}）} other {默认访问权限（{policy}）}}",
-        "description": "{scope, select, group {没有群组设置。群组使用组织设置。} other {没有自己的设置。即使管理员更改了默认访问，技能也会使用它。}}"
+        "label": "{scope, select, group {与所有人相同} other {默认访问权限}}",
+        "labelWithPolicy": "{scope, select, group {与所有人相同（{policy}）} other {默认访问权限（{policy}）}}",
+        "description": "{scope, select, group {没有群组设置。该群组使用与所有人相同的设置。} other {没有自己的设置。即使管理员更改了默认访问，技能也会使用它。}}"
       }
     },
     "groups": {
