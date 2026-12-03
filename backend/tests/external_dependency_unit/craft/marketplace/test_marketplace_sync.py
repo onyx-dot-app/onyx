@@ -1,6 +1,7 @@
 import gc
 import json
 import threading
+import zipfile
 from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from time import monotonic
@@ -205,6 +206,107 @@ def test_blocked_entry_keeps_its_plugin(
             "reason_code": None,
             "unused_parts": [],
         }
+    ]
+
+
+def test_links_sync_as_their_targets_and_block_only_the_plugin_that_keeps_them(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    files = plugin_files("alpha", "beta", "gamma")
+    files["shared/CLAUDE.md"] = b"Shared rules.\n"
+    files["shared/skills/helper/SKILL.md"] = skill_md("helper")
+    fake_github.push(
+        OWNER,
+        REPO,
+        files,
+        links={
+            "plugins/alpha/CLAUDE.md": "../../shared/CLAUDE.md",
+            "plugins/alpha/skills/helper": "../../../shared/skills/helper",
+            "plugins/beta/escape.md": "../../../outside.md",
+            "docs/plugins": "../plugins",
+            "docs/escape.md": "../../outside.md",
+        },
+    )
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+
+    result = sync.sync_marketplace(marketplace.id, full=True)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert result.blocked == ["beta"]
+    plugins = synced_plugins(db_session, marketplace.id)
+    assert set(plugins) == {"alpha", "gamma"}
+    version = db_session.get(PluginVersion, plugins["alpha"].current_version_id)
+    assert version is not None and version.bundle_file_id is not None
+    with zipfile.ZipFile(
+        get_default_file_store().read_file(version.bundle_file_id)
+    ) as bundle:
+        assert bundle.read("CLAUDE.md") == b"Shared rules.\n"
+        assert bundle.read("skills/helper/SKILL.md") == skill_md("helper")
+    assert set(
+        db_session.scalars(
+            select(PluginSkill.path).where(PluginSkill.plugin_version_id == version.id)
+        )
+    ) == {"skills/alpha", "skills/helper"}
+    beta = next(
+        item
+        for item in reload(db_session, marketplace).last_sync_result or []
+        if item["key"] == "beta"
+    )
+    assert beta["reason"] == (
+        "The symbolic link at 'plugins/beta/escape.md' points outside the "
+        "repository. Replace it with a regular file."
+    )
+
+
+def test_paths_that_are_not_utf8_block_only_their_plugins(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    files = plugin_files("alpha", "beta", "gamma")
+    # tarfile decodes each byte that is not UTF-8 as a surrogate: 0xff as U+DCFF.
+    files["plugins/beta/skills/beta/\udcff.md"] = b"notes"
+    fake_github.push(
+        OWNER,
+        REPO,
+        files,
+        links={"plugins/gamma/skills/gamma/notes.md": "\udcfe.md"},
+    )
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+
+    result = sync.sync_marketplace(marketplace.id, full=True)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert result.blocked == ["beta", "gamma"]
+    assert set(synced_plugins(db_session, marketplace.id)) == {"alpha"}
+    stored = reload(db_session, marketplace)
+    assert stored.last_error is None
+    assert [
+        (item["key"], item["reason"]) for item in stored.last_sync_result or []
+    ] == [
+        ("alpha", None),
+        (
+            "beta",
+            "The name of 'plugins/beta/skills/beta/\\xff.md' is not UTF-8 text. "
+            "Rename it.",
+        ),
+        (
+            "gamma",
+            "The symbolic link at 'plugins/gamma/skills/gamma/notes.md' points to "
+            "'\\xfe.md', which is not UTF-8 text. Replace it with a regular file.",
+        ),
     ]
 
 
@@ -642,21 +744,19 @@ def test_the_marketplace_download_and_each_build_renew_the_sync_lock(
         return archive
 
     def recording_build(
-        files: Mapping[str, bytes],
+        repository: RepositoryArchive,
         root: str,
         entry: Mapping[str, JsonValue],
         entry_key: str,
-        links: frozenset[str],
         *,
         listed_skills_only: bool,
     ) -> ReadyPlugin | BlockedPlugin | UnsupportedPlugin:
         events.append("build")
         return real_build(
-            files,
+            repository,
             root,
             entry,
             entry_key,
-            links,
             listed_skills_only=listed_skills_only,
         )
 
@@ -875,11 +975,10 @@ def test_a_bundle_builds_with_no_earlier_bundle_in_memory(
     real_build = reader.build_entry_bundle
 
     def counting_build(
-        files: Mapping[str, bytes],
+        repository: RepositoryArchive,
         root: str,
         entry: Mapping[str, JsonValue],
         entry_key: str,
-        links: frozenset[str],
         *,
         listed_skills_only: bool,
     ) -> ReadyPlugin | BlockedPlugin | UnsupportedPlugin:
@@ -889,7 +988,7 @@ def test_a_bundle_builds_with_no_earlier_bundle_in_memory(
                 sum(isinstance(item, ReadyPlugin) for item in gc.get_objects())
             )
         return real_build(
-            files, root, entry, entry_key, links, listed_skills_only=listed_skills_only
+            repository, root, entry, entry_key, listed_skills_only=listed_skills_only
         )
 
     with patch.object(reader, "build_entry_bundle", counting_build):

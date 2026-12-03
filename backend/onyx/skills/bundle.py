@@ -118,6 +118,22 @@ def _zip_too_large_error(max_bytes: int) -> OnyxError:
     )
 
 
+def bundle_total_too_large_error(max_bytes: int) -> OnyxError:
+    return _bundle_limit_error(
+        "total_bytes",
+        max_bytes,
+        f"bundle exceeds {max_bytes // _MIB} MiB uncompressed",
+    )
+
+
+def bundle_file_list_too_large_error(max_bytes: int) -> OnyxError:
+    return _bundle_limit_error(
+        "zip_metadata_bytes",
+        max_bytes,
+        f"Skill bundle file list exceeds the {max_bytes // _MIB} MiB limit.",
+    )
+
+
 def check_skill_md_size(raw_skill_md: bytes) -> None:
     """Refuse a SKILL.md that a new version cannot store."""
     if len(raw_skill_md) > SKILL_MD_MAX_BYTES:
@@ -161,11 +177,7 @@ def open_bundle_zip(
     try:
         return open_zip_within_directory_limit(zip_bytes, max_directory_bytes)
     except ZipDirectoryLimitError as exc:
-        raise _bundle_limit_error(
-            "zip_metadata_bytes",
-            max_directory_bytes,
-            f"Skill bundle file list exceeds the {max_directory_bytes // _MIB} MiB limit.",
-        ) from exc
+        raise bundle_file_list_too_large_error(max_directory_bytes) from exc
 
 
 def strip_skill_md_frontmatter(content: str) -> str:
@@ -462,6 +474,16 @@ def _is_ignored_bundle_path(path: str) -> bool:
     )
 
 
+def is_dropped_bundle_path(path: str) -> bool:
+    """Whether a bundle built from a repository leaves out ``path``: an
+    ignored file, a template, or a file in a Python cache."""
+    return (
+        _is_ignored_bundle_path(path)
+        or path.endswith(TEMPLATE_SUFFIX)
+        or "__pycache__" in path.split("/")
+    )
+
+
 def _bundle_wrapper_prefix(file_paths: list[str], layout: BundleLayout) -> str | None:
     meaningful_paths = [
         path for path in file_paths if not _is_ignored_bundle_path(path)
@@ -521,12 +543,7 @@ def _copy_validated_bundle_file(
                         f"{per_file_max_bytes // (1024 * 1024)} MiB",
                     )
                 if total_bytes_before_file + size > total_max_bytes:
-                    raise _bundle_limit_error(
-                        "total_bytes",
-                        total_max_bytes,
-                        f"bundle exceeds "
-                        f"{total_max_bytes // (1024 * 1024)} MiB uncompressed",
-                    )
+                    raise bundle_total_too_large_error(total_max_bytes)
                 if target is not None:
                     target.write(chunk)
     except OnyxError:

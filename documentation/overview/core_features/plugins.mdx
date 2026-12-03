@@ -221,6 +221,9 @@ or your organization already gets it, the confirm step says so and you cannot ad
 
 An entry can point to a folder of the same repository, or to another repository on github.com.
 Onyx reads the same plugin parts as for an [upload](#upload-a-plugin).
+Onyx follows symbolic links as a checkout of the repository does,
+if they point to a file or folder in the same repository. A plugin that keeps a link that Onyx cannot follow,
+or a file name that is not UTF-8 text, is blocked and shows the reason.
 One sync adds new or changed plugins up to the skill size limit of one user, and stops reading after a time limit.
 When a limit stops a sync after it read at least one plugin, Onyx starts the next sync on its own.
 If the marketplace has no new commit, the next sync reads only the plugins that the earlier syncs did not read.

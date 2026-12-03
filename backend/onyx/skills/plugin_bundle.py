@@ -65,6 +65,11 @@ _UNUSED_PART_KEYS: Final[Mapping[PluginUnusedPart, str]] = {
 }
 
 
+class NoSkillOrMcpServerError(OnyxError):
+    """The bundle has no skill and no MCP server. The detail starts with
+    ``NO_SKILL_OR_MCP_SERVER`` and goes on with the warnings."""
+
+
 def unused_parts(
     file_paths: Iterable[str], manifest: Mapping[str, JsonValue]
 ) -> list[PluginUnusedPart]:
@@ -96,6 +101,30 @@ def relative_bundle_path(value: str) -> str:
     return "/".join(parts)
 
 
+def skills_field_folders(declared: JsonValue) -> list[tuple[str, str] | str]:
+    """For each entry of a 'skills' field in order, the entry and the folder
+    path it names, or a warning when Onyx skips the entry because it is not a
+    folder path in the plugin. A repeated folder is left out."""
+    entries = [declared] if isinstance(declared, str) else declared
+    if not isinstance(entries, list):
+        return [_SKILLS_FIELD_SHAPE]
+    results: list[tuple[str, str] | str] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, str) or not entry.strip():
+            results.append(_SKILLS_FIELD_SHAPE)
+            continue
+        try:
+            folder = relative_bundle_path(entry)
+        except ValueError as exc:
+            results.append(f"Onyx skips the skill folder '{entry}'. {exc}")
+            continue
+        if folder not in seen:
+            seen.add(folder)
+            results.append((entry, folder))
+    return results
+
+
 def declared_skill_folders(
     paths: Set[str], declared: JsonValue
 ) -> tuple[list[str], list[str]]:
@@ -104,9 +133,6 @@ def declared_skill_folders(
     folder of <name>/SKILL.md folders; "." is the plugin root. A bad entry
     skips only itself. A SKILL.md at the plugin root is skipped, because each
     skill of a plugin needs a folder of its own."""
-    entries = [declared] if isinstance(declared, str) else declared
-    if not isinstance(entries, list):
-        return [], [_SKILLS_FIELD_SHAPE]
     # One pass over the paths, so each entry costs a lookup, not a scan.
     skill_folders = {
         path.removesuffix(f"/{SKILL_MD_NAME}")
@@ -119,19 +145,11 @@ def declared_skill_folders(
         children.setdefault(parent, []).append(skill_folder)
     folders: list[str] = []
     warnings: list[str] = []
-    seen: set[str] = set()
-    for entry in entries:
-        if not isinstance(entry, str) or not entry.strip():
-            warnings.append(_SKILLS_FIELD_SHAPE)
+    for result in skills_field_folders(declared):
+        if isinstance(result, str):
+            warnings.append(result)
             continue
-        try:
-            folder = relative_bundle_path(entry)
-        except ValueError as exc:
-            warnings.append(f"Onyx skips the skill folder '{entry}'. {exc}")
-            continue
-        if folder in seen:
-            continue
-        seen.add(folder)
+        entry, folder = result
         if folder in skill_folders:
             folders.append(folder)
             continue
@@ -284,11 +302,10 @@ def _servers(
     from_manifest: bool,
 ) -> dict[str, JsonValue]:
     if isinstance(value, str) and from_manifest:
-        path = value.removeprefix("./")
-        if path not in paths:
+        if value not in paths:
             raise _invalid(f"{source} names the MCP file {value}, which is missing.")
         return _servers(
-            _read_json(bundle_zip, path), path, bundle_zip, paths, from_manifest=False
+            _read_json(bundle_zip, value), value, bundle_zip, paths, from_manifest=False
         )
     if not isinstance(value, dict):
         raise _invalid(f"The MCP servers in {source} must be a JSON object.")
@@ -380,9 +397,16 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
             declared_entries = declared
         elif "mcpServers" in raw_manifest:
             declared_entries = [declared]
-        sources.extend((entry, manifest_path, True) for entry in declared_entries)
+        for entry in declared_entries:
+            if isinstance(entry, str):
+                try:
+                    entry = relative_bundle_path(entry)
+                except ValueError as exc:
+                    warnings.append(f"Onyx skips the MCP file '{entry}'. {exc}")
+                    continue
+            sources.append((entry, manifest_path, True))
         if MCP_JSON_PATH in paths and not any(
-            entry in (MCP_JSON_PATH, f"./{MCP_JSON_PATH}") for entry in declared_entries
+            value == MCP_JSON_PATH for value, _, _ in sources
         ):
             sources.append(
                 (_read_json(bundle_zip, MCP_JSON_PATH), MCP_JSON_PATH, False)
@@ -400,7 +424,9 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
                 servers[name] = entry
 
     if not skills and not servers:
-        raise _invalid(" ".join([NO_SKILL_OR_MCP_SERVER, *warnings]))
+        raise NoSkillOrMcpServerError(
+            OnyxErrorCode.INVALID_INPUT, " ".join([NO_SKILL_OR_MCP_SERVER, *warnings])
+        )
     return PluginBundle(
         content=normalized.content,
         manifest=manifest,
