@@ -1,7 +1,7 @@
 "use client";
 
 import type { Route } from "next";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -430,6 +430,29 @@ export interface FailedDocsPopoverContentProps {
   resolving: boolean;
 }
 
+interface FailedDocsSearchProps {
+  placeholder: string;
+  /** Gets the trimmed search once typing holds still. */
+  onSearch: (q: string) => void;
+}
+
+/** The search box. It holds the typed text, so a keystroke re-renders the box and not the rows. */
+function FailedDocsSearch({ placeholder, onSearch }: FailedDocsSearchProps) {
+  const [searchInput, setSearchInput] = useState("");
+  const q = useDebouncedValue(searchInput.trim(), SEARCH_DELAY_MS);
+  useEffect(() => onSearch(q), [q, onSearch]);
+  return (
+    <InputTypeIn
+      icon="search"
+      variant="internal"
+      placeholder={placeholder}
+      maxLength={SEARCH_MAX_LENGTH}
+      value={searchInput}
+      onChange={(event) => setSearchInput(event.target.value)}
+    />
+  );
+}
+
 /** The searchable list. It lives inside the content, so a closed popover fetches nothing. */
 function FailedDocsBody({
   ccPairId,
@@ -450,8 +473,7 @@ function FailedDocsBody({
     onResolveWithoutRetry ??
     ((errorIds: number[], via: FailedItemsRoute) =>
       fallback.resolveWithoutRetry(ccPairId, errorIds, via));
-  const [searchInput, setSearchInput] = useState("");
-  const q = useDebouncedValue(searchInput.trim(), SEARCH_DELAY_MS);
+  const [q, setQ] = useState("");
   const pages = useLoadMorePages<IndexAttemptError | SyncAttemptError>(
     (pageIndex) =>
       kind === "docs"
@@ -501,13 +523,9 @@ function FailedDocsBody({
         className="shrink-0"
       >
         <Section height="fit" className="min-w-[10rem] flex-1">
-          <InputTypeIn
-            icon="search"
-            variant="internal"
+          <FailedDocsSearch
             placeholder={t(KINDS[kind].search)}
-            maxLength={SEARCH_MAX_LENGTH}
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
+            onSearch={setQ}
           />
         </Section>
         {/* Retry All Docs takes every open document of the run, not the loaded or searched rows, so only the run's count decides it. */}

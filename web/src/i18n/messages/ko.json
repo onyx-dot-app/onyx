@@ -5219,9 +5219,6 @@
           "description": "외부 API 엔드포인트를 연결하여 훅 포인트를 확장하세요.",
           "title": "훅 확장 설정"
         },
-        "editHeader": {
-          "title": "훅 확장 관리"
-        },
         "endpoint": {
           "description": "신뢰할 수 있는 서버에만 연결하세요. 이 연결로 수행되는 작업과 공유되는 데이터에 대한 책임은 사용자에게 있습니다.",
           "title": "외부 API 엔드포인트 URL"
@@ -5286,6 +5283,9 @@
         },
         "verifying": {
           "label": "연결을 확인하는 중…"
+        },
+        "editHeader": {
+          "title": "훅 확장 관리"
         }
       },
       "logs": {
@@ -5297,10 +5297,6 @@
         },
         "empty": {
           "message": "지난 30일 동안 오류가 없습니다."
-        },
-        "header": {
-          "description": "훅: {name} • 훅 포인트: {point}",
-          "title": "최근 오류"
         },
         "lineCount": {
           "label": "{count, plural, one {#줄} other {#줄}}"
@@ -5316,6 +5312,10 @@
         },
         "unknownError": {
           "label": "알 수 없는 오류"
+        },
+        "header": {
+          "description": "훅: {name} • 훅 포인트: {point}",
+          "title": "최근 오류"
         }
       },
       "modals": {
@@ -7662,6 +7662,9 @@
         "warning": "삭제는 되돌릴 수 없습니다."
       },
       "editModal": {
+        "removeGroupButton": {
+          "tooltip": "그룹에서 제거"
+        },
         "cancelButton": {
           "label": "취소"
         },
@@ -7681,9 +7684,6 @@
             "description": "{name}은(는) 어떤 그룹에도 속해 있지 않습니다.",
             "title": "그룹을 찾을 수 없습니다"
           }
-        },
-        "removeGroupButton": {
-          "tooltip": "그룹에서 제거"
         },
         "saveButton": {
           "label": "변경 사항 저장"
@@ -8485,6 +8485,12 @@
         "title": "표준 답변 편집"
       },
       "errors": {
+        "loadAnswersFailed": {
+          "title": "표준 답변을 불러오는 중 오류가 발생했습니다"
+        },
+        "loadCategoriesFailed": {
+          "title": "표준 답변 카테고리를 불러오는 중 오류가 발생했습니다"
+        },
         "fetchAnswersFailed": {
           "message": "표준 답변을 가져오지 못했습니다"
         },
@@ -8493,12 +8499,6 @@
         },
         "genericTitle": {
           "title": "문제가 발생했습니다 :("
-        },
-        "loadAnswersFailed": {
-          "title": "표준 답변을 불러오는 중 오류가 발생했습니다"
-        },
-        "loadCategoriesFailed": {
-          "title": "표준 답변 카테고리를 불러오는 중 오류가 발생했습니다"
         },
         "notFound": {
           "message": "ID가 {id}인 표준 답변을 찾을 수 없습니다"
@@ -8916,9 +8916,6 @@
           },
           "title": "일별 지출"
         },
-        "done": {
-          "label": "완료"
-        },
         "empty": {
           "description": "이 기간에는 모델별 기록이 없습니다."
         },
@@ -8938,6 +8935,9 @@
           "spend": {
             "label": "지출"
           }
+        },
+        "done": {
+          "label": "완료"
         }
       },
       "page": {
@@ -10139,7 +10139,6 @@
         "created": "{name}을(를) 추가했습니다.",
         "createFailed": "연동을 추가할 수 없습니다.",
         "preset": {
-          "loadFailed": "프리셋을 불러올 수 없습니다.",
           "credentialRequired": "이 값을 입력하세요."
         },
         "name": {
@@ -10222,7 +10221,8 @@
         "menu": {
           "mcpServer": "MCP 서버",
           "customApi": "사용자 지정 API",
-          "fromCatalog": "카탈로그에서"
+          "fromCatalog": "카탈로그에서",
+          "searchCatalog": "카탈로그 앱 검색"
         },
         "modal": {
           "mcp_server": {
@@ -10233,16 +10233,7 @@
             "title": "사용자 지정 API 추가",
             "description": "REST 또는 GraphQL API를 연결합니다. Onyx가 URL 또는 사양에서 엔드포인트를 찾습니다."
           },
-          "catalog": {
-            "title": "카탈로그에서 추가",
-            "description": "설정할 앱 또는 MCP 서버를 선택하세요."
-          },
           "namedTitle": "{name} 추가"
-        },
-        "catalog": {
-          "title": "카탈로그 둘러보기",
-          "description": "Onyx가 이미 연결 방법을 아는 앱과 호스팅 MCP 서버입니다.",
-          "browse": "둘러보기"
         },
         "api": {
           "url": {
@@ -10283,20 +10274,21 @@
           "copyCallbackUrl": "콜백 URL 복사",
           "scopes": "범위",
           "open": "{name} 열기"
+        },
+        "useExisting": {
+          "title": "이미 {name}이(가) 있습니다",
+          "description": "새 통합을 추가하지 않고 이 서버에 사용하세요.",
+          "action": "{name} 사용",
+          "done": "이제 플러그인이 이 서버에 {name}을(를) 사용합니다.",
+          "failed": "{name}을(를) 연결하지 못했습니다."
         }
       },
       "filters": {
-        "label": "연동 유형",
-        "selected": "연동 유형: {type}",
-        "all": "모든 유형",
         "mcp": "MCP 서버",
         "api": "앱"
       },
       "columns": {
         "name": "이름",
-        "type": "유형",
-        "signIn": "로그인",
-        "status": "상태",
         "installation": "설치 설정"
       },
       "empty": {
@@ -10381,7 +10373,6 @@
       },
       "detail": {
         "title": "연동",
-        "back": "모든 연동",
         "notFound": "이 연동이 없거나 볼 수 있는 권한이 없습니다.",
         "loadFailed": "이 연동을 불러올 수 없습니다.",
         "tabs": {
@@ -10396,37 +10387,29 @@
           "createdBy": "추가한 사람",
           "needsSetup": "설정 필요",
           "needsSetupDefault": "구성 탭에서 로그인 설정을 완료하세요.",
-          "enabled": {
-            "title": "사용",
-            "description": "이 설정이 꺼져 있으면 어떤 에이전트나 사용자도 이 연동을 사용할 수 없습니다."
-          },
           "delete": {
-            "label": "삭제",
-            "confirmTitle": "{name}을(를) 삭제할까요?",
-            "confirmDescription": "Onyx는 통합과 그 연결 및 작업 설정을 삭제하고 각 에이전트와 작업에서 제거합니다. 이 작업은 되돌릴 수 없습니다.",
-            "confirm": "삭제"
+            "label": "제거",
+            "confirmTitle": "{name}을(를) 제거할까요?",
+            "confirmDescription": "Onyx는 통합과 그 연결 및 작업 설정을 제거하고 각 에이전트와 작업에서 제거합니다. 이 작업은 되돌릴 수 없습니다.",
+            "confirm": "제거"
           },
-          "deleted": "{name}을(를) 삭제했습니다.",
-          "deleteFailed": "연동을 삭제할 수 없습니다.",
+          "deleted": "{name}을(를) 제거했습니다.",
+          "deleteFailed": "연동을 제거할 수 없습니다.",
           "saveFailed": "변경 사항을 저장할 수 없습니다.",
-          "details": {
-            "name": "이름",
-            "nameRequired": "통합의 이름을 입력하세요.",
-            "description": "설명",
-            "save": "저장",
-            "saved": "이름과 설명을 저장했습니다.",
-            "edit": "세부 정보 편집",
-            "title": "세부 정보 편집",
-            "cancel": "취소",
-            "saveFailed": "이름과 설명을 저장할 수 없습니다."
-          },
           "description": "설명",
           "menu": "추가 작업",
           "owner": "소유자",
           "urlPatternApp": {
             "title": "이 앱은 URL 패턴을 사용합니다",
             "description": "Onyx는 더 이상 URL 패턴 앱을 추가하지 않습니다. 이 앱을 대체하려면 URL 패턴이 대상으로 하는 각 호스트마다 사용자 지정 REST 앱을 추가하세요. 이 앱을 삭제하기 전에 문서의 설정 단계를 수행하세요."
-          }
+          },
+          "turnOn": "켜기",
+          "linkedUrls": {
+            "title": "연결된 플러그인 서버",
+            "remove": "{url} 제거",
+            "removeFailed": "연결을 제거하지 못했습니다."
+          },
+          "menuFor": "{name} 추가 작업"
         },
         "configuration": {
           "readOnly": "이 연동을 볼 수는 있지만 변경할 수는 없습니다.",
@@ -10505,13 +10488,29 @@
         "title": "설치 설정",
         "description": "조직에서 이 통합을 받는 사람입니다.",
         "notAvailable": "비공개입니다. 소유자와 공유받은 사람만 사용합니다.",
-        "required": "자신의 계정으로 로그인하는 멤버는 채팅을 사용하기 전에 연결해야 합니다."
+        "required": "자신의 계정으로 로그인하는 멤버는 채팅을 사용하기 전에 연결해야 합니다.",
+        "needsSetup": "설정이 끝날 때까지 사용할 수 없습니다."
       },
       "ownedBy": "소유자: {owner}",
       "groupAccess": {
         "saved": "{name}의 그룹 설정을 저장했습니다.",
         "saveFailed": "그룹 설정을 저장할 수 없습니다."
-      }
+      },
+      "requested": {
+        "title": "요청됨",
+        "titleCount": "요청됨 ({count})",
+        "description": "조직의 플러그인에 필요한 MCP 서버입니다. 추가하거나 기존 통합을 사용하세요.",
+        "usedBy": "사용 위치",
+        "plugins": "{name}{others, plural, =0 {} other { 외 #개}}",
+        "loadFailed": "플러그인에 필요한 서버를 불러올 수 없습니다.",
+        "retry": "다시 시도"
+      },
+      "bulk": {
+        "deleteTitle": "{count, plural, other {통합 #개를 제거할까요?}}",
+        "deleted": "{count, plural, other {통합 #개를 제거했습니다}}",
+        "deleteFailure": "{count, plural, other {통합 #개를 제거하지 못했습니다}}"
+      },
+      "select": "{name} 선택"
     },
     "plugins": {
       "title": "플러그인",
@@ -15911,7 +15910,6 @@
         },
         "requirements": {
           "frontmatter": "SKILL.md에는 이름과 설명이 있는 올바른 프론트매터가 있어야 합니다.",
-          "singleSkill": "한 번에 스킬 하나만 업로드하세요.",
           "title": "파일 요구 사항",
           "zip": "ZIP 파일에는 SKILL.md 파일이 있어야 합니다."
         },
@@ -15941,7 +15939,10 @@
         },
         "fallbackTitle": "스킬 미리보기",
         "instructions": {
-          "title": "지침"
+          "frontmatter": "프런트매터",
+          "source": "소스 보기",
+          "rendered": "렌더링 보기",
+          "edit": "편집"
         },
         "loadError": {
           "description": "이 스킬의 지침을 불러올 수 없습니다.",
@@ -15971,7 +15972,8 @@
           "label": "완료"
         },
         "header": {
-          "transferTitle": "*{name}* 이전"
+          "transferTitle": "*{name}* 이전",
+          "title": "{name} 공유"
         },
         "loading": {
           "message": "공유 정보를 불러오는 중..."
@@ -16009,9 +16011,6 @@
         "description": "이 스킬을 사용할 수 있는 사용자와 설치 방법을 선택하세요.",
         "accessTitle": "액세스 범위",
         "peopleTitle": "액세스 권한이 있는 사용자",
-        "manageIndividualAccess": "개별 액세스 관리",
-        "individualAccessTitle": "개별 액세스",
-        "ownershipTitle": "소유권",
         "published": {
           "title": "조직",
           "description": "게시됨. 조직의 모든 사용자가 이 스킬을 사용할 수 있습니다."
@@ -16039,7 +16038,9 @@
           "select": "{name} 설정",
           "remove": "{name} 제거",
           "shared": "이 그룹과 공유됨",
-          "settingOnly": "그룹 설정만"
+          "settingOnly": "그룹 설정만",
+          "section": "{name} 설치",
+          "sameAsEveryone": "모두와 동일"
         },
         "plugin": {
           "installation": {
@@ -16058,7 +16059,9 @@
         },
         "groupsLoadFailed": "Onyx가 그룹을 불러오지 못해 그룹 공유를 변경할 수 없습니다.",
         "groupsRetry": "다시 시도",
-        "groupSharesLocked": "이 스킬은 관리하지 않는 그룹과 공유되어 있어 그룹 공유를 변경할 수 없습니다. 조직 전체 스킬 관리자에게 요청하세요."
+        "groupSharesLocked": "이 스킬은 관리하지 않는 그룹과 공유되어 있어 그룹 공유를 변경할 수 없습니다. 조직 전체 스킬 관리자에게 요청하세요.",
+        "generalAccessTitle": "일반 액세스",
+        "privateDescription": "액세스 권한이 있는 사용자만 사용할 수 있습니다."
       },
       "tabs": {
         "details": "세부 정보",
@@ -16066,19 +16069,9 @@
         "versions": "버전"
       },
       "versions": {
-        "tableLabel": "스킬 버전",
-        "columns": {
-          "version": "버전",
-          "madeBy": "만든 사람",
-          "date": "날짜",
-          "manifestVersion": "plugin.json"
-        },
         "versionLabel": "버전 {number}",
         "currentBadge": "현재",
         "unknownAuthor": "알 수 없음",
-        "previewRow": {
-          "ariaLabel": "버전 {number} 미리 보기"
-        },
         "restore": {
           "label": "복원",
           "ariaLabel": "버전 {number} 복원",
@@ -16089,14 +16082,6 @@
         "loadError": {
           "title": "버전을 불러올 수 없습니다",
           "description": "나중에 다시 시도하세요."
-        },
-        "preview": {
-          "back": "모든 버전",
-          "loadError": {
-            "title": "이 버전을 불러올 수 없습니다"
-          },
-          "skills": "스킬 · {count}",
-          "integrations": "통합 · {count}"
         },
         "status": {
           "pending": "검토 대기",
@@ -16109,9 +16094,13 @@
           "sentForReviewToast": "버전 {number}을(를) 관리자에게 검토 요청했습니다.",
           "offNotice": "게시가 꺼져 있습니다. 관리자에게 이 업데이트 게시를 요청하세요."
         },
-        "noManifestVersion": "없음",
         "manifestVersion": "plugin.json {version}",
-        "locked": "이 플러그인은 GitHub에서 동기화되므로 GitHub에서 변경합니다."
+        "locked": "이 플러그인은 GitHub에서 동기화되므로 GitHub에서 변경합니다.",
+        "preview": {
+          "loadError": {
+            "title": "이 버전을 불러올 수 없습니다"
+          }
+        }
       }
     },
     "page": {
@@ -16215,16 +16204,16 @@
       "share": "공유",
       "enable": "내 스킬 활성화",
       "disable": "내 스킬 비활성화",
-      "delete": "삭제",
+      "delete": "제거",
       "updated": "{count, plural, one {스킬 #개 업데이트됨} other {스킬 #개 업데이트됨}}",
       "failed": "스킬을 업데이트하지 못했습니다. 다시 시도하세요.",
       "partialFailure": "{count, plural, one {스킬 #개를 업데이트하지 못했습니다} other {스킬 #개를 업데이트하지 못했습니다}}",
-      "deleted": "{count, plural, one {스킬 #개 삭제됨} other {스킬 #개 삭제됨}}",
-      "deleteFailure": "{count, plural, one {스킬 #개를 삭제하지 못했습니다} other {스킬 #개를 삭제하지 못했습니다}}",
-      "deleteTitle": "{count, plural, one {스킬 #개를 삭제할까요?} other {스킬 #개를 삭제할까요?}}",
-      "deleteDescription": "{count, plural, =1 {액세스 권한이 있는 모든 사용자에 대해 선택한 스킬을 삭제합니다. 이 작업은 취소할 수 없습니다.} other {액세스 권한이 있는 모든 사용자에 대해 선택한 스킬 #개를 모두 삭제합니다. 이 작업은 취소할 수 없습니다.}}",
-      "deleteOneTitle": "{name}을(를) 삭제할까요?",
-      "deleteOneDescription": "액세스 권한이 있는 모든 사용자에 대해 이 스킬을 삭제합니다. 이 작업은 취소할 수 없습니다.",
+      "deleted": "{count, plural, =1 {스킬 #개를 제거했습니다} other {스킬 #개를 제거했습니다}}",
+      "deleteFailure": "{count, plural, =1 {스킬 #개를 제거하지 못했습니다} other {스킬 #개를 제거하지 못했습니다}}",
+      "deleteTitle": "{count, plural, =1 {스킬 #개를 제거할까요?} other {스킬 #개를 제거할까요?}}",
+      "deleteDescription": "{count, plural, =1 {선택한 스킬 #개를 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.} other {선택한 스킬 #개를 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.}}",
+      "deleteOneTitle": "{name}을(를) 제거할까요?",
+      "deleteOneDescription": "이 스킬을 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.",
       "shareTitle": "{count, plural, one {스킬 #개의 액세스 업데이트} other {스킬 #개의 액세스 업데이트}}",
       "shareDescription": "선택한 모든 스킬에 변경 사항을 적용합니다. 변경하지 않은 설정은 현재 값을 유지합니다.",
       "unchanged": "변경하지 않음",
@@ -16236,7 +16225,8 @@
         "title": "게시는 취소할 수 없습니다",
         "description": "적용하면 조직의 모든 사용자가 선택한 스킬을 사용할 수 있습니다. 게시된 스킬은 다시 비공개로 만들 수 없습니다. 조직 전체 스킬 관리자만 삭제할 수 있습니다."
       },
-      "skipped": "{count, plural, other {켜거나 끌 수 없는 스킬 #개를 건너뛰었습니다}}"
+      "skipped": "{count, plural, other {켜거나 끌 수 없는 스킬 #개를 건너뛰었습니다}}",
+      "editSharing": "공유 편집"
     },
     "reviewRequests": {
       "title": "게시 요청",
@@ -16288,9 +16278,9 @@
         "description": "숨겨집니다. 구성원이 찾거나 켤 수 없습니다."
       },
       "inherit": {
-        "label": "{scope, select, group {조직 설정} other {기본 액세스}}",
-        "labelWithPolicy": "{scope, select, group {조직 설정({policy})} other {기본 액세스({policy})}}",
-        "description": "{scope, select, group {그룹 설정이 없습니다. 그룹은 조직 설정을 사용합니다.} other {자체 설정이 없습니다. 관리자가 변경한 후에도 스킬은 기본 액세스를 사용합니다.}}"
+        "label": "{scope, select, group {모두와 동일} other {기본 액세스}}",
+        "labelWithPolicy": "{scope, select, group {모두와 동일 ({policy})} other {기본 액세스({policy})}}",
+        "description": "{scope, select, group {그룹 설정이 없습니다. 그룹은 모두와 같은 설정을 받습니다.} other {자체 설정이 없습니다. 관리자가 변경한 후에도 스킬은 기본 액세스를 사용합니다.}}"
       }
     },
     "groups": {
@@ -16298,7 +16288,7 @@
         "placeholder": "그룹으로 필터링",
         "all": "모든 그룹"
       },
-      "card": "그룹: {groups}",
+      "title": "그룹",
       "entry": "{name}: {policy}"
     },
     "limit": {
@@ -16319,7 +16309,6 @@
         "audience": "대상"
       },
       "organizationLibrary": "조직 라이브러리",
-      "noOwner": "소유자 없음",
       "version": "v{current}{published, select, none {} other { · v{published} 게시됨}}",
       "private": "소유자만",
       "shared": "사용자 또는 그룹과 공유됨",
@@ -16327,7 +16316,8 @@
       "menu": "{name} 추가 작업",
       "share": "공유",
       "delete": "삭제",
-      "select": "{name} 선택"
+      "select": "{name} 선택",
+      "viewDetails": "세부 정보 보기"
     },
     "takenName": {
       "title": "이름",
@@ -16364,16 +16354,17 @@
           "notUsed": "Onyx에서 사용하지 않음"
         },
         "skills": {
-          "off": "꺼짐",
-          "invalid": "유효하지 않음",
-          "read": "읽기",
           "readAriaLabel": "{name} 스킬 읽기",
           "readFailed": "이 스킬을 읽을 수 없습니다.",
-          "noInstructions": "이 스킬에는 지침이 없습니다."
+          "noInstructions": "이 스킬에는 지침이 없습니다.",
+          "kind": "스킬",
+          "sourceUploaded": "{plugin}의 일부 · 업로드한 플러그인",
+          "sourceSynced": "{plugin}의 일부 · GitHub에서 동기화됨",
+          "editUploaded": "{plugin}의 일부입니다. 변경하려면 {plugin}의 새 버전을 업로드하세요.",
+          "editSynced": "GitHub의 {repository}에서 동기화되었습니다. 변경은 GitHub에서 하세요."
         },
         "switch": {
           "title": "이 플러그인 사용",
-          "label": "{name} 사용",
           "required": "관리자가 이 플러그인을 필수로 지정했습니다. 끌 수 없습니다.",
           "unavailable": "이 플러그인을 켜거나 끌 수 없습니다."
         },
@@ -16390,11 +16381,6 @@
           "pending": "삭제 중…",
           "done": "{name}을(를) 삭제했습니다.",
           "failed": "플러그인을 삭제할 수 없습니다."
-        },
-        "managed": {
-          "title": "{name} 마켓플레이스에서 관리합니다",
-          "description": "Onyx는 이 플러그인을 {repository}에서 동기화합니다. GitHub에서 변경한 다음 마켓플레이스를 동기화하세요.",
-          "open": "마켓플레이스 열기"
         }
       },
       "connection": {
@@ -16430,18 +16416,22 @@
         }
       },
       "alwaysAllow": {
-        "description": "관리자가 각 작업의 실행 방식을 설정합니다. 승인을 요청하는 작업을 확인 없이 실행하려면 '묻지 않기'를 켜세요.",
         "loadFailed": "작업을 불러올 수 없습니다.",
         "saveFailed": "저장할 수 없습니다. 다시 시도하세요.",
         "alwaysAsks": "Onyx는 이러한 요청마다 승인을 요청합니다.",
-        "switch": {
-          "label": "{name} 묻지 않기",
-          "visibleLabel": "묻지 않기"
-        },
         "retry": {
           "label": "다시 시도"
         },
-        "readOnlyDescription": "관리자가 각 작업의 실행 방식을 설정합니다."
+        "title": "작업",
+        "groups": {
+          "read": "읽기",
+          "write": "쓰기"
+        },
+        "setAll": {
+          "label": "모두 설정"
+        },
+        "choice": "{name} 실행 방식",
+        "blocked": "{count, plural, other {관리자가 # 개의 작업을 차단했습니다.}}"
       },
       "oauthCallback": {
         "processing": "계정을 연결하는 중…",
@@ -16500,7 +16490,6 @@
         "no_access": "액세스 권한 없음",
         "turned_off": "관리자가 끔",
         "not_added": "추가되지 않음",
-        "more_than_one": "여러 개 일치",
         "not_supported": "지원되지 않음"
       },
       "note": {
@@ -16521,6 +16510,11 @@
         "variable": "URL에 변수가 있습니다. Onyx는 변수를 채우지 않습니다.",
         "credential": "URL에 자격 증명이 있습니다. Onyx는 이를 저장하지 않습니다.",
         "invalid": "URL이 유효한 http 또는 https URL이 아닙니다."
+      },
+      "label": "통합",
+      "columns": {
+        "name": "이름",
+        "status": "상태"
       }
     },
     "upload": {
@@ -16609,9 +16603,9 @@
         "version": "v{version}",
         "willInstall": "설치될 항목",
         "skills": "{count, plural, one {스킬} other {스킬}}: {names}",
-        "remoteSource": "{repository}에서 가져옴",
         "showUnusable": "{count, plural, one {Onyx가 사용할 수 없는 항목 #개 표시} other {Onyx가 사용할 수 없는 항목 #개 표시}}",
-        "hideUnusable": "Onyx가 사용할 수 없는 항목 숨기기"
+        "hideUnusable": "Onyx가 사용할 수 없는 항목 숨기기",
+        "remoteSource": "{repository}에서 가져옴"
       },
       "add": {
         "menuItem": "마켓플레이스 추가",
@@ -16705,17 +16699,17 @@
         "failed": "로그인을 교체할 수 없습니다."
       },
       "remove": {
-        "label": "제거",
-        "title": "{name}을(를) 제거하시겠습니까?",
-        "description": "마켓플레이스와 {count, plural, =1 {해당 플러그인} other {해당 플러그인 #개}}을 삭제합니다. 멤버는 이 플러그인을 잃게 됩니다.",
-        "listLabel": "삭제할 플러그인",
+        "label": "설치 제거",
+        "title": "{name}의 설치를 제거할까요?",
+        "description": "마켓플레이스와 {count, plural, =1 {해당 플러그인} other {해당 플러그인 #개}}의 설치를 제거합니다. 멤버는 이 플러그인을 잃게 됩니다.",
+        "listLabel": "설치를 제거할 플러그인",
         "noPlugins": "이 마켓플레이스에는 플러그인이 없습니다.",
-        "confirm": "제거",
-        "done": "{name}을(를) 제거했습니다.",
-        "failed": "마켓플레이스를 제거할 수 없습니다.",
+        "confirm": "설치 제거",
+        "done": "{name}의 설치를 제거했습니다.",
+        "failed": "마켓플레이스의 설치를 제거할 수 없습니다.",
         "loadFailed": "이 마켓플레이스의 플러그인을 불러올 수 없습니다.",
         "retry": "다시 시도",
-        "personalDescription": "마켓플레이스와 {count, plural, =1 {해당 플러그인} other {해당 플러그인 #개}}을 삭제합니다. 이 플러그인을 잃게 됩니다."
+        "personalDescription": "마켓플레이스와 {count, plural, =1 {해당 플러그인} other {해당 플러그인 #개}}의 설치를 제거합니다. 이 플러그인을 잃게 됩니다."
       },
       "detail": {
         "title": "마켓플레이스",
@@ -16738,18 +16732,30 @@
       "errors": {
         "rateLimited": "GitHub API 사용 한도에 도달했습니다. 몇 분 후에 다시 시도하세요. 한도를 늘리려면 GitHub를 연결하세요.",
         "rateLimitedUntil": "GitHub API 사용 한도에 도달했습니다. {time}에 재설정됩니다. 한도를 늘리려면 GitHub를 연결하세요."
-      }
+      },
+      "entries": {
+        "column": "항목",
+        "statusColumn": "상태",
+        "search": "항목 검색",
+        "all": "전체",
+        "filter": "{label} ({count})",
+        "tableLabel": "항목",
+        "noMatches": "검색과 일치하는 항목이 없습니다.",
+        "filterLabel": "상태로 필터"
+      },
+      "search": "마켓플레이스 검색",
+      "copyLink": "GitHub 링크 복사"
     },
     "bulk": {
       "updated": "{count, plural, one {플러그인 #개 업데이트됨} other {플러그인 #개 업데이트됨}}",
       "failed": "플러그인을 업데이트하지 못했습니다. 다시 시도하세요.",
       "partialFailure": "{count, plural, one {플러그인 #개를 업데이트하지 못했습니다} other {플러그인 #개를 업데이트하지 못했습니다}}",
-      "deleted": "{count, plural, one {플러그인 #개 삭제됨} other {플러그인 #개 삭제됨}}",
-      "deleteFailure": "{count, plural, one {플러그인 #개를 삭제하지 못했습니다} other {플러그인 #개를 삭제하지 못했습니다}}",
-      "deleteTitle": "{count, plural, one {플러그인 #개를 삭제할까요?} other {플러그인 #개를 삭제할까요?}}",
-      "deleteDescription": "{count, plural, =1 {액세스 권한이 있는 모든 사용자에 대해 선택한 플러그인을 삭제합니다. 이 작업은 취소할 수 없습니다.} other {액세스 권한이 있는 모든 사용자에 대해 선택한 플러그인 #개를 모두 삭제합니다. 이 작업은 취소할 수 없습니다.}}",
-      "deleteOneTitle": "{name}을(를) 삭제할까요?",
-      "deleteOneDescription": "액세스 권한이 있는 모든 사용자에 대해 이 플러그인을 삭제합니다. 이 작업은 취소할 수 없습니다.",
+      "deleted": "{count, plural, =1 {플러그인 #개를 제거했습니다} other {플러그인 #개를 제거했습니다}}",
+      "deleteFailure": "{count, plural, =1 {플러그인 #개를 제거하지 못했습니다} other {플러그인 #개를 제거하지 못했습니다}}",
+      "deleteTitle": "{count, plural, =1 {플러그인 #개를 제거할까요?} other {플러그인 #개를 제거할까요?}}",
+      "deleteDescription": "{count, plural, =1 {선택한 플러그인 #개를 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.} other {선택한 플러그인 #개를 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.}}",
+      "deleteOneTitle": "{name}을(를) 제거할까요?",
+      "deleteOneDescription": "이 플러그인을 액세스 권한이 있는 모든 사용자에게서 제거합니다. 되돌릴 수 없습니다.",
       "shareTitle": "{count, plural, one {플러그인 #개의 액세스 업데이트} other {플러그인 #개의 액세스 업데이트}}",
       "shareDescription": "선택한 모든 플러그인에 변경 사항을 적용합니다. 변경하지 않은 설정은 현재 값을 유지합니다.",
       "addAccessDescription": "선택한 모든 플러그인에 이 사용자와 그룹을 추가합니다. 지정한 사용자와 그룹에는 선택한 권한이 적용됩니다. 그 외 사용자는 현재 액세스 권한을 유지합니다.",
@@ -16801,9 +16807,7 @@
         "reason": "관리자가 껐습니다."
       },
       "switch": {
-        "label": "{name} 사용",
-        "required": "관리자가 이 통합을 필수로 설정했습니다. 끌 수 없습니다.",
-        "failed": "통합을 변경하지 못했습니다."
+        "required": "관리자가 이 통합을 필수로 설정했습니다. 끌 수 없습니다."
       }
     },
     "menu": {
@@ -16816,7 +16820,15 @@
         "confirmMessage": "그러면 조직의 모든 사용자가 켤 수 있습니다. 설치 설정은 관리자가 정합니다. 공유한 사용자는 액세스 권한을 유지합니다.",
         "done": "이제 조직에서 {name}을(를) 사용할 수 있습니다.",
         "failed": "통합을 게시하지 못했습니다."
-      }
+      },
+      "toggle": {
+        "on": "설치",
+        "off": "제거",
+        "failed": "통합을 변경할 수 없습니다.",
+        "onLabel": "{name} 설치",
+        "offLabel": "{name} 제거"
+      },
+      "disconnect": "연결 해제"
     },
     "requiredGate": {
       "title": "업무 도구 연결",
@@ -16829,6 +16841,17 @@
       "continue": "계속",
       "signOut": "로그아웃",
       "signOutFailed": "로그아웃하지 못했습니다. 다시 시도하세요."
+    },
+    "accessMode": {
+      "shared": {
+        "label": "공유 액세스",
+        "tooltip": "모든 구성원이 하나의 연결을 공유합니다"
+      },
+      "individual": {
+        "label": "개인 액세스",
+        "tooltip": "각 구성원이 자신의 계정을 연결합니다"
+      },
+      "none": "로그인 필요 없음"
     }
   },
   "customize": {
@@ -16843,8 +16866,8 @@
       "filter": {
         "label": "필터",
         "all": "모든 스킬",
-        "on": "켜짐",
-        "off": "꺼짐"
+        "on": "설치됨",
+        "off": "설치 안 됨"
       },
       "add": {
         "label": "추가",
@@ -16859,20 +16882,19 @@
         "shared": "나와 공유됨",
         "builtin": "기본 제공",
         "marketplace": "마켓플레이스에서",
-        "private": "다른 사용자 전용"
+        "private": "다른 사용자 전용",
+        "plugins": "플러그인에서"
       },
       "source": {
         "mine": "내가 만듦",
         "organization": "조직에서",
-        "sharedBy": "{email}님이 공유함",
         "shared": "나와 공유됨",
         "builtin": "기본 제공",
         "marketplace": "{name}에서 ({scope, select, personal {개인} other {회사}})",
-        "privateTo": "{email} 전용"
+        "plugin": "{name}에서"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "off": "꺼짐",
         "required": "필수",
         "pending": "검토 대기 중",
         "invalid": "유효하지 않음"
@@ -16880,10 +16902,9 @@
       "open": "{name} 열기",
       "menu": {
         "label": "{name} 추가 작업",
-        "turnOn": "켜기",
-        "turnOff": "끄기",
-        "share": "공유",
-        "remove": "제거"
+        "install": "설치",
+        "uninstall": "설치 제거",
+        "share": "공유"
       },
       "empty": {
         "title": "아직 스킬이 없습니다",
@@ -16893,20 +16914,15 @@
         "title": "일치하는 스킬이 없습니다",
         "description": "다른 검색어나 필터를 사용해 보세요.",
         "clear": "모든 스킬 보기"
-      }
+      },
+      "available": {
+        "none": "사용할 수 있는 모든 스킬을 설치했습니다."
+      },
+      "adminSettings": "조직의 스킬 관리"
     },
     "integrations": {
       "title": "통합",
       "loadFailed": "통합을 불러오지 못했습니다.",
-      "columns": {
-        "name": "통합",
-        "type": "유형",
-        "authorization": "인증",
-        "status": "상태"
-      },
-      "status": {
-        "connected": "연결됨"
-      },
       "open": "{name} 열기",
       "empty": {
         "title": "아직 통합이 없습니다",
@@ -16915,7 +16931,46 @@
       },
       "noMatches": {
         "title": "일치하는 통합이 없습니다",
-        "description": "다른 검색어를 사용해 보세요."
+        "description": "다른 검색어를 사용해 보세요.",
+        "clear": "모든 통합 보기"
+      },
+      "row": {
+        "required": "필수",
+        "status": {
+          "notSetUp": "관리자를 기다리는 중",
+          "off": "설치되지 않음",
+          "forYou": "회원님에게 설치됨",
+          "forOrganization": "조직에 설치됨"
+        },
+        "using": {
+          "shared": {
+            "label": " · <access>공유 액세스</access> 사용",
+            "tooltip": "모든 구성원이 하나의 연결을 공유합니다"
+          },
+          "individual": {
+            "label": " · <access>개인 액세스</access> 사용",
+            "tooltip": "각 구성원이 자신의 계정을 연결합니다"
+          }
+        }
+      },
+      "catalog": {
+        "add": "{name} 추가",
+        "source": {
+          "shared": "{owner} 님이 공유"
+        },
+        "groups": {
+          "onyx": "Onyx"
+        }
+      },
+      "adminSettings": "조직의 통합 관리",
+      "showAll": "모두 보기 ({count})",
+      "showLess": "간단히 보기",
+      "kind": {
+        "mcp_server": "MCP",
+        "openapi": "API",
+        "graphql": "GraphQL",
+        "preset": "앱",
+        "custom": "앱"
       }
     },
     "plugins": {
@@ -16933,23 +16988,22 @@
         "clear": "모든 플러그인 보기"
       },
       "integrations": "{needed}개 중 {available}개 통합 사용 가능",
+      "available": {
+        "none": "사용할 수 있는 모든 플러그인을 설치했습니다."
+      },
+      "manageMarketplaces": "마켓플레이스 관리",
+      "adminSettings": "조직의 플러그인 관리",
       "nameInUse": "로드되지 않음: {plugin}({source})에서 이미 {name}을(를) 사용하고 있습니다"
     },
     "skillPage": {
       "title": "스킬",
-      "back": "스킬",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published}이(가) 조직에 게시됨}} · {updated} 업데이트",
       "ownerYou": "내가 만듦",
       "ownerEmail": "{email}님이 만듦",
       "ownerYouTitle": "나",
-      "fromOrganization": "조직 라이브러리에서",
-      "copyLink": "링크 복사",
       "share": "공유",
       "menu": "더 보기",
       "edit": "편집",
-      "remove": "제거",
-      "add": "추가",
-      "switch": "{name} 사용",
       "loadFailed": "이 스킬을 사용할 수 없습니다.",
       "tabs": {
         "overview": "개요",
@@ -16966,7 +17020,6 @@
         "tools": "통합 및 작업",
         "instructionsOnly": "에이전트에 지침만 추가합니다"
       },
-      "backAdmin": "스킬 인벤토리",
       "contents": {
         "version": "{name} v{version} · 현재",
         "edit": "편집",
@@ -16987,31 +17040,26 @@
         "loadFailed": "이 스킬의 내용을 불러올 수 없습니다.",
         "retry": "다시 시도",
         "reloadFailed": "최신 버전을 불러올 수 없습니다. 변경 사항은 유지됩니다. 다시 새로 고침해 보세요."
-      },
-      "required": {
-        "label": "필수",
-        "tooltip": "관리자가 이 스킬을 필수로 지정해서 끌 수 없습니다."
       }
     },
     "integrationPage": {
       "title": "통합",
-      "back": "통합",
       "loadFailed": "이 통합을 사용할 수 없습니다.",
-      "tabs": {
-        "overview": "개요",
-        "actions": "작업"
-      },
       "overview": {
         "type": "유형",
         "signIn": "로그인",
         "url": "서버 URL",
         "owner": "소유자",
-        "organization": "조직",
-        "switch": {
-          "title": "이 통합 사용",
-          "description": "켜져 있으면 채팅에서 사용할 수 있습니다.",
-          "required": "관리자가 이 통합을 필수로 설정했습니다. 끌 수 없습니다."
-        }
+        "organization": "조직"
+      },
+      "connection": "연결",
+      "access": {
+        "required": "관리자가 필수로 지정"
+      },
+      "advanced": "고급",
+      "usedBy": {
+        "title": "{count, plural, other {플러그인 #개}}에서 사용 중",
+        "open": "{name} 열기"
       }
     },
     "pluginPage": {
@@ -17020,7 +17068,21 @@
         "integrations": "통합 · {count}"
       }
     },
-    "search": "검색"
+    "search": "검색",
+    "drawer": {
+      "create": "만들기",
+      "backTo": "{name}(으)로 돌아가기"
+    },
+    "installed": {
+      "link": "설치됨 ({count})",
+      "empty": "아직 설치된 항목이 없습니다.",
+      "title": "설치됨",
+      "viewAll": "모두 보기 ({count})"
+    },
+    "catalog": {
+      "all": "전체",
+      "install": "{name} 설치"
+    }
   },
   "scheduledTasks": {
     "unviewedResults": "새 결과",

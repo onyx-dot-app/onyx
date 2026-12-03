@@ -146,6 +146,7 @@ export { default as SvgNotificationBubble } from "@opal/icons/notification-bubbl
 export { default as SvgOnyxLogo } from "@opal/icons/onyx-logo";
 export { default as SvgOnyxOctagon } from "@opal/icons/onyx-octagon";
 export { default as SvgOrganization } from "@opal/icons/organization";
+export { default as SvgPackage } from "@opal/icons/package";
 export { default as SvgPaintBrush } from "@opal/icons/paint-brush";
 export { default as SvgPanelRight } from "@opal/icons/panel-right";
 export { default as SvgPaperclip } from "@opal/icons/paperclip";

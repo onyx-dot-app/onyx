@@ -5219,9 +5219,6 @@
           "description": "Conecta un endpoint de API externo para extender el punto de extensión.",
           "title": "Configurar extensión de hook"
         },
-        "editHeader": {
-          "title": "Gestionar extensión de hook"
-        },
         "endpoint": {
           "description": "Conéctate solo a servidores de confianza. Eres responsable de las acciones realizadas y de los datos compartidos con esta conexión.",
           "title": "URL del endpoint de API externo"
@@ -5286,6 +5283,9 @@
         },
         "verifying": {
           "label": "Verificando la conexión…"
+        },
+        "editHeader": {
+          "title": "Gestionar extensión de hook"
         }
       },
       "logs": {
@@ -5297,10 +5297,6 @@
         },
         "empty": {
           "message": "Sin errores en los últimos 30 días."
-        },
-        "header": {
-          "description": "Hook: {name} • Punto de extensión: {point}",
-          "title": "Errores recientes"
         },
         "lineCount": {
           "label": "{count, plural, one {# línea} other {# líneas}}"
@@ -5316,6 +5312,10 @@
         },
         "unknownError": {
           "label": "Error desconocido"
+        },
+        "header": {
+          "description": "Hook: {name} • Punto de extensión: {point}",
+          "title": "Errores recientes"
         }
       },
       "modals": {
@@ -7662,6 +7662,9 @@
         "warning": "La eliminación no se puede deshacer."
       },
       "editModal": {
+        "removeGroupButton": {
+          "tooltip": "Quitar del grupo"
+        },
         "cancelButton": {
           "label": "Cancelar"
         },
@@ -7681,9 +7684,6 @@
             "description": "{name} no pertenece a ningún grupo.",
             "title": "No se encontraron grupos"
           }
-        },
-        "removeGroupButton": {
-          "tooltip": "Quitar del grupo"
         },
         "saveButton": {
           "label": "Guardar cambios"
@@ -8485,6 +8485,12 @@
         "title": "Editar respuesta estándar"
       },
       "errors": {
+        "loadAnswersFailed": {
+          "title": "Error al cargar las respuestas estándar"
+        },
+        "loadCategoriesFailed": {
+          "title": "Error al cargar las categorías de respuestas estándar"
+        },
         "fetchAnswersFailed": {
           "message": "No se pudieron obtener las respuestas estándar"
         },
@@ -8493,12 +8499,6 @@
         },
         "genericTitle": {
           "title": "Algo salió mal :("
-        },
-        "loadAnswersFailed": {
-          "title": "Error al cargar las respuestas estándar"
-        },
-        "loadCategoriesFailed": {
-          "title": "Error al cargar las categorías de respuestas estándar"
         },
         "notFound": {
           "message": "No se encontró una respuesta estándar con ID: {id}"
@@ -8916,9 +8916,6 @@
           },
           "title": "Gasto diario"
         },
-        "done": {
-          "label": "Listo"
-        },
         "empty": {
           "description": "No hay registros por modelo en este periodo."
         },
@@ -8938,6 +8935,9 @@
           "spend": {
             "label": "Gasto"
           }
+        },
+        "done": {
+          "label": "Listo"
         }
       },
       "page": {
@@ -10139,7 +10139,6 @@
         "created": "Se agregó {name}.",
         "createFailed": "No se pudo agregar la integración.",
         "preset": {
-          "loadFailed": "No se pudieron cargar las plantillas.",
           "credentialRequired": "Agrega este valor."
         },
         "name": {
@@ -10222,7 +10221,8 @@
         "menu": {
           "mcpServer": "Servidor MCP",
           "customApi": "API personalizada",
-          "fromCatalog": "Desde el catálogo"
+          "fromCatalog": "Desde el catálogo",
+          "searchCatalog": "Buscar apps del catálogo"
         },
         "modal": {
           "mcp_server": {
@@ -10233,16 +10233,7 @@
             "title": "Agregar API personalizada",
             "description": "Conecta una API REST o GraphQL. Onyx encuentra los endpoints a partir de la URL o de una especificación."
           },
-          "catalog": {
-            "title": "Agregar desde el catálogo",
-            "description": "Elige una app o un servidor MCP para configurar."
-          },
           "namedTitle": "Agregar {name}"
-        },
-        "catalog": {
-          "title": "Explorar el catálogo",
-          "description": "Apps y servidores MCP alojados a los que Onyx ya sabe conectarse.",
-          "browse": "Explorar"
         },
         "api": {
           "url": {
@@ -10283,20 +10274,21 @@
           "copyCallbackUrl": "Copiar la URL de devolución de llamada",
           "scopes": "Ámbitos",
           "open": "Abrir {name}"
+        },
+        "useExisting": {
+          "title": "Ya tiene {name}",
+          "description": "Úselo para este servidor en lugar de añadir una integración nueva.",
+          "action": "Usar {name}",
+          "done": "Los plugins ahora usan {name} para este servidor.",
+          "failed": "No se pudo vincular {name}."
         }
       },
       "filters": {
-        "label": "Tipo de integración",
-        "selected": "Tipo de integración: {type}",
-        "all": "Todos los tipos",
         "mcp": "Servidores MCP",
         "api": "Apps"
       },
       "columns": {
         "name": "Nombre",
-        "type": "Tipo",
-        "signIn": "Inicio de sesión",
-        "status": "Estado",
         "installation": "Instalación"
       },
       "empty": {
@@ -10381,7 +10373,6 @@
       },
       "detail": {
         "title": "Integración",
-        "back": "Todas las integraciones",
         "notFound": "Esta integración no existe o no tienes permiso para verla.",
         "loadFailed": "No se pudo cargar esta integración.",
         "tabs": {
@@ -10396,37 +10387,29 @@
           "createdBy": "Agregada por",
           "needsSetup": "Requiere configuración",
           "needsSetupDefault": "Completa la configuración de inicio de sesión en la pestaña Configuración.",
-          "enabled": {
-            "title": "Activada",
-            "description": "Si está desactivada, ningún agente ni usuario puede usar la integración."
-          },
           "delete": {
-            "label": "Eliminar",
-            "confirmTitle": "¿Eliminar {name}?",
-            "confirmDescription": "Onyx elimina la integración con sus conexiones y configuraciones de acciones, y la quita de cada agente y tarea. No puedes deshacer esto.",
-            "confirm": "Eliminar"
+            "label": "Desinstalar",
+            "confirmTitle": "¿Desinstalar {name}?",
+            "confirmDescription": "Onyx quita la integración con sus conexiones y configuraciones de acciones, y la quita de cada agente y tarea. No puedes deshacer esto.",
+            "confirm": "Desinstalar"
           },
-          "deleted": "Se eliminó {name}.",
-          "deleteFailed": "No se pudo eliminar la integración.",
+          "deleted": "Se desinstaló {name}.",
+          "deleteFailed": "No se pudo desinstalar la integración.",
           "saveFailed": "No se pudo guardar el cambio.",
-          "details": {
-            "name": "Nombre",
-            "nameRequired": "Asigna un nombre a la integración.",
-            "description": "Descripción",
-            "save": "Guardar",
-            "saved": "Se guardaron el nombre y la descripción.",
-            "edit": "Editar detalles",
-            "title": "Editar detalles",
-            "cancel": "Cancelar",
-            "saveFailed": "No se pudieron guardar el nombre y la descripción."
-          },
           "description": "Descripción",
           "menu": "Más acciones",
           "owner": "Propietario",
           "urlPatternApp": {
             "title": "Esta app usa patrones de URL",
             "description": "Onyx ya no añade apps con patrones de URL. Para reemplazar esta app, añade una app REST personalizada para cada host al que llegan sus patrones de URL. Sigue los pasos de configuración de la documentación antes de eliminar esta app."
-          }
+          },
+          "turnOn": "Activar",
+          "linkedUrls": {
+            "title": "Servidores de plugins vinculados",
+            "remove": "Quitar {url}",
+            "removeFailed": "No se pudo quitar el vínculo."
+          },
+          "menuFor": "Más acciones para {name}"
         },
         "configuration": {
           "readOnly": "Puedes ver esta integración, pero no puedes cambiarla.",
@@ -10505,13 +10488,29 @@
         "title": "Configuración de Instalación",
         "description": "Quién recibe esta integración en la organización.",
         "notAvailable": "Privada. Solo la usan el propietario y las personas con quienes se comparte.",
-        "required": "Los miembros que inician sesión con su propia cuenta deben conectarla antes de usar el chat."
+        "required": "Los miembros que inician sesión con su propia cuenta deben conectarla antes de usar el chat.",
+        "needsSetup": "No disponible hasta que termine su configuración."
       },
       "ownedBy": "Propiedad de {owner}",
       "groupAccess": {
         "saved": "Se guardó la configuración de grupo de {name}.",
         "saveFailed": "No se pudo guardar la configuración de grupo."
-      }
+      },
+      "requested": {
+        "title": "Solicitadas",
+        "titleCount": "Solicitadas ({count})",
+        "description": "Servidores MCP que necesitan los plugins de su organización. Añada uno o use una integración que ya tenga.",
+        "usedBy": "Usado por",
+        "plugins": "{name}{others, plural, =0 {} one { y # más} other { y # más}}",
+        "loadFailed": "No se pudieron cargar los servidores que necesitan los plugins.",
+        "retry": "Reintentar"
+      },
+      "bulk": {
+        "deleteTitle": "{count, plural, one {¿Desinstalar # integración?} other {¿Desinstalar # integraciones?}}",
+        "deleted": "{count, plural, one {# integración desinstalada} other {# integraciones desinstaladas}}",
+        "deleteFailure": "{count, plural, one {No se pudo desinstalar # integración} other {No se pudieron desinstalar # integraciones}}"
+      },
+      "select": "Seleccionar {name}"
     },
     "plugins": {
       "title": "Plugins",
@@ -15911,7 +15910,6 @@
         },
         "requirements": {
           "frontmatter": "SKILL.md debe incluir un frontmatter válido con un nombre y una descripción.",
-          "singleSkill": "Sube una habilidad cada vez.",
           "title": "Requisitos del archivo",
           "zip": "Los archivos ZIP deben contener un archivo SKILL.md."
         },
@@ -15941,7 +15939,10 @@
         },
         "fallbackTitle": "Vista previa de la habilidad",
         "instructions": {
-          "title": "Instrucciones"
+          "frontmatter": "Frontmatter",
+          "source": "Ver código fuente",
+          "rendered": "Ver formateado",
+          "edit": "Editar"
         },
         "loadError": {
           "description": "No se pudieron cargar las instrucciones de esta habilidad.",
@@ -15971,7 +15972,8 @@
           "label": "Listo"
         },
         "header": {
-          "transferTitle": "Transferir *{name}*"
+          "transferTitle": "Transferir *{name}*",
+          "title": "Compartir {name}"
         },
         "loading": {
           "message": "Cargando los detalles de uso compartido..."
@@ -16009,9 +16011,6 @@
         "description": "Elige quién puede usar esta habilidad y cómo se instala.",
         "accessTitle": "Quién puede acceder",
         "peopleTitle": "Personas con acceso",
-        "manageIndividualAccess": "Gestionar acceso individual",
-        "individualAccessTitle": "Acceso individual",
-        "ownershipTitle": "Propiedad",
         "published": {
           "title": "Organización",
           "description": "Publicada. Todos en la organización pueden usar esta habilidad."
@@ -16039,7 +16038,9 @@
           "select": "Configuración para {name}",
           "remove": "Quitar {name}",
           "shared": "Compartido con este grupo",
-          "settingOnly": "Solo configuración del grupo"
+          "settingOnly": "Solo configuración del grupo",
+          "section": "Instalación para {name}",
+          "sameAsEveryone": "Igual que para todos"
         },
         "plugin": {
           "installation": {
@@ -16058,7 +16059,9 @@
         },
         "groupsLoadFailed": "Onyx no pudo cargar tus grupos, así que no se pueden cambiar los accesos de grupo.",
         "groupsRetry": "Intentar de nuevo",
-        "groupSharesLocked": "Esta habilidad está compartida con un grupo que no administras, así que no puedes cambiar sus accesos de grupo. Pide ayuda a un administrador de habilidades de toda la organización."
+        "groupSharesLocked": "Esta habilidad está compartida con un grupo que no administras, así que no puedes cambiar sus accesos de grupo. Pide ayuda a un administrador de habilidades de toda la organización.",
+        "generalAccessTitle": "Acceso general",
+        "privateDescription": "Solo las personas con acceso pueden usarlo."
       },
       "tabs": {
         "details": "Detalles",
@@ -16066,19 +16069,9 @@
         "versions": "Versiones"
       },
       "versions": {
-        "tableLabel": "Versiones de la habilidad",
-        "columns": {
-          "version": "Versión",
-          "madeBy": "Creada por",
-          "date": "Fecha",
-          "manifestVersion": "plugin.json"
-        },
         "versionLabel": "Versión {number}",
         "currentBadge": "Actual",
         "unknownAuthor": "Desconocido",
-        "previewRow": {
-          "ariaLabel": "Vista previa de la versión {number}"
-        },
         "restore": {
           "label": "Restaurar",
           "ariaLabel": "Restaurar la versión {number}",
@@ -16089,14 +16082,6 @@
         "loadError": {
           "title": "No se pudieron cargar las versiones",
           "description": "Inténtalo de nuevo más tarde."
-        },
-        "preview": {
-          "back": "Todas las versiones",
-          "loadError": {
-            "title": "No se pudo cargar esta versión"
-          },
-          "skills": "Habilidades · {count}",
-          "integrations": "Integraciones · {count}"
         },
         "status": {
           "pending": "Revisión pendiente",
@@ -16109,9 +16094,13 @@
           "sentForReviewToast": "La versión {number} se envió a un administrador para revisión.",
           "offNotice": "La publicación está desactivada. Pide a un administrador que publique esta actualización."
         },
-        "noManifestVersion": "Ninguna",
         "manifestVersion": "plugin.json {version}",
-        "locked": "Este plugin se sincroniza desde GitHub, así que los cambios se hacen en GitHub."
+        "locked": "Este plugin se sincroniza desde GitHub, así que los cambios se hacen en GitHub.",
+        "preview": {
+          "loadError": {
+            "title": "No se pudo cargar esta versión"
+          }
+        }
       }
     },
     "page": {
@@ -16215,16 +16204,16 @@
       "share": "Compartir",
       "enable": "Activar para mí",
       "disable": "Desactivar para mí",
-      "delete": "Eliminar",
+      "delete": "Desinstalar",
       "updated": "{count, plural, one {# habilidad actualizada} other {# habilidades actualizadas}}",
       "failed": "No se pudieron actualizar las habilidades. Inténtalo de nuevo.",
       "partialFailure": "{count, plural, one {No se pudo actualizar # habilidad} other {No se pudieron actualizar # habilidades}}",
-      "deleted": "{count, plural, one {# habilidad eliminada} other {# habilidades eliminadas}}",
-      "deleteFailure": "{count, plural, one {No se pudo eliminar # habilidad} other {No se pudieron eliminar # habilidades}}",
-      "deleteTitle": "{count, plural, one {¿Eliminar # habilidad?} other {¿Eliminar # habilidades?}}",
-      "deleteDescription": "{count, plural, one {Esto elimina la habilidad seleccionada para todas las personas con acceso. Esta acción no se puede deshacer.} other {Esto elimina las # habilidades seleccionadas para todas las personas con acceso. Esta acción no se puede deshacer.}}",
-      "deleteOneTitle": "¿Eliminar {name}?",
-      "deleteOneDescription": "Esto elimina la habilidad para todas las personas con acceso. Esta acción no se puede deshacer.",
+      "deleted": "{count, plural, one {# skill desinstalada} other {# skills desinstaladas}}",
+      "deleteFailure": "{count, plural, one {No se pudo desinstalar # skill} other {No se pudieron desinstalar # skills}}",
+      "deleteTitle": "{count, plural, one {¿Desinstalar # skill?} other {¿Desinstalar # skills?}}",
+      "deleteDescription": "{count, plural, one {Esto quita la skill seleccionada para todos los que tienen acceso. No se puede deshacer.} other {Esto quita las # skills seleccionadas para todos los que tienen acceso. No se puede deshacer.}}",
+      "deleteOneTitle": "¿Desinstalar {name}?",
+      "deleteOneDescription": "Esto quita la skill para todos los que tienen acceso. No se puede deshacer.",
       "shareTitle": "{count, plural, one {Actualizar acceso para # habilidad} other {Actualizar acceso para # habilidades}}",
       "shareDescription": "Aplica estos cambios a cada habilidad seleccionada. Los ajustes que no cambies conservan sus valores actuales.",
       "unchanged": "Mantener sin cambios",
@@ -16236,7 +16225,8 @@
         "title": "La publicación no se puede deshacer",
         "description": "Después de aplicar, todos en la organización pueden usar las habilidades seleccionadas. Las habilidades publicadas no se pueden volver a hacer privadas. Solo un administrador de skills de toda la organización puede eliminarlas."
       },
-      "skipped": "{count, plural, one {# habilidad no se puede activar ni desactivar y se omitió} other {# habilidades no se pueden activar ni desactivar y se omitieron}}"
+      "skipped": "{count, plural, one {# habilidad no se puede activar ni desactivar y se omitió} other {# habilidades no se pueden activar ni desactivar y se omitieron}}",
+      "editSharing": "Editar uso compartido"
     },
     "reviewRequests": {
       "title": "Solicitudes de publicación",
@@ -16288,9 +16278,9 @@
         "description": "Oculto. Los miembros no pueden encontrarlo ni activarlo."
       },
       "inherit": {
-        "label": "{scope, select, group {Configuración de la organización} other {Acceso predeterminado}}",
-        "labelWithPolicy": "{scope, select, group {Configuración de la organización ({policy})} other {Acceso predeterminado ({policy})}}",
-        "description": "{scope, select, group {Sin configuración de grupo. El grupo usa la configuración de la organización.} other {Sin configuración propia. El skill usa el acceso predeterminado, también después de que un administrador lo cambie.}}"
+        "label": "{scope, select, group {Igual que para todos} other {Acceso predeterminado}}",
+        "labelWithPolicy": "{scope, select, group {Igual que para todos ({policy})} other {Acceso predeterminado ({policy})}}",
+        "description": "{scope, select, group {Sin ajuste de grupo. El grupo recibe el mismo ajuste que todos.} other {Sin configuración propia. El skill usa el acceso predeterminado, también después de que un administrador lo cambie.}}"
       }
     },
     "groups": {
@@ -16298,7 +16288,7 @@
         "placeholder": "Filtrar por grupo",
         "all": "Todos los grupos"
       },
-      "card": "Grupos: {groups}",
+      "title": "Grupos",
       "entry": "{name}: {policy}"
     },
     "limit": {
@@ -16319,7 +16309,6 @@
         "audience": "Audiencia"
       },
       "organizationLibrary": "Biblioteca de la organización",
-      "noOwner": "Sin propietario",
       "version": "v{current}{published, select, none {} other { · v{published} activa}}",
       "private": "Solo el propietario",
       "shared": "Compartida con personas o grupos",
@@ -16327,7 +16316,8 @@
       "menu": "Más opciones de {name}",
       "share": "Compartir",
       "delete": "Eliminar",
-      "select": "Seleccionar {name}"
+      "select": "Seleccionar {name}",
+      "viewDetails": "Ver detalles"
     },
     "takenName": {
       "title": "Nombre",
@@ -16364,16 +16354,17 @@
           "notUsed": "No se usa en Onyx"
         },
         "skills": {
-          "off": "Desactivada",
-          "invalid": "No válida",
-          "read": "Leer",
           "readAriaLabel": "Leer la habilidad {name}",
           "readFailed": "No se pudo leer esta habilidad.",
-          "noInstructions": "Esta habilidad no tiene instrucciones."
+          "noInstructions": "Esta habilidad no tiene instrucciones.",
+          "kind": "Habilidad",
+          "sourceUploaded": "Parte de {plugin} · Plugin subido",
+          "sourceSynced": "Parte de {plugin} · Sincronizado desde GitHub",
+          "editUploaded": "Parte de {plugin}. Para cambiarlo, sube una nueva versión de {plugin}.",
+          "editSynced": "Sincronizado desde {repository} en GitHub. Cámbialo allí."
         },
         "switch": {
           "title": "Usar este plugin",
-          "label": "Usar {name}",
           "required": "Tu administrador hizo obligatorio este plugin. No puedes desactivarlo.",
           "unavailable": "No puedes activar ni desactivar este plugin."
         },
@@ -16390,11 +16381,6 @@
           "pending": "Eliminando…",
           "done": "Se eliminó {name}.",
           "failed": "No se pudo eliminar el plugin."
-        },
-        "managed": {
-          "title": "Lo gestiona el marketplace {name}",
-          "description": "Onyx sincroniza este plugin desde {repository}. Cámbielo en GitHub y luego sincronice el marketplace.",
-          "open": "Abrir marketplaces"
         }
       },
       "connection": {
@@ -16430,18 +16416,22 @@
         }
       },
       "alwaysAllow": {
-        "description": "Tu administrador define cómo se ejecuta cada acción. Activa «No preguntarme» para ejecutar sin aviso una acción que pide aprobación.",
         "loadFailed": "No se pudieron cargar las acciones.",
         "saveFailed": "No se pudo guardar. Inténtelo de nuevo.",
         "alwaysAsks": "Onyx pide aprobación para cada una de estas solicitudes.",
-        "switch": {
-          "label": "No preguntarme por {name}",
-          "visibleLabel": "No preguntarme"
-        },
         "retry": {
           "label": "Intentar de nuevo"
         },
-        "readOnlyDescription": "Tu administrador define cómo se ejecuta cada acción."
+        "title": "Acciones",
+        "groups": {
+          "read": "Lectura",
+          "write": "Escritura"
+        },
+        "setAll": {
+          "label": "Configurar todas"
+        },
+        "choice": "Cómo se ejecuta {name}",
+        "blocked": "{count, plural, one {Tu administrador bloqueó # acción.} other {Tu administrador bloqueó # acciones.}}"
       },
       "oauthCallback": {
         "processing": "Conectando su cuenta…",
@@ -16500,7 +16490,6 @@
         "no_access": "Sin acceso",
         "turned_off": "Desactivado por admin",
         "not_added": "No añadido",
-        "more_than_one": "Más de una coincidencia",
         "not_supported": "No compatible"
       },
       "note": {
@@ -16521,6 +16510,11 @@
         "variable": "La URL usa una variable. Onyx no rellena variables.",
         "credential": "La URL contiene una credencial. Onyx no la guarda.",
         "invalid": "La URL no es una URL http o https válida."
+      },
+      "label": "Integraciones",
+      "columns": {
+        "name": "Nombre",
+        "status": "Estado"
       }
     },
     "upload": {
@@ -16609,9 +16603,9 @@
         "version": "v{version}",
         "willInstall": "Se instalará",
         "skills": "{count, plural, one {Habilidad} other {Habilidades}}: {names}",
-        "remoteSource": "De {repository}",
         "showUnusable": "{count, plural, one {Mostrar # entrada que Onyx no puede usar} other {Mostrar # entradas que Onyx no puede usar}}",
-        "hideUnusable": "Ocultar las entradas que Onyx no puede usar"
+        "hideUnusable": "Ocultar las entradas que Onyx no puede usar",
+        "remoteSource": "De {repository}"
       },
       "add": {
         "menuItem": "Añadir marketplace",
@@ -16705,17 +16699,17 @@
         "failed": "No se pudo reemplazar el inicio de sesión."
       },
       "remove": {
-        "label": "Quitar",
-        "title": "¿Quitar {name}?",
-        "description": "Esto elimina el marketplace y {count, plural, one {su plugin} other {sus # plugins}}. Los miembros pierden estos plugins.",
-        "listLabel": "Plugins por eliminar",
+        "label": "Desinstalar",
+        "title": "¿Desinstalar {name}?",
+        "description": "Esto desinstala el marketplace y {count, plural, one {su plugin} other {sus # plugins}}. Los miembros pierden estos plugins.",
+        "listLabel": "Plugins por desinstalar",
         "noPlugins": "Este marketplace no tiene plugins.",
-        "confirm": "Quitar",
-        "done": "Se quitó {name}.",
-        "failed": "No se pudo quitar el marketplace.",
+        "confirm": "Desinstalar",
+        "done": "Se desinstaló {name}.",
+        "failed": "No se pudo desinstalar el marketplace.",
         "loadFailed": "No se pudieron cargar los plugins de este marketplace.",
         "retry": "Reintentar",
-        "personalDescription": "Esto elimina el marketplace y {count, plural, one {su plugin} other {sus # plugins}}. Usted pierde estos plugins."
+        "personalDescription": "Esto desinstala el marketplace y {count, plural, one {su plugin} other {sus # plugins}}. Usted pierde estos plugins."
       },
       "detail": {
         "title": "Marketplace",
@@ -16738,18 +16732,30 @@
       "errors": {
         "rateLimited": "Se alcanzó el límite de la API de GitHub. Inténtalo de nuevo en unos minutos. Conecta GitHub para aumentar el límite.",
         "rateLimitedUntil": "Se alcanzó el límite de la API de GitHub. Se restablece a las {time}. Conecta GitHub para aumentar el límite."
-      }
+      },
+      "entries": {
+        "column": "Entrada",
+        "statusColumn": "Estado",
+        "search": "Buscar entradas",
+        "all": "Todas",
+        "filter": "{label} ({count})",
+        "tableLabel": "Entradas",
+        "noMatches": "Ninguna entrada coincide con la búsqueda.",
+        "filterLabel": "Filtrar por estado"
+      },
+      "search": "Buscar marketplaces",
+      "copyLink": "Copiar enlace de GitHub"
     },
     "bulk": {
       "updated": "{count, plural, one {# plugin actualizado} other {# plugins actualizados}}",
       "failed": "No se pudieron actualizar los plugins. Inténtalo de nuevo.",
       "partialFailure": "{count, plural, one {No se pudo actualizar # plugin} other {No se pudieron actualizar # plugins}}",
-      "deleted": "{count, plural, one {# plugin eliminado} other {# plugins eliminados}}",
-      "deleteFailure": "{count, plural, one {No se pudo eliminar # plugin} other {No se pudieron eliminar # plugins}}",
-      "deleteTitle": "{count, plural, one {¿Eliminar # plugin?} other {¿Eliminar # plugins?}}",
-      "deleteDescription": "{count, plural, one {Esto elimina el plugin seleccionado para todas las personas con acceso. Esta acción no se puede deshacer.} other {Esto elimina los # plugins seleccionados para todas las personas con acceso. Esta acción no se puede deshacer.}}",
-      "deleteOneTitle": "¿Eliminar {name}?",
-      "deleteOneDescription": "Esto elimina el plugin para todas las personas con acceso. Esta acción no se puede deshacer.",
+      "deleted": "{count, plural, one {# plugin desinstalado} other {# plugins desinstalados}}",
+      "deleteFailure": "{count, plural, one {No se pudo desinstalar # plugin} other {No se pudieron desinstalar # plugins}}",
+      "deleteTitle": "{count, plural, one {¿Desinstalar # plugin?} other {¿Desinstalar # plugins?}}",
+      "deleteDescription": "{count, plural, one {Esto quita el plugin seleccionado para todos los que tienen acceso. No se puede deshacer.} other {Esto quita los # plugins seleccionados para todos los que tienen acceso. No se puede deshacer.}}",
+      "deleteOneTitle": "¿Desinstalar {name}?",
+      "deleteOneDescription": "Esto quita el plugin para todos los que tienen acceso. No se puede deshacer.",
       "shareTitle": "{count, plural, one {Actualizar acceso para # plugin} other {Actualizar acceso para # plugins}}",
       "shareDescription": "Aplica estos cambios a cada plugin seleccionado. Los ajustes que no cambies conservan sus valores actuales.",
       "addAccessDescription": "Añade estas personas y grupos a cada plugin seleccionado. Las personas y grupos que indiques reciben el permiso elegido. El resto conserva su acceso actual.",
@@ -16801,9 +16807,7 @@
         "reason": "Un administrador la desactivó."
       },
       "switch": {
-        "label": "Usar {name}",
-        "required": "Tu administrador hizo obligatoria esta integración. No puedes desactivarla.",
-        "failed": "No se pudo cambiar la integración."
+        "required": "Tu administrador hizo obligatoria esta integración. No puedes desactivarla."
       }
     },
     "menu": {
@@ -16816,7 +16820,15 @@
         "confirmMessage": "Luego, cada usuario de la organización puede activarla. Los administradores definen su configuración de instalación. Las personas con quienes la compartiste mantienen el acceso.",
         "done": "{name} ahora está disponible para la organización.",
         "failed": "No se pudo publicar la integración."
-      }
+      },
+      "toggle": {
+        "on": "Instalar",
+        "off": "Desinstalar",
+        "failed": "No se pudo cambiar la integración.",
+        "onLabel": "Instalar {name}",
+        "offLabel": "Desinstalar {name}"
+      },
+      "disconnect": "Desconectar"
     },
     "requiredGate": {
       "title": "Conecta tus herramientas de trabajo",
@@ -16829,6 +16841,17 @@
       "continue": "Continuar",
       "signOut": "Cerrar sesión",
       "signOutFailed": "No se pudo cerrar la sesión. Inténtalo de nuevo."
+    },
+    "accessMode": {
+      "shared": {
+        "label": "Acceso compartido",
+        "tooltip": "Todos los miembros comparten una sola conexión"
+      },
+      "individual": {
+        "label": "Acceso personal",
+        "tooltip": "Cada miembro conecta su propia cuenta"
+      },
+      "none": "No requiere inicio de sesión"
     }
   },
   "customize": {
@@ -16843,8 +16866,8 @@
       "filter": {
         "label": "Filtrar",
         "all": "Todas las habilidades",
-        "on": "Activadas",
-        "off": "Desactivadas"
+        "on": "Instaladas",
+        "off": "No instaladas"
       },
       "add": {
         "label": "Añadir",
@@ -16859,20 +16882,19 @@
         "shared": "Compartidas contigo",
         "builtin": "Integradas",
         "marketplace": "De marketplaces",
-        "private": "Privados de otros usuarios"
+        "private": "Privados de otros usuarios",
+        "plugins": "De plugins"
       },
       "source": {
         "mine": "por ti",
         "organization": "de tu organización",
-        "sharedBy": "compartida por {email}",
         "shared": "compartida contigo",
         "builtin": "integrada",
         "marketplace": "de {name} ({scope, select, personal {personal} other {empresa}})",
-        "privateTo": "privado de {email}"
+        "plugin": "de {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "off": "Apagado",
         "required": "Obligatoria",
         "pending": "Pendiente de revisión",
         "invalid": "No válida"
@@ -16880,10 +16902,9 @@
       "open": "Abrir {name}",
       "menu": {
         "label": "Más opciones de {name}",
-        "turnOn": "Activar",
-        "turnOff": "Desactivar",
-        "share": "Compartir",
-        "remove": "Quitar"
+        "install": "Instalar",
+        "uninstall": "Desinstalar",
+        "share": "Compartir"
       },
       "empty": {
         "title": "Aún no hay habilidades",
@@ -16893,20 +16914,15 @@
         "title": "No hay habilidades que coincidan",
         "description": "Prueba con otra búsqueda o filtro.",
         "clear": "Mostrar todas las habilidades"
-      }
+      },
+      "available": {
+        "none": "Instalaste todas las habilidades que puedes usar."
+      },
+      "adminSettings": "Gestionar habilidades de tu organización"
     },
     "integrations": {
       "title": "Integraciones",
       "loadFailed": "No se pudieron cargar tus integraciones.",
-      "columns": {
-        "name": "Integración",
-        "type": "Tipo",
-        "authorization": "Autorización",
-        "status": "Estado"
-      },
-      "status": {
-        "connected": "Conectada"
-      },
       "open": "Abrir {name}",
       "empty": {
         "title": "Aún no hay integraciones",
@@ -16915,7 +16931,46 @@
       },
       "noMatches": {
         "title": "No hay integraciones que coincidan",
-        "description": "Prueba con otra búsqueda."
+        "description": "Pruebe otra búsqueda.",
+        "clear": "Mostrar todas las integraciones"
+      },
+      "row": {
+        "required": "Obligatoria",
+        "status": {
+          "notSetUp": "Esperando a un administrador",
+          "off": "No instalada",
+          "forYou": "Instalada para ti",
+          "forOrganization": "Instalada para tu organización"
+        },
+        "using": {
+          "shared": {
+            "label": " · con <access>Acceso compartido</access>",
+            "tooltip": "Todos los miembros comparten una sola conexión"
+          },
+          "individual": {
+            "label": " · con <access>Acceso personal</access>",
+            "tooltip": "Cada miembro conecta su propia cuenta"
+          }
+        }
+      },
+      "catalog": {
+        "add": "Añadir {name}",
+        "source": {
+          "shared": "Compartida por {owner}"
+        },
+        "groups": {
+          "onyx": "Onyx"
+        }
+      },
+      "adminSettings": "Administrar las integraciones de tu organización",
+      "showAll": "Mostrar todas ({count})",
+      "showLess": "Mostrar menos",
+      "kind": {
+        "mcp_server": "MCP",
+        "openapi": "API",
+        "graphql": "GraphQL",
+        "preset": "App",
+        "custom": "App"
       }
     },
     "plugins": {
@@ -16933,23 +16988,22 @@
         "clear": "Mostrar todos los plugins"
       },
       "integrations": "{available} de {needed} integraciones disponibles",
+      "available": {
+        "none": "Instalaste todos los plugins que puedes usar."
+      },
+      "manageMarketplaces": "Administrar marketplaces",
+      "adminSettings": "Gestionar plugins de tu organización",
       "nameInUse": "No cargada: {plugin} ({source}) ya usa {name}"
     },
     "skillPage": {
       "title": "Habilidad",
-      "back": "Habilidades",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} está activa en tu organización}} · actualizada el {updated}",
       "ownerYou": "por ti",
       "ownerEmail": "por {email}",
       "ownerYouTitle": "Tú",
-      "fromOrganization": "De la biblioteca de la organización",
-      "copyLink": "Copiar enlace",
       "share": "Compartir",
       "menu": "Más",
       "edit": "Editar",
-      "remove": "Quitar",
-      "add": "Añadir",
-      "switch": "Usar {name}",
       "loadFailed": "Esta habilidad no está disponible para ti.",
       "tabs": {
         "overview": "Resumen",
@@ -16966,7 +17020,6 @@
         "tools": "Integraciones y acciones",
         "instructionsOnly": "Solo añade instrucciones para el agente"
       },
-      "backAdmin": "Inventario de habilidades",
       "contents": {
         "version": "{name} v{version} · actual",
         "edit": "Editar",
@@ -16987,31 +17040,26 @@
         "loadFailed": "No se pudo cargar el contenido de esta habilidad.",
         "retry": "Reintentar",
         "reloadFailed": "No se pudo cargar la versión más reciente. Tus cambios se conservan. Vuelve a intentar Recargar."
-      },
-      "required": {
-        "label": "Obligatoria",
-        "tooltip": "Tu administrador exige esta habilidad, así que no puedes desactivarla."
       }
     },
     "integrationPage": {
       "title": "Integración",
-      "back": "Integraciones",
       "loadFailed": "Esta integración no está disponible para ti.",
-      "tabs": {
-        "overview": "Resumen",
-        "actions": "Acciones"
-      },
       "overview": {
         "type": "Tipo",
         "signIn": "Inicio de sesión",
         "url": "URL del servidor",
         "owner": "Propietario",
-        "organization": "Organización",
-        "switch": {
-          "title": "Usar Esta Integración",
-          "description": "Cuando está activada, puedes usarla en los chats.",
-          "required": "Tu administrador hizo obligatoria esta integración. No puedes desactivarla."
-        }
+        "organization": "Organización"
+      },
+      "connection": "Conexión",
+      "access": {
+        "required": "Obligatoria por tu administrador"
+      },
+      "advanced": "Avanzado",
+      "usedBy": {
+        "title": "Usado por {count, plural, one {# plugin} other {# plugins}}",
+        "open": "Abrir {name}"
       }
     },
     "pluginPage": {
@@ -17020,7 +17068,21 @@
         "integrations": "Integraciones · {count}"
       }
     },
-    "search": "Buscar"
+    "search": "Buscar",
+    "drawer": {
+      "create": "Crear",
+      "backTo": "Volver a {name}"
+    },
+    "installed": {
+      "link": "Instalados ({count})",
+      "empty": "Aún no hay nada instalado.",
+      "title": "Instalados",
+      "viewAll": "Ver todo ({count})"
+    },
+    "catalog": {
+      "all": "Todo",
+      "install": "Instalar {name}"
+    }
   },
   "scheduledTasks": {
     "unviewedResults": "Resultados nuevos",

@@ -70,7 +70,7 @@ test("lists one page of files and counts every file in the connector", async () 
   // The header and the pager count the connector, not the open page.
   expect(screen.getByText("Files (1,000 files)")).toBeInTheDocument();
   expect(
-    screen.getByText(`1~${CONNECTOR_FILES_PAGE_SIZE}`)
+    screen.getByText(`1–${CONNECTOR_FILES_PAGE_SIZE}`)
   ).toBeInTheDocument();
 });
 

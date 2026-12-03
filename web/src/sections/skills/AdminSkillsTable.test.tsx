@@ -50,33 +50,58 @@ function renderTable(skills: CustomSkill[]) {
     <AdminSkillsTable
       skills={skills}
       bulk={{ selectedIds: new Set(), select: jest.fn(), busy: false }}
-      enablement={{
-        isPending: () => false,
-        enabledOf: (skill) => skill.enabled,
-        setEnabled: jest.fn(),
-      }}
       onOpen={onOpen}
       onShare={onShare}
       onDelete={onDelete}
+      search={{ value: "", onChange: jest.fn(), placeholder: "Search skills" }}
     />
   );
   return { onShare, onDelete, onOpen };
 }
 
-test("shows the source, version, audience and groups of each skill", () => {
+test("shows the audience of each skill, with no groups, source column or switch", () => {
   renderTable([published, viewed]);
   const row = screen.getByRole("row", { name: "Open weekly-report" });
-  expect(within(row).getByText("Organization library")).toBeVisible();
-  expect(within(row).getByText("v3 · v2 live")).toBeVisible();
   expect(within(row).getAllByText("Required", { exact: true })).toHaveLength(2);
-  expect(within(row).getByText("Groups: Sales: Available")).toBeVisible();
+  // Group access shows only on the skill's own page.
+  expect(within(row).queryByText(/Sales/)).toBeNull();
+  expect(within(row).queryByText("Organization library")).toBeNull();
+  expect(within(row).queryByRole("switch")).toBeNull();
+  // The version column is hidden until an admin shows it.
+  expect(within(row).queryByText("v3 · v2 live")).toBeNull();
 
   const other = screen.getByRole("row", { name: "Open sql-helper" });
+  // An owner-only skill names its owner.
   expect(within(other).getByText("other@example.com")).toBeVisible();
-  expect(within(other).getByText("Only the owner")).toBeVisible();
+  expect(within(other).queryByText("Only the owner")).toBeNull();
 });
 
-test("Share and Delete call back for an editor, and a viewer gets no Share", async () => {
+test("the footer shows only the pages, and the bar counts the selection", () => {
+  render(
+    <AdminSkillsTable
+      skills={[published, viewed]}
+      bulk={{
+        selectedIds: new Set([published.id]),
+        select: jest.fn(),
+        busy: false,
+      }}
+      onOpen={jest.fn()}
+      onShare={jest.fn()}
+      onDelete={jest.fn()}
+      search={{ value: "", onChange: jest.fn(), placeholder: "Search skills" }}
+    />
+  );
+  expect(
+    screen.getByRole("searchbox", { name: "Search skills" })
+  ).toBeInTheDocument();
+  expect(screen.getByText("1 selected")).toBeInTheDocument();
+  expect(screen.queryByText(/items? selected/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Select items to continue")
+  ).not.toBeInTheDocument();
+});
+
+test("Share and Uninstall call back for an editor, and a viewer gets no Share", async () => {
   const user = setupUser();
   const { onShare, onDelete, onOpen } = renderTable([published, viewed]);
 
@@ -89,7 +114,7 @@ test("Share and Delete call back for an editor, and a viewer gets no Share", asy
   await user.click(
     screen.getByRole("button", { name: "More for weekly-report" })
   );
-  await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+  await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
   expect(onDelete).toHaveBeenCalledWith(published);
   expect(onOpen).not.toHaveBeenCalled();
 
@@ -122,16 +147,13 @@ test("an owner gets no Share for a plugin of a personal marketplace", async () =
   ).not.toBeInTheDocument();
 });
 
-test("at phone width a row shows only the name, switch and menu", () => {
+test("at phone width a row shows only the name and menu", () => {
   mockIsMobile = true;
   renderTable([published]);
   const row = screen.getByRole("row", { name: "Open weekly-report" });
   expect(within(row).getByText("weekly-report")).toBeVisible();
-  expect(within(row).getByRole("switch")).toBeInTheDocument();
   expect(
     within(row).getByRole("button", { name: "More for weekly-report" })
   ).toBeInTheDocument();
-  expect(within(row).queryByText("Organization library")).toBeNull();
-  expect(within(row).queryByText("v3 · v2 live")).toBeNull();
   expect(within(row).queryByText("Groups: Sales: Available")).toBeNull();
 });

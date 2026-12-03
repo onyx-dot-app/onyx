@@ -2,22 +2,10 @@
 
 import { useEffect, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import {
-  Button,
-  Dropdown,
-  MessageCard,
-  Text,
-  type DropdownMenuRow,
-} from "@opal/components";
+import { Button, MessageCard } from "@opal/components";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import { ConfirmationModalLayout, Content, Section } from "@opal/layouts";
-import {
-  SvgAlertTriangle,
-  SvgCheckCircle,
-  SvgMoreHorizontal,
-  SvgShare,
-  SvgTrash,
-  SvgXCircle,
-} from "@opal/icons";
+import { SvgAlertTriangle, SvgShare, SvgXCircle } from "@opal/icons";
 import {
   usePluginBulkSelection,
   type PluginNoun,
@@ -85,73 +73,35 @@ export function usePluginBulkActions({
     if (nothingSelected) setSharingOpen(false);
   }, [nothingSelected, setSharingOpen]);
 
-  const toggleActions: DropdownMenuRow[] = [];
-  if (toggleableItems.some((item) => !item.enabled)) {
-    toggleActions.push({
-      kind: "action",
-      id: "enable",
-      icon: SvgCheckCircle,
-      title: bulkCopy("enable"),
-      disabled: locked,
-      onSelect: () => void run("enable"),
-    });
-  }
-  if (toggleableItems.some((item) => item.enabled)) {
-    toggleActions.push({
-      kind: "action",
-      id: "disable",
-      icon: SvgXCircle,
-      title: bulkCopy("disable"),
-      disabled: locked,
-      onSelect: () => void run("disable"),
-    });
-  }
-
-  const toolbarActions = selectedItems.length > 0 && (
-    <>
-      <Text as="p" font="secondary-body" color="text-03">
-        {bulkCopy("selected", { count: selectedItems.length })}
-      </Text>
-      <Button
-        prominence="secondary"
-        icon={SvgShare}
-        disabled={locked || !canShareSelected}
-        onClick={() => setSharingOpen(true)}
-      >
-        {bulkCopy("share")}
-      </Button>
-      <Dropdown align="end" disabled={locked}>
-        <Dropdown.Trigger asChild>
-          <Button
-            prominence="tertiary"
-            icon={SvgMoreHorizontal}
-            aria-label={bulkCopy("moreActions")}
-            tooltip={bulkCopy("moreActions")}
-            disabled={locked}
-          />
-        </Dropdown.Trigger>
-        <Dropdown.Data
-          label={bulkCopy("moreActions")}
-          items={[
-            { kind: "group", items: toggleActions },
+  const toolbarActions = (
+    <MoreMenu
+      label={bulkCopy("moreActions")}
+      disabled={locked || selectedItems.length === 0}
+      items={[
+        {
+          kind: "action",
+          id: "share",
+          icon: SvgShare,
+          title: bulkCopy("editSharing"),
+          disabled: !canShareSelected,
+          onSelect: () => setSharingOpen(true),
+        },
+        {
+          kind: "group",
+          items: [
             {
-              kind: "group",
-              items: [
-                {
-                  kind: "action",
-                  id: "delete",
-                  icon: SvgTrash,
-                  title: bulkCopy("delete"),
-                  danger: true,
-                  disabled: selectedItems.some((item) => !item.can_delete),
-                  onSelect: () => confirmDelete(selectedItems),
-                },
-              ],
+              kind: "action",
+              id: "uninstall",
+              icon: SvgXCircle,
+              title: bulkCopy("delete"),
+              danger: true,
+              disabled: selectedItems.some((item) => !item.can_delete),
+              onSelect: () => confirmDelete(selectedItems),
             },
-          ]}
-        />
-      </Dropdown>
-    </>
+          ],
+        },
+      ]}
+    />
   );
 
   const failureReport = failures.length > 0 && (

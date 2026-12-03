@@ -15,17 +15,44 @@
 - **A user** opens Customize → Skills (`/app/customize/skills`,
   `sections/customize/CustomizeSkillsPage.tsx`; Craft is not needed, and
   `/craft/v1/skills*` redirect here with their query). The groups are Created by
-  you (owner is the user), From your organization (published), Shared with you,
-  and Built-in, which shows the built-ins that chat offers (`GET
+  you (owner is the user), From plugins (the skills of installed plugins), From
+  marketplaces, From your organization (published), Shared with you, and
+  Built-in, which shows the built-ins that chat offers (`GET
   /api/plugins/chat-skills`, so only on a deployment with chat VMs; Craft is not a
-  condition) (`lib/customize/skills.ts:groupSkills`). A row has the
-  tag Off, Required, Pending review or Unpublished changes, the date, Turn
-  on, and a menu (Turn on/off, Share, Remove). Add has Upload skill and Create a
-  skill (`/app/customize/skills/new`); GitHub skills come in through a
+  condition) (`lib/customize/skills.ts:groupSkills`). The tab page is a catalog
+  of the skills the user has not installed (`sections/customize/CustomizeList.tsx`,
+  which Integrations and Plugins use too): source pills under the title (All,
+  Shared with you, which also holds organization skills, then the other
+  groups), and on All one section per source whose title opens that source and
+  shows at most 9 cards. A card has the icon, name, description and a + button
+  that installs in one click. Each skill of a plugin the user has not
+  installed is a card under the plugin's source group ("from <plugin>"), and
+  its + installs the whole plugin; the Plugins page still lists the plugin. View all in the sidebar opens
+  `/app/customize/skills/installed` (`lib/customize/paths.ts:installedHref`):
+  the installed skills as cards in groups, with the header search and a group
+  filter. A marketplace card also names its marketplace. Share and Uninstall
+  are on the skill page. The Customize sidebar lists the first 10 installed
+  items of the open tab, then View all
+  (`sections/customize/CustomizeSidebarContent.tsx`; Built-in is left
+  out), from the same SWR hooks as the pages, so it adds no requests. Add has Upload skill and Create a
+  skill. Both are subpages under a Skills > Create breadcrumb
+  (`sections/customize/CustomizePanel.tsx:CreatePage`, through
+  `sections/customize/SkillCreatePages.tsx`): `/app/customize/skills/new`
+  is the editor, and `?upload=` the upload form
+  (`CreateSkillForm`), whose Continue opens the editor with `?draft=`. Every
+  subpage is a `CustomizePanel` with a trail of `Crumb`s back to the pages
+  above it; the editor's `canLeave` makes a breadcrumb click with unsaved
+  changes ask first. GitHub skills come in through a
   marketplace ([[#github-marketplaces]]). A row opens on
-  a single click only, so the second click of a double-click on Turn on does
+  a single click only, so the second click of a double-click on Install does
   not open it (`sections/customize/CustomizeList.tsx:openOnSingleClick`). A custom skill
-  opens at `/app/customize/skills/[id]`; a built-in opens a preview. A custom
+  opens at `/app/customize/skills/[id]` as a subpage (the `skills/(list)`
+  layout keeps `CustomizeSkillsPage` mounted, and it renders the catalog or a
+  subpage from the path, so search and data stay). A multi-skill plugin has no row: each skill of an installed
+  plugin is a row with a plugin tag (a `BadgeButton` that opens the plugin;
+  `groupSkills` returns `SkillListItem`s), and
+  opens `MemberPluginDetailPage` as a subpage with `basePath` set to the
+  skill URL and `?skill=<path>`; a built-in opens a preview. A custom
   skill's icon is a themed glyph picked from its name and description
   (`sections/customize/skillIcon.tsx`). The Admin Panel lists custom skills
   only.
@@ -48,28 +75,31 @@
   A synced plugin's content changes only in GitHub. A company plugin's sharing
   and install settings change in Onyx; a personal one has neither. On the web, the Plugins tab Add menu
   (`sections/customize/AddSkillMenu.tsx`) has Add marketplace
-  (`sections/marketplaces/AddMarketplaceModal.tsx`: source, then a confirm
-  step with the resolved source, a Will install list for each ready entry, and
-  each `CHECKED_DURING_SYNC` entry with what the marketplace file says about
-  it). A Marketplaces
-  section below the plugin list (`CustomizePluginsPage`, `id="marketplaces"`, in
-  both panels; `/app/customize/plugins/marketplaces` redirects to the tab) has
-  the table (`sections/marketplaces/MarketplacesTable.tsx`); Add marketplace is
-  in the Add menu and the empty state only. After an add the menu goes to
-  `#marketplaces`, and the section scrolls into view when it mounts under that
-  hash. The page holds the one `useMarketplaces` subscription and passes it to
-  the table, because each subscription refreshes the skill lists on a sync
-  change. The table has failed syncs above it with the error (the Sync cell
-  shows only the state and the time),
-  a row menu (Sync now, Default Access, Replace login,
-  Remove, which names the plugins it deletes) and a detail modal. Members see
+  (`sections/marketplaces/AddMarketplaceForm.tsx`: source, then a confirm
+  step with the resolved source, each entry's Will install list, and each
+  `CHECKED_DURING_SYNC` entry with what the marketplace file says about it). On the
+  Customize tab the marketplaces are subpages
+  (`sections/marketplaces/MarketplacesPages.tsx`), opened by the Manage
+  marketplaces button at the end of the Plugins source pills (the Plugins
+  header gear opens `/admin/plugins` for an admin) and routed by the `marketplaces` search parameter
+  (`lib/customize/paths.ts:marketplacesHref`): empty is the list, `new` the
+  add form (`AddMarketplaceForm` in a `CreatePage`), an id one marketplace
+  (Overview and Entries tabs under a Plugins > Marketplaces > name breadcrumb; an entry
+  that became a plugin opens it). After an add the page shows the new
+  marketplace. Admin Panel → Plugins uses the same subpages at
+  `/admin/plugins?marketplaces=`, with the same button in its header. The page holds the one `useMarketplaces`
+  subscription and passes it down, because each subscription refreshes the
+  skill lists on a sync change. The table has failed syncs above it with the
+  error (the Sync cell shows only the state and the time), a row menu
+  (`sections/marketplaces/MarketplacesTable.tsx:useMarketplaceActions`: Sync now, Default Access,
+  Replace login, Uninstall, which names the plugins it uninstalls). Members see
   company marketplaces read-only (`can_manage` false: no row menu, no Sync
   now). The confirm step asks for the type before the entries and lists ready
   entries first; the others fold behind one button. On the Plugins tab
   (`lib/plugins/directory.ts`, `lib/customize/plugins.ts`) a synced plugin is
   in "From marketplaces" with "from <marketplace>", and a manager sees another
   user's unshared plugin as "private to <email>", not shared. The plugin page
-  shows a "Managed by the <name> marketplace" note with a link to the Marketplaces section. For `content_locked` the web offers no
+  sits under its marketplace in the breadcrumb (Plugins > marketplace > plugin); the marketplace crumb opens it. For `content_locked` the web offers no
   content change: no Edit on the skill page, no restore or publish on the
   versions tab, and no organization access or ownership transfer in the share
   dialog (`lib/skills/sharing.ts:canChangeOrganizationAccess`); each says
@@ -81,11 +111,11 @@
   equal the current version (`db/plugin.py:unchanged_current_version`, the check of a save).
   `POST /plugins/upload` saves it. On the
   web, Add > Upload plugin on the Plugins tab of Customize opens
-  `web/src/sections/modals/plugins/UploadPluginModal.tsx`; a zip with no
+  `web/src/sections/plugins/UploadPluginForm.tsx`; a zip with no
   plugin.json (`lib/plugins/upload.ts:pluginUploadKind`) goes on to the skill
   flow. Upload New Version on a plugin page
-  (`sections/plugins/MemberPluginDetailPage.tsx`) opens the same modal with
-  `pluginId` and takes plugin zips only: the modal refuses a skill zip, and
+  (`sections/plugins/MemberPluginDetailPage.tsx`) opens the same form at
+  `?upload=` with `pluginId`, under a plugin > Upload New Version breadcrumb, and takes plugin zips only: the form refuses a skill zip, and
   the server refuses a SKILL.md or a zip with no plugin.json. A dropped folder is zipped in the browser when it has SKILL.md or a
   plugin.json at its top level (`lib/skills/bundleUpload.ts:prepareSkillBundleUpload`
   with `allowPlugin`).
@@ -98,9 +128,12 @@
   setting (`SkillShareRequest.group_settings`, also on a group with no share)
   replaces the Organization setting for that group's members. It also needs
   organization-wide `MANAGE_PLUGINS`; a group manager cannot set one. The
-  share dialog has a **Group Access** section
-  (`web/src/sections/modals/skills/SkillGroupAccess.tsx`) for those holders:
-  one row per group with its setting. The dialog keeps one list of group
+  share dialog (Google Drive's layout: the add field, People with access with
+  the owner first, then General access) shows each group setting on the
+  group's row for those holders
+  (`web/src/sections/modals/skills/ShareSkillModal.tsx`); a group with a
+  setting and no share is a "Group setting only" row, and Not available on a
+  shared group removes its share. The dialog keeps one list of group
   settings; each row's share comes from the share draft
   (`web/src/lib/skills/sharing.ts:groupAccessRows`), and Save sends the
   changed settings. `PluginAccess.group_shares` is derived from `group_rows`.
@@ -129,10 +162,12 @@
   is open.
   `SkillResponse.group_summaries` lists the `plugin__user_group` rows (group,
   permission or none, setting) to a caller who may edit the skill, and to a
-  scoped manager only the rows of their groups. The admin table shows them in
-  the Audience column, and the list has a group filter built from them.
+  scoped manager only the rows of their groups. The Overview of a skill or
+  plugin shows them as a Groups fact (`sections/skills/useSkillAudience.ts`),
+  and Admin Skills and Admin Plugins have a group filter built from them
+  (`sections/skills/GroupFilter.tsx`).
   The Audience column shows the install setting of a published skill, else
-  "Only the owner" or "Shared with people or groups" from `public_permission`
+  the owner's email (else "Only the owner") or "Shared with people or groups" from `public_permission`
   and the server's `is_personal`; share-detail arrays can be hidden, so empty
   arrays do not mean a skill is personal.
 - **Skill limit notices.** A refused write of the user's own (413
@@ -142,9 +177,10 @@
   `SkillLimitUsersBanner` (`web/src/sections/skills/`) when
   `GET /plugins/users-over-limit` lists users: the first 10, then a count.
 - **Skill page.** A custom skill opens at `/app/customize/skills/[id]`
-  (`sections/customize/CustomizeSkillPage.tsx`): a header with the owner, the
-  current and published versions, Copy link, Share, a menu (Edit, Remove) and
-  the switch, or Add for a published skill the user has not turned on; tabs
+  (`sections/customize/CustomizeSkillPage.tsx`, a subpage under Skills;
+  `/admin/skills/[id]` opens it in the admin panel): a header with the owner, the
+  current and published versions, Share, a menu (Edit) and
+  Install or Uninstall (`SkillInstallButton`); tabs
   Overview, Contents and Versions (owners and editors only). Contents
   (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files beside a viewer; Edit, or `?edit=1`,
   edits SKILL.md as text (frontmatter `name` and `description`, then the
@@ -155,7 +191,7 @@
   is refused (stale notice with Reload). A finished step leaves the staged
   list, so Save retries only the rest. There is no file
   content endpoint, so only SKILL.md shows text. `SkillEditorPage` only
-  creates a skill (`/app/customize/skills/new`), in the same files-and-SKILL.md
+  creates a skill (`/app/customize/skills/new`, a subpage), in the same files-and-SKILL.md
   card (`web/src/sections/customize/SkillBundleEditor.tsx`). Create merges every
   added upload, without the removed files, into one ZIP
   (`lib/skills/bundleUpload.ts:mergeSkillFilesUploads`) and sends it with the
@@ -166,17 +202,25 @@
   `/plugins/{id}/edit` (it is 404 for a viewer), and a viewer reads the
   instructions and the supporting file list from `/plugins/{id}/preview`. `ShareSkillModal` holds only the
   share settings. Admin Panel → Skills (`views/SkillsPage.tsx`,
-  `sections/skills/AdminSkillsTable.tsx`; `kind: plugin` rows are on Admin
-  Panel → Plugins) is an inventory table (Name, Source,
-  Version, Audience with the group names, switch, row menu with Share and
-  Delete) above which the bulk toolbar and a publish request banner stay (its
+  `sections/skills/AdminSkillsTable.tsx`; a plugin is on Admin Panel →
+  Plugins, and each of its skills is a row here, "from <plugin>", with the
+  plugin's access, no selection and only View details, which opens
+  `/admin/plugins/{id}?skill=<path>`) has the Customize header (`sections/customize/CustomizeLayout.tsx`;
+  Create) with source pills (All, Organization library: the published skills), then an inventory table
+  (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a
+  page, with the selected count, the group filter, the search and the `AdminBulkMenu`
+  "…" (Edit sharing, Uninstall) in the bar above the rows; Name through `AdminNameCell`,
+  Version hidden by default, Audience with the group names, row menu with Share and
+  Uninstall, which deletes) above which a publish request banner stays (its
   Review opens the requests in a dialog, and a request's Review swaps it for
   the review dialog); a row opens
-  the same skill page at `/admin/skills/[id]` with a back link to the
-  inventory. The skill, integration and plugin pages share
-  `sections/customize/CustomizeDetailLayout.tsx` (back link, header, underline
-  tabs, and `DetailOverview`: the description beside a card of `KeyValue`
-  facts). Built-in skills keep a preview-only dialog.
+  the same skill page at `/admin/skills/[id]` in place of the inventory
+  (`web/src/app/admin/skills/layout.tsx` keeps the page mounted), and Create opens
+  the create pages at `/admin/skills/new` (`sections/customize/SkillCreatePages.tsx`,
+  shared with the Customize tab). The skill, integration and plugin pages share
+  `sections/customize/CustomizeDetailLayout.tsx` (header, underline tabs, the
+  breadcrumb subpage through `CustomizePanel`, and `DetailOverview`: the description beside
+  a `FactsCard`). Built-in skills keep a preview-only dialog.
 - **Access at import.** Multiple-ZIP upload accepts one set
   of sharing settings for the selection. The single-skill editor accepts
   sharing before creation. These use the same sharing checks as later edits.
@@ -908,11 +952,16 @@ the app from the same rule
     rule existed does not show it.
     `integrations/plugin_needs.py:need_views` matches it at read time against
     the integrations of `integrations_for_needs`, so a private integration
-    the user cannot see is `not_added`. `integrations_for_needs` adds the
-    server URL of each no-access integration for the match only, so a
+    the user cannot see is `not_added`. The match key
+    (`utils/url.py:mcp_server_match_key`) drops the fragment and the `client`
+    query parameter and keeps the other parameters, sorted, and
+    an integration matches on its MCP `server_url` or on any URL a manager
+    linked (`integration.extra_server_urls`, any kind). `integrations_for_needs` adds the
+    server URL and linked URLs of each no-access integration for the match only, so a
     group-limited integration is `no_access`; the member list never shows that
-    URL. One match gives that integration's member state; two give
-    `more_than_one`. The save
+    URL. A need takes the member state of its match; with several
+    matches, the one closest to usable (on, turn on, sign in, turned off,
+    no access; `integrations/plugin_needs.py:_STATE_RANK`). The save
     (`server/features/skill/api.py:save_plugin_upload`) adds a version to a
     plugin with the same name that the user authored and that is not a skill:
     the user's uploads first, then the Organization library

@@ -1,16 +1,16 @@
 "use client";
 
-import { Button } from "@opal/components";
+import { Button, TextButton, type TextFont } from "@opal/components";
 import { Disabled } from "@opal/core";
 import { SvgArrowRight, SvgChevronLeft, SvgChevronRight } from "@opal/icons";
 import { containerSizeVariants } from "@opal/shared";
 import type { RichStr, WithoutStyles } from "@opal/types";
 import { Text } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
-import { textChunks } from "@opal/components/text/chunks";
-import { cn } from "@opal/utils";
+import { cn, richNodes } from "@opal/utils";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import {
+  Children,
   useState,
   type ChangeEvent,
   type HTMLAttributes,
@@ -168,22 +168,11 @@ function getPageNumbers(
   ];
 }
 
-const PAGE_NUMBER_FONT: Record<
-  PaginationSize,
-  { active: string; inactive: string }
-> = {
-  lg: {
-    active: "font-main-ui-body text-text-04",
-    inactive: "font-main-ui-muted text-text-02",
-  },
-  md: {
-    active: "font-secondary-action text-text-04",
-    inactive: "font-secondary-body text-text-02",
-  },
-  sm: {
-    active: "font-secondary-action text-text-04",
-    inactive: "font-secondary-body text-text-02",
-  },
+/** The font of a page number; the current page takes the action weight. */
+const PAGE_NUMBER_FONT: Record<PaginationSize, TextFont> = {
+  lg: "main-ui-body",
+  md: "main-ui-body",
+  sm: "secondary-body",
 };
 
 // ---------------------------------------------------------------------------
@@ -297,27 +286,35 @@ function NavButtons({
   children,
 }: NavButtonsProps) {
   const strings = useOpalStrings();
+  // Quiet arrows, like the page numbers: no box, only a colour change.
+  const iconSize = size === "lg" ? 16 : 12;
   return (
     <>
-      <Disabled disabled={currentPage <= 1}>
-        <Button
-          icon={SvgChevronLeft}
-          onClick={() => onChange(Math.max(1, currentPage - 1))}
-          size={size}
-          prominence="tertiary"
-          tooltip={strings.previousPage}
-        />
-      </Disabled>
+      <TextButton
+        disabled={currentPage <= 1}
+        aria-label={strings.previousPage}
+        onClick={() => onChange(Math.max(1, currentPage - 1))}
+      >
+        {richNodes(
+          <SvgChevronLeft
+            size={iconSize}
+            className="inline-block align-middle"
+          />
+        )}
+      </TextButton>
       {children}
-      <Disabled disabled={currentPage >= totalPages}>
-        <Button
-          icon={SvgChevronRight}
-          onClick={() => onChange(Math.min(totalPages, currentPage + 1))}
-          size={size}
-          prominence="tertiary"
-          tooltip={strings.nextPage}
-        />
-      </Disabled>
+      <TextButton
+        disabled={currentPage >= totalPages}
+        aria-label={strings.nextPage}
+        onClick={() => onChange(Math.min(totalPages, currentPage + 1))}
+      >
+        {richNodes(
+          <SvgChevronRight
+            size={iconSize}
+            className="inline-block align-middle"
+          />
+        )}
+      </TextButton>
     </>
   );
 }
@@ -343,7 +340,7 @@ function PaginationSimple({
   )}${units ? ` ${toPlainString(units)}` : ""}`;
 
   return (
-    <div {...props} className="flex items-center">
+    <div {...props} className="flex items-center gap-3 px-1">
       <NavButtons
         currentPage={currentPage}
         totalPages={totalPages}
@@ -352,9 +349,7 @@ function PaginationSimple({
       >
         {!hidePages && (
           <GoToPagePopup totalPages={totalPages} onSubmit={handleChange}>
-            <Button size={size} prominence="tertiary">
-              {label}
-            </Button>
+            <TextButton font={PAGE_NUMBER_FONT[size]}>{label}</TextButton>
           </GoToPagePopup>
         )}
       </NavButtons>
@@ -389,41 +384,33 @@ function PaginationCount({
   const rangeEnd = isFinite(pageSize)
     ? Math.min(currentPage * pageSize, totalItems)
     : totalItems;
-  const monoFont = size === "sm" ? "secondary-mono" : "main-ui-mono";
-  const mutedFont = size === "sm" ? "secondary-body" : "main-ui-muted";
-  // The range is an LTR isolate so "1~10" keeps its digit order in RTL copy.
-  const range = (
-    <Text font={monoFont} color="inherit" dir="ltr">
-      {`${strings.formatNumber(rangeStart)}~${strings.formatNumber(rangeEnd)}`}
-    </Text>
-  );
-  const total = (
-    <Text font={monoFont} color="inherit">
-      {strings.formatNumber(totalItems)}
-    </Text>
-  );
-  // Words between the numbers take the muted style. The flex gap spaces them.
-  const summary = textChunks(
-    strings.rangeOfTotal(range, total),
-    mutedFont,
-    "inherit",
-    true
+  const summaryFont = size === "sm" ? "secondary-body" : "main-ui-body";
+  // One text run, so words keep normal spacing. The range is an LTR isolate
+  // so "1–10" keeps its digit order in RTL copy.
+  const summary = richNodes(
+    Children.toArray(
+      strings.rangeOfTotal(
+        <bdi dir="ltr">
+          {`${strings.formatNumber(rangeStart)}–${strings.formatNumber(rangeEnd)}`}
+        </bdi>,
+        strings.formatNumber(totalItems)
+      )
+    )
   );
 
   return (
     <div {...props} className="flex items-center gap-1">
       {/* Summary: range of total [units] */}
-      <span className={cn("inline-flex items-center gap-1", "text-text-03")}>
-        {summary}
-        {units && (
-          <Text color="inherit" font={mutedFont}>
-            {units}
-          </Text>
-        )}
-      </span>
+      <Text font={summaryFont} color="text-03">
+        {units
+          ? richNodes(
+              Children.toArray([summary.nodes, ` ${toPlainString(units)}`])
+            )
+          : summary}
+      </Text>
 
       {/* Buttons: < [page] > */}
-      <div className="flex items-center">
+      <div className="flex items-center gap-3 px-1">
         <NavButtons
           currentPage={currentPage}
           totalPages={totalPages}
@@ -432,9 +419,9 @@ function PaginationCount({
         >
           {!hidePages && (
             <GoToPagePopup totalPages={totalPages} onSubmit={handleChange}>
-              <Button size={size} prominence="tertiary">
+              <TextButton font={PAGE_NUMBER_FONT[size]}>
                 {strings.formatNumber(currentPage)}
-              </Button>
+              </TextButton>
             </GoToPagePopup>
           )}
         </NavButtons>
@@ -456,17 +443,20 @@ function PaginationList({
 }: ListPaginationProps) {
   const strings = useOpalStrings();
   const pageNumbers = getPageNumbers(currentPage, totalPages);
-  const fonts = PAGE_NUMBER_FONT[size];
+  const numberFont = PAGE_NUMBER_FONT[size];
+  const currentFont = size === "sm" ? "secondary-action" : "main-ui-action";
 
   return (
-    <div {...props} className="flex items-center gap-1">
+    <div {...props} className="flex items-center gap-3 px-1">
       <NavButtons
         currentPage={currentPage}
         totalPages={totalPages}
         onChange={onChange}
         size={size}
       >
-        <div className="flex items-center">
+        {/* Page numbers are plain text: the current page is darker, and the
+            others only change colour on hover. */}
+        <div className="flex items-center gap-3">
           {pageNumbers.map((page) => {
             if (typeof page === "string") {
               return (
@@ -475,46 +465,26 @@ function PaginationList({
                   totalPages={totalPages}
                   onSubmit={onChange}
                 >
-                  <Button
-                    size={size}
-                    prominence="tertiary"
-                    icon={({ className: iconClassName }) => (
-                      <div
-                        className={cn(
-                          iconClassName,
-                          "flex flex-col justify-center",
-                          fonts.inactive
-                        )}
-                      >
-                        ...
-                      </div>
-                    )}
-                  />
+                  <TextButton font={numberFont}>…</TextButton>
                 </GoToPagePopup>
               );
             }
-
-            const isActive = page === currentPage;
-
-            return (
-              <Button
-                key={page}
-                onClick={() => onChange(page)}
-                size={size}
-                prominence="tertiary"
-                interaction={isActive ? "hover" : "rest"}
-                icon={({ className: iconClassName }) => (
-                  <div
-                    className={cn(
-                      iconClassName,
-                      "flex flex-col justify-center",
-                      isActive ? fonts.active : fonts.inactive
-                    )}
-                  >
+            if (page === currentPage)
+              return (
+                <span key={page} aria-current="page">
+                  <Text font={currentFont} color="text-05">
                     {strings.formatNumber(page)}
-                  </div>
-                )}
-              />
+                  </Text>
+                </span>
+              );
+            return (
+              <TextButton
+                key={page}
+                font={numberFont}
+                onClick={() => onChange(page)}
+              >
+                {strings.formatNumber(page)}
+              </TextButton>
             );
           })}
         </div>

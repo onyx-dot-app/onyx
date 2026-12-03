@@ -469,7 +469,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await page.context().clearCookies();
     await loginAs(page, "admin");
     const integrationPage = new CustomizeIntegrationPage(page);
-    await integrationPage.goto(integrationId, "Actions");
+    await integrationPage.goto(integrationId);
     await integrationPage.setAlwaysAllow(toolDisplayName, true);
 
     try {
@@ -488,7 +488,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
           )
       ).toBe(true);
     } finally {
-      await integrationPage.goto(integrationId, "Actions");
+      await integrationPage.goto(integrationId);
       await integrationPage.setAlwaysAllow(toolDisplayName, false);
     }
   });

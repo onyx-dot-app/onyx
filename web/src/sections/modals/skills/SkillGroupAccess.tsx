@@ -7,7 +7,7 @@ import {
   InputSingleSelect,
   type SelectOption,
 } from "@opal/components";
-import { Content, Section } from "@opal/layouts";
+import { Content, ContentAction, Section } from "@opal/layouts";
 import { SvgMinusCircle, SvgUsers } from "@opal/icons";
 import type { MinimalUserGroupSnapshot } from "@/hooks/useShareableGroups";
 import type { SkillInstallationPolicy } from "@/lib/skills/types";
@@ -63,10 +63,34 @@ export default function SkillGroupAccess({
 
   return (
     <Section gap={3} height="auto" alignItems="stretch">
-      <Content
-        font="main-ui-action"
+      <ContentAction
+        font="main-content-emphasis"
         title={t("title")}
         description={t("description")}
+        padding={0}
+        rightChildren={
+          candidates.length > 0 && (
+            <Section width={15} height="auto">
+              <InputSingleSelect
+                placeholder={t("add")}
+                value=""
+                search
+                disabled={disabled}
+                options={candidates.map((group) => ({
+                  value: String(group.id),
+                  title: group.name,
+                  icon: SvgUsers,
+                }))}
+                onValueChange={(value) => {
+                  const group = candidates.find(
+                    (candidate) => String(candidate.id) === value
+                  );
+                  if (group) onAdd(group);
+                }}
+              />
+            </Section>
+          )
+        }
       />
       {rows.length > 0 && (
         <Section gap={1} height="auto" alignItems="stretch">
@@ -89,25 +113,6 @@ export default function SkillGroupAccess({
             />
           ))}
         </Section>
-      )}
-      {candidates.length > 0 && (
-        <InputSingleSelect
-          placeholder={t("add")}
-          value=""
-          search
-          disabled={disabled}
-          options={candidates.map((group) => ({
-            value: String(group.id),
-            title: group.name,
-            icon: SvgUsers,
-          }))}
-          onValueChange={(value) => {
-            const group = candidates.find(
-              (candidate) => String(candidate.id) === value
-            );
-            if (group) onAdd(group);
-          }}
-        />
       )}
     </Section>
   );

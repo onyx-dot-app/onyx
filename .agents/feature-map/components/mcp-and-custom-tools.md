@@ -358,12 +358,16 @@ with its status. Only an error without a status is checked for auth words.
 presets, create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
 `organization-connection` PUT/DELETE) and `server/features/integrations/api.py`
 (`/integrations`: list, detail, `connection` PUT/DELETE, `agent-catalog`; and
-`/action-policies/integration/{id}` GET/PUT for the user's Always allow). The
+`/action-policies/integration/{id}` GET/PUT for the user's own Allow, Ask or
+Blocked). The
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
 `db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A user
-cannot save Always allow on an action whose admin value is not Ask.
+can make an action stricter (Ask, Blocked) but not open an admin Blocked, and
+can save Allow only over an admin Ask. A value equal to the admin value is saved
+as no row, so it follows the admin, except Ask: a saved Ask is kept, because it
+is the user's only way to make an agent's Allow ask again.
 - The access routes take the integration id (logic in
   `integrations/access.py`):
   `PUT /integrations/{id}/enabled` writes the user's on/off choice (Required
@@ -406,7 +410,7 @@ cannot save Always allow on an action whose admin value is not Ask.
   and a save decodes it. Then it runs the create checks except the server URL ones, so a
   spec that imports also creates. A document that is not a spec is
   `INVALID_INPUT`; a spec that fails is `VALIDATION_ERROR`, which stops the
-  add modal at step 1. `backend/onyx/tools/tool_implementations/api_app/openapi_parsing.py:openapi_to_method_specs` merges
+  add form at step 1. `backend/onyx/tools/tool_implementations/api_app/openapi_parsing.py:openapi_to_method_specs` merges
   path-level `parameters` into each operation and resolves local parameter
   `$ref`s. Users cannot create a URL-pattern app
   (a CUSTOM `external_app`). Only legacy ones exist: migration `933a21d46472`

@@ -4,11 +4,12 @@ import type { UploadFile } from "@tests/e2e/utils/plugins";
 
 export class CustomizePluginPage {
   readonly page: Page;
+  /** The upload form, a page of its own. */
   readonly uploadDialog: Locator;
 
   constructor(page: Page) {
     this.page = page;
-    this.uploadDialog = page.getByRole("dialog", { name: "Upload Plugin" });
+    this.uploadDialog = page.locator("[data-main-container]");
   }
 
   async openUploadDialog(): Promise<void> {
@@ -17,7 +18,10 @@ export class CustomizePluginPage {
     await this.page
       .getByRole("menuitem", { name: "Upload plugin", exact: true })
       .click();
-    await expect(this.uploadDialog).toBeVisible();
+    await expect(this.page).toHaveURL(/\/app\/customize\/plugins\?create=/);
+    await expect(
+      this.uploadDialog.getByTestId("skill-bundle-dropzone")
+    ).toBeVisible();
   }
 
   async chooseZip(file: UploadFile): Promise<void> {
@@ -72,7 +76,6 @@ export class CustomizePluginPage {
     const saved = await response;
     expect(saved.ok(), await saved.text()).toBeTruthy();
     const body: { plugin: { id: string } } = await saved.json();
-    await expect(this.uploadDialog).toBeHidden();
     await expect(this.page).toHaveURL(
       new RegExp(`/app/customize/plugins/${body.plugin.id}`)
     );
@@ -97,8 +100,11 @@ export class CustomizePluginPage {
     ).toBeVisible();
   }
 
+  /** The row of the plugin's Integrations table whose name is `name`. */
   needRow(name: string): Locator {
-    return this.page.getByLabel(name, { exact: true });
+    return this.page
+      .getByRole("row")
+      .filter({ has: this.page.getByText(name, { exact: true }) });
   }
 
   async expectNeed(name: string, state: string, note?: string): Promise<void> {
@@ -137,25 +143,21 @@ export class CustomizePluginPage {
     );
   }
 
-  /** The add modal checks the prefilled server at once; Back shows the
-   * prefilled name and URL. */
+  /** The add form, a page, checks the prefilled server at once; Back shows
+   * the prefilled name and URL. */
   async expectIntegrationPrefill(
     name: string,
     serverUrl: string
   ): Promise<void> {
     const integrations = new AdminIntegrationsPage(this.page);
-    // The modal's accessible name also holds its kind line ("MCP server").
-    const dialog = this.page.getByRole("dialog", {
-      name: new RegExp(
-        `^Add ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\s|$)`
-      ),
-    });
-    await expect(dialog).toBeVisible();
+    const form = integrations.addForm;
+    await expect(this.page).toHaveURL(/\/integrations\/new\?/);
+    await expect(form.getByText(name, { exact: true }).first()).toBeVisible();
     await integrations.openAdvanced();
     await expect(
-      dialog.getByRole("combobox", { name: "Owner", exact: true })
+      form.getByRole("combobox", { name: "Owner", exact: true })
     ).toHaveValue("For the organization");
-    await dialog.getByRole("button", { name: "Back", exact: true }).click();
+    await form.getByRole("button", { name: "Back", exact: true }).click();
     await expect(integrations.nameInput).toHaveValue(name);
     await expect(integrations.serverUrlInput).toHaveValue(serverUrl);
   }

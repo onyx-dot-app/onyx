@@ -248,7 +248,6 @@ class PluginNeedState(str, Enum):
     NO_ACCESS = "no_access"
     TURNED_OFF = "turned_off"
     NOT_ADDED = "not_added"
-    MORE_THAN_ONE = "more_than_one"
     NOT_SUPPORTED = "not_supported"
 
 

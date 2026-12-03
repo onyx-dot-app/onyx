@@ -33,6 +33,14 @@ from onyx.server.features.integrations.models import (
 from onyx.skills.models import PluginNeed
 from onyx.utils.url import mcp_server_match_key, mcp_server_url_problem
 
+_STATE_RANK: dict[MemberIntegrationState, int] = {
+    MemberIntegrationState.ON: 0,
+    MemberIntegrationState.TURN_ON: 1,
+    MemberIntegrationState.SIGN_IN: 2,
+    MemberIntegrationState.TURNED_OFF: 3,
+    MemberIntegrationState.NO_ACCESS: 4,
+}
+
 
 def need_views(
     needs: Iterable[PluginNeed], integrations: Sequence[MemberIntegration]
@@ -54,21 +62,25 @@ def need_views(
             # A version saved before a URL rule existed still holds that URL.
             need = need.model_copy(update={"url": None, "url_problem": url_problem})
         key = mcp_server_match_key(need.url) if need.url is not None else None
-        matches = by_url.get(key, []) if key is not None else []
+        # Several integrations can share a server URL; the need uses the one
+        # that is closest to usable.
+        match = min(
+            by_url.get(key, []) if key is not None else [],
+            key=lambda integration: _STATE_RANK[integration.access.state],
+            default=None,
+        )
         if not need.supported:
             state = PluginNeedState.NOT_SUPPORTED
-        elif not matches:
+        elif match is None:
             state = PluginNeedState.NOT_ADDED
-        elif len(matches) > 1:
-            state = PluginNeedState.MORE_THAN_ONE
         else:
-            state = PluginNeedState(matches[0].access.state.value)
+            state = PluginNeedState(match.access.state.value)
         views.append(
             PluginNeedView(
                 **need.model_dump(exclude={"supported"}),
                 state=state,
                 integration_id=(
-                    matches[0].id if need.supported and len(matches) == 1 else None
+                    match.id if need.supported and match is not None else None
                 ),
             )
         )

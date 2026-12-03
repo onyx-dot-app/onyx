@@ -5219,9 +5219,6 @@
           "description": "连接外部 API 端点以扩展此钩子点。",
           "title": "设置钩子扩展"
         },
-        "editHeader": {
-          "title": "管理钩子扩展"
-        },
         "endpoint": {
           "description": "只连接您信任的服务器。您需对通过此连接执行的操作和共享的数据负责。",
           "title": "外部 API 端点 URL"
@@ -5286,6 +5283,9 @@
         },
         "verifying": {
           "label": "正在验证连接…"
+        },
+        "editHeader": {
+          "title": "管理钩子扩展"
         }
       },
       "logs": {
@@ -5297,10 +5297,6 @@
         },
         "empty": {
           "message": "过去 30 天内没有错误。"
-        },
-        "header": {
-          "description": "钩子:{name} • 钩子点:{point}",
-          "title": "最近的错误"
         },
         "lineCount": {
           "label": "{count, plural, one {# 行} other {# 行}}"
@@ -5316,6 +5312,10 @@
         },
         "unknownError": {
           "label": "未知错误"
+        },
+        "header": {
+          "description": "钩子:{name} • 钩子点:{point}",
+          "title": "最近的错误"
         }
       },
       "modals": {
@@ -7662,6 +7662,9 @@
         "warning": "删除后无法撤销。"
       },
       "editModal": {
+        "removeGroupButton": {
+          "tooltip": "移出用户组"
+        },
         "cancelButton": {
           "label": "取消"
         },
@@ -7681,9 +7684,6 @@
             "description": "{name} 不属于任何用户组。",
             "title": "未找到用户组"
           }
-        },
-        "removeGroupButton": {
-          "tooltip": "移出用户组"
         },
         "saveButton": {
           "label": "保存更改"
@@ -8485,6 +8485,12 @@
         "title": "编辑标准答案"
       },
       "errors": {
+        "loadAnswersFailed": {
+          "title": "加载标准答案时出错"
+        },
+        "loadCategoriesFailed": {
+          "title": "加载标准答案类别时出错"
+        },
         "fetchAnswersFailed": {
           "message": "获取标准答案失败"
         },
@@ -8493,12 +8499,6 @@
         },
         "genericTitle": {
           "title": "出错了 :("
-        },
-        "loadAnswersFailed": {
-          "title": "加载标准答案时出错"
-        },
-        "loadCategoriesFailed": {
-          "title": "加载标准答案类别时出错"
         },
         "notFound": {
           "message": "未找到 ID 为 {id} 的标准答案"
@@ -8916,9 +8916,6 @@
           },
           "title": "每日支出"
         },
-        "done": {
-          "label": "完成"
-        },
         "empty": {
           "description": "此周期内没有按模型统计的记录。"
         },
@@ -8938,6 +8935,9 @@
           "spend": {
             "label": "支出"
           }
+        },
+        "done": {
+          "label": "完成"
         }
       },
       "page": {
@@ -10139,7 +10139,6 @@
         "created": "已添加 {name}。",
         "createFailed": "无法添加集成。",
         "preset": {
-          "loadFailed": "无法加载预设。",
           "credentialRequired": "请填写此值。"
         },
         "name": {
@@ -10222,7 +10221,8 @@
         "menu": {
           "mcpServer": "MCP 服务器",
           "customApi": "自定义 API",
-          "fromCatalog": "从目录"
+          "fromCatalog": "从目录",
+          "searchCatalog": "搜索目录应用"
         },
         "modal": {
           "mcp_server": {
@@ -10233,16 +10233,7 @@
             "title": "添加自定义 API",
             "description": "连接 REST 或 GraphQL API。Onyx 会从 URL 或规范中找到端点。"
           },
-          "catalog": {
-            "title": "从目录添加",
-            "description": "选择要设置的应用或 MCP 服务器。"
-          },
           "namedTitle": "添加 {name}"
-        },
-        "catalog": {
-          "title": "浏览目录",
-          "description": "Onyx 已经知道如何连接的应用和托管 MCP 服务器。",
-          "browse": "浏览"
         },
         "api": {
           "url": {
@@ -10283,20 +10274,21 @@
           "copyCallbackUrl": "复制回调 URL",
           "scopes": "作用域",
           "open": "打开 {name}"
+        },
+        "useExisting": {
+          "title": "您已有 {name}",
+          "description": "将其用于此服务器，而不是添加新集成。",
+          "action": "使用 {name}",
+          "done": "插件现在对此服务器使用 {name}。",
+          "failed": "无法关联 {name}。"
         }
       },
       "filters": {
-        "label": "集成类型",
-        "selected": "集成类型：{type}",
-        "all": "所有类型",
         "mcp": "MCP 服务器",
         "api": "应用"
       },
       "columns": {
         "name": "名称",
-        "type": "类型",
-        "signIn": "登录",
-        "status": "状态",
         "installation": "安装设置"
       },
       "empty": {
@@ -10381,7 +10373,6 @@
       },
       "detail": {
         "title": "集成",
-        "back": "所有集成",
         "notFound": "此集成不存在，或者您无权查看。",
         "loadFailed": "无法加载此集成。",
         "tabs": {
@@ -10396,37 +10387,29 @@
           "createdBy": "添加者",
           "needsSetup": "需要设置",
           "needsSetupDefault": "请在“配置”选项卡中完成登录设置。",
-          "enabled": {
-            "title": "已启用",
-            "description": "关闭后，任何智能体或用户都无法使用此集成。"
-          },
           "delete": {
-            "label": "删除",
-            "confirmTitle": "删除 {name}？",
-            "confirmDescription": "Onyx 会删除该集成及其连接和操作设置，并将其从每个智能体和任务中移除。此操作无法撤销。",
-            "confirm": "删除"
+            "label": "卸载",
+            "confirmTitle": "卸载 {name}？",
+            "confirmDescription": "Onyx 会移除该集成及其连接和操作设置，并将其从每个智能体和任务中移除。此操作无法撤销。",
+            "confirm": "卸载"
           },
-          "deleted": "已删除 {name}。",
-          "deleteFailed": "无法删除集成。",
+          "deleted": "已卸载 {name}。",
+          "deleteFailed": "无法卸载集成。",
           "saveFailed": "无法保存更改。",
-          "details": {
-            "name": "名称",
-            "nameRequired": "请为集成命名。",
-            "description": "描述",
-            "save": "保存",
-            "saved": "已保存名称和描述。",
-            "edit": "编辑详细信息",
-            "title": "编辑详细信息",
-            "cancel": "取消",
-            "saveFailed": "无法保存名称和描述。"
-          },
           "description": "描述",
           "menu": "更多操作",
           "owner": "所有者",
           "urlPatternApp": {
             "title": "此应用使用 URL 模式",
             "description": "Onyx 不再添加 URL 模式应用。要替换此应用，请为其 URL 模式涉及的每个主机添加一个自定义 REST 应用。删除此应用前，请完成文档中的设置步骤。"
-          }
+          },
+          "turnOn": "开启",
+          "linkedUrls": {
+            "title": "已关联的插件服务器",
+            "remove": "移除 {url}",
+            "removeFailed": "无法移除关联。"
+          },
+          "menuFor": "{name} 的更多操作"
         },
         "configuration": {
           "readOnly": "您可以查看此集成，但无法更改。",
@@ -10505,13 +10488,29 @@
         "title": "安装设置",
         "description": "组织中谁可以使用此集成。",
         "notAvailable": "私有。只有所有者和共享对象可以使用。",
-        "required": "使用自己账号登录的成员必须先连接它，才能使用聊天。"
+        "required": "使用自己账号登录的成员必须先连接它，才能使用聊天。",
+        "needsSetup": "完成设置之前不可用。"
       },
       "ownedBy": "所有者：{owner}",
       "groupAccess": {
         "saved": "已保存 {name} 的群组设置。",
         "saveFailed": "无法保存群组设置。"
-      }
+      },
+      "requested": {
+        "title": "已请求",
+        "titleCount": "已请求 ({count})",
+        "description": "组织插件需要的 MCP 服务器。添加一个，或使用已有的集成。",
+        "usedBy": "使用方",
+        "plugins": "{name}{others, plural, =0 {} other { 等 # 个}}",
+        "loadFailed": "无法加载插件所需的服务器。",
+        "retry": "重试"
+      },
+      "bulk": {
+        "deleteTitle": "{count, plural, other {卸载 # 个集成？}}",
+        "deleted": "{count, plural, other {已卸载 # 个集成}}",
+        "deleteFailure": "{count, plural, other {# 个集成无法卸载}}"
+      },
+      "select": "选择 {name}"
     },
     "plugins": {
       "title": "插件",
@@ -15911,7 +15910,6 @@
         },
         "requirements": {
           "frontmatter": "SKILL.md 必须包含有效的 frontmatter，并带有名称和描述。",
-          "singleSkill": "每次只能上传一个技能。",
           "title": "文件要求",
           "zip": "ZIP 文件必须包含一个 SKILL.md 文件。"
         },
@@ -15941,7 +15939,10 @@
         },
         "fallbackTitle": "技能预览",
         "instructions": {
-          "title": "指令"
+          "frontmatter": "前置元数据",
+          "source": "查看源代码",
+          "rendered": "查看渲染效果",
+          "edit": "编辑"
         },
         "loadError": {
           "description": "无法加载此技能的指令。",
@@ -15971,7 +15972,8 @@
           "label": "完成"
         },
         "header": {
-          "transferTitle": "转移 *{name}*"
+          "transferTitle": "转移 *{name}*",
+          "title": "共享 {name}"
         },
         "loading": {
           "message": "正在加载共享详情…"
@@ -16009,9 +16011,6 @@
         "description": "选择谁可以使用此技能及其安装方式。",
         "accessTitle": "谁可以访问",
         "peopleTitle": "有访问权限的人员",
-        "manageIndividualAccess": "管理单独访问权限",
-        "individualAccessTitle": "单独访问权限",
-        "ownershipTitle": "所有权",
         "published": {
           "title": "组织",
           "description": "已发布。组织中的所有人都可以使用此技能。"
@@ -16039,7 +16038,9 @@
           "select": "{name} 的设置",
           "remove": "移除 {name}",
           "shared": "已与此群组共享",
-          "settingOnly": "仅群组设置"
+          "settingOnly": "仅群组设置",
+          "section": "{name} 的安装",
+          "sameAsEveryone": "与所有人相同"
         },
         "plugin": {
           "installation": {
@@ -16058,7 +16059,9 @@
         },
         "groupsLoadFailed": "Onyx 无法加载您的群组，因此无法更改群组共享。",
         "groupsRetry": "重试",
-        "groupSharesLocked": "此技能已与您不管理的群组共享，因此您无法更改其群组共享。请联系组织级技能管理员。"
+        "groupSharesLocked": "此技能已与您不管理的群组共享，因此您无法更改其群组共享。请联系组织级技能管理员。",
+        "generalAccessTitle": "常规访问权限",
+        "privateDescription": "只有拥有访问权限的人可以使用。"
       },
       "tabs": {
         "details": "详情",
@@ -16066,19 +16069,9 @@
         "versions": "版本"
       },
       "versions": {
-        "tableLabel": "技能版本",
-        "columns": {
-          "version": "版本",
-          "madeBy": "创建者",
-          "date": "日期",
-          "manifestVersion": "plugin.json"
-        },
         "versionLabel": "版本 {number}",
         "currentBadge": "当前",
         "unknownAuthor": "未知",
-        "previewRow": {
-          "ariaLabel": "预览版本 {number}"
-        },
         "restore": {
           "label": "恢复",
           "ariaLabel": "恢复版本 {number}",
@@ -16089,14 +16082,6 @@
         "loadError": {
           "title": "无法加载版本",
           "description": "请稍后重试。"
-        },
-        "preview": {
-          "back": "所有版本",
-          "loadError": {
-            "title": "无法加载此版本"
-          },
-          "skills": "技能 · {count}",
-          "integrations": "集成 · {count}"
         },
         "status": {
           "pending": "待审核",
@@ -16109,9 +16094,13 @@
           "sentForReviewToast": "版本 {number} 已提交给管理员审核。",
           "offNotice": "发布已关闭。请让管理员发布此更新。"
         },
-        "noManifestVersion": "无",
         "manifestVersion": "plugin.json {version}",
-        "locked": "此插件从 GitHub 同步，因此请在 GitHub 中更改。"
+        "locked": "此插件从 GitHub 同步，因此请在 GitHub 中更改。",
+        "preview": {
+          "loadError": {
+            "title": "无法加载此版本"
+          }
+        }
       }
     },
     "page": {
@@ -16215,16 +16204,16 @@
       "share": "分享",
       "enable": "为我启用",
       "disable": "为我禁用",
-      "delete": "删除",
+      "delete": "卸载",
       "updated": "{count, plural, one {已更新 # 个技能} other {已更新 # 个技能}}",
       "failed": "无法更新技能。请重试。",
       "partialFailure": "{count, plural, one {# 个技能未能更新} other {# 个技能未能更新}}",
-      "deleted": "{count, plural, one {已删除 # 个技能} other {已删除 # 个技能}}",
-      "deleteFailure": "{count, plural, one {# 个技能未能删除} other {# 个技能未能删除}}",
-      "deleteTitle": "{count, plural, one {删除 # 个技能？} other {删除 # 个技能？}}",
-      "deleteDescription": "{count, plural, =1 {这会为所有有访问权限的人删除所选技能。此操作无法撤销。} other {这会为所有有访问权限的人删除全部 # 个所选技能。此操作无法撤销。}}",
-      "deleteOneTitle": "删除 {name}？",
-      "deleteOneDescription": "这会为所有有访问权限的人删除此技能。此操作无法撤销。",
+      "deleted": "{count, plural, =1 {已卸载 # 个技能} other {已卸载 # 个技能}}",
+      "deleteFailure": "{count, plural, =1 {# 个技能无法卸载} other {# 个技能无法卸载}}",
+      "deleteTitle": "{count, plural, =1 {卸载 # 个技能？} other {卸载 # 个技能？}}",
+      "deleteDescription": "{count, plural, =1 {这会为所有有权访问的人移除所选的 # 个技能。此操作无法撤销。} other {这会为所有有权访问的人移除所选的 # 个技能。此操作无法撤销。}}",
+      "deleteOneTitle": "卸载 {name}？",
+      "deleteOneDescription": "这会为所有有权访问的人移除该技能。此操作无法撤销。",
       "shareTitle": "{count, plural, one {更新 # 个技能的访问权限} other {更新 # 个技能的访问权限}}",
       "shareDescription": "将这些更改应用于每个所选技能。未更改的设置将保留当前值。",
       "unchanged": "保持不变",
@@ -16236,7 +16225,8 @@
         "title": "发布后无法撤销",
         "description": "应用后，组织中的所有人都可以使用所选技能。已发布的技能无法再设为私有。只有组织级技能管理员可以删除它们。"
       },
-      "skipped": "{count, plural, other {已跳过 # 个你无法开启或关闭的技能}}"
+      "skipped": "{count, plural, other {已跳过 # 个你无法开启或关闭的技能}}",
+      "editSharing": "编辑共享"
     },
     "reviewRequests": {
       "title": "发布请求",
@@ -16288,9 +16278,9 @@
         "description": "已隐藏。成员无法找到或开启。"
       },
       "inherit": {
-        "label": "{scope, select, group {组织设置} other {默认访问权限}}",
-        "labelWithPolicy": "{scope, select, group {组织设置（{policy}）} other {默认访问权限（{policy}）}}",
-        "description": "{scope, select, group {没有群组设置。群组使用组织设置。} other {没有自己的设置。即使管理员更改了默认访问，技能也会使用它。}}"
+        "label": "{scope, select, group {与所有人相同} other {默认访问权限}}",
+        "labelWithPolicy": "{scope, select, group {与所有人相同（{policy}）} other {默认访问权限（{policy}）}}",
+        "description": "{scope, select, group {没有群组设置。该群组使用与所有人相同的设置。} other {没有自己的设置。即使管理员更改了默认访问，技能也会使用它。}}"
       }
     },
     "groups": {
@@ -16298,7 +16288,7 @@
         "placeholder": "按群组筛选",
         "all": "所有群组"
       },
-      "card": "群组：{groups}",
+      "title": "群组",
       "entry": "{name}：{policy}"
     },
     "limit": {
@@ -16319,7 +16309,6 @@
         "audience": "受众"
       },
       "organizationLibrary": "组织库",
-      "noOwner": "无所有者",
       "version": "v{current}{published, select, none {} other { · v{published} 已上线}}",
       "private": "仅所有者",
       "shared": "与用户或群组共享",
@@ -16327,7 +16316,8 @@
       "menu": "{name} 的更多操作",
       "share": "共享",
       "delete": "删除",
-      "select": "选择 {name}"
+      "select": "选择 {name}",
+      "viewDetails": "查看详情"
     },
     "takenName": {
       "title": "名称",
@@ -16364,16 +16354,17 @@
           "notUsed": "Onyx 不使用的部分"
         },
         "skills": {
-          "off": "已关闭",
-          "invalid": "无效",
-          "read": "阅读",
           "readAriaLabel": "阅读技能 {name}",
           "readFailed": "无法读取此技能。",
-          "noInstructions": "此技能没有说明。"
+          "noInstructions": "此技能没有说明。",
+          "kind": "技能",
+          "sourceUploaded": "属于 {plugin} · 已上传的插件",
+          "sourceSynced": "属于 {plugin} · 从 GitHub 同步",
+          "editUploaded": "属于 {plugin}。如需更改，请上传 {plugin} 的新版本。",
+          "editSynced": "从 GitHub 上的 {repository} 同步。请在那里更改。"
         },
         "switch": {
           "title": "使用此插件",
-          "label": "使用 {name}",
           "required": "管理员已将此插件设为必需。你无法将其关闭。",
           "unavailable": "你无法开启或关闭此插件。"
         },
@@ -16390,11 +16381,6 @@
           "pending": "正在删除…",
           "done": "已删除 {name}。",
           "failed": "无法删除插件。"
-        },
-        "managed": {
-          "title": "由 {name} 市场管理",
-          "description": "Onyx 从 {repository} 同步此插件。请在 GitHub 中更改，然后同步市场。",
-          "open": "打开市场"
         }
       },
       "connection": {
@@ -16430,18 +16416,22 @@
         }
       },
       "alwaysAllow": {
-        "description": "管理员设置每个操作的运行方式。开启“不要询问我”后，需要审批的操作将直接运行，不再提示。",
         "loadFailed": "无法加载操作。",
         "saveFailed": "无法保存。请重试。",
         "alwaysAsks": "Onyx 会为每个此类请求请求审批。",
-        "switch": {
-          "label": "不要就 {name} 询问我",
-          "visibleLabel": "不要询问我"
-        },
         "retry": {
           "label": "重试"
         },
-        "readOnlyDescription": "管理员设置每个操作的运行方式。"
+        "title": "操作",
+        "groups": {
+          "read": "读取",
+          "write": "写入"
+        },
+        "setAll": {
+          "label": "全部设置"
+        },
+        "choice": "{name} 的运行方式",
+        "blocked": "{count, plural, other {管理员已阻止 # 个操作。}}"
       },
       "oauthCallback": {
         "processing": "正在连接你的账户…",
@@ -16500,7 +16490,6 @@
         "no_access": "无访问权限",
         "turned_off": "管理员已关闭",
         "not_added": "未添加",
-        "more_than_one": "多个匹配",
         "not_supported": "不支持"
       },
       "note": {
@@ -16521,6 +16510,11 @@
         "variable": "URL 使用了变量。Onyx 不会填充变量。",
         "credential": "URL 中包含凭据。Onyx 不会保存它。",
         "invalid": "URL 不是有效的 http 或 https URL。"
+      },
+      "label": "集成",
+      "columns": {
+        "name": "名称",
+        "status": "状态"
       }
     },
     "upload": {
@@ -16609,9 +16603,9 @@
         "version": "v{version}",
         "willInstall": "将安装",
         "skills": "{count, plural, one {技能} other {技能}}：{names}",
-        "remoteSource": "来自 {repository}",
         "showUnusable": "{count, plural, one {显示 # 个 Onyx 无法使用的条目} other {显示 # 个 Onyx 无法使用的条目}}",
-        "hideUnusable": "隐藏 Onyx 无法使用的条目"
+        "hideUnusable": "隐藏 Onyx 无法使用的条目",
+        "remoteSource": "来自 {repository}"
       },
       "add": {
         "menuItem": "添加市场",
@@ -16705,17 +16699,17 @@
         "failed": "无法替换登录。"
       },
       "remove": {
-        "label": "移除",
-        "title": "移除 {name}？",
-        "description": "这将删除市场及{count, plural, =1 {其插件} other {其 # 个插件}}。成员将失去这些插件。",
-        "listLabel": "要删除的插件",
+        "label": "卸载",
+        "title": "卸载 {name}？",
+        "description": "这将卸载市场及{count, plural, =1 {其插件} other {其 # 个插件}}。成员将失去这些插件。",
+        "listLabel": "要卸载的插件",
         "noPlugins": "此市场没有插件。",
-        "confirm": "移除",
-        "done": "已移除 {name}。",
-        "failed": "无法移除市场。",
+        "confirm": "卸载",
+        "done": "已卸载 {name}。",
+        "failed": "无法卸载市场。",
         "loadFailed": "无法加载此插件市场的插件。",
         "retry": "重试",
-        "personalDescription": "这将删除市场及{count, plural, =1 {其插件} other {其 # 个插件}}。您将失去这些插件。"
+        "personalDescription": "这将卸载市场及{count, plural, =1 {其插件} other {其 # 个插件}}。您将失去这些插件。"
       },
       "detail": {
         "title": "市场",
@@ -16738,18 +16732,30 @@
       "errors": {
         "rateLimited": "已达到 GitHub API 速率限制。请几分钟后重试。连接 GitHub 可提高限制。",
         "rateLimitedUntil": "已达到 GitHub API 速率限制。将在 {time} 重置。连接 GitHub 可提高限制。"
-      }
+      },
+      "entries": {
+        "column": "条目",
+        "statusColumn": "状态",
+        "search": "搜索条目",
+        "all": "全部",
+        "filter": "{label}（{count}）",
+        "tableLabel": "条目",
+        "noMatches": "没有与搜索匹配的条目。",
+        "filterLabel": "按状态筛选"
+      },
+      "search": "搜索市场",
+      "copyLink": "复制 GitHub 链接"
     },
     "bulk": {
       "updated": "{count, plural, one {已更新 # 个插件} other {已更新 # 个插件}}",
       "failed": "无法更新插件。请重试。",
       "partialFailure": "{count, plural, one {# 个插件未能更新} other {# 个插件未能更新}}",
-      "deleted": "{count, plural, one {已删除 # 个插件} other {已删除 # 个插件}}",
-      "deleteFailure": "{count, plural, one {# 个插件未能删除} other {# 个插件未能删除}}",
-      "deleteTitle": "{count, plural, one {删除 # 个插件？} other {删除 # 个插件？}}",
-      "deleteDescription": "{count, plural, =1 {这会为所有有访问权限的人删除所选插件。此操作无法撤销。} other {这会为所有有访问权限的人删除全部 # 个所选插件。此操作无法撤销。}}",
-      "deleteOneTitle": "删除 {name}？",
-      "deleteOneDescription": "这会为所有有访问权限的人删除此插件。此操作无法撤销。",
+      "deleted": "{count, plural, =1 {已卸载 # 个插件} other {已卸载 # 个插件}}",
+      "deleteFailure": "{count, plural, =1 {# 个插件无法卸载} other {# 个插件无法卸载}}",
+      "deleteTitle": "{count, plural, =1 {卸载 # 个插件？} other {卸载 # 个插件？}}",
+      "deleteDescription": "{count, plural, =1 {这会为所有有权访问的人移除所选的 # 个插件。此操作无法撤销。} other {这会为所有有权访问的人移除所选的 # 个插件。此操作无法撤销。}}",
+      "deleteOneTitle": "卸载 {name}？",
+      "deleteOneDescription": "这会为所有有权访问的人移除该插件。此操作无法撤销。",
       "shareTitle": "{count, plural, one {更新 # 个插件的访问权限} other {更新 # 个插件的访问权限}}",
       "shareDescription": "将这些更改应用于每个所选插件。未更改的设置将保留当前值。",
       "addAccessDescription": "将这些人员和群组添加到每个所选插件。列出的人员和群组将获得所选权限。其他人保持当前访问权限不变。",
@@ -16801,9 +16807,7 @@
         "reason": "已被管理员关闭。"
       },
       "switch": {
-        "label": "使用 {name}",
-        "required": "管理员已将此集成设为必需。你无法将其关闭。",
-        "failed": "无法更改集成。"
+        "required": "管理员已将此集成设为必需。你无法将其关闭。"
       }
     },
     "menu": {
@@ -16816,7 +16820,15 @@
         "confirmMessage": "之后组织中的每个用户都可以开启它。管理员设置其安装设置。你共享过的人保留访问权限。",
         "done": "{name} 现已对组织可用。",
         "failed": "无法发布集成。"
-      }
+      },
+      "toggle": {
+        "on": "安装",
+        "off": "卸载",
+        "failed": "无法更改该集成。",
+        "onLabel": "安装 {name}",
+        "offLabel": "卸载 {name}"
+      },
+      "disconnect": "断开连接"
     },
     "requiredGate": {
       "title": "连接您的工作工具",
@@ -16829,6 +16841,17 @@
       "continue": "继续",
       "signOut": "退出登录",
       "signOutFailed": "无法退出登录，请重试。"
+    },
+    "accessMode": {
+      "shared": {
+        "label": "共享访问",
+        "tooltip": "所有成员共享一个连接"
+      },
+      "individual": {
+        "label": "个人访问",
+        "tooltip": "每位成员连接自己的账号"
+      },
+      "none": "无需登录"
     }
   },
   "customize": {
@@ -16843,8 +16866,8 @@
       "filter": {
         "label": "筛选",
         "all": "所有技能",
-        "on": "已开启",
-        "off": "已关闭"
+        "on": "已安装",
+        "off": "未安装"
       },
       "add": {
         "label": "添加",
@@ -16859,20 +16882,19 @@
         "shared": "与你共享",
         "builtin": "内置",
         "marketplace": "来自市场",
-        "private": "其他用户私有"
+        "private": "其他用户私有",
+        "plugins": "来自插件"
       },
       "source": {
         "mine": "由你",
         "organization": "来自你的组织",
-        "sharedBy": "由 {email} 共享",
         "shared": "与你共享",
         "builtin": "内置",
         "marketplace": "来自 {name}（{scope, select, personal {个人} other {公司}}）",
-        "privateTo": "{email} 私有"
+        "plugin": "来自 {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "off": "已关闭",
         "required": "必需",
         "pending": "待审核",
         "invalid": "无效"
@@ -16880,10 +16902,9 @@
       "open": "打开 {name}",
       "menu": {
         "label": "{name} 的更多操作",
-        "turnOn": "开启",
-        "turnOff": "关闭",
-        "share": "共享",
-        "remove": "移除"
+        "install": "安装",
+        "uninstall": "卸载",
+        "share": "共享"
       },
       "empty": {
         "title": "还没有技能",
@@ -16893,20 +16914,15 @@
         "title": "没有匹配的技能",
         "description": "请尝试其他搜索或筛选条件。",
         "clear": "显示所有技能"
-      }
+      },
+      "available": {
+        "none": "你已安装所有可用的技能。"
+      },
+      "adminSettings": "管理你组织的技能"
     },
     "integrations": {
       "title": "集成",
       "loadFailed": "无法加载你的集成。",
-      "columns": {
-        "name": "集成",
-        "type": "类型",
-        "authorization": "授权",
-        "status": "状态"
-      },
-      "status": {
-        "connected": "已连接"
-      },
       "open": "打开 {name}",
       "empty": {
         "title": "还没有集成",
@@ -16915,7 +16931,46 @@
       },
       "noMatches": {
         "title": "没有匹配的集成",
-        "description": "请尝试其他搜索。"
+        "description": "请尝试其他搜索。",
+        "clear": "显示所有集成"
+      },
+      "row": {
+        "required": "必需",
+        "status": {
+          "notSetUp": "正在等待管理员",
+          "off": "未安装",
+          "forYou": "已为你安装",
+          "forOrganization": "已为你的组织安装"
+        },
+        "using": {
+          "shared": {
+            "label": " · 使用<access>共享访问</access>",
+            "tooltip": "所有成员共享一个连接"
+          },
+          "individual": {
+            "label": " · 使用<access>个人访问</access>",
+            "tooltip": "每位成员连接自己的账号"
+          }
+        }
+      },
+      "catalog": {
+        "add": "添加 {name}",
+        "source": {
+          "shared": "由 {owner} 共享"
+        },
+        "groups": {
+          "onyx": "Onyx"
+        }
+      },
+      "adminSettings": "管理你所在组织的集成",
+      "showAll": "全部显示 ({count})",
+      "showLess": "收起",
+      "kind": {
+        "mcp_server": "MCP",
+        "openapi": "API",
+        "graphql": "GraphQL",
+        "preset": "应用",
+        "custom": "应用"
       }
     },
     "plugins": {
@@ -16933,23 +16988,22 @@
         "clear": "显示所有插件"
       },
       "integrations": "{needed} 个集成中有 {available} 个可用",
+      "available": {
+        "none": "你已安装所有可用的插件。"
+      },
+      "manageMarketplaces": "管理市场",
+      "adminSettings": "管理你组织的插件",
       "nameInUse": "未加载：{name} 已被 {plugin}（{source}）使用"
     },
     "skillPage": {
       "title": "技能",
-      "back": "技能",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} 已对你的组织上线}} · 更新于 {updated}",
       "ownerYou": "由你",
       "ownerEmail": "由 {email}",
       "ownerYouTitle": "你",
-      "fromOrganization": "来自组织库",
-      "copyLink": "复制链接",
       "share": "共享",
       "menu": "更多",
       "edit": "编辑",
-      "remove": "移除",
-      "add": "添加",
-      "switch": "使用 {name}",
       "loadFailed": "你无法使用此技能。",
       "tabs": {
         "overview": "概览",
@@ -16966,7 +17020,6 @@
         "tools": "集成和操作",
         "instructionsOnly": "仅为代理添加说明"
       },
-      "backAdmin": "技能清单",
       "contents": {
         "version": "{name} v{version} · 当前",
         "edit": "编辑",
@@ -16987,31 +17040,26 @@
         "loadFailed": "无法加载此技能的内容。",
         "retry": "重试",
         "reloadFailed": "无法加载最新版本。你的更改已保留。请再次尝试重新加载。"
-      },
-      "required": {
-        "label": "必需",
-        "tooltip": "你的管理员要求使用此技能，因此你无法将其关闭。"
       }
     },
     "integrationPage": {
       "title": "集成",
-      "back": "集成",
       "loadFailed": "你无法使用此集成。",
-      "tabs": {
-        "overview": "概览",
-        "actions": "操作"
-      },
       "overview": {
         "type": "类型",
         "signIn": "登录",
         "url": "服务器 URL",
         "owner": "所有者",
-        "organization": "组织",
-        "switch": {
-          "title": "使用此集成",
-          "description": "开启后，你可以在对话中使用它。",
-          "required": "管理员已将此集成设为必需。你无法将其关闭。"
-        }
+        "organization": "组织"
+      },
+      "connection": "连接",
+      "access": {
+        "required": "管理员要求使用"
+      },
+      "advanced": "高级",
+      "usedBy": {
+        "title": "被 {count, plural, other {# 个插件}} 使用",
+        "open": "打开 {name}"
       }
     },
     "pluginPage": {
@@ -17020,7 +17068,21 @@
         "integrations": "集成 · {count}"
       }
     },
-    "search": "搜索"
+    "search": "搜索",
+    "drawer": {
+      "create": "创建",
+      "backTo": "返回{name}"
+    },
+    "installed": {
+      "link": "已安装（{count}）",
+      "empty": "尚未安装任何内容。",
+      "title": "已安装",
+      "viewAll": "查看全部 ({count})"
+    },
+    "catalog": {
+      "all": "全部",
+      "install": "安装 {name}"
+    }
   },
   "scheduledTasks": {
     "unviewedResults": "新结果",
