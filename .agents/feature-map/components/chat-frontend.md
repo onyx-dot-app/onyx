@@ -1231,8 +1231,8 @@ load for debugging.
 There are two fixed sequences in `web/src/lib/onboarding/constants.ts`:
 `ADMIN_STEPS` (intro, name, connect LLM, optional setup, finish) and
 `MEMBER_STEPS` (intro, name, finish). Unless it was finished or dismissed, a
-user without a name always gets onboarding; otherwise, only an admin with no
-provider and no chat sessions does.
+user without a name always gets onboarding; otherwise, an admin with saved
+progress, or with no provider and no chat sessions, does.
 Without saved progress, either flow starts at the intro: a step is never skipped
 because it is already done (Connect LLM then shows done, with Next on). Only a
 saved step resumes mid-way.
