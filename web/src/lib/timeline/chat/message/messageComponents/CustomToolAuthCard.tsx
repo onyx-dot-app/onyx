@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { useNavigation } from "@opal/navigation";
-import { useAvailableTools } from "@/lib/tools/hooks";
+import { useToolIntegration } from "@/lib/integrations/hooks";
 import { integrationHref } from "@/lib/customize/paths";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { SvgArrowExchange } from "@opal/icons";
@@ -17,11 +17,9 @@ interface CustomToolAuthCardProps {
   integrationId: number | null;
 }
 
-/** A tool call that needs the user's sign-in. Connect opens the tool's
- * integration: the one the call names (an app tool), else the one the tool
- * list gives for the tool ID. The card
- * reads the integration statuses again, so the chat's connect prompt shows
- * the connection that failed. */
+/** A tool call that needs the user's sign-in. The card names the call's
+ * integration and Connect opens it. It reads the integration statuses again,
+ * so the chat's connect prompt shows the connection that failed. */
 function CustomToolAuthCard({
   toolName,
   toolId,
@@ -29,22 +27,23 @@ function CustomToolAuthCard({
 }: CustomToolAuthCardProps) {
   const t = useTranslations("chat.messages");
   const navigation = useNavigation();
-  const { tools } = useAvailableTools();
   const { mutate } = useSWRConfig();
   useEffect(() => {
     void mutate(SWR_KEYS.integrations);
   }, [mutate]);
-  const integrationId =
-    appIntegrationId ??
-    tools.find((tool) => tool.id === toolId)?.integration_id;
-  if (integrationId === undefined || integrationId === null) return null;
+  const { integrationId, integration } = useToolIntegration(
+    toolId,
+    appIntegrationId
+  );
+  if (integrationId === null) return null;
+  const name = integration?.name ?? toolName;
 
   return (
     <MessageCard
       outerPadding={1}
       innerPadding={1}
-      title={t("customToolAuth.card.title", { toolName })}
-      description={t("customToolAuth.card.description", { toolName })}
+      title={t("customToolAuth.card.title", { toolName: name })}
+      description={t("customToolAuth.card.description", { toolName: name })}
       rightChildren={
         <Button
           prominence="primary"

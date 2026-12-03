@@ -40,6 +40,24 @@ function authError(
 }
 
 describe("useAuthErrors", () => {
+  it("reports one card for two tools of one integration", () => {
+    const packets = [
+      ...authError(0, "mcp__3__github__create_issue", "Create issue", null, 12),
+      ...authError(1, "mcp__3__github__get_me", "Get me", null, 12),
+    ];
+
+    const { result } = renderHook(() => useAuthErrors(packets));
+
+    expect(result.current).toEqual([
+      {
+        turnIndex: 0,
+        toolName: "Create issue",
+        toolId: null,
+        integrationId: 12,
+      },
+    ]);
+  });
+
   it("reports each tool without an ID once, keyed by its qualified name", () => {
     const packets = [
       ...authError(0, "mcp__3__github__create_issue", "Create issue", null),

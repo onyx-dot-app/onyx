@@ -3,7 +3,6 @@
 import {
   useState,
   useCallback,
-  useMemo,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -104,16 +103,16 @@ export default function MultiModelResponseView({
   // preferredIndex mirrors the tree's preferred_response_id, which the backend
   // pairs with latest_child: it marks the response the flow continued through.
   // A turn never picked from (e.g. a final multi-model turn) stays unhighlighted.
-  const preferredIndexFromTree = useMemo(() => {
-    if (parentMessage?.preferredResponseId == null) return null;
-    const match = responses.find(
-      (r) => r.messageId === parentMessage.preferredResponseId
-    );
-    return match?.modelIndex ?? null;
-  }, [parentMessage?.preferredResponseId, responses]);
+  const preferredResponseId = parentMessage?.preferredResponseId;
+  const preferredIndexFromTree =
+    preferredResponseId == null
+      ? null
+      : (responses.find((r) => r.messageId === preferredResponseId)
+          ?.modelIndex ?? null);
   const [preferredIndex, setPreferredIndex] = useState<number | null>(
     preferredIndexFromTree
   );
+  const mountedRef = useRef(false);
   // Re-sync when the preference lands after mount (session hydration, or the
   // implicit pick made at send time), scrolling an off-screen pick into view.
   // Deselect's animation owns clearing, so only non-null values sync in.
@@ -136,9 +135,8 @@ export default function MultiModelResponseView({
       });
     }
   }, [preferredIndexFromTree]);
-  // Declared after the sync effect so its mount run still sees false and
-  // skips the scroll for a preference that was already set at mount.
-  const mountedRef = useRef(false);
+  // Runs after the sync effect so the sync effect's mount run still sees false
+  // and skips the scroll for a preference that was already set at mount.
   useEffect(() => {
     mountedRef.current = true;
   }, []);
@@ -180,16 +178,13 @@ export default function MultiModelResponseView({
   // Refs to each panel wrapper: deselect height animation, overflow capping,
   // and the late-pick scroll all read this map.
   const panelElsRef = useRef<Map<number, HTMLDivElement>>(new Map());
-  const setPanelEl = useCallback(
-    (modelIndex: number, el: HTMLDivElement | null) => {
-      if (el) {
-        panelElsRef.current.set(modelIndex, el);
-      } else {
-        panelElsRef.current.delete(modelIndex);
-      }
-    },
-    []
-  );
+  const setPanelEl = (modelIndex: number, el: HTMLDivElement | null) => {
+    if (el) {
+      panelElsRef.current.set(modelIndex, el);
+    } else {
+      panelElsRef.current.delete(modelIndex);
+    }
+  };
 
   useLayoutEffect(() => {
     if (!rootEl) return;
@@ -254,15 +249,11 @@ export default function MultiModelResponseView({
     };
   }, []);
 
-  const isGenerating = useMemo(
-    () => responses.some((r) => r.isGenerating),
-    [responses]
-  );
+  const isGenerating = responses.some((r) => r.isGenerating);
 
   // Non-hidden responses — used for layout width decisions and selection-mode gating
-  const visibleResponses = useMemo(
-    () => responses.filter((r) => !hiddenPanels.has(r.modelIndex)),
-    [responses, hiddenPanels]
+  const visibleResponses = responses.filter(
+    (r) => !hiddenPanels.has(r.modelIndex)
   );
 
   // Carousel below the small-screen breakpoint (one step above the sidebar
@@ -279,24 +270,21 @@ export default function MultiModelResponseView({
     containerW > 0 &&
     (isSmallScreen || containerW < requiredSideBySideW);
 
-  const toggleVisibility = useCallback(
-    (modelIndex: number) => {
-      setHiddenPanels((prev) => {
-        const next = new Set(prev);
-        if (next.has(modelIndex)) {
-          next.delete(modelIndex);
-        } else {
-          // Don't hide the last visible panel
-          const visibleCount = responses.length - next.size;
-          if (visibleCount <= 1) return prev;
-          next.add(modelIndex);
-        }
-        onHiddenPanelsChange?.(next);
-        return next;
-      });
-    },
-    [responses.length, onHiddenPanelsChange]
-  );
+  const toggleVisibility = (modelIndex: number) => {
+    setHiddenPanels((prev) => {
+      const next = new Set(prev);
+      if (next.has(modelIndex)) {
+        next.delete(modelIndex);
+      } else {
+        // Don't hide the last visible panel
+        const visibleCount = responses.length - next.size;
+        if (visibleCount <= 1) return prev;
+        next.add(modelIndex);
+      }
+      onHiddenPanelsChange?.(next);
+      return next;
+    });
+  };
 
   const { mutate: mutateCache } = useSWRConfig();
   const updateSessionMessageTree = useChatSessionStore(
@@ -306,89 +294,76 @@ export default function MultiModelResponseView({
     (state) => state.currentSessionId
   );
 
-  const handleSelectPreferred = useCallback(
-    (modelIndex: number) => {
-      if (isGenerating || selectionDisabled) return;
+  const handleSelectPreferred = (modelIndex: number) => {
+    if (isGenerating || selectionDisabled) return;
 
-      // Cancel any pending deselect animation so it doesn't overwrite this selection
-      if (deselectTimeoutRef.current !== null) {
-        clearTimeout(deselectTimeoutRef.current);
-        deselectTimeoutRef.current = null;
-        setSelectionExiting(false);
-      }
+    // Cancel any pending deselect animation so it doesn't overwrite this selection
+    if (deselectTimeoutRef.current !== null) {
+      clearTimeout(deselectTimeoutRef.current);
+      deselectTimeoutRef.current = null;
+      setSelectionExiting(false);
+    }
 
-      // Only freeze scroll when entering selection mode for the first time.
-      // When switching preferred within selection mode, panels are already
-      // capped and the track just slides — no height changes to worry about.
-      const alreadyInSelection = preferredIndex !== null;
-      if (!alreadyInSelection && !showNarrowCarousel) {
-        const scrollContainer = trackContainerElRef.current?.closest(
-          "[data-chat-scroll]"
-        ) as HTMLElement | null;
-        const scrollTop = scrollContainer?.scrollTop ?? 0;
-        if (scrollContainer) scrollContainer.style.overflow = "hidden";
+    // Only freeze scroll when entering selection mode for the first time.
+    // When switching preferred within selection mode, panels are already
+    // capped and the track just slides — no height changes to worry about.
+    const alreadyInSelection = preferredIndex !== null;
+    if (!alreadyInSelection && !showNarrowCarousel) {
+      const scrollContainer = trackContainerElRef.current?.closest(
+        "[data-chat-scroll]"
+      ) as HTMLElement | null;
+      const scrollTop = scrollContainer?.scrollTop ?? 0;
+      if (scrollContainer) scrollContainer.style.overflow = "hidden";
 
-        setTimeout(() => {
-          if (scrollContainer) {
-            scrollContainer.scrollTop = scrollTop;
+      setTimeout(() => {
+        if (scrollContainer) {
+          scrollContainer.scrollTop = scrollTop;
+          requestAnimationFrame(() => {
             requestAnimationFrame(() => {
-              requestAnimationFrame(() => {
-                if (scrollContainer) {
-                  scrollContainer.scrollTop = scrollTop;
-                  scrollContainer.style.overflow = "";
-                }
-              });
+              if (scrollContainer) {
+                scrollContainer.scrollTop = scrollTop;
+                scrollContainer.style.overflow = "";
+              }
             });
-          }
-        }, 450);
-      }
-
-      setPreferredIndex(modelIndex);
-      const response = responses.find((r) => r.modelIndex === modelIndex);
-      if (!response) return;
-
-      if (parentMessage?.messageId && response.messageId && currentSessionId) {
-        void setPreferredResponse(parentMessage.messageId, response.messageId)
-          .then((saved) => {
-            if (!saved.ok) {
-              throw new Error(
-                `Preferred response selection failed: ${saved.status}`
-              );
-            }
-            return mutateCache(SWR_KEYS.chatSessionStatus(currentSessionId));
-          })
-          .catch((err) =>
-            console.error("Failed to persist preferred response:", err)
-          );
-
-        const tree = useChatSessionStore
-          .getState()
-          .sessions.get(currentSessionId)?.messageTree;
-        const updated =
-          tree && applyPreferredResponse(tree, parentMessage.nodeId, response);
-        if (updated) {
-          updateSessionMessageTree(currentSessionId, updated);
+          });
         }
+      }, 450);
+    }
+
+    setPreferredIndex(modelIndex);
+    const response = responses.find((r) => r.modelIndex === modelIndex);
+    if (!response) return;
+
+    if (parentMessage?.messageId && response.messageId && currentSessionId) {
+      void setPreferredResponse(parentMessage.messageId, response.messageId)
+        .then((saved) => {
+          if (!saved.ok) {
+            throw new Error(
+              `Preferred response selection failed: ${saved.status}`
+            );
+          }
+          return mutateCache(SWR_KEYS.chatSessionStatus(currentSessionId));
+        })
+        .catch((err) =>
+          console.error("Failed to persist preferred response:", err)
+        );
+
+      const tree = useChatSessionStore
+        .getState()
+        .sessions.get(currentSessionId)?.messageTree;
+      const updated =
+        tree && applyPreferredResponse(tree, parentMessage.nodeId, response);
+      if (updated) {
+        updateSessionMessageTree(currentSessionId, updated);
       }
-    },
-    [
-      isGenerating,
-      selectionDisabled,
-      responses,
-      preferredIndex,
-      showNarrowCarousel,
-      parentMessage,
-      currentSessionId,
-      updateSessionMessageTree,
-      mutateCache,
-    ]
-  );
+    }
+  };
 
   // NOTE: Deselect only clears the local tree — no backend call to clear
   // preferred_response_id. The SetPreferredResponseRequest model doesn't
   // accept null. A backend endpoint for clearing preference would be needed
   // if deselect should persist across reloads.
-  const clearPreferredInTree = useCallback(() => {
+  const clearPreferredInTree = () => {
     if (!parentMessage || !currentSessionId) return;
     const tree = useChatSessionStore
       .getState()
@@ -398,9 +373,9 @@ export default function MultiModelResponseView({
     if (updated) {
       updateSessionMessageTree(currentSessionId, updated);
     }
-  }, [parentMessage, currentSessionId, updateSessionMessageTree]);
+  };
 
-  const handleDeselectPreferred = useCallback(() => {
+  const handleDeselectPreferred = () => {
     // The carousel keeps every card in place, so the chip just toggles off.
     // None of the selection layout's exit choreography applies.
     if (showNarrowCarousel) {
@@ -471,7 +446,14 @@ export default function MultiModelResponseView({
 
       clearPreferredInTree();
     }, 450);
-  }, [showNarrowCarousel, clearPreferredInTree, preferredIndex, hiddenPanels]);
+  };
+
+  // Track whether selection mode was ever entered — once it has been,
+  // we stay in the selection layout (even after deselect) to avoid a
+  // jarring DOM swap between the two layout strategies.
+  const [hasEnteredSelection, setHasEnteredSelection] = useState(
+    () => preferredIndex !== null
+  );
 
   // Clear preferred selection when generation starts
   // Reset selection state when generation restarts
@@ -486,13 +468,6 @@ export default function MultiModelResponseView({
   // Find preferred panel position — used for both the selection guard and carousel layout
   const preferredIdx = responses.findIndex(
     (r) => r.modelIndex === preferredIndex
-  );
-
-  // Track whether selection mode was ever entered — once it has been,
-  // we stay in the selection layout (even after deselect) to avoid a
-  // jarring DOM swap between the two layout strategies.
-  const [hasEnteredSelection, setHasEnteredSelection] = useState(
-    () => preferredIndex !== null
   );
 
   const isActivelySelected =
@@ -559,10 +534,10 @@ export default function MultiModelResponseView({
   // The track transform animates only for arrow navigation. Entry snaps and
   // resizes reposition instantly so crossing the break never plays a slide.
   const [carouselSliding, setCarouselSliding] = useState(false);
-  const navToCarouselPos = useCallback((pos: number) => {
+  const navToCarouselPos = (pos: number) => {
     setCarouselSliding(!prefersReducedMotion());
     setCarouselPos(pos);
-  }, []);
+  };
   // Breaking into the carousel keeps continuity with the wide layout: land on
   // the preferred card when one exists, else keep the last carousel position.
   const wasNarrowRef = useRef(showNarrowCarousel);
@@ -592,59 +567,43 @@ export default function MultiModelResponseView({
   }, [readOnly, parentNodeId, showNarrowCarousel, currentCarouselMessageId]);
 
   // Build panel props — isHidden reflects actual hidden state
-  const buildPanelProps = useCallback(
-    (response: MultiModelResponse, isNonPreferred: boolean) => ({
-      provider: response.provider,
-      modelName: response.modelName,
-      displayName: response.displayName,
-      isPreferred: preferredIndex === response.modelIndex,
-      isHidden: hiddenPanels.has(response.modelIndex),
-      isNonPreferredInSelection: isNonPreferred,
-      readOnly,
-      onSelect: () => handleSelectPreferred(response.modelIndex),
-      onDeselect: handleDeselectPreferred,
-      onToggleVisibility: () => toggleVisibility(response.modelIndex),
-      agentMessageProps: {
-        rawPackets: response.packets,
-        packetCount: response.packetCount,
-        timeSent: response.timeSent,
-        chatState,
-        nodeId: response.nodeId,
-        messageId: response.messageId,
-        currentFeedback: response.currentFeedback,
-        llmManager,
-        otherMessagesCanSwitchTo,
-        onMessageSelection,
-        onRegenerate,
-        parentMessage,
-        alwaysShowFooter,
-      },
-      errorMessage: response.errorMessage,
-      errorCode: response.errorCode,
-      isRetryable: response.isRetryable,
-      errorStackTrace: response.errorStackTrace,
-      errorDetails: response.errorDetails,
-      isGenerating,
-      selectionDisabled,
-    }),
-    [
-      preferredIndex,
-      hiddenPanels,
-      readOnly,
-      selectionDisabled,
-      handleSelectPreferred,
-      handleDeselectPreferred,
-      toggleVisibility,
+  const buildPanelProps = (
+    response: MultiModelResponse,
+    isNonPreferred: boolean
+  ) => ({
+    provider: response.provider,
+    modelName: response.modelName,
+    displayName: response.displayName,
+    isPreferred: preferredIndex === response.modelIndex,
+    isHidden: hiddenPanels.has(response.modelIndex),
+    isNonPreferredInSelection: isNonPreferred,
+    readOnly,
+    onSelect: () => handleSelectPreferred(response.modelIndex),
+    onDeselect: handleDeselectPreferred,
+    onToggleVisibility: () => toggleVisibility(response.modelIndex),
+    agentMessageProps: {
+      rawPackets: response.packets,
+      packetCount: response.packetCount,
+      timeSent: response.timeSent,
       chatState,
+      nodeId: response.nodeId,
+      messageId: response.messageId,
+      currentFeedback: response.currentFeedback,
       llmManager,
       otherMessagesCanSwitchTo,
       onMessageSelection,
       onRegenerate,
       parentMessage,
       alwaysShowFooter,
-      isGenerating,
-    ]
-  );
+    },
+    errorMessage: response.errorMessage,
+    errorCode: response.errorCode,
+    isRetryable: response.isRetryable,
+    errorStackTrace: response.errorStackTrace,
+    errorDetails: response.errorDetails,
+    isGenerating,
+    selectionDisabled,
+  });
 
   if (showSelectionMode) {
     // ── Selection Layout (transform-based carousel) ──

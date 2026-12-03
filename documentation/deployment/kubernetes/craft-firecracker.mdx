@@ -92,7 +92,7 @@ sandbox}`. Kubelet does not count microVM memory, so the scheduler must keep oth
 
 | Pool | Labels | Taints | Runs |
 | --- | --- | --- | --- |
-| **Firecracker** | `onyx.app/workload=sandbox`, `onyx.app/kvm=true` | `workload=sandbox:NoSchedule`, `onyx.app/kvm=true:NoSchedule` | The host agent and the preflight check |
+| **Firecracker** | `onyx.app/workload=sandbox`, `onyx.app/kvm=true` | `workload=sandbox:NoSchedule`, `onyx.app/kvm=true:NoSchedule` | The host agent, the preflight check, and the node demand pods (when on) |
 | **Pod sandbox** | `onyx.app/workload=sandbox` | `workload=sandbox:NoSchedule` | Sandbox pods |
 
 <Note>
@@ -106,10 +106,15 @@ sandbox}`. Kubelet does not count microVM memory, so the scheduler must keep oth
   and only on its own node when the service account token names that node. Kubernetes 1.30 and later serve this API.
   The chart adds the policy only when the cluster serves it. If you render the chart with `helm template`,
   add `--api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy`.
-  See [Cluster autoscaler](/deployment/kubernetes/craft-firecracker-operations#cluster-autoscaler).
+  See [Cluster autoscaler](/deployment/kubernetes/craft-firecracker-operations#cluster-autoscaler). {/* depends:
+  chart 0.14.0 (craft.hostAgent.nodeDemand) */} For the same reason,
+  the autoscaler does not add a KVM node for microVMs. To add KVM nodes for microVM demand,
+  set `craft.hostAgent.nodeDemand.enabled=true`. The maximum size of the node group is then the limit.
+  See [Add KVM nodes for microVM
+  demand](/deployment/kubernetes/craft-firecracker-operations#add-kvm-nodes-for-microvm-demand).
 </Note>
 
-Only the host agent and the preflight check tolerate the `onyx.app/kvm` taint.
+Only the host agent, the preflight check, and the node demand pods tolerate the `onyx.app/kvm` taint.
 The chart refuses a `sandboxPod.tolerations` value that tolerates it.
 
 The Onyx Terraform modules make the Firecracker pool by default, and the pod sandbox pool when you ask for it.
@@ -647,6 +652,9 @@ Sessions that need a microVM cannot start until you turn Firecracker on again.
 
   <Accordion title="Sessions fail with CAPACITY errors">
     `CAPACITY_MEMORY`, `CAPACITY_DISK`, or `CAPACITY_VM_SLOTS` means that all KVM nodes are full. Add nodes.
+    For `CAPACITY_VM_SLOTS`,
+    you can also let microVM demand add them with [node
+    demand](/deployment/kubernetes/craft-firecracker-operations#add-kvm-nodes-for-microvm-demand).
     See [CraftFcAdmissionRefusals](/deployment/kubernetes/craft-firecracker-operations#craftfcadmissionrefusals).
   </Accordion>
 

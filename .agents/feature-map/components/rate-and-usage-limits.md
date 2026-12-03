@@ -47,6 +47,7 @@ which one you are touching before you change it.
 | API key and PAT call cap | One tenant usage limit, counted per request | Tenant | `tenant_usage_counter` row for `api_calls` | `check_api_key_usage` |
 | HTTP rate limits | Requests to the auth and OAuth provider routers, and to chat feedback | IP and User-Agent, or user | Redis (`fastapi_limiter`) | `get_auth_rate_limiters`, `get_feedback_rate_limiters` |
 | Signup and invite limits | Scripted abuse on cloud | IP, admin, tenant | Cache backend, plus `tenant_invite_counter` | `enforce_signup_rate_limit`, `enforce_invite_rate_limit` |
+| Sandbox fair-use limits | Starts of chat sandboxes on cloud, by the sandboxes already running ([[craft-sandboxes]]) | Tenant by billing tier; all non-paying tenants when the share is on | Cache backend sets | `sandbox_start_admission` |
 
 Its neighbours own:
 - [[observability]]: the tracing pipeline that writes `user_usage`.
@@ -305,8 +306,9 @@ rejected signup attempt still counts.
     key is exempt.
 11. `control-plane-failure-directions` **The two control-plane reads fail in
     opposite directions.** When the trial status cannot be read,
-    `backend/ee/onyx/server/usage_limits.py:is_tenant_on_trial` treats the tenant
-    as a trial, which has the lower limits. The status is cached per tenant
+    `backend/ee/onyx/server/usage_limits.py:get_tenant_billing_plan` treats the
+    tenant as a trial, which has the lower limits. `is_tenant_on_trial` and the
+    sandbox fair-use tier both derive from that plan. The status is cached per tenant
     (`backend/ee/onyx/server/billing/billing_cache.py`), and
     [[billing#invalidate-billing-cache]] says which call clears it. When the
     override fetch fails and no earlier fetch succeeded,

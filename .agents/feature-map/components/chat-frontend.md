@@ -953,9 +953,11 @@ command step names its program (`web/src/lib/timeline/chat/commandProgramName.ts
 A reasoning step shows the title of its latest section, a bold line or a
 heading (`reasoningPreview`), or "Thinking" before the first title. Its own
 step card also shows this title while it streams. The
-collapsed run card shows this header while it works. Once done, it reads
-"Worked for {duration}", also after a stop: the answer's own notice says it
-stopped. Only the response's first run uses the response's start and
+collapsed run card shows this header while it works. Once done, its title
+says what the run did by kind, in the order the run first did each ("Searched
+the web, ran 2 commands", `runStepKind`), with the duration beside the step
+count. A run with no step of a known kind reads "Worked for {duration}". The
+title is the same after a stop: the answer's own notice says it stopped. Only the response's first run uses the response's start and
 duration (`isFirstRun`); a later run times itself. Before
 the first step, the response shows the cursor, not a run card. `TransformedStep.groupKey` keeps the packet group of a step,
 so pacing still knows restored steps. The expanded timeline renders one list
@@ -1148,13 +1150,15 @@ state dot (blue working, green done, red failed or at its limit, grey
 stopped), the name over the current activity (`activity_tool`) or task, the
 state while not completed, the run time or saved duration, and a chevron.
 A single spawn renders as the card alone, with no step header
-(`lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx`, `timelineLayout: "content"`); send and interrupt
-steps keep their header. Consecutive spawns of one turn form one step
+(`lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx`, `timelineLayout: "content"`); send, interrupt and wait
+steps keep their header, which names the agent by the last part of its path, as
+its card does. A wait step has no body. Consecutive spawns of one turn form one step
 (`lib/timeline/chat/transformers.ts:groupSpawnSteps`) that
 `lib/timeline/chat/renderers/agent/AgentGroupRenderer.tsx` draws as T3 Code's
 subagent group: the count, a summary such as "2 working · 1 done · 1 failed"
 (blue while any works, red when any failed), the group's run time, and a
-card per agent.
+card per agent. The group's step is failed only when every spawn failed, and
+works until every spawn call ended (`lib/timeline/chat/transformers.ts:chatStepStatus`).
 The card portals into the page column's
 `activitySlot` (`layouts/chromes/AppWorkspace.tsx`) and pins under the header
 at the chat region's top end, so the header keeps its width and buttons. With
@@ -1295,6 +1299,10 @@ Opening or deleting the chat clears its record. Signing out clears all records.
    same packet objects, and give a rebuilt list new ones.
    `lib/timeline/chat/message/messageComponents/AgentMessage.tsx:AgentMessage` memoizes
    on `packetCount` and the array, because a send mutates its array in place.
+   The React Compiler compares by identity too. `usePacketProcessor` changes
+   `citations`, `citationMap` and `documentMap` in place, so it stays in the
+   compiler `refs` baseline. A compiled `AgentMessage` would show stale citation
+   chips. It does not compile today only because of `nextAnswerRef++` in a map.
 2. `packet-type-web-sets` **A new packet type needs more than an enum entry.**
    [[streaming-protocol]] lists the hand-mirrored places, including
    `findRenderer`. The web client keeps more hand-written sets that switch on

@@ -2286,6 +2286,45 @@ craft:
     scaleDownGuard:
       enabled: true
       grace: 10m
+    # Node demand: the scale-down guard keeps a node with VMs, but VMs are
+    # not pods, so the cluster autoscaler never adds a KVM node for them.
+    # With this on, the chart runs a Deployment of pause pods on the KVM
+    # nodes (one per node, low priority), and the heavy worker sets its
+    # replicas every 30 s to
+    #   clamp(ceil((VM slots in use + headroomVms) / maxVms), minNodes, maxNodes)
+    # over the live nodes that accept new VMs, never below the nodes that run
+    # VMs, plus one for each pause pod on a node that takes no new VM (stale,
+    # or draining with VMs). A pending pause pod makes the autoscaler add a
+    # node; a node without a pause pod and without VMs can go. The node group
+    # maximum is the real cap. The heavy worker's ServiceAccount
+    # (serviceAccount.name, plus craft.extraBoundServiceAccounts) gets "get"
+    # and "patch" on this Deployment's scale, and "list" on pods in the agent
+    # namespace. Needs maxVms above 0, Celery beat and the heavy worker (not
+    # vectorDB.enabled=false), and a cluster autoscaler on the KVM node group.
+    nodeDemand:
+      enabled: false
+      # Free VM slots to keep on top of the slots in use.
+      headroomVms: 30
+      minNodes: 1
+      maxNodes: 1000
+      # Empty = a chart PriorityClass with value `priority`. Keep the value
+      # above the autoscaler --expendable-pods-priority-cutoff (default -10):
+      # pods below it never add nodes.
+      priorityClassName: ""
+      priority: -1
+      image:
+        repository: registry.k8s.io/pause
+        tag: "3.10"
+        pullPolicy: IfNotPresent
+      # They must exist in the agent namespace.
+      imagePullSecrets: []
+      # Small, so a pause pod fits on a new node next to the DaemonSets.
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 16Mi
     # Root drive of the VMs. An init container copies the drive into
     # <dataDir>/rootfs and the agent builds its node template from it at
     # start (--rootfs-dir).

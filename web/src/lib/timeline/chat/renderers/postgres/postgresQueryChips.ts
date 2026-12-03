@@ -110,6 +110,17 @@ export function formatQueryDate(value: string, locale: string): string {
   }).format(date);
 }
 
+const CHAT_HISTORY_TABLES = new Set([
+  "chat_session",
+  "chat_message",
+  "search_doc",
+]);
+
+/** The query reads the user's past chats, not the knowledge base. */
+export function isChatHistoryQuery(query: PostgresToolQuery): boolean {
+  return CHAT_HISTORY_TABLES.has(text(query.table) ?? "");
+}
+
 /** The one hierarchy node the query lists inside, if there is exactly one. */
 export function postgresQueryFolderId(query: PostgresToolQuery): number | null {
   const folder = text(query.parent_hierarchy_node_id) ?? text(query.parent_id);

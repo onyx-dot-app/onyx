@@ -157,6 +157,9 @@ export interface Stop extends BaseObj {
 
 export interface SectionEnd extends BaseObj {
   type: "section_end";
+  /** Set by the client on an end that it adds itself, for a call that a stop
+   * or a later step cut off. The server never sends it. */
+  synthetic?: boolean;
 }
 
 export interface PacketError extends BaseObj {

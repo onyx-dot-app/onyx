@@ -13,14 +13,7 @@ import {
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
 import { Content, SettingsLayouts, Section } from "@opal/layouts";
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { InputTypeIn, Text } from "@opal/components";
 import { useGridNavigation, useHotkey } from "@opal/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
@@ -55,17 +48,14 @@ function SourceTile({
   const t = useTranslations("admin.addConnector");
   const description = t(SOURCE_DESCRIPTION_KEYS[sourceMetadata.internalName]);
 
-  const existingFederatedConnector = useMemo(() => {
-    if (!sourceMetadata.federated || !federatedConnectors) {
-      return null;
-    }
-
-    return federatedConnectors.find(
-      (connector) =>
-        federatedSourceToRegularSource(connector.source) ===
-        sourceMetadata.internalName
-    );
-  }, [sourceMetadata, federatedConnectors]);
+  const existingFederatedConnector =
+    sourceMetadata.federated && federatedConnectors
+      ? federatedConnectors.find(
+          (connector) =>
+            federatedSourceToRegularSource(connector.source) ===
+            sourceMetadata.internalName
+        )
+      : null;
 
   const navigationUrl = existingFederatedConnector
     ? (`/admin/federated/${existingFederatedConnector.id}` as Route)
@@ -83,7 +73,7 @@ function SourceTile({
 export default function ConnectorsPage() {
   const t = useTranslations("admin.addConnector");
   const adminRouteTitle = useAdminRouteTitle();
-  const sources = useMemo(() => listSourceMetadata(), []);
+  const sources = listSourceMetadata();
 
   const [rawSearchTerm, setSearchTerm] = useState("");
   const searchTerm = useDeferredValue(rawSearchTerm);
@@ -100,34 +90,26 @@ export default function ConnectorsPage() {
     }
   }, []);
 
-  const filterSources = useCallback(
-    (sources: SourceMetadata[]) => {
-      if (!searchTerm) return sources;
-      return sources.filter((source) =>
-        sourceMatchesSearch(source, searchTerm)
-      );
-    },
-    [searchTerm]
+  function filterSources(sources: SourceMetadata[]) {
+    if (!searchTerm) return sources;
+    return sources.filter((source) => sourceMatchesSearch(source, searchTerm));
+  }
+
+  const filteredSources = filterSources(sources);
+  const popularSources = sources.filter(
+    (source) =>
+      source.isPopular &&
+      (filteredSources.includes(source) ||
+        source.displayName.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  const popularSources = useMemo(() => {
-    const filtered = filterSources(sources);
-    return sources.filter(
-      (source) =>
-        source.isPopular &&
-        (filtered.includes(source) ||
-          source.displayName.toLowerCase().includes(searchTerm.toLowerCase()))
-    );
-  }, [sources, filterSources, searchTerm]);
-
-  const categorizedSources = useMemo(() => {
-    const filtered = filterSources(sources);
+  function categorizeSources() {
     const categories = CATALOG_CATEGORIES.reduce(
       (acc, category) => {
         acc[category] = sources.filter(
           (source) =>
             source.category === category &&
-            (filtered.includes(source) ||
+            (filteredSources.includes(source) ||
               category.toLowerCase().includes(searchTerm.toLowerCase()))
         );
         return acc;
@@ -135,7 +117,7 @@ export default function ConnectorsPage() {
       {} as Record<SourceCategory, SourceMetadata[]>
     );
     // The extra-connectors setting hides the AI & Observability section.
-    if (settings?.show_extra_connectors === false) {
+    if (settings.show_extra_connectors === false) {
       const filteredCategories = Object.entries(categories).filter(
         ([category]) => category !== SourceCategory.AiObservability
       );
@@ -145,22 +127,21 @@ export default function ConnectorsPage() {
       >;
     }
     return categories;
-  }, [sources, filterSources, searchTerm, settings?.show_extra_connectors]);
+  }
+  const categorizedSources = categorizeSources();
 
   // When searching, dedupe Popular against whatever is already in results
-  const resultIds = useMemo(() => {
-    if (!searchTerm) return new Set<string>();
-    return new Set(
-      Object.values(categorizedSources)
-        .flat()
-        .map((s) => s.internalName)
-    );
-  }, [categorizedSources, searchTerm]);
+  const resultIds = searchTerm
+    ? new Set(
+        Object.values(categorizedSources)
+          .flat()
+          .map((s) => s.internalName)
+      )
+    : new Set<string>();
 
-  const dedupedPopular = useMemo(() => {
-    if (!searchTerm) return popularSources;
-    return popularSources.filter((s) => !resultIds.has(s.internalName));
-  }, [popularSources, resultIds, searchTerm]);
+  const dedupedPopular = searchTerm
+    ? popularSources.filter((s) => !resultIds.has(s.internalName))
+    : popularSources;
 
   /**
    * Moves focus to the search field, with the caret at the end. A term

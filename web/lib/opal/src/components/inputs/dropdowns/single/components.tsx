@@ -28,14 +28,7 @@
  */
 
 import "@opal/components/inputs/dropdowns/single/styles.css";
-import React, {
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  useId,
-  useEffect,
-} from "react";
+import React, { useContext, useMemo, useState, useId, useEffect } from "react";
 import { useOpalStrings } from "@opal/strings";
 import { InputTypeIn } from "@opal/components";
 import { FieldContext } from "@opal/form";
@@ -124,14 +117,10 @@ function SingleSelectFieldInner({
   // The selection's visible text — the ONLY value-to-text crossing point.
   // A strict set shows nothing for a value outside it (the placeholder, with
   // the validation error); only an open set displays a free-form value.
-  const selectedOption = useMemo(
-    () => options.find((opt) => opt.value === effectiveValue),
-    [options, effectiveValue]
-  );
-  const selectedLabel = useMemo(() => {
-    if (!effectiveValue) return "";
-    return selectedOption?.title ?? (strict ? "" : effectiveValue);
-  }, [selectedOption, effectiveValue, strict]);
+  const selectedOption = options.find((opt) => opt.value === effectiveValue);
+  const selectedLabel = !effectiveValue
+    ? ""
+    : (selectedOption?.title ?? (strict ? "" : effectiveValue));
 
   useEffect(() => {
     if (
@@ -188,14 +177,13 @@ function SingleSelectFieldInner({
   // The create row offers what ISN'T already offerable: it hides when the
   // text exactly matches an option or the committed free-form value.
   const trimmedInput = filterText.trim().toLowerCase();
-  const exactVisibleMatch = useMemo(() => {
-    if (!strict && effectiveValue.toLowerCase() === trimmedInput) return true;
-    return options.some(
+  const exactVisibleMatch =
+    (!strict && effectiveValue.toLowerCase() === trimmedInput) ||
+    options.some(
       (opt) =>
         opt.value.toLowerCase() === trimmedInput ||
         opt.title.toLowerCase() === trimmedInput
     );
-  }, [strict, effectiveValue, options, trimmedInput]);
   const showCreateOption = !strict && hasSearchTerm && !exactVisibleMatch;
 
   // Validation Logic
@@ -207,104 +195,85 @@ function SingleSelectFieldInner({
     onValidationError,
   });
 
+  const [invalidCommit, setInvalidCommit] = useState(false);
+
   // Event Handlers
-  const handleInputChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const newValue = e.target.value;
-      setInputValue(newValue);
-      setInvalidCommit(false);
+  function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const newValue = e.target.value;
+    setInputValue(newValue);
+    setInvalidCommit(false);
 
-      // Only call onChange while typing (for controlled input behavior)
-      // onValueChange is only called when selecting from dropdown
-      onChange?.(e);
+    // Only call onChange while typing (for controlled input behavior)
+    // onValueChange is only called when selecting from dropdown
+    onChange?.(e);
 
-      // Open dropdown when user starts typing
-      if (!isOpen) {
-        setIsOpen(true);
-      }
+    // Open dropdown when user starts typing
+    if (!isOpen) {
+      setIsOpen(true);
+    }
 
-      // Auto-highlight first match when typing
-      setHighlightedIndex(0);
-      setIsKeyboardNav(false); // Reset keyboard navigation mode when typing
-    },
-    [onChange, isOpen, setIsOpen, setHighlightedIndex, setIsKeyboardNav]
-  );
+    // Auto-highlight first match when typing
+    setHighlightedIndex(0);
+    setIsKeyboardNav(false); // Reset keyboard navigation mode when typing
+  }
 
   // Support both onChange (event) and onValueChange (value) patterns
-  const emitValue = useCallback(
-    (next: string) => {
-      if (onChange) {
-        const syntheticEvent = {
-          target: { value: next },
-          currentTarget: { value: next },
-          type: "change",
-          bubbles: true,
-          cancelable: true,
-        } as React.ChangeEvent<HTMLInputElement>;
-        onChange(syntheticEvent);
-      }
-      onValueChange?.(next);
-    },
-    [onChange, onValueChange]
-  );
+  function emitValue(next: string) {
+    if (onChange) {
+      const syntheticEvent = {
+        target: { value: next },
+        currentTarget: { value: next },
+        type: "change",
+        bubbles: true,
+        cancelable: true,
+      } as React.ChangeEvent<HTMLInputElement>;
+      onChange(syntheticEvent);
+    }
+    onValueChange?.(next);
+  }
 
-  const commit = useCallback(
-    (nextValue: string, nextLabel: string) => {
-      setInputValue(nextLabel);
-      emitValue(nextValue);
-      setIsOpen(false);
-      focusTrigger();
-    },
-    [emitValue, setIsOpen, focusTrigger]
-  );
+  function commit(nextValue: string, nextLabel: string) {
+    setInputValue(nextLabel);
+    emitValue(nextValue);
+    setIsOpen(false);
+    focusTrigger();
+  }
 
-  const handleOptionSelect = useCallback(
-    (option: DropdownOption) => {
-      if (option.disabled) return;
+  function handleOptionSelect(option: DropdownOption) {
+    if (option.disabled) return;
 
-      // Re-picking is judged against the committed value, not the displayed
-      // one: picking a default that only stands in for an empty value must
-      // commit it. Re-picking the committed option then has the multi's
-      // symmetry: it unselects, and the dropdown stays open with the filter
-      // cleared, ready for a different pick. With a default there is nothing
-      // to unselect into, so a re-pick just closes the list, like a native
-      // <select>. Both triggers behave the same.
-      if (option.value === value && value !== "") {
-        if (defaultOption !== undefined) {
-          setIsOpen(false);
-          focusTrigger();
-          return;
-        }
-        setInputValue("");
-        emitValue("");
-        setHighlightedIndex(-1);
+    // Re-picking is judged against the committed value, not the displayed
+    // one: picking a default that only stands in for an empty value must
+    // commit it. Re-picking the committed option then has the multi's
+    // symmetry: it unselects, and the dropdown stays open with the filter
+    // cleared, ready for a different pick. With a default there is nothing
+    // to unselect into, so a re-pick just closes the list, like a native
+    // <select>. Both triggers behave the same.
+    if (option.value === value && value !== "") {
+      if (defaultOption !== undefined) {
+        setIsOpen(false);
         focusTrigger();
         return;
       }
+      setInputValue("");
+      emitValue("");
+      setHighlightedIndex(-1);
+      focusTrigger();
+      return;
+    }
 
-      commit(option.value, option.title);
-    },
-    [
-      value,
-      defaultOption,
-      emitValue,
-      setIsOpen,
-      setHighlightedIndex,
-      focusTrigger,
-      commit,
-    ]
-  );
+    commit(option.value, option.title);
+  }
 
   // EXPERIMENT(commit-attempt errors): Enter on text matching no option in
   // closed mode flags the error variant and keeps the dropdown open; any
   // typing, selection, or close (blur/outside/Tab already close) clears it,
   // and the close-sync effect drops the invalid text back to the selection.
-  const [invalidCommit, setInvalidCommit] = useState(false);
   useEffect(() => {
     if (!isOpen) setInvalidCommit(false);
   }, [isOpen]);
 
-  const toggleDropdown = useCallback(() => {
+  function toggleDropdown() {
     if (disabled) return;
     setIsOpen((prev) => {
       const newOpen = !prev;
@@ -317,7 +286,7 @@ function SingleSelectFieldInner({
       return newOpen;
     });
     focusTrigger();
-  }, [disabled, typeIn, setIsOpen, setHighlightedIndex, focusTrigger]);
+  }
 
   return (
     <Dropdown.Anchor asChild>

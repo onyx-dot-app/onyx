@@ -134,7 +134,7 @@ def sync_marketplace(
         plugin_ids = synced_plugin_ids(marketplace_id, db_session)
         stored_revision = marketplace.last_synced_revision
         previous = [
-            MarketplaceEntryResult.model_validate(item)
+            MarketplaceEntryResult.from_stored(item)
             for item in marketplace.last_sync_result or []
         ]
         login_user_id = login_user.id

@@ -18,7 +18,7 @@ func NewStampCommand() *cobra.Command {
 	var repo string
 	var allowOSS, stack bool
 	cmd := &cobra.Command{
-		Use:   "stamp <pr-number> [pr-number...]",
+		Use:   "stamp <number> [number...]",
 		Short: "Approve pull requests with your authenticated GitHub CLI account",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -27,7 +27,7 @@ func NewStampCommand() *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&repo, "repo", "R", "onyx", "Repository name within onyx-dot-app")
 	cmd.Flags().BoolVar(&allowOSS, "allow-oss", false, "Also approve PRs from external contributors")
-	cmd.Flags().BoolVarP(&stack, "stack", "s", false, "Also approve every open PR stacked below and above each given PR")
+	cmd.Flags().BoolVarP(&stack, "stack", "s", false, "Approve each given GitHub stack, or every open PR stacked below and above each given PR")
 	return cmd
 }
 
@@ -68,7 +68,7 @@ func stampPRNumbers(args []string) ([]string, error) {
 	for _, arg := range args {
 		number, err := strconv.ParseInt(arg, 10, 32)
 		if err != nil || number < 1 {
-			return nil, fmt.Errorf("invalid PR number %q", arg)
+			return nil, fmt.Errorf("invalid PR or stack number %q", arg)
 		}
 		if seen[number] {
 			continue
@@ -99,8 +99,11 @@ func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]strin
 	var stacked []string
 	seen := map[int]bool{}
 	for _, number := range numbers {
-		stack, err := stampStack(cmd, repoName, strings.TrimSpace(string(defaultBranch)), number)
-		if err != nil {
+		label := "Stack for #" + number
+		stack, ok := stampGitHubStack(cmd, repoName, number)
+		if ok {
+			label = "Stack #" + number
+		} else if stack, err = stampStack(cmd, repoName, strings.TrimSpace(string(defaultBranch)), number); err != nil {
 			return nil, err
 		}
 		labels := make([]string, 0, len(stack))
@@ -111,11 +114,28 @@ func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]strin
 				stacked = append(stacked, strconv.Itoa(pr.Number))
 			}
 		}
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Stack for #%s: %s\n", number, strings.Join(labels, ", ")); err != nil {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", label, strings.Join(labels, ", ")); err != nil {
 			return nil, err
 		}
 	}
 	return stacked, nil
+}
+
+// stampGitHubStack reads a GitHub stack. Stacks and PRs share one number
+// space, so a lookup failure means the number is a PR.
+func stampGitHubStack(cmd *cobra.Command, repoName, number string) ([]stampStackPR, bool) {
+	out, err := exec.CommandContext(cmd.Context(), "gh", "api", "repos/onyx-dot-app/"+repoName+"/stacks/"+number).Output()
+	if err != nil {
+		return nil, false
+	}
+	var stack struct {
+		Number       int
+		PullRequests []stampStackPR `json:"pull_requests"`
+	}
+	if json.Unmarshal(out, &stack) != nil || strconv.Itoa(stack.Number) != number {
+		return nil, false
+	}
+	return stack.PullRequests, true
 }
 
 // stampStack follows base branches down to the default branch, then adds

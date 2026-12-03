@@ -24,6 +24,11 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import type { SourceInfo } from "@/lib/timeline/components/bodies/SearchChipList";
 import { RetrievalBody } from "@/lib/timeline/components/bodies/RetrievalBody";
 import {
+  hasToolError,
+  isToolComplete,
+} from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
+import {
+  isChatHistoryQuery,
   postgresQueryChips,
   postgresQueryFolderId,
 } from "./postgresQueryChips";
@@ -53,18 +58,18 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
 }) => {
   const t = useTranslations("chat.messages.timeline");
   const locale = useLocale();
-  const isComplete = packets.some(
-    (packet) =>
-      packet.obj.type === PacketType.SECTION_END ||
-      packet.obj.type === PacketType.ERROR
-  );
-  const statusLabel = isComplete
-    ? t("postgres.queried.status")
-    : t("postgres.querying.status");
+  const isComplete = isToolComplete(packets);
 
   const start = packets.find(
     (packet) => packet.obj.type === PacketType.POSTGRES_TOOL_START
   )?.obj as PostgresToolStart | undefined;
+  const titles = isChatHistoryQuery(start?.query ?? {})
+    ? "postgres.chatHistory"
+    : "postgres";
+  const runningLabel = t(`${titles}.querying.status`);
+  const endedLabel = hasToolError(packets)
+    ? t(`${titles}.failed.status`)
+    : t(`${titles}.queried.status`);
   const folderId = postgresQueryFolderId(start?.query ?? {});
   // A folder the user cannot access returns 404, and the chip keeps its id.
   const { data: folder } = useSWR<HierarchyNodeSearchSummary>(
@@ -76,16 +81,12 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
       shouldRetryOnError: false,
     }
   );
-  const chips = useMemo(
-    () =>
-      postgresQueryChips(
-        start?.query ?? {},
-        (key, values) => t(`postgres.query.${key}`, values),
-        locale,
-        sourceName,
-        folder?.title
-      ),
-    [start, t, locale, folder?.title]
+  const chips = postgresQueryChips(
+    start?.query ?? {},
+    (key, values) => t(`postgres.query.${key}`, values),
+    locale,
+    sourceName,
+    folder?.title
   );
   // A count (or a count grouped by a field) answers with a number.
   const query = start?.query ?? {};
@@ -110,7 +111,7 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
         timelineLayout: "content",
         content: (
           <Text as="p" font="main-ui-body" color="text-02">
-            {statusLabel}
+            {isComplete ? endedLabel : runningLabel}
           </Text>
         ),
       },
@@ -120,7 +121,8 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
   return children([
     {
       icon: SvgServer,
-      status: statusLabel,
+      status: runningLabel,
+      doneStatus: endedLabel,
       supportsCollapsible: true,
       timelineLayout: "timeline",
       // The same body as internal search: the query's parts, then the
