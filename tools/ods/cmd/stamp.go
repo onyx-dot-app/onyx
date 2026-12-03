@@ -86,7 +86,7 @@ type stampStackPR struct {
 }
 
 // stampStacks expands each PR to its stack: the chain of open PRs whose head
-// branch is the next PR's base, then every open PR built on top. The default
+// branch is the next PR's base, then every open PR built on any of them. The default
 // branch never joins a stack. PRs are ordered bottom to top.
 func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]string, error) {
 	repo := exec.CommandContext(cmd.Context(), "gh", "repo", "view", "onyx-dot-app/"+repoName,
@@ -120,7 +120,7 @@ func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]strin
 			base = parents[0].BaseRefName
 		}
 		stack := append(below, start)
-		for i := len(below); i < len(stack); i++ {
+		for i := 0; i < len(stack); i++ {
 			if stack[i].IsCrossRepository || stack[i].HeadRefName == defaultBranch {
 				continue
 			}
@@ -144,7 +144,7 @@ func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]strin
 				stacked = append(stacked, strconv.Itoa(pr.Number))
 			}
 		}
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Stack for #%s: %s\n", number, strings.Join(labels, " -> ")); err != nil {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Stack for #%s: %s\n", number, strings.Join(labels, ", ")); err != nil {
 			return nil, err
 		}
 	}
